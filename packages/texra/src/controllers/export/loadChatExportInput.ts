@@ -8,8 +8,8 @@
  * export path uses `assembleTrace` instead), so the two hosts render a stored
  * conversation identically. This module is the single place that does that
  * read + assemble; each host presents missing data to its own surface (see
- * `readCliHistoryExportInput` in
- * `packages/cli/src/runtime/history.ts` and
+ * `runHistoryExport` in
+ * `packages/cli/src/commands/history.ts` and
  * `writeTranscript` in
  * `packages/texra/src/controllers/progressView/ChatExportController.ts`).
  *
