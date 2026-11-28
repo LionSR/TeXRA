@@ -257,6 +257,20 @@ const FOUND_PROJECTS: FoundProject[] = [
   ),
 ];
 
+/** A first run as the desktop reports it: no setup notices, and the folders
+ *  it can open. */
+function desktopFirstRunHost(
+  onboarding: HostSnapshot['onboarding'],
+  foundProjects: HostSnapshot['foundProjects'],
+): HostSnapshot {
+  const base = firstRunHost(onboarding, []);
+  return {
+    ...base,
+    foundProjects,
+    banners: { ...base.banners, dependency: null, gettingStarted: false },
+  };
+}
+
 /** The desktop's center column on a first run, with what the welcome page
  *  offers to open. */
 function desktopWelcome(
@@ -268,7 +282,7 @@ function desktopWelcome(
     <progress-app
       .view=${view}
       .surface=${surface(view, { kind: 'selectNew' })}
-      .host=${{ ...firstRunHost(onboarding, []), foundProjects }}
+      .host=${desktopFirstRunHost(onboarding, foundProjects)}
       placement="embedded"
     ></progress-app>
   </div>`;

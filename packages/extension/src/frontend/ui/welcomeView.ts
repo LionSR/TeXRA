@@ -7,6 +7,7 @@ import type { CommandId } from '@texra/shared/commands/catalog';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { TEXRA_SITE_URL } from '@ui/copy/guide';
 import { TEXRA_TAGLINE, WELCOME_TITLE } from '@ui/copy/onboarding';
+import { TEXRA_MARK_COLORS, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 
 /**
  * No-workspace provider for `texra.mainView`. Keeping the same view id across
@@ -51,6 +52,19 @@ function renderWelcomeHtml(): string {
       background: transparent;
       padding: 20px 16px;
       line-height: 1.5;
+    }
+    .mark {
+      display: block;
+      height: 40px;
+      margin-bottom: 12px;
+      --texra-mark-brace: ${TEXRA_MARK_COLORS.light.brace};
+      --texra-mark-letter: ${TEXRA_MARK_COLORS.light.letter};
+    }
+    .mark svg { display: block; height: 100%; }
+    .vscode-dark .mark,
+    .vscode-high-contrast:not(.vscode-high-contrast-light) .mark {
+      --texra-mark-brace: ${TEXRA_MARK_COLORS.dark.brace};
+      --texra-mark-letter: ${TEXRA_MARK_COLORS.dark.letter};
     }
     h1 {
       margin: 0 0 4px;
@@ -127,6 +141,7 @@ function renderWelcomeHtml(): string {
   </style>
 </head>
 <body>
+  <span class="mark">${TEXRA_MARK_SVG}</span>
   <h1>${WELCOME_TITLE}</h1>
   <p class="quiet">${TEXRA_TAGLINE}</p>
   <div class="bands">

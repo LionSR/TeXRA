@@ -1,10 +1,11 @@
 // Third-party imports
 import '@awesome.me/webawesome/dist/components/checkbox/checkbox.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
-import { html, css, nothing, type TemplateResult } from 'lit';
+import { html, css, nothing, unsafeCSS, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
+import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 
 // Local imports
 import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
@@ -29,6 +30,7 @@ import {
   TEXRA_TAGLINE,
   WELCOME_TITLE,
 } from '@ui/copy/onboarding';
+import { TEXRA_MARK_COLORS, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
@@ -75,6 +77,25 @@ export class WelcomePage extends TexraElement {
         max-width: 720px;
         margin-inline: auto;
         padding: var(--wa-space-xl) var(--wa-space-l);
+      }
+
+      .mark {
+        display: block;
+        width: fit-content;
+        margin-bottom: var(--wa-space-m);
+        --texra-mark-brace: light-dark(
+          ${unsafeCSS(TEXRA_MARK_COLORS.light.brace)},
+          ${unsafeCSS(TEXRA_MARK_COLORS.dark.brace)}
+        );
+        --texra-mark-letter: light-dark(
+          ${unsafeCSS(TEXRA_MARK_COLORS.light.letter)},
+          ${unsafeCSS(TEXRA_MARK_COLORS.dark.letter)}
+        );
+      }
+
+      .mark svg {
+        display: block;
+        height: 40px;
       }
 
       h1 {
@@ -546,6 +567,7 @@ export class WelcomePage extends TexraElement {
   override render(): TemplateResult {
     return html`<div class="page">
       <section id="welcomePage" aria-labelledby="welcome-title">
+        <span class="mark">${unsafeSVG(TEXRA_MARK_SVG)}</span>
         <h1 id="welcome-title">${WELCOME_TITLE}</h1>
         <p class="tagline">${TEXRA_TAGLINE}</p>
         <div class="bands">${this.renderModels()} ${this.renderProjects()}</div>
