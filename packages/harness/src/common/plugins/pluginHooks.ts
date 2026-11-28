@@ -122,7 +122,7 @@ type PinnedFile =
     };
 
 /** What trust can pin of one hook. */
-type HookPin =
+export type HookPin =
   /** Its program and scripts resolve without running a shell: each file
    *  outside the plugin is pinned (the plugin's own files are in its
    *  digest). */

@@ -30,8 +30,9 @@ import {
 } from '@utils/system/platformPaths';
 
 // Local imports - plugin reading
+import type { ConfiguredHook } from './hookConfig';
 import { envDigest, type McpServerConfig } from './mcpServers';
-import { pinHook } from './pluginHooks';
+import { pinHook, type HookPin } from './pluginHooks';
 import { PluginError, type ResolvedPlugin } from './pluginManifest';
 
 /** How recent a modification keeps a file out of the hash cache. */
@@ -196,7 +197,7 @@ interface ExternalFile {
  * server's start, loudly; a path that is there but cannot be read fails
  * here.
  */
-export const externalFiles = Effect.fn('pluginDigest.externalFiles')(
+const externalFiles = Effect.fn('pluginDigest.externalFiles')(
   function* (root: string, server: McpServerConfig) {
     const fs = yield* FileSystem.FileSystem;
     const realRoot = yield* fs.realPath(root);
@@ -240,12 +241,28 @@ export const externalFiles = Effect.fn('pluginDigest.externalFiles')(
   ),
 );
 
+/** What a plugin runs beyond the files it ships, as its digest read it:
+ *  each MCP server with the files outside the plugin it runs or names, and
+ *  each hook with what trust pins of it. The trust review lists these, so
+ *  a person is shown what the digest they trust covers. */
+export interface PluginRuns {
+  readonly servers: readonly {
+    readonly server: McpServerConfig;
+    readonly external: readonly ExternalFile[];
+  }[];
+  readonly hooks: readonly {
+    readonly hook: ConfiguredHook;
+    readonly pin: HookPin;
+  }[];
+}
+
 /**
  * sha256 over what the plugin ships and runs: every file under its root;
  * each server's spec, its env values digested under the per-install `key`
  * (never the values themselves), and the files outside the plugin it runs
  * or names; and each hook's files outside the plugin, a script by its
- * content and a program on PATH by its path, size and date.
+ * content and a program on PATH by its path, size and date. Answered with
+ * what it read of the servers and hooks (`runs`).
  */
 export const pluginDigest = Effect.fn('pluginDigest')(function* (
   root: string,
@@ -260,28 +277,38 @@ export const pluginDigest = Effect.fn('pluginDigest')(function* (
         plugin.mcpServers,
         (server) =>
           Effect.map(externalFiles(root, server), (external) => ({
-            name: server.name,
-            command: server.command,
-            args: server.args,
-            env: envDigest(key, server.env),
+            server,
             external,
           })),
         { concurrency: 'unbounded' },
       ),
-      // Each hook's exact text, and what a static one runs outside the plugin.
       hooks: Effect.forEach(
         plugin.hooks.hooks,
-        (hook) =>
-          Effect.map(pinHook(root, hook), (pin) => ({
-            id: hook.id,
-            command: hook.command,
-            args: hook.args ?? null,
-            pin,
-          })),
+        (hook) => Effect.map(pinHook(root, hook), (pin) => ({ hook, pin })),
         { concurrency: 'unbounded' },
       ),
     },
     { concurrency: 'unbounded' },
   );
-  return sha256({ files, servers, hooks });
+  const runs: PluginRuns = { servers, hooks };
+  return {
+    digest: sha256({
+      files,
+      servers: servers.map(({ server, external }) => ({
+        name: server.name,
+        command: server.command,
+        args: server.args,
+        env: envDigest(key, server.env),
+        external,
+      })),
+      // Each hook's exact text, and what a static one runs outside the plugin.
+      hooks: hooks.map(({ hook, pin }) => ({
+        id: hook.id,
+        command: hook.command,
+        args: hook.args ?? null,
+        pin,
+      })),
+    }),
+    runs,
+  };
 });

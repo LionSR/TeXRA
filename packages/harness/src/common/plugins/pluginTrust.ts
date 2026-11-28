@@ -46,8 +46,8 @@ import {
   NATIVE_ENTRY_FILE,
   type NativeEntry,
 } from './nativeEntry';
-import { externalFiles, pluginDigest } from './pluginDigest';
-import { hookShell, NO_SHELL, pinHook } from './pluginHooks';
+import { pluginDigest, type PluginRuns } from './pluginDigest';
+import { hookShell, NO_SHELL } from './pluginHooks';
 import {
   countSkills,
   PluginError,
@@ -72,15 +72,16 @@ export function rereadPlugin(
   });
 }
 
-/** The trust decision the plugin needs now, its env digested under `key`. */
+/** The trust decision the plugin needs now, its env digested under `key`,
+ *  and what that digest read of what it runs. */
 const trustKey = (
   record: InstalledPlugin,
   plugin: ResolvedPlugin,
   key: string,
 ) =>
-  Effect.map(pluginDigest(record.path, plugin, key), (digest): PluginTrust => ({
-    version: plugin.version ?? null,
-    digest,
+  Effect.map(pluginDigest(record.path, plugin, key), ({ digest, runs }) => ({
+    key: { version: plugin.version ?? null, digest } satisfies PluginTrust,
+    runs,
   }));
 
 const trusts = (record: InstalledPlugin, key: PluginTrust) =>
@@ -134,24 +135,26 @@ const pluginSkillCount = (record: InstalledPlugin, plugin: ResolvedPlugin) =>
     { concurrency: 'unbounded' },
   ).pipe(Effect.map(Num.sumAll));
 
-/** The capabilities a plugin declares, as the trust prompt lists them. */
+/** The capabilities a plugin declares, as the trust prompt lists them:
+ *  what it runs as its digest read it (`runs`). */
 const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
   record: InstalledPlugin,
   plugin: ResolvedPlugin,
+  runs: PluginRuns,
 ) {
   const skillCount = yield* pluginSkillCount(record, plugin);
   const lines = [
     `Source: ${record.commit ? `${record.source} at ${shortPluginId(record.commit)}` : `${record.source} (local)`}`,
     `Skills: ${skillCount}; commands: ${plugin.commands.length}; agents: ${plugin.agents.length} (loaded as ${plugin.name}:<name>)`,
   ];
-  if (plugin.mcpServers.length === 0) lines.push('MCP servers: none');
+  if (runs.servers.length === 0) lines.push('MCP servers: none');
   else {
     lines.push(
       'MCP servers (each runs as a process on this machine, its tools approved like shell commands):',
     );
-    for (const server of plugin.mcpServers) {
+    for (const { server, external: files } of runs.servers) {
       lines.push(`  ${describeServer(server)}`);
-      for (const external of yield* externalFiles(record.path, server))
+      for (const external of files)
         lines.push(
           `    external ${external.role}: ${external.path} (trusted by its path, size and date, not its content)`,
         );
@@ -175,15 +178,14 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
       `Native code (${NATIVE_ENTRY_FILE}: ${plugin.native.description}): a module that runs inside this process, as you, with everything the process can reach (your files, the network, your credentials and every open session). It is not sandboxed. Each call of its tools asks under your approval policy, as an MCP server’s tool does, whatever the module declares; a call that fails, crashes or runs past its deadline fails alone. What it does outside an Effect cannot be contained: a loop that never yields, \`process.exit\` or a crash in a native addon stops this process.`,
       `  It contributes ${describeProvides(plugin.native.provides)}; a module that contributes anything else is not loaded.`,
     );
-  const { hooks, unsupported } = plugin.hooks;
-  if (hooks.length === 0) lines.push('Hooks: none');
+  const { unsupported } = plugin.hooks;
+  if (runs.hooks.length === 0) lines.push('Hooks: none');
   else {
     lines.push(
       'Hooks (each runs as a process in the workspace, as you, with only PATH, HOME and the CLAUDE_* paths set; it can deny a tool call, rewrite its input, answer the approval the call would ask for or ask a person instead, add text the model reads, and keep a run going past the end of a turn once; it cannot approve what the approval policy denies):',
     );
-    for (const hook of hooks) {
+    for (const { hook, pin } of runs.hooks) {
       lines.push(`  ${yield* describeHook(hook)}`);
-      const pin = yield* pinHook(record.path, hook);
       if (pin.kind === 'dynamic') {
         lines.push(
           `    cannot pin what this runs (${pin.reason}): trust covers its exact text, ${JSON.stringify([hook.command, ...(hook.args ?? [])].join(' '))}, and a change to it asks again`,
@@ -232,22 +234,23 @@ const readRecorded = Effect.fn('pluginTrust.readRecorded')(function* (
   const plugin = yield* rereadPlugin(record);
   if (plugin.code.length > 0)
     return yield* new PluginError({ message: codeRefusal(name, plugin) });
-  const key = yield* trustKey(record, plugin, yield* envKeyOf(env));
-  return { record, plugin, key };
+  const { key, runs } = yield* trustKey(record, plugin, yield* envKeyOf(env));
+  return { record, plugin, key, runs };
 });
 
-/** What trusting `record` as it is now (`key`) asks. */
-const reviewOf = Effect.fn('pluginTrust.reviewOf')(function* (
-  record: InstalledPlugin,
-  plugin: ResolvedPlugin,
-  key: PluginTrust,
-) {
+/** What trusting `record` as it is now (`key`, which read `runs`) asks. */
+const reviewOf = Effect.fn('pluginTrust.reviewOf')(function* ({
+  record,
+  plugin,
+  key,
+  runs,
+}: Effect.Success<ReturnType<typeof readRecorded>>) {
   return {
     name: record.name,
     version: key.version,
     digest: key.digest,
     path: record.path,
-    lines: yield* reviewLines(record, plugin),
+    lines: yield* reviewLines(record, plugin, runs),
     native: plugin.native,
   } satisfies PluginReview;
 });
@@ -261,9 +264,10 @@ export const reviewPlugin = Effect.fn('reviewPlugin')(function* (
   name: string,
   env: PluginEnv,
 ) {
-  const { record, plugin, key } = yield* readRecorded(name, env);
+  const recorded = yield* readRecorded(name, env);
+  const { record, key } = recorded;
   return {
-    review: yield* reviewOf(record, plugin, key),
+    review: yield* reviewOf(recorded),
     trusted: trusts(record, key),
     enabled: record.enabled,
   };
@@ -280,9 +284,10 @@ export const enablePlugin = Effect.fn('enablePlugin')(function* <E, R>(
   env: PluginEnv,
   confirm: (review: PluginReview) => Effect.Effect<boolean, E, R>,
 ) {
-  const { record, plugin, key } = yield* readRecorded(name, env);
+  const recorded = yield* readRecorded(name, env);
+  const { record, key } = recorded;
   if (!trusts(record, key)) {
-    const accepted = yield* confirm(yield* reviewOf(record, plugin, key));
+    const accepted = yield* confirm(yield* reviewOf(recorded));
     if (!accepted) return 'declined' as const;
   }
   // One decision per plugin: trusting it now replaces the last one.
@@ -330,7 +335,7 @@ export const listPlugins = Effect.fn('listPlugins')(function* (env: PluginEnv) {
     (record): Effect.Effect<PluginListing, never, FileSystem.FileSystem> =>
       Effect.gen(function* () {
         const plugin = yield* rereadPlugin(record);
-        const key = yield* trustKey(record, plugin, envKey);
+        const { key } = yield* trustKey(record, plugin, envKey);
         const skillCount = yield* pluginSkillCount(record, plugin);
         return {
           ...record,
@@ -422,7 +427,8 @@ export const readInstalledPluginLoad: (
             Effect.result(
               Effect.gen(function* () {
                 const plugin = yield* rereadPlugin(record);
-                return { plugin, key: yield* trustKey(record, plugin, envKey) };
+                const { key } = yield* trustKey(record, plugin, envKey);
+                return { plugin, key };
               }),
             ),
             (read) => ({ record, read }),
