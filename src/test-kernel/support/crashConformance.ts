@@ -21,8 +21,8 @@
  * the store stood at commit N (`crashAt`), and the run's files and the
  * workspace's command effects are put back as the clean pass had them at
  * that commit. A truncation cannot place the cut between an external
- * effect and its result, which is the consequential crash; the golden
- * suite's `golden_effect` is a real kill there. The model switch, the
+ * effect and its result, which is the consequential crash; no suite kills
+ * a process there today. The model switch, the
  * compaction, the fork and the bypass changes are a user's requests, which
  * a crash loses: they are issued again when their rows are not in the
  * prefix. Every request is approved, and an unfinished call whose outcome

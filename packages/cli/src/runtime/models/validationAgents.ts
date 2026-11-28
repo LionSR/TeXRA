@@ -39,8 +39,7 @@ export const GOLDEN_AGENTS = Object.freeze({
     'GOLDEN-DELIVERY: send three children off, then read what they report.',
     ['agent', 'script', 'bash'],
   ),
-  /** The run killed after its command's effect and before its result
-   *  committed. */
+  /** The run of one command, which `bash` asks about. */
   golden_effect: agent('golden_effect', 'GOLDEN-APPROVAL: run one command.', [
     'bash',
   ]),

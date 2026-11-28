@@ -251,9 +251,6 @@ importers:
       react:
         specifier: ^19.3.1
         version: 19.3.1
-      safe-stable-stringify:
-        specifier: 'catalog:'
-        version: 3.0.1
       semver:
         specifier: ^7.8.6
         version: 7.8.6

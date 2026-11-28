@@ -231,7 +231,7 @@ type KernelProcess =
  * its validation route served by `model` and its files and child processes
  * by `platform`, built over the block's host. The model is the CLI
  * validation bundle's, whose gate a suite opens by setting its switch
- * (`validationHost`, the golden store); the platform is Node's unless a
+ * (`validationHost`); the platform is Node's unless a
  * block scripts the spawner.
  */
 const composedProcess = ({
