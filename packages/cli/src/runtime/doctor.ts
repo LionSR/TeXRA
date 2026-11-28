@@ -37,7 +37,6 @@ import {
 
 // Local file imports
 import { NO_RUNNABLE_MODEL_COPY } from './models/modelAccess';
-import { CliExitCode } from './platform/exitCodes';
 import { writeCliResult } from './platform/output';
 import { cliErrorMessage, writeTextStderr } from './platform/logSinks';
 import { createCliStyle } from './terminal/style';
@@ -61,6 +60,9 @@ export interface DoctorReport {
   readonly checks: readonly DoctorCheck[];
 }
 
+/** What one check found; the report names the row it fills. */
+type DoctorVerdict = Omit<DoctorCheck, 'id' | 'name'>;
+
 /**
  * The probes only the CLI root can build: platform init either failed
  * (`degraded`, which skips the checks that need it) or produced the stores
@@ -79,71 +81,25 @@ type DoctorInput =
 
 type ReadyDoctorInput = Extract<DoctorInput, { kind: 'ready' }>;
 
-function check(
-  id: string,
-  name: string,
-  status: DoctorCheckStatus,
-  message: string,
-  hint?: string,
-): DoctorCheck {
-  return { id, name, status, message, hint };
+/** A failed check whose hint is the error it failed with. */
+function failedWith(message: string, error: unknown): DoctorVerdict {
+  return { status: 'fail', message, hint: cliErrorMessage(error) };
 }
 
-function pass(id: string, name: string, message: string): DoctorCheck {
-  return check(id, name, 'pass', message);
-}
-
-function warn(
-  id: string,
-  name: string,
-  message: string,
-  hint?: string,
-): DoctorCheck {
-  return check(id, name, 'warn', message, hint);
-}
-
-function fail(
-  id: string,
-  name: string,
-  message: string,
-  hint?: string,
-): DoctorCheck {
-  return check(id, name, 'fail', message, hint);
-}
-
-function skip(
-  id: string,
-  name: string,
-  message: string,
-  hint?: string,
-): DoctorCheck {
-  return check(id, name, 'skip', message, hint);
-}
-
-function failFromError(
-  id: string,
-  name: string,
-  message: string,
-  error: unknown,
-): DoctorCheck {
-  return fail(id, name, message, cliErrorMessage(error));
-}
-
-function checkNode(version: string): DoctorCheck {
+function checkNode(version: string): DoctorVerdict {
   const range = readCliNodeRange();
   const parsed = SemVer.parse(version);
   if (
     Result.isSuccess(parsed) &&
     SemVerRange.matches(SemVerRange.parseUnsafe(range), parsed.success)
   ) {
-    return pass('node', 'Node.js', `Node ${version}`);
+    return { status: 'pass', message: `Node ${version}` };
   }
-  return fail(
-    'node',
-    'Node.js',
-    `Node ${version || 'unknown'} is outside the supported range.`,
-    `Install Node ${range} before running TeXRA CLI.`,
-  );
+  return {
+    status: 'fail',
+    message: `Node ${version || 'unknown'} is outside the supported range.`,
+    hint: `Install Node ${range} before running TeXRA CLI.`,
+  };
 }
 
 /**
@@ -155,28 +111,27 @@ function checkNode(version: string): DoctorCheck {
 type DirectoryAccess = 'read' | 'readwrite';
 
 function checkDirectory(
-  id: string,
-  name: string,
   dir: string,
   access: DirectoryAccess,
-): Effect.Effect<DoctorCheck, never, FileSystem.FileSystem> {
+): Effect.Effect<DoctorVerdict, never, FileSystem.FileSystem> {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const info = yield* fs.stat(dir);
     if (info.type !== 'Directory') {
-      return fail(id, name, `${dir} exists but is not a directory.`);
+      return {
+        status: 'fail',
+        message: `${dir} exists but is not a directory.`,
+      } satisfies DoctorVerdict;
     }
     yield* fs.access(dir, {
       readable: true,
       writable: access === 'readwrite',
     });
-    return pass(id, name, dir);
+    return { status: 'pass', message: dir } satisfies DoctorVerdict;
   }).pipe(
     Effect.catch((failure: PlatformError.PlatformError) =>
       Effect.succeed(
-        failFromError(
-          id,
-          name,
+        failedWith(
           access === 'readwrite'
             ? `${dir} is not readable and writable.`
             : `${dir} is not readable.`,
@@ -187,32 +142,25 @@ function checkDirectory(
   );
 }
 
-function checkModels(deps: ReadyDoctorInput): Effect.Effect<DoctorCheck> {
+function checkModels(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
   return deps.modelAccessList.pipe(
-    Effect.map((models) => {
+    Effect.map((models): DoctorVerdict => {
       const available = models.filter(isModelOptionAvailable);
       if (available.length > 0) {
-        return pass(
-          'models',
-          'Models',
-          `${formatResultCount(available.length, 'model')} available.`,
-        );
+        return {
+          status: 'pass',
+          message: `${formatResultCount(available.length, 'model')} available.`,
+        };
       }
-      return fail(
-        'models',
-        'Models',
-        NO_RUNNABLE_MODEL_COPY,
-        'Run `texra models list --all` to inspect access, sign in with `texra auth chatgpt login`, or add a provider API key with `texra setup`.',
-      );
+      return {
+        status: 'fail',
+        message: NO_RUNNABLE_MODEL_COPY,
+        hint: 'Run `texra models list --all` to inspect access, sign in with `texra auth chatgpt login`, or add a provider API key with `texra setup`.',
+      };
     }),
     Effect.catch((error) =>
       Effect.succeed(
-        failFromError(
-          'models',
-          'Models',
-          'Could not compute model availability.',
-          error,
-        ),
+        failedWith('Could not compute model availability.', error),
       ),
     ),
   );
@@ -229,31 +177,26 @@ function checkLatex(): Effect.Effect<
       const checks: DoctorCheck[] = [];
       if (!compiler) {
         const { label, installs } = LATEX_DEPENDENCIES.compiler;
-        checks.push(
-          fail(
-            'latex.compiler',
-            'LaTeX compiler',
-            'No supported LaTeX compiler was found on PATH.',
-            installAdvice(label, installs, platform).guide,
-          ),
-        );
+        checks.push({
+          id: 'latex.compiler',
+          name: 'LaTeX compiler',
+          status: 'fail',
+          message: 'No supported LaTeX compiler was found on PATH.',
+          hint: installAdvice(label, installs, platform).guide,
+        });
       }
       checks.push(
-        ...tools.map((tool) => {
+        ...tools.map((tool): DoctorCheck => {
+          const row = { id: `latex.${tool.name}`, name: `LaTeX ${tool.name}` };
           if (tool.installed) {
-            return pass(
-              `latex.${tool.name}`,
-              `LaTeX ${tool.name}`,
-              tool.purpose,
-            );
+            return { ...row, status: 'pass', message: tool.purpose };
           }
-          const status = tool.required ? fail : warn;
-          return status(
-            `latex.${tool.name}`,
-            `LaTeX ${tool.name}`,
-            `${tool.name} was not found on PATH.`,
-            installAdvice(tool.name, [tool.name], platform).guide,
-          );
+          return {
+            ...row,
+            status: tool.required ? 'fail' : 'warn',
+            message: `${tool.name} was not found on PATH.`,
+            hint: installAdvice(tool.name, [tool.name], platform).guide,
+          };
         }),
       );
       return checks;
@@ -263,7 +206,7 @@ function checkLatex(): Effect.Effect<
 
 function checkConfig(
   context: CliContext,
-): Effect.Effect<DoctorCheck, never, FileSystem.FileSystem> {
+): Effect.Effect<DoctorVerdict, never, FileSystem.FileSystem> {
   // The project file the config provider layers over the user file. Its
   // readability is asked here rather than carried on the context: the provider
   // answers with values, and this check is the one caller that needs the path.
@@ -275,28 +218,26 @@ function checkConfig(
     // The probe's answer, not a swallowed failure: an unreadable file is
     // exactly the `skip` row below, and it is reported there.
     Effect.catch((_: PlatformError.PlatformError) => Effect.succeed(false)),
-    Effect.map((readable) => {
+    Effect.map((readable): DoctorVerdict => {
       const warnings = [
         ...context.configDegradations,
         ...context.configWarnings,
       ];
       if (warnings.length > 0) {
-        return warn(
-          'config',
-          'Config',
-          `Project config has warnings: ${filePath}`,
-          warnings.join(' '),
-        );
+        return {
+          status: 'warn',
+          message: `Project config has warnings: ${filePath}`,
+          hint: warnings.join(' '),
+        };
       }
       if (!readable) {
-        return skip(
-          'config',
-          'Config',
-          'No readable project CLI config file found.',
-          'Optional defaults may be placed in .texra/config.json.',
-        );
+        return {
+          status: 'skip',
+          message: 'No readable project CLI config file found.',
+          hint: 'Optional defaults may be placed in .texra/config.json.',
+        };
       }
-      return pass('config', 'Config', `Project config: ${filePath}`);
+      return { status: 'pass', message: `Project config: ${filePath}` };
     }),
   );
 }
@@ -313,40 +254,25 @@ function checkConfig(
  *  namespace: the line the hint tells the user to paste. */
 const TELEMETRY_STORED_KEY = `${TEXRA_SETTINGS.catalog.namespace}.${TELEMETRY_ENABLED_SETTING.key}`;
 
-function checkTelemetry(deps: ReadyDoctorInput): Effect.Effect<DoctorCheck> {
+function checkTelemetry(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
   return deps.usageLoggingOptOut.pipe(
-    Effect.map((optOut) => {
+    Effect.map((optOut): DoctorVerdict => {
       if (optOut?.source === 'environment') {
-        return skip(
-          'telemetry',
-          'Usage logging',
-          `Off (${optOut.envVar} is set).`,
-        );
+        return { status: 'skip', message: `Off (${optOut.envVar} is set).` };
       }
       if (optOut?.source === 'setting') {
-        return skip(
-          'telemetry',
-          'Usage logging',
-          `Off (${TELEMETRY_STORED_KEY}).`,
-        );
+        return { status: 'skip', message: `Off (${TELEMETRY_STORED_KEY}).` };
       }
-      return check(
-        'telemetry',
-        'Usage logging',
-        'pass',
-        `On. ${USAGE_LOGGING_SENDS}`,
-        `Turn it off with ${USAGE_LOGGING_ENV_OPT_OUT}, or "${TELEMETRY_STORED_KEY}": false in ~/.texra/v1/global-storage/config.json.`,
-      );
+      return {
+        status: 'pass',
+        message: `On. ${USAGE_LOGGING_SENDS}`,
+        hint: `Turn it off with ${USAGE_LOGGING_ENV_OPT_OUT}, or "${TELEMETRY_STORED_KEY}": false in ~/.texra/v1/global-storage/config.json.`,
+      };
     }),
     // A config store that throws reports as this check's failure.
     Effect.catchDefect((cause) =>
       Effect.succeed(
-        failFromError(
-          'telemetry',
-          'Usage logging',
-          'Could not read the usage-logging setting.',
-          cause,
-        ),
+        failedWith('Could not read the usage-logging setting.', cause),
       ),
     ),
   );
@@ -367,24 +293,26 @@ export const buildDoctorReport = Effect.fn('buildDoctorReport')(function* (
   const [workspace, resources, sessionDependentChecks, latex, config] =
     yield* Effect.all(
       [
-        checkDirectory('workspace', 'Project', context.cwd, 'readwrite'),
-        checkDirectory(
-          'resources',
-          'Packaged resources',
-          context.resourcesPath,
-          'read',
-        ),
+        checkDirectory(context.cwd, 'readwrite'),
+        checkDirectory(context.resourcesPath, 'read'),
         input.kind === 'ready'
           ? Effect.all([checkModels(input), checkTelemetry(input)], {
               concurrency: 'unbounded',
-            })
+            }).pipe(
+              Effect.map(([models, telemetry]): DoctorCheck[] => [
+                { id: 'models', name: 'Models', ...models },
+                { id: 'telemetry', name: 'Usage logging', ...telemetry },
+              ]),
+            )
           : Effect.succeed([
-              failFromError(
-                'platform',
-                'Platform init',
-                'Could not initialize the TeXRA platform.',
-                input.initError,
-              ),
+              {
+                id: 'platform',
+                name: 'Platform init',
+                ...failedWith(
+                  'Could not initialize the TeXRA platform.',
+                  input.initError,
+                ),
+              },
             ]),
         checkLatex(),
         checkConfig(context),
@@ -392,22 +320,18 @@ export const buildDoctorReport = Effect.fn('buildDoctorReport')(function* (
       { concurrency: 'unbounded' },
     );
   const checks: DoctorCheck[] = [
-    checkNode(process.versions.node),
-    workspace,
-    resources,
+    { id: 'node', name: 'Node.js', ...checkNode(process.versions.node) },
+    { id: 'workspace', name: 'Project', ...workspace },
+    { id: 'resources', name: 'Packaged resources', ...resources },
     ...sessionDependentChecks,
     ...latex,
-    config,
+    { id: 'config', name: 'Config', ...config },
   ];
   return {
     ok: !checks.some((check) => check.status === 'fail'),
     checks,
   };
 });
-
-export function doctorExitCode(report: DoctorReport): number {
-  return report.ok ? CliExitCode.Success : CliExitCode.ModelOrNetworkError;
-}
 
 function formatDoctorText(
   report: DoctorReport,

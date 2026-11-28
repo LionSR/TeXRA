@@ -7,7 +7,6 @@ import { nodePlatformServices, setLogSink } from '@texra-ai/worldline/node';
 import { usageLoggingOptOut } from '@telemetry/UsageLogService';
 import {
   buildDoctorReport,
-  doctorExitCode,
   writeDoctorReport,
   type DoctorReport,
 } from '../runtime/doctor';
@@ -108,6 +107,8 @@ export const doctorCommand = Command.make('doctor', DOCTOR_CONFIG, (input) =>
         });
         const report = yield* doctorReport(context);
         writeDoctorReport(context, report);
-        yield* selectExitCode(doctorExitCode(report));
+        yield* selectExitCode(
+          report.ok ? CliExitCode.Success : CliExitCode.ModelOrNetworkError,
+        );
       }),
 ).pipe(Command.withDescription('Check CLI runtime dependencies'));
