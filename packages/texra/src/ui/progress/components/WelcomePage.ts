@@ -39,22 +39,31 @@ import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import type { IconName } from '@ui/wa/iconNames';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
+import {
+  renderBand,
+  renderProjectStarter,
+  renderRow,
+  welcomeBandStyles,
+} from './welcomeBands';
+
 const plural = (count: number, noun: string): string =>
   `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /**
  * The first-run page, shown in place of the New-task state until the
  * onboarding funnel is done: the model providers a run can use now, the ways
- * to connect one, the folders other agents' history names (on a host whose
- * window opens several), and the step that ends the funnel. The host owns
- * every fact on it (`HostSnapshot.onboarding`, `.setupModels`,
- * `.foundProjects`); the page holds only which found folders are checked
- * and which lists are open.
+ * to connect one, the ways to get a project in (the folders other agents'
+ * history names, a starter for a folder with no LaTeX files), and the step
+ * that ends the funnel. The host owns every fact on it
+ * (`HostSnapshot.onboarding`, `.setupModels`, `.foundProjects`,
+ * `.banners.gettingStarted`); the page holds only which found folders are
+ * checked and which lists are open.
  */
 @customElement('welcome-page')
 export class WelcomePage extends TexraElement {
   static override styles = [
     TexraElement.styles,
+    welcomeBandStyles,
     css`
       :host {
         display: block;
@@ -63,7 +72,6 @@ export class WelcomePage extends TexraElement {
 
       .page {
         box-sizing: border-box;
-        container: welcome / inline-size;
         max-width: 720px;
         margin-inline: auto;
         padding: var(--wa-space-xl) var(--wa-space-l);
@@ -83,75 +91,8 @@ export class WelcomePage extends TexraElement {
         color: var(--color-text-secondary);
       }
 
-      /* Each part of the page is one band: its name beside its rows, or
-         above them where the page is narrow. */
       .bands {
         margin-top: var(--wa-space-xl);
-        border-top: var(--border-thin) solid var(--color-border);
-      }
-
-      .band {
-        display: grid;
-        gap: var(--wa-space-2xs) var(--wa-space-xl);
-        padding-block: var(--wa-space-s);
-        border-bottom: var(--border-thin) solid var(--color-border);
-      }
-
-      .band-name {
-        margin: 0;
-        font-size: var(--font-size-sm);
-        font-weight: var(--font-weight-normal);
-        line-height: var(--row-height);
-        color: var(--color-text-secondary);
-      }
-
-      .band-rows {
-        min-width: 0;
-      }
-
-      @container welcome (min-width: 560px) {
-        .band {
-          grid-template-columns: 6rem minmax(0, 1fr);
-        }
-      }
-
-      /* Rows share one leading column, so icons and checkboxes line up
-         down the page. */
-      .row {
-        display: flex;
-        align-items: center;
-        gap: var(--wa-space-s);
-        min-height: var(--row-height);
-        padding-block: var(--wa-space-3xs);
-      }
-
-      .row-lead {
-        display: grid;
-        flex: none;
-        place-items: center;
-        width: 1.25rem;
-        color: var(--color-text-secondary);
-      }
-
-      .row-text {
-        flex: 1;
-        min-width: 0;
-      }
-
-      .row-name {
-        display: block;
-        font-weight: var(--font-weight-medium);
-        overflow-wrap: anywhere;
-      }
-
-      .row-detail {
-        display: block;
-        ${captionDeclarations}
-        overflow-wrap: anywhere;
-      }
-
-      .row-end {
-        flex: none;
       }
 
       .ready {
@@ -267,26 +208,6 @@ export class WelcomePage extends TexraElement {
     this.send({ kind: 'onboarding', action });
   }
 
-  private renderRow(row: {
-    readonly lead: TemplateResult;
-    readonly name: string;
-    readonly detail?: string;
-    readonly end: TemplateResult | typeof nothing;
-  }): TemplateResult {
-    return html`<div class="row">
-      <span class="row-lead" aria-hidden="true">${row.lead}</span>
-      <span class="row-text">
-        <span class="row-name">${row.name}</span>
-        ${
-          row.detail === undefined
-            ? nothing
-            : html`<span class="row-detail">${row.detail}</span>`
-        }
-      </span>
-      <span class="row-end">${row.end}</span>
-    </div>`;
-  }
-
   private renderWay(way: {
     readonly id: string;
     readonly icon: IconName;
@@ -296,7 +217,7 @@ export class WelcomePage extends TexraElement {
     readonly primary: boolean;
     readonly onClick: () => void;
   }): TemplateResult {
-    return this.renderRow({
+    return renderRow({
       lead: waIcon(way.icon),
       name: way.name,
       detail: way.detail,
@@ -322,70 +243,69 @@ export class WelcomePage extends TexraElement {
     const chatGptPays = setupModels.some(
       (model) => model.usageRoute === 'chatgpt-subscription',
     );
-    return html`<section class="band" aria-labelledby="welcome-models">
-      <h2 id="welcome-models" class="band-name">Models</h2>
-      <div class="band-rows">
-        ${shown.map((model) => this.renderModel(model))}
-        ${
-          ready
-            ? this.renderRow({
-                lead: waIcon('plus'),
-                name: 'Add more models',
-                end: renderLabeledActionButton({
-                  id: 'welcomeAddModelsButton',
-                  text: adding ? 'Hide' : 'Show',
-                  expanded: adding,
-                  kind: 'ghost',
-                  className: 'is-compact',
-                  onClick: () => {
-                    this.addingModels = !adding;
-                  },
-                }),
-              })
-            : nothing
-        }
-        ${
-          adding && !chatGptPays
-            ? this.renderWay({
-                id: 'onboardingChatGptButton',
-                icon: 'comments',
-                name: SUBSCRIPTION_AUTH_COPY.chatgpt.subscriptionLabel,
-                detail: ONBOARDING_CHOICE_CHATGPT.description,
-                action: 'Sign in',
-                // The one accent on the page: the step that ends the funnel
-                // once a model is ready, the first way to connect one before.
-                primary: onboarding === 'needs-credential',
-                onClick: () => this.onboarding('signInChatGpt'),
-              })
-            : nothing
-        }
-        ${
-          adding
-            ? this.renderWay({
-                id: 'onboardingApiKeyButton',
-                icon: 'key',
-                name: OWN_API_KEYS.label,
-                detail: ONBOARDING_CHOICE_API_KEY.description,
-                action: 'Add a key',
-                primary: false,
-                onClick: () => this.onboarding('setApiKey'),
-              })
-            : nothing
-        }
-      </div>
-    </section>`;
+    return renderBand({
+      id: 'welcome-models',
+      name: 'Models',
+      rows: html`${shown.map((model) => this.renderModel(model))}
+      ${
+        ready
+          ? renderRow({
+              lead: waIcon('plus'),
+              name: 'Add more models',
+              end: renderLabeledActionButton({
+                id: 'welcomeAddModelsButton',
+                text: adding ? 'Hide' : 'Show',
+                expanded: adding,
+                kind: 'ghost',
+                className: 'is-compact',
+                onClick: () => {
+                  this.addingModels = !adding;
+                },
+              }),
+            })
+          : nothing
+      }
+      ${
+        adding && !chatGptPays
+          ? this.renderWay({
+              id: 'onboardingChatGptButton',
+              icon: 'comments',
+              name: SUBSCRIPTION_AUTH_COPY.chatgpt.subscriptionLabel,
+              detail: ONBOARDING_CHOICE_CHATGPT.description,
+              action: 'Sign in',
+              // The one accent on the page: the step that ends the funnel
+              // once a model is ready, the first way to connect one before.
+              primary: onboarding === 'needs-credential',
+              onClick: () => this.onboarding('signInChatGpt'),
+            })
+          : nothing
+      }
+      ${
+        adding
+          ? this.renderWay({
+              id: 'onboardingApiKeyButton',
+              icon: 'key',
+              name: OWN_API_KEYS.label,
+              detail: ONBOARDING_CHOICE_API_KEY.description,
+              action: 'Add a key',
+              primary: false,
+              onClick: () => this.onboarding('setApiKey'),
+            })
+          : nothing
+      }`,
+    });
   }
 
   private renderModel(model: SetupModel): TemplateResult {
     const access = modelAvailabilityLabel(model);
     return isModelOptionAvailable(model)
-      ? this.renderRow({
+      ? renderRow({
           lead: waIcon('cube'),
           name: model.label,
           detail: access,
           end: html`<span class="ready">${waIcon('check')} Ready</span>`,
         })
-      : this.renderRow({
+      : renderRow({
           lead: waIcon('triangle-exclamation'),
           name: model.label,
           end: html`<span class="quiet">${access}</span>`,
@@ -405,38 +325,55 @@ export class WelcomePage extends TexraElement {
     return suggested.length > 0 ? suggested : paths;
   }
 
+  /** The band of ways to get a project in: the folders other agents'
+   *  history names, on a host whose window opens several, and a starter
+   *  for a folder with no LaTeX files, on a host that makes one. */
   private renderProjects(): TemplateResult | typeof nothing {
-    const found = this.host.foundProjects;
-    if (found === null) return nothing;
+    const { foundProjects, banners } = this.host;
+    if (foundProjects === null && !banners.gettingStarted) return nothing;
+    return renderBand({
+      id: 'welcome-projects',
+      name: 'Projects',
+      rows: html`${
+        foundProjects === null ? nothing : this.renderHistory(foundProjects)
+      }
+      ${
+        banners.gettingStarted
+          ? renderProjectStarter({
+              start: (action) => this.send({ kind: 'gettingStarted', action }),
+            })
+          : nothing
+      }`,
+    });
+  }
+
+  private renderHistory(
+    found: NonNullable<HostSnapshot['foundProjects']>,
+  ): TemplateResult {
     const sources = HISTORY_SOURCES;
-    return html`<section class="band" aria-labelledby="welcome-projects">
-      <h2 id="welcome-projects" class="band-name">Projects</h2>
-      <div class="band-rows">
-        ${
-          found.status === 'read'
-            ? found.projects.length === 0
-              ? html`<p class="row quiet" role="status">
-                  No other folders in your ${sources} history.
-                </p>`
-              : this.renderFound(found.projects)
-            : found.status === 'reading'
-              ? html`<p class="row quiet" role="status">
-                  Looking for projects in your ${sources} history…
-                </p>`
-              : this.renderRow({
-                  lead: waIcon('magnifying-glass'),
-                  name: 'Bring in your projects',
-                  detail: `TeXRA can read your ${sources} session history to find the folders you worked in.`,
-                  end: renderLabeledActionButton({
-                    id: 'welcomeFindProjectsButton',
-                    text: 'Find my projects',
-                    kind: 'secondary',
-                    onClick: () => this.onboarding('findProjects'),
-                  }),
-                })
-        }
-      </div>
-    </section>`;
+    if (found.status === 'read') {
+      return found.projects.length === 0
+        ? html`<p class="row quiet" role="status">
+            No other folders in your ${sources} history.
+          </p>`
+        : this.renderFound(found.projects);
+    }
+    if (found.status === 'reading') {
+      return html`<p class="row quiet" role="status">
+        Looking for projects in your ${sources} history…
+      </p>`;
+    }
+    return renderRow({
+      lead: waIcon('magnifying-glass'),
+      name: 'Bring in your projects',
+      detail: `TeXRA can read your ${sources} session history to find the folders you worked in.`,
+      end: renderLabeledActionButton({
+        id: 'welcomeFindProjectsButton',
+        text: 'Find my projects',
+        kind: 'secondary',
+        onClick: () => this.onboarding('findProjects'),
+      }),
+    });
   }
 
   private renderFound(projects: readonly FoundProject[]): TemplateResult {

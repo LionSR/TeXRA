@@ -62,7 +62,7 @@ import './components/NewTaskHero';
 import './components/LaunchAttachments';
 import './components/SessionDrawer';
 import './components/FileSelectGroup';
-import './components/GettingStartedBanner';
+import './components/ProjectStarter';
 import './components/WelcomePage';
 import './components/RunHeader';
 import { editedProposal } from './proposalEdit';
@@ -287,7 +287,7 @@ export class ProgressApp extends LitElement {
       return html`<new-task-hero
           .projectName=${host.project.name}
         ></new-task-hero>
-        <getting-started-banner></getting-started-banner>`;
+        <project-starter></project-starter>`;
     }
     return html`<new-task-hero
       .projectName=${host.project.name}

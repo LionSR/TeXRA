@@ -6,7 +6,7 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { CommandId } from '@texra/shared/commands/catalog';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { TEXRA_SITE_URL } from '@ui/copy/guide';
-import { ONBOARDING_CARD_TITLE, TEXRA_TAGLINE } from '@ui/copy/onboarding';
+import { TEXRA_TAGLINE, WELCOME_TITLE } from '@ui/copy/onboarding';
 
 /**
  * No-workspace provider for `texra.mainView`. Keeping the same view id across
@@ -41,27 +41,53 @@ function renderWelcomeHtml(): string {
     content="default-src 'none'; style-src 'unsafe-inline';"
   />
   <style>
+    /* The welcome page's bands (the TeXRA panel's first-run page, once a
+       folder is open), restated over the editor's own tokens: this view
+       runs no script, so it cannot mount that page. */
     body {
       font-family: var(--vscode-font-family, ui-sans-serif, system-ui, sans-serif);
       font-size: var(--vscode-font-size, 13px);
       color: var(--vscode-foreground);
       background: transparent;
-      padding: 16px;
+      padding: 20px 16px;
       line-height: 1.5;
     }
     h1 {
-      margin: 0 0 8px;
-      font-size: 1.25rem;
+      margin: 0 0 4px;
+      font-size: 1.5em;
+      font-weight: 600;
       line-height: 1.25;
     }
-    p { margin: 0 0 12px; }
-    ol { margin: 0 0 14px; padding-left: 22px; }
-    li { margin-bottom: 6px; }
-    .actions {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 8px;
-      margin: 8px 0 16px;
+    p { margin: 0; }
+    .quiet { color: var(--vscode-descriptionForeground); }
+    .bands {
+      margin-top: 20px;
+      border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+    }
+    .band {
+      padding: 8px 0;
+      border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+    }
+    .band-name {
+      margin: 0;
+      font-size: 0.9em;
+      font-weight: 400;
+      line-height: 2.4;
+      color: var(--vscode-descriptionForeground);
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 36px;
+      padding: 2px 0;
+    }
+    .row-text { flex: 1; min-width: 0; }
+    .row-name { display: block; font-weight: 500; }
+    .row-detail {
+      display: block;
+      font-size: 0.9em;
+      color: var(--vscode-descriptionForeground);
     }
     a {
       color: var(--vscode-textLink-foreground);
@@ -72,11 +98,10 @@ function renderWelcomeHtml(): string {
       text-decoration: underline;
     }
     .button {
-      display: block;
+      flex: none;
       border: 1px solid var(--vscode-button-border, transparent);
       border-radius: 4px;
-      padding: 7px 10px;
-      text-align: center;
+      padding: 4px 10px;
       color: var(--vscode-button-foreground);
       background: var(--vscode-button-background);
     }
@@ -93,29 +118,52 @@ function renderWelcomeHtml(): string {
       color: var(--vscode-button-secondaryForeground);
       background: var(--vscode-button-secondaryHoverBackground);
     }
-    .link-list {
+    .footer {
       display: flex;
       flex-wrap: wrap;
       gap: 8px 12px;
-      margin-top: 10px;
+      margin-top: 16px;
     }
   </style>
 </head>
 <body>
-  <h1>Welcome to TeXRA</h1>
-  <p>${TEXRA_TAGLINE}</p>
-  <ol>
-    <li>Open a project folder (one folder at a time) or create the sample project.</li>
-    <li>${ONBOARDING_CARD_TITLE} in the TeXRA panel once the folder is open.</li>
-    <li>Run the setup assistant to check LaTeX tools and start your first task.</li>
-  </ol>
-  <div class="actions">
-    <a class="button" href="${openFolder}">Open folder</a>
-    <a class="button secondary" href="${createSample}">Create sample project</a>
+  <h1>${WELCOME_TITLE}</h1>
+  <p class="quiet">${TEXRA_TAGLINE}</p>
+  <div class="bands">
+    <section class="band" aria-labelledby="welcome-projects">
+      <h2 id="welcome-projects" class="band-name">Projects</h2>
+      <div class="row">
+        <span class="row-text">
+          <span class="row-name">Open a project folder</span>
+          <span class="row-detail">One folder at a time</span>
+        </span>
+        <a class="button" href="${openFolder}">Open folder</a>
+      </div>
+      <div class="row">
+        <span class="row-text">
+          <span class="row-name">Start from a sample</span>
+          <span class="row-detail">A short paper to try TeXRA on</span>
+        </span>
+        <a class="button secondary" href="${createSample}">Create sample project</a>
+      </div>
+      <div class="row">
+        <span class="row-text">
+          <span class="row-name">Clone a repository</span>
+        </span>
+        <a class="button secondary" href="${cloneRepo}">Clone</a>
+      </div>
+    </section>
+    <section class="band" aria-labelledby="welcome-models">
+      <h2 id="welcome-models" class="band-name">Models</h2>
+      <div class="row">
+        <span class="row-text">
+          <span class="row-detail">Once a folder is open, this panel lists the models you can use, offers the ways to connect one, and starts the setup assistant.</span>
+        </span>
+      </div>
+    </section>
   </div>
-  <div class="link-list">
+  <div class="footer">
     <a href="${openWalkthrough}">Open walkthrough</a>
-    <a href="${cloneRepo}">Clone repository</a>
     <a href="${TEXRA_SITE_URL}">Read docs</a>
   </div>
 </body>

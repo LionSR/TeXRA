@@ -73,7 +73,7 @@ export const ONBOARDING_CHOICE_SKIP_LABEL = 'Skip for now';
 export const ONBOARDING_SETUP_HANDOFF =
   "You're starting with the setup assistant: it checks your environment and helps you run your first task.";
 
-/** Button label and leading icon for each getting-started banner action. */
+/** Button label and leading icon for each project-starter action. */
 export const GETTING_STARTED_ACTION_PRESENTATION = Object.freeze({
   createSampleProject: Object.freeze({
     label: 'Create sample project',

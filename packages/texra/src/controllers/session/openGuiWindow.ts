@@ -199,8 +199,8 @@ export interface GuiWindowHost {
     readonly popOut: HostVerb<void>;
     readonly popBack: HostVerb<void>;
   };
-  /** Start a project from the getting-started card (a sample, an Overleaf
-   *  clone, an arXiv download). A host without it shows no card. */
+  /** Start a project from the project starter (a sample, an Overleaf
+   *  clone, an arXiv download). A host without it shows no starter. */
   readonly gettingStarted?: (action: GettingStartedAction) => HostVerb<void>;
   /** Open folders as projects of the window, where it holds several. The
    *  welcome page offers the folders other agents' history names only on a

@@ -119,7 +119,7 @@ interface Inputs {
   readonly planUsage: HostSnapshot['planUsage'];
   readonly workspaceRoots: HostSnapshot['workspaceRoots'];
   /** The project's files a program can take as input; a project with
-   *  none is offered the getting-started card. */
+   *  none is offered the project starter. */
   readonly inputFiles: readonly string[];
   readonly missingTools: readonly MissingTool[];
   readonly recording: HostSnapshot['recording'];
