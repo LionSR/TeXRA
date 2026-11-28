@@ -13,9 +13,9 @@ import {
   taskNotFoundText,
   formatCliHistoryText,
   listCliHistoryEntries,
-  parseCliHistoryId,
   readCliHistoryDetails,
   readCliHistoryExportInput,
+  requireTaskId,
   type CliHistoryDeleteResult,
 } from '../runtime/history';
 import { formatCliHistoryDeletionSummary } from '../runtime/historyLabels';
@@ -248,10 +248,7 @@ const historyShowCommand = cliCommand('show', {
     ),
   },
   run: (context, input) => {
-    const id = parseCliHistoryId(input.id);
-    if (!id) {
-      throw new CliUsageError({ message: `Invalid task id: ${input.id}` });
-    }
+    const id = requireTaskId(input.id);
     const exportFormat = Option.getOrUndefined(input.export);
     if (exportFormat !== undefined)
       return runHistoryExport(context, id, exportFormat);
@@ -274,10 +271,7 @@ const historyDeleteCommand = cliCommand('delete', {
   },
   run: (context, input) => {
     const rawId = Option.getOrUndefined(input.id);
-    const id = rawId ? parseCliHistoryId(rawId) : undefined;
-    if (rawId && !id) {
-      throw new CliUsageError({ message: `Invalid task id: ${rawId}` });
-    }
+    const id = rawId ? requireTaskId(rawId) : undefined;
     const target = input.all ? 'all' : id;
     if (!target) {
       throw new CliUsageError({ message: 'Expected a task id, or --all.' });

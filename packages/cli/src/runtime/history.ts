@@ -25,6 +25,7 @@ import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 import type { RunStatusKey } from '@texra/shared/session/runStatusKey';
 
 import { formatCliHistorySubject } from './historyLabels';
+import { CliUsageError } from './platform/cliContext';
 import {
   createConversationPreview,
   createConversationTranscript,
@@ -148,6 +149,15 @@ export type CliHistoryDeleteResult =
 
 export function parseCliHistoryId(raw: string): RunId | undefined {
   return isRunId(raw) ? raw : undefined;
+}
+
+/** The task id a command was given, refused as a usage error when it does
+ *  not parse, before the command opens anything. */
+export function requireTaskId(raw: string): RunId {
+  const id = parseCliHistoryId(raw);
+  if (id === undefined)
+    throw new CliUsageError({ message: `Invalid task id: ${raw}` });
+  return id;
 }
 
 /** The history readers take the project's session
