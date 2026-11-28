@@ -50,16 +50,13 @@ test.afterAll(async () => {
 });
 
 // No startup dialog: a fresh profile opens on the conversation, where the
-// "Connect a model" card stands in for the launcher until a credential
-// exists (a profile whose environment already carries a key opens on the
-// launcher).
+// welcome page stands in for the launcher until setup is started or
+// skipped.
 test('first-run screenshot', async () => {
   await launched.page.waitForFunction(
     () => {
       const root = document.querySelector('progress-app')?.shadowRoot;
-      return (
-        root?.querySelector('onboarding-welcome-card, session-composer') != null
-      );
+      return root?.querySelector('welcome-page, session-composer') != null;
     },
     undefined,
     { timeout: 15_000 },

@@ -205,6 +205,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
           host: hosts.run,
           runtime,
           openFiles: host.openFileDialog,
+          projects,
           postToRenderer: host.post,
           settings: options.settings,
           openExternalUrl: host.openExternalUrl,

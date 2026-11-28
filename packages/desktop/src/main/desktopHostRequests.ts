@@ -3,7 +3,8 @@
 // the preview host, the file pickers, its settings view, and the project's
 // launch path. It has no editor, no pop-out and no getting-started commands,
 // so the shared body refuses those requests and shows no getting-started
-// card.
+// card. Its window holds several projects, so it opens the folders the
+// welcome page found.
 
 import { Effect } from 'effect';
 import {
@@ -27,14 +28,16 @@ import {
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type { DesktopAgentRunHost } from './desktopAgentRunHost.js';
+import type { DesktopProjectRegistry } from './desktopProjects.js';
 
 interface DesktopHostRequestsOptions {
   host: DesktopAgentRunHost;
   runtime: ProcessRuntime;
   openFiles: OpenFilesDialog;
+  projects: DesktopProjectRegistry;
   postToRenderer(message: DesktopPush): void;
   /** The window's settings surface, absent while the window switches
-   *  projects; the onboarding card's sign-in goes through it. */
+   *  projects; the welcome page's sign-in goes through it. */
   settings(): DesktopSettingsIpc | undefined;
   openExternalUrl(url: string): Effect.Effect<void, HostFailed>;
 }
@@ -78,12 +81,22 @@ export const createDesktopHostRequests = (
               }),
             );
       }),
-      // The desktop has no walkthrough of its own: the card's "Open
+      // The desktop has no walkthrough of its own: the welcome page's "Open
       // walkthrough" opens the desktop docs, as the other links open.
       openGettingStarted: Effect.suspend(() =>
         openLink(options.openExternalUrl, DESKTOP_DOCS_URL),
       ),
     },
+    // Each folder joins the rail; the window then shows the first.
+    openProjects: (roots) =>
+      Effect.forEach(roots, (root) => options.projects.open(root)).pipe(
+        Effect.flatMap(([first]) =>
+          first === undefined
+            ? Effect.void
+            : options.projects.activate(first.roots.workspace),
+        ),
+        Effect.mapError((cause) => hostFailure('projects.open', cause)),
+      ),
     // A TeX file is built into the PDF tab and any other file goes to the
     // OS. The build takes this window's file services from the runtime's
     // context, which the session that forks it does not carry.

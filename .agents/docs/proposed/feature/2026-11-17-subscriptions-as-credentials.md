@@ -95,8 +95,8 @@ price of a plan turn.
    model, with a logged warning
    (`packages/harness/src/agent/runtime/helperModel.ts`), which spends plan
    quota on the most expensive model available.
-6. **First run.** The welcome card
-   (`packages/texra/src/ui/progress/components/OnboardingWelcomeCard.ts`)
+6. **First run.** The welcome page
+   (`packages/texra/src/ui/progress/components/WelcomePage.ts`)
    and the setup probe
    (`packages/texra/src/tools/setup/ProbeEnvironmentTool.ts`) know one plan;
    the other three are reachable only from Settings.

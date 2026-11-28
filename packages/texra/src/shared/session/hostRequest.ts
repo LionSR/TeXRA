@@ -168,8 +168,8 @@ export const HostCommandSchema = Schema.Union([
     ]),
     grant: Schema.optional(Schema.Literals(APPROVAL_BYPASS_KINDS)),
   }),
-  // The New-task state's banners and onboarding cards (host-owned state,
-  // HostSnapshot.banners and .onboarding).
+  // The New-task state's banners and the welcome page (host-owned state,
+  // HostSnapshot.banners, .onboarding, .setupModels and .foundProjects).
   Schema.Struct({
     kind: Schema.Literal('apiKeyBanner'),
     action: Schema.Literals(['set', 'guide']),
@@ -193,7 +193,13 @@ export const HostCommandSchema = Schema.Union([
       'runSetup',
       'skipSetup',
       'openGettingStarted',
+      'findProjects',
     ]),
+  }),
+  /** Open folders the welcome page found (`HostSnapshot.foundProjects`). */
+  Schema.Struct({
+    kind: Schema.Literal('openFoundProjects'),
+    paths: Schema.NonEmptyArray(Schema.NonEmptyString),
   }),
 ]);
 export type HostCommand = typeof HostCommandSchema.Type;

@@ -15,39 +15,58 @@ import {
 } from '@texra-ai/worldline/plugins';
 
 /**
+ * Each provider's setup model as the picker judges it now, in the providers'
+ * listed order: the one read behind the setup launch's model, the funnel's
+ * credential answer and the welcome page's provider rows.
+ */
+export const readSetupModels = Effect.fn('readSetupModels')(function* (
+  stores: SettingsStores,
+) {
+  const entries = Object.entries(SETUP_MODEL_BY_PROVIDER);
+  const options = yield* readModelOptions(
+    stores,
+    entries.map(([, model]) => model),
+  );
+  return Arr.zipWith(entries, options, ([provider], option) => ({
+    provider,
+    option,
+  }));
+});
+
+type SetupModels = Effect.Success<ReturnType<typeof readSetupModels>>;
+
+/**
  * The setup assistant's launch model: the first provider setup model the
  * picker reports available, preferring one a subscription pays for.
  */
-export const resolveSetupLaunchModel = Effect.fn('resolveSetupLaunchModel')(
-  function* (stores: SettingsStores) {
-    const models = Object.values(SETUP_MODEL_BY_PROVIDER);
-    const options = yield* readModelOptions(stores, models);
-    const byModel = new Map(options.map((option) => [option.model, option]));
-    const isRunnable = (model: string): boolean => {
-      const option = byModel.get(model);
-      return option !== undefined && isModelOptionAvailable(option);
-    };
-    const pick =
-      models.find(
-        (model) =>
-          byModel.get(model)?.usageRoute !== undefined && isRunnable(model),
-      ) ?? models.find(isRunnable);
-    if (pick !== undefined) return pick;
-    // A key that could not be read is neither a credential nor its absence:
-    // with nothing runnable, the answer is unknown, not "none".
-    const unreadable = Object.entries(SETUP_MODEL_BY_PROVIDER).find(
-      ([, model]) => byModel.get(model)?.availability === 'key-unreadable',
-    );
-    if (unreadable !== undefined) {
-      return yield* new StateReadFailed({
-        key: unreadable[0],
-        message: `Could not read the ${unreadable[0]} key, so whether setup has a model is unknown.`,
-        cause: undefined,
-      });
-    }
-    return null;
-  },
-);
+export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* (
+  setupModels: SetupModels,
+) {
+  const runnable = setupModels.filter(({ option }) =>
+    isModelOptionAvailable(option),
+  );
+  const pick =
+    runnable.find(({ option }) => option.usageRoute !== undefined) ??
+    runnable[0];
+  if (pick !== undefined) return pick.option.model;
+  // A key that could not be read is neither a credential nor its absence:
+  // with nothing runnable, the answer is unknown, not "none".
+  const unreadable = setupModels.find(
+    ({ option }) => option.availability === 'key-unreadable',
+  );
+  if (unreadable !== undefined) {
+    return yield* new StateReadFailed({
+      key: unreadable.provider,
+      message: `Could not read the ${unreadable.provider} key, so whether setup has a model is unknown.`,
+      cause: undefined,
+    });
+  }
+  return null;
+});
+
+/** {@link setupLaunchModelOf} over a fresh read of the setup models. */
+export const resolveSetupLaunchModel = (stores: SettingsStores) =>
+  Effect.flatMap(readSetupModels(stores), setupLaunchModelOf);
 
 /**
  * True when the setup launch has a model to launch with. A check that cannot

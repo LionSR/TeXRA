@@ -48,10 +48,10 @@ export class SessionBanners extends TexraElement {
   }
 
   /** Shown only once a credential that worked stops working (the host raises
-   *  it after a first task has finished). Until then the "Connect a model"
-   *  card is the one prompt, so the banner never repeats it on a first
-   *  install. Its first action is the card's first choice, so reconnecting
-   *  offers both ways to connect, not only one. */
+   *  it after a first task has finished). Until then the welcome page is
+   *  the one prompt, so the banner never repeats it on a first install. Its
+   *  first action is the page's first way to connect, so reconnecting
+   *  offers both ways, not only one. */
   private apiKeyBanner(): TemplateResult {
     return renderWarningBanner({
       id: 'apiKeyBanner',

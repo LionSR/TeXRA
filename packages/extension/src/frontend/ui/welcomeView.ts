@@ -15,7 +15,7 @@ import { ONBOARDING_CARD_TITLE, TEXRA_TAGLINE } from '@ui/copy/onboarding';
  * id caused the aux-bar position to be lost between sessions. Reloads the
  * window once a single folder is opened so the full activation path runs.
  * It asks for a folder only: the credential is asked once, by the
- * "Connect a model" card the TeXRA panel shows when the folder opens.
+ * welcome page the TeXRA panel shows when the folder opens.
  */
 class WelcomeWebviewProvider implements vscode.WebviewViewProvider {
   resolveWebviewView(webviewView: vscode.WebviewView): void {

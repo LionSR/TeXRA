@@ -198,7 +198,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         Effect.andThen(credentialsChanged()),
       );
     /** Every sign-in entry point of a window (the Models page, the
-     *  onboarding card, a command) ends here, so each tells the user the
+     *  welcome page, a command) ends here, so each tells the user the
      *  same thing and repaints the same pages. */
     const signInSubscription = (providerId: SubscriptionProviderId) =>
       subscriptionChange(

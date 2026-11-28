@@ -332,7 +332,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 - **A calmer task panel.** "Task" and "agent" are the only nouns. A task
   shows one header with one Stop and one menu, a finished task says what to
   do next, deleting asks first, and the grants a task holds show as chips
-  you can turn off. One "Connect a model" card asks for a first credential.
+  you can turn off.
+- **A welcome page on the first run.** The extension and the desktop app
+  open on one page that lists the model providers already usable (a ChatGPT
+  subscription, an API key in your environment or project `.env`), offers
+  the ways to connect another, and starts the setup assistant. In the
+  desktop app it can also find the folders you worked in with Claude Code
+  and Codex and open the ones you check as projects. It reads their session
+  history only when you ask, and only where each session ran.
 - **A dockable desktop workspace.** Arrange Agent, Files, editors, terminals
   and Browser in movable tab groups; layouts survive restarts and project
   switches. Each open project has one sidebar row with a status dot, its

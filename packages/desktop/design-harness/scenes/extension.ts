@@ -34,10 +34,12 @@ import {
   withProposal,
   withWaitingGrandchild,
 } from '@test/shared/session/fanOutScenario';
-import type { MissingTool } from '@texra/shared/session/hostSnapshot';
 import {
   emptyHostSnapshot,
+  projectName,
+  type FoundProject,
   type HostSnapshot,
+  type MissingTool,
 } from '@texra/shared/session/hostSnapshot';
 import {
   applySurfaceAction,
@@ -184,16 +186,92 @@ function firstRun(
   missingTools: MissingTool[] = [LATEXINDENT],
 ): TemplateResult {
   const view = emptyView(PROJECT.key);
+  return sidebar(
+    view,
+    surface(view, { kind: 'selectNew' }),
+    firstRunHost(onboarding, missingTools),
+  );
+}
+
+/** The providers a first run finds: with a model ready, a ChatGPT
+ *  subscription and an Anthropic key; without, none. */
+const SETUP_MODELS: HostSnapshot['setupModels'] = [
+  {
+    provider: 'openai',
+    label: 'OpenAI',
+    availability: 'subscription-access',
+    usageRoute: 'chatgpt-subscription',
+  },
+  { provider: 'anthropic', label: 'Anthropic', availability: 'provider-key' },
+  { provider: 'google', label: 'Google', availability: 'missing-key' },
+];
+
+function firstRunHost(
+  onboarding: HostSnapshot['onboarding'],
+  missingTools: MissingTool[] = [LATEXINDENT],
+): HostSnapshot {
   const base = host();
-  return sidebar(view, surface(view, { kind: 'selectNew' }), {
+  return {
     ...base,
     onboarding,
+    setupModels: SETUP_MODELS.map((model) =>
+      onboarding === 'needs-credential'
+        ? { ...model, availability: 'missing-key', usageRoute: undefined }
+        : model,
+    ),
     banners: {
       ...base.banners,
       dependency: missingTools,
       gettingStarted: true,
     },
-  });
+  };
+}
+
+/** Folders as another agent's history names them. */
+const found = (
+  path: string,
+  sessions: number,
+  lastActive: string,
+  sources: FoundProject['sources'],
+): FoundProject => ({
+  path,
+  name: projectName(path),
+  sources,
+  sessions,
+  lastActive,
+  suggested: sessions >= 3 && !lastActive.includes('month'),
+});
+const FOUND_PROJECTS: FoundProject[] = [
+  found('/Users/ada/papers/tensor-network-bounds', 41, 'yesterday', [
+    'claude-code',
+    'codex',
+  ]),
+  found('/Users/ada/papers/lattice-gauge-notes', 12, '6 days ago', ['codex']),
+  found('/Users/ada/code/dmrg-sweeps', 7, '3 weeks ago', ['claude-code']),
+  found('/Users/ada/teaching/qft-problem-sets', 2, 'last month', ['codex']),
+  found(
+    '/Users/ada/papers/archive/2024-entanglement-review',
+    9,
+    '4 months ago',
+    ['claude-code'],
+  ),
+];
+
+/** The desktop's center column on a first run, with what the welcome page
+ *  offers to open. */
+function desktopWelcome(
+  onboarding: HostSnapshot['onboarding'],
+  foundProjects: HostSnapshot['foundProjects'],
+): TemplateResult {
+  const view = emptyView(PROJECT.key);
+  return html`<div class="h-ext h-ext-wide" id="frame">
+    <progress-app
+      .view=${view}
+      .surface=${surface(view, { kind: 'selectNew' })}
+      .host=${{ ...firstRunHost(onboarding, []), foundProjects }}
+      placement="embedded"
+    ></progress-app>
+  </div>`;
 }
 
 /** The desktop app's center column: the same element, its own chrome
@@ -511,12 +589,20 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
     const view = fanOutView();
     return sidebar(view, surface(view, { kind: 'selectNew' }));
   },
-  // First open with a key: the setup funnel, no .tex yet, a missing tool.
+  // First open with a model ready: the welcome page lists it and starts
+  // setup.
   'ext-first-run': () => firstRun('setup'),
   // Setup done, still no .tex in the folder: the project starter.
   'ext-no-tex': () => firstRun('done', [LATEXINDENT, ...IMAGE_TOOLS]),
-  // First open without a credential: the "Connect a model" card.
+  // First open without a credential: the welcome page's ways to connect.
   'ext-no-credential': () => firstRun('needs-credential'),
+  // The desktop's first run: the page also offers the folders other
+  // agents' history names, read once asked for.
+  'desktop-welcome': () => desktopWelcome('setup', { status: 'idle' }),
+  'desktop-welcome-projects': () =>
+    desktopWelcome('setup', { status: 'read', projects: FOUND_PROJECTS }),
+  'desktop-welcome-no-credential': () =>
+    desktopWelcome('needs-credential', { status: 'idle' }),
   // A credential that worked stopped working: the banner, not the card.
   'ext-credential-lost': () => {
     const view = emptyView(PROJECT.key);

@@ -48,7 +48,6 @@ import {
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
 import { registerTeXRAWebAwesomeIcons, waIcon } from '@ui/wa/webAwesomeIcons';
-import { ONBOARDING_SETUP_HANDOFF } from '@ui/copy/onboarding';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import { requestErrorText } from '@ui/copy/requestErrors';
 
@@ -64,7 +63,7 @@ import './components/LaunchAttachments';
 import './components/SessionDrawer';
 import './components/FileSelectGroup';
 import './components/GettingStartedBanner';
-import './components/OnboardingWelcomeCard';
+import './components/WelcomePage';
 import './components/RunHeader';
 import { editedProposal } from './proposalEdit';
 import { actionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
@@ -91,10 +90,6 @@ export class ProgressApp extends LitElement {
   private toggleDrawer = (): void => {
     this.dispatchEvent(SessionUiEvents.surface({ kind: 'toggleDrawer' }));
   };
-
-  private onboarding(action: 'runSetup' | 'skipSetup'): void {
-    this.dispatchEvent(SessionUiEvents.host({ kind: 'onboarding', action }));
-  }
 
   /** The window's own items: pop the view out or back. The New-task header shows them in its menu; a run's header
    *  appends them to the run's. An embedded shell's host owns its window. */
@@ -284,32 +279,10 @@ export class ProgressApp extends LitElement {
     `;
   }
 
-  /** The hero slot holds one card: setup while the funnel is
-   *  pending, else the project starter while the folder has no LaTeX
-   *  files, else the prompt. Without a credential the welcome card
-   *  replaces the whole state (see below). */
+  /** The hero slot holds one card: the project starter while the folder
+   *  has no LaTeX files, else the prompt. Until the onboarding funnel is
+   *  done the welcome page replaces the whole state (see below). */
   private renderHero(host: HostSnapshot): TemplateResult {
-    if (host.onboarding === 'setup') {
-      return html`<section class="hero" aria-labelledby="shell-hero-title">
-        <div class="hero-mark" aria-hidden="true">${waIcon('rocket')}</div>
-        <h1 id="shell-hero-title">Set up ${host.project.name}</h1>
-        <p>${ONBOARDING_SETUP_HANDOFF}</p>
-        <div class="hero-actions">
-          ${renderLabeledActionButton({
-            id: 'onboardingRunSetupButton',
-            icon: 'rocket',
-            text: commandCatalogById['texra.runSetupAssistant'].title,
-            kind: 'primary',
-            onClick: () => this.onboarding('runSetup'),
-          })}
-          ${renderLabeledActionButton({
-            id: 'onboardingSkipSetupButton',
-            text: 'Skip setup',
-            onClick: () => this.onboarding('skipSetup'),
-          })}
-        </div>
-      </section>`;
-    }
     if (host.banners.gettingStarted) {
       return html`<new-task-hero
           .projectName=${host.project.name}
@@ -359,12 +332,13 @@ export class ProgressApp extends LitElement {
     surface: Surface,
     host: HostSnapshot,
   ): TemplateResult {
-    if (host.onboarding === 'needs-credential') {
-      // Without a credential the pickers and files are meaningless: the
-      // welcome card replaces the whole New-task state.
+    if (host.onboarding !== 'done') {
+      // A first run starts from what is set up, not from an empty prompt:
+      // the welcome page replaces the whole New-task state until the user
+      // starts or skips setup.
       return html`
         <div class="empty">
-          <onboarding-welcome-card></onboarding-welcome-card>
+          <welcome-page .host=${host}></welcome-page>
         </div>
       `;
     }

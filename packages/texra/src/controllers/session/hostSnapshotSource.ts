@@ -57,9 +57,11 @@ import type {
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { planUsageOf } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { workspaceInputFiles } from '@texra/controllers/session/workspaceFileOptions';
+import { getProviderDisplayName } from '@texra/model/providerPresentation';
 import {
-  hasUsableSetupCredential,
   loadModelOptions,
+  readSetupModels,
+  setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
 import { missingDependencyTools } from '@latex/latexToolchain';
 import {
@@ -68,6 +70,8 @@ import {
   readOnboardingFlags,
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
+import { findAgentHistoryProjects } from '@texra/controllers/onboarding/agentHistoryProjects';
+import type { PlatformError } from 'effect/PlatformError';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
@@ -101,6 +105,9 @@ interface HostSnapshotSourceOptions {
    *  sample, an Overleaf clone, an arXiv download) while the folder has no
    *  LaTeX files. A host with its own setup surfaces shows none of them. */
   setupNotices: boolean;
+  /** Whether the host's window can open another folder as a project: the
+   *  welcome page then offers the folders other agents' history names. */
+  opensProjects: boolean;
 }
 
 /** What the producers write; the snapshot is {@link snapshotOf} of it. */
@@ -121,6 +128,9 @@ interface Inputs {
   readonly dismissed: ReadonlySet<DismissibleBanner>;
   /** Whether a usable credential exists; undefined until a check answers. */
   readonly credential: boolean | undefined;
+  /** Each provider's setup model, from the read that answers `credential`. */
+  readonly setupModels: HostSnapshot['setupModels'];
+  readonly foundProjects: HostSnapshot['foundProjects'];
   /** The user's onboarding flags; undefined until a read answers, which is
    *  not "never skipped, no run yet". */
   readonly flags:
@@ -180,6 +190,20 @@ export interface HostSnapshotSource {
   setServiceBanner(
     banner: HostSnapshot['banners']['service'],
   ): Effect.Effect<void>;
+  /** Read Claude Code's and Codex's session history for the folders worked
+   *  in, on the user's ask. A read that fails leaves the offer as it was. */
+  readonly findProjects: Effect.Effect<
+    void,
+    PlatformError,
+    FileSystem.FileSystem | Path.Path
+  >;
+  /** Open the found folders among `paths` with `open`, then take them off
+   *  the list. A path the list does not hold is not opened: the list is
+   *  what the user was shown. */
+  openFoundProjects<E, R>(
+    paths: readonly string[],
+    open: (paths: readonly string[]) => Effect.Effect<void, E, R>,
+  ): Effect.Effect<void, E, R>;
 }
 
 /** A failed read keeps its fields' last values and says why at `warn`, so
@@ -228,6 +252,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       service: null,
       dismissed: new Set(),
       credential: undefined,
+      setupModels: [],
+      foundProjects: options.opensProjects ? { status: 'idle' } : null,
       flags: undefined,
     });
     /** Write `patch` when it changes a field's value, so an unchanged write
@@ -321,11 +347,28 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           )
         : Effect.void,
     );
+    // One read answers both: whether any provider's setup model can run,
+    // and which providers' can, so the welcome page never lists a provider
+    // as ready while the funnel says no model is.
     const loadCredential = yield* producer(
       'the provider credentials',
-      underProjectEnv(hasUsableSetupCredential(stores)).pipe(
-        Effect.flatMap((credential) => write({ credential })),
-      ),
+      Effect.gen(function* () {
+        const models = yield* readSetupModels(stores);
+        const launchModel = yield* setupLaunchModelOf(models);
+        const setupModels = yield* Effect.forEach(
+          models,
+          ({ provider, option }) =>
+            Effect.map(getProviderDisplayName(stores, provider), (label) => ({
+              provider,
+              label,
+              availability: option.availability,
+              ...(option.usageRoute !== undefined && {
+                usageRoute: option.usageRoute,
+              }),
+            })),
+        );
+        yield* write({ credential: launchModel !== null, setupModels });
+      }).pipe(underProjectEnv),
     );
     const loadFlags = yield* producer(
       'the onboarding flags',
@@ -433,7 +476,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       recording: s.recording,
       banners: {
         // A credential that worked stopped working: raised only once a task
-        // has finished; before that the "Connect a model" card is the prompt.
+        // has finished; before that the welcome page is the prompt.
         apiKey:
           options.setupNotices &&
           s.credential === false &&
@@ -457,6 +500,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               hasCredential: s.credential,
               ...s.flags,
             }),
+      setupModels: s.setupModels,
+      foundProjects: s.foundProjects,
     });
 
     return {
@@ -500,6 +545,44 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               }),
         ),
       setServiceBanner: (service) => write({ service }),
+      findProjects: Effect.gen(function* () {
+        const before = (yield* SubscriptionRef.get(inputs)).foundProjects;
+        yield* write({ foundProjects: { status: 'reading' } });
+        const projects = yield* findAgentHistoryProjects().pipe(
+          Effect.onError(() => write({ foundProjects: before })),
+        );
+        yield* write({
+          foundProjects: {
+            status: 'read',
+            // The window's own folder is already open.
+            projects: projects.filter(({ path }) => path !== options.root),
+          },
+        });
+      }),
+      openFoundProjects: (paths, open) =>
+        Effect.gen(function* () {
+          const { foundProjects } = yield* SubscriptionRef.get(inputs);
+          if (foundProjects?.status !== 'read') return;
+          const listed = foundProjects.projects.filter(({ path }) =>
+            paths.includes(path),
+          );
+          if (listed.length === 0) return;
+          const opened = listed.map(({ path }) => path);
+          yield* open(opened);
+          yield* SubscriptionRef.update(inputs, (s): Inputs =>
+            s.foundProjects?.status === 'read'
+              ? {
+                  ...s,
+                  foundProjects: {
+                    status: 'read',
+                    projects: s.foundProjects.projects.filter(
+                      ({ path }) => !opened.includes(path),
+                    ),
+                  },
+                }
+              : s,
+          );
+        }),
     };
   },
 );
