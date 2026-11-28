@@ -160,7 +160,7 @@ const trusted = Effect.fn('plugin_manager.trusted')(function* (
   if (answer === 'allow') return true;
   if (operation === 'trust' && answer !== 'ask')
     return yield* new ToolError(
-      `Trusting the native module of ${review.name} takes a person's own answer, and this run cannot ask one: ${answer.reason.replace(/\.$/, '')}. A person must enable ${review.name} themselves, outside this run.`,
+      `Trusting the native module of ${review.name} takes the user's own answer, and this run cannot ask them: ${answer.reason.replace(/\.$/, '')}. The user must enable ${review.name} themselves, outside this run.`,
     );
   const decision =
     answer === 'ask' ? (yield* call.requests.open(payload)).decision : answer;
@@ -229,7 +229,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       const names = added.map(({ name }) => name).join(', ');
       return {
         status: 'executed' as const,
-        output: `Installed ${names}, disabled. \`enable\` asks the person to trust it and loads it.`,
+        output: `Installed ${names}, disabled. \`enable\` asks the user to trust it and loads it.`,
         summary: `Installed ${names}`,
       };
     }
