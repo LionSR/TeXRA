@@ -25,8 +25,8 @@ const LineRangeObjectSchema = Schema.Struct({
 );
 
 /**
- * The line range a file-viewing tool takes (`read_file`'s `range`, the memory
- * and executions tools' `view_range`): `{start, end}`, or the `[start, end]`
+ * The line range a file-viewing tool takes (`read_file`'s `range`, the
+ * executions tool's `view_range`): `{start, end}`, or the `[start, end]`
  * array models also send, decoded to the same object.
  */
 export const LineRangeSchema = Schema.Union([
