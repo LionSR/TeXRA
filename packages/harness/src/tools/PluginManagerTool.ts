@@ -260,10 +260,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
           `Enabled ${input.name}. ${NEXT_STEP}`,
           ...(shown.length === 0
             ? ['It was trusted as it is already.']
-            : [
-                'What the user trusted:',
-                ...shown.map((line) => `  ${line}`),
-              ]),
+            : ['What the user trusted:', ...shown.map((line) => `  ${line}`)]),
         ].join('\n'),
         summary: `Enabled ${input.name}`,
       };
