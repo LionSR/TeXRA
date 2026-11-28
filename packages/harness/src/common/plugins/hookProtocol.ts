@@ -6,7 +6,7 @@
 // that names the hooks is `./hookConfig`'s.
 
 // Third-party imports
-import { Predicate, Result, Schema } from 'effect';
+import { Predicate, Result, Schema, Struct } from 'effect';
 
 // Local imports
 import { safeParseJson } from '@common/parsing/safeParseJson';
@@ -80,12 +80,45 @@ export type HookInput = typeof HookInputSchema.Encoded;
 
 // -------------------------------------------------------------------- output
 
+/**
+ * The output fields the reference defines and this build does not act on,
+ * by where they are written: still validated, so a hook that sets one is
+ * told it was ignored, in this order (`setIn`).
+ */
+const NOT_ACTED_ON = {
+  common: {
+    stopReason: Schema.optional(Schema.String),
+    suppressOutput: Schema.optional(Schema.Boolean),
+    terminalSequence: Schema.optional(Schema.String),
+  },
+  SessionStart: {
+    initialUserMessage: Schema.optional(Schema.String),
+    sessionTitle: Schema.optional(Schema.String),
+    watchPaths: Schema.optional(Schema.Array(Schema.String)),
+    reloadSkills: Schema.optional(Schema.Boolean),
+  },
+  UserPromptSubmit: {
+    sessionTitle: Schema.optional(Schema.String),
+    suppressOriginalPrompt: Schema.optional(Schema.Boolean),
+  },
+  PostToolUse: {
+    updatedToolOutput: Schema.optional(Schema.Unknown),
+    updatedMCPToolOutput: Schema.optional(Schema.Unknown),
+    classifierContext: Schema.optional(Schema.String),
+  },
+} as const;
+
+/** The fields of `fields` that `output` sets. */
+const setIn = <F extends Schema.Struct.Fields>(
+  fields: F,
+  output: { readonly [K in keyof F]?: unknown } | undefined,
+): string[] =>
+  Struct.keys(fields).filter((field) => output?.[field] !== undefined);
+
 const CommonOutput = {
   continue: Schema.optional(Schema.Boolean),
-  stopReason: Schema.optional(Schema.String),
-  suppressOutput: Schema.optional(Schema.Boolean),
   systemMessage: Schema.optional(Schema.String),
-  terminalSequence: Schema.optional(Schema.String),
+  ...NOT_ACTED_ON.common,
 };
 
 const specific = <E extends HookEvent, const F extends Schema.Struct.Fields>(
@@ -106,17 +139,13 @@ const StopOutput = <E extends 'Stop' | 'SubagentStop'>(event: E) =>
     }),
   });
 
-/** Each event's stdout JSON. A field the reference defines and v1 does not
- *  act on is still validated, so it can be named as ignored. */
+/** Each event's stdout JSON. */
 const HookOutputSchemas = {
   SessionStart: Schema.Struct({
     ...CommonOutput,
     hookSpecificOutput: specific('SessionStart', {
       additionalContext: Schema.optional(Schema.String),
-      initialUserMessage: Schema.optional(Schema.String),
-      sessionTitle: Schema.optional(Schema.String),
-      watchPaths: Schema.optional(Schema.Array(Schema.String)),
-      reloadSkills: Schema.optional(Schema.Boolean),
+      ...NOT_ACTED_ON.SessionStart,
     }),
   }),
   UserPromptSubmit: Schema.Struct({
@@ -125,8 +154,7 @@ const HookOutputSchemas = {
     reason: Schema.optional(Schema.String),
     hookSpecificOutput: specific('UserPromptSubmit', {
       additionalContext: Schema.optional(Schema.String),
-      sessionTitle: Schema.optional(Schema.String),
-      suppressOriginalPrompt: Schema.optional(Schema.Boolean),
+      ...NOT_ACTED_ON.UserPromptSubmit,
     }),
   }),
   PreToolUse: Schema.Struct({
@@ -149,9 +177,7 @@ const HookOutputSchemas = {
     reason: Schema.optional(Schema.String),
     hookSpecificOutput: specific('PostToolUse', {
       additionalContext: Schema.optional(Schema.String),
-      classifierContext: Schema.optional(Schema.String),
-      updatedToolOutput: Schema.optional(Schema.Unknown),
-      updatedMCPToolOutput: Schema.optional(Schema.Unknown),
+      ...NOT_ACTED_ON.PostToolUse,
     }),
   }),
   Stop: StopOutput('Stop'),
@@ -293,12 +319,7 @@ function effectOf(
         post.decision === 'block' ? post.reason : undefined,
         hso?.additionalContext,
       ]);
-      for (const field of [
-        'updatedToolOutput',
-        'updatedMCPToolOutput',
-        'classifierContext',
-      ] as const)
-        if (hso?.[field] !== undefined) ignored.push(field);
+      ignored.push(...setIn(NOT_ACTED_ON.PostToolUse, hso));
       break;
     }
     case 'UserPromptSubmit': {
@@ -312,9 +333,9 @@ function effectOf(
       context = joined([prompt.hookSpecificOutput?.additionalContext]);
       if (prompt.decision === 'block')
         ignored.push('decision: "block" (blocking a prompt)');
-      for (const field of ['sessionTitle', 'suppressOriginalPrompt'] as const)
-        if (prompt.hookSpecificOutput?.[field] !== undefined)
-          ignored.push(field);
+      ignored.push(
+        ...setIn(NOT_ACTED_ON.UserPromptSubmit, prompt.hookSpecificOutput),
+      );
       break;
     }
     case 'SessionStart': {
@@ -322,13 +343,7 @@ function effectOf(
       if (Result.isFailure(read)) return Result.fail(read.failure);
       const hso = (output = read.success).hookSpecificOutput;
       context = joined([hso?.additionalContext]);
-      for (const field of [
-        'initialUserMessage',
-        'sessionTitle',
-        'watchPaths',
-        'reloadSkills',
-      ] as const)
-        if (hso?.[field] !== undefined) ignored.push(field);
+      ignored.push(...setIn(NOT_ACTED_ON.SessionStart, hso));
       break;
     }
     case 'Stop':
@@ -355,19 +370,14 @@ function effectOf(
       break;
     }
   }
-  // The fields every event's output may carry and v1 does not act on.
-  const common: string[] = [];
-  if (output.continue === false) common.push('continue: false');
-  for (const field of [
-    'stopReason',
-    'suppressOutput',
-    'terminalSequence',
-  ] as const)
-    if (output[field] !== undefined) common.push(field);
   return Result.succeed({
     ...answer,
     context,
-    ignored: [...common, ...ignored],
+    ignored: [
+      ...(output.continue === false ? ['continue: false'] : []),
+      ...setIn(NOT_ACTED_ON.common, output),
+      ...ignored,
+    ],
     systemMessage: output.systemMessage ?? null,
   });
 }
