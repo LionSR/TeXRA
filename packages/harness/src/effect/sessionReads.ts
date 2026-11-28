@@ -209,8 +209,8 @@ export function sessionReads(
         readRunEnd: read(stored.readRunEnd()),
         readResult: read(stored.readResult()),
         readWorkspaceFiles: readRecordedWorkspaceFiles(runId).pipe(
-          Effect.flatMap(([config, paths]) =>
-            listRunWorkspaceFiles(config, paths),
+          Effect.flatMap(([record, paths]) =>
+            listRunWorkspaceFiles(record, paths),
           ),
           read,
         ),

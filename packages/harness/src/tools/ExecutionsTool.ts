@@ -612,8 +612,8 @@ const readFile = Effect.fn('ExecutionsTool.readFile')(function* (
 
 const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
   function* (runId: RunId) {
-    const [config, paths] = yield* readRecordedWorkspaceFiles(runId);
-    const entries = yield* listRunWorkspaceFiles(config, paths);
+    const [record, paths] = yield* readRecordedWorkspaceFiles(runId);
+    const entries = yield* listRunWorkspaceFiles(record, paths);
 
     if (entries.length === 0) {
       return executed(`No workspace files recorded for run ${runId}.`);
@@ -630,11 +630,11 @@ const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
 
 const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
   function* (runId: RunId, filePath: string, viewRange?: LineRange) {
-    const [config, paths] = yield* readRecordedWorkspaceFiles(runId);
+    const [record, paths] = yield* readRecordedWorkspaceFiles(runId);
     const recordedPaths = new Set(
       paths.flatMap((candidate) => {
         const resolvedCandidate = resolveRunWorkspaceFilePath(
-          config,
+          record,
           candidate,
         );
         return resolvedCandidate ? [resolvedCandidate.path] : [];
@@ -642,7 +642,7 @@ const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
     );
     /** The recorded workspace file `candidate` names, when it names one. */
     const recordedFile = (candidate: string) => {
-      const candidateFile = resolveRunWorkspaceFilePath(config, candidate);
+      const candidateFile = resolveRunWorkspaceFilePath(record, candidate);
       return candidateFile && recordedPaths.has(candidateFile.path)
         ? candidateFile
         : undefined;

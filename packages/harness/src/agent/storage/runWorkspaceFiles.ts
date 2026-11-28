@@ -10,11 +10,13 @@ import { meansAbsent } from '@utils/files/fsEntryExists';
 
 import { getRunRecords } from './runOwnership';
 
-/** What a run's workspace files are read from: its config, whose working
- *  directory they resolve under, and the paths its finished calls edited. */
+/** What a run's workspace files are read from: its record, whose working
+ *  directory they resolve under (an agent's config or a program's or
+ *  background run's record alike), and the paths its finished calls
+ *  edited. */
 export const readRecordedWorkspaceFiles = (runId: RunId) => {
   const records = getRunRecords(runId);
-  return Effect.all([records.readConfig(), records.readWorkspaceFiles()], {
+  return Effect.all([records.readRunRecord(), records.readWorkspaceFiles()], {
     concurrency: 2,
   });
 };
