@@ -144,21 +144,6 @@ export function formatFileView({
   return { status: 'executed', output: segments.join('\n'), summary };
 }
 
-/**
- * Format tool output with a header and content.
- */
-export function formatToolOutput(
-  header: string,
-  content: string | string[] | null,
-  noMatchesText: string = '(no entries)',
-): string {
-  if (!content || (Array.isArray(content) && content.length === 0)) {
-    return `${header}\n${noMatchesText}`;
-  }
-  const body = Array.isArray(content) ? content.join('\n') : content;
-  return `${header}\n${body}`;
-}
-
 // ============================================================================
 // Offset-based pagination for tool listings
 // ============================================================================

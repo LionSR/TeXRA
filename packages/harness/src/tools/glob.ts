@@ -17,7 +17,6 @@ import { ToolContext } from '@tools/core/ToolTypes';
 import { ToolError, ToolResult } from '@shared/schemas';
 import { resolveToolPath } from '@tools/pathResolution';
 import { getGitignoreMatcher } from '@tools/gitignore';
-import { formatToolOutput } from '@tools/formatting';
 import { executed } from '@tools/core/result';
 import { toPosixPath } from '@utils/core/pathCore';
 import { listedEntryGone } from '@utils/files/fsEntryExists';
@@ -145,7 +144,7 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
   const count = lines.length;
   const header = `Found ${formatResultCount(count, 'file')} matching "${input.pattern}" under ${display}`;
   return executed(
-    formatToolOutput(header, lines, '(no matches)'),
+    `${header}\n${count === 0 ? '(no matches)' : lines.join('\n')}`,
     `Found ${formatResultCount(count, 'file')} for "${input.pattern}" in ${display}`,
   );
 });
