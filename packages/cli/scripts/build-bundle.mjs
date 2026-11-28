@@ -15,10 +15,6 @@ const reactDevtoolsStub = path.join(
 
 const {
   values: {
-    // `--harness` bundles the PTY validator's TUI harness (scripts/tui-harness.tsx)
-    // through this same build graph, so validate-tui exercises the configuration
-    // that ships. It stays unminified for readable failure traces.
-    harness,
     // `--serve` bundles the headless background service (`texra serve` with no
     // chat TUI), the file the VS Code extension and the desktop app ship.
     serve,
@@ -32,30 +28,25 @@ const {
 } = parseArgs({
   args: process.argv.slice(2).filter((arg) => arg !== '--'),
   options: {
-    harness: { type: 'boolean' },
     serve: { type: 'boolean' },
     'host-harness': { type: 'boolean' },
     'sdk-harness': { type: 'boolean' },
   },
 });
 const configuredOutfile = process.env.TEXRA_CLI_BUNDLE_OUTFILE?.trim();
-const entryPoint = harness
-  ? 'scripts/tui-harness.tsx'
-  : hostHarness
-    ? 'scripts/service-host-harness.ts'
-    : sdkHarness
-      ? 'scripts/sdk-harness.ts'
-      : serve
-        ? 'src/bin/texraServe.ts'
-        : 'src/bin/texra.ts';
-const outfile = harness
-  ? 'dist/bin/tui-harness.js'
-  : hostHarness
-    ? configuredOutfile || 'dist/bin/service-host-harness.js'
-    : sdkHarness
-      ? configuredOutfile || 'dist/bin/sdk-harness.js'
-      : configuredOutfile ||
-        (serve ? 'dist/bin/texra-serve.js' : 'dist/bin/texra.js');
+const entryPoint = hostHarness
+  ? 'scripts/service-host-harness.ts'
+  : sdkHarness
+    ? 'scripts/sdk-harness.ts'
+    : serve
+      ? 'src/bin/texraServe.ts'
+      : 'src/bin/texra.ts';
+const outfile = hostHarness
+  ? configuredOutfile || 'dist/bin/service-host-harness.js'
+  : sdkHarness
+    ? configuredOutfile || 'dist/bin/sdk-harness.js'
+    : configuredOutfile ||
+      (serve ? 'dist/bin/texra-serve.js' : 'dist/bin/texra.js');
 /** The `texra` command the package's `bin` names (see the build's end). */
 const LAUNCHER = 'dist/texra.js';
 const includeInternalValidationModel =
@@ -108,7 +99,7 @@ try {
       'react-devtools-core': reactDevtoolsStub,
     },
     outfile,
-    minify: !harness,
+    minify: true,
     sourcemap: false,
     legalComments: 'none',
     // The React Compiler runs as a Babel pre-pass scoped to .tsx files under

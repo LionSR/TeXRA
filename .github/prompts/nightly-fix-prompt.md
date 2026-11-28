@@ -56,7 +56,6 @@ Reproduce every failure that runs on Linux before you change anything:
 
 - kernel shards: `pnpm run test <path to the suite>`, with the project the
   job used;
-- TUI frames: `pnpm --filter @texra-ai/cli validate:tui -- <scenario>`;
 - CLI runtime: `pnpm --filter @texra-ai/cli validate:run`;
 - packed example: `pnpm --filter @texra-ai/worldline run example:packed`;
 - extension package: `pnpm --filter texra build:fast` then
