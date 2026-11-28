@@ -11,10 +11,8 @@ import { Cause, Effect } from 'effect';
 import {
   isPlainReturnInput,
   isCtrlInput,
-  isEscapeInput,
   isTextInputNewlineInput,
   isUnhandledControlInput,
-  metaChordInput,
 } from '@cli/tui/inputKeys';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
 import { textDisplayWidth } from '@cli/runtime/terminal/terminalText';
@@ -39,8 +37,6 @@ import type { ProcessServices } from '@texra-ai/worldline/host';
 import { GLYPH_CARET, POINTER } from '@cli/tui/ui/glyphs';
 
 const IMAGE_PASTE_TIMEOUT_MS = 15_000;
-
-const ESC_SLASH_PREFIX = '\u001B/';
 
 interface TextInputProps {
   readonly value: string;
@@ -90,10 +86,7 @@ interface TextInputProps {
     cursor: number,
     key: Key,
   ) => boolean;
-  /** Apply an edit on two entry points: when Escape is received before normal
-   *  text handling, and when the `/` escape-slash sequence (palette
-   *  accept) is received at the start of an input chunk — the chunk's remaining
-   *  input is then routed through `applyTerminalInputChunk`. */
+  /** Apply an edit when Escape is received before normal text handling. */
   readonly escapeEdit?: CursorEdit;
   /** Esc pressed while this input owns the keyboard (after `escapeEdit`):
    *  the owner backs out, so no sibling handler has to catch Esc. */
@@ -280,7 +273,7 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
 
   useInput(
     (input, key) => {
-      if (isEscapeInput(input, key)) {
+      if (key.escape) {
         imagePasteQueue.cancelDeferredAction();
         if (props.escapeEdit) {
           applyLatestEdit(props.escapeEdit);
@@ -370,26 +363,9 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
         );
         return;
       }
-      if (input.startsWith(ESC_SLASH_PREFIX) && !key.meta && props.escapeEdit) {
-        imagePasteQueue.cancelDeferredAction();
-        const latest = syncLatestExternalValue();
-        const escapedState = adoptEdit(
-          props.escapeEdit(latest.value, latest.cursor),
-        );
-        commitInputChunkEdit(
-          applyTerminalInputChunk(
-            escapedState.value,
-            escapedState.cursor,
-            input.slice(1),
-          ),
-          escapedState,
-        );
-        return;
-      }
       // Drop unhandled control/meta combos; pass printable input through.
       if (
         key.meta ||
-        metaChordInput(input, key) ||
         (key.ctrl && input.length === 1) ||
         isUnhandledControlInput(input) ||
         !input

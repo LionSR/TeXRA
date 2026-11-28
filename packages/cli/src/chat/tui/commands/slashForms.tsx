@@ -4,7 +4,6 @@ import { Box, Text, useInput, useWindowSize } from 'ink';
 import { joinFacts } from '@texra-ai/worldline/schemas';
 import { useLayoutEffect, useState } from 'react';
 
-import { isEscapeInput } from '@cli/tui/inputKeys';
 import { writeTerminalSequence } from '@cli/tui/terminalCleanup';
 import { osc } from '@cli/runtime/terminal/ansiEscapes';
 import { CANCEL_HINT } from '@cli/tui/ui/KeyHints';
@@ -78,7 +77,7 @@ function FormBusyFrame(props: {
       progress.dismiss();
       return;
     }
-    if (isEscapeInput(input, key)) progress.cancel();
+    if (key.escape) progress.cancel();
   });
 
   const title = joinFacts([

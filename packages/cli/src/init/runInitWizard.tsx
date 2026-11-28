@@ -71,18 +71,16 @@ function initWizardModelSelectItems(
 
 interface WizardAppProps {
   readonly options: InitWizardOptions;
-  readonly onResolve: (result: InitWizardResult | undefined) => void;
 }
 
 function WizardApp(props: WizardAppProps): React.JSX.Element {
-  const app = useApp();
+  const { exit } = useApp();
   const stepCount = STEPS.length;
   const [state, setState] = useState<WizardState>({ step: 'model' });
   const step = state.step;
 
   const finish = (result: InitWizardResult | undefined): void => {
-    props.onResolve(result);
-    app.exit();
+    exit(result);
   };
   const cancel = (): void => finish(undefined);
 
@@ -178,13 +176,9 @@ function WizardApp(props: WizardAppProps): React.JSX.Element {
 export function runInitWizard(
   options: InitWizardOptions,
 ): Effect.Effect<InitWizardResult | undefined> {
-  return renderCliPrompt<InitWizardResult | undefined>(
-    (resolve) => <WizardApp options={options} onResolve={resolve} />,
-    {
-      stdout: process.stdout,
-      stderr: process.stderr,
-      colorEnabled: options.colorEnabled,
-      clear: 'scrollback',
-    },
-  );
+  return renderCliPrompt<InitWizardResult>(<WizardApp options={options} />, {
+    stdout: process.stdout,
+    stderr: process.stderr,
+    colorEnabled: options.colorEnabled,
+  });
 }

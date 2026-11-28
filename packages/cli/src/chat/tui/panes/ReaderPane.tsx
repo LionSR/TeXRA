@@ -12,7 +12,6 @@ import { useCallback, useMemo } from 'react';
 import { useInput, useWindowSize } from 'ink';
 
 import { planOf, type RunId } from '@texra-ai/worldline/schemas';
-import { isEscapeInput } from '@cli/tui/inputKeys';
 import { ReaderPanel, readerLayout } from '@cli/tui/ui/BorderedPanel';
 import { CLOSE_HINTS, READER_SCROLL_HINTS } from '@cli/tui/ui/KeyHints';
 
@@ -61,8 +60,8 @@ function ReaderPane({
   const width = layout.contentWidth;
   const body = useMemo(() => text(width), [text, width]);
 
-  useInput((input, key) => {
-    if (isEscapeInput(input, key)) onClose();
+  useInput((_input, key) => {
+    if (key.escape) onClose();
   });
 
   return (
