@@ -304,6 +304,16 @@ const EXECUTION_ROUTES: ReadonlyArray<{
   },
 ];
 
+/** The paths `action` runs on, as the route table states them: the
+ *  description and the "not valid here" error both name them so. */
+const pathsOf = (action: ExecutionsAction): string =>
+  formatWordList(
+    EXECUTION_ROUTES.filter(({ actions }) => actions[action]).map(
+      ({ path }) => path,
+    ),
+    'or',
+  );
+
 /** A row's handler for `action`, read by a key the checker keeps paired. */
 function handlerFor<A extends ExecutionsAction>(
   actions: RouteActions,
@@ -353,14 +363,8 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
   }
   const handle = handlerFor(route.actions, input.action);
   if (!handle) {
-    const validOn = EXECUTION_ROUTES.filter(
-      ({ actions }) => actions[input.action],
-    );
     return yield* new ToolError(
-      `action='${input.action}' runs on ${formatWordList(
-        validOn.map(({ path }) => path),
-        'or',
-      )}, not on ${route.path}.`,
+      `action='${input.action}' runs on ${pathsOf(input.action)}, not on ${route.path}.`,
     );
   }
   return yield* handle({
@@ -663,11 +667,11 @@ ${EXECUTION_PATH_LIST}
 Use "current" as {id} to access the active run.
 Use offset/limit to paginate the /executions listing or conversation messages (default: offset 0, limit ${EXECUTIONS_DEFAULT_LIMIT}).
 Use view_range: [start, end] to paginate file and background-command output content.
-Use action: "wait" on /executions or /executions/{id} to wait for a status change instead of polling.
+Use action: "wait" on ${pathsOf('wait')} to wait for a status change instead of polling.
 Use action: "wait" with ids: ["id1", "id2", ...] on /executions to wait for any of the listed runs to change.
-Use action: "kill" on /executions/{id} to terminate a live run.
-Use action: "send" with message on /executions/{id} to message any other run in this project: a run you started (it continues from the message), the run that started you, a sibling, or any other run. It reads the message after its current turn; an idle or ended run wakes to read it. A run that takes none (a headless one-shot run, a background command, an agent-CLI turn) refuses it.
-Use action: "query" with sql on /executions to ask any question of this project's run history in one read-only SQLite statement (bind values with ? and params). In a script, query returns { columns, rows, more }; other actions return { output, summary }. Queries return at most ${HISTORY_QUERY_ROW_CAP} rows and refuse a JSON page larger than ${HISTORY_QUERY_PAGE_LIMIT_BYTES / (1024 * 1024)} MiB; use LIMIT or substr() to narrow it. Children: SELECT * FROM runs WHERE parent_id = ?. Views:
+Use action: "kill" on ${pathsOf('kill')} to terminate a live run.
+Use action: "send" with message on ${pathsOf('send')} to message any other run in this project: a run you started (it continues from the message), the run that started you, a sibling, or any other run. It reads the message after its current turn; an idle or ended run wakes to read it. A run that takes none (a headless one-shot run, a background command, an agent-CLI turn) refuses it.
+Use action: "query" with sql on ${pathsOf('query')} to ask any question of this project's run history in one read-only SQLite statement (bind values with ? and params). In a script, query returns { columns, rows, more }; other actions return { output, summary }. Queries return at most ${HISTORY_QUERY_ROW_CAP} rows and refuse a JSON page larger than ${HISTORY_QUERY_PAGE_LIMIT_BYTES / (1024 * 1024)} MiB; use LIMIT or substr() to narrow it. Children: SELECT * FROM runs WHERE parent_id = ?. Views:
 ${HISTORY_VIEW_SUMMARY}
 The result of a run you launched is delivered automatically as a follow-up message.`,
   schema: ExecutionsToolInputSchema,
