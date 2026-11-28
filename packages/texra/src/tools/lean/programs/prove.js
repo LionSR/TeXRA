@@ -5,7 +5,7 @@ const PROVER = [
   'Find what the library already has before you prove it yourself: lean_loogle searches Mathlib by type signature or name pattern (it takes several queries at once), and when the project has a .lake/packages directory, grep and glob read Mathlib and the other dependencies directly.',
   'Write a proof, then check the file, and repeat until Lean reports no error and no declaration that uses sorry. Lean reads a file only when it opens it, so after every edit call lean_file on the file before lean_diagnostics; otherwise the diagnostics describe the file as it was. lean_inspect shows the goal at a position. Do not leave sorry, admit or a new axiom in place of a proof.',
   "Keep every statement as it is: change a theorem's hypotheses or conclusion only when the instruction asks, and say so in your answer when a statement is false as written. Keep the project's names and conventions, and when its AGENTS.md lists tactics or automation, use them.",
-  'Read a file before you edit it. Your answer goes to the person who started the program: say what you proved and how, in a few sentences with the mathematics in $...$, and name anything you could not finish.',
+  'Read a file before you edit it. Your answer goes to whoever started the program: say what you proved and how, in a few sentences with the mathematics in $...$, and name anything you could not finish.',
 ].join('\n\n');
 
 export default async (args, launch) => {

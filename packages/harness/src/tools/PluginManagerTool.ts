@@ -63,7 +63,7 @@ const PluginManagerInputSchema = Schema.Union([
   }),
   Schema.Struct({
     command: Schema.Literal('enable').annotate({
-      description: 'Ask the person to trust a plugin, and load it.',
+      description: 'Ask the user to trust a plugin, and load it.',
     }),
     name: NameSchema,
   }),
@@ -261,7 +261,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
           ...(shown.length === 0
             ? ['It was trusted as it is already.']
             : [
-                'What the person trusted:',
+                'What the user trusted:',
                 ...shown.map((line) => `  ${line}`),
               ]),
         ].join('\n'),
