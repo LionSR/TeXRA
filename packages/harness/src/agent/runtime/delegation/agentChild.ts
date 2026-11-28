@@ -75,7 +75,7 @@ export const ChildReturnsSchema = Schema.Union([
 
 /** A child call's answer: an error, or a result carrying
  *  {@link ChildReturnsSchema}'s value. */
-export type ChildAnswer = ToolAnswer<typeof ChildReturnsSchema.Encoded>;
+type ChildAnswer = ToolAnswer<typeof ChildReturnsSchema.Encoded>;
 
 /** Most children one script may launch, by `agent()` and `self()` together. */
 const AGENT_CALL_LIMIT = 1000;
