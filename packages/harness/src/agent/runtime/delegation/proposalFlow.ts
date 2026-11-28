@@ -51,7 +51,7 @@ function summarizeProposal(proposal: AgentProposal): string {
 function proposalRefusalResult(
   refusal: RefusalDecision,
   proposal: AgentProposal,
-): ToolResult {
+): Extract<ToolResult, { status: 'error' }> {
   const { label: agentName } = proposal;
   const echo = summarizeProposal(proposal);
   switch (refusal.action) {

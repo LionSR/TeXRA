@@ -22,7 +22,10 @@ import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { deriveContinuation } from '@agent/storage/continuation';
 import { listRuns } from '@agent/storage/runListing';
 import { getRunRecords } from '@agent/storage/runOwnership';
-import { listRunWorkspaceFiles } from '@agent/storage/runWorkspaceFiles';
+import {
+  listRunWorkspaceFiles,
+  readRecordedWorkspaceFiles,
+} from '@agent/storage/runWorkspaceFiles';
 import { SessionRoots } from '@platform/rootedFs';
 import type {
   RunEnd,
@@ -205,14 +208,9 @@ export function sessionReads(
         readReport: read(stored.readReport()),
         readRunEnd: read(stored.readRunEnd()),
         readResult: read(stored.readResult()),
-        readWorkspaceFiles: Effect.all(
-          [stored.readConfig(), stored.readWorkspaceFiles()],
-          {
-            concurrency: 2,
-          },
-        ).pipe(
-          Effect.flatMap(([config, paths]) =>
-            listRunWorkspaceFiles(config, paths),
+        readWorkspaceFiles: readRecordedWorkspaceFiles(runId).pipe(
+          Effect.flatMap(([record, paths]) =>
+            listRunWorkspaceFiles(record, paths),
           ),
           read,
         ),

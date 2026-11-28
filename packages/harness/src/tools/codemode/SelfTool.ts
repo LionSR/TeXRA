@@ -28,6 +28,7 @@ import {
 } from '@agent/runtime/delegation/AgentTool';
 import {
   agentChildRunId,
+  ChildResultSchema,
   countLaunch,
   recoverAgentChild,
   withinTime,
@@ -236,8 +237,7 @@ export const SelfTool = defineTool({
   lane: 'own',
   // Offered with the script tool: only a script calls it.
   scriptGlobal: { positional: 'prompt', withScript: true },
-  scriptReturns:
-    "{ response: string; files: string[]; structured?: unknown; runId: string; outcome: 'completed'; cost: number; spent: number }",
+  returns: ChildResultSchema,
   description: `Run yourself again on a prompt, as a child of this call, and wait for its result: \`{ response, files, structured?, runId, outcome, cost, spent }\`, as \`agent()\` resolves.
 
 Forked (the default), the child continues this conversation as it stood when the script started (the message of the turn that started it, not that turn's work so far), with \`prompt\` added to that message; with \`fork: false\` it starts with no earlier conversation. Either way the child is told \`prompt\` is the one part of the script's work it does, and not to take on the rest. It is you with your tools, and nothing is proposed or approved again. It runs on your model unless \`model\` names another, which is how a different model checks a result with your prompt and tools; a fork takes only a model that can continue this conversation, and a model with another conversation format takes \`fork: false\`.

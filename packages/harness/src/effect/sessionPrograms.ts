@@ -235,50 +235,45 @@ export function makeSessions(
   projects: (
     held: (storage: string) => SessionView | undefined,
   ) => Effect.Effect<readonly ProjectView[], DatabaseReadFailed>,
-): Effect.Effect<Context.Service.Shape<typeof Sessions>> {
-  return Effect.sync(() => {
-    const sessionFor = (
-      session: Context.Context<SessionServices>,
-    ): LocalSession => sessionOf(session);
-    return {
-      // An open asking for the other store than the session's is the
-      // owner's refusal. Until a host that can prompt attaches, nobody here
-      // can answer: the session's policy denies every request its runs
-      // raise and offers them no approval-gated tool.
-      open: (
-        roots: WorkspaceRoots,
-        { persistent, answeredFromView }: OpenOptions = {},
-      ) =>
-        Effect.map(
-          owner.open({
-            roots,
-            ...(answeredFromView !== true && {
-              interactions: { approvalPromptsUnavailable: true },
-            }),
-            ...(!persistent && {
-              ephemeral: true,
-            }),
+): Context.Service.Shape<typeof Sessions> {
+  return {
+    // An open asking for the other store than the session's is the owner's
+    // refusal. Until a host that can prompt attaches, nobody here can
+    // answer: the session's policy denies every request its runs raise and
+    // offers them no approval-gated tool.
+    open: (
+      roots: WorkspaceRoots,
+      { persistent, answeredFromView }: OpenOptions = {},
+    ) =>
+      Effect.map(
+        owner.open({
+          roots,
+          ...(answeredFromView !== true && {
+            interactions: { approvalPromptsUnavailable: true },
           }),
-          sessionFor,
+          ...(!persistent && {
+            ephemeral: true,
+          }),
+        }),
+        sessionOf,
+      ),
+    close: (roots: WorkspaceRoots) => owner.close(roots.storage),
+    closeAll: owner.closeAll,
+    list: Effect.map(owner.list, (sessions) => sessions.map(sessionOf)),
+    projects: Effect.flatMap(owner.list, (sessions) => {
+      const held = new Map(
+        sessions.map(
+          (session) =>
+            [
+              Context.get(session, SessionRoots).storage,
+              Context.get(session, SessionViewAccess).ref,
+            ] as const,
         ),
-      close: (roots: WorkspaceRoots) => owner.close(roots.storage),
-      closeAll: owner.closeAll,
-      list: Effect.map(owner.list, (sessions) => sessions.map(sessionFor)),
-      projects: Effect.flatMap(owner.list, (sessions) => {
-        const held = new Map(
-          sessions.map(
-            (session) =>
-              [
-                Context.get(session, SessionRoots).storage,
-                Context.get(session, SessionViewAccess).ref,
-              ] as const,
-          ),
-        );
-        return projects((storage) => {
-          const ref = held.get(storage);
-          return ref === undefined ? undefined : SubscriptionRef.getUnsafe(ref);
-        });
-      }),
-    };
-  });
+      );
+      return projects((storage) => {
+        const ref = held.get(storage);
+        return ref === undefined ? undefined : SubscriptionRef.getUnsafe(ref);
+      });
+    }),
+  };
 }

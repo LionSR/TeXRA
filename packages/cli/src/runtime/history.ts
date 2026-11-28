@@ -3,7 +3,6 @@ import * as path from 'node:path';
 import { Effect } from 'effect';
 
 import {
-  toErrorMessage,
   isRunId,
   programOf,
   RUN_OUTCOME,
@@ -18,13 +17,12 @@ import {
   listRunGeneratedFiles,
   type RunGeneratedFile,
 } from '@texra-ai/worldline/host';
-import { loadChatExportInput } from '@texra/controllers/export/loadChatExportInput';
-import type { ChatExportInput } from '@texra/controllers/export/schemas';
 import { formatBytes } from '@ui/copy/format';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 import type { RunStatusKey } from '@texra/shared/session/runStatusKey';
 
 import { formatCliHistorySubject } from './historyLabels';
+import { CliUsageError } from './platform/cliContext';
 import {
   createConversationPreview,
   createConversationTranscript,
@@ -130,24 +128,17 @@ export function listResumableCliHistoryEntries<
   return listed;
 }
 
-export type CliHistoryDeleteResult =
-  | {
-      readonly deleted: 'all';
-      readonly count: number;
-      readonly active: readonly RunId[];
-      readonly failed: readonly {
-        readonly runId: RunId;
-        readonly message: string;
-      }[];
-    }
-  | {
-      readonly deleted: 'one';
-      readonly id: RunId;
-      readonly status: 'deleted' | 'not-found' | 'active';
-    };
-
 export function parseCliHistoryId(raw: string): RunId | undefined {
   return isRunId(raw) ? raw : undefined;
+}
+
+/** The task id a command was given, refused as a usage error when it does
+ *  not parse, before the command opens anything. */
+export function requireTaskId(raw: string): RunId {
+  const id = parseCliHistoryId(raw);
+  if (id === undefined)
+    throw new CliUsageError({ message: `Invalid task id: ${raw}` });
+  return id;
 }
 
 /** The history readers take the project's session
@@ -231,77 +222,6 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
     } satisfies CliHistoryDetails;
   },
 );
-
-/** Outcome of loading a stored run's export input (see {@link readCliHistoryExportInput}). */
-type CliHistoryExportInputResult =
-  | { readonly status: 'ok'; readonly exportInput: ChatExportInput }
-  /** No trace of this run at all — matches `history show`'s notion of "not found". */
-  | { readonly status: 'not_found' }
-  /** The run exists (has meta and/or config) but is missing what an
-   *  export needs (config and/or conversation) — a different failure than
-   *  "not found", so it gets a different message. */
-  | { readonly status: 'incomplete' };
-
-/**
- * Load a stored run's config + conversation as the format-agnostic {@link
- * ChatExportInput} the markdown export formatter consumes (the HTML export path
- * uses `assembleTrace` instead — see `commands/history.ts`). Thin CLI-specific
- * wrapper around the shared {@link loadChatExportInput} loader, which also
- * backs the progress-view `writeTranscript` operation — so the CLI
- * and GUI render the same conversation identically.
- *
- * Distinguishes "this run id has no stored data at all" (`not_found`
- * — the same case `history show` reports as not found) from "this run
- * exists but has nothing to export" (`incomplete` — e.g. `history show`
- * would still display it, just without a conversation to render). Reporting
- * both as "not found" would mislead a caller whose id is valid but whose
- * run simply never produced a conversation.
- */
-export const readCliHistoryExportInput = Effect.fn(
-  'cli.readCliHistoryExportInput',
-)(function* (session: Session, id: RunId) {
-  const [exists, loaded] = yield* Effect.all(
-    [session.records(id).exists, loadChatExportInput(id, session)],
-    { concurrency: 2 },
-  );
-  if (loaded._tag === 'ready')
-    return {
-      status: 'ok',
-      exportInput: loaded.input,
-    } satisfies CliHistoryExportInputResult;
-  if (!exists && loaded._tag === 'noConfig') {
-    return { status: 'not_found' } satisfies CliHistoryExportInputResult;
-  }
-  return { status: 'incomplete' } satisfies CliHistoryExportInputResult;
-});
-
-/** Delete what `target` names among the stored runs, where they are held. */
-export const deleteCliHistory = Effect.fn('deleteCliHistory')(function* (
-  session: Session,
-  target: RunId | 'all',
-) {
-  const { deleted, active, failed } = yield* session.deleteRuns(target);
-  if (target === 'all')
-    return {
-      deleted: 'all',
-      count: deleted.length,
-      active,
-      failed: failed.map(({ runId, error }) => ({
-        runId,
-        message: toErrorMessage(error),
-      })),
-    } satisfies CliHistoryDeleteResult;
-  const [refused] = failed;
-  if (refused) return yield* refused.error;
-  let status: 'deleted' | 'active' | 'not-found' = 'not-found';
-  if (deleted.length > 0) status = 'deleted';
-  else if (active.length > 0) status = 'active';
-  return {
-    deleted: 'one',
-    id: target,
-    status,
-  } satisfies CliHistoryDeleteResult;
-});
 
 export function formatCliHistoryText(
   entries: readonly CliHistoryEntry[],

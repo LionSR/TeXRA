@@ -29,11 +29,11 @@ import {
   NonNegativeIntSchema,
   runsScript,
   ToolError,
-  type ToolResult,
 } from '@shared/schemas';
 import type { HistoryMessage } from '@shared/session/historyTurns';
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault } from '@tools/core/inputSchema';
+import type { ToolAnswer } from '@tools/core/result';
 import {
   formatCompactTokenCount,
   truncateSummary,
@@ -67,7 +67,38 @@ type ContextInput = typeof ContextInputSchema.Type;
 const PREVIEW_LENGTH = 120;
 
 /** What one message of the view is, for an agent choosing what to replace. */
-type MessageKind = 'text' | 'tool-call' | 'tool-result' | 'summary' | 'system';
+const MessageKindSchema = Schema.Literals([
+  'text',
+  'tool-call',
+  'tool-result',
+  'summary',
+  'system',
+]);
+type MessageKind = typeof MessageKindSchema.Type;
+
+/** What a call answers a script: the view it read, or the replacement it
+ *  recorded. */
+const ContextReturnsSchema = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal('view'),
+    window: Schema.Finite,
+    tokens: Schema.Finite,
+    messages: Schema.Array(
+      Schema.Struct({
+        index: Schema.Finite,
+        role: Schema.String,
+        kind: MessageKindSchema,
+        tokens: Schema.Finite,
+        preview: Schema.String,
+      }),
+    ),
+    pending: Schema.Array(
+      Schema.Struct({ from: Schema.Finite, to: Schema.Finite }),
+    ),
+  }),
+  ContextReplaceSchema,
+]);
+type ContextAnswer = ToolAnswer<typeof ContextReturnsSchema.Encoded>;
 
 /** The text a message holds, its media named, in reading order. */
 function messageText(message: HistoryMessage): string {
@@ -129,7 +160,7 @@ const viewOf = Effect.fn('context.viewOf')(function* (call: RunToolCall) {
 
 const view = Effect.fn('context.view')(function* (
   call: RunToolCall,
-): Effect.fn.Return<ToolResult, ToolError> {
+): Effect.fn.Return<ContextAnswer, ToolError> {
   const state = yield* viewOf(call);
   const bound = yield* ScopedRef.get(call.run.model);
   const messages = state.messages.map((message, index) => {
@@ -170,7 +201,7 @@ const view = Effect.fn('context.view')(function* (
 const replace = Effect.fn('context.replace')(function* (
   call: RunToolCall,
   { from, to, with: text }: Extract<ContextInput, { action: 'replace' }>,
-): Effect.fn.Return<ToolResult, ToolError> {
+): Effect.fn.Return<ContextAnswer, ToolError> {
   const state = yield* viewOf(call);
   const { messages } = state;
   const refused = (why: string) =>
@@ -225,8 +256,7 @@ export const ContextTool = defineTool({
   // A barrier: a call reads the replacements its earlier siblings asked
   // for, so they run one at a time, in order.
   lane: 'barrier',
-  scriptReturns:
-    "{ action: 'view'; window: number; tokens: number; messages: { index: number; role: string; kind: 'text' | 'tool-call' | 'tool-result' | 'summary' | 'system'; tokens: number; preview: string }[]; pending: { from: number; to: number }[] } | { action: 'replace'; from: number; to: number; with: string; freed: number }",
+  returns: ContextReturnsSchema,
   description: `Read or edit your own context: the messages each of your requests sends.
 
 - view: each message with its index, role, kind, estimated tokens and a preview; the window size and the tokens in use; and the replacements this response already asked for.

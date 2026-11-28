@@ -15,6 +15,7 @@ import {
 } from '../runtime/platform/initConfig';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { writeTextStderr } from '../runtime/platform/logSinks';
+import { interactiveTerminalFailure } from '../runtime/terminal/terminalRequirements';
 import { CLI_DEFAULT_MODEL_CANDIDATE } from '../runtime/models/launchDefaults';
 import { CLI_SETUP_RECOVERY } from '../runtime/models/modelAccess';
 import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
@@ -133,10 +134,7 @@ const runInit = Effect.fn('runInit')(function* (
   const defaultModel = decision?.model ?? CLI_DEFAULT_MODEL_CANDIDATE.model;
 
   const interactive =
-    !opts.yes &&
-    context.mode !== 'headless' &&
-    context.stdoutIsTty &&
-    !context.termIsDumb;
+    !opts.yes && interactiveTerminalFailure(context) === undefined;
 
   let answers: InitAnswers;
   let gitignore: boolean;

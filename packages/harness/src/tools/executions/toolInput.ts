@@ -70,7 +70,7 @@ const WaitActionSchema = Schema.Struct({
   path: PathFieldSchema,
   action: Schema.Literal('wait').annotate({
     description:
-      'Wait for a status change on /executions or /executions/{id}, then return the same data as view (avoids sleep-poll loops).',
+      'Wait for a status change, then return the same data as view (avoids sleep-poll loops).',
   }),
 
   /** Run IDs to wait on (with /executions only; ignored on /executions/{id}). */
@@ -111,7 +111,7 @@ const WaitActionSchema = Schema.Struct({
 const KillActionSchema = Schema.Struct({
   path: PathFieldSchema,
   action: Schema.Literal('kill').annotate({
-    description: 'Terminate a live run by ID (use on /executions/{id}).',
+    description: 'Terminate a live run by ID.',
   }),
 });
 
@@ -119,7 +119,7 @@ const SendActionSchema = Schema.Struct({
   path: PathFieldSchema,
   action: Schema.Literal('send').annotate({
     description:
-      "Put a message on another run's input (use on /executions/{id}). It is read when that run finishes its current turn; a one-shot run takes none. A reply, if any, arrives as your own follow-up.",
+      "Put a message on another run's input. It is read when that run finishes its current turn; a one-shot run takes none. A reply, if any, arrives as your own follow-up.",
   }),
   message: Schema.NonEmptyString.annotate({
     description: 'The message for the run.',
@@ -130,7 +130,7 @@ const QueryActionSchema = Schema.Struct({
   path: PathFieldSchema,
   action: Schema.Literal('query').annotate({
     description:
-      'Run one read-only SQL statement over the run-history views listed in the description (use on /executions).',
+      'Run one read-only SQL statement over the run-history views listed in the description.',
   }),
   sql: Schema.NonEmptyString.annotate({
     description:

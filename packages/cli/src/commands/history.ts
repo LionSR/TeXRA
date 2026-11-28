@@ -1,24 +1,25 @@
-import { Effect, Option, absurd } from 'effect';
+import { Effect, Option, Predicate, Result, absurd } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
-import { type RunId } from '@texra-ai/worldline/schemas';
+import {
+  formatResultCount,
+  type RunId,
+  toErrorMessage,
+} from '@texra-ai/worldline/schemas';
 import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdownSpec';
+import { loadChatExportInput } from '@texra/controllers/export/loadChatExportInput';
 import { traceHtml } from '@texra/controllers/export/standaloneTraceHtml';
 
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import {
-  deleteCliHistory,
   formatCliHistoryDetailsText,
   taskNotFoundText,
   formatCliHistoryText,
   listCliHistoryEntries,
-  parseCliHistoryId,
   readCliHistoryDetails,
-  readCliHistoryExportInput,
-  type CliHistoryDeleteResult,
+  requireTaskId,
 } from '../runtime/history';
-import { formatCliHistoryDeletionSummary } from '../runtime/historyLabels';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import {
   cliErrorMessage,
@@ -82,7 +83,10 @@ const runHistoryShow = Effect.fn('runHistoryShow')(function* (
  * Export a stored conversation to stdout as a standalone document.
  *
  * `md` uses the same input loader and formatter as the progress view, so
- * the CLI and the GUI render the same conversation identically.
+ * the CLI and the GUI render the same conversation identically. A run with
+ * no trace at all is not found, as `history show` says; one that exists
+ * without the config and conversation an export needs has nothing to
+ * export yet.
  *
  * `html` assembles the run's trace (`assembleTrace`, shared with the
  * progress-view "Export transcript" button) and embeds it into the
@@ -97,28 +101,24 @@ const runHistoryExport = Effect.fn('runHistoryExport')(function* (
   format: 'html' | 'md',
 ) {
   const stores = yield* cliPlatform;
+  const session = yield* stores.runSession;
   if (format === 'md') {
-    const exportResult = yield* readCliHistoryExportInput(
-      yield* stores.runSession,
-      id,
+    const [exists, loaded] = yield* Effect.all(
+      [session.records(id).exists, loadChatExportInput(id, session)],
+      { concurrency: 2 },
     );
-    if (exportResult.status === 'not_found') {
-      return yield* failUsage(taskNotFoundText(id, context.cwd));
-    }
-    if (exportResult.status === 'incomplete') {
+    if (loaded._tag !== 'ready') {
       return yield* failUsage(
-        `Task ${id} has nothing to export yet. Run \`texra history show ${id}\` to inspect it.`,
+        !exists && loaded._tag === 'noConfig'
+          ? taskNotFoundText(id, context.cwd)
+          : `Task ${id} has nothing to export yet. Run \`texra history show ${id}\` to inspect it.`,
       );
     }
-    writeRawStdout(formatChatAsMarkdown(exportResult.exportInput));
+    writeRawStdout(formatChatAsMarkdown(loaded.input));
     return;
   }
 
-  const page = yield* traceHtml(
-    yield* stores.runSession,
-    id,
-    context.resourcesPath,
-  ).pipe(
+  const page = yield* traceHtml(session, id, context.resourcesPath).pipe(
     Effect.catchTags({
       TraceUnavailable: ({ status }) => {
         switch (status) {
@@ -162,51 +162,74 @@ const runHistoryDelete = Effect.fn('runHistoryDelete')(function* (
   // A deletion that fails reports its error and exits Usage, the way
   // every other refusal on this command does; a defect reaches the crash
   // handler.
-  const result: CliHistoryDeleteResult | null = yield* deleteCliHistory(
-    yield* stores.runSession,
-    options.target,
-  ).pipe(
-    Effect.catch((error) =>
-      Effect.sync(() => {
-        writeErrorStderr(error);
-        return null;
-      }),
-    ),
-  );
-  if (result === null) return CliExitCode.Usage;
+  const session = yield* stores.runSession;
+  const deletion = yield* Effect.result(session.deleteRuns(options.target));
+  if (Result.isFailure(deletion)) {
+    writeErrorStderr(deletion.failure);
+    return CliExitCode.Usage;
+  }
+  const { deleted, active, failed } = deletion.success;
+
+  if (options.target === 'all') {
+    const result = {
+      deleted: 'all',
+      count: deleted.length,
+      active,
+      failed: failed.map(({ runId, error }) => ({
+        runId,
+        message: toErrorMessage(error),
+      })),
+    };
+    // The tasks it deleted, then the active ones it kept and the ones it
+    // could not delete, when there are any.
+    const text = [
+      `Deleted ${formatResultCount(deleted.length, 'stored task')}.`,
+      active.length > 0
+        ? `Retained ${formatResultCount(active.length, 'active task')}.`
+        : undefined,
+      failed.length > 0
+        ? `Failed to delete ${formatResultCount(failed.length, 'task')}.`
+        : undefined,
+    ]
+      .filter(Predicate.isNotNullish)
+      .join(' ');
+    yield* emitCliResult(cliResult('history-delete', result, text));
+    return failed.length > 0 ? CliExitCode.Usage : CliExitCode.Success;
+  }
+
+  const id = options.target;
+  const [refused] = failed;
+  if (refused) {
+    writeErrorStderr(refused.error);
+    return CliExitCode.Usage;
+  }
+  let status: 'deleted' | 'active' | 'not-found' = 'not-found';
+  if (deleted.length > 0) status = 'deleted';
+  else if (active.length > 0) status = 'active';
 
   // JSON/NDJSON consumers get the structured result (including
   // `status: 'not-found'`) so scripts can branch on it; text consumers get a stderr
   // error + Usage exit because the human-readable path can't render "not
   // found" usefully.
-  if (result.deleted === 'one' && context.outputFormat === 'text') {
-    if (result.status === 'not-found') {
-      return yield* failUsage(taskNotFoundText(result.id, context.cwd));
+  if (context.outputFormat === 'text') {
+    if (status === 'not-found') {
+      return yield* failUsage(taskNotFoundText(id, context.cwd));
     }
-    if (result.status === 'active') {
+    if (status === 'active') {
       return yield* failUsage(
-        `Task ${result.id} is active in TeXRA and was not deleted.`,
+        `Task ${id} is active in TeXRA and was not deleted.`,
       );
     }
   }
 
-  let text: string;
-  if (result.deleted === 'all') {
-    text = formatCliHistoryDeletionSummary({
-      deleted: result.count,
-      active: result.active.length,
-      failed: result.failed.length,
-    });
-  } else if (result.status === 'deleted') {
-    text = `Deleted task ${result.id}.`;
-  } else {
-    text = '';
-  }
-
-  yield* emitCliResult(cliResult('history-delete', result, text));
-  return result.deleted === 'all' && result.failed.length > 0
-    ? CliExitCode.Usage
-    : CliExitCode.Success;
+  yield* emitCliResult(
+    cliResult(
+      'history-delete',
+      { deleted: 'one', id, status },
+      status === 'deleted' ? `Deleted task ${id}.` : '',
+    ),
+  );
+  return CliExitCode.Success;
 });
 
 const TASK_ID_DESCRIPTION = 'Task ID from `texra history list`';
@@ -248,10 +271,7 @@ const historyShowCommand = cliCommand('show', {
     ),
   },
   run: (context, input) => {
-    const id = parseCliHistoryId(input.id);
-    if (!id) {
-      throw new CliUsageError({ message: `Invalid task id: ${input.id}` });
-    }
+    const id = requireTaskId(input.id);
     const exportFormat = Option.getOrUndefined(input.export);
     if (exportFormat !== undefined)
       return runHistoryExport(context, id, exportFormat);
@@ -274,10 +294,7 @@ const historyDeleteCommand = cliCommand('delete', {
   },
   run: (context, input) => {
     const rawId = Option.getOrUndefined(input.id);
-    const id = rawId ? parseCliHistoryId(rawId) : undefined;
-    if (rawId && !id) {
-      throw new CliUsageError({ message: `Invalid task id: ${rawId}` });
-    }
+    const id = rawId ? requireTaskId(rawId) : undefined;
     const target = input.all ? 'all' : id;
     if (!target) {
       throw new CliUsageError({ message: 'Expected a task id, or --all.' });

@@ -30,13 +30,14 @@ export const ToolDefinitionSchema = Schema.StructWithRest(
       ),
     ),
     /**
-     * What a script's call of the tool resolves to, as a TypeScript type, when
-     * it is not `ToolOutput` (`{ output, summary }`): a tool whose result
-     * carries a `value` declares that value's type here. Nothing derives it
-     * from the value, so a tool that returns one without this is declared
-     * as resolving to `ToolOutput`.
+     * Runtime-only, like `schema`: the schema of the `value` a script's call
+     * of the tool resolves to in place of `ToolOutput` (`{ output, summary }`),
+     * whose encoded form types what the tool's `execute` may return as its
+     * value. The script's declaration of the tool renders it.
      */
-    scriptReturns: Schema.optional(Schema.String),
+    returns: Schema.optionalKey(
+      Schema.declare((u): u is Schema.Top => Schema.isSchema(u)),
+    ),
     /**
      * Runtime-only, like `schema`: the card a call states from its input
      * (`ToolUseLog.card`), in place of the sections the transcript derives

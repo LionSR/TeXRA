@@ -25,8 +25,8 @@ const LineRangeObjectSchema = Schema.Struct({
 );
 
 /**
- * The line range a file-viewing tool takes (`read_file`'s `range`, the memory
- * and executions tools' `view_range`): `{start, end}`, or the `[start, end]`
+ * The line range a file-viewing tool takes (`read_file`'s `range`, the
+ * executions tool's `view_range`): `{start, end}`, or the `[start, end]`
  * array models also send, decoded to the same object.
  */
 export const LineRangeSchema = Schema.Union([
@@ -142,21 +142,6 @@ export function formatFileView({
     summary += ` (requested end ${range.end} exceeds file length ${totalLines})`;
 
   return { status: 'executed', output: segments.join('\n'), summary };
-}
-
-/**
- * Format tool output with a header and content.
- */
-export function formatToolOutput(
-  header: string,
-  content: string | string[] | null,
-  noMatchesText: string = '(no entries)',
-): string {
-  if (!content || (Array.isArray(content) && content.length === 0)) {
-    return `${header}\n${noMatchesText}`;
-  }
-  const body = Array.isArray(content) ? content.join('\n') : content;
-  return `${header}\n${body}`;
 }
 
 // ============================================================================

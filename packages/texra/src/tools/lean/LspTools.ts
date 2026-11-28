@@ -11,6 +11,7 @@ import {
   nullishWithDefault,
   ToolError,
   defineTool,
+  type ToolAnswer,
   type ToolResult,
 } from '@texra-ai/worldline/plugins';
 import {
@@ -184,6 +185,19 @@ If you expected errors:
 2. Make sure the file is saved
 3. Try \`lean_file\` on it to refresh the Lean server`;
 
+/** What a call answers a script: the verdict besides the prose. */
+const LeanDiagnosticsReturnsSchema = Schema.Struct({
+  output: Schema.String,
+  summary: Schema.String,
+  complete: Schema.Boolean,
+  errors: Schema.Finite,
+  sorries: Schema.Finite,
+  axioms: Schema.Array(Schema.String),
+});
+type LeanDiagnosticsAnswer = ToolAnswer<
+  typeof LeanDiagnosticsReturnsSchema.Encoded
+>;
+
 const catchLeanFailure = (
   message: (cause: unknown) => string,
   summary: string,
@@ -198,7 +212,11 @@ const catchLeanFailure = (
 
 function executeLeanDiagnosticsTool(
   input: LeanDiagnosticsInput,
-): Effect.Effect<ToolResult, Error, ToolContext | LeanLanguageServices> {
+): Effect.Effect<
+  LeanDiagnosticsAnswer,
+  Error,
+  ToolContext | LeanLanguageServices
+> {
   const { command, file } = input;
   return diagnose(file, command).pipe(
     catchLeanFailure(
@@ -234,7 +252,7 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
   }
   const { complete, diagnostics, text: source } = fetched.success;
   const counts = countBySeverity(diagnostics);
-  const output = (text: string, summary: string): ToolResult => ({
+  const output = (text: string, summary: string): LeanDiagnosticsAnswer => ({
     ...executed(text, summary),
     // A script reads the verdict, not the prose.
     value: {
@@ -275,8 +293,7 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
 export const LeanDiagnosticsTool = defineTool({
   name: 'lean_diagnostics',
   replay: 'safe',
-  scriptReturns:
-    '{ output: string; summary: string; complete: boolean; errors: number; sorries: number; axioms: string[] }',
+  returns: LeanDiagnosticsReturnsSchema,
   description: `Get diagnostic messages (errors, warnings, info) for a Lean 4 file.
 
 Commands:

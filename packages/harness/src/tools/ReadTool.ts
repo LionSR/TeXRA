@@ -47,30 +47,26 @@ const ATTACHMENT_COPY: Record<
   AttachmentKind,
   {
     label: string;
-    rangeSummary: string;
-    rangeOutput: string;
+    /** What the files of the kind are called, for the line-range note. */
+    plural: string;
     coreOutput: string;
   }
 > = {
   pdf: {
     label: 'PDF',
-    rangeSummary: 'Ignored requested line range because PDFs are binary.',
-    rangeOutput: 'Line ranges are not supported when reading PDFs.',
+    plural: 'PDFs',
     coreOutput:
       'Returned the PDF as a file attachment. Vision-capable models can analyze each page with text and visual context.',
   },
   image: {
     label: 'Image',
-    rangeSummary: 'Ignored requested line range because images are binary.',
-    rangeOutput: 'Line ranges are not supported when reading images.',
+    plural: 'images',
     coreOutput:
       'Returned the image as a file attachment. Vision-capable models can analyze the visual content directly.',
   },
   document: {
     label: 'Document',
-    rangeSummary:
-      'Ignored requested line range because office documents are binary.',
-    rangeOutput: 'Line ranges are not supported when reading office documents.',
+    plural: 'office documents',
     coreOutput:
       'Returned the document as a file attachment. Models with file input support can extract and analyze the document content.',
   },
@@ -175,10 +171,10 @@ const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
 
     const baseSummary = `Attached ${copy.label} ${attachment.path}.`;
     const summary = input.range
-      ? `${baseSummary} ${copy.rangeSummary}`
+      ? `${baseSummary} Ignored requested line range because ${copy.plural} are binary.`
       : baseSummary;
     const output = input.range
-      ? `${copy.rangeOutput} ${copy.coreOutput}`
+      ? `Line ranges are not supported when reading ${copy.plural}. ${copy.coreOutput}`
       : copy.coreOutput;
 
     return { status: 'executed', summary, output, files: [attachment] };

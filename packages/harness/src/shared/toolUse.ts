@@ -110,7 +110,7 @@ export const elidedNote = (elided: number, stream?: string): string =>
 
 /**
  * The lines a stored file-viewing call asked for (`read_file`'s `range`, the
- * memory and executions tools' `view_range`), read from its input as the
+ * executions tool's `view_range`), read from its input as the
  * model wrote it: `{start, end}` or `[start, end]`, either end possibly
  * absent.
  */

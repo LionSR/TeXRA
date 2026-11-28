@@ -8,10 +8,7 @@ import {
   type CliContext,
   readCliAmbientState,
 } from '../runtime/platform/cliContext';
-import {
-  cliPlatform,
-  type CliPlatformServices,
-} from '../runtime/platform/initPlatform';
+import { cliPlatform } from '../runtime/platform/initPlatform';
 import { writeErrorStderr } from '../runtime/platform/logSinks';
 
 import { cliCommand } from './_helpers/cliCommand';
@@ -22,37 +19,29 @@ function formatConfigValue(value: unknown): string {
   return JSON.stringify(value) ?? String(value);
 }
 
-const showConfig = Effect.fn('showConfig')(function* (
-  services: CliPlatformServices,
-) {
-  const stores = services.roots;
-  const { catalog, cliRows } = TEXRA_SETTINGS;
-  // Named as `.texra/config.json` spells them.
-  const settings = Object.fromEntries(
-    yield* Effect.forEach(cliRows, (entry) =>
-      Effect.map(Settings.get(stores, entry), (value) => [
-        `${catalog.namespace}.${entry.key}`,
-        value,
-      ]),
-    ),
-  );
-  const record = { settings };
-  yield* emitCliResult(
-    cliResult(
-      'config',
-      record,
-      Object.entries(settings)
-        .map(([key, value]) => `${key}: ${formatConfigValue(value)}`)
-        .join('\n'),
-    ),
-  );
-});
-
 const configShow = {
   config: {},
-  run: Effect.fn('config.run')(function* () {
-    const services = yield* cliPlatform;
-    return yield* showConfig(services);
+  run: Effect.fn('showConfig')(function* () {
+    const { roots } = yield* cliPlatform;
+    const { catalog, cliRows } = TEXRA_SETTINGS;
+    // Named as `.texra/config.json` spells them.
+    const settings = Object.fromEntries(
+      yield* Effect.forEach(cliRows, (entry) =>
+        Effect.map(Settings.get(roots, entry), (value) => [
+          `${catalog.namespace}.${entry.key}`,
+          value,
+        ]),
+      ),
+    );
+    yield* emitCliResult(
+      cliResult(
+        'config',
+        { settings },
+        Object.entries(settings)
+          .map(([key, value]) => `${key}: ${formatConfigValue(value)}`)
+          .join('\n'),
+      ),
+    );
   }),
 };
 
@@ -88,9 +77,6 @@ const configEdit = {
   },
 };
 
-const configShowDescription = 'Show effective CLI configuration';
-const configEditDescription = 'Open the interactive configuration view';
-
 // `texra config` on its own opens the view on a terminal and shows the
 // configuration otherwise.
 export const configCommand = cliCommand('config', {
@@ -104,7 +90,13 @@ export const configCommand = cliCommand('config', {
   },
 }).pipe(
   Command.withSubcommands([
-    cliCommand('edit', { description: configEditDescription, ...configEdit }),
-    cliCommand('show', { description: configShowDescription, ...configShow }),
+    cliCommand('edit', {
+      description: 'Open the interactive configuration view',
+      ...configEdit,
+    }),
+    cliCommand('show', {
+      description: 'Show effective CLI configuration',
+      ...configShow,
+    }),
   ]),
 );

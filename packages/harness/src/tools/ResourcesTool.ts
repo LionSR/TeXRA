@@ -21,15 +21,75 @@ import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { formatSpendUsd } from '@agent/runtime/spendCap';
 import { readModelOptions } from '@model/computeModelOptions';
 import { readModelSettings } from '@model/modelSettings';
-import {
-  MODEL_AVAILABILITY_STATUS,
-  toJsonValue,
-  type RunId,
-} from '@shared/schemas';
+import { MODEL_AVAILABILITY_STATUS, type RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import type { SessionView } from '@shared/session/sessionView';
 import { defineTool } from '@tools/core/definition';
 import { formatLocalTime } from '@utils/text/stringUtils';
+
+/** One request's rates, USD per million tokens. */
+const RatesSchema = Schema.Struct({
+  input: Schema.Finite,
+  cachedInput: Schema.Finite,
+  output: Schema.Finite,
+});
+
+/** What a quota window states: its share remaining and when it resets. */
+const WindowSchema = Schema.Struct({
+  name: Schema.String,
+  remainingPercent: Schema.Finite,
+  resetsAt: Schema.optionalKey(Schema.String),
+  windowMinutes: Schema.optionalKey(Schema.Finite),
+});
+
+/** What the call answers a script: the time, the models that can run now,
+ *  the plans and their quotas, and the spend. */
+const ResourcesReturnsSchema = Schema.Struct({
+  now: Schema.String,
+  models: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        billing: Schema.String,
+        listedUsdPerMillionTokens: Schema.Struct({
+          ...RatesSchema.fields,
+          aboveInputTokens: Schema.optionalKey(
+            Schema.Struct({ tokens: Schema.Finite, ...RatesSchema.fields }),
+          ),
+        }),
+      }),
+    ),
+  ),
+  modelsUnknown: Schema.optionalKey(Schema.String),
+  plans: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        plan: Schema.String,
+        on: Schema.Boolean,
+        quota: Schema.Struct({
+          source: Schema.String,
+          asOf: Schema.optionalKey(Schema.String),
+          planName: Schema.optionalKey(Schema.String),
+          windows: Schema.optionalKey(Schema.Array(WindowSchema)),
+          failed: Schema.optionalKey(Schema.String),
+          unknown: Schema.optionalKey(Schema.String),
+        }),
+      }),
+    ),
+  ),
+  plansUnknown: Schema.optionalKey(Schema.String),
+  spend: Schema.Struct({
+    runUsd: Schema.Finite,
+    treeUsd: Schema.Finite,
+    caps: Schema.Array(
+      Schema.Struct({
+        runId: Schema.String,
+        maxCostUsd: Schema.Finite,
+        spentUsd: Schema.Finite,
+      }),
+    ),
+  }),
+});
 
 /** One request's rates, USD per million tokens. */
 const pricesOf = ({
@@ -275,7 +335,7 @@ const runResources = Effect.fn('resources.call')(function* (call: RunToolCall) {
     status: 'executed' as const,
     output: text(value.now, parts),
     summary: 'Read resources',
-    value: toJsonValue(value),
+    value,
   };
 });
 
@@ -284,8 +344,7 @@ export const ResourcesTool = defineTool({
   name: 'resources',
   replay: 'safe',
   lane: 'parallel',
-  scriptReturns:
-    '{ now: string; models?: { id: string; billing: string; listedUsdPerMillionTokens: { input: number; cachedInput: number; output: number; aboveInputTokens?: { tokens: number; input: number; cachedInput: number; output: number } } }[]; modelsUnknown?: string; plans?: { plan: string; on: boolean; quota: { source: string; asOf?: string; planName?: string; windows?: { name: string; remainingPercent: number; resetsAt?: string; windowMinutes?: number }[]; failed?: string; unknown?: string } }[]; plansUnknown?: string; spend: { runUsd: number; treeUsd: number; caps: { runId: string; maxCostUsd: number; spentUsd: number }[] } }',
+  returns: ResourcesReturnsSchema,
   description: `Read the resources you have now. Takes no arguments and changes nothing.
 
 It answers:

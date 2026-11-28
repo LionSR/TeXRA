@@ -19,6 +19,7 @@ import {
   Record as EffectRecord,
   Result,
   Schema,
+  SchemaGetter,
 } from 'effect';
 
 // Local imports - common
@@ -42,11 +43,13 @@ import {
   type McpServerConfig,
 } from './mcpServers';
 
-/** A plugin that cannot be read or installed; the message is for the user. */
+/** A plugin that cannot be read, installed or loaded; the message is for
+ *  the user. */
 export class PluginError extends Schema.TaggedError<PluginError>()(
   'PluginError',
   {
     message: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
   },
 ) {}
 
@@ -62,11 +65,16 @@ export class PluginRequestError extends Schema.TaggedError<PluginRequestError>()
 export const failPlugin = (message: string) =>
   Effect.fail(new PluginError({ message }));
 
-/** A component path field: one relative path or several. */
+/** A component path field: one relative path or several, read as a list. */
 export const ComponentPathsSchema = Schema.Union([
   Schema.String,
   Schema.Array(Schema.String),
-]);
+]).pipe(
+  Schema.decodeTo(Schema.Array(Schema.String), {
+    decode: SchemaGetter.transform((paths) => [paths].flat()),
+    encode: SchemaGetter.passthroughSubtype(),
+  }),
+);
 
 /**
  * The manifest fields the harness reads. The Claude Code and Codex manifests
@@ -149,7 +157,7 @@ function jsonSyntaxError(error: unknown): string {
 /** Read and validate one JSON file, or `undefined` when it is absent. */
 export const readJsonFile = Effect.fn('readJsonFile')(function* <T>(
   file: string,
-  schema: Schema.Codec<T>,
+  schema: Schema.Codec<T, unknown>,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const text = yield* fs.readFileString(file).pipe(
@@ -204,9 +212,6 @@ export const containedPath = Effect.fn('containedPath')(function* (
   return resolved;
 });
 
-const toList = (paths: string | readonly string[] | undefined) =>
-  paths === undefined ? [] : [paths].flat();
-
 /** What stands in for a missing manifest: a name and skill paths. */
 type PluginFallback = Pick<
   PluginManifest,
@@ -260,6 +265,52 @@ export function readPluginManifests(dir: string) {
 }
 
 /**
+ * Read each place a component is at, once and in order: its conventional
+ * location when there is one and it is present, then each path the
+ * manifests declare, which must exist (`missing` says it does not).
+ */
+const readComponent = Effect.fn('readComponent')(function* <A, E, R>(
+  dir: string,
+  conventional: string | undefined,
+  declared: readonly string[],
+  missing: (declared: string) => string,
+  read: (resolved: string) => Effect.Effect<A, E, R>,
+) {
+  const seen = new Set<string>();
+  const found: A[] = [];
+  for (const [index, candidate] of [conventional, ...declared].entries()) {
+    if (candidate === undefined) continue;
+    const resolved = yield* containedPath(dir, candidate);
+    if (resolved === undefined) {
+      if (index === 0) continue;
+      return yield* failPlugin(missing(candidate));
+    }
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    found.push(yield* read(resolved));
+  }
+  return found;
+});
+
+const isPaths = Schema.is(Schema.Array(Schema.String));
+
+/** The paths and the inline objects the manifests declare under `field`. */
+const declaredUnder = (
+  manifests: readonly PluginManifest[],
+  field: 'mcpServers' | 'hooks',
+) => {
+  const paths: string[] = [];
+  const inline: Readonly<Record<string, unknown>>[] = [];
+  for (const manifest of manifests) {
+    const entry = manifest[field];
+    if (entry === undefined) continue;
+    if (isPaths(entry)) paths.push(...entry);
+    else inline.push(entry);
+  }
+  return { paths, inline };
+};
+
+/**
  * The `*.md` files a component names: its conventional directory when
  * present plus every path the manifests declare (a file, or a directory
  * whose top-level `*.md` files count), relative to `dir`.
@@ -270,34 +321,33 @@ const markdownFiles = Effect.fn('markdownFiles')(function* (
   declared: readonly string[],
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const files = new Set<string>();
-  for (const [index, candidate] of [conventional, ...declared].entries()) {
-    const resolved = yield* containedPath(dir, candidate);
-    if (resolved === undefined) {
-      if (index === 0) continue;
-      return yield* failPlugin(
-        `The plugin at ${dir} declares "${candidate}", which does not exist.`,
+  const found = yield* readComponent(
+    dir,
+    conventional,
+    declared,
+    (candidate) =>
+      `The plugin at ${dir} declares "${candidate}", which does not exist.`,
+    Effect.fnUntraced(function* (resolved: string) {
+      const stat = yield* fs.stat(resolved).pipe(Effect.mapError(ioError));
+      const entries =
+        stat.type === 'Directory'
+          ? (yield* fs.readDirectory(resolved).pipe(Effect.mapError(ioError)))
+              .filter((name) => name.endsWith('.md'))
+              .toSorted()
+              .map((name) => path.join(resolved, name))
+          : [resolved];
+      // Every entry is checked together; the first failure in listing order
+      // is the one reported.
+      const checked = yield* Effect.all(
+        entries.map((entry) => containedPath(dir, path.relative(dir, entry))),
+        { concurrency: 16, mode: 'result' },
       );
-    }
-    const stat = yield* fs.stat(resolved).pipe(Effect.mapError(ioError));
-    const entries =
-      stat.type === 'Directory'
-        ? (yield* fs.readDirectory(resolved).pipe(Effect.mapError(ioError)))
-            .filter((name) => name.endsWith('.md'))
-            .toSorted()
-            .map((name) => path.join(resolved, name))
-        : [resolved];
-    // Every entry is checked together; the first failure in listing order
-    // is the one reported.
-    const checked = yield* Effect.all(
-      entries.map((entry) => containedPath(dir, path.relative(dir, entry))),
-      { concurrency: 16, mode: 'result' },
-    );
-    for (const file of yield* Effect.fromResult(Result.all(checked))) {
-      if (file !== undefined) files.add(path.relative(dir, file));
-    }
-  }
-  return [...files];
+      return (yield* Effect.fromResult(Result.all(checked))).flatMap((file) =>
+        file === undefined ? [] : [path.relative(dir, file)],
+      );
+    }),
+  );
+  return [...new Set(found.flat())];
 });
 
 /** Replace `${CLAUDE_PLUGIN_ROOT}` with the plugin directory. */
@@ -314,36 +364,30 @@ const mcpServersOf = Effect.fn('mcpServersOf')(function* (
   name: string,
   manifests: PluginManifest[],
 ) {
-  const declared = manifests.flatMap((manifest) =>
-    manifest.mcpServers === undefined ? [] : [manifest.mcpServers],
-  );
-  const maps: { where: string; servers: Record<string, unknown> }[] = [];
-  const files = declared.flatMap((entry) =>
-    typeof entry === 'string' || Array.isArray(entry) ? toList(entry) : [],
-  );
-  for (const entry of declared) {
-    if (Predicate.isObject(entry))
-      maps.push({ where: `the manifest of ${name}`, servers: entry });
-  }
-  if (declared.length === 0 && (yield* exists(path.join(dir, '.mcp.json'))))
-    files.push('.mcp.json');
-  // Both manifests may name the same file: it is read once.
-  const read = new Set<string>();
-  for (const file of files) {
-    const resolved = yield* containedPath(dir, file);
-    if (resolved === undefined)
-      return yield* failPlugin(
+  const { paths, inline } = declaredUnder(manifests, 'mcpServers');
+  const maps = [
+    ...inline.map((servers) => ({ where: `the manifest of ${name}`, servers })),
+    ...(yield* readComponent(
+      dir,
+      manifests.some((manifest) => manifest.mcpServers !== undefined)
+        ? undefined
+        : '.mcp.json',
+      paths,
+      (file) =>
         `Plugin ${name} declares MCP servers in "${file}", which does not exist.`,
-      );
-    if (read.has(resolved)) continue;
-    read.add(resolved);
-    const json = (yield* readJsonFile(resolved, McpFileSchema)) ?? {};
-    const inner = Schema.decodeUnknownResult(McpFileSchema)(json.mcpServers);
-    maps.push({
-      where: resolved,
-      servers: Result.getOrElse(inner, () => json),
-    });
-  }
+      (resolved) =>
+        Effect.map(readJsonFile(resolved, McpFileSchema), (read) => {
+          const json = read ?? {};
+          const inner = Schema.decodeUnknownResult(McpFileSchema)(
+            json.mcpServers,
+          );
+          return {
+            where: resolved,
+            servers: Result.getOrElse(inner, () => json),
+          };
+        }),
+    )),
+  ];
   const servers = new Map<string, McpServerConfig>();
   const warnings: string[] = [];
   for (const { where, servers: map } of maps) {
@@ -380,9 +424,7 @@ const hooksOf = Effect.fn('hooksOf')(function* (
   name: string,
   manifests: PluginManifest[],
 ) {
-  const declared = manifests.flatMap((manifest) =>
-    manifest.hooks === undefined ? [] : [manifest.hooks],
-  );
+  const { paths, inline } = declaredUnder(manifests, 'hooks');
   const hooks: ConfiguredHook[] = [];
   const unsupported: string[] = [];
   // Handlers whose `if` the harness does not evaluate: they run on every
@@ -399,28 +441,21 @@ const hooksOf = Effect.fn('hooksOf')(function* (
           if (handler.if !== undefined)
             unevaluated.push(`${event} if ${handler.if}`);
   };
-  const files = [
+  const files = yield* readComponent(
+    dir,
     HOOKS_FILE,
-    ...declared.flatMap((entry) =>
-      typeof entry === 'string' || Array.isArray(entry) ? toList(entry) : [],
-    ),
-  ];
-  const read = new Set<string>();
-  for (const [index, file] of files.entries()) {
-    const resolved = yield* containedPath(dir, file);
-    if (resolved === undefined) {
-      if (index === 0) continue;
-      return yield* failPlugin(
-        `Plugin ${name} declares hooks in "${file}", which does not exist.`,
-      );
-    }
-    if (read.has(resolved)) continue;
-    read.add(resolved);
-    const config = yield* readJsonFile(resolved, HooksConfigSchema);
-    if (config !== undefined) add(path.relative(dir, resolved), config);
-  }
-  for (const entry of declared) {
-    if (typeof entry === 'string' || Array.isArray(entry)) continue;
+    paths,
+    (file) =>
+      `Plugin ${name} declares hooks in "${file}", which does not exist.`,
+    (resolved) =>
+      Effect.map(readJsonFile(resolved, HooksConfigSchema), (config) => ({
+        source: path.relative(dir, resolved),
+        config,
+      })),
+  );
+  for (const { source, config } of files)
+    if (config !== undefined) add(source, config);
+  for (const entry of inline) {
     const config = Schema.decodeUnknownResult(HooksConfigSchema)(
       'hooks' in entry ? entry : { hooks: entry },
     );
@@ -502,38 +537,29 @@ export const readPlugin = Effect.fn('readPlugin')(function* (
       `Plugin name "${name.success}" is too long: use at most 32 characters.`,
     );
   }
-  const declared = [
-    'skills',
-    ...manifests.flatMap((source) => toList(source.skills)),
-  ];
   // The components are read at once and taken in order, so the failure
   // reported is the first a sequential read would meet. Hooks, which
   // warn, are read only once the parts before them have succeeded.
   const parts = yield* Effect.all(
     {
-      skills: Effect.all(
-        declared.map((candidate, index) =>
-          Effect.flatMap(containedPath(dir, candidate), (resolved) =>
-            resolved !== undefined || index === 0
-              ? Effect.succeed(resolved)
-              : // The conventional directory is optional; a declared one is not.
-                failPlugin(
-                  `Plugin ${name.success} declares skills at "${candidate}", which does not exist.`,
-                ),
-          ),
-        ),
-        { concurrency: 'unbounded', mode: 'result' },
+      skills: readComponent(
+        dir,
+        'skills',
+        manifests.flatMap((source) => source.skills ?? []),
+        (candidate) =>
+          `Plugin ${name.success} declares skills at "${candidate}", which does not exist.`,
+        (resolved) => Effect.succeed(path.relative(dir, resolved) || '.'),
       ),
       mcp: mcpServersOf(dir, name.success, found),
       commands: markdownFiles(
         dir,
         'commands',
-        found.flatMap((manifest) => toList(manifest.commands)),
+        found.flatMap((manifest) => manifest.commands ?? []),
       ),
       agents: markdownFiles(
         dir,
         'agents',
-        found.flatMap((manifest) => toList(manifest.agents)),
+        found.flatMap((manifest) => manifest.agents ?? []),
       ),
       programs: readPluginPrograms(dir, name.success),
       native: readNativeEntry(dir, name.success),
@@ -542,18 +568,13 @@ export const readPlugin = Effect.fn('readPlugin')(function* (
     },
     { concurrency: 'unbounded', mode: 'result' },
   );
-  const skills = new Set<string>();
-  for (const root of yield* Effect.fromResult(
-    Result.flatMap(parts.skills, Result.all),
-  ))
-    if (root !== undefined) skills.add(path.relative(dir, root) || '.');
   const mcp = yield* Effect.fromResult(parts.mcp);
   const native = yield* Effect.fromResult(parts.native);
   return {
     name: name.success,
     version: primary.version,
     description: primary.description,
-    skills: [...skills],
+    skills: yield* Effect.fromResult(parts.skills),
     commands: yield* Effect.fromResult(parts.commands),
     agents: yield* Effect.fromResult(parts.agents),
     programs: yield* Effect.fromResult(parts.programs),

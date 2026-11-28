@@ -51,9 +51,10 @@ export class HistoryQueryFailed extends Schema.TaggedError<HistoryQueryFailed>()
   },
 ) {}
 
+// A page arrives as JSON, which carries no number but a finite one.
 const HistoryCellSchema = Schema.Union([
   Schema.String,
-  Schema.Number,
+  Schema.Finite,
   Schema.Null,
 ]);
 /** One value of a history query's result row. */

@@ -37,6 +37,7 @@ import {
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
+import type { PluginError } from '@common/plugins/pluginManifest';
 import { shortPluginId } from '@shared/schemas';
 import { withLogChannel } from '@logger/effectLog';
 import { AppSignals } from '@platform/appSignals';
@@ -56,11 +57,7 @@ import {
   type SessionTools,
   type ProcessCatalog,
 } from '@tools/sessionTools';
-import {
-  nativeLoader,
-  notLoaded,
-  type NativePluginFailed,
-} from '@tools/nativePlugins';
+import { nativeLoader, notLoaded } from '@tools/nativePlugins';
 import {
   ToolRegistry,
   withNatives,
@@ -230,7 +227,7 @@ export const toolCatalogLayer = (
                 !loader.rejected(native),
             );
           const notes: string[] = [];
-          const say = (failed: NativePluginFailed, stand?: NativePlugin) =>
+          const say = (failed: PluginError, stand?: NativePlugin) =>
             notes.push(
               stand === undefined
                 ? failed.message

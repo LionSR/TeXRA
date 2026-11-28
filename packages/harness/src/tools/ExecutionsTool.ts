@@ -12,12 +12,20 @@
 import * as nodePath from 'node:path';
 
 // Third-party imports
-import { Duration, Effect, FileSystem, Stream, SubscriptionRef } from 'effect';
+import {
+  Duration,
+  Effect,
+  FileSystem,
+  Schema,
+  Stream,
+  SubscriptionRef,
+} from 'effect';
 
 // Local imports
 import { getRunRecords } from '@agent/storage/runOwnership';
 import {
   listRunWorkspaceFiles,
+  readRecordedWorkspaceFiles,
   resolveRunWorkspaceFilePath,
 } from '@agent/storage/runWorkspaceFiles';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
@@ -30,6 +38,7 @@ import {
   HISTORY_QUERY_ROW_CAP,
 } from '@agent/runtime/historyQuery/HistoryQuery';
 import { HISTORY_VIEW_SUMMARY } from '@agent/runtime/historyQuery/views';
+import { HistoryPageSchema } from '@agent/runtime/historyQuery/childSource';
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { SessionRoots, StorageFs } from '@platform/rootedFs';
 import {
@@ -37,7 +46,6 @@ import {
   isRunId,
   ToolError,
   type RunId,
-  type ToolResult,
   serializeFilteredConfig,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
@@ -45,7 +53,11 @@ import type { SessionView } from '@shared/session/sessionView';
 import { formatConversation } from '@shared/transcript/conversationFormat';
 import { assertNoParentTraversal } from '@tools/pathResolution';
 import { entryExists } from '@utils/files/fsEntryExists';
-import { executed } from '@tools/core/result';
+import {
+  executed,
+  ToolOutputSchema,
+  type ToolAnswer,
+} from '@tools/core/result';
 import { readCompletedRunConversation } from '@agent/storage/completedRunArchive';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
@@ -150,6 +162,13 @@ function formatSizedEntryLines(entries: readonly SizedEntry[]): string[] {
     return `${(isDirectory ? '<dir>' : bytes).padStart(8)}  ${path}`;
   });
 }
+/** What a script's call resolves to: a query's page, any other action's
+ *  output. */
+const ExecutionsReturnsSchema = Schema.Union([
+  HistoryPageSchema,
+  ToolOutputSchema,
+]);
+
 type ExecutionsAction = ExecutionsToolInput['action'];
 interface RouteRequest<A extends ExecutionsAction> {
   readonly context: RunToolContext;
@@ -162,7 +181,7 @@ interface RouteRequest<A extends ExecutionsAction> {
 type RouteHandler<A extends ExecutionsAction> = (
   request: RouteRequest<A>,
 ) => Effect.Effect<
-  ToolResult,
+  ToolAnswer<typeof ExecutionsReturnsSchema.Encoded>,
   Error,
   FileSystem.FileSystem | StorageFs | SessionServices
 >;
@@ -303,6 +322,16 @@ const EXECUTION_ROUTES: ReadonlyArray<{
   },
 ];
 
+/** The paths `action` runs on, as the route table states them: the
+ *  description and the "not valid here" error both name them so. */
+const pathsOf = (action: ExecutionsAction): string =>
+  formatWordList(
+    EXECUTION_ROUTES.filter(({ actions }) => actions[action]).map(
+      ({ path }) => path,
+    ),
+    'or',
+  );
+
 /** A row's handler for `action`, read by a key the checker keeps paired. */
 function handlerFor<A extends ExecutionsAction>(
   actions: RouteActions,
@@ -352,14 +381,8 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
   }
   const handle = handlerFor(route.actions, input.action);
   if (!handle) {
-    const validOn = EXECUTION_ROUTES.filter(
-      ({ actions }) => actions[input.action],
-    );
     return yield* new ToolError(
-      `action='${input.action}' runs on ${formatWordList(
-        validOn.map(({ path }) => path),
-        'or',
-      )}, not on ${route.path}.`,
+      `action='${input.action}' runs on ${pathsOf(input.action)}, not on ${route.path}.`,
     );
   }
   return yield* handle({
@@ -587,17 +610,9 @@ const readFile = Effect.fn('ExecutionsTool.readFile')(function* (
   });
 });
 
-/** A run's record and the workspace file paths it recorded. */
-const readRecordAndWorkspaceFiles = (runId: RunId) => {
-  const records = getRunRecords(runId);
-  return Effect.all([records.readRunRecord(), records.readWorkspaceFiles()], {
-    concurrency: 2,
-  });
-};
-
 const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
   function* (runId: RunId) {
-    const [record, paths] = yield* readRecordAndWorkspaceFiles(runId);
+    const [record, paths] = yield* readRecordedWorkspaceFiles(runId);
     const entries = yield* listRunWorkspaceFiles(record, paths);
 
     if (entries.length === 0) {
@@ -615,7 +630,7 @@ const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
 
 const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
   function* (runId: RunId, filePath: string, viewRange?: LineRange) {
-    const [record, paths] = yield* readRecordAndWorkspaceFiles(runId);
+    const [record, paths] = yield* readRecordedWorkspaceFiles(runId);
     const recordedPaths = new Set(
       paths.flatMap((candidate) => {
         const resolvedCandidate = resolveRunWorkspaceFilePath(
@@ -632,8 +647,8 @@ const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
         ? candidateFile
         : undefined;
     };
-    // The listing renders recorded paths under a `workspace/` display prefix,
-    // so a read in that display form retries against the stripped path.
+    // The CLI's history listing shows these paths under a `workspace/`
+    // prefix, so a read in that form retries against the stripped path.
     const displayPrefix = 'workspace/';
     const resolved =
       recordedFile(filePath) ??
@@ -660,8 +675,7 @@ const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
 
 export const ExecutionsTool = defineTool({
   name: EXECUTIONS_TOOL_NAME,
-  scriptReturns:
-    '{ columns: string[]; rows: (string | number | null)[][]; more: boolean } | ToolOutput',
+  returns: ExecutionsReturnsSchema,
   description: `View run history and manage live runs.
 
 Paths:
@@ -670,11 +684,11 @@ ${EXECUTION_PATH_LIST}
 Use "current" as {id} to access the active run.
 Use offset/limit to paginate the /executions listing or conversation messages (default: offset 0, limit ${EXECUTIONS_DEFAULT_LIMIT}).
 Use view_range: [start, end] to paginate file and background-command output content.
-Use action: "wait" on /executions or /executions/{id} to wait for a status change instead of polling.
+Use action: "wait" on ${pathsOf('wait')} to wait for a status change instead of polling.
 Use action: "wait" with ids: ["id1", "id2", ...] on /executions to wait for any of the listed runs to change.
-Use action: "kill" on /executions/{id} to terminate a live run.
-Use action: "send" with message on /executions/{id} to message any other run in this project: a run you started (it continues from the message), the run that started you, a sibling, or any other run. It reads the message after its current turn; an idle or ended run wakes to read it. A run that takes none (a headless one-shot run, a background command, an agent-CLI turn) refuses it.
-Use action: "query" with sql on /executions to ask any question of this project's run history in one read-only SQLite statement (bind values with ? and params). In a script, query returns { columns, rows, more }; other actions return { output, summary }. Queries return at most ${HISTORY_QUERY_ROW_CAP} rows and refuse a JSON page larger than ${HISTORY_QUERY_PAGE_LIMIT_BYTES / (1024 * 1024)} MiB; use LIMIT or substr() to narrow it. Children: SELECT * FROM runs WHERE parent_id = ?. Views:
+Use action: "kill" on ${pathsOf('kill')} to terminate a live run.
+Use action: "send" with message on ${pathsOf('send')} to message any other run in this project: a run you started (it continues from the message), the run that started you, a sibling, or any other run. It reads the message after its current turn; an idle or ended run wakes to read it. A run that takes none (a headless one-shot run, a background command, an agent-CLI turn) refuses it.
+Use action: "query" with sql on ${pathsOf('query')} to ask any question of this project's run history in one read-only SQLite statement (bind values with ? and params). In a script, query returns { columns, rows, more }; other actions return { output, summary }. Queries return at most ${HISTORY_QUERY_ROW_CAP} rows and refuse a JSON page larger than ${HISTORY_QUERY_PAGE_LIMIT_BYTES / (1024 * 1024)} MiB; use LIMIT or substr() to narrow it. Children: SELECT * FROM runs WHERE parent_id = ?. Views:
 ${HISTORY_VIEW_SUMMARY}
 The result of a run you launched is delivered automatically as a follow-up message.`,
   schema: ExecutionsToolInputSchema,

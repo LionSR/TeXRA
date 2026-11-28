@@ -499,13 +499,15 @@ export function stepHooks(
       return { ...pre, fromHook: claude.fromHook, bodyStarts, after };
     }),
     /** The text part a call's recorded hooks add after its result. */
-    callText: (state: RunState, responseId: string, callId: string) =>
-      partsOf(
+    callText: (state: RunState, responseId: string, callId: string) => {
+      const point = callKey(responseId, callId);
+      return partsOf(
         pointOf([
-          ...(state.hookOutcomes[`PreToolUse:${responseId}/${callId}`] ?? []),
-          ...(state.hookOutcomes[`PostToolUse:${responseId}/${callId}`] ?? []),
+          ...(state.hookOutcomes[`PreToolUse:${point}`] ?? []),
+          ...(state.hookOutcomes[`PostToolUse:${point}`] ?? []),
         ]).context,
-      ),
+      );
+    },
   };
 }
 

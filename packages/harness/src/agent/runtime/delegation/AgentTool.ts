@@ -29,7 +29,6 @@ import {
   type AgentConfig,
   AgentProposalSchema,
   type AgentProposal,
-  toJsonValue,
   type ToolResult,
   programGrants,
   RUN_OUTCOME,
@@ -49,6 +48,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 // Local file imports
 import {
   agentChildRunId,
+  ChildReturnsSchema,
   countLaunch,
   earlierChild,
   fingerprint,
@@ -247,13 +247,13 @@ export const childResult = Effect.fn('AgentTool.childResult')(function* (
   const view = yield* (yield* SessionViewAccess).read([]);
   return {
     ...executed(report, `Completed '${agentName}'`),
-    value: toJsonValue({
+    value: {
       ...result.output,
       runId,
       outcome: result.outcome,
       cost: treeCostOf(view, runId),
       spent: treeCostOf(view, call.run.runId),
-    }),
+    },
     ...(key !== undefined && { reuseKey: key }),
   };
 });
@@ -266,7 +266,10 @@ export const launchChildAgent = (launch: ChildLaunch) =>
 
 /** A child's run failed the call: past a limit of the call, or ended
  *  without an answer. */
-export function failedResult(agentName: string, error: Error): ToolResult {
+export function failedResult(
+  agentName: string,
+  error: Error,
+): Extract<ToolResult, { status: 'error' }> {
   return (
     limitResult(agentName, error) ??
     errorResult(toErrorMessage(error), {
@@ -561,8 +564,7 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
     lane: 'own',
     scriptGlobal: { positional: 'prompt' },
     // A script awaits the child's envelope, or `{ runId }` in the background.
-    scriptReturns:
-      "{ response: string; files: string[]; structured?: unknown; runId: string; outcome: 'completed'; cost: number; spent: number } | { runId: string }",
+    returns: ChildReturnsSchema,
     description: `Run a child agent on a prompt. You write the child: \`system\` says who it is and how it works for this job, \`tools\` names the tools it gets (none: it answers in text only), \`label\` names it, and the prompt is its task. It sees none of your conversation.
 
 From a script, \`agent(prompt, opts)\` (the same as \`tools.agent({ prompt, ...opts })\`) waits for the child and resolves to its result: \`{ response, files, structured?, runId, outcome, cost, spent }\`: \`cost\` is what the child and its own children spent, \`spent\` what this run has spent in all so far. It rejects with an Error named \`AgentFailed\`, \`TimedOut\` (past \`timeoutMs\`), \`BudgetExceeded\` (the child and the runs it started spent \`maxCostUsd\` before it finished; the cap is read after each reply, so the spend can pass it by the replies then in flight), \`Skipped\` (the user stopped the child), \`DuplicateCall\` (a second identical call in one script) or \`ModelUnavailable\`. With \`background: true\` it resolves to \`{ runId }\` at once and the result arrives as a follow-up; a background child stopped at its \`maxCostUsd\` says so in that follow-up. A completed call is reused, not run again, by a later call in this run with the same prompt, options and file contents; give two otherwise identical calls of one script distinct \`id\`s.
