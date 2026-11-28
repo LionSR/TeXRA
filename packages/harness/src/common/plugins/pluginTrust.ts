@@ -51,7 +51,6 @@ import { hookShell, NO_SHELL } from './pluginHooks';
 import {
   countSkills,
   PluginError,
-  PluginRequestError,
   readPlugin,
   type ResolvedPlugin,
 } from './pluginManifest';
@@ -465,7 +464,7 @@ export const readInstalledPluginLoad: (
       });
       return { loadable, withheld, envKey };
     },
-    Effect.catch((error: PluginError | PluginRequestError) =>
+    Effect.catch((error: PluginError) =>
       Effect.succeed({
         loadable: [],
         withheld: [
