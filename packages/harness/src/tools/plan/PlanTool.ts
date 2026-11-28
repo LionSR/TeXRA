@@ -42,7 +42,7 @@ import {
 } from '@shared/schemas';
 import { launchBackgroundScript } from '@tools/codemode/backgroundScript';
 import { defineTool } from '@tools/core/definition';
-import { errorResult, executed } from '@tools/core/result';
+import { errorResult, executed, ToolOutputSchema } from '@tools/core/result';
 
 // Local file imports
 import { goalScript } from './goalScript';
@@ -235,7 +235,7 @@ const requestApproval = Effect.fn('PlanTool.requestApproval')(function* (
   const denialResult = (
     outcome: string,
     detail?: string,
-  ): Effect.Effect<ToolResult> => {
+  ): Effect.Effect<Extract<ToolResult, { status: 'error' }>> => {
     const trimmed = detail?.trim();
     return Effect.logInfo(`Plan approval ${outcome}`).pipe(
       Effect.annotateLogs(trimmed ? { data: trimmed } : {}),
@@ -295,6 +295,8 @@ export const PlanTool = defineTool({
   requiresApproval: 'inBody',
   description: `Propose or replace the plan: \`objective\` is a plain document stating what to achieve, the intended approach, and a verifiable stopping condition. Where the user's approval settings ask, the user may approve it, run it as a goal (a goal run then works on it in rounds until it verifies the stopping condition), or reject it; otherwise it is approved as proposed. Propose a new plan only when the objective or approach genuinely changes.`,
   schema: PlanToolInputSchema,
+  // A plan run as a goal answers a script the goal's run.
+  returns: Schema.Union([LaunchedSchema, ToolOutputSchema]),
   execute: (input: PlanToolInput) =>
     inRunSession((call) => executeUpdate(call, { objective: input.objective })),
 });
