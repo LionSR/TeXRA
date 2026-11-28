@@ -261,7 +261,7 @@ function sessionsLayer(
           ToolRegistry,
           AppNamespace,
         )(yield* Effect.context<ProcessServices | ProjectDatabases>());
-        return yield* makeSessions(yield* SessionOwner, (held) =>
+        return makeSessions(yield* SessionOwner, (held) =>
           projectViews(options.storageRoot, held).pipe(
             Effect.provideContext(stores),
           ),

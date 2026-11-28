@@ -56,7 +56,7 @@ const MODEL = 'openai/gpt-5.6-sol';
 const packageSession = (session: Context.Context<SessionServices>) =>
   Effect.gen(function* () {
     const owner = yield* SessionOwner;
-    const sessions = yield* makeSessions(
+    const sessions = makeSessions(
       { ...owner, open: () => Effect.succeed(session) },
       () => Effect.succeed([]),
     );
