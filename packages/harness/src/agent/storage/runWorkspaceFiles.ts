@@ -2,11 +2,22 @@ import * as path from 'node:path';
 
 import { Effect, Predicate } from 'effect';
 
-import type { AgentConfig, RunWorkspaceFile } from '@shared/schemas';
+import type { AgentConfig, RunId, RunWorkspaceFile } from '@shared/schemas';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import { isStrictlyWithin } from '@utils/core/pathCore';
 import { entryMetadataAt } from '@utils/files/fsDurability';
 import { meansAbsent } from '@utils/files/fsEntryExists';
+
+import { getRunRecords } from './runOwnership';
+
+/** What a run's workspace files are read from: its config, whose working
+ *  directory they resolve under, and the paths its finished calls edited. */
+export const readRecordedWorkspaceFiles = (runId: RunId) => {
+  const records = getRunRecords(runId);
+  return Effect.all([records.readConfig(), records.readWorkspaceFiles()], {
+    concurrency: 2,
+  });
+};
 
 export function resolveRunWorkspaceFilePath(
   config: Pick<AgentConfig, 'workingDirectory'> | null,

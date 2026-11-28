@@ -18,6 +18,7 @@ import { Duration, Effect, FileSystem, Stream, SubscriptionRef } from 'effect';
 import { getRunRecords } from '@agent/storage/runOwnership';
 import {
   listRunWorkspaceFiles,
+  readRecordedWorkspaceFiles,
   resolveRunWorkspaceFilePath,
 } from '@agent/storage/runWorkspaceFiles';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
@@ -587,18 +588,10 @@ const readFile = Effect.fn('ExecutionsTool.readFile')(function* (
   });
 });
 
-/** A run's record and the workspace file paths it recorded. */
-const readRecordAndWorkspaceFiles = (runId: RunId) => {
-  const records = getRunRecords(runId);
-  return Effect.all([records.readRunRecord(), records.readWorkspaceFiles()], {
-    concurrency: 2,
-  });
-};
-
 const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
   function* (runId: RunId) {
-    const [record, paths] = yield* readRecordAndWorkspaceFiles(runId);
-    const entries = yield* listRunWorkspaceFiles(record, paths);
+    const [config, paths] = yield* readRecordedWorkspaceFiles(runId);
+    const entries = yield* listRunWorkspaceFiles(config, paths);
 
     if (entries.length === 0) {
       return executed(`No workspace files recorded for run ${runId}.`);
@@ -615,11 +608,11 @@ const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
 
 const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
   function* (runId: RunId, filePath: string, viewRange?: LineRange) {
-    const [record, paths] = yield* readRecordAndWorkspaceFiles(runId);
+    const [config, paths] = yield* readRecordedWorkspaceFiles(runId);
     const recordedPaths = new Set(
       paths.flatMap((candidate) => {
         const resolvedCandidate = resolveRunWorkspaceFilePath(
-          record,
+          config,
           candidate,
         );
         return resolvedCandidate ? [resolvedCandidate.path] : [];
@@ -627,13 +620,13 @@ const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
     );
     /** The recorded workspace file `candidate` names, when it names one. */
     const recordedFile = (candidate: string) => {
-      const candidateFile = resolveRunWorkspaceFilePath(record, candidate);
+      const candidateFile = resolveRunWorkspaceFilePath(config, candidate);
       return candidateFile && recordedPaths.has(candidateFile.path)
         ? candidateFile
         : undefined;
     };
-    // The listing renders recorded paths under a `workspace/` display prefix,
-    // so a read in that display form retries against the stripped path.
+    // The CLI's history listing shows these paths under a `workspace/`
+    // prefix, so a read in that form retries against the stripped path.
     const displayPrefix = 'workspace/';
     const resolved =
       recordedFile(filePath) ??
