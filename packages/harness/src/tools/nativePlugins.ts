@@ -161,16 +161,6 @@ export interface NativeEntryModule {
 
 const HOST: NativePluginHost = Object.freeze({ plugins, effect: EFFECT });
 
-/** A native entry that did not load: the message names the plugin, the
- *  revision and why ({@link notLoaded}). */
-export class NativePluginFailed extends Schema.TaggedError<NativePluginFailed>()(
-  'NativePluginFailed',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
-
 /** The native code of the plugin `id` at `revision` (when it has one) is
  *  not loaded, for `reason`: whether its import, its value, the table's
  *  check or its layers refused it. */
@@ -179,8 +169,8 @@ export const notLoaded = (
   revision: string | undefined,
   reason: string,
   cause?: unknown,
-): NativePluginFailed =>
-  new NativePluginFailed({
+): PluginError =>
+  new PluginError({
     message: `The native code of ${id}${revision === undefined ? '' : ` at revision ${shortPluginId(revision)}`} is not loaded: ${reason}`,
     ...(cause === undefined ? {} : { cause }),
   });
@@ -412,12 +402,14 @@ const importEntry = (
   entry: NativeEntry,
   revision: string,
   copies: Effect.Effect<string, PluginError>,
-): Effect.Effect<NativePlugin, NativePluginFailed, FileSystem.FileSystem> => {
+): Effect.Effect<NativePlugin, PluginError, FileSystem.FileSystem> => {
   const failed = (reason: string, cause?: unknown) =>
     notLoaded(installedPluginId(source.record.name), revision, reason, cause);
   return Effect.gen(function* () {
-    const copy = yield* Effect.map(copies, (dir) => path.join(dir, revision));
-    yield* copyPlugin(path.dirname(entry.file), copy);
+    const copy = yield* Effect.flatMap(copies, (dir) => {
+      const to = path.join(dir, revision);
+      return Effect.as(copyPlugin(path.dirname(entry.file), to), to);
+    }).pipe(Effect.mapError((error) => failed(error.message, error)));
     const url = pathToFileURL(path.join(copy, NATIVE_ENTRY_FILE)).href;
     const module: unknown = yield* Effect.tryPromise({
       try: () => import(/* @vite-ignore */ url),
@@ -443,9 +435,6 @@ const importEntry = (
     if (Result.isFailure(loaded)) return yield* failed(loaded.failure);
     return { plugin: loaded.success, revision };
   }).pipe(
-    Effect.catchTag('PluginError', (error) =>
-      Effect.fail(failed(error.message, error)),
-    ),
     Effect.tapError((error) =>
       Effect.logWarning(error.message).pipe(withLogChannel('plugins')),
     ),
@@ -515,11 +504,11 @@ export const nativeLoader = Effect.fnUntraced(function* (copies: string) {
         Effect.provideService(FileSystem.FileSystem, fs),
       ),
   });
-  const rejected = new Map<string, NativePluginFailed>();
+  const rejected = new Map<string, PluginError>();
   const loader: {
     readonly load: (
       source: LoadablePlugin,
-    ) => Effect.Effect<NativePlugin, NativePluginFailed>;
+    ) => Effect.Effect<NativePlugin, PluginError>;
     readonly imported: (
       source: LoadablePlugin,
     ) => Effect.Effect<Option.Option<NativePlugin>>;

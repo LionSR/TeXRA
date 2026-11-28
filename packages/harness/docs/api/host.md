@@ -575,13 +575,15 @@ type PluginEnv = Pick<SettingsStores, 'globalState'> & {
 
 ## PluginError
 
-A plugin that cannot be read or installed; the message is for the user.
+A plugin that cannot be read, installed or loaded; the message is for
+the user.
 
 ```ts
 class PluginError extends Schema.TaggedError<PluginError>()(
   'PluginError',
   {
     message: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
   },
 )
 ```
