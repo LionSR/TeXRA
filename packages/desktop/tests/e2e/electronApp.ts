@@ -76,6 +76,8 @@ interface LaunchOptions {
   /** Whether the app reaches its service, which the launch then waits for;
    *  false for a profile whose service cannot start. */
   readonly reachesService?: boolean;
+  /** Return while the startup window is visible, before the projects open. */
+  readonly waitForProjects?: boolean;
 }
 
 /**
@@ -177,7 +179,7 @@ export async function findWorkspaceStoragePath(
 export async function launchTexraApp(
   profile: Profile,
   env: Record<string, string> = {},
-  { reachesService = true }: LaunchOptions = {},
+  { reachesService = true, waitForProjects = true }: LaunchOptions = {},
 ): Promise<LaunchedApp> {
   if (!existsSync(MAIN_ENTRY)) {
     throw new Error(
@@ -232,11 +234,12 @@ export async function launchTexraApp(
   await resizeWindow(launched, 1280, 800);
   // Wait for the actual renderer, independently of native window visibility.
   await page.waitForSelector('#app', { state: 'attached' });
-  await page.waitForFunction(
-    () => document.body.dataset.desktopReady === 'true',
-    undefined,
-    { timeout: 20_000 },
-  );
+  if (waitForProjects)
+    await page.waitForFunction(
+      () => document.body.dataset.desktopReady === 'true',
+      undefined,
+      { timeout: 20_000 },
+    );
   // Every launch is the service's client, as a user's is; the service it
   // starts listens before the test begins, so the teardown finds it.
   if (reachesService && process.platform !== 'win32')

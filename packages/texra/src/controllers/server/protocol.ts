@@ -108,7 +108,7 @@ export const ServiceInfoSchema = Schema.Struct({
   socket: Schema.String,
   startedAt: Schema.Int.check(Schema.isGreaterThan(0)),
   clients: NonNegativeIntSchema,
-  /** Tasks this service is running now, across its projects. */
+  /** Live tasks across projects. During a drain, only tasks still at work. */
   running: NonNegativeIntSchema,
   /** A drain is in progress: no new task starts here. */
   draining: Schema.Boolean,

@@ -21,7 +21,10 @@ import {
   DesktopShowDiffMessageSchema,
 } from './desktopDiffMessages.js';
 import { DesktopSetLogMessageSchema } from './desktopLogMessages.js';
-import { DesktopProjectsMessageSchema } from './desktopProjectMessages.js';
+import {
+  DesktopProjectsMessageSchema,
+  DesktopStartupMessageSchema,
+} from './desktopProjectMessages.js';
 import {
   DesktopPdfLoadFailedMessageSchema,
   DesktopShowPdfMessageSchema,
@@ -57,6 +60,7 @@ export const DesktopOutboundMessageSchema = Schema.Union([
   DesktopSetLogMessageSchema,
   // Projects
   DesktopProjectsMessageSchema,
+  DesktopStartupMessageSchema,
 ]);
 
 /** What the main process may push on the renderer's one webview channel:

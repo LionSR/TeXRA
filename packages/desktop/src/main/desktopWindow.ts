@@ -23,6 +23,7 @@ import {
   DesktopCloseProjectMessageSchema,
   DesktopOpenRecentProjectMessageSchema,
   DesktopSelectProjectMessageSchema,
+  type DesktopDrainProgress,
 } from '../shared/desktopProjectMessages.js';
 import {
   DESKTOP_SHELL_COMMANDS,
@@ -87,6 +88,8 @@ interface DesktopWindowOptions {
   /** The open projects, once they are: the launch's window loads its page
    *  while the background service is reached and the folders reopen. */
   readonly projects: Effect.Effect<DesktopProjectRegistry>;
+  /** Updated by the service connection while its predecessor finishes. */
+  readonly draining: SubscriptionRef.SubscriptionRef<DesktopDrainProgress>;
   /** Recording has one process owner, shared by every project and window. */
   readonly draftRequests: HostDraftRequests;
   /** Where this build's preload script and renderer page are. */
@@ -197,6 +200,19 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     isFatalShutdownRequested: isFatalDesktopShutdownRequested,
     clearContinueQuitAfterWindowClose: hooks.cancelPendingQuit,
   });
+  const postStartup = () =>
+    host.post({
+      command: DESKTOP_PROJECT_COMMANDS.STARTUP,
+      draining: SubscriptionRef.getUnsafe(options.draining),
+    });
+  // Deliver the current value on the first load and on a reload. The
+  // window can do both while it waits for the project routes.
+  window.webContents.on('dom-ready', postStartup);
+  yield* Effect.forkScoped(
+    Stream.runForEach(SubscriptionRef.changes(options.draining), () =>
+      Effect.sync(postStartup),
+    ),
+  );
   loadDesktopWindow(window, options.layout.rendererPage);
 
   const projects = yield* options.projects;

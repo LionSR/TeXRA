@@ -7,6 +7,7 @@ import {
   attentionOf,
   decodingDefault,
   extractErrorMessage,
+  formatResultCount,
 } from '@texra-ai/worldline/schemas';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/jetbrains-mono';
@@ -71,7 +72,10 @@ import {
   WORKBENCH_KIND_META,
   type DesktopShellState,
 } from '../shared/desktopShellState';
-import { DESKTOP_PROJECT_COMMANDS } from '../shared/desktopProjectMessages';
+import {
+  DESKTOP_PROJECT_COMMANDS,
+  type DesktopDrainProgress,
+} from '../shared/desktopProjectMessages';
 import { DESKTOP_SHELL_COMMANDS } from '../shared/desktopShellMessages';
 import {
   resolveDesktopPushes,
@@ -180,6 +184,7 @@ let shell: Shell = {
 /** The main process's recent list, as its last projects message sent it;
  *  undefined until the first one. */
 let recentProjects: readonly string[] | undefined;
+let draining: DesktopDrainProgress = null;
 /** Set while a projects message is applied, which is synchronous: a layout
  *  or render signal that a disposal or adoption raises meanwhile would paint
  *  an intermediate owner. A callback the browser schedules (a frame, a
@@ -620,11 +625,25 @@ function rerenderShell(): void {
   render(
     projectWorkbenches.has(shell.active)
       ? shellTemplate()
-      : // Until the first projects message says which folders reopened, the
-        // window is empty: the invitation to open one would be wrong for a
-        // launch that is about to show a project.
-        recentProjects === undefined
-        ? nothing
+      : recentProjects === undefined
+        ? html`
+            <main class="desktop-empty-workspace">
+              <section class="desktop-empty-workspace-panel">
+                <h1>Starting TeXRA</h1>
+                <p role="status">
+                  ${
+                    draining === null
+                      ? 'Opening your projects…'
+                      : draining.remainingTasks === null
+                        ? 'Waiting for the previous TeXRA service to finish its tasks.'
+                        : draining.remainingTasks === 0
+                          ? 'Finishing the service update…'
+                          : `Waiting for the previous TeXRA service to finish its tasks. ${formatResultCount(draining.remainingTasks, 'task')} remaining.`
+                  }
+                </p>
+              </section>
+            </main>
+          `
         : noWorkspacePlaceholder,
     appRoot,
   );
@@ -774,6 +793,10 @@ const routeMessage = createMessageRoutes({
     projectWorkbenches
       .get(message.session)
       ?.workbench.openTerminalCommand(message.initialCommand),
+  [DESKTOP_PROJECT_COMMANDS.STARTUP]: (message) => {
+    draining = message.draining;
+    if (recentProjects === undefined) rerenderShell();
+  },
   'desktop:projects': (message) => {
     const previousKey = shell.active;
     // The list changes resource ownership and selection together. Keep signal

@@ -219,6 +219,7 @@ export const serviceHandlers = (
       ) as unknown as RpcGroup.HandlersFrom<RecordRpc>;
       return {
         'service.hello': Effect.fn('handlers.service.hello')(function* () {
+          const draining = yield* control.draining;
           return {
             protocol: PROTOCOL.digest,
             version: BUILD_VERSION,
@@ -226,8 +227,8 @@ export const serviceHandlers = (
             socket: control.socket,
             startedAt: control.startedAt,
             clients: yield* control.clients,
-            running: yield* runningTasks(projects),
-            draining: yield* control.draining,
+            running: yield* runningTasks(projects, draining),
+            draining,
           } satisfies ServiceInfo;
         }),
         'service.stop': ({ drain }) => control.stop(drain),

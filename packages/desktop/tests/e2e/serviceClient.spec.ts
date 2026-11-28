@@ -238,6 +238,68 @@ test('the desktop app shares the service with a CLI of its build, reaches the on
   }
 });
 
+test('startup shows the old service finishing its tasks before reopening the project', async ({
+  profile,
+  launch,
+}) => {
+  const { home, workspaceRoot } = profile;
+  const previousBuild = join(home, 'bin', 'texra-previous.js');
+  buildCli(previousBuild, { build: '0.0.1' });
+  const scripted = scriptedModel(workspaceRoot);
+  const gates = ['first', 'second'];
+  try {
+    for (const gate of gates) {
+      cli(
+        previousBuild,
+        home,
+        [
+          'tasks',
+          'start',
+          '--model',
+          'openai/gpt-5.6-sol',
+          '--instruction',
+          'Hold',
+          '--cwd',
+          workspaceRoot,
+        ],
+        {
+          ...scripted,
+          ...validationRun({
+            label: `hold_${gate}`,
+            system: `GOLDEN-PARK-${gate}`,
+          }),
+        },
+      );
+    }
+    const original = serviceStatus(previousBuild, home);
+    const { page } = await launch({}, { waitForProjects: false });
+    const status = page.getByRole('status').filter({ hasText: 'remaining' });
+    await expect(status).toHaveText(
+      'Waiting for the previous TeXRA service to finish its tasks. 2 tasks remaining.',
+    );
+    expect(serviceRunning(original.pid)).toBe(true);
+
+    writeFileSync(join(workspaceRoot, 'golden-park-second.release'), '');
+    await expect(status).toContainText('1 task remaining.');
+    expect(serviceRunning(original.pid)).toBe(true);
+    await page.screenshot({
+      path: test.info().outputPath('service-startup-waiting.png'),
+    });
+
+    writeFileSync(join(workspaceRoot, 'golden-park-first.release'), '');
+    await expect(status).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-desktop-ready',
+      'true',
+    );
+    await expect(page.locator('.shell-project-runs')).toBeVisible();
+    expect(serviceStatus(previousBuild, home).pid).not.toBe(original.pid);
+  } finally {
+    for (const gate of gates)
+      writeFileSync(join(workspaceRoot, `golden-park-${gate}.release`), '');
+  }
+});
+
 /** The tool edit `runId` asked for, as the project's store records it. */
 function openedToolEdit(dataRoot: string, runId: string): string | undefined {
   const storage = join(dataRoot, 'v1', 'workspace-storage');
