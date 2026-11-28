@@ -18,7 +18,6 @@ import { Effect, Layer, Schedule, Stream } from 'effect';
 import {
   type Model,
   type ModelConfig,
-  ModelError,
   type ModelOrigin,
   originOf,
   type ResolvedTurn,
@@ -42,8 +41,9 @@ interface ValidationScenario {
   readonly scriptFanout: boolean;
   readonly historyQuery: boolean;
   readonly echo: boolean;
-  /** The golden store's conversation, whose held calls wait for their
-   *  `*.release` files in this directory; null when off. */
+  /** The scripted conversations of the validation agents, whose held
+   *  calls wait for their `*.release` files in this directory; null when
+   *  off. */
   readonly golden: string | null;
 }
 // The harness's words for a compaction request and a call that never ran.
@@ -85,17 +85,6 @@ const results = await Promise.allSettled([
   agent('Compute whether HHT or THH appears first for a fair coin.', { id: 'probability', system: 'Solve the problem and check the answer.', label: 'Compute the stopping probability', schema }),
 ])
 return { solutions: results.map((result) => result.status === 'fulfilled' ? result.value.structured : null) }`;
-
-/** The golden store's script: finds the reading tool, a read and then a
- *  command, then a child it writes (`system`, `tools`). The calls run one after
- *  the other so their rows commit in one order and every generation of the
- *  store is the same; concurrent calls are the crash run's script. */
-const GOLDEN_SCRIPT_SOURCE = `section('Gather')
-const [found] = await searchTools('read a file', { limit: 1 })
-const declaration = await describeTool(found.name)
-const notes = await tools[found.name]({ path: 'notes.tex' })
-const shell = await tools.bash({ command: 'echo gathered', description: 'Say gathered' })
-return { found: found.name, documented: declaration.includes('path: string'), notes: notes.output, shell: shell.output, defined: (await agent('Answer from the notes.', { label: 'Defined agent', system: 'GOLDEN-CHILD: answer the task.', tools: ['read_file', 'executions'] })).response }`;
 
 /** The crash suite's background script: one awaited `agent()` call, whose
  *  child the background script run owns. */
@@ -166,9 +155,6 @@ const text = (value: string): Reply => [
   { kind: 'message', content: [{ kind: 'text', text: value }] },
 ];
 
-/** What the golden chat's goal round reports, and its result carries. */
-const ANSWERED = 'The golden chat is answered.';
-
 /** A golden turn as its scenario reads it. */
 interface GoldenTurn {
   readonly turn: ResolvedTurn;
@@ -180,8 +166,6 @@ interface GoldenTurn {
     Extract<ResolvedTurn['messages'][number], { readonly role: 'tool' }>
   >;
   readonly call: (name: string, input: unknown) => Reply[number];
-  /** Waits until the release file `name` exists. */
-  readonly gate: (name: string) => Effect.Effect<void>;
 }
 
 /** The reply at the step the tool results count to, then `done`. */
@@ -240,90 +224,6 @@ function child({ said, results, call }: GoldenTurn) {
           }),
         ]
       : text('Child result.'),
-  );
-}
-
-/** The interactive chat: a plan run as a goal, its round and result, and
- *  replies after a `/model` and a `/compact`, told apart by what they say. */
-function chat({ turn, said, results, call, gate }: GoldenTurn) {
-  // A Codex child held until a stop; what is typed behind stays queued.
-  if (said.includes('Hold this turn.'))
-    return results.length === 0
-      ? Effect.succeed([call('codex', { prompt: 'Answer the Codex task.' })])
-      : gate('golden-chat.release').pipe(Effect.as(text('Released.')));
-  if (said.includes('The golden chat so far.'))
-    return Effect.succeed(text('Answered after the compaction.'));
-  // The judge of the round's `done` (a fresh `self()`): its claims.
-  if (said.includes('<goal_judge>'))
-    return Effect.succeed([
-      call('submit_output', {
-        claims: [
-          {
-            requirement: 'The golden chat is answered.',
-            status: 'verified',
-            check: 'Read the round report.',
-            observed: ANSWERED,
-          },
-        ],
-      }),
-    ]);
-  // The goal's round (`self()`): a command its grant approves, a verdict.
-  // Its first call is held, so the chat that started the goal finishes
-  // its turn before the round goes on.
-  const round = turn.tools.some(({ name }) => name === 'submit_output');
-  const step = round
-    ? [
-        call('bash', { command: 'echo goal round', description: 'Goal' }),
-        call('submit_output', { status: 'done', report: ANSWERED }),
-      ]
-    : [call('plan', { objective: 'Answer the golden chat, then stop.' })];
-  const next = step.slice(results.length, results.length + 1);
-  if (round && results.length === 0)
-    return gate('golden-round.release').pipe(Effect.as(next));
-  if (round || results.length === 0) return Effect.succeed(next);
-  if (said.includes('After the model switch.'))
-    return Effect.succeed(text('Answered after the model switch.'));
-  return Effect.succeed(
-    text(
-      said.includes(ANSWERED)
-        ? 'Golden chat goal complete.'
-        : 'The plan runs as a goal.',
-    ),
-  );
-}
-
-/** The golden script run, and its background command. */
-function script({ turn, said, results, call }: GoldenTurn) {
-  // A background command waiting for its release file; its result wakes
-  // the task once more. The wait is Node's, not a shell loop: the bash
-  // tool runs a command in cmd.exe on Windows, which has no `until`.
-  if (said.includes('Run in the background.')) {
-    // A plugin's prompt section may change between the launch and the first
-    // step (its probe answering), which appends a system message.
-    const last = turn.messages.findLast(({ role }) => role !== 'system');
-    if (last?.role === 'tool')
-      return Effect.succeed(text('Sent to the background.'));
-    return Effect.succeed(
-      JSON.stringify(last).includes('Run in the background.')
-        ? [
-            call('bash', {
-              command: `node -e "const wait = setInterval(() => { if (require('fs').existsSync('../bash.release')) { clearInterval(wait); console.log('released'); } }, 50)"`,
-              description: 'Wait for the release',
-              run_in_background: true,
-            }),
-          ]
-        : text('The background command finished.'),
-    );
-  }
-  return Effect.succeed(
-    results.length === 0
-      ? [
-          call('script', {
-            title: 'Gather the notes',
-            code: GOLDEN_SCRIPT_SOURCE,
-          }),
-        ]
-      : text('Script done.'),
   );
 }
 
@@ -592,8 +492,6 @@ const GOLDEN_SCENARIOS: ReadonlyArray<{
   { marker: 'GOLDEN-APPROVAL', play: approval },
   { marker: 'GOLDEN-DIAGNOSTICS', play: diagnostics },
   { marker: 'GOLDEN-CHILD', play: child },
-  { marker: 'GOLDEN-CHAT', play: chat },
-  { marker: 'GOLDEN-SCRIPT', play: script },
   { marker: 'GOLDEN-FORK', play: fork },
   { marker: 'GOLDEN-DELIVERY', play: delivery },
   { marker: 'GOLDEN-CRASH', play: crash },
@@ -606,7 +504,7 @@ const GOLDEN_SCENARIOS: ReadonlyArray<{
 ];
 
 /**
- * The golden 1.0 store's scripted conversation (`generate-golden-store.mjs`):
+ * The scripted conversations of the validation runs (`validationAgents.ts`):
  * a system prompt names its scenario (`GOLDEN_SCENARIOS`), a step is its
  * count of tool results, and a held call waits for its `*.release` file in
  * `releases`. Null when no scenario answers the turn.
@@ -615,19 +513,10 @@ function goldenTurn(
   turn: ResolvedTurn,
   releases: string,
   call: GoldenTurn['call'],
-): Effect.Effect<Reply | null, ModelError> {
+): Effect.Effect<Reply | null> {
   const system = turn.system ?? '';
   const said = JSON.stringify(turn.messages);
-  // A turn the provider refuses as too long for the model.
-  if (system.includes('GOLDEN-OVERFLOW'))
-    return Effect.fail(
-      new ModelError({
-        kind: 'context-overflow',
-        message: 'The request exceeds the context window.',
-        status: 400,
-      }),
-    );
-  // The golden chat's `/compact`: its summary replaces the history.
+  // A compaction: its summary replaces the history.
   if (system.startsWith(COMPACTION_SYSTEM_PROMPT_START))
     return Effect.succeed(text('The golden chat so far.'));
   // The golden parent's session label: its `run.description`.
@@ -651,7 +540,7 @@ function goldenTurn(
   );
   if (scenario === undefined) return Effect.succeed(null);
   const results = turn.messages.filter((m) => m.role === 'tool');
-  return scenario.play({ turn, system, said, results, call, gate });
+  return scenario.play({ turn, system, said, results, call });
 }
 
 function mathematicalValidationOutput(prompt: string): {

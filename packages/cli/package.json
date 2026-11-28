@@ -47,8 +47,7 @@
     "smoke:react-compiler": "node scripts/smoke-react-compiler.mjs",
     "build": "npm run prepare:trace-viewer-assets && npm run bundle && npm run copy:resources && npm run copy:docs",
     "prepack": "npm run build",
-    "validate:run": "node scripts/validate-run.mjs",
-    "golden:store": "node scripts/generate-golden-store.mjs"
+    "validate:run": "node scripts/validate-run.mjs"
   },
   "devDependencies": {
     "@babel/core": "^8.1.0",
@@ -60,7 +59,6 @@
     "@texra-ai/llm": "workspace:*",
     "@types/react": "^19.3.0",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "@xterm/headless": "^6.0.0",
     "babel-plugin-react-compiler": "^1.0.0",
     "cli-highlight": "^2.1.11",
     "cli-table3": "^0.6.5",

@@ -443,19 +443,6 @@
       ]
     },
     {
-      "id": "TEST-golden-store-staleness-stamp",
-      "candidate": "a check, or a staleness stamp, that fails when src/test-kernel/fixtures/storage/golden-1.0.sql no longer matches what the current CLI would write",
-      "why": "The golden store is a conformance fixture: goldenStore.vitest.ts states that every later build must read it as the build that wrote it did, so the rows an earlier build wrote, stale prompt and tool text included, are what it should hold. A row-format change already fails that suite, which forces the regeneration. A staleness stamp would make every prompt or tool-description edit pay a CLI regeneration (building the validation bundle and driving the CLI for minutes) for nothing it protects. New row kinds gain golden rows in the PR that changes the format. Left open by #14823 (round 3, R3-R); refused for the round-4 catalogue at c9ceb23.",
-      "ruling": ".agents/docs/evidence/2026-11-07-design-red-flags-lenses/catalogue.md#status-at-main-c9ceb23",
-      "symbols": [
-        {
-          "file": "packages/cli/scripts/generate-golden-store.mjs",
-          "symbol": "fixturePath",
-          "signature": "const fixturePath = path.join( repoRoot, 'src/test-kernel/fixtures/storage/golden-1.0.sql', );"
-        }
-      ]
-    },
-    {
       "id": "G11g-usage-region-out-of-cache-key",
       "candidate": "SubscriptionUsageService reads the GLM region inside fetchUsage and keys its cache by provider alone, deleting the region member of UsageCacheKey",
       "why": "The region is part of which request a usage read makes, and getUsage reads the cache key from the current setting on every lookup, so a region change misses the cache whichever path wrote it: the settings view, the CLI's /config, or a hand edit of config.json. With the region read inside fetchUsage, the snapshot fetched from the old region's endpoint is served for up to the 30-second TTL after the user fixes the region. Avoiding that would need an `invalidatesUsage` write effect on the region row, which covers only the settings view's write path and is an option for one row. The forceRefresh half of G11g landed in #14824 (the settings view's forceRefresh calls invalidateAll). Found in round 2 (G-app-controllers.md, finding 11g); refused in round 3, package G.",
@@ -698,7 +685,7 @@
     {
       "id": "TEST-kernel-default-process-without-validation-model",
       "candidate": "The test kernel's default process provides no ValidationModel, so harness suites stop loading the CLI's validation bundle layer and each suite that plays a scenario names its model (RT-6, model half, of the 2026-11-15 design red-flag audit)",
-      "why": "The default model is not always off in a kernel worker. validationHost (src/test-kernel/support/storeFaults.ts) and the golden store's killed-run block (src/test-kernel/controllers/session/goldenStore.vitest.ts, 'the golden run killed after its effect') stub VALIDATION_SWITCH and the flag file per test and run over the block's default process (SessionGraph.hosted or texraHosted), whose validationModelLayer then answers. Those blocks build one process per block and a host per test, so the model cannot move into the host; dropping the default would make every validationHost suite (the seven crash conformance shards, resumeRun, sessionStore, AgentLaunchActivation, RunAgentOwnership, ExecuteCli, ResumeCommand, HeadlessRunCommand, chatSessionController, the run-loop hooks and session programs suites, eighteen files, nine of them harness suites) name the CLI's layer itself, which spreads the @cli import the change meant to remove. What did hold landed instead: SessionGraph.with takes named options with the validation model as its default, so the two harness suites that imported the CLI module only to fill its positional model slot (BashTool, ExecutionsToolOutput) no longer do.",
+      "why": "The default model is not always off in a kernel worker. validationHost (src/test-kernel/support/storeFaults.ts) stubs VALIDATION_SWITCH and the flag file per test and runs over the block's default process (SessionGraph.hosted or texraHosted), whose validationModelLayer then answers. Those blocks build one process per block and a host per test, so the model cannot move into the host; dropping the default would make every validationHost suite (the seven crash conformance shards, resumeRun, sessionStore, AgentLaunchActivation, RunAgentOwnership, ExecuteCli, ResumeCommand, HeadlessRunCommand, chatSessionController, the run-loop hooks and session programs suites, eighteen files, nine of them harness suites) name the CLI's layer itself, which spreads the @cli import the change meant to remove. What did hold landed instead: SessionGraph.with takes named options with the validation model as its default, so the two harness suites that imported the CLI module only to fill its positional model slot (BashTool, ExecutionsToolOutput) no longer do.",
       "ruling": ".agents/docs/evidence/2026-11-15-design-red-flags/RT-root-tooling.md#rt-6-the-harnesss-test-kernel-is-built-on-the-clis-validation-bundle-layer-and-texras-setup-tool-port-so-harness-suites-depend-on-two-packages-above-the-harness",
       "symbols": [
         {

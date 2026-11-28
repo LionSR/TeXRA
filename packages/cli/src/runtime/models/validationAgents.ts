@@ -2,8 +2,8 @@
  * The runs the validation model scripts its golden conversations for
  * (`validationModel.ts`), each as a launch writes it: its display name, its
  * system text, whose marker (`GOLDEN-PARENT`, …) picks the conversation, and
- * the tools it declares. The golden-store generator, the run validation and
- * the kernel suites start them; Node strips this file's types when a script
+ * the tools it declares. The run validation and the kernel suites
+ * start them; Node strips this file's types when a script
  * imports it.
  */
 
@@ -21,13 +21,6 @@ const agent = (
 ): ValidationAgent => Object.freeze({ label, system, tools });
 
 export const GOLDEN_AGENTS = Object.freeze({
-  /** The interactive chat, run as a goal, switched mid-run, and stopped
-   *  over a Codex child. */
-  golden_chat: agent(
-    'golden_chat',
-    'GOLDEN-CHAT: plan, run the plan as a goal, complete it.',
-    ['plan', 'codex', 'bash'],
-  ),
   /** The child, delegated to and deleted. */
   golden_child: agent('golden_child', 'GOLDEN-CHILD: answer the task.', [
     'executions',
@@ -58,12 +51,5 @@ export const GOLDEN_AGENTS = Object.freeze({
     'golden_parent',
     'GOLDEN-PARENT: read the notes, plan, delegate.',
     ['read_file', 'plan', 'agent', 'executions'],
-  ),
-  /** The script run, which finds its read tool, gathers in one script, and
-   *  writes a child there. */
-  golden_script: agent(
-    'golden_script',
-    'GOLDEN-SCRIPT: gather in one script.',
-    ['read_file', 'bash', 'script', 'agent'],
   ),
 });
