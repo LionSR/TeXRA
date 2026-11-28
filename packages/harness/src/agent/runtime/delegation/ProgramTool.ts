@@ -15,6 +15,7 @@ import { OWN_PROGRAM_PREFIX, PROGRAM_TOOL_NAME } from '@shared/schemas';
 import { defineTool, type DefinedTool } from '@tools/core/definition';
 import { optionalInput } from '@tools/core/inputSchema';
 
+import { ChildReturnsSchema } from './agentChild';
 import { launchChildAgent } from './AgentTool';
 import { CALL_FIELDS, fileList } from './inputFields';
 
@@ -47,8 +48,7 @@ export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> =
     replay: 'safe',
     lane: 'own',
     scriptGlobal: { positional: 'name' },
-    scriptReturns:
-      "{ response: string; files: string[]; changes?: { path: string; absolutePath: string; base: string | null; added: number | null; removed: number | null }[]; structured?: unknown; runId: string; outcome: 'completed'; cost: number; spent: number } | { runId: string }",
+    returns: ChildReturnsSchema,
     description: `Start a program by name, as a child of this run: a fixed procedure a plugin ships or you wrote, run over the files you pass.
 
 A file you write at \`${PROGRAMS_DIRECTORY}/<name>.js\` in the project memory folder, when your instructions list one, is the program \`${OWN_PROGRAM_PREFIX}:<name>\` from your next step, and in later conversations in this project. It begins with \`export const description = '...';\` and \`export const uses = ['...'];\` (the tools it is offered), each a quoted literal, and its \`export default async (args, { instruction, inputFiles, contextFiles, mediaFiles }) => { ... }\` calls those tools as a script does and returns the program's result.

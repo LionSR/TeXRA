@@ -686,25 +686,26 @@ and turn ordinary failures into `{ status: 'error' }` feedback.
 Interruption, run history refusals and database write failures propagate.
 
 A tool whose `execute` succeeds with a `ToolResult` carrying a `value`
-hands a script that value in place of `{ output, summary }`. Declare its
-TypeScript type in `scriptReturns`, which is what a script is told the
-call resolves to. Nothing derives one from the other: a tool that returns
-a `value` without `scriptReturns` is declared to scripts as resolving to
-`ToolOutput`, so change the two together.
+hands a script that value in place of `{ output, summary }`; `returns`
+types that value and tells the script what the call resolves to.
 
 ```ts
-function defineTool<T, R = never, const Name extends string = string>(
-  def: DefineToolOptions<T, R> & { readonly name: Name },
+function defineTool<
+  T,
+  R = never,
+  const Name extends string = string,
+  V = Schema.Json,
+>(
+  def: DefineToolOptions<T, R, V> & { readonly name: Name },
 ): DefinedTool<T, R, Name>
 ```
 
 ## DefineToolOptions
 
 ```ts
-type DefineToolOptions<T, R = never> = Required<
+type DefineToolOptions<T, R = never, V = Schema.Json> = Required<
   Pick<ToolDefinition, 'name' | 'description'>
 > &
-  Pick<ToolDefinition, 'scriptReturns'> &
   Pick<
     ITool,
     | 'hostCapability'
@@ -716,6 +717,12 @@ type DefineToolOptions<T, R = never> = Required<
   > & {
     /** Decodes the model's input into `T`. */
     schema: Schema.Codec<T, unknown>;
+    /** The schema of the `value` an executed result carries, which a script's
+     *  call resolves to in place of `{ output, summary }`: its encoded form
+     *  is the type `execute` returns as the value, and the script's
+     *  declaration of the tool is rendered from it. A tool without one is
+     *  declared as resolving to `{ output, summary }`. */
+    returns?: Schema.Codec<unknown, V>;
     /** The command a call runs, which the run loop gets approved before
      *  the body; the body never asks again. */
     command?: ToolCommand<T>;
@@ -725,7 +732,9 @@ type DefineToolOptions<T, R = never> = Required<
     /** The run body. Succeed with the text the model reads back, or with a
      *  whole `ToolResult` for a summary, attachments or facts; fail with
      *  an `Error` and the model reads its message as the tool's error. */
-    execute: (input: T) => Effect.Effect<ToolResult | string, Error, R>;
+    execute: (
+      input: T,
+    ) => Effect.Effect<ToolAnswer<NoInfer<V>> | string, Error, R>;
   };
 ```
 
@@ -805,7 +814,7 @@ matching the many call sites that only ever set `output`.
 function executed(
   output: string,
   summary?: string,
-): Extract<ToolResult, { status: 'executed' }>
+): Omit<Extract<ToolResult, { status: 'executed' }>, 'value'>
 ```
 
 ## FactKind
@@ -2158,6 +2167,20 @@ type SubmitFollowUpResult =
   | { status: 'sent' }
   | { status: 'queued' }
   | { status: 'failed'; message: string };
+```
+
+## ToolAnswer
+
+What a tool's `execute` answers: an error, or an executed result whose
+`value`, when it carries one, is `V`, the encoded type of the tool's
+`returns` schema (any JSON for a tool without one).
+
+```ts
+type ToolAnswer<V = Schema.Json> =
+  | Extract<ToolResult, { status: 'error' }>
+  | (Omit<Extract<ToolResult, { status: 'executed' }>, 'value'> & {
+      readonly value?: V;
+    });
 ```
 
 ## ToolAvailabilityChecks

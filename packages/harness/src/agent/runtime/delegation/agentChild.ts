@@ -40,6 +40,7 @@ import { getRunRecords, callChildRunId } from '@agent/storage/runOwnership';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import {
   RUN_OUTCOME,
+  RunEndSchema,
   type RunEnd,
   type RunId,
   type SubagentProgressNotify,
@@ -49,10 +50,32 @@ import {
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { type SessionView } from '@shared/session/sessionView';
-import { errorResult } from '@tools/core/result';
+import { errorResult, type ToolAnswer } from '@tools/core/result';
 
 // Local file imports
 import { resumeSubagentInBand, type ChildRunEnd } from './childLaunch';
+
+/** What a script's awaited call resolves to once its child completed: the
+ *  output the child's end stored, its run, what it and the runs it started
+ *  spent (`cost`) and what the calling run has spent in all (`spent`). */
+export const ChildResultSchema = Schema.Struct({
+  ...RunEndSchema.fields.output.fields,
+  runId: Schema.String,
+  outcome: Schema.Literal(RUN_OUTCOME.COMPLETED),
+  cost: Schema.Finite,
+  spent: Schema.Finite,
+});
+
+/** What a child call resolves to: {@link ChildResultSchema}, or for a child
+ *  sent to the background its run, whose result arrives as a follow-up. */
+export const ChildReturnsSchema = Schema.Union([
+  ChildResultSchema,
+  Schema.Struct({ runId: Schema.String }),
+]);
+
+/** A child call's answer: an error, or a result carrying
+ *  {@link ChildReturnsSchema}'s value. */
+export type ChildAnswer = ToolAnswer<typeof ChildReturnsSchema.Encoded>;
 
 /** Most children one script may launch, by `agent()` and `self()` together. */
 const AGENT_CALL_LIMIT = 1000;
@@ -71,7 +94,7 @@ const AgentLaunches = Context.Service<Deferred.Deferred<{ count: number }>>(
 export const countLaunch = (
   script: ScriptScope,
   name: string,
-): Effect.Effect<ToolResult | null> =>
+): Effect.Effect<Extract<ToolResult, { status: 'error' }> | null> =>
   Effect.map(
     script.shared(
       AgentLaunches,
@@ -172,7 +195,7 @@ export const withinTime = <R>(
 export function limitResult(
   agentName: string,
   error: Error,
-): ToolResult | null {
+): Extract<ToolResult, { status: 'error' }> | null {
   if (error instanceof AgentTimedOut)
     return errorResult(
       `'${agentName}' did not finish within ${error.timeoutMs} ms; its run was stopped.`,
@@ -331,7 +354,7 @@ export const reusable = Effect.fn('agent.reusable')(function* (
   const { result } = origin;
   const from = result.reusedFrom ?? origin.callId;
   const { value } = result;
-  return {
+  const reused = {
     ...result,
     output: `Reused the result of call ${from}: nothing ran again.\n\n${result.output ?? ''}`,
     reusedFrom: from,
@@ -342,4 +365,7 @@ export const reusable = Effect.fn('agent.reusable')(function* (
         value: { ...value, spent: yield* spentBy(call) },
       }),
   } satisfies ToolResult;
+  // cast: a reused result is a child call's own, its value written to
+  // `ChildReturnsSchema` when it was made.
+  return reused as ChildAnswer;
 });

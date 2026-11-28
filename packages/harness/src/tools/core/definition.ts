@@ -11,7 +11,7 @@ import {
   type ToolResult,
 } from '@shared/schemas';
 import { findStorageRefusal } from '@shared/session/runHistory';
-import { executed } from '@tools/core/result';
+import { executed, type ToolAnswer } from '@tools/core/result';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 const CHANNEL = 'tools';
@@ -31,10 +31,9 @@ export type DefinedTool<T, R = never, Name extends string = string> = Omit<
   readonly command?: ToolCommand<T>;
 };
 
-export type DefineToolOptions<T, R = never> = Required<
+export type DefineToolOptions<T, R = never, V = Schema.Json> = Required<
   Pick<ToolDefinition, 'name' | 'description'>
 > &
-  Pick<ToolDefinition, 'scriptReturns'> &
   Pick<
     ITool,
     | 'hostCapability'
@@ -46,6 +45,12 @@ export type DefineToolOptions<T, R = never> = Required<
   > & {
     /** Decodes the model's input into `T`. */
     schema: Schema.Codec<T, unknown>;
+    /** The schema of the `value` an executed result carries, which a script's
+     *  call resolves to in place of `{ output, summary }`: its encoded form
+     *  is the type `execute` returns as the value, and the script's
+     *  declaration of the tool is rendered from it. A tool without one is
+     *  declared as resolving to `{ output, summary }`. */
+    returns?: Schema.Codec<unknown, V>;
     /** The command a call runs, which the run loop gets approved before
      *  the body; the body never asks again. */
     command?: ToolCommand<T>;
@@ -55,7 +60,9 @@ export type DefineToolOptions<T, R = never> = Required<
     /** The run body. Succeed with the text the model reads back, or with a
      *  whole `ToolResult` for a summary, attachments or facts; fail with
      *  an `Error` and the model reads its message as the tool's error. */
-    execute: (input: T) => Effect.Effect<ToolResult | string, Error, R>;
+    execute: (
+      input: T,
+    ) => Effect.Effect<ToolAnswer<NoInfer<V>> | string, Error, R>;
   };
 
 /**
@@ -64,24 +71,19 @@ export type DefineToolOptions<T, R = never> = Required<
  * Interruption, run history refusals and database write failures propagate.
  *
  * A tool whose `execute` succeeds with a `ToolResult` carrying a `value`
- * hands a script that value in place of `{ output, summary }`. Declare its
- * TypeScript type in `scriptReturns`, which is what a script is told the
- * call resolves to. Nothing derives one from the other: a tool that returns
- * a `value` without `scriptReturns` is declared to scripts as resolving to
- * `ToolOutput`, so change the two together.
+ * hands a script that value in place of `{ output, summary }`; `returns`
+ * types that value and tells the script what the call resolves to.
  */
-export function defineTool<T, R = never, const Name extends string = string>(
-  def: DefineToolOptions<T, R> & { readonly name: Name },
+export function defineTool<
+  T,
+  R = never,
+  const Name extends string = string,
+  V = Schema.Json,
+>(
+  def: DefineToolOptions<T, R, V> & { readonly name: Name },
 ): DefinedTool<T, R, Name> {
-  const {
-    name,
-    description,
-    scriptReturns,
-    card,
-    schema,
-    execute,
-    ...declared
-  } = def;
+  const { name, description, returns, card, schema, execute, ...declared } =
+    def;
   // Every issue, not the first: the model corrects its call in one go.
   const decode = Schema.decodeUnknownEffect(schema);
   const validate = (rawInput: unknown) => decode(rawInput, { errors: 'all' });
@@ -95,7 +97,7 @@ export function defineTool<T, R = never, const Name extends string = string>(
       // The schema is the tool's only parameter representation; the
       // provider converters derive JSON Schema from it per request.
       schema,
-      ...(scriptReturns !== undefined && { scriptReturns }),
+      ...(returns !== undefined && { returns }),
       ...(card !== undefined && {
         card: (rawInput: unknown) => {
           const input = Schema.decodeUnknownResult(schema)(rawInput);
@@ -109,8 +111,12 @@ export function defineTool<T, R = never, const Name extends string = string>(
       Effect.scoped(
         validate(rawInput).pipe(
           Effect.flatMap(execute),
-          Effect.map((result) =>
-            typeof result === 'string' ? executed(result) : result,
+          Effect.map((result): ToolResult =>
+            typeof result === 'string'
+              ? executed(result)
+              : // cast: a value of `returns`' encoded type is JSON, as the
+                // JSON Schema its declaration renders from says.
+                (result as ToolResult),
           ),
           Effect.catchCause((cause) => {
             if (Cause.hasInterrupts(cause)) return Effect.failCause(cause);

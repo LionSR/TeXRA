@@ -83,6 +83,20 @@ const WakeInputSchema = Schema.Union([
 ]);
 type WakeInput = typeof WakeInputSchema.Type;
 
+/** What a call answers a script: the wake `set` arranged, and every wake
+ *  pending after the command. */
+const WakeReturnsSchema = Schema.Struct({
+  id: Schema.optionalKey(Schema.String),
+  due: Schema.optionalKey(Schema.String),
+  pending: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      due: Schema.String,
+      note: Schema.String,
+    }),
+  ),
+});
+
 /** The run a call's wake continues: its conversation, as `self()` reads it
  *  (`conversationOf`). A program's script has none. */
 const wokenRun = Effect.fn('wake.run')(function* (call: RunToolCall) {
@@ -204,8 +218,7 @@ export const WakeTool = defineTool({
   // A wake starts a turn later, when nobody may be watching: a person, or
   // the grant they gave this run's work, approves the call.
   requiresApproval: true,
-  scriptReturns:
-    '{ id?: string; due?: string; pending: { id: string; due: string; note: string }[] }',
+  returns: WakeReturnsSchema,
   description: `Arrange to be continued at a later time, with a note you write to yourself now. The call returns at once; nothing waits. When the time comes the note joins your input, marked as your own note with when you asked for it, when it was due and when it is delivered, and you take a turn from it as you would from a message. What you do then is yours to decide. A repeating job is a wake whose turn arranges the next one.
 
 Commands:

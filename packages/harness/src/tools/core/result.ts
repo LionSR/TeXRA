@@ -5,14 +5,36 @@
 // carries `diagnostics`, `files`, `edits`, `endTurn`, … stays an explicit
 // literal, since those fields are the point of the call site.
 
+import { Schema } from 'effect';
+
 import type { ToolResult } from '@shared/schemas';
+
+/**
+ * What a tool's `execute` answers: an error, or an executed result whose
+ * `value`, when it carries one, is `V`, the encoded type of the tool's
+ * `returns` schema (any JSON for a tool without one).
+ */
+export type ToolAnswer<V = Schema.Json> =
+  | Extract<ToolResult, { status: 'error' }>
+  | (Omit<Extract<ToolResult, { status: 'executed' }>, 'value'> & {
+      readonly value?: V;
+    });
+
+/**
+ * What a script's call of a tool resolves to when the result carries no
+ * `value`: its `output` and `summary`.
+ */
+export const ToolOutputSchema = Schema.Struct({
+  output: Schema.String,
+  summary: Schema.optionalKey(Schema.String),
+});
 
 /** Build a `status: 'executed'` result. `summary` is omitted when not given,
  * matching the many call sites that only ever set `output`. */
 export function executed(
   output: string,
   summary?: string,
-): Extract<ToolResult, { status: 'executed' }> {
+): Omit<Extract<ToolResult, { status: 'executed' }>, 'value'> {
   return {
     status: 'executed',
     output,

@@ -1,7 +1,8 @@
 /**
  * Tools as TypeScript, the way a `script` sees them: `name(args: T):
- * Promise<ToolOutput>` (or the type the tool declares it resolves to,
- * `scriptReturns`), with `T` rendered from the JSON Schema the tool's
+ * Promise<ToolOutput>` (or the type of the value the tool declares it
+ * resolves to, rendered from its `returns` schema), with `T` rendered from
+ * the JSON Schema the tool's
  * input schema converts to (`convertToolSchema` before the flattening a wire
  * declaration needs, so a discriminated union stays a union of its
  * branches, and a field with a default is an optional input). The short
@@ -9,7 +10,7 @@
  * sentence as a doc comment and no field descriptions. The full form is what
  * `describeTool` returns: the whole description, a doc comment per field.
  */
-import { Predicate, Record as EffectRecord } from 'effect';
+import { Predicate, Record as EffectRecord, Schema as S } from 'effect';
 
 import { inputSchema } from '@tools/core/toolSchema';
 import type { ToolDefinition } from '@shared/schemas';
@@ -164,6 +165,15 @@ function typeOf(
     : `{ ${fields.join('; ')} }`;
 }
 
+/** What a script's call of the tool resolves to: its `returns` schema's
+ *  encoded form as TypeScript, else `ToolOutput`. */
+function returnsOf(definition: ToolDefinition, indent: string): string {
+  if (definition.returns === undefined) return 'ToolOutput';
+  const { schema, definitions } = S.toJsonSchemaDocument(definition.returns);
+  const root = { ...schema, $defs: definitions };
+  return typeOf(root, root, false, indent);
+}
+
 /**
  * One tool as a member of `tools`. The short form leads with the
  * description's first sentence; the full form with all of it, and documents
@@ -185,7 +195,7 @@ export function declarationOf(
     : firstSentence(definition.description);
   return [
     ...docComment(description, indent),
-    `${indent}${name}(args: ${args}): Promise<${definition.scriptReturns ?? 'ToolOutput'}>;`,
+    `${indent}${name}(args: ${args}): Promise<${returnsOf(definition, indent)}>;`,
   ].join('\n');
 }
 

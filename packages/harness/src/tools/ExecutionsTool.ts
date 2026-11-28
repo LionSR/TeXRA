@@ -12,7 +12,14 @@
 import * as nodePath from 'node:path';
 
 // Third-party imports
-import { Duration, Effect, FileSystem, Stream, SubscriptionRef } from 'effect';
+import {
+  Duration,
+  Effect,
+  FileSystem,
+  Schema,
+  Stream,
+  SubscriptionRef,
+} from 'effect';
 
 // Local imports
 import { getRunRecords } from '@agent/storage/runOwnership';
@@ -31,6 +38,7 @@ import {
   HISTORY_QUERY_ROW_CAP,
 } from '@agent/runtime/historyQuery/HistoryQuery';
 import { HISTORY_VIEW_SUMMARY } from '@agent/runtime/historyQuery/views';
+import { HistoryPageSchema } from '@agent/runtime/historyQuery/childSource';
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { SessionRoots, StorageFs } from '@platform/rootedFs';
 import {
@@ -38,7 +46,6 @@ import {
   isRunId,
   ToolError,
   type RunId,
-  type ToolResult,
   serializeFilteredConfig,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
@@ -46,7 +53,11 @@ import type { SessionView } from '@shared/session/sessionView';
 import { formatConversation } from '@shared/transcript/conversationFormat';
 import { assertNoParentTraversal } from '@tools/pathResolution';
 import { entryExists } from '@utils/files/fsEntryExists';
-import { executed } from '@tools/core/result';
+import {
+  executed,
+  ToolOutputSchema,
+  type ToolAnswer,
+} from '@tools/core/result';
 import { readCompletedRunConversation } from '@agent/storage/completedRunArchive';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
@@ -151,6 +162,13 @@ function formatSizedEntryLines(entries: readonly SizedEntry[]): string[] {
     return `${(isDirectory ? '<dir>' : bytes).padStart(8)}  ${path}`;
   });
 }
+/** What a script's call resolves to: a query's page, any other action's
+ *  output. */
+const ExecutionsReturnsSchema = Schema.Union([
+  HistoryPageSchema,
+  ToolOutputSchema,
+]);
+
 type ExecutionsAction = ExecutionsToolInput['action'];
 interface RouteRequest<A extends ExecutionsAction> {
   readonly context: RunToolContext;
@@ -163,7 +181,7 @@ interface RouteRequest<A extends ExecutionsAction> {
 type RouteHandler<A extends ExecutionsAction> = (
   request: RouteRequest<A>,
 ) => Effect.Effect<
-  ToolResult,
+  ToolAnswer<typeof ExecutionsReturnsSchema.Encoded>,
   Error,
   FileSystem.FileSystem | StorageFs | SessionServices
 >;
@@ -657,8 +675,7 @@ const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
 
 export const ExecutionsTool = defineTool({
   name: EXECUTIONS_TOOL_NAME,
-  scriptReturns:
-    '{ columns: string[]; rows: (string | number | null)[][]; more: boolean } | ToolOutput',
+  returns: ExecutionsReturnsSchema,
   description: `View run history and manage live runs.
 
 Paths:

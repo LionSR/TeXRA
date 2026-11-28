@@ -49,7 +49,7 @@ export {
   type ToolEnv,
   type ToolCommand,
 } from '@tools/core/ToolTypes';
-export { errorResult, executed } from '@tools/core/result';
+export { errorResult, executed, type ToolAnswer } from '@tools/core/result';
 // The workspace's ignore policy.
 export { getGitignoreMatcher, type GitignoreMatcher } from '@tools/gitignore';
 // Asking the person for an edit, and the write of the approved content (a

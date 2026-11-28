@@ -14,9 +14,8 @@ const noteAdd = defineTool({
   description: 'Keep a note about the draft.',
   replay: 'safe',
   schema: Schema.Struct({ text: Schema.String }),
-  // What a script's call resolves to: the result's `value`, kept in step
-  // with it by hand.
-  scriptReturns: '{ text: string }',
+  // What a script's call resolves to: the result's `value`.
+  returns: NoteSchema,
   execute: ({ text }) =>
     Effect.succeed({
       status: 'executed',

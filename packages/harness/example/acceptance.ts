@@ -121,7 +121,11 @@ const outlineTool = (workspace: string) =>
         description: 'The file, relative to the workspace root.',
       }),
     }),
-    scriptReturns: '{ sections: { title: string; text: string }[] }',
+    returns: Schema.Struct({
+      sections: Schema.Array(
+        Schema.Struct({ title: Schema.String, text: Schema.String }),
+      ),
+    }),
     execute: ({ path }) => {
       const file = resolve(workspace, path);
       const inside = relative(workspace, file);
