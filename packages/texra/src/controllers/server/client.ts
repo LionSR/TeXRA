@@ -648,14 +648,24 @@ const ensureService = Effect.fn('server.ensureService')(function* (
     );
     const report = retirement.drainProgress;
     if (report) {
-      yield* report(leaving.running);
-      // The hello is readable across versions. The stop connection still
-      // decides when the old service has released its projects.
+      // Before `stopService` begins the drain, `leaving.running` counts all
+      // held runs (including waiting ones), so only emit a count when the
+      // predecessor is already draining or holds nothing.
+      yield* report(
+        leaving.draining || leaving.running === 0 ? leaving.running : null,
+      );
+      // The hello is readable across versions and reports each predecessor's
+      // own `running` count (builds from this change on report tasks at work
+      // while draining; earlier builds report all held runs). The stop
+      // connection still decides when the old service has released its
+      // projects.
       const progress = Stream.fromEffectRepeat(
         probeService(leaving.socket).pipe(
           Effect.delay('2 seconds'),
           Effect.map((current) =>
-            current?.pid === leaving.pid ? current.running : null,
+            current?.pid === leaving.pid && current.draining
+              ? current.running
+              : null,
           ),
           Effect.catch((error) =>
             Effect.logWarning(
