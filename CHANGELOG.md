@@ -401,6 +401,7 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   to decide whether a `claude login` session should win over an API key.
   It now asks Claude Code, without sending a request to Anthropic, so a
   credential kept anywhere the CLI knows of is found.
+
 - **Your own `AGENTS.md` applies in every project.** `~/.texra/AGENTS.md`
   was read only when the project had no `AGENTS.md` of its own. Agents now
   read both, yours first and the project's after it.
