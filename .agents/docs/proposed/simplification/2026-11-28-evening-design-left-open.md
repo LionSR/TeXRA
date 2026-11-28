@@ -128,3 +128,51 @@ stand as written; nothing below repeats them.
 - **`readInstalledPluginLoad`'s six callers.** Re-read: the catalog, a
   program's launch, a plugin agent's launch and the three skill reads are
   separate entry points (item 11 of the 2026-11-21 note).
+
+## CLI runtime
+
+The CLI part gives one owner to four facts each command decided again: the
+task-id refusal (`requireTaskId` in `packages/cli/src/runtime/history.ts`),
+the history export and delete outcomes (worded once in
+`packages/cli/src/commands/history.ts`), a doctor row's id and name (named
+once in `buildDoctorReport`), and `texra init`'s interactive-terminal test
+(`interactiveTerminalFailure`). What follows changes what a user sees, so it
+needs a decision first.
+
+1. **`texra config` tests the terminal three ways.** Bare `texra config`
+   routes to the view when stdin and stdout are TTYs; `config edit` refuses
+   when stdin or stdout is not a TTY or `TERM=dumb`; every other interactive
+   command refuses through `interactiveTerminalFailure`
+   (`packages/cli/src/runtime/terminal/terminalRequirements.ts`), which also
+   counts `--print`, `--no-input` and `CI=1` as headless. So bare
+   `texra config` on a `TERM=dumb` terminal exits 2 instead of showing the
+   configuration, and `texra config edit --print` (or under `CI=1`) opens
+   the Ink view. Proposal: route and refuse by `interactiveTerminalFailure`,
+   in its own commit with a regression test; the test needs a way to set
+   the ambient TTY state, which `readCliAmbientState` caches per process.
+   Risk: low, but it changes an exit code and when a TUI opens.
+2. **Which commands are interactive is a list of names.**
+   `INTERACTIVE_COMMAND_NAMES` (`packages/cli/src/commands/_helpers/cliCommand.ts`)
+   names `chat` and `setup` for the headless-flag refusal, while both of
+   them and `resume` also call `interactiveTerminalRejection` with their
+   own wording, and `config edit` tests the terminal itself. A command could declare its terminal requirement
+   once on its `cliCommand` options and the launch refuse both. Moving the
+   terminal check ahead of `chat`'s `--model` check changes which error a
+   line with both problems prints, and `config edit` would start refusing
+   `--print`; both are user-visible. Risk: medium.
+3. **The task-id argument's help text is spelled two ways.** `texra history
+   show|delete` say "Task ID from `texra history list`", `texra resume`
+   says "Task id from `texra history list`". One `Argument` beside
+   `requireTaskId` would hold it; the help text changes.
+
+Checked and left:
+
+- `cliErrorMessage` (`packages/cli/src/runtime/platform/logSinks.ts`) is
+  still an alias of `toErrorMessage`; inlining it raises
+  `npm run check:fact-spread` (the 2026-11-20 host-copy note's reason).
+- `getStdoutColumns` / `getStderrColumns` look like pass-throughs, but
+  `process.stdout` and `process.stderr` are banned outside `logSinks.ts`
+  (`STREAMS` in `oxlint.config.mts`).
+- `executeCliConfig` (`packages/cli/src/runtime/headless/executeCli.ts`) is
+  long, but its phases share the shutdown scope and the launch fiber;
+  splitting it is `LOOP-phase-split-long-functions`.
