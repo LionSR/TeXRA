@@ -128,3 +128,67 @@ landed in the PR that adds this note:
 - **`Date.parse` in `planUsage.ts` and `retryAfterMsOf` (`errors.ts`) as
   `DateTime`.** `DateTime.make` parses a string with the same `Date`
   parser, and `retryAfterMsOf` is a pure function with no `Clock`.
+
+## App, hosts and scripts
+
+Origin: the scheduled Sunday sweep on `main` at `c5d01e8`, over the app
+outside `ui/`, the extension host, the desktop main process and preload,
+the CLI outside its terminal UI, the trace viewer and every `scripts/`
+directory, looking for hand-written code that Node, Effect, SQLite or an
+installed package already does.
+
+The swaps this family usually finds are done: argument parsing is
+`node:util` `parseArgs` everywhere, ANSI is `stripVTControlCharacters`,
+directory walks are `readdirSync({ recursive: true })` (`walkFiles.mjs`),
+temporary directories are `mkdtemp`, sleeps are `node:timers/promises`,
+retries are `Schedule`, child processes in the sources are Effect's
+`ChildProcess` (one deliberate exception below), and per-key queues are
+`withPerKeyLane`. A scan for JSON deep copies and comparisons, hand-written
+escaping, debounce, version comparison, plural suffixes, byte and date
+formatting and `hasOwnProperty` found nothing outside `ui/` and the
+terminal UI.
+
+Landed with this note: `runCliBuild` (`packages/cli/scripts/validationAgent.mjs`)
+for the CLI bundle builds that `buildValidationCli`, `validate-run.mjs`
+(three bundles) and `validate-journeys.mjs` each spawned their own way
+(item 1 of the 2026-11-28 consolidation note). It throws on failure and
+streams the build's output, which the three harness builds used to capture
+and print only on failure. `scripts/verify-desktop.mjs` reads the package's
+files with `existsSync` in place of its own `exists` over `access`.
+
+### Open
+
+1. **VS Code's "open this file in an editor"** (item 3 of the 2026-11-28
+   consolidation note) is unchanged: `showDocument` in
+   `packages/extension/src/settingsView/SettingsViewProvider.ts` and
+   `openProposed` in
+   `packages/extension/src/frontend/approval/VscodeToolEditApprovalHost.ts`
+   still call `showTextDocument` beside `openFileInEditor`. Routing them
+   through the owner reveals an already visible editor in its own column
+   and rewords the failure; both want a yes first.
+
+### Checked and declined
+
+- **"A named terminal, shown, sent a command" through `revealTerminal`**
+  (item 2 of the 2026-11-28 consolidation note: `gitCommands.ts`, the
+  settings view's `runInTerminal`). `revealTerminal` reuses a terminal of
+  the same name whose shell is still running. A second "Install Git" or
+  install click would then type its command into whatever the first one
+  is still running, a `sudo` password prompt included.
+- **Effect `ChildProcess` for `spawnService`**
+  (`packages/texra/src/controllers/server/client.ts`). The service is
+  spawned detached and unreferenced so it outlives the window that started
+  it; Effect's child process belongs to a scope that kills it on close.
+- **`Cache` for the Codex reasoning-level probe**
+  (`packages/texra/src/tools/agentCli/codexConfig.ts`). A timeout or a
+  spawn failure is not cached, so a later call probes again; a `Cache`
+  keeps every lookup it finished, so the uncached outcomes would have to
+  fail and be recovered outside it.
+- **`events.once(child, 'exit')` for `waitForTermination`**
+  (`scripts/smoke-process-utils.mjs`). `once` rejects on an `error` event,
+  which the helper deliberately does not treat as an exit.
+- **`statSync(path, { throwIfNoEntry: false })` for `isFile`**
+  (`packages/harness/scripts/declarations.mjs`). It answers `undefined`
+  only for `ENOENT`; the helper also reads `ENOTDIR` as absent.
+- **`pretty-bytes` for `formatBytes` in `scripts/verify-desktop.mjs`.** It
+  prints decimal megabytes where the size budget's messages say MiB.
