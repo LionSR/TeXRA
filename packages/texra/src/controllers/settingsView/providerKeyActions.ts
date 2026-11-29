@@ -104,7 +104,7 @@ export const setProviderKey = (
           yield* getProviderDisplayName(stores, provider),
         ),
         secret: true,
-        placeholder: '************************************',
+        placeholder: PROVIDER_KEY_COPY.placeholder,
       });
       if (apiKey == null) return;
       yield* storeProviderKey(dialogs, stores, provider, apiKey);

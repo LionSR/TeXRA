@@ -9,6 +9,7 @@ import { String as Str } from 'effect';
 import {
   formatCompactDuration,
   formatResultCount,
+  formatWordList,
 } from '@texra-ai/worldline/schemas';
 
 /** What a call counts as in a run's sentence. */
@@ -38,12 +39,13 @@ const CLAUSE: Readonly<Record<ToolRunClause, (count: number) => string>> = {
   other: (n) => `used ${formatResultCount(n, 'tool')}`,
 };
 
-const LIST = new Intl.ListFormat('en', { type: 'conjunction' });
-
 /** "Read 3 files, searched 2 times and edited 1 file". */
 export function toolRunSentence(counts: ToolRunCounts): string {
   return Str.capitalize(
-    LIST.format(counts.map(([clause, count]) => CLAUSE[clause](count))),
+    formatWordList(
+      counts.map(([clause, count]) => CLAUSE[clause](count)),
+      'and',
+    ),
   );
 }
 

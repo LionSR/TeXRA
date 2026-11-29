@@ -44,8 +44,8 @@ interface BuildBytesAttachmentOptions {
   path: string;
   mimeType: string;
   bytes: Uint8Array;
-  /** Optional description surfaced to the model. */
-  description?: string;
+  /** Description surfaced to the model. */
+  description: string;
 }
 
 /**
@@ -78,9 +78,7 @@ export const buildBytesAttachment = Effect.fn('buildBytesAttachment')(
         return {
           path,
           mimeType,
-          description:
-            (description ? `${description}: ` : '') +
-            `Image exceeds ${limit}px dimension limit; binary data stripped`,
+          description: `${description}: Image exceeds ${limit}px dimension limit; binary data stripped`,
         };
     }
 
@@ -88,7 +86,7 @@ export const buildBytesAttachment = Effect.fn('buildBytesAttachment')(
       path,
       mimeType,
       bytes: Uint8Array.from(bytes),
-      ...(description && { description }),
+      description,
     };
   },
 );

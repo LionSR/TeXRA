@@ -53,7 +53,7 @@ function promptForApiKey(
       ib.title = PROVIDER_KEY_COPY.set(displayName);
       ib.prompt = PROVIDER_KEY_COPY.enter(displayName);
       ib.password = true;
-      ib.placeholder = '************************************';
+      ib.placeholder = PROVIDER_KEY_COPY.placeholder;
       ib.ignoreFocusOut = true;
       const getKeyButton: vscode.QuickInputButton = {
         iconPath: new vscode.ThemeIcon('link-external'),

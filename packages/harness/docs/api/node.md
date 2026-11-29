@@ -789,6 +789,16 @@ function setLogSink(
 ): void
 ```
 
+## statIfPresent
+
+What `target` resolves to, links followed, or `undefined` when nothing is
+there ({@link meansAbsent}). A dangling link resolves to nothing; every
+other failure propagates, as in {@link entryTypeIn}.
+
+```ts
+const statIfPresent: (fs: FileSystem, target: string) => Effect<Info | undefined, PlatformError, never>
+```
+
 ## whichOnExtendedPath
 
 Resolve `name` on the process PATH extended with `appDirs` the way a shell

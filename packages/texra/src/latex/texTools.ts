@@ -10,7 +10,7 @@ import {
   Settings,
   type SettingsStores,
 } from '@texra-ai/worldline/plugins';
-import { meansAbsent } from '@texra-ai/worldline/node';
+import { statIfPresent } from '@texra-ai/worldline/node';
 import {
   splitContentLines,
   type FileLocation,
@@ -257,9 +257,7 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
       // The exit code is not the PDF: a document with no pages exits 0 and
       // writes none, so success is a non-empty file where the engine writes.
       const pdfPath = `${outputStem}.pdf`;
-      const written = yield* fs
-        .stat(pdfPath)
-        .pipe(Effect.catchIf(meansAbsent, () => Effect.undefined));
+      const written = yield* statIfPresent(fs, pdfPath);
       if (written?.type === 'File' && Number(written.size) > 0) {
         yield* Effect.logDebug(`Successfully compiled ${latexFile}`);
         return { ok: true, pdfPath } as const;

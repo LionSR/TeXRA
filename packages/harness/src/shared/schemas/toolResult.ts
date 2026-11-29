@@ -4,6 +4,7 @@ import { ensureError } from '@utils/errors/errorMessage';
 
 import { LineChangesSchema } from './lineChanges';
 import { Sha256Schema } from './identifiers';
+import { PositiveIntSchema } from './nonNegativeInt';
 
 /**
  * Base schema for file references (metadata only, no binary data).
@@ -52,7 +53,7 @@ const EditRecordSchema = Schema.Struct({
   path: Schema.String,
   lineChanges: Schema.optional(LineChangesSchema),
   /** 1-based line number where the edit starts (for navigation) */
-  startLine: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+  startLine: Schema.optional(PositiveIntSchema),
 });
 
 // ============================================================================
@@ -102,11 +103,12 @@ const ToolResultSharedFields = {
 
 /** A `plugin.fact` of one of the calling tool's plugin's fact kinds
  *  (`Plugin.factKinds`), committed in its call's `tool.result` batch. */
-const ToolFactSchema = Schema.Struct({
+export const ToolFactSchema = Schema.Struct({
   plugin: Schema.NonEmptyString,
   kind: Schema.NonEmptyString,
-  /** The fact kind's version `value` is written at. */
-  version: Schema.Int.check(Schema.isGreaterThan(0)),
+  /** The fact kind's version `value` is written at: a plugin changes its
+   *  kinds without a core row version. */
+  version: PositiveIntSchema,
   value: Schema.Json,
 });
 /** A fact a tool's call states about its run (`ToolFactSchema`). */

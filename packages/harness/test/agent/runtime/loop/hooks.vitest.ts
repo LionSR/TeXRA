@@ -14,27 +14,22 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 import { assert, describe, expect } from 'vitest';
 
 import { Sessions } from '@texra-ai/worldline';
 import { InstalledPlugins } from '@texra-ai/worldline/host';
-import {
-  AgentConfigSchema,
-  generateRunId,
-  type RunId,
-} from '@texra-ai/worldline/schemas';
+import type { RunId } from '@texra-ai/worldline/schemas';
 import { decideRequest } from '@agent/runtime/requests';
 import { resumeRun } from '@agent/runtime/resumeRun';
-import { rootRun } from '@agent/runtime/rootLaunch';
 import {
-  crashedCopy,
   persistentTestSession,
   REAL_RUN_TIMEOUT,
   storedRows,
   type StoredRow,
   untilStored,
   validationHost,
+  approvalRunAfterCrash,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 
@@ -141,29 +136,9 @@ describe('run loop hooks', { timeout: REAL_RUN_TIMEOUT }, () => {
 
             // The model asks for the original command; the hook rewrites it and
             // asks the person; the process dies while the request waits.
-            const runId = generateRunId();
-            const storage = yield* Effect.scoped(
-              Effect.gen(function* () {
-                const session = yield* persistentTestSession(roots);
-                yield* rootRun({
-                  config: Schema.decodeUnknownSync(AgentConfigSchema)({
-                    label: 'command_runner',
-                    system: `GOLDEN-APPROVAL bash ${original}`,
-                    tools: ['bash'],
-                    model: 'openai/gpt-5.6-sol',
-                    instruction: 'Run the command.',
-                  }),
-                  runId,
-                }).pipe(Effect.provide(session));
-                yield* untilStored(roots.storage, (rows) =>
-                  rows.some(
-                    (row) => row.run === runId && row.type === 'request.opened',
-                  ),
-                );
-                const copy = crashedCopy(roots.storage);
-                yield* Sessions.use((sessions) => sessions.close(roots));
-                return copy;
-              }),
+            const { runId, storage } = yield* approvalRunAfterCrash(
+              roots,
+              original,
             );
             expect(linesOf(hookRuns)).toEqual(['ran']);
             expect(rowsOf(storage, runId, 'hook.outcome')).toMatchObject([

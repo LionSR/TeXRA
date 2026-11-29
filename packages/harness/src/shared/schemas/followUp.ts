@@ -15,6 +15,7 @@ import { ProcessExitSchema } from './runRecords';
 import { ScriptDeliverySummarySchema } from './scriptDelivery';
 import { StoredMediaSchema } from './storedTurn';
 import { TokenUsageStatsSchema } from './usage';
+import { PositiveIntSchema } from './nonNegativeInt';
 
 /**
  * Who put the input on the run. A run names only itself: where it stands
@@ -170,7 +171,7 @@ export const FollowUpRequestSchema = Schema.Struct({
 export const FollowUpDispositionSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('turn'),
-    turn: Schema.Int.check(Schema.isGreaterThan(0)),
+    turn: PositiveIntSchema,
   }),
   Schema.Struct({ kind: Schema.Literal('answered') }),
   Schema.Struct({ kind: Schema.Literal('applied') }),

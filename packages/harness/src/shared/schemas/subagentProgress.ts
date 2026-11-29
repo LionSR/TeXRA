@@ -13,7 +13,6 @@ interface OverviewProgressUpdate {
   readonly kind: 'overview';
   readonly toolCallCount: number;
   readonly filesChanged: string[];
-  readonly cost?: number;
 }
 
 /** Plan state changed in a tool-use subagent. */

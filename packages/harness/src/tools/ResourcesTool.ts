@@ -21,7 +21,7 @@ import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { formatSpendUsd } from '@agent/runtime/spendCap';
 import { readModelOptions } from '@model/computeModelOptions';
 import { readModelSettings } from '@model/modelSettings';
-import { MODEL_AVAILABILITY_STATUS, type RunId } from '@shared/schemas';
+import { isModelOptionAvailable, type RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import type { SessionView } from '@shared/session/sessionView';
 import { defineTool } from '@tools/core/definition';
@@ -123,8 +123,7 @@ const listedPrices = (config: ModelConfig) => {
 const modelsNow = Effect.fn('resources.models')(function* (call: RunToolCall) {
   const options = yield* readModelOptions(call.env.roots);
   return options.flatMap((option) =>
-    option.availability === 'unknown-model' ||
-    !MODEL_AVAILABILITY_STATUS[option.availability].available
+    option.availability === 'unknown-model' || !isModelOptionAvailable(option)
       ? []
       : [
           {

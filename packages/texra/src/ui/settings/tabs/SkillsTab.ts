@@ -128,8 +128,7 @@ export class SkillsTab extends TexraSignalElement {
         tooltip: item.enabled
           ? PLUGINS_PAGE.availableToAgents
           : 'Unavailable to agents',
-        disabled:
-          !this.masterEnabled || this.disabledSources.includes(item.scope),
+        disabled: !this.masterEnabled || item.locked,
         onClick: (event) => {
           event.stopPropagation();
           this.setEnabled(
@@ -152,8 +151,7 @@ export class SkillsTab extends TexraSignalElement {
       ${renderSettingsToggleRow({
         label: PLUGINS_PAGE.availableToAgents,
         checked: item.enabled,
-        disabled:
-          !this.masterEnabled || this.disabledSources.includes(item.scope),
+        disabled: !this.masterEnabled || item.locked,
         onChange: (event: Event) => {
           if (event.target instanceof WaSwitch)
             this.setEnabled(

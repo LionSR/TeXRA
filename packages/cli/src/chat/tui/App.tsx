@@ -111,8 +111,8 @@ interface AppProps {
   readonly onCtrlC: () => void;
   /** Suspend the process (Ctrl-Z). Raw mode swallows the tty driver's own
    *  ^Z→SIGTSTP translation, so the parsed key must be routed explicitly. */
-  readonly onSuspend?: () => void;
-  readonly history?: InputHistory;
+  readonly onSuspend: () => void;
+  readonly history: InputHistory;
   /** Performs the host command an approval decision names instead of a
    *  `request.decide`: the chat's attached host. */
   readonly performHost: (command: HostCommand) => void;
@@ -493,7 +493,7 @@ export function App(props: AppProps): React.JSX.Element {
     // Ctrl-Z suspends like a classic line-mode program would. Works over
     // foreground surfaces for the same reason Ctrl-C does: process-level
     // job control must not depend on which pane owns the keyboard.
-    if (isCtrlInput(input, key, 'z') && props.onSuspend) {
+    if (isCtrlInput(input, key, 'z')) {
       props.onSuspend();
       return;
     }

@@ -90,8 +90,6 @@ export interface ScriptCallView {
   readonly childRunId?: RunId;
   /** The run under the call waiting on the user: Review opens it. */
   readonly askingRunId?: RunId;
-  /** A run under the call waits on a request this window can answer. */
-  readonly needsYou: boolean;
   /** An agent row whose agent takes a message here now (`acceptsFollowUp`,
    *  the rule the composer it opens reads): opening it is talking to it
    *  (a host's talk-to-agent action). Any other agent opens read-only. */
@@ -251,9 +249,6 @@ function callView(
     ...(detail !== undefined ? { detail } : {}),
     ...(child !== undefined ? { childRunId: child.id } : {}),
     ...(asking !== undefined ? { askingRunId: asking.id } : {}),
-    // A pending request needs the user, as the request card and the
-    // attention badge say.
-    needsYou: request !== undefined && asking !== undefined,
     talkable:
       agent &&
       asking === undefined &&
@@ -335,7 +330,7 @@ export function scriptStages(
         calls,
         sections: sectionsOf(calls),
         agents: Arr.countBy(calls, (call) => CHILD_TOOLS.has(call.toolName)),
-        needsYou: Arr.countBy(calls, (call) => call.needsYou),
+        needsYou: Arr.countBy(calls, (call) => call.detail?.kind === 'request'),
         costUsd,
       },
     ];

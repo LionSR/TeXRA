@@ -129,8 +129,8 @@ function rowOrigins(row: RunHistoryDraft): readonly ModelOrigin[] {
  */
 function unsafeEndpoint(origin: ModelOrigin): string | null {
   const { endpoint } = origin.deployment;
-  if (!URL.canParse(endpoint)) return 'the endpoint is not a URL';
-  const url = new URL(endpoint);
+  const url = URL.parse(endpoint);
+  if (url === null) return 'the endpoint is not a URL';
   const violations = [
     url.username !== '' || url.password !== '' ? 'userinfo' : null,
     endpoint.includes('?') ? 'a query string' : null,

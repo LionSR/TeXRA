@@ -19,7 +19,7 @@ import { waIcon } from './webAwesomeIcons';
 interface SettingsSectionHeadingOptions {
   readonly title: string;
   readonly description?: string | TemplateResult;
-  readonly icon?: IconName;
+  readonly icon: IconName;
   readonly actions?: TemplateResult | typeof nothing;
   readonly id?: string;
 }
@@ -31,13 +31,7 @@ export function renderSettingsSectionHeading(
   return html`
     <header class="settings-section-heading">
       <div class="settings-section-heading-row">
-        ${
-          options.icon
-            ? waIcon(options.icon, {
-                className: 'settings-section-heading-icon',
-              })
-            : nothing
-        }
+        ${waIcon(options.icon, { className: 'settings-section-heading-icon' })}
         <h2 id=${options.id ?? nothing} class="settings-section-heading-title">
           ${options.title}
         </h2>

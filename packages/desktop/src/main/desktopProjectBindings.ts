@@ -122,7 +122,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
           }),
         onError: host.reportBackgroundError,
       });
-      const workspace = createDesktopWorkspaceIpc(post, { ptyHost });
+      const workspace = createDesktopWorkspaceIpc(post, ptyHost);
       return {
         workspace,
         /** Stop posting, then release the terminals. */
@@ -186,7 +186,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         // The desktop shows the credential in Settings.
         snapshot: {
           workspaceRoots: () => [],
-          setupNotices: false,
         },
         // The tool-edit preview: staged copies of the original and proposed
         // content the review pane diffs, for each tool edit the project's

@@ -249,7 +249,7 @@ export function makeSessions(
         owner.open({
           roots,
           ...(answeredFromView !== true && {
-            interactions: { approvalPromptsUnavailable: true },
+            approvalPromptsUnavailable: true,
           }),
           ...(!persistent && {
             ephemeral: true,

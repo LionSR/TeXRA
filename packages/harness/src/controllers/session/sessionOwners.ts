@@ -177,9 +177,10 @@ export const sessionOwnersLayer = (
         Effect.sync(() => new SessionInbox({ log, detach: store.detach })),
         (inbox) => Effect.sync(() => inbox.dispose()),
       );
-      // The presentation host the session was opened with, which answers
-      // while no host is attached; disposed after the runs.
-      const interactions = yield* Interactions.make(open.interactions);
+      // The session's presentation host, disposed after the runs.
+      const interactions = yield* Interactions.make(
+        open.approvalPromptsUnavailable === true,
+      );
       // A feed of the store that stopped is told to the person, once.
       yield* store.feedStopped.pipe(
         Effect.flatMap((message) =>

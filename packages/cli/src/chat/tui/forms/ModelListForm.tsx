@@ -9,11 +9,12 @@ import { Box, Text, useInput } from 'ink';
 import { Effect, Number as Num } from 'effect';
 import { useState } from 'react';
 
-import { selectModel, type ReasoningEffort } from '@texra-ai/llm';
+import type { ReasoningEffort } from '@texra-ai/llm';
 import { loadModelOptions } from '@texra/model/setupCredentialAccess';
 import {
   effectiveReasoningLevel,
   REASONING_LEVEL_LABELS,
+  modelRefOf,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';
@@ -55,7 +56,7 @@ function effectiveEffortForRow(
   draftEfforts: Readonly<Record<string, ReasoningEffort>>,
 ): ReasoningEffort | undefined {
   const levels = row.efforts?.levels;
-  if (levels === undefined || levels.length <= 1) return undefined;
+  if (levels === undefined) return undefined;
   const draft = draftEfforts[row.value];
   if (draft !== undefined && levels.includes(draft)) return draft;
   return row.value === activeModelRef
@@ -123,8 +124,7 @@ function ReasoningEffortStrip(props: {
 
 export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
-  const activeModelRef =
-    selectModel(props.currentModel)?.config.ref ?? props.currentModel;
+  const activeModelRef = modelRefOf(props.currentModel);
   const [highlightedModel, setHighlightedModel] = useState<string | undefined>(
     undefined,
   );
@@ -174,10 +174,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
 
   const focusedItem = data.items.find((item) => item.value === focusedModelId);
   const focusedRow = data.models.find((row) => row.value === focusedModelId);
-  const focusedLevels =
-    focusedRow?.efforts !== undefined && focusedRow.efforts.levels.length > 1
-      ? focusedRow.efforts.levels
-      : undefined;
+  const focusedLevels = focusedRow?.efforts?.levels;
   const focusedEffort =
     focusedRow === undefined
       ? undefined

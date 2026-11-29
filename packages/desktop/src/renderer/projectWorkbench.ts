@@ -280,7 +280,6 @@ export function createProjectWorkbench(options: {
     getState,
     updateState,
     conversationView: options.conversationView,
-    fileTree,
     async refreshFiles() {
       await Promise.all([
         fileTree.refresh(),

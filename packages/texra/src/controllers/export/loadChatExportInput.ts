@@ -19,7 +19,7 @@
  *
  */
 
-import { DateTime, Effect, Schema } from 'effect';
+import { Clock, Effect, Schema } from 'effect';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { ChatExportInput } from '@texra/controllers/export/schemas';
@@ -72,9 +72,7 @@ export const loadChatExportInput = Effect.fn('loadChatExportInput')(function* (
   return {
     _tag: 'ready',
     input: {
-      timestamp: run
-        ? new Date(run.launchedAt).toISOString()
-        : DateTime.formatIso(yield* DateTime.now),
+      timestamp: run ? run.launchedAt : yield* Clock.currentTimeMillis,
       description: run?.description ?? undefined,
       config,
       nodes: conversation,

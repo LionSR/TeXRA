@@ -17,7 +17,7 @@ import { withLogChannel, Settings } from '@texra-ai/worldline/plugins';
 import {
   inheritedEnv,
   withCommandDirs,
-  meansAbsent,
+  statIfPresent,
   pathExists,
 } from '@texra-ai/worldline/node';
 import { SOX_PATH_SETTING } from '@texra/shared/settings/texraSettings';
@@ -220,17 +220,15 @@ export const validateRecordingFile = Effect.fn('validateRecordingFile')(
     recordingPath: string,
   ): Effect.fn.Return<string, AudioRecorderError, FileSystem.FileSystem> {
     const fs = yield* FileSystem.FileSystem;
-    const size = yield* fs.stat(recordingPath).pipe(
-      Effect.map((info) => Number(info.size)),
-      Effect.catchIf(meansAbsent, () => Effect.succeed(null)),
+    const info = yield* statIfPresent(fs, recordingPath).pipe(
       recorderFailure('validateRecordingFile'),
     );
-    if (size === null) {
+    if (info === undefined) {
       return yield* new AudioRecorderError({
         message: 'Recording file not found',
       });
     }
-    if (size === 0) {
+    if (Number(info.size) === 0) {
       return yield* new AudioRecorderError({
         message: 'Recording file is empty',
       });

@@ -231,6 +231,35 @@ function assertSuccess(result, label) {
   );
 }
 
+/**
+ * An editor-less host window over the project at `cwd`, started now: its
+ * child, what it has printed so far, and its exit. It prints `ATTACHED` once
+ * it holds the session. The caller kills it.
+ */
+function hostWindow(storageRoot, cwd, mode, env) {
+  const child = spawn(
+    process.execPath,
+    [hostHarnessPath, storageRoot, cwd, mode],
+    { cwd, env: { ...process.env, ...env } },
+  );
+  const state = { child, stdout: '', stderr: '', exited: once(child, 'close') };
+  child.stdout.on('data', (chunk) => (state.stdout += chunk));
+  child.stderr.on('data', (chunk) => (state.stderr += chunk));
+  return state;
+}
+
+/** The result of `texra <args>` run in `project`'s work folder under `env`,
+ *  asserted to have exited 0. */
+function texraIn(project, env, args, label, binary = binaryPath) {
+  const result = run(
+    process.execPath,
+    [binary, ...args, '--cwd', project.work],
+    { cwd: project.work, env },
+  );
+  assertSuccess(result, label);
+  return result;
+}
+
 function assertUsageError(result, label, expectedText) {
   assert(
     result.status === 2,
@@ -2188,15 +2217,8 @@ async function validateServiceBuildIdentity() {
     ...project.ptyEnv,
     [VALIDATION_SCENARIOS.golden]: '1',
   };
-  const texraWith = (binary, args, label) => {
-    const result = run(
-      process.execPath,
-      [binary, ...args, '--cwd', project.work],
-      { cwd: project.work, env },
-    );
-    assertSuccess(result, label);
-    return result.stdout.trim();
-  };
+  const texraWith = (binary, args, label) =>
+    texraIn(project, env, args, label, binary).stdout.trim();
   const status = (binary, label) =>
     parseJson(
       texraWith(
@@ -2323,15 +2345,8 @@ async function validateServiceHostCalls() {
     ...project.ptyEnv,
     [VALIDATION_SCENARIOS.golden]: '1',
   };
-  const texra = (args, label) => {
-    const result = run(
-      process.execPath,
-      [binaryPath, ...args, '--cwd', project.work],
-      { cwd: project.work, env },
-    );
-    assertSuccess(result, label);
-    return result.stdout.trim();
-  };
+  const texra = (args, label) =>
+    texraIn(project, env, args, label).stdout.trim();
   // The task's tool results, from the project's store.
   const toolResults = (runId) => {
     const dir = projectStore(storageRoot);
@@ -2348,15 +2363,7 @@ async function validateServiceHostCalls() {
   const windows = [];
   const observers = [];
   const attachWindow = async (mode) => {
-    const child = spawn(
-      process.execPath,
-      [hostHarnessPath, storageRoot, project.work, mode],
-      { cwd: project.work, env: { ...process.env, ...env } },
-    );
-    const state = { child, stdout: '', stderr: '' };
-    child.stdout.on('data', (chunk) => (state.stdout += chunk));
-    child.stderr.on('data', (chunk) => (state.stderr += chunk));
-    state.exited = once(child, 'close');
+    const state = hostWindow(storageRoot, project.work, mode, env);
     windows.push(state);
     await waitFor(`the ${mode} window to attach`, () =>
       state.stdout.includes('ATTACHED'),
@@ -2451,15 +2458,8 @@ async function validateServiceSessionIdle() {
   mkdirSync(other, { recursive: true });
   const storageRoot = path.join(cwd, 'home', '.texra');
   const env = project.ptyEnv;
-  const texra = (args, label) => {
-    const result = run(
-      process.execPath,
-      [binaryPath, ...args, '--cwd', project.work],
-      { cwd: project.work, env },
-    );
-    assertSuccess(result, label);
-    return result.stdout.trim();
-  };
+  const texra = (args, label) =>
+    texraIn(project, env, args, label).stdout.trim();
   const service = spawn(
     process.execPath,
     [binaryPath, 'serve', '--idle-timeout', '4'],
@@ -2477,15 +2477,9 @@ async function validateServiceSessionIdle() {
   try {
     await waitFor('the service to listen', () => log.includes('listening on'));
     // Another project's window keeps the service itself in use.
-    window = spawn(
-      process.execPath,
-      [hostHarnessPath, storageRoot, other, 'answer'],
-      { cwd: other, env: { ...process.env, ...env } },
-    );
-    let windowOut = '';
-    window.stdout.on('data', (chunk) => (windowOut += chunk));
+    window = hostWindow(storageRoot, other, 'answer', env);
     await waitFor('the other window to attach', () =>
-      windowOut.includes('ATTACHED'),
+      window.stdout.includes('ATTACHED'),
     );
     const first = texra(
       [
@@ -2554,7 +2548,7 @@ async function validateServiceSessionIdle() {
     );
     texra(['tasks', 'stop', second], 'texra tasks stop (second)');
   } finally {
-    window?.kill('SIGKILL');
+    window?.child.kill('SIGKILL');
     service.kill('SIGTERM');
     removeScratch(cwd);
   }
@@ -2582,15 +2576,7 @@ async function validateServiceProjectEnv() {
     OPENAI_API_KEY: 'sk-terminal-only',
   };
   const output = path.join(project.work, 'env.txt');
-  const texra = (args, label) => {
-    const result = run(
-      process.execPath,
-      [binaryPath, ...args, '--cwd', project.work],
-      { cwd: project.work, env },
-    );
-    assertSuccess(result, label);
-    return result;
-  };
+  const texra = (args, label) => texraIn(project, env, args, label);
   try {
     // A first task opens the project in the service, which makes its
     // store; then the user's local setting is Auto-approve, so the
@@ -2933,15 +2919,7 @@ async function validateServicePolicyOwner() {
     ...project.ptyEnv,
     [VALIDATION_SCENARIOS.golden]: '1',
   };
-  const texra = (args, label) => {
-    const result = run(
-      process.execPath,
-      [binaryPath, ...args, '--cwd', project.work],
-      { cwd: project.work, env },
-    );
-    assertSuccess(result, label);
-    return result;
-  };
+  const texra = (args, label) => texraIn(project, env, args, label);
   // The user's local config for the project: where a window's settings
   // view writes `texra.approvalPolicy`.
   const setPolicy = (policy) =>
@@ -2979,17 +2957,7 @@ async function validateServicePolicyOwner() {
     );
     await waitFor('the project store', () => projectStore(storageRoot));
     setPolicy('yolo');
-    const child = spawn(
-      process.execPath,
-      [hostHarnessPath, storageRoot, project.work, 'answer'],
-      { cwd: project.work, env: { ...process.env, ...env } },
-    );
-    windowA = {
-      child,
-      stdout: '',
-      exited: once(child, 'close'),
-    };
-    child.stdout.on('data', (chunk) => (windowA.stdout += chunk));
+    windowA = hostWindow(storageRoot, project.work, 'answer', env);
     await waitFor('window A to attach', () =>
       windowA.stdout.includes('ATTACHED'),
     );
@@ -3133,15 +3101,8 @@ async function validateServiceTasksInTui() {
     ...project.ptyEnv,
     [VALIDATION_SCENARIOS.golden]: '1',
   };
-  const texra = (args, label) => {
-    const result = run(
-      process.execPath,
-      [binaryPath, ...args, '--cwd', project.work],
-      { cwd: project.work, env },
-    );
-    assertSuccess(result, label);
-    return result.stdout.trim();
-  };
+  const texra = (args, label) =>
+    texraIn(project, env, args, label).stdout.trim();
   // The task's rows, from the project's own store (the chat also opens
   // the no-workspace one), each with whether it carries the follow-up.
   const taskRows = (runId) => {
@@ -3260,15 +3221,8 @@ async function validateServiceSharedTask() {
   const cwd = makeScratch('texra-cli-service-');
   const project = echoProject(cwd);
   const env = project.ptyEnv;
-  const texra = (args, label, extraEnv = {}) => {
-    const result = run(
-      process.execPath,
-      [binaryPath, ...args, '--cwd', project.work],
-      { cwd: project.work, env: { ...env, ...extraEnv } },
-    );
-    assertSuccess(result, label);
-    return result.stdout.trim();
-  };
+  const texra = (args, label, extraEnv = {}) =>
+    texraIn(project, { ...env, ...extraEnv }, args, label).stdout.trim();
   const attach = (runId) => {
     const child = spawn(
       process.execPath,

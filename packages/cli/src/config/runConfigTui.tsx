@@ -29,7 +29,7 @@ export function runConfigTui({
   Pick<ChatProcess, 'roots'> & {
     /** The process runtime the editor's reads and writes run over. */
     readonly runtime: ProcessRuntime;
-    readonly colorEnabled?: boolean;
+    readonly colorEnabled: boolean;
   }): Effect.Effect<void> {
   return Effect.scoped(
     Effect.gen(function* () {

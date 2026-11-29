@@ -235,10 +235,6 @@ interface GuiWindowPorts {
   /** The snapshot reads only this host answers. */
   readonly snapshot: {
     workspaceRoots(): HostSnapshot['workspaceRoots'];
-    /** Whether this host shows the setup notices (see
-     *  `openHostSnapshotSource`); a host with its own setup surfaces, and
-     *  no {@link GuiWindowHost.gettingStarted}, shows none. */
-    readonly setupNotices: boolean;
   };
   readonly toolEdits: ToolEditApprovalHost;
   /** Emits when the window gains focus, so the project's calls come here
@@ -290,6 +286,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     root: roots.workspace,
     stores: roots,
     opensProjects: host.projects !== undefined,
+    // A host with no getting-started page has setup surfaces of its own.
+    setupNotices: host.gettingStarted !== undefined,
   });
   const draftRequests = yield* ports.draftRequests.attach(roots);
   yield* Effect.forkScoped(

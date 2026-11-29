@@ -60,12 +60,11 @@ export class ModelSelectionList extends TexraSignalElement {
     modelSelectionListStyles,
   ];
 
-  /** Null until the host sends the page. */
-  @property({ attribute: false }) page: ModelSelectionPage | null = null;
-  /** Null until the profile state arrives; a group then shows no key icon. */
-  @property({ attribute: false }) providerKeyStatuses:
-    | readonly ProviderKeyStatus[]
-    | null = null;
+  /** Absent until the host sends the page. */
+  @property({ attribute: false }) page?: ModelSelectionPage;
+  /** Absent until the profile state arrives; a group then shows no key icon. */
+  @property({ attribute: false })
+  providerKeyStatuses?: readonly ProviderKeyStatus[];
 
   @state() private expandedProvider: string | null = null;
   @state() private expandedDeprecated: Set<string> = new Set();

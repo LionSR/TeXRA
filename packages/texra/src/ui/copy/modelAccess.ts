@@ -243,14 +243,18 @@ function chatGptPlanName(planType: string | undefined): string | undefined {
   return CHATGPT_PLAN_NAMES[planType.trim().toLowerCase()];
 }
 
-/** User-facing labels and plan status for a {@link UsageRoute}. `label` is
- *  the detailed payment name, `compactLabel` is its width-constrained badge
- *  name, and `subscription` marks routes covered by a top-up-free plan. Hosts
+/** User-facing labels for a {@link UsageRoute}. `label` is the detailed
+ *  payment name and `compactLabel` its width-constrained badge name. Hosts
  *  share this contract so payment attribution and compact copy cannot drift. */
 interface UsageRouteBadge {
   readonly label: string;
   readonly compactLabel: string;
-  readonly subscription: boolean;
+}
+
+/** Whether a plan pays for the route's calls: every route but the user's
+ *  own API keys. */
+export function isPlanRoute(route: UsageRoute | undefined): boolean {
+  return route !== undefined && route !== 'api-key';
 }
 
 /**
@@ -271,7 +275,6 @@ export function usageRouteBadge(
       return {
         label: displayName,
         compactLabel: displayName,
-        subscription: true,
       };
     }
     case 'chatgpt-subscription': {
@@ -280,25 +283,21 @@ export function usageRouteBadge(
         ? {
             label: `ChatGPT ${planName}`,
             compactLabel: `ChatGPT ${planName}`,
-            subscription: true,
           }
         : {
             label: 'ChatGPT subscription',
             compactLabel: 'ChatGPT',
-            subscription: true,
           };
     }
     case 'xai-subscription':
       return {
         label: 'Grok subscription',
         compactLabel: 'Grok',
-        subscription: true,
       };
     case 'api-key':
       return {
         label: OWN_API_KEYS.inline,
         compactLabel: OWN_API_KEYS.compactLabel,
-        subscription: false,
       };
     case undefined:
       return undefined;
@@ -331,7 +330,7 @@ export function usageCost({
   const amount = formatCostUsd(cost);
   const badge = usageRouteBadge(usageRoute, usagePlan);
   if (!badge) return { kind: 'amount', amount };
-  if (badge.subscription && cost === 0) return { kind: 'covered', badge };
+  if (isPlanRoute(usageRoute) && cost === 0) return { kind: 'covered', badge };
   return { kind: 'billed', amount, badge };
 }
 

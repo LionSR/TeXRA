@@ -61,7 +61,7 @@ export interface ScriptCall {
   readonly code: string;
   readonly title: string;
   readonly tools: readonly string[];
-  readonly timeoutMs?: number | null;
+  readonly timeoutMs?: number;
 }
 
 /** A run names a program no plugin offers: an earlier build's run, one of

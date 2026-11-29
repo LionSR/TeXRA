@@ -7,7 +7,6 @@ import {
   type RunView,
 } from '@texra-ai/worldline/schemas';
 import { type Session } from '@texra-ai/worldline';
-import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
 import { loadModelOptions } from '@texra/model/setupCredentialAccess';
 import { formatCliSessionStatus } from '@cli/chat/tui/sessionStatus';
 import {
@@ -120,14 +119,16 @@ function requestCliSessionCompaction(runSession: Session): Effect.Effect<void> {
 /** The root tasks this window can resume that no process holds and that
  *  did not end, newest first. */
 function interruptedTasks(): RunView[] {
-  return [...currentView().runs.values()]
-    .filter(
-      (run) =>
-        run.parentId === null &&
-        isInterrupted(run) &&
-        run.actions.includes('resume'),
-    )
-    .toSorted(compareByNewestCreationTime);
+  // `order` is the top-level runs, newest first.
+  const view = currentView();
+  return view.order.flatMap((id) => {
+    const run = view.runs.get(id);
+    return run !== undefined &&
+      isInterrupted(run) &&
+      run.actions.includes('resume')
+      ? [run]
+      : [];
+  });
 }
 
 /**

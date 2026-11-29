@@ -90,14 +90,14 @@ export const codexRun = Effect.fn('codexConfig.codexRun')(function* (
   );
   const asked = input.effort ?? undefined;
   const slug = codexBackendModelId(selection.config);
-  const uncapped = yield* agentCliReasoning(selection, asked, {});
+  const uncapped = yield* agentCliReasoning(selection, asked);
   const { effort } = uncapped.choice;
   const resolved =
     effort === null || UNPROBED_ROUTE_EFFORTS.includes(effort)
       ? uncapped
       : yield* codexRouteEfforts(binaryPath, slug).pipe(
           Effect.flatMap((routeEfforts) =>
-            agentCliReasoning(selection, asked, { routeEfforts }),
+            agentCliReasoning(selection, asked, routeEfforts),
           ),
         );
   return {

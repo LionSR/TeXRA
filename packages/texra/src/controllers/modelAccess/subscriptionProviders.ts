@@ -90,6 +90,35 @@ export interface SubscriptionSignInPresenter {
   presentSignInUrl(url: string): Effect.Effect<void, Cancelled | HostFailed>;
 }
 
+/** Where a device-code prompt sends the user: the URL that already carries
+ *  the code when the provider gives one. */
+export const verificationTarget = (
+  prompt: SubscriptionDeviceCodePrompt,
+): string => prompt.verificationUrlComplete ?? prompt.verificationUrl;
+
+/**
+ * The text of a windowed host's device-code prompt. The code is copied with
+ * `copy` before the prompt shows, since the prompt closes on any button; a
+ * failed copy is logged and the steps then do not call the code copied.
+ */
+export const deviceCodeDetail = Effect.fn('deviceCodeDetail')(function* (
+  copy: (text: string) => Effect.Effect<void, HostFailed>,
+  displayName: string,
+  prompt: SubscriptionDeviceCodePrompt,
+  reason: string | undefined,
+) {
+  const copied = yield* copy(prompt.userCode).pipe(
+    Effect.as(true),
+    Effect.catch((error) =>
+      Effect.logWarning(
+        SIGN_IN_PROMPT.codeCopyFailed(displayName, error.message),
+      ).pipe(Effect.as(false)),
+    ),
+  );
+  const steps = SIGN_IN_PROMPT.deviceCodeSteps(displayName, prompt, copied);
+  return reason === undefined ? steps : `${reason}\n\n${steps}`;
+});
+
 /** A signed-in (or known-signed-out) subscription account, host-neutral. */
 export interface SubscriptionAccount extends SubscriptionSessionStatus {
   /** Provider-worded label: the email, the account id, or a generic fallback. */

@@ -35,7 +35,7 @@ import {
   timeoutMsField,
 } from '@tools/core/inputSchema';
 import { workspaceAbsolutePath } from '@utils/files/workspaceFS';
-import { meansAbsent, entryExists } from '@utils/files/fsEntryExists';
+import { entryExists, realPathIfPresent } from '@utils/files/fsEntryExists';
 import { formatError } from '@utils/errors/errorMessage';
 import { escapesRoot } from '@utils/core/pathCore';
 
@@ -211,9 +211,7 @@ export const resolveInvocationFileList = Effect.fn('resolveInvocationFileList')(
       // Storage is created by the first store that writes to it, so a
       // session that has not written (an ephemeral one) may have none yet;
       // then no referenced file can lie under it.
-      const storageRoot = yield* fs
-        .realPath(storage)
-        .pipe(Effect.catchIf(meansAbsent, () => Effect.void));
+      const storageRoot = yield* realPathIfPresent(fs, storage);
       const references = yield* Effect.forEach(
         files,
         Effect.fnUntraced(function* (file) {

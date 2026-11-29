@@ -1,6 +1,10 @@
 // Per-project document metadata. Dockview owns group positions, sizes and tabs.
 import { Number as Num, Schema } from 'effect';
-import { decodingDefaultType, getBasename } from '@texra-ai/worldline/schemas';
+import {
+  decodingDefaultType,
+  getBasename,
+  PositiveIntSchema,
+} from '@texra-ai/worldline/schemas';
 
 import type { IconName } from '@ui/wa/iconNames';
 import type { SerializedDockview } from 'dockview';
@@ -66,10 +70,7 @@ export const DesktopShellStateSchema = Schema.Struct({
   workbenchTabs: Schema.Array(WorkbenchTabSchema),
   activeTabId: Schema.optional(Schema.String),
   dockLayout: decodingDefaultType(Schema.NullOr(DockLayoutSchema), null),
-  nextTerminalSerial: decodingDefaultType(
-    Schema.Int.check(Schema.isGreaterThan(0)),
-    1,
-  ),
+  nextTerminalSerial: decodingDefaultType(PositiveIntSchema, 1),
 });
 export type DesktopShellState = typeof DesktopShellStateSchema.Type;
 

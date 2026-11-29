@@ -46,7 +46,7 @@ const SCRIPT_CALL_STATUS_LOOK: Readonly<Record<ScriptCallStatus, StatusLook>> =
 /** How a call's row is painted: its status's look, except that a call
  *  waiting on the user reads as a run waiting on the user does. */
 export function scriptCallLook(call: ScriptCallView): StatusLook {
-  return call.needsYou
+  return call.detail?.kind === 'request'
     ? runStatusLook('waitingOnUser')
     : SCRIPT_CALL_STATUS_LOOK[call.status];
 }

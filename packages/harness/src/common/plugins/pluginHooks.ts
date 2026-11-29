@@ -17,7 +17,7 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { sha256Hex } from '@utils/core/idHash';
 import { isPathWithin } from '@utils/core/pathCore';
-import { meansAbsent } from '@utils/files/fsEntryExists';
+import { realPathIfPresent } from '@utils/files/fsEntryExists';
 import {
   CommandDirs,
   IS_WINDOWS,
@@ -213,9 +213,7 @@ export const pinHook = Effect.fn('pluginHooks.pin')(
       if (!namesPath(word)) continue;
       if (!path.isAbsolute(word))
         return yield* dynamic(`${word} is a path relative to the workspace`);
-      const real = yield* fs
-        .realPath(word)
-        .pipe(Effect.catchIf(meansAbsent, () => Effect.void));
+      const real = yield* realPathIfPresent(fs, word);
       if (real !== undefined && isPathWithin(realRoot, real)) continue;
       const info = real === undefined ? undefined : yield* fs.stat(real);
       files.push({

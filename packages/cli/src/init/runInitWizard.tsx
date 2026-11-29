@@ -24,7 +24,7 @@ interface InitWizardOptions {
   readonly models: readonly ModelOptionData[];
   /** The model the picker opens on: the one `--yes` would write. */
   readonly defaultModel: string;
-  readonly colorEnabled?: boolean;
+  readonly colorEnabled: boolean;
 }
 
 interface InitWizardResult {

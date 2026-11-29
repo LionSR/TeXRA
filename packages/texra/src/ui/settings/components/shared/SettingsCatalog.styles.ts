@@ -99,11 +99,6 @@ export const settingsCatalogStyles: CSSResult = css`
   .catalog-row-description {
     ${captionDeclarations}
   }
-  .catalog-row-badges {
-    display: flex;
-    gap: var(--wa-space-3xs);
-    ${captionDeclarations}
-  }
   .catalog-row-toggle {
     justify-self: center;
   }

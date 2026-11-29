@@ -202,6 +202,7 @@ function skillDisplayItem(
     label: source.label,
     path: skill.path,
     enabled: !isSkillDisabled(entry, disabled),
+    locked: disabled.scopes.includes(source.scope),
   };
 }
 

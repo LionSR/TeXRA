@@ -44,6 +44,7 @@ import {
   factName,
   FactNameSchema,
   type FactName,
+  PositiveIntSchema,
 } from '@shared/schemas';
 import {
   DatabaseRowCorrupt,
@@ -255,7 +256,7 @@ export const RowSchema = Schema.Struct({
   logicalId: Schema.String,
   seq: Schema.Int,
   type: Schema.String,
-  version: Schema.NullOr(Schema.Int.check(Schema.isGreaterThan(0))),
+  version: Schema.NullOr(PositiveIntSchema),
   at: Schema.Int,
   data: Schema.String,
 });

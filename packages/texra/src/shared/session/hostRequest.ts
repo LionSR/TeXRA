@@ -17,6 +17,7 @@ import {
   CredentialSwitchSchema,
   RunIdSchema,
   StoredMediaSchema,
+  PositiveIntSchema,
 } from '@texra-ai/worldline/schemas';
 import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { SettingsTargetSchema } from '@texra/shared/settingsView/settingsTarget';
@@ -36,7 +37,7 @@ export const HostCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('openFile'),
     path: Schema.NonEmptyString,
-    line: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    line: Schema.optional(PositiveIntSchema),
   }),
   Schema.Struct({ kind: Schema.Literal('openLabel'), label: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('openRunStorage'), ...runScoped }),
@@ -54,7 +55,7 @@ export const HostCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('fork'),
     ...runScoped,
-    at: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    at: Schema.optional(PositiveIntSchema),
     draft: Schema.optional(Schema.String),
     media: Schema.optional(Schema.Array(StoredMediaSchema)),
   }),
@@ -168,7 +169,7 @@ export const HostCommandSchema = Schema.Union([
     grant: Schema.optional(Schema.Literals(APPROVAL_BYPASS_KINDS)),
   }),
   // The New-task state's banners and the welcome page (host-owned state,
-  // HostSnapshot.banners, .onboarding, .setupModels and .foundProjects).
+  // HostSnapshot.banners, .onboarding, .setup and .foundProjects).
   Schema.Struct({
     kind: Schema.Literal('apiKeyBanner'),
     action: Schema.Literals(['set', 'guide']),

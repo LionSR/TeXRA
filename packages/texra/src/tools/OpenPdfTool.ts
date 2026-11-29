@@ -4,7 +4,7 @@ import * as path from 'node:path';
 // Third-party imports
 import { Effect, FileSystem, Schema } from 'effect';
 import { ToolContext, pathToLocationIn } from '@texra-ai/worldline/plugins';
-import { meansAbsent, isPathWithin } from '@texra-ai/worldline/node';
+import { statIfPresent, isPathWithin } from '@texra-ai/worldline/node';
 import {
   normalizeFilePath,
   fileLocationDisplayPath,
@@ -90,9 +90,7 @@ export const OpenPdfTool = defineTool({
     // whose parent is not a directory, is "not found"; anything else (a
     // permission denial) is the caller's to see, as the facade's own stat was.
     const fs = yield* FileSystem.FileSystem;
-    const info = yield* fs
-      .stat(location.absolutePath)
-      .pipe(Effect.catchIf(meansAbsent, () => Effect.undefined));
+    const info = yield* statIfPresent(fs, location.absolutePath);
     if (info?.type !== 'File') {
       return yield* new ToolError(`PDF file not found: ${displayPath}`);
     }

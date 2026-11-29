@@ -16,7 +16,7 @@
 import { Schema } from 'effect';
 
 import { Sha256Schema } from './identifiers';
-import { NonNegativeIntSchema } from './nonNegativeInt';
+import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
 /** Provider bytes, kept verbatim and never interpreted by storage. */
 const ProviderEvidenceSchema = Schema.Struct({
@@ -36,7 +36,7 @@ export const StoredOriginSchema = Schema.Struct({
     endpoint: Schema.NonEmptyString,
     credentialScope: Schema.NonEmptyString,
   }),
-  codecVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+  codecVersion: PositiveIntSchema,
 });
 
 const TextPartSchema = Schema.Struct({

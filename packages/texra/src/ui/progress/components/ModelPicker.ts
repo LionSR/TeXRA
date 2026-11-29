@@ -25,6 +25,7 @@ import {
   effectiveReasoningLevel,
   modelChoiceWithEffort,
   REASONING_LEVEL_LABELS,
+  modelRefOf,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { TexraElement } from '@ui/litBase';
@@ -49,10 +50,6 @@ interface ModelChoice {
   readonly row?: ModelOptionData;
 }
 
-/** The model a string names without its effort or mode, for matching rows. */
-const refOf = (model: string): string =>
-  selectModel(model)?.config.ref ?? model;
-
 /**
  * The models a choice offers over `selected`: the host's rows, the one
  * `selected` names among them whatever effort it carries. A model the host
@@ -68,8 +65,8 @@ function modelChoices(
     disabled: !isModelOptionAvailable(row),
     row,
   }));
-  const ref = refOf(selected);
-  const current = listed.find((choice) => refOf(choice.value) === ref);
+  const ref = modelRefOf(selected);
+  const current = listed.find((choice) => modelRefOf(choice.value) === ref);
   if (current !== undefined) return { current, choices: listed };
   const own: ModelChoice = {
     value: selected,
@@ -264,7 +261,7 @@ export class ModelPicker extends TexraElement {
   /** The selected model at `level`: this task takes it now, and the model
    *  remembers it for the next one. */
   private setLevel(current: ModelChoice, level: ReasoningEffort): void {
-    const ref = refOf(current.value);
+    const ref = modelRefOf(current.value);
     this.dispatchEvent(
       new CustomEvent<string>('model-pick', {
         detail: modelChoiceWithEffort(ref, level, this.selected),

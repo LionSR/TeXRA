@@ -4,6 +4,7 @@ import { decodingDefault } from './schemaDefaults.js';
 
 import { ActivatedSkillsSchema } from './activeSkills';
 import { FileFieldsSchema } from './fileFields';
+import { PositiveIntSchema } from './nonNegativeInt';
 
 /** A run's launch configuration, as its `run.config` row records it. */
 export const AgentConfigSchema = FileFieldsSchema.mapFields(
@@ -65,7 +66,7 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
           /** The tools the run offers the script, by name. */
           tools: Schema.Array(Schema.NonEmptyString),
           /** The script's wall-clock limit, when it set one. */
-          timeoutMs: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+          timeoutMs: Schema.optional(PositiveIntSchema),
         }),
         /** A plugin's program, by the name its plugin registers it under
          *  (`Plugin.programs`): the run's script imports that module and

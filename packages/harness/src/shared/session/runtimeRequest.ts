@@ -28,6 +28,7 @@ import {
   StoredMediaSchema,
   RunStopReasonSchema,
   ToolEditContentSchema,
+  PositiveIntSchema,
 } from '@shared/schemas';
 
 const runScoped = { runId: RunIdSchema };
@@ -57,7 +58,7 @@ export const RuntimeCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('run.fork'),
     ...runScoped,
-    at: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    at: Schema.optional(PositiveIntSchema),
   }),
   /** Switch a run to `model` from its next model boundary: queued on its
    *  input, where its loop applies or refuses it, here or at its next

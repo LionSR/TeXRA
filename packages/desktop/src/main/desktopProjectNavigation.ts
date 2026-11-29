@@ -28,7 +28,7 @@ export function createProjectNavigation(options: {
   /** Open a folder as a project and show it. */
   const open = Effect.fn('desktop.openProjectAt')(function* (path: string) {
     const project = yield* projects.open(path);
-    if (project.roots.workspace !== undefined && project !== projects.active())
+    if (project !== projects.active())
       yield* projects.activate(project.roots.workspace);
   });
 
@@ -37,12 +37,7 @@ export function createProjectNavigation(options: {
     select: (key: string) =>
       Effect.suspend(() => {
         const project = projectByKey(key);
-        if (
-          !project ||
-          project.roots.workspace === undefined ||
-          project === projects.active()
-        )
-          return Effect.void;
+        if (!project || project === projects.active()) return Effect.void;
         return projects.activate(project.roots.workspace);
       }),
     /** Show a run of a project, whichever project the window is showing. */

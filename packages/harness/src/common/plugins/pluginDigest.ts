@@ -22,7 +22,7 @@ import { LRUCache } from 'lru-cache';
 // Local imports - utilities
 import { sha256, sha256Hex } from '@utils/core/idHash';
 import { isPathWithin } from '@utils/core/pathCore';
-import { meansAbsent } from '@utils/files/fsEntryExists';
+import { realPathIfPresent } from '@utils/files/fsEntryExists';
 import {
   CommandDirs,
   namesPath,
@@ -213,9 +213,7 @@ const externalFiles = Effect.fn('pluginDigest.externalFiles')(
       candidates,
       Effect.fnUntraced(function* ([role, candidate]) {
         // An argument that names nothing is not a file; any other failure is.
-        const real = yield* fs
-          .realPath(candidate)
-          .pipe(Effect.catchIf(meansAbsent, () => Effect.void));
+        const real = yield* realPathIfPresent(fs, candidate);
         if (real === undefined || isPathWithin(realRoot, real)) return [];
         const info = yield* fs.stat(real);
         return info.type === 'File'

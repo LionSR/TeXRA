@@ -429,8 +429,6 @@ interface ScriptCallView {
   readonly childRunId?: RunId;
   /** The run under the call waiting on the user: Review opens it. */
   readonly askingRunId?: RunId;
-  /** A run under the call waits on a request this window can answer. */
-  readonly needsYou: boolean;
   /** An agent row whose agent takes a message here now (`acceptsFollowUp`,
    *  the rule the composer it opens reads): opening it is talking to it
    *  (a host's talk-to-agent action). Any other agent opens read-only. */

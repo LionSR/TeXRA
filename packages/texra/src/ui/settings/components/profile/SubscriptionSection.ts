@@ -51,8 +51,6 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 /** Everything one provider contributes to the shared section. */
 interface SubscriptionSectionProvider {
-  /** DOM id of the rendered `<section>`, used by settings deep links. */
-  readonly sectionId: string;
   /** Caveat shown under the heading (client registration, …). */
   readonly note?: string;
   /** The routing switch, whose title and description the switch shows. */
@@ -89,7 +87,7 @@ export class SubscriptionSection extends TexraSignalElement {
   ];
 
   @property({ attribute: false }) provider!: SubscriptionSectionProvider;
-  @property({ attribute: false }) auth: SubscriptionAuthStatus | null = null;
+  @property({ attribute: false }) auth?: SubscriptionAuthStatus;
 
   private readonly handlePreferSubscriptionChange = (event: Event): void => {
     if (!(event.target instanceof WaSwitch)) return;
@@ -104,7 +102,8 @@ export class SubscriptionSection extends TexraSignalElement {
   override render(): TemplateResult {
     const provider = this.provider;
     const copy = SUBSCRIPTION_AUTH_COPY[provider.providerId];
-    const headingId = `${provider.sectionId}-heading`;
+    const sectionId = `${provider.providerId}-subscription`;
+    const headingId = `${sectionId}-heading`;
     const contextWindowSetting = provider.contextWindowSetting;
     const signedIn = this.auth?.signedIn ?? false;
     const preferSubscription = this.auth?.preferSubscription ?? false;
@@ -113,7 +112,7 @@ export class SubscriptionSection extends TexraSignalElement {
       this.auth ?? {},
     );
     return html`
-      <section id=${provider.sectionId} aria-labelledby=${headingId}>
+      <section id=${sectionId} aria-labelledby=${headingId}>
         ${renderSettingsSectionHeading({
           id: headingId,
           title: copy.subscriptionLabel,
@@ -214,7 +213,6 @@ export const SUBSCRIPTION_SECTIONS = Object.freeze({
    * `chatgptCodex.preferSubscription` is enabled) instead of an API key.
    */
   chatgpt: Object.freeze({
-    sectionId: 'chatgpt-subscription',
     contextWindowSetting: CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
     preference: CHATGPT_PREFER_SUBSCRIPTION_SETTING,
     providerId: 'chatgpt',
@@ -226,7 +224,6 @@ export const SUBSCRIPTION_SECTIONS = Object.freeze({
    * is enabled.
    */
   grok: Object.freeze({
-    sectionId: 'grok-subscription',
     note: 'Uses the public Grok CLI OAuth client, which xAI may change or revoke.',
     preference: XAI_PREFER_SUBSCRIPTION_SETTING,
     providerId: 'grok',

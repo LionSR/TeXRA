@@ -18,10 +18,6 @@ import {
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import type { DesktopPtyHost } from './desktopPtyHost.js';
 
-interface DesktopWorkspaceIpcOptions {
-  ptyHost: DesktopPtyHost;
-}
-
 interface DesktopWorkspaceIpc {
   /** The program one parsed renderer request runs. */
   handle(
@@ -48,7 +44,7 @@ interface DesktopWorkspaceIpc {
 
 export function createDesktopWorkspaceIpc(
   post: (message: DesktopWorkspaceReply) => void,
-  options: DesktopWorkspaceIpcOptions,
+  ptyHost: DesktopPtyHost,
 ): DesktopWorkspaceIpc {
   const filesChanged = Effect.sync(() =>
     post({ command: DESKTOP_WORKSPACE_COMMANDS.FILES_CHANGED }),
@@ -61,7 +57,7 @@ export function createDesktopWorkspaceIpc(
     initialCommand?: string,
   ) {
     return Effect.gen(function* () {
-      const session = yield* options.ptyHost.create({
+      const session = yield* ptyHost.create({
         id: sessionId,
         cols,
         rows,
@@ -93,7 +89,7 @@ export function createDesktopWorkspaceIpc(
 
   return {
     disposeRendererResources() {
-      options.ptyHost.disposeAll();
+      ptyHost.disposeAll();
     },
 
     filesChanged,
@@ -109,15 +105,15 @@ export function createDesktopWorkspaceIpc(
           );
         case DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT:
           return Effect.sync(() => {
-            options.ptyHost.get(data.sessionId)?.write(data.data);
+            ptyHost.get(data.sessionId)?.write(data.data);
           });
         case DESKTOP_WORKSPACE_COMMANDS.TERMINAL_RESIZE:
           return Effect.sync(() => {
-            options.ptyHost.get(data.sessionId)?.resize(data.cols, data.rows);
+            ptyHost.get(data.sessionId)?.resize(data.cols, data.rows);
           });
         case DESKTOP_WORKSPACE_COMMANDS.TERMINAL_CLOSE:
           return Effect.sync(() => {
-            options.ptyHost.get(data.sessionId)?.dispose();
+            ptyHost.get(data.sessionId)?.dispose();
           });
       }
     },

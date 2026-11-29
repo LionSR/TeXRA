@@ -34,7 +34,7 @@ import {
   roundedContextPercent,
 } from '@ui/copy/contextGauge';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
-import { usageRouteBadge } from '@ui/copy/modelAccess';
+import { isPlanRoute } from '@ui/copy/modelAccess';
 import {
   limitingUsageWindow,
   planUsageName,
@@ -226,7 +226,7 @@ interface StatusBarDisplay {
 function accessModeSegment(
   access: UsageRoute | undefined,
 ): StatusBarSegment | undefined {
-  return usageRouteBadge(access)?.subscription === true
+  return isPlanRoute(access)
     ? {
         text: 'subscription',
         color: COLOR_HINT,

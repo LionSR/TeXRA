@@ -10,7 +10,11 @@ export const SkillDisplayItemSchema = Schema.Struct({
   scope: ActiveSkillSourceScopeSchema,
   label: Schema.String,
   path: Schema.String,
+  /** Whether agents get it: its own switch, with its source's. */
   enabled: Schema.Boolean,
+  /** Whether its source is switched off, so its own switch changes nothing
+   *  until that one is back on. */
+  locked: Schema.Boolean,
 });
 
 export type SkillDisplayItem = typeof SkillDisplayItemSchema.Type;

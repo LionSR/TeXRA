@@ -17,6 +17,7 @@ import {
   Queue,
   Result,
   Schema,
+  ByteSize,
 } from 'effect';
 import * as Worker from 'effect/workers/Worker';
 
@@ -165,7 +166,7 @@ const endToResult = (
     case 'MemoryExhausted':
       return Effect.fail(
         new ScriptLimitExceeded({
-          message: `The script exceeded its ${QUICKJS_MEMORY_LIMIT_BYTES / (1024 * 1024)} MB heap.`,
+          message: `The script exceeded its ${ByteSize.format(ByteSize.bytes(QUICKJS_MEMORY_LIMIT_BYTES), { system: 'binary' })} heap.`,
         }),
       );
   }

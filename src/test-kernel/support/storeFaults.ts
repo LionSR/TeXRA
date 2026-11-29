@@ -83,7 +83,7 @@ import { generateRunId } from '@shared/schemas';
 import type { TestApp } from './FakePlatform';
 import { createTempDirPlatform } from './tempDirPlatform';
 import { FakeHost, sessionHandleOf, TestSession } from './testKernel';
-import type { Sessions, HostInteractions } from '@texra-ai/worldline';
+import { Sessions, type HostInteractions } from '@texra-ai/worldline';
 
 const WRITES = ['appendAll', 'job'] as const;
 const READS = [
@@ -615,3 +615,33 @@ export const waitingRunAfterCrash = (
       );
     return { session, runId, storage };
   });
+
+/**
+ * Launch a root run that asks to run `command` in bash, then crash while the
+ * request waits for its answer: the run's id and the store's committed state
+ * copied as a killed process leaves it. The caller sets the approval policy
+ * that makes the command ask.
+ */
+export const approvalRunAfterCrash = (roots: WorkspaceRoots, command: string) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const runId = generateRunId();
+      const session = yield* persistentTestSession(roots);
+      yield* rootRun({
+        config: Schema.decodeUnknownSync(AgentConfigSchema)({
+          label: 'command_runner',
+          system: `GOLDEN-APPROVAL bash ${command}`,
+          tools: ['bash'],
+          model: 'openai/gpt-5.6-sol',
+          instruction: 'Run the command.',
+        }),
+        runId,
+      }).pipe(Effect.provide(session));
+      yield* untilStored(roots.storage, (rows) =>
+        rows.some((row) => row.run === runId && row.type === 'request.opened'),
+      );
+      const storage = crashedCopy(roots.storage);
+      yield* Sessions.use((sessions) => sessions.close(roots));
+      return { runId, storage };
+    }),
+  );
