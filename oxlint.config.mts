@@ -309,7 +309,14 @@ const CLI_WRITERS = [
 
 const IMPORT_ZONES: Zone<ImportBan>[] = [
   { bans: VSCODE, in: VSCODE_FREE },
-  { bans: HOST_LAYER, in: ['packages/harness/src', 'packages/texra/src'] },
+  {
+    bans: HOST_LAYER,
+    in: [
+      'packages/harness/src',
+      'packages/texra/src',
+      'packages/trace-viewer/src',
+    ],
+  },
   { bans: APP, in: ['packages/harness/src'] },
   {
     bans: HARNESS_INTERNALS,

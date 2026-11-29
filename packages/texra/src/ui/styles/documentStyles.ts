@@ -1,13 +1,14 @@
 // The shared semantic tokens and canonical controls for the document's own
 // (light DOM) tree: the same sheets every component adopts for its shadow
 // root, so the two trees have one definition and cannot drift.
-// themeTokens.css supplies only the --desktop-* palette and the --wa-* inputs
+// standalonePalette.css supplies only the --desktop-* palette and the --wa-* inputs
 // these read. Imported for its effect by each renderer entry and by the
 // trace viewer, which paints its light DOM with the same tokens.
 //
 // Adopted sheets cascade after the document's own, so the shared base goes
 // in a layer: any unlayered renderer rule then refines it, whatever order
 // the sheets load in.
+import './standalonePalette.css';
 import { designTokens, visuallyHiddenStyles } from '@ui/styles';
 import { overlineStyles, truncateStyles } from '@ui/styles/commonViewStyles';
 import { placeholderStyles } from '@ui/wa/emptyState';
@@ -20,7 +21,7 @@ import {
   iconSurfaceStyles,
   settingsRowStyles,
 } from '@ui/styles/controlStyles';
-import { monacoStyles } from './monacoStyles';
+import { monacoStyles } from '@ui/monaco/monacoStyles';
 
 const shared = new CSSStyleSheet();
 shared.replaceSync(

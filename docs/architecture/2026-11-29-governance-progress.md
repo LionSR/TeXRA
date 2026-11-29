@@ -41,13 +41,20 @@ A TypeScript resolution scan of 1,171 tracked TS and TSX source files found
 15 directed edges between packages and no package-level cycle among those
 edges. The scan covered imports resolved into workspace packages under the
 root compiler options. It did not cover stylesheet imports or intra-package
-cycles. The standalone trace viewer reaches into the desktop renderer for
-document-level styles. Its stylesheet also imports the desktop palette.
+cycles. One edge was the standalone trace viewer importing document styles
+from the desktop renderer. Its stylesheet also imported the desktop palette.
+
+## Standalone document styles
+
+The shared UI toolkit owns the standalone palette, document stylesheet
+installation and Monaco styles used by desktop, the design harness and the
+trace viewer. All three entry points import the same module. The desktop
+boundary rule now also applies to TypeScript imports in the trace viewer.
+A negative lint fixture confirmed that an import from the desktop renderer
+fails. All three frontend bundles build, and the exported page's inline CSS
+is byte-identical to the baseline.
 
 ## Open work
 
-- Check the shared UI's ownership of document styles and the palette against
-  the desktop renderer, the design harness and exported traces. Preserve the
-  ordering of layered controls and unlayered Monaco styles.
 - The harness layer guide documents an agent/tools cycle. Identify individual
   runtime and type-only edges before selecting a migration.

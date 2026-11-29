@@ -59,7 +59,7 @@ export const designTokens: CSSResult = css`
     --font-size-icon-sm: var(--wa-icon-size, var(--font-size));
     --font-size-reading: var(--wa-type-reading, var(--font-size));
 
-    /* Heading scale shared with desktop themeTokens.css. Use these tokens
+    /* Heading scale shared with standalonePalette.css. Use these tokens
        instead of hardcoded heading sizes so extension and desktop hosts
        render headings at the same visual scale. */
     --font-size-h1: var(--wa-type-title, 1.5em);

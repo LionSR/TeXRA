@@ -47,7 +47,7 @@ export const openDesktopBrowserWindow = (options: {
         // Match the operating-system theme before the renderer paints to
         // avoid a contrasting flash behind the frameless window. These are
         // the two values of `--desktop-color-background` in
-        // `renderer/themeTokens.css`; change them together.
+        // `@ui/styles/standalonePalette.css`; change them together.
         backgroundColor: nativeTheme.shouldUseDarkColors
           ? '#1b1e23'
           : '#fbfcfe',
