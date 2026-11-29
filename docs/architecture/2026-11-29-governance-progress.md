@@ -202,6 +202,14 @@ the key for its canned model. Three Linux Electron journeys passed with
 the ordinary, newer-version and host-harness variants. A failing build
 still reported its diagnostics and stopped the fixture.
 
+## Reasoning level in the GUI model picker
+
+Each render computes the selected model's effective reasoning level once
+and uses it for both the composer chip and the selected radio button. A
+local forwarding function and the second effort calculation are gone. Ten
+before-and-after Chromium cases matched the displayed segments, accessible
+name, choices, selected state and click events. Seven existing tests passed.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining

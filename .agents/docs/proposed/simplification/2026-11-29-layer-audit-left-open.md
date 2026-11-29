@@ -70,19 +70,22 @@ What follows is left open, in the order worth taking.
   harness's rule (`packages/harness/src/common/plugins/pluginTrust.ts`
   refuses a plugin with code components). The installed plugin's info
   should say it can be enabled; it is a public-surface change.
-- **The model chip is composed twice**: `ModelPicker.ts` and
-  `packages/cli/src/chat/tui/panes/StatusBar.tsx` both join the label, the
-  level and "Pro", which `modelSelectionLabel` words for two other callers.
-  `packages/cli/src/chat/tui/forms/EffortListForm.tsx` rebuilds
-  `ref+mode` by hand.
+- **The model picker now computes its effective reasoning level once.**
+  The chip and radio group consume that result. The GUI uses the route's
+  nearest supported effort and renders separately styled segments. The
+  terminal status bar has asynchronous route data and a compact layout.
+  Those renderers keep their own presentation. The effort form strips the
+  effort and preserves `+pro` when requesting route defaults. The two
+  existing helpers respectively strip the mode and require a new effort.
 - **Implemented.** The terminal, GUI and headless CLI read the signed-in
   message from `SUBSCRIPTION_AUTH_COPY` using the provider and account.
   Each host retains its own cancellation and output contract.
 - **The settings nav guesses "this host has an editor"** from the LaTeX
   page's payload (`packages/texra/src/ui/settings/SettingsApp.ts`).
-- **The setup run's first instruction** is in
-  `packages/texra/src/controllers/onboarding/setupLaunch.ts`, away from the
-  setup agent's text in `packages/texra/src/agent/entryAgent.ts`.
+- **Reviewed.** The GUI setup launcher owns the initial user instruction.
+  Selecting the setup agent in the terminal waits for the user's first
+  message. Moving the GUI instruction into the agent would add an export
+  with a single caller.
 - The device-code dialog and the settings controller's inline notices,
   from the 2026-11-28 note.
 
