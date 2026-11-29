@@ -39,7 +39,7 @@ import {
 } from './state/cliState';
 import { currentView } from './state/sessionView';
 
-import { collectResumeUsage, formatResumeHint } from './state/resumeHint';
+import { formatResumeHint } from './state/resumeHint';
 import {
   canStopRootRun,
   type ChatExit,
@@ -139,7 +139,7 @@ export function createSessionExitController(
     if (!rootRunId) return;
     const hint = formatResumeHint(
       rootRunId,
-      collectResumeUsage(view, rootRunId),
+      view.runs.get(rootRunId)?.treeUsage,
       ctx.commandName,
       {
         cwd: ctx.cwd,

@@ -27,16 +27,20 @@ glyph and an export the document task details left, and derives the
 3. **Closed.** The status bar as a declarative table (item 6 of
    `2026-11-24-duplication-and-complexity-scan.md`): one list of segments,
    each naming its row in `STATUS_BAR_SLOTS`.
-4. **The resume command is formatted in the TUI** (the 2026-11-26 layer
-   note): moving `packages/cli/src/chat/tui/state/resumeHint.ts` under
-   `runtime/` edits three held importers.
+4. **Closed.** The resume command is formatted in the TUI (the 2026-11-26
+   layer note). `formatResumeCommand` already lives in
+   `runtime/resumeCommand.ts`, which the headless hint and `texra resume`
+   read, so `runtime/` has no upward import left. What stays in
+   `chat/tui/state/resumeHint.ts` is the chat's own exit hint, with one
+   reader beside it; on 2026-11-29 its `collectResumeUsage`, which checked
+   for empty usage a second time, was deleted for a direct read of the root
+   run's `treeUsage`.
 5. **Closed.** The project's policy line and the chat's are
    `APPROVAL_POLICY_LINE` (`packages/texra/src/ui/copy/approvalPolicy.ts`);
    the extension's status-bar tooltip now says "Project approval policy:"
    as the terminal does.
 
-On 2026-11-28, items 2 to 4 wait on the open #15275, which holds
-`statusBarDisplay.ts`, `StatusBar.tsx` and `sessionStatus.ts`.
+On 2026-11-29, after #15275 merged, items 2 to 4 closed.
 
 ## Checked and left
 
