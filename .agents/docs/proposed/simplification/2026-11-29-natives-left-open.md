@@ -80,18 +80,30 @@ landed in the PR that adds this note:
   `Effect.forEach` over `Result` values and `Array.separate`. The order,
   the concurrency and the defects that pass through are the same.
 
-### Open
-
-1. **Three `Context.Service`s are read with `Effect.serviceOption` and a
-   default** (`AppNamespace` in `envFlags.ts`, `RunCall` in `toolGuard.ts`,
-   `ValidationModel` in `routeDecision.ts` and `binding.ts`). A
-   `Context.Reference` with an `undefined` default would say the same in
-   the type. `AppNamespace` (`./node`) and `ValidationModel` (`./host`) are
-   public, so the change rewrites `config/api-reports/` and every embedder
-   that provides them; decide whether "absent" belongs in each service's
-   type before taking it.
-
 ### Checked and declined
+
+- **The services read with `Effect.serviceOption` as `Context.Reference`s.**
+  None of them has a default value: "absent" means the service is not
+  there, and the other readers require it.
+  - `RunCall` (`toolGuard.ts`): a `Reference` whose default was null until
+    #14890 made it a required service ("a tool call is always a run's
+    call"). Going back would make every `RunCall` read nullable. The one
+    optional read is `CallRequests`, which is public and can run outside a
+    call; absence there means no hook answer.
+  - `AppNamespace` (`envFlags.ts`; public on `./node`): the stores and the
+    session layer require it, and the harness names no product to default
+    to. Its absence in `inheritedEnv` means there is no app variable to
+    withhold.
+  - `ValidationModel` (`routeDecision.ts`, `binding.ts`; public on
+    `./host`): absent, a new run takes no canned model, and a run recorded
+    on the validation route fails with "this build does not carry" it. A
+    default `bind` has nothing to return.
+  - `ModelFetch` (`longRunningModelTransport.ts`): its fallback is built
+    from the run's project, so it cannot be a constant default; its doc
+    comment says so.
+  - In the app, `InlineComments` fails loudly when absent, and the Lean
+    availability probe reads `LeanLanguageServices` without bringing up the
+    layer its tools require.
 
 - **`Effect.timed` for the `startedAt`/elapsed pairs** (`bash.ts` twice,
   `runHook` in `pluginHooks.ts`). It reads the monotonic clock in
