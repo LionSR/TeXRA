@@ -95,6 +95,7 @@ export { ValidationModel } from '@agent/runtime/modelAccess/routeDecision';
 export {
   enableableModels,
   getEnabledModels,
+  modelPickerChanges,
   readModelOptions,
   setModelEnabled,
   type ModelVerdict,

@@ -2,7 +2,14 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { closeTexraApp, expect, test } from './electronApp.js';
+import {
+  closeTexraApp,
+  dismissOnboarding,
+  expect,
+  setSettingsTab,
+  test,
+} from './electronApp.js';
+import { buildCli, cli } from './serviceFixture.js';
 
 test('desktop main bundle completes its startup state write', async ({
   launched,
@@ -52,4 +59,58 @@ test('desktop renderer boots past unreadable saved renderer state', async ({
   await page.screenshot({
     path: test.info().outputPath('corrupt-renderer-state.png'),
   });
+});
+
+test('open model settings and composer follow CLI model selection', async ({
+  launched,
+}) => {
+  test.setTimeout(120_000);
+  const { page, profile } = launched;
+  const binary = join(profile.home, 'bin', 'texra.js');
+  buildCli(binary);
+  await dismissOnboarding(page);
+  await setSettingsTab(launched, 'models');
+  const settings = page.locator('wa-dialog.desktop-settings-overlay');
+  await settings.locator('[data-section="models"]').click();
+
+  // The modal leaves the project's composer mounted behind it. Its current
+  // model stays in the picker even if switched off, so choose a different one.
+  const choices = page.locator(
+    'session-composer model-picker [role="listbox"]',
+  );
+  const selected = await choices
+    .locator('[aria-selected="true"] .choice-name')
+    .innerText();
+  const list = settings.locator('model-selection-list');
+  const groups = list.getByRole('button', {
+    name: /\b[1-9]\d* of \d+ enabled\b/,
+  });
+  const candidate = list
+    .locator('wa-switch[checked]:not([disabled])')
+    .filter({
+      hasNot: page.getByText(selected, { exact: true }),
+    })
+    .first();
+  await expect(groups.first()).toBeVisible();
+  for (const group of await groups.all()) {
+    await group.click();
+    if (await candidate.count()) break;
+  }
+  const label = await candidate.locator('.model-name').innerText();
+  const shortName = await candidate.locator('.model-shortname').innerText();
+  const model = shortName.slice(1, -1);
+  const toggle = list.locator('wa-switch').filter({ hasText: shortName });
+  const choice = choices.getByText(label, { exact: true });
+  await expect(toggle).toHaveJSProperty('checked', true);
+  await expect(choice).toHaveCount(1);
+
+  cli(binary, profile.home, ['models', 'disable', model]);
+  await expect.soft(toggle).toHaveJSProperty('checked', false);
+  await expect.soft(choice).toHaveCount(0);
+  await toggle.screenshot({
+    path: test.info().outputPath('cli-model-disabled.png'),
+  });
+  cli(binary, profile.home, ['models', 'enable', model]);
+  await expect(toggle).toHaveJSProperty('checked', true);
+  await expect(choice).toHaveCount(1);
 });

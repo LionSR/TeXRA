@@ -55,7 +55,8 @@ export function buildCli(
     },
   });
   const resources = join(dirname(outfile), '..', 'resources');
-  if (!existsSync(resources)) symlinkSync(EXTENSION_RESOURCES, resources);
+  if (!existsSync(resources))
+    symlinkSync(EXTENSION_RESOURCES, resources, 'junction');
 }
 
 /** `texra <args>` of `binary` with `home` as its home; its stdout. */

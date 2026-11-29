@@ -239,6 +239,27 @@ local forwarding function and the second effort calculation are gone. Ten
 before-and-after Chromium cases matched the displayed segments, accessible
 name, choices, selected state and click events. Seven existing tests passed.
 
+## Model preferences across open hosts
+
+The host SDK exposes `modelPickerChanges` for its shared application
+store. The GUI composer follows the enabled list and saved reasoning
+levels. The Models settings page follows the enabled list. The storage
+keys stay inside the harness. Process-local signals still cover changes
+to credentials and routes. A store without a change feed gives an
+initial notification. The composer refreshes its usage meters when the
+set of visible billing routes changes.
+
+A real CLI and an already open Electron window shared one home. On the
+original build, disabling a model left its switch and picker row visible
+as enabled until the app restarted. The regression test now verifies both
+disabling and re-enabling in the same window. In a separate PTY run,
+`/effort high` moved an open composer from Medium to High.
+
+Two SQLite connections and a counting quota reader verified the first and
+last visible model on a subscription plan. Its meter appeared and
+disappeared as expected. Changing effort made no additional quota request.
+The public host API report and reference were regenerated.
+
 ## Provider retry delays
 
 HTTP error mapping for OpenAI, Anthropic and Google now checks the final
