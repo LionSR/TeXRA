@@ -43,6 +43,8 @@ on the link's one state (`serviceSession`), and the chat's root-launch claim
    `linkedClient`. Taking the client itself would let `ServiceConnection`
    stay file-local in `client.ts`. Both files are in the terminal UI, so a
    UI sweep should take it.
+   Landed 2026-11-29: `ConnectService` answers the client itself, and
+   `ServiceConnection` is file-local in `client.ts`.
 
 ## llm protocol codecs
 
@@ -84,6 +86,10 @@ Risk: a failure of `prepareTurn`, a refused handshake and an invalid upload
 start to carry `model`, a field the run's `failed` row stores. `judgedModel`
 takes the origin, so `packages/llm/test/llm/GoogleInteractions.vitest.ts`,
 which calls it, changes in the same commit.
+
+Landed 2026-11-29: `judgedModel` takes the requested model and fills it on
+every failure before judging; the seven fallbacks are gone, so a failed
+`prepareTurn`, a refused handshake and an invalid upload now name it too.
 
 ### Open: a whole snapshot is assembled through a one-batch stream
 

@@ -118,12 +118,11 @@ export const HostCommandSchema = Schema.Union([
     paths: Schema.Array(Schema.String),
     category: DocumentFileTypeSchema,
   }),
-  /** The launcher's Send: the surface's selections and the instruction the
-   *  composer holds; the host validates them and runs. */
+  /** The launcher's Send: the surface's selections, the composer's
+   *  instruction among them; the host validates them and runs. */
   Schema.Struct({
     kind: Schema.Literal('launch'),
     launch: LaunchSurfaceSchema,
-    instruction: Schema.String,
   }),
   Schema.Struct({ kind: Schema.Literal('polish'), text: Schema.String }),
   /** A pasted image, stored host-side; the outcome names the file the

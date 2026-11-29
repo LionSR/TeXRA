@@ -146,7 +146,7 @@ export const findTask = (
   });
 
 /** A connected client and the service it reached. */
-export interface ServiceConnection {
+interface ServiceConnection {
   readonly client: ServiceClient;
   readonly info: ServiceInfo;
 }

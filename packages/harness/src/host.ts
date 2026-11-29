@@ -107,7 +107,7 @@ export {
 } from '@model/runModelDecision';
 export { SubscriptionPreference } from '@model/subscriptionAccess';
 export {
-  REASONING_LEVELS_KEY,
+  setReasoningLevel,
   type RouteReasoning,
   type SentReasoning,
 } from '@model/reasoningLevel';

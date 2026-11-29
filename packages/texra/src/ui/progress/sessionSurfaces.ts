@@ -557,7 +557,7 @@ export function createSessionSurfaces(options: {
       });
       return;
     }
-    hostRequestFor(entry, { kind: 'launch', launch, instruction });
+    hostRequestFor(entry, { kind: 'launch', launch });
   }
 
   transport.onSurfaceAction((key, action) => {

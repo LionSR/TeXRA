@@ -32,7 +32,7 @@ programs:
   `texcount.ts` and `formatter/`; `latexdiff` callers name their own with
   `withLogChannel`).
 - **Parsing**: `latexParsingUtils.ts` (comment stripping, the packages and
-  class a file loads); `labelSearch.ts` (`\\label{}` lookup);
+  class a file loads);
   `criticismParser.ts` (the positions of the `\\criticize` annotations, for
   the editor's inline decorations, over the brace-balanced macro scanner in
   `braceBalancedMacro.ts`).

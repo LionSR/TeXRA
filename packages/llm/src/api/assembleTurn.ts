@@ -315,7 +315,7 @@ export function turnAssembly(options: AssemblyOptions): {
     enrich: (error) =>
       fillModelError(error, {
         responseId: turn.id ?? undefined,
-        model: turn.model ?? options.origin.requestedModel,
+        model: turn.model,
       }),
   };
 }

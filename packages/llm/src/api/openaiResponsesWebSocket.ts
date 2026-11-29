@@ -185,7 +185,7 @@ const connect = Effect.fnUntraced(function* (
     const enrich = (error: ModelError) =>
       fillModelError(error, {
         responseId,
-        model: returnedModel ?? config.requestedModel,
+        model: returnedModel,
       });
     return Effect.gen(function* () {
       const { turn, parameters } = yield* responseParameters(

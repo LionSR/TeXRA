@@ -4,7 +4,6 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
 // Local imports - shared styles
-import { providerDisplayName } from '@texra-ai/llm';
 import {
   DETAIL_SEPARATOR,
   MODEL_AVAILABILITY_STATUS,
@@ -15,9 +14,10 @@ import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import { settingSignal } from '@ui/settings/settingsState';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { postToHost } from '@ui/settings/messageDispatcher';
-import {
-  MODEL_SOURCE_ORDER,
-  type ModelSelectionItem,
+import type {
+  ModelSelectionGroup,
+  ModelSelectionItem,
+  ModelSelectionPage,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMessages';
 import { EXPENSIVE_MODEL_HINT } from '@texra/shared/model/modelPicker';
@@ -43,13 +43,6 @@ import { TexraSignalElement } from '@ui/litBase';
 import { postStateSetting } from '../shared/stateSettingRows';
 import { modelSelectionListStyles } from './ModelSelectionList.styles';
 
-interface ProviderGroup {
-  provider: string;
-  displayName: string;
-  current: readonly ModelSelectionItem[];
-  deprecated: readonly ModelSelectionItem[];
-}
-
 /** What the row's availability kind means and says. */
 function availabilityOf({ availability, usageRoute }: ModelSelectionItem) {
   return {
@@ -67,7 +60,8 @@ export class ModelSelectionList extends TexraSignalElement {
     modelSelectionListStyles,
   ];
 
-  @property({ attribute: false }) models: readonly ModelSelectionItem[] = [];
+  /** Null until the host sends the page. */
+  @property({ attribute: false }) page: ModelSelectionPage | null = null;
   /** Null until the profile state arrives; a group then shows no key icon. */
   @property({ attribute: false }) providerKeyStatuses:
     | readonly ProviderKeyStatus[]
@@ -75,21 +69,6 @@ export class ModelSelectionList extends TexraSignalElement {
 
   @state() private expandedProvider: string | null = null;
   @state() private expandedDeprecated: Set<string> = new Set();
-
-  private getProviderGroups(): ProviderGroup[] {
-    const byProvider = Map.groupBy(this.models, (model) => model.provider);
-
-    return MODEL_SOURCE_ORDER.flatMap((provider) => {
-      const models = byProvider.get(provider);
-      if (!models) return [];
-      return {
-        provider,
-        displayName: providerDisplayName(provider),
-        current: models.filter((m) => !m.deprecated),
-        deprecated: models.filter((m) => m.deprecated),
-      };
-    });
-  }
 
   private toggleProvider(provider: string): void {
     this.expandedProvider =
@@ -110,10 +89,11 @@ export class ModelSelectionList extends TexraSignalElement {
     postStateSetting(HELPER_MODEL_SETTING.key, readSelectValue(e));
   }
 
-  private renderModelRow(
-    model: ModelSelectionItem,
-    isLastEnabledModel: boolean,
-  ): TemplateResult {
+  private readonly renderRow = (model: ModelSelectionItem): TemplateResult =>
+    html`<li>${this.renderModelRow(model)}</li>`;
+
+  private renderModelRow(model: ModelSelectionItem): TemplateResult {
+    const { locked: isLastEnabledModel } = model;
     const { available, missingKey, label } = availabilityOf(model);
     const icon =
       missingKey && !isLastEnabledModel ? 'key' : 'triangle-exclamation';
@@ -181,10 +161,7 @@ export class ModelSelectionList extends TexraSignalElement {
     `;
   }
 
-  private renderProviderGroup(
-    group: ProviderGroup,
-    renderRow: (model: ModelSelectionItem) => TemplateResult,
-  ): TemplateResult {
+  private renderProviderGroup(group: ModelSelectionGroup): TemplateResult {
     const isExpanded = this.expandedProvider === group.provider;
     const enabledCount = group.current.filter((m) => m.enabled).length;
     const totalCount = group.current.length;
@@ -208,8 +185,7 @@ export class ModelSelectionList extends TexraSignalElement {
           ${renderDisclosureToggle({
             expanded: isExpanded,
             onToggle: () => this.toggleProvider(group.provider),
-            content: html`<span class="provider-group-name"
-                >${group.displayName}</span
+            content: html`<span class="provider-group-name">${group.label}</span
               ><span class="provider-group-count"
                 >${enabledCount} of ${totalCount} enabled</span
               >`,
@@ -223,11 +199,11 @@ export class ModelSelectionList extends TexraSignalElement {
             ? html`
                 <div class="provider-group-content settings-disclosure-content">
                   <ul class="model-list">
-                    ${group.current.map(renderRow)}
+                    ${group.current.map(this.renderRow)}
                   </ul>
                   ${
                     group.deprecated.length > 0
-                      ? this.renderDeprecatedToggle(group, renderRow)
+                      ? this.renderDeprecatedToggle(group)
                       : nothing
                   }
                 </div>
@@ -238,10 +214,7 @@ export class ModelSelectionList extends TexraSignalElement {
     `;
   }
 
-  private renderDeprecatedToggle(
-    group: ProviderGroup,
-    renderRow: (model: ModelSelectionItem) => TemplateResult,
-  ): TemplateResult {
+  private renderDeprecatedToggle(group: ModelSelectionGroup): TemplateResult {
     const isOpen = this.expandedDeprecated.has(group.provider);
 
     return html`
@@ -255,7 +228,7 @@ export class ModelSelectionList extends TexraSignalElement {
       ${
         isOpen
           ? html`<ul class="model-list deprecated-models">
-              ${group.deprecated.map(renderRow)}
+              ${group.deprecated.map(this.renderRow)}
             </ul>`
           : nothing
       }
@@ -263,21 +236,9 @@ export class ModelSelectionList extends TexraSignalElement {
   }
 
   private renderHelperModelDropdown(
-    enabledModels: readonly ModelSelectionItem[],
+    helperChoices: ModelSelectionPage['helperChoices'],
   ): TemplateResult {
     const helperModel = settingSignal(HELPER_MODEL_SETTING).get();
-    // TeXRA's default helper model is valid even when it is
-    // not an enabled picker row. Keep it selectable so wa-select is not blank.
-    const selectedHelper =
-      helperModel !== '' && !enabledModels.some((m) => m.name === helperModel)
-        ? (this.models.find((m) => m.name === helperModel) ?? {
-            name: helperModel,
-            label: helperModel,
-          })
-        : undefined;
-    const helperOptions = selectedHelper
-      ? [selectedHelper, ...enabledModels]
-      : enabledModels;
     // The control reads its setting row's words, as every setting row does.
     const { title, description } = HELPER_MODEL_SETTING;
 
@@ -292,7 +253,7 @@ export class ModelSelectionList extends TexraSignalElement {
         >
           <span slot="label" class="visually-hidden">${title}</span>
           <span slot="hint" class="visually-hidden">${description}</span>
-          ${helperOptions.map(
+          ${helperChoices.map(
             (m) => html`
               <wa-option value=${m.name}>
                 ${m.label === m.name ? m.name : `${m.label} (${m.name})`}
@@ -306,13 +267,7 @@ export class ModelSelectionList extends TexraSignalElement {
   }
 
   override render(): TemplateResult {
-    const groups = this.getProviderGroups();
-    const enabledModels = this.models.filter((model) => model.enabled);
-    const lastEnabledModel =
-      enabledModels.length === 1 ? enabledModels[0] : undefined;
-    const renderRow = (model: ModelSelectionItem) =>
-      html`<li>${this.renderModelRow(model, model === lastEnabledModel)}</li>`;
-
+    const { groups = [], helperChoices = [] } = this.page ?? {};
     return html`
       <div class="model-selection-section">
         ${renderSettingsSectionHeading({
@@ -321,9 +276,9 @@ export class ModelSelectionList extends TexraSignalElement {
             'Choose which models agents can use and the model used for quick helper steps.',
           icon: 'server',
         })}
-        ${this.renderHelperModelDropdown(enabledModels)}
+        ${this.renderHelperModelDropdown(helperChoices)}
         <div class="settings-disclosure-list">
-          ${groups.map((group) => this.renderProviderGroup(group, renderRow))}
+          ${groups.map((group) => this.renderProviderGroup(group))}
         </div>
       </div>
     `;

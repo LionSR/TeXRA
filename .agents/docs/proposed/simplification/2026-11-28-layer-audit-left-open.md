@@ -60,6 +60,8 @@ What follows is left open, in the order worth taking.
   the last-enabled lock and the made-up helper option. Item 4 of the
   2026-11-25 note; the wire shape is
   `packages/texra/src/shared/settingsView/settingsViewMessages.ts`.
+  Landed 2026-11-29: the controller sends the groups, the lock and the
+  helper choices.
 - **"Does the total include the agents' spend"** is still a field comparison
   in `packages/texra/src/ui/progress/components/UsagePanel.ts` and a child
   count in `packages/cli/src/chat/tui/sessionStatus.ts`.

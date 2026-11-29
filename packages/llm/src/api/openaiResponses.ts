@@ -85,10 +85,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
           authorized(bearer, (token) =>
             Effect.tryPromise({
               try: (signal) => call(signal, bearerHeaders(token)),
-              catch: (cause) =>
-                fillModelError(openaiFailure(cause), {
-                  model: origin.requestedModel,
-                }),
+              catch: openaiFailure,
             }),
           ),
         parseUploaded: decodeUploadedFile,
@@ -157,11 +154,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
         return responseEvents(chunks, origin, (result) =>
           withResponsesContinuation(turn, result),
         ).pipe(Stream.mapError(enrich));
-      }).pipe(
-        Effect.mapError((error) =>
-          fillModelError(error, { model: config.requestedModel }),
-        ),
-      ),
+      }),
     );
 
   const lifecycle = backgroundLifecycle({

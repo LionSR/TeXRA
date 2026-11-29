@@ -187,7 +187,7 @@ export const bindModel = Effect.fn('llm.bindModel')(function* (
   const { route } = spec;
   const billing = route.plan ?? 'api-key';
   return {
-    model: judgedModel(model, billing),
+    model: judgedModel(model, billing, configuration.requestedModel),
     origin: originOf(configuration),
     config,
     billing,

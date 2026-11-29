@@ -20,8 +20,10 @@ function launchRequest(
 ): Extract<HostCommand, { kind: 'launch' }> {
   return {
     kind: 'launch',
-    launch: Schema.decodeUnknownSync(LaunchSurfaceSchema)(patch),
-    instruction: 'Improve the draft.',
+    launch: Schema.decodeUnknownSync(LaunchSurfaceSchema)({
+      instruction: 'Improve the draft.',
+      ...patch,
+    }),
   };
 }
 

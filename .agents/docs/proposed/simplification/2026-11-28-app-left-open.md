@@ -34,6 +34,8 @@ holds.
    same change (an excess property fails the type check), so it waits for
    a change that may edit `sessionSurfaces.ts`. Risk: low; the wire is
    between the app's own host and frontend, built together.
+   Landed 2026-11-29: the request carries `launch` alone and
+   `prepareSurfaceLaunch` trims `launch.instruction`.
 2. **A plan with no credential reaches the snapshot, and the view drops
    it.** `openHostSnapshotSource` (`controllers/session/hostSnapshotSource.ts`)
    maps a `failed` quota to `{ plan, windows: [], unknown: quota.reason }`
@@ -53,6 +55,8 @@ holds.
    picker the row and imports the writer from there, so the move to its
    reader, `packages/harness/src/model/reasoningLevel.ts`,
    waits for that PR.
+   Landed 2026-11-29: the writer is in `reasoningLevel.ts` (item 2 of the
+   2026-11-27 ownership note).
 4. **`ModelSelectionItem` declares a field its producer never writes.** It
    spreads `ModelAvailabilityFieldsSchema.fields`
    (`shared/settingsView/settingsViewMessages.ts`), so the wire admits
@@ -65,6 +69,10 @@ holds.
    send the groups, the last-enabled lock and the helper choices
    (section 4 of `2026-11-25-layer-audit-left-open.md`). `modelSelection.ts`
    is in #15275's neighbourhood; take it after that PR lands.
+   Landed 2026-11-29: the item names its three availability fields, so
+   `unavailableReason` is off the wire, and the controller sends the groups,
+   the lock and the helper choices. The copy of `ModelOptionData` (item 6
+   of the 2026-11-23 note) stays open.
 
 Checked and kept:
 
@@ -138,6 +146,9 @@ Open, in the order worth taking:
    `packages/texra/src/controllers/session/workspaceFileOptions.ts` alone.
    Moving it beside its caller is a file in another worker's area this
    run; take it with the next pass over `controllers/session/`.
+   Landed 2026-11-29: the search is the body of `findLabelInWorkspace`,
+   which reads and opens directly; `labelSearch.ts` and its two ports are
+   gone.
 
 Checked and left alone:
 

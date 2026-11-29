@@ -1,4 +1,4 @@
-import { Effect, Result, Schema } from 'effect';
+import { Effect, Predicate, Result, Schema } from 'effect';
 import {
   decodingDefault,
   ModelBackendSchema,
@@ -17,14 +17,19 @@ import {
   type ReasoningRequest,
   reasoningOnRoute,
 } from '@texra-ai/llm';
-import { Settings, type StateStore } from '@shared/config/settings';
+import {
+  Settings,
+  type StateStore,
+  type StateWriteFailed,
+} from '@shared/config/settings';
 import type { StateKey } from '@shared/state/stateSettings';
+import { type AppSignals, emitAppSignal } from '@platform/appSignals';
 
 /**
  * The user's saved reasoning effort per model reference. Its entries stay
  * unparsed in the record so a write keeps every entry, readable or not.
  */
-export const REASONING_LEVELS_KEY = {
+const REASONING_LEVELS_KEY = {
   key: 'reasoningLevels',
   slot: 'globalState',
   schema: decodingDefault(Schema.Record(Schema.String, Schema.Unknown), {}),
@@ -61,6 +66,29 @@ export const reasoningEffortOverrides = Effect.fn('reasoningEffortOverrides')(
     return overrides;
   },
 );
+
+/**
+ * Save one model's reasoning level and announce it, so every window's model
+ * rows reload with the level a run now sends.
+ */
+export const setReasoningLevel = Effect.fn('setReasoningLevel')(function* (
+  globalState: StateStore,
+  input: { modelName: string; level: ReasoningEffort },
+): Effect.fn.Return<void, StateWriteFailed, AppSignals> {
+  // One read-modify-write at the store's authority: hosts in separate
+  // processes share the record, so a get-then-update would drop a
+  // concurrent write. The stored record is carried as written, so every
+  // entry goes back to storage, readable or not.
+  const { key } = REASONING_LEVELS_KEY;
+  yield* globalState.modify([key], ({ [key]: stored }) => {
+    const overrides: Record<string, unknown> = {
+      ...(Predicate.isObject(stored) && stored),
+      [input.modelName]: input.level,
+    };
+    return Result.succeed([undefined, { [key]: overrides }] as const);
+  });
+  yield* emitAppSignal('modelAccessChanged', undefined);
+});
 
 type AssertNever<T extends never> = T;
 /** Every plugin that names a protocol is a stored backend. */

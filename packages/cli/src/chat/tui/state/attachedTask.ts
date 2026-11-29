@@ -18,7 +18,7 @@ import { watchTask } from '@texra/controllers/server/serviceSession';
 import type { TaskSummary } from '@texra/controllers/server/protocol';
 import {
   requestOnService,
-  type ServiceConnection,
+  type ServiceClient,
 } from '@texra/controllers/server/client';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import type { OutcomeOf } from '@texra-ai/worldline';
@@ -40,7 +40,7 @@ export interface AttachedTaskActions {
 
 /** The service's client, through the chat's link. */
 export type ConnectService = () => Effect.Effect<
-  Pick<ServiceConnection, 'client'>,
+  ServiceClient,
   Error,
   Scope.Scope | GlobalValues
 >;
@@ -58,7 +58,7 @@ export function followAttachedTask(
   onEnded: (reason: string) => void,
 ): Effect.Effect<void, never, GlobalValues> {
   return Effect.gen(function* () {
-    const { client } = yield* connect();
+    const client = yield* connect();
     onReady({
       request: (request) =>
         requestOnService(client, task.workspace, request).pipe(

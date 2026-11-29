@@ -441,8 +441,7 @@ export async function runChat(
   // context built below.
   const commands = builtinSlashCommands({
     ...(link !== undefined && {
-      connectService: () =>
-        Effect.map(linkedClient(link), (client) => ({ client })),
+      connectService: () => linkedClient(link),
     }),
   });
   const modelConnection = makeModelConnection(() =>

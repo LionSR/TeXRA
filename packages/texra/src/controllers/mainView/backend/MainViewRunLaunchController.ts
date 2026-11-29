@@ -20,7 +20,7 @@ interface LaunchRoots {
  *  the form on. */
 export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')(
   function* (
-    { launch, instruction }: LaunchRequest,
+    { launch }: LaunchRequest,
     /** The requesting session's storage root, carried as data: the
      *  pasted-image paths it names are joined onto its root rather than
      *  resolved from an ambient read at this depth. */
@@ -33,7 +33,7 @@ export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')(
     return yield* decodeLaunchConfig({
       ...(launch.chat ?? entryAgent()),
       model: launch.model,
-      instruction,
+      instruction: launch.instruction.trim(),
       ...(launch.skills.length > 0 && { skills: launch.skills }),
       workingDirectory: launch.workingDirectory.trim() || undefined,
       // The form starts chats only; it shows its file lists only while open
