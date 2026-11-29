@@ -55,10 +55,10 @@ import {
 } from '@shared/session/database';
 import type { SettingsCatalog } from '@shared/state/stateSettings';
 import { UsageLog } from '@shared/usageLog';
-import { ToolCatalogOwner, type ToolCatalog } from '@tools/liveTools';
+import { ToolCatalogOwner } from '@tools/liveTools';
 import { pluginCatalogLayer } from '@tools/pluginCatalog';
 import type { Plugin } from '@tools/plugins';
-import type { ToolTable } from '@tools/toolTable';
+import type { ToolCatalog, ToolTable } from '@tools/toolTable';
 import { toolAvailabilityLayer } from '@tools/toolAvailability';
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 import { AppNamespace } from '@utils/system/appNamespace';

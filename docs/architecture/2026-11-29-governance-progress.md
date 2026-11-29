@@ -54,7 +54,24 @@ A negative lint fixture confirmed that an import from the desktop renderer
 fails. All three frontend bundles build, and the exported page's inline CSS
 is byte-identical to the baseline.
 
+## Harness import cycles
+
+At the file level, resolving static TypeScript imports and re-exports while
+excluding explicitly type-only edges found two runtime components with cycles.
+Three tool modules formed one. Seven agent modules formed the other. At the
+directory level there were 36 runtime and 14 type-only imports or re-exports
+from agent to tools, and 55 runtime and 25 type-only in reverse. The directory
+dependency therefore needs separate treatment from either file-level cycle.
+
+The plugin authoring surface read the catalog service tag from the live catalog,
+which loads native plugins and supplies them that same authoring surface.
+The service tag and its shape now live with the plugin table contracts. The
+live catalog supplies that same service key. Applying oxlint's cycle rule to
+the original tool sources reported exactly those three files. It passes on the
+migrated tree and runs on all harness tool source files in the lint gate.
+
 ## Open work
 
-- The harness layer guide documents an agent/tools cycle. Identify individual
-  runtime and type-only edges before selecting a migration.
+- Review resume ownership in the seven-file agent component. Stored checkpoint
+  refusal, queued follow-ups, child recovery and the active run loop all reach
+  the same resume path. Preserve their session and fiber lifetimes.

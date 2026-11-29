@@ -27,7 +27,10 @@ points to a strictly lower layer:
 9. `effect/`: the SDK (`Sessions`, `processLayer`).
 10. The entry files at the root (`index.ts`, `builtins.ts`, `node.ts`, `plugins.ts`, `schemas.ts`, `host.ts`, `transcriptEntry.ts`).
 
-The known exception: `agent/` and `tools/` form one cycle.
+The directory-level exception is the mutual dependency between `agent/` and
+`tools/`. Individual tool modules must remain free of runtime import cycles
+(`import/no-cycle`). Keep the plugin-facing catalog service with the table
+contracts so loading the authoring surface does not load its native loader.
 
 ## Configuration, storage, and workspace files
 

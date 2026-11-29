@@ -55,8 +55,11 @@ import {
   type AvailabilityResults,
   type ExternalToolCheckResult,
 } from '@tools/toolAvailabilityService';
-import { ToolCatalog, type ToolCatalogShape } from '@tools/liveTools';
-import { ToolRegistry } from '@tools/toolTable';
+import {
+  ToolCatalog,
+  type ToolCatalogShape,
+  ToolRegistry,
+} from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { seedDisabledTools } from '@shared/state/disabledTools';
 

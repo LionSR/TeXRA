@@ -14,6 +14,8 @@ export {
 } from '@tools/plugins';
 export {
   PluginHold,
+  ToolCatalog,
+  type ToolCatalogShape,
   ToolRegistry,
   type NativePlugin,
   type Program,
@@ -144,7 +146,6 @@ export {
 } from '@platform/processRuntime';
 export type { ValueFamily, ValuesChange } from '@shared/session/valueFamily';
 export type { CurrentValues } from '@shared/session/database';
-export { ToolCatalog, type ToolCatalogShape } from '@tools/liveTools';
 export { logFailure, withLogChannel } from '@logger/effectLog';
 // One exclusive lane per key, for work that must run one at a time per key
 // (one build per project, one edit per file), and the one lane every writer

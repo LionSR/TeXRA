@@ -367,6 +367,10 @@ export default defineConfig({
   },
   overrides: [
     {
+      files: ['packages/harness/src/tools/**/*.ts'],
+      rules: { 'import/no-cycle': 'error' },
+    },
+    {
       files: ['**/*.{ts,tsx,mts}'],
       rules: {
         eqeqeq: ['error', 'always', { null: 'ignore' }],

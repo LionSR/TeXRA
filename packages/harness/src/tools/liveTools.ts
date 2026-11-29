@@ -43,10 +43,6 @@ import { withLogChannel } from '@logger/effectLog';
 import { AppSignals } from '@platform/appSignals';
 import { AppState } from '@platform/interfaces';
 import type { PluginContext } from '@platform/processRuntime';
-import type {
-  StateReadFailed,
-  StateWriteFailed,
-} from '@shared/config/settings';
 import { entriesOf } from '@tools/catalogEntries';
 import {
   buildPluginLayer,
@@ -59,6 +55,8 @@ import {
 } from '@tools/sessionTools';
 import { nativeLoader, notLoaded } from '@tools/nativePlugins';
 import {
+  ToolCatalog,
+  type ToolCatalogShape,
   ToolRegistry,
   withNatives,
   type NativePlugin,
@@ -67,38 +65,6 @@ import {
 } from '@tools/toolTable';
 import type { InstalledToolReader, PluginLoader } from '@tools/mcp/mcpConfig';
 import { readDisabledTools, setToolEnabled } from '@shared/state/disabledTools';
-
-/** The process's tool catalog's identifier: what a program that reads the
- *  catalog requires. */
-export interface ToolCatalog {
-  readonly _: unique symbol;
-}
-
-/** The process's tool catalog as a host, or a plugin's process layer,
- *  reads it. */
-export interface ToolCatalogShape {
-  /** Borrow a plugin's process services (a native plugin's at the revision
-   *  loaded now) for the caller's scope without starting them; none while
-   *  its layer is down. */
-  readonly processServices: (
-    plugin: string,
-  ) => Effect.Effect<Option.Option<PluginContext>, never, Scope.Scope>;
-  /** Switch a plugin that has a switch (`toggle`) on or off in the global
-   *  state store, which every process follows (`AppState.changes`); any
-   *  other id is refused loudly, and an invalid record refuses the write. */
-  readonly setEnabled: (
-    plugin: string,
-    enabled: boolean,
-  ) => Effect.Effect<void, StateReadFailed | StateWriteFailed>;
-  /** The plugin ids switched off in the global state store now; none while
-   *  no switch was written. */
-  readonly disabled: Effect.Effect<ReadonlySet<string>, StateReadFailed>;
-}
-
-/** The process's tool catalog. */
-export const ToolCatalog = Context.Service<ToolCatalog, ToolCatalogShape>(
-  '@texra-ai/worldline/tools/ToolCatalog',
-);
 
 /** The owner's catalog's identifier: what the process's owner requires. */
 export interface ToolCatalogOwner {
