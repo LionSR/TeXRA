@@ -24,4 +24,6 @@ export const PROVIDER_KEY_COPY = Object.freeze({
   add: 'Add a provider API key',
   set: (provider: string): string => `Set ${provider} API key`,
   enter: (provider: string): string => `Enter ${provider} API key`,
+  /** What an empty key field shows: a masked key's shape. */
+  placeholder: '************************************',
 });
