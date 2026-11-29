@@ -103,10 +103,11 @@ const ToolResultSharedFields = {
 
 /** A `plugin.fact` of one of the calling tool's plugin's fact kinds
  *  (`Plugin.factKinds`), committed in its call's `tool.result` batch. */
-const ToolFactSchema = Schema.Struct({
+export const ToolFactSchema = Schema.Struct({
   plugin: Schema.NonEmptyString,
   kind: Schema.NonEmptyString,
-  /** The fact kind's version `value` is written at. */
+  /** The fact kind's version `value` is written at: a plugin changes its
+   *  kinds without a core row version. */
   version: PositiveIntSchema,
   value: Schema.Json,
 });

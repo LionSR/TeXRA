@@ -50,6 +50,7 @@ import { HookOutcomePayloadSchema } from './hookOutcome';
 import { WorktreeInfoSchema } from './run';
 import { TraceRowFieldsSchema } from './traceEvent';
 import { PositiveIntSchema } from './nonNegativeInt';
+import { ToolFactSchema } from './toolResult';
 
 /** Per-aggregate append order; `run.start` is seq 1 of its run. Dense from
  *  1, assigned by the substrate's publisher and by nothing else. */
@@ -209,14 +210,7 @@ const RunRemovedDraftSchema = RunRemovedEventSchema.mapFields(
 /** A row of a plugin's own kind (`Plugin.factKinds`) about its run: core
  *  folds `value` latest per (plugin, kind) into `RunView.facts` and never
  *  reads it; the plugin decodes it. */
-const PluginFactDraftSchema = durable('plugin.fact', {
-  plugin: Schema.NonEmptyString,
-  kind: Schema.NonEmptyString,
-  /** The arm's version `value` was written at: a plugin evolves its
-   *  kinds without a core row version. */
-  version: PositiveIntSchema,
-  value: Schema.Json,
-});
+const PluginFactDraftSchema = durable('plugin.fact', ToolFactSchema.fields);
 
 /**
  * The durable arms every renderer folds. This is the one declaration of the
