@@ -24,13 +24,19 @@ import {
 } from 'effect';
 import type { RpcGroup } from 'effect/rpc';
 
-import { type LocalSession, type Run } from '@texra-ai/worldline';
+import {
+  type LocalSession,
+  type Run,
+  Sessions,
+  type StartInput,
+} from '@texra-ai/worldline';
 import {
   type RunId,
   toErrorMessage,
   Rejected,
 } from '@texra-ai/worldline/schemas';
 import { appSignalStream } from '@texra-ai/worldline/host';
+import { canonicalizeWorkspaceRoot } from '@texra-ai/worldline/node';
 import { frameSubscription } from '@texra/controllers/session/SessionFramer';
 import { writeFileIfUnchanged } from '@texra/common/files/projectFileWrite';
 
@@ -48,6 +54,7 @@ import {
 } from './protocol';
 
 import { HostWindows } from './hostWindows';
+import { ProjectTasks } from './projectTasks';
 import { listTasks } from './taskList';
 import { Internal } from '@texra/shared/session/bridgeErrors';
 
@@ -200,6 +207,30 @@ export const serviceHandlers = (
             ),
           );
       const session = over((message) => new TaskFailed({ message }));
+      // A service task stays open for its windows' follow-ups.
+      const startTask = (held: LocalSession, start: StartInput) =>
+        held.start({ ...start, interactive: true });
+      // A `task` call that names another project starts its run here, in
+      // that project's session, as a client's start does. Only a project
+      // TeXRA has opened: a folder is not made a project on a model's word.
+      const sessions = yield* Sessions;
+      yield* (yield* ProjectTasks).serve((project, start) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            yield* refuseWhileDraining;
+            const workspace = canonicalizeWorkspaceRoot(project);
+            const known = (yield* sessions.projects).map(
+              (held) => held.workspace,
+            );
+            if (!known.includes(workspace))
+              return yield* new Rejected({
+                reason: `TeXRA has opened no project at ${project}. Its projects: ${known.join(', ') || 'none'}.`,
+              });
+            const run = yield* startTask(yield* open(workspace), start);
+            return run.runId;
+          }),
+        ),
+      );
       // The project's state store, the service's own: a window opens none.
       const projectState = over(
         (message) => new ProjectStateFailed({ message }),
@@ -278,11 +309,7 @@ export const serviceHandlers = (
           Effect.scoped(
             Effect.gen(function* () {
               yield* refuseWhileDraining;
-              const session = yield* open(workspace);
-              return yield* started(
-                // A service task stays open for its windows' follow-ups.
-                session.start({ ...start, interactive: true }),
-              );
+              return yield* started(startTask(yield* open(workspace), start));
             }),
           ),
         'host.attach': ({ workspace, capabilities }) =>

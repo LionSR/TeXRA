@@ -59,7 +59,7 @@ import {
   GlobalValues,
   StateStores,
 } from '@texra-ai/worldline/plugins';
-import { ensureError, Rejected } from '@texra-ai/worldline/schemas';
+import { ensureError } from '@texra-ai/worldline/schemas';
 import {
   openGlobalConfig,
   openLocalSession,
@@ -94,7 +94,7 @@ import {
   type ServiceRecord,
 } from './protocol';
 import type { HostWindows } from './hostWindows';
-import { ProjectTasks } from './projectTasks';
+import type { ProjectTasks } from './projectTasks';
 
 /** A live service already answers on this storage root's socket. */
 class ServiceAlreadyRunning extends Schema.TaggedError<ServiceAlreadyRunning>()(
@@ -404,30 +404,6 @@ export const serve = Effect.fn('server.serve')(function* (
     watching: yield* SubscriptionRef.make(0),
     stop: (drain) => (drain ? leave('drain') : end('stopped')),
   };
-  // A `task` call that names another project starts its run here, in that
-  // project's session, as a client's start does. Only a project TeXRA has
-  // opened: a folder is not made a project on a model's word.
-  const sessions = yield* Sessions;
-  yield* (yield* ProjectTasks).serve((project, start) =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        if (!(yield* control.holdStart))
-          return yield* new Rejected({
-            reason: 'The service is shutting down; start the task again.',
-          });
-        const workspace = canonicalizeWorkspaceRoot(project);
-        const known = (yield* sessions.projects).map((held) => held.workspace);
-        if (!known.includes(workspace))
-          return yield* new Rejected({
-            reason: `TeXRA has opened no project at ${project}. Its projects: ${known.join(', ') || 'none'}.`,
-          });
-        const session = yield* projects.open(workspace);
-        // A service task stays open for its windows' follow-ups.
-        const run = yield* session.start({ ...start, interactive: true });
-        return run.runId;
-      }),
-    ).pipe(Effect.mapError(ensureError)),
-  );
   yield* Effect.forkScoped(
     RpcServer.make(TexraRpcs).pipe(
       Effect.provide(serviceHandlers(projects, control)),
