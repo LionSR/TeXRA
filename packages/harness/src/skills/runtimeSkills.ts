@@ -113,12 +113,12 @@ const discoverRuntimeSkills = Effect.fn('discoverRuntimeSkills')(function* (
         });
   // A switched-off source is read after every source that is on, so a skill
   // it holds never takes the name of one a person can use.
-  const off = (source: SkillSource) =>
-    disabled.scopes.includes(source.scope) || pluginOff(source, disabled);
   const keep = (wanted: boolean) =>
     tiers.map((tier) => ({
       ...tier,
-      sources: tier.sources.filter((source) => off(source) === wanted),
+      sources: tier.sources.filter(
+        (source) => sourceOff(source, disabled) === wanted,
+      ),
     }));
   const result = yield* discoverSkillSources([...keep(false), ...keep(true)]);
   return {
@@ -147,16 +147,15 @@ const pluginOff = (source: SkillSource, disabled: DisabledSkills): boolean => {
   return plugin !== undefined && disabled.plugins.includes(plugin);
 };
 
-function isSkillDisabled(
+/** Whether the source is switched off: its scope, or its plugin. */
+const sourceOff = (source: SkillSource, disabled: DisabledSkills): boolean =>
+  disabled.scopes.includes(source.scope) || pluginOff(source, disabled);
+
+const isSkillDisabled = (
   { skill, source }: SourcedSkill,
   disabled: DisabledSkills,
-): boolean {
-  return (
-    disabled.names.includes(skill.name) ||
-    disabled.scopes.includes(source.scope) ||
-    pluginOff(source, disabled)
-  );
-}
+): boolean =>
+  disabled.names.includes(skill.name) || sourceOff(source, disabled);
 
 /**
  * The disabled names and scopes of one workspace, read from the slots the

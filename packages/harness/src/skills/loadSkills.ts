@@ -82,24 +82,6 @@ export interface DiscoverSkillSourcesResult {
   errors: SkillLoadIssue[];
 }
 
-function dupNameIssue(name: string, path: string): SkillLoadIssue {
-  return issue('warning', `Skipping duplicate skill name "${name}"`, {
-    path,
-    name,
-  });
-}
-
-function dupRealpathIssue(
-  realPath: string,
-  path: string,
-  name: string,
-): SkillLoadIssue {
-  return issue('warning', `Skipping duplicate skill path ${realPath}`, {
-    path,
-    name,
-  });
-}
-
 /**
  * Discover one-level `SKILL.md` packages below `root`, in directory-name
  * order; the caller decides between duplicates.
@@ -261,13 +243,24 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
       found: readonly (DiscoveredSkill & { source: SkillSource })[],
     ) => {
       for (const { skill, realPath, source } of found) {
+        const { name } = skill;
         if (seenRealPaths.has(realPath)) {
-          errors.push(dupRealpathIssue(realPath, skill.path, skill.name));
+          errors.push(
+            issue('warning', `Skipping duplicate skill path ${realPath}`, {
+              path: skill.path,
+              name,
+            }),
+          );
           continue;
         }
 
-        if (seenNames.has(skill.name)) {
-          errors.push(dupNameIssue(skill.name, skill.path));
+        if (seenNames.has(name)) {
+          errors.push(
+            issue('warning', `Skipping duplicate skill name "${name}"`, {
+              path: skill.path,
+              name,
+            }),
+          );
           continue;
         }
 
