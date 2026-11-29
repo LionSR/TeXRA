@@ -7,7 +7,6 @@ import { Data, Predicate } from 'effect';
 const RUN_MODEL_REASONS = {
   'explicit-override': { rank: 0, fallback: 'reject' },
   environment: { rank: 1, fallback: 'reject' },
-  'agent-config': { rank: 2, fallback: 'notice' },
   'command-config': { rank: 3, fallback: 'notice' },
   history: { rank: 4, fallback: 'notice' },
   'parent-run': { rank: 5, fallback: 'notice' },

@@ -127,17 +127,13 @@ export function configRow(
  */
 export const handedDown = Effect.fn('rows.handedDown')(function* (
   run: Pick<AgentRunShape, 'steps' | 'runId'>,
-  call: {
-    readonly code: string;
-    readonly title: string;
-    readonly timeoutMs?: number | null;
-  },
+  call: NonNullable<AgentRunShape['script']>,
 ) {
   const { runId } = run;
   const argumentsText = JSON.stringify({
     code: call.code,
     title: call.title,
-    ...(call.timeoutMs != null && { timeoutMs: call.timeoutMs }),
+    ...(call.timeoutMs !== undefined && { timeoutMs: call.timeoutMs }),
   });
   const facts = dispatchFact(
     { callId: SCRIPT_CALL_ID, name: SCRIPT_TOOL_NAME },

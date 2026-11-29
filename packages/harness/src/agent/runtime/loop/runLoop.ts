@@ -663,12 +663,10 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
               rows: [...hooks, ...ending, ...(pin?.rows ?? [])],
             });
       if (turn.outcome === RUN_OUTCOME.COMPLETED) {
-        const cost = state.usage.cost;
         run.onProgress?.({
           kind: 'overview',
           toolCallCount: state.toolCalls,
           filesChanged: [...state.edited],
-          cost: cost > 0 ? cost : undefined,
         });
       }
       if (block !== null) continue;
