@@ -27,7 +27,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Effect, Fiber, Context, Schema } from 'effect';
+import { Effect, Fiber, Context } from 'effect';
 import { assert, describe, expect } from 'vitest';
 
 import { Sessions } from '@texra-ai/worldline';
@@ -35,7 +35,6 @@ import { resumeRun, type ResumeRunOptions } from '@agent/runtime/resumeRun';
 import { Inbox } from '@agent/followUp/Inbox';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { SessionRequests } from '@agent/runtime/requests';
-import { rootRun } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import {
   queuedFollowUps,
@@ -43,7 +42,6 @@ import {
 } from '@test/support/sessionTestUtils';
 import {
   answersOf,
-  crashedCopy,
   persistentTestSession,
   waitingRunAfterCrash,
   sessionStoreFaults,
@@ -51,14 +49,11 @@ import {
   untilStored,
   REAL_RUN_TIMEOUT,
   validationHost,
+  approvalRunAfterCrash,
 } from '@test/support/storeFaults';
 import { FakeHost, TestSession } from '@test/support/testKernel';
 import { TEXRA_APP, texraHosted } from '@test/support/texraApp';
-import {
-  AgentConfigSchema,
-  generateRunId,
-  type RunId,
-} from '@texra-ai/worldline/schemas';
+import type { RunId } from '@texra-ai/worldline/schemas';
 
 /** A resume in `session`. */
 const resume = (
@@ -201,32 +196,11 @@ describe(
               const { workspace } = roots;
               assert(workspace !== undefined);
               const effects = join(workspace, 'effects.log');
-              const runId = generateRunId();
               // The run asks to run a command, and its process dies while
               // the request waits.
-              const storage = yield* Effect.scoped(
-                Effect.gen(function* () {
-                  const session = yield* persistentTestSession(roots);
-                  yield* rootRun({
-                    config: Schema.decodeUnknownSync(AgentConfigSchema)({
-                      label: 'command_runner',
-                      system: `GOLDEN-APPROVAL bash echo ran >> ${effects}`,
-                      tools: ['bash'],
-                      model: 'openai/gpt-5.6-sol',
-                      instruction: 'Run the command.',
-                    }),
-                    runId,
-                  }).pipe(Effect.provide(session));
-                  yield* untilStored(roots.storage, (rows) =>
-                    rows.some(
-                      (row) =>
-                        row.run === runId && row.type === 'request.opened',
-                    ),
-                  );
-                  const copy = crashedCopy(roots.storage);
-                  yield* Sessions.use((sessions) => sessions.close(roots));
-                  return copy;
-                }),
+              const { runId, storage } = yield* approvalRunAfterCrash(
+                roots,
+                `echo ran >> ${effects}`,
               );
               const requests = (type: string) =>
                 storedRows(storage)
