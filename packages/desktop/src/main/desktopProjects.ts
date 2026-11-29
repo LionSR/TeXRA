@@ -50,8 +50,9 @@ interface DesktopProjectFacts {
   /** The session key: the storage root the session view's `SessionView.key`
    *  carries, and the project's name on every renderer message. */
   readonly key: string;
-  /** What the rail, the snapshot, notifications, and the window title print
-   *  for it, derived once from its storage and workspace roots. */
+  /** What the rail, notifications, and the window title print for it,
+   *  derived from its storage and workspace roots as the window's snapshot
+   *  derives it. */
   readonly display: ProjectDisplay;
   /** Its roots; `roots.workspace` is the canonical folder path, undefined
    *  for the no-workspace session. */

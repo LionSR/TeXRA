@@ -171,7 +171,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       const gui = yield* openGuiWindow({
         runs: project,
         roots: project.roots,
-        project: project.display,
         // The desktop shows the credential in Settings.
         snapshot: {
           workspaceRoots: () => [],

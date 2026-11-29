@@ -44,9 +44,9 @@ import type {
   GettingStartedAction,
   HostCommand,
 } from '@texra/shared/session/hostRequest';
-import type {
-  HostSnapshot,
-  ProjectDisplay,
+import {
+  projectDisplayOf,
+  type HostSnapshot,
 } from '@texra/shared/session/hostSnapshot';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
@@ -231,7 +231,6 @@ export interface GuiWindowHost {
 interface GuiWindowPorts {
   readonly runs: GuiSession;
   readonly roots: WorkspaceRoots;
-  readonly project: ProjectDisplay;
   /** The snapshot reads only this host answers. */
   readonly snapshot: {
     workspaceRoots(): HostSnapshot['workspaceRoots'];
@@ -282,7 +281,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   ] as readonly TexraPlugin[];
   const snapshot = yield* openHostSnapshotSource({
     ...ports.snapshot,
-    project: ports.project,
+    project: projectDisplayOf(roots.storage, roots.workspace),
     tools: {
       icons: Object.fromEntries(
         plugins.flatMap((plugin) => Object.entries(plugin.icons ?? {})),

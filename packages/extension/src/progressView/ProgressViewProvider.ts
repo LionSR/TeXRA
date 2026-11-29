@@ -43,7 +43,6 @@ import {
   type EditorCapabilities,
   type ManualCriticismEntry,
 } from '@texra/tools/editorHost';
-import { projectDisplayOf } from '@texra/shared/session/hostSnapshot';
 import type { SessionWire } from '@texra/shared/session/sessionFrames';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import type { HostSnapshotSource } from '@texra/controllers/session/hostSnapshotSource';
@@ -216,7 +215,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       const gui = yield* openGuiWindow({
         runs: windowSession,
         roots,
-        project: projectDisplayOf(roots.storage, roots.workspace),
         snapshot: {
           workspaceRoots: () =>
             vscode.workspace.workspaceFolders?.map((folder) => ({
