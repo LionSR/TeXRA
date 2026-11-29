@@ -32,7 +32,7 @@ const shellArgument = (value: string): string =>
 export function formatResumeCommand(
   commandName: string,
   runId: string,
-  options: ResumeCommandOptions = {},
+  options: ResumeCommandOptions,
 ): string {
   const cwd = options.cwd;
   const cwdArg =

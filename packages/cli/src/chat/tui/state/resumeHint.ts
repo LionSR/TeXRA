@@ -48,7 +48,7 @@ export function formatResumeHint(
   runId: RunId,
   usage: TokenUsageStats | undefined,
   commandName: string,
-  commandOptions?: ResumeCommandOptions,
+  commandOptions: ResumeCommandOptions,
 ): string {
   return [
     formatResumeUsage(usage),

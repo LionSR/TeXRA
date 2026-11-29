@@ -41,7 +41,7 @@ interface AccountAccessFormProps {
   readonly availableRows: number;
   /** No model is connected yet: the form is the chat's "Connect a model"
    *  panel rather than account management. */
-  readonly connecting?: boolean;
+  readonly connecting: boolean;
   readonly onSelect: (value: AccountAccessFormValue) => void;
   readonly onCancel: () => void;
 }
@@ -185,7 +185,7 @@ export function AccountAccessForm(
   const { data, error } = overview;
 
   const items =
-    props.connecting === true
+    props.connecting
       ? CONNECT_ITEMS
       : buildAccountAccessFormItems(
           data !== undefined
@@ -207,18 +207,18 @@ export function AccountAccessForm(
   return (
     <ListForm
       title={
-        props.connecting === true ? ONBOARDING_CARD_TITLE : 'Account & access'
+        props.connecting ? ONBOARDING_CARD_TITLE : 'Account & access'
       }
       availableRows={props.availableRows}
       items={items}
       compactVisibleItems={items.length}
       description={
-        props.connecting === true
+        props.connecting
           ? 'TeXRA needs a model to answer. Sign in to a subscription or add an API key.'
           : CLI_ACCOUNT_ACCESS_DESCRIPTION
       }
       detail={
-        props.connecting === true ? undefined : (
+        props.connecting ? undefined : (
           <Box marginTop={1} flexDirection="column">
             {detailLines === undefined ? (
               <LoadingIndicator label="Loading account access…" />

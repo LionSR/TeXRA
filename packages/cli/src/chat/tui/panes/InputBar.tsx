@@ -61,21 +61,21 @@ interface InputBarProps {
    *  Shift-Tab with `holdUntil: 'turn'`. */
   readonly onSubmit: (draft: InputDraft, holdUntil?: 'turn') => void;
   /** Disable the input while an approval modal is owning the screen. */
-  readonly disabled?: boolean;
+  readonly disabled: boolean;
   /** Inline reason shown when the disabled input remains visible. */
-  readonly disabledMessage?: string;
+  readonly disabledMessage: string | undefined;
   /** Preserve component state while giving foreground panels the input rows. */
-  readonly collapseWhenDisabled?: boolean;
-  /** Persistent input history (optional — undefined disables Ctrl-R). */
-  readonly history?: InputHistory;
+  readonly collapseWhenDisabled: boolean;
+  /** Persistent input history: what ↑/↓ and Ctrl-R read. */
+  readonly history: InputHistory;
   /** Whether the input currently owns terminal keys. */
-  readonly keyboardActive?: boolean;
+  readonly keyboardActive: boolean;
   /** Root-owned handle for draft-aware keyboard policy. */
-  readonly controlRef?: React.Ref<InputBarHandle>;
+  readonly controlRef: React.Ref<InputBarHandle>;
   /** Whether the root holds this typed key for itself (an `Esc 1..9` chord
    *  is pending): the draft drops it, and the root either spends it or hands
    *  it back through `appendInput`. */
-  readonly holdsKeystroke?: (input: string, key: Key) => boolean;
+  readonly holdsKeystroke: (input: string, key: Key) => boolean;
 }
 
 export interface InputBarHandle {
@@ -111,11 +111,11 @@ const INPUT_BAR_DECORATION_COLUMNS =
   BORDERED_PANEL_CHROME_COLUMNS + PROMPT_PREFIX_COLUMNS;
 
 export function InputBar(props: InputBarProps): React.JSX.Element {
-  const { disabled, history, holdsKeystroke, onSubmit } = props;
+  const { disabled, history, holdsKeystroke, keyboardActive, onSubmit } =
+    props;
   const { roots, chat } = useChatProcess();
   const mount = useMountScope();
   const draftRef = props.draft;
-  const keyboardActive = props.keyboardActive ?? true;
   const value = useSubscriptionRef(mount, draftRef).text;
   const reverseSearchOpen = useSignal(reverseSearchOpenSignal);
   const { columns } = useWindowSize();
@@ -151,7 +151,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
     (direction: -1 | 1) => {
       const entries = historyRef.current;
       const browse = historyBrowseRef.current;
-      if (!entries || (!browse && direction === 1)) return;
+      if (!browse && direction === 1) return;
       const index = (browse?.index ?? entries.length()) + direction;
       if (index < 0) return;
       const savedDraft = browse?.savedDraft ?? readDraft().text;
@@ -189,7 +189,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   );
   const dropHeldKeystroke = useCallback(
     (input: string, _value: string, _cursor: number, key: Key) =>
-      holdsKeystroke?.(input, key) === true,
+      holdsKeystroke(input, key),
     [holdsKeystroke],
   );
   const replaceDraft = useCallback(
@@ -234,7 +234,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   // surface owns input, matching TextInput's `isActive: focus`.
   useInput(
     (input, key) => {
-      if (isCtrlInput(input, key, 'r') && historyRef.current) {
+      if (isCtrlInput(input, key, 'r')) {
         reverseSearchOpenSignal.set(true);
       }
     },
@@ -255,7 +255,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       // it never holds the submit; a failed store is reported on stderr.
       const historyPersist =
         historyText.length > 0 && !commands.shouldRedact(historyText)
-          ? historyRef.current?.push(historyText)
+          ? historyRef.current.push(historyText)
           : undefined;
       if (historyPersist) chat.fork(historyPersist);
       onSubmit(message, holdUntil);
@@ -401,7 +401,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
           }}
         />
       ) : null}
-      {reverseSearchOpen && historyRef.current ? (
+      {reverseSearchOpen ? (
         <ReverseSearch
           history={historyRef.current}
           onCommit={(line) => {

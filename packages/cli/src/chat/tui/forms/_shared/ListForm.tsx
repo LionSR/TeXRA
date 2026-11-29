@@ -206,8 +206,6 @@ interface AsyncListFormProps<TData, TValue> extends Omit<
   readonly load: () => Effect.Effect<TData, Error, ProcessServices>;
   readonly items: (data: TData) => ReadonlyArray<SelectItem<TValue>>;
   readonly isEmpty?: (data: TData) => boolean;
-  /** `false` renders a read-only list where selecting closes the form. */
-  readonly selectable?: boolean;
   readonly detailFor?: (data: TData) => ReactNode;
   readonly compactDetailFor?: (data: TData) => ReactNode;
   readonly onSelect: (
@@ -219,8 +217,7 @@ interface AsyncListFormProps<TData, TValue> extends Omit<
 /**
  * The async lifecycle every `/`-form picker runs, over the shared picker
  * layout: load once, hold keystrokes typed before the list listens, render
- * the loading/error frame, and turn a selection into the caller's handler (or
- * a close, for a read-only list).
+ * the loading/error frame, and turn a selection into the caller's handler.
  */
 export function AsyncListForm<TData, TValue>(
   props: AsyncListFormProps<TData, TValue>,
@@ -230,7 +227,6 @@ export function AsyncListForm<TData, TValue>(
     load,
     items: itemsFor,
     isEmpty,
-    selectable = true,
     detailFor,
     compactDetailFor,
     onSelect,
@@ -244,10 +240,6 @@ export function AsyncListForm<TData, TValue>(
   });
   const items = data === undefined ? [] : itemsFor(data);
   const select = (value: TValue): void => {
-    if (!selectable) {
-      listProps.onCancel();
-      return;
-    }
     if (data !== undefined) onSelect(value, { data, update });
   };
   const transient = renderAsyncListFormTransient({

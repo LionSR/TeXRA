@@ -38,8 +38,8 @@ interface CliSessionStatusInput {
    *  mid-session instead of only in the exit hint. */
   readonly sessionId?: string;
   readonly commandName: string;
-  readonly cwd?: string;
-  readonly processCwd?: string;
+  readonly cwd: string;
+  readonly processCwd: string;
   readonly approvalPolicy: ApprovalPolicy;
 }
 

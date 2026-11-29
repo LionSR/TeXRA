@@ -8,7 +8,7 @@ interface CliPromptOptions {
    *  the choice of stream stays in the caller, at the CLI boundary. */
   readonly stdout: NodeJS.WriteStream;
   readonly stderr: NodeJS.WriteStream;
-  readonly colorEnabled?: boolean;
+  readonly colorEnabled: boolean;
 }
 
 /**
@@ -26,7 +26,7 @@ export function renderCliPrompt<T = void>(
       render(element, {
         stdout: tuiOutputStreamForColor(
           options.stdout,
-          options.colorEnabled ?? true,
+          options.colorEnabled,
         ),
         stderr: options.stderr,
         stdin: process.stdin,
