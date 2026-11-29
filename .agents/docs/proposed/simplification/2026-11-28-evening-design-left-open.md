@@ -151,6 +151,9 @@ needs a decision first.
    in its own commit with a regression test; the test needs a way to set
    the ambient TTY state, which `readCliAmbientState` caches per process.
    Risk: low, but it changes an exit code and when a TUI opens.
+   The [second governance round](../../../../docs/architecture/2026-11-29-governance-round-2.md)
+   addresses explicit scripting flags on a real terminal. The defaults for
+   CI and dumb terminals still need a decision.
 2. **Which commands are interactive is a list of names.**
    `INTERACTIVE_COMMAND_NAMES` (`packages/cli/src/commands/_helpers/cliCommand.ts`)
    names `chat` and `setup` for the headless-flag refusal, while both of
