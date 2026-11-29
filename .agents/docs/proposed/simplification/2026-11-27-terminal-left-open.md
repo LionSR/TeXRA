@@ -19,14 +19,14 @@ glyph and an export the document task details left, and derives the
 
 1. **Closed.** The design harness prints the chat's own `APPROVAL_USAGE`
    (`commands/handlers/approvalCommand.ts`) and its confirmation line.
-2. **A stale comment on the status bar's policy input.**
+2. **Closed.** A stale comment on the status bar's policy input.
    `StatusBarChrome.approvalPolicy`
    (`packages/cli/src/chat/tui/panes/statusBarDisplay.ts`) says "a
    non-default policy earns a segment"; since Block went, the policy only
-   reaches the exit hint's resume command.
-3. **The status bar as a declarative table** (item 6 of
-   `2026-11-24-duplication-and-complexity-scan.md`) stays open: both its
-   files are held.
+   reaches the exit hint's resume command. The comment now says so.
+3. **Closed.** The status bar as a declarative table (item 6 of
+   `2026-11-24-duplication-and-complexity-scan.md`): one list of segments,
+   each naming its row in `STATUS_BAR_SLOTS`.
 4. **The resume command is formatted in the TUI** (the 2026-11-26 layer
    note): moving `packages/cli/src/chat/tui/state/resumeHint.ts` under
    `runtime/` edits three held importers.

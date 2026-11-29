@@ -130,8 +130,8 @@ interface StatusBarSegment {
   readonly dim?: boolean;
   /** Set on a badge: its background. */
   readonly badgeColor?: StatusBarColor;
-  readonly priority: number;
-  readonly policy: StatusBarFitPolicy;
+  /** Its row in `STATUS_BAR_SLOTS`: how and when it yields. */
+  readonly slot: StatusBarSlot;
   /** Shorter replacement text tried (in priority order) before any segment
    *  yields when the bar overflows the terminal width. */
   readonly compactText?: string;
@@ -161,7 +161,8 @@ interface StatusBarChrome {
   /** The usage of the plan serving this model, with the windows still
    *  running (`currentUsageWindows`). */
   readonly subscriptionQuota: PlanUsage | undefined;
-  /** Session approval policy, for the resume hint. */
+  /** Session approval policy, which the exit hint's resume command
+   *  carries. */
   readonly approvalPolicy: ApprovalPolicy;
   /** Terminal width in columns. */
   readonly width: number;
@@ -230,8 +231,7 @@ function accessModeSegment(
         text: 'subscription',
         color: COLOR_HINT,
         compactText: 'sub',
-        priority: STATUS_BAR_PRIORITY.accessMode,
-        policy: 'drop',
+        slot: 'accessMode',
       }
     : undefined;
 }
@@ -248,8 +248,7 @@ function subscriptionQuotaSegment(
     text: `${planUsageName(usage)} ${used}`,
     compactText: used,
     ...(tone === undefined ? { dim: true } : { color: TONE_PAINT[tone].color }),
-    priority: STATUS_BAR_PRIORITY.subscriptionQuota,
-    policy: 'drop',
+    slot: 'subscriptionQuota',
   };
 }
 
@@ -263,14 +262,14 @@ function formatUsage(
   contextState: ContextStateData | undefined,
   usage: TokenUsageStats | undefined,
 ): StatusBarSegment | undefined {
-  const base = {
-    priority: STATUS_BAR_PRIORITY.usage,
-    policy: 'drop',
-  } as const;
   if (!contextState) {
     const reported = usage?.inputTokens ?? 0;
     if (reported <= 0) return undefined;
-    return { ...base, text: formatCompactTokenCount(reported), dim: true };
+    return {
+      text: formatCompactTokenCount(reported),
+      dim: true,
+      slot: 'usage',
+    };
   }
 
   // Occupancy is the run's `contextTokens` (the last response's input plus
@@ -278,7 +277,7 @@ function formatUsage(
   // field named `inputTokens`.
   const tone = contextGaugeTone(contextState.utilizationPercent);
   return {
-    ...base,
+    slot: 'usage',
     text: contextUsageText(contextState),
     // Keep context visibility on narrow terminals: degrade to the bare
     // percentage instead of dropping the segment entirely.
@@ -300,41 +299,46 @@ function taskCostSegment(
   return {
     text: formatCostUsd(cost),
     dim: true,
-    priority: STATUS_BAR_PRIORITY.taskCost,
-    policy: 'drop',
+    slot: 'taskCost',
   };
 }
 
-// Lower values yield first when the left status group exceeds the row.
-const STATUS_BAR_PRIORITY = {
+// Each kind of segment's place in the fitting: lower priorities yield first
+// when the left status group exceeds the row, each by its policy.
+const STATUS_BAR_SLOTS = {
   // The task's total is also in `/status` and the exit summary: on a narrow
   // bar it gives way first.
-  taskCost: 15,
-  activeSubagent: 20,
-  usage: 40,
-  queuedFollowUp: 50,
-  approvalDepth: 60,
-  rootActive: 65,
-  subscriptionQuota: 67,
-  modelChip: 68,
-  elapsed: 70,
-  accessMode: 72,
-  location: 74,
-  thinking: 75,
-  compacting: 80,
+  taskCost: { priority: 15, policy: 'drop' },
+  activeSubagent: { priority: 20, policy: 'drop' },
+  usage: { priority: 40, policy: 'drop' },
+  queuedFollowUp: { priority: 50, policy: 'drop' },
+  approvalDepth: { priority: 60, policy: 'drop' },
+  rootActive: { priority: 65, policy: 'drop' },
+  subscriptionQuota: { priority: 67, policy: 'drop' },
+  modelChip: { priority: 68, policy: 'drop' },
+  elapsed: { priority: 70, policy: 'drop' },
+  accessMode: { priority: 72, policy: 'drop' },
+  location: { priority: 74, policy: 'drop' },
+  thinking: { priority: 75, policy: 'drop' },
+  compacting: { priority: 80, policy: 'drop' },
   // A notice is the focal text: it takes whatever width the segments above
   // it leave.
-  notice: 82,
+  notice: { priority: 82, policy: 'truncate' },
   // Bypass badges announce active auto-approval: the one thing the bar must
   // not silently drop, so they go only when nothing below them is left.
-  bypassBadge: 85,
+  bypassBadge: { priority: 85, policy: 'keep' },
   // A notice must not hide the only indication that an active run is alive.
-  liveness: 88,
+  liveness: { priority: 88, policy: 'keep' },
   // Exiting drops queued messages silently: the warning outlasts the rest.
-  discardWarning: 95,
+  discardWarning: { priority: 95, policy: 'truncate' },
   // The diamond and the run's status word.
-  chrome: 100,
-} as const;
+  chrome: { priority: 100, policy: 'keep' },
+} as const satisfies Record<
+  string,
+  { readonly priority: number; readonly policy: StatusBarFitPolicy }
+>;
+
+type StatusBarSlot = keyof typeof STATUS_BAR_SLOTS;
 
 function statusBarSegmentWidth(segment: StatusBarSegment): number {
   return textDisplayWidth(segment.text) + (segment.badgeColor ? 2 : 0);
@@ -369,8 +373,12 @@ function fitStatusBarLeftSegments(
   if (statusBarSegmentsWidth(segments) <= innerWidth) return segments;
 
   // Lowest priority first, the later of two equals first.
+  const priority = (index: number) =>
+    STATUS_BAR_SLOTS[segments[index].slot].priority;
+  const policy = (segment: StatusBarSegment) =>
+    STATUS_BAR_SLOTS[segment.slot].policy;
   const yieldOrder = [...segments.keys()].toSorted(
-    (a, b) => segments[a].priority - segments[b].priority || b - a,
+    (a, b) => priority(a) - priority(b) || b - a,
   );
   const fitted: Array<StatusBarSegment | undefined> = [...segments];
   const row = (): StatusBarSegment[] => fitted.filter(Predicate.isNotNullish);
@@ -381,7 +389,7 @@ function fitStatusBarLeftSegments(
     if (statusBarSegmentsWidth(row()) <= innerWidth) return row();
   }
   for (const index of yieldOrder) {
-    if (segments[index].policy !== 'drop') continue;
+    if (policy(segments[index]) !== 'drop') continue;
     fitted[index] = undefined;
     if (statusBarSegmentsWidth(row()) <= innerWidth) return row();
   }
@@ -398,7 +406,7 @@ function fitStatusBarLeftSegments(
     if (over <= 0) continue;
     const room = textDisplayWidth(segment.text) - over;
     given[index] =
-      segment.policy === 'truncate' && room > 0
+      policy(segment) === 'truncate' && room > 0
         ? { ...segment, text: truncateSummaryToWidth(segment.text, room) }
         : undefined;
   }
@@ -562,188 +570,143 @@ export function buildStatusBarDisplay(
   view: Pick<SessionView, 'runs'>,
   input: StatusBarChrome,
 ): StatusBarDisplay {
-  const left: StatusBarSegment[] = [
-    {
-      text: STATUS_DIAMOND,
-      color: COLOR_HINT,
-      decorative: true,
-      priority: STATUS_BAR_PRIORITY.chrome,
-      policy: 'keep',
-    },
-  ];
-  const turn = input.turn;
+  const { turn, transientNotice: notice } = input;
   const active = run != null && isWorking(run);
   const queuedCount = run?.queuedFollowUps.length ?? 0;
+  const elapsed =
+    active && turn !== undefined
+      ? formatCompactDuration(turn.elapsedMs)
+      : undefined;
 
   // No run yet: the root keeps its status slot.
   const statusLabel = run ? runStatus(run).word : '-';
   const spinPrefix =
     active && turn !== undefined ? `${turn.runningFrame} ` : '';
 
-  // A notice must not hide the only indication that an active run is still
-  // alive. Keep that liveness compact so the notice remains the focal text.
-  if (input.transientNotice) {
-    if (active) {
-      const elapsed =
-        turn === undefined ? '' : ` ${formatCompactDuration(turn.elapsedMs)}`;
-      left.push({
-        text: `${spinPrefix}${statusLabel}${elapsed}`,
-        compactText:
-          turn === undefined
-            ? 'run'
-            : `run ${formatCompactDuration(turn.elapsedMs)}`,
-        dim: true,
-        priority: STATUS_BAR_PRIORITY.liveness,
-        policy: 'keep',
-      });
-    }
-  } else {
-    left.push({
-      text: `${spinPrefix}${statusLabel}`,
-      dim: true,
-      priority: STATUS_BAR_PRIORITY.chrome,
-      policy: 'keep',
-    });
-    if (active && turn !== undefined) {
-      left.push({
-        text: formatCompactDuration(turn.elapsedMs),
-        dim: true,
-        priority: STATUS_BAR_PRIORITY.elapsed,
-        policy: 'drop',
-      });
-    }
-  }
-  // Routine activity, not caution: these sit onscreen for whole turns, and
-  // painting them yellow trains the eye to ignore the color that also
-  // announces auto-approval bypasses and quota exhaustion.
-  if (run?.compactingActive === true) {
-    left.push({
-      text: 'compacting…',
-      dim: true,
-      priority: STATUS_BAR_PRIORITY.compacting,
-      policy: 'drop',
-    });
-  } else if (run?.thinkingActive === true) {
-    left.push({
-      text: 'thinking…',
-      dim: true,
-      priority: STATUS_BAR_PRIORITY.thinking,
-      policy: 'drop',
-    });
-  }
-
-  if (input.transientNotice) {
-    left.push({
-      text: input.transientNotice.text,
-      color: TONE_PAINT.warning.color,
-      priority: STATUS_BAR_PRIORITY.notice,
-      policy: 'truncate',
-    });
-    if (input.transientNotice.kind === 'exit' && queuedCount > 0) {
-      // Exiting drops queued messages silently — warn before the user
-      // confirms with the second Ctrl-C.
-      left.push({
-        text: `${formatResultCount(queuedCount, 'queued message')} will be discarded`,
-        color: TONE_PAINT.danger.color,
-        priority: STATUS_BAR_PRIORITY.discardWarning,
-        policy: 'truncate',
-      });
-    }
-  }
-
   // Everything the displayed run started, directly or below, by kind, and
   // how many of them are live: the view's rollup, the count every surface
   // reads.
   const started = run?.rollup;
   const running = run?.rollup.running ?? 0;
-  left.push(
-    ...(
-      [
-        input.ctrlCAction === 'stop root' && !active
-          ? {
-              text: 'root active',
-              color: TONE_PAINT.warning.color,
-              priority: STATUS_BAR_PRIORITY.rootActive,
-              policy: 'drop',
-            }
-          : undefined,
-        input.modelChip !== undefined
-          ? {
-              text: input.modelChip.label,
-              compactText: input.modelChip.compact,
-              dim: true,
-              priority: STATUS_BAR_PRIORITY.modelChip,
-              policy: 'drop',
-            }
-          : undefined,
-        input.subscriptionProbeFailed
-          ? {
-              text: 'subscription status unavailable',
-              compactText: 'sub unknown',
-              color: TONE_PAINT.warning.color,
-              priority: STATUS_BAR_PRIORITY.accessMode,
-              policy: 'drop',
-            }
-          : accessModeSegment(input.modelAccess),
-        subscriptionQuotaSegment(input.subscriptionQuota),
-        input.locationLabel !== undefined
-          ? {
-              text: input.locationLabel,
-              dim: true,
-              priority: STATUS_BAR_PRIORITY.location,
-              policy: 'drop',
-            }
-          : undefined,
-        formatUsage(run?.context ?? undefined, run?.usage),
-        taskCostSegment(run, view),
-        queuedCount > 0
-          ? {
-              text: `queued ${queuedCount}`,
-              color: TONE_PAINT.warning.color,
-              priority: STATUS_BAR_PRIORITY.queuedFollowUp,
-              policy: 'drop',
-            }
-          : undefined,
-        started !== undefined && started.total > 0
-          ? {
-              text: nestedCountsLabel(started.kinds),
-              compactText: nestedCountsCompact(started.kinds),
-              dim: true,
-              priority: STATUS_BAR_PRIORITY.activeSubagent,
-              policy: 'drop',
-            }
-          : undefined,
-        running > 0
-          ? {
-              text: `${running} active`,
-              compactText: `${running} ${NESTED_AGENT.compactLiveSuffix}`,
-              dim: true,
-              priority: STATUS_BAR_PRIORITY.activeSubagent,
-              policy: 'drop',
-            }
-          : undefined,
-        input.approvalDepth > 0
-          ? {
-              text: formatResultCount(input.approvalDepth, input.approvalKind),
-              color: TONE_PAINT.warning.color,
-              priority: STATUS_BAR_PRIORITY.approvalDepth,
-              policy: 'drop',
-            }
-          : undefined,
-      ] satisfies (StatusBarSegment | undefined)[]
-    ).filter(Predicate.isNotNullish),
-  );
   const bypasses = run === undefined ? undefined : runBypasses(view, run.id);
-  for (const kind of RUN_GRANT_ORDER) {
-    if (bypasses?.[kind] === true) {
-      left.push({
-        text: RUN_GRANT_COPY.label(kind),
-        badgeColor: TONE_PAINT[RUN_GRANT_TONE].color,
-        priority: STATUS_BAR_PRIORITY.bypassBadge,
-        policy: 'keep',
-      });
-    }
-  }
+  const left = (
+    [
+      {
+        text: STATUS_DIAMOND,
+        color: COLOR_HINT,
+        decorative: true,
+        slot: 'chrome',
+      },
+      // A notice must not hide the only indication that an active run is
+      // still alive. Keep that liveness compact so the notice remains the
+      // focal text.
+      notice === undefined
+        ? { text: `${spinPrefix}${statusLabel}`, dim: true, slot: 'chrome' }
+        : active
+          ? {
+              text: `${spinPrefix}${statusLabel}${elapsed === undefined ? '' : ` ${elapsed}`}`,
+              compactText: elapsed === undefined ? 'run' : `run ${elapsed}`,
+              dim: true,
+              slot: 'liveness',
+            }
+          : undefined,
+      notice === undefined && elapsed !== undefined
+        ? { text: elapsed, dim: true, slot: 'elapsed' }
+        : undefined,
+      // Routine activity, not caution: these sit onscreen for whole turns,
+      // and painting them yellow trains the eye to ignore the color that
+      // also announces auto-approval bypasses and quota exhaustion.
+      run?.compactingActive === true
+        ? { text: 'compacting…', dim: true, slot: 'compacting' }
+        : run?.thinkingActive === true
+          ? { text: 'thinking…', dim: true, slot: 'thinking' }
+          : undefined,
+      notice === undefined
+        ? undefined
+        : {
+            text: notice.text,
+            color: TONE_PAINT.warning.color,
+            slot: 'notice',
+          },
+      // Exiting drops queued messages silently: warn before the user
+      // confirms with the second Ctrl-C.
+      notice?.kind === 'exit' && queuedCount > 0
+        ? {
+            text: `${formatResultCount(queuedCount, 'queued message')} will be discarded`,
+            color: TONE_PAINT.danger.color,
+            slot: 'discardWarning',
+          }
+        : undefined,
+      input.ctrlCAction === 'stop root' && !active
+        ? {
+            text: 'root active',
+            color: TONE_PAINT.warning.color,
+            slot: 'rootActive',
+          }
+        : undefined,
+      input.modelChip === undefined
+        ? undefined
+        : {
+            text: input.modelChip.label,
+            compactText: input.modelChip.compact,
+            dim: true,
+            slot: 'modelChip',
+          },
+      input.subscriptionProbeFailed
+        ? {
+            text: 'subscription status unavailable',
+            compactText: 'sub unknown',
+            color: TONE_PAINT.warning.color,
+            slot: 'accessMode',
+          }
+        : accessModeSegment(input.modelAccess),
+      subscriptionQuotaSegment(input.subscriptionQuota),
+      input.locationLabel === undefined
+        ? undefined
+        : { text: input.locationLabel, dim: true, slot: 'location' },
+      formatUsage(run?.context ?? undefined, run?.usage),
+      taskCostSegment(run, view),
+      queuedCount > 0
+        ? {
+            text: `queued ${queuedCount}`,
+            color: TONE_PAINT.warning.color,
+            slot: 'queuedFollowUp',
+          }
+        : undefined,
+      started !== undefined && started.total > 0
+        ? {
+            text: nestedCountsLabel(started.kinds),
+            compactText: nestedCountsCompact(started.kinds),
+            dim: true,
+            slot: 'activeSubagent',
+          }
+        : undefined,
+      running > 0
+        ? {
+            text: `${running} active`,
+            compactText: `${running} ${NESTED_AGENT.compactLiveSuffix}`,
+            dim: true,
+            slot: 'activeSubagent',
+          }
+        : undefined,
+      input.approvalDepth > 0
+        ? {
+            text: formatResultCount(input.approvalDepth, input.approvalKind),
+            color: TONE_PAINT.warning.color,
+            slot: 'approvalDepth',
+          }
+        : undefined,
+      ...RUN_GRANT_ORDER.map((kind): StatusBarSegment | undefined =>
+        bypasses?.[kind] === true
+          ? {
+              text: RUN_GRANT_COPY.label(kind),
+              badgeColor: TONE_PAINT[RUN_GRANT_TONE].color,
+              slot: 'bypassBadge',
+            }
+          : undefined,
+      ),
+    ] satisfies (StatusBarSegment | undefined)[]
+  ).filter(Predicate.isNotNullish);
   const fittedLeft = fitStatusBarLeftSegments(left, input.width);
 
   return {
