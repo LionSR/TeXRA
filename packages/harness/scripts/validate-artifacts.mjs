@@ -6,12 +6,7 @@ import { build } from 'esbuild';
 import { tsconfigPaths } from '../../../scripts/aliases.mjs';
 import { walkFiles } from '../../../scripts/walkFiles.mjs';
 import { checkForgottenExports } from './forgotten-exports.mjs';
-import {
-  isFile,
-  moduleSpecifier,
-  reachableDeclarations,
-  readDeclaration,
-} from './declarations.mjs';
+import { isFile, reachableDeclarations } from './declarations.mjs';
 
 // The built package to check: this package, or the one a build names (the
 // llm build passes its own root). Each is checked against what it publishes:
@@ -39,16 +34,15 @@ const publishedExports = Object.fromEntries(
 const declarationEntries = Object.values(publishedExports).map((target) =>
   path.resolve(packageRoot, target.types),
 );
-const shipped = await reachableDeclarations(declarationEntries);
-const distFiles = () =>
-  walkFiles(distRoot).map(({ absolutePath }) => absolutePath);
-const unreachable = distFiles().filter(
-  (file) => /\.d\.m?ts$/u.test(file) && !shipped.has(file),
+const allFiles = walkFiles(distRoot).map(({ absolutePath }) => absolutePath);
+const declarationFiles = allFiles.filter((file) => /\.d\.m?ts$/u.test(file));
+const shipped = await reachableDeclarations(
+  declarationEntries,
+  new Set(declarationFiles),
 );
+const unreachable = declarationFiles.filter((file) => !shipped.has(file));
 await Promise.all(unreachable.map((file) => rm(file)));
 
-const allFiles = distFiles();
-const declarationFiles = allFiles.filter((file) => /\.d\.m?ts$/u.test(file));
 const internalAliases = Object.entries(tsconfigPaths)
   .filter(([, targets]) =>
     targets.some(
@@ -85,22 +79,16 @@ const providerPackages = new Set([
 ]);
 const importedPackages = new Set();
 
-for (const declaration of declarationFiles) {
-  const source = await readDeclaration(declaration);
-  for (const forbidden of [
-    'packages/extension/src/',
-    "from 'vscode'",
-    'from "vscode"',
-    "import('vscode')",
-    'import("vscode")',
-  ]) {
-    if (source.includes(forbidden)) {
-      throw new Error(`Forbidden declaration text remains: ${forbidden}`);
-    }
+for (const [declaration, { text, imports }] of shipped) {
+  if (text.includes('packages/extension/src/')) {
+    throw new Error(
+      `Forbidden declaration text remains: packages/extension/src/`,
+    );
   }
-  for (const match of source.matchAll(moduleSpecifier)) {
-    const specifier = match.groups?.specifier;
-    if (!specifier) continue;
+  for (const { specifier } of imports) {
+    if (specifier === 'vscode') {
+      throw new Error(`Declaration imports vscode: ${declaration}`);
+    }
     const alias = internalAliases.find(
       (name) => specifier === name || specifier.startsWith(`${name}/`),
     );
@@ -216,5 +204,5 @@ for (const entry of BROWSER_ENTRIES[manifest.name] ?? []) {
 }
 
 console.log(
-  `Validated ${declarationFiles.length} declarations (${unreachable.length} no entry reaches removed) and ${externalPackages.size} external packages.`,
+  `Validated ${shipped.size} declarations (${unreachable.length} no entry reaches removed) and ${externalPackages.size} external packages.`,
 );

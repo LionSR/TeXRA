@@ -133,6 +133,21 @@ The seventeen affected Electron tests passed before and after the migration.
 Fault injection exercised both initialization failures and verified removal of
 the temporary profiles and exit of the launched process.
 
+## Published declaration closure
+
+Independent review reproduced an escaping relative import that the earlier
+single-scan change accepted. The referenced file existed in the checkout,
+but the tarball would omit it. The validator now requires every entry and
+every relative dependency it reaches to belong to the set of regular
+declaration files under `dist`. Alias rewriting and validation use the same
+TypeScript syntax nodes for declaration imports, with literal source spans
+for rewriting. This also covers import-equals and leaves quoted examples
+and TSDoc intact.
+
+Twelve temporary-package cases and a repeated rewrite checked escaped imports,
+missing targets, symlinks, package-name prefixes and literal examples. Both
+SDK builds passed with 237 harness and 26 LLM declarations.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining
