@@ -8,7 +8,10 @@ import { useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 
 import { isCtrlInput } from '@cli/tui/inputKeys';
-import { BorderedPanel } from '@cli/tui/ui/BorderedPanel';
+import {
+  BorderedPanel,
+  borderedPanelChromeRows,
+} from '@cli/tui/ui/BorderedPanel';
 import { CANCEL_HINT, KeyHints } from '@cli/tui/ui/KeyHints';
 import { COLOR_ACCENT } from '@cli/tui/ui/colors';
 import { TextInput } from './TextInput';
@@ -22,7 +25,9 @@ interface ReverseSearchProps {
   readonly onCancel: () => void;
 }
 
-export const REVERSE_SEARCH_ROWS = 5;
+/** Rows the popup takes: its one search line inside the panel's border and
+ *  one-row footer. */
+export const REVERSE_SEARCH_ROWS = borderedPanelChromeRows(1) + 1;
 
 export function ReverseSearch(props: ReverseSearchProps): React.JSX.Element {
   const [query, setQuery] = useState('');
@@ -77,9 +82,9 @@ export function ReverseSearch(props: ReverseSearchProps): React.JSX.Element {
           }}
         />
         <Text color={COLOR_ACCENT}>`: </Text>
-        {/* The popup owns a fixed 5-row reserve (REVERSE_SEARCH_ROWS); a long
+        {/* The popup owns a fixed reserve (REVERSE_SEARCH_ROWS); a long
             recalled command must truncate, not soft-wrap the search line into
-            a 6th row that shifts the pinned input/status chrome. */}
+            a second row that shifts the pinned input/status chrome. */}
         <Box flexGrow={1} flexShrink={1} height={1} overflowY="hidden">
           <Text wrap="truncate-end">{match?.value ?? ''}</Text>
         </Box>
