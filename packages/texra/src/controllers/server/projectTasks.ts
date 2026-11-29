@@ -3,12 +3,12 @@
  * `OtherProjects` port as every TeXRA process serves it. The process layer
  * is built before anything that can open a second project exists, so the
  * port answers through this handle, which the background service fills
- * while it serves; in any other process the port refuses.
+ * while it serves; in any other process the port refuses as the harness's
+ * default does.
  */
 import { Context, Effect, Layer, type Scope } from 'effect';
 
 import { OtherProjects, type StartInProject } from '@texra-ai/worldline/host';
-import { Rejected } from '@texra-ai/worldline/schemas';
 
 /** The process's handle on its `OtherProjects` port. */
 export class ProjectTasks extends Context.Service<
@@ -24,18 +24,10 @@ export class ProjectTasks extends Context.Service<
    *  process. */
   static readonly layer = Layer.unwrap(
     Effect.sync(() => {
+      const unserved = OtherProjects.defaultValue();
       let served: StartInProject | null = null;
       const start: StartInProject = (project, input) =>
-        Effect.suspend(() =>
-          served === null
-            ? Effect.fail(
-                new Rejected({
-                  reason:
-                    'Tasks of this project run in its own window, which can start no task in another project. Start the task here, or ask the person to open that project.',
-                }),
-              )
-            : served(project, input),
-        );
+        Effect.suspend(() => (served ?? unserved)(project, input));
       return Layer.merge(
         Layer.succeed(OtherProjects)(start),
         Layer.succeed(ProjectTasks)({
