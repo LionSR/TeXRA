@@ -8,6 +8,7 @@ import { Settings, type AppSignals } from '@texra-ai/worldline/plugins';
 import {
   APPROVAL_POLICY_SETTING,
   descendantRuns,
+  isEmptyUsage,
   formatCount,
   sessionActivity,
   sumUsageStats,
@@ -73,8 +74,7 @@ function paint(
   // this project, decides under.
   const policy = Settings.getConfig(config, APPROVAL_POLICY_SETTING);
   const policyLine = APPROVAL_POLICY_LINE.project(policy);
-  const { cost, inputTokens, outputTokens } = usage;
-  if (cost === 0 && inputTokens === 0 && outputTokens === 0) {
+  if (isEmptyUsage(usage)) {
     item.tooltip = `${policyLine}\n\nClick to show TeXRA tasks`;
   } else {
     const tip = new vscode.MarkdownString(
