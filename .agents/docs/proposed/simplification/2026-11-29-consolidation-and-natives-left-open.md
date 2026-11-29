@@ -33,10 +33,9 @@ or declined. These landed in the PR that adds this note:
 
 ## Open
 
-Items 1 to 3 of the 2026-11-28 note and items 1, 3 and 6 of the 2026-11-27
-note are unchanged. `buildCli` in
-`packages/desktop/tests/e2e/serviceFixture.ts` is a fifth hand-spawned
-`build-bundle.mjs` for item 1 of the 2026-11-28 note.
+Items 2 and 3 of the 2026-11-28 note and items 1, 3 and 6 of the
+2026-11-27 note remain open. The CLI validation scripts and the desktop
+service fixture now use `runCliBuild` for item 1 of the 2026-11-28 note.
 
 1. **Implemented.** The desktop screenshot, trajectory and workspace tab
    suites register their shared app with `beforeAllWithApp`. The fixture

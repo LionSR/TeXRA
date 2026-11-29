@@ -189,6 +189,15 @@ They matched for text, exit codes, JSON and NDJSON, including the ChatGPT
 account ID. The six Kimi and GLM plan states also matched. Eleven existing
 tests across five suites passed.
 
+## CLI builds for desktop service tests
+
+The desktop service fixture uses the CLI validation scripts' existing
+builder. The desktop fixture owns the resource symlink, version override
+and choice of host harness. The CLI package owns the build invocation and
+the key for its canned model. Three Linux Electron journeys passed with
+the ordinary, newer-version and host-harness variants. A failing build
+still reported its diagnostics and stopped the fixture.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining
