@@ -339,21 +339,22 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   // `Options` names these `cwd` / `additionalDirectories`, unlike codex.
   const { workingDirectory, additionalDirectories } =
     buildAgentWorkspaceOptions(roots.workspace, parentWorkingDirectory);
-  // The env block reads the process environment and `Secrets`: no workspace.
-  const env = yield* buildClaudeAgentEnv().pipe(
-    Effect.mapError(
-      (failure) =>
-        new ToolError(
-          `Could not read the managed Anthropic API key: ${failure.message}`,
-          { cause: failure },
-        ),
-    ),
-  );
   const pathToClaudeCodeExecutable = yield* findClaudeBinaryPath().pipe(
     Effect.mapError(
       (failure) =>
         new ToolError(
           `Could not locate the Claude Code binary: ${failure.message}`,
+          { cause: failure },
+        ),
+    ),
+  );
+  // The env block reads the process environment, `Secrets` and the binary's
+  // own word on its sign-in: no workspace.
+  const env = yield* buildClaudeAgentEnv(pathToClaudeCodeExecutable).pipe(
+    Effect.mapError(
+      (failure) =>
+        new ToolError(
+          `Could not read the managed Anthropic API key: ${failure.message}`,
           { cause: failure },
         ),
     ),

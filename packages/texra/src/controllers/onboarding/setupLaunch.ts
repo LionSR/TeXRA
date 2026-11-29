@@ -33,16 +33,17 @@ interface WindowSetupPorts<E, R> {
   readonly notify: Dialogs['notify'];
   /** Bring `runId` into the window's run view. */
   showRun(runId: RunId): Effect.Effect<void, Error>;
-  /** Bring the "Connect a model" card into view. */
+  /** Bring the welcome page, which offers the ways to connect a model,
+   *  into view. */
   readonly showConnectModel: Effect.Effect<void, Error>;
 }
 
 /**
  * The setup verb of one project window, which every setup entry point of
- * that window calls (its setup card, VS Code's command and status pill). It
+ * that window calls (its welcome page, VS Code's command and status pill). It
  * answers once the setup run has started or the user has been sent where the
  * launch could not go: a live setup run is shown, a missing model brings the
- * "Connect a model" card into view, and any other failure before the run
+ * welcome page's ways to connect one into view, and any other failure before the run
  * opens is presented once. A rejected launch is the launcher's to show.
  *
  * One launch at a time: a second call while the first still resolves its

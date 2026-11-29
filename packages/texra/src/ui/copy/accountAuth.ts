@@ -49,7 +49,7 @@ function accountCopy({
     subscriptionLabel: `${label} subscription`,
     signInLabel: `Sign in with ${label}`,
     /** The row that connects a model through it before any is connected:
-     *  the welcome card, the credential banner and the terminal's connect
+     *  the welcome page, the credential banner and the terminal's connect
      *  panel. */
     connect: Object.freeze({
       label: `Use ${label} subscription`,

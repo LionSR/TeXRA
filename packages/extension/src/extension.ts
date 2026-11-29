@@ -446,9 +446,9 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   const { session } = windowSession;
 
   // The setup pill: shown only while no credential is usable, the one
-  // credential answer the "Connect a model" card also reads (a ChatGPT
+  // credential answer the welcome page also reads (a ChatGPT
   // subscription and a direct API key count alike). It runs setup, which
-  // brings that card, the one home for the choice, into view first.
+  // brings that page, the one home for the choice, into view first.
   const setupPill = vscode.window.createStatusBarItem(
     'texra.setupStatus',
     vscode.StatusBarAlignment.Left,

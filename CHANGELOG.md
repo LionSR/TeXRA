@@ -332,7 +332,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 - **A calmer task panel.** "Task" and "agent" are the only nouns. A task
   shows one header with one Stop and one menu, a finished task says what to
   do next, deleting asks first, and the grants a task holds show as chips
-  you can turn off. One "Connect a model" card asks for a first credential.
+  you can turn off.
+- **A welcome page on the first run.** The extension and the desktop app
+  open on one page that lists the model providers already usable (a ChatGPT
+  subscription, an API key in your environment or project `.env`), offers
+  the ways to connect another, and starts the setup assistant. In the
+  desktop app it can also find the folders you worked in with Claude Code
+  and Codex and open the ones you check as projects. It reads their session
+  history only when you ask, and only where each session ran.
 - **A dockable desktop workspace.** Arrange Agent, Files, editors, terminals
   and Browser in movable tab groups; layouts survive restarts and project
   switches. Each open project has one sidebar row with a status dot, its
@@ -388,6 +395,12 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   type and suggests a mistyped flag or subcommand.
 
 ### Bug Fixes
+
+- **The Claude Code tool asks the CLI whether it is signed in.** A launch
+  used to look for the CLI's credential file or macOS keychain entry itself
+  to decide whether a `claude login` session should win over an API key.
+  It now asks Claude Code, without sending a request to Anthropic, so a
+  credential kept anywhere the CLI knows of is found.
 
 - **Your own `AGENTS.md` applies in every project.** `~/.texra/AGENTS.md`
   was read only when the project had no `AGENTS.md` of its own. Agents now

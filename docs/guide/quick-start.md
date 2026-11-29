@@ -31,7 +31,7 @@ interactive session with `texra chat`, or run a single program with
 
 ## Add a key or connect a subscription
 
-On a fresh install, the **Connect a model** card in the TeXRA panel offers two quick choices (other subscriptions connect from Settings):
+On a fresh install, the TeXRA panel opens on a **Welcome to TeXRA** page. It lists the model providers that are already usable (for example an API key in your environment) and offers two quick ways to connect one (other subscriptions connect from Settings):
 
 1. **Use your own API keys**: Open **Settings → Models → API keys** (gear icon at the top of the panel) and paste a provider key, or add keys to a project `.env` file.
 2. **Use ChatGPT subscription**: Sign in under **Settings → Models → Subscriptions**.
@@ -39,7 +39,7 @@ On a fresh install, the **Connect a model** card in the TeXRA panel offers two q
 
 See [Models → Setting API keys](./models.md#setting-api-keys) for the full provider list. There is no TeXRA account — everything runs directly on your configured credentials.
 
-Once connected, the **setup assistant** checks your environment and runs a quick test edit ending at a diff. [First run](./first-run.md) covers the same steps manually.
+Once a model is ready, **Run Setup Assistant** on the same page starts the **setup assistant**, which checks your environment and runs a quick test edit ending at a diff. [First run](./first-run.md) covers the same steps manually.
 
 ::: tip CLI credentials
 The terminal uses the same paths: provider env vars for your own keys,

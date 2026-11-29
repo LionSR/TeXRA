@@ -7,7 +7,11 @@
  * harness passes literals. A schema because it crosses the bridge.
  */
 import { Schema } from 'effect';
-import { getBasename } from '@texra-ai/worldline/schemas';
+import {
+  DeclinableUsageRouteSchema,
+  getBasename,
+  ModelAvailabilityKindSchema,
+} from '@texra-ai/worldline/schemas';
 import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
 import { ModelOptionDataSchema } from '@texra/shared/pickerOptions';
 
@@ -57,7 +61,8 @@ export function projectDisplayOf(
 
 /**
  * Where the onboarding funnel stands: the
- * state hosts push to webviews. `onboardingFunnel.ts` derives it.
+ * state hosts push to webviews. `onboardingFunnel.ts` derives it. Until it
+ * is `done` the welcome page stands in for the New-task state.
  */
 const OnboardingFunnelStateSchema = Schema.Literals([
   'needs-credential',
@@ -65,6 +70,50 @@ const OnboardingFunnelStateSchema = Schema.Literals([
   'done',
 ]);
 export type OnboardingFunnelState = typeof OnboardingFunnelStateSchema.Type;
+
+/**
+ * One model provider on the welcome page: whether a run can use its models
+ * now and through what (its own key, or the subscription that pays), as the
+ * model picker judges the provider's setup model.
+ */
+const SetupModelSchema = Schema.Struct({
+  provider: Schema.String,
+  label: Schema.String,
+  availability: ModelAvailabilityKindSchema,
+  usageRoute: Schema.optional(DeclinableUsageRouteSchema),
+});
+export type SetupModel = typeof SetupModelSchema.Type;
+
+/** The agents whose session history names the folders a person worked in. */
+const HistorySourceSchema = Schema.Literals(['claude-code', 'codex']);
+export type HistorySource = typeof HistorySourceSchema.Type;
+
+/** A folder found in another agent's session history, as the welcome page
+ *  lists it. */
+const FoundProjectSchema = Schema.Struct({
+  path: Schema.NonEmptyString,
+  name: Schema.String,
+  sources: Schema.Array(HistorySourceSchema),
+  sessions: Schema.Int,
+  /** When its last session was, worded when the history was read
+   *  ("3 days ago"). */
+  lastActive: Schema.String,
+  /** Used recently and more than once: the page checks it to begin with. */
+  suggested: Schema.Boolean,
+});
+export type FoundProject = typeof FoundProjectSchema.Type;
+
+/**
+ * The welcome page's offer to open the folders found in other agents'
+ * history. The history is read only once the user asks (`idle` until then).
+ */
+const FoundProjectsSchema = Schema.Union([
+  Schema.Struct({ status: Schema.Literals(['idle', 'reading']) }),
+  Schema.Struct({
+    status: Schema.Literal('read'),
+    projects: Schema.Array(FoundProjectSchema),
+  }),
+]);
 
 export const HostSnapshotSchema = Schema.Struct({
   project: ProjectDisplaySchema,
@@ -87,7 +136,7 @@ export const HostSnapshotSchema = Schema.Struct({
   /** The New-task state's notices, each shown while it is set. */
   banners: Schema.Struct({
     /** A credential that worked (a task has finished) stopped working;
-     *  before a first task the "Connect a model" card is the prompt. */
+     *  before a first task the welcome page is the prompt. */
     apiKey: Schema.Boolean,
     /** The tools TeXRA needs that this machine lacks; never empty. */
     dependency: Schema.NullOr(Schema.Array(MissingToolSchema)),
@@ -107,6 +156,11 @@ export const HostSnapshotSchema = Schema.Struct({
     ),
   }),
   onboarding: OnboardingFunnelStateSchema,
+  /** The welcome page's model providers, in the order it lists them. */
+  setupModels: Schema.Array(SetupModelSchema),
+  /** The folders other agents' history names; null on a host whose window
+   *  cannot open another folder. */
+  foundProjects: Schema.NullOr(FoundProjectsSchema),
 });
 export type HostSnapshot = typeof HostSnapshotSchema.Type;
 
@@ -125,5 +179,7 @@ export function emptyHostSnapshot(project: ProjectDisplay): HostSnapshot {
       service: null,
     },
     onboarding: 'done',
+    setupModels: [],
+    foundProjects: null,
   };
 }

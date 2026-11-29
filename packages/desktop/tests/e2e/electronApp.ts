@@ -313,23 +313,23 @@ export async function closeTexraApp(launched: LaunchedApp): Promise<void> {
 }
 
 export async function dismissOnboarding(page: Page): Promise<void> {
-  // A fresh profile shows the "Connect a model" card inside <progress-app>'s
-  // shadow tree; without skipping it, E2E tests exercise onboarding instead
-  // of the launcher and can miss task-composer regressions.
+  // A fresh profile shows the welcome page inside <progress-app>'s shadow
+  // tree; without skipping it, E2E tests exercise onboarding instead of the
+  // launcher and can miss task-composer regressions. Its skip is "Skip for
+  // now" without a model and "Skip setup" with one.
   await page
     .waitForFunction(
       () => {
         const root = document.querySelector('progress-app')?.shadowRoot;
-        return (
-          root?.querySelector('onboarding-welcome-card, session-composer') !=
-          null
-        );
+        return root?.querySelector('welcome-page, session-composer') != null;
       },
       undefined,
       { timeout: 15_000 },
     )
     .catch(() => undefined);
-  const skip = page.locator('onboarding-welcome-card #onboardingSkipButton');
+  const skip = page.locator(
+    'welcome-page :is(#onboardingSkipButton, #onboardingSkipSetupButton)',
+  );
   const canSkip = await skip.isVisible().catch(() => false);
   if (canSkip) {
     // Programmatic activation: the card may sit under a transient overlay.

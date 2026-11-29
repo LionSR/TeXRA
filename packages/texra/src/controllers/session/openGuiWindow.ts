@@ -80,6 +80,7 @@ import {
 } from '@texra/controllers/server/windowHost';
 import { setReasoningLevel } from '@texra/controllers/settingsView/modelSelection';
 import { texraGuideUrl } from '@ui/copy/guide';
+import { HISTORY_SOURCES } from '@ui/copy/onboarding';
 import { pickLauncherFiles, type OpenFilesDialog } from './launcherFilePicker';
 import {
   createHostRunActions,
@@ -175,7 +176,7 @@ export interface GuiWindowHost {
   /** Open a web address in the browser. A failed open is answered, in the
    *  body below, as a rejection naming the address. */
   readonly openExternal: ExternalOpener['openExternal'];
-  /** The onboarding card's verbs a host performs. "Set an API key" is
+  /** The welcome page's verbs a host performs. "Set an API key" is
    *  {@link GuiWindowHost.setApiKey}, the same verb the banner
    *  takes, the two skips write the funnel's flags and Run Setup launches
    *  the window's setup conversation in the body below. */
@@ -198,9 +199,16 @@ export interface GuiWindowHost {
     readonly popOut: HostVerb<void>;
     readonly popBack: HostVerb<void>;
   };
-  /** Start a project from the getting-started card (a sample, an Overleaf
-   *  clone, an arXiv download). A host without it shows no card. */
+  /** Start a project from the project starter (a sample, an Overleaf
+   *  clone, an arXiv download). A host without it shows no starter. */
   readonly gettingStarted?: (action: GettingStartedAction) => HostVerb<void>;
+  /** The window's other projects, where it holds several: open a folder as
+   *  one, and show one it has open. The welcome page offers the folders
+   *  other agents' history names only on a host with them. */
+  readonly projects?: {
+    open(root: string): HostVerb<void>;
+    show(root: string): HostVerb<void>;
+  };
   /** Show a file a run asks to be opened, built when it is a document. */
   openFile(
     payload: RuntimePresentationEventPayloads['openFile'],
@@ -282,6 +290,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     },
     root: roots.workspace,
     stores: roots,
+    opensProjects: host.projects !== undefined,
   });
   const draftRequests = yield* ports.draftRequests.attach(roots);
   yield* Effect.forkScoped(
@@ -684,8 +693,41 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             case 'openGettingStarted':
               yield* host.onboarding.openGettingStarted;
               return done;
+            case 'findProjects':
+              // Only a host that can open what is found reads the history.
+              yield* bound(host.projects, 'Opening another project');
+              yield* snapshot.findProjects.pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new Rejected({
+                      reason: `Your ${HISTORY_SOURCES} history could not be read: ${cause.message}`,
+                    }),
+                ),
+              );
+              return done;
           }
           return done;
+        case 'openFoundProjects': {
+          const projects = yield* bound(
+            host.projects,
+            'Opening another project',
+          );
+          const opened: string[] = [];
+          const outcome = yield* Effect.exit(
+            snapshot.openFoundProjects(request.paths, (path) =>
+              Effect.andThen(
+                projects.open(path),
+                Effect.sync(() => opened.push(path)),
+              ),
+            ),
+          );
+          // The window shows the first folder that opened, also when a
+          // later one did not open.
+          const [first] = opened;
+          if (first !== undefined) yield* projects.show(first);
+          yield* outcome;
+          return done;
+        }
       }
     });
   }

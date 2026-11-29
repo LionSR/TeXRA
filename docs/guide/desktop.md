@@ -27,6 +27,8 @@ Once installers are published, download the build for your OS from the releases 
   { n: 4, icon: 'play', title: 'Start a task', desc: 'Ask TeXRA to tighten a section or check a proof and review the diff.', chips: [{ text: 'Tasks', variant: 'success', icon: 'list-check' }] }
 ]" />
 
+On a fresh install the app opens on a **Welcome to TeXRA** page: the model providers that are already usable, the ways to connect another, and **Run Setup Assistant**. Under **Projects**, **Find my projects** reads where your Claude Code and Codex sessions ran (never what was said in them) and lists those folders; check the ones you want and **Open** adds them to the sidebar.
+
 ### Shared with VS Code and CLI
 
 Opening the same project folder in the desktop app, VS Code extension, or CLI automatically shares:

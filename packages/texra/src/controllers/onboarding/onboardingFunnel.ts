@@ -7,6 +7,10 @@
  *   1 — setup             credential present, first run not yet completed
  *   2 — done              a run has completed (or the user opted out)
  *
+ * In States 0 and 1 the extension and the desktop show the welcome page in
+ * place of the New-task state: the ways to connect a model in State 0, the
+ * providers that are ready and the start of setup in State 1.
+ *
  * The flags are user-scoped (global state), so a fresh workspace never
  * demotes a veteran back to State 0/1: `firstRunDone` wins. The credential
  * is the shown project's: each window (extension, desktop) computes
@@ -42,7 +46,7 @@ import type { Session } from '@texra-ai/worldline';
 /** An onboarding flag: off until something sets it. */
 const OnboardingFlagSchema = decodingDefault(Schema.Boolean, false);
 
-/** "Skip for now" on the State 0 picker. The key keeps the CLI's spelling,
+/** "Skip for now" on the welcome page in State 0. The key keeps the CLI's spelling,
  *  under which it was first stored. */
 const DECLINED_KEY = {
   key: 'cli.onboardingDeclined',
@@ -56,7 +60,7 @@ const FIRST_RUN_DONE_KEY = {
   schema: OnboardingFlagSchema,
 } as const satisfies StateKey<boolean>;
 
-/** Record whether the user chose "Skip for now" on the State 0 picker. */
+/** Record whether the user chose "Skip for now" in State 0. */
 export function setOnboardingDeclined(
   state: StateStore,
   declined: boolean,
@@ -137,16 +141,16 @@ export const readOnboardingFlags = (state: StateStore) =>
 interface OnboardingFunnelInputs {
   /** A usable credential exists (a subscription or any provider API key). */
   hasCredential: boolean;
-  /** The user saw the State 0 picker and chose "Skip for now". */
+  /** The user saw the welcome page in State 0 and chose "Skip for now". */
   declined: boolean;
   /** A run has completed (or the setup agent handed off). */
   firstRunDone: boolean;
 }
 
 /**
- * The funnel state from its three inputs. Entering State 1 shows the setup
- * card; it never starts the setup conversation, whose environment probe may
- * install tools, so the user starts it from the card.
+ * The funnel state from its three inputs. Entering State 1 never starts the
+ * setup conversation, whose environment probe may install tools: the user
+ * starts it from the welcome page.
  */
 export function deriveOnboardingFunnelState(
   inputs: OnboardingFunnelInputs,
