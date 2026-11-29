@@ -81,6 +81,14 @@ unchanged. The background-process wake regression observes the owner-resume
 entry to assert that the child has already left the registry before its parent
 wakes. Its assertion and the call through to actual recovery are preserved.
 
+## Verification through the resume migration
+
+The full Vitest run at `0b699b1562` passed all 222 test files, including
+the crash conformance projects (582 passed, one skipped). The Linux test
+runner used a child subreaper for the process-group teardown checks.
+Workspace type checking passed. The API report, package invariants and
+eight-project Effect diagnostics reported no errors in this round.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining
