@@ -107,3 +107,54 @@ Checked and left:
   the session through `openProjectSession.ts`; the scopes they hold them in
   differ by host lifetime (the extension's activation, the desktop's
   registry), so there is no one sequence to hoist.
+
+## Skills, memory and run storage
+
+The part over skill discovery (`packages/harness/src/skills/`), memory
+(`packages/harness/src/agent/memory/`) and run storage
+(`packages/harness/src/agent/storage/`) landed: the skill directory a step
+no longer grants deleted (nothing has read `SkillCatalogEntry.directory`
+since path protection went), the step's skill catalog filtered by the
+step's contributors and bounded once inside `loadRuntimeSkillCatalog`
+instead of in it and twice more in `step.ts`, the switched-off-source rule
+stated once, `SkillSchema` deleted as a decode over values the loaders had
+already validated, run storage's effects naming the tagged errors they fail
+with instead of `Error`, and comments that described deleted rows and
+joins. What it found and did not land:
+
+1. **The run runtime still declares `Error` over run storage.** Now that
+   `registrationRows`, `registerRun`, `activationRows`, `endRunRows` and
+   `stopRun` (`packages/harness/src/agent/storage/runLifecycle.ts`) name
+   their unions, their callers can follow: `endRun` and its neighbours in
+   `packages/harness/src/agent/runtime/AgentRunLifecycle.ts`,
+   `RunRegistry.stop` (`packages/harness/src/agent/runtime/runRegistry.ts`),
+   `resumeRun.ts`, `forkRun.ts`, `delegation/childLaunch.ts` and the
+   opening in `loop/runLoop.ts`. Each is compile-checked, but the sweep
+   crosses the run loop and the registry, where other work is in flight;
+   take it as its own change. Keep `Error` on the public ports whose hosts
+   fail differently (`RunRecords` and `Session.listRuns` in
+   `packages/harness/src/effect/sessionReads.ts` and `sessions.ts`, which a
+   background service's session also implements, and the plugin-facing
+   `ChildRunsShape` in `packages/harness/src/agent/runtime/ToolServices.ts`).
+
+2. **`SkillIssueCode`'s `read_error` is a kind only one relabel reads.**
+   Discovery marks a failed read of a source's own path `read_error` so
+   that `discoverSkillSources` can relabel it `source_error` when the
+   source is required (`packages/harness/src/skills/loadSkills.ts`); no
+   other reader branches on it. Passing `required` into the scan would
+   delete the code and the relabel, but the issue's `code` is written into
+   the `texra skills list --ndjson` records
+   (`packages/cli/src/commands/skills.ts`), an output other tools parse.
+   Needs the owner's word on that output before the union shrinks.
+
+3. **A step's catalog filters non-pinned tool plugins after discovery.**
+   `loadRuntimeSkillCatalog` reads every tool plugin's bundled skills as
+   on and drops those of plugins the step did not pin afterwards, while
+   `Skills.enabled` reads a switched-off plugin's sources after every
+   source that is on, so its skills never take a name. Two tool plugins
+   shipping a bundled skill of the same name are the one case where the
+   two disagree: in a step the first plugin's copy takes the name even
+   when only the second is pinned, and the step lists neither. Reading the
+   step's non-contributors as switched off (`DisabledSkills.plugins`)
+   would make the rules one, at the cost of a precedence change in that
+   case; not taken as a behavior change in a preserving pass.
