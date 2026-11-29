@@ -48,7 +48,6 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
 import { type LocalSession, Sessions } from '@texra-ai/worldline';
-import type { ProcessServices } from '@texra-ai/worldline/host';
 import {
   canonicalizeWorkspaceRoot,
   IS_WINDOWS,
@@ -93,8 +92,7 @@ import {
   TexraRpcs,
   type ServiceRecord,
 } from './protocol';
-import type { HostWindows } from './hostWindows';
-import type { ProjectTasks } from './projectTasks';
+import type { TexraProcessServices } from '@texra/controllers/texraProcessLayer';
 
 /** A live service already answers on this storage root's socket. */
 class ServiceAlreadyRunning extends Schema.TaggedError<ServiceAlreadyRunning>()(
@@ -300,7 +298,7 @@ export const serve = Effect.fn('server.serve')(function* (
 ): Effect.fn.Return<
   ServeExit,
   ServiceAlreadyRunning | ServiceListenFailed | ServiceUnavailable | Error,
-  ProcessServices | Sessions | HostWindows | ProjectTasks | Scope.Scope
+  TexraProcessServices | Scope.Scope
 > {
   if (IS_WINDOWS)
     return yield* new ServiceUnavailable({

@@ -49,8 +49,8 @@ import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import {
   makeCliProcessRuntime,
   type CliProcessRuntime,
-  type CliServices,
 } from '@cli/runtime/platform/cliProcessRuntime';
+import type { TexraProcessServices } from '@texra/controllers/texraProcessLayer';
 import type {
   CliPlatform,
   CliPlatformOptions,
@@ -244,7 +244,7 @@ export const selectExitCode = (code: number) =>
 type CliCommandOutcome = number | void | { readonly chat: RunChatInit };
 
 /** The services a command's runtime serves by default. */
-type CliRuntimeServices = CliServices | CliPlatform;
+type CliRuntimeServices = TexraProcessServices | CliPlatform;
 
 /** A TeXRA leaf command. */
 export interface CliCommandOptions<

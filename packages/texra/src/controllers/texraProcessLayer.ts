@@ -97,6 +97,15 @@ interface TexraProcessHost extends Omit<
   readonly workspace?: string;
 }
 
+/** What one TeXRA host process serves: the process services, its
+ *  sessions, the windows attached to it, and the port a `task` call reaches
+ *  another project through. */
+export type TexraProcessServices =
+  | ProcessServices
+  | Sessions
+  | HostWindows
+  | ProjectTasks;
+
 /** The process services, sessions and windows of one TeXRA host process. */
 export const texraProcessLayer = ({
   storageRoot,
@@ -106,9 +115,7 @@ export const texraProcessLayer = ({
   minimumLogLevel,
   workspace,
   ...pluginHost
-}: TexraProcessHost): Layer.Layer<
-  ProcessServices | Sessions | HostWindows | ProjectTasks
-> => {
+}: TexraProcessHost): Layer.Layer<TexraProcessServices> => {
   const windows = makeWindowTable();
   const plugins = texraPlugins({ ...pluginHost, editors: windows.editors });
   const services = processLayer({
