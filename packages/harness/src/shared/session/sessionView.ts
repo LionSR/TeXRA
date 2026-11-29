@@ -30,16 +30,13 @@ import {
   type RunId,
   FactNameSchema,
   NonNegativeIntSchema,
+  PositiveIntSchema,
 } from '@shared/schemas';
 import type { TranscriptRow } from '@shared/transcript/transcriptRow';
 import type { ReadonlyDeep } from './readonlyDeep';
 
 /** Which session (project) a view is of: the session's storage root. */
 const SessionKeySchema = Schema.NonEmptyString;
-
-/** The integer fields' shapes: `Count` from zero, `Positive` from one. */
-const Count = NonNegativeIntSchema;
-const Positive = Schema.Int.check(Schema.isGreaterThan(0));
 
 /**
  * A run's transcript slice: what hosts paint, and nothing else. The updater
@@ -59,7 +56,7 @@ const TranscriptViewSchema = Schema.Struct({
   stages: Schema.Array(StageSchema),
   /** The contiguous leading prefix of rows whose finalizing event has been
    *  applied: what an append-only scrollback may print. */
-  finalRows: Count,
+  finalRows: NonNegativeIntSchema,
 });
 /** A stream's transcript slice: what hosts paint. */
 export type TranscriptView = ReadonlyDeep<typeof TranscriptViewSchema.Type>;
@@ -114,16 +111,16 @@ const RunViewSchema = Schema.Struct({
   createdAt: CommitOrdinalSchema,
   /** Wall-clock time of `run.start`, ms since the epoch: the launch time a
    *  host prints. `createdAt` orders; this never does. */
-  launchedAt: Positive,
+  launchedAt: PositiveIntSchema,
   /** The clock a host shows: the turn's start while the run is busy on it;
    *  null while it waits on a person, is interrupted, paused or between turns. */
-  runStartedAt: Schema.NullOr(Positive),
+  runStartedAt: Schema.NullOr(PositiveIntSchema),
   lastTimestamp: Schema.Number,
   /** The run's one-based turn, from its latest `run.position` (the loop
    *  commits `state.turn + 1`). Null
    *  before the first position, after every activation, and for a process
    *  run, which has no loop of its own. */
-  turn: Schema.NullOr(Count),
+  turn: Schema.NullOr(NonNegativeIntSchema),
   /** `run.start.takesFollowUps`. */
   takesFollowUps: Schema.Boolean,
   /** Its untaken messages (not its own requests); empty when none. */
@@ -147,11 +144,13 @@ const RunViewSchema = Schema.Struct({
   ),
   /** The task this one was forked from and the finished point it was cut at
    *  (`run.start.provenance`); null for a run its own launch began. */
-  forkedFrom: Schema.NullOr(Schema.Struct({ id: RunIdSchema, at: Positive })),
+  forkedFrom: Schema.NullOr(
+    Schema.Struct({ id: RunIdSchema, at: PositiveIntSchema }),
+  ),
   /** The `seq` of the run's newest wait (a `run.position` at `waiting`):
    *  the point a whole-task fork cuts at; null before its first turn ends,
    *  when there is nothing to fork. */
-  forkPoint: Schema.NullOr(Positive),
+  forkPoint: Schema.NullOr(PositiveIntSchema),
   /** Root first. */
   ancestors: Schema.Array(
     Schema.Struct({ id: RunIdSchema, label: Schema.String }),
@@ -166,10 +165,14 @@ const RunViewSchema = Schema.Struct({
    *  run, the kind `runNoun` names it by, so a count can say "2 agents,
    *  1 command". */
   rollup: Schema.Struct({
-    total: Count,
-    running: Count,
-    finished: Count,
-    kinds: Schema.Struct({ agent: Count, process: Count, script: Count }),
+    total: NonNegativeIntSchema,
+    running: NonNegativeIntSchema,
+    finished: NonNegativeIntSchema,
+    kinds: Schema.Struct({
+      agent: NonNegativeIntSchema,
+      process: NonNegativeIntSchema,
+      script: NonNegativeIntSchema,
+    }),
   }),
   approval: Schema.Literals(['none', 'own', 'descendant']),
   /** What a host may offer on the run now (`runActions`). */
@@ -190,7 +193,7 @@ const RunViewSchema = Schema.Struct({
   /** The tool calls the run has finished (completed or failed), counted
    *  from its transcript's tool cards while the view builds its transcript,
    *  so no host counts rows. */
-  toolCalls: Count,
+  toolCalls: NonNegativeIntSchema,
   /** The newest thinking row is still streaming. */
   thinkingActive: Schema.Boolean,
   /** A context compaction is in progress. */
@@ -340,11 +343,15 @@ export const SessionViewSchema = Schema.Struct({
    *  applied (the subscription's `fromSeq` until a row is applied). Created
    *  when the aggregate enters the subscription set, deleted with its
    *  transcript when it leaves; never a commit ordinal. */
-  transcriptSeq: Schema.ReadonlyMap(RunIdSchema, Count),
+  transcriptSeq: Schema.ReadonlyMap(RunIdSchema, NonNegativeIntSchema),
   /** Project-level counts: `interrupted` runs, runs `waiting` on the user
    *  here, and the other `running` ones (`isLive`). Every surface that
    *  shows how many runs are running reads this and derives nothing. */
-  rollup: Schema.Struct({ running: Count, waiting: Count, interrupted: Count }),
+  rollup: Schema.Struct({
+    running: NonNegativeIntSchema,
+    waiting: NonNegativeIntSchema,
+    interrupted: NonNegativeIntSchema,
+  }),
   requests: Schema.Array(PendingRequestSchema),
 });
 /** One published level of the session's fold: an immutable value. */

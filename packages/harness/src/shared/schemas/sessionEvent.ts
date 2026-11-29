@@ -49,10 +49,11 @@ import { ContextBlobSchema, ToolsOfferedPayloadSchema } from './offeredTools';
 import { HookOutcomePayloadSchema } from './hookOutcome';
 import { WorktreeInfoSchema } from './run';
 import { TraceRowFieldsSchema } from './traceEvent';
+import { PositiveIntSchema } from './nonNegativeInt';
 
 /** Per-aggregate append order; `run.start` is seq 1 of its run. Dense from
  *  1, assigned by the substrate's publisher and by nothing else. */
-const SeqSchema = Schema.Int.check(Schema.isGreaterThan(0));
+const SeqSchema = PositiveIntSchema;
 
 /** The session-wide insert ordinal a replay follows; zero is "before the
  *  first commit", the cursor an empty view starts from. Local: no row
@@ -149,7 +150,7 @@ const RunProvenanceSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('fork'),
     from: RunParentSchema.mapFields(Struct.pick(['id', 'uid'])),
-    at: Schema.Int.check(Schema.isGreaterThan(0)),
+    at: PositiveIntSchema,
   }),
 ]);
 export type RunProvenance = typeof RunProvenanceSchema.Type;
@@ -213,7 +214,7 @@ const PluginFactDraftSchema = durable('plugin.fact', {
   kind: Schema.NonEmptyString,
   /** The arm's version `value` was written at: a plugin evolves its
    *  kinds without a core row version. */
-  version: Schema.Int.check(Schema.isGreaterThan(0)),
+  version: PositiveIntSchema,
   value: Schema.Json,
 });
 

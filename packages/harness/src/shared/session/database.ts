@@ -15,7 +15,7 @@
  * of these.
  */
 import { Context, type Effect, type RcMap, Schema, type Stream } from 'effect';
-import { RunIdSchema } from '@shared/schemas';
+import { RunIdSchema, PositiveIntSchema } from '@shared/schemas';
 import type {
   RunId,
   CommitOrdinal,
@@ -44,7 +44,7 @@ export const AggregateStateSchema = Schema.Struct({
   uid: Schema.String.check(Schema.isUUID()),
   closed: Schema.BooleanFromBit,
   parentId: Schema.NullOr(RunIdSchema),
-  startCommit: Schema.NullOr(Schema.Int.check(Schema.isGreaterThan(0))),
+  startCommit: Schema.NullOr(PositiveIntSchema),
 });
 export type AggregateState = typeof AggregateStateSchema.Type;
 

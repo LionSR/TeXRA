@@ -12,7 +12,7 @@ import {
   DisplayRowSchema,
   type DisplayRow,
 } from './sessionEvent';
-import { NonNegativeIntSchema } from './nonNegativeInt';
+import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
 /**
  * The read that delivered a durable row: the cold listing, one
@@ -35,7 +35,7 @@ const TextChunkSchema = Schema.TaggedStruct('chunk', {
   runId: RunIdSchema,
   rowId: Schema.String,
   from: NonNegativeIntSchema,
-  to: Schema.Int.check(Schema.isGreaterThan(0)),
+  to: PositiveIntSchema,
   text: Schema.String,
 });
 export type TextChunk = typeof TextChunkSchema.Type;

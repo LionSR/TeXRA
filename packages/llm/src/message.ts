@@ -8,6 +8,7 @@ import {
   ModelOriginSchema,
   sameModelOrigin,
   type ModelOrigin,
+  PositiveIntSchema,
 } from './protocol.js';
 import { ModelError } from './errors.js';
 
@@ -401,7 +402,7 @@ export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
   return out;
 });
 const PrefixSchema = Schema.Struct({
-  coveredMessages: Schema.Int.check(Schema.isGreaterThan(0)),
+  coveredMessages: PositiveIntSchema,
   prefixFingerprint: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
 });
 export const GoogleContinuationSchema = PrefixSchema.mapFields(
@@ -413,7 +414,7 @@ export const GoogleContinuationSchema = PrefixSchema.mapFields(
     ),
     anchor: Schema.Struct({
       interactionId: Schema.NonEmptyString,
-      coveredSteps: Schema.Int.check(Schema.isGreaterThan(0)),
+      coveredSteps: PositiveIntSchema,
     }),
   }),
 );

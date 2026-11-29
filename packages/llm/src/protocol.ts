@@ -1,6 +1,10 @@
 // Third-party imports
 import { Schema, Struct } from 'effect';
 
+/** A whole number that is one or more: a version, a limit, a count that
+ *  cannot be zero. */
+export const PositiveIntSchema = Schema.Int.check(Schema.isGreaterThan(0));
+
 /**
  * Scheme, host and path only. The origin is written into durable rows that
  * are never scrubbed, and a URL check alone accepts `user:key@host`,
@@ -125,7 +129,7 @@ export const ModelOriginSchema = BindingSchema.mapFields(
      * change to the stored shape of that state, one an older build could
      * not decode, bumps the store's row version instead.
      */
-    codecVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+    codecVersion: PositiveIntSchema,
   }),
 );
 /** The binding a turn was requested on: model, deployment and protocol. */

@@ -1,8 +1,6 @@
 import { Schema } from 'effect';
 
-import { NonNegativeIntSchema } from './nonNegativeInt';
-
-const PositiveTokenCountSchema = Schema.Int.check(Schema.isGreaterThan(0));
+import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
 const UtilizationSchema = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -12,11 +10,11 @@ const UtilizationSchema = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
  */
 export const ContextManagementDataSchema = Schema.Struct({
   action: Schema.Literal('max_tokens_reduced'),
-  contextWindow: PositiveTokenCountSchema,
+  contextWindow: PositiveIntSchema,
   utilizationBefore: UtilizationSchema,
   details: Schema.optional(Schema.String),
-  originalMaxTokens: PositiveTokenCountSchema,
-  reducedMaxTokens: PositiveTokenCountSchema,
+  originalMaxTokens: PositiveIntSchema,
+  reducedMaxTokens: PositiveIntSchema,
 });
 
 export type ContextManagementData = typeof ContextManagementDataSchema.Type;
@@ -59,7 +57,7 @@ export type CompactionActivityOutcome = Exclude<
 
 export const ContextStateDataSchema = Schema.Struct({
   inputTokens: NonNegativeIntSchema,
-  contextWindow: PositiveTokenCountSchema,
+  contextWindow: PositiveIntSchema,
   utilizationPercent: UtilizationSchema,
 });
 

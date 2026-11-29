@@ -4,6 +4,7 @@ import { ensureError } from '@utils/errors/errorMessage';
 
 import { LineChangesSchema } from './lineChanges';
 import { Sha256Schema } from './identifiers';
+import { PositiveIntSchema } from './nonNegativeInt';
 
 /**
  * Base schema for file references (metadata only, no binary data).
@@ -52,7 +53,7 @@ const EditRecordSchema = Schema.Struct({
   path: Schema.String,
   lineChanges: Schema.optional(LineChangesSchema),
   /** 1-based line number where the edit starts (for navigation) */
-  startLine: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+  startLine: Schema.optional(PositiveIntSchema),
 });
 
 // ============================================================================
@@ -106,7 +107,7 @@ const ToolFactSchema = Schema.Struct({
   plugin: Schema.NonEmptyString,
   kind: Schema.NonEmptyString,
   /** The fact kind's version `value` is written at. */
-  version: Schema.Int.check(Schema.isGreaterThan(0)),
+  version: PositiveIntSchema,
   value: Schema.Json,
 });
 /** A fact a tool's call states about its run (`ToolFactSchema`). */
