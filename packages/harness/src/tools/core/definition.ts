@@ -31,9 +31,11 @@ export type DefinedTool<T, R = never, Name extends string = string> = Omit<
   readonly command?: ToolCommand<T>;
 };
 
-export type DefineToolOptions<T, R = never, V = Schema.Json> = Required<
-  Pick<ToolDefinition, 'name' | 'description'>
-> &
+export type DefineToolOptions<
+  T,
+  R = never,
+  V extends Schema.Json = Schema.Json,
+> = Required<Pick<ToolDefinition, 'name' | 'description'>> &
   Pick<
     ITool,
     | 'hostCapability'
@@ -46,10 +48,10 @@ export type DefineToolOptions<T, R = never, V = Schema.Json> = Required<
     /** Decodes the model's input into `T`. */
     schema: Schema.Codec<T, unknown>;
     /** The schema of the `value` an executed result carries, which a script's
-     *  call resolves to in place of `{ output, summary }`: its encoded form
-     *  is the type `execute` returns as the value, and the script's
-     *  declaration of the tool is rendered from it. A tool without one is
-     *  declared as resolving to `{ output, summary }`. */
+     *  call resolves to in place of `{ output, summary }`. Its encoded form
+     *  must be JSON: `execute` returns that value, and the script's tool
+     *  declaration is rendered from it. A tool without one is declared as
+     *  resolving to `{ output, summary }`. */
     returns?: Schema.Codec<unknown, V>;
     /** The command a call runs, which the run loop gets approved before
      *  the body; the body never asks again. */
@@ -78,7 +80,7 @@ export function defineTool<
   T,
   R = never,
   const Name extends string = string,
-  V = Schema.Json,
+  V extends Schema.Json = Schema.Json,
 >(
   def: DefineToolOptions<T, R, V> & { readonly name: Name },
 ): DefinedTool<T, R, Name> {
@@ -112,11 +114,7 @@ export function defineTool<
         validate(rawInput).pipe(
           Effect.flatMap(execute),
           Effect.map((result): ToolResult =>
-            typeof result === 'string'
-              ? executed(result)
-              : // cast: a value of `returns`' encoded type is JSON, as the
-                // JSON Schema its declaration renders from says.
-                (result as ToolResult),
+            typeof result === 'string' ? executed(result) : result,
           ),
           Effect.catchCause((cause) => {
             if (Cause.hasInterrupts(cause)) return Effect.failCause(cause);

@@ -694,7 +694,7 @@ function defineTool<
   T,
   R = never,
   const Name extends string = string,
-  V = Schema.Json,
+  V extends Schema.Json = Schema.Json,
 >(
   def: DefineToolOptions<T, R, V> & { readonly name: Name },
 ): DefinedTool<T, R, Name>
@@ -703,9 +703,11 @@ function defineTool<
 ## DefineToolOptions
 
 ```ts
-type DefineToolOptions<T, R = never, V = Schema.Json> = Required<
-  Pick<ToolDefinition, 'name' | 'description'>
-> &
+type DefineToolOptions<
+  T,
+  R = never,
+  V extends Schema.Json = Schema.Json,
+> = Required<Pick<ToolDefinition, 'name' | 'description'>> &
   Pick<
     ITool,
     | 'hostCapability'
@@ -718,10 +720,10 @@ type DefineToolOptions<T, R = never, V = Schema.Json> = Required<
     /** Decodes the model's input into `T`. */
     schema: Schema.Codec<T, unknown>;
     /** The schema of the `value` an executed result carries, which a script's
-     *  call resolves to in place of `{ output, summary }`: its encoded form
-     *  is the type `execute` returns as the value, and the script's
-     *  declaration of the tool is rendered from it. A tool without one is
-     *  declared as resolving to `{ output, summary }`. */
+     *  call resolves to in place of `{ output, summary }`. Its encoded form
+     *  must be JSON: `execute` returns that value, and the script's tool
+     *  declaration is rendered from it. A tool without one is declared as
+     *  resolving to `{ output, summary }`. */
     returns?: Schema.Codec<unknown, V>;
     /** The command a call runs, which the run loop gets approved before
      *  the body; the body never asks again. */
@@ -2172,11 +2174,11 @@ type SubmitFollowUpResult =
 ## ToolAnswer
 
 What a tool's `execute` answers: an error, or an executed result whose
-`value`, when it carries one, is `V`, the encoded type of the tool's
+`value`, when it carries one, is `V`, the JSON encoded type of the tool's
 `returns` schema (any JSON for a tool without one).
 
 ```ts
-type ToolAnswer<V = Schema.Json> =
+type ToolAnswer<V extends Schema.Json = Schema.Json> =
   | Extract<ToolResult, { status: 'error' }>
   | (Omit<Extract<ToolResult, { status: 'executed' }>, 'value'> & {
       readonly value?: V;
