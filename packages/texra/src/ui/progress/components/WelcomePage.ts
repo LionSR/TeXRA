@@ -135,7 +135,7 @@ export class WelcomePage extends TexraElement {
         align-items: center;
         justify-content: space-between;
         gap: var(--wa-space-s);
-        padding-inline-start: calc(1.25rem + var(--wa-space-s));
+        padding-inline-start: var(--row-text-inset);
       }
 
       .projects {
