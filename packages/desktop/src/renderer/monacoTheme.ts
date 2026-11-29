@@ -9,6 +9,19 @@ import {
   type MonacoModule,
 } from '@ui/monaco/monacoLoader';
 
+/** Strip leading `#` and alpha for Monaco token-rule `foreground` values. */
+function tokenHex(hex: string | undefined): string | undefined {
+  return hex?.slice(1, 7);
+}
+
+/** Replace the alpha channel of an `#rrggbbaa` color with `alphaHex` (`00`–`ff`). */
+function withHexAlpha(
+  hex: string | undefined,
+  alphaHex: string,
+): string | undefined {
+  return hex ? `${hex.slice(0, 7)}${alphaHex}` : undefined;
+}
+
 /** Bridge the host palette to Monaco's editor, search, menus and suggestions. */
 export function applyMonacoTheme(
   monaco: MonacoModule,
@@ -31,52 +44,86 @@ export function applyMonacoTheme(
   const accent = color('--wa-color-focus');
   const selected = color('--wa-color-brand-fill-quiet');
   const menu = color('--wa-color-menu-background');
+  const menuBorder = color('--wa-color-menu-border') ?? border;
+  const keyword = color('--wa-color-symbol-keyword') ?? accent;
+  const stringColor = color('--wa-color-debug-string');
+  const numberColor = color('--wa-color-debug-number');
+  const fnColor = color('--wa-color-symbol-function');
+  const typeColor = color('--wa-color-symbol-class');
+  const constantColor = color('--wa-color-symbol-constant');
+  const diffInserted = color('--wa-color-diff-inserted');
+  const diffRemoved = color('--wa-color-diff-removed');
   const name = `texra-${base}`;
   monaco.editor.defineTheme(name, {
     base,
     inherit: true,
     rules: [
-      { token: 'comment', foreground: quiet?.slice(1, 7) },
-      { token: 'keyword', foreground: accent?.slice(1, 7) },
+      { token: 'comment', foreground: tokenHex(quiet), fontStyle: 'italic' },
+      { token: 'keyword', foreground: tokenHex(keyword) },
+      { token: 'tag', foreground: tokenHex(keyword) },
+      { token: 'string', foreground: tokenHex(stringColor) },
+      { token: 'number', foreground: tokenHex(numberColor) },
+      { token: 'type', foreground: tokenHex(typeColor) },
+      { token: 'class', foreground: tokenHex(typeColor) },
+      { token: 'function', foreground: tokenHex(fnColor) },
+      { token: 'identifier.function', foreground: tokenHex(fnColor) },
+      { token: 'constant', foreground: tokenHex(constantColor) },
+      { token: 'attribute.name', foreground: tokenHex(constantColor) },
+      { token: 'variable', foreground: tokenHex(foreground) },
     ],
     colors: Record.filter(
       {
         foreground,
         focusBorder: accent,
-        'widget.border': border,
+        'widget.border': menuBorder,
         'widget.shadow': color('--wa-color-surface-shadow'),
         'editor.background': surface,
         'editor.foreground': foreground,
         'editorGutter.background': surface,
-        'editorLineNumber.foreground': quiet,
+        'editorLineNumber.foreground': withHexAlpha(quiet, '99'),
         'editorLineNumber.activeForeground': foreground,
         'editorCursor.foreground': accent,
         'editor.selectionBackground': color('--wa-color-editor-selection'),
         'editor.inactiveSelectionBackground': color(
           '--wa-color-editor-inactive-selection',
         ),
-        'diffEditor.insertedTextBackground': color('--wa-color-diff-inserted'),
-        'diffEditor.removedTextBackground': color('--wa-color-diff-removed'),
-        'diffEditor.insertedLineBackground': color('--wa-color-diff-inserted'),
-        'diffEditor.removedLineBackground': color('--wa-color-diff-removed'),
+        'editor.lineHighlightBackground': color(
+          '--wa-color-editor-line-highlight',
+        ),
         'editor.lineHighlightBorder': '#00000000',
+        'editorIndentGuide.background1': border,
+        'editorIndentGuide.activeBackground1': withHexAlpha(quiet, '70'),
+        'editorBracketMatch.background': selected,
+        'editorBracketMatch.border': withHexAlpha(accent, '66'),
+        'editorOverviewRuler.border': '#00000000',
+        'scrollbar.shadow': '#00000000',
+        'scrollbarSlider.background': withHexAlpha(quiet, '29'),
+        'scrollbarSlider.hoverBackground': withHexAlpha(quiet, '47'),
+        'scrollbarSlider.activeBackground': withHexAlpha(quiet, '66'),
+        'diffEditor.border': border,
+        'diffEditor.insertedTextBackground': diffInserted,
+        'diffEditor.removedTextBackground': diffRemoved,
+        'diffEditor.insertedLineBackground': diffInserted,
+        'diffEditor.removedLineBackground': diffRemoved,
+        'diffEditorGutter.insertedLineBackground': diffInserted,
+        'diffEditorGutter.removedLineBackground': diffRemoved,
         'editor.findMatchBackground': color('--wa-color-editor-find-match'),
         'editor.findMatchHighlightBackground': color(
           '--wa-color-editor-find-match-highlight',
         ),
         'editorWidget.background': menu,
         'editorWidget.foreground': foreground,
-        'editorWidget.border': border,
+        'editorWidget.border': menuBorder,
         'editorWidget.resizeBorder': accent,
         'editorSuggestWidget.background': menu,
-        'editorSuggestWidget.border': border,
+        'editorSuggestWidget.border': menuBorder,
         'editorSuggestWidget.foreground': foreground,
         'editorSuggestWidget.selectedBackground': selected,
         'editorSuggestWidget.selectedForeground': foreground,
         'editorSuggestWidget.highlightForeground': accent,
         'editorHoverWidget.background': menu,
         'editorHoverWidget.foreground': foreground,
-        'editorHoverWidget.border': border,
+        'editorHoverWidget.border': menuBorder,
         'quickInput.background': menu,
         'quickInput.foreground': foreground,
         'quickInputTitle.background': menu,
@@ -101,7 +148,7 @@ export function applyMonacoTheme(
         'list.focusOutline': '#00000000',
         'menu.background': menu,
         'menu.foreground': foreground,
-        'menu.border': border,
+        'menu.border': menuBorder,
         'menu.selectionBackground': selected,
         'menu.selectionForeground': foreground,
         'menu.separatorBackground': border,

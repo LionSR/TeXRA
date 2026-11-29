@@ -346,6 +346,29 @@ export const commonViewStyles: CSSResult = css`
     gap: var(--wa-space-xs);
   }
 
+  /* Web Awesome paints the checked switch thumb with surface-default (dark in
+     dark mode) and the unchecked thumb with the quiet control border. Pinning
+     the unchecked thumb to secondary ink and the checked thumb to brand-on-loud
+     keeps both states legible across light and dark themes. */
+  wa-switch::part(thumb) {
+    background-color: var(--color-text-secondary);
+  }
+
+  wa-switch:is([checked], :state(checked))::part(thumb) {
+    background-color: var(--wa-color-brand-on-loud);
+  }
+
+  wa-radio:not([appearance='button']) {
+    --checked-icon-color: var(--wa-color-focus);
+  }
+
+  @media (forced-colors: active) {
+    wa-switch::part(thumb),
+    wa-switch:is([checked], :state(checked))::part(thumb) {
+      background-color: ButtonText;
+    }
+  }
+
   .clickable-link {
     cursor: pointer;
     /* No fill or border to round — this is here so the shared focus ring,

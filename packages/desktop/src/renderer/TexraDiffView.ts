@@ -203,7 +203,8 @@ export class TexraDiffView extends LitElement {
   }
 
   private applyTheme(): void {
-    if (this.monaco) applyMonacoTheme(this.monaco, this.hostTheme, this);
+    if (this.monaco)
+      applyMonacoTheme(this.monaco, this.hostTheme, document.body);
   }
 
   private disposeMonacoObjects(): void {

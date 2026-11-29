@@ -6,6 +6,7 @@ import { createRef, ref } from 'lit/directives/ref.js';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 
+import { onWaColorSchemeChange } from '@ui/wa/waColorScheme';
 import { resolveXtermTheme, xtermStyles } from '@ui/wa/xtermTheme';
 
 const MIN_SCROLLBACK = 4_000;
@@ -116,6 +117,7 @@ export class TerminalOutput extends LitElement {
   private readonly reportedTokens = new Set<string>();
   private fitAddon: FitAddon | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private unsubscribeTheme: (() => void) | null = null;
   private detailsElement: Element | null = null;
   private isFlushingText = false;
   private needsFlush = false;
@@ -164,7 +166,15 @@ export class TerminalOutput extends LitElement {
       ?.setAttribute('aria-live', 'off');
 
     this.attachResizeHooks();
+    this.unsubscribeTheme = onWaColorSchemeChange(() => this.refreshTheme());
     this.refitIfVisible();
+  }
+
+  private refreshTheme(): void {
+    const container = this.terminalContainer.value;
+    if (!this.terminal || !container) return;
+    const { theme } = resolveXtermTheme(container, this.reportedTokens);
+    this.terminal.options.theme = theme;
   }
 
   override updated(changedProperties: Map<string, unknown>): void {
@@ -188,6 +198,8 @@ export class TerminalOutput extends LitElement {
 
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    this.unsubscribeTheme?.();
+    this.unsubscribeTheme = null;
 
     this.terminal?.dispose();
     this.terminal = null;

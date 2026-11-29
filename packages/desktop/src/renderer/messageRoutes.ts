@@ -19,7 +19,10 @@ import type {
   DesktopSelectProjectMessageSchema,
 } from '../shared/desktopProjectMessages';
 import type { DesktopAnswerPromptMessageSchema } from '../shared/desktopPromptMessages';
-import type { DesktopOpenLinkMessageSchema } from '../shared/desktopShellMessages';
+import type {
+  DesktopOpenLinkMessageSchema,
+  DesktopSetThemeMessageSchema,
+} from '../shared/desktopShellMessages';
 import type { DesktopWorkspaceInboundMessageSchema } from '../shared/desktopWorkspaceMessages';
 
 /** A request the main process routes, by the schema its route decodes; a
@@ -31,6 +34,7 @@ type DesktopRequest =
   | typeof DesktopFollowLogMessageSchema.Encoded
   | typeof DesktopAnswerPromptMessageSchema.Encoded
   | typeof DesktopOpenLinkMessageSchema.Encoded
+  | typeof DesktopSetThemeMessageSchema.Encoded
   | typeof DesktopWorkspaceInboundMessageSchema.Encoded
   | {
       readonly command:

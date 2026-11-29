@@ -5,6 +5,10 @@ import { render } from 'lit';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import { renderSettingsSelectRow } from '@ui/wa/settingsSection';
+import {
+  DesktopThemePreferenceSchema,
+  type DesktopThemePreference,
+} from '../shared/desktopShellMessages';
 import { resolvePostMessageTargetOrigin } from '../shared/postMessageOrigin';
 
 import { createOverlayDialog } from './overlayDialog';
@@ -15,13 +19,6 @@ interface DesktopSettingsDialog {
   /** Swap in a fresh view after the active project changed. */
   remount(): void;
 }
-
-export const DesktopThemePreferenceSchema = Schema.Literals([
-  'system',
-  'light',
-  'dark',
-]);
-type ThemePreference = typeof DesktopThemePreferenceSchema.Type;
 
 /**
  * Settings as a popup over the shell. The one `<settings-app>` is mounted on
@@ -35,8 +32,8 @@ type ThemePreference = typeof DesktopThemePreferenceSchema.Type;
 export function createDesktopSettingsDialog(
   appRoot: HTMLElement,
   hooks: {
-    getTheme(): ThemePreference;
-    setTheme(theme: ThemePreference): void;
+    getTheme(): DesktopThemePreference;
+    setTheme(theme: DesktopThemePreference): void;
   },
 ): DesktopSettingsDialog {
   const content = document.createElement('div');

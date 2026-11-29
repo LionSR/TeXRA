@@ -53,8 +53,13 @@ export const compactFormControlStyles: CSSResult = css`
 
   wa-select::part(listbox) {
     padding-block: var(--wa-space-3xs);
+    border-color: var(--wa-color-menu-border, var(--wa-color-surface-border));
     border-radius: var(--border-radius);
-    box-shadow: var(--wa-shadow-s, var(--wa-shadow-m));
+    background: var(
+      --wa-color-menu-background,
+      var(--wa-color-surface-default)
+    );
+    box-shadow: var(--wa-shadow-m), var(--wa-surface-edge-highlight, none);
   }
 
   wa-input::part(base) {

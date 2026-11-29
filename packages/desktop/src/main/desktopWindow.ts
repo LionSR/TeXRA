@@ -28,6 +28,7 @@ import {
 import {
   DESKTOP_SHELL_COMMANDS,
   DesktopOpenLinkMessageSchema,
+  DesktopSetThemeMessageSchema,
 } from '../shared/desktopShellMessages.js';
 import { DESKTOP_WORKSPACE_INBOUND_COMMANDS } from '../shared/desktopWorkspaceMessages.js';
 import {
@@ -43,6 +44,7 @@ import {
 import {
   loadDesktopWindow,
   openDesktopBrowserWindow,
+  syncDesktopWindowTheme,
 } from './desktopBrowserWindow.js';
 import {
   DesktopCommandMessageSchema,
@@ -411,6 +413,11 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
             ? Effect.sync(() => host.openExternalInBackground(url))
             : dropped(`a link that is not a web address: ${url}`);
         },
+      ),
+      [DESKTOP_SHELL_COMMANDS.SET_THEME]: parsedRoute(
+        DesktopSetThemeMessageSchema,
+        ({ preference, dark }) =>
+          Effect.sync(() => syncDesktopWindowTheme(window, preference, dark)),
       ),
     },
     createDesktopLogIpc(host.post, {

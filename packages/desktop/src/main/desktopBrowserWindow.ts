@@ -3,7 +3,59 @@
 
 import { Effect } from 'effect';
 import { app, BrowserWindow, nativeTheme } from 'electron';
+import type { DesktopThemePreference } from '../shared/desktopShellMessages.js';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
+
+// Match the palette values in `@ui/styles/standalonePalette.css`
+// (`--desktop-color-background`, `--desktop-color-sidebar`,
+// `--desktop-color-foreground`, `--wa-height-header`); change them together.
+const WINDOW_CHROME = Object.freeze({
+  light: Object.freeze({
+    background: '#fbfcfe',
+    titleBar: '#f0f2f6',
+    titleBarSymbol: '#202632',
+  }),
+  dark: Object.freeze({
+    background: '#16191d',
+    titleBar: '#111317',
+    titleBarSymbol: '#e8ebef',
+  }),
+});
+const TITLE_BAR_OVERLAY_HEIGHT = 44;
+
+function chromePalette(dark: boolean) {
+  return dark ? WINDOW_CHROME.dark : WINDOW_CHROME.light;
+}
+
+function titleBarOverlayOptions(dark: boolean) {
+  const colors = chromePalette(dark);
+  return {
+    color: colors.titleBar,
+    symbolColor: colors.titleBarSymbol,
+    height: TITLE_BAR_OVERLAY_HEIGHT,
+  };
+}
+
+function applyWindowChrome(window: BrowserWindow, dark: boolean): void {
+  if (window.isDestroyed()) return;
+  window.setBackgroundColor(chromePalette(dark).background);
+  if (process.platform !== 'darwin') {
+    window.setTitleBarOverlay(titleBarOverlayOptions(dark));
+  }
+}
+
+/** Keep Electron's native window frame, menus, dialogs and title bar overlay
+ *  aligned with the renderer's active theme. */
+export function syncDesktopWindowTheme(
+  window: BrowserWindow,
+  preference: DesktopThemePreference,
+  dark: boolean,
+): void {
+  if (nativeTheme.themeSource !== preference) {
+    nativeTheme.themeSource = preference;
+  }
+  applyWindowChrome(window, dark);
+}
 
 /** The window, owned by the scope it opens in. It is already destroyed once
  *  the user closed it; a close that comes from the scope (a failed open, the
@@ -15,6 +67,7 @@ export const openDesktopBrowserWindow = (options: {
 }) =>
   Effect.acquireRelease(
     Effect.sync(() => {
+      const dark = nativeTheme.shouldUseDarkColors;
       const window = new BrowserWindow({
         // The task canvas remains useful with a project sidebar and an
         // optional workbench open beside it at the default size.
@@ -43,14 +96,10 @@ export const openDesktopBrowserWindow = (options: {
         // rather than crowding its top-left corner.
         ...(process.platform === 'darwin'
           ? { trafficLightPosition: { x: 18, y: 18 } }
-          : { titleBarOverlay: true }),
+          : { titleBarOverlay: titleBarOverlayOptions(dark) }),
         // Match the operating-system theme before the renderer paints to
-        // avoid a contrasting flash behind the frameless window. These are
-        // the two values of `--desktop-color-background` in
-        // `@ui/styles/standalonePalette.css`; change them together.
-        backgroundColor: nativeTheme.shouldUseDarkColors
-          ? '#1b1e23'
-          : '#fbfcfe',
+        // avoid a contrasting flash behind the frameless window.
+        backgroundColor: chromePalette(dark).background,
         webPreferences: {
           offscreen: DESKTOP_HEADLESS,
           backgroundThrottling: !DESKTOP_HEADLESS,
@@ -65,13 +114,22 @@ export const openDesktopBrowserWindow = (options: {
       // Native content/resize operations can mark an offscreen window visible
       // independently of our first-paint presentation callback.
       if (DESKTOP_HEADLESS) window.on('show', () => window.hide());
-      return window;
+      const followSystemTheme = (): void => {
+        if (nativeTheme.themeSource !== 'system') return;
+        applyWindowChrome(window, nativeTheme.shouldUseDarkColors);
+      };
+      nativeTheme.on('updated', followSystemTheme);
+      window.once('closed', () => {
+        nativeTheme.off('updated', followSystemTheme);
+      });
+      return { window, followSystemTheme };
     }),
-    (opened) =>
+    ({ window: opened, followSystemTheme }) =>
       Effect.sync(() => {
+        nativeTheme.off('updated', followSystemTheme);
         if (!opened.isDestroyed()) opened.destroy();
       }),
-  );
+  ).pipe(Effect.map(({ window }) => window));
 
 /** Show the window on its first paint and start loading the renderer. */
 export function loadDesktopWindow(

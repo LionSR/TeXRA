@@ -106,7 +106,10 @@ export class SessionComposer extends TexraElement {
         border: var(--border-thin) solid var(--wa-form-control-border-color);
         border-radius: var(--wa-border-radius-xl);
         background: var(--composer-background, var(--wa-color-surface-raised));
-        transition: border-color var(--transition-fast);
+        box-shadow: var(--wa-surface-edge-highlight, none);
+        transition:
+          border-color var(--transition-fast),
+          box-shadow var(--transition-fast);
       }
       /* The shared field focus (selectStyles.ts), at card radius. */
       .composer:focus-within {
