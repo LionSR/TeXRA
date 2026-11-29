@@ -16,7 +16,6 @@ catalog:
   '@openai/codex-sdk': '^0.172.0'
   '@typescript/native': 'npm:typescript@^7.0.2'
   diff: '^9.0.0'
-  diff-match-patch: '^1.0.5'
   effect: '4.1.7'
   esbuild: '^0.28.2'
   glob: '^14.0.6'
