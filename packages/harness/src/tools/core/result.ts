@@ -11,10 +11,10 @@ import type { ToolResult } from '@shared/schemas';
 
 /**
  * What a tool's `execute` answers: an error, or an executed result whose
- * `value`, when it carries one, is `V`, the encoded type of the tool's
+ * `value`, when it carries one, is `V`, the JSON encoded type of the tool's
  * `returns` schema (any JSON for a tool without one).
  */
-export type ToolAnswer<V = Schema.Json> =
+export type ToolAnswer<V extends Schema.Json = Schema.Json> =
   | Extract<ToolResult, { status: 'error' }>
   | (Omit<Extract<ToolResult, { status: 'executed' }>, 'value'> & {
       readonly value?: V;
