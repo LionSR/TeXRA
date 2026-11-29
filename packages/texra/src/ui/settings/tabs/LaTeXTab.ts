@@ -24,6 +24,7 @@ import {
   LATEX_RECOMMENDED_SETTINGS,
   LATEX_WORKSHOP_EXT_ID,
   LATEX_WORKSHOP_FEATURES,
+  PLATFORM_PACKAGE_MANAGER,
   type LatexDependency,
   type LatexRecommendedSettingField,
   type ProbedLatexTool,
@@ -276,11 +277,11 @@ export class LaTeXTab extends TexraSignalElement {
    * that isn't installed yet (e.g. Homebrew on macOS, Scoop on Windows).
    */
   private renderPrerequisiteHint(): TemplateResult | typeof nothing {
-    const platform = this.settings.platform;
-    const pm = this.settings.packageManager;
+    const wanted = PLATFORM_PACKAGE_MANAGER[this.settings.platform];
+    if (this.settings.packageManager === wanted) return nothing;
 
     // macOS without Homebrew — installing it unlocks every brew command
-    if (platform === 'darwin' && pm !== 'brew') {
+    if (wanted === 'brew') {
       return this.renderPmHint(
         'Homebrew not detected',
         'Most dependencies below can be installed with a single brew install command. Install Homebrew first to enable quick-install buttons.',
@@ -290,7 +291,7 @@ export class LaTeXTab extends TexraSignalElement {
     }
 
     // Windows without Scoop — installing it unlocks scoop commands
-    if (platform === 'win32' && pm !== 'scoop') {
+    if (wanted === 'scoop') {
       return this.renderPmHint(
         'Scoop not detected',
         'Some dependencies below can be installed with a single scoop install command. Install Scoop first to enable quick-install buttons.',
