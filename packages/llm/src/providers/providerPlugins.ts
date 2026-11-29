@@ -2,9 +2,8 @@
  * The model provider plugin manifest — the one list every model provider
  * belongs to. Each entry is a stable id plus plain data about the
  * provider, never its wire code: its own name, whether it takes an API key
- * and under which environment variable, and the default HTTP endpoint and
- * its regional pair. Beside it, `BACKEND_PROTOCOLS` names the protocol each
- * provider a run can be bound to speaks.
+ * and under which environment variable, the key patterns to redact, and
+ * the protocol and default endpoint of each backend.
  *
  * Derived from this list: the provider display name, the API-key provider
  * order and API-key env names (`./providers.ts`), default endpoints
@@ -66,13 +65,18 @@ type ModelProviderPlugin = {
   readonly id: string;
   readonly displayName: string;
 } & (
-  | {
-      readonly kind: 'backend';
-      readonly baseUrl: string | RegionalBaseUrl;
-    }
-  | { readonly kind: 'plan-key'; readonly apiKeyEnvName: string }
+  | ({ readonly keyPatterns: readonly [string, ...string[]] } & (
+      | {
+          readonly kind: 'backend';
+          readonly turnProtocol: typeof TurnProtocolSchema.Type;
+          readonly baseUrl: string | RegionalBaseUrl;
+        }
+      | { readonly kind: 'plan-key'; readonly apiKeyEnvName: string }
+    ))
   | { readonly kind: 'unserved' }
 );
+
+const SK_KEYS = [String.raw`sk-[A-Za-z0-9_-]{12,}`] as const;
 
 /** Every model provider, in display order. */
 const MANIFEST = [
@@ -80,36 +84,51 @@ const MANIFEST = [
     id: 'openai',
     displayName: 'OpenAI',
     kind: 'backend',
+    turnProtocol: 'openai-responses',
+    keyPatterns: SK_KEYS,
     baseUrl: OPENAI_DEFAULT_ENDPOINT,
   },
   {
     id: 'anthropic',
     displayName: 'Anthropic',
     kind: 'backend',
+    turnProtocol: 'anthropic-messages',
+    keyPatterns: SK_KEYS,
     baseUrl: 'https://api.anthropic.com',
   },
   {
     id: 'google',
     displayName: 'Google',
     kind: 'backend',
+    turnProtocol: 'google-interactions',
+    keyPatterns: [
+      String.raw`AIza[A-Za-z0-9_-]{20,}`,
+      String.raw`AQ\.[A-Za-z0-9._-]{20,}`,
+    ],
     baseUrl: 'https://generativelanguage.googleapis.com',
   },
   {
     id: 'xai',
     displayName: 'xAI',
     kind: 'backend',
+    turnProtocol: 'openai-responses',
+    keyPatterns: [String.raw`xai-[A-Za-z0-9_-]{12,}`],
     baseUrl: XAI_DEFAULT_ENDPOINT,
   },
   {
     id: 'deepseek',
     displayName: 'DeepSeek',
     kind: 'backend',
+    turnProtocol: 'openai-responses',
+    keyPatterns: SK_KEYS,
     baseUrl: 'https://api.deepseek.com',
   },
   {
     id: 'moonshot',
     displayName: 'Moonshot',
     kind: 'backend',
+    turnProtocol: 'openai-responses',
+    keyPatterns: SK_KEYS,
     // Kimi Code models never reach this: their coding baseUrl wins as the
     // per-model override.
     baseUrl: {
@@ -121,6 +140,8 @@ const MANIFEST = [
     id: 'dashscope',
     displayName: 'Qwen',
     kind: 'backend',
+    turnProtocol: 'openai-responses',
+    keyPatterns: SK_KEYS,
     baseUrl: {
       china: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
       international: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
@@ -130,6 +151,8 @@ const MANIFEST = [
     id: 'minimax',
     displayName: 'MiniMax',
     kind: 'backend',
+    turnProtocol: 'openai-responses',
+    keyPatterns: SK_KEYS,
     baseUrl: {
       china: 'https://api.minimax.cn/v1',
       international: 'https://api.minimax.io/v1',
@@ -139,18 +162,23 @@ const MANIFEST = [
     id: 'glm',
     displayName: 'GLM',
     kind: 'backend',
+    turnProtocol: 'openai-responses',
+    keyPatterns: SK_KEYS,
     baseUrl: GLM_BASE_URLS,
   },
   {
     id: 'meta',
     displayName: 'Meta',
     kind: 'backend',
+    turnProtocol: 'openai-responses',
+    keyPatterns: SK_KEYS,
     baseUrl: 'https://api.meta.ai/v1',
   },
   {
     id: 'kimiCode',
     displayName: 'Kimi Code',
     kind: 'plan-key',
+    keyPatterns: SK_KEYS,
     apiKeyEnvName: 'KIMI_CODE_API_KEY',
   },
   {
@@ -165,8 +193,9 @@ const MANIFEST = [
   },
 ] as const satisfies readonly ModelProviderPlugin[];
 
-/** Every model provider plugin, in display order. */
-const MODEL_PROVIDER_PLUGINS: readonly ModelProviderPlugin[] = MANIFEST;
+const keyProviders = MANIFEST.filter(
+  (provider) => provider.kind !== 'unserved',
+);
 
 /** Ids of the providers users can configure a direct API key for. */
 export type ApiKeyProviderId = Extract<
@@ -180,32 +209,8 @@ export type ApiKeyProviderId = Extract<
  * Order = display order in the settings key rows.
  */
 export const API_KEY_PROVIDER_IDS: readonly ApiKeyProviderId[] = Object.freeze(
-  MANIFEST.flatMap((plugin) => (plugin.kind === 'unserved' ? [] : [plugin.id])),
+  keyProviders.map((provider) => provider.id),
 );
-
-const SK_KEY = String.raw`sk-[A-Za-z0-9_-]{12,}`;
-
-/**
- * The key shapes each API-key provider issues, as regular expression
- * sources. Keyed by every key provider, so a provider cannot be added
- * without naming its key shape, and so cannot ship with its keys unredacted.
- */
-const API_KEY_SHAPES = {
-  openai: [SK_KEY],
-  anthropic: [SK_KEY],
-  google: [
-    String.raw`AIza[A-Za-z0-9_-]{20,}`,
-    String.raw`AQ\.[A-Za-z0-9._-]{20,}`,
-  ],
-  xai: [String.raw`xai-[A-Za-z0-9_-]{12,}`],
-  deepseek: [SK_KEY],
-  moonshot: [SK_KEY],
-  dashscope: [SK_KEY],
-  minimax: [SK_KEY],
-  glm: [SK_KEY],
-  meta: [SK_KEY],
-  kimiCode: [SK_KEY],
-} as const satisfies Record<ApiKeyProviderId, readonly string[]>;
 
 /**
  * Any provider's API key, as one regular expression source with no anchors
@@ -213,7 +218,7 @@ const API_KEY_SHAPES = {
  * global, an input check anchors it.
  */
 export const API_KEY_PATTERN_SOURCE = [
-  ...new Set(Object.values(API_KEY_SHAPES).flat()),
+  ...new Set(keyProviders.flatMap((provider) => provider.keyPatterns)),
 ].join('|');
 
 /** Providers with a China and an international platform. */
@@ -226,21 +231,18 @@ export type RegionalProviderId = Extract<
  * The protocol each provider a run's conversation can be bound to (its
  * backend) serves that conversation on, keyed by plugin id.
  */
-export const BACKEND_PROTOCOLS = Object.freeze({
-  openai: 'openai-responses',
-  anthropic: 'anthropic-messages',
-  google: 'google-interactions',
-  xai: 'openai-responses',
-  deepseek: 'openai-responses',
-  moonshot: 'openai-responses',
-  dashscope: 'openai-responses',
-  minimax: 'openai-responses',
-  glm: 'openai-responses',
-  meta: 'openai-responses',
-} satisfies Record<
-  Extract<(typeof MANIFEST)[number], { readonly kind: 'backend' }>['id'],
-  typeof TurnProtocolSchema.Type
->);
+export const BACKEND_PROTOCOLS = Object.freeze(
+  // cast: each backend contributes its own id and protocol as one entry.
+  Object.fromEntries(
+    MANIFEST.filter((provider) => provider.kind === 'backend').map(
+      ({ id, turnProtocol }) => [id, turnProtocol] as const,
+    ),
+  ) as {
+    [
+      P in Extract<(typeof MANIFEST)[number], { kind: 'backend' }> as P['id']
+    ]: P['turnProtocol'];
+  },
+);
 
 /** A provider a run's conversation can be bound to: its backend. */
 export type BackendProviderId = keyof typeof BACKEND_PROTOCOLS;
@@ -249,7 +251,7 @@ export type BackendProviderId = keyof typeof BACKEND_PROTOCOLS;
 export function findModelProviderPlugin(
   id: string,
 ): ModelProviderPlugin | undefined {
-  return MODEL_PROVIDER_PLUGINS.find((plugin) => plugin.id === id);
+  return MANIFEST.find((plugin) => plugin.id === id);
 }
 
 type AssertNever<T extends never> = T;
