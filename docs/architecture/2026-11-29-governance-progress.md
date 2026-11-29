@@ -70,8 +70,20 @@ live catalog supplies that same service key. Applying oxlint's cycle rule to
 the original tool sources reported exactly those three files. It passes on the
 migrated tree and runs on all harness tool source files in the lint gate.
 
+## Resume ownership
+
+The resume module owns the common refusal answer and follows a child run's
+open call to the parent that can resume it. The follow-up sender and the
+request controller both use that operation. This removes the direct import
+from the resume implementation back to follow-up delivery. The refusal value,
+activation decision, effect context and ordering of wake operations are
+unchanged.
+
 ## Open work
 
-- Review resume ownership in the seven-file agent component. Stored checkpoint
-  refusal, queued follow-ups, child recovery and the active run loop all reach
-  the same resume path. Preserve their session and fiber lifetimes.
+- The seven agent modules still form a runtime component. The two remaining
+  paths return to resume through child recovery and through a tool call's
+  inbox. Breaking both at session construction would change the run registry's
+  responsibilities. Before that change, decide whether resume belongs on the
+  registry that manages live fibers or on the session that owns persisted runs.
+  Preserve launch keys, per-run serialization and scope on both paths.
