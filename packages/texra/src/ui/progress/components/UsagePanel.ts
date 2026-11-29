@@ -22,6 +22,7 @@ import { designTokens } from '@ui/styles';
 import { usageCost, usageCostLabel } from '@ui/copy/modelAccess';
 import {
   OWN_USAGE_LABEL,
+  agentsSpent,
   visibleTokenStats,
   type TokenUsageStat,
 } from '@ui/copy/tokenUsage';
@@ -221,16 +222,7 @@ export class UsagePanel extends LitElement {
   private ownShareLabel(): string | undefined {
     const own = this.ownUsage;
     const total = this.usage;
-    // Tokens too, not cost alone: under a subscription both costs can be
-    // zero while the agents' tokens are in the total.
-    if (
-      !total ||
-      !own ||
-      (own.cost === total.cost &&
-        own.inputTokens === total.inputTokens &&
-        own.outputTokens === total.outputTokens)
-    )
-      return undefined;
+    if (!total || !own || !agentsSpent(own, total)) return undefined;
     return `${OWN_USAGE_LABEL}: ${formatCompactTokenCount(own.inputTokens)} input, ${formatCompactTokenCount(own.outputTokens)} output tokens, ${usageCostLabel(own)}. The total includes its agents.`;
   }
 
