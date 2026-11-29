@@ -2312,7 +2312,7 @@ type SkillDisplayItem = typeof SkillDisplayItemSchema.Type;
 One discovered skill projected for host settings displays.
 
 ```ts
-const SkillDisplayItemSchema: Struct<{ readonly name: String; readonly description: String; readonly scope: Literals<readonly ["bundled", "user", "project", "interop", "custom"]>; readonly label: String; readonly path: String; readonly enabled: Boolean; }>
+const SkillDisplayItemSchema: Struct<{ readonly name: String; readonly description: String; readonly scope: Literals<readonly ["bundled", "user", "project", "interop", "custom"]>; readonly label: String; readonly path: String; readonly enabled: Boolean; readonly locked: Boolean; }>
 ```
 
 ## SkillNameSchema

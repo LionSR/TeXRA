@@ -1278,7 +1278,7 @@ installed plugins' as they load now, and the bundled ones the host
 installed. Every read answers with the discovery issues beside the skills.
 
 ```ts
-const Skills: Readonly<{ readonly display: (roots: SkillRoots) => Effect<{ skills: { readonly name: string; readonly description: string; readonly scope: "user" | "bundled" | "project" | "interop" | "custom"; readonly label: string; readonly path: string; readonly enabled: boolean; }[]; issues: { readonly message: string; readonly path?: string | undefined; }[]; }, StateReadFailed, FileSystem>; readonly enabled: (roots: SkillRoots, options?: SkillSourceOptions | undefined) => Effect<{ skills: { readonly name: string; readonly description: string; readonly scope: "user" | "bundled" | "project" | "interop" | "custom"; readonly label: string; readonly path: string; readonly enabled: boolean; }[]; issues: SkillLoadIssue[]; }, StateReadFailed, FileSystem>; }>
+const Skills: Readonly<{ readonly display: (roots: SkillRoots) => Effect<{ skills: { readonly name: string; readonly description: string; readonly scope: "user" | "bundled" | "project" | "interop" | "custom"; readonly label: string; readonly path: string; readonly enabled: boolean; readonly locked: boolean; }[]; issues: { readonly message: string; readonly path?: string | undefined; }[]; }, StateReadFailed, FileSystem>; readonly enabled: (roots: SkillRoots, options?: SkillSourceOptions | undefined) => Effect<{ skills: { readonly name: string; readonly description: string; readonly scope: "user" | "bundled" | "project" | "interop" | "custom"; readonly label: string; readonly path: string; readonly enabled: boolean; readonly locked: boolean; }[]; issues: SkillLoadIssue[]; }, StateReadFailed, FileSystem>; }>
 ```
 
 ## StorageInventory

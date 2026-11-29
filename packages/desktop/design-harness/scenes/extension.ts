@@ -195,7 +195,7 @@ function firstRun(
 
 /** The providers a first run finds: with a model ready, a ChatGPT
  *  subscription and an Anthropic key; without, none. */
-const SETUP_MODELS: HostSnapshot['setupModels'] = [
+const SETUP_MODELS: HostSnapshot['setup']['models'] = [
   {
     provider: 'openai',
     label: 'OpenAI',
@@ -203,7 +203,6 @@ const SETUP_MODELS: HostSnapshot['setupModels'] = [
     usageRoute: 'chatgpt-subscription',
   },
   { provider: 'anthropic', label: 'Anthropic', availability: 'provider-key' },
-  { provider: 'google', label: 'Google', availability: 'missing-key' },
 ];
 
 function firstRunHost(
@@ -214,11 +213,10 @@ function firstRunHost(
   return {
     ...base,
     onboarding,
-    setupModels: SETUP_MODELS.map((model) =>
+    setup:
       onboarding === 'needs-credential'
-        ? { ...model, availability: 'missing-key', usageRoute: undefined }
-        : model,
-    ),
+        ? { models: [], ready: false, chatGptSignIn: true }
+        : { models: SETUP_MODELS, ready: true, chatGptSignIn: false },
     banners: {
       ...base.banners,
       dependency: missingTools,

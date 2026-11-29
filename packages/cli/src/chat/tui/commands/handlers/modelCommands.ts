@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 
-import { selectModel, type ReasoningEffort } from '@texra-ai/llm';
+import type { ReasoningEffort } from '@texra-ai/llm';
 import {
   type ProcessServices,
   setReasoningLevel,
@@ -11,6 +11,7 @@ import { loadModelOptions } from '@texra/model/setupCredentialAccess';
 import {
   modelChoiceWithEffort,
   REASONING_LEVEL_LABELS,
+  modelRefOf,
 } from '@texra/shared/model/modelPicker';
 import {
   rootRunId,
@@ -147,10 +148,10 @@ export const applyCliModelPick = Effect.fn('applyCliModelPick')(function* (
   context: SlashCommandContext,
 ) {
   const current = currentChatModel(context.session);
-  const ref = selectModel(pick.model)?.config.ref ?? pick.model.trim();
+  const ref = modelRefOf(pick.model.trim());
   if (pick.effort === undefined) {
     yield* applyCliModelSelection(
-      selectModel(current)?.config.ref === ref ? current : pick.model,
+      modelRefOf(current) === ref ? current : pick.model,
       context,
     );
     return;
@@ -170,10 +171,10 @@ export const applyCliEffortSelection = Effect.fn('applyCliEffortSelection')(
   function* (rawEffort: string, context: SlashCommandContext) {
     const current = currentChatModel(context.session);
     const [option] = yield* loadModelOptions(context.stores, [current]);
-    const ref = selectModel(current)?.config.ref ?? current;
+    const ref = modelRefOf(current);
     const label = option?.label ?? getModelLabel(ref);
     const efforts = option?.efforts;
-    if (efforts === undefined || efforts.levels.length <= 1) {
+    if (efforts === undefined) {
       return yield* new CliUsageError({
         message: `${label} does not offer selectable reasoning effort levels.`,
       });

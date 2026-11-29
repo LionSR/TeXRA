@@ -10,7 +10,7 @@ import { OWN_API_KEYS, usageRouteBadge } from '@ui/copy/modelAccess';
 import { formatApprovalPolicy } from '@ui/copy/approvalPolicy';
 import { RUN_GRANT_NOUN, RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
 import { usageCostLabel } from '@ui/copy/modelAccess';
-import { OWN_USAGE_LABEL } from '@ui/copy/tokenUsage';
+import { OWN_USAGE_LABEL, agentsSpent } from '@ui/copy/tokenUsage';
 import { runStatus } from '@ui/copy/runStatus';
 
 import { formatResumeCommand } from '../../runtime/resumeCommand';
@@ -79,7 +79,8 @@ export function taskCostStatus(
 
 function costStatusLines(cost: CliSessionCostStatus | undefined): string[] {
   if (cost === undefined) return [];
-  if (cost.agents.length === 0) return [`cost: ${usageCostLabel(cost.total)}`];
+  if (!agentsSpent(cost.own, cost.total))
+    return [`cost: ${usageCostLabel(cost.total)}`];
   return [
     `cost: ${usageCostLabel(cost.total)}, agents included`,
     `  ${OWN_USAGE_LABEL.toLowerCase()}: ${usageCostLabel(cost.own)}`,

@@ -168,7 +168,7 @@ export const HostCommandSchema = Schema.Union([
     grant: Schema.optional(Schema.Literals(APPROVAL_BYPASS_KINDS)),
   }),
   // The New-task state's banners and the welcome page (host-owned state,
-  // HostSnapshot.banners, .onboarding, .setupModels and .foundProjects).
+  // HostSnapshot.banners, .onboarding, .setup and .foundProjects).
   Schema.Struct({
     kind: Schema.Literal('apiKeyBanner'),
     action: Schema.Literals(['set', 'guide']),

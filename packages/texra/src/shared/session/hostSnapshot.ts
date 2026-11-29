@@ -156,8 +156,18 @@ export const HostSnapshotSchema = Schema.Struct({
     ),
   }),
   onboarding: OnboardingFunnelStateSchema,
-  /** The welcome page's model providers, in the order it lists them. */
-  setupModels: Schema.Array(SetupModelSchema),
+  /** The welcome page's Models band, from one read of the providers. */
+  setup: Schema.Struct({
+    /** The providers with a credential, in the order the page lists them;
+     *  one whose key could not be read is among them, saying so. */
+    models: Schema.Array(SetupModelSchema),
+    /** Whether a run can start on one of them: the answer `onboarding`
+     *  is derived from. */
+    ready: Schema.Boolean,
+    /** Whether signing in to ChatGPT is still a way to add a model: no
+     *  ChatGPT subscription pays for one yet. */
+    chatGptSignIn: Schema.Boolean,
+  }),
   /** The folders other agents' history names; null on a host whose window
    *  cannot open another folder. */
   foundProjects: Schema.NullOr(FoundProjectsSchema),
@@ -179,7 +189,7 @@ export function emptyHostSnapshot(project: ProjectDisplay): HostSnapshot {
       service: null,
     },
     onboarding: 'done',
-    setupModels: [],
+    setup: { models: [], ready: false, chatGptSignIn: true },
     foundProjects: null,
   };
 }

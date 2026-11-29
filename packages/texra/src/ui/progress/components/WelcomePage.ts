@@ -57,7 +57,7 @@ const plural = (count: number, noun: string): string =>
  * to connect one, the ways to get a project in (the folders other agents'
  * history names, a starter for a folder with no LaTeX files), and the step
  * that ends the funnel. The host owns every fact on it
- * (`HostSnapshot.onboarding`, `.setupModels`, `.foundProjects`,
+ * (`HostSnapshot.onboarding`, `.setup`, `.foundProjects`,
  * `.banners.gettingStarted`); the page holds only which found folders are
  * checked and which lists are open.
  */
@@ -253,21 +253,13 @@ export class WelcomePage extends TexraElement {
   }
 
   private renderModels(): TemplateResult {
-    const { setupModels, onboarding } = this.host;
-    // A provider with no key is one of the ways below, not a row; one whose
-    // key could not be read is shown, saying so.
-    const shown = setupModels.filter(
-      (model) => model.availability !== 'missing-key',
-    );
-    const ready = shown.some(isModelOptionAvailable);
+    const { setup, onboarding } = this.host;
+    const { ready } = setup;
     const adding = this.addingModels ?? !ready;
-    const chatGptPays = setupModels.some(
-      (model) => model.usageRoute === 'chatgpt-subscription',
-    );
     return renderBand({
       id: 'welcome-models',
       name: 'Models',
-      rows: html`${shown.map((model) => this.renderModel(model))}
+      rows: html`${setup.models.map((model) => this.renderModel(model))}
       ${
         ready
           ? renderRow({
@@ -287,7 +279,7 @@ export class WelcomePage extends TexraElement {
           : nothing
       }
       ${
-        adding && !chatGptPays
+        adding && setup.chatGptSignIn
           ? this.renderWay({
               id: 'onboardingChatGptButton',
               icon: 'comments',

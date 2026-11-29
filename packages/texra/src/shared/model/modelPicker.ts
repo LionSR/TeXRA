@@ -88,6 +88,12 @@ export function effectiveReasoningLevel(
   return efforts === undefined ? named : nearestEffort(efforts.levels, named);
 }
 
+/** The model a selection names without its effort or mode, for matching a
+ *  host's rows; a string that names no model is returned as written. */
+export function modelRefOf(model: string): string {
+  return selectModel(model)?.config.ref ?? model;
+}
+
 /**
  * Format `ref` at `level`, preserving any active `+mode` (such as `+pro`)
  * when `currentSelected` names the same model.
