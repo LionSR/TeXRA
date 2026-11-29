@@ -83,47 +83,43 @@ export function choose<T>(
   ).pipe(Effect.map(({ response }) => choices[response]?.value));
 }
 
+/** A box with nothing to answer, finished when the user closes it. One that
+ *  cannot be shown is logged at warn with what it said. */
+const notice = (
+  parent: BrowserWindow | undefined,
+  type: NoticeLevel,
+  message: string,
+  project?: string,
+): Effect.Effect<void> =>
+  choose(parent, { type, message, project, choices: [] }).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning(`${error.message}: ${message}`).pipe(
+        withLogChannel('desktop'),
+      ),
+    ),
+    Effect.asVoid,
+  );
+
 /** Show a box with nothing to answer on a fiber of `scope`, without waiting
- *  for the user. One that cannot be shown is logged with what it said, and
- *  once `scope` has closed a notice starts nothing. */
+ *  for the user; once `scope` has closed a notice starts nothing. */
 export const noticeIn =
   (scope: Scope.Scope) =>
   (type: 'info' | 'warning', message: string): Effect.Effect<void> =>
-    choose(undefined, { type, message, choices: [] }).pipe(
-      Effect.catch((error) =>
-        Effect.logWarning(`${error.message}: ${message}`).pipe(
-          withLogChannel('desktop'),
-        ),
-      ),
-      Effect.forkIn(scope),
-      Effect.asVoid,
-    );
+    notice(undefined, type, message).pipe(Effect.forkIn(scope), Effect.asVoid);
 
 export function createDesktopDialogs(
   window: BrowserWindow,
   /** The window's fibers, where a notice waits for its dismissal. */
   spawn: DesktopSpawn,
 ) {
-  /** A message box nobody answers or waits for, held by the window; one
-   *  the window cannot show is logged at warn with what it said, and once the window's scope
-   *  has closed a notice starts nothing. */
+  /** A message box nobody answers or waits for, held by the window; once
+   *  the window's scope has closed a notice starts nothing. */
   const notify = (
     level: NoticeLevel,
     message: string,
     project?: string,
   ): Effect.Effect<void> =>
-    Effect.sync(() =>
-      spawn(
-        choose(window, { type: level, message, project, choices: [] }).pipe(
-          Effect.catch((error) =>
-            Effect.logWarning(`${error.message}: ${message}`).pipe(
-              withLogChannel('desktop'),
-            ),
-          ),
-          Effect.asVoid,
-        ),
-      ),
-    );
+    Effect.sync(() => spawn(notice(window, level, message, project)));
   return {
     notify,
     confirm: (question: ConfirmQuestion): Effect.Effect<boolean, HostFailed> =>
