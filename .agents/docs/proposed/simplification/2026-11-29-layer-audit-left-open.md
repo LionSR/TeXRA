@@ -75,11 +75,9 @@ What follows is left open, in the order worth taking.
   level and "Pro", which `modelSelectionLabel` words for two other callers.
   `packages/cli/src/chat/tui/forms/EffortListForm.tsx` rebuilds
   `ref+mode` by hand.
-- **The terminal's `/login` composes the signed-in sentence** that
-  `announceSignIn`
-  (`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts`)
-  composes for the GUI hosts; `announceSignIn` also drops a cancelled
-  sign-in, which the terminal reports.
+- **Implemented.** The terminal, GUI and headless CLI read the signed-in
+  message from `SUBSCRIPTION_AUTH_COPY` using the provider and account.
+  Each host retains its own cancellation and output contract.
 - **The settings nav guesses "this host has an editor"** from the LaTeX
   page's payload (`packages/texra/src/ui/settings/SettingsApp.ts`).
 - **The setup run's first instruction** is in

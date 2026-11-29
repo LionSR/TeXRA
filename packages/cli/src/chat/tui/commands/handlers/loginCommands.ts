@@ -24,10 +24,7 @@ import {
   type LoginTransport,
   type CliLogoutTarget,
 } from '@cli/runtime/models/loginOptions';
-import {
-  subscriptionProvider,
-  type SubscriptionProviderId,
-} from '@texra/controllers/modelAccess/subscriptionProviders';
+import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 
 import {
@@ -71,9 +68,8 @@ const loginToSubscription = Effect.fn('loginToSubscription')(function* (
   const account = yield* signInCliSubscription(stores, providerId, transport, {
     writeProgress: output.writeProgress,
   });
-  const { displayName, modelFamily } = subscriptionProvider(providerId);
   output.appendOutcome(
-    ACCOUNT_OUTCOME.signedInEnabled(displayName, account.label, modelFamily),
+    SUBSCRIPTION_AUTH_COPY[providerId].signedInEnabled(account.label),
   );
 });
 

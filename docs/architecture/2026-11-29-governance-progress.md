@@ -176,6 +176,19 @@ two workspaces named `work`. Each reached its own server, and a subsequent
 task in the first workspace reused that server. The missing-binary
 preflight and help path can both exit before building the fixture.
 
+## Subscription sign-in outcome
+
+The provider's copy table owns the enabled-model sign-in message. The GUI,
+terminal and headless CLI pass the account label to the selected provider.
+All three previously had to bring the same provider's name and model family
+to the formatter. Cancellation and result delivery still belong to each host.
+
+Before-and-after runs with isolated OAuth and terminal I/O covered success
+with and without an email, cancellation and failure for ChatGPT and Grok.
+They matched for text, exit codes, JSON and NDJSON, including the ChatGPT
+account ID. The six Kimi and GLM plan states also matched. Eleven existing
+tests across five suites passed.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining
