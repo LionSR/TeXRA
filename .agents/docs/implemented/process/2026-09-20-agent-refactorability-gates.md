@@ -91,8 +91,8 @@ evidence cites the id, says what changed, and deletes or rewrites the entry.
 - The versions `packages/harness` redeclares come from the pnpm `catalog:`
   in `pnpm-workspace.yaml`, one source for both manifests.
 - Single-site dependencies that a few lines replace were removed.
-  `content-disposition` (RFC 6266/5987 filename decoding),
-  `diff-match-patch` (fuzzy `patch_apply` onto a file the user changed) and
-  `ipaddr.js` (the SSRF range classification in the web fetch tool) stay
-  for the reasons given. `pretty-bytes` stayed by owner ruling
+  `ipaddr.js` (the SSRF range classification in the web fetch tool) stays
+  for the reason given. `content-disposition` and `diff-match-patch` (fuzzy
+  `patch_apply` onto a file the user changed) went with the code that used
+  them, the latter after #15229. `pretty-bytes` stayed by owner ruling
   (2026-10-06) until Effect's `ByteSize.format` replaced it (2026-11-28).

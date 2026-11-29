@@ -288,7 +288,8 @@ in `node_modules/effect` instead of guessing a pattern.
   services you need; when a context must travel, `Context.pick(A, B)(ctx)`
   (`tools/liveTools.ts`).
 - **A service with a sensible default is a `Context.Reference`**, never a
-  hand-provided null (`RunCall`, `ChildRuns`).
+  hand-provided null (`LaunchKeys`, `ChildRunBudget`, `CommandDirs`).
+  A service every caller must provide stays a `Context.Service` (`RunCall`).
 - **Serialize async work through Effect** (concurrency primitives, or
   `withPerKeyLane` in `packages/harness/src/utils/core/perKeyQueue.ts` for one
   at a time per key), never a hand-written promise chain. Release resources on

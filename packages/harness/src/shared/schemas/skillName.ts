@@ -16,18 +16,14 @@ export const SkillNameSchema = Schema.String.pipe(
     encode: SchemaGetter.passthrough(),
   }),
 )
+  .check(Schema.isNonEmpty({ message: 'Skill name is required' }))
   .check(
-    Schema.makeFilter((name) => name.length > 0, {
-      message: 'Skill name is required',
-    }),
-  )
-  .check(
-    Schema.makeFilter((name) => name.length <= SKILL_NAME_MAX_LENGTH, {
+    Schema.isMaxLength(SKILL_NAME_MAX_LENGTH, {
       message: `Skill name must be at most ${SKILL_NAME_MAX_LENGTH} characters`,
     }),
   )
   .check(
-    Schema.makeFilter((name) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(name), {
+    Schema.isPattern(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/, {
       message:
         'Skill name must contain only lowercase letters, digits, and hyphens',
     }),

@@ -47,12 +47,17 @@ decision that note names.
    captured output printed by `assertSuccess`. One
    `buildCli({ outfile, flags, env, resources })` needs that decided: throw
    everywhere and stream the build's output, or keep the capture.
+   **Landed 2026-11-29:** `runCliBuild` in `validationAgent.mjs` throws and
+   streams the output at every site
+   (`2026-11-29-natives-left-open.md`).
 2. **"A named terminal, shown, sent a command" is written twice in the
    extension** (`gitCommands.ts`, `SettingsViewProvider.ts`) beside
    `revealTerminal` (`packages/extension/src/frontend/setupTerminalRunner.ts`),
    which reuses a running terminal of the same name. Routing both through it
    sends a second install command into a terminal that may still be running
    the first; decide whether that is wanted.
+   **Declined 2026-11-29:** it would type into a `sudo` prompt the first
+   install may still hold (`2026-11-29-natives-left-open.md`).
 3. **VS Code's "open this file in an editor" has two copies beside
    `openFileInEditor`** (`SettingsViewProvider.ts`,
    `VscodeToolEditApprovalHost.ts`). The owner shows an editor that is

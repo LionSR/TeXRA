@@ -17,12 +17,10 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "diff": "catalog:",
-    "diff-match-patch": "catalog:",
     "effect": "catalog:",
     "glob": "catalog:",
     "highlight.js": "^11.12.0",
     "highlightjs-lean": "^1.2.0",
-    "http-status-codes": "catalog:",
     "katex": "^0.19.1",
     "lit": "^3.3.3",
     "lru-cache": "catalog:",
@@ -33,7 +31,6 @@
     "which": "catalog:"
   },
   "devDependencies": {
-    "@types/diff-match-patch": "^1.0.36",
     "@types/sortablejs": "^1.15.9"
   }
 }

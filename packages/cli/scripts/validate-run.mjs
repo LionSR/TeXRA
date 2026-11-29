@@ -26,6 +26,7 @@ import { loadPtySpawn } from './nodePtySpawnHelper.mjs';
 import {
   buildValidationCli,
   projectStore,
+  runCliBuild,
   splitValidationAgent,
   VALIDATION_FAKE_API_KEY,
   VALIDATION_PROVIDER_KEYS,
@@ -3644,33 +3645,23 @@ async function validateCliRunArtifacts(options = {}) {
 
 function buildValidationBundle() {
   buildValidationCli(binaryPath);
-  assertSuccess(
-    run(process.execPath, ['scripts/build-bundle.mjs'], {
-      cwd: cliRoot,
-      env: {
-        TEXRA_CLI_BUNDLE_OUTFILE: nextBuildPath,
-        TEXRA_BUILD_VERSION: NEXT_BUILD,
-      },
-    }),
-    'build the next-build CLI',
-  );
-  assertSuccess(
-    run(process.execPath, ['scripts/build-bundle.mjs', '--host-harness'], {
-      cwd: cliRoot,
-      env: { TEXRA_CLI_BUNDLE_OUTFILE: hostHarnessPath },
-    }),
-    'build the service host harness',
-  );
-  assertSuccess(
-    run(process.execPath, ['scripts/build-bundle.mjs', '--sdk-harness'], {
-      cwd: cliRoot,
-      env: {
-        TEXRA_CLI_BUNDLE_OUTFILE: sdkHarnessPath,
-        TEXRA_CLI_INCLUDE_INTERNAL_VALIDATION_MODEL: '1',
-      },
-    }),
-    'build the SDK harness',
-  );
+  runCliBuild('build-bundle.mjs', {
+    env: {
+      TEXRA_CLI_BUNDLE_OUTFILE: nextBuildPath,
+      TEXRA_BUILD_VERSION: NEXT_BUILD,
+    },
+  });
+  runCliBuild('build-bundle.mjs', {
+    flags: ['--host-harness'],
+    env: { TEXRA_CLI_BUNDLE_OUTFILE: hostHarnessPath },
+  });
+  runCliBuild('build-bundle.mjs', {
+    flags: ['--sdk-harness'],
+    env: {
+      TEXRA_CLI_BUNDLE_OUTFILE: sdkHarnessPath,
+      TEXRA_CLI_INCLUDE_INTERNAL_VALIDATION_MODEL: '1',
+    },
+  });
 }
 
 const args = parseArgs(process.argv.slice(2));

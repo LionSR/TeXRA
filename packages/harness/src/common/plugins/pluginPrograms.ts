@@ -26,7 +26,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Array as Arr, Effect, FileSystem, Result } from 'effect';
+import { Effect, FileSystem, Result } from 'effect';
 
 // Local imports
 import { meansAbsent } from '@utils/files/fsEntryExists';
@@ -300,30 +300,29 @@ export const readPrograms = Effect.fn('readPrograms')(function* ({
       loaded: [],
       refused: [refusal('', 'it is not a directory (a link is not followed)')],
     };
-  const read = yield* Effect.forEach(
+  const [loaded, refused] = yield* Effect.partition(
     listed.success,
     (entry) =>
       Effect.gen(function* () {
-        const refused = (reason: string) => Result.fail(refusal(entry, reason));
+        const refused = (reason: string) => Effect.fail(refusal(entry, reason));
         const base = entry.slice(0, -'.js'.length);
         if (!PROGRAM_NAME.test(base))
-          return refused(
+          return yield* refused(
             'its name must be lowercase letters, digits and hyphens',
           );
         const declared = yield* readDeclaredFile(path.join(root, entry), USES);
-        if (declared === null) return refused('it is no longer there');
-        if (Result.isFailure(declared)) return refused(declared.failure);
+        if (declared === null) return yield* refused('it is no longer there');
+        if (Result.isFailure(declared)) return yield* refused(declared.failure);
         const { description, names, source } = declared.success;
-        return Result.succeed({
+        return {
           name: `${prefix}:${base}`,
           description,
           tools: names,
           source,
-        } satisfies PluginProgram);
+        } satisfies PluginProgram;
       }),
     { concurrency: 8 },
   );
-  const [loaded, refused] = Arr.separate(read);
   return { loaded, refused };
 });
 

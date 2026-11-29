@@ -26,7 +26,6 @@ import {
 } from 'effect';
 import { Tar } from 'effect/encoding';
 import { HttpClient } from 'effect/http';
-import { StatusCodes } from 'http-status-codes';
 
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { toErrorMessage, hasExtension } from '@texra-ai/worldline/schemas';
@@ -226,13 +225,13 @@ function downloadFileOnce(
     // covering connection establishment and body streaming.
     const response = yield* HttpClient.withScope(client).get(url);
 
-    if (response.status === StatusCodes.NOT_FOUND) {
+    if (response.status === 404) {
       return yield* new ArxivSourcePermanentError({
         message: 'Source not available for this arXiv ID',
       });
     }
 
-    if (response.status !== StatusCodes.OK) {
+    if (response.status !== 200) {
       const message = `Failed to download: HTTP ${response.status}`;
       return yield* isTransientHttpStatus(response.status)
         ? new ArxivSourceTransientError({ message, cause: response.status })
