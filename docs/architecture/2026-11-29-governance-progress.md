@@ -27,10 +27,27 @@ Negative fixtures covered a bare provider import, a scoped provider subpath, an
 internal alias, and an unrelated package with the same name prefix. This closes
 item 2 of the November 29 consolidation audit.
 
+## Extension documents
+
+The build and both package validators now read the archive names and canonical
+sources of the Marketplace README and changelog from the same table. The
+source validator catches a missing root changelog even when staging still
+holds an older copy. The actual VSIX passed the content verifier before and
+after migration, including the Markdown links rewritten by vsce.
+
+## Package dependency review
+
+A TypeScript resolution scan of 1,171 tracked TS and TSX source files found
+15 directed edges between packages and no package-level cycle among those
+edges. The scan covered imports resolved into workspace packages under the
+root compiler options. It did not cover stylesheet imports or intra-package
+cycles. The standalone trace viewer reaches into the desktop renderer for
+document-level styles. Its stylesheet also imports the desktop palette.
+
 ## Open work
 
-- Trace the README and changelog paths through the extension packaging command,
-  the source validator, and the VSIX validator. Verify the actual archive before
-  changing path ownership or Markdown normalization.
-- Review cross-package imports and existing architectural checks before selecting
-  a core-module migration. Product, storage and host contracts still need review.
+- Check the shared UI's ownership of document styles and the palette against
+  the desktop renderer, the design harness and exported traces. Preserve the
+  ordering of layered controls and unlayered Monaco styles.
+- The harness layer guide documents an agent/tools cycle. Identify individual
+  runtime and type-only edges before selecting a migration.
