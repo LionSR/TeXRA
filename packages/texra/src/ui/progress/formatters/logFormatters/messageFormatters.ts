@@ -135,9 +135,7 @@ function formatReceivedMessageTemplate(
 export function formatUserMessageTemplate(row: UserRow): FormatResult {
   if (row.sender !== undefined)
     return formatReceivedMessageTemplate(row, row.sender);
-  const { timestamp, scriptSummary, forkAt, media } = row;
-  // prettier-ignore
-  return html`<user-message .text=${row.text.full} .timestamp=${timestamp} .scriptSummary=${scriptSummary ?? null} .forkAt=${forkAt ?? null} .media=${media}></user-message>`;
+  return html`<user-message .row=${row}></user-message>`;
 }
 
 /** Format progress status entry as TemplateResult. */

@@ -139,7 +139,6 @@ interface DetailsSummaryOptions {
   /** What the label acts on (a path, a command), in the reading color
    *  beside the quieter label. */
   detail?: string;
-  timestamp?: { display: string; tooltip: string };
   copyButton?: {
     title: string;
     content: string;
@@ -160,15 +159,10 @@ export function buildDetailsSummary(
     labelClass = 'label',
     title,
     detail,
-    timestamp,
     copyButton,
     extraContent,
   } = options;
   const iconTemplate = renderIconOrSpinner(running, iconName, 'icon');
-  // prettier-ignore
-  const timestampTemplate = timestamp
-    ? html` <span class="timestamp" title=${timestamp.tooltip}><bdi dir="ltr">${timestamp.display}</bdi></span>`
-    : nothing;
   const copyTemplate = copyButton
     ? html`<copy-button
         .text=${copyButton.content}
@@ -177,7 +171,7 @@ export function buildDetailsSummary(
     : nothing;
   const extraTemplate = extraContent ?? nothing;
   // prettier-ignore
-  return html`<div slot="summary" class="details-summary">${iconTemplate} <span class=${labelClass} dir="auto" title=${ifDefined(title)}>${label}${detail ? html`${label ? ' ' : nothing}<span class="summary-detail">${detail}</span>` : nothing}</span>${extraTemplate}${timestampTemplate}${copyTemplate}</div>`;
+  return html`<div slot="summary" class="details-summary">${iconTemplate} <span class=${labelClass} dir="auto" title=${ifDefined(title)}>${label}${detail ? html`${label ? ' ' : nothing}<span class="summary-detail">${detail}</span>` : nothing}</span>${extraTemplate}${copyTemplate}</div>`;
 }
 
 /**

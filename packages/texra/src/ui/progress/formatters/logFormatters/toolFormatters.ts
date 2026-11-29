@@ -165,7 +165,6 @@ export function formatToolUseTemplate(
   const named =
     headerPreview === '' || (!opensWithName && (!iconNamesTool || running));
   return buildToolUseDetails({
-    row,
     iconName,
     running: running && model.userInstruction === undefined,
     label: named ? model.headerLabel : '',

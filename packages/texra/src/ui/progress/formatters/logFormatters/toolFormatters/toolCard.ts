@@ -7,7 +7,6 @@ import { html, nothing, type TemplateResult } from 'lit';
 import type { ClassInfo } from 'lit/directives/class-map.js';
 import { buildDetailsCard } from '@ui/progress/formatters/htmlBuilders';
 import type { IconName } from '@ui/wa/iconNames';
-import type { TranscriptRowBase } from '@texra-ai/worldline/transcript';
 
 // Side-effect imports - register WA components
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
@@ -20,7 +19,6 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
  * tool-use-only state flags and summary-row controls.
  */
 export function buildToolUseDetails(opts: {
-  row: Pick<TranscriptRowBase, 'id' | 'timestamp'>;
   iconName: IconName;
   /** Show a spinner in place of the icon. */
   running: boolean;

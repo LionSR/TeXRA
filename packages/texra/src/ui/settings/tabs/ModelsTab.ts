@@ -33,13 +33,10 @@ export class ModelsTab extends TexraElement {
 
   @property({ attribute: false }) section: SettingsSectionName<'models'> =
     'keys';
-  @property({ attribute: false }) providerKeyStatuses:
-    | readonly ProviderKeyStatus[]
-    | null = null;
-  @property({ attribute: false }) modelSelection: ModelSelectionPage | null =
-    null;
-  @property({ attribute: false }) usage: SubscriptionUsageSnapshots | null =
-    null;
+  @property({ attribute: false })
+  providerKeyStatuses?: readonly ProviderKeyStatus[];
+  @property({ attribute: false }) modelSelection?: ModelSelectionPage;
+  @property({ attribute: false }) usage?: SubscriptionUsageSnapshots;
 
   private renderSection(): TemplateResult {
     switch (this.section) {

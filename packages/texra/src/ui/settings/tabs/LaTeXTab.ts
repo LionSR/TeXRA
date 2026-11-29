@@ -373,7 +373,7 @@ export class LaTeXTab extends TexraSignalElement {
             status: isSet ? 'set' : 'not-set',
             success: 'set',
             title: 'Set',
-            fallbacks: { 'not-set': { label: 'Not set' } },
+            fallbacks: { 'not-set': 'Not set' },
           })}
           ${
             isSet

@@ -95,8 +95,7 @@ export const settingsBannerStyles: CSSResult = css`
     font-weight: var(--font-weight-medium);
   }
 
-  .settings-banner-description,
-  .settings-banner-detail {
+  .settings-banner-description {
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
     line-height: var(--line-height-normal);

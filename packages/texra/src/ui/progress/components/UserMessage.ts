@@ -32,10 +32,8 @@ import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 // Local imports - formatter helpers
 import { renderMarkdownHtml } from '../formatters/markdownRenderer';
 import { messageTimestamp } from '../formatters/timestampUtils';
-import type {
-  ScriptDeliverySummary,
-  StoredMediaSchema,
-} from '@texra-ai/worldline/schemas';
+import type { StoredMediaSchema } from '@texra-ai/worldline/schemas';
+import type { UserRow } from '@texra-ai/worldline/transcript';
 
 /** A user message's "Fork from here": the cut and the message with the
  *  media it attached, which the fork's composer holds. */
@@ -133,28 +131,11 @@ export class UserMessage extends LitElement {
     `,
   ];
 
-  /** Message text content */
-  @property({ attribute: false }) text = '';
-
-  /** Message timestamp (Unix ms) */
-  @property({ attribute: false }) timestamp = 0;
-
-  /**
-   * Typed workflow-delivery facts carried beside the text on the log row
-   * (`UserMessagePayloadSchema`). When present, the text is the delivery's
-   * summary and the bubble renders it as Markdown.
-   */
-  @property({ attribute: false })
-  scriptSummary: ScriptDeliverySummary | null = null;
-
-  /** Where "Fork from here" cuts (`UserRow.forkAt`); null offers none. The
-   *  conversation that owns the row turns the event into its run's fork. */
-  @property({ attribute: false }) forkAt: number | null = null;
-
-  /** The media the message attached (`UserRow.media`), which "Fork from
-   *  here" carries with its text. */
-  @property({ attribute: false })
-  media: readonly (typeof StoredMediaSchema.Type)[] = [];
+  /** The message's row: its text and time, the media it attached, where
+   *  "Fork from here" cuts (none offers no fork; the conversation that owns
+   *  the row turns the event into its run's fork), and a script delivery's
+   *  facts, whose text is the delivery's summary and renders as Markdown. */
+  @property({ attribute: false }) row!: UserRow;
 
   /** Whether a long message shows all of its text. */
   @state() private expanded = false;
@@ -164,14 +145,11 @@ export class UserMessage extends LitElement {
   private markdownCache = { text: '', html: '' };
 
   private forkFromHere(): void {
-    if (this.forkAt === null) return;
+    const { forkAt, text, media } = this.row;
+    if (forkAt === undefined) return;
     this.dispatchEvent(
       new CustomEvent<ForkFromHere>(FORK_FROM_HERE, {
-        detail: {
-          at: this.forkAt,
-          draft: this.text,
-          media: this.media,
-        },
+        detail: { at: forkAt, draft: text.full, media },
         bubbles: true,
         composed: true,
       }),
@@ -179,19 +157,19 @@ export class UserMessage extends LitElement {
   }
 
   private markdownHtml(): string {
-    if (this.markdownCache.text !== this.text) {
-      this.markdownCache = {
-        text: this.text,
-        html: renderMarkdownHtml(this.text),
-      };
+    const text = this.row.text.full;
+    if (this.markdownCache.text !== text) {
+      this.markdownCache = { text, html: renderMarkdownHtml(text) };
     }
     return this.markdownCache.html;
   }
 
   override render(): TemplateResult {
-    const isStructuredDelivery = this.scriptSummary !== null;
+    const { row } = this;
+    const text = row.text.full;
+    const isStructuredDelivery = row.scriptSummary !== undefined;
 
-    const folds = !isStructuredDelivery && isLong(this.text);
+    const folds = !isStructuredDelivery && isLong(text);
     const folded = folds && !this.expanded;
 
     return html`
@@ -220,7 +198,7 @@ export class UserMessage extends LitElement {
                     'user-message-content': true,
                     'is-folded': folded,
                   })}
-                  .textContent=${this.text}
+                  .textContent=${text}
                 ></div>`
           }
           ${
@@ -236,13 +214,13 @@ export class UserMessage extends LitElement {
           }
         </div>
         <div class="message-meta">
-          ${messageTimestamp(this.timestamp)}
+          ${messageTimestamp(row.timestamp)}
           <copy-button
-            .text=${this.text}
+            .text=${text}
             .label=${'Copy message'}
           ></copy-button>
           ${
-            this.forkAt !== null && !isStructuredDelivery
+            row.forkAt !== undefined && !isStructuredDelivery
               ? renderIconActionButton({
                   id: 'user-message-fork-button',
                   icon: 'code-branch',

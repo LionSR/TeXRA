@@ -25,7 +25,6 @@ export function renderBannerFrame(options: {
   readonly size?: 's' | 'm' | 'l';
   readonly icon?: IconName;
   readonly frameClassName?: string;
-  readonly calloutClassName?: string;
   readonly role?: string;
   readonly body: TemplateResult;
 }): TemplateResult {
@@ -33,7 +32,6 @@ export function renderBannerFrame(options: {
     <div class=${`banner-frame ${options.frameClassName ?? ''}`.trim()}>
       <wa-callout
         id=${options.id}
-        class=${ifDefined(options.calloutClassName)}
         variant=${options.variant}
         appearance=${ifDefined(options.appearance)}
         size=${ifDefined(options.size)}

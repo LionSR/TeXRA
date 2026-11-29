@@ -248,9 +248,9 @@ export class SettingsApp extends TexraSignalElement {
         return html`
           <models-tab
             .section=${section}
-            .providerKeyStatuses=${host.profile?.providerKeyStatuses ?? null}
-            .modelSelection=${host.models ?? null}
-            .usage=${host.subscriptionUsage?.snapshots ?? null}
+            .providerKeyStatuses=${host.profile?.providerKeyStatuses}
+            .modelSelection=${host.models}
+            .usage=${host.subscriptionUsage?.snapshots}
           >
             <subscriptions-tab
               slot="subscriptions"
@@ -269,7 +269,7 @@ export class SettingsApp extends TexraSignalElement {
           </agents-tab>
         `;
       case 'plugins':
-        return html`<plugins-tab .page=${host.plugins ?? null}></plugins-tab>`;
+        return html`<plugins-tab .page=${host.plugins}></plugins-tab>`;
       case 'latex':
         return html`
           <latex-tab

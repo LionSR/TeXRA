@@ -1,8 +1,7 @@
 // Third-party imports
-import { html, nothing, type TemplateResult } from 'lit';
+import { html, type TemplateResult } from 'lit';
 
 // Local imports - Web Awesome
-import type { IconName } from '@ui/wa/iconNames';
 import type { WaVariant } from '@ui/wa/waVariant';
 import { renderBannerFrame } from './bannerFrame';
 import { waIcon } from './webAwesomeIcons';
@@ -11,11 +10,9 @@ interface SettingsBannerOptions {
   readonly id: string;
   readonly title: string;
   readonly description: string | TemplateResult;
-  readonly icon?: IconName;
-  readonly detail?: TemplateResult | typeof nothing;
-  readonly actions?: TemplateResult | typeof nothing;
-  readonly className?: string;
-  readonly variant?: WaVariant;
+  readonly actions: TemplateResult;
+  readonly className: string;
+  readonly variant: WaVariant;
 }
 
 /**
@@ -29,35 +26,20 @@ export function renderSettingsBanner(
 ): TemplateResult {
   return renderBannerFrame({
     id: options.id,
-    variant: options.variant ?? 'neutral',
+    variant: options.variant,
     appearance: 'outlined',
     size: 's',
-    frameClassName: ['settings-banner', options.className]
-      .filter(Boolean)
-      .join(' '),
+    frameClassName: `settings-banner ${options.className}`,
     body: html`
       <div class="settings-banner-layout">
         <span class="settings-banner-icon icon-surface is-size-m">
-          ${waIcon(options.icon ?? 'circle-info')}
+          ${waIcon('circle-info')}
         </span>
         <div class="settings-banner-body">
           <div class="settings-banner-title">${options.title}</div>
           <div class="settings-banner-description">${options.description}</div>
-          ${
-            options.detail == null || options.detail === nothing
-              ? nothing
-              : html`<div class="settings-banner-detail">
-                  ${options.detail}
-                </div>`
-          }
         </div>
-        ${
-          options.actions == null || options.actions === nothing
-            ? nothing
-            : html`<div class="settings-banner-actions">
-                ${options.actions}
-              </div>`
-        }
+        <div class="settings-banner-actions">${options.actions}</div>
       </div>
     `,
   });

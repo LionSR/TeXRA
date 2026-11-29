@@ -55,8 +55,8 @@ export class PluginsTab extends TexraSignalElement {
 
   @state() private selectedKey: string | null = null;
 
-  /** Null until the host's first rows arrive. */
-  @property({ attribute: false }) page: PluginsPageData | null = null;
+  /** Absent until the host's first rows arrive. */
+  @property({ attribute: false }) page?: PluginsPageData;
 
   private renderToolbar(): TemplateResult {
     return html`
@@ -103,7 +103,7 @@ export class PluginsTab extends TexraSignalElement {
 
   override render(): TemplateResult {
     const { page } = this;
-    if (page === null) {
+    if (page === undefined) {
       return html`
         <div class="tab-content-container">
           ${renderLoadingState(PLUGINS_PAGE.loading)}
