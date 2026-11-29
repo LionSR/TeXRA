@@ -15,13 +15,13 @@ import {
   type SettingsStores,
 } from '@texra-ai/worldline/plugins';
 import { isSubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
-import { hasUsableApiKey } from '@texra-ai/llm';
+import { hasUsableApiKey, type KeyPlanRoute } from '@texra-ai/llm';
 
 // Local imports - app
 import {
   CODING_PLAN_SUBSCRIPTIONS,
+  codingPlanForUsageRoute,
   type CodingPlanSubscription,
-  type CodingPlanSubscriptionId,
 } from '@texra/shared/model/codingPlans';
 import type { SubscriptionAuthStatus } from '@texra/shared/model/subscriptionAuthStatus';
 import {
@@ -30,9 +30,9 @@ import {
   type SubscriptionProviderId,
 } from './subscriptionProviders';
 
-/** What a model-access preference belongs to: a sign-in subscription or a
- *  coding plan a provider key pays through. */
-type ModelAccessProviderId = SubscriptionProviderId | CodingPlanSubscriptionId;
+/** What a model-access preference belongs to: a sign-in subscription or the
+ *  route of a coding plan a provider key pays through. */
+type ModelAccessProviderId = SubscriptionProviderId | KeyPlanRoute;
 
 /** Every model-access preference, with the credential each one needs. */
 export interface ModelAccessStatus {
@@ -40,10 +40,11 @@ export interface ModelAccessStatus {
   readonly subscriptions: Readonly<
     Record<SubscriptionProviderId, SubscriptionAuthStatus>
   >;
-  /** Each coding plan's preference and whether its provider key is set. */
+  /** Each coding plan's preference and whether its provider key is set, by
+   *  the plan's route. */
   readonly codingPlans: Readonly<
     Record<
-      CodingPlanSubscriptionId,
+      KeyPlanRoute,
       { readonly preferred: boolean; readonly keySet: boolean }
     >
   >;
@@ -69,7 +70,7 @@ export const readModelAccessStatus = Effect.fn('readModelAccessStatus')(
           Effect.fnUntraced(function* (plan) {
             const keySet = yield* planKeySet(plan);
             const preferred = yield* Settings.get(stores, plan.preference);
-            return [plan.id, { preferred, keySet }] as const;
+            return [plan.usageRoute, { preferred, keySet }] as const;
           }),
           { concurrency: 'unbounded' },
         ),
@@ -77,7 +78,7 @@ export const readModelAccessStatus = Effect.fn('readModelAccessStatus')(
       { concurrency: 'unbounded' },
     );
     const codingPlans =
-      // cast: one entry per coding plan, so the plan ids are the record's keys.
+      // cast: one entry per coding plan, so the plan routes are the record's keys.
       Object.fromEntries(codingPlanEntries) as ModelAccessStatus['codingPlans'];
     return { subscriptions, codingPlans } satisfies ModelAccessStatus;
   },
@@ -139,9 +140,10 @@ export const setModelAccessPreference = Effect.fn('setModelAccessPreference')(
       yield* subscription.setPreferSubscription(stores, enabled);
       return written(enabled);
     }
-    const plan = CODING_PLAN_SUBSCRIPTIONS.find(({ id }) => id === provider);
-    // One row per coding-plan id, so the lookup holds.
-    if (plan === undefined) return written(enabled);
-    return yield* setCodingPlanPreference(stores, plan, enabled);
+    return yield* setCodingPlanPreference(
+      stores,
+      codingPlanForUsageRoute(provider),
+      enabled,
+    );
   },
 );

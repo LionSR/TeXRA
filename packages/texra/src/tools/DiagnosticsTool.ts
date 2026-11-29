@@ -3,6 +3,10 @@
 // Third-party imports
 import { Effect, Schema } from 'effect';
 import { ToolContext } from '@texra-ai/worldline/plugins';
+import {
+  CriticismConfidenceSchema,
+  CriticismSeveritySchema,
+} from '@latex/criticismParser';
 
 // Local imports
 import { settingName, toErrorMessage } from '@texra-ai/worldline/schemas';
@@ -62,18 +66,14 @@ const DiagnosticsInputSchema = Schema.Union([
     message: Schema.NonEmptyString.annotate({
       description: 'Description of the issue.',
     }),
-    severity: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-      .check(Schema.isLessThanOrEqualTo(5))
-      .annotate({
-        description:
-          'Severity 0–5, the \\criticize scale: 5 fatal (invalidates a main claim or result), 4 critical (seriously weakens the paper), 3 major, 2 minor, 1 cosmetic, 0 verified correct.',
-      }),
-    confidence: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
-      .check(Schema.isLessThanOrEqualTo(5))
-      .annotate({
-        description:
-          'Confidence 1–5: 5=certain, 4=high certainty with minor subjectivity, 3=reasonable but field-dependent, 2=subjective, 1=speculative.',
-      }),
+    severity: CriticismSeveritySchema.annotate({
+      description:
+        'Severity 0–5, the \\criticize scale: 5 fatal (invalidates a main claim or result), 4 critical (seriously weakens the paper), 3 major, 2 minor, 1 cosmetic, 0 verified correct.',
+    }),
+    confidence: CriticismConfidenceSchema.annotate({
+      description:
+        'Confidence 1–5: 5=certain, 4=high certainty with minor subjectivity, 3=reasonable but field-dependent, 2=subjective, 1=speculative.',
+    }),
   }),
 ]);
 

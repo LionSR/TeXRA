@@ -3,6 +3,7 @@
 import { Effect, Predicate } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
+import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { type AgentRunListingEntry, isAgentRunRecord } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 
@@ -30,7 +31,7 @@ export const listRuns = Effect.fn('listRuns')(function* (): Effect.fn.Return<
   const results = yield* Effect.forEach(
     [...view.runs.values()]
       .filter((run) => run.identity.kind === 'agent' && run.parentId === null)
-      .toSorted((a, b) => b.launchedAt - a.launchedAt),
+      .toSorted(compareByNewestCreationTime),
     (run) =>
       Effect.gen(function* (): Effect.fn.Return<
         AgentRunListingEntry | null,

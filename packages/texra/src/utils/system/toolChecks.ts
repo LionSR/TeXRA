@@ -21,6 +21,7 @@ import { findCommand } from '@texra/utils/system/binaryResolver';
 import {
   installAdvice,
   LATEX_TOOL_ENTRIES,
+  PLATFORM_PACKAGE_MANAGER,
   SYSTEM_PACKAGE_MANAGERS,
   type LatexToolName,
   type SystemPackageManager,
@@ -153,13 +154,6 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
   return result;
 });
 
-// Platform-aware probe order: check the platform's native PM first so that
-// cross-platform installs (e.g. Linuxbrew on Linux) don't shadow the PM that
-// the install advice uses for that platform.
-const PREFERRED_PACKAGE_MANAGER: Readonly<
-  Partial<Record<NodeJS.Platform, SystemPackageManager>>
-> = Object.freeze({ darwin: 'brew', linux: 'apt', win32: 'scoop' });
-
 /**
  * Detect the first available package manager on the system.
  * Returns 'brew', 'apt', 'scoop', or null if none found. Each answer is a
@@ -168,10 +162,13 @@ const PREFERRED_PACKAGE_MANAGER: Readonly<
 export function detectPackageManager(
   appDirs: readonly string[],
 ): SystemPackageManager | null {
-  const first = PREFERRED_PACKAGE_MANAGER[process.platform];
-  const managers = first
-    ? [first, ...SYSTEM_PACKAGE_MANAGERS.filter((name) => name !== first)]
-    : SYSTEM_PACKAGE_MANAGERS;
+  // The platform's own manager first, so a cross-platform install
+  // (Linuxbrew on Linux) does not shadow the one the install advice names.
+  const first = PLATFORM_PACKAGE_MANAGER[osPlatformOf(process.platform)];
+  const managers = [
+    first,
+    ...SYSTEM_PACKAGE_MANAGERS.filter((name) => name !== first),
+  ];
 
   return managers.find((name) => hasPackageManager(name, appDirs)) ?? null;
 }

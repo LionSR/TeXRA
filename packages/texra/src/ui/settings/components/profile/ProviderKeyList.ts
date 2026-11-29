@@ -6,7 +6,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
-import type { SubscriptionUsageSnapshots } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import type {
@@ -52,7 +52,7 @@ export class ProviderKeyList extends TexraElement {
   providerKeyStatuses?: readonly ProviderKeyStatus[];
 
   /** Plan usage for the coding-plan providers (Kimi Code, GLM Coding Plan). */
-  @property({ attribute: false }) usage?: SubscriptionUsageSnapshots;
+  @property({ attribute: false }) usage?: readonly PlanUsage[];
 
   @state() private expandedProvider: string | null = null;
 
@@ -155,7 +155,7 @@ export class ProviderKeyList extends TexraElement {
     const plan = CODING_PLAN_BY_API_PROVIDER.get(provider);
     if (!plan) return nothing;
     return html`<subscription-usage-row
-      .snapshot=${this.usage?.[plan.id]}
+      .snapshot=${this.usage?.find((usage) => usage.plan === plan.usageRoute)}
       .now=${this.ticker.now}
     ></subscription-usage-row>`;
   }

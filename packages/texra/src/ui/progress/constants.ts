@@ -67,7 +67,12 @@ const COPY_DIAGNOSTICS_ACTION: RunMenuAction = Object.freeze<RunMenuAction>({
   activate: (run, target) => target.copy(formatTaskDiagnostics(run)),
 });
 
-const CONVERSATION_RUN_ACTIONS: readonly RunMenuAction[] = [
+/**
+ * Every entry a run's menu can hold, in menu order. Which of them a run
+ * offers is its `actions` (`runActions`): only a conversation's holds
+ * `compact` or `runAgain`, so the menu decides nothing itself.
+ */
+export const RUN_MENU_ACTIONS: readonly RunMenuAction[] = Object.freeze([
   {
     action: 'compact',
     icon: 'compress',
@@ -83,23 +88,6 @@ const CONVERSATION_RUN_ACTIONS: readonly RunMenuAction[] = [
     label: 'Run again…',
     activate: hostAction('runAgain'),
   },
-  OPEN_RUN_STORAGE_ACTION,
-  EXPORT_TRANSCRIPT_ACTION,
-  COPY_DIAGNOSTICS_ACTION,
-];
-
-/** An agent run's menu: a program's, or a conversation's. */
-export function runMenuActions(
-  run: Pick<RunView, 'program'>,
-): readonly RunMenuAction[] {
-  return run.program ? NEUTRAL_RUN_ACTIONS : CONVERSATION_RUN_ACTIONS;
-}
-
-/**
- * Actions for a run that is not an agent's — identity still pending, or a
- * process or multi-agent workflow container. Only the neutral actions.
- */
-export const NEUTRAL_RUN_ACTIONS: readonly RunMenuAction[] = Object.freeze([
   OPEN_RUN_STORAGE_ACTION,
   EXPORT_TRANSCRIPT_ACTION,
   COPY_DIAGNOSTICS_ACTION,

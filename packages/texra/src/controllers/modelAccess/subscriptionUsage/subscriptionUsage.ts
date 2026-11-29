@@ -5,27 +5,18 @@
  * failed request is the record's `unknown`, so a caller has no error case
  * to write.
  */
-import { Effect, Record as EffectRecord } from 'effect';
+import { Effect } from 'effect';
+import type { KeyPlanRoute } from '@texra-ai/llm';
 import { PlanQuotas, type PlanQuota } from '@texra-ai/worldline/host';
 import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
 import type { DeclinableUsageRoute } from '@texra-ai/worldline/schemas';
 import type { HttpClient } from 'effect/http';
 
-import type {
-  PlanUsage,
-  SubscriptionUsageProvider,
-  SubscriptionUsageSnapshots,
-} from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import {
+  CODING_PLAN_SUBSCRIPTIONS,
   codingPlanForUsageRoute,
-  type CodingPlanSubscription,
 } from '@texra/shared/model/codingPlans';
-
-/** Each subscription's catalog plan, by the provider that reports its usage. */
-const PLAN_BY_PROVIDER = {
-  kimiCode: codingPlanForUsageRoute('kimi-code-subscription'),
-  glmCodingPlan: codingPlanForUsageRoute('glm-coding-plan-subscription'),
-} satisfies Record<SubscriptionUsageProvider, CodingPlanSubscription>;
 
 /** `quota` as `plan`'s meter; none for a plan nothing states the quota of. */
 export const planUsageOf = (
@@ -55,56 +46,40 @@ export const planUsageOf = (
   }
 };
 
-/** The usage of `provider`'s plan, with the key and settings `stores` hold.
- *  A coding plan's quota comes from its endpoint, so it always has a meter. */
+/** The usage of the coding plan `route` bills through, with the key and
+ *  settings `stores` hold. A coding plan's quota comes from its endpoint, so
+ *  it always has a meter. */
 export const subscriptionUsage = (
   stores: SettingsStores,
-  provider: SubscriptionUsageProvider,
+  route: KeyPlanRoute,
 ): Effect.Effect<
   PlanUsage,
   never,
   PlanQuotas | HttpClient.HttpClient | Secrets
-> => {
-  const plan = PLAN_BY_PROVIDER[provider];
-  return PlanQuotas.use((quotas) => quotas.read(plan.usageRoute, stores)).pipe(
+> =>
+  PlanQuotas.use((quotas) => quotas.read(route, stores)).pipe(
     Effect.flatMap((quota) => {
-      const usage = planUsageOf(plan.usageRoute, quota);
+      const usage = planUsageOf(route, quota);
       return usage === undefined
         ? Effect.die(
             new Error(
-              `${plan.displayName}'s quota is ${quota.state}; a coding plan's is read from its endpoint.`,
+              `${codingPlanForUsageRoute(route).displayName}'s quota is ${quota.state}; a coding plan's is read from its endpoint.`,
             ),
           )
         : Effect.succeed(usage);
     }),
   );
-};
 
-/** One snapshot per coding plan, for a settings-view refresh. Each key is
- *  the provider id itself, so key and provider never drift apart. */
+/** Every coding plan's usage, for a settings-view refresh. */
 export const allSubscriptionUsage = (
   stores: SettingsStores,
 ): Effect.Effect<
-  SubscriptionUsageSnapshots,
+  readonly PlanUsage[],
   never,
   PlanQuotas | HttpClient.HttpClient | Secrets
 > =>
-  Effect.all(
-    EffectRecord.map(PLAN_BY_PROVIDER, (_plan, provider) =>
-      subscriptionUsage(stores, provider),
-    ),
+  Effect.forEach(
+    CODING_PLAN_SUBSCRIPTIONS,
+    (plan) => subscriptionUsage(stores, plan.usageRoute),
     { concurrency: 'unbounded' },
-  );
-
-/** Drop `provider`'s cached usage (every plan's when omitted), so the next
- *  read asks its endpoint. */
-export const invalidateSubscriptionUsage = (
-  provider?: SubscriptionUsageProvider,
-): Effect.Effect<void, never, PlanQuotas> =>
-  PlanQuotas.use((quotas) =>
-    quotas.invalidate(
-      provider === undefined
-        ? undefined
-        : PLAN_BY_PROVIDER[provider].usageRoute,
-    ),
   );

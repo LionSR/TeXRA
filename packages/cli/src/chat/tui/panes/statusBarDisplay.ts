@@ -24,16 +24,12 @@ import {
   textDisplayWidth,
   truncateSummaryToWidth,
 } from '@cli/runtime/terminal/terminalText';
-import type {
-  PlanUsage,
-  SubscriptionUsageProvider,
-} from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import {
   contextGaugeTone,
   contextUsageText,
   roundedContextPercent,
 } from '@ui/copy/contextGauge';
-import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { isPlanRoute } from '@ui/copy/modelAccess';
 import {
   limitingUsageWindow,
@@ -103,17 +99,6 @@ const STATUS_BAR_HORIZONTAL_PADDING = 2;
 
 type StatusBarColor = (typeof TONE_PAINT)[RunTone]['color'];
 type CtrlCAction = 'exit' | 'stop' | 'stop root';
-
-/** Choose the quota owner, preferring the route of completed usage. */
-export function subscriptionUsageProviderForStatus({
-  usageRoute,
-  prospectiveRoute,
-}: {
-  readonly usageRoute: UsageRoute | undefined;
-  readonly prospectiveRoute: UsageRoute | undefined;
-}): SubscriptionUsageProvider | undefined {
-  return codingPlanForUsageRoute(usageRoute ?? prospectiveRoute)?.id;
-}
 
 /**
  * How a segment yields when the row is narrower than the bar: a `drop`

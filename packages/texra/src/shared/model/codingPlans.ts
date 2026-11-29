@@ -13,15 +13,13 @@ import {
   type SettingRow,
 } from '@texra-ai/worldline/schemas';
 import { type KeyPlanRoute, PLAN_ROUTES } from '@texra-ai/llm';
-import type { SubscriptionUsageProvider } from './subscriptionUsage';
 
 /** One coding plan's identity and presentation, as the catalog writes it.
- *  Its route is its key, and the key that pays for it is that route's
+ *  Its route is its one key (its usage, its preference and its row in
+ *  every map are found by it), and the key that pays for it is that route's
  *  provider (`PLAN_ROUTES`), so that provider's name and key page
  *  (`providerDisplayName`, `providerKeyUrl`) are the credential's. */
 interface CodingPlanRow {
-  /** Also the key its usage is reported and cached under. */
-  readonly id: SubscriptionUsageProvider;
   readonly exclusiveCredential: boolean;
   readonly displayName: string;
   /** The switch that routes the provider's models through the plan. */
@@ -46,14 +44,12 @@ function codingPlan<R extends KeyPlanRoute, const T extends CodingPlanRow>(
  *  added to llm without a row here does not compile. */
 const CODING_PLANS = Object.freeze({
   'kimi-code-subscription': codingPlan('kimi-code-subscription', {
-    id: 'kimiCode',
     exclusiveCredential: true,
     displayName: 'Kimi Code',
     preference: KIMI_CODE_PREFER_SETTING,
     modelFamily: 'Kimi models',
   }),
   'glm-coding-plan-subscription': codingPlan('glm-coding-plan-subscription', {
-    id: 'glmCodingPlan',
     exclusiveCredential: false,
     displayName: 'GLM Coding Plan',
     preference: GLM_CODING_PLAN_SETTING,
@@ -68,8 +64,6 @@ export const CODING_PLAN_SUBSCRIPTIONS = Object.freeze(
 
 /** One coding plan of the catalog. */
 export type CodingPlanSubscription = (typeof CODING_PLAN_SUBSCRIPTIONS)[number];
-/** The id of a coding plan. */
-export type CodingPlanSubscriptionId = CodingPlanSubscription['id'];
 
 /** The coding plan whose credential an API provider owns, by provider. */
 export const CODING_PLAN_BY_API_PROVIDER: ReadonlyMap<

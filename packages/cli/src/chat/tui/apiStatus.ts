@@ -9,13 +9,11 @@ import {
   SUBSCRIPTION_AUTH_PROVIDERS,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
+import { PlanQuotas } from '@texra-ai/worldline/host';
 import { Secrets, type SettingsStores } from '@texra-ai/worldline/plugins';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { formatSubscriptionUsageSummary } from '@ui/copy/subscriptionUsage';
-import {
-  invalidateSubscriptionUsage,
-  subscriptionUsage,
-} from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
+import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 import { subscriptionAccountLabel } from '@texra/shared/model/subscriptionAuthStatus';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
@@ -104,14 +102,16 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
   // Detailed `/login status` is user-invoked, so reopening it is the manual
   // refresh path: the cached usage is dropped first, so every read below
   // asks its plan's endpoint.
-  yield* invalidateSubscriptionUsage();
+  yield* PlanQuotas.use((quotas) => quotas.invalidate());
   const codingPlanUsageEntries = yield* Effect.forEach(
     CODING_PLAN_SUBSCRIPTIONS,
     (plan) => {
       const status = cliCodingPlanStatus(access, plan);
       return Effect.map(
-        status.keySet ? subscriptionUsage(stores, plan.id) : Effect.undefined,
-        (usage) => [plan.id, usage] as const,
+        status.keySet
+          ? subscriptionUsage(stores, plan.usageRoute)
+          : Effect.undefined,
+        (usage) => [plan.usageRoute, usage] as const,
       );
     },
     { concurrency: 'unbounded' },
@@ -148,7 +148,7 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
       'key required',
       status.keySet ? 'key configured' : 'key not configured',
     );
-    if (line) lines.push(withUsage(line, codingPlanUsage.get(plan.id)));
+    if (line) lines.push(withUsage(line, codingPlanUsage.get(plan.usageRoute)));
   }
 
   lines.push(`Otherwise: ${OWN_API_KEYS.label}`);

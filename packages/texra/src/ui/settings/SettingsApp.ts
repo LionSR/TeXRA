@@ -250,7 +250,7 @@ export class SettingsApp extends TexraSignalElement {
             .section=${section}
             .providerKeyStatuses=${host.profile?.providerKeyStatuses}
             .modelSelection=${host.models}
-            .usage=${host.subscriptionUsage?.snapshots}
+            .usage=${host.subscriptionUsage}
           >
             <subscriptions-tab
               slot="subscriptions"

@@ -26,7 +26,7 @@ import {
 } from '@texra/shared/constants/latexToolchain';
 import { ModelAvailabilityFieldsSchema } from '@texra/shared/pickerOptions';
 import { SubscriptionAuthStatusSchema } from '@texra/shared/model/subscriptionAuthStatus';
-import { SubscriptionUsageSnapshotsSchema } from '@texra/shared/model/subscriptionUsage';
+import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
 import { settingSchemaWithoutDefault } from '@texra/shared/settingsView/settingRows';
 import {
   SETTINGS_VIEW_COMMANDS,
@@ -264,9 +264,8 @@ const SubscriptionAuthPageSchema = Schema.Record(
   SubscriptionAuthStatusSchema,
 );
 
-const SubscriptionUsagePageSchema = Schema.Struct({
-  snapshots: SubscriptionUsageSnapshotsSchema,
-});
+/** Each coding plan's usage; each entry's `plan` names its plan. */
+const SubscriptionUsagePageSchema = Schema.Array(PlanUsageSchema);
 // ============================================================
 // LaTeX settings data schemas
 // ============================================================

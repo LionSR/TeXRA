@@ -123,7 +123,8 @@ type CompactionActivityStatus =
 
 ## compareByNewestCreationTime
 
-Sort runs newest first, breaking ties alphabetically by id.
+The order every listing of one session's runs uses: newest first by commit
+order (`createdAt`, never the wall clock), ties broken by id.
 
 ```ts
 function compareByNewestCreationTime(

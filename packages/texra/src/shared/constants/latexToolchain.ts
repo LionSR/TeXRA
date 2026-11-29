@@ -625,12 +625,14 @@ export type LatexDependency = keyof typeof LATEX_DEPENDENCIES;
 /** Where `brew install` comes from, said once per guide. */
 const HOMEBREW_NOTE = '"brew" requires Homebrew (https://brew.sh).';
 
-/** The package manager each platform's commands use. */
-const PLATFORM_PACKAGE_MANAGER = {
+/** The package manager each platform's commands use: the one the install
+ *  advice names, the one detection looks for first, and the one the LaTeX
+ *  tab asks for when it is missing. */
+export const PLATFORM_PACKAGE_MANAGER = Object.freeze({
   darwin: 'brew',
   linux: 'apt',
   win32: 'scoop',
-} as const satisfies Record<OsPlatform, SystemPackageManager>;
+} as const satisfies Record<OsPlatform, SystemPackageManager>);
 
 const MANAGER_INSTALL: Record<SystemPackageManager, string> = {
   brew: 'brew install',

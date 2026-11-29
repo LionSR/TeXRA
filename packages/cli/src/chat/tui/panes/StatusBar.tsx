@@ -2,7 +2,7 @@ import { Box, Text, useStderr, useWindowSize } from 'ink';
 import { Effect, Exit, Stream, type Duration } from 'effect';
 import { useCallback, useEffect, useState } from 'react';
 
-import { selectModel } from '@texra-ai/llm';
+import { type KeyPlanRoute, selectModel } from '@texra-ai/llm';
 import {
   getModelLabel,
   isEmptyUsage,
@@ -15,6 +15,7 @@ import { COLOR_BADGE_TEXT } from '@cli/tui/ui/colors';
 import { useLiveNowMsSince } from '@cli/tui/useLiveNowMs';
 import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
 import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
+import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { loadModelOptions } from '@texra/model/setupCredentialAccess';
 import {
   effectiveReasoningLevel,
@@ -46,7 +47,6 @@ import {
   approvalQueueStatusKind,
   buildStatusBarDisplay,
   ctrlCActionFor,
-  subscriptionUsageProviderForStatus,
 } from './statusBarDisplay';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import type { ScopeRunner } from '../../scopeRunner';
@@ -188,21 +188,14 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
 
   // `subscriptionUsage` always succeeds (see its module): a failed request
   // is the usage record's `unknown`, not an error.
-  const subscriptionUsageProvider = subscriptionUsageProviderForStatus({
-    usageRoute: displayUsage?.usageRoute,
-    prospectiveRoute,
-  });
+  // The plan whose quota is shown: the route of completed usage, else the
+  // one the next request would take, when it bills a coding plan.
+  const quotaPlan = codingPlanForUsageRoute(modelAccess)?.usageRoute;
   const readQuota = useCallback(
-    (provider: NonNullable<typeof subscriptionUsageProvider>) =>
-      subscriptionUsage(roots, provider),
+    (plan: KeyPlanRoute) => subscriptionUsage(roots, plan),
     [roots],
   );
-  const quotaRead = useFollowedRead(
-    mount,
-    subscriptionUsageProvider,
-    readQuota,
-    QUOTA_REFRESH,
-  );
+  const quotaRead = useFollowedRead(mount, quotaPlan, readQuota, QUOTA_REFRESH);
   const runStartedAt = displayRun?.runStartedAt ?? undefined;
   const now = useLiveNowMsSince([runStartedAt]);
   const subscriptionQuota =

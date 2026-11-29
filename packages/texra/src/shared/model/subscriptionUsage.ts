@@ -5,23 +5,6 @@ import {
   PlanQuotaFailureSchema,
 } from '@texra-ai/worldline/schemas';
 
-/**
- * The subscriptions whose usage is reported. Storage owns the enum, so a
- * catalog change is never a silent stored format change; a coding plan's
- * `id` (`CODING_PLAN_SUBSCRIPTIONS`) is declared as this type,
- * so a plan it lacks does not compile.
- */
-const SUBSCRIPTION_USAGE_PROVIDERS = Object.freeze([
-  'kimiCode',
-  'glmCodingPlan',
-] as const);
-
-const SubscriptionUsageProviderSchema = Schema.Literals(
-  SUBSCRIPTION_USAGE_PROVIDERS,
-);
-export type SubscriptionUsageProvider =
-  (typeof SubscriptionUsageProviderSchema)['Type'];
-
 export const SubscriptionUsageWindowSchema = Schema.Struct({
   name: Schema.NonEmptyString,
   percentUsed: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)).check(
@@ -53,11 +36,3 @@ export const PlanUsageSchema = Schema.Struct({
   ),
 });
 export type PlanUsage = typeof PlanUsageSchema.Type;
-
-/** Each coding plan's usage, by the provider that reports it. */
-export const SubscriptionUsageSnapshotsSchema = Schema.Record(
-  SubscriptionUsageProviderSchema,
-  PlanUsageSchema,
-);
-export type SubscriptionUsageSnapshots =
-  (typeof SubscriptionUsageSnapshotsSchema)['Type'];
