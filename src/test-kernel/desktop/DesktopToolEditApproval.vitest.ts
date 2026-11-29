@@ -1,4 +1,4 @@
-import { access, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { layer } from '@effect/vitest';
@@ -19,6 +19,7 @@ import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { DesktopToolEditApprovalHost } from '@desktop/main/desktopToolEditApproval';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
+import { pathExists } from '@test/support/fsTestUtils';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import {
   holdTestRun,
@@ -35,15 +36,6 @@ import {
 } from '@texra/controllers/approval/ToolEditApprovalController';
 import { requestToolEditApproval } from '@tools/approval/toolEditApproval';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
-
-async function pathExists(filePath: string): Promise<boolean> {
-  try {
-    await access(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * A session, the desktop windows that follow its tool edits, and the one

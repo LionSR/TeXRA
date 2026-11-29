@@ -1482,6 +1482,15 @@ function pluralize(
 ): string
 ```
 
+## PositiveIntSchema
+
+A whole number that is one or more: a sequence number, a version, a
+limit, a millisecond timestamp.
+
+```ts
+const PositiveIntSchema: Int
+```
+
 ## previewLabel
 
 Truncate `text` to a fixed preview width. Unlike {@link truncateSummary},

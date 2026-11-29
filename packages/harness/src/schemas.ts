@@ -332,6 +332,7 @@ export {
   type ProgramOrigin,
   LaunchNoticeSchema,
   NonNegativeIntSchema,
+  PositiveIntSchema,
   listingTypeOf,
   type McpToolOutput,
   MESSAGE_TYPES,

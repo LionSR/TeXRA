@@ -8,7 +8,11 @@ import { repeat } from 'lit/directives/repeat.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 
 // Local imports
-import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
+import {
+  formatResultCount,
+  isModelOptionAvailable,
+  joinFacts,
+} from '@texra-ai/worldline/schemas';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type {
@@ -47,9 +51,6 @@ import {
   renderRow,
   welcomeBandStyles,
 } from './welcomeBands';
-
-const plural = (count: number, noun: string): string =>
-  `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /**
  * The first-run page, shown in place of the New-task state until the
@@ -414,7 +415,9 @@ export class WelcomePage extends TexraElement {
           <span class="row-name"
             >Open
             ${
-              picked.length > 0 ? plural(picked.length, 'project') : 'projects'
+              picked.length > 0
+                ? formatResultCount(picked.length, 'project')
+                : 'projects'
             }</span
           >
           <span class="row-detail">From your ${HISTORY_SOURCES} history</span>
@@ -437,7 +440,7 @@ export class WelcomePage extends TexraElement {
             text: 'Open',
             label:
               picked.length > 0
-                ? `Open ${plural(picked.length, 'project')}`
+                ? `Open ${formatResultCount(picked.length, 'project')}`
                 : 'Open projects',
             kind: 'secondary',
             disabled: picked.length === 0,
@@ -501,7 +504,7 @@ export class WelcomePage extends TexraElement {
                           project.sources
                             .map((source) => HISTORY_SOURCE_NAMES[source])
                             .join(', '),
-                          plural(project.sessions, 'session'),
+                          formatResultCount(project.sessions, 'session'),
                           project.lastActive,
                         ])}</span
                       >

@@ -31,7 +31,7 @@ import {
   FinishedAttachmentSchema,
   FinishedToolResultSchema,
 } from './toolResult';
-import { NonNegativeIntSchema } from './nonNegativeInt';
+import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
 /* ------------------------------------------------------------------ ids */
 
@@ -49,7 +49,7 @@ const ResponseIdSchema = Schema.String.check(Schema.isUUID());
  */
 const InvocationRefSchema = Schema.Struct({
   invocationId: Schema.String.check(Schema.isUUID()),
-  attempt: Schema.Int.check(Schema.isGreaterThan(0)),
+  attempt: PositiveIntSchema,
 });
 export type InvocationRef = typeof InvocationRefSchema.Type;
 
@@ -146,7 +146,7 @@ export const ModelMessagePayloadSchema = Schema.Union([
     kind: Schema.Literal('accepted'),
     invocation: InvocationRefSchema,
     operation: StoredOperationSchema,
-    deadlineAtMs: Schema.Int.check(Schema.isGreaterThan(0)),
+    deadlineAtMs: PositiveIntSchema,
   }),
   /** A user stop cancelled the accepted operation, as the provider
    *  confirmed. It retires the operation, so a resume starts a new attempt
@@ -372,7 +372,7 @@ export const ToolIntentPayloadSchema = Schema.Struct({
   /** Increases only after a re-run decision: a person's, or the replay rule
    *  for a call whose saved and current declarations both say `safe`. An
    *  earlier approval never authorizes another attempt implicitly. */
-  attempt: Schema.Int.check(Schema.isGreaterThan(0)),
+  attempt: PositiveIntSchema,
   /** The call's card id and tool, as its dispatch fact or `script.call`
    *  names them: the row shows its card with no other row read. */
   logId: Schema.NonEmptyString,
@@ -399,7 +399,7 @@ export const ToolIntentPayloadSchema = Schema.Struct({
 export const ToolResultPayloadSchema = Schema.Struct({
   responseId: ResponseIdSchema,
   callId: CallIdSchema,
-  attempt: Schema.Int.check(Schema.isGreaterThan(0)),
+  attempt: PositiveIntSchema,
   /** The card the result closes; null for a call that shows none: a
    *  script's host function, and a call no body ever started
    *  that is reported, not run (left untouched in a recovered response,

@@ -19,22 +19,19 @@ import {
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
 import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
+import { writeSkill as writeSkillPackage } from '@test/support/skillFixtures';
 import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
 
 const tempRoots = useTempDirs();
 
-async function writeSkill(
-  root: string,
-  dirName: string,
-  description: string,
-): Promise<void> {
-  const skillDir = path.join(root, dirName);
-  await fs.mkdir(skillDir, { recursive: true });
-  await fs.writeFile(
-    path.join(skillDir, 'SKILL.md'),
-    `---\nname: ${dirName}\ndescription: ${description}\n---\n\nUse ${dirName}.\n`,
+/** A skill named for its directory, its body naming it too. */
+const writeSkill = (root: string, dirName: string, description: string) =>
+  writeSkillPackage(
+    root,
+    dirName,
+    { name: dirName, description },
+    `Use ${dirName}.`,
   );
-}
 
 it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
   it.effect(

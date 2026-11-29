@@ -6,6 +6,7 @@
 // process before touching the filesystem or spawning a shell.
 
 import { Schema, Struct } from 'effect';
+import { PositiveIntSchema } from '@texra-ai/worldline/schemas';
 
 /** Auxiliary resources and replies belong to the project that opened them. */
 const DesktopWorkspaceMessageSchema = Schema.Struct({ session: Schema.String });
@@ -50,8 +51,8 @@ const DesktopTerminalStartMessageSchema =
     Struct.assign({
       command: Schema.Literal(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_START),
       sessionId: Schema.String,
-      cols: Schema.Int.check(Schema.isGreaterThan(0)),
-      rows: Schema.Int.check(Schema.isGreaterThan(0)),
+      cols: PositiveIntSchema,
+      rows: PositiveIntSchema,
       initialCommand: Schema.optional(Schema.NonEmptyString),
     }),
   );
@@ -70,8 +71,8 @@ const DesktopTerminalResizeMessageSchema =
     Struct.assign({
       command: Schema.Literal(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_RESIZE),
       sessionId: Schema.String,
-      cols: Schema.Int.check(Schema.isGreaterThan(0)),
-      rows: Schema.Int.check(Schema.isGreaterThan(0)),
+      cols: PositiveIntSchema,
+      rows: PositiveIntSchema,
     }),
   );
 

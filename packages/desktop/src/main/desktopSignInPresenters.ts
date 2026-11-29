@@ -2,7 +2,11 @@ import { type BrowserWindow, clipboard } from 'electron';
 import { Effect } from 'effect';
 import type { SubscriptionDeviceCodePrompt } from '@texra-ai/llm/node';
 import { fromHostSync } from '@texra/controllers/session/hostCallFailure';
-import type { SubscriptionProvider } from '@texra/controllers/modelAccess/subscriptionProviders';
+import {
+  deviceCodeDetail,
+  verificationTarget,
+  type SubscriptionProvider,
+} from '@texra/controllers/modelAccess/subscriptionProviders';
 import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { choose } from './desktopDialogs.js';
 
@@ -46,30 +50,20 @@ export function desktopSignInPresenters(
         names: SignInNames,
         reason: string | undefined,
       ) {
-        const { displayName } = names;
-        // Copied up front: the dialog closes on any button. A failed copy
-        // still shows the code, which the dialog then does not call copied.
-        const copied = yield* copyToClipboard(prompt.userCode).pipe(
-          Effect.as(true),
-          Effect.catch((error) =>
-            Effect.logWarning(
-              SIGN_IN_PROMPT.codeCopyFailed(displayName, error.message),
-            ).pipe(Effect.as(false)),
-          ),
-        );
-        const steps = SIGN_IN_PROMPT.deviceCodeSteps(
-          displayName,
+        const detail = yield* deviceCodeDetail(
+          copyToClipboard,
+          names.displayName,
           prompt,
-          copied,
+          reason,
         );
         const verificationUrl = yield* choose(window, {
           type: 'info',
           message: SUBSCRIPTION_AUTH_COPY[names.id].signInLabel,
-          detail: reason === undefined ? steps : `${reason}\n\n${steps}`,
+          detail,
           choices: [
             {
               label: SIGN_IN_PROMPT.openVerificationLabel,
-              value: prompt.verificationUrlComplete ?? prompt.verificationUrl,
+              value: verificationTarget(prompt),
               default: true,
             },
           ],

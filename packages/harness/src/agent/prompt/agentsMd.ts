@@ -7,7 +7,7 @@ import { withLogChannel } from '@logger/effectLog';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import { readNormalizedFile } from '@utils/files/fsDurability';
-import { meansAbsent, entryExists } from '@utils/files/fsEntryExists';
+import { meansAbsent } from '@utils/files/fsEntryExists';
 
 const CHANNEL = 'agentsMd';
 
@@ -43,10 +43,7 @@ export const loadAgentsMd = Effect.fn('agentsMd.loadAgentsMd')(function* (
   const read = Effect.fn(function* (root: string, source: string) {
     const file = path.join(root, AGENTS_FILE);
     // Absent, a dangling link included, is ''.
-    const content = yield* Effect.gen(function* () {
-      if (!(yield* entryExists(fs, file))) return '';
-      return yield* readNormalizedFile(fs, file);
-    }).pipe(
+    const content = yield* readNormalizedFile(fs, file).pipe(
       Effect.catchIf(meansAbsent, () => Effect.succeed('')),
       Effect.mapError(
         (error) =>

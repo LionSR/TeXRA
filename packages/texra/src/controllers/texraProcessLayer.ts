@@ -20,7 +20,7 @@ import { emitAppSignal, Secrets } from '@texra-ai/worldline/plugins';
 import {
   CommandDirs,
   FileSecrets,
-  meansAbsent,
+  statIfPresent,
   nodePlatformServices,
   secretsDirectory,
 } from '@texra-ai/worldline/node';
@@ -66,11 +66,7 @@ export const checkResourcesPath = Effect.fn('checkResourcesPath')(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const plugins = join(resourcesPath, 'plugins');
-  const isDirectory = yield* fs.stat(plugins).pipe(
-    Effect.map((info) => info.type === 'Directory'),
-    Effect.catchIf(meansAbsent, () => Effect.succeed(false)),
-  );
-  if (!isDirectory)
+  if ((yield* statIfPresent(fs, plugins))?.type !== 'Directory')
     return yield* new ResourcesNotFound({
       message: `TeXRA resources not found: ${resourcesPath} holds no plugins/ directory`,
     });

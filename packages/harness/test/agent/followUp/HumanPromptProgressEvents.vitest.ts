@@ -4,7 +4,7 @@ import { layer } from '@effect/vitest';
 import { expect } from 'vitest';
 
 // Local imports
-import { generateRunId, type RunId } from '@texra-ai/worldline/schemas';
+import type { RunId } from '@texra-ai/worldline/schemas';
 import { requestToolEditApproval } from '@texra-ai/worldline/plugins';
 import { humanGrant } from '@agent/runtime/runApprovalQueue';
 import {
@@ -15,7 +15,7 @@ import { guardedToolCall } from '@agent/runtime/loop/toolGuard';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { Approvals } from '@shared/session/runHistory';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
-import { publishTestRunStart } from '@test/support/sessionTestUtils';
+import { startedRun } from '@test/support/scriptedRunLayers';
 import {
   FakeHost,
   SessionGraph,
@@ -51,10 +51,6 @@ function inToolContext<A, E, R>(
     ),
   );
 }
-
-/** A run whose existence fact the request rows below hang off. */
-const startedRun = (session: Session) =>
-  publishTestRunStart(session, generateRunId());
 
 // The file's session over a fresh host's roots, opened as a host whose
 // person answers from the view: its runs' requests wait for a decision.

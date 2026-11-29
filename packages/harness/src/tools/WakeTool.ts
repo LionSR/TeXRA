@@ -22,7 +22,7 @@ import {
   waitForWakeNotes,
 } from '@agent/followUp/ToolUseFollowUp';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
-import { ToolError, type RunId } from '@shared/schemas';
+import { ToolError, type RunId, PositiveIntSchema } from '@shared/schemas';
 import { conversationOf } from '@tools/codemode/SelfTool';
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault, optionalInput } from '@tools/core/inputSchema';
@@ -55,7 +55,7 @@ const WakeInputSchema = Schema.Union([
         'What you will read when the time comes. Write it for a reader who remembers nothing of why it was set: what to check or do, and what to do next.',
     }),
     afterSeconds: optionalInput(
-      Schema.Int.check(Schema.isGreaterThan(0)),
+      PositiveIntSchema,
       `Seconds from now, at least ${MIN_DELAY_SECONDS}. Give this or \`at\`.`,
     ),
     at: optionalInput(

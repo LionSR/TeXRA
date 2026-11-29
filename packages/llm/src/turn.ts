@@ -17,6 +17,7 @@ import {
   sameModelOrigin,
   TurnProtocolSchema,
   TurnUsageSchema,
+  PositiveIntSchema,
 } from './protocol.js';
 
 // Local imports - canonical messages
@@ -119,7 +120,7 @@ export const TurnRequestSchema = Schema.Struct({
   toolChoice: Schema.optional(ToolChoiceSchema),
   /** This turn's output ceiling in place of the binding's; a route that
    *  takes no output limit ignores it. */
-  maxOutputTokens: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+  maxOutputTokens: Schema.optional(PositiveIntSchema),
   continuation: Schema.optional(ContinuationSchema),
   /** Groups the requests that share a prefix (a run's), for a provider
    *  that routes its prompt cache by key. */
@@ -129,13 +130,13 @@ export const TurnRequestSchema = Schema.Struct({
 export type TurnRequest = typeof TurnRequestSchema.Type;
 
 const GoogleControlsSchema = Schema.Struct({
-  maxOutputTokens: Schema.Int.check(Schema.isGreaterThan(0)),
+  maxOutputTokens: PositiveIntSchema,
   store: Schema.Boolean,
   thinkingLevel: ThinkingLevelSchema,
   toolChoice: ToolChoiceSchema,
 });
 const ResponsesControlsSchema = Schema.Struct({
-  maxOutputTokens: Schema.NullOr(Schema.Int.check(Schema.isGreaterThan(0))),
+  maxOutputTokens: Schema.NullOr(PositiveIntSchema),
   temperature: Schema.NullOr(
     Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 2 })),
   ),
@@ -148,7 +149,7 @@ const ResponsesControlsSchema = Schema.Struct({
 // API version 2026-10-21 refuses sampling parameters on every model, and the
 // current models refuse a forced tool, so neither is representable here.
 const AnthropicControlsSchema = Schema.Struct({
-  maxOutputTokens: Schema.Int.check(Schema.isGreaterThan(0)),
+  maxOutputTokens: PositiveIntSchema,
   toolChoice: Schema.Literal('auto'),
   thinking: AnthropicThinkingSchema,
   effort: EffortSchema,

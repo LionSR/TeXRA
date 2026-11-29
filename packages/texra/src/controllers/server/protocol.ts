@@ -67,6 +67,7 @@ import {
   StartRequestSchema,
   NonNegativeIntSchema,
   ExportNodeSchema,
+  PositiveIntSchema,
 } from '@texra-ai/worldline/schemas';
 import { RpcServerMessageSchema } from '@texra/shared/rpcOverMessages';
 import { RunStatusKeySchema } from '@texra/shared/session/runStatusKey';
@@ -103,10 +104,10 @@ export const ServiceInfoSchema = Schema.Struct({
   protocol: Schema.NonEmptyString,
   /** The build that is serving: the package version. */
   version: Schema.String,
-  pid: Schema.Int.check(Schema.isGreaterThan(0)),
+  pid: PositiveIntSchema,
   /** Where clients connect: the Unix socket path. */
   socket: Schema.String,
-  startedAt: Schema.Int.check(Schema.isGreaterThan(0)),
+  startedAt: PositiveIntSchema,
   clients: NonNegativeIntSchema,
   /** Live tasks across projects. During a drain, only tasks still at work. */
   running: NonNegativeIntSchema,
@@ -140,7 +141,7 @@ const TaskSummarySchema = Schema.Struct({
   label: Schema.String,
   statusKey: RunStatusKeySchema,
   /** Launch time, ms since the epoch: the list's order. */
-  launchedAt: Schema.Int.check(Schema.isGreaterThan(0)),
+  launchedAt: PositiveIntSchema,
   /** This service runs it now, so it answers approvals and streams text. */
   live: Schema.Boolean,
 });
