@@ -23,6 +23,8 @@ export interface CliModelPickerItem {
   readonly label: string;
   readonly description: string;
   readonly disabled?: boolean;
+  /** Why the model cannot be switched to now, when it cannot. */
+  readonly disabledReason?: string;
 }
 
 /**
@@ -75,6 +77,23 @@ export type GetModelSwitchDisabledReason = (
   model: string,
 ) => Effect.Effect<string | undefined, Error>;
 
+/**
+ * The line under a model's name in the picker: why it cannot be switched to,
+ * how it is paid for and its reasoning setting. `reasoning` is the row's own
+ * unless the picker holds a level chosen and not yet applied.
+ */
+export function cliModelItemDescription(
+  model: ModelOptionData,
+  disabledReason: string | undefined,
+  reasoning: string | undefined = model.reasoning,
+): string {
+  const status = joinFacts([
+    formatModelStatusForCli(model),
+    reasoning && `reasoning setting: ${reasoning}`,
+  ]);
+  return disabledReason ? `${disabledReason}; ${status}` : status;
+}
+
 export function modelSelectItemsForCli(
   models: readonly ModelOptionData[],
   getModelSwitchDisabledReason: GetModelSwitchDisabledReason,
@@ -83,16 +102,12 @@ export function modelSelectItemsForCli(
     models.filter(isModelOptionAvailable),
     Effect.fnUntraced(function* (model) {
       const disabledReason = yield* getModelSwitchDisabledReason(model.value);
-      const access = formatModelStatusForCli(model);
-      const status = joinFacts([
-        access,
-        model.reasoning && `reasoning setting: ${model.reasoning}`,
-      ]);
       return {
         value: model.value,
         label: model.label || model.value,
-        description: disabledReason ? `${disabledReason}; ${status}` : status,
+        description: cliModelItemDescription(model, disabledReason),
         disabled: disabledReason != null,
+        disabledReason,
       } satisfies CliModelPickerItem;
     }),
   );
