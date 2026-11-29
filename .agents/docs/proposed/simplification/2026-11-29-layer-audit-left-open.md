@@ -86,14 +86,18 @@ What follows is left open, in the order worth taking.
 - **Implemented.** The terminal, GUI and headless CLI read the signed-in
   message from `SUBSCRIPTION_AUTH_COPY` using the provider and account.
   Each host retains its own cancellation and output contract.
-- **The settings nav guesses "this host has an editor"** from the LaTeX
-  page's payload (`packages/texra/src/ui/settings/SettingsApp.ts`).
+- **Reviewed.** Settings navigation reads the editor integration snapshot
+  that supplies the recommended settings on the page itself. Desktop
+  provides no such integration. A host-name check would also show the
+  page before its data arrives or after the integration fails.
 - **Reviewed.** The GUI setup launcher owns the initial user instruction.
   Selecting the setup agent in the terminal waits for the user's first
   message. Moving the GUI instruction into the agent would add an export
   with a single caller.
-- The device-code dialog and the settings controller's inline notices,
-  from the 2026-11-28 note.
+- **Reviewed.** The device-code prompt's details and verification URL
+  already have shared owners. GUI dialogs and terminal progress output
+  retain their separate interaction and cancellation behavior. The
+  settings install, apply and reset notices each belong to one command.
 
 ## Checked and left alone
 
