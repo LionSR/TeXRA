@@ -202,7 +202,7 @@ interface AppSignalPayloads {
    * A model-access preference was written in this process: a subscription's
    * preference, the access route picked for a provider, a subscription
    * sign-out, the enabled models, or a setting whose write re-routes models
-   * (`onWrite.invalidatesModelOptions`). Keyless on purpose: a listener
+   * (`invalidatesModelOptions`). Keyless on purpose: a listener
    * re-reads the routes it shows.
    *
    * Emitted by the app's writers themselves, so no caller announces for

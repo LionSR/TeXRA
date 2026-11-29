@@ -104,7 +104,7 @@ export class SubscriptionUsageRow extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) snapshot: PlanUsage | null = null;
+  @property({ attribute: false }) snapshot?: PlanUsage;
   @property({ attribute: false }) now = 0;
 
   override render(): TemplateResult | typeof nothing {

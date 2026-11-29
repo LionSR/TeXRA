@@ -78,7 +78,6 @@ export function SkillsListForm(props: SkillsListFormProps): React.JSX.Element {
         })
       }
       items={(result) => skillSelectItemsForTui(result.skills)}
-      isEmpty={(result) => result.skills.length === 0}
       availableRows={props.availableRows}
       description="Select a skill to activate it."
       detailFor={skillIssueSummaryDetail}

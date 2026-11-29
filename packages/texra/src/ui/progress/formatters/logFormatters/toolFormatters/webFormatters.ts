@@ -8,7 +8,6 @@ import { buildToolUseDetails } from './toolCard';
 
 export function formatWebSearchTemplate(row: WebSearchRow): FormatResult {
   return buildToolUseDetails({
-    row,
     iconName: 'globe',
     running: false,
     label: rowHeadline(row),

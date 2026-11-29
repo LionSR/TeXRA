@@ -179,7 +179,6 @@ const conversationPane = (
   active: RailProject,
   run: RunView | undefined,
   body: TemplateResult | typeof nothing,
-  options: { dock?: boolean } = {},
 ) =>
   html`<main class="shell-conversation" aria-label="Task conversation">
     <header class="shell-header">
@@ -191,17 +190,13 @@ const conversationPane = (
     <div class="shell-conversation-body">
       <section class="shell-conversation-pane" data-pane="conversation">
         <div class="h-conv-col">${body}</div>
-        ${
-          options.dock === false
-            ? nothing
-            : html`<div class="h-dock">
-                <session-composer
-                  compact
-                  .run=${run ?? null}
-                  .surface=${active.surface}
-                ></session-composer>
-              </div>`
-        }
+        <div class="h-dock">
+          <session-composer
+            compact
+            .run=${run ?? null}
+            .surface=${active.surface}
+          ></session-composer>
+        </div>
       </section>
     </div>
   </main>`;

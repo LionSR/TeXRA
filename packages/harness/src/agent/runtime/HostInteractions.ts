@@ -176,9 +176,9 @@ export function presenterOn(host: HostInteractions): Notices {
 
 /**
  * A session's presentation host. One host at a time attaches
- * ({@link attachInteractions}) and the host the session was opened with
- * answers while none is. Notices raised while neither presents (none, or
- * none with `emit`) wait in `notices` for the next host that does.
+ * ({@link attachInteractions}). Notices raised while none presents (none
+ * attached, or one without `emit`) wait in `notices` for the next host that
+ * does.
  */
 interface SessionInteractions extends Notices {
   /** The attached host, while one is. */
@@ -196,12 +196,12 @@ export class Interactions extends Context.Service<
   SessionInteractions
 >()('@texra-ai/worldline/session/Interactions') {
   /**
-   * The interactions of a session opened with `opened`, for the session's
-   * scope. Its close disposes the attached host, then the opened one, each
-   * as its own finalizer, so both are disposed even when the first fails.
+   * A session's interactions, for the session's scope, whose close disposes
+   * the attached host. `unanswered` says whether, while no host is attached,
+   * nobody can answer an approval prompt.
    */
   static readonly make = Effect.fnUntraced(function* (
-    opened: HostInteractions | undefined,
+    unanswered: boolean,
   ): Effect.fn.Return<SessionInteractions, never, Scope.Scope> {
     const host = yield* SubscriptionRef.make(Option.none<HostInteractions>());
     const notices = yield* Queue.sliding<PresentationProgram>(
@@ -211,14 +211,7 @@ export class Interactions extends Context.Service<
       Effect.gen(function* () {
         const attached = yield* SubscriptionRef.getAndSet(host, Option.none());
         yield* Queue.shutdown(notices);
-        yield* Effect.scoped(
-          Effect.forEach(
-            [opened, Option.getOrUndefined(attached)],
-            (each) =>
-              Effect.addFinalizer(() => Effect.sync(() => each?.dispose?.())),
-            { discard: true },
-          ),
-        );
+        Option.getOrUndefined(attached)?.dispose?.();
       }),
     );
     const attachedNow = () =>
@@ -227,13 +220,16 @@ export class Interactions extends Context.Service<
       host,
       notices,
       get approvalPromptsUnavailable() {
-        return (attachedNow() ?? opened)?.approvalPromptsUnavailable === true;
+        const attached = attachedNow();
+        return attached === undefined
+          ? unanswered
+          : attached.approvalPromptsUnavailable === true;
       },
       emit: (event, payload, options) =>
         Effect.suspend(() => {
           const notice = noticeOf(event, payload, options);
-          const live = [attachedNow(), opened].find(isPresenter);
-          if (live)
+          const live = attachedNow();
+          if (live !== undefined && isPresenter(live))
             return presentLogged(notice, live, 'Live presentation emit failed');
           if (notices.state._tag === 'Done') return Effect.void;
           const dropsOldest = Queue.isFullUnsafe(notices);

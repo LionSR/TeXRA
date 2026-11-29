@@ -12,8 +12,8 @@ import { Schema } from 'effect';
 //   - `pdfUrl`: the `file:` URL of the PDF, built by the main process with
 //     `pathToFileURL`. The schema accepts nothing else, so a malicious
 //     main-process post can't turn the iframe into a generic browsing surface.
-//   - `build`: the PDF's modification time in ms. A rebuild posts the same
-//     URL, so this is what tells the open tab to reload.
+//   - `build`: the host's count of the builds it has shown. A rebuild posts
+//     the same URL, so this is what tells the open tab to reload.
 
 //
 // `desktop:pdfLoadFailed` reports a PDF frame the window could not load (a

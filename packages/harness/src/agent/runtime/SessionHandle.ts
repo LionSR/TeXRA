@@ -17,7 +17,6 @@ import type {
 } from '@shared/session/runtimeRequest';
 import type { Effect } from 'effect';
 
-import type { HostInteractions } from './HostInteractions';
 import type { SessionServices } from './rootLaunch';
 
 /**
@@ -30,9 +29,9 @@ export interface SessionHandleInit {
   /** The workspace this session works on: the opener is the one caller that
    *  knows which project it opened. */
   readonly roots: WorkspaceRoots;
-  /** A presentation host the session is born with: it answers while no
-   *  host is attached. */
-  readonly interactions?: HostInteractions;
+  /** Whether, while no host is attached, nobody can answer an approval
+   *  prompt. */
+  readonly approvalPromptsUnavailable?: true;
   /** Absent, the project's database; ephemeral, a throwaway one. */
   readonly ephemeral?: true;
 }

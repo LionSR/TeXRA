@@ -28,6 +28,7 @@ describe('buildBytesAttachment oversized-image handling', () => {
           path: 'figure.png',
           mimeType: 'image/png',
           bytes,
+          description: 'A figure',
         });
         expect(attachment.bytes).toBeUndefined();
       }

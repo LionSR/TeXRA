@@ -22,9 +22,8 @@ export interface SettingsCatalogItem {
   readonly name: string;
   readonly description: string;
   readonly group: string;
-  readonly searchText?: string;
-  readonly badges?: TemplateResult;
-  readonly control?: TemplateResult;
+  readonly searchText: string;
+  readonly control: TemplateResult;
 }
 
 @customElement('settings-catalog')
@@ -43,7 +42,7 @@ export class SettingsCatalog extends TexraElement {
       (item) =>
         (this.group === 'all' || item.group === this.group) &&
         matchesQuery(
-          `${item.name} ${item.description} ${item.searchText ?? ''}`,
+          `${item.name} ${item.description} ${item.searchText}`,
           this.query,
         ),
     );
@@ -172,13 +171,8 @@ export class SettingsCatalog extends TexraElement {
                             >${item.description}</span
                           ></span
                         >
-                        <span class="catalog-row-badges"
-                          >${item.badges ?? nothing}</span
-                        >
                       </button>
-                      <div class="catalog-row-control">
-                        ${item.control ?? nothing}
-                      </div>
+                      <div class="catalog-row-control">${item.control}</div>
                     </div>
                   `,
                 )}

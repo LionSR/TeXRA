@@ -4,8 +4,8 @@
  * Both CLIs name their model the way every TeXRA setting does, as an llm-zoo
  * selection string (`provider/id[@effort]`), and both send the effort the one
  * reasoning policy chooses: the call's own level, else the model string's,
- * else the user's saved level, else the policy default, snapped to a level
- * the model (and the route, when it reports one) accepts.
+ * else the policy default, snapped to a level the model (and the route, when
+ * it reports one) accepts.
  */
 import { Effect, Result, Schema } from 'effect';
 
@@ -61,17 +61,18 @@ export function selectAgentCliModel(
 
 /**
  * The effort to send for a selection: `effort` (the call's own level)
- * overrides the model string's, and `options.userEffort` is the saved level.
+ * overrides the model string's, and `routeEfforts` are the levels the route
+ * reports it accepts.
  */
 export function agentCliReasoning(
   selection: SelectedModel,
   effort: AgentCliEffort | undefined,
-  options: ChooseReasoningOptions,
+  routeEfforts?: ChooseReasoningOptions['routeEfforts'],
 ): Effect.Effect<AgentCliModel, ToolError> {
   const request =
     effort === undefined ? selection.request : { ...selection.request, effort };
   return Effect.fromResult(
-    chooseReasoning(selection.config, request, options),
+    chooseReasoning(selection.config, request, { routeEfforts }),
   ).pipe(
     Effect.mapError((error) => new ToolError(error.message, { cause: error })),
     Effect.map((choice) => {

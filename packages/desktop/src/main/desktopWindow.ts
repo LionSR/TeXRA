@@ -278,9 +278,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     } = SubscriptionRef.getUnsafe(projects.state);
     host.post({
       command: DESKTOP_PROJECT_COMMANDS.PROJECTS,
-      open: open.flatMap(({ key, roots }) =>
-        roots.workspace === undefined ? [] : [key],
-      ),
+      open: open.map(({ key }) => key),
       activeKey,
       recent,
     });

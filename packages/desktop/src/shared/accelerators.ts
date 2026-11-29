@@ -14,8 +14,7 @@ export function toElectronAccelerator(
   keybinding: CommandKeybinding,
   platform: OsPlatform,
 ): string {
-  const key =
-    platform === 'darwin' && keybinding.mac ? keybinding.mac : keybinding.key;
+  const key = platform === 'darwin' ? keybinding.mac : keybinding.key;
   return key.split('+').map(toElectronAcceleratorPart).join('+');
 }
 

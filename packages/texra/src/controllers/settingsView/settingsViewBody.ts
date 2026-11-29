@@ -262,7 +262,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       yield* changed('settings');
       if (result.kind !== 'applied') return;
       // A row that re-routes models changes what the credentials page says.
-      if (entry.onWrite?.invalidatesModelOptions) {
+      if (entry.invalidatesModelOptions) {
         yield* credentialsChanged();
       }
       if (codingPlanForUsageSetting(entry.key) !== undefined) {

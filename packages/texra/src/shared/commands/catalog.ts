@@ -4,7 +4,7 @@ import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
  *  replaces `key` on macOS. Each host translates it for itself. */
 export interface CommandKeybinding {
   readonly key: string;
-  readonly mac?: string;
+  readonly mac: string;
 }
 
 /** The palette group of TeXRA's commands on every host that has a palette. */

@@ -72,7 +72,7 @@ export class SubscriptionsTab extends TexraElement {
           (provider) =>
             html`<subscription-section
               .provider=${SUBSCRIPTION_SECTIONS[provider]}
-              .auth=${this.subscriptionAuth[provider] ?? null}
+              .auth=${this.subscriptionAuth[provider]}
             ></subscription-section>`,
         )}
       </div>

@@ -6,7 +6,7 @@
  * the same shape without building a whole `ChatExportInput` for a filename.
  */
 interface ExportFilenameInput {
-  readonly timestamp: string;
+  readonly timestamp: number;
   readonly config: { readonly label?: string; readonly model?: string };
 }
 

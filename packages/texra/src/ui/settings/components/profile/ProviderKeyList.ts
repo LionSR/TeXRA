@@ -47,14 +47,12 @@ export class ProviderKeyList extends TexraElement {
     providerKeyListStyles,
   ];
 
-  /** Null until the profile state arrives. */
-  @property({ attribute: false }) providerKeyStatuses:
-    | readonly ProviderKeyStatus[]
-    | null = null;
+  /** Absent until the profile state arrives. */
+  @property({ attribute: false })
+  providerKeyStatuses?: readonly ProviderKeyStatus[];
 
   /** Plan usage for the coding-plan providers (Kimi Code, GLM Coding Plan). */
-  @property({ attribute: false }) usage: SubscriptionUsageSnapshots | null =
-    null;
+  @property({ attribute: false }) usage?: SubscriptionUsageSnapshots;
 
   @state() private expandedProvider: string | null = null;
 
@@ -157,7 +155,7 @@ export class ProviderKeyList extends TexraElement {
     const plan = CODING_PLAN_BY_API_PROVIDER.get(provider);
     if (!plan) return nothing;
     return html`<subscription-usage-row
-      .snapshot=${this.usage?.[plan.id] ?? null}
+      .snapshot=${this.usage?.[plan.id]}
       .now=${this.ticker.now}
     ></subscription-usage-row>`;
   }
@@ -248,7 +246,7 @@ export class ProviderKeyList extends TexraElement {
           icon: 'key',
         })}
         ${
-          this.providerKeyStatuses === null
+          this.providerKeyStatuses === undefined
             ? renderLoadingState('Loading key status…')
             : html`<div
                 class="settings-disclosure-list"
