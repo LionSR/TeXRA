@@ -2858,15 +2858,13 @@ async function validateServiceTaskInAnotherProject() {
     // setting is Auto-approve, so its `task` call runs unasked.
     start(alpha.work, VALIDATION_RUNS.echo_validation, 'Open alpha');
     start(beta, VALIDATION_RUNS.echo_validation, 'Open beta');
-    const store = await waitFor("alpha's project store", () =>
-      projectStore(storageRoot, `${path.basename(alpha.work)}-`),
-    );
+    const store = resolveWorkspaceStoragePath(storageRoot, alpha.work);
+    const betaStore = resolveWorkspaceStoragePath(storageRoot, beta);
+    for (const dir of [store, betaStore])
+      await waitFor(`the project store ${dir}`, () => existsSync(dir));
     writeFileSync(
       path.join(store, 'config.json'),
       `${JSON.stringify({ 'texra.approvalPolicy': 'yolo' })}\n`,
-    );
-    const betaStore = await waitFor("beta's project store", () =>
-      projectStore(storageRoot, `${path.basename(beta)}-`),
     );
     start(
       alpha.work,

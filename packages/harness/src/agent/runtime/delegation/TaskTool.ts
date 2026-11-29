@@ -19,6 +19,7 @@ import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import {
   AgentConfigSchema,
   AgentProposalSchema,
+  generateRunId,
   runsScript,
   TASK_TOOL_NAME,
   type AgentProposal,
@@ -30,7 +31,6 @@ import { optionalInput } from '@tools/core/inputSchema';
 import { errorResult, executed } from '@tools/core/result';
 
 // Local file imports
-import { agentChildRunId, earlierChild } from './agentChild';
 import { childModel } from './AgentTool';
 import { OtherProjects } from './otherProjects';
 import { decideDelegation } from './proposalFlow';
@@ -109,19 +109,6 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
       'This conversation ends when its first run answers, and a task started in it would be cut off then. Use `agent`, whose call waits for its child here.',
     );
 
-  // The task an earlier attempt of this call started answers it. A task
-  // in another project is not in this store to be found: a call cut short
-  // after it started one there starts a second.
-  if (project === undefined) {
-    const earlier = yield* earlierChild(call);
-    if (earlier !== null)
-      return receipt(
-        earlier,
-        'An earlier attempt of this call started the task.',
-        project,
-      );
-  }
-
   const model = yield* childModel(call, input.model);
   if (typeof model !== 'string') return model;
   const { label, tools, toolScope, workingDirectory } = run.config;
@@ -168,7 +155,7 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
           project,
         );
   }
-  const runId = agentChildRunId(call);
+  const runId = generateRunId();
   // No parent edge: the task is a root, which waits for input after each
   // answer as a person's task does. With no edge to inherit through, it
   // starts with the approvals the person has given the calling run, as a
@@ -185,8 +172,8 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
 export const TaskTool: DefinedTool<TaskInput, PluginToolServices> = defineTool({
   name: TASK_TOOL_NAME,
   requiresApproval: 'inBody',
-  // A resumed call finds the task its earlier attempt started.
-  replay: 'safe',
+  // Not replayed: a call cut short after its task started has an unknown
+  // outcome, and running it again would start a second task.
   lane: 'own',
   scriptGlobal: { positional: 'prompt' },
   returns: TaskReturnsSchema,
