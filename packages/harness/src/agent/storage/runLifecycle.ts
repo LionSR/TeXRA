@@ -1,6 +1,6 @@
 /** A run's registration, a resume's activation, a stop and a run's end:
  *  the lifecycle rows, each built by the transaction that commits it
- *  (record accessors: `runRecords.ts`). */
+ *  (record reads: `getRunRecords`, `runOwnership.ts`). */
 
 import { Context, Effect, Result, Schema } from 'effect';
 import stableStringify from 'safe-stable-stringify';
@@ -363,14 +363,13 @@ const endIn = Effect.fn('endIn')(function* (
     facts.start?.parent == null
       ? (yield* (yield* Inbox).read(runId)).followUps
       : [];
-  const target = runId;
   const report =
     input.report == null
       ? []
       : [
           {
             type: 'run.report' as const,
-            aggregateId: target,
+            aggregateId: runId,
             report: formatDelivery(input.report),
           },
           ...(yield* replyDelivery(runId, facts, input.report)),
