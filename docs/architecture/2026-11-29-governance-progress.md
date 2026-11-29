@@ -156,7 +156,7 @@ the previous validator because it accepts that package.
 
 The invariant gate now checks the existing harness layer order against
 TypeScript-resolved source files. The ordered directories are defined in
-`scripts/check-harness-layers.mjs`; the harness guide describes their
+`scripts/check-import-boundaries.mjs`; the harness guide describes their
 responsibilities and links to the rule. The mutual agent/tools dependency is
 the existing directory exception. Individual tool-file cycle checks still
 apply inside it.
@@ -166,6 +166,20 @@ and aliased paths, type imports, re-exports, literal dynamic imports, root
 entries and package self-references. A shadowed function named `require`
 and text inside strings, comments and regexes are excluded. Resolving a
 runtime-selected native plugin URL is outside this static check.
+
+## Package imports by resolved destination
+
+The host and app import restrictions now share their source and target
+directories between oxlint and the TypeScript boundary check. A relative
+path to the desktop renderer previously passed lint where the equivalent
+alias failed. The invariant gate resolves imports to files, including
+relative asset imports from JavaScript and TypeScript. The editor's lint
+rule also catches forbidden aliases with a missing target.
+
+The checker passed all 793 files in the governed directories. Eleven
+previously accepted cross-package imports now fail, and fourteen legal
+reverse or same-package references pass, including a nested directory
+with a host package's name. Six unresolved forbidden aliases still fail.
 
 ## CLI validation workspace identity
 

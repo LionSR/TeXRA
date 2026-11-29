@@ -12,7 +12,7 @@ Folder-scoped addition to the root [AGENTS.md](../../AGENTS.md) for
 
 ## Layer order
 
-[The layer check](../../scripts/check-harness-layers.mjs) defines the ordered
+[The layer check](../../scripts/check-import-boundaries.mjs) defines the ordered
 source directories and runs in `npm run gate:invariants`. Imports and
 re-exports between directories point to a lower layer. The check covers static
 imports and exports, import types, TypeScript import assignments and dynamic
