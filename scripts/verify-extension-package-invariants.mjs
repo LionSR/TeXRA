@@ -8,6 +8,7 @@ import {
   REQUIRED_PACKAGED_PATHS,
   reportCheckFailures,
 } from './extension-package-utils.mjs';
+import { walkFiles } from './walkFiles.mjs';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 const packagePath = path.join(rootDir, 'packages', 'extension', 'package.json');
@@ -78,14 +79,6 @@ function isBuildTimePackagedPath(relativePath) {
   return false;
 }
 
-function hasFiles(relativeDir) {
-  const absoluteDir = path.join(packageDir, relativeDir);
-  if (!fs.existsSync(absoluteDir)) return false;
-  return fs
-    .readdirSync(absoluteDir, { recursive: true, withFileTypes: true })
-    .some((entry) => entry.isFile());
-}
-
 function verifyAssets(packageJson, failures) {
   for (const assetPath of manifestAssetReferences(packageJson)) {
     if (isBuildTimePackagedPath(assetPath)) continue;
@@ -108,7 +101,7 @@ function verifyAssets(packageJson, failures) {
     );
     if (exists && fs.statSync(absolutePath).isDirectory()) {
       assert(
-        hasFiles(sourcePath),
+        walkFiles(absolutePath).length > 0,
         `Required extension package directory is empty: ${sourcePath}`,
         failures,
       );
