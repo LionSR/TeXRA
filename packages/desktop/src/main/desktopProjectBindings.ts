@@ -135,7 +135,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         project,
         yield* terminalCwd(project.roots.workspace),
       );
-      const hosts = host.forProject(project);
       // The window's focus, told to the service as a VS Code window's is:
       // the project's host calls go to the window the user last worked in.
       // The window shows one project at a time, so only that project's
@@ -178,17 +177,17 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         // The tool-edit preview: staged copies of the original and proposed
         // content the review pane diffs, for each tool edit the project's
         // session lists, here or in the service.
-        toolEdits: new DesktopToolEditApprovalHost(hosts.toolEditPreview),
+        toolEdits: new DesktopToolEditApprovalHost(
+          host.toolEditPreviewIn(project.roots),
+        ),
         focus: { now: () => shown() && host.window.isFocused(), gained },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({
-          host: hosts.run,
+          window: host,
+          project,
           runtime,
-          openFiles: host.openFileDialog,
           projects,
-          postToRenderer: host.post,
           settings: options.settings,
-          openExternalUrl: host.openExternalUrl,
         }),
       });
       const { bridge, snapshot } = gui;
