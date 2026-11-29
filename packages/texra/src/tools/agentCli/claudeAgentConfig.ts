@@ -106,7 +106,7 @@ const readClaudeAccount = Effect.fn('readClaudeAccount')(function* (
     Effect.catch((error) =>
       Effect.as(
         Effect.logWarning(
-          `Claude Code could not be asked whether it is signed in, so its login session is not used: ${error.message}`,
+          `Claude Code could not be asked whether it is signed in, so the Anthropic key TeXRA stores is not added to its environment: ${error.message}`,
         ).pipe(withLogChannel(CHANNEL), Effect.annotateLogs({ data: error })),
         undefined,
       ),
@@ -140,7 +140,9 @@ function hasClaudeTokenSignIn(account: AccountInfo | undefined) {
  *   2. Otherwise an explicit `ANTHROPIC_API_KEY` inherited from the
  *      environment passes through untouched.
  *   3. Otherwise the Anthropic key TeXRA stores is injected as
- *      `ANTHROPIC_API_KEY`.
+ *      `ANTHROPIC_API_KEY`, on the CLI's word that it has no sign-in. When
+ *      the CLI could not be asked, nothing is added: a key put over a login
+ *      nobody could see would bill the key instead of the subscription.
  *
  * The SDK identifies itself in the User-Agent via CLAUDE_AGENT_SDK_CLIENT_APP.
  */
@@ -164,16 +166,17 @@ export const buildClaudeAgentEnv = Effect.fn('buildClaudeAgentEnv')(function* (
 
   // 1. OAuth wins: drop any inherited API key so it can't out-prioritize the
   //    OAuth credential, and skip injecting the managed secret entirely.
-  if (
-    oauthToken ||
-    hasClaudeTokenSignIn(yield* readClaudeAccount(env, executable))
-  ) {
+  const account = oauthToken
+    ? undefined
+    : yield* readClaudeAccount(env, executable);
+  if (oauthToken || hasClaudeTokenSignIn(account)) {
     delete env[apiKeyVar];
     return env;
   }
 
-  // 2. Preserve an explicit env key rather than overriding it with the secret.
-  if (env[apiKeyVar]) return env;
+  // 2. Preserve an explicit env key rather than overriding it with the
+  //    secret. An unanswered question about the sign-in stops here too.
+  if (env[apiKeyVar] || account === undefined) return env;
 
   // 3. Fall back to the Settings-managed secret. An unreadable secret store
   //    fails as itself: launching with no credential would surface it as an
