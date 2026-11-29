@@ -58,18 +58,24 @@ What follows is left open, in the order worth taking.
   (`setApprovalPolicy`, `packages/cli/src/chat/tui/runChatTui.tsx`): `yolo`
   grants a bypass on the root, leaving it revokes one, anything else sets a
   limit. The GUI hosts change the project's policy instead. Decision:
-  whether a per-chat policy is a harness request.
+  whether a per-chat policy is a harness request. On a failed run-policy
+  write the chat already holds its new launch preference. The transition
+  needs a retry contract that preserves a later, independently granted
+  run permission. Restoring the old preference would also affect future
+  launches. Keep these two scopes explicit in that decision.
 - Section 1 of the 2026-11-28 note is unchanged: the two headless readings
   of a live child, the pill's spend, the terminal title, the compile
   fixer's launch config, the approval card's `openProposed`.
 
 ## 2. Free
 
-- **Whether a plugin's switch can be flipped** is restated in
-  `pluginRowSwitchable` (`packages/texra/src/ui/copy/plugins.ts`) from the
-  harness's rule (`packages/harness/src/common/plugins/pluginTrust.ts`
-  refuses a plugin with code components). The installed plugin's info
-  should say it can be enabled; it is a public-surface change.
+- **Installed plugin actions.** The GUI and terminal use
+  `pluginRowSwitchable` for the row they are showing. When asked to trust
+  or enable a plugin the harness reads its current files again, since
+  they may have changed after the listing. An unreadable plugin or one
+  with unsupported code cannot be reviewed. Whether the GUI should
+  additionally allow turning off an already-enabled broken plugin is a
+  product choice. The CLI's explicit disable command can do that today.
 - **The model picker now computes its effective reasoning level once.**
   The chip and radio group consume that result. The GUI uses the route's
   nearest supported effort and renders separately styled segments. The

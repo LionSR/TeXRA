@@ -292,3 +292,8 @@ the provider's failure. Twenty tests across three protocol adapters passed.
 - The Goal and Multi-Agent settings cards carry configuration notes but
   have no actions. Whether to display the notes or remove them is tracked
   in the [data-shape task pool](../../.agents/docs/proposed/simplification/2026-11-29-data-shapes-left-open.md).
+- A terminal chat updates its launch preference separately from the current
+  run's permission. The failed-write case needs a decision about retries
+  when another host has since granted a permission to that run. The
+  [host layer audit](../../.agents/docs/proposed/simplification/2026-11-29-layer-audit-left-open.md)
+  records the two owners and the consequence of rolling back the chat setting.
