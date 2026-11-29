@@ -42,6 +42,7 @@ import {
   isolateProcessHome,
   testLaunchEnv,
 } from '../../../scripts/isolated-home.mjs';
+import { runCliBuild } from './validationAgent.mjs';
 
 // Every `texra` this script starts resolves `~/.texra` in a temporary home.
 isolateProcessHome();
@@ -377,13 +378,8 @@ const funded = models.filter((model) => {
 if (funded.length === 0) process.exit(0);
 
 if (!values['no-build']) {
-  for (const script of ['build-bundle.mjs', 'copy-resources.mjs']) {
-    const build = spawnSync(process.execPath, [path.join('scripts', script)], {
-      cwd: cliRoot,
-      stdio: 'inherit',
-    });
-    assert(build.status === 0, `scripts/${script} failed`);
-  }
+  runCliBuild('build-bundle.mjs');
+  runCliBuild('copy-resources.mjs');
 }
 mkdirSync(values.out, { recursive: true });
 

@@ -27,31 +27,44 @@ export const VALIDATION_PROVIDER_KEYS = Object.freeze([
 ]);
 
 /**
+ * Run `script`, one of this package's build scripts (`build-bundle.mjs`,
+ * `copy-resources.mjs`), with `flags` and `env` over this process's
+ * environment, its output streamed; throws when it fails.
+ */
+export function runCliBuild(script, { flags = [], env = {} } = {}) {
+  const result = spawnSync(
+    process.execPath,
+    [path.join(import.meta.dirname, script), ...flags],
+    {
+      cwd: path.dirname(import.meta.dirname),
+      env: { ...process.env, ...env },
+      stdio: 'inherit',
+    },
+  );
+  if (result.status !== 0) {
+    throw new Error(`scripts/${[script, ...flags].join(' ')} failed`);
+  }
+}
+
+/**
  * Build the CLI with the canned model at `binaryPath` (`<root>/bin/texra.js`)
  * and its resources at `<root>/resources`.
  */
 export function buildValidationCli(binaryPath) {
-  const root = path.dirname(path.dirname(binaryPath));
-  for (const [script, env] of [
-    [
-      'bundle',
-      {
-        TEXRA_CLI_BUNDLE_OUTFILE: binaryPath,
-        TEXRA_CLI_INCLUDE_INTERNAL_VALIDATION_MODEL: '1',
-      },
-    ],
-    [
-      'copy:resources',
-      { TEXRA_CLI_RESOURCES_OUTDIR: path.join(root, 'resources') },
-    ],
-  ]) {
-    const result = spawnSync('pnpm', ['run', script], {
-      cwd: path.dirname(import.meta.dirname),
-      env: { ...process.env, ...env },
-      stdio: 'inherit',
-    });
-    if (result.status !== 0) throw new Error(`pnpm run ${script} failed`);
-  }
+  runCliBuild('build-bundle.mjs', {
+    env: {
+      TEXRA_CLI_BUNDLE_OUTFILE: binaryPath,
+      TEXRA_CLI_INCLUDE_INTERNAL_VALIDATION_MODEL: '1',
+    },
+  });
+  runCliBuild('copy-resources.mjs', {
+    env: {
+      TEXRA_CLI_RESOURCES_OUTDIR: path.join(
+        path.dirname(path.dirname(binaryPath)),
+        'resources',
+      ),
+    },
+  });
 }
 
 /**
