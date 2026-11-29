@@ -27,7 +27,7 @@ import { openBuilt, type ShowBuilt } from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import { eventStream } from '@frontend/vscode/vscodeEvents';
+import { eventStream, tokenCancelled } from '@frontend/vscode/vscodeEvents';
 import { sectionCountLabel } from '@ui/copy/runStatus';
 import {
   fromHost,
@@ -91,7 +91,7 @@ const showInSidebar: Effect.Effect<void, HostFailed> = executeVscodeCommand(
 /** One surface: a VS Code webview attached to the bridge as a port. */
 interface Surface<View extends vscode.WebviewView | vscode.WebviewPanel> {
   readonly view: View;
-  readonly attached: AttachedPort;
+  attached?: AttachedPort;
   /** The port's lifetime: its listeners, its page render and its entry in
    *  the provider's surfaces end when this closes. */
   readonly scope: Scope.Closeable;
@@ -377,31 +377,86 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
   // --- Ports ---
 
   /** The sidebar slot: VS Code resolves it once per document. */
-  resolveWebviewView(webviewView: vscode.WebviewView): void {
+  resolveWebviewView(
+    webviewView: vscode.WebviewView,
+    _context: vscode.WebviewViewResolveContext,
+    token: vscode.CancellationToken,
+  ): Promise<void> {
+    if (token.isCancellationRequested) return Promise.resolve();
     webviewView.webview.options = {
       enableScripts: true,
       enableCommandUris: true,
       localResourceRoots: this.contentProvider.localResourceRoots,
     };
     webviewView.badge = this.badge;
-    // The slot is VS Code's own synchronous entry: it hands back a resolved
-    // view, so the attachment finishes here.
-    this.runtime.runSync(this.attach('sidebar', webviewView));
+    return this.runtime.runPromise(this.attach('sidebar', webviewView, token));
   }
 
   /** Attach `view` as the `id` surface, replacing one attached there; when
    *  VS Code disposes the view, its scope closes. */
-  private readonly attach = Effect.fn('ProgressViewProvider.attach')(
+  private readonly attach = (
+    id: keyof Surfaces,
+    view: vscode.WebviewView | vscode.WebviewPanel,
+    token?: vscode.CancellationToken,
+  ) =>
+    Effect.acquireUseRelease(
+      Scope.fork(this.scope),
+      (scope) => {
+        const bind = this.bindSurface(id, view, scope).pipe(
+          Effect.catch((error) =>
+            scope.state._tag === 'Closed' ? Effect.void : Effect.fail(error),
+          ),
+        );
+        return token
+          ? Effect.raceFirst(
+              bind,
+              tokenCancelled(token).pipe(
+                Effect.andThen(Scope.close(scope, Exit.void)),
+              ),
+            )
+          : bind;
+      },
+      (scope, exit) =>
+        Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void,
+    );
+
+  private readonly bindSurface = Effect.fn('ProgressViewProvider.attach')(
     { self: this },
     function* (
       id: keyof Surfaces,
       view: vscode.WebviewView | vscode.WebviewPanel,
+      scope: Scope.Closeable,
     ): Effect.fn.Return<
       void,
       HostFailed,
       FileSystem.FileSystem | ProcessServices
     > {
+      const surface: Surface<typeof view> = { view, scope };
+      const closed = () => scope.state._tag === 'Closed';
+      // VS Code owns the sidebar, but the extension owns its editor panel.
+      if ('dispose' in view)
+        yield* Scope.addFinalizer(
+          scope,
+          Effect.sync(() => view.dispose()),
+        );
+      // A view can disappear while its previous port releases a recording.
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          view.onDidDispose(() =>
+            this.runtime.runFork(Scope.close(scope, Exit.void)),
+          ),
+        ),
+        (listener) =>
+          Effect.sync(() => {
+            listener.dispose();
+            if (this.surfaces[id] === surface) delete this.surfaces[id];
+          }),
+      ).pipe(Scope.provide(scope));
+      if (closed()) return;
       this.closeSurface(this.surfaces[id]);
+      // cast: each caller passes the view its placement holds. Claim the
+      // slot before awaiting the port so a newer view also closes a pending one.
+      Object.assign(this.surfaces, { [id]: surface } as Surfaces);
       // The post starts synchronously inside the fork, so sends keep their
       // order.
       const send = (message: SessionWire): void => {
@@ -426,34 +481,21 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         );
       };
       const attached = yield* this.bridge
-        .attach({ id, send })
+        .attach({ id, send, owner: scope })
         .pipe(Effect.mapError((cause) => hostFailed('attach', cause)));
-      const surface = { view, attached, scope: yield* Scope.fork(this.scope) };
-      // cast: each caller passes the view its placement holds (the sidebar's
-      // `WebviewView`, the tab's `WebviewPanel`).
-      Object.assign(this.surfaces, { [id]: surface } as Surfaces);
-      // The tab is the one surface this window created, so it goes when its
-      // port does, after everything else the port held. VS Code owns the
-      // sidebar's view.
-      if ('dispose' in view)
-        yield* Scope.addFinalizer(
-          surface.scope,
-          Effect.sync(() => view.dispose()),
-        );
-      yield* Scope.addFinalizer(
-        surface.scope,
-        Effect.andThen(
-          Effect.sync(() => {
-            if (this.surfaces[id] === surface) delete this.surfaces[id];
+      if (closed()) return;
+      surface.attached = attached;
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          view.webview.onDidReceiveMessage((message) => {
+            this.fork(attached.receive(message));
           }),
-          attached.close,
         ),
-      );
+        (listener) => Effect.sync(() => listener.dispose()),
+      ).pipe(Scope.provide(scope));
       // The template is read off this tick (it never fails: a failed render
       // is a reported error page); a port closed before it lands paints
-      // nothing, because closing the port interrupts the render. The
-      // listeners are registered after the render, so closing removes them
-      // first.
+      // nothing, because closing the port interrupts the render.
       yield* Effect.forkIn(
         this.contentProvider.render(
           view.webview,
@@ -464,16 +506,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         ),
         surface.scope,
       );
-      for (const listener of [
-        view.onDidDispose(() => this.closeSurface(surface)),
-        view.webview.onDidReceiveMessage((message) => {
-          this.fork(attached.receive(message));
-        }),
-      ])
-        yield* Scope.addFinalizer(
-          surface.scope,
-          Effect.sync(() => listener.dispose()),
-        );
     },
     withLogChannel(CHANNEL),
   );
@@ -513,7 +545,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         return;
       }
       yield* showInSidebar;
-      this.surfaces.sidebar?.attached.surfaceAction({ kind: 'submit' });
+      this.surfaces.sidebar?.attached?.surfaceAction({ kind: 'submit' });
     },
   );
 

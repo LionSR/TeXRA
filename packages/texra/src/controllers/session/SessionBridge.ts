@@ -33,6 +33,7 @@ import {
   Exit,
   Fiber,
   FiberSet,
+  Latch,
   Queue,
   Result,
   Schema,
@@ -97,6 +98,8 @@ interface SessionBridgeOptions {
 interface SessionPort {
   readonly id: string;
   readonly send: (message: SessionWire) => void;
+  /** A host view that can disappear while its attachment is still pending. */
+  readonly owner?: Scope.Scope;
 }
 
 /** What the bridge gives a host per attached port. */
@@ -124,7 +127,7 @@ class SessionBridgeClosedError extends Schema.TaggedError<SessionBridgeClosedErr
 /** One attached port: the actions it holds and its scope's close. */
 interface PortEntry {
   readonly actions: Queue.Queue<HostSurfaceAction>;
-  /** Closes the port's scope; the bridge's scope closes it last. */
+  readonly scope: Scope.Closeable;
   readonly close: Effect.Effect<void>;
 }
 
@@ -173,43 +176,55 @@ export class SessionBridge {
    *  applies it, so the sidebar and the editor tab follow together. */
   surfaceAction(action: HostSurfaceAction): void {
     for (const entry of this.ports.values())
-      Queue.offerUnsafe(entry.actions, action);
+      if (entry.scope.state._tag !== 'Closed')
+        Queue.offerUnsafe(entry.actions, action);
   }
 
-  readonly attach = Effect.fn('SessionBridge.attach')(
+  readonly attach = (port: SessionPort) =>
+    Effect.acquireUseRelease(
+      Scope.fork(this.scope),
+      (scope) => this.install(port, scope),
+      (scope, exit) =>
+        Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void,
+    );
+
+  private readonly install = Effect.fn('SessionBridge.attach')(
     { self: this },
     function* (
       port: SessionPort,
+      scope: Scope.Closeable,
     ): Effect.fn.Return<
       AttachedPort,
       SessionBridgeClosedError,
       ProcessServices
     > {
-      // A port re-attaching under a live id supersedes the previous one.
-      // Close it to completion before installing the replacement so the old
-      // entry's cleanup cannot be skipped by the new map entry.
-      const previous = this.ports.get(port.id);
-      if (previous) {
-        yield* previous.close;
-      }
-      // `Scope.fork` of a closed parent hands back an already-closed child
-      // rather than failing, so the bridge's own scope is the check.
       if (this.scope.state._tag === 'Closed')
         return yield* new SessionBridgeClosedError();
-      const scope = yield* Scope.fork(this.scope);
+      const released = yield* Latch.make();
       const entry: PortEntry = {
         actions: yield* Queue.sliding<HostSurfaceAction>(HELD_ACTIONS),
-        close: Scope.close(scope, Exit.void),
+        scope,
+        // Scope.close returns immediately if another fiber started the close.
+        close: Scope.close(scope, Exit.void).pipe(
+          Effect.andThen(released.await),
+        ),
       };
+      // Registered first, so the ID remains occupied until the host's
+      // cleanup and the RPC server's interruption have both completed.
+      yield* Scope.addFinalizer(
+        scope,
+        Effect.sync(() => {
+          if (this.ports.get(port.id) === entry) this.ports.delete(port.id);
+          released.openUnsafe();
+        }),
+      );
+      if (port.owner) yield* Scope.addFinalizer(port.owner, entry.close);
       const { protocol, receive } = yield* serveOverMessages(
         (client, message) =>
           Effect.sync(() => port.send({ session: this.key, client, message })),
       );
-      // Forked before the release finalizer is registered: finalizers run
-      // last-in first-out, so the port is released (its map entry, its
-      // transcript set, the host's `onPortClosed`) before its calls are
-      // interrupted, and a host that closes a port and re-attaches under the
-      // same id in one turn finds the id free.
+      // The host releases the port's transcript set and recording before
+      // the server interrupts its calls.
       yield* RpcServer.make(SessionRpcs).pipe(
         Effect.provide(SessionRpcs.toLayer(this.handlers(port.id, entry))),
         Effect.provideService(RpcServer.Protocol, protocol),
@@ -220,15 +235,26 @@ export class SessionBridge {
         scope,
         Effect.suspend(() => {
           if (this.ports.get(port.id) !== entry) return Effect.void;
-          this.ports.delete(port.id);
           return onPortClosed(port.id);
         }),
       );
+      // More than one replacement can await the same close. Recheck the
+      // ID when woken, and claim it in the same turn that found it vacant.
+      for (;;) {
+        if (
+          scope.state._tag === 'Closed' ||
+          port.owner?.state._tag === 'Closed'
+        )
+          return yield* new SessionBridgeClosedError();
+        const previous = this.ports.get(port.id);
+        if (!previous) break;
+        yield* previous.close;
+      }
       this.ports.set(port.id, entry);
       return {
         receive: (message) =>
           Effect.suspend(() => {
-            if (this.ports.get(port.id) !== entry) return Effect.void;
+            if (scope.state._tag === 'Closed') return Effect.void;
             const parsed =
               Schema.decodeUnknownResult(ClientEnvelopeSchema)(message);
             if (!Result.isSuccess(parsed))
@@ -243,7 +269,7 @@ export class SessionBridge {
             return receive(envelope.client, envelope.message);
           }),
         surfaceAction: (action) => {
-          if (this.ports.get(port.id) === entry)
+          if (scope.state._tag !== 'Closed')
             Queue.offerUnsafe(entry.actions, action);
         },
         close: entry.close,
