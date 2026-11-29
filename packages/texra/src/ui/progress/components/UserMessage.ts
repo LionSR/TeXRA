@@ -215,10 +215,7 @@ export class UserMessage extends LitElement {
         </div>
         <div class="message-meta">
           ${messageTimestamp(row.timestamp)}
-          <copy-button
-            .text=${text}
-            .label=${'Copy message'}
-          ></copy-button>
+          <copy-button .text=${text} .label=${'Copy message'}></copy-button>
           ${
             row.forkAt !== undefined && !isStructuredDelivery
               ? renderIconActionButton({

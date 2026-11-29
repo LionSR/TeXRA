@@ -111,8 +111,7 @@ const INPUT_BAR_DECORATION_COLUMNS =
   BORDERED_PANEL_CHROME_COLUMNS + PROMPT_PREFIX_COLUMNS;
 
 export function InputBar(props: InputBarProps): React.JSX.Element {
-  const { disabled, history, holdsKeystroke, keyboardActive, onSubmit } =
-    props;
+  const { disabled, history, holdsKeystroke, keyboardActive, onSubmit } = props;
   const { roots, chat } = useChatProcess();
   const mount = useMountScope();
   const draftRef = props.draft;

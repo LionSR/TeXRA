@@ -24,10 +24,7 @@ export function renderCliPrompt<T = void>(
   return Effect.acquireUseRelease(
     Effect.sync(() =>
       render(element, {
-        stdout: tuiOutputStreamForColor(
-          options.stdout,
-          options.colorEnabled,
-        ),
+        stdout: tuiOutputStreamForColor(options.stdout, options.colorEnabled),
         stderr: options.stderr,
         stdin: process.stdin,
         alternateScreen: true,

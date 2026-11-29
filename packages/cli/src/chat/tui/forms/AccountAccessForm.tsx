@@ -184,17 +184,16 @@ export function AccountAccessForm(
   });
   const { data, error } = overview;
 
-  const items =
-    props.connecting
-      ? CONNECT_ITEMS
-      : buildAccountAccessFormItems(
-          data !== undefined
-            ? { kind: 'loaded', access: data.access }
-            : {
-                kind: 'pending',
-                state: error === undefined ? 'loading' : 'failed',
-              },
-        );
+  const items = props.connecting
+    ? CONNECT_ITEMS
+    : buildAccountAccessFormItems(
+        data !== undefined
+          ? { kind: 'loaded', access: data.access }
+          : {
+              kind: 'pending',
+              state: error === undefined ? 'loading' : 'failed',
+            },
+      );
   let detailLines: readonly string[] | undefined;
   if (data !== undefined) {
     // The rows already describe each preference and account; the detail block
@@ -206,9 +205,7 @@ export function AccountAccessForm(
 
   return (
     <ListForm
-      title={
-        props.connecting ? ONBOARDING_CARD_TITLE : 'Account & access'
-      }
+      title={props.connecting ? ONBOARDING_CARD_TITLE : 'Account & access'}
       availableRows={props.availableRows}
       items={items}
       compactVisibleItems={items.length}
