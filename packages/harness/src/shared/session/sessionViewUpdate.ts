@@ -358,6 +358,7 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
       event.provenance?.kind === 'fork'
         ? { id: event.provenance.from.id, at: event.provenance.at }
         : null,
+    startedBy: event.provenance?.kind === 'task' ? event.provenance.from : null,
     forkPoint: null,
     ancestors: [],
     childIds: [],

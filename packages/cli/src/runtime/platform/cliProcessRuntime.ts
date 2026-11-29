@@ -20,6 +20,7 @@ import {
   secretsDirectory,
 } from '@texra-ai/worldline/node';
 import type { HostWindows } from '@texra/controllers/server/hostWindows';
+import type { ProjectTasks } from '@texra/controllers/server/projectTasks';
 import {
   TEXRA_CLIENT,
   texraProcessLayer,
@@ -31,7 +32,11 @@ import { validationModelLayer } from '../models/validationModel';
 
 /** What a CLI command's program runs over: the process services, its
  *  sessions, and the windows attached to it (`texra serve`'s). */
-export type CliServices = ProcessServices | Sessions | HostWindows;
+export type CliServices =
+  | ProcessServices
+  | Sessions
+  | HostWindows
+  | ProjectTasks;
 
 /** The runtime of a command over the `--cwd` project: {@link CliServices}
  *  and its {@link CliPlatform}. */

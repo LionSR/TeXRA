@@ -246,6 +246,7 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
   runId: RunId,
   facts: RunRows,
   delivery: ChildRunDelivery,
+  failed: boolean,
 ): Effect.fn.Return<readonly RunInputDraft[], never, Inbox> {
   const inbox = yield* Inbox;
   const undelivered = (why: string, error?: Error) =>
@@ -259,10 +260,10 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
   const input = yield* Effect.result(inbox.read(runId));
   if (Result.isFailure(input))
     return yield* undelivered('its own input cannot be read', input.failure);
-  const recipients = reportRecipients(
-    input.success.asked,
-    facts.start?.parent ?? null,
-  );
+  const recipients =
+    facts.start === null
+      ? []
+      : reportRecipients(input.success.asked, facts.start, failed);
   const item = {
     delivery,
     from: { kind: 'run', runId } as const,
@@ -293,7 +294,13 @@ export const lastReportRecipients = Effect.fn('lastReportRecipients')(
     const { atEnd } = (yield* (yield* Inbox).read(runId)).asked;
     if (atEnd === null) return [];
     const facts = yield* (yield* SessionLog).facts(runId);
-    return reportRecipients(atEnd, facts?.start?.parent ?? null);
+    return facts?.start == null
+      ? []
+      : reportRecipients(
+          atEnd,
+          facts.start,
+          facts.end?.outcome === RUN_OUTCOME.FAILED,
+        );
   },
 );
 
@@ -348,7 +355,12 @@ const endIn = Effect.fn('endIn')(function* (
             aggregateId: target,
             report: formatDelivery(input.report),
           },
-          ...(yield* replyDelivery(runId, facts, input.report)),
+          ...(yield* replyDelivery(
+            runId,
+            facts,
+            input.report,
+            outcome === RUN_OUTCOME.FAILED,
+          )),
         ];
   const beside = [
     ...ahead,

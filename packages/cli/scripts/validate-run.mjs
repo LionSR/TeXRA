@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -98,6 +99,11 @@ const VALIDATION_RUNS = Object.freeze({
     label: 'mcp_validation',
     system: 'GOLDEN-APPROVAL mcp__fixture__echo report',
     tools: ['mcp__fixture__echo'],
+  },
+  task_validation: {
+    label: 'task_validation',
+    system: 'GOLDEN-TASK: open tasks when asked.',
+    tools: ['task'],
   },
   approval_validation: {
     label: 'approval_validation',
@@ -2821,6 +2827,97 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
 }
 
 /**
+ * A task started in another project: a service task of project alpha calls
+ * `task` with project beta's folder, and the service starts the run in
+ * beta's session, titled by its launcher and recording the run that started
+ * it. Beta's task list and the new run's `run.start` are the artifacts.
+ */
+async function validateServiceTaskInAnotherProject() {
+  const cwd = makeScratch('texra-cli-service-task-');
+  const alpha = echoProject(cwd);
+  const storageRoot = path.join(cwd, 'home', '.texra');
+  const beta = path.join(cwd, 'beta');
+  mkdirSync(path.join(beta, '.texra'), { recursive: true });
+  const env = { ...alpha.ptyEnv, [VALIDATION_SCENARIOS.golden]: '1' };
+  const texra = (dir, args, label) => {
+    const result = run(process.execPath, [binaryPath, ...args, '--cwd', dir], {
+      cwd: dir,
+      env,
+    });
+    assertSuccess(result, label);
+    return result;
+  };
+  const start = (dir, agent, instruction) =>
+    texra(
+      dir,
+      [
+        'tasks',
+        'start',
+        '--agent',
+        agent,
+        '--model',
+        'openai/gpt-5.6-sol',
+        '--instruction',
+        instruction,
+      ],
+      `texra tasks start ${agent.label} in ${path.basename(dir)}`,
+    );
+  try {
+    // A first task opens each project in the service, which makes its
+    // store: beta is then a project TeXRA has opened, and alpha's local
+    // setting is Auto-approve, so its `task` call runs unasked.
+    start(alpha.work, VALIDATION_RUNS.echo_validation, 'Open alpha');
+    start(beta, VALIDATION_RUNS.echo_validation, 'Open beta');
+    const store = await waitFor("alpha's project store", () =>
+      projectStore(storageRoot, `${path.basename(alpha.work)}-`),
+    );
+    writeFileSync(
+      path.join(store, 'config.json'),
+      `${JSON.stringify({ 'texra.approvalPolicy': 'yolo' })}\n`,
+    );
+    const betaStore = await waitFor("beta's project store", () =>
+      projectStore(storageRoot, `${path.basename(beta)}-`),
+    );
+    start(
+      alpha.work,
+      VALIDATION_RUNS.task_validation,
+      `Open a task in <${beta}>`,
+    );
+    const listed = await waitFor("the task in beta's list", () => {
+      const { stdout } = texra(beta, ['tasks', 'list'], 'texra tasks list');
+      return stdout.includes('Build report') ? stdout : undefined;
+    });
+    run(process.execPath, [binaryPath, 'service', 'stop'], {
+      cwd: alpha.work,
+      env,
+    });
+    const starts = storeRows(
+      betaStore,
+      `SELECT json_extract(data, '$.provenance') AS provenance FROM event
+       WHERE type = 'run.start'
+         AND json_extract(data, '$.provenance.kind') = 'task'`,
+    ).map(({ provenance }) => JSON.parse(provenance));
+    const artifactPath = writeArtifact('service-task-other-project.json', {
+      listed: listed
+        .split('\n')
+        .filter((line) => line.includes('Build report')),
+      starts,
+    });
+    assert(
+      starts.length === 1 &&
+        realpathSync(starts[0].from.project) === realpathSync(alpha.work),
+      `beta should hold one task, started by a run of alpha (artifact: ${artifactPath})`,
+    );
+  } finally {
+    run(process.execPath, [binaryPath, 'service', 'stop'], {
+      cwd: alpha.work,
+      env,
+    });
+    removeScratch(cwd);
+  }
+}
+
+/**
  * The project's approval policy has one owner, its persisted setting, which
  * the service reads itself (audit 2026-10-07 #1). Window A attaches while
  * the setting is Auto-approve; window B then sets Ask (a settings write);
@@ -3636,6 +3733,7 @@ async function validateCliRunArtifacts(options = {}) {
   await validateServiceHostCalls();
   await validateServiceProjectEnv();
   await validateServiceProjectMcp();
+  await validateServiceTaskInAnotherProject();
   await validateServiceSessionIdle();
   await validateServicePolicyOwner();
   await validateServiceBuildIdentity();

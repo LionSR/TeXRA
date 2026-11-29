@@ -80,7 +80,10 @@ For work that stands on its own, the assistant can instead start a new
 like one you start yourself. It appears in your task list, asks you for its
 own approvals, and you can answer and continue it. Stopping the conversation
 that started it does not stop it, and its result is not sent back unless the
-assistant asks it for one.
+assistant asks it for one; the assistant is told if the task fails. The
+assistant can give the task a title and its own instructions, and, where
+your projects' tasks run in the background service, start it in another
+project you have opened, under that project's settings and approvals.
 
 A [goal](./configuration.md#goal-mode) is itself such a script: a loop of
 rounds, each checked by a judge, until no requirement fails, a round needs

@@ -34,6 +34,11 @@ function relationNoun(run: RunView, caller: RunView): string | undefined {
     return 'upstream orchestrator';
   if (run.ancestors.some(({ id }) => id === caller.id))
     return 'downstream subagent';
+  // A task and the run of this project that started it.
+  if (run.startedBy?.id === caller.id && run.startedBy.project === undefined)
+    return 'task';
+  if (caller.startedBy?.id === run.id && caller.startedBy.project === undefined)
+    return 'starter';
   return run.parentId !== null && run.parentId === caller.parentId
     ? 'sibling'
     : undefined;
