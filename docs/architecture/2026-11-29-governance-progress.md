@@ -96,8 +96,8 @@ production path function. Both the approval-policy writer and the request
 reader previously selected the first directory starting with `project-`.
 A Playwright fixture check created two workspaces named `project` under the
 same profile and queried SQLite copies for each. It also checked the missing
-store, empty directory and missing request cases. Electron window journeys
-were unavailable because the Electron binary download failed.
+store, empty directory and missing request cases. Both affected service journeys passed under Linux Electron using the pinned
+binary and an isolated virtual display.
 
 ## Session surface read state
 
@@ -111,6 +111,17 @@ outcome and recorded timestamp, including object identity on a no-op.
 The repository lint gate now checks runtime import cycles in the source of
 the app, CLI, desktop, extension, LLM and trace viewer packages as well as
 harness tools. A temporary two-module cycle in the app failed this rule.
+
+## Temporary project database copies
+
+The desktop fixtures now keep the database and WAL copy in one async
+`try/finally` covering setup and the reader. A failure copying the WAL after
+the database had already been copied previously left a temporary directory.
+A fault-injection check reproduced the leak on the old implementation. It
+leaves no copy after the fix. Synchronous and asynchronous readers were also
+checked on success and failure, including access to the copied WAL after an
+await. A fresh desktop build passed the two service-client journeys and the
+session-restart journey that reads stored histories through an async callback.
 
 ## Open work
 

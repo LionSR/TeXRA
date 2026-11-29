@@ -298,7 +298,10 @@ test('startup shows the old service finishing its tasks before reopening the pro
 });
 
 /** The tool edit `runId` asked for, as the project's store records it. */
-function openedToolEdit(storage: string, runId: string): string | undefined {
+async function openedToolEdit(
+  storage: string,
+  runId: string,
+): Promise<string | undefined> {
   if (!existsSync(storage)) return undefined;
   // The service holds the store: its rows are read from a copy.
   return withStoreCopy(storage, (copy) => {
@@ -419,7 +422,7 @@ test('a tool edit the app changed keeps its changes when another window answers 
       await expect
         .poll(() => openedToolEdit(storage, task.runId), { timeout: 60_000 })
         .toBeDefined();
-      const requestId = openedToolEdit(storage, task.runId) ?? '';
+      const requestId = (await openedToolEdit(storage, task.runId)) ?? '';
       // The app lists the task and stages the proposal; the user edits its
       // copy in the editor the app opens it in, which saves it to disk.
       const row = launched.page
