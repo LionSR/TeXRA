@@ -10,7 +10,6 @@ import {
 import {
   CODING_PLAN_SUBSCRIPTIONS,
   type CodingPlanSubscription,
-  type CodingPlanSubscriptionId,
 } from '@texra/shared/model/codingPlans';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 
@@ -19,9 +18,10 @@ import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 export const CLI_ACCOUNT_ACCESS_DESCRIPTION =
   'Sign in or out, set subscription preferences, and how the rest is paid for.';
 
+/** A sign-in subscription, or the route of a coding plan. */
 type CliSubscriptionProvider =
   | SubscriptionAuthStatus['provider']
-  | CodingPlanSubscription['id'];
+  | CodingPlanSubscription['usageRoute'];
 
 export type CliModelAccessSelection = {
   readonly provider: CliSubscriptionProvider;
@@ -77,8 +77,8 @@ function formatCliKeyedSubscriptionPreference(
 export function cliCodingPlanStatus(
   status: ModelAccessStatus,
   plan: CodingPlanSubscription,
-): ModelAccessStatus['codingPlans'][CodingPlanSubscriptionId] {
-  return status.codingPlans[plan.id];
+): ModelAccessStatus['codingPlans'][CodingPlanSubscription['usageRoute']] {
+  return status.codingPlans[plan.usageRoute];
 }
 
 /** Format any catalogued coding-plan preference. */
@@ -120,7 +120,7 @@ export function buildCliModelAccessItems(
     const planStatus = status ? cliCodingPlanStatus(status, plan) : undefined;
     return {
       value: {
-        provider: plan.id,
+        provider: plan.usageRoute,
         state: planStatus?.preferred ? ('off' as const) : ('on' as const),
       },
       label: plan.preference.title,

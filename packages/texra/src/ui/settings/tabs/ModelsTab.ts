@@ -8,7 +8,7 @@ import { html, css, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
 // Local imports - shared styles
-import type { SubscriptionUsageSnapshots } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import type { ModelSelectionPage } from '@texra/shared/settingsView/settingsViewMessages';
 import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMessages';
 import type { SettingsSectionName } from '@texra/shared/settingsView/settingsTarget';
@@ -36,7 +36,7 @@ export class ModelsTab extends TexraElement {
   @property({ attribute: false })
   providerKeyStatuses?: readonly ProviderKeyStatus[];
   @property({ attribute: false }) modelSelection?: ModelSelectionPage;
-  @property({ attribute: false }) usage?: SubscriptionUsageSnapshots;
+  @property({ attribute: false }) usage?: readonly PlanUsage[];
 
   private renderSection(): TemplateResult {
     switch (this.section) {

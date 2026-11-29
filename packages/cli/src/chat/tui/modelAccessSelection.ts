@@ -4,7 +4,7 @@ import { providerDisplayName } from '@texra-ai/llm';
 import { getProviderKeyUrl } from '@texra/model/providerPresentation';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { isSubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
-import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
+import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
 import { subscriptionProvider } from '@texra/controllers/modelAccess/subscriptionProviders';
 
@@ -62,12 +62,7 @@ export const updateCliModelAccess = Effect.fn(
       message: `${subscriptionLabel} enabled for ${modelFamily} (${account.label}).`,
     };
   }
-  const plan = CODING_PLAN_SUBSCRIPTIONS.find(({ id }) => id === provider);
-  if (plan === undefined) {
-    return yield* Effect.die(
-      new Error(`Coding plan is missing from the catalog: ${provider}`),
-    );
-  }
+  const plan = codingPlanForUsageRoute(provider);
   const { title } = plan.preference;
   switch (outcome) {
     case 'disabled':

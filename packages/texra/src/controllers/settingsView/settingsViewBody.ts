@@ -21,10 +21,11 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { routedApiKeyProvider } from '@texra-ai/llm';
+import { type KeyPlanRoute, routedApiKeyProvider } from '@texra-ai/llm';
 
 import {
   modelPickerChanges,
+  PlanQuotas,
   setModelEnabled,
   Skills,
   withSessionFs,
@@ -43,7 +44,6 @@ import {
   DISABLED_SKILL_SOURCES_SETTING,
 } from '@texra-ai/worldline/schemas';
 import { appSignalStream } from '@texra-ai/worldline/host';
-import type { SubscriptionUsageProvider } from '@texra/shared/model/subscriptionUsage';
 import { codingPlanForUsageSetting } from '@texra/model/codingPlanSubscriptions';
 import {
   announceSignIn,
@@ -51,10 +51,7 @@ import {
   subscriptionProvider,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
-import {
-  allSubscriptionUsage,
-  invalidateSubscriptionUsage,
-} from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
+import { allSubscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
 import {
   hostStatePage,
@@ -164,9 +161,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       hostStatePage(
         'subscriptionUsage',
         ['usage'],
-        Effect.map(allSubscriptionUsage(roots), (snapshots) => ({
-          snapshots,
-        })),
+        allSubscriptionUsage(roots),
       ),
       ...toolsPage.pages,
     ];
@@ -178,14 +173,12 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
      * coding plan's usage is read again. The launchers follow the store's
      * own `credentialChanged`.
      */
-    const credentialsChanged: (
-      usageProvider?: SubscriptionUsageProvider,
-    ) => HostEffect = Effect.fn('credentialsChanged')(function* (
-      usageProvider?: SubscriptionUsageProvider,
-    ) {
-      if (usageProvider) yield* invalidateSubscriptionUsage(usageProvider);
+    const credentialsChanged: (plan?: KeyPlanRoute) => HostEffect = Effect.fn(
+      'credentialsChanged',
+    )(function* (plan?: KeyPlanRoute) {
+      if (plan) yield* PlanQuotas.use((quotas) => quotas.invalidate(plan));
       yield* changed('credentials');
-      if (usageProvider) yield* changed('usage');
+      if (plan) yield* changed('usage');
     });
     /** Run a subscription mutation, report its failure, and show the pages
      *  the subscription whatever the mutation did. The mutation's own
@@ -353,7 +346,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       getSubscriptionUsage: (message) =>
         Effect.andThen(
           message.forceRefresh === true
-            ? invalidateSubscriptionUsage()
+            ? PlanQuotas.use((quotas) => quotas.invalidate())
             : Effect.void,
           changed('usage'),
         ),
@@ -467,7 +460,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
             return provider === undefined
               ? undefined
               : credentialsChanged(
-                  CODING_PLAN_BY_API_PROVIDER.get(provider)?.id,
+                  CODING_PLAN_BY_API_PROVIDER.get(provider)?.usageRoute,
                 );
           }),
         ],
