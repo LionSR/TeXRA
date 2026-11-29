@@ -203,24 +203,13 @@ export const readCliGlobalArgs = Effect.fn('readCliGlobalArgs')(function* (
   } satisfies CliGlobalArgs;
 });
 
-/** Commands that own the terminal refuse the headless-only flags. */
-const INTERACTIVE_COMMAND_NAMES: readonly string[] = ['chat', 'setup'];
-
-function rejectHeadlessOnlyFlags(
-  globalArgs: CliGlobalArgs,
-  commandName: string,
-): Effect.Effect<void, CliUsageError> {
-  const labels = [
+/** The switches explicitly requested for a headless command. */
+function headlessOnlyFlags(globalArgs: CliGlobalArgs): string[] {
+  return [
     globalArgs.print === true ? '--print' : undefined,
     globalArgs.outputFormat !== undefined ? '--output-format' : undefined,
     globalArgs.noInput === true ? '--no-input' : undefined,
   ].filter((label) => label !== undefined);
-  if (labels.length === 0) return Effect.void;
-  return Effect.fail(
-    new CliUsageError({
-      message: `texra ${commandName} is interactive and does not support ${formatWordList(labels, 'and')}. For scripting, use \`texra run\` or a concrete non-interactive subcommand.`,
-    }),
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -265,6 +254,9 @@ export interface CliCommandOptions<
 > {
   readonly description: string;
   readonly config: Config;
+  /** How this command handles explicit headless-only flags when its normal
+   *  program uses a terminal: refuse them, or run its scripting form. */
+  readonly onHeadlessFlags?: 'reject' | CliCommandOptions<Config, E, R>['run'];
   /** The command's own wording for a failure: a number writes the error to
    *  stderr and is the exit code; a function reports it and returns one. */
   readonly catchExitCode?: number | ((error: unknown) => number);
@@ -379,14 +371,23 @@ export function selectCliCommand<
   E,
   R extends CliRuntimeServices,
 >(name: string, options: CliCommandOptions<Config, E, R>) {
-  const interactive = INTERACTIVE_COMMAND_NAMES.includes(name);
+  const { onHeadlessFlags } = options;
   return (input: Command.Command.Config.Infer<Config>) =>
     Effect.gen(function* () {
       const globalArgs = yield* readCliGlobalArgs(skillSourcesOf(input));
-      if (interactive) yield* rejectHeadlessOnlyFlags(globalArgs, name);
+      const flags = headlessOnlyFlags(globalArgs);
+      const run =
+        flags.length > 0 && onHeadlessFlags !== undefined
+          ? onHeadlessFlags
+          : options.run;
+      if (run === 'reject') {
+        return yield* new CliUsageError({
+          message: `texra ${name} is interactive and does not support ${formatWordList(flags, 'and')}. For scripting, use \`texra run\` or a concrete non-interactive subcommand.`,
+        });
+      }
       const context = yield* loadConfigAndWarn(globalArgs);
       const program = yield* Effect.sync(() =>
-        options.run(context, input).pipe(provideCliInvocation(context)),
+        run(context, input).pipe(provideCliInvocation(context)),
       ).pipe(
         Effect.catchDefect((defect) =>
           defect instanceof CliUsageError

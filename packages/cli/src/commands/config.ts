@@ -81,6 +81,7 @@ const configEdit = {
 // configuration otherwise.
 export const configCommand = cliCommand('config', {
   description: 'Inspect and change TeXRA configuration',
+  onHeadlessFlags: configShow.run,
   config: {},
   run: (context: CliContext) => {
     const ambient = readCliAmbientState();
@@ -92,6 +93,12 @@ export const configCommand = cliCommand('config', {
   Command.withSubcommands([
     cliCommand('edit', {
       description: 'Open the interactive configuration view',
+      onHeadlessFlags: () => {
+        throw new CliUsageError({
+          message:
+            'texra config edit does not accept headless flags. Use `texra config show` in scripts.',
+        });
+      },
       ...configEdit,
     }),
     cliCommand('show', {
