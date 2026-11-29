@@ -286,7 +286,7 @@ export class PluginCard extends TexraElement {
     return html`
       <div class="plugin-actions">
         ${
-          plugin.enabled && !plugin.trusted
+          plugin.enabled && !plugin.trusted && pluginRowSwitchable(row)
             ? renderLabeledActionButton({
                 icon: 'shield',
                 text: PLUGINS_PAGE.review,

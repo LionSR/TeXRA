@@ -288,6 +288,16 @@ fourteen examples. The extension compiled and passed its real VS Code
 and the background service's lifetime. The desktop restart and deletion
 journeys also passed with the shared database fixture.
 
+## Trust review on installed plugin cards
+
+The GUI now consults the row's existing availability check before showing
+Review for a changed plugin. An unreadable manifest and unsupported code
+both prevent review at the harness boundary. The old card still offered
+that action in both cases. A Lit component test reproduced both failures
+and verifies that a readable plugin whose trust expired still sends the
+original review request. Update and Remove remain available on all three
+rows.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining
