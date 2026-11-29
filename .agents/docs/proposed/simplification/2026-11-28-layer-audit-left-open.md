@@ -65,6 +65,8 @@ What follows is left open, in the order worth taking.
 - **"Does the total include the agents' spend"** is still a field comparison
   in `packages/texra/src/ui/progress/components/UsagePanel.ts` and a child
   count in `packages/cli/src/chat/tui/sessionStatus.ts`.
+  Landed 2026-11-29: both read `agentsSpent`
+  (`packages/texra/src/ui/copy/tokenUsage.ts`).
 - **The device-code prompt** is assembled in three hosts
   (`2026-11-24-subscription-sign-in-presenters-left-open.md`).
 - **The settings controller words its notices inline**
