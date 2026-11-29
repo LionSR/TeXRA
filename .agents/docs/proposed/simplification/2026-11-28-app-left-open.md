@@ -34,6 +34,8 @@ holds.
    same change (an excess property fails the type check), so it waits for
    a change that may edit `sessionSurfaces.ts`. Risk: low; the wire is
    between the app's own host and frontend, built together.
+   Landed 2026-11-29: the request carries `launch` alone and
+   `prepareSurfaceLaunch` trims `launch.instruction`.
 2. **A plan with no credential reaches the snapshot, and the view drops
    it.** `openHostSnapshotSource` (`controllers/session/hostSnapshotSource.ts`)
    maps a `failed` quota to `{ plan, windows: [], unknown: quota.reason }`
