@@ -628,11 +628,11 @@ const HOMEBREW_NOTE = '"brew" requires Homebrew (https://brew.sh).';
 /** The package manager each platform's commands use: the one the install
  *  advice names, the one detection looks for first, and the one the LaTeX
  *  tab asks for when it is missing. */
-export const PLATFORM_PACKAGE_MANAGER = {
+export const PLATFORM_PACKAGE_MANAGER = Object.freeze({
   darwin: 'brew',
   linux: 'apt',
   win32: 'scoop',
-} as const satisfies Record<OsPlatform, SystemPackageManager>;
+} as const satisfies Record<OsPlatform, SystemPackageManager>);
 
 const MANAGER_INSTALL: Record<SystemPackageManager, string> = {
   brew: 'brew install',
