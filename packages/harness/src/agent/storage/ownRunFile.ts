@@ -1,4 +1,4 @@
-import { Effect, type FileSystem } from 'effect';
+import { Effect, type FileSystem, type PlatformError } from 'effect';
 
 import {
   runEntryUnder,
@@ -20,7 +20,7 @@ export const resolveOwnRunFile = Effect.fn('resolveOwnRunFile')(function* (
   absolutePath: string,
 ): Effect.fn.Return<
   RunStorageFileLocation | undefined,
-  Error,
+  ToolError | PlatformError.PlatformError,
   FileSystem.FileSystem | SessionRoots
 > {
   const roots = yield* SessionRoots;

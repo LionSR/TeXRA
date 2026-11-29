@@ -41,7 +41,7 @@ import {
   type ToolEditRequest,
   type RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
-import { HostFailed } from '@texra/hosts/uiHosts';
+import { HostFailed, type Dialogs } from '@texra/hosts/uiHosts';
 import { isLatexFile } from '@texra/shared/latexFileTypes';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import {
@@ -176,16 +176,15 @@ export interface ToolEditApprovalHost {
   ): PreviewCall<ToolEditPreview>;
   /** The host's build display, which the LaTeX preview programs yield. */
   readonly openBuildDisplay: BuildDisplayFn;
-  /** Show a notice without waiting for the user to read it. The controller
-   *  has logged it. */
-  notify(level: 'error' | 'warning', message: string): void;
-  /** Whether the user works in this window now: only that window opens a
-   *  new request's diff on its own. */
-  focused(): boolean;
 }
 
 interface ToolEditApprovalControllerOptions {
   host: ToolEditApprovalHost;
+  /** The window's notices, which the controller logs before it shows. */
+  notify: Dialogs['notify'];
+  /** Whether the user works in this window now: only that window opens a
+   *  new request's diff on its own. */
+  focused(): boolean;
   /** The session whose requests this window shows: here, or the service's. */
   session: Pick<Session, 'request' | 'view'>;
   /** The window's roots, which the LaTeX previews' temp files go under. */
@@ -310,13 +309,13 @@ export class ToolEditApprovalController {
     pending: PendingToolEdit,
     read: ToolEditPreviewRead,
   ): Effect.Effect<void, HostCommandFailure, PreviewServices | Scope.Scope> {
-    const { host, roots } = this.options;
+    const { host, roots, notify, focused } = this.options;
     const { requestId } = pending;
     return Effect.gen({ self: this }, function* () {
       if (read.kind === 'unavailable') {
         // The card still answers from its payload; there is no diff to show.
         // `readToolEditPreview` has logged the reason.
-        host.notify(
+        yield* notify(
           'error',
           `No diff of the edit to ${pending.payload.data.relativePath}: ${read.reason}.`,
         );
@@ -361,7 +360,7 @@ export class ToolEditApprovalController {
         Effect.sync(() => this.staged.set(requestId, entry)),
         () => Effect.sync(() => this.staged.delete(requestId)),
       );
-      if (host.focused())
+      if (focused())
         yield* Effect.uninterruptible(entry.preview.showDiff()).pipe(
           Effect.catch((error) => this.report(error)),
         );
@@ -455,9 +454,7 @@ export class ToolEditApprovalController {
       level === 'error' ? Effect.logError(message) : Effect.logWarning(message)
     ).pipe(
       withLogChannel(CHANNEL),
-      Effect.andThen(
-        Effect.sync(() => this.options.host.notify(level, message)),
-      ),
+      Effect.andThen(this.options.notify(level, message)),
     );
   }
 }

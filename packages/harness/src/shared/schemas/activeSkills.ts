@@ -2,7 +2,7 @@ import { Schema } from 'effect';
 
 import { QualifiedSkillNameSchema } from './skillName';
 
-/** The most skills a run's catalog keeps per source, and a step lists. */
+/** The most skills a step lists. */
 export const SKILL_CATALOG_MAX_SKILLS = 200;
 
 /** The most skills a run keeps activated; a newer activation displaces the

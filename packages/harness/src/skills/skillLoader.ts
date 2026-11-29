@@ -11,13 +11,25 @@ import { SKILL_FILE_NAME, SkillNameSchema } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { collapseWhitespace } from '@utils/text/stringUtils';
 
-// Local imports - skill parsing
-import {
-  SKILL_DESCRIPTION_MAX_LENGTH,
-  SkillSchema,
-  type Skill,
-} from './SkillSchema';
 import { appendHead } from '@utils/text/appendTail';
+
+const SKILL_DESCRIPTION_MAX_LENGTH = 1024;
+
+/** One skill as discovery read it from its file. */
+export interface Skill {
+  /** Its file's name, or `<plugin>:<name>` once discovery qualifies an
+   *  installed plugin's. */
+  readonly name: string;
+  /** Collapsed, non-empty and at most {@link SKILL_DESCRIPTION_MAX_LENGTH}
+   *  characters (`normalizeSkillDescription`). */
+  readonly description: string;
+  /** Its instructions, trimmed and non-empty. */
+  readonly body: string;
+  /** The directory its relative references resolve against. */
+  readonly baseDir: string;
+  /** Its file. */
+  readonly path: string;
+}
 
 interface ExtractedFrontmatter {
   frontmatter: unknown;
@@ -257,13 +269,13 @@ export function loadCommandFile(
         );
       if (!descriptionResult.description) return { errors };
       return {
-        skill: Schema.decodeUnknownSync(SkillSchema)({
+        skill: {
           name: nameResult.name,
           description: descriptionResult.description,
           body,
           baseDir: path.dirname(file),
           path: file,
-        }),
+        },
         errors,
       };
     }),
@@ -317,13 +329,16 @@ export function loadSkillDirectory(
         return Effect.succeed<LoadedSkill>({ errors });
       }
 
-      return Schema.decodeUnknownEffect(SkillSchema)({
-        name: nameResult.name,
-        description: descriptionResult.description,
-        body,
-        baseDir: skillDir,
-        path: skillPath,
-      }).pipe(Effect.map((skill): LoadedSkill => ({ skill, errors })));
+      return Effect.succeed<LoadedSkill>({
+        skill: {
+          name: nameResult.name,
+          description: descriptionResult.description,
+          body,
+          baseDir: skillDir,
+          path: skillPath,
+        },
+        errors,
+      });
     }),
     // Malformed frontmatter is its own issue; anything else (a failed read
     // included) is a read error.

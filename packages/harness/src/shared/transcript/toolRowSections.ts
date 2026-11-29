@@ -288,10 +288,6 @@ function buildExecutionsSections(ctx: SectionContext): ToolSection[] {
   return sections;
 }
 
-/**
- * The `agent` tool's input derives from a host-only schema, so each
- * displayed field is read with its own guard.
- */
 /** The tools whose call launches a run: its card shows the launch and,
  *  for a child, its answer. */
 const DELEGATION_TOOLS: ReadonlySet<string> = new Set([
@@ -300,6 +296,10 @@ const DELEGATION_TOOLS: ReadonlySet<string> = new Set([
   TASK_TOOL_NAME,
 ]);
 
+/**
+ * A delegation tool's input derives from a host-only schema, so each
+ * displayed field is read with its own guard.
+ */
 function buildDelegationSections(ctx: SectionContext): ToolSection[] {
   const { input } = ctx;
   if (!Predicate.isObject(input)) return [];

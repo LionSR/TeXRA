@@ -14,11 +14,11 @@ import { DISABLED_SKILLS_SETTING } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 
 const tempRoots = useTempDirs();
-/** The run catalog of `workspaceRoot` over `roots`, with no installed
- *  plugin loading. */
+/** The run catalog of `workspaceRoot` over `roots`, with no plugin
+ *  contributing. */
 const runCatalog = (roots: WorkspaceRoots, workspaceRoot: string) => ({
   roots: { ...roots, workspace: workspaceRoot },
-  plugins: { loadable: [], withheld: [] },
+  skills: { plugins: [], contributors: new Set<string>() },
 });
 
 /** The process's skill sources: the fixture roots as custom roots, in

@@ -12,7 +12,7 @@ import { Effect, FileSystem } from 'effect';
 
 // Local imports - types
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import type { DiffLabel } from '@texra/hosts/uiHosts';
+import type { DiffLabel, HostFailed } from '@texra/hosts/uiHosts';
 import { toolEditDiffLabel } from '@ui/copy/toolEditPreview';
 import type {
   ToolEditApprovalHost,
@@ -24,14 +24,11 @@ import type { BuildDisplayFn } from '@texra/controllers/approval/latexPreview';
 import { writeApprovalTempFiles } from '@texra/controllers/approval/tempFileManager';
 import { UNAPPLIED_TOOL_EDIT } from '@ui/copy/toolEditPreview';
 
-import type { DesktopAgentRunHost } from './desktopAgentRunHost.js';
-import type { DesktopSpawn } from './desktopWindows.js';
 import { type HostCommandFailure } from '@texra/controllers/session/hostCallFailure';
 
-type DesktopToolEditApprovalUi = Pick<
-  DesktopAgentRunHost,
-  'openPath' | 'notify'
-> & {
+interface DesktopToolEditApprovalUi {
+  /** Open a staged copy in the OS's application for it. */
+  openPath(filePath: string): Effect.Effect<void, HostFailed>;
   openBuildDisplay: BuildDisplayFn;
   /**
    * Show the staged diff under `previewId`, the key `closeDiff` below closes
@@ -50,36 +47,23 @@ type DesktopToolEditApprovalUi = Pick<
    * or an unrelated review, whichever of them the user is looking at.
    */
   closeDiff(previewId: string): Effect.Effect<void, never>;
-};
-
-interface DesktopToolEditApprovalHostOptions {
-  ui: DesktopToolEditApprovalUi;
-  /** Runs the error report and the notices on a fiber of the window's
-   *  scope. */
-  spawn: DesktopSpawn;
-  /** Whether the window is focused and shows this project. */
-  focused(): boolean;
 }
 
 export class DesktopToolEditApprovalHost implements ToolEditApprovalHost {
-  private readonly options: DesktopToolEditApprovalHostOptions;
-  constructor(options: DesktopToolEditApprovalHostOptions) {
-    this.options = options;
+  private readonly ui: DesktopToolEditApprovalUi;
+  constructor(ui: DesktopToolEditApprovalUi) {
+    this.ui = ui;
   }
 
   get openBuildDisplay(): BuildDisplayFn {
-    return this.options.ui.openBuildDisplay;
-  }
-
-  focused(): boolean {
-    return this.options.focused();
+    return this.ui.openBuildDisplay;
   }
 
   stagePreview(
     request: ToolEditPreviewRequest,
     warn: (message: string) => Effect.Effect<void>,
   ): Effect.Effect<ToolEditPreview, HostCommandFailure, FileSystem.FileSystem> {
-    const { ui } = this.options;
+    const { ui } = this;
     return FileSystem.FileSystem.use((fs) =>
       fs.makeTempDirectory({ prefix: 'texra-tool-edit-' }),
     ).pipe(
@@ -116,11 +100,6 @@ export class DesktopToolEditApprovalHost implements ToolEditApprovalHost {
         ),
       ),
     );
-  }
-
-  /** Fire-and-forget: the dialog waits for the user, its caller does not. */
-  notify(level: 'error' | 'warning', message: string): void {
-    this.options.spawn(this.options.ui.notify(level, message));
   }
 }
 

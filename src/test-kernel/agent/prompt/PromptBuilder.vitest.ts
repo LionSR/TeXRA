@@ -24,8 +24,9 @@ describe('PromptBuilder', () => {
         );
         // A system text may be a model's (an `agent` call's) and a folder
         // name is the project's: an expression in either must reach the
-        // model as written, never run in this process.
-        const workspace = join(storageRoot, 'ws {{ 7 * 6 }}');
+        // model as written, never run in this process. (No `*` in the folder
+        // name: Windows refuses it in a path.)
+        const workspace = join(storageRoot, 'ws {{ 7 + 6 }}');
         mkdirSync(workspace);
         // cast: the opening reads only the workspace and the storage root.
         const roots = { workspace, storageRoot } as WorkspaceRoots;
@@ -38,7 +39,7 @@ describe('PromptBuilder', () => {
         });
         expect(system).toContain('Work in {{ 6 * 7 }}.');
         expect(system).toContain('Working directory: /work');
-        expect(system).toContain('ws {{ 7 * 6 }}');
+        expect(system).toContain('ws {{ 7 + 6 }}');
       }).pipe(Effect.provide(nodePlatformLayer)),
   );
   it.effect(

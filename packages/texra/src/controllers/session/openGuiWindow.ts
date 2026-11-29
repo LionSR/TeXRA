@@ -44,9 +44,9 @@ import type {
   GettingStartedAction,
   HostCommand,
 } from '@texra/shared/session/hostRequest';
-import type {
-  HostSnapshot,
-  ProjectDisplay,
+import {
+  projectDisplayOf,
+  type HostSnapshot,
 } from '@texra/shared/session/hostSnapshot';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
@@ -231,15 +231,20 @@ export interface GuiWindowHost {
 interface GuiWindowPorts {
   readonly runs: GuiSession;
   readonly roots: WorkspaceRoots;
-  readonly project: ProjectDisplay;
   /** The snapshot reads only this host answers. */
   readonly snapshot: {
     workspaceRoots(): HostSnapshot['workspaceRoots'];
   };
   readonly toolEdits: ToolEditApprovalHost;
-  /** Emits when the window gains focus, so the project's calls come here
-   *  first. */
-  readonly focused: Stream.Stream<void>;
+  /** Whether the user works in this window: only a focused window opens a
+   *  new tool edit's diff on its own, and the project's calls go first to
+   *  the window that last gained focus. */
+  readonly focus: {
+    now(): boolean;
+    /** Emits when the window gains focus, and on subscribing while it has
+     *  it. */
+    readonly gained: Stream.Stream<void>;
+  };
   /** The one process recorder. */
   readonly draftRequests: HostDraftRequests;
   /** The host's half of the window. */
@@ -276,7 +281,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   ] as readonly TexraPlugin[];
   const snapshot = yield* openHostSnapshotSource({
     ...ports.snapshot,
-    project: ports.project,
+    project: projectDisplayOf(roots.storage, roots.workspace),
     tools: {
       icons: Object.fromEntries(
         plugins.flatMap((plugin) => Object.entries(plugin.icons ?? {})),
@@ -341,7 +346,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   };
   const present = presenterOn(window);
   yield* Effect.forkScoped(
-    attachWindowHost(runs.link, workspace, window, ports.focused),
+    attachWindowHost(runs.link, workspace, window, ports.focus.gained),
   );
   // The banner says where the window's tasks run when it is not where the
   // user expects: a folder's tasks running here, because the service was
@@ -362,6 +367,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
 
   const toolEditApprovals = new ToolEditApprovalController({
     host: ports.toolEdits,
+    notify: host.notify,
+    focused: () => ports.focus.now(),
     session,
     roots,
   });

@@ -122,8 +122,8 @@ interface HostSnapshotSourceOptions {
 
 /** What the producers write; the snapshot is {@link snapshotOf} of it. */
 interface Inputs {
-  /** False until the first {@link HostSnapshotSource.refresh} has finished,
-   *  so the shell never paints an empty model list. */
+  /** False until the read of every input the source starts at open has
+   *  finished, so the shell never paints an empty model list. */
   readonly loaded: boolean;
   readonly modelOptions: HostSnapshot['modelOptions'];
   readonly planUsage: HostSnapshot['planUsage'];
@@ -149,22 +149,10 @@ interface Inputs {
 }
 
 export interface HostSnapshotSource {
-  /** The snapshot as the inputs change, from the first refresh on. */
+  /** The snapshot as the inputs change, from the first read on. */
   readonly changes: Stream.Stream<HostSnapshot>;
   /** Whether a usable credential exists, as each check answers. */
   readonly credentialUsable: Stream.Stream<boolean>;
-  /** Read every input again. */
-  readonly refresh: Effect.Effect<
-    void,
-    never,
-    | Secrets
-    | PlanQuotas
-    | HttpClient.HttpClient
-    | SubscriptionAccounts
-    | FileSystem.FileSystem
-    | Path.Path
-    | ChildProcessSpawner
-  >;
   /** The project's files changed on disk outside TeXRA. TeXRA's own writes
    *  (`workspaceFilesWritten`) are followed by the source itself. */
   readonly refreshFiles: Effect.Effect<
@@ -248,9 +236,9 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     | HttpClient.HttpClient
     | FileSystem.FileSystem
     | Path.Path
+    | ChildProcessSpawner
   > {
     const { stores } = options;
-    const sourceScope = yield* Effect.scope;
     const appState = yield* AppState;
     const inputs = yield* SubscriptionRef.make<Inputs>({
       loaded: false,
@@ -547,6 +535,18 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       foundProjects: s.foundProjects,
     });
 
+    // Every input is read once at open, off the opener's fiber. The usage
+    // meters are optional: the snapshot is published first, and a slow
+    // quota endpoint fills them in afterwards.
+    yield* Effect.all([loadModels, loadFiles, hostBanners, loadFlags], {
+      concurrency: 'unbounded',
+      discard: true,
+    }).pipe(
+      Effect.andThen(write({ loaded: true })),
+      Effect.andThen(loadUsage),
+      Effect.forkScoped,
+    );
+
     return {
       changes: SubscriptionRef.changes(inputs).pipe(
         Stream.filter((s) => s.loaded),
@@ -556,16 +556,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         Stream.map((s) => s.credential),
         Stream.filter((credential) => credential !== undefined),
         Stream.changes,
-      ),
-      // The usage meters are optional: the snapshot is published first, and
-      // a slow quota endpoint fills them in afterwards.
-      refresh: Effect.all([loadModels, loadFiles, hostBanners, loadFlags], {
-        concurrency: 'unbounded',
-        discard: true,
-      }).pipe(
-        Effect.andThen(write({ loaded: true })),
-        Effect.andThen(Effect.forkIn(loadUsage, sourceScope)),
-        Effect.asVoid,
       ),
       refreshFiles: loadFiles,
       filesWritten: appSignalStream('workspaceFilesWritten').pipe(

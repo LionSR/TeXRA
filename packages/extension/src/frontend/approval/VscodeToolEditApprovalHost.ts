@@ -12,9 +12,7 @@ import { toolEditDiffLabel } from '@ui/copy/toolEditPreview';
 import { Effect, FileSystem } from 'effect';
 import * as vscode from 'vscode';
 
-import type { ScopedFork } from '@texra-ai/worldline/host';
 import { VscodeDiffViewHost } from '@frontend/approval/VscodeDiffViewHost';
-import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import type { ShowBuilt } from '@frontend/latex/openBuild';
 import {
   fromHost,
@@ -36,21 +34,10 @@ export class VscodeToolEditApprovalHost implements ToolEditApprovalHost {
   readonly openBuildDisplay: BuildDisplayFn;
 
   private readonly storageDirectory: string;
-  private readonly fork: ScopedFork<never>;
-  constructor(
-    storageDirectory: string,
-    /** The view's run function, where a notice is shown. */
-    fork: ScopedFork<never>,
-    showBuilt: ShowBuilt,
-  ) {
+  constructor(storageDirectory: string, showBuilt: ShowBuilt) {
     this.storageDirectory = storageDirectory;
-    this.fork = fork;
     // A preview's build shows beside the request the user is answering.
     this.openBuildDisplay = (location) => showBuilt(location, true);
-  }
-
-  focused(): boolean {
-    return vscode.window.state.focused;
   }
 
   stagePreview(
@@ -74,12 +61,6 @@ export class VscodeToolEditApprovalHost implements ToolEditApprovalHost {
           new VscodeToolEditPreview(this.diffViewHost, request, staged, warn),
       ),
     );
-  }
-
-  notify(level: 'error' | 'warning', message: string): void {
-    // Fire-and-forget: the notice is shown on its own fiber, and the caller
-    // does not wait for the toast.
-    this.fork(vscodeUi.notify(level, message));
   }
 }
 

@@ -15,9 +15,8 @@ import { choose, createDesktopDialogs } from './desktopDialogs.js';
 import { createDesktopDiffHost } from './desktopDiffHost.js';
 import { createDesktopPreviewHost } from './desktopPreviewHost.js';
 import { DESKTOP_RELEASES_PAGE_URL } from './desktopUpdateChecker.js';
+import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ProcessRuntime } from '@texra-ai/worldline/host';
-import type { DesktopProject } from './desktopProjects.js';
-import type { DesktopAgentRunHost } from './desktopAgentRunHost.js';
 import type { DesktopHostBridge } from './hostBridge.js';
 import type { DesktopSpawn } from './desktopWindows.js';
 
@@ -157,35 +156,17 @@ export function createDesktopWindowHost(options: {
         return result.canceled ? undefined : result.filePaths;
       })) satisfies OpenFilesDialog,
     /**
-     * What one project's runs present through: its dialogs name that project,
-     * and its diff and build views are addressed by its own storage root,
-     * because the window shows several open projects at once. A session's
-     * requests present errors at their dispatcher, so the request-side hosts
-     * are the ones that do not.
+     * The tool-edit preview of one project: its diff and build views are
+     * addressed by the project's own storage root, because the window shows
+     * several open projects at once. It presents its own failures.
      */
-    forProject(project: DesktopProject) {
-      const { roots } = project;
-      const name = project.display.name;
+    toolEditPreviewIn(roots: WorkspaceRoots) {
       const diff = diffHost.inProject(roots);
-      const run: DesktopAgentRunHost = {
-        openPath: (filePath) => presented(previewHost.openPath(filePath)),
-        openBuildDisplay: (location) =>
-          presented(previewHost.openBuildDisplayIn(roots)(location)),
-        notify: (level, message) => notify(level, message, name),
-        ask: (level, message, labels) =>
-          dialogs.ask(level, message, labels, name),
-        pickTranscriptExportFormat: () =>
-          dialogs.pickTranscriptExportFormat(name),
-      };
       return {
-        run,
-        // The tool-edit preview presents its own failures.
-        toolEditPreview: {
-          openPath: previewHost.openPath,
-          openBuildDisplay: previewHost.openBuildDisplayIn(roots),
-          openDiff: diff.openDiff,
-          closeDiff: diff.closeDiff,
-        },
+        openPath: previewHost.openPath,
+        openBuildDisplay: previewHost.openBuildDisplayIn(roots),
+        openDiff: diff.openDiff,
+        closeDiff: diff.closeDiff,
       };
     },
   };

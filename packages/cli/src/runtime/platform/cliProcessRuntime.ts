@@ -9,8 +9,6 @@
  */
 import { Layer, ManagedRuntime } from 'effect';
 
-import type { Sessions } from '@texra-ai/worldline';
-import { type ProcessServices } from '@texra-ai/worldline/host';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { withForkFailureReporting } from '@texra-ai/worldline/transcript';
 import {
@@ -19,29 +17,20 @@ import {
   nodePlatformServices,
   secretsDirectory,
 } from '@texra-ai/worldline/node';
-import type { HostWindows } from '@texra/controllers/server/hostWindows';
-import type { ProjectTasks } from '@texra/controllers/server/projectTasks';
 import {
   TEXRA_CLIENT,
   texraProcessLayer,
+  type TexraProcessServices,
 } from '@texra/controllers/texraProcessLayer';
 
 import { readCliVersion, type CliContext } from './cliContext';
 import { CliPlatform, type CliPlatformOptions } from './initPlatform';
 import { validationModelLayer } from '../models/validationModel';
 
-/** What a CLI command's program runs over: the process services, its
- *  sessions, and the windows attached to it (`texra serve`'s). */
-export type CliServices =
-  | ProcessServices
-  | Sessions
-  | HostWindows
-  | ProjectTasks;
-
-/** The runtime of a command over the `--cwd` project: {@link CliServices}
- *  and its {@link CliPlatform}. */
+/** The runtime of a command over the `--cwd` project: the process's
+ *  {@link TexraProcessServices} and its {@link CliPlatform}. */
 export type CliProcessRuntime = ManagedRuntime.ManagedRuntime<
-  CliServices | CliPlatform,
+  TexraProcessServices | CliPlatform,
   never
 >;
 
@@ -66,7 +55,7 @@ type CliRuntimeContext = Pick<
 export function cliProcessLayer(
   context: CliRuntimeContext,
   workspace?: string,
-): Layer.Layer<CliServices> {
+): Layer.Layer<TexraProcessServices> {
   return texraProcessLayer({
     name: 'cli',
     storageRoot: context.storageRoot,

@@ -29,6 +29,7 @@ import {
   RunStopReasonSchema,
   ToolEditContentSchema,
   PositiveIntSchema,
+  SpendCapUsdSchema,
 } from '@shared/schemas';
 
 const runScoped = { runId: RunIdSchema };
@@ -277,7 +278,7 @@ export const StartOptionsSchema = Schema.Struct({
   title: Schema.optional(Schema.NonEmptyString),
   /** The spend in USD at which the run and every run it starts are
    *  stopped. */
-  maxCostUsd: Schema.optional(Schema.Finite.check(Schema.isGreaterThan(0))),
+  maxCostUsd: Schema.optional(SpendCapUsdSchema),
 });
 
 /**

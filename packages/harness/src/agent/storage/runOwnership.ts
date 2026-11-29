@@ -1,6 +1,6 @@
-/** A run's named records (`run.config`, `run.report`, `run.result`, ...),
- *  its terminal fact, its parent edge and the children its calls own, and
- *  the child loop's turn bookkeeping: database reads of committed rows. */
+/** A run's records (its latest `run.config`, `run.report` and
+ *  `process.exit`), its terminal result, and the call that owns it or the
+ *  children its open calls launched: database reads of committed rows. */
 
 import { Effect, Iterable, Result, Schema } from 'effect';
 
@@ -43,15 +43,13 @@ type RecordServices =
 type RecordRead<A, R = SessionLog> = Effect.Effect<A, DatabaseReadFailed, R>;
 
 /** A run's lifecycle rows and its history, one read each. */
-const rowsOf = (runId: RunId) => {
-  const id = runId;
-  return Effect.flatMap(SessionLog, (log) =>
+const rowsOf = (runId: RunId) =>
+  Effect.flatMap(SessionLog, (log) =>
     Effect.map(
-      Effect.all([log.runRows(id, 'lifecycle'), log.history(id)]),
+      Effect.all([log.runRows(runId, 'lifecycle'), log.history(runId)]),
       ([rows, history]) => ({ lifecycles: rows.lifecycles, history }),
     ),
   );
-};
 
 /** The run one attempt of a parent's call launches (an `agent` child, a
  *  background script), named by its response too: call ids repeat. The id
@@ -292,11 +290,9 @@ export function getRunRecords(runId: RunId) {
           history,
         );
       }),
-    /** The run's result: its producer record joined to its terminal result,
-     *  the output as delivered (the subagent's reply, which only its record
-     *  holds, over the run's own output). A background
-     *  command's record is its own result, and an ended program's run (whose
-     *  value is its result) needs none. Null otherwise with no record. */
+    /** The run's result: its terminal result ({@link runEndOf}) with a
+     *  process run's exit (its code, and whether it timed out); null while
+     *  the lifecycle it is in has not ended. */
     readResult: Effect.fn('runRecords.readResult')(
       function* (): Effect.fn.Return<
         RunResult | null,

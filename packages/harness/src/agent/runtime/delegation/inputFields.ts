@@ -20,7 +20,12 @@ import {
 import { resolveOwnRunFile } from '@agent/storage/ownRunFile';
 import { runStorageLocationUnder } from '@common/storage/storageLayout';
 import { SessionRoots } from '@platform/rootedFs';
-import { asToolError, ToolError, type RunId } from '@shared/schemas';
+import {
+  asToolError,
+  SpendCapUsdSchema,
+  ToolError,
+  type RunId,
+} from '@shared/schemas';
 import type {
   RunHistory,
   SessionLog,
@@ -116,7 +121,7 @@ export const CHILD_FIELDS = Object.freeze({
       'Stops the child after this many milliseconds: `TimedOut`. Only for a call that waits for its child.',
   }),
   maxCostUsd: optionalInput(
-    Schema.Finite.check(Schema.isGreaterThan(0)),
+    SpendCapUsdSchema,
     'A spend cap in USD on the child and every run it starts, for as long as the child exists: once they have spent it, they are stopped. A call that waits for the child rejects with `BudgetExceeded`; a background child reports it as its result.',
   ),
 });
