@@ -10,6 +10,10 @@
  */
 import { Context, type Effect, Schema } from 'effect';
 
+import {
+  CriticismConfidenceSchema,
+  CriticismSeveritySchema,
+} from '@latex/criticismParser';
 import type { GenericDiagnostic } from '@texra/tools/diagnosticFormatting';
 import type { FileLocation } from '@texra-ai/worldline/schemas';
 
@@ -51,10 +55,10 @@ export const ManualCriticismEntrySchema = Schema.Struct({
   /** 1-based line number. */
   line: Schema.Int,
   message: Schema.String,
-  /** 0-5; mapped to DiagnosticSeverity by the host. */
-  severity: Schema.Int,
-  /** 1-5; appended to the message as `(S/C)`. */
-  confidence: Schema.Int,
+  /** Mapped to DiagnosticSeverity by the host. */
+  severity: CriticismSeveritySchema,
+  /** Appended to the message as `(S/C)`. */
+  confidence: CriticismConfidenceSchema,
 });
 export type ManualCriticismEntry = typeof ManualCriticismEntrySchema.Type;
 

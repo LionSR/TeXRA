@@ -5,7 +5,25 @@
  * editor's decorations.
  */
 
+import { Schema } from 'effect';
+
 import { findBraceBalancedMacroCalls } from '@latex/braceBalancedMacro';
+
+/**
+ * The `\\criticize` scale, which the `CRITICIZE` text of
+ * `packages/texra/src/tools/theory/programs/annotate.js` states beside the
+ * macro: severity 0 (verified correct) to 5 (fatal), confidence 1
+ * (speculative) to 5 (certain). The parser, the diagnostics tool's input and
+ * the entry a host receives all read these two.
+ */
+export const CriticismSeveritySchema = Schema.Int.check(
+  Schema.isBetween({ minimum: 0, maximum: 5 }),
+);
+export const CriticismConfidenceSchema = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: 5 }),
+);
+const isSeverity = Schema.is(CriticismSeveritySchema);
+const isConfidence = Schema.is(CriticismConfidenceSchema);
 
 interface CriticismAnnotation {
   message: string;
@@ -67,18 +85,8 @@ export function parseCriticismAnnotations(
     const [message, severityText, confidenceText] = call.args;
     const severity = parseIntegerOrNaN(severityText.trim());
     const confidence = parseIntegerOrNaN(confidenceText.trim());
-    // Severity 0 (verified correct) to 5 and confidence 1 to 5: the scale
-    // stated beside the macro in the `CRITICIZE` text of
-    // `packages/texra/src/tools/theory/programs/annotate.js`, which the programs that
-    // write these annotations bind. A call outside it is not decorated.
-    if (
-      Number.isFinite(severity) &&
-      Number.isFinite(confidence) &&
-      severity >= 0 &&
-      severity <= 5 &&
-      confidence >= 1 &&
-      confidence <= 5
-    ) {
+    // A call outside the scale is not decorated.
+    if (isSeverity(severity) && isConfidence(confidence)) {
       const { line, column } = cursor.advanceTo(call.start);
       out.push({
         message,
