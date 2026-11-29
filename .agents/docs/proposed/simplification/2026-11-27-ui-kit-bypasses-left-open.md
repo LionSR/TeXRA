@@ -67,7 +67,8 @@ Each entry changes something a user sees unless it says otherwise.
     `ScrollableModalText.tsx` and `ToolEditRequest.tsx`, and
     `PLAN_APPROVAL_GOAL_NOTICE_ROWS` are hand sums of a `BorderedPanel`'s
     border, margins and footer. `borderedPanelChromeRows` or a measured box
-    (as `ListForm` now does) is the owner. No visible change.
+    (as `ListForm` now does) is the owner. No visible change. (The
+    2026-11-29 run moved `REVERSE_SEARCH_ROWS` and `SLASH_PALETTE_ROWS`.)
 11. **Text truncated by hand before `<Text>`.** `PluginTrustRequest.tsx`,
     `BashRequest.tsx`, `PlanRequest.tsx` and `QueuedFollowUpsPanel.tsx`
     call `truncateToWidth` on a string they then paint;
