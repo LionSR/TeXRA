@@ -59,7 +59,9 @@ export const compactFormControlStyles: CSSResult = css`
       --wa-color-menu-background,
       var(--wa-color-surface-default)
     );
-    box-shadow: var(--wa-shadow-m), var(--wa-surface-edge-highlight, none);
+    box-shadow:
+      var(--wa-shadow-m),
+      var(--wa-surface-edge-highlight, inset 0 0 0 0 transparent);
   }
 
   wa-input::part(base) {

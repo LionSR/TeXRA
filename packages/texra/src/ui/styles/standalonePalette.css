@@ -32,10 +32,8 @@
      but never strong enough to make every region look like a card. */
   --desktop-color-border: light-dark(#dfe4ec, #252930);
   --desktop-color-widget-border: light-dark(#cbd3df, #313640);
-  --desktop-edge-highlight: light-dark(
-    none,
-    inset 0 1px 0 rgb(255 255 255 / 6%)
-  );
+  --desktop-edge-highlight: inset 0 1px 0
+    light-dark(transparent, rgb(255 255 255 / 6%));
 
   /* Inputs, and the composer with them: on warm paper the composer is the
      one bright card, the place the eye should land. */
@@ -54,7 +52,7 @@
      stay rich enough for crisp white ink in both modes, while text/link/focus
      accents (`--desktop-color-accent-ink`) lift in dark mode for readability. */
   --desktop-color-accent: light-dark(#3d61bf, #3b64c2);
-  --desktop-color-accent-hover: light-dark(#2f4f9e, #4871ce);
+  --desktop-color-accent-hover: light-dark(#2f4f9e, #456dc9);
   --desktop-color-accent-ink: light-dark(#3d61bf, #92b7ff);
   --desktop-color-accent-ink-hover: light-dark(#2f4f9e, #b6cfff);
   --desktop-color-accent-subtle: light-dark(#e7edfc, #1d273b);
@@ -70,10 +68,8 @@
   /* Neutral, restrained elevation. No colored glow: raised surfaces should
      feel close to the canvas, not like floating blue glass. */
   --desktop-color-shadow: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 42%));
-  --desktop-shadow-lg: light-dark(
-    0 18px 48px rgb(0 0 0 / 14%),
-    0 24px 64px rgb(0 0 0 / 56%)
-  );
+  --desktop-shadow-lg: 0 18px 48px
+    light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 56%));
 
   /* Semantic status colors remain chromatic and independent from the neutral
      interaction accent. Dark values restrain chroma to avoid glare on dark
@@ -165,18 +161,9 @@
   --wa-color-surface-shadow: var(--desktop-color-shadow);
   --wa-surface-edge-highlight: var(--desktop-edge-highlight);
   --wa-color-overlay-modal: light-dark(rgb(15 20 30 / 32%), rgb(6 8 11 / 62%));
-  --wa-shadow-s: light-dark(
-    0 2px 6px rgb(0 0 0 / 8%),
-    0 2px 8px rgb(0 0 0 / 38%)
-  );
-  --wa-shadow-m: light-dark(
-    0 6px 20px rgb(0 0 0 / 10%),
-    0 8px 24px rgb(0 0 0 / 48%)
-  );
-  --wa-shadow-l: light-dark(
-    0 12px 32px rgb(0 0 0 / 12%),
-    0 16px 40px rgb(0 0 0 / 54%)
-  );
+  --wa-shadow-s: 0 2px 8px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 38%));
+  --wa-shadow-m: 0 6px 20px light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 48%));
+  --wa-shadow-l: 0 14px 36px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 54%));
 
   --wa-color-focus: var(--desktop-color-focus);
   --wa-focus-ring-style: solid;
@@ -308,10 +295,11 @@
   --wa-row-padding: 4px 8px;
   --wa-control-padding-inline: 8px;
   --wa-form-control-border-radius: var(--wa-border-radius-m);
-  --wa-field-focus-halo: light-dark(
-    0 0 0 3px color-mix(in srgb, var(--desktop-color-focus) 20%, transparent),
-    0 0 0 3px color-mix(in srgb, var(--desktop-color-focus) 26%, transparent)
-  );
+  --wa-field-focus-halo: 0 0 0 3px
+    light-dark(
+      color-mix(in srgb, var(--desktop-color-focus) 20%, transparent),
+      color-mix(in srgb, var(--desktop-color-focus) 26%, transparent)
+    );
 
   /* The semantic tokens (type ramp, control geometry, overlays, seams,
      motion) are not declared here: packages/texra/src/ui/styles/litStyles.ts defines them
@@ -483,7 +471,7 @@ body.vscode-high-contrast-light {
   --desktop-color-sidebar-header: Canvas;
   --desktop-color-border: CanvasText;
   --desktop-color-widget-border: CanvasText;
-  --desktop-edge-highlight: none;
+  --desktop-edge-highlight: inset 0 0 0 0 transparent;
   --desktop-color-input-background: Field;
   --desktop-color-input-border: CanvasText;
   --desktop-color-input-foreground: FieldText;
@@ -501,7 +489,7 @@ body.vscode-high-contrast-light {
   --desktop-color-menu-background: Canvas;
   --desktop-color-menu-border: CanvasText;
   --desktop-color-shadow: transparent;
-  --desktop-shadow-lg: none;
+  --desktop-shadow-lg: 0 0 0 0 transparent;
   /* Error/warning FOREGROUNDS stay CanvasText: Mark is a background keyword
      paired with MarkText, so as text on Canvas its contrast is OS-defined and
      can fail (yellow-on-white ≈1.6:1). Loud fills below re-pin the Mark chip
@@ -533,9 +521,9 @@ body.vscode-high-contrast-light {
   --wa-color-warning-border-quiet: Mark;
   --wa-color-danger-border-quiet: Mark;
   --wa-color-success-border-quiet: Highlight;
-  --wa-shadow-s: none;
-  --wa-shadow-m: none;
-  --wa-shadow-l: none;
+  --wa-shadow-s: 0 0 0 0 transparent;
+  --wa-shadow-m: 0 0 0 0 transparent;
+  --wa-shadow-l: 0 0 0 0 transparent;
 
   /* Loud fills keep the Mark chip: a Mark background with MarkText on it is
      the OS-guaranteed pairing, unlike Mark as a foreground on Canvas. */

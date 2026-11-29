@@ -57,16 +57,31 @@ const LIGHT_BODY_CLASSES: readonly string[] = [
   'vscode-high-contrast-light',
 ];
 
+interface SchemeNotifyState {
+  readonly listeners: Set<() => void>;
+  queued: boolean;
+}
+
 let observer: MutationObserver | null = null;
-const schemeListeners = new Set<() => void>();
-let notifyQueued = false;
+const schemeStateByDoc = new WeakMap<Document, SchemeNotifyState>();
+
+function getSchemeState(): SchemeNotifyState | null {
+  if (typeof document === 'undefined') return null;
+  let state = schemeStateByDoc.get(document);
+  if (!state) {
+    state = { listeners: new Set(), queued: false };
+    schemeStateByDoc.set(document, state);
+  }
+  return state;
+}
 
 function scheduleSchemeNotify(): void {
-  if (notifyQueued || schemeListeners.size === 0) return;
-  notifyQueued = true;
+  const state = getSchemeState();
+  if (!state || state.queued || state.listeners.size === 0) return;
+  state.queued = true;
   queueMicrotask(() => {
-    notifyQueued = false;
-    for (const listener of [...schemeListeners]) listener();
+    state.queued = false;
+    for (const listener of [...state.listeners]) listener();
   });
 }
 
@@ -76,9 +91,11 @@ function scheduleSchemeNotify(): void {
  * classes settle. Returns an unsubscribe callback.
  */
 export function onWaColorSchemeChange(listener: () => void): () => void {
-  schemeListeners.add(listener);
+  const state = getSchemeState();
+  if (!state) return () => {};
+  state.listeners.add(listener);
   return () => {
-    schemeListeners.delete(listener);
+    state.listeners.delete(listener);
   };
 }
 

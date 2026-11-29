@@ -234,7 +234,9 @@ export const designTokens: CSSResult = css`
   }
 
   wa-tooltip::part(body) {
-    box-shadow: var(--wa-shadow-s), var(--wa-surface-edge-highlight, none);
+    box-shadow:
+      var(--wa-shadow-s),
+      var(--wa-surface-edge-highlight, inset 0 0 0 0 transparent);
   }
 
   /* Honor the OS-level reduced-motion preference inside every shadow root

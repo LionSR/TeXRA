@@ -197,11 +197,13 @@ export const buttonStyles: CSSResult = css`
     );
   }
 
+  /* Depress slightly toward black on press rather than mixing further toward
+     the label color, which pushed white-on-blue primary buttons below AA. */
   .btn-primary::part(base):active {
     background: color-mix(
       in srgb,
-      var(--wa-color-brand-fill-loud) 84%,
-      var(--wa-color-brand-on-loud)
+      var(--wa-color-brand-fill-loud) 88%,
+      #000000
     );
   }
 

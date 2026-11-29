@@ -59,7 +59,9 @@ export const popoverPanelStyles: CSSResult = css`
       var(--wa-color-surface-default)
     );
     border-color: var(--wa-color-menu-border, var(--wa-color-surface-border));
-    box-shadow: var(--wa-shadow-l), var(--wa-surface-edge-highlight, none);
+    box-shadow:
+      var(--wa-shadow-l),
+      var(--wa-surface-edge-highlight, inset 0 0 0 0 transparent);
   }
 
   .popover-panel {

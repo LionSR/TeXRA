@@ -155,15 +155,18 @@ function currentTheme() {
 }
 function applyTheme(): void {
   const theme = currentTheme();
-  const dark = theme !== DESKTOP_THEME_KIND.LIGHT;
+  const forced = forcedColors.matches;
+  const dark = forced ? darkScheme.matches : theme !== DESKTOP_THEME_KIND.LIGHT;
   // light-dark() tokens and native form controls must follow the chosen
-  // appearance even when it differs from the operating system.
+  // appearance even when it differs from the operating system. Under forced
+  // colors, follow the OS polarity and hand nativeTheme back to `system` so
+  // light high-contrast themes never inherit dark window chrome.
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   applyHostBodyTheme(theme);
   for (const project of projectWorkbenches.values()) project.setTheme(theme);
   postToMain({
     command: DESKTOP_SHELL_COMMANDS.SET_THEME,
-    preference: appearance.getState().theme,
+    preference: forced ? 'system' : appearance.getState().theme,
     dark,
   });
 }
