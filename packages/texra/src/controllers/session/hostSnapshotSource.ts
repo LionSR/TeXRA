@@ -14,9 +14,9 @@
  * and then writes its own fields, so the last write of a field wins and no
  * producer waits on another; the snapshot is the inputs mapped, so a field
  * derived from several inputs (the funnel, a banner's visibility) is never
- * stored. The model options and the credential follow the app signals that
- * announce their changes, written by any writer in the process, so no host
- * or settings page pushes a reload; the approval policy is read live as
+ * stored. The model options follow the shared picker preferences. The model
+ * options and credentials also follow changes announced by this process.
+ * The approval policy is read live as
  * each snapshot is mapped.
  */
 import {
@@ -29,11 +29,13 @@ import {
   type Path,
   type Scope,
   Semaphore,
+  Sink,
   Stream,
   SubscriptionRef,
 } from 'effect';
 import {
   appSignalStream,
+  modelPickerChanges,
   PlanQuotas,
   subscribeAppSignal,
   workspaceEnvironmentLayer,
@@ -76,6 +78,14 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 const CHANNEL = 'Host Snapshot';
+
+/** The plans billed by the listed models, in picker order. */
+const pickerPlans = (models: HostSnapshot['modelOptions']) =>
+  Arr.dedupe(
+    models.flatMap(({ usageRoute }) =>
+      usageRoute === undefined ? [] : [usageRoute],
+    ),
+  );
 
 type DismissibleBanner = Extract<
   HostCommand,
@@ -299,7 +309,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const loadModels = yield* producer(
       'the models',
       Effect.flatMap(loadModelOptions(stores), (modelOptions) =>
-        SubscriptionRef.update(inputs, (s) => ({ ...s, modelOptions })),
+        write({ modelOptions }),
       ).pipe(underProjectEnv),
     );
     // The plans the listed models bill, each as the process knows its
@@ -311,11 +321,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       'the plan usage',
       Effect.gen(function* () {
         const { modelOptions } = yield* SubscriptionRef.get(inputs);
-        const plans = Arr.dedupe(
-          modelOptions.flatMap((option) =>
-            option.usageRoute === undefined ? [] : [option.usageRoute],
-          ),
-        );
+        const plans = pickerPlans(modelOptions);
         const quotas = yield* PlanQuotas;
         const planUsage = yield* Effect.forEach(
           plans,
@@ -422,6 +428,28 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         ),
         Effect.forkScoped,
       );
+    // Establish the preferences baseline before the first refresh reads the
+    // catalog. A write during that read stays on the same subscription.
+    const [, pickerChanges] = yield* Stream.peel(
+      modelPickerChanges('enabled-and-reasoning'),
+      Sink.head(),
+    );
+    yield* follow(
+      pickerChanges,
+      Effect.gen(function* () {
+        const before = yield* SubscriptionRef.get(inputs);
+        yield* loadModels;
+        const after = yield* SubscriptionRef.get(inputs);
+        if (
+          !Equal.equals(
+            pickerPlans(before.modelOptions),
+            pickerPlans(after.modelOptions),
+          )
+        ) {
+          yield* loadUsage;
+        }
+      }),
+    );
     // Any secret written (`credentialChanged`) may change the credential;
     // only a provider's API key, or a model-access preference or
     // enabled-model write (`modelAccessChanged`), changes the models listed,

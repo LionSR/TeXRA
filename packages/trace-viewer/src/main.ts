@@ -1,5 +1,4 @@
-import './themeTokens.css';
-import '@desktop/renderer/designTokens';
+import '@ui/styles/documentStyles';
 import './shell.css';
 
 // The page-local host installs at module evaluation, before the progress

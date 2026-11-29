@@ -33,27 +33,21 @@ or declined. These landed in the PR that adds this note:
 
 ## Open
 
-Items 1 to 3 of the 2026-11-28 note and items 1, 3 and 6 of the 2026-11-27
-note are unchanged. `buildCli` in
-`packages/desktop/tests/e2e/serviceFixture.ts` is a fifth hand-spawned
-`build-bundle.mjs` for item 1 of the 2026-11-28 note.
+Item 3 of the 2026-11-28 note and items 1, 3 and 6 of the 2026-11-27
+note remain open. Item 2 of the 2026-11-28 note was declined because
+reusing the install terminal can send a command to an active prompt.
+The CLI validation scripts and the desktop service fixture now use
+`runCliBuild` for item 1 of that note.
 
-1. **Three desktop e2e specs repeat the one-app-per-file lifecycle**
-   (`screenshots.spec.ts`, `trajectories.spec.ts`, `workspaceTabs.spec.ts`
-   under `packages/desktop/tests/e2e/`): the same `beforeAll` launch and the
-   same `afterAll` close, profile removal and renderer-error check. One
-   helper in `electronApp.ts` that registers both hooks and takes what to
-   prepare before the launch serves all three; it was not written here
-   because the e2e suites run only nightly and this run could not run them.
-2. **`validate-artifacts.mjs` builds two specifier patterns by hand**
-   (`packages/harness/scripts/validate-artifacts.mjs`) beside the
-   `moduleSpecifier` it imports from `declarations.mjs`. Reading the
-   specifier once and comparing names also catches a bare
-   `import 'openai'`, which the provider pattern misses, so the check gets
-   stricter; confirm no built declaration trips it first.
-3. **`serviceClient.spec.ts` finds the project store by prefix twice**
-   beside `findWorkspaceStoragePath` (`electronApp.ts`), which returns a path
-   before the directory exists; the polled caller needs an existence guard.
+1. **Implemented.** The desktop screenshot, trajectory and workspace tab
+   suites register their shared app with `beforeAllWithApp`. The fixture
+   owns launch, teardown and the renderer-error check.
+2. **Implemented.** The artifact validator uses the shared declaration
+   specifier matcher for internal aliases and provider imports, including
+   side-effect imports. Both SDK builds exercise the check.
+3. **Implemented.** Both desktop service checks now resolve the exact
+   project's store through the production resolver. The request poll also
+   tolerates the interval before the project database exists.
 4. **`Effect.flatMap(TestSession, sessionHandleOf)` is written in eight
    suites.** A static on `TestSession`
    (`src/test-kernel/support/testKernel.ts`) is no shorter per site; it

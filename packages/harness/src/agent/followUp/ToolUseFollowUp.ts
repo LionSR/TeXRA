@@ -2,14 +2,10 @@ import { Array as Arr, Cause, Context, Effect, Exit, Order } from 'effect';
 /** Tool-use follow-up routing and continuation ownership. */
 
 import { checkpointRefusal } from '@agent/storage/continuation';
-import { resumeRun } from '@agent/runtime/resumeRun';
+import { resumeOwner } from '@agent/runtime/resumeRun'; // oxlint-disable-line import/no-cycle
 import { LaunchKeys, RunRegistry } from '@agent/runtime/runRegistry';
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import {
-  describeRefusal,
-  type ResumeRefusal,
-  type RunId,
-} from '@shared/schemas';
+import { describeRefusal, type RunId } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { withPerKeyLane } from '@utils/core/perKeyQueue';
 import { sleepUntil, type SendVerdict } from './FollowUpReader';
@@ -56,29 +52,6 @@ interface SubmitFollowUpOptions {
 }
 
 const CHANNEL = 'ToolUseFollowUp';
-
-/** A resume's refusal of a run that cannot continue here. */
-export const REFUSED: { readonly failed: ResumeRefusal } = Object.freeze({
-  failed: Object.freeze({ kind: 'notResumable' }),
-});
-
-/**
- * Resume `runId` for what it is owed (a message, a person's answer), as
- * the run that can: itself, or the parent whose open call owns it, which
- * reattaches it. Answers the run an activation is now in for, or the
- * refusal.
- */
-export const resumeOwner = (
-  runId: RunId,
-): Effect.Effect<
-  { readonly activated: RunId } | { readonly failed: ResumeRefusal },
-  Error,
-  RunRegistry
-> =>
-  Effect.flatMap(resumeRun(runId, {}), (answer) => {
-    if ('ownedBy' in answer) return resumeOwner(answer.ownedBy);
-    return Effect.succeed('failed' in answer ? answer : { activated: runId });
-  });
 
 /**
  * Resume `runId` for the input it holds (a wake, an interrupted task), with

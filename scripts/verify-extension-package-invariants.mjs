@@ -4,24 +4,17 @@ import path from 'node:path';
 import {
   assert,
   extensionManifestSnapshot,
+  packagedDocuments,
   readJson,
   REQUIRED_PACKAGED_PATHS,
   reportCheckFailures,
 } from './extension-package-utils.mjs';
+import { walkFiles } from './walkFiles.mjs';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 const packagePath = path.join(rootDir, 'packages', 'extension', 'package.json');
 const packageDir = path.dirname(packagePath);
 const vscodeIgnorePath = path.join(packageDir, '.vscodeignore');
-
-// Paths produced by the build from canonical repo-root sources. They do not
-// need to exist in the extension source tree, but verify-vsix-contents.mjs
-// still checks that the built VSIX includes them with matching hashes.
-const BUILD_TIME_PACKAGED_PATHS = new Set(['changelog.md']);
-
-// vsce lowercases `README.md` to `readme.md` inside the VSIX; check the
-// canonical uppercase file in the extension source tree on case-sensitive hosts.
-const PACKAGED_SOURCE_PATHS = new Map([['readme.md', 'README.md']]);
 
 const REQUIRED_VSCODEIGNORE_LINES = [
   'src/**',
@@ -65,30 +58,8 @@ function relativeExists(relativePath) {
   return fs.existsSync(path.join(packageDir, relativePath));
 }
 
-function isBuildTimePackagedPath(relativePath) {
-  const normalizedPath = relativePath.replace(/^\.\//, '');
-  for (const buildTimePath of BUILD_TIME_PACKAGED_PATHS) {
-    if (
-      normalizedPath === buildTimePath ||
-      normalizedPath.startsWith(`${buildTimePath}/`)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function hasFiles(relativeDir) {
-  const absoluteDir = path.join(packageDir, relativeDir);
-  if (!fs.existsSync(absoluteDir)) return false;
-  return fs
-    .readdirSync(absoluteDir, { recursive: true, withFileTypes: true })
-    .some((entry) => entry.isFile());
-}
-
 function verifyAssets(packageJson, failures) {
   for (const assetPath of manifestAssetReferences(packageJson)) {
-    if (isBuildTimePackagedPath(assetPath)) continue;
     assert(
       relativeExists(assetPath),
       `Manifest asset is missing: ${assetPath}`,
@@ -97,8 +68,7 @@ function verifyAssets(packageJson, failures) {
   }
 
   for (const packagedPath of REQUIRED_PACKAGED_PATHS) {
-    if (isBuildTimePackagedPath(packagedPath)) continue;
-    const sourcePath = PACKAGED_SOURCE_PATHS.get(packagedPath) ?? packagedPath;
+    const sourcePath = packagedDocuments.get(packagedPath) ?? packagedPath;
     const absolutePath = path.join(packageDir, sourcePath);
     const exists = fs.existsSync(absolutePath);
     assert(
@@ -108,7 +78,7 @@ function verifyAssets(packageJson, failures) {
     );
     if (exists && fs.statSync(absolutePath).isDirectory()) {
       assert(
-        hasFiles(sourcePath),
+        walkFiles(absolutePath).length > 0,
         `Required extension package directory is empty: ${sourcePath}`,
         failures,
       );

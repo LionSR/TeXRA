@@ -12,22 +12,27 @@ Folder-scoped addition to the root [AGENTS.md](../../AGENTS.md) for
 
 ## Layer order
 
-The top-level directories of `packages/harness/src`, bottom first. An import
-points to a strictly lower layer:
+[The layer check](../../scripts/check-import-boundaries.mjs) defines the ordered
+source directories and runs in `npm run gate:invariants`. Imports and
+re-exports between directories point to a lower layer. The check covers static
+imports and exports, import types, TypeScript import assignments and dynamic
+imports with a literal specifier. Files within a directory may depend on one another.
+The public package entries at the source root assemble the underlying layers.
 
-1. `logger/`: log channels and the log sink; `types/`: ambient module declarations. Neither imports anything in the harness.
-2. `utils/`: helpers with no domain owner.
-3. `shared/`: wire contracts, schemas, the session row model and its folds.
-4. `common/`: cross-cutting logic with domain meaning (errors, parsing, storage layout).
-5. `platform/`: the host ports and the process runtime types.
-6. `model/`, `skills/`: model capabilities and pricing; skill discovery.
-7. `agent/`, `tools/`: the run runtime with its storage reads, and the tool
-   engine with the built-in tools. They import each other.
-8. `controllers/`: the SQLite session stores and the session composition.
-9. `effect/`: the SDK (`Sessions`, `processLayer`).
-10. The entry files at the root (`index.ts`, `builtins.ts`, `node.ts`, `plugins.ts`, `schemas.ts`, `host.ts`, `transcriptEntry.ts`).
+Logging and ambient types form the foundation. Utilities support shared wire
+contracts, schemas, session rows and folds. The common layer holds storage
+layout, parsing and errors. The platform ports support model capabilities and
+skill discovery. The run runtime and tool engine use each other (`agent/`
+and `tools/` are the single cross-directory exception). Controllers compose
+the session stores and the SDK exposes `Sessions` and `processLayer`.
 
-The known exception: `agent/` and `tools/` form one cycle.
+The lint gate checks runtime import cycles in all packages' source files.
+Eight imports in the existing agent resume loop have line-level exemptions.
+The rest of those modules are checked, including new imports between them.
+The [governance record](../../docs/architecture/2026-11-29-governance-progress.md)
+tracks the unresolved ownership of resume. Keep the plugin-facing catalog
+service with the table contracts so loading the authoring surface does not
+load its native loader.
 
 ## Configuration, storage, and workspace files
 

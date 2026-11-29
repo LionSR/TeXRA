@@ -496,6 +496,51 @@ describe('canonical Anthropic Messages protocol', () => {
     }),
   );
 
+  it.effect('preserves the provider failure when reading its retry delay', () =>
+    Effect.gen(function* () {
+      const configured = yield* model();
+      const prepared = yield* configured.prepareTurn(REQUEST);
+      assert(prepared.mode === 'foreground');
+      const past = 'Thu, 01 Jan 1970 00:00:00 GMT';
+      const unsafe = String(Number.MAX_SAFE_INTEGER + 1);
+      const cases: [string | undefined, string, number | undefined][] = [
+        [unsafe, '2.5', 2500],
+        [unsafe, '9007199254741', undefined],
+        [undefined, '1e308', undefined],
+        [String(Number.MAX_SAFE_INTEGER), '1', Number.MAX_SAFE_INTEGER],
+        ['0', '1', 0],
+        ['2.6', past, 3],
+        ['-0.2', '0.0015', 2],
+        [undefined, '-0.2', undefined],
+        [unsafe, past, 0],
+      ];
+      for (const [milliseconds, retryAfter, expected] of cases) {
+        const headers = new Headers({ 'retry-after': retryAfter });
+        if (milliseconds !== undefined)
+          headers.set('retry-after-ms', milliseconds);
+        fetchModel.mockImplementationOnce(async () =>
+          Response.json(
+            {
+              type: 'error',
+              error: { type: 'api_error', message: 'Unavailable.' },
+            },
+            { status: 503, headers },
+          ),
+        );
+        const failure = yield* Effect.flip(
+          completedTurn(configured.streamTurn(prepared)),
+        );
+        expect(failure).toMatchObject({
+          kind: 'provider-rejection',
+          status: 503,
+          retryable: true,
+        });
+        expect(failure.message).toContain('Unavailable.');
+        expect(failure.retryAfterMs).toBe(expected);
+      }
+    }),
+  );
+
   // Failure mode: since SDK 0.136 an event name the decoder does not know
   // reaches it instead of being dropped; the turn failed as retryable, so
   // the run paid for repeats that met the same event.

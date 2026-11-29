@@ -349,6 +349,19 @@ interface McpServerConfig {
 }
 ```
 
+## modelPickerChanges
+
+Notifies a host on subscription and when the enabled models may have
+changed. A picker showing reasoning levels follows those writes too.
+Re-read the view on each notification. A store without a change feed
+emits only on subscription.
+
+```ts
+function modelPickerChanges(
+  fields: 'enabled' | 'enabled-and-reasoning',
+): Stream.Stream<void, never, AppState>
+```
+
 ## ModelVerdict
 
 One visible model's verdict: whether it can run now, the route that decided

@@ -5,7 +5,8 @@
 import { Context, Effect, FileSystem, Path } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-import { resumeOwner, submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
+import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
+import { resumeOwner } from '@agent/runtime/resumeRun';
 import { Inbox } from '@agent/followUp/Inbox';
 import {
   narrows,

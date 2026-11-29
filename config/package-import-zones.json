@@ -1,0 +1,22 @@
+[
+  {
+    "in": [
+      "packages/harness/src",
+      "packages/texra/src",
+      "packages/trace-viewer/src"
+    ],
+    "targets": [
+      "packages/extension",
+      "packages/cli",
+      "packages/desktop",
+      "src/test-kernel"
+    ],
+    "message": "No host layer or test kernel import: reach the host through a port."
+  },
+  {
+    "in": ["packages/harness/src"],
+    "targets": ["packages/texra"],
+    "regex": "(?:^|/)packages/texra/",
+    "message": "The harness imports nothing from the app: take the value as an input."
+  }
+]

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { tsconfigPaths } from '../../../scripts/aliases.mjs';
 import { walkFiles } from '../../../scripts/walkFiles.mjs';
-import { isFile, moduleSpecifier } from './declarations.mjs';
+import { isFile, parseDeclaration } from './declarations.mjs';
 
 const packageRoot = path.resolve(import.meta.dirname, '..');
 const repositoryRoot = path.resolve(packageRoot, '../..');
@@ -88,15 +88,14 @@ for (const { absolutePath: declaration } of walkFiles(outputRoot, {
   const original = await readFile(declaration, 'utf8');
   let rewritten = '';
   let cursor = 0;
-  for (const match of original.matchAll(moduleSpecifier)) {
-    const specifier = match.groups?.specifier;
-    if (!specifier || match.index == null) continue;
+  for (const { specifier, start, end } of parseDeclaration(
+    declaration,
+    original,
+  ).imports) {
     const relative = await resolveDeclarationSpecifier(specifier, declaration);
-    if (!relative) continue;
-    const specifierOffset = match[0].indexOf(specifier);
-    const start = match.index + specifierOffset;
-    rewritten += original.slice(cursor, start) + relative;
-    cursor = start + specifier.length;
+    if (!relative || relative === specifier) continue;
+    rewritten += original.slice(cursor, start) + JSON.stringify(relative);
+    cursor = end;
   }
   rewritten += original.slice(cursor);
   if (rewritten !== original) await writeFile(declaration, rewritten);

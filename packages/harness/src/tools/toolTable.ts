@@ -13,9 +13,11 @@ import {
   Effect,
   type FileSystem,
   type Layer,
+  type Option,
   Order,
   type Path,
   Result,
+  type Scope,
 } from 'effect';
 
 // Local imports
@@ -23,11 +25,47 @@ import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import type { AppSignals } from '@platform/appSignals';
 import type { AppState } from '@platform/interfaces';
-import type { ConfigProvider } from '@shared/config/settings';
+import type { PluginContext } from '@platform/processRuntime';
+import type {
+  ConfigProvider,
+  StateReadFailed,
+  StateWriteFailed,
+} from '@shared/config/settings';
 import { factName, programOrigin, type FactName } from '@shared/schemas';
-import type { ToolCatalog } from '@tools/liveTools';
 import type { FactKind, FactKinds, Plugin } from '@tools/plugins';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+
+/** The process's tool catalog's identifier: what a program that reads the
+ *  catalog requires. */
+export interface ToolCatalog {
+  readonly _: unique symbol;
+}
+
+/** The process's tool catalog as a host, or a plugin's process layer,
+ *  reads it. */
+export interface ToolCatalogShape {
+  /** Borrow a plugin's process services (a native plugin's at the revision
+   *  loaded now) for the caller's scope without starting them; none while
+   *  its layer is down. */
+  readonly processServices: (
+    plugin: string,
+  ) => Effect.Effect<Option.Option<PluginContext>, never, Scope.Scope>;
+  /** Switch a plugin that has a switch (`toggle`) on or off in the global
+   *  state store, which every process follows (`AppState.changes`); any
+   *  other id is refused loudly, and an invalid record refuses the write. */
+  readonly setEnabled: (
+    plugin: string,
+    enabled: boolean,
+  ) => Effect.Effect<void, StateReadFailed | StateWriteFailed>;
+  /** The plugin ids switched off in the global state store now; none while
+   *  no switch was written. */
+  readonly disabled: Effect.Effect<ReadonlySet<string>, StateReadFailed>;
+}
+
+/** The process's tool catalog. */
+export const ToolCatalog = Context.Service<ToolCatalog, ToolCatalogShape>(
+  '@texra-ai/worldline/tools/ToolCatalog',
+);
 
 /**
  * What a plugin's process layer is built over: the tool catalog it belongs

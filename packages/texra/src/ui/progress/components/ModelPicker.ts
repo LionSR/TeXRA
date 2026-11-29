@@ -76,16 +76,6 @@ function modelChoices(
   return { current: own, choices: [own, ...listed] };
 }
 
-/** The level `selected` runs at: the one it names, as the model's nearest
- *  level when the model lacks it (as the run sends it), else what its row
- *  sends. */
-function levelOf(
-  selected: string,
-  current: ModelChoice,
-): ReasoningEffort | undefined {
-  return effectiveReasoningLevel(selected, current.row?.efforts);
-}
-
 /** A composer chip's trigger, shared with the composer's other chips. */
 export const chipTriggerStyles = css`
   .chip-trigger {
@@ -316,10 +306,12 @@ export class ModelPicker extends TexraElement {
   }
 
   /** The selected model's levels, where its route offers a choice. */
-  private renderLevels(current: ModelChoice): TemplateResult | typeof nothing {
+  private renderLevels(
+    current: ModelChoice,
+    sent: ReasoningEffort | undefined,
+  ): TemplateResult | typeof nothing {
     const efforts = current.row?.efforts;
     if (efforts === undefined) return nothing;
-    const sent = levelOf(this.selected, current);
     return html`<div class="foot">
       <div class="levels" role="radiogroup" aria-label="Reasoning level">
         ${efforts.levels.map(
@@ -341,7 +333,7 @@ export class ModelPicker extends TexraElement {
   override render(): TemplateResult {
     const { current, choices } = modelChoices(this.selected, this.options);
     const shown = this.filtered(choices);
-    const sent = levelOf(this.selected, current);
+    const sent = effectiveReasoningLevel(this.selected, current.row?.efforts);
     // A selection in pro mode runs differently, so the chip says so.
     const pro = selectModel(this.selected)?.request.mode === 'pro';
     return html`
@@ -401,7 +393,7 @@ export class ModelPicker extends TexraElement {
                   )
             }
           </div>
-          ${this.renderLevels(current)}
+          ${this.renderLevels(current, sent)}
         </div>
       </wa-popover>
     `;

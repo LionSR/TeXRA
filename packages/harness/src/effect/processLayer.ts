@@ -43,9 +43,13 @@ import {
 } from '@shared/session/database';
 import { HostSkillSources } from '@skills/runtimeSkills';
 import type { HostSkillOptions } from '@skills/skillSources';
-import type { ToolCatalog } from '@tools/liveTools';
 import { seedDisabledToolDefaults } from '@tools/toolAvailability';
-import { ToolRegistry, toolTable, type ToolTable } from '@tools/toolTable';
+import {
+  type ToolCatalog,
+  ToolRegistry,
+  toolTable,
+  type ToolTable,
+} from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { AppNamespace } from '@utils/system/appNamespace';
 

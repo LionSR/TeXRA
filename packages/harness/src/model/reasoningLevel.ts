@@ -29,7 +29,7 @@ import { type AppSignals, emitAppSignal } from '@platform/appSignals';
  * The user's saved reasoning effort per model reference. Its entries stay
  * unparsed in the record so a write keeps every entry, readable or not.
  */
-const REASONING_LEVELS_KEY = {
+export const REASONING_LEVELS_KEY = {
   key: 'reasoningLevels',
   slot: 'globalState',
   schema: decodingDefault(Schema.Record(Schema.String, Schema.Unknown), {}),

@@ -45,7 +45,7 @@ import {
   ChildRuns,
   childRuns,
   sessionServices,
-} from '@agent/runtime/ToolServices';
+} from '@agent/runtime/ToolServices'; // oxlint-disable-line import/no-cycle
 import { ToolContext } from '@tools/core/ToolTypes';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import {

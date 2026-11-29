@@ -905,3 +905,28 @@ D6 and D9), approved by the owner on 2026-10-30:
   dispatch on a row's type to encode, decode, version and index it, and
   decide no fact. `STORE_LAYER` in `factOwnerRatchet.vitest.ts` names them;
   the baseline lists application readers only.
+
+## Selecting a project store in host validation (2026-11-29)
+
+**Question.** How does a test that opens several workspaces under one
+profile select a project's SQLite database or configuration?
+
+**Ruling.** Use `resolveWorkspaceStoragePath` with the same data root and
+full workspace path as the host. Node validation scripts and desktop
+fixtures load this production function through `loadDatabaseFixture`.
+Two workspaces named `work` have distinct stores. Scanning the storage
+directory by basename can read the other project's rows or write its policy.
+The CLI service MCP journey covers this case.
+
+## Model choices in an open GUI (2026-11-29)
+
+**Question.** What tells an open picker to read a global model preference
+written by a different host process?
+
+**Ruling.** Subscribe to `modelPickerChanges` from the host SDK. The
+harness knows the rows for model selection and reasoning effort and
+already observes writes from other processes sharing its SQLite store.
+The Models settings page needs only selection changes. The composer
+needs both. A CLI write updates those views in an already open window.
+A process-local signal alone cannot deliver that write. Local signals
+remain relevant to credentials and routes.

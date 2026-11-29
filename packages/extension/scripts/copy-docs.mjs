@@ -1,8 +1,11 @@
-// Copy the repo-root CHANGELOG into the package so vsce includes it in the
-// VSIX. The Marketplace README lives directly at packages/extension/README.md.
 import { copyFile } from 'node:fs/promises';
+import path from 'node:path';
 
-await copyFile(
-  new URL('../../../CHANGELOG.md', import.meta.url),
-  new URL('../CHANGELOG.md', import.meta.url),
-);
+import { packagedDocuments } from '../../../scripts/extension-package-utils.mjs';
+
+const packageDir = path.resolve(import.meta.dirname, '..');
+for (const source of packagedDocuments.values()) {
+  const sourcePath = path.resolve(packageDir, source);
+  const destination = path.join(packageDir, path.basename(sourcePath));
+  if (sourcePath !== destination) await copyFile(sourcePath, destination);
+}

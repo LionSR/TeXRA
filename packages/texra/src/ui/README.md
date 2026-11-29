@@ -28,8 +28,8 @@ supervise each step. Every surface serves one of these:
 
 ## Layers
 
-1. **Palette:** per host. The desktop has `--desktop-*` in
-   `packages/desktop/src/renderer/themeTokens.css`. It carries the TeXRA
+1. **Palette:** per host. Desktop and the standalone trace viewer share `--desktop-*` in
+   `packages/texra/src/ui/styles/standalonePalette.css`. It carries the TeXRA
    brand:
    - cool neutral surfaces;
    - neutral ink for text;

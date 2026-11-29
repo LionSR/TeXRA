@@ -17,6 +17,7 @@ import type { DummyRule, OxlintOverride } from 'oxlint';
 import { resolve, sep } from 'node:path';
 
 // Local imports
+import packageImportZones from './config/package-import-zones.json' with { type: 'json' };
 import { aliases, rootDir } from './scripts/aliases.mjs';
 
 interface ImportBan {
@@ -89,26 +90,6 @@ const VSCODE: ImportBan[] = [
     group: ['vscode'],
     message: 'VS Code-free zone: reach the host through a port.',
   },
-];
-
-const HOST_LAYER: ImportBan[] = [
-  {
-    group: aliasPatterns([
-      'packages/extension',
-      'packages/cli',
-      'packages/desktop',
-      'src/test-kernel',
-    ]),
-    message:
-      'No host layer or test kernel import: reach the host through a port.',
-  },
-];
-
-const HARNESS_NO_APP =
-  'The harness imports nothing from the app: take the value as an input.';
-const APP: ImportBan[] = [
-  { group: aliasPatterns(['packages/texra']), message: HARNESS_NO_APP },
-  { regex: '(?:^|/)packages/texra/', message: HARNESS_NO_APP },
 ];
 
 const HARNESS_ENTRIES =
@@ -309,8 +290,13 @@ const CLI_WRITERS = [
 
 const IMPORT_ZONES: Zone<ImportBan>[] = [
   { bans: VSCODE, in: VSCODE_FREE },
-  { bans: HOST_LAYER, in: ['packages/harness/src', 'packages/texra/src'] },
-  { bans: APP, in: ['packages/harness/src'] },
+  ...packageImportZones.map(({ in: places, targets, regex, message }) => ({
+    in: places,
+    bans: [
+      { group: aliasPatterns(targets), message },
+      ...(regex ? [{ regex, message }] : []),
+    ],
+  })),
   {
     bans: HARNESS_INTERNALS,
     in: HARNESS_CONSUMERS,
@@ -345,6 +331,7 @@ const PROPERTY_ZONES: Zone<PropertyBan>[] = [
 
 export default defineConfig({
   plugins: ['typescript', 'unicorn', 'oxc', 'import', 'promise'],
+  options: { reportUnusedDisableDirectives: 'error' },
   categories: {
     correctness: 'error',
   },
@@ -359,6 +346,10 @@ export default defineConfig({
     'unicorn/no-useless-spread': 'off',
   },
   overrides: [
+    {
+      files: ['packages/*/src/**'],
+      rules: { 'import/no-cycle': 'error' },
+    },
     {
       files: ['**/*.{ts,tsx,mts}'],
       rules: {

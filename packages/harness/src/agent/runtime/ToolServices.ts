@@ -1,6 +1,6 @@
 import { Context, Effect, type Scope } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
-import { runInbox, type RunInbox } from '@agent/followUp/ToolUseFollowUp';
+import { runInbox, type RunInbox } from '@agent/followUp/ToolUseFollowUp'; // oxlint-disable-line import/no-cycle
 import { Inbox } from '@agent/followUp/Inbox';
 import { getRunRecords } from '@agent/storage/runOwnership';
 import {

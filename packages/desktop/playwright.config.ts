@@ -30,7 +30,7 @@ export default defineConfig({
     { name: 'development', testMatch: '**/devStartup.spec.ts' },
   ],
   // The session-database fixture is a ~15 MB esbuild bundle of production
-  // modules (scripts/desktop-package-smoke-environment.mjs), built once per
+  // modules (scripts/bundle-fixture.mjs), built once per
   // worker. Playwright's loader transpiles every imported file outside
   // node_modules: on that bundle it turned a sub-second import into ten
   // seconds or more, charged to the timeout of the first test to load it.

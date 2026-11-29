@@ -24,6 +24,7 @@ import {
 import { routedApiKeyProvider } from '@texra-ai/llm';
 
 import {
+  modelPickerChanges,
   setModelEnabled,
   Skills,
   withSessionFs,
@@ -150,7 +151,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       ),
       hostStatePage(
         'models',
-        ['settings', 'credentials'],
+        ['settings', 'credentials', 'models'],
         buildModelSelectionPage(roots),
       ),
       // A plugin's skills are listed on the Skills page as `<plugin>:<name>`.
@@ -452,6 +453,9 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         [
           ...pages.map(followPage),
           toolsPage.followToolAvailability,
+          modelPickerChanges('enabled').pipe(
+            Stream.runForEach(() => changed('models')),
+          ),
           // The re-probe's network checks never hold the
           // view's ready answer, so the host's tab reveal is not kept waiting.
           moved([]).pipe(Stream.runForEach(() => finish(toolsPage.refresh))),

@@ -1,7 +1,7 @@
 /**
- * The production modules the desktop e2e fixtures and the packaged smoke
- * drive, bundled by `loadDatabaseFixture`
- * (`scripts/desktop-package-smoke-environment.mjs`). The fixture's type is
+ * The production modules used by desktop fixtures and CLI validation,
+ * bundled by `loadDatabaseFixture`
+ * (`scripts/bundle-fixture.mjs`). The fixture's type is
  * this module's, so a name listed here is a name the bundle has.
  */
 import { Layer } from 'effect';
