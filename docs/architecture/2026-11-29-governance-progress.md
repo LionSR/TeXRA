@@ -1,5 +1,9 @@
 # Architecture governance
 
+Worktree branch `architecture-governance`, based on `2eb3916873`.
+The [verification results](#verification) cover the committed batches.
+[Open work](#open-work) lists the decisions that affect behavior or ownership.
+
 ## Extension package verification
 
 The source-package check and the VSIX resource comparison both enumerate regular
@@ -274,9 +278,9 @@ failure. Nine cases verify precedence, overflow, negative and fractional
 values, zero, the maximum safe integer, a past date, and preservation of
 the provider's failure. Twenty tests across three protocol adapters passed.
 
-## Verification through shared model preferences
+## Verification
 
-The full Vitest run passed all 223 files (584 tests passed, one skipped).
+The full Vitest run passed all 224 files (585 tests passed, one skipped).
 All static gate stages passed, including the API report, formatting,
 workspace type checking and the eight Effect diagnostics projects. The
 invariant checks compared the branch with its actual base `2eb3916873`.
@@ -286,7 +290,9 @@ That consumer type-checked against their declarations and ran all
 fourteen examples. The extension compiled and passed its real VS Code
 1.125.0 host suite under Linux, covering activation, settings, webviews
 and the background service's lifetime. The desktop restart and deletion
-journeys also passed with the shared database fixture.
+journeys also passed with the shared database fixture. The complete CLI
+run validation passed with the system temporary directory reached through
+a directory alias, including the two workspaces with the same basename.
 
 ## Trust review on installed plugin cards
 
