@@ -139,19 +139,13 @@ const deleteRuns =
         (runId) => target === 'all' || runId === target,
       );
       const requests = Context.get(session, SessionRequests);
-      const removals = yield* Effect.forEach(named, (runId) =>
+      const [deleted, refusals] = yield* Effect.partition(named, (runId) =>
         requests.request({ kind: 'run.delete', runId }).pipe(
           Effect.provide(session),
-          Effect.result,
-          Effect.map(
-            Result.mapBoth({
-              onSuccess: () => runId,
-              onFailure: (error) => ({ runId, error }),
-            }),
-          ),
+          Effect.as(runId),
+          Effect.mapError((error) => ({ runId, error })),
         ),
       );
-      const [deleted, refusals] = Arr.separate(removals);
       // A live run may be refused by the registry or have no delete action.
       const [active, failed] = Arr.partition(refusals, (refusal) =>
         refusal.error._tag === 'RunActive' || refusal.error._tag === 'Rejected'
