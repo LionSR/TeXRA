@@ -552,12 +552,10 @@ export async function runChat(
       ),
       stderr: process.stderr,
       stdin: process.stdin,
-      // Own Ctrl+C ourselves (App's unified useInput → exit()) instead of via
-      // Ink's built-in handler. Ink's exitOnCtrlC only matches the raw \x03,
-      // which never arrives under the Kitty protocol (Ctrl+C becomes ESC[99;5u);
-      // worse, while it's enabled Ink's useInput *filters out* Ctrl+C before any
-      // handler runs (build/hooks/use-input.js). Disabling it lets the parsed
-      // ctrl+c key reach our handler uniformly on every terminal.
+      // Own Ctrl+C ourselves (App's unified useInput: discard draft, stop an
+      // active turn, or double-tap to exit). While Ink's exitOnCtrlC is
+      // enabled, Ink exits immediately and filters Ctrl+C out of useInput
+      // before any handler runs.
       exitOnCtrlC: false,
       // Rewrite only the live-region lines that changed, and only past their
       // unchanged prefix: typing or streaming redraws a fraction of the bytes

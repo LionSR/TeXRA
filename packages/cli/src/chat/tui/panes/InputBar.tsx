@@ -53,8 +53,6 @@ import type { CursorEdit } from '../input/textInputEditing';
 import type { InputHistory } from '../history/inputHistory';
 import { useChatProcess } from '../chatProcess';
 
-const CSI_SEQUENCE_TAIL_RE = /^\[[0-?]*[ -/]*[@-~]$/u;
-
 interface InputBarProps {
   /** The chat's draft: what the input shows, its chips' content and the
    *  activated skills. A message the session does not take comes back here. */
@@ -187,11 +185,6 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       }
       return undefined;
     },
-    [],
-  );
-  const dropSlashPaletteControlTail = useCallback(
-    (input: string, value: string, cursor: number) =>
-      value === '/' && cursor === 1 && CSI_SEQUENCE_TAIL_RE.test(input),
     [],
   );
   const dropHeldKeystroke = useCallback(
@@ -455,9 +448,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
               prepareInputChunk={
                 showPalette ? replaceSlashTriggerInput : undefined
               }
-              shouldDropInputChunk={
-                showPalette ? dropSlashPaletteControlTail : dropHeldKeystroke
-              }
+              shouldDropInputChunk={dropHeldKeystroke}
               // Esc clears the slash, closing the palette; typing reopens it.
               escapeEdit={showPalette ? clearDraftEdit : undefined}
               transformPaste={transformPaste}

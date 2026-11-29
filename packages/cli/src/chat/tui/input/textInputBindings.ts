@@ -73,18 +73,9 @@ const TEXT_INPUT_BINDINGS: readonly TextInputBinding[] = [
     keys: 'Ctrl-W / Alt-Backspace',
     action: 'delete word left',
     advertise: true,
-    matches: (input, key) => {
-      // Terminals surface Alt-Backspace as a meta-flagged backspace/DEL or
-      // as the raw ESC+DEL chord.
-      const chord = metaChordInput(input, key);
-      return (
-        isCtrlInput(input, key, 'w') ||
-        ((key.backspace === true || key.delete === true) &&
-          key.meta === true) ||
-        chord === '\u007F' ||
-        chord === '\b'
-      );
-    },
+    matches: (input, key) =>
+      isCtrlInput(input, key, 'w') ||
+      ((key.backspace === true || key.delete === true) && key.meta === true),
     edit: deletePreviousWord,
   },
   {

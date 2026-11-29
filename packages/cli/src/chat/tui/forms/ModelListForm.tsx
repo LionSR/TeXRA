@@ -46,12 +46,6 @@ interface ModelListFormProps {
   readonly onClose: () => void;
 }
 
-function rawHorizontalArrowDirection(input: string): -1 | 1 | undefined {
-  if (input === '\u001B[D' || input === '\u001BOD') return -1;
-  if (input === '\u001B[C' || input === '\u001BOC') return 1;
-  return undefined;
-}
-
 /** Resolve the effective level for `row`, preferring a draft pick, else the
  *  same rule the desktop/VS Code picker applies. */
 function effectiveEffortForRow(
@@ -79,12 +73,11 @@ function ReasoningEffortStrip(props: {
   readonly onStep: (direction: -1 | 1) => void;
 }): React.JSX.Element {
   useInput(
-    (input, key) => {
+    (_input, key) => {
       if (key.ctrl || key.meta) return;
-      const rawDir = rawHorizontalArrowDirection(input);
-      if (key.leftArrow || rawDir === -1) {
+      if (key.leftArrow) {
         props.onStep(-1);
-      } else if (key.rightArrow || rawDir === 1) {
+      } else if (key.rightArrow) {
         props.onStep(1);
       }
     },

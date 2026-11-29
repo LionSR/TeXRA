@@ -1,6 +1,6 @@
 /** Pure foreground-surface and keyboard interaction policy for the root TUI. */
 
-import { isUnhandledControlInput, metaChordInput } from '@cli/tui/inputKeys';
+import { isUnhandledControlInput } from '@cli/tui/inputKeys';
 import type {
   RequestKind,
   RunId,
@@ -45,7 +45,6 @@ export function chordTextInput(input: string, key: Key): boolean {
     !key.ctrl &&
     !key.meta &&
     !key.return &&
-    metaChordInput(input, key) === undefined &&
     [...input].every((character) => !isUnhandledControlInput(character))
   );
 }

@@ -14,7 +14,6 @@ import {
   toErrorMessage,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
-import { isEscapeInput } from '@cli/tui/inputKeys';
 import { previousRowsText } from '@cli/tui/overflowText';
 import { COLOR_ERROR } from '@cli/tui/ui/colors';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
@@ -267,8 +266,8 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
     acceptsFollowUp(level.run);
   // The composer takes Esc while it shows; without one, Esc still
   // detaches.
-  useInput((input, key) => {
-    if (!composing && !answering && isEscapeInput(input, key)) props.onClose();
+  useInput((_input, key) => {
+    if (!composing && !answering && key.escape) props.onClose();
   });
 
   const runWord = level.run && runStatus(level.run).word;

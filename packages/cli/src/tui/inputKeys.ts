@@ -6,8 +6,6 @@ export interface ReturnKeyInput {
   readonly escape?: boolean;
 }
 
-const ESC = '\u001B';
-
 const RAW_CONTROL_INPUTS = new Map<number, string>([
   [1, 'a'],
   [5, 'e'],
@@ -39,13 +37,6 @@ export function isCtrlInput(
   return normalizedCtrlInput(input, key) === expected.toLowerCase();
 }
 
-export function isEscapeInput(
-  input: string,
-  key: Pick<ReturnKeyInput, 'escape'>,
-): boolean {
-  return key.escape === true || input === ESC;
-}
-
 export function isUnhandledControlInput(input: string): boolean {
   if (input.length !== 1) return false;
   const code = input.charCodeAt(0);
@@ -57,9 +48,7 @@ export function metaChordInput(
   input: string,
   key: Pick<ReturnKeyInput, 'ctrl' | 'meta'>,
 ): string | undefined {
-  if (key.ctrl) return undefined;
-  if (key.meta && input) return input;
-  return input.startsWith(ESC) && input.length > 1 ? input.slice(1) : undefined;
+  return !key.ctrl && key.meta && input ? input : undefined;
 }
 
 // A return keypress that should act as Enter (submit / confirm / select).
@@ -72,7 +61,7 @@ export function isPlainReturnInput(
   input: string,
   key: ReturnKeyInput,
 ): boolean {
-  if (key.ctrl || key.meta || metaChordInput(input, key)) return false;
+  if (key.ctrl || key.meta) return false;
   return key.return === true || input === '\r' || input === '\n';
 }
 

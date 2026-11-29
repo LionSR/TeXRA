@@ -1,5 +1,5 @@
 import { FACT_SEPARATOR } from '@texra-ai/worldline/schemas';
-import { isEscapeInput, type ReturnKeyInput } from '@cli/tui/inputKeys';
+import { type ReturnKeyInput } from '@cli/tui/inputKeys';
 import { BACK_HINT, keyHintsText, type KeyHint } from '@cli/tui/ui/KeyHints';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import {
@@ -139,7 +139,7 @@ export function confirmCardKeyDecision(
   kind: ConfirmCardKind,
   rows: readonly ConfirmCardKeyRow[],
 ): ConfirmCardKeyRow['decision'] | undefined {
-  if (isEscapeInput(input, key)) return declineDecision(kind);
+  if (key.escape) return declineDecision(kind);
   if (key.ctrl || key.meta) return undefined;
   const pressed = input.toLowerCase();
   return rows.find((row) => row.key.toLowerCase() === pressed)?.decision;

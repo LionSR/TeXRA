@@ -21,7 +21,7 @@ import {
   isUnreadable,
 } from '@texra-ai/worldline/schemas';
 import { isScriptCall } from '@texra-ai/worldline/transcript';
-import { isCtrlInput, isEscapeInput, metaChordInput } from '@cli/tui/inputKeys';
+import { isCtrlInput, metaChordInput } from '@cli/tui/inputKeys';
 import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabels';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
@@ -437,7 +437,7 @@ export function App(props: AppProps): React.JSX.Element {
     const pendingEscape = pendingEscapeInterrupt.current;
     if (pendingEscape !== undefined) {
       clearPendingEscapeInterrupt();
-      if (isEscapeInput(input, key)) {
+      if (key.escape) {
         const previousRunId = selectedRunIdSignal.get();
         const handledPendingEscape = handlePendingBareEscape(
           pendingEscape.runId,
@@ -534,11 +534,7 @@ export function App(props: AppProps): React.JSX.Element {
     // Bare Escape walks to the immediate parent. It is deferred even where
     // it has nowhere to go, so an `Esc 1..9` chord on the root still resolves;
     // `handleBareEscape` re-checks for a parent when the timer fires.
-    if (
-      isEscapeInput(input, key) &&
-      activeRunId !== undefined &&
-      appOwnsEscape()
-    ) {
+    if (key.escape && activeRunId !== undefined && appOwnsEscape()) {
       deferOrHandleBareEscape(activeRunId);
     }
   });

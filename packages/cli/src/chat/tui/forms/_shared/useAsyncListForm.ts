@@ -10,11 +10,7 @@ import { Cause, Effect, Fiber, FiberHandle } from 'effect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { joinFacts, toErrorMessage } from '@texra-ai/worldline/schemas';
-import {
-  isEscapeInput,
-  isPlainReturnInput,
-  type ReturnKeyInput,
-} from '@cli/tui/inputKeys';
+import { isPlainReturnInput, type ReturnKeyInput } from '@cli/tui/inputKeys';
 import { setTransientNotice } from '@cli/chat/tui/state/cliState';
 import { useMountScope } from '@cli/chat/tui/state/useMountScope';
 import { useChatProcess } from '@cli/chat/tui/chatProcess';
@@ -97,7 +93,7 @@ function shouldCloseAsyncListFormOnInput(args: {
 }): boolean {
   return (
     ((args.loading || args.error !== undefined || args.empty) &&
-      isEscapeInput(args.input, args.key)) ||
+      args.key.escape === true) ||
     (args.empty &&
       args.closeEmptyOnEnter === true &&
       isPlainReturnInput(args.input, args.key))
@@ -182,9 +178,9 @@ function useHeldListInput(args: {
 
   return {
     listening: () => listening.current,
-    hold: (input, key) => {
+    hold: (_input, key) => {
       if (listening.current || args.failed) return;
-      if (key.ctrl || isEscapeInput(input, key)) return;
+      if (key.ctrl || key.escape) return;
       held.current.push(dispatching.current);
     },
   };

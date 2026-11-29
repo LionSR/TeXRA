@@ -16,7 +16,7 @@ import {
   scriptStages,
   type ScriptCallView,
 } from '@texra-ai/worldline/transcript';
-import { isCtrlInput, isEscapeInput } from '@cli/tui/inputKeys';
+import { isCtrlInput } from '@cli/tui/inputKeys';
 import { ReaderPanel, readerLayout } from '@cli/tui/ui/BorderedPanel';
 import {
   CLOSE_HINT,
@@ -214,7 +214,7 @@ export function ScriptStagePopup({
       return;
     }
     if (key.ctrl || key.meta) return;
-    if (entries.length === 0 && isEscapeInput(input, key)) {
+    if (entries.length === 0 && key.escape) {
       onClose();
       return;
     }

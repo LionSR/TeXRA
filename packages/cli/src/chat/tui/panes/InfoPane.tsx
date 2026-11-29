@@ -3,7 +3,6 @@ import { useLayoutEffect } from 'react';
 import { useInput, useWindowSize } from 'ink';
 
 // Local imports - TUI layout, input, and markdown rendering
-import { isEscapeInput } from '@cli/tui/inputKeys';
 import { CLOSE_HINTS } from '@cli/tui/ui/KeyHints';
 import {
   FormFrame,
@@ -43,8 +42,8 @@ export function InfoPane(props: InfoPaneProps): React.JSX.Element | null {
     infoPaneRequiredRows(props.title, props.lines, textWidth) <=
     props.availableRows;
 
-  useInput((input, key) => {
-    if (fits && isEscapeInput(input, key)) props.onClose();
+  useInput((_input, key) => {
+    if (fits && key.escape) props.onClose();
   });
 
   useLayoutEffect(() => {

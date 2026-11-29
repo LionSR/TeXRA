@@ -14,7 +14,7 @@ import { Box, Text, useInput, useWindowSize } from 'ink';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 // Local imports - shared utilities
-import { isEscapeInput, isPlainReturnInput } from '@cli/tui/inputKeys';
+import { isPlainReturnInput } from '@cli/tui/inputKeys';
 import {
   moreRowsText,
   previousRowsText,
@@ -260,24 +260,6 @@ function selectIndexForHotkeyInput(input: string): number | undefined {
   return first == null ? undefined : selectIndexForHotkey(first);
 }
 
-function isRawSelectNavigationInput(input: string): boolean {
-  return input.startsWith('\u001B[') || input.startsWith('\u001BO');
-}
-
-function isRawSelectEscChordInput(input: string): boolean {
-  return (
-    input.startsWith('\u001B') &&
-    input.length === 2 &&
-    !isRawSelectNavigationInput(input)
-  );
-}
-
-function rawSelectArrowDirection(input: string): -1 | 1 | undefined {
-  if (input === '\u001B[A' || input === '\u001BOA') return -1;
-  if (input === '\u001B[B' || input === '\u001BOB') return 1;
-  return undefined;
-}
-
 export function Select<T>(props: SelectProps<T>): React.JSX.Element {
   const initial = selectInitialHighlightIndex({
     activeValue: props.activeValue,
@@ -351,24 +333,17 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
   useInput(
     (input, key) => {
       if (cancelledRef.current) return;
-      const rawNavigationInput = isRawSelectNavigationInput(input);
-      const rawArrowDirection = rawSelectArrowDirection(input);
-      if (key.upArrow || rawArrowDirection === -1) {
+      if (key.upArrow) {
         moveHighlight(-1);
         return;
       }
-      if (key.downArrow || rawArrowDirection === 1) {
+      if (key.downArrow) {
         moveHighlight(1);
         return;
       }
-      // A fast Esc followed by another key can arrive as an Alt/meta chord or
-      // as raw ESC + one printable key. Select forms have no meta shortcuts, so
-      // treat that as cancel-and-drop without swallowing raw terminal navigation.
-      if (
-        isEscapeInput(input, key) ||
-        (key.meta && !rawNavigationInput) ||
-        isRawSelectEscChordInput(input)
-      ) {
+      // A fast Esc followed by another key can arrive as an Alt/meta chord.
+      // Select forms have no meta shortcuts, so treat that as cancel-and-drop.
+      if (key.escape || key.meta) {
         cancelAndDrop();
         return;
       }
@@ -383,7 +358,6 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
         return;
       }
       if (!key.ctrl && input.length > 2) {
-        if (rawNavigationInput) return;
         cancelAndDrop();
         return;
       }

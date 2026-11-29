@@ -145,7 +145,7 @@ export function SlashPalette(
         return;
       }
       const returnPressed = isPlainReturnInput(input, key);
-      if (returnPressed || key.tab || input === '\t') {
+      if (returnPressed || key.tab) {
         const chosen = matches[highlight];
         // Tab always just fills the input so the user can keep editing (e.g.
         // add arguments); Enter runs the highlighted command immediately.

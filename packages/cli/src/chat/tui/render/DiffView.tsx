@@ -9,7 +9,7 @@ import {
   formatHunkLines,
   type ToolEditContent,
 } from '@texra-ai/worldline/schemas';
-import { fillRows, safeTerminalText } from '@cli/runtime/terminal/terminalText';
+import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { clampModalWidth } from '@cli/tui/ui/theme';
 
@@ -230,10 +230,10 @@ function DiffLine({
   const style = DIFF_LINE_STYLE[line.kind];
   if (style) {
     return (
-      <Text color={style.color} backgroundColor={style.backgroundColor}>
-        {fillRows(line.text, width)}
-      </Text>
+      <Box width={width} backgroundColor={style.backgroundColor}>
+        <Text color={style.color}>{line.text || ' '}</Text>
+      </Box>
     );
   }
-  return <Text dimColor>{line.text}</Text>;
+  return <Text dimColor>{line.text || ' '}</Text>;
 }

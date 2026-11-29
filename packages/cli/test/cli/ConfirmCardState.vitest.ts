@@ -22,11 +22,8 @@ describe('CLI confirm-card key handling', () => {
     expect(
       confirmCardKeyDecision('', { escape: true }, 'bash', feedbackRows),
     ).toEqual(reject);
-    expect(confirmCardKeyDecision('\u001B', {}, 'bash', feedbackRows)).toEqual(
-      reject,
-    );
     expect(
-      confirmCardKeyDecision('\u001Bn', {}, 'bash', feedbackRows),
+      confirmCardKeyDecision('n', { meta: true }, 'bash', feedbackRows),
     ).toBeUndefined();
   });
 });

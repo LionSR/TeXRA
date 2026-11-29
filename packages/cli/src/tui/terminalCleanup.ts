@@ -32,7 +32,6 @@ const REARM_INPUT_MODES = '\x1b[?2004h\x1b[?25l';
 // `/clear` since the TUI no longer uses the alternate screen, so prior
 // `<Static>` transcript lines persist in the primary-buffer scrollback.
 const CLEAR_SCREEN_AND_SCROLLBACK = '\x1b[2J\x1b[3J\x1b[H';
-const CLEAR_VISIBLE_SCREEN = '\x1b[2J\x1b[H';
 
 // The terminal may be gone (exit paths, a suspend, a closed window) and no
 // caller can surface a failed write usefully, so every terminal-control write
@@ -125,8 +124,4 @@ export function acquireTuiTerminal(options: {
 
 export function clearTerminalScrollback(): void {
   writeTerminalSequence(CLEAR_SCREEN_AND_SCROLLBACK);
-}
-
-export function clearTerminalVisibleScreen(): void {
-  writeTerminalSequence(CLEAR_VISIBLE_SCREEN);
 }
