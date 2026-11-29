@@ -77,7 +77,7 @@ const receipt = (runId: RunId, lead: string, project: string | undefined) => ({
         ? [
             'It is a top-level task of this project: the person sees it in their task list and can answer and continue it. Its result is not sent to you.',
             `To check on it: executions tool with path=/executions/${runId}; action=wait waits for it.`,
-            `To ask it for something: executions tool, action=send, path=/executions/${runId}; what it then finishes is reported to you.`,
+            `To ask it for something: executions tool, action=send, path=/executions/${runId}. Its answer is not sent to you either: it stays open for the person after each answer, so wait for it with action=wait and read the answer there.`,
           ]
         : [
             `It is a top-level task of the project at ${project}: the person sees it in that project's task list and can answer and continue it there. It is not a run of this project, so its result is not sent to you and \`executions\` does not show it.`,
