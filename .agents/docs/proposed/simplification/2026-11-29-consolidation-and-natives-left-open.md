@@ -33,9 +33,11 @@ or declined. These landed in the PR that adds this note:
 
 ## Open
 
-Items 2 and 3 of the 2026-11-28 note and items 1, 3 and 6 of the
-2026-11-27 note remain open. The CLI validation scripts and the desktop
-service fixture now use `runCliBuild` for item 1 of the 2026-11-28 note.
+Item 3 of the 2026-11-28 note and items 1, 3 and 6 of the 2026-11-27
+note remain open. Item 2 of the 2026-11-28 note was declined because
+reusing the install terminal can send a command to an active prompt.
+The CLI validation scripts and the desktop service fixture now use
+`runCliBuild` for item 1 of that note.
 
 1. **Implemented.** The desktop screenshot, trajectory and workspace tab
    suites register their shared app with `beforeAllWithApp`. The fixture

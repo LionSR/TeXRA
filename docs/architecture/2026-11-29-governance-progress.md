@@ -239,3 +239,13 @@ name, choices, selected state and click events. Seven existing tests passed.
   responsibilities. Before that change, decide whether resume belongs on the
   registry that manages live fibers or on the session that owns persisted runs.
   Preserve launch keys, per-run serialization and scope on both paths.
+- The opening message stores images sized for its first model. Follow-ups
+  can be replayed to other models and store images sized across protocols.
+  A common representation requires a decision about image resolution and
+  persisted history. See the [SDK readiness task](../../.agents/docs/proposed/simplification/2026-11-29-agent-sdk-readiness-left-open.md).
+- Opening a missing file in the extension produces a notice and a false
+  result. Desktop returns a typed failure. A shared implementation needs
+  a decision about what callers observe. See the [host layer audit](../../.agents/docs/proposed/simplification/2026-11-29-layer-audit-left-open.md).
+- The Goal and Multi-Agent settings cards carry configuration notes but
+  have no actions. Whether to display the notes or remove them is tracked
+  in the [data-shape task pool](../../.agents/docs/proposed/simplification/2026-11-29-data-shapes-left-open.md).
