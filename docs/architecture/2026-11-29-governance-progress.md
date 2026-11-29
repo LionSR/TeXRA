@@ -201,6 +201,14 @@ two workspaces named `work`. Each reached its own server, and a subsequent
 task in the first workspace reused that server. The missing-binary
 preflight and help path can both exit before building the fixture.
 
+The launcher canonicalizes an existing workspace before opening its store.
+The validator now resolves its temporary parent before creating its
+workspaces, which also covers a Windows `TEMP` directory reached through a
+junction. On Linux, a real directory alias and the production Windows
+identity calculation reproduced three misses. Both storage identity
+branches then read the expected SQLite rows for all three workspaces,
+with and without an alias. Native Windows execution remains unverified.
+
 ## Subscription sign-in outcome
 
 The provider's copy table owns the enabled-model sign-in message. The GUI,

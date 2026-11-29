@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -1043,7 +1044,8 @@ const liveScratch = new Set();
 /** A scratch directory under the system temp folder, removed (with any
  *  service started in it) by its scenario or, failing that, at exit. */
 function makeScratch(prefix) {
-  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  // The CLI keys its store by the physical workspace, even when TEMP is a junction.
+  const dir = mkdtempSync(path.join(realpathSync(tmpdir()), prefix));
   liveScratch.add(dir);
   return dir;
 }
