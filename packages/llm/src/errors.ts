@@ -269,20 +269,23 @@ function retryAfterMsOf(headers: Headers | undefined): number | undefined {
       ? undefined
       : value.trim();
   };
+  const delay = (ms: number): number | undefined => {
+    const rounded = Math.round(ms);
+    return ms >= 0 && Number.isSafeInteger(rounded) ? rounded : undefined;
+  };
   const explicit = read('retry-after-ms');
   if (explicit !== undefined) {
-    const ms = Number(explicit);
-    if (Number.isFinite(ms) && ms >= 0) return Math.round(ms);
+    const ms = delay(Number(explicit));
+    if (ms !== undefined) return ms;
   }
   const retryAfter = read('retry-after');
   if (retryAfter === undefined) return undefined;
   // A number is seconds and never a date: `Date.parse('-1')` is the year
   // 2001, which would read as "retry now".
   const seconds = Number(retryAfter);
-  if (Number.isFinite(seconds))
-    return seconds >= 0 ? Math.round(seconds * 1000) : undefined;
+  if (Number.isFinite(seconds)) return delay(seconds * 1000);
   const date = Date.parse(retryAfter);
-  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined;
+  return delay(Math.max(0, date - Date.now()));
 }
 
 /** The HTTP facts a provider SDK's error carries, when the failure had a reply. */

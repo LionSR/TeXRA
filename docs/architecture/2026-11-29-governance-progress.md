@@ -239,6 +239,20 @@ local forwarding function and the second effort calculation are gone. Ten
 before-and-after Chromium cases matched the displayed segments, accessible
 name, choices, selected state and click events. Seven existing tests passed.
 
+## Provider retry delays
+
+HTTP error mapping for OpenAI, Anthropic and Google now checks the final
+rounded millisecond value against the existing nonnegative safe-integer
+contract. An oversized delay previously made the error constructor throw
+while handling a 503, hiding the provider's message and retry classification.
+A malformed millisecond header falls back to the standard header and an
+unusable standard header leaves the application's existing backoff in charge.
+
+A real protocol adapter over simulated HTTP responses reproduced the old
+failure. Nine cases verify precedence, overflow, negative and fractional
+values, zero, the maximum safe integer, a past date, and preservation of
+the provider's failure. Twenty tests across three protocol adapters passed.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining
