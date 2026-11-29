@@ -27,8 +27,10 @@ import {
   type RunStopReason,
   type RunRecord,
 } from '@shared/schemas';
+import type { DatabaseReadFailed } from '@shared/session/database';
 import {
   Approvals,
+  type CellError,
   RunHistory,
   runReadRefusal,
   SessionLog,
@@ -44,7 +46,10 @@ import {
   type RunInputDraft,
 } from '@shared/session/runState';
 import type { UnfoldedDraft } from '@shared/session/sessionEvents';
-import type { SessionTransaction } from '@shared/session/sessionLog';
+import type {
+  LogWriteError,
+  SessionTransaction,
+} from '@shared/session/sessionLog';
 import { getRunRecords } from './runOwnership';
 
 function pinRunWorkingDirectory(record: RunRecord, root?: string): RunRecord {
@@ -81,13 +86,26 @@ export interface Registration {
 /** What opening a run's rows reads of its session. */
 type OpenServices = SessionLog | SessionRoots | Approvals;
 
+/** What building a run's registration fails with: a read of the run or its
+ *  parent, a record that does not decode, a refused parent, or a run that
+ *  exists already. */
+type RegistrationError =
+  | DatabaseReadFailed
+  | Schema.SchemaError
+  | RunOpenRejected
+  | AgentError;
+
 /** A resume's activation: its `run.activate`, the grants it ends, and a
  *  `run.config` if its configuration changed (its model kept: only a
  *  switch moves it). Read in the activation's transaction. */
 export const activationRows = Effect.fn('activationRows')(function* (
   runId: RunId,
   config: RunRecord,
-): Effect.fn.Return<readonly SessionRowDraft[], Error, OpenServices> {
+): Effect.fn.Return<
+  readonly SessionRowDraft[],
+  DatabaseReadFailed | Schema.SchemaError,
+  OpenServices
+> {
   const stored = yield* getRunRecords(runId).readRunRecord();
   const next = yield* Schema.decodeUnknownEffect(RunRecordFieldsSchema)(
     pinRunWorkingDirectory(
@@ -113,7 +131,11 @@ export const registerRun = Effect.fn('registerRun')(function* (
   runId: RunId,
   record: RunRecord,
   options: RegisterRunOptions,
-): Effect.fn.Return<void, Error, OpenServices | RunHistory> {
+): Effect.fn.Return<
+  void,
+  RegistrationError | CellError,
+  OpenServices | RunHistory
+> {
   const opens = yield* registrationRows(runId, record, options);
   const cell = yield* (yield* RunHistory).open(runId, {
     registration: Effect.succeed([...opens.rows, opens.config]),
@@ -132,7 +154,7 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
   runId: RunId,
   record: RunRecord,
   options: RegisterRunOptions,
-): Effect.fn.Return<Registration, Error, OpenServices> {
+): Effect.fn.Return<Registration, RegistrationError, OpenServices> {
   const prior = yield* getRunRecords(runId).exists();
   const parentId = options.parent?.id;
   if (parentId !== undefined) {
@@ -206,6 +228,9 @@ type EndedRun = Omit<RunEnd, 'usage'> | null;
 
 /** What a run's end reads of its session. */
 type EndServices = SessionLog | Inbox | RunHistory;
+
+/** What a run's end fails with: its rows' read or commit. */
+type EndError = CellError | LogWriteError;
 
 /** The log channel of a run's end: its verdict, its report and its rows. */
 export const RUN_LIFECYCLE_CHANNEL = 'agentRunLifecycle';
@@ -311,7 +336,7 @@ export const lastReportRecipients = Effect.fn('lastReportRecipients')(
 const endIn = Effect.fn('endIn')(function* (
   tx: Pick<SessionTransaction, 'append'>,
   input: RunEnding,
-): Effect.fn.Return<EndedRun, Error, EndServices> {
+): Effect.fn.Return<EndedRun, EndError, EndServices> {
   const { append } = tx;
   const { runId, outcome, error } = input;
   const log = yield* SessionLog;
@@ -386,7 +411,7 @@ const endIn = Effect.fn('endIn')(function* (
  */
 export const endRunRows = Effect.fn('endRunRows')(function* (
   input: RunEnding,
-): Effect.fn.Return<EndedRun, Error, EndServices> {
+): Effect.fn.Return<EndedRun, EndError, EndServices> {
   const log = yield* SessionLog;
   const services = yield* endServices;
   return yield* log.transact((tx) =>
@@ -406,7 +431,7 @@ export const stopRun = Effect.fn('stopRun')(function* (
   runId: RunId,
   reason: RunStopReason,
   end: boolean,
-): Effect.fn.Return<boolean, Error, EndServices> {
+): Effect.fn.Return<boolean, EndError, EndServices> {
   const log = yield* SessionLog;
   const services = yield* endServices;
   return yield* log.transact((tx) =>

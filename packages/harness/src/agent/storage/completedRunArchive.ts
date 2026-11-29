@@ -3,8 +3,13 @@ import { Effect, absurd } from 'effect';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
 import { stringifyConversationValue } from '@shared/transcript/conversationFormat';
 
-import { Settings, type SettingsStores } from '@shared/config/settings';
+import {
+  Settings,
+  type SettingsStores,
+  type StateReadFailed,
+} from '@shared/config/settings';
 import type { RunId, ToolCallLog, ExportNode } from '@shared/schemas';
+import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog } from '@shared/session/runHistory';
 import type { TranscriptView } from '@shared/session/sessionView';
 import { buildRunTranscript } from '@shared/session/transcriptUpdate';
@@ -112,7 +117,11 @@ export const readCompletedRunConversation = Effect.fn(
 )(function* (
   runId: RunId,
   stores: SettingsStores,
-): Effect.fn.Return<ExportNode[], Error, SessionLog> {
+): Effect.fn.Return<
+  ExportNode[],
+  DatabaseReadFailed | StateReadFailed,
+  SessionLog
+> {
   // The transcript is built cold from the run's committed rows by the same
   // reducer the session view runs, at the verbosity the session's config
   // reads now; empty when the run never existed or was removed.

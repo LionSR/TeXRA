@@ -17,6 +17,7 @@ import {
   type RunId,
   type AssembleTraceResult,
 } from '@shared/schemas';
+import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog } from '@shared/session/runHistory';
 import { isRequestDecision } from '@shared/session/runRowReads';
 
@@ -57,7 +58,7 @@ const decisionAction = (decision: RequestDecision): RequestDecision => {
 
 export const assembleTrace = Effect.fn('assembleTrace')(function* (
   runId: RunId,
-): Effect.fn.Return<AssembleTraceResult, Error, SessionLog> {
+): Effect.fn.Return<AssembleTraceResult, DatabaseReadFailed, SessionLog> {
   const log = yield* SessionLog;
   const [record, events] = yield* Effect.all(
     [getRunRecords(runId).readRunRecord(), log.display(runId)],

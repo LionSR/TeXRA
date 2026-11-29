@@ -4,6 +4,7 @@ import { Effect, Predicate } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
 import { type AgentRunListingEntry, isAgentRunRecord } from '@shared/schemas';
+import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 
 import { deriveContinuation } from './continuation';
@@ -18,7 +19,7 @@ const RUN_STORAGE_CONCURRENCY = 32;
  */
 export const listRuns = Effect.fn('listRuns')(function* (): Effect.fn.Return<
   AgentRunListingEntry[],
-  Error,
+  DatabaseReadFailed,
   SessionLog | SessionViewAccess
 > {
   const log = yield* SessionLog;
