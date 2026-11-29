@@ -43,6 +43,8 @@ on the link's one state (`serviceSession`), and the chat's root-launch claim
    `linkedClient`. Taking the client itself would let `ServiceConnection`
    stay file-local in `client.ts`. Both files are in the terminal UI, so a
    UI sweep should take it.
+   Landed 2026-11-29: `ConnectService` answers the client itself, and
+   `ServiceConnection` is file-local in `client.ts`.
 
 ## llm protocol codecs
 
