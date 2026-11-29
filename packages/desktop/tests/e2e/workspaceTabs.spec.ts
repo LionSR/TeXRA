@@ -536,6 +536,9 @@ test('preserves each project’s grid and unsaved editor when switching projects
   );
   const activeRow = page.locator('.shell-project-row[aria-current="true"]');
   const projectA = await titleOf(activeRow);
+  // Give the offscreen command a terminal group before measuring the grid.
+  await page.locator('#shellToggleTerminalPanel').click();
+  await expect(tab('terminal').first()).toBeVisible();
   await openFile('first.ts');
   const editorA = panel('editor').filter({
     has: page.locator('[title="first.ts"]'),
