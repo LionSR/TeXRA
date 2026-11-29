@@ -48,15 +48,14 @@ const boundOperation = Effect.fn('llm.boundOperation')(function* (
   return parsed.success;
 });
 
-/** A failure filled with what the call learned, the requested model standing in for a returned one. */
+/** A failure filled with what the call learned. */
 const filled =
-  (learned: Ref.Ref<Partial<ModelErrorFields>>, origin: ModelOrigin) =>
+  (learned: Ref.Ref<Partial<ModelErrorFields>>) =>
   (error: ModelError): ModelError => {
     const known = Ref.getUnsafe(learned);
     return fillModelError(error, {
       ...known,
       responseId: known.operation?.providerResponseId,
-      model: known.model ?? origin.requestedModel,
     });
   };
 
@@ -143,7 +142,7 @@ export function backgroundLifecycle<
               result: completed,
             })),
       ),
-      Effect.mapError(filled(learned, origin)),
+      Effect.mapError(filled(learned)),
     );
   });
 
@@ -178,7 +177,7 @@ export function backgroundLifecycle<
           message: 'The original observation deadline has expired.',
         });
         if (!Duration.isPositive(remaining))
-          return yield* filled(learned, origin)(deadline);
+          return yield* filled(learned)(deadline);
         const events =
           'poll' in wire.observe
             ? Stream.concat(
@@ -215,7 +214,7 @@ export function backgroundLifecycle<
           Stream.interruptWhen(
             Effect.sleep(remaining).pipe(Effect.andThen(Effect.fail(deadline))),
           ),
-          Stream.mapError(filled(learned, origin)),
+          Stream.mapError(filled(learned)),
         );
       }),
     );
@@ -227,7 +226,7 @@ export function backgroundLifecycle<
     const learned = yield* Ref.make<Partial<ModelErrorFields>>({ operation });
     return yield* Effect.scoped(wire.cancel(operation, learned)).pipe(
       Effect.flatMap((status) => confirmCancelled(operation, status)),
-      Effect.mapError(filled(learned, origin)),
+      Effect.mapError(filled(learned)),
     );
   });
 

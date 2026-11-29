@@ -29,12 +29,7 @@ import { assembleTurn } from './assembleTurn.js';
 import { boundTurn, resolveTurn } from './turnInput.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
 import { ImageMimeTypeSchema, originOf, sameModelOrigin } from '../protocol.js';
-import {
-  ModelError,
-  fillModelError,
-  sdkHttpFailure,
-  sdkModelError,
-} from '../errors.js';
+import { ModelError, sdkHttpFailure, sdkModelError } from '../errors.js';
 import {
   decodeStreamEvent,
   parseOutboundToolArguments,
@@ -555,8 +550,7 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
       request: (call) =>
         Effect.tryPromise({
           try: (signal) => call(signal, {}),
-          catch: (cause) =>
-            fillModelError(sdkFailure(cause), { model: origin.requestedModel }),
+          catch: (cause) => sdkFailure(cause),
         }),
       parseUploaded: Schema.decodeUnknownResult(
         uploadedFileSchema(
@@ -634,11 +628,7 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
             ),
             { origin, provider: 'Anthropic', finalize },
           );
-        }).pipe(
-          Effect.mapError((error) =>
-            fillModelError(error, { model: origin.requestedModel }),
-          ),
-        ),
+        }),
       );
     return Object.freeze({
       prepareTurn,

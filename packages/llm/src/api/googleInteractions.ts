@@ -35,7 +35,6 @@ import {
   ModelError,
   remoteOperation,
   sdkModelError,
-  fillModelError,
   type RemoteOperation,
 } from '../errors.js';
 import { backgroundLifecycle } from './background.js';
@@ -640,11 +639,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
             finalize: (result) => withContinuation(turn, result),
           },
         );
-      }).pipe(
-        Effect.mapError((error) =>
-          fillModelError(error, { model: config.requestedModel }),
-        ),
-      ),
+      }),
     );
   const snapshot = Effect.fn('llm.google.snapshot')(function* (
     raw: unknown,

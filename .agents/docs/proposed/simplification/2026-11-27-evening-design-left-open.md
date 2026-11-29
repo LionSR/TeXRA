@@ -85,6 +85,10 @@ start to carry `model`, a field the run's `failed` row stores. `judgedModel`
 takes the origin, so `packages/llm/test/llm/GoogleInteractions.vitest.ts`,
 which calls it, changes in the same commit.
 
+Landed 2026-11-29: `judgedModel` takes the requested model and fills it on
+every failure before judging; the seven fallbacks are gone, so a failed
+`prepareTurn`, a refused handshake and an invalid upload now name it too.
+
 ### Open: a whole snapshot is assembled through a one-batch stream
 
 Google's completed snapshot (`completedSnapshot`) and a Responses background

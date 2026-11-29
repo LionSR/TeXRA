@@ -449,7 +449,11 @@ describe('canonical Google Interactions protocol', () => {
   // lifecycle's explicit non-retryable result into a retryable rejection.
   it.effect('keeps a completed cancellation target non-retryable', () =>
     Effect.gen(function* () {
-      const configured = judgedModel(configuredModel(), 'api-key');
+      const configured = judgedModel(
+        configuredModel(),
+        'api-key',
+        'gemini-test',
+      );
       const turn = yield* configured.prepareTurn({
         ...REQUEST,
         mode: 'background',
