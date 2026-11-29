@@ -125,6 +125,8 @@ test('settings across themes and window sizes', async () => {
         animations: 'disabled',
       });
       if (name === 'agents') {
+        // Skills is the page's first section, and a page reopens on the
+        // section it was left on, so the later visits need no click back.
         await settings.locator('[data-section="skills"]').click();
         await expect(
           settings.getByRole('textbox', { name: 'Search skills', exact: true }),
@@ -133,7 +135,6 @@ test('settings across themes and window sizes', async () => {
           path: test.info().outputPath(`settings-skills-${theme}.png`),
           animations: 'disabled',
         });
-        await settings.locator('[data-section="library"]').click();
       }
       if (name === 'plugins') {
         await settings
