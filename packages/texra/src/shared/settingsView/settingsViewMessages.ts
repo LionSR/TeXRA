@@ -264,7 +264,7 @@ const SubscriptionAuthPageSchema = Schema.Record(
   SubscriptionAuthStatusSchema,
 );
 
-/** Each coding plan's usage; a record names its plan. */
+/** Each coding plan's usage; each entry's `plan` names its plan. */
 const SubscriptionUsagePageSchema = Schema.Array(PlanUsageSchema);
 // ============================================================
 // LaTeX settings data schemas
