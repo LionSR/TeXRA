@@ -38,13 +38,9 @@ note are unchanged. `buildCli` in
 `packages/desktop/tests/e2e/serviceFixture.ts` is a fifth hand-spawned
 `build-bundle.mjs` for item 1 of the 2026-11-28 note.
 
-1. **Three desktop e2e specs repeat the one-app-per-file lifecycle**
-   (`screenshots.spec.ts`, `trajectories.spec.ts`, `workspaceTabs.spec.ts`
-   under `packages/desktop/tests/e2e/`): the same `beforeAll` launch and the
-   same `afterAll` close, profile removal and renderer-error check. One
-   helper in `electronApp.ts` that registers both hooks and takes what to
-   prepare before the launch serves all three; it was not written here
-   because the e2e suites run only nightly and this run could not run them.
+1. **Implemented.** The desktop screenshot, trajectory and workspace tab
+   suites register their shared app with `beforeAllWithApp`. The fixture
+   owns launch, teardown and the renderer-error check.
 2. **Implemented.** The artifact validator uses the shared declaration
    specifier matcher for internal aliases and provider imports, including
    side-effect imports. Both SDK builds exercise the check.

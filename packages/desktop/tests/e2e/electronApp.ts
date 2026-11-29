@@ -39,7 +39,7 @@ export interface Profile {
 }
 
 /** A fresh profile with an empty project; {@link removeProfile} ends it. */
-export function createProfile(): Profile {
+function createProfile(): Profile {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'texra-e2e-home-')));
   const workspaceRoot = join(home, 'project');
   mkdirSync(workspaceRoot);
@@ -52,7 +52,7 @@ export function createProfile(): Profile {
 }
 
 /** Stop the profile's services and remove its home. */
-export async function removeProfile(profile: Profile): Promise<void> {
+async function removeProfile(profile: Profile): Promise<void> {
   stopServices(profile.dataRoot, { timeoutMs: 30_000 });
   cleanupDirectory(profile.home);
 }
@@ -123,6 +123,33 @@ export const test = base.extend<{
   },
 });
 
+/** Share one desktop app across the tests in this suite. `prepare` can seed
+ *  its project before launch. After the suite, close the app, check renderer
+ *  errors and release the profile. */
+export function beforeAllWithApp(
+  ready: (launched: LaunchedApp) => void | Promise<void>,
+  prepare?: (profile: Profile) => void | Promise<void>,
+): void {
+  let profile: Profile | undefined;
+  let launched: LaunchedApp | undefined;
+  test.beforeAll(async () => {
+    profile = createProfile();
+    await prepare?.(profile);
+    launched = await launchTexraApp(profile);
+    await ready(launched);
+  });
+  test.afterAll(async () => {
+    try {
+      if (launched) {
+        await closeTexraApp(launched);
+        expect(launched.rendererErrors).toEqual([]);
+      }
+    } finally {
+      if (profile) await removeProfile(profile);
+    }
+  });
+}
+
 export { expect };
 
 /** `locator`'s bounding box, which a visible element has. */
@@ -176,7 +203,7 @@ export async function findWorkspaceStoragePath(
  * `build:renderer` scripts). The harness intentionally does NOT rebuild on
  * every test — that would blow the per-suite budget.
  */
-export async function launchTexraApp(
+async function launchTexraApp(
   profile: Profile,
   env: Record<string, string> = {},
   { reachesService = true, waitForProjects = true }: LaunchOptions = {},

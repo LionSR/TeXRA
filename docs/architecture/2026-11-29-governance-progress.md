@@ -123,6 +123,16 @@ checked on success and failure, including access to the copied WAL after an
 await. A fresh desktop build passed the two service-client journeys and the
 session-restart journey that reads stored histories through an async callback.
 
+## Desktop suite lifecycle
+
+Three Playwright suites each keep one Electron instance for the file so later
+tests can observe the state established by earlier tests. Their shared hook
+now owns the profile, launch, renderer-error check and teardown, including
+profile cleanup when preparing the project or initializing the app fails.
+The seventeen affected Electron tests passed before and after the migration.
+Fault injection exercised both initialization failures and verified removal of
+the temporary profiles and exit of the launched process.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining

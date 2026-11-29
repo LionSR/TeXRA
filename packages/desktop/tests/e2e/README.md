@@ -59,8 +59,9 @@ it, and `launched` is the first launch. After the test every open app is
 closed, the renderers must have thrown nothing, and the profile's background
 services stop. A launch is the service's client as a user's is, and waits
 until the service listens. A suite that shares one launch across its tests
-(`trajectories`, `workspaceTabs`, `screenshots`) calls `createProfile`,
-`launchTexraApp`, `closeTexraApp` and `removeProfile` itself. A test that
+(`trajectories`, `workspaceTabs`, `screenshots`) registers
+`beforeAllWithApp`. Its optional preparation callback seeds the project before
+launch. Its ready callback receives the app after launch. A test that
 writes a project store between launches stops the service that holds it first
 (`stopServices`).
 
