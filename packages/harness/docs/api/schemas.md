@@ -1333,8 +1333,7 @@ const MOONSHOT_REGION_SETTING: { readonly provider: "moonshot"; readonly key: "m
 ## needsUser
 
 Whether the run or a run under it needs the user: a request of its own
-waits here, it is interrupted, or a descendant needs the user. Outranks a
-surface's collapsed choice.
+waits here, it is interrupted, or a descendant needs the user.
 
 ```ts
 function needsUser(
