@@ -9,7 +9,7 @@ import { customElement, property } from 'lit/decorators.js';
 
 // Local imports - shared styles
 import type { SubscriptionUsageSnapshots } from '@texra/shared/model/subscriptionUsage';
-import type { ModelSelectionItem } from '@texra/shared/settingsView/settingsViewMessages';
+import type { ModelSelectionPage } from '@texra/shared/settingsView/settingsViewMessages';
 import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMessages';
 import type { SettingsSectionName } from '@texra/shared/settingsView/settingsTarget';
 import { TexraElement } from '@ui/litBase';
@@ -36,8 +36,8 @@ export class ModelsTab extends TexraElement {
   @property({ attribute: false }) providerKeyStatuses:
     | readonly ProviderKeyStatus[]
     | null = null;
-  @property({ attribute: false })
-  modelSelectionItems: readonly ModelSelectionItem[] = [];
+  @property({ attribute: false }) modelSelection: ModelSelectionPage | null =
+    null;
   @property({ attribute: false }) usage: SubscriptionUsageSnapshots | null =
     null;
 
@@ -52,7 +52,7 @@ export class ModelsTab extends TexraElement {
         return html`<slot name="subscriptions"></slot>`;
       case 'models':
         return html`<model-selection-list
-          .models=${this.modelSelectionItems}
+          .page=${this.modelSelection}
           .providerKeyStatuses=${this.providerKeyStatuses}
         ></model-selection-list>`;
     }

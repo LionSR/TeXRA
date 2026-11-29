@@ -2,7 +2,12 @@
 import { Effect } from 'effect';
 
 // Local imports
-import { type ModelConfig, resolveModelSource } from '@texra-ai/llm';
+import {
+  API_KEY_PROVIDER_IDS,
+  type ModelConfig,
+  providerDisplayName,
+  resolveModelSource,
+} from '@texra-ai/llm';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import {
   enableableModels,
@@ -10,10 +15,10 @@ import {
   getHelperModelName,
   readModelOptions,
 } from '@texra-ai/worldline/host';
-import {
-  MODEL_SOURCE_ORDER,
-  type ModelSelectionItem,
-  type ModelSelectionPage,
+import type {
+  ModelSelectionGroup,
+  ModelSelectionItem,
+  ModelSelectionPage,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import {
   isExpensiveModel,
@@ -24,8 +29,22 @@ import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
 
 import { SettingsRequestFailed } from './settingsHostBindings';
 
-/** Membership form of the order the Models tab groups by. */
+/**
+ * The model sources the Models tab groups its rows under, in display order:
+ * llm's API-key providers, every provider a user can hold a key for (the Kimi
+ * Code subscription included). A model whose source is outside this list
+ * never renders as a row, so it is not listed.
+ */
+const MODEL_SOURCE_ORDER: readonly string[] = API_KEY_PROVIDER_IDS;
+/** Membership form of {@link MODEL_SOURCE_ORDER}. */
 const MODEL_SELECTION_SOURCES = new Set<string>(MODEL_SOURCE_ORDER);
+
+/** A row with the catalog facts that place it in a group. */
+interface PlacedItem {
+  readonly provider: string;
+  readonly deprecated: boolean;
+  readonly item: ModelSelectionItem;
+}
 
 /**
  * The Models tab's full selection payload as its outbound message. `stores`
@@ -44,7 +63,7 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
     Error,
     Secrets | SubscriptionAccounts
   > {
-    const models = yield* buildSelectionItems(stores);
+    const placed = yield* buildSelectionItems(stores);
     const helperModel = yield* getHelperModelName(stores);
     // TeXRA's catalog names a default, so none is a broken catalog, said
     // instead of shown as an empty select.
@@ -52,17 +71,45 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
       return yield* new SettingsRequestFailed({
         message: 'The settings catalog names no default helper model.',
       });
-    return { models, helperModel };
+    const byProvider = Map.groupBy(placed, (row) => row.provider);
+    const groups = MODEL_SOURCE_ORDER.flatMap(
+      (provider): ModelSelectionGroup[] => {
+        const rows = byProvider.get(provider);
+        if (!rows) return [];
+        return [
+          {
+            provider,
+            label: providerDisplayName(provider),
+            current: rows
+              .filter((row) => !row.deprecated)
+              .map((row) => row.item),
+            deprecated: rows
+              .filter((row) => row.deprecated)
+              .map((row) => row.item),
+          },
+        ];
+      },
+    );
+    const items = placed.map((row) => row.item);
+    const enabled = items.filter((item) => item.enabled);
+    // The helper model runs whether or not it is enabled; keep it a choice
+    // so the select is never blank.
+    const helper = enabled.some((item) => item.name === helperModel)
+      ? undefined
+      : (items.find((item) => item.name === helperModel) ?? {
+          name: helperModel,
+          label: helperModel,
+        });
+    const helperChoices = [...(helper ? [helper] : []), ...enabled].map(
+      ({ name, label }) => ({ name, label }),
+    );
+    return { groups, helperChoices, helperModel };
   },
 );
 
 const buildSelectionItems = Effect.fn('buildModelSelectionItems')(function* (
   stores: SettingsStores,
-): Effect.fn.Return<
-  ModelSelectionItem[],
-  Error,
-  Secrets | SubscriptionAccounts
-> {
+): Effect.fn.Return<PlacedItem[], Error, Secrets | SubscriptionAccounts> {
   const enabledSet = new Set(yield* getEnabledModels(stores));
 
   // Resolve availability (personal-key, subscription) once for the
@@ -73,9 +120,8 @@ const buildSelectionItems = Effect.fn('buildModelSelectionItems')(function* (
     enableableModels()
       // The Models tab groups rows by `MODEL_SOURCE_ORDER`, so a config whose
       // resolved source is outside that order can never render as a row.
-      // Listing it anyway would leak it into the serialized `models` payload
-      // and — once enabled — into the helper-model dropdown, which does not
-      // group.
+      // Listing it anyway would leak it, once enabled, into the helper
+      // choices, which do not group.
       .filter((config) =>
         MODEL_SELECTION_SOURCES.has(resolveModelSource(config)),
       )
@@ -85,7 +131,7 @@ const buildSelectionItems = Effect.fn('buildModelSelectionItems')(function* (
   const options = yield* readModelOptions(stores, candidates);
   const rows = modelOptionsFrom(options);
 
-  const items: ModelSelectionItem[] = [];
+  const items: PlacedItem[] = [];
   /** The current fast-first-response models (price-based), by name. */
   const leading = new Set<string>();
   for (const [index, decided] of options.entries()) {
@@ -94,15 +140,14 @@ const buildSelectionItems = Effect.fn('buildModelSelectionItems')(function* (
     const config = configs.get(name);
     if (!config || !option || !('config' in decided)) continue;
 
+    const deprecated = config.deprecated ?? false;
     const item: ModelSelectionItem = {
       name,
       label: option.label,
-      // Catalogue placement is a stable registry fact. `option.provider`
-      // describes the effective request route and may change with credentials.
-      provider: resolveModelSource(config),
       routeLabel: option.routeLabel,
       enabled: enabledSet.has(name),
-      deprecated: config.deprecated ?? false,
+      // The harness refuses to switch off the last enabled model.
+      locked: enabledSet.size === 1 && enabledSet.has(name),
       contextWindow: option.context,
       cost: option.cost,
       isExpensive: isExpensiveModel(config.outputPrice),
@@ -110,15 +155,21 @@ const buildSelectionItems = Effect.fn('buildModelSelectionItems')(function* (
       usageRoute: option.usageRoute,
     };
 
-    if (!item.deprecated && isFastFirstResponseModel(config.inputPrice))
+    if (!deprecated && isFastFirstResponseModel(config.inputPrice))
       leading.add(name);
-    items.push(item);
+    items.push({
+      // Catalogue placement is a stable registry fact. `option.provider`
+      // describes the effective request route and may change with credentials.
+      provider: resolveModelSource(config),
+      deprecated,
+      item,
+    });
   }
 
   // Name order, except that a current fast-first-response model leads its
   // provider's list; the Models tab groups by provider in this order.
   return items.toSorted(
-    (a, b) =>
+    ({ item: a }, { item: b }) =>
       Number(leading.has(b.name)) - Number(leading.has(a.name)) ||
       a.name.localeCompare(b.name),
   );

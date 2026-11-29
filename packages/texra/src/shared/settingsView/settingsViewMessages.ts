@@ -17,7 +17,6 @@ import {
   ToolDependencyStatusSchema,
 } from '@texra-ai/worldline/schemas';
 
-import { API_KEY_PROVIDER_IDS } from '@texra-ai/llm';
 import {
   LATEX_DEPENDENCIES,
   LATEX_RECOMMENDED_SETTINGS,
@@ -126,33 +125,45 @@ const UpdateSettingsSnapshotMessageSchema = Schema.Union([
 
 // ==================== Model selection data schema ====================
 
-/**
- * The model sources the Models tab groups its rows under, in display order:
- * llm's API-key providers, every provider a user can hold a key for (the Kimi
- * Code subscription included). A model whose source is outside this list
- * never renders as a row, so the controller accepts only these.
- */
-export const MODEL_SOURCE_ORDER: readonly string[] = API_KEY_PROVIDER_IDS;
+const { availability, usageRoute, routeLabel } =
+  ModelAvailabilityFieldsSchema.fields;
 
 const ModelSelectionItemSchema = Schema.Struct({
   name: Schema.String,
   label: Schema.String,
-  provider: Schema.String,
   enabled: Schema.Boolean,
-  deprecated: Schema.Boolean,
+  /** The one enabled model, which cannot be switched off. */
+  locked: Schema.Boolean,
   contextWindow: Schema.optional(Schema.String),
   cost: Schema.optional(Schema.String),
   /** Whether this model's API pricing earns the premium warning (price-based). */
   isExpensive: Schema.Boolean,
   // Resolved once by modelOptionsFrom and carried verbatim so the
   // Models tab renders availability without re-deriving it at render time.
-  ...ModelAvailabilityFieldsSchema.fields,
+  availability,
+  usageRoute,
+  routeLabel,
 });
 export type ModelSelectionItem = typeof ModelSelectionItemSchema.Type;
 
+/** One source's rows, in `MODEL_SOURCE_ORDER`, deprecated models apart. */
+const ModelSelectionGroupSchema = Schema.Struct({
+  provider: Schema.String,
+  label: Schema.String,
+  current: Schema.Array(ModelSelectionItemSchema),
+  deprecated: Schema.Array(ModelSelectionItemSchema),
+});
+export type ModelSelectionGroup = typeof ModelSelectionGroupSchema.Type;
+
 /** Outbound: backend → frontend model selection data */
 const ModelSelectionPageSchema = Schema.Struct({
-  models: Schema.Array(ModelSelectionItemSchema),
+  groups: Schema.Array(ModelSelectionGroupSchema),
+  /** The helper select's options: the enabled models, after the helper
+   *  model itself when it is not one of them (TeXRA's default helper runs
+   *  whether or not it is enabled). */
+  helperChoices: Schema.Array(
+    Schema.Struct({ name: Schema.String, label: Schema.String }),
+  ),
   helperModel: Schema.String,
 });
 export type ModelSelectionPage = typeof ModelSelectionPageSchema.Type;

@@ -105,6 +105,10 @@ option for a helper model that is not in the list. The controller should send
 the groups, the lock and the helper choices. The wire shape is
 `settingsViewMessages.ts`, which #15229 holds.
 
+Landed 2026-11-29: `buildModelSelectionPage` sends `groups` (each source's
+current and deprecated rows, with its label), a `locked` row when one model
+is enabled, and `helperChoices`; `ModelSelectionList.ts` renders them.
+
 ## 5. CLI directories that import upward
 
 - `packages/cli/src/runtime/completion/` imports

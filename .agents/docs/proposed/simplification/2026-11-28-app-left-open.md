@@ -69,6 +69,10 @@ holds.
    send the groups, the last-enabled lock and the helper choices
    (section 4 of `2026-11-25-layer-audit-left-open.md`). `modelSelection.ts`
    is in #15275's neighbourhood; take it after that PR lands.
+   Landed 2026-11-29: the item names its three availability fields, so
+   `unavailableReason` is off the wire, and the controller sends the groups,
+   the lock and the helper choices. The copy of `ModelOptionData` (item 6
+   of the 2026-11-23 note) stays open.
 
 Checked and kept:
 
