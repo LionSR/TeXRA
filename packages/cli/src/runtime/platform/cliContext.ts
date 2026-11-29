@@ -142,8 +142,8 @@ interface CliAmbientState {
 }
 
 /**
- * Resolve whether ANSI color may be emitted on a given stream, reusing the
- * conventional override precedence picocolors' own `isColorSupported` honors:
+ * Resolve whether ANSI color may be emitted on a given stream, with the
+ * conventional override precedence:
  *
  * - `NO_COLOR` (any value) or `TERM=dumb` ⇒ never color.
  * - `FORCE_COLOR` nonzero/truthy values ⇒ always color, ignoring TTY
@@ -153,11 +153,8 @@ interface CliAmbientState {
  * `buildCliContext` applies `--no-color` after ambient stream detection so
  * injected ambient gates keep their already-resolved stream decisions.
  *
- * We keep our own per-stream TTY check rather than delegating wholesale to
- * picocolors because picocolors only inspects
- * `process.stdout.isTTY` (and treats `win32`/`CI` as color-on), which can't
- * answer "is color OK on *stderr*" — the gate `doctor` and the progress
- * renderer each need for their own destination.
+ * The answer is per stream: `doctor` and the progress renderer each need
+ * "is color OK on *their* destination", stdout or stderr.
  */
 function resolveStreamColor(streamIsTty: boolean): boolean {
   const env = process.env;

@@ -72,7 +72,7 @@ export const COLOR_BADGE_TEXT = 'black';
 //  - `render/DiffView.tsx`'s hex constants are paired background+foreground
 //    bands tuned for WCAG contrast on both light and dark terminals, not
 //    single named colors; they stay a self-contained diff-band style.
-//  - `render/ansiMarkdown.ts`'s picocolors usage renders raw ANSI strings
-//    (not Ink `color` props) and is already centralized in one local
-//    `ansiMarkdownStyle()` factory; picocolors' `createColors(enabled)` gate
-//    doesn't compose with plain color-name constants.
+//  - `render/ansiMarkdown.ts` renders raw ANSI strings (not Ink `color`
+//    props) and is already centralized in one local `ansiMarkdownStyle()`
+//    factory over `colorer`, whose on/off gate doesn't compose with plain
+//    color-name constants.

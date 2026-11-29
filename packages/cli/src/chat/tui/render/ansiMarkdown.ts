@@ -24,9 +24,9 @@ import MarkdownIt, {
   type StateCore,
   type Token,
 } from 'markdown-it';
-import pico from 'picocolors';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { colorer } from '@cli/runtime/terminal/style';
 import { textDisplayWidth } from '@cli/runtime/terminal/terminalText';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
@@ -56,20 +56,19 @@ interface AnsiMarkdownStyle {
   sgr(code: number): string;
 }
 
-// One color gate for the whole package: picocolors' `createColors(false)` hands
-// back identity functions, so there's no need to keep parallel on/off style
+// One color gate for the whole package: `colorer` hands back the identity
+// function when color is off, so there's no need to keep parallel on/off style
 // objects (same pattern as `runtime/terminal/style.ts`'s `createCliStyle`). Raw SGR codes
-// (strong/em/strikethrough/link) can't be neutered by `createColors`, so `sgr`
+// (strong/em/strikethrough/link) don't go through `colorer`, so `sgr`
 // stays explicitly gated.
 function ansiMarkdownStyle(colorEnabled: boolean): AnsiMarkdownStyle {
-  const c = pico.createColors(colorEnabled);
   return {
     enabled: colorEnabled,
-    bold: c.bold,
-    cyan: c.cyan,
-    dim: c.dim,
-    gray: c.gray,
-    underline: c.underline,
+    bold: colorer('bold', colorEnabled),
+    cyan: colorer('cyan', colorEnabled),
+    dim: colorer('dim', colorEnabled),
+    gray: colorer('gray', colorEnabled),
+    underline: colorer('underline', colorEnabled),
     sgr: colorEnabled ? sgr : () => '',
   };
 }
@@ -689,7 +688,7 @@ function configureAnsi(
     )}\n`;
 
   // Emit raw SGR codes so the styling stays open across the link body. The
-  // bracket characters are part of the styled run; if we used `pico.blue('[')`
+  // bracket characters are part of the styled run; if we styled `[` alone
   // here the close-code would land immediately and the link text would render
   // unstyled (Cursor finding). Bright blue (94), not blue (34): non-bright
   // ANSI blue is near-unreadable on stock dark palettes (~2.3:1 on xterm

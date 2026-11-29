@@ -69,7 +69,6 @@
     "lru-cache": "^11.5.3",
     "markdown-it": "^15.0.3",
     "node-pty": "^1.0.0",
-    "picocolors": "^1.1.1",
     "react": "^19.3.1",
     "semver": "^7.8.6",
     "slice-ansi": "^10.0.1",

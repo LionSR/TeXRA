@@ -1,8 +1,8 @@
-import pico from 'picocolors';
+import { styleText } from 'node:util';
 
 /**
  * Semantic style vocabulary for the CLI's plain-text (non-Ink) output. Built
- * on picocolors so every styled surface shares one color path and one gate.
+ * on {@link colorer} so every styled surface shares one color path and one gate.
  *
  * The gate is a per-stream color boolean from `CliContext`:
  * `stdoutColorEnabled` for stdout-bound output (e.g. `doctor`'s success
@@ -10,7 +10,7 @@ import pico from 'picocolors';
  * (progress, update checker). Both are computed in `readCliAmbientState`
  * honoring TTY, `NO_COLOR`,
  * `FORCE_COLOR`, `TERM=dumb`, and `--no-color`. When the gate is false,
- * picocolors' `createColors(false)` hands back identity functions, so call
+ * {@link colorer} hands back the identity function, so call
  * sites never branch on color themselves — they always go through the same
  * helper and stay consistent with each other and with the Ink TUI / markdown
  * renderer.
@@ -30,14 +30,27 @@ export interface CliStyle {
   command(text: string): string;
 }
 
+/**
+ * Node's `styleText` in `format` when color is on, else the text as is. The
+ * caller's gate has already decided color for its stream, so `styleText`'s
+ * own stream check is off.
+ */
+export function colorer(
+  format: Parameters<typeof styleText>[0],
+  colorEnabled: boolean,
+): (text: string) => string {
+  return colorEnabled
+    ? (text) => styleText(format, text, { validateStream: false })
+    : (text) => text;
+}
+
 export function createCliStyle(colorEnabled: boolean): CliStyle {
-  const c = pico.createColors(colorEnabled);
   return {
-    success: c.green,
-    warn: c.yellow,
-    error: c.red,
-    emphasis: c.bold,
-    muted: c.dim,
-    command: c.cyan,
+    success: colorer('green', colorEnabled),
+    warn: colorer('yellow', colorEnabled),
+    error: colorer('red', colorEnabled),
+    emphasis: colorer('bold', colorEnabled),
+    muted: colorer('dim', colorEnabled),
+    command: colorer('cyan', colorEnabled),
   };
 }
