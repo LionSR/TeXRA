@@ -69,7 +69,7 @@ curl -s -o /dev/null -w '%{http_code}\n' --max-time 30 \
 - `itemType` is one of `journalArticle`, `book`, `bookSection`, `conferencePaper`, `thesis`, `report`, `webpage`, `preprint`. An arXiv paper or any other preprint is `preprint`, never `webpage`.
 - Other fields: `publicationTitle` (the journal), `volume`, `issue`, `pages`.
 - A person is `{"firstName","lastName","creatorType":"author"}`, with a name particle ("van der") in `lastName`; an organization is `{"name","creatorType":"author"}`.
-- The item goes into the collection selected in the Zotero window, or the library root when none is. The request names no collection: to file it elsewhere, ask the person to select that collection in Zotero first.
+- The item goes into the collection selected in the Zotero window, or the library root when none is. The request names no collection: to file it elsewhere, ask the user to select that collection in Zotero first.
 
 With only a URL, let Zotero read the page's metadata: POST `{"url":"https://..."}` to `/connector/saveSnapshot`. A snapshot takes no metadata, so use `saveItems` whenever you have any.
 
