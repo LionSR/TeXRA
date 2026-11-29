@@ -11,9 +11,10 @@ harness for a rule decided at render time. No PR was open.
 The PR that adds this note lands eight findings under one rule: a view or a
 host reads what the layer below already decided.
 
-- **Harness.** `SkillDisplayItem.locked` says a skill's source or plugin is
-  switched off. The settings page tested the source list itself and missed
-  a plugin switched off; the terminal's list had no lock.
+- **Harness.** `SkillDisplayItem.locked` says a skill's source is switched
+  off. The settings page tested the source list itself; the terminal's list
+  had no lock, so toggling such a skill wrote a name that changed nothing.
+  (A switched-off plugin's skills are not listed at all.)
 - **App controller.** `HostSnapshot.setup` carries the welcome page's rows,
   `ready` and `chatGptSignIn` from the read that answers the funnel's
   credential; the page filtered, derived and tested a plan route.

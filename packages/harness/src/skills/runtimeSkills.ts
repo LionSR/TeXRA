@@ -153,20 +153,14 @@ const pluginOff = (source: SkillSource, disabled: DisabledSkills): boolean => {
   return plugin !== undefined && disabled.plugins.includes(plugin);
 };
 
-/** Whether a switch above the skill's own keeps it off: its source's or
- *  its plugin's. */
-const isSkillLocked = (
-  { source }: SourcedSkill,
-  disabled: DisabledSkills,
-): boolean =>
-  disabled.scopes.includes(source.scope) || pluginOff(source, disabled);
-
 function isSkillDisabled(
-  entry: SourcedSkill,
+  { skill, source }: SourcedSkill,
   disabled: DisabledSkills,
 ): boolean {
   return (
-    disabled.names.includes(entry.skill.name) || isSkillLocked(entry, disabled)
+    disabled.names.includes(skill.name) ||
+    disabled.scopes.includes(source.scope) ||
+    pluginOff(source, disabled)
   );
 }
 
@@ -208,7 +202,7 @@ function skillDisplayItem(
     label: source.label,
     path: skill.path,
     enabled: !isSkillDisabled(entry, disabled),
-    locked: isSkillLocked(entry, disabled),
+    locked: disabled.scopes.includes(source.scope),
   };
 }
 
