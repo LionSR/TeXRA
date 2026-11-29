@@ -59,3 +59,60 @@ root `yaml` devDependency (no importer).
 - `@anthropic-ai/claude-agent-sdk`, `@openai/codex-sdk`: the Codex and
   Claude Code plugins still exist (#15230 closed without merging); removing
   them is a feature decision.
+
+## Effect in the harness and llm
+
+A read of `packages/harness/src` and `packages/llm/src` against Effect 4.1.7,
+skipping what the 2026-11-20 to 2026-11-28 notes landed, left open or
+declined. Neither package has a manual retry or poll loop, a `setTimeout`, a
+`Promise.race`, a hand-written queue or broadcast, or a map of in-flight
+work that a `Cache`, `RcMap` or `FiberMap` would replace: every wait is a
+`Schedule`, `Effect.timeout*` or `Effect.sleep` read from the rows, and the
+caches are `Cache`, `Effect.cached` and `Effect.cachedWithTTL`. These
+landed in the PR that adds this note:
+
+- `SkillNameSchema` takes `Schema.isNonEmpty`, `isMaxLength` and
+  `isPattern` for three hand-written filters, with the same messages in the
+  same order.
+- `deleteRuns` (`packages/harness/src/effect/sessionReads.ts`) and
+  `readPrograms` (`packages/harness/src/common/plugins/pluginPrograms.ts`)
+  split their per-item outcomes with `Effect.partition`, in place of
+  `Effect.forEach` over `Result` values and `Array.separate`. The order,
+  the concurrency and the defects that pass through are the same.
+
+### Open
+
+1. **Three `Context.Service`s are read with `Effect.serviceOption` and a
+   default** (`AppNamespace` in `envFlags.ts`, `RunCall` in `toolGuard.ts`,
+   `ValidationModel` in `routeDecision.ts` and `binding.ts`). A
+   `Context.Reference` with an `undefined` default would say the same in
+   the type. `AppNamespace` (`./node`) and `ValidationModel` (`./host`) are
+   public, so the change rewrites `config/api-reports/` and every embedder
+   that provides them; decide whether "absent" belongs in each service's
+   type before taking it.
+
+### Checked and declined
+
+- **`Effect.timed` for the `startedAt`/elapsed pairs** (`bash.ts` twice,
+  `runHook` in `pluginHooks.ts`). It reads the monotonic clock in
+  nanoseconds where the sites read wall-clock milliseconds, so the stored
+  `wallTimeMs` turns fractional, and each site saves one line.
+- **`safeParseJson` onto `Schema.fromJsonString(Schema.Unknown)`.** The
+  hook protocol shows `JSON.parse`'s message to the hook's author
+  (`its output is not valid JSON (…)`); a `SchemaError` reads differently.
+  `safeParseYaml` stays with the `yaml` dependency, since
+  `effect/encoding` `Yaml` parses only and the package is still needed.
+- **`readJsonFile` (`pluginManifest.ts`) onto `Schema.fromJsonString`.**
+  Its two failures say different things (`is not valid JSON`,
+  `does not match the expected shape`), which one decode would merge.
+- **`Effect.partition` for `pluginAgentsOf` and `readInstalledPluginLoad`.**
+  The first logs each failure and each dropped tool in listed order, which
+  a partition would split into two runs; the second judges both outcomes
+  against the record they came from.
+- **`Effect.timeoutOrElse` with an `orElse` that only fails** (about half
+  of its fourteen sites). Effect 4 has no `timeoutFail`.
+- **`Schema.String.check(Schema.isMinLength(1))` as `Schema.NonEmptyString`
+  and the like.** The same length at each site.
+- **`Date.parse` in `planUsage.ts` and `retryAfterMsOf` (`errors.ts`) as
+  `DateTime`.** `DateTime.make` parses a string with the same `Date`
+  parser, and `retryAfterMsOf` is a pure function with no `Clock`.
