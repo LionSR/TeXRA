@@ -29,7 +29,7 @@ import { decideRunModel } from '@model/runModelDecision';
 import { pluginAgentsOf } from './pluginAgents';
 import {
   AGENT_TOOL_NAME,
-  MODEL_AVAILABILITY_STATUS,
+  isModelOptionAvailable,
   ToolError,
   type DelegationTargets,
 } from '@shared/schemas';
@@ -39,8 +39,8 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 
 /** The models that can run now, in picker order. */
 const availableModelNames = (options: readonly ModelVerdict[]): string[] =>
-  options.flatMap(({ model, availability }) =>
-    MODEL_AVAILABILITY_STATUS[availability].available ? [model] : [],
+  options.flatMap((option) =>
+    isModelOptionAvailable(option) ? [option.model] : [],
   );
 
 /* -------------------------------------------------------------------------
