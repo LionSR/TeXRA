@@ -197,12 +197,13 @@ export interface HostSnapshotSource {
     PlatformError,
     FileSystem.FileSystem | Path.Path
   >;
-  /** Open the found folders among `paths` with `open`, then take them off
-   *  the list. A path the list does not hold is not opened: the list is
-   *  what the user was shown. */
+  /** Open the found folders among `paths` with `open`, one after another,
+   *  each leaving the list as it opens: a folder that fails to open leaves
+   *  the ones before it open and off the list. A path the list does not
+   *  hold is not opened: the list is what the user was shown. */
   openFoundProjects<E, R>(
     paths: readonly string[],
-    open: (paths: readonly string[]) => Effect.Effect<void, E, R>,
+    open: (path: string) => Effect.Effect<void, E, R>,
   ): Effect.Effect<void, E, R>;
 }
 
@@ -567,25 +568,25 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         Effect.gen(function* () {
           const { foundProjects } = yield* SubscriptionRef.get(inputs);
           if (foundProjects?.status !== 'read') return;
-          const listed = foundProjects.projects.filter(({ path }) =>
-            paths.includes(path),
+          const listed = foundProjects.projects.flatMap(({ path }) =>
+            paths.includes(path) ? [path] : [],
           );
-          if (listed.length === 0) return;
-          const opened = listed.map(({ path }) => path);
-          yield* open(opened);
-          yield* SubscriptionRef.update(inputs, (s): Inputs =>
-            s.foundProjects?.status === 'read'
-              ? {
-                  ...s,
-                  foundProjects: {
-                    status: 'read',
-                    projects: s.foundProjects.projects.filter(
-                      ({ path }) => !opened.includes(path),
-                    ),
-                  },
-                }
-              : s,
-          );
+          for (const opened of listed) {
+            yield* open(opened);
+            yield* SubscriptionRef.update(inputs, (s): Inputs =>
+              s.foundProjects?.status === 'read'
+                ? {
+                    ...s,
+                    foundProjects: {
+                      status: 'read',
+                      projects: s.foundProjects.projects.filter(
+                        ({ path }) => path !== opened,
+                      ),
+                    },
+                  }
+                : s,
+            );
+          }
         }),
     };
   },

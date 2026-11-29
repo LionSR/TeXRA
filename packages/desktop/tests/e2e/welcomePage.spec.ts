@@ -7,7 +7,7 @@
 // - a Codex subagent's session, whose folder is its parent session's;
 // - a folder since deleted;
 // - a session that ran in an agent's own home (a worktree it made).
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { expect, test } from './electronApp.js';
@@ -27,6 +27,13 @@ test('the welcome page opens folders found in agent history', async ({
   mkdirSync(paper, { recursive: true });
   mkdirSync(notes, { recursive: true });
 
+  // The list is ordered by when a folder's last session was written, so
+  // each session file's time is set: the paper's are the newer.
+  const written = (file: string, contents: string, minutesAgo: number) => {
+    writeFileSync(file, contents);
+    const at = new Date(Date.now() - minutesAgo * 60_000);
+    utimesSync(file, at, at);
+  };
   const claudeSessions = (folder: string, ids: readonly string[]) => {
     const directory = join(
       claudeHome,
@@ -35,12 +42,13 @@ test('the welcome page opens folders found in agent history', async ({
     );
     mkdirSync(directory, { recursive: true });
     for (const id of ids)
-      writeFileSync(
+      written(
         join(directory, `${id}.jsonl`),
         jsonl(
           { type: 'summary', summary: 'Earlier work' },
           { type: 'user', sessionId: id, cwd: folder },
         ),
+        5,
       );
   };
   claudeSessions(paper, ['s1', 's2', 's3']);
@@ -48,12 +56,13 @@ test('the welcome page opens folders found in agent history', async ({
 
   const day = join(codexHome, 'sessions', '2026', '11', '27');
   mkdirSync(day, { recursive: true });
-  const codexSession = (name: string, payload: object) =>
-    writeFileSync(
+  const codexSession = (name: string, payload: object, minutesAgo = 60) =>
+    written(
       join(day, `rollout-2026-11-27T10-00-00-${name}.jsonl`),
       jsonl({ type: 'session_meta', payload }),
+      minutesAgo,
     );
-  codexSession('paper', { id: 'c1', cwd: paper, source: 'cli' });
+  codexSession('paper', { id: 'c1', cwd: paper, source: 'cli' }, 5);
   codexSession('notes', { id: 'c2', cwd: notes, source: 'cli' });
   codexSession('subagent', {
     id: 'c3',

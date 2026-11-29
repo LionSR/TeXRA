@@ -119,18 +119,21 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
     const path = yield* Path.Path;
     const home = yield* homeDirectory;
     if (home === undefined) return [];
+    /** An agent's home: where its variable says, a leading `~` read as the
+     *  home directory as the agents read it, else its folder under home. */
     const agentHome = (variable: string, fallback: string) =>
       Config.String(variable).pipe(
         Config.option,
         Effect.orDie,
-        Effect.map((set) =>
-          path.resolve(
-            Option.getOrElse(
-              Option.filter(set, (value) => value.trim() !== ''),
-              () => path.join(home, fallback),
-            ),
-          ),
-        ),
+        Effect.map((set) => {
+          const named = Option.getOrUndefined(set)?.trim();
+          if (!named) return path.join(home, fallback);
+          return path.resolve(
+            named === '~' || /^~[\\/]/.test(named)
+              ? path.join(home, named.slice(1))
+              : named,
+          );
+        }),
       );
     const claudeHome = yield* agentHome('CLAUDE_CONFIG_DIR', '.claude');
     const codexHome = yield* agentHome('CODEX_HOME', '.codex');
@@ -231,10 +234,15 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
           names.toReversed().map((name) => path.join(directory, name)),
         );
       const root = path.join(codexHome, 'sessions');
+      // No older day, month or year is listed once the newest sessions
+      // fill the allowance.
+      const full = () => files.length >= MAX_CODEX_SESSIONS;
       for (const year of yield* newestFirst(root)) {
+        if (full()) break;
         for (const month of yield* newestFirst(year)) {
+          if (full()) break;
           for (const day of yield* newestFirst(month)) {
-            if (files.length >= MAX_CODEX_SESSIONS) break;
+            if (full()) break;
             files.push(
               ...(yield* newestFirst(day)).filter((file) => {
                 const name = path.basename(file);

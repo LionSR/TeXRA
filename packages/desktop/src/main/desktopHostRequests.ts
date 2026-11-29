@@ -87,16 +87,22 @@ export const createDesktopHostRequests = (
         openLink(options.openExternalUrl, DESKTOP_DOCS_URL),
       ),
     },
-    // Each folder joins the rail; the window then shows the first.
-    openProjects: (roots) =>
-      Effect.forEach(roots, (root) => options.projects.open(root)).pipe(
-        Effect.flatMap(([first]) =>
-          first === undefined
-            ? Effect.void
-            : options.projects.activate(first.roots.workspace),
+    // A folder that opens joins the rail. Showing one asks the registry for
+    // it by the same path, which answers the project already open.
+    projects: {
+      open: (root) =>
+        options.projects.open(root).pipe(
+          Effect.asVoid,
+          Effect.mapError((cause) => hostFailure('projects.open', cause)),
         ),
-        Effect.mapError((cause) => hostFailure('projects.open', cause)),
-      ),
+      show: (root) =>
+        options.projects.open(root).pipe(
+          Effect.flatMap((project) =>
+            options.projects.activate(project.roots.workspace),
+          ),
+          Effect.mapError((cause) => hostFailure('projects.show', cause)),
+        ),
+    },
     // A TeX file is built into the PDF tab and any other file goes to the
     // OS. The build takes this window's file services from the runtime's
     // context, which the session that forks it does not carry.

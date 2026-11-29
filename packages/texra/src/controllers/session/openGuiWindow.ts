@@ -202,10 +202,13 @@ export interface GuiWindowHost {
   /** Start a project from the project starter (a sample, an Overleaf
    *  clone, an arXiv download). A host without it shows no starter. */
   readonly gettingStarted?: (action: GettingStartedAction) => HostVerb<void>;
-  /** Open folders as projects of the window, where it holds several. The
-   *  welcome page offers the folders other agents' history names only on a
-   *  host with it. */
-  readonly openProjects?: (roots: readonly string[]) => HostVerb<void>;
+  /** The window's other projects, where it holds several: open a folder as
+   *  one, and show one it has open. The welcome page offers the folders
+   *  other agents' history names only on a host with them. */
+  readonly projects?: {
+    open(root: string): HostVerb<void>;
+    show(root: string): HostVerb<void>;
+  };
   /** Show a file a run asks to be opened, built when it is a document. */
   openFile(
     payload: RuntimePresentationEventPayloads['openFile'],
@@ -287,7 +290,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     },
     root: roots.workspace,
     stores: roots,
-    opensProjects: host.openProjects !== undefined,
+    opensProjects: host.projects !== undefined,
   });
   const draftRequests = yield* ports.draftRequests.attach(roots);
   yield* Effect.forkScoped(
@@ -692,7 +695,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               return done;
             case 'findProjects':
               // Only a host that can open what is found reads the history.
-              yield* bound(host.openProjects, 'Opening another project');
+              yield* bound(host.projects, 'Opening another project');
               yield* snapshot.findProjects.pipe(
                 Effect.mapError(
                   (cause) =>
@@ -704,12 +707,27 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               return done;
           }
           return done;
-        case 'openFoundProjects':
-          yield* snapshot.openFoundProjects(
-            request.paths,
-            yield* bound(host.openProjects, 'Opening another project'),
+        case 'openFoundProjects': {
+          const projects = yield* bound(
+            host.projects,
+            'Opening another project',
           );
+          const opened: string[] = [];
+          const outcome = yield* Effect.exit(
+            snapshot.openFoundProjects(request.paths, (path) =>
+              Effect.andThen(
+                projects.open(path),
+                Effect.sync(() => opened.push(path)),
+              ),
+            ),
+          );
+          // The window shows the first folder that opened, also when a
+          // later one did not open.
+          const [first] = opened;
+          if (first !== undefined) yield* projects.show(first);
+          yield* outcome;
           return done;
+        }
       }
     });
   }
