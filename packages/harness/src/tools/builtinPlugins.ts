@@ -8,6 +8,7 @@
 // Local imports
 import { AgentTool } from '@agent/runtime/delegation/AgentTool';
 import { ProgramTool } from '@agent/runtime/delegation/ProgramTool';
+import { TaskTool } from '@agent/runtime/delegation/TaskTool';
 import { GOAL_PLAN_KIND } from '@shared/schemas';
 import type { CanonicalToolDisplayName } from '@shared/tools/toolKind';
 import { BashTool } from '@tools/bash';
@@ -102,10 +103,11 @@ export const goal: Plugin = definePlugin({
   toggle: 'on',
 });
 
-/** Child runs: the `agent` tool, and `program` for a registered program. */
+/** Runs a run starts: the `agent` tool's children, `program` for a
+ *  registered program, and `task` for a new top-level run. */
 export const multiAgent: Plugin = definePlugin({
   id: 'multi-agent',
-  tools: [AgentTool, ProgramTool],
+  tools: [AgentTool, ProgramTool, TaskTool],
   toggle: 'on',
 });
 
