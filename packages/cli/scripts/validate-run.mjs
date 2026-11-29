@@ -548,11 +548,22 @@ async function validateConfigHeadlessFlags() {
   });
   assertSuccess(show, 'texra config show');
   const bare = await runTexraPty(['config', ...args]);
+  // A terminal shows stderr with stdout. The validation binary is the bundle
+  // itself, not the launcher that drops node:sqlite's ExperimentalWarning,
+  // so Node's two warning lines are dropped before comparing.
+  const printed = stripVTControlCharacters(bare.output)
+    .replaceAll('\r\n', '\n')
+    .split('\n')
+    .filter(
+      (line) =>
+        !/^\(node:\d+\) ExperimentalWarning: SQLite /.test(line) &&
+        !line.startsWith('(Use `node --trace-warnings'),
+    )
+    .join('\n');
   assert(
     bare.exit.exitCode === 0 &&
       !bare.exit.signal &&
-      stripVTControlCharacters(bare.output).replaceAll('\r\n', '\n').trim() ===
-        show.stdout.replaceAll('\r\n', '\n').trim(),
+      printed.trim() === show.stdout.replaceAll('\r\n', '\n').trim(),
     'texra config --output-format json on a terminal should print the settings',
   );
   const edit = await runTexraPty(['config', 'edit', '--no-input']);
