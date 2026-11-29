@@ -159,9 +159,7 @@ const RunViewSchema = Schema.Struct({
   childIds: Schema.Array(RunIdSchema),
   /** Descendants by status: `running` counts the held ones still inside a
    *  turn or not started, `finished` the ended ones and those waiting idle
-   *  between turns. No separate waiting or interrupted count: both
-   *  outrank a collapsed parent (`needsUser`), so it never hides a row that
-   *  needs the user. `kinds` splits `total` by the kind of each descendant's
+   *  between turns. `kinds` splits `total` by the kind of each descendant's
    *  run, the kind `runNoun` names it by, so a count can say "2 agents,
    *  1 command". */
   rollup: Schema.Struct({
@@ -275,8 +273,7 @@ export const isWorking = (run: Pick<RunView, 'holder' | 'position'>): boolean =>
 
 /**
  * Whether the run or a run under it needs the user: a request of its own
- * waits here, it is interrupted, or a descendant needs the user. Outranks a
- * surface's collapsed choice.
+ * waits here, it is interrupted, or a descendant needs the user.
  */
 export function needsUser(
   run: RunView,

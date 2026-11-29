@@ -22,12 +22,12 @@
 body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   padding-inline-start: var(--macos-titlebar-safe-inset);
 }
-.shell-header-button-slot {
+.shell-status-button {
   display: inline-flex;
   align-items: center;
   position: relative;
 }
-.shell-header-pending-approval-badge {
+.shell-hidden-approval-badge {
   position: absolute;
   right: 0;
   top: 0;

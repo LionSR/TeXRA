@@ -140,8 +140,7 @@ export const EMPTY_DRAFT: FollowUpDraft = Object.freeze({
 /** What this surface keeps for one run. */
 export interface RunSurface {
   readonly draft: FollowUpDraft;
-  /** The user's expansion choice in the tree, absent until they make one;
-   *  a run that needs the user (`needsUser`) outranks it. */
+  /** The user's expansion choice in the tree, absent until they make one. */
   readonly expanded: boolean | undefined;
   /** Which disclosures in its view are open (its stages, its dispatch
    *  card, its plan), by key: true open, false closed, absent the
@@ -171,16 +170,14 @@ export function runSurface(
   );
 }
 
-/** Whether a run's children show in a run tree: always when the run needs
- *  the user (`needsUser`), otherwise when the surface chose to expand it. */
+/** Use the user's choice. With no choice yet, open the tree when the run
+ *  or a descendant needs attention. */
 export function runExpanded(
   surface: Pick<Surface, 'runs'>,
   view: Pick<SessionView, 'runs'>,
   run: RunView,
 ): boolean {
-  return (
-    needsUser(run, view.runs) || surface.runs.get(run.id)?.expanded === true
-  );
+  return surface.runs.get(run.id)?.expanded ?? needsUser(run, view.runs);
 }
 
 /**

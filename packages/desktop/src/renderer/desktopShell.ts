@@ -12,7 +12,7 @@ import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import { html, nothing, type TemplateResult } from 'lit';
 
-import type { SessionView } from '@texra-ai/worldline/schemas';
+import { attentionOf, type SessionView } from '@texra-ai/worldline/schemas';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import {
   projectName,
@@ -20,6 +20,7 @@ import {
 } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
 import type { IconName } from '@ui/wa/iconNames';
+import { runStatusLabel } from '@ui/copy/runStatus';
 import {
   renderIconActionButton,
   renderLabeledActionButton,
@@ -103,9 +104,8 @@ function onProjectRow(event: Event): boolean {
 }
 
 /**
- * One project: its row, and its tasks under it. Collapsed, it still lists
- * the tasks that are running or need the person, so nothing that wants
- * attention is behind a closed row.
+ * One project and its task tree. A collapsed project shows pending requests
+ * on the button that reveals the tree.
  */
 function projectSection(
   project: RailProject,
@@ -118,6 +118,11 @@ function projectSection(
   const idBase = `shell-project-${encodeURIComponent(key)}`;
   const collapsed = model.shell.collapsed.includes(key);
   const hasTasks = project.view.order.length > 0;
+  const waitingOnUser =
+    collapsed && attentionOf(project.view).requests.length > 0;
+  const toggleLabel = collapsed
+    ? `Show ${name}'s tasks${waitingOnUser ? ` (${runStatusLabel('waitingOnUser').toLowerCase()})` : ''}`
+    : `Hide ${name}'s tasks`;
   const menu = actionMenu([
     {
       icon: 'plus',
@@ -148,13 +153,23 @@ function projectSection(
         callbacks.onProjectAction(key, 'rename');
       }}
     >
-      ${renderIconActionButton({
-        id: `${idBase}-toggle`,
-        icon: collapsed ? 'folder' : 'folder-open',
-        label: collapsed ? `Show ${name}'s tasks` : `Hide ${name}'s tasks`,
-        className: 'shell-project-toggle',
-        onClick: () => callbacks.onToggleProject(key),
-      })}
+      <span class="shell-status-button">
+        ${renderIconActionButton({
+          id: `${idBase}-toggle`,
+          expanded: !collapsed,
+          label: toggleLabel,
+          className: 'shell-project-toggle',
+          onClick: () => callbacks.onToggleProject(key),
+        })}
+        ${
+          waitingOnUser
+            ? html`<span
+                class="status-indicator shell-hidden-approval-badge tone-warning"
+                aria-hidden="true"
+              ></span>`
+            : nothing
+        }
+      </span>
       ${
         model.renamingProjectKey === key
           ? inlineRenameField({
@@ -191,7 +206,7 @@ function projectSection(
       </wa-dropdown>
     </div>
     ${
-      hasTasks
+      hasTasks && !collapsed
         ? html`<div
             class="shell-sidebar-sessions shell-project-runs ${
               active ? 'is-active' : ''
@@ -201,7 +216,6 @@ function projectSection(
             <run-tabs
               .view=${project.view}
               .surface=${project.surface}
-              ?activeOnly=${collapsed}
               removable
             ></run-tabs>
           </div>`

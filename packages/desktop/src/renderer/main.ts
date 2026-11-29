@@ -393,7 +393,7 @@ function shellWorkspaceToolbarTemplate(): TemplateResult {
   if (sidebarCollapsedWithPendingApproval) {
     sidebarToggleLabel = `Show sidebar (${runStatusLabel('waitingOnUser').toLowerCase()})`;
   }
-  const sidebarToggle = html`<span class="shell-header-button-slot">
+  const sidebarToggle = html`<span class="shell-status-button">
     ${renderIconActionButton({
       id: 'shellSidebarToggle',
       icon: 'table-columns',
@@ -406,7 +406,7 @@ function shellWorkspaceToolbarTemplate(): TemplateResult {
     ${
       sidebarCollapsedWithPendingApproval
         ? html`<span
-            class="status-indicator shell-header-pending-approval-badge tone-warning"
+            class="status-indicator shell-hidden-approval-badge tone-warning"
             aria-hidden="true"
           ></span>`
         : nothing

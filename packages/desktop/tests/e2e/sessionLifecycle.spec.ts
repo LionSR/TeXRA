@@ -190,6 +190,16 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     await expect(
       railRow(launched, runId).getByRole('button', { name: status }),
     ).toBeVisible();
+  await dismissOnboarding(launched.page);
+  const sidebar = launched.page.getByRole('complementary', {
+    name: 'Projects and tasks',
+  });
+  await sidebar.getByRole('button', { name: /^Hide .*'s tasks$/ }).click();
+  await expect(railRow(launched, ORPHAN_RUN)).toBeHidden();
+  await expect(railRow(launched, WAITING_RUN)).toBeHidden();
+  await sidebar.getByRole('button', { name: /^Show .*'s tasks$/ }).click();
+  await expect(railRow(launched, ORPHAN_RUN)).toBeVisible();
+  await expect(railRow(launched, WAITING_RUN)).toBeVisible();
   // The service holds the store: its rows are read from a copy.
   const reloaded = await withStoreCopy(storagePath, (copy) =>
     inEventDatabase(fixture, copy, canonicalRows(fixture)),

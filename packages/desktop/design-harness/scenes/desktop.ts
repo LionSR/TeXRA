@@ -182,7 +182,7 @@ const conversationPane = (
 ) =>
   html`<main class="shell-conversation" aria-label="Task conversation">
     <header class="shell-header">
-      <span class="shell-header-button-slot"
+      <span class="shell-status-button"
         >${iconBtn('chevron-left', 'Hide sidebar')}</span
       >
       ${iconBtn('picture-in-picture', 'Toggle Side Panel')}
@@ -342,10 +342,8 @@ function sceneDesktopOneProject(): TemplateResult {
   );
 }
 
-/** A project with no runs is a distinct Surface with its own composer:
- *  its section is empty, the conversation is the launch state, and
- *  the other projects keep their badges. The running project's row is folded so
- *  its badge shows beside the waiting project's amber one. */
+/** An empty project shows its launcher. Other projects stay collapsed, and
+ *  the one with a pending request shows an amber badge on its toggle. */
 function sceneDesktopEmptyProject(): TemplateResult {
   const co = project(CO, emptyView(CO.key));
   const projects = [

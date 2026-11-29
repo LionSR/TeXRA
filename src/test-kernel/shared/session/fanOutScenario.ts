@@ -447,8 +447,8 @@ export function fanOutView(): SessionView {
   return viewOf([...buildScenario().pending, local({ runsHere: ALL_RUNS })]);
 }
 
-/** `fanOutView` with no approval pending: nothing forces the tree open, so
- *  a collapsed parent shows its rollup. */
+/** `fanOutView` with no approval pending: the tree starts collapsed and the
+ *  parent shows its rollup. */
 export function withoutApproval(): SessionView {
   return viewOf([
     ...buildScenario().pending.filter(

@@ -1,17 +1,29 @@
 // Third-party imports
 import { Effect, Schema } from 'effect';
 import { signal } from '@lit-labs/signals';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 // Local imports
 import { emptySessionView } from '@shared/session/sessionView';
 import {
   buildScenario,
+  fanOutView,
   viewOf,
   ROOT,
 } from '@test/shared/session/fanOutScenario';
 import { type HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import { PersistedSurfaceSchema } from '@texra/shared/session/surface';
+import {
+  PersistedSurfaceSchema,
+  runExpanded,
+} from '@texra/shared/session/surface';
 import {
   createWebviewStorage,
   type KeyValueStore,
@@ -103,6 +115,28 @@ function response<K extends 'runtimeRequest' | 'hostRequest'>(
 }
 
 describe('session Surface ownership', () => {
+  it('collapses a task tree that opened for a child approval', () => {
+    const sessionView = fanOutView();
+    view.set(sessionView);
+    const parent = sessionView.runs.get(ROOT);
+    const session = surfaces.get(KEY);
+    assert(parent && session);
+    expect(parent.approval).toBe('descendant');
+    expect(runExpanded(session.surface$.get(), sessionView, parent)).toBe(true);
+
+    root.dispatchEvent(
+      SessionUiEvents.surface({ kind: 'expand', runId: ROOT, expanded: false }),
+    );
+    expect(runExpanded(session.surface$.get(), sessionView, parent)).toBe(
+      false,
+    );
+
+    root.dispatchEvent(
+      SessionUiEvents.surface({ kind: 'expand', runId: ROOT, expanded: true }),
+    );
+    expect(runExpanded(session.surface$.get(), sessionView, parent)).toBe(true);
+  });
+
   it('starts one task when Send is pressed again before the host admits it', async () => {
     surfaces.act(KEY, { kind: 'select', runId: null });
     surfaces.act(KEY, { kind: 'launch', patch: { instruction: 'Proofread' } });
