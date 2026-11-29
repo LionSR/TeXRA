@@ -19,6 +19,7 @@ import {
   Schema,
   Stream,
   SubscriptionRef,
+  ByteSize,
 } from 'effect';
 
 // Local imports
@@ -688,7 +689,7 @@ Use action: "wait" on ${pathsOf('wait')} to wait for a status change instead of 
 Use action: "wait" with ids: ["id1", "id2", ...] on /executions to wait for any of the listed runs to change.
 Use action: "kill" on ${pathsOf('kill')} to terminate a live run.
 Use action: "send" with message on ${pathsOf('send')} to message any other run in this project: a run you started (it continues from the message), the run that started you, a sibling, or any other run. It reads the message after its current turn; an idle or ended run wakes to read it. A run that takes none (a headless one-shot run, a background command, an agent-CLI turn) refuses it.
-Use action: "query" with sql on ${pathsOf('query')} to ask any question of this project's run history in one read-only SQLite statement (bind values with ? and params). In a script, query returns { columns, rows, more }; other actions return { output, summary }. Queries return at most ${HISTORY_QUERY_ROW_CAP} rows and refuse a JSON page larger than ${HISTORY_QUERY_PAGE_LIMIT_BYTES / (1024 * 1024)} MiB; use LIMIT or substr() to narrow it. Children: SELECT * FROM runs WHERE parent_id = ?. Views:
+Use action: "query" with sql on ${pathsOf('query')} to ask any question of this project's run history in one read-only SQLite statement (bind values with ? and params). In a script, query returns { columns, rows, more }; other actions return { output, summary }. Queries return at most ${HISTORY_QUERY_ROW_CAP} rows and refuse a JSON page larger than ${ByteSize.format(ByteSize.bytes(HISTORY_QUERY_PAGE_LIMIT_BYTES), { system: 'binary' })}; use LIMIT or substr() to narrow it. Children: SELECT * FROM runs WHERE parent_id = ?. Views:
 ${HISTORY_VIEW_SUMMARY}
 The result of a run you launched is delivered automatically as a follow-up message.`,
   schema: ExecutionsToolInputSchema,

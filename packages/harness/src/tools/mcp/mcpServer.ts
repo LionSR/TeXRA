@@ -30,6 +30,7 @@ import {
   Schema,
   Scope,
   Stream,
+  Predicate,
 } from 'effect';
 import {
   McpClient,
@@ -259,9 +260,7 @@ const recordingRevision = (transport: McpClient.Transport) => {
             const result: unknown = response.result;
             if (
               message.method === 'initialize' &&
-              typeof result === 'object' &&
-              result !== null &&
-              'protocolVersion' in result &&
+              Predicate.hasProperty(result, 'protocolVersion') &&
               typeof result.protocolVersion === 'string'
             )
               answered = result.protocolVersion;

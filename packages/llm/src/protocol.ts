@@ -13,8 +13,8 @@ export const PositiveIntSchema = Schema.Int.check(Schema.isGreaterThan(0));
 const EndpointSchema = Schema.String.check(
   Schema.makeFilter(
     (endpoint) => {
-      if (!URL.canParse(endpoint)) return 'Expected a URL';
-      const url = new URL(endpoint);
+      const url = URL.parse(endpoint);
+      if (url === null) return 'Expected a URL';
       return (
         url.username === '' && url.password === '' && !/[?#]/.test(endpoint)
       );
