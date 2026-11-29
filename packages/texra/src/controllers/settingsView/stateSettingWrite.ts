@@ -38,8 +38,9 @@ import { SettingsRequestFailed } from '@texra/controllers/settingsView/settingsH
 import type { TexraSettingRow } from '@texra/shared/settings/settingSurfaces';
 
 /** A row the write path accepts: any catalog row, with TeXRA's write
- *  effects when it has them. */
-export type WritableRow = SettingRow & Pick<TexraSettingRow, 'onWrite'>;
+ *  effect when it has one. */
+export type WritableRow = SettingRow &
+  Pick<TexraSettingRow, 'invalidatesModelOptions'>;
 
 /**
  * Outcome of {@link applyStateSettingUpdate}, for host-specific UI feedback.
@@ -137,7 +138,7 @@ export function applyStateSettingUpdate(
       : Settings.set(roots, entry, parsed.success);
   return persist.pipe(
     Effect.andThen(
-      entry.onWrite?.invalidatesModelOptions
+      entry.invalidatesModelOptions
         ? emitAppSignal('modelAccessChanged', undefined)
         : Effect.void,
     ),

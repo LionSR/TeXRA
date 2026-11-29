@@ -92,7 +92,7 @@ const claudeCodeRun = Effect.fn('claudeAgent.claudeCodeRun')(function* (
     CLAUDE_CODE_MODEL_RULE,
   );
   const { config } = selection;
-  const resolved = yield* agentCliReasoning(selection, effort, {});
+  const resolved = yield* agentCliReasoning(selection, effort);
   return {
     ref: config.ref,
     model: config.id,

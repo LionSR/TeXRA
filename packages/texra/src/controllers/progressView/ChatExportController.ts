@@ -114,7 +114,7 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
       });
     const filename = generateExportFilename(
       {
-        timestamp: new Date(firstEvent.at).toISOString(),
+        timestamp: firstEvent.at,
         config: record,
       },
       'html',

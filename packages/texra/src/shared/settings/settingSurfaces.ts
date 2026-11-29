@@ -78,15 +78,6 @@ interface SettingSurfaces {
   readonly model?: ModelsTabSurface;
 }
 
-/** Consequences of writing a row, applied by the settings write handlers. */
-interface SettingWriteEffects {
-  /**
-   * Writing the row changes which models are available or how they route, so
-   * hosts must recompute their cached model options.
-   */
-  readonly invalidatesModelOptions?: true;
-}
-
 /**
  * The groups TeXRA's settings UIs sort a placed row under; the CLI `/config`
  * panel labels each (`configCategories.ts`).
@@ -107,8 +98,10 @@ export type SettingCategory = typeof SettingCategorySchema.Type;
 interface Placement {
   readonly category: SettingCategory;
   readonly surfaces: SettingSurfaces;
-  /** Write-time consequences, read by the settings write handlers. */
-  readonly onWrite?: SettingWriteEffects;
+  /** Writing the row changes which models are available or how they route,
+   *  so the settings write handlers have hosts recompute their cached model
+   *  options. */
+  readonly invalidatesModelOptions?: true;
   /**
    * The CLI `/config` panel edits the row in this list form instead of the
    * scalar read/write accessor. The skills form is the only one.
@@ -149,11 +142,11 @@ const PROVIDER_ENDPOINT: Placement = Object.freeze({
 /** A provider toggle on the profile page, in `/config` and in the Models tab. */
 function providerToggle(
   model: ModelsTabSurface,
-  onWrite?: SettingWriteEffects,
+  invalidatesModelOptions?: true,
 ): Placement {
   return Object.freeze({
     category: 'model',
-    ...(onWrite && { onWrite: Object.freeze({ ...onWrite }) }),
+    ...(invalidatesModelOptions && { invalidatesModelOptions }),
     surfaces: Object.freeze({
       settingsView: 'profile',
       cliConfig: true,
@@ -208,7 +201,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
   [CHATGPT_CODEX_CONTEXT_WINDOW_SETTING.key]: Object.freeze({
     category: 'model',
     ...AGENTS_AND_CLI,
-    onWrite: Object.freeze({ invalidatesModelOptions: true }),
+    invalidatesModelOptions: true,
   }),
   // Written by the setup assistant's `update_config`, read by their tools.
   [MAX_IMAGE_DIMENSION_SETTING.key]: null,
@@ -268,7 +261,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
   }),
   [KIMI_CODE_PREFER_SETTING.key]: providerToggle(
     { provider: 'kimiCode' },
-    { invalidatesModelOptions: true },
+    true,
   ),
   [MOONSHOT_REGION_SETTING.key]: providerToggle({
     provider: 'moonshot',
@@ -295,7 +288,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
       provider: 'glm',
       link: { url: 'https://z.ai/subscribe', label: 'Subscribe' },
     },
-    { invalidatesModelOptions: true },
+    true,
   ),
 
   // --- Skills and tool paths ---------------------------------------------------

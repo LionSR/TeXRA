@@ -21,7 +21,8 @@ export type ExportConfig = Pick<
 
 /** A run's export input: its setup and its conversation's nodes. */
 export interface ChatExportInput {
-  readonly timestamp: string;
+  /** When the run started, in epoch milliseconds. */
+  readonly timestamp: number;
   readonly description?: string;
   readonly config: ExportConfig;
   readonly nodes: readonly ExportNode[];
