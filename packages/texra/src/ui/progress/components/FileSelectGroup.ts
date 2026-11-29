@@ -11,11 +11,13 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
-import type { DocumentFileType } from '@texra/shared/launcher/fileTypes';
 import type { SurfaceAction } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { SortableController } from '@ui/litControllers/SortableController';
-import type { FileSelectConfig } from '@ui/copy/fileSelectConfigs';
+import {
+  LAUNCH_FILE_LISTS,
+  type FileSelectConfig,
+} from '@ui/copy/fileSelectConfigs';
 import { dropTargetStyles } from '@ui/styles/commonViewStyles';
 import { designTokens } from '@ui/styles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
@@ -62,8 +64,8 @@ export class FileSelectGroup extends LitElement {
     (result) => this.patchLaunch({ [this.listId]: result.items }),
   );
 
-  private get listId(): `${DocumentFileType}Files` {
-    return `${this.config.type}Files`;
+  private get listId() {
+    return LAUNCH_FILE_LISTS[this.config.type];
   }
 
   /** A change to one of the launcher fields this group owns: its file list,

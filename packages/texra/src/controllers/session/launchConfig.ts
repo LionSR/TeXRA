@@ -1,9 +1,10 @@
-import { Effect, Schema, SchemaIssue } from 'effect';
+import { Effect, Schema } from 'effect';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   AgentConfigSchema,
   type AgentConfig,
+  formatIssuesForDiagnostics,
   Rejected,
 } from '@texra-ai/worldline/schemas';
 
@@ -17,12 +18,11 @@ export const decodeLaunchConfig = (
   config: unknown,
 ): Effect.Effect<AgentConfig, Rejected> =>
   Schema.decodeUnknownEffect(AgentConfigSchema)(config).pipe(
-    Effect.catchTag('SchemaError', ({ issue }) => {
-      const [first] = SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues;
-      const path = first?.path?.map(String).join('.') || 'unknown';
-      const reason = `Invalid configuration (${path}): ${first?.message ?? 'validation failed'}`;
+    Effect.catchTag('SchemaError', (error) => {
+      const [first] = formatIssuesForDiagnostics(error);
+      const reason = `Invalid configuration (${first?.path || 'unknown'}): ${first?.message ?? 'validation failed'}`;
       return Effect.logError(reason).pipe(
-        Effect.annotateLogs({ data: issue }),
+        Effect.annotateLogs({ data: error.issue }),
         withLogChannel('LaunchConfig'),
         Effect.andThen(Effect.fail(new Rejected({ reason }))),
       );
