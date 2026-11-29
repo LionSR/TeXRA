@@ -4,7 +4,10 @@
  */
 
 // Third-party imports
-import { formatResultCount } from '@texra-ai/worldline/schemas';
+import {
+  formatResultCount,
+  truncateWithEllipsis,
+} from '@texra-ai/worldline/schemas';
 import { html, nothing, type TemplateResult } from 'lit';
 import { classMap, type ClassInfo } from 'lit/directives/class-map.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
@@ -137,7 +140,7 @@ interface DetailsSummaryOptions {
   /** The label's tooltip. */
   title?: string;
   /** What the label acts on (a path, a command), in the reading color
-   *  beside the quieter label. */
+   *  beside the quieter label, cut to {@link SUMMARY_DETAIL_MAX_CHARS}. */
   detail?: string;
   copyButton?: {
     title: string;
@@ -146,6 +149,10 @@ interface DetailsSummaryOptions {
   /** Extra Lit template content rendered after the label (e.g. a live timer). */
   extraContent?: TemplateResult;
 }
+
+/** How much of a summary's detail its one line shows; the card's body has
+ *  all of it. */
+export const SUMMARY_DETAIL_MAX_CHARS = 120;
 
 /** The summary-slot header of {@link buildDetailsCard}: icon, label, and
  *  optional extras. */
@@ -158,10 +165,13 @@ export function buildDetailsSummary(
     label,
     labelClass = 'label',
     title,
-    detail,
     copyButton,
     extraContent,
   } = options;
+  const detail =
+    options.detail === undefined
+      ? undefined
+      : truncateWithEllipsis(options.detail, SUMMARY_DETAIL_MAX_CHARS);
   const iconTemplate = renderIconOrSpinner(running, iconName, 'icon');
   const copyTemplate = copyButton
     ? html`<copy-button

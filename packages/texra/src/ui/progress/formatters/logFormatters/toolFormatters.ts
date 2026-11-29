@@ -10,7 +10,6 @@
  */
 
 // Third-party imports - Lit template utilities
-import { truncateWithEllipsis } from '@texra-ai/worldline/schemas';
 import { html, nothing, type TemplateResult } from 'lit';
 
 // Local imports - shared utilities
@@ -49,9 +48,6 @@ const DRAWN_ICONS: ReadonlyMap<string, IconName> = new Map(
   ICON_NAMES.map((name) => [name, name]),
 );
 
-/** Header width for this surface; the model carries the preview untruncated. */
-const HEADER_PREVIEW_MAX_CHARS = 120;
-
 /**
  * Format tool use log entry as TemplateResult. An open call of an
  * interrupted run (`model.status`) is not running: nothing works on it
@@ -87,10 +83,7 @@ export function formatToolUseTemplate(
     iconName = own ?? 'wrench';
   }
 
-  const headerPreview = truncateWithEllipsis(
-    model.headerPreview,
-    HEADER_PREVIEW_MAX_CHARS,
-  );
+  const { headerPreview } = model;
 
   const sections: TemplateResult[] = renderToolSections(
     model.sections,
