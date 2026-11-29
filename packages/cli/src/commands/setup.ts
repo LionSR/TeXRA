@@ -26,6 +26,7 @@ function runSetup(context: CliContext) {
 
 export const setupCommand = cliCommand('setup', {
   description: 'Guided setup: check your environment and start your first task',
+  onHeadlessFlags: 'reject',
   config: {},
   // The same chat platform as `texra chat`.
   platform: { startsService: true, presentsStoreMovedAside: true },

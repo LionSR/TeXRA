@@ -930,3 +930,14 @@ The Models settings page needs only selection changes. The composer
 needs both. A CLI write updates those views in an already open window.
 A process-local signal alone cannot deliver that write. Local signals
 remain relevant to credentials and routes.
+
+## Replacing an attached session port (2026-11-29)
+
+**Question.** When can another webview claim the same session port ID?
+
+**Ruling.** `SessionBridge` owns the ID through completion of the old port's
+cleanup, including the host callback that cancels a recording. A replacement
+waits for that work, while a different ID can attach independently.
+Closing the bridge or cancelling an attachment must release any RPC server
+that started before its handle reached the host. The VS Code sidebar can
+therefore resolve asynchronously when a previous sidebar is still closing.

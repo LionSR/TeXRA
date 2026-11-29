@@ -15,6 +15,9 @@ import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
 
+import { sdkBundleEntries } from '../../../scripts/sdk-package-entries.mjs';
+import manifest from '../package.json' with { type: 'json' };
+
 const packageRoot = join(import.meta.dirname, '..');
 
 /** Run one Node entry point in the package root; a failed step ends the build. */
@@ -30,7 +33,7 @@ await rm(join(packageRoot, 'dist'), { force: true, recursive: true });
 await build({
   absWorkingDir: packageRoot,
   bundle: true,
-  entryPoints: { index: 'src/index.ts', node: 'src/node.ts' },
+  entryPoints: sdkBundleEntries(manifest),
   format: 'esm',
   logLevel: 'info',
   outdir: 'dist',

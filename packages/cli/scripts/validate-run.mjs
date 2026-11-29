@@ -539,6 +539,32 @@ async function runTexraPty(written, options = {}) {
   });
 }
 
+/** Even on a real terminal, an explicit scripting flag must finish without input. */
+async function validateConfigHeadlessFlags() {
+  // Compare to the actual settings for this project, including its defaults.
+  const args = ['--output-format', 'json'];
+  const show = run(process.execPath, [binaryPath, 'config', 'show', ...args], {
+    cwd: cliRoot,
+  });
+  assertSuccess(show, 'texra config show');
+  const bare = await runTexraPty(['config', ...args]);
+  assert(
+    bare.exit.exitCode === 0 &&
+      !bare.exit.signal &&
+      stripVTControlCharacters(bare.output).replaceAll('\r\n', '\n').trim() ===
+        show.stdout.replaceAll('\r\n', '\n').trim(),
+    'texra config --output-format json on a terminal should print the settings',
+  );
+  const edit = await runTexraPty(['config', 'edit', '--no-input']);
+  assert(
+    edit.exit.exitCode === 2 &&
+      edit.output.includes(
+        'texra config edit does not accept headless flags. Use `texra config show` in scripts.',
+      ),
+    `texra config edit --no-input on a terminal should refuse the editor\n${edit.output}`,
+  );
+}
+
 async function validateChatOnboardingPicker(options) {
   const root = makeScratch('texra-cli-onboarding-');
   try {
@@ -3661,6 +3687,7 @@ function validateScriptFanoutRunCommand() {
 async function validateCliRunArtifacts() {
   validateBinarySmoke();
   validateFileFlagMissingValues();
+  await validateConfigHeadlessFlags();
   await validateChatOnboardingPickers();
   validateRunCommand();
   validateToolUseAgentRunCommand();

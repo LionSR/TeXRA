@@ -27,6 +27,8 @@ import { parseArgs } from 'node:util';
 
 import ts from 'typescript';
 
+import { sdkEntries } from './sdk-package-entries.mjs';
+
 const PACKAGES = ['packages/harness', 'packages/llm'];
 
 /** `{ name, subpath, file, report }` for every entry the core packages export. */
@@ -35,16 +37,11 @@ function coreEntries(rootDir) {
     const manifest = JSON.parse(
       readFileSync(path.join(rootDir, dir, 'package.json'), 'utf8'),
     );
-    const entries = Object.entries(manifest.exports).filter(
-      ([subpath]) => subpath !== './package.json',
-    );
-    return entries.map(([subpath, target]) => {
-      // `./src/foo/bar.ts`: the path under `src/`.
-      const source = target.replace(/^\.\/src\//, '').replace(/\.ts$/, '');
+    return Object.entries(sdkEntries(manifest)).map(([subpath, { source }]) => {
       return {
         name: manifest.name,
         subpath,
-        file: path.join(rootDir, dir, 'src', `${source}.ts`),
+        file: path.join(rootDir, dir, source),
         report: `${path.basename(dir)}${subpath === '.' ? '' : `.${subpath.slice(2)}`}.api.md`,
         reference: `${dir}/docs/api/${subpath === '.' ? 'index' : subpath.slice(2)}.md`,
       };

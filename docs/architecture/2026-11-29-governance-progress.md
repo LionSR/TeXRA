@@ -3,6 +3,7 @@
 Worktree branch `architecture-governance`, based on `2eb3916873`.
 The [verification results](#verification) cover the committed batches.
 [Open work](#open-work) lists the decisions that affect behavior or ownership.
+The [second round](2026-11-29-governance-round-2.md) starts from the merge of this work.
 
 ## Extension package verification
 
