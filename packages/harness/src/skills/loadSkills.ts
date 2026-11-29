@@ -10,12 +10,12 @@ import { meansAbsent } from '@utils/files/fsEntryExists';
 
 // Local imports - skill parsing
 import {
+  type Skill,
   type SkillLoadIssue,
   issue,
   loadCommandFile,
   loadSkillDirectory,
 } from './skillLoader';
-import type { Skill } from './SkillSchema';
 
 interface DiscoveredSkill {
   skill: Skill;
