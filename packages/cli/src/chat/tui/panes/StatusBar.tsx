@@ -195,12 +195,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     (plan: KeyPlanRoute) => subscriptionUsage(roots, plan),
     [roots],
   );
-  const quotaRead = useFollowedRead(
-    mount,
-    quotaPlan,
-    readQuota,
-    QUOTA_REFRESH,
-  );
+  const quotaRead = useFollowedRead(mount, quotaPlan, readQuota, QUOTA_REFRESH);
   const runStartedAt = displayRun?.runStartedAt ?? undefined;
   const now = useLiveNowMsSince([runStartedAt]);
   const subscriptionQuota =
