@@ -30,7 +30,7 @@ import {
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import { truncateDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { popoverPanelStyles } from '@ui/styles/overlaySurfaceStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';

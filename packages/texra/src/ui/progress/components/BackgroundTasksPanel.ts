@@ -46,10 +46,8 @@ import {
 } from '@ui/copy/runStatus';
 import { TexraElement } from '@ui/litBase';
 import { toneStyles } from '@ui/styles/toneStyles';
-import {
-  captionDeclarations,
-  truncateDeclarations,
-} from '@ui/styles/commonViewStyles';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { statusMark } from '@ui/wa/statusIcons';
 import { toneVariant } from '@ui/wa/waVariant';
 import { waIcon } from '@ui/wa/webAwesomeIcons';

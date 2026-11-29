@@ -1,7 +1,7 @@
 /** Component-scoped styles for {@link ModelSelectionList}. */
 
 import { css, type CSSResult } from 'lit';
-import { truncateDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 
 export const modelSelectionListStyles: CSSResult = css`
   /* ============================================

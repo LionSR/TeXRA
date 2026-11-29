@@ -5,7 +5,7 @@
 
 import { css } from 'lit';
 import { compactFormControlStyles } from '@ui/styles';
-import { truncateDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { buttonStyles } from '@ui/styles/controlStyles';
 
 /** Core file-select layout styles. */

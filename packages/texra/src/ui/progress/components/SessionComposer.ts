@@ -41,10 +41,8 @@ import {
 } from '@ui/progress/clipboardImages';
 import { generatePastedImageName } from '@texra/shared/utils/pastedImageName';
 import { TexraElement } from '@ui/litBase';
-import {
-  captionDeclarations,
-  truncateDeclarations,
-} from '@ui/styles/commonViewStyles';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 import {
   renderIconActionButton,
   renderLabeledActionButton,

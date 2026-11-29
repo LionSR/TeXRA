@@ -14,10 +14,8 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { designTokens } from '@ui/styles';
-import {
-  dropTargetStyles,
-  truncateDeclarations,
-} from '@ui/styles/commonViewStyles';
+import { dropTargetStyles } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 

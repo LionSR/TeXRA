@@ -50,6 +50,17 @@ export const focusRingStyles: CSSResult = css`
 `;
 
 /**
+ * One line cut with an ellipsis: a name, path or title that must neither wrap
+ * nor push the rest of its row away. Interpolate it into the rule that places
+ * the text; a flex item still sets its own `min-width` and basis.
+ */
+export const truncateDeclarations: CSSResult = css`
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+
+/**
  * Available to the accessibility tree, absent from the layout, without a
  * selector. `visuallyHiddenStyles` (`commonViewStyles.ts`) is the class; a
  * rule that cannot use it interpolates this instead: Web Awesome exposes
@@ -276,10 +287,8 @@ export const buttonStyles: CSSResult = css`
   .btn-ghost.is-row::part(label),
   .action-button.is-row::part(label) {
     min-width: 0;
-    overflow: hidden;
     text-align: start;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    ${truncateDeclarations}
   }
 
   .is-row:not(.is-row-content)[aria-current='true']::part(base) {
