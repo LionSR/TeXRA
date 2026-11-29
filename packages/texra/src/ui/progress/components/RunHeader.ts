@@ -40,8 +40,7 @@ import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
 import {
   ELEMENT_IDS,
-  NEUTRAL_RUN_ACTIONS,
-  runMenuActions,
+  RUN_MENU_ACTIONS,
   type RunMenuTarget,
 } from '../constants';
 import { renderRunGrantChips, runGrantStyles } from './runGrantChips';
@@ -343,14 +342,11 @@ export class RunHeader extends TexraElement {
   }
 
   private renderMenu(run: RunView, statusLabel: string): TemplateResult {
-    // An agent run's menu lists a task's actions (the file entries only
-    // for a document task) or a conversation's, a process's or a workflow
-    // container's the neutral ones, each shown only while the run's
-    // `actions` holds it. The task's forks are
-    // listed after them.
-    const actions = (
-      run.identity.kind === 'agent' ? runMenuActions(run) : NEUTRAL_RUN_ACTIONS
-    ).filter((action) => run.actions.includes(action.action));
+    // Each entry is shown only while the run's `actions` holds it. The
+    // task's forks are listed after them.
+    const actions = RUN_MENU_ACTIONS.filter((action) =>
+      run.actions.includes(action.action),
+    );
     const { copied } = this.copyDiagnostics;
     const forks = [...(this.view?.runs.values() ?? [])].filter(
       (candidate) => candidate.forkedFrom?.id === run.id,
