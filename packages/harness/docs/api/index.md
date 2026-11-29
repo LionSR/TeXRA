@@ -601,8 +601,8 @@ interface RunRecords {
   /** Its terminal fact (outcome, error, output, usage), or null while it
    *  has not ended. */
   readonly readRunEnd: Effect.Effect<RunEnd | null, Error>;
-  /** Its result as delivered: the terminal fact with the output its
-   *  delivery reported, or a background command's own record. */
+  /** Its terminal fact with a process run's exit (its code, and whether
+   *  it timed out), or null while it has not ended. */
   readonly readResult: Effect.Effect<RunResult | null, Error>;
   /** The workspace files its finished calls edited that are still there,
    *  under its working directory, by path. */
