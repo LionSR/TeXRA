@@ -48,9 +48,9 @@ note are unchanged. `buildCli` in
 2. **Implemented.** The artifact validator uses the shared declaration
    specifier matcher for internal aliases and provider imports, including
    side-effect imports. Both SDK builds exercise the check.
-3. **`serviceClient.spec.ts` finds the project store by prefix twice**
-   beside `findWorkspaceStoragePath` (`electronApp.ts`), which returns a path
-   before the directory exists; the polled caller needs an existence guard.
+3. **Implemented.** Both desktop service checks now resolve the exact
+   project's store through the production resolver. The request poll also
+   tolerates the interval before the project database exists.
 4. **`Effect.flatMap(TestSession, sessionHandleOf)` is written in eight
    suites.** A static on `TestSession`
    (`src/test-kernel/support/testKernel.ts`) is no shorter per site; it

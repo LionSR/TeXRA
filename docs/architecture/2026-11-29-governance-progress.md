@@ -89,6 +89,16 @@ runner used a child subreaper for the process-group teardown checks.
 Workspace type checking passed. The API report, package invariants and
 eight-project Effect diagnostics reported no errors in this round.
 
+## Desktop service storage fixtures
+
+The service client tests resolve the store of the actual workspace through the
+production path function. Both the approval-policy writer and the request
+reader previously selected the first directory starting with `project-`.
+A Playwright fixture check created two workspaces named `project` under the
+same profile and queried SQLite copies for each. It also checked the missing
+store, empty directory and missing request cases. Electron window journeys
+were unavailable because the Electron binary download failed.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining

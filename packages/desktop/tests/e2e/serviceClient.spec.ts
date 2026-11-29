@@ -24,6 +24,7 @@ import {
   closeTexraApp,
   dismissOnboarding,
   expect,
+  findWorkspaceStoragePath,
   showLauncher,
   test,
 } from './electronApp.js';
@@ -46,7 +47,7 @@ test('the desktop app shares the service with a CLI of its build, reaches the on
   test.setTimeout(300_000);
   // The app's data root is the profile home's ~/.texra, the one root a
   // service serves, so the app, the service and the CLIs share it.
-  const { home, dataRoot, workspaceRoot: work } = profile;
+  const { home, workspaceRoot: work } = profile;
   // A task held at its model call, by the newer build's scripted model.
   const park = validationRun({
     label: 'park_validation',
@@ -134,13 +135,9 @@ test('the desktop app shares the service with a CLI of its build, reaches the on
       // The service follows the project's own approval policy, which a
       // client can narrow but never widen: auto-approve it, as a window's
       // settings view would, so the write needs no answer.
-      const storage = join(dataRoot, 'v1', 'workspace-storage');
-      const project = readdirSync(storage).find((name) =>
-        name.startsWith('project-'),
-      );
-      if (project === undefined) throw new Error('The project has no storage.');
+      const storage = await findWorkspaceStoragePath(profile);
       writeFileSync(
-        join(storage, project, 'config.json'),
+        join(storage, 'config.json'),
         `${JSON.stringify({ 'texra.approvalPolicy': 'yolo' })}\n`,
       );
       const accept = JSON.parse(
@@ -301,17 +298,13 @@ test('startup shows the old service finishing its tasks before reopening the pro
 });
 
 /** The tool edit `runId` asked for, as the project's store records it. */
-function openedToolEdit(dataRoot: string, runId: string): string | undefined {
-  const storage = join(dataRoot, 'v1', 'workspace-storage');
-  const project = existsSync(storage)
-    ? readdirSync(storage).find((name) => name.startsWith('project-'))
-    : undefined;
-  if (project === undefined) return undefined;
+function openedToolEdit(storage: string, runId: string): string | undefined {
+  if (!existsSync(storage)) return undefined;
   // The service holds the store: its rows are read from a copy.
-  return withStoreCopy(join(storage, project), (copy) => {
-    const db = new DatabaseSync(join(copy, 'texra.project-v1.db'), {
-      readOnly: true,
-    });
+  return withStoreCopy(storage, (copy) => {
+    const file = join(copy, 'texra.project-v1.db');
+    if (!existsSync(file)) return undefined;
+    const db = new DatabaseSync(file, { readOnly: true });
     try {
       const row = db
         .prepare(
@@ -334,6 +327,7 @@ test('a tool edit the app changed keeps its changes when another window answers 
 }) => {
   test.setTimeout(300_000);
   const { home, dataRoot, workspaceRoot: work } = profile;
+  const storage = await findWorkspaceStoragePath(profile);
   // A task that asks to write a file the project does not have yet.
   const edit = validationRun({
     label: 'edit_validation',
@@ -423,9 +417,9 @@ test('a tool edit the app changed keeps its changes when another window answers 
         ),
       ) as { readonly runId: string };
       await expect
-        .poll(() => openedToolEdit(dataRoot, task.runId), { timeout: 60_000 })
+        .poll(() => openedToolEdit(storage, task.runId), { timeout: 60_000 })
         .toBeDefined();
-      const requestId = openedToolEdit(dataRoot, task.runId) ?? '';
+      const requestId = openedToolEdit(storage, task.runId) ?? '';
       // The app lists the task and stages the proposal; the user edits its
       // copy in the editor the app opens it in, which saves it to disk.
       const row = launched.page
