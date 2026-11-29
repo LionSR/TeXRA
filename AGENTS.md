@@ -49,7 +49,7 @@ installs the packed tarballs and runs the examples.
 **CI runs no tests on a pull request.** `.github/workflows/ci.yml` (every
 pull request and push) is the static gate plus a compile of the extension.
 Every suite (the kernel shards on Linux and Windows, both hosts' e2e, the
-packed example, the CLI runtime and TUI validations, the VSIX package) runs
+packed example, the CLI runtime validation, the VSIX package) runs
 in `.github/workflows/nightly.yml`, once a night on `main`. A failing night
 opens the `nightly-ci` issue, and a scheduled Claude Code task
 (`.github/prompts/nightly-fix-prompt.md`) reads it each morning: it opens a
@@ -136,8 +136,8 @@ and harness, app and llm import no host layer. oxlint (`oxlint.config.mts`,
 `npm run lint`) also fails:
 
 - a harness alias or a path into `packages/harness/src` anywhere in another
-  package, its suites, scripts and tooling included (the two validator
-  harnesses in `packages/cli/scripts/` excepted); repo-root `src/test-kernel/`,
+  package, its suites, scripts and tooling included (the validator's
+  editor-less window in `packages/cli/scripts/` excepted); repo-root `src/test-kernel/`,
   the suites that compose several packages, may reach internals;
 - an `Effect.run*` call outside `packages/{extension,desktop,cli}/src/` and
   the runtime entries it names; the SDK's entry files run nothing;

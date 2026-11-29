@@ -268,15 +268,15 @@ export function readCliNodeRange(): string {
  * module. Fails by its path when it holds no bundled plugin resources
  * ({@link checkResourcesPath}).
  */
-export const resolveCliResourcesPath = Effect.fn(
-  'cliContext.resolveCliResourcesPath',
-)(function* () {
-  const resources = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    process.env.TEXRA_CLI_RESOURCES ?? '../../../../extension/resources',
-  );
-  return yield* checkResourcesPath(resources);
-});
+const resolveCliResourcesPath = Effect.fn('cliContext.resolveCliResourcesPath')(
+  function* () {
+    const resources = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      process.env.TEXRA_CLI_RESOURCES ?? '../../../../extension/resources',
+    );
+    return yield* checkResourcesPath(resources);
+  },
+);
 
 /**
  * The follow-up line appended to the top-level crash message pointing users at

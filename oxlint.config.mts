@@ -268,14 +268,10 @@ const HARNESS_CONSUMERS = [
 
 /**
  * The validators' stand-ins for a session's own internals, which no public
- * entry serves: the TUI harness seeds a session's rows through its owners,
- * and the editor-less window opens the global store without a process
- * runtime.
+ * entry serves: the editor-less window opens the global store without a
+ * process runtime.
  */
-const VALIDATOR_HARNESSES = [
-  'packages/cli/scripts/tui-harness.tsx',
-  'packages/cli/scripts/service-host-harness.ts',
-];
+const VALIDATOR_HARNESSES = ['packages/cli/scripts/service-host-harness.ts'];
 
 /** The runtime entries outside the hosts: the files that may run an Effect. */
 const RUNTIME_ENTRIES = [

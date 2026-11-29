@@ -973,11 +973,11 @@ What survives at each commit point follows from sections 2 to 8:
 
 These are guarantees about committed state. An external effect that finished
 before its result committed stays uncertain; I4 governs it, and the suite cannot
-place a cut between an effect and its result. One real kill covers that case: a
-process killed after its command's effect and before its result reports the
-command as outcome unknown and never reruns it automatically; the model may
-still issue a new command, which runs under I4
-(`src/test-kernel/controllers/session/goldenStore.vitest.ts#'reports the command as an unknown outcome and never reruns it'`).
+place a cut between an effect and its result. A process killed after its
+command's effect and before its result reports the command as outcome unknown
+and never reruns it automatically; the model may still issue a new command,
+which runs under I4. No suite checks that case today: the real-kill test went
+with the pre-release sample store, and returns when the format is frozen.
 
 ## 10. Conformance
 
@@ -998,18 +998,13 @@ its title.
   `src/test-kernel/schemas/rowVersions.vitest.ts#'names every stored kind once'`,
   `#'reads or retires every row kind ever stored'`,
   `#'$name reads its released version'`;
-  `src/test-kernel/controllers/session/goldenStore.vitest.ts#'refuses a store a newer build wrote to, and rewrites nothing'`,
-  `#'refuses a run holding %s before any request, and adds no row'`,
-  `#'decodes every row to an event, and holds every row kind, a fork, owned children and shared blobs'`;
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'fails a run history read of a row that does not decode, and the session still opens and lists it damaged'`
 - **3 row kinds**:
-  `src/test-kernel/controllers/session/goldenStore.vitest.ts#'decodes every row to an event, and holds every row kind, a fork, owned children and shared blobs'`;
   `src/test-kernel/schemas/rowVersions.vitest.ts#'names every stored kind once'`
 - **4 write points**:
   `src/test-kernel/support/crashConformance.ts#'resumes from every commit point to the clean outcome, running nothing twice'`
 - **5 fold**:
-  `packages/harness/test/shared/session/runHistory.vitest.ts#'holds the batch contract: a mismatched delivery dies, a loose-keyed attachment is accepted'`;
-  `src/test-kernel/controllers/session/goldenStore.vitest.ts#'folds to the pinned session view and run states'`
+  `packages/harness/test/shared/session/runHistory.vitest.ts#'holds the batch contract: a mismatched delivery dies, a loose-keyed attachment is accepted'`
 - **6 retry**:
   `packages/harness/test/agent/runtime/RetryState.vitest.ts#'admits a manual retry through a durable approval'`,
   `#'stops automatic attempts at the configured limit'`;
@@ -1021,8 +1016,7 @@ its title.
 - **8 requests**:
   `src/test-kernel/support/crashConformance.ts#'resumes from every commit point to the clean outcome, running nothing twice'`
 - **9 crash guarantees**:
-  `packages/harness/test/controllers/session/crashConformance*.vitest.ts`,
-  `src/test-kernel/controllers/session/goldenStore.vitest.ts#'reports the command as an unknown outcome and never reruns it'`
+  `packages/harness/test/controllers/session/crashConformance*.vitest.ts`
 
 ## 11. Non-goals
 

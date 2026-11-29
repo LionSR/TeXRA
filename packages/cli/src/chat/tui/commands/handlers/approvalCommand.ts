@@ -17,7 +17,7 @@ import { type SlashCommandContext } from './slashContext';
 import type { ApprovalBypassKind } from '@texra-ai/worldline/schemas';
 
 /** What `/approval` answers a value it does not know. */
-export const APPROVAL_USAGE = `Usage: /approval [${APPROVAL_POLICIES.join(' | ')}]`;
+const APPROVAL_USAGE = `Usage: /approval [${APPROVAL_POLICIES.join(' | ')}]`;
 
 /**
  * `/approval` sets this chat's launch policy, like `--approval-policy`, here

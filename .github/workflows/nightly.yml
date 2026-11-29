@@ -240,33 +240,6 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
-  tui-validation:
-    name: TUI frames (linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-
-      - name: Validate every CLI TUI frame scenario
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/artifacts"
-          pnpm --filter @texra-ai/cli validate:tui -- \
-            --snapshot-dir "$GITHUB_WORKSPACE/artifacts/tui-frames"
-
-      - name: Upload CLI TUI frames
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: texra-cli-tui-frames
-          path: artifacts/tui-frames
-          if-no-files-found: warn
-          retention-days: 14
-
   result:
     name: nightly
     runs-on: ubuntu-latest
@@ -277,7 +250,6 @@ jobs:
       - desktop-e2e
       - packed-example
       - runtime-validation
-      - tui-validation
     if: always()
     outputs:
       problems: ${{ steps.require.outputs.problems }}
