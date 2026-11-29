@@ -120,6 +120,7 @@ export {
   isNotADirectoryError,
   listedEntryGone,
   pathExists,
+  statIfPresent,
 } from '@utils/files/fsEntryExists';
 // The harness's log path as Effect diagnostics (its logger over the installed
 // sink, the minimum level, a bounded tracer), for a host program that runs

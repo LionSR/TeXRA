@@ -26,6 +26,7 @@ import {
   isPathWithin,
   listedEntryGone,
   meansAbsent,
+  statIfPresent,
 } from '@texra-ai/worldline/node';
 import { logFailure } from '@texra-ai/worldline/plugins';
 import {
@@ -320,9 +321,9 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
     const existing = yield* Effect.forEach(
       mostRecentFirst,
       ([folder, use]) =>
-        fs.stat(folder).pipe(
+        statIfPresent(fs, folder).pipe(
           Effect.map((info): FoundProject[] =>
-            info.type === 'Directory'
+            info?.type === 'Directory'
               ? [
                   {
                     path: folder,
@@ -337,7 +338,6 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
                 ]
               : [],
           ),
-          Effect.catchIf(meansAbsent, () => Effect.succeed<FoundProject[]>([])),
           Effect.catch((cause) =>
             logFailure(
               CHANNEL,

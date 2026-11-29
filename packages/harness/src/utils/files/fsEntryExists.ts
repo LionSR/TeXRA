@@ -72,6 +72,27 @@ export const entryTypeIn = Effect.fn('fsEntryExists.entryTypeIn')(function* (
 });
 
 /**
+ * What `target` resolves to, links followed, or `undefined` when nothing is
+ * there ({@link meansAbsent}). A dangling link resolves to nothing; every
+ * other failure propagates, as in {@link entryTypeIn}.
+ */
+export const statIfPresent = (
+  fs: FileSystem.FileSystem,
+  target: string,
+): Effect.Effect<
+  FileSystem.File.Info | undefined,
+  PlatformError.PlatformError
+> => fs.stat(target).pipe(Effect.catchIf(meansAbsent, () => Effect.undefined));
+
+/** The canonical path of `target`, or `undefined` when nothing is there
+ *  ({@link meansAbsent}); every other failure propagates. */
+export const realPathIfPresent = (
+  fs: FileSystem.FileSystem,
+  target: string,
+): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
+  fs.realPath(target).pipe(Effect.catchIf(meansAbsent, () => Effect.undefined));
+
+/**
  * Whether `target` names a filesystem entry, with {@link entryTypeIn}'s lstat
  * semantics: a dangling symlink names one, where `FileSystem.exists` (which
  * asks whether the path *resolves*) reads it as absent.

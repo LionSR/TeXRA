@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Effect, FileSystem } from 'effect';
 
 // Local imports
-import { meansAbsent, relativeToRoot } from '@texra-ai/worldline/node';
+import { relativeToRoot, statIfPresent } from '@texra-ai/worldline/node';
 import { toErrorMessage, Rejected } from '@texra-ai/worldline/schemas';
 
 /**
@@ -40,9 +40,7 @@ const droppedWorkspaceFile = Effect.fn('droppedWorkspaceFile')(function* (
   const relative = relativeToRoot(workspaceRoot, dropped);
   if (relative === undefined) return null;
   const fs = yield* FileSystem.FileSystem;
-  const info = yield* fs
-    .stat(path.resolve(workspaceRoot, relative))
-    .pipe(Effect.catchIf(meansAbsent, () => Effect.undefined));
+  const info = yield* statIfPresent(fs, path.resolve(workspaceRoot, relative));
   return info?.type === 'File' ? relative : null;
 });
 

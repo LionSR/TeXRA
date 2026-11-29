@@ -22,7 +22,7 @@ import {
 // Local imports
 import {
   IS_WINDOWS,
-  meansAbsent,
+  statIfPresent,
   relativeToRoot,
 } from '@texra-ai/worldline/node';
 import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
@@ -162,9 +162,7 @@ const expandSpec = Effect.fn('taskFiles.expandSpec')(function* (
   const absolutePath = path.resolve(root, trimmed);
   // An exact existing path wins even when its valid name holds glob syntax.
   const fs = yield* FileSystem.FileSystem;
-  const stats = yield* fs
-    .stat(absolutePath)
-    .pipe(Effect.catchIf(meansAbsent, () => Effect.succeed(null)));
+  const stats = yield* statIfPresent(fs, absolutePath);
 
   if (!stats && hasMagic(trimmed, GLOB_OPTIONS)) {
     const isAbsolute = path.isAbsolute(trimmed);
