@@ -77,7 +77,9 @@ open call to the parent that can resume it. The follow-up sender and the
 request controller both use that operation. This removes the direct import
 from the resume implementation back to follow-up delivery. The refusal value,
 activation decision, effect context and ordering of wake operations are
-unchanged.
+unchanged. The background-process wake regression observes the owner-resume
+entry to assert that the child has already left the registry before its parent
+wakes. Its assertion and the call through to actual recovery are preserved.
 
 ## Open work
 

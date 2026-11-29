@@ -160,16 +160,16 @@ layer(
           let runId = '' as RunId;
           const wakeReached = Deferred.makeUnsafe<void>();
           // The parent's wake for the delivered result is its resume.
-          const resume = resumeRunModule.resumeRun;
-          vi.spyOn(resumeRunModule, 'resumeRun').mockImplementation(
-            (woken, options) => {
+          const resume = resumeRunModule.resumeOwner;
+          vi.spyOn(resumeRunModule, 'resumeOwner').mockImplementation(
+            (woken) => {
               if (woken === parentId) {
                 // A wait is over once no launch of the run is held here.
                 skippedAtResumeTime ??=
                   Context.get(session, RunRegistry).get(runId) === undefined;
                 Deferred.doneUnsafe(wakeReached, Effect.void);
               }
-              return resume(woken, options);
+              return resume(woken);
             },
           );
           yield* Effect.promise(() => parkRunWaiting(session, parentId));
