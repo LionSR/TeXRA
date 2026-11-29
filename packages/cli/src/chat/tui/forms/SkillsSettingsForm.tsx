@@ -21,11 +21,14 @@ import { useChatProcess } from '../chatProcess';
 
 type SkillToggle =
   | { readonly kind: 'source'; readonly scope: ActiveSkillSourceScope }
-  | { readonly kind: 'skill'; readonly name: string };
+  | {
+      readonly kind: 'skill';
+      readonly name: string;
+      readonly enabled: boolean;
+    };
 
 interface SkillsSettingsData {
   readonly skills: SkillDisplayItem[];
-  readonly disabledNames: readonly string[];
   readonly disabledScopes: readonly ActiveSkillSourceScope[];
   readonly issueCount: number;
 }
@@ -48,7 +51,6 @@ export function SkillsSettingsForm(
           const result = yield* Skills.display(roots);
           return {
             skills: result.skills,
-            disabledNames: yield* Settings.get(roots, DISABLED_SKILLS_SETTING),
             disabledScopes: yield* Settings.get(
               roots,
               DISABLED_SKILL_SOURCES_SETTING,
@@ -64,13 +66,18 @@ export function SkillsSettingsForm(
           description: enabledLabel(!data.disabledScopes.includes(scope)),
         })),
         ...data.skills.map((skill) => ({
-          value: { kind: 'skill' as const, name: skill.name },
+          value: {
+            kind: 'skill' as const,
+            name: skill.name,
+            enabled: skill.enabled,
+          },
           label: skill.name,
           description: joinFacts([
             skill.label,
             enabledLabel(skill.enabled),
             skill.description,
           ]),
+          disabled: skill.locked,
         })),
       ]}
       availableRows={props.availableRows}
@@ -84,16 +91,23 @@ export function SkillsSettingsForm(
       }
       action="toggle"
       onSelect={(toggle, { data, update }) => {
-        const row =
+        const write =
           toggle.kind === 'source'
-            ? DISABLED_SKILL_SOURCES_SETTING
-            : DISABLED_SKILLS_SETTING;
-        const current =
-          toggle.kind === 'source' ? data.disabledScopes : data.disabledNames;
-        const value = toggle.kind === 'source' ? toggle.scope : toggle.name;
+            ? setSkillEnabled(
+                DISABLED_SKILL_SOURCES_SETTING,
+                toggle.scope,
+                data.disabledScopes.includes(toggle.scope),
+                roots,
+              )
+            : setSkillEnabled(
+                DISABLED_SKILLS_SETTING,
+                toggle.name,
+                !toggle.enabled,
+                roots,
+              );
         update(
           Effect.flatMap(
-            setSkillEnabled(row, value, current.includes(value), roots),
+            write,
             (result) =>
               result.kind === 'failed'
                 ? Effect.fail(result.error)
