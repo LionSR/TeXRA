@@ -128,8 +128,8 @@ interface Inputs {
   readonly dismissed: ReadonlySet<DismissibleBanner>;
   /** Whether a usable credential exists; undefined until a check answers. */
   readonly credential: boolean | undefined;
-  /** Each provider's setup model, from the read that answers `credential`. */
-  readonly setupModels: HostSnapshot['setupModels'];
+  /** The welcome page's models, from the read that answers `credential`. */
+  readonly setup: HostSnapshot['setup'];
   readonly foundProjects: HostSnapshot['foundProjects'];
   /** The user's onboarding flags; undefined until a read answers, which is
    *  not "never skipped, no run yet". */
@@ -253,7 +253,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       service: null,
       dismissed: new Set(),
       credential: undefined,
-      setupModels: [],
+      setup: { models: [], ready: false, chatGptSignIn: true },
       foundProjects: options.opensProjects ? { status: 'idle' } : null,
       flags: undefined,
     });
@@ -356,8 +356,10 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       Effect.gen(function* () {
         const models = yield* readSetupModels(stores);
         const launchModel = yield* setupLaunchModelOf(models);
-        const setupModels = yield* Effect.forEach(
-          models,
+        // A provider with no key is one of the page's ways to add a model,
+        // not a row.
+        const shown = yield* Effect.forEach(
+          models.filter(({ option }) => option.availability !== 'missing-key'),
           ({ provider, option }) =>
             Effect.map(getProviderDisplayName(stores, provider), (label) => ({
               provider,
@@ -368,7 +370,17 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               }),
             })),
         );
-        yield* write({ credential: launchModel !== null, setupModels });
+        const ready = launchModel !== null;
+        yield* write({
+          credential: ready,
+          setup: {
+            models: shown,
+            ready,
+            chatGptSignIn: !models.some(
+              ({ option }) => option.usageRoute === 'chatgpt-subscription',
+            ),
+          },
+        });
       }).pipe(underProjectEnv),
     );
     const loadFlags = yield* producer(
@@ -503,7 +515,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               hasCredential: s.credential,
               ...s.flags,
             }),
-      setupModels: s.setupModels,
+      setup: s.setup,
       foundProjects: s.foundProjects,
     });
 
