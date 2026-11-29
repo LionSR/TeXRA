@@ -148,6 +148,10 @@ Twelve temporary-package cases and a repeated rewrite checked escaped imports,
 missing targets, symlinks, package-name prefixes and literal examples. Both
 SDK builds passed with 237 harness and 26 LLM declarations.
 
+The Vitest suite now drives the release validator with a public entry
+that re-exports a declaration beside `dist`. The same test fails against
+the previous validator because it accepts that package.
+
 ## Harness layer direction
 
 The invariant gate now checks the existing harness layer order against
