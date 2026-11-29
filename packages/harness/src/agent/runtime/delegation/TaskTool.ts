@@ -10,7 +10,7 @@
  */
 
 // Third-party imports
-import { Effect, Result, Schema } from 'effect';
+import { Effect, Result, Schema, SubscriptionRef } from 'effect';
 
 // Local imports
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
@@ -24,6 +24,7 @@ import {
   type AgentProposal,
   type RunId,
 } from '@shared/schemas';
+import { SessionViewAccess } from '@shared/session/runHistory';
 import { defineTool, type DefinedTool } from '@tools/core/definition';
 import { optionalInput } from '@tools/core/inputSchema';
 import { errorResult, executed } from '@tools/core/result';
@@ -100,10 +101,12 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
       'A script’s own run starts no task: call `task` from the conversation that runs the script.',
     );
   // A root launched to run once ends with its process, and a task started
-  // from it would be cut off there.
-  if (run.entry.parent === null && run.toolPolicy.stopAfterCycle === true)
+  // under it, by the root or by a run it started, would be cut off there.
+  const { runs } = SubscriptionRef.getUnsafe((yield* SessionViewAccess).ref);
+  const root = runs.get(runs.get(run.runId)?.ancestors[0]?.id ?? run.runId);
+  if (root?.takesFollowUps === false)
     return errorResult(
-      'This run ends when it answers, and a task it started would be cut off with it. Use `agent`, whose call waits for its child here.',
+      'This conversation ends when its first run answers, and a task started in it would be cut off then. Use `agent`, whose call waits for its child here.',
     );
 
   // The task an earlier attempt of this call started answers it. A task
