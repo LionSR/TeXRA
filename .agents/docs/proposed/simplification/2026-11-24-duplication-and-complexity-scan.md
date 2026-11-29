@@ -115,6 +115,9 @@ table whose rows are the cases. Read items 1, 2, 5 and 6 that way.
    ~20 segments pushed imperatively with repeated `{ text, color, priority,
    policy }` boilerplate. Declare segments as a `{ when, build, priority,
    policy }` data list reduced once.
+   Landed 2026-11-29: the left group is one list of optional segments,
+   filtered once, and each segment names its `slot` in `STATUS_BAR_SLOTS`,
+   the one table of priority and fit policy per kind of segment.
 
 ## The evening run (2026-11-24): the app and the CLI
 
