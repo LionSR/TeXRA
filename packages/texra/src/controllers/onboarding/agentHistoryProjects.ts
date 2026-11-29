@@ -303,14 +303,14 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
     }
 
     const now = yield* Clock.currentTimeMillis;
-    const recent = [...byFolder]
-      .toSorted(([, a], [, b]) => b.lastActiveMs - a.lastActiveMs)
-      .slice(0, MAX_LISTED);
+    const mostRecentFirst = [...byFolder].toSorted(
+      ([, a], [, b]) => b.lastActiveMs - a.lastActiveMs,
+    );
     // A folder since deleted or moved is not offered. One that cannot be
     // looked at (no permission) could not be opened either: it is left out,
     // and the log says why.
     const existing = yield* Effect.forEach(
-      recent,
+      mostRecentFirst,
       ([folder, use]) =>
         fs.stat(folder).pipe(
           Effect.map((info): FoundProject[] =>
@@ -339,6 +339,8 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
         ),
       { concurrency: READ_CONCURRENCY },
     );
-    return existing.flat();
+    // Cut to the list's length only now, so folders that are gone never
+    // take the place of older ones that are still there.
+    return existing.flat().slice(0, MAX_LISTED);
   },
 );

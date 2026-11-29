@@ -377,6 +377,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       ),
     );
 
+    const findProjectsLane = yield* Semaphore.make(1);
+
     const hostBanners = Effect.all([loadCredential, loadDependencies], {
       concurrency: 'unbounded',
       discard: true,
@@ -545,6 +547,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               }),
         ),
       setServiceBanner: (service) => write({ service }),
+      // One read at a time: a second ask waits for the first, so the offer
+      // a failed read puts back is never another read's `reading`.
       findProjects: Effect.gen(function* () {
         const before = (yield* SubscriptionRef.get(inputs)).foundProjects;
         yield* write({ foundProjects: { status: 'reading' } });
@@ -558,7 +562,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
             projects: projects.filter(({ path }) => path !== options.root),
           },
         });
-      }),
+      }).pipe(findProjectsLane.withPermit),
       openFoundProjects: (paths, open) =>
         Effect.gen(function* () {
           const { foundProjects } = yield* SubscriptionRef.get(inputs);
