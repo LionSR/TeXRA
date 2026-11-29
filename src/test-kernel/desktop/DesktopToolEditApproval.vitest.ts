@@ -71,23 +71,13 @@ const review = Effect.gen(function* () {
       // The previews the host staged, as each program produces one.
       const staged: ToolEditPreview[] = [];
       const host = new DesktopToolEditApprovalHost({
-        spawn: (program) => {
-          spawn(program);
-        },
-        focused: () => focused,
-        ui: {
-          openPath: (filePath) =>
-            Effect.sync(() => {
-              opened.push(filePath);
-            }),
-          openBuildDisplay: () => Effect.void,
-          openDiff: () => Effect.void,
-          notify: (level, message) =>
-            Effect.sync(() => {
-              if (level === 'warning') warnings.push(message);
-            }),
-          closeDiff: () => Effect.void,
-        },
+        openPath: (filePath) =>
+          Effect.sync(() => {
+            opened.push(filePath);
+          }),
+        openBuildDisplay: () => Effect.void,
+        openDiff: () => Effect.void,
+        closeDiff: () => Effect.void,
       });
       const stageOnHost = host.stagePreview.bind(host);
       vi.spyOn(host, 'stagePreview').mockImplementation((request, warn) =>
@@ -97,6 +87,11 @@ const review = Effect.gen(function* () {
       );
       const controller = new ToolEditApprovalController({
         host,
+        notify: (level, message) =>
+          Effect.sync(() => {
+            if (level === 'warning') warnings.push(message);
+          }),
+        focused: () => focused,
         session: localSession,
         roots,
       });

@@ -27,7 +27,6 @@ import { createDesktopHostRequests } from './desktopHostRequests.js';
 import { createDesktopPtyHost } from './desktopPtyHost.js';
 import { DesktopToolEditApprovalHost } from './desktopToolEditApproval.js';
 import { createDesktopWorkspaceIpc } from './desktopWorkspaceIpc.js';
-import { desktopSpawner, type DesktopSpawn } from './desktopWindows.js';
 import { parsedRoute, type DesktopCommandRoute } from './desktopIpcTypes.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type {
@@ -98,11 +97,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
     /** Each document/project owns one auxiliary transport and its resources.
      *  Callbacks capture the project before any asynchronous file or PTY work,
      *  and a released binding's late callbacks are dropped. */
-    const createProjectWorkspace = (
-      project: DesktopProject,
-      spawn: DesktopSpawn,
-      cwd: string,
-    ) => {
+    const createProjectWorkspace = (project: DesktopProject, cwd: string) => {
       let released = false;
       const post = (message: DesktopWorkspaceReply) =>
         !released && host.post({ ...message, session: project.key });
@@ -136,14 +131,8 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
     const bindProject = Effect.fn('desktop.bindProject')(function* (
       project: DesktopProject,
     ) {
-      const spawn = desktopSpawner(
-        runtime,
-        yield* Scope.Scope,
-        project.roots.workspace,
-      );
       const { workspace, release } = createProjectWorkspace(
         project,
-        spawn,
         yield* terminalCwd(project.roots.workspace),
       );
       const hosts = host.forProject(project);
@@ -154,7 +143,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       // focused reports it then.
       const shown = () =>
         SubscriptionRef.getUnsafe(projects.state).activeKey === project.key;
-      const focused = Stream.merge(
+      const gained = Stream.merge(
         Stream.callback<void>((queue) =>
           Effect.acquireRelease(
             Effect.sync(() => {
@@ -190,15 +179,8 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         // The tool-edit preview: staged copies of the original and proposed
         // content the review pane diffs, for each tool edit the project's
         // session lists, here or in the service.
-        toolEdits: new DesktopToolEditApprovalHost({
-          ui: {
-            ...hosts.toolEditPreview,
-            notify: hosts.run.notify,
-          },
-          spawn,
-          focused: () => shown() && host.window.isFocused(),
-        }),
-        focused,
+        toolEdits: new DesktopToolEditApprovalHost(hosts.toolEditPreview),
+        focus: { now: () => shown() && host.window.isFocused(), gained },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({
           host: hosts.run,

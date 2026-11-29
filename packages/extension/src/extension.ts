@@ -224,9 +224,9 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
             );
       // VS Code restarts the extension host when the first workspace folder
       // changes, so the configuration stores stay pinned for this process.
-      // Forked: a notification waits for the person, and activation does not.
-      const warn = (message: string) =>
-        Effect.sync(() => fork(vscodeUi.notify('warning', message)));
+      // A notice returns once it is shown, so activation does not wait for
+      // the person.
+      const warn = (message: string) => vscodeUi.notify('warning', message);
       const roots = yield* openProjectRoots(
         defaultNodeStorageRoot(),
         workspaceRoot,

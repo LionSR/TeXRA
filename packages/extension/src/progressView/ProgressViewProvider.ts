@@ -230,14 +230,16 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         // goes.
         toolEdits: new VscodeToolEditApprovalHost(
           path.join(storageRoot.fsPath, 'tool-edit-previews'),
-          fork,
           showBuilt,
         ),
-        focused: Stream.suspend(() =>
-          vscode.window.state.focused
-            ? Stream.concat(Stream.succeed(undefined), focusChanged)
-            : focusChanged,
-        ),
+        focus: {
+          now: () => vscode.window.state.focused,
+          gained: Stream.suspend(() =>
+            vscode.window.state.focused
+              ? Stream.concat(Stream.succeed(undefined), focusChanged)
+              : focusChanged,
+          ),
+        },
         draftRequests,
         host: {
           ...createExtensionHostRequests({
