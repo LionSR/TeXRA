@@ -22,7 +22,7 @@
 // for another stage's dependencies.
 
 // Node imports
-import { appendFileSync, lstatSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, statSync } from 'node:fs';
 import {
   access,
   mkdir,
@@ -64,15 +64,6 @@ function repoRelative(filePath) {
 
 function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
-}
-
-async function exists(path) {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 async function readJsonFile(path) {
@@ -509,14 +500,14 @@ async function findPackagedApp(packageRoot, asar) {
     if (!current || current.depth > 8) continue;
 
     const asarPath = join(current.path, 'app.asar');
-    if (await exists(asarPath)) {
+    if (existsSync(asarPath)) {
       return createAsarAppReader(asarPath, asar);
     }
 
     const packageJsonPath = join(current.path, 'package.json');
     if (
-      (await exists(packageJsonPath)) &&
-      (await exists(join(current.path, 'dist', 'main', 'index.js')))
+      existsSync(packageJsonPath) &&
+      existsSync(join(current.path, 'dist', 'main', 'index.js'))
     ) {
       return createDirectoryAppReader(current.path);
     }
@@ -623,7 +614,7 @@ function createAsarAppReader(asarPath, { extractFile, listPackage }) {
     label: repoRelative(asarPath),
     async exists(path) {
       if (entries.has(normalizeAsarPath(path))) return true;
-      return exists(join(resourceRoot, path));
+      return existsSync(join(resourceRoot, path));
     },
     async isDirectory(path) {
       const normalizedPath = normalizeAsarPath(path);
@@ -672,7 +663,7 @@ function createDirectoryAppReader(appRoot) {
   return {
     label: repoRelative(appRoot),
     exists(path) {
-      return exists(join(appRoot, path));
+      return existsSync(join(appRoot, path));
     },
     async isDirectory(path) {
       const entryStat = statSync(join(appRoot, path), {
