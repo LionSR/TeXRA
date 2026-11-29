@@ -72,7 +72,6 @@ import {
   PROGRAM_TOOL_NAME,
   programGrants,
   runsScript,
-  SKILL_CATALOG_MAX_SKILLS,
   type OfferedTool,
   SCRIPT_TOOL_NAME,
 } from '@shared/schemas';
@@ -226,14 +225,6 @@ function describedAtFreeze<T extends ResolvedTools>(
   };
 }
 
-/** Whether a catalog entry ships from a core source or from a plugin in
- *  `contributors`: the skills a step draws on, and the activations it
- *  resolves. */
-const contributedBy =
-  (contributors: ReadonlySet<string>) =>
-  ({ plugin }: Pick<SkillCatalogEntry, 'plugin'>) =>
-    plugin === null || contributors.has(plugin);
-
 /**
  * Open the run's next step: read the switches and pin the tools they give
  * in the session's catalog (`SessionTools.pin`), release the previous
@@ -378,14 +369,11 @@ const openStep = Effect.fn('Step.open')(function* (
       listing || names.length > 0
         ? yield* loadRuntimeSkillCatalog({
             roots,
-            plugins: { loadable: skills.plugins, withheld: [] },
+            skills,
             named: [...names, ...(recordedSkills ?? [])],
           })
         : { catalog: [], named: [], issues: [] };
-    const contributes = contributedBy(contributors);
-    const byName = new Map(
-      catalog.named.filter(contributes).map((entry) => [entry.name, entry]),
-    );
+    const byName = new Map(catalog.named.map((entry) => [entry.name, entry]));
     // A skill the run recorded (listed, or activated by its user) that this
     // step does not offer, its plugin withdrawn or the skill gone, is left
     // out and named, as a recorded tool is (`heldToRecord`).
@@ -396,12 +384,10 @@ const openStep = Effect.fn('Step.open')(function* (
         if (entry === undefined) notOffered.add(name);
         return entry ?? [];
       });
-    // Those of core sources and of the plugins it draws on, bounded after
-    // the filter, so a withdrawn plugin's skills never push a listed one out.
     const listed = !listing
       ? []
       : recordedSkills === null
-        ? catalog.catalog.filter(contributes).slice(0, SKILL_CATALOG_MAX_SKILLS)
+        ? catalog.catalog
         : offered(recordedSkills);
     // An activated skill this step cannot find is reported as the listed
     // ones are.
@@ -654,14 +640,10 @@ export const resolveActivations = Effect.fn('Step.resolveActivations')(
     const roots = yield* SessionRoots;
     const { named } = yield* loadRuntimeSkillCatalog({
       roots,
-      plugins: { loadable: open.skills.plugins, withheld: [] },
+      skills: open.skills,
       named: names,
     });
-    const resolved = new Set(
-      named
-        .filter(contributedBy(open.skills.contributors))
-        .map(({ name }) => name),
-    );
+    const resolved = new Set(named.map(({ name }) => name));
     return names.filter((name) => resolved.has(name));
   },
 );

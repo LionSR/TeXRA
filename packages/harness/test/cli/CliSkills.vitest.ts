@@ -10,6 +10,7 @@ import { pluginDataDir } from '@common/plugins/pluginHooks';
 import {
   disablePlugin,
   enablePlugin,
+  installedPluginId,
   readInstalledPluginLoad,
 } from '@common/plugins/pluginTrust';
 import {
@@ -89,9 +90,10 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
           );
         });
         const stores = makeFakeSettingsStores().stores;
-        // The run catalog over the installed plugins as they load now.
+        // The run catalog of a step drawing on the installed plugins as
+        // they load now.
         const catalogNow = () =>
-          Effect.flatMap(readInstalledPluginLoad(stores), (plugins) =>
+          Effect.flatMap(readInstalledPluginLoad(stores), ({ loadable }) =>
             loadRuntimeSkillCatalog({
               // The roots of a listing for `resources`, its user skills
               // under no root.
@@ -100,7 +102,12 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
                 workspace: resources,
                 storageRoot: path.join(resources, 'no-storage-root'),
               } satisfies Parameters<typeof Skills.enabled>[0],
-              plugins,
+              skills: {
+                plugins: loadable,
+                contributors: new Set(
+                  loadable.map(({ record }) => installedPluginId(record.name)),
+                ),
+              },
             }).pipe(
               Effect.provideService(HostSkillSources, {
                 resourcesPath: resources,
@@ -140,20 +147,12 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
         const fromPlugin = catalog.catalog.filter((skill) =>
           skill.name.startsWith('paper-protocol:'),
         );
-        // Tagged with the installed plugin, so a step that no longer loads
-        // it lists none of them.
-        expect(fromPlugin).toEqual([
-          expect.objectContaining({
-            name: 'paper-protocol:load-paper',
-            plugin: 'plugin:paper-protocol',
-          }),
-          expect.objectContaining({
-            name: 'paper-protocol:publish-paper',
-            plugin: 'plugin:paper-protocol',
-          }),
+        expect(fromPlugin.map(({ name }) => name)).toEqual([
+          'paper-protocol:load-paper',
+          'paper-protocol:publish-paper',
         ]);
         expect(catalog.catalog).toContainEqual(
-          expect.objectContaining({ name: 'load-paper', plugin: null }),
+          expect.objectContaining({ name: 'load-paper' }),
         );
 
         // Disabled, the plugin stays installed and contributes nothing.
@@ -222,7 +221,10 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
             workspace: resources,
             storageRoot: path.join(resources, 'no-storage-root'),
           },
-          plugins: yield* readInstalledPluginLoad(stores),
+          skills: {
+            plugins: (yield* readInstalledPluginLoad(stores)).loadable,
+            contributors: new Set<string>(),
+          },
         }).pipe(
           Effect.provideService(HostSkillSources, {
             resourcesPath: resources,

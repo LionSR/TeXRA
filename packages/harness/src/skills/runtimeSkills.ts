@@ -4,6 +4,7 @@ import {
   installedPluginId,
   readInstalledPluginLoad,
   type InstalledPluginLoad,
+  type LoadablePlugin,
 } from '@common/plugins/pluginTrust';
 
 import {
@@ -39,11 +40,10 @@ import {
   DISABLED_SKILL_SOURCES_SETTING,
 } from '@shared/state/stateSettings';
 
-/** One skill in a step's catalog, as the prompt lists it, with the plugin
- *  that ships it (null for a core source). A step discovers its catalog;
- *  the system text it sends and the names it lists are what is recorded. */
+/** One skill in a step's catalog, as the prompt lists it. A step discovers
+ *  its catalog; the system text it sends and the names it lists are what
+ *  is recorded. */
 export interface SkillCatalogEntry {
-  readonly plugin: string | null;
   readonly name: string;
   readonly text: string;
 }
@@ -272,10 +272,8 @@ export const Skills = Object.freeze({
   }),
 } as const);
 
-/** One discovered skill as a step lists it: its plugin, name and listing
- *  text. */
+/** One discovered skill as a step lists it: its name and listing text. */
 const catalogEntry = ({ skill, source }: SourcedSkill): SkillCatalogEntry => ({
-  plugin: pluginIdOf(source) ?? null,
   name: skill.name,
   text: `- ${skill.name}: ${skill.description}\n  Source: ${source.label}\n  Path: ${skill.path}`,
 });
@@ -349,42 +347,46 @@ export const skillActivationText = Effect.fn('skills.activationText')(
   },
 );
 
+/**
+ * The skills one step draws on: discovery's enabled set, whatever a tool
+ * plugin's switch says, kept to core sources and the plugins the step
+ * pinned (`contributors`). `catalog` is what it lists, the first
+ * SKILL_CATALOG_MAX_SKILLS in discovery's order (source precedence, then
+ * skill directory), bounded after that filter so a plugin the step does not
+ * draw on never pushes a listed skill out; `named` is each skill of
+ * `named` it draws on, past that bound.
+ */
 export const loadRuntimeSkillCatalog = Effect.fn('skills.runtimeCatalog')(
   function* (run: {
     /** The run's session roots: its workspace (undefined with no folder
      *  open), its storage root, and the slots holding its disabled-skill
      *  lists. */
     readonly roots: SkillRoots;
-    /** The installed plugins the step accepted. */
-    readonly plugins: InstalledPluginLoad;
-    /** Skills to resolve by name from everything discovery enables, past
-     *  the listing's bound: the activated ones, or a resumed step's
+    /** The installed plugins the step accepted, and every plugin whose
+     *  skills it draws on, by id. */
+    readonly skills: {
+      readonly plugins: readonly LoadablePlugin[];
+      readonly contributors: ReadonlySet<string>;
+    };
+    /** Skills to resolve by name: the activated ones, or a resumed step's
      *  recorded listing. */
     readonly named?: readonly string[];
   }) {
-    // The enabled set the hosts list, with every tool plugin's skills
-    // whatever its switch: the step lists those of the plugins it pinned.
+    const { plugins, contributors } = run.skills;
     const disabled = yield* readSkillSwitches(run.roots);
-    const result = yield* loadEnabledRuntimeSkills(run.roots, run.plugins, {
-      ...disabled,
-      plugins: [],
-    });
-    // Discovery orders by source precedence and then skill directory. The
-    // bound applies to what a reader lists, after its switch filter, so a
-    // switched-off plugin's skills never push an enabled one out: the
-    // catalog keeps the first SKILL_CATALOG_MAX_SKILLS of core sources and
-    // of each plugin, and each step bounds what it lists (`openStep`).
-    const kept = new Map<string | undefined, number>();
-    const catalog = result.skills.filter(({ source }) => {
-      const plugin = pluginIdOf(source);
-      const count = kept.get(plugin) ?? 0;
-      kept.set(plugin, count + 1);
-      return count < SKILL_CATALOG_MAX_SKILLS;
+    const result = yield* loadEnabledRuntimeSkills(
+      run.roots,
+      { loadable: plugins, withheld: [] },
+      { ...disabled, plugins: [] },
+    );
+    const drawn = result.skills.filter((entry) => {
+      const plugin = pluginIdOf(entry.source);
+      return plugin === undefined || contributors.has(plugin);
     });
     const named = new Set(run.named);
     return {
-      catalog: catalog.map(catalogEntry),
-      named: result.skills
+      catalog: drawn.slice(0, SKILL_CATALOG_MAX_SKILLS).map(catalogEntry),
+      named: drawn
         .filter(({ skill }) => named.has(skill.name))
         .map(catalogEntry),
       issues: result.errors,
