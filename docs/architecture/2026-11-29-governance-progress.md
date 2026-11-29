@@ -148,6 +148,21 @@ Twelve temporary-package cases and a repeated rewrite checked escaped imports,
 missing targets, symlinks, package-name prefixes and literal examples. Both
 SDK builds passed with 237 harness and 26 LLM declarations.
 
+## Harness layer direction
+
+The invariant gate now checks the existing harness layer order against
+TypeScript-resolved source files. The ordered directories are defined in
+`scripts/check-harness-layers.mjs`; the harness guide describes their
+responsibilities and links to the rule. The mutual agent/tools dependency is
+the existing directory exception. Individual tool-file cycle checks still
+apply inside it.
+
+All 379 harness source files pass. Temporary violations verified relative
+and aliased paths, type imports, re-exports, literal dynamic imports, root
+entries and package self-references. A shadowed function named `require`
+and text inside strings, comments and regexes are excluded. Resolving a
+runtime-selected native plugin URL is outside this static check.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining
