@@ -10,6 +10,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { ensureError } from '@texra-ai/worldline/schemas';
 import {
   subscriptionProvider,
+  verificationTarget,
   type SubscriptionProviderId,
   type SubscriptionSignInPresenter,
   type SubscriptionSignOutResult,
@@ -83,8 +84,7 @@ export const signInCliSubscription = Effect.fn(
           displayName,
           {
             ...prompt,
-            verificationUrl:
-              prompt.verificationUrlComplete ?? prompt.verificationUrl,
+            verificationUrl: verificationTarget(prompt),
           },
           false,
         );

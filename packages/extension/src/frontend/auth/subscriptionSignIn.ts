@@ -12,7 +12,9 @@ import {
 } from '@frontend/ui/errorHandlingUtils';
 import { withVSCodeProgress } from '@frontend/ui/progress';
 import {
+  deviceCodeDetail,
   subscriptionProvider,
+  verificationTarget,
   type SubscriptionAccount,
   type SubscriptionProvider,
   type SubscriptionProviderId,
@@ -33,28 +35,13 @@ function vscodePresenter(
   return {
     presentDeviceCode: Effect.fn('presentDeviceCode')(
       function* (prompt, reason) {
-        const copied = yield* copyText(prompt.userCode).pipe(
-          Effect.as(true),
-          Effect.catch((error) =>
-            Effect.logWarning(
-              SIGN_IN_PROMPT.codeCopyFailed(displayName, error.message),
-            ).pipe(Effect.as(false)),
-          ),
-        );
-        const steps = SIGN_IN_PROMPT.deviceCodeSteps(
-          displayName,
-          prompt,
-          copied,
-        );
         const choice = yield* vscodeUi.ask(
           'info',
-          reason === undefined ? steps : `${reason}\n\n${steps}`,
+          yield* deviceCodeDetail(copyText, displayName, prompt, reason),
           { items: [SIGN_IN_PROMPT.openVerificationLabel] },
         );
         if (choice === SIGN_IN_PROMPT.openVerificationLabel) {
-          yield* vscodeOpener.openExternal(
-            prompt.verificationUrlComplete ?? prompt.verificationUrl,
-          );
+          yield* vscodeOpener.openExternal(verificationTarget(prompt));
         }
       },
       Effect.catch((error) =>
