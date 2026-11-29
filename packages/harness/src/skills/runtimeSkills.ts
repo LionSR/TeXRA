@@ -18,9 +18,6 @@ import { readDisabledTools } from '@shared/state/disabledTools';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 import { Settings } from '@shared/config/settings';
 import type { SettingsStores } from '@shared/config/settings';
-import { isPathWithin } from '@utils/core/pathCore';
-import { canonicalizePath } from '@utils/files/canonicalPath';
-import { ensureError, toErrorMessage } from '@utils/errors/errorMessage';
 import { appEnvName } from '@utils/system/appNamespace';
 import { homeDirectory } from '@utils/system/platformPaths';
 
@@ -43,15 +40,12 @@ import {
 } from '@shared/state/stateSettings';
 
 /** One skill in a step's catalog, as the prompt lists it, with the plugin
- *  that ships it (null for a core source) and the directory tools may read
- *  while a step lists or activated it (null when the workspace already
- *  holds it). A step discovers its catalog; the system text it sends and
- *  the names it lists are what is recorded. */
+ *  that ships it (null for a core source). A step discovers its catalog;
+ *  the system text it sends and the names it lists are what is recorded. */
 export interface SkillCatalogEntry {
   readonly plugin: string | null;
   readonly name: string;
   readonly text: string;
-  readonly directory: string | null;
 }
 
 /**
@@ -278,51 +272,13 @@ export const Skills = Object.freeze({
   }),
 } as const);
 
-/** A skill's directory could not be resolved to its canonical place. */
-class SkillDirectoryUnverified extends Schema.TaggedError<SkillDirectoryUnverified>()(
-  'SkillDirectoryUnverified',
-  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
-) {}
-
-/**
- * One discovered skill as a step lists it: its plugin, name and listing
- * text, and the directory tools may read while the step lists or activated
- * it: its canonical place (the one pipeline external-root lookups use), when
- * outside the workspace, which already holds the rest. One whose place
- * cannot be verified is not granted, which is worth a warning, not a run.
- */
-const catalogEntry = (
-  workspaceRoot: string | undefined,
-  { skill, source }: SourcedSkill,
-): Effect.Effect<SkillCatalogEntry> =>
-  Effect.try({
-    try: () => canonicalizePath(skill.baseDir),
-    catch: (cause) =>
-      new SkillDirectoryUnverified({
-        message: ensureError(cause).message,
-        cause,
-      }),
-  }).pipe(
-    Effect.map((real) =>
-      workspaceRoot !== undefined && isPathWithin(workspaceRoot, real)
-        ? null
-        : real,
-    ),
-    Effect.catch((error) =>
-      Effect.as(
-        Effect.logWarning(
-          `Skill ${skill.name} is not readable by tools: ${toErrorMessage(error)}`,
-        ),
-        null,
-      ),
-    ),
-    Effect.map((directory) => ({
-      plugin: pluginIdOf(source) ?? null,
-      name: skill.name,
-      text: `- ${skill.name}: ${skill.description}\n  Source: ${source.label}\n  Path: ${skill.path}`,
-      directory,
-    })),
-  );
+/** One discovered skill as a step lists it: its plugin, name and listing
+ *  text. */
+const catalogEntry = ({ skill, source }: SourcedSkill): SkillCatalogEntry => ({
+  plugin: pluginIdOf(source) ?? null,
+  name: skill.name,
+  text: `- ${skill.name}: ${skill.description}\n  Source: ${source.label}\n  Path: ${skill.path}`,
+});
 
 /**
  * The block a message carries to activate one skill: the instruction to
@@ -426,22 +382,11 @@ export const loadRuntimeSkillCatalog = Effect.fn('skills.runtimeCatalog')(
       return count < SKILL_CATALOG_MAX_SKILLS;
     });
     const named = new Set(run.named);
-    // A skill in both lists is canonicalized once.
-    const built = new Map<SourcedSkill, SkillCatalogEntry>();
-    const entryOf = (entry: SourcedSkill) => {
-      const known = built.get(entry);
-      return known === undefined
-        ? catalogEntry(run.roots.workspace, entry).pipe(
-            Effect.tap((made) => Effect.sync(() => built.set(entry, made))),
-          )
-        : Effect.succeed(known);
-    };
     return {
-      catalog: yield* Effect.forEach(catalog, entryOf),
-      named: yield* Effect.forEach(
-        result.skills.filter(({ skill }) => named.has(skill.name)),
-        entryOf,
-      ),
+      catalog: catalog.map(catalogEntry),
+      named: result.skills
+        .filter(({ skill }) => named.has(skill.name))
+        .map(catalogEntry),
       issues: result.errors,
     };
   },
