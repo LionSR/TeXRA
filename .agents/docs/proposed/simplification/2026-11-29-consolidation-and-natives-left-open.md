@@ -45,12 +45,9 @@ note are unchanged. `buildCli` in
    helper in `electronApp.ts` that registers both hooks and takes what to
    prepare before the launch serves all three; it was not written here
    because the e2e suites run only nightly and this run could not run them.
-2. **`validate-artifacts.mjs` builds two specifier patterns by hand**
-   (`packages/harness/scripts/validate-artifacts.mjs`) beside the
-   `moduleSpecifier` it imports from `declarations.mjs`. Reading the
-   specifier once and comparing names also catches a bare
-   `import 'openai'`, which the provider pattern misses, so the check gets
-   stricter; confirm no built declaration trips it first.
+2. **Implemented.** The artifact validator uses the shared declaration
+   specifier matcher for internal aliases and provider imports, including
+   side-effect imports. Both SDK builds exercise the check.
 3. **`serviceClient.spec.ts` finds the project store by prefix twice**
    beside `findWorkspaceStoragePath` (`electronApp.ts`), which returns a path
    before the directory exists; the polled caller needs an existence guard.

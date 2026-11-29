@@ -33,9 +33,9 @@ export async function readDeclaration(file) {
   );
 }
 
-/** The declaration files an entry declaration reaches through relative imports. */
-export async function reachableDeclarations(entry) {
-  const pending = [entry];
+/** The declaration files the published entries reach through relative imports. */
+export async function reachableDeclarations(entries) {
+  const pending = [...entries];
   const visited = new Set();
   while (pending.length > 0) {
     const declaration = pending.pop();

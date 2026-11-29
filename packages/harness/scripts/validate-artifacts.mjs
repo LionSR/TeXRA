@@ -36,16 +36,10 @@ const publishedExports = Object.fromEntries(
 // published entries reach and no others: an unreachable one is dead weight,
 // and its imports (a devDependency's types, a bundled vendor's) would not
 // resolve for a consumer who type-checks the whole package.
-const entryGraphs = new Map();
-for (const [entry, target] of Object.entries(publishedExports)) {
-  entryGraphs.set(
-    entry,
-    await reachableDeclarations(path.resolve(packageRoot, target.types)),
-  );
-}
-const shipped = new Set(
-  [...entryGraphs.values()].flatMap((graph) => [...graph]),
+const declarationEntries = Object.values(publishedExports).map((target) =>
+  path.resolve(packageRoot, target.types),
 );
+const shipped = await reachableDeclarations(declarationEntries);
 const distFiles = () =>
   walkFiles(distRoot).map(({ absolutePath }) => absolutePath);
 const unreachable = distFiles().filter(
@@ -55,9 +49,6 @@ await Promise.all(unreachable.map((file) => rm(file)));
 
 const allFiles = distFiles();
 const declarationFiles = allFiles.filter((file) => /\.d\.m?ts$/u.test(file));
-const declarationText = (
-  await Promise.all(declarationFiles.map(readDeclaration))
-).join('\n');
 const internalAliases = Object.entries(tsconfigPaths)
   .filter(([, targets]) =>
     targets.some(
@@ -66,27 +57,6 @@ const internalAliases = Object.entries(tsconfigPaths)
   )
   .map(([pattern]) => pattern.replace(/\/\*$/u, ''));
 
-for (const forbidden of [
-  'packages/extension/src/',
-  "from 'vscode'",
-  'from "vscode"',
-  "import('vscode')",
-  'import("vscode")',
-]) {
-  if (declarationText.includes(forbidden)) {
-    throw new Error(`Forbidden declaration text remains: ${forbidden}`);
-  }
-}
-// Specifier positions only: a string that begins like an alias is not an
-// import of it.
-for (const alias of internalAliases) {
-  const quotedAlias = new RegExp(
-    `(?:\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+)['"]${alias.replaceAll('/', '\\/')}(?:/|['"])`,
-  );
-  if (quotedAlias.test(declarationText)) {
-    throw new Error(`Unresolved internal declaration alias remains: ${alias}`);
-  }
-}
 const distManifestPath = path.join(distRoot, 'package.json');
 const distType = (await isFile(distManifestPath))
   ? JSON.parse(await readFile(distManifestPath, 'utf8')).type
@@ -108,13 +78,37 @@ const declaredPackages = new Set([
   ...Object.keys(manifest.dependencies ?? {}),
   ...Object.keys(manifest.peerDependencies ?? {}),
 ]);
+const providerPackages = new Set([
+  '@anthropic-ai/sdk',
+  '@google/genai',
+  'openai',
+]);
 const importedPackages = new Set();
 
 for (const declaration of declarationFiles) {
   const source = await readDeclaration(declaration);
+  for (const forbidden of [
+    'packages/extension/src/',
+    "from 'vscode'",
+    'from "vscode"',
+    "import('vscode')",
+    'import("vscode")',
+  ]) {
+    if (source.includes(forbidden)) {
+      throw new Error(`Forbidden declaration text remains: ${forbidden}`);
+    }
+  }
   for (const match of source.matchAll(moduleSpecifier)) {
     const specifier = match.groups?.specifier;
     if (!specifier) continue;
+    const alias = internalAliases.find(
+      (name) => specifier === name || specifier.startsWith(`${name}/`),
+    );
+    if (alias) {
+      throw new Error(
+        `Unresolved internal declaration alias remains: ${alias}`,
+      );
+    }
     if (specifier.startsWith('.')) {
       if (!/\.m?js$/u.test(specifier)) {
         throw new Error(
@@ -129,29 +123,16 @@ for (const declaration of declarationFiles) {
     // break on arrival rather than here. The tsconfig alias check above cannot
     // see these: they are package names, not `paths` entries.
     if (specifier.startsWith('node:')) continue;
-    importedPackages.add(packageName(specifier));
-    if (!declaredPackages.has(packageName(specifier))) {
+    const name = packageName(specifier);
+    if (providerPackages.has(name)) {
       throw new Error(
-        `Declaration imports an undeclared package: ${declaration}: ${specifier}`,
+        `Provider type leaked into a published declaration: ${declaration}: ${specifier}`,
       );
     }
-  }
-}
-
-// Every published entry, not only the root: an entry whose declaration
-// graph reaches a provider SDK puts that provider's types back on the
-// published surface however narrow the entry looks.
-for (const [entry, entryGraph] of entryGraphs) {
-  const entryGraphText = (
-    await Promise.all([...entryGraph].map(readDeclaration))
-  ).join('\n');
-  for (const provider of ['@anthropic-ai/sdk', '@google/genai', 'openai']) {
-    const providerImport = new RegExp(
-      `(?:from|import\\s*\\()\\s*['"]${provider.replaceAll('/', '\\/')}(?:/|['"])`,
-    );
-    if (providerImport.test(entryGraphText)) {
+    importedPackages.add(name);
+    if (!declaredPackages.has(name)) {
       throw new Error(
-        `Provider type leaked into the "${entry}" entry: ${provider}`,
+        `Declaration imports an undeclared package: ${declaration}: ${specifier}`,
       );
     }
   }
@@ -209,9 +190,7 @@ checkForgottenExports({
   repositoryRoot,
   packageRoot,
   distRoot,
-  entries: Object.values(publishedExports).map((target) =>
-    path.resolve(packageRoot, target.types),
-  ),
+  entries: declarationEntries,
 });
 // The entries a browser loads (the webview frontends, the desktop renderer),
 // bundled for the browser with every import inlined, external packages
