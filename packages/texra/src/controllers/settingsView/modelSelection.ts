@@ -1,19 +1,14 @@
 // Third-party imports
-import { Effect, Predicate, Result } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports
-import {
-  type ModelConfig,
-  type ReasoningEffort,
-  resolveModelSource,
-} from '@texra-ai/llm';
+import { type ModelConfig, resolveModelSource } from '@texra-ai/llm';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import {
   enableableModels,
   getEnabledModels,
   getHelperModelName,
   readModelOptions,
-  REASONING_LEVELS_KEY,
 } from '@texra-ai/worldline/host';
 import {
   MODEL_SOURCE_ORDER,
@@ -25,11 +20,7 @@ import {
   isFastFirstResponseModel,
 } from '@texra/shared/model/modelPicker';
 import { modelOptionsFrom } from '@texra/model/modelOptions';
-import {
-  type Secrets,
-  type SettingsStores,
-  StateWriteFailed,
-} from '@texra-ai/worldline/plugins';
+import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
 
 import { SettingsRequestFailed } from './settingsHostBindings';
 
@@ -64,26 +55,6 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
     return { models, helperModel };
   },
 );
-
-/** Save one model's reasoning level. */
-export function setReasoningLevel(
-  globalState: SettingsStores['globalState'],
-  input: { modelName: string; level: ReasoningEffort },
-): Effect.Effect<void, StateWriteFailed> {
-  // One read-modify-write at the store's authority: hosts in separate
-  // processes share the record, so a get-then-update would drop a
-  // concurrent write. The stored record is carried as written, so every
-  // entry goes back to storage; reads that need the effort go through
-  // `reasoningEffortOverrides`.
-  const { key } = REASONING_LEVELS_KEY;
-  return globalState.modify([key], ({ [key]: stored }) => {
-    const overrides: Record<string, unknown> = {
-      ...(Predicate.isObject(stored) && stored),
-      [input.modelName]: input.level,
-    };
-    return Result.succeed([undefined, { [key]: overrides }] as const);
-  });
-}
 
 const buildSelectionItems = Effect.fn('buildModelSelectionItems')(function* (
   stores: SettingsStores,

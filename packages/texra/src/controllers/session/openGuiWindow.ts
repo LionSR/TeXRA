@@ -28,11 +28,11 @@ import {
   workspaceEnvironmentLayer,
   type PresentationEventHandlers,
   type ProcessServices,
+  setReasoningLevel,
 } from '@texra-ai/worldline/host';
 import { workspaceRelativePath } from '@texra-ai/worldline/node';
 import {
   AppSignals,
-  emitAppSignal,
   Secrets,
   ToolRegistry,
   type StorageFs,
@@ -78,7 +78,6 @@ import {
   type WindowClient,
   type WindowHost,
 } from '@texra/controllers/server/windowHost';
-import { setReasoningLevel } from '@texra/controllers/settingsView/modelSelection';
 import { texraGuideUrl } from '@ui/copy/guide';
 import { HISTORY_SOURCES } from '@ui/copy/onboarding';
 import { pickLauncherFiles, type OpenFilesDialog } from './launcherFilePicker';
@@ -654,8 +653,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             modelName: request.model,
             level: request.level,
           });
-          // The rows name the level a run sends: reload them in every window.
-          yield* emitAppSignal('modelAccessChanged', undefined);
           return done;
         case 'apiKeyBanner':
           yield* request.action === 'set'

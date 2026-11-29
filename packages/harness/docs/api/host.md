@@ -956,15 +956,6 @@ The orphaned stores and aside copies under `storageRoot`.
 const readStorageInventory: (storageRoot: string) => Effect<{ orphans: { readonly directory: string; readonly bytes: number; readonly why: string; }[]; asides: { readonly path: string; readonly bytes: number; }[]; skipped: { readonly path: string; readonly message: string; }[]; }, DatabaseReadFailed | PlatformError, FileSystem | GlobalValues | AppNamespace>
 ```
 
-## REASONING_LEVELS_KEY
-
-The user's saved reasoning effort per model reference. Its entries stay
-unparsed in the record so a write keeps every entry, readable or not.
-
-```ts
-const REASONING_LEVELS_KEY: { readonly key: "reasoningLevels"; readonly slot: "globalState"; readonly schema: withDecodingDefault<$Record<String, Unknown>, never>; }
-```
-
 ## redactDiagnostics
 
 Text a host shows as a diagnostic (a health report, a log viewer, an
@@ -1224,6 +1215,15 @@ function setModelEnabled(input: {
   readonly enabled: boolean;
   readonly stores: Pick<SettingsStores, 'config' | 'globalState'>;
 })
+```
+
+## setReasoningLevel
+
+Save one model's reasoning level and announce it, so every window's model
+rows reload with the level a run now sends.
+
+```ts
+const setReasoningLevel: (globalState: StateStore, input: { modelName: string; level: ReasoningEffort; }) => Effect<void, StateWriteFailed, AppSignals>
 ```
 
 ## SkillIssueCode

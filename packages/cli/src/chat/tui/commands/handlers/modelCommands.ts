@@ -1,11 +1,12 @@
 import { Effect } from 'effect';
 
 import { selectModel, type ReasoningEffort } from '@texra-ai/llm';
-import type { ProcessServices } from '@texra-ai/worldline/host';
-import { emitAppSignal } from '@texra-ai/worldline/plugins';
+import {
+  type ProcessServices,
+  setReasoningLevel,
+} from '@texra-ai/worldline/host';
 import { getModelLabel } from '@texra-ai/worldline/schemas';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
-import { setReasoningLevel } from '@texra/controllers/settingsView/modelSelection';
 import { loadModelOptions } from '@texra/model/setupCredentialAccess';
 import {
   modelChoiceWithEffort,
@@ -33,16 +34,6 @@ export function currentChatModel(
   const run = runViewOf(currentView(), runId);
   return run?.queuedModel ?? run?.model ?? sessionMeta.get().model;
 }
-
-/** Persist `level` for `modelName` and notify listeners (matching desktop). */
-const saveReasoningLevel = Effect.fn('saveReasoningLevel')(function* (
-  stores: SlashCommandContext['stores'],
-  modelName: string,
-  level: ReasoningEffort,
-) {
-  yield* setReasoningLevel(stores.globalState, { modelName, level });
-  yield* emitAppSignal('modelAccessChanged', undefined);
-});
 
 /** Parse a typed effort token or display label (`xhigh`, `extra high`, `extra-high`). */
 function parseCliReasoningEffort(input: string): ReasoningEffort | undefined {
@@ -168,7 +159,8 @@ export const applyCliModelPick = Effect.fn('applyCliModelPick')(function* (
   const nextModel = modelChoiceWithEffort(ref, level, current);
   yield* commitChatModelChange(nextModel, context, {
     messages: MODEL_SWITCH_MESSAGES,
-    afterAccepted: () => saveReasoningLevel(context.stores, ref, level),
+    afterAccepted: () =>
+      setReasoningLevel(context.stores.globalState, { modelName: ref, level }),
   });
 });
 
@@ -206,7 +198,11 @@ export const applyCliEffortSelection = Effect.fn('applyCliEffortSelection')(
         switched: () =>
           `Reasoning effort set to ${levelLabel} for ${label}. Future turns will use it.`,
       },
-      afterAccepted: () => saveReasoningLevel(context.stores, ref, level),
+      afterAccepted: () =>
+        setReasoningLevel(context.stores.globalState, {
+          modelName: ref,
+          level,
+        }),
     });
   },
 );

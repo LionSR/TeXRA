@@ -34,3 +34,7 @@ already landed: `cliModelCandidates`
    terminal cannot set a level. Decide whether the CLI's picker gets the row;
    the writer then belongs beside its reader,
    `packages/harness/src/model/reasoningLevel.ts`.
+   Landed 2026-11-29: #15275 gave the terminal's picker the row, so
+   `setReasoningLevel` is in `reasoningLevel.ts` beside its reader, exported
+   from `@texra-ai/worldline/host` in place of `REASONING_LEVELS_KEY`, and
+   announces `modelAccessChanged` itself, which both callers did after it.

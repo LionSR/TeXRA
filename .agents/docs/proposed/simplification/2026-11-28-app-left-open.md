@@ -53,6 +53,8 @@ holds.
    picker the row and imports the writer from there, so the move to its
    reader, `packages/harness/src/model/reasoningLevel.ts`,
    waits for that PR.
+   Landed 2026-11-29: the writer is in `reasoningLevel.ts` (item 2 of the
+   2026-11-27 ownership note).
 4. **`ModelSelectionItem` declares a field its producer never writes.** It
    spreads `ModelAvailabilityFieldsSchema.fields`
    (`shared/settingsView/settingsViewMessages.ts`), so the wire admits
