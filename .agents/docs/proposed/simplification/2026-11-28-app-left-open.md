@@ -146,6 +146,9 @@ Open, in the order worth taking:
    `packages/texra/src/controllers/session/workspaceFileOptions.ts` alone.
    Moving it beside its caller is a file in another worker's area this
    run; take it with the next pass over `controllers/session/`.
+   Landed 2026-11-29: the search is the body of `findLabelInWorkspace`,
+   which reads and opens directly; `labelSearch.ts` and its two ports are
+   gone.
 
 Checked and left alone:
 

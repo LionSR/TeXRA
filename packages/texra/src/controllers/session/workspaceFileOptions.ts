@@ -4,20 +4,24 @@
  * listed by one shared walk (`listWorkspaceFiles`), so both hosts list the
  * same files for the same folder.
  */
-import { Effect } from 'effect';
+import { Effect, Option, RegExp as EffectRegExp, Result } from 'effect';
 
 import { readNormalizedFile } from '@texra-ai/worldline/node';
 import { WorkspaceFs } from '@texra-ai/worldline/plugins';
-import { openFirstLabelMatch } from '@latex/labelSearch';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
 import { listWorkspaceFiles } from '@texra/common/files/workspaceFileListing';
 
 /**
  * Reveal the first input or context file of the workspace that defines
- * `\label{label}` (`openFirstLabelMatch`), read through the session's
- * workspace view; `open` is the host's verb, given the match's absolute path
- * and 1-based line. `false` when no file defines it or no workspace is
- * open.
+ * `\label{label}`, read through the session's workspace view; `open` is the
+ * host's verb, given the match's absolute path and 1-based line. `false`
+ * when no file defines it or no workspace is open.
+ *
+ * A file that cannot be read is logged and skipped, and so is a match `open`
+ * fails on, so a transient failure on one file falls through to another that
+ * defines the same label. When the label was found but no match could be
+ * opened, the last failure is the answer: a label that exists is never
+ * reported missing.
  */
 export const findLabelInWorkspace = Effect.fn(
   'workspaceFileOptions.findLabelInWorkspace',
@@ -36,15 +40,39 @@ export const findLabelInWorkspace = Effect.fn(
     links: 'follow',
   });
   const workspaceFs = yield* WorkspaceFs;
-  return yield* openFirstLabelMatch(
-    label,
-    new Set([...inputs.files, ...contexts.files]),
-    (file) => readNormalizedFile(workspaceFs, file),
-    (file, line) =>
-      workspaceFs
-        .resolve(file)
-        .pipe(Effect.flatMap((absolutePath) => open(absolutePath, line))),
+  const pattern = new RegExp(
+    `\\\\label\\{${EffectRegExp.escape(label)}\\}`,
+    'm',
   );
+  const openAt = (file: string, line: number) =>
+    workspaceFs
+      .resolve(file)
+      .pipe(Effect.flatMap((absolutePath) => open(absolutePath, line)));
+  let unopened: Option.Option<Effect.Error<ReturnType<typeof openAt>>> =
+    Option.none();
+  for (const file of new Set([...inputs.files, ...contexts.files])) {
+    const content = yield* Effect.result(readNormalizedFile(workspaceFs, file));
+    if (Result.isFailure(content)) {
+      yield* Effect.logWarning(
+        `Skipping ${file} in the label search`,
+        content.failure,
+      );
+      continue;
+    }
+    const text = content.success;
+    const match = text.match(pattern);
+    if (!match || match.index === undefined) continue;
+    const line = text.slice(0, match.index).split('\n').length;
+    const opened = yield* Effect.result(openAt(file, line));
+    if (Result.isSuccess(opened)) return true;
+    yield* Effect.logWarning(
+      `The match for ${label} in ${file} could not be opened`,
+      opened.failure,
+    );
+    unopened = Option.some(opened.failure);
+  }
+  if (Option.isSome(unopened)) return yield* Effect.fail(unopened.value);
+  return false;
 });
 
 /** The files of the workspace a program can take as input. */
