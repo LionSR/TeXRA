@@ -1482,6 +1482,15 @@ function pluralize(
 ): string
 ```
 
+## PositiveIntSchema
+
+A whole number that is one or more: a sequence number, a version, a
+limit, a millisecond timestamp.
+
+```ts
+const PositiveIntSchema: Int
+```
+
 ## previewLabel
 
 Truncate `text` to a fixed preview width. Unlike {@link truncateSummary},
@@ -2312,7 +2321,7 @@ type SkillDisplayItem = typeof SkillDisplayItemSchema.Type;
 One discovered skill projected for host settings displays.
 
 ```ts
-const SkillDisplayItemSchema: Struct<{ readonly name: String; readonly description: String; readonly scope: Literals<readonly ["bundled", "user", "project", "interop", "custom"]>; readonly label: String; readonly path: String; readonly enabled: Boolean; }>
+const SkillDisplayItemSchema: Struct<{ readonly name: String; readonly description: String; readonly scope: Literals<readonly ["bundled", "user", "project", "interop", "custom"]>; readonly label: String; readonly path: String; readonly enabled: Boolean; readonly locked: Boolean; }>
 ```
 
 ## SkillNameSchema
