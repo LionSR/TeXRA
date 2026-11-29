@@ -276,7 +276,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       yield* Deferred.succeed(built, view);
       yield* Effect.forkScoped(view.followAttention());
       yield* view.followWorkspace();
-      yield* gui.snapshot.refresh;
       yield* Effect.logDebug('ProgressViewProvider initialized').pipe(
         withLogChannel(CHANNEL),
       );

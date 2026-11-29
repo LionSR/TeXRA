@@ -207,7 +207,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         (attached) => attached.close,
       ).pipe(Effect.orDie);
       yield* Effect.addFinalizer(() => release);
-      yield* Effect.forkScoped(snapshot.refresh);
       return { bridge, port, workspace };
     });
 
