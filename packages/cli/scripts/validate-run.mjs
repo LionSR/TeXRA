@@ -22,10 +22,10 @@ import {
   stripVTControlCharacters,
 } from 'node:util';
 
+import { loadDatabaseFixture } from '../../../scripts/bundle-fixture.mjs';
 import { loadPtySpawn } from './nodePtySpawnHelper.mjs';
 import {
   buildValidationCli,
-  projectStore,
   runCliBuild,
   splitValidationAgent,
   VALIDATION_FAKE_API_KEY,
@@ -926,8 +926,10 @@ function echoProject(cwd, config = null) {
     [VALIDATION_SCENARIOS.echo]: '1',
   });
   const ptyEnv = { ...env, ...validationModelEnv(validationFlagPath) };
+  const storage = resolveWorkspaceStoragePath(path.join(home, '.texra'), work);
   return {
     work,
+    storage,
     ptyEnv,
     /** A headless run of the agent on `instruction`: its run id. */
     firstRun: (instruction) => {
@@ -965,7 +967,7 @@ function echoProject(cwd, config = null) {
       assertSuccess(result, 'texra service stop before durable assertions');
     },
     /** The rows `sql` selects from the project's store (`storeRows`). */
-    readStore: (sql) => storeRows(projectStore(path.join(home, '.texra')), sql),
+    readStore: (sql) => storeRows(storage, sql),
     /**
      * `texra resume` with `args` under a PTY, then each exchange in turn:
      * its message typed once the chat idles, and its reply awaited. Exits
@@ -2344,8 +2346,8 @@ async function validateServiceHostCalls() {
     texraIn(project, env, args, label).stdout.trim();
   // The task's tool results, from the project's store.
   const toolResults = (runId) => {
-    const dir = projectStore(storageRoot);
-    if (dir === undefined) return [];
+    const dir = project.storage;
+    if (!existsSync(dir)) return [];
     return storeRows(
       dir,
       `SELECT e.data FROM event e
@@ -2497,9 +2499,8 @@ async function validateServiceSessionIdle() {
     // A project's session is the one holder of its store, which it keeps
     // exclusively: the session is open while a reader is refused
     // (`SQLITE_BUSY`). The service logs nothing as a session closes.
-    const sessionOpen = (prefix) => {
-      const dir = projectStore(storageRoot, prefix);
-      assert(dir !== undefined, `the ${prefix} project should have a store`);
+    const sessionOpen = (workspace) => {
+      const dir = resolveWorkspaceStoragePath(storageRoot, workspace);
       const db = new DatabaseSync(path.join(dir, 'texra.project-v1.db'), {
         readOnly: true,
       });
@@ -2515,7 +2516,10 @@ async function validateServiceSessionIdle() {
     };
     await waitFor('the first task to wait', () => ended(first));
     texra(['tasks', 'stop', first], 'texra tasks stop (first)');
-    await waitFor('the project session to close', () => !sessionOpen('work-'));
+    await waitFor(
+      'the project session to close',
+      () => !sessionOpen(project.work),
+    );
     const second = texra(
       [
         'tasks',
@@ -2530,7 +2534,7 @@ async function validateServiceSessionIdle() {
       'texra tasks start (reopened)',
     );
     await waitFor('the second task to wait', () => ended(second));
-    const otherOpen = sessionOpen('other-');
+    const otherOpen = sessionOpen(other);
     const artifactPath = writeArtifact('service-session-idle.json', {
       first,
       second,
@@ -2560,7 +2564,6 @@ async function validateServiceSessionIdle() {
 async function validateServiceProjectEnv() {
   const cwd = makeScratch('texra-cli-service-env-');
   const project = echoProject(cwd);
-  const storageRoot = path.join(cwd, 'home', '.texra');
   writeFileSync(
     path.join(project.work, '.env'),
     'TEXRA_PROJECT_CHECK=from-project-dotenv\nOPENAI_API_KEY=sk-project-dotenv\n',
@@ -2589,9 +2592,8 @@ async function validateServiceProjectEnv() {
       ],
       'texra tasks start echo_validation',
     );
-    const dir = await waitFor('the project store', () =>
-      projectStore(storageRoot),
-    );
+    const dir = project.storage;
+    await waitFor('the project store', () => existsSync(dir));
     writeFileSync(
       path.join(dir, 'config.json'),
       `${JSON.stringify({ 'texra.approvalPolicy': 'yolo' })}\n`,
@@ -2680,7 +2682,9 @@ async function validateServiceProjectMcp() {
   const alpha = echoProject(cwd);
   const home = path.join(cwd, 'home');
   const storageRoot = path.join(home, '.texra');
-  const beta = path.join(cwd, 'beta');
+  // Both workspaces have the same basename. Their project stores and MCP
+  // servers must still be distinct.
+  const beta = path.join(cwd, 'beta', path.basename(alpha.work));
   mkdirSync(path.join(beta, '.texra'), { recursive: true });
   const server = path.join(cwd, 'server.cjs');
   writeFileSync(
@@ -2748,9 +2752,8 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     // unasked.
     for (const [name, dir] of Object.entries(projects)) {
       start(dir, VALIDATION_RUNS.echo_validation, `Open ${name}`);
-      const store = await waitFor(`${name}'s project store`, () =>
-        projectStore(storageRoot, `${path.basename(dir)}-`),
-      );
+      const store = resolveWorkspaceStoragePath(storageRoot, dir);
+      await waitFor(`${name}'s project store`, () => existsSync(store));
       writeFileSync(
         path.join(store, 'config.json'),
         `${JSON.stringify({ 'texra.approvalPolicy': 'yolo' })}\n`,
@@ -2830,12 +2833,12 @@ async function validateServicePolicyOwner() {
   // view writes `texra.approvalPolicy`.
   const setPolicy = (policy) =>
     writeFileSync(
-      path.join(projectStore(storageRoot), 'config.json'),
+      path.join(project.storage, 'config.json'),
       `${JSON.stringify({ 'texra.approvalPolicy': policy })}\n`,
     );
   const rowTypes = (runId, through) =>
     storeRows(
-      projectStore(storageRoot),
+      project.storage,
       `SELECT e.type FROM event e
        JOIN event_sequence s ON s.id = e.aggregate
        WHERE s.logical_id = ? AND e."commit" <= ? ORDER BY e."commit"`,
@@ -2861,7 +2864,7 @@ async function validateServicePolicyOwner() {
       ],
       'texra tasks start echo_validation',
     );
-    await waitFor('the project store', () => projectStore(storageRoot));
+    await waitFor('the project store', () => existsSync(project.storage));
     setPolicy('yolo');
     windowA = hostWindow(storageRoot, project.work, 'answer', env);
     await waitFor('window A to attach', () =>
@@ -2897,7 +2900,7 @@ async function validateServicePolicyOwner() {
     await sleep(3_000);
     const approved = path.join(project.work, 'approved.txt');
     const setting = JSON.parse(
-      readFileSync(path.join(projectStore(storageRoot), 'config.json'), 'utf8'),
+      readFileSync(path.join(project.storage, 'config.json'), 'utf8'),
     );
     const firstCommandRan = existsSync(approved);
     const firstPrefix = firstWatch.events();
@@ -2961,7 +2964,7 @@ async function validateServicePolicyOwner() {
     // The limit is what holds it, recorded on its run.start; the project's
     // Auto-approve may land before or after that row.
     const limit = storeRows(
-      projectStore(storageRoot),
+      project.storage,
       `SELECT json_extract(e.data, '$.grants.limit') AS limit_ FROM event e
        JOIN event_sequence s ON s.id = e.aggregate
        WHERE s.logical_id = ? AND e.type = 'run.start'`,
@@ -3012,10 +3015,9 @@ async function validateServiceTasksInTui() {
   // The task's rows, from the project's own store (the chat also opens
   // the no-workspace one), each with whether it carries the follow-up.
   const taskRows = (runId) => {
-    const project = projectStore(path.join(cwd, 'home', '.texra'));
-    if (project === undefined) return [];
+    if (!existsSync(project.storage)) return [];
     return storeRows(
-      project,
+      project.storage,
       `SELECT e.type, e.data LIKE '%Ping%' AS ping FROM event e
        JOIN event_sequence s ON s.id = e.aggregate
        WHERE s.logical_id = ? ORDER BY e."commit"`,
@@ -3562,12 +3564,7 @@ function validateScriptFanoutRunCommand() {
   }
 }
 
-async function validateCliRunArtifacts(options = {}) {
-  if (options.noBuild) {
-    preflightExistingValidationBundle();
-  } else {
-    buildValidationBundle();
-  }
+async function validateCliRunArtifacts() {
   validateBinarySmoke();
   validateFileFlagMissingValues();
   await validateChatOnboardingPickers();
@@ -3619,5 +3616,8 @@ function buildValidationBundle() {
 }
 
 const args = parseArgs(process.argv.slice(2));
+if (args.noBuild) preflightExistingValidationBundle();
+else buildValidationBundle();
 
-await validateCliRunArtifacts(args);
+const { resolveWorkspaceStoragePath } = await loadDatabaseFixture();
+await validateCliRunArtifacts();

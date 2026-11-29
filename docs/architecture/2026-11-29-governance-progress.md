@@ -163,6 +163,19 @@ entries and package self-references. A shadowed function named `require`
 and text inside strings, comments and regexes are excluded. Resolving a
 runtime-selected native plugin URL is outside this static check.
 
+## CLI validation workspace identity
+
+The CLI validation scenarios now resolve the store from the data root and
+the full workspace path through the production resolver. Looking up a store
+by directory-name prefix could change the target of a SQL read or a policy
+write when projects had the same basename. Desktop and CLI scripts now
+share the existing bundled database fixture and its per-process cache.
+
+The full CLI run validation passed. Its two-project MCP journey now uses
+two workspaces named `work`. Each reached its own server, and a subsequent
+task in the first workspace reused that server. The missing-binary
+preflight and help path can both exit before building the fixture.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining

@@ -905,3 +905,15 @@ D6 and D9), approved by the owner on 2026-10-30:
   dispatch on a row's type to encode, decode, version and index it, and
   decide no fact. `STORE_LAYER` in `factOwnerRatchet.vitest.ts` names them;
   the baseline lists application readers only.
+
+## Selecting a project store in host validation (2026-11-29)
+
+**Question.** How does a test that opens several workspaces under one
+profile select a project's SQLite database or configuration?
+
+**Ruling.** Use `resolveWorkspaceStoragePath` with the same data root and
+full workspace path as the host. Node validation scripts and desktop
+fixtures load this production function through `loadDatabaseFixture`.
+Two workspaces named `work` have distinct stores. Scanning the storage
+directory by basename can read the other project's rows or write its policy.
+The CLI service MCP journey covers this case.

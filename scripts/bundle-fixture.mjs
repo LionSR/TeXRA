@@ -1,10 +1,5 @@
-/**
- * Bundles a module under `scripts/fixtures/` (a list of production exports a
- * script drives) into one ESM file and imports it. Node cannot load the
- * root's aliased TypeScript sources directly; the bundle resolves the
- * aliases through the root `tsconfig.json`.
- */
-
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
@@ -14,16 +9,27 @@ import { esmCjsGlobalsBanner } from './esm-cjs-globals-banner.mjs';
 
 const root = join(import.meta.dirname, '..');
 
-/**
- * @param {string} name the fixture module's name under `scripts/fixtures/`
- * @param {string} outfile where the bundle is written
- */
-export async function bundleFixture(name, outfile) {
+let fixture;
+
+/** The production database modules shared by desktop smoke tests and CLI
+ *  validation. Bundle once per process to resolve the source tree's aliases. */
+export function loadDatabaseFixture() {
+  fixture ??= buildDatabaseFixture();
+  return fixture;
+}
+
+async function buildDatabaseFixture() {
+  const directory = mkdtempSync(join(tmpdir(), 'texra-fixture-'));
+  process.once('exit', () =>
+    rmSync(directory, { recursive: true, force: true }),
+  );
+  // The desktop Playwright configuration externalises the bundle by name.
+  const outfile = join(directory, 'session-database-fixture.mjs');
   await build({
     // A fixture bundles the harness's sources, so it is built as every
     // other bundle of them is.
     ...harnessBundleOptions(),
-    entryPoints: [join(root, 'scripts', 'fixtures', `${name}.ts`)],
+    entryPoints: [join(root, 'scripts', 'fixtures', 'sessionDatabase.ts')],
     outfile,
     platform: 'node',
     format: 'esm',

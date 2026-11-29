@@ -9,10 +9,8 @@ import type { ChildProcess } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, test as base, expect } from '@playwright/test';
-import {
-  loadDatabaseFixture,
-  rememberOpenProject,
-} from '../../../../scripts/desktop-package-smoke-environment.mjs';
+import { loadDatabaseFixture } from '../../../../scripts/bundle-fixture.mjs';
+import { rememberOpenProject } from '../../../../scripts/desktop-package-smoke-environment.mjs';
 import { testLaunchEnv } from '../../../../scripts/isolated-home.mjs';
 import {
   servicePids,
