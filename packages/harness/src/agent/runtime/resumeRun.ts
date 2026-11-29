@@ -32,7 +32,7 @@ import {
   type AgentLaunch,
   executeAgent,
   type ExecuteAgentOptions,
-} from './executeAgent';
+} from './executeAgent'; // oxlint-disable-line import/no-cycle
 import { prepareAgentDefinition } from './AgentLaunchContext';
 import { type AgentRunServices, RunLive, RunRegistry } from './runRegistry';
 

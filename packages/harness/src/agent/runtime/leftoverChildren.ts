@@ -18,7 +18,7 @@ import { describeRefusal, NESTED_NOUNS, RUN_OUTCOME } from '@shared/schemas';
 import type { RunView } from '@shared/session/sessionView';
 import { SessionViewAccess, SessionLog } from '@shared/session/runHistory';
 
-import { resumeRun } from './resumeRun';
+import { resumeRun } from './resumeRun'; // oxlint-disable-line import/no-cycle
 import { AgentRun, type RunLaunch } from './run/AgentRun';
 import { RunRegistry } from './runRegistry';
 

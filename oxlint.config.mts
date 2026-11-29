@@ -331,6 +331,7 @@ const PROPERTY_ZONES: Zone<PropertyBan>[] = [
 
 export default defineConfig({
   plugins: ['typescript', 'unicorn', 'oxc', 'import', 'promise'],
+  options: { reportUnusedDisableDirectives: 'error' },
   categories: {
     correctness: 'error',
   },
@@ -346,10 +347,7 @@ export default defineConfig({
   },
   overrides: [
     {
-      files: [
-        'packages/harness/src/tools/**/*.ts',
-        'packages/{cli,desktop,extension,llm,texra,trace-viewer}/src/**/*.{ts,tsx}',
-      ],
+      files: ['packages/*/src/**'],
       rules: { 'import/no-cycle': 'error' },
     },
     {

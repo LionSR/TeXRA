@@ -26,9 +26,13 @@ skill discovery. The run runtime and tool engine use each other (`agent/`
 and `tools/` are the single cross-directory exception). Controllers compose
 the session stores and the SDK exposes `Sessions` and `processLayer`.
 
-Individual tool modules must remain free of runtime import cycles
-(`import/no-cycle`). Keep the plugin-facing catalog service with the table
-contracts so loading the authoring surface does not load its native loader.
+The lint gate checks runtime import cycles in all packages' source files.
+Eight imports in the existing agent resume loop have line-level exemptions.
+The rest of those modules are checked, including new imports between them.
+The [governance record](../../docs/architecture/2026-11-29-governance-progress.md)
+tracks the unresolved ownership of resume. Keep the plugin-facing catalog
+service with the table contracts so loading the authoring surface does not
+load its native loader.
 
 ## Configuration, storage, and workspace files
 

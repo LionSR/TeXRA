@@ -2,7 +2,7 @@ import { Array as Arr, Cause, Context, Effect, Exit, Order } from 'effect';
 /** Tool-use follow-up routing and continuation ownership. */
 
 import { checkpointRefusal } from '@agent/storage/continuation';
-import { resumeOwner } from '@agent/runtime/resumeRun';
+import { resumeOwner } from '@agent/runtime/resumeRun'; // oxlint-disable-line import/no-cycle
 import { LaunchKeys, RunRegistry } from '@agent/runtime/runRegistry';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { describeRefusal, type RunId } from '@shared/schemas';

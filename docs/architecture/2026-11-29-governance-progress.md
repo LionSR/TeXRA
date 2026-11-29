@@ -181,6 +181,13 @@ previously accepted cross-package imports now fail, and fourteen legal
 reverse or same-package references pass, including a nested directory
 with a host package's name. Six unresolved forbidden aliases still fail.
 
+The runtime cycle rule also covers every package's source directory.
+Before extending it, an unrestricted run reported eight imports in the
+seven agent modules involved in resume. Only those eight lines have a
+lint exemption. Adding a cyclic import between two of those same files
+still fails. The gate rejects an unused exemption when an import stops
+forming a cycle. The outstanding design decision is recorded below.
+
 ## CLI validation workspace identity
 
 The CLI validation scenarios now resolve the store from the data root and
