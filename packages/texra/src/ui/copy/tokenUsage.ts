@@ -54,7 +54,10 @@ export const OWN_USAGE_LABEL = 'Own model calls';
 /** Whether a run's agents spent anything: its tree's total is more than its
  *  own calls. Tokens too, not cost alone: under a subscription both costs
  *  can be zero while the agents' tokens are in the total. */
-export function agentsSpent(own: TokenUsageStats, total: TokenUsageStats): boolean {
+export function agentsSpent(
+  own: TokenUsageStats,
+  total: TokenUsageStats,
+): boolean {
   return (
     own.cost !== total.cost ||
     own.inputTokens !== total.inputTokens ||

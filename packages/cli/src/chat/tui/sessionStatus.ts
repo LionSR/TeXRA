@@ -79,7 +79,8 @@ export function taskCostStatus(
 
 function costStatusLines(cost: CliSessionCostStatus | undefined): string[] {
   if (cost === undefined) return [];
-  if (!agentsSpent(cost.own, cost.total)) return [`cost: ${usageCostLabel(cost.total)}`];
+  if (!agentsSpent(cost.own, cost.total))
+    return [`cost: ${usageCostLabel(cost.total)}`];
   return [
     `cost: ${usageCostLabel(cost.total)}, agents included`,
     `  ${OWN_USAGE_LABEL.toLowerCase()}: ${usageCostLabel(cost.own)}`,
