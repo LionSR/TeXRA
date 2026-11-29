@@ -106,12 +106,8 @@ export function SkillsSettingsForm(
                 roots,
               );
         update(
-          Effect.flatMap(
-            write,
-            (result) =>
-              result.kind === 'failed'
-                ? Effect.fail(result.error)
-                : Effect.void,
+          Effect.flatMap(write, (result) =>
+            result.kind === 'failed' ? Effect.fail(result.error) : Effect.void,
           ),
         );
       }}

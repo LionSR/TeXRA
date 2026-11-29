@@ -239,8 +239,8 @@ Exports: 279
 - `shortPluginId` — `const shortPluginId: (id: string) => string`
 - `SkillDisplayIssue` — `type SkillDisplayIssue = typeof SkillDisplayIssueSchema.Type; ≡ { readonly message: string; readonly path?: string | undefined; }`
 - `SkillDisplayIssueSchema` — `const SkillDisplayIssueSchema: Struct<{ readonly message: String; readonly path: optional<String>; }>`
-- `SkillDisplayItem` — `type SkillDisplayItem = typeof SkillDisplayItemSchema.Type; ≡ { readonly description: string; readonly enabled: boolean; readonly label: string; readonly name: string; readonly path: string; readonly scope: "bundled" | "custom" | "interop" | "project" | "user"; }`
-- `SkillDisplayItemSchema` — `const SkillDisplayItemSchema: Struct<{ readonly description: String; readonly enabled: Boolean; readonly label: String; readonly name: String; readonly path: String; readonly scope: Literals<readonly ["bundled", "user", "project", "interop", "custom"]>; }>`
+- `SkillDisplayItem` — `type SkillDisplayItem = typeof SkillDisplayItemSchema.Type; ≡ { readonly description: string; readonly enabled: boolean; readonly label: string; readonly locked: boolean; readonly name: string; readonly path: string; readonly scope: "bundled" | "custom" | "interop" | "project" | "user"; }`
+- `SkillDisplayItemSchema` — `const SkillDisplayItemSchema: Struct<{ readonly description: String; readonly enabled: Boolean; readonly label: String; readonly locked: Boolean; readonly name: String; readonly path: String; readonly scope: Literals<readonly ["bundled", "user", "project", "interop", "custom"]>; }>`
 - `SkillNameSchema` — `const SkillNameSchema: decodeTo<String, String, never, never>`
 - `splitContentLines` — `function splitContentLines: (text: string) => string[]`
 - `Stage` — `type Stage = typeof StageSchema.Type; ≡ { readonly end: null | { readonly at: number; readonly outcome: "cancelled" | "completed" | "failed"; }; readonly id: string; readonly name: string; readonly seqNo: number; readonly startTime: number; }`
