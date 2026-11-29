@@ -18,6 +18,7 @@ import {
   EXECUTIONS_TOOL_NAME,
   LineChangesSchema,
   PROGRAM_TOOL_NAME,
+  TASK_TOOL_NAME,
   McpToolOutputSchema,
   getProposalFileGroups,
   type ProposalFileGroup,
@@ -291,11 +292,12 @@ function buildExecutionsSections(ctx: SectionContext): ToolSection[] {
  * The `agent` tool's input derives from a host-only schema, so each
  * displayed field is read with its own guard.
  */
-/** The tools whose call launches a child run: its card shows the launch
- *  and the child's answer. */
+/** The tools whose call launches a run: its card shows the launch and,
+ *  for a child, its answer. */
 const DELEGATION_TOOLS: ReadonlySet<string> = new Set([
   AGENT_TOOL_NAME,
   PROGRAM_TOOL_NAME,
+  TASK_TOOL_NAME,
 ]);
 
 function buildDelegationSections(ctx: SectionContext): ToolSection[] {
@@ -308,7 +310,12 @@ function buildDelegationSections(ctx: SectionContext): ToolSection[] {
     program ? input.name : (input.label ?? input.agentName),
   );
   const model = asString(input.model);
-  if (agent || model) {
+  // A task names no agent: it is the calling run again, so only a model it
+  // names is worth a line.
+  if (ctx.toolName === TASK_TOOL_NAME) {
+    if (model)
+      sections.push({ kind: 'identifier', label: 'Model:', value: model });
+  } else if (agent || model) {
     sections.push({
       kind: 'identifier',
       label: program ? 'Program:' : 'Agent:',

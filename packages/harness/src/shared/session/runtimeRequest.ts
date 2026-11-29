@@ -273,6 +273,11 @@ export const StartOptionsSchema = Schema.Struct({
    *  process's environment, when its model binds and in what it hands a
    *  child agent CLI. Never stored: a resume passes them again. */
   apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /** The run's title, given by its launcher: no title is generated. */
+  title: Schema.optional(Schema.NonEmptyString),
+  /** The spend in USD at which the run and every run it starts are
+   *  stopped. */
+  maxCostUsd: Schema.optional(Schema.Finite.check(Schema.isGreaterThan(0))),
 });
 
 /**

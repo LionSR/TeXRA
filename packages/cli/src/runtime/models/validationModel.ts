@@ -372,6 +372,31 @@ function wake(t: GoldenTurn) {
   );
 }
 
+/** The task run: asked to open a task, in the project whose folder its
+ *  instruction names between angle brackets when it names one, it starts
+ *  one with `task` and says so; the task it started, the same agent on
+ *  another prompt, answers. */
+const task = (t: GoldenTurn) => {
+  const project = /Open a task in <([^>]+)>/.exec(t.said)?.[1];
+  return Effect.succeed(
+    t.said.includes('Open a task')
+      ? stepped(
+          t,
+          [
+            () => [
+              t.call('task', {
+                prompt: 'Report on the build.',
+                title: 'Build report',
+                ...(project !== undefined && { project }),
+              }),
+            ],
+          ],
+          text('Opened.'),
+        )
+      : text('Task answered.'),
+  );
+};
+
 /** The native plugin run: it installs and enables the plugin its task
  *  names, calls the tools its task names in turn, then calls its
  *  `native_echo` once, or two or three times with all but the last
@@ -498,6 +523,7 @@ const GOLDEN_SCENARIOS: ReadonlyArray<{
   { marker: 'GOLDEN-LIMITS', play: limits },
   { marker: 'GOLDEN-OWN', play: ownProgram },
   { marker: 'GOLDEN-WAKE', play: wake },
+  { marker: 'GOLDEN-TASK', play: task },
   { marker: 'GOLDEN-NATIVE', play: nativePlugin },
   { marker: 'GOLDEN-RESOURCES', play: resources },
   { marker: 'GOLDEN-PARENT', play: parent },

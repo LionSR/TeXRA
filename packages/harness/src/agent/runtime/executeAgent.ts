@@ -300,7 +300,11 @@ const runAgent = Effect.fn('executeAgent.run')(function* ({
 }: OpenedAgent) {
   const { runId, config } = launch;
   const { parent, awaited } = launch.entry;
-  const labelled = parent === null && (yield* LabelsRootRuns);
+  // A root its launcher titled keeps that title.
+  const titled = launch.entry.fresh?.registration.rows.some(
+    (row) => row.type === 'run.description',
+  );
+  const labelled = parent === null && !titled && (yield* LabelsRootRuns);
   const flow = runToolUse(opening).pipe(Effect.provide(services));
   const budgeted =
     parent === null || awaited

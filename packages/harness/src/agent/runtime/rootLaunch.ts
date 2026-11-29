@@ -162,6 +162,8 @@ export const rootRun = Effect.fn('rootRun')(function* (
               registration: {
                 identity: { kind: 'agent', agent: definition.config.label },
                 grants: limit === undefined ? grants : { ...grants, limit },
+                description: launch.title,
+                maxCostUsd: launch.maxCostUsd,
               },
             },
           },

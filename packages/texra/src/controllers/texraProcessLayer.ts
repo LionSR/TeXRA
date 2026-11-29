@@ -38,6 +38,7 @@ import { TEXRA_STORAGE_DIR_NAME } from '@texra/platform/defaults/nodeStorage';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 
 import { texraPlugins } from '@texra/tools/registry';
+import { ProjectTasks } from '@texra/controllers/server/projectTasks';
 import type { Sessions, SkillSourceOptions } from '@texra-ai/worldline';
 import type { ClientIdentity } from '@texra-ai/llm/node';
 
@@ -105,7 +106,9 @@ export const texraProcessLayer = ({
   minimumLogLevel,
   workspace,
   ...pluginHost
-}: TexraProcessHost): Layer.Layer<ProcessServices | Sessions | HostWindows> => {
+}: TexraProcessHost): Layer.Layer<
+  ProcessServices | Sessions | HostWindows | ProjectTasks
+> => {
   const windows = makeWindowTable();
   const plugins = texraPlugins({ ...pluginHost, editors: windows.editors });
   const services = processLayer({
@@ -138,6 +141,9 @@ export const texraProcessLayer = ({
         return () => dirs;
       }),
     ),
+    // Beneath every session, so a run's `task` call reaches the port; the
+    // background service answers it while it serves.
+    Layer.provideMerge(ProjectTasks.layer),
     // The templates, export assets and bundled plugin files ship in the
     // host's bundle; beneath every session, so a run's tools read it too.
     Layer.provideMerge(Layer.succeed(ResourcesRoot)(resourcesPath)),

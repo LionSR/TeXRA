@@ -178,6 +178,10 @@ export const AGENT_TOOL_NAME = 'agent' as const;
  *  of the calling run. */
 export const PROGRAM_TOOL_NAME = 'program';
 
+/** The tool that starts a new top-level run of the session, with no parent:
+ *  an independent task. */
+export const TASK_TOOL_NAME = 'task';
+
 /** The tool that runs a script. A script's own run makes its one call to it,
  *  whatever launched the run. */
 export const SCRIPT_TOOL_NAME = 'script';

@@ -90,7 +90,8 @@ const memoryWorkflow: Plugin
 
 ## multiAgent
 
-Child runs: the `agent` tool, and `program` for a registered program.
+Runs a run starts: the `agent` tool's children, `program` for a
+registered program, and `task` for a new top-level run.
 
 ```ts
 const multiAgent: Plugin

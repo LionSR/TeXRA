@@ -36,6 +36,7 @@ const ENTRY_TOOLS: readonly string[] = Object.freeze([
   'lean_loogle',
   'agent',
   'program',
+  'task',
   'script',
   'executions',
   'codex',
