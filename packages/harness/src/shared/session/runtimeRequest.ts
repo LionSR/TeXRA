@@ -26,7 +26,6 @@ import {
   RequestDecisionSchema,
   RunIdSchema,
   StoredMediaSchema,
-  TaskStarterSchema,
   RunStopReasonSchema,
   ToolEditContentSchema,
 } from '@shared/schemas';
@@ -278,8 +277,6 @@ export const StartOptionsSchema = Schema.Struct({
   /** The spend in USD at which the run and every run it starts are
    *  stopped. */
   maxCostUsd: Schema.optional(Schema.Finite.check(Schema.isGreaterThan(0))),
-  /** The run whose `task` call started this one. */
-  startedBy: Schema.optional(TaskStarterSchema),
 });
 
 /**

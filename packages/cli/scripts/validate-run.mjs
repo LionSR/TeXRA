@@ -7,7 +7,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -2829,8 +2828,8 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
 /**
  * A task started in another project: a service task of project alpha calls
  * `task` with project beta's folder, and the service starts the run in
- * beta's session, titled by its launcher and recording the run that started
- * it. Beta's task list and the new run's `run.start` are the artifacts.
+ * beta's session, titled by its launcher. Beta's task list and the titles
+ * its store holds are the artifacts.
  */
 async function validateServiceTaskInAnotherProject() {
   const cwd = makeScratch('texra-cli-service-task-');
@@ -2891,22 +2890,20 @@ async function validateServiceTaskInAnotherProject() {
       cwd: alpha.work,
       env,
     });
-    const starts = storeRows(
+    const titles = storeRows(
       betaStore,
-      `SELECT json_extract(data, '$.provenance') AS provenance FROM event
-       WHERE type = 'run.start'
-         AND json_extract(data, '$.provenance.kind') = 'task'`,
-    ).map(({ provenance }) => JSON.parse(provenance));
+      `SELECT json_extract(data, '$.description') AS title FROM event
+       WHERE type = 'run.description'`,
+    ).map(({ title }) => title);
     const artifactPath = writeArtifact('service-task-other-project.json', {
       listed: listed
         .split('\n')
         .filter((line) => line.includes('Build report')),
-      starts,
+      titles,
     });
     assert(
-      starts.length === 1 &&
-        realpathSync(starts[0].from.project) === realpathSync(alpha.work),
-      `beta should hold one task, started by a run of alpha (artifact: ${artifactPath})`,
+      titles.includes('Build report'),
+      `beta should hold the task alpha's run started, under its launcher's title (artifact: ${artifactPath})`,
     );
   } finally {
     run(process.execPath, [binaryPath, 'service', 'stop'], {

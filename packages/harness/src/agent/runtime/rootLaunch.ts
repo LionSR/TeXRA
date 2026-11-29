@@ -164,9 +164,6 @@ export const rootRun = Effect.fn('rootRun')(function* (
                 grants: limit === undefined ? grants : { ...grants, limit },
                 description: launch.title,
                 maxCostUsd: launch.maxCostUsd,
-                ...(launch.startedBy !== undefined && {
-                  provenance: { kind: 'task', from: launch.startedBy },
-                }),
               },
             },
           },

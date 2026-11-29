@@ -140,19 +140,10 @@ const RunParentSchema = Schema.Struct({
 });
 export type RunParent = typeof RunParentSchema.Type;
 
-/** The run that started a task with the `task` tool: its id, and its
- *  project's folder when that is another project than the task's. */
-export const TaskStarterSchema = Schema.Struct({
-  id: RunIdSchema,
-  project: Schema.optional(Schema.String),
-});
-export type TaskStarter = typeof TaskStarterSchema.Type;
-
 /**
- * Where a run came from, when not from a person's launch or a parent's
- * call: a fork copies the model view of run `from` at its finished `seq`
- * `at`; a task is a root another run started (`from`), which is no parent
- * of it. Resume is not a provenance; it is the same run.
+ * Where a run's history came from, when not from its own launch: a fork
+ * copies the model view of run `from` at its finished `seq` `at`. Resume is
+ * not a provenance; it is the same run.
  */
 const RunProvenanceSchema = Schema.Union([
   Schema.Struct({
@@ -160,7 +151,6 @@ const RunProvenanceSchema = Schema.Union([
     from: RunParentSchema.mapFields(Struct.pick(['id', 'uid'])),
     at: Schema.Int.check(Schema.isGreaterThan(0)),
   }),
-  Schema.Struct({ kind: Schema.Literal('task'), from: TaskStarterSchema }),
 ]);
 export type RunProvenance = typeof RunProvenanceSchema.Type;
 

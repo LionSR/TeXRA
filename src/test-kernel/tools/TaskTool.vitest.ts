@@ -8,8 +8,7 @@
  * - the task is launched to run once: it ends after its answer and takes
  *   no message from a person;
  * - stopping the run that started the task stops the task;
- * - the task forgets who started it, or loses the title its launcher gave
- *   it to a generated one.
+ * - the task loses the title its launcher gave it to a generated one.
  */
 import { layer } from '@effect/vitest';
 import { Context, Effect, Schema } from 'effect';
@@ -66,9 +65,6 @@ describe('a run that starts a task', { timeout: REAL_RUN_TIMEOUT }, () => {
           const taskId = Schema.decodeUnknownSync(RunIdSchema)(started.run);
           // A root: no parent, and the caller's system text on the prompt.
           expect(started.parent).toBeNull();
-          expect(JSON.parse(started.data)).toMatchObject({
-            provenance: { kind: 'task', from: { id: runId } },
-          });
           yield* untilStored(storage, waitingAfter(taskId, 1, storage));
           expect(answersOf(storage, taskId)).toStrictEqual(['Task answered.']);
 

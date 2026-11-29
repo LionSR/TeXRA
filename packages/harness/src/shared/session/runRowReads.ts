@@ -119,24 +119,13 @@ function askedBy(
  * since (a person continued it, or a report woke it) reports to its
  * launcher: a report nobody asked for only ever goes up the line of
  * launchers, so two runs that worked for each other cannot wake each
- * other with reports forever. A task (`provenance`) has no launcher to
- * report to; the run of its project that started it hears of an end that
- * `failed`, and of no other.
+ * other with reports forever.
  */
 export function reportRecipients(
   asking: Asking,
-  { parent, provenance }: Pick<RowOf<'run.start'>, 'parent' | 'provenance'>,
-  failed: boolean,
+  parent: RowOf<'run.start'>['parent'],
 ): readonly RunId[] {
-  if (parent === null) {
-    const starter =
-      failed && provenance?.kind === 'task' && provenance.from.project == null
-        ? provenance.from.id
-        : null;
-    return starter === null || asking.since.includes(starter)
-      ? asking.since
-      : [...asking.since, starter];
-  }
+  if (parent === null) return asking.since;
   const awaited = !asking.ended && parent.call?.awaited === true;
   const asked = asking.since.filter((id) => !awaited || id !== parent.id);
   if (awaited) return asked;

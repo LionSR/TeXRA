@@ -13,7 +13,6 @@ import { Array as Arr, Iterable, Schema } from 'effect';
 import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   RunIdSchema,
-  TaskStarterSchema,
   AnsweredBySchema,
   CommitOrdinalSchema,
   ContextStateDataSchema,
@@ -149,9 +148,6 @@ const RunViewSchema = Schema.Struct({
   /** The task this one was forked from and the finished point it was cut at
    *  (`run.start.provenance`); null for a run its own launch began. */
   forkedFrom: Schema.NullOr(Schema.Struct({ id: RunIdSchema, at: Positive })),
-  /** The run whose `task` call started this one
-   *  (`run.start.provenance`); null for any other run. */
-  startedBy: Schema.NullOr(TaskStarterSchema),
   /** The `seq` of the run's newest wait (a `run.position` at `waiting`):
    *  the point a whole-task fork cuts at; null before its first turn ends,
    *  when there is nothing to fork. */
