@@ -13,6 +13,7 @@
 import { Effect, Predicate, SubscriptionRef } from 'effect';
 
 // Local imports
+import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import type { RunId } from '@shared/schemas';
 import { type RunView } from '@shared/session/sessionView';
 import { SessionViewAccess } from '@shared/session/runHistory';
@@ -50,10 +51,7 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
   // One cold fold of the log's listing tier: every run's identity, model,
   // description, parentage and status, already decided. Nothing per row.
   const view = yield* access.read([]);
-  const entries = [...view.runs.values()].toSorted(
-    (left, right) =>
-      right.launchedAt - left.launchedAt || right.createdAt - left.createdAt,
-  );
+  const entries = [...view.runs.values()].toSorted(compareByNewestCreationTime);
 
   if (entries.length === 0) {
     return executed('No run history found.');

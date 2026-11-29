@@ -1,6 +1,7 @@
-/** The order the run tabs list runs in. */
-
-/** Sort runs newest first, breaking ties alphabetically by id. */
+/**
+ * The order every listing of one session's runs uses: newest first by commit
+ * order (`createdAt`, never the wall clock), ties broken by id.
+ */
 export function compareByNewestCreationTime(
   a: { readonly id: string; readonly createdAt: number },
   b: { readonly id: string; readonly createdAt: number },
