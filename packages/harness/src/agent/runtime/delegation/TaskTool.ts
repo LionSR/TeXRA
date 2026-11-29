@@ -24,6 +24,7 @@ import {
   TASK_TOOL_NAME,
   type AgentProposal,
   type RunId,
+  SpendCapUsdSchema,
 } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { defineTool, type DefinedTool } from '@tools/core/definition';
@@ -32,6 +33,7 @@ import { errorResult, executed } from '@tools/core/result';
 
 // Local file imports
 import { childModel } from './AgentTool';
+import { CHILD_FIELDS } from './inputFields';
 import { OtherProjects } from './otherProjects';
 import { decideDelegation } from './proposalFlow';
 
@@ -52,12 +54,9 @@ const TaskInputSchema = Schema.Struct({
     Schema.NonEmptyString,
     'The folder of another project TeXRA has opened, as an absolute path: the task starts there, under that project’s own settings and approvals. Omitted, this project.',
   ),
-  model: optionalInput(
-    Schema.String,
-    'Model reference, `@effort` suffix allowed (`@low` … `@max`, `@none`). Defaults to your current model when available.',
-  ),
+  model: CHILD_FIELDS.model,
   maxCostUsd: optionalInput(
-    Schema.Finite.check(Schema.isGreaterThan(0)),
+    SpendCapUsdSchema,
     'A spend cap in USD on the task and every run it starts: once they have spent it, they are stopped.',
   ),
 });

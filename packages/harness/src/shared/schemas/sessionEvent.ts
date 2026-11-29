@@ -156,6 +156,10 @@ const RunProvenanceSchema = Schema.Union([
 ]);
 export type RunProvenance = typeof RunProvenanceSchema.Type;
 
+/** A spend cap: the amount in USD at which a run and every run under it
+ *  are stopped. */
+export const SpendCapUsdSchema = Schema.Finite.check(Schema.isGreaterThan(0));
+
 /**
  * Per-run launch facts. Existence fact: a run exists iff its `run.start`
  * exists, once per incarnation, seq 1 of its aggregate; the
@@ -187,7 +191,7 @@ const RunStartEventSchema = durable('run.start', {
   /** The spend in USD at which the run is stopped, with every run under
    *  it (`treeUsage`); null for a run with no cap. A fact of the run for
    *  its whole life: a resume continues under it. */
-  maxCostUsd: Schema.NullOr(Schema.Finite.check(Schema.isGreaterThan(0))),
+  maxCostUsd: Schema.NullOr(SpendCapUsdSchema),
 });
 
 /** The run directories to remove with this lifecycle, derived by the database. */
