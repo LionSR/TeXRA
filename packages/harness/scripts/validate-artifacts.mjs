@@ -4,6 +4,7 @@ import path from 'node:path';
 import { build } from 'esbuild';
 
 import { tsconfigPaths } from '../../../scripts/aliases.mjs';
+import { sdkEntries } from '../../../scripts/sdk-package-entries.mjs';
 import { walkFiles } from '../../../scripts/walkFiles.mjs';
 import { checkForgottenExports } from './forgotten-exports.mjs';
 import { isFile, reachableDeclarations } from './declarations.mjs';
@@ -20,12 +21,7 @@ const manifest = JSON.parse(
   await readFile(path.join(packageRoot, 'package.json'), 'utf8'),
 );
 
-// The code entries: `./package.json` exports the manifest itself.
-const publishedExports = Object.fromEntries(
-  Object.entries(manifest.publishConfig.exports).filter(
-    ([, target]) => typeof target !== 'string',
-  ),
-);
+const publishedExports = sdkEntries(manifest);
 // tsc emits a declaration for every source file in the program, the
 // implementation's imports included. The package ships the declarations its
 // published entries reach and no others: an unreachable one is dead weight,
@@ -35,6 +31,15 @@ const declarationEntries = Object.values(publishedExports).map((target) =>
   path.resolve(packageRoot, target.types),
 );
 const allFiles = walkFiles(distRoot).map(({ absolutePath }) => absolutePath);
+const runtimeFiles = allFiles.filter((file) => file.endsWith('.js'));
+const bundled = new Set(runtimeFiles);
+for (const [subpath, entry] of Object.entries(publishedExports)) {
+  if (!bundled.has(path.resolve(packageRoot, entry.import))) {
+    throw new Error(
+      `Published entry ${subpath} names a missing bundle: ${entry.import}`,
+    );
+  }
+}
 const declarationFiles = allFiles.filter((file) => /\.d\.m?ts$/u.test(file));
 const shipped = await reachableDeclarations(
   declarationEntries,
@@ -133,7 +138,7 @@ const externalPackages = new Set();
 const { metafile } = await build({
   absWorkingDir: packageRoot,
   bundle: true,
-  entryPoints: allFiles.filter((file) => file.endsWith('.js')),
+  entryPoints: runtimeFiles,
   format: 'esm',
   logLevel: 'silent',
   metafile: true,
