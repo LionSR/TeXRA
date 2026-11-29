@@ -367,7 +367,10 @@ export default defineConfig({
   },
   overrides: [
     {
-      files: ['packages/harness/src/tools/**/*.ts'],
+      files: [
+        'packages/harness/src/tools/**/*.ts',
+        'packages/{cli,desktop,extension,llm,texra,trace-viewer}/src/**/*.{ts,tsx}',
+      ],
       rules: { 'import/no-cycle': 'error' },
     },
     {

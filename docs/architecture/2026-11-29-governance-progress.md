@@ -99,6 +99,19 @@ same profile and queried SQLite copies for each. It also checked the missing
 store, empty directory and missing request cases. Electron window journeys
 were unavailable because the Electron binary download failed.
 
+## Session surface read state
+
+The app surface reducer records the last timestamp a top-level run showed.
+Its selector computes the unseen set from that record and the current view.
+The run tabs import the selector from the surface module. This removes the
+two-way import and a default record allocation when scanning an untracked run.
+A before-and-after check covered 72 combinations of selection, parent,
+outcome and recorded timestamp, including object identity on a no-op.
+
+The repository lint gate now checks runtime import cycles in the source of
+the app, CLI, desktop, extension, LLM and trace viewer packages as well as
+harness tools. A temporary two-module cycle in the app failed this rule.
+
 ## Open work
 
 - The seven agent modules still form a runtime component. The two remaining
