@@ -1,4 +1,12 @@
-import { Cause, Deferred, Effect, Exit, Fiber, Scope } from 'effect';
+import {
+  Cause,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Scope,
+  SubscriptionRef,
+} from 'effect';
 import { app, BrowserWindow, session } from 'electron';
 
 import { Sessions } from '@texra-ai/worldline';
@@ -28,6 +36,7 @@ import { reportFatalStartupError } from './fatalStartupError.js';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
 import { initializeElectronPlatform } from './platform/index.js';
 import { noticeIn } from './desktopDialogs.js';
+import type { DesktopDrainProgress } from '../shared/desktopProjectMessages.js';
 
 if (DESKTOP_HEADLESS && process.platform === 'darwin')
   app.setActivationPolicy('accessory');
@@ -158,12 +167,15 @@ export const startDesktop = (mainDir: string): void => {
           // below runs; it shows the projects once the registry is here.
           installContentSecurityPolicy();
           const opened = yield* Deferred.make<DesktopProjectRegistry>();
+          const draining =
+            yield* SubscriptionRef.make<DesktopDrainProgress>(null);
           const windows = createDesktopWindows({
             runtime,
             open: (hooks) =>
               openDesktopWindow(
                 {
                   projects: Deferred.await(opened),
+                  draining,
                   draftRequests,
                   layout,
                   runtime,
@@ -208,7 +220,14 @@ export const startDesktop = (mainDir: string): void => {
           const reaching = yield* reachBundledService(
             dataRoot,
             layout.serviceRoot,
-          ).pipe(Scope.provide(processScope), Effect.result, Effect.forkScoped);
+            (remainingTasks) =>
+              SubscriptionRef.set(draining, { remainingTasks }),
+          ).pipe(
+            Effect.ensuring(SubscriptionRef.set(draining, null)),
+            Scope.provide(processScope),
+            Effect.result,
+            Effect.forkScoped,
+          );
           const platformInit = yield* initialize;
           const projectRecords = openDesktopProjectRecords(yield* GlobalValues);
           // Reopen every folder left open last time and show the one shown

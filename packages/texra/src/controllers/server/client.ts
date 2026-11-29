@@ -443,6 +443,7 @@ export function spawnService(
 export const reachBundledService = (
   storageRoot: string,
   resourcesRoot: string,
+  drainProgress?: LinkPolicy['drainProgress'],
 ): Effect.Effect<ServiceLink, ServiceUnavailable, Scope.Scope | GlobalValues> =>
   Effect.suspend(() => {
     const bundle = join(resourcesRoot, 'serve', 'texra-serve.mjs');
@@ -461,7 +462,7 @@ export const reachBundledService = (
           ELECTRON_RUN_AS_NODE: '1',
         },
       ),
-      { startsService: true, waiting: Effect.logWarning },
+      { startsService: true, waiting: Effect.logWarning, drainProgress },
     );
   });
 
@@ -562,6 +563,10 @@ interface LinkPolicy {
   /** Told, once, when an older or draining service must exit first: the
    *  wait lasts until its running tasks end. */
   readonly waiting: (message: string) => Effect.Effect<void>;
+  /** How many tasks the previous service still holds. Null when it cannot report. */
+  readonly drainProgress?: (
+    remainingTasks: number | null,
+  ) => Effect.Effect<void>;
 }
 
 /**
@@ -580,7 +585,7 @@ const ensureService = Effect.fn('server.ensureService')(function* (
   /** Runs whenever the connection ends (see {@link connectService}). */
   onDisconnect: Effect.Effect<void>,
   // Only a newly opened host may retire the running service.
-  announceRetirement?: LinkPolicy['waiting'],
+  retirement?: Pick<LinkPolicy, 'waiting' | 'drainProgress'>,
 ): Effect.fn.Return<
   ServiceConnection,
   ServiceUnavailable,
@@ -592,7 +597,7 @@ const ensureService = Effect.fn('server.ensureService')(function* (
     Effect.tap((info) => {
       if (info === null || compatible(info)) return Effect.void;
       if (isNewer(info)) return Effect.fail(newerService(info));
-      return announceRetirement
+      return retirement
         ? Effect.void
         : Effect.fail(
             new ServiceUnavailable({
@@ -606,38 +611,74 @@ const ensureService = Effect.fn('server.ensureService')(function* (
     Effect.map((found) => ({ found, replaced: false })),
     Effect.catch((error) => {
       const { failure } = error;
-      return !announceRetirement || failure.kind !== 'unreadable'
+      return !retirement || failure.kind !== 'unreadable'
         ? Effect.fail(error)
-        : announceRetirement(
-            'Stopping an incompatible TeXRA service after its active tasks finish, then starting this version.',
-          ).pipe(
-            Effect.andThen(
-              stopService(failure.socket, true, 'the older TeXRA service'),
-            ),
-            Effect.as({ found: null, replaced: true }),
-          );
+        : retirement
+            .waiting(
+              'Stopping an incompatible TeXRA service after its active tasks finish, then starting this version.',
+            )
+            .pipe(
+              Effect.andThen(retirement.drainProgress?.(null) ?? Effect.void),
+              Effect.andThen(
+                stopService(failure.socket, true, 'the older TeXRA service'),
+              ),
+              Effect.as({ found: null, replaced: true }),
+            );
     }),
   );
   let info: ServiceInfo | null = probed.found;
   // Whether this client retired an older service, and so starts its own.
   let { replaced } = probed;
-  if (!announceRetirement && info?.draining)
+  if (!retirement && info?.draining)
     return yield* new ServiceUnavailable({ reason: SERVICE_OFFLINE });
-  if (announceRetirement && info !== null && (isOlder(info) || info.draining)) {
+  if (retirement && info !== null && (isOlder(info) || info.draining)) {
     const leaving = info;
     replaced = isOlder(leaving);
     const tasks = formatResultCount(leaving.running, 'running task');
     // With no task running it exits at once: nothing to wait for.
-    yield* (leaving.running > 0 ? announceRetirement : Effect.logInfo)(
+    yield* (leaving.running > 0 ? retirement.waiting : Effect.logInfo)(
       leaving.draining
         ? `Waiting for TeXRA service ${leaving.version} (pid ${leaving.pid}) to finish ${tasks} and exit.`
         : `Updating TeXRA service ${leaving.version}: waiting for ${tasks} to finish before restarting.`,
     );
-    yield* stopService(
+    const stop = stopService(
       leaving.socket,
       true,
       `the older TeXRA service (pid ${leaving.pid})`,
     );
+    const report = retirement.drainProgress;
+    if (report) {
+      // Before `stopService` begins the drain, `leaving.running` counts all
+      // held runs (including waiting ones), so only emit a count when the
+      // predecessor is already draining or holds nothing.
+      yield* report(
+        leaving.draining || leaving.running === 0 ? leaving.running : null,
+      );
+      // The hello is readable across versions and reports each predecessor's
+      // own `running` count (builds from this change on report tasks at work
+      // while draining; earlier builds report all held runs). The stop
+      // connection still decides when the old service has released its
+      // projects.
+      const progress = Stream.fromEffectRepeat(
+        probeService(leaving.socket).pipe(
+          Effect.delay('2 seconds'),
+          Effect.map((current) =>
+            current?.pid === leaving.pid && current.draining
+              ? current.running
+              : null,
+          ),
+          Effect.catch((error) =>
+            Effect.logWarning(
+              'Could not read the task count from the previous service',
+              error,
+            ).pipe(Effect.as(null)),
+          ),
+        ),
+      ).pipe(Stream.changes, Stream.runForEach(report));
+      yield* Effect.raceFirst(stop, progress);
+    } else {
+      yield* stop;
+    }
     info = null;
   }
   if (info === null && !replaced && !startsService)
@@ -679,8 +720,7 @@ const ensureService = Effect.fn('server.ensureService')(function* (
       Effect.catchIf(
         (error) =>
           error.failure.kind !== 'incompatible' &&
-          (announceRetirement !== undefined ||
-            error.failure.kind !== 'unreadable'),
+          (retirement !== undefined || error.failure.kind !== 'unreadable'),
         () => Effect.succeed(null),
       ),
     );
@@ -876,7 +916,7 @@ export const linkService = Effect.fn('server.linkService')(function* (
   const connect = Effect.fn('connect')(function* (
     begin: ServiceStart,
     startsService: boolean,
-    announceRetirement?: LinkPolicy['waiting'],
+    retirement?: Pick<LinkPolicy, 'waiting' | 'drainProgress'>,
   ) {
     const scope = yield* Scope.make();
     const lost = yield* Deferred.make<void>();
@@ -884,14 +924,14 @@ export const linkService = Effect.fn('server.linkService')(function* (
       begin,
       startsService,
       Effect.asVoid(Deferred.succeed(lost, undefined)),
-      announceRetirement,
+      retirement,
     ).pipe(
       Scope.provide(scope),
       Effect.onError(() => Scope.close(scope, Exit.void)),
     );
     return { connection, lost, scope };
   });
-  let current = yield* connect(start, policy.startsService, policy.waiting);
+  let current = yield* connect(start, policy.startsService, policy);
   // The connection the link has reached and not yet held: the first one.
   let reached: typeof current | null = current;
   const state = yield* SubscriptionRef.make<Linked<ServiceClient>>({

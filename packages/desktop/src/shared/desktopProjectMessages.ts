@@ -5,9 +5,11 @@
 // the rail row, the frames, and the requests of one project all share it.
 
 import { Schema } from 'effect';
+import { NonNegativeIntSchema } from '@texra-ai/worldline/schemas';
 
 export const DESKTOP_PROJECT_COMMANDS = Object.freeze({
   PROJECTS: 'desktop:projects',
+  STARTUP: 'desktop:projects:startup',
   /** The renderer's first ask after it boots: which projects are open. */
   REQUEST_PROJECTS: 'desktop:projects:request',
   SELECT_PROJECT: 'desktop:projects:select',
@@ -15,6 +17,18 @@ export const DESKTOP_PROJECT_COMMANDS = Object.freeze({
   /** Reopen a folder from the recent list the last projects message sent. */
   OPEN_RECENT: 'desktop:projects:openRecent',
 } as const);
+
+export const DesktopStartupMessageSchema = Schema.Struct({
+  command: Schema.Literal(DESKTOP_PROJECT_COMMANDS.STARTUP),
+  draining: Schema.NullOr(
+    Schema.Struct({
+      remainingTasks: Schema.NullOr(NonNegativeIntSchema),
+    }),
+  ),
+});
+
+export type DesktopDrainProgress =
+  (typeof DesktopStartupMessageSchema.Type)['draining'];
 
 export const DesktopProjectsMessageSchema = Schema.Struct({
   command: Schema.Literal(DESKTOP_PROJECT_COMMANDS.PROJECTS),

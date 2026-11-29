@@ -643,9 +643,14 @@ function goldenTurn(
       Effect.asVoid,
     );
   };
-  // A call naming GOLDEN-PARK (a label's too) waits for its release file.
-  if ((system + said).includes('GOLDEN-PARK'))
-    return Effect.as(gate('golden-park.release'), text('Parked run released.'));
+  // An optional suffix gives concurrent held calls independent release files.
+  const hold = (system + said).match(/GOLDEN-PARK(?:-([a-z]+))?/);
+  if (hold) {
+    const release = hold[1]
+      ? `golden-park-${hold[1]}.release`
+      : 'golden-park.release';
+    return Effect.as(gate(release), text('Parked run released.'));
+  }
   const scenario = GOLDEN_SCENARIOS.find(({ marker }) =>
     system.includes(marker),
   );
