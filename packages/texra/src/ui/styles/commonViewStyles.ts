@@ -8,6 +8,7 @@ import {
   formControlStyles,
   iconSurfaceStyles,
   settingsRowStyles,
+  truncateDeclarations,
   visuallyHiddenDeclarations,
 } from './controlStyles';
 
@@ -37,17 +38,6 @@ export const overlineDeclarations: CSSResult = css`
   letter-spacing: var(--letter-spacing-caps);
   text-transform: uppercase;
   color: var(--color-text-secondary);
-`;
-
-/**
- * One line cut with an ellipsis: a name, path or title that must neither wrap
- * nor push the rest of its row away. Interpolate it into the rule that places
- * the text; a flex item still sets its own `min-width` and basis.
- */
-export const truncateDeclarations: CSSResult = css`
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 `;
 
 /**

@@ -16,10 +16,8 @@ import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { TexraElement } from '@ui/litBase';
-import {
-  captionDeclarations,
-  truncateDeclarations,
-} from '@ui/styles/commonViewStyles';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { statusIndicatorStyles } from '@ui/styles/statusIndicatorStyles';
 import {
   renderIconActionButton,

@@ -13,7 +13,6 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@ui/progress/components/UserMessage';
 
 // Third-party imports - Lit template utilities
-import { truncateWithEllipsis } from '@texra-ai/worldline/schemas';
 import { html, type TemplateResult } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { when } from 'lit/directives/when.js';
@@ -36,6 +35,7 @@ import {
   buildCopyButton,
   buildDetailsCard,
   buildDetailsSummary,
+  SUMMARY_DETAIL_MAX_CHARS,
 } from '../htmlBuilders';
 import { renderMarkdownHtml } from '../markdownRenderer';
 import type { LogLevel } from '@texra-ai/worldline/schemas';
@@ -71,9 +71,6 @@ function logLineTimestamp(
   // prettier-ignore
   return html`<span class="timestamp" title=${tooltipTimestamp}>${withTime ? html`${levelIcon} [${timeDisplay}]` : levelIcon}</span>`;
 }
-
-/** Row width for a received message's first line; the body has all of it. */
-const RECEIVED_PREVIEW_MAX_CHARS = 120;
 
 const SENDER_ICON = {
   run: 'reply',
@@ -113,11 +110,11 @@ function formatReceivedMessageTemplate(
     iconName: SENDER_ICON[sender.kind],
     label: messageSenderHeading(sender, text) ?? '',
     labelClass: 'tool-use-title',
-    detail: truncateWithEllipsis(head, RECEIVED_PREVIEW_MAX_CHARS),
+    detail: head,
     extraContent: open,
   };
   // Nothing to open when the line already says all of it.
-  if (rest.length === 0 && head.length <= RECEIVED_PREVIEW_MAX_CHARS)
+  if (rest.length === 0 && head.length <= SUMMARY_DETAIL_MAX_CHARS)
     return html`<div class="activity-row received-line">
       ${buildDetailsSummary(summary)}
     </div>`;

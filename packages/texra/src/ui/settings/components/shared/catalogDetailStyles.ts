@@ -1,5 +1,5 @@
 import { css, type CSSResult } from 'lit';
-import { truncateDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 
 export const catalogDetailStyles: CSSResult = css`
   .catalog-toolbar-actions,

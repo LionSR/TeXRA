@@ -1,8 +1,6 @@
 import { css, type CSSResult } from 'lit';
-import {
-  captionDeclarations,
-  truncateDeclarations,
-} from '@ui/styles/commonViewStyles';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 
 export const settingsCatalogStyles: CSSResult = css`
   :host {

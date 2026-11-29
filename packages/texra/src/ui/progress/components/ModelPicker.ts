@@ -30,7 +30,8 @@ import {
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import { truncateDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
+import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { popoverPanelStyles } from '@ui/styles/overlaySurfaceStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { isCommitEnter } from '@ui/wa/keyActivation';
@@ -174,10 +175,6 @@ export class ModelPicker extends TexraElement {
       }
       .choice-check {
         flex: none;
-        color: var(--color-text-secondary);
-      }
-      .none {
-        padding: var(--wa-space-s);
         color: var(--color-text-secondary);
       }
       .foot {
@@ -384,7 +381,7 @@ export class ModelPicker extends TexraElement {
           <div class="rows" role="listbox" aria-label="Models">
             ${
               shown.length === 0
-                ? html`<div class="none">No model matches.</div>`
+                ? renderEmptyMessage('No model matches.')
                 : repeat(
                     shown,
                     (choice) => choice.value,

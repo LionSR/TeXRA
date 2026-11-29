@@ -23,11 +23,10 @@ native control with a local skin and no hand-drawn Ink box, spinner or list.
 
 ## Open
 
-1. **Two preview widths for one row.** `RECEIVED_PREVIEW_MAX_CHARS`
-   (`packages/texra/src/ui/progress/formatters/logFormatters/messageFormatters.ts`)
-   and `HEADER_PREVIEW_MAX_CHARS` (`toolFormatters.ts` beside it) are both
-   120 and both feed `buildDetailsSummary`. The width belongs to the summary
-   builder in `progress/formatters/htmlBuilders.ts`. No visible change.
+1. **Closed.** `buildDetailsSummary`
+   (`packages/texra/src/ui/progress/formatters/htmlBuilders.ts`) cuts the
+   detail it draws to `SUMMARY_DETAIL_MAX_CHARS`; the tool row and the
+   received-message row hand it the whole text.
 2. **The script stage's section label** (`.section` in
    `packages/texra/src/ui/progress/components/ScriptStage.ts`) is small
    secondary text over a group of rows; `overlineDeclarations`

@@ -2,10 +2,8 @@
 import { css } from 'lit';
 
 // Local imports - shared styles
-import {
-  captionDeclarations,
-  truncateDeclarations,
-} from '@ui/styles/commonViewStyles';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { statusIndicatorStyles } from '@ui/styles/statusIndicatorStyles';
 
 /** Styles for the individual <run-tab> row. */

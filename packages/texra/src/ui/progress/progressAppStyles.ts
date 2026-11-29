@@ -4,10 +4,8 @@ import { css } from 'lit';
 // Shared styles
 import { visuallyHiddenStyles } from '@ui/styles';
 import { buttonStyles } from '@ui/styles/controlStyles';
-import {
-  overlineDeclarations,
-  truncateDeclarations,
-} from '@ui/styles/commonViewStyles';
+import { overlineDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { noticeStyles, readingColumnStyles } from '@ui/styles/surfaceStyles';
 
 import { heroStyles } from './components/NewTaskHero';

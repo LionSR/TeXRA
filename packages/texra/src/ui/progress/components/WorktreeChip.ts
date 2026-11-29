@@ -2,7 +2,7 @@ import { getBasename, type WorktreeInfo } from '@texra-ai/worldline/schemas';
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
-import { truncateDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { TexraElement } from '@ui/litBase';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 

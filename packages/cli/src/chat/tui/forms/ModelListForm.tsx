@@ -20,6 +20,7 @@ import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';
 import { LEFT_RIGHT_KEYS } from '@cli/tui/ui/KeyHints';
 import {
+  cliModelItemDescription,
   formatCliNoRunnableModelsMessage,
   modelSelectItemsForCli,
   type CliModelPickerItem,
@@ -205,19 +206,20 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
     drafts.set({ ...previous, [focusedRow.value]: nextLevel });
   };
 
-  // Reflect any drafted effort in the row's description so the list and the
+  // A drafted level is the row's reasoning setting, so the list and the
   // strip never disagree.
   const items = data.items.map((item) => {
     const draft = draftEfforts[item.value];
-    if (draft === undefined) return item;
-    const label = REASONING_LEVEL_LABELS[draft];
-    const updated = item.description.replace(
-      /reasoning setting: [^·]+$/,
-      `reasoning setting: ${label}`,
-    );
-    return updated === item.description
-      ? item
-      : { ...item, description: updated };
+    const row = data.models.find((model) => model.value === item.value);
+    if (draft === undefined || !row?.reasoning) return item;
+    return {
+      ...item,
+      description: cliModelItemDescription(
+        row,
+        item.disabledReason,
+        REASONING_LEVEL_LABELS[draft],
+      ),
+    };
   });
 
   return (

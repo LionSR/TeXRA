@@ -92,7 +92,9 @@ lands.
 
 ## The kit itself
 
-19. **`controlStyles.ts` restates a block of `commonViewStyles.ts`.**
+19. **Closed on 2026-11-29:** `truncateDeclarations` is in
+    `controlStyles.ts` and the row label interpolates it. It read:
+    **`controlStyles.ts` restates a block of `commonViewStyles.ts`.**
     `.btn-ghost.is-row::part(label)` writes out `truncateDeclarations`,
     which lives in the module above it (`commonViewStyles.ts` imports
     `controlStyles.ts`, so the lower file cannot import it back). The

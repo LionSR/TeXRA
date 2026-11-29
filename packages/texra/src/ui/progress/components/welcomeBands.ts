@@ -19,6 +19,9 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
  */
 export const welcomeBandStyles = css`
   .bands {
+    /* A row's leading column, and where its text starts past it. */
+    --row-lead-width: 1.25rem;
+    --row-text-inset: calc(var(--row-lead-width) + var(--wa-space-s));
     container: welcome / inline-size;
     border-top: var(--border-thin) solid var(--color-border);
   }
@@ -62,7 +65,7 @@ export const welcomeBandStyles = css`
     display: grid;
     flex: none;
     place-items: center;
-    width: 1.25rem;
+    width: var(--row-lead-width);
     color: var(--color-text-secondary);
   }
 
@@ -93,7 +96,7 @@ export const welcomeBandStyles = css`
     flex-wrap: wrap;
     gap: var(--wa-space-xs);
     padding-block: var(--wa-space-3xs) var(--wa-space-2xs);
-    padding-inline-start: calc(1.25rem + var(--wa-space-s));
+    padding-inline-start: var(--row-text-inset);
   }
 `;
 

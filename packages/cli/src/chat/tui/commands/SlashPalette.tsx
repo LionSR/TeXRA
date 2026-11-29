@@ -7,7 +7,10 @@ import { useState, useEffect } from 'react';
 
 import { isPlainReturnInput } from '@cli/tui/inputKeys';
 import { moreRowsText, previousRowsText } from '@cli/tui/overflowText';
-import { BorderedPanel } from '@cli/tui/ui/BorderedPanel';
+import {
+  BorderedPanel,
+  borderedPanelChromeRows,
+} from '@cli/tui/ui/BorderedPanel';
 import { CLOSE_HINT, KeyHints, NAVIGATE_HINT } from '@cli/tui/ui/KeyHints';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { POINTER } from '@cli/tui/ui/glyphs';
@@ -26,7 +29,11 @@ interface SlashPaletteProps {
 }
 
 const MAX_VISIBLE_COMMANDS = 8;
-export const SLASH_PALETTE_ROWS = 13;
+/** Rows the palette takes at its tallest: the commands and one overflow
+ *  marker (a second marker takes a command's row) inside the panel's border
+ *  and one-row footer. */
+export const SLASH_PALETTE_ROWS =
+  borderedPanelChromeRows(1) + MAX_VISIBLE_COMMANDS + 1;
 
 const COMMAND_DESCRIPTION_GAP = 2;
 

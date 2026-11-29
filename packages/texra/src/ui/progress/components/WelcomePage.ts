@@ -37,10 +37,8 @@ import {
 import { TEXRA_MARK_COLORS, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import {
-  captionDeclarations,
-  truncateDeclarations,
-} from '@ui/styles/commonViewStyles';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import type { IconName } from '@ui/wa/iconNames';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -135,7 +133,7 @@ export class WelcomePage extends TexraElement {
         align-items: center;
         justify-content: space-between;
         gap: var(--wa-space-s);
-        padding-inline-start: calc(1.25rem + var(--wa-space-s));
+        padding-inline-start: var(--row-text-inset);
       }
 
       .projects {
