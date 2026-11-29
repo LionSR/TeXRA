@@ -32,7 +32,6 @@ import { modelRefOf } from '@texra-ai/llm';
 import { DEFAULT_AGENT_MODEL } from '@texra/model/curatedModels';
 
 import type { BridgeError } from './bridgeErrors';
-import { markShownRunSeen } from './unseenRuns';
 import type { CommitOrdinal } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from './hostSnapshot';
 
@@ -551,6 +550,29 @@ export function updateRun(
   };
 }
 
+/**
+ * The top-level runs that finished after this surface last showed them. A
+ * run it never recorded was never shown here (it predates the record, or
+ * another host launched it), so it is not news either.
+ */
+export function unseenRuns(
+  surface: Surface,
+  view: SessionView,
+): ReadonlySet<RunId> {
+  const unseen = new Set<RunId>();
+  for (const run of view.runs.values()) {
+    const seen = surface.runs.get(run.id)?.seen;
+    if (
+      run.parentId === null &&
+      run.outcome !== null &&
+      seen !== undefined &&
+      seen < run.lastTimestamp
+    )
+      unseen.add(run.id);
+  }
+  return unseen;
+}
+
 export function applySurfaceAction(
   surface: Surface,
   action: SurfaceAction,
@@ -627,7 +649,19 @@ export function applySurfaceAction(
       }));
     case 'workbench':
       return { ...surface, workbench: action.layout };
-    case 'seen':
-      return markShownRunSeen(surface, action.view);
+    case 'seen': {
+      const shown = shownRun(surface);
+      const run = shown === null ? undefined : action.view.runs.get(shown);
+      if (
+        run === undefined ||
+        run.parentId !== null ||
+        (surface.runs.get(run.id)?.seen ?? -Infinity) >= run.lastTimestamp
+      )
+        return surface;
+      return updateRun(surface, run.id, (record) => ({
+        ...record,
+        seen: run.lastTimestamp,
+      }));
+    }
   }
 }

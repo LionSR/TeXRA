@@ -1,5 +1,5 @@
 /**
- * Document-level theme tokens for the TeXRA desktop (Electron) renderer.
+ * Document-level theme tokens for desktop and the standalone trace viewer.
  *
  * Single token system: --wa-* tokens are the ONLY tokens consumer code
  * references. They are sourced directly from the desktop's native

@@ -37,7 +37,7 @@ The UI should be quiet and should never mislead the user. In priority order:
 
 - **The desktop has its own palette**: a cool neutral canvas, ink text and
   one blue interaction accent in both themes, as tokens in
-  `packages/desktop/src/renderer/themeTokens.css`. #13895 replaced the brand
+  `packages/texra/src/ui/styles/standalonePalette.css`. #13895 replaced the brand
   purple `#6f387a` this line used to record.
 - **The VS Code extension stays native** to the editor theme. A brand accent
   inside someone's editor theme is noise, not identity.

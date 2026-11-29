@@ -5,7 +5,7 @@ import type { Database } from '../../../../scripts/fixtures/sessionDatabase';
 import {
   loadDatabaseFixture,
   type DatabaseFixture,
-} from '../../../../scripts/desktop-package-smoke-environment.mjs';
+} from '../../../../scripts/bundle-fixture.mjs';
 import { stopServices } from '../../../../scripts/texra-services.mjs';
 
 import {

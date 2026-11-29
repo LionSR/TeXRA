@@ -17,25 +17,18 @@ export function cleanupDirectory(path: string): void {
  * other, so a test reads what it has committed from the files. The copy
  * is removed once `use` returns, or once the promise it returns finishes.
  */
-export function withStoreCopy<A>(
+export async function withStoreCopy<A>(
   storagePath: string,
-  use: (copy: string) => A,
-): A {
+  use: (copy: string) => A | Promise<A>,
+): Promise<A> {
   const copy = mkdtempSync(join(tmpdir(), 'texra-e2e-store-copy-'));
-  for (const name of ['texra.project-v1.db', 'texra.project-v1.db-wal']) {
-    const file = join(storagePath, name);
-    if (existsSync(file)) cpSync(file, join(copy, name));
-  }
-  const remove = () => rmSync(copy, { recursive: true, force: true });
-  let result: A;
   try {
-    result = use(copy);
-  } catch (error) {
-    remove();
-    throw error;
+    for (const name of ['texra.project-v1.db', 'texra.project-v1.db-wal']) {
+      const file = join(storagePath, name);
+      if (existsSync(file)) cpSync(file, join(copy, name));
+    }
+    return await use(copy);
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
   }
-  // cast: a promise's finished copy is the same `A` the caller returned.
-  if (result instanceof Promise) return result.finally(remove) as A;
-  remove();
-  return result;
 }

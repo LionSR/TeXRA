@@ -10,9 +10,9 @@ import { when } from 'lit/directives/when.js';
 import {
   runExpanded,
   shownRun,
+  unseenRuns,
   type Surface,
 } from '@texra/shared/session/surface';
-import { unseenRuns } from '@texra/shared/session/unseenRuns';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { runListSections, runSectionTone, runStatus } from '@ui/copy/runStatus';

@@ -43,11 +43,13 @@ function accountCopy({
   connectDescription,
   ...names
 }: SubscriptionAccountNames) {
-  const { label } = names;
+  const { label, modelFamily } = names;
   return Object.freeze({
     ...names,
     subscriptionLabel: `${label} subscription`,
     signInLabel: `Sign in with ${label}`,
+    signedInEnabled: (accountLabel: string): string =>
+      `Signed in with ${label} as ${accountLabel} (${modelFamily} enabled).`,
     /** The row that connects a model through it before any is connected:
      *  the welcome page, the credential banner and the terminal's connect
      *  panel. */
@@ -141,14 +143,6 @@ export const SIGN_IN_PROMPT = Object.freeze({
 export const ACCOUNT_OUTCOME = Object.freeze({
   signedInAs: (providerDisplayName: string, accountLabel: string): string =>
     `Signed in with ${providerDisplayName} as ${accountLabel}.`,
-  /** What a finished sign-in reports: it also turned the subscription on
-   *  for `modelFamily` (the provider's 'OpenAI models', 'xAI models'). */
-  signedInEnabled: (
-    providerDisplayName: string,
-    accountLabel: string,
-    modelFamily: string,
-  ): string =>
-    `Signed in with ${providerDisplayName} as ${accountLabel} (${modelFamily} enabled).`,
   /** A plan's switch turned off (`planName`: the switch's own name, "ChatGPT
    *  subscription", "Kimi Code subscription"), by a sign-out or by hand. */
   planDisabled: (planName: string, modelFamily: string): string =>

@@ -70,7 +70,7 @@ own-run-file resolver, and the two helpers the app restated (item 7 of the
    `guard: { command }`. Flatten it, or keep it as the place a second guard
    would go.
 9. **The rail's unseen mark** (`unseenRuns`,
-   `packages/texra/src/shared/session/unseenRuns.ts`) still reads an outcome
+   `packages/texra/src/shared/session/surface.ts`) still reads an outcome
    only, so a conversation that answered and waits is announced but not
    marked. Decide whether the mark follows the attention rule.
 10. Items 1, 4, 5 and 6 of the 2026-11-26 note (the user's shell,

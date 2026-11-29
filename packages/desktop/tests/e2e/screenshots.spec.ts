@@ -2,19 +2,15 @@ import { join } from 'node:path';
 import type { TestInfo } from '@playwright/test';
 
 import {
+  beforeAllWithApp,
   chooseDesktopTheme,
-  closeTexraApp,
-  createProfile,
   dismissOnboarding,
   expect,
-  launchTexraApp,
   openDesktopAppearance,
-  removeProfile,
   resizeWindow,
   showLauncher,
   test,
   type LaunchedApp,
-  type Profile,
 } from './electronApp.js';
 
 // Visual review: captures of the startup, launcher, command palette and
@@ -26,7 +22,6 @@ const BASELINE_SCREENSHOTS_DIR = join(HERE, '__screenshots__');
 const UPDATE_BASELINE_SCREENSHOTS =
   process.env.TEXRA_UPDATE_E2E_SCREENSHOTS === '1';
 
-let profile: Profile;
 let launched: LaunchedApp;
 
 function getScreenshotPath(testInfo: TestInfo, fileName: string): string {
@@ -37,16 +32,8 @@ function getScreenshotPath(testInfo: TestInfo, fileName: string): string {
   return testInfo.outputPath(fileName);
 }
 
-test.beforeAll(async () => {
-  profile = createProfile();
-  launched = await launchTexraApp(profile);
-});
-
-// A failed beforeAll leaves either unset; its own error is the one reported.
-test.afterAll(async () => {
-  if (launched) await closeTexraApp(launched);
-  if (profile) await removeProfile(profile);
-  if (launched) expect(launched.rendererErrors).toEqual([]);
+beforeAllWithApp((app) => {
+  launched = app;
 });
 
 // No startup dialog: a fresh profile opens on the conversation, where the

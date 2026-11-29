@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Result, Schema } from 'effect';
+import { Array as Arr, Effect, Result, Schema, Stream } from 'effect';
 
 import {
   type ApiKeyProviderId,
@@ -17,6 +17,7 @@ import {
   type RouteFacts,
   selectModel,
 } from '@texra-ai/llm';
+import { AppState } from '@platform/interfaces';
 import { Secrets } from '@platform/secrets';
 import { StateWriteFailed, type SettingsStores } from '@shared/config/settings';
 import {
@@ -28,6 +29,7 @@ import type { StateKey } from '@shared/state/stateSettings';
 
 import { readModelSettings, routeFactsFor } from './modelSettings';
 import {
+  REASONING_LEVELS_KEY,
   routeReasoningOf,
   servingBackend,
   type RouteReasoning,
@@ -284,6 +286,22 @@ export const MODEL_SELECTION_KEY = {
   slot: 'globalState',
   schema: ModelSelectionSchema,
 } as const satisfies StateKey<ModelSelection>;
+
+/**
+ * Notifies a host on subscription and when the enabled models may have
+ * changed. A picker showing reasoning levels follows those writes too.
+ * Re-read the view on each notification. A store without a change feed
+ * emits only on subscription.
+ */
+export function modelPickerChanges(
+  fields: 'enabled' | 'enabled-and-reasoning',
+): Stream.Stream<void, never, AppState> {
+  const keys =
+    fields === 'enabled'
+      ? [MODEL_SELECTION_KEY.key]
+      : [MODEL_SELECTION_KEY.key, REASONING_LEVELS_KEY.key];
+  return Stream.unwrap(Effect.map(AppState, (state) => state.changes(keys)));
+}
 
 const EMPTY_MODEL_SELECTION: ModelSelection = {
   enabledExtras: [],

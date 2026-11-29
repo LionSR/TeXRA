@@ -83,6 +83,7 @@ export type SettingsInput =
   | 'view'
   | 'settings'
   | 'credentials'
+  | 'models'
   | 'subscriptions'
   | 'usage'
   | 'memory'

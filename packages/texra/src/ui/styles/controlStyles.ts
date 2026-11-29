@@ -11,7 +11,7 @@
  *
  * Every value is a `var()`. Shadow roots adopt these sheets per component;
  * the desktop's light-DOM tree adopts the same sheets on its document
- * (`packages/desktop/src/renderer/designTokens.ts`), so both trees render
+ * (`packages/texra/src/ui/styles/documentStyles.ts`), so both trees render
  * from this one definition.
  *
  * `renderLabeledActionButton` and `renderIconActionButton` (`@ui/wa/actionButtons`)

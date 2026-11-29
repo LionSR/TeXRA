@@ -7,22 +7,17 @@ import type { Locator } from '@playwright/test';
 import { processExists } from '../../../../scripts/texra-services.mjs';
 
 import {
+  beforeAllWithApp,
   box,
-  closeTexraApp,
-  createProfile,
   dismissOnboarding,
   expect,
-  launchTexraApp,
-  removeProfile,
   test,
   type LaunchedApp,
-  type Profile,
 } from './electronApp.js';
 import { cleanupDirectory } from './workspaceStorageFixture.js';
 
 // Real offscreen Electron: exercise grid changes at resource boundaries, not
 // screenshots of a mocked layout or implementation-shaped reducer assertions.
-let profile: Profile;
 let launched: LaunchedApp;
 test.describe.configure({ mode: 'serial' });
 const panel = (kind: string) =>
@@ -153,32 +148,27 @@ async function moveTab(
   }
 }
 
-test.beforeAll(async () => {
-  profile = createProfile();
-  const { workspaceRoot } = profile;
-  writeFileSync(
-    join(workspaceRoot, 'first.ts'),
-    'export const firstDocument = true;\n',
-  );
-  writeFileSync(
-    join(workspaceRoot, 'second.ts'),
-    'export const secondDocument = true;\n',
-  );
-  for (const name of ['third', 'fourth'])
+beforeAllWithApp(
+  async (app) => {
+    launched = app;
+    await dismissOnboarding(launched.page);
+  },
+  ({ workspaceRoot }) => {
     writeFileSync(
-      join(workspaceRoot, `${name}.ts`),
-      `export const ${name}Document = true;\n`,
+      join(workspaceRoot, 'first.ts'),
+      'export const firstDocument = true;\n',
     );
-  launched = await launchTexraApp(profile);
-  await dismissOnboarding(launched.page);
-});
-
-// A failed beforeAll leaves either unset; its own error is the one reported.
-test.afterAll(async () => {
-  if (launched) await closeTexraApp(launched);
-  if (profile) await removeProfile(profile);
-  if (launched) expect(launched.rendererErrors).toEqual([]);
-});
+    writeFileSync(
+      join(workspaceRoot, 'second.ts'),
+      'export const secondDocument = true;\n',
+    );
+    for (const name of ['third', 'fourth'])
+      writeFileSync(
+        join(workspaceRoot, `${name}.ts`),
+        `export const ${name}Document = true;\n`,
+      );
+  },
+);
 
 test('splits in both directions, keeps the explorer and agent, and restores the grid', async () => {
   const { page } = launched;
@@ -210,7 +200,7 @@ test('splits in both directions, keeps the explorer and agent, and restores the 
   // Main's file-refresh fix must survive the dock migration: reactivating a
   // cached clean document reads external edits into the existing model.
   writeFileSync(
-    join(profile.workspaceRoot, 'first.ts'),
+    join(launched.profile.workspaceRoot, 'first.ts'),
     'export const firstDocument = true; // external update\n',
   );
   await openFile('first.ts');
@@ -399,7 +389,7 @@ test('moves live terminals and unsaved editors without recreating resources', as
   const terminalSurface1 = page.locator(
     '.shell-dock-terminal[data-panel-id="workbench:terminal:1"] .desktop-terminal-surface',
   );
-  const pidPath = join(profile.workspaceRoot, 'terminal.pid');
+  const pidPath = join(launched.profile.workspaceRoot, 'terminal.pid');
   await terminalSurface1.locator('.xterm').click();
   await page.keyboard.type(`printf '%s' "$$" > '${pidPath}'`);
   await page.keyboard.press('Enter');
@@ -491,7 +481,7 @@ test('restarts an exited terminal in its own tab', async () => {
   await restart.click();
   await expect(restart).toHaveCount(0);
   // The new shell takes input: it writes its pid where the test can read it.
-  const pidPath = join(profile.workspaceRoot, 'restarted.pid');
+  const pidPath = join(launched.profile.workspaceRoot, 'restarted.pid');
   await page.keyboard.type(`printf '%s' "$$" > '${pidPath}'`);
   await page.keyboard.press('Enter');
   await expect
@@ -514,7 +504,7 @@ test('runs what is typed before a terminal has a shell', async () => {
   await expect(tab('terminal')).toHaveCount(before + 1);
   const ownTab = tab('terminal').nth(before);
   const tabId = await ownTab.getAttribute('data-tab-id');
-  const typedPath = join(profile.workspaceRoot, 'typed-early.txt');
+  const typedPath = join(launched.profile.workspaceRoot, 'typed-early.txt');
   // A paste reaches the terminal as typing does, and needs no focus, which a
   // hidden surface cannot take.
   await page
@@ -577,7 +567,10 @@ test('preserves each project’s grid and unsaved editor when switching projects
       'otherProject',
     );
     // An explicit command addressed to an offscreen project still runs there.
-    const commandOutput = join(profile.workspaceRoot, 'background-command.txt');
+    const commandOutput = join(
+      launched.profile.workspaceRoot,
+      'background-command.txt',
+    );
     await page.evaluate(
       ({ session, initialCommand }) => {
         window.postMessage(

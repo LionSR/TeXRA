@@ -3,22 +3,18 @@ import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
+  beforeAllWithApp,
   box,
   chooseDesktopTheme,
-  closeTexraApp,
-  createProfile,
   dismissOnboarding,
   expect,
-  launchTexraApp,
   openDesktopAppearance,
   openWorkbench,
-  removeProfile,
   resizeWindow,
   setSettingsTab,
   showLauncher,
   test,
   type LaunchedApp,
-  type Profile,
 } from './electronApp.js';
 
 /**
@@ -28,18 +24,16 @@ import {
  * `screenshots.spec.ts` captures the same surfaces for visual review.
  */
 
-let profile: Profile;
 let launched: LaunchedApp;
 
-test.beforeAll(async () => {
-  profile = createProfile();
-  launched = await launchTexraApp(profile);
+beforeAllWithApp(async (app) => {
+  launched = app;
   // Dismiss the first-run walkthrough so it doesn't intercept clicks.
   await dismissOnboarding(launched.page);
   // The app opens the project the profile remembers, under its name.
   await expect(
     launched.page.locator('.shell-project-name').first(),
-  ).toContainText(basename(profile.workspaceRoot));
+  ).toContainText(basename(launched.profile.workspaceRoot));
 });
 
 // The Settings popup is modal; a journey that opened it must not leave it
@@ -63,13 +57,6 @@ test.afterEach(async () => {
     dialog.open = false;
     await hidden;
   });
-});
-
-// A failed beforeAll leaves either unset; its own error is the one reported.
-test.afterAll(async () => {
-  if (launched) await closeTexraApp(launched);
-  if (profile) await removeProfile(profile);
-  if (launched) expect(launched.rendererErrors).toEqual([]);
 });
 
 test('the Memory tab offers both memory folders', async () => {
@@ -251,7 +238,7 @@ function blankPdf(pages: number): string {
 /** The host opens compiled PDFs in the originating project's workbench. */
 test('desktop:showPdf opens and closes an in-app PDF workbench', async () => {
   const { page } = launched;
-  const pdfPath = join(profile.workspaceRoot, 'output.pdf');
+  const pdfPath = join(launched.profile.workspaceRoot, 'output.pdf');
   const pdfUrl = pathToFileURL(pdfPath).href;
   writeFileSync(pdfPath, blankPdf(2));
   const session = await page

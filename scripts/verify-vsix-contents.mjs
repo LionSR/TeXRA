@@ -8,6 +8,7 @@ import {
   assert,
   collectRelativeFiles,
   extensionManifestSnapshot,
+  packagedDocuments,
   readJson,
   REQUIRED_PACKAGED_PATHS,
   reportCheckFailures,
@@ -148,10 +149,8 @@ function verifyPackagedDocs(vsixPath, entries, failures) {
     '',
   );
 
-  for (const [sourcePath, packagedName] of [
-    [path.join(extensionDir, 'README.md'), 'readme.md'],
-    [path.join(rootDir, 'CHANGELOG.md'), 'changelog.md'],
-  ]) {
+  for (const [packagedName, source] of packagedDocuments) {
+    const sourcePath = path.resolve(extensionDir, source);
     const entryPath = `extension/${packagedName}`;
     assertEntryExists(entries, entryPath, failures);
     if (!entries.has(entryPath)) continue;

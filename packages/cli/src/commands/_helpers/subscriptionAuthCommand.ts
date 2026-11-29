@@ -91,11 +91,7 @@ export function defineSubscriptionAuthCommand(
       yield* emitCliResult({
         json: payload,
         ndjson: { kind: ndjsonKind, ...payload },
-        text: ACCOUNT_OUTCOME.signedInEnabled(
-          provider.displayName,
-          account.label,
-          provider.modelFamily,
-        ),
+        text: copy.signedInEnabled(account.label),
       });
     });
   }

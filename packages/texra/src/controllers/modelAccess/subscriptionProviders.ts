@@ -32,11 +32,7 @@ import {
 import type { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
 import type { SecretsFailed } from '@texra-ai/llm';
 import type { HttpClient } from 'effect/http';
-import {
-  ACCOUNT_OUTCOME,
-  SIGN_IN_PROMPT,
-  SUBSCRIPTION_AUTH_COPY,
-} from '@ui/copy/accountAuth';
+import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import {
   emitAppSignal,
   logFailure,
@@ -429,16 +425,9 @@ export function announceSignIn<E, R, R2>(
   signIn: Effect.Effect<{ readonly label: string }, E, R>,
   notice: (message: string) => Effect.Effect<unknown, never, R2>,
 ): Effect.Effect<void, E, R | R2> {
-  const { displayName, modelFamily } = subscriptionProvider(providerId);
   return signIn.pipe(
     Effect.flatMap((account) =>
-      notice(
-        ACCOUNT_OUTCOME.signedInEnabled(
-          displayName,
-          account.label,
-          modelFamily,
-        ),
-      ),
+      notice(SUBSCRIPTION_AUTH_COPY[providerId].signedInEnabled(account.label)),
     ),
     Effect.asVoid,
     Effect.catchIf(

@@ -32,7 +32,7 @@ import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { endRun } from './AgentRunLifecycle';
 import { ChildRunBudget } from './childRunBudget';
-import { openToolUse, runToolUse } from './loop/runLoop';
+import { openToolUse, runToolUse } from './loop/runLoop'; // oxlint-disable-line import/no-cycle
 import { ProjectTools } from './loop/step';
 import { modelInvokerLayer } from './ModelInvoker';
 import { agentRunLayer, type RunLaunch } from './run/AgentRun';

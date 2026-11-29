@@ -14,12 +14,17 @@ export const requiredMonacoWorkers = [
   'ts.worker',
 ];
 
+// Sources relative to the extension package. vsce lowercases the archive names.
+export const packagedDocuments = new Map([
+  ['changelog.md', '../../CHANGELOG.md'],
+  ['readme.md', 'README.md'],
+]);
+
 /** Paths (files or non-empty directories) the extension VSIX must ship. */
 export const REQUIRED_PACKAGED_PATHS = [
   'LICENSE.txt',
   'NOTICE.txt',
-  'changelog.md',
-  'readme.md',
+  ...packagedDocuments.keys(),
   'resources/examples',
   'resources/logo-128x128.svg',
   'resources/logo-512x512.png',

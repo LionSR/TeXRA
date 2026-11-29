@@ -1,10 +1,6 @@
-// Node imports
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
 import { Effect } from 'effect';
 
-import { bundleFixture } from './bundle-fixture.mjs';
+import { loadDatabaseFixture } from './bundle-fixture.mjs';
 import { testLaunchEnv } from './isolated-home.mjs';
 
 const PASSTHROUGH_ENV_NAMES = new Set([
@@ -68,30 +64,6 @@ export function buildDesktopSmokeEnvironment(sourceEnvironment, paths) {
     ELECTRON_ENABLE_LOGGING: '1',
     NODE_ENV: 'production',
   };
-}
-
-let fixture;
-
-/**
- * The production modules the fixtures drive, bundled once per process:
- * Playwright's ESM loader cannot directly import the root's CommonJS-shaped
- * TS modules. Every caller shares the one bundle, which is about 15 MB.
- */
-export function loadDatabaseFixture() {
-  fixture ??= bundleDatabaseFixture();
-  return fixture;
-}
-
-function bundleDatabaseFixture() {
-  // Playwright's config externalises the bundle by this file name.
-  const bundle = join(
-    mkdtempSync(join(tmpdir(), 'texra-fixture-')),
-    'session-database-fixture.mjs',
-  );
-  process.once('exit', () =>
-    rmSync(dirname(bundle), { recursive: true, force: true }),
-  );
-  return bundleFixture('sessionDatabase', bundle);
 }
 
 /**

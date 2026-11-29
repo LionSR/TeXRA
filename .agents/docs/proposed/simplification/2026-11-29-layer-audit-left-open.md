@@ -58,35 +58,46 @@ What follows is left open, in the order worth taking.
   (`setApprovalPolicy`, `packages/cli/src/chat/tui/runChatTui.tsx`): `yolo`
   grants a bypass on the root, leaving it revokes one, anything else sets a
   limit. The GUI hosts change the project's policy instead. Decision:
-  whether a per-chat policy is a harness request.
+  whether a per-chat policy is a harness request. On a failed run-policy
+  write the chat already holds its new launch preference. The transition
+  needs a retry contract that preserves a later, independently granted
+  run permission. Restoring the old preference would also affect future
+  launches. Keep these two scopes explicit in that decision.
 - Section 1 of the 2026-11-28 note is unchanged: the two headless readings
   of a live child, the pill's spend, the terminal title, the compile
   fixer's launch config, the approval card's `openProposed`.
 
 ## 2. Free
 
-- **Whether a plugin's switch can be flipped** is restated in
-  `pluginRowSwitchable` (`packages/texra/src/ui/copy/plugins.ts`) from the
-  harness's rule (`packages/harness/src/common/plugins/pluginTrust.ts`
-  refuses a plugin with code components). The installed plugin's info
-  should say it can be enabled; it is a public-surface change.
-- **The model chip is composed twice**: `ModelPicker.ts` and
-  `packages/cli/src/chat/tui/panes/StatusBar.tsx` both join the label, the
-  level and "Pro", which `modelSelectionLabel` words for two other callers.
-  `packages/cli/src/chat/tui/forms/EffortListForm.tsx` rebuilds
-  `ref+mode` by hand.
-- **The terminal's `/login` composes the signed-in sentence** that
-  `announceSignIn`
-  (`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts`)
-  composes for the GUI hosts; `announceSignIn` also drops a cancelled
-  sign-in, which the terminal reports.
-- **The settings nav guesses "this host has an editor"** from the LaTeX
-  page's payload (`packages/texra/src/ui/settings/SettingsApp.ts`).
-- **The setup run's first instruction** is in
-  `packages/texra/src/controllers/onboarding/setupLaunch.ts`, away from the
-  setup agent's text in `packages/texra/src/agent/entryAgent.ts`.
-- The device-code dialog and the settings controller's inline notices,
-  from the 2026-11-28 note.
+- **Installed plugin actions.** The GUI and terminal use
+  `pluginRowSwitchable` for the row they are showing. When asked to trust
+  or enable a plugin the harness reads its current files again, since
+  they may have changed after the listing. An unreadable plugin or one
+  with unsupported code cannot be reviewed. Whether the GUI should
+  additionally allow turning off an already-enabled broken plugin is a
+  product choice. The CLI's explicit disable command can do that today.
+- **The model picker now computes its effective reasoning level once.**
+  The chip and radio group consume that result. The GUI uses the route's
+  nearest supported effort and renders separately styled segments. The
+  terminal status bar has asynchronous route data and a compact layout.
+  Those renderers keep their own presentation. The effort form strips the
+  effort and preserves `+pro` when requesting route defaults. The two
+  existing helpers respectively strip the mode and require a new effort.
+- **Implemented.** The terminal, GUI and headless CLI read the signed-in
+  message from `SUBSCRIPTION_AUTH_COPY` using the provider and account.
+  Each host retains its own cancellation and output contract.
+- **Reviewed.** Settings navigation reads the editor integration snapshot
+  that supplies the recommended settings on the page itself. Desktop
+  provides no such integration. A host-name check would also show the
+  page before its data arrives or after the integration fails.
+- **Reviewed.** The GUI setup launcher owns the initial user instruction.
+  Selecting the setup agent in the terminal waits for the user's first
+  message. Moving the GUI instruction into the agent would add an export
+  with a single caller.
+- **Reviewed.** The device-code prompt's details and verification URL
+  already have shared owners. GUI dialogs and terminal progress output
+  retain their separate interaction and cancellation behavior. The
+  settings install, apply and reset notices each belong to one command.
 
 ## Checked and left alone
 

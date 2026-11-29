@@ -10,7 +10,6 @@
  */
 import { Effect, Result, Schema } from 'effect';
 
-import { REFUSED } from '@agent/followUp/ToolUseFollowUp';
 import { Inbox } from '@agent/followUp/Inbox';
 import { continuationOf } from '@agent/storage/continuation';
 import {
@@ -33,7 +32,7 @@ import {
   type AgentLaunch,
   executeAgent,
   type ExecuteAgentOptions,
-} from './executeAgent';
+} from './executeAgent'; // oxlint-disable-line import/no-cycle
 import { prepareAgentDefinition } from './AgentLaunchContext';
 import { type AgentRunServices, RunLive, RunRegistry } from './runRegistry';
 
@@ -44,6 +43,11 @@ type ResumeHandOff =
   | { readonly activation: CommitOrdinal }
   | { readonly failed: ResumeRefusal }
   | { readonly ownedBy: RunId };
+
+/** A resume's refusal of a run that cannot continue here. */
+const REFUSED: { readonly failed: ResumeRefusal } = Object.freeze({
+  failed: Object.freeze({ kind: 'notResumable' }),
+});
 
 /** What a resume's caller supplies: the run's extra tools, its progress
  *  callback, and whether a root stops after one cycle. It resumes in the
@@ -136,6 +140,24 @@ export const resumeRun = (
         ),
       ),
   );
+
+/**
+ * Resume `runId` for what it is owed (a message, a person's answer), as
+ * the run that can: itself, or the parent whose open call owns it, which
+ * reattaches it. Answers the run an activation is now in for, or the
+ * refusal.
+ */
+export const resumeOwner = (
+  runId: RunId,
+): Effect.Effect<
+  { readonly activated: RunId } | { readonly failed: ResumeRefusal },
+  Error,
+  RunRegistry
+> =>
+  Effect.flatMap(resumeRun(runId, {}), (answer) => {
+    if ('ownedBy' in answer) return resumeOwner(answer.ownedBy);
+    return Effect.succeed('failed' in answer ? answer : { activated: runId });
+  });
 
 /**
  * A resume of a run a fiber here drives: one still opening (a wake's resume

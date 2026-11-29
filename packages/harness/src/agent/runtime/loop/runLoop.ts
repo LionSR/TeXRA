@@ -68,7 +68,7 @@ import { mediaInputParts } from '../run/mediaInput';
 import type { InputPart } from '@texra-ai/llm';
 import { claimFollowUps, type FollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
-import { resumeLeftoverChildren } from '../leftoverChildren';
+import { resumeLeftoverChildren } from '../leftoverChildren'; // oxlint-disable-line import/no-cycle
 import {
   appendRow,
   configRow,
@@ -77,7 +77,7 @@ import {
   finalizedRows,
   positionRow,
 } from './rows';
-import { dispatchPendingResponse } from './toolUseDispatch';
+import { dispatchPendingResponse } from './toolUseDispatch'; // oxlint-disable-line import/no-cycle
 import { hooksOf } from './hooks';
 import { activatedSkills, dispatchTools, stepFor } from './step';
 import { applyPendingModelSwitch, modelSwitchPort } from './modelSwitch';

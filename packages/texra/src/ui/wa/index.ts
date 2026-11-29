@@ -3,7 +3,7 @@
 // tokens have defaults; host-specific overrides (--wa-* mapped from
 // --vscode-* or desktop tokens) live in:
 //   - packages/extension/src/common/styles/common.css   (VS Code)
-//   - packages/desktop/src/renderer/themeTokens.css     (Electron)
+//   - packages/texra/src/ui/styles/standalonePalette.css     (Electron)
 //
 // App entry points import registration from ./webAwesomeIcons directly because
 // icon registration is intentionally a one-time side effect at webview startup.
