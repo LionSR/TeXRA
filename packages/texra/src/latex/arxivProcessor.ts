@@ -11,6 +11,7 @@ import {
 } from '@texra-ai/worldline/node';
 
 import * as NodeStream from '@effect/platform-node/NodeStream';
+import { extract as extractArxivId } from '@altmetric/identifiers/arxiv';
 import {
   Cause,
   Duration,
@@ -31,7 +32,6 @@ import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { isLatexFile } from '@texra/shared/latexFileTypes';
 import { removeBestEffort } from '@texra/common/files/removeBestEffort';
-import { normaliseArxivIdentifier } from './arxivIdentifier';
 import { LatexProgress } from './progress';
 import {
   indentLatexFilesInDirectory,
@@ -136,6 +136,20 @@ function describeIndent(result: IndentLatexResult): string {
 }
 
 const ARXIV_CHANNEL = 'arxivProcessor';
+
+/**
+ * The arXiv id `value` names, ignoring surrounding whitespace: a plain id
+ * (old or new style), an `arxiv:` id, or an abs or PDF URL; null when it
+ * names none. `@altmetric/identifiers` reads every form but a PDF URL, which
+ * is rewritten to its abs URL first.
+ */
+function normaliseArxivIdentifier(value: string): string | null {
+  const preprocessed = value
+    .trim()
+    .replace(/^https?:\/\/arxiv\.org\/pdf\//, 'https://arxiv.org/abs/')
+    .replace(/\.pdf$/i, '');
+  return extractArxivId(preprocessed)[0] ?? null;
+}
 
 /** @returns Error message if invalid, null if valid */
 export function validateArxivId(input: string): string | null {

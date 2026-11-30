@@ -42,8 +42,8 @@ The subprocess and filesystem code (`texcount.ts`, `latexdiff.ts`,
   bibliography directives and sanitizes `\DIFadd`/`\DIFdel`; it succeeds
   with the diff's path or fails with a typed error).
 - **Figures**: `tikzPictures.ts` (standalone TikZ rendering).
-- **Remote sources**: `arxivIdentifier.ts` and `arxivProcessor.ts` (arXiv IDs
-  and source archives); `overleafProject.ts` (pure parsing and URL and credential derivation for an
+- **Remote sources**: `arxivProcessor.ts` (arXiv IDs and source archives);
+  `overleafProject.ts` (pure parsing and URL and credential derivation for an
   Overleaf remote; I/O-free Overleaf logic goes here) and `overleafClone.ts`
   (the clone workflow; on an auth failure it clears the token and reports,
   without retrying).
