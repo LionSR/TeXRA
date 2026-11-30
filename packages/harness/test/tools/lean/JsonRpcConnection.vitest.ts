@@ -139,6 +139,18 @@ describe('JsonRpcConnection', () => {
       }),
   );
 
+  it.effect('tells the peer an interrupted request is no longer wanted', () =>
+    Effect.gen(function* () {
+      const { connection, collectClientFrames } = yield* makePair;
+      const pending = yield* Effect.forkChild(connection.request('slow'));
+      const [sent] = yield* collectClientFrames;
+      yield* Fiber.interrupt(pending);
+      expect(yield* collectClientFrames).toEqual([
+        { jsonrpc: '2.0', method: '$/cancelRequest', params: { id: sent?.id } },
+      ]);
+    }),
+  );
+
   it.effect('fails pending and later requests with the close reason', () =>
     Effect.gen(function* () {
       const { connection, collectClientFrames } = yield* makePair;
