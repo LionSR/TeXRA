@@ -12,7 +12,7 @@
  * its media is read once, as it is sent, and stored by address). Nothing
  * drops an attachment silently.
  */
-import { Effect, Exit, FileSystem } from 'effect';
+import { Effect, Exit, FileSystem, type PlatformError } from 'effect';
 
 import { pathToLocationIn } from '@common/storage/fileLocation';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
@@ -60,6 +60,12 @@ interface MediaModel {
   };
   readonly origin: { readonly protocol: typeof TurnProtocolSchema.Type };
 }
+
+/** Why an attached file could not become input: a medium no tool can
+ *  convert, or a read the filesystem refused. */
+export type MediaReadError =
+  | MediaConversionFailed
+  | PlatformError.PlatformError;
 
 interface MediaInputParts {
   readonly parts: readonly InputPart[];
@@ -133,7 +139,7 @@ const partsForFile = Effect.fn('mediaInput.file')(function* (
   maxImageDimension: number,
 ): Effect.fn.Return<
   MediaInputParts,
-  Error,
+  MediaReadError,
   FileSystem.FileSystem | ChildProcessSpawner
 > {
   const path = location.absolutePath;
@@ -189,7 +195,7 @@ export const mediaInputParts = Effect.fn('mediaInput')(function* (
   config: ConfigProvider,
 ): Effect.fn.Return<
   MediaInputParts,
-  Error,
+  MediaReadError,
   FileSystem.FileSystem | ChildProcessSpawner
 > {
   const maxImageDimension = imageSideLimit(
@@ -222,7 +228,7 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
     roots: Pick<WorkspaceRoots, 'workspace' | 'config'>,
   ): Effect.fn.Return<
     { readonly media?: StoredMedia[]; readonly blobs?: DraftBlob[] },
-    Error,
+    MediaReadError,
     FileSystem.FileSystem | ChildProcessSpawner
   > {
     if (entries.length === 0) return {};

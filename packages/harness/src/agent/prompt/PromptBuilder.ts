@@ -10,7 +10,7 @@ import type { Plugin } from '@tools/plugins';
 import type { PromptSection } from '@tools/toolTable';
 
 // Local imports - utilities
-import { loadAgentsMd } from '@agent/prompt/agentsMd';
+import { type AgentsMdUnread, loadAgentsMd } from '@agent/prompt/agentsMd';
 import type { MemoryFolder } from '@agent/memory/memoryLayout';
 import { buildWorkspaceInfoBlock } from './workspaceInfo';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -104,7 +104,7 @@ export const buildOpeningSystemPrompt = Effect.fn('prompt.openingSystem')(
     },
   ): Effect.fn.Return<
     string,
-    Error,
+    AgentsMdUnread,
     FileSystem.FileSystem | ChildProcessSpawner
   > {
     const { roots } = options;

@@ -179,7 +179,7 @@ export class ModelInvoker extends Context.Service<
       request: Omit<TurnRequest, 'messages'> & {
         readonly messages: readonly HistoryMessage[];
       },
-    ) => Effect.Effect<ModelCallResult, Error>;
+    ) => Effect.Effect<ModelCallResult, CallFailure | DatabaseReadFailed>;
   }
 >()('@texra-ai/worldline/agent/ModelInvoker') {}
 

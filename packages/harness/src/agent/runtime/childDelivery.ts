@@ -25,6 +25,7 @@ import {
 import { escapeText } from '@shared/utils/xmlEscape';
 import type { ToolRegistry } from '@tools/toolTable';
 import { SessionViewAccess, type SessionLog } from '@shared/session/runHistory';
+import type { DatabaseReadFailed } from '@shared/session/database';
 import type { RunRows } from '@shared/session/runRowsShape';
 
 import { capReached } from './spendCap';
@@ -54,7 +55,7 @@ export const childEndReport = Effect.fn('childEndReport')(
     wallTimeMs: number,
   ): Effect.fn.Return<
     ChildRunDelivery | null,
-    Error,
+    DatabaseReadFailed,
     SessionRoots | SessionLog | SessionViewAccess | ToolRegistry
   > {
     const { runId, config } = ctx;

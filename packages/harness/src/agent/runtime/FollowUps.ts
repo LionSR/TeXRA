@@ -49,7 +49,13 @@ import {
 import { consumedRow, isInstruction } from '@shared/session/runFacts';
 import type { QueuedMessage } from '@shared/session/runRows';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
-import { SessionLog, type RunCell } from '@shared/session/runHistory';
+import type { StateReadFailed } from '@shared/config/settings';
+import type { DatabaseReadFailed } from '@shared/session/database';
+import {
+  SessionLog,
+  type CellError,
+  type RunCell,
+} from '@shared/session/runHistory';
 import { followUpDisplay } from '@shared/subagentFollowup';
 import { sha256 } from '@utils/core/idHash';
 import { formatDelivery } from './deliveryEnvelope';
@@ -105,7 +111,7 @@ export interface FollowUps {
     options?: ConsumeOptions,
   ) => Effect.Effect<
     RunState,
-    Error,
+    CellError | StateReadFailed,
     FileSystem.FileSystem | ChildProcessSpawner | SessionServices
   >;
 }
@@ -206,7 +212,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     turn: number,
   ): Effect.fn.Return<
     BatchRows,
-    Error,
+    StateReadFailed | DatabaseReadFailed,
     FileSystem.FileSystem | ChildProcessSpawner | SessionServices
   > {
     const followUps = batch.kind === 'followUps' ? batch.followUps : [];
@@ -291,7 +297,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     options: ConsumeOptions = {},
   ): Effect.fn.Return<
     RunState,
-    Error,
+    CellError | StateReadFailed,
     FileSystem.FileSystem | ChildProcessSpawner | SessionServices
   > {
     const state = yield* cell.current;

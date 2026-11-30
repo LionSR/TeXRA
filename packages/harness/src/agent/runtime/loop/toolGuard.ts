@@ -50,6 +50,9 @@ import type { SessionServices } from '../rootLaunch';
 import type { PluginToolServices } from '../ToolServices';
 import type { ToolCallHooks } from './hooks';
 
+/** What opening a call's request fails with (`CallRequests.open`). */
+type RequestOpenError = Effect.Error<ReturnType<CallRequests['open']>>;
+
 /**
  * Ask the person about `command`: a `request.opened` on the run, answered
  * by a surface's `request.decide`, or by the grant that answers it turned
@@ -66,7 +69,7 @@ const askCommandApproval = Effect.fn('askCommandApproval')(function* (
     readonly cwd: string | undefined;
     readonly operation: Extract<ApprovalOperation, 'bash' | 'call'>;
   },
-): Effect.fn.Return<DecisionOf<'bash'>, Error> {
+): Effect.fn.Return<DecisionOf<'bash'>, RequestOpenError> {
   // The payload every host lists: a blank directory is dropped, so no
   // renderer decides what an empty `cwd` means.
   const cwd = ask.cwd?.trim();
@@ -97,7 +100,7 @@ export const commandApproval = Effect.fn('commandApproval')(function* (
   requests: CallRequests,
   hook: HookAnswer,
   ask: Parameters<typeof askCommandApproval>[2],
-): Effect.fn.Return<ToolResult | undefined, Error, Approvals> {
+): Effect.fn.Return<ToolResult | undefined, RequestOpenError, Approvals> {
   const answer = (yield* Approvals).permission(runId, ask.operation, hook);
   if (answer === 'allow') return undefined;
   const decision =
@@ -233,7 +236,7 @@ export const guardedToolCall = (
   tool: ITool<Error, PluginToolServices>,
   issued: unknown,
   hooks: CallHooks = { outcomes: [], fromHook: (input) => input },
-  bodyStarts: (input: unknown) => Effect.Effect<void, Error> = () =>
+  bodyStarts: (input: unknown) => Effect.Effect<void, CellError> = () =>
     Effect.void,
 ): ReturnType<
   ITool<Error, PluginToolServices | SessionServices | RunCall>['call']

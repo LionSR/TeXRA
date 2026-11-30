@@ -12,7 +12,11 @@ import { Clock, ConfigProvider, Effect, Layer, Record } from 'effect';
 
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import { registrationRows } from '@agent/storage/runLifecycle';
+import {
+  type RegistrationError,
+  registrationRows,
+} from '@agent/storage/runLifecycle';
+import type { AgentError } from '@common/errors/agentErrors';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { runEventDraft } from '@agent/trace/TraceEmitter';
 import { withLogChannel } from '@logger/effectLog';
@@ -21,6 +25,7 @@ import {
   runsScript,
   type RunId,
   type SubagentProgressNotify,
+  type ToolError,
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { RunRows } from '@shared/session/runRowsShape';
@@ -32,7 +37,13 @@ import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { endRun } from './AgentRunLifecycle';
 import { ChildRunBudget } from './childRunBudget';
-import { openToolUse, runToolUse } from './loop/runLoop'; // oxlint-disable-line import/no-cycle
+import {
+  type LoopError,
+  type OpeningError,
+  openToolUse,
+  runToolUse,
+} from './loop/runLoop'; // oxlint-disable-line import/no-cycle
+import type { ProgramNotRegistered } from './programRun';
 import { ProjectTools } from './loop/step';
 import { modelInvokerLayer } from './ModelInvoker';
 import { agentRunLayer, type RunLaunch } from './run/AgentRun';
@@ -324,6 +335,18 @@ const onTable =
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.provideService(effect, ToolRegistry, table);
 
+/** Why an agent run fails past its launch's own preparation: its
+ *  registration, its working directory, its per-run layer (a program not
+ *  registered, a model that cannot bind), its opening, its loop, or the
+ *  root failure its end raises. */
+export type AgentRunError =
+  | RegistrationError
+  | ToolError
+  | ProgramNotRegistered
+  | OpeningError
+  | LoopError
+  | AgentError;
+
 /**
  * The agent run program, fresh or resumed, as the registry runs it on the
  * run's own fiber (`RunRegistry.start`): `prepare` (the launch's own
@@ -345,7 +368,7 @@ export const executeAgent = <E extends Error>(
   prepare: Effect.Effect<AgentLaunch, E, AgentRunServices>,
 ): Launch<
   OpenedAgent & { readonly table: ToolTable },
-  E | Error,
+  E | AgentRunError,
   RunReport,
   void
 > => ({

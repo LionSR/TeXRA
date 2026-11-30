@@ -533,18 +533,14 @@ export const dispatchTools = Effect.fn('Step.dispatch')(function* (
  * until the opening commits, what `opening` renders from the tools the step
  * offers.
  */
-export const stepFor = Effect.fn('Step.for')(function* (
+export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   run: AgentRunShape,
   state: RunState,
   waits: boolean,
   opening?: (
     offered: readonly string[],
     memory: readonly MemoryFolder[],
-  ) => Effect.Effect<
-    string,
-    Error,
-    FileSystem.FileSystem | ChildProcessSpawner
-  >,
+  ) => Effect.Effect<string, E, FileSystem.FileSystem | ChildProcessSpawner>,
 ) {
   const open = yield* ScopedRef.get(run.steps);
   const held = open === null || open.holding;

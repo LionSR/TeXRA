@@ -10,7 +10,8 @@ import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
 import { queuedModelOf, type QueuedFollowUp } from '@shared/session/runRows';
 import type { RunState } from '@shared/session/runState';
 
-import type { RunCell } from '@shared/session/runHistory';
+import type { CellError, RunCell } from '@shared/session/runHistory';
+import type { CallFailure } from '../modelAccess/failureInfo';
 import { AgentRun, type AgentRunShape } from '../run/AgentRun';
 import { configRow, consumedRows } from './rows';
 
@@ -27,7 +28,11 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     cell: RunCell,
     /** The run's pending requests; its model switches are applied. */
     controls: readonly QueuedFollowUp[],
-  ): Effect.fn.Return<RunState, Error, AgentRun | ModelAccess> {
+  ): Effect.fn.Return<
+    RunState,
+    CellError | CallFailure,
+    AgentRun | ModelAccess
+  > {
     const run = yield* AgentRun;
     const access = yield* ModelAccess;
     const model = queuedModelOf(controls);

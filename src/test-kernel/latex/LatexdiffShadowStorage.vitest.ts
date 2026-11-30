@@ -74,7 +74,13 @@ describe('latexdiff shadow output', () => {
           {
             roots,
             cwd: roots.workspace,
-            outputDirectory: path.join(tempDir, 'executions', 'run-1', 'diff'),
+            outputPath: path.join(
+              tempDir,
+              'executions',
+              'run-1',
+              'diff',
+              'revised_diff.tex',
+            ),
           },
         ).pipe(Effect.provide(tool.layer)),
       );

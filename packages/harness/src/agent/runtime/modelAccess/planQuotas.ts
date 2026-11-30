@@ -30,7 +30,11 @@ import {
 
 import { logFailure } from '@logger/effectLog';
 import { Secrets } from '@platform/secrets';
-import { Settings, type SettingsStores } from '@shared/config/settings';
+import {
+  Settings,
+  type SettingsStores,
+  type StateReadFailed,
+} from '@shared/config/settings';
 import type { PlanQuotaFailure } from '@shared/model/planQuota';
 import { providerRegionSetting } from '@shared/state/providerSettings';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -82,7 +86,7 @@ interface EndpointKey {
 const planRegion = (
   route: EndpointPlanRoute,
   stores: SettingsStores,
-): Effect.Effect<ProviderRegion, Error> => {
+): Effect.Effect<ProviderRegion, StateReadFailed> => {
   const row = providerRegionSetting(PLAN_ROUTES[route].provider);
   return row === undefined
     ? Effect.succeed('international')

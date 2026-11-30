@@ -30,11 +30,17 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import {
   type AgentLaunch,
+  type AgentRunError,
   executeAgent,
   type ExecuteAgentOptions,
 } from './executeAgent'; // oxlint-disable-line import/no-cycle
 import { prepareAgentDefinition } from './AgentLaunchContext';
-import { type AgentRunServices, RunLive, RunRegistry } from './runRegistry';
+import {
+  type AgentRunServices,
+  type RunAdmissionClosed,
+  RunLive,
+  RunRegistry,
+} from './runRegistry';
 
 /** What a resume answers: the commit of the activation it opened, which
  *  the caller now holds; the refusal its records decided; or the owning
@@ -85,10 +91,10 @@ class ResumeNotOpened extends Schema.TaggedError<ResumeNotOpened>()(
  * resume; any other failure, the disk's, fails it. A launch already here
  * is {@link joinOpening}'s, and one a stop cut is refused.
  */
-function refusalFor(
-  error: Error,
+function refusalFor<E extends Error>(
+  error: E,
   runId: RunId,
-): Effect.Effect<ResumeRefusalAnswer, Error> {
+): Effect.Effect<ResumeRefusalAnswer, E> {
   const refused = runReadRefusal(error);
   if (refused === undefined) return Effect.fail(error);
   const cause = toErrorMessage(error);
@@ -115,7 +121,11 @@ function refusalFor(
 export const resumeRun = (
   runId: RunId,
   options: ResumeRunOptions,
-): Effect.Effect<ResumeHandOff, Error, RunRegistry> =>
+): Effect.Effect<
+  ResumeHandOff,
+  AgentRunError | RunAdmissionClosed,
+  RunRegistry
+> =>
   Effect.flatMap(RunRegistry, (runs) =>
     runs
       .start(runId, executeAgent(runId, null, openResume(runId, options)))
@@ -151,7 +161,7 @@ export const resumeOwner = (
   runId: RunId,
 ): Effect.Effect<
   { readonly activated: RunId } | { readonly failed: ResumeRefusal },
-  Error,
+  AgentRunError | RunAdmissionClosed,
   RunRegistry
 > =>
   Effect.flatMap(resumeRun(runId, {}), (answer) => {
@@ -212,7 +222,11 @@ export const openResume = Effect.fn('resumeRun.open')(function* (
   runId: RunId,
   options: ResumeRunOptions,
   owner?: RunId,
-): Effect.fn.Return<AgentLaunch, Error | ResumeNotOpened, AgentRunServices> {
+): Effect.fn.Return<
+  AgentLaunch,
+  ResumeNotOpened | AgentRunError,
+  AgentRunServices
+> {
   const refuse = (answer: ResumeRefusalAnswer) =>
     Effect.fail(new ResumeNotOpened({ answer }));
   const inbox = yield* Inbox;

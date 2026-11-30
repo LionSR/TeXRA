@@ -125,8 +125,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     settings,
     decision,
   };
-  const { route, backend } = decision;
-  if (backend === 'validation') {
+  if (decision.backend === 'validation') {
     const canned = yield* Effect.serviceOption(ValidationModel);
     if (Option.isNone(canned)) {
       return yield* new RouteUnavailable({
@@ -155,11 +154,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
       routes: routePolicies([requested.provider, 'validation'], requested.id),
     };
   }
-  if (route.kind === 'validation') {
-    return yield* new RouteUnavailable({
-      message: `Model ${request.modelId} routes through ${route.kind}, which the run's ${backend} backend cannot bind.`,
-    });
-  }
+  const { route } = decision;
   if (route.kind === 'no-api-key') {
     return yield* new RouteUnavailable({
       message: `Model "${requested.label}" has no direct API-key provider.`,

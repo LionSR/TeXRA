@@ -1,4 +1,4 @@
-import { Cause, Effect, Result, Schema, Scope, Struct } from 'effect';
+import { Effect, Result, Schema, Scope, Struct } from 'effect';
 
 import {
   ToolContext,
@@ -198,17 +198,12 @@ type LeanDiagnosticsAnswer = ToolAnswer<
   typeof LeanDiagnosticsReturnsSchema.Encoded
 >;
 
-const catchLeanFailure = (
-  message: (cause: unknown) => string,
-  summary: string,
-) =>
-  Effect.catchCause((cause: Cause.Cause<Error>) => {
-    if (Cause.hasInterrupts(cause)) return Effect.failCause(cause);
-    const error = Cause.squash(cause);
-    return Effect.fail(
-      new ToolError(message(error), { cause: error, summary }),
-    );
-  });
+/** The tool's failure, worded with its summary. A defect is not one: it
+ *  reaches `defineTool`, which logs it as the tool's crash. */
+const leanFailure = (message: (cause: Error) => string, summary: string) =>
+  Effect.mapError(
+    (error: Error) => new ToolError(message(error), { cause: error, summary }),
+  );
 
 function executeLeanDiagnosticsTool(
   input: LeanDiagnosticsInput,
@@ -219,7 +214,7 @@ function executeLeanDiagnosticsTool(
 > {
   const { command, file } = input;
   return diagnose(file, command).pipe(
-    catchLeanFailure(
+    leanFailure(
       (cause) => `Error: ${toErrorMessage(cause)}`,
       'Failed to get diagnostics',
     ),
@@ -337,7 +332,7 @@ Use when diagnostics are stale or after editing imports.`,
         ),
       );
     }).pipe(
-      catchLeanFailure(
+      leanFailure(
         (cause) => `Error: ${toErrorMessage(cause)}`,
         'Command failed',
       ),
@@ -369,7 +364,7 @@ ${PROJECT_COMMAND_PROSE}`,
 
       return executed(`Executed "${command}" successfully`, description);
     }).pipe(
-      catchLeanFailure(
+      leanFailure(
         (cause) => `Error executing "${command}": ${toErrorMessage(cause)}`,
         'Command failed',
       ),
@@ -458,7 +453,7 @@ function executeLeanInspectTool(
   }
 
   return program.pipe(
-    catchLeanFailure(
+    leanFailure(
       (cause) => `Error: ${toErrorMessage(cause)}`,
       `Failed to get ${type}`,
     ),

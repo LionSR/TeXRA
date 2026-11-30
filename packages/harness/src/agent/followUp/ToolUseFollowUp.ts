@@ -6,7 +6,9 @@ import { resumeOwner } from '@agent/runtime/resumeRun'; // oxlint-disable-line i
 import { LaunchKeys, RunRegistry } from '@agent/runtime/runRegistry';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { describeRefusal, type RunId } from '@shared/schemas';
+import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import type { LogWriteError } from '@shared/session/sessionLog';
 import { withPerKeyLane } from '@utils/core/perKeyQueue';
 import { sleepUntil, type SendVerdict } from './FollowUpReader';
 import { wakeNotes } from './followUpMessages';
@@ -27,7 +29,7 @@ export type SubmitFollowUpResult =
   | { status: 'queued' }
   | { status: 'failed'; message: string };
 
-interface SubmitFollowUpOptions {
+interface SubmitFollowUpOptions<E> {
   /** A user's message the run reads when its current turn ends, not at the
    *  turn's next model request. */
   readonly hold?: 'turn';
@@ -41,7 +43,7 @@ interface SubmitFollowUpOptions {
         'text' | 'displayText' | 'media' | 'blobs'
       >
     >,
-    Error
+    E
   >;
   /** The keys the run resumes with if the message wakes it: the sending
    *  client's (`followUp.send`'s `apiKeys`), never another run's. */
@@ -194,11 +196,15 @@ export const wakePendingNotes: Effect.Effect<
  * continue (a state that cannot be read cannot), and its input rows
  * whether this message is queued and wakes it.
  */
-export const submitFollowUp = Effect.fn('submitFollowUp')(function* (
+export const submitFollowUp = Effect.fn('submitFollowUp')(function* <E = never>(
   runId: RunId,
   item: InboxItem,
-  options: SubmitFollowUpOptions,
-): Effect.fn.Return<SubmitFollowUpResult, Error, FollowUpServices> {
+  options: SubmitFollowUpOptions<E>,
+): Effect.fn.Return<
+  SubmitFollowUpResult,
+  E | DatabaseReadFailed | LogWriteError,
+  FollowUpServices
+> {
   const { hold, prepare, apiKeys, skills } = options;
   const inbox = yield* Inbox;
   const runs = yield* RunRegistry;

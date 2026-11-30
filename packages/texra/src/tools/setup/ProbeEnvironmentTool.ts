@@ -19,7 +19,6 @@ import {
 } from '@texra-ai/worldline/node';
 import {
   executed,
-  ToolError,
   defineTool,
   Secrets,
   withLogChannel,
@@ -100,6 +99,14 @@ export const getChatGptSubscriptionStatus = Effect.fn(
 });
 
 const CHANNEL = 'Setup Credentials';
+/**
+ * A command name the recheck may search for: its first character
+ * alphanumeric, which refuses punctuation-only tokens like `"."` or `".."`
+ * that would otherwise path-join through the common-paths search to existing
+ * directories (e.g. `/usr/bin/.`) and verify as installed.
+ */
+const TOOL_NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
+
 const ProbeEnvironmentInputSchema = Schema.Struct({
   tool: optionalInput(
     Schema.Trim.check(
@@ -107,6 +114,15 @@ const ProbeEnvironmentInputSchema = Schema.Struct({
         message:
           'tool must be a non-empty command name (e.g. "pdflatex"). Call probe_environment with no arguments for the full report.',
       }),
+    ).check(
+      // The image-capability label is accepted as an alias, since that is
+      // how the full report names a missing image tool.
+      Schema.makeFilter(
+        (name) => name === IMAGE_TOOL_LABEL || TOOL_NAME.test(name),
+        {
+          message: `Invalid tool name. Must start with an alphanumeric character; only \`A-Za-z0-9._+-\` are allowed thereafter (or the alias "${IMAGE_TOOL_LABEL}").`,
+        },
+      ),
     ),
     'If provided, re-checks just this one tool on PATH (e.g. "pdflatex") and answers in one line. Otherwise returns the full JSON report.',
   ),
@@ -186,15 +202,6 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
           ? `Verified: "${found.name}" is installed and on PATH.`
           : `Not found: none of ${IMAGE_LATEX_TOOLS.map((name) => `"${name}"`).join(', ')} is on PATH. The install may not have completed, or the shell PATH needs to be refreshed.`,
         `Verify ${IMAGE_TOOL_LABEL}: ${found ? 'ok' : 'missing'}`,
-      );
-    }
-    // First char must be alphanumeric — rejects punctuation-only
-    // tokens like `"."` or `".."`, which would otherwise path-join
-    // through the common-paths search to existing directories (e.g.
-    // `/usr/bin/.`) and produce a false "ok" verification result.
-    if (!/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(name)) {
-      return yield* new ToolError(
-        `Invalid tool name "${name}". Must start with an alphanumeric character; only \`A-Za-z0-9._+-\` are allowed thereafter (or the alias "${IMAGE_TOOL_LABEL}").`,
       );
     }
     const { installed: ok } = yield* locateTool(name);

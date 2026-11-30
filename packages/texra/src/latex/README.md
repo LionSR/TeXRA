@@ -7,9 +7,8 @@ testable.
 
 ## Effect-native
 
-The subprocess and filesystem code (`texcount.ts`, `latexdiff.ts` and
-`latexdiff/`, `overleafClone.ts`, `arxivProcessor.ts`) returns `Effect`
-programs:
+The subprocess and filesystem code (`texcount.ts`, `latexdiff.ts`,
+`overleafClone.ts`, `arxivProcessor.ts`) returns `Effect` programs:
 
 - **Nothing here runs a fiber.** The caller runs the program at its boundary
   (a tool's `execute()`, a VS Code command, a desktop handler, a CLI command).
@@ -37,22 +36,20 @@ programs:
   the editor's inline decorations, over the brace-balanced macro scanner in
   `braceBalancedMacro.ts`).
 - **Output**: `texcount.ts` (word counts); `latexdiff.ts` (`latexdiff`:
-  one run of the tool, its `--flatten` fallback and
-  the clean-up of its output, which restores bibliography directives and
-  sanitizes `\DIFadd`/`\DIFdel`; it succeeds with the diff's path or fails
-  with a typed error).
+  one run of the tool into the file the caller names, for the approval
+  preview of a `.tex` edit (`controllers/approval/latexPreview.ts`), its
+  `--flatten` fallback and the clean-up of its output, which restores
+  bibliography directives and sanitizes `\DIFadd`/`\DIFdel`; it succeeds
+  with the diff's path or fails with a typed error).
 - **Figures**: `tikzPictures.ts` (standalone TikZ rendering).
-- **Remote sources**: `arxivIdentifier.ts` and `arxivProcessor.ts` (arXiv IDs
-  and source archives); `overleafProject.ts` (pure parsing and URL and
-  credential derivation for an Overleaf remote; I/O-free Overleaf logic goes
-  here) and `overleafClone.ts` (the clone workflow; on an auth failure it
-  clears the token and reports, without retrying).
+- **Remote sources**: `arxivProcessor.ts` (arXiv IDs and source archives);
+  `overleafProject.ts` (pure parsing and URL and credential derivation for an
+  Overleaf remote; I/O-free Overleaf logic goes here) and `overleafClone.ts`
+  (the clone workflow; on an auth failure it clears the token and reports,
+  without retrying).
 
 ## Subdirectories
 
 - **`formatter/`**: `latexindentpt.ts` (`latexindent`) and `texfmt.ts`
   (`tex-fmt`) backends, `texFormatter.ts` (picks one from the workspace
   setting), `indentDirectory.ts` (a whole directory).
-- **`latexdiff.ts`, `latexdiff/`**: one `latexdiff` of two files and the
-  name of the diff it writes, for the approval preview of a `.tex` edit
-  (`controllers/approval/latexPreview.ts`).

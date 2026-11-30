@@ -30,9 +30,9 @@ import { meansAbsent } from '@texra-ai/worldline/node';
 import { toErrorMessage, type FileLocation } from '@texra-ai/worldline/schemas';
 import { auxFilesOf } from '@housekeeping/artifactFiles';
 import { removeBestEffort } from '@texra/common/files/removeBestEffort';
+import { WORKSPACE_DIFF_SUFFIX } from '@texra/common/files/fileHandlingRules';
 import { latexdiff } from '@latex/latexdiff';
 import { compileLatex2Pdf } from '@latex/texTools';
-import { generateDiffFileName } from '@latex/latexdiff/diffFileNameManager';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -339,10 +339,11 @@ export const runLatexdiff = (
       // request finishing mid-diff, which interrupts the diff after its
       // output may already be written, still has it deleted.
       const outputDirectory = path.dirname(originalPath);
-      yield* removeWithEntry(
-        entry,
-        path.join(outputDirectory, generateDiffFileName(proposedPath)),
+      const outputPath = path.join(
+        outputDirectory,
+        `${path.parse(proposedPath).name}${WORKSPACE_DIFF_SUFFIX}.tex`,
       );
+      yield* removeWithEntry(entry, outputPath);
 
       const diffPath = yield* latexdiff(
         pathToLocationIn(entry.request.roots.workspace, originalPath),
@@ -350,7 +351,7 @@ export const runLatexdiff = (
         {
           roots: entry.request.roots,
           cwd: entry.request.roots.workspace ?? outputDirectory,
-          outputDirectory,
+          outputPath,
         },
       ).pipe(withLogChannel('ToolEditApproval'));
 
