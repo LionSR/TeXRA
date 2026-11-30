@@ -53,11 +53,22 @@ export function escapesRoot(relativePath: string): boolean {
  * as long as both are resolved the same way by the caller.
  */
 export function isPathWithin(base: string, target: string): boolean {
+  return relativeWithin(base, target) !== undefined;
+}
+
+/**
+ * The POSIX path of `target` relative to `base`, `''` for `base` itself, or
+ * `undefined` when `target` is outside it. Both are resolved the same way by
+ * the caller, as for `isPathWithin`.
+ */
+export function relativeWithin(
+  base: string,
+  target: string,
+): string | undefined {
   const relativePath = path.relative(base, target);
-  return (
-    relativePath === '' ||
-    (!escapesRoot(relativePath) && !path.isAbsolute(relativePath))
-  );
+  return escapesRoot(relativePath) || path.isAbsolute(relativePath)
+    ? undefined
+    : normalizeFilePath(relativePath);
 }
 
 /**
