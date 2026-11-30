@@ -5,8 +5,6 @@
  */
 import type {
   AnsweredBy,
-  CommitOrdinal,
-  FollowUpDisposition,
   RequestPayload,
   PositionAt,
   RequestDecision,
@@ -57,13 +55,12 @@ type PendingFollowUps = {
   /** Queued without consumed, in commit order. */
   readonly followUps: readonly QueuedFollowUp[];
   /**
-   * Every follow-up a row consumed, by id: why it left the queue and the
-   * commit that took it. With `followUps` it is every id a row named, the
-   * unique key: a delivery its producer replays after a restart is a second
-   * row under an id already queued or taken, and it is queued once, never
-   * twice.
+   * The id of every follow-up a row consumed. With `followUps` it is every
+   * id a row named, the unique key: a delivery its producer replays after a
+   * restart is a second row under an id already queued or taken, and it is
+   * queued once, never twice.
    */
-  readonly taken: ReadonlyMap<string, TakenFollowUp>;
+  readonly taken: ReadonlySet<string>;
 };
 
 /**
@@ -112,12 +109,6 @@ export type RunRows = {
    *  read through its plugin's own reader. */
   readonly facts: Readonly<Record<FactName, RowOf<'plugin.fact'>>>;
 };
-
-/** A consumed follow-up: its row's `disposition` and commit. */
-export interface TakenFollowUp {
-  readonly disposition: FollowUpDisposition;
-  readonly commit: CommitOrdinal;
-}
 
 /** What `applyRunRow` makes of one row. */
 export type RunRowVerdict =
