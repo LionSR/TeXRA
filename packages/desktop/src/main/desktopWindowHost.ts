@@ -126,8 +126,7 @@ export function createDesktopWindowHost(options: {
         choices: [{ label: 'Download', value: true, default: true }],
         close: 'Later',
       });
-      if (download)
-        yield* previewHost.openExternal(DESKTOP_RELEASES_PAGE_URL);
+      if (download) yield* previewHost.openExternal(DESKTOP_RELEASES_PAGE_URL);
     }),
     /** The folder the user picked, or undefined when they cancelled. */
     pickFolder: (title: string, defaultPath: string) =>

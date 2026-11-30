@@ -62,14 +62,7 @@
  *   either half on disk (a job is one SQLite transaction).
  */
 import { GOLDEN_AGENTS } from '@cli/runtime/models/validationAgents';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { layer } from '@effect/vitest';

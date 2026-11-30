@@ -70,9 +70,7 @@ describe('executeCommand', () => {
     "withholds TeXRA's provider key variables from the child and keeps the rest",
     () =>
       Effect.gen(function* () {
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => vi.unstubAllEnvs()),
-        );
+        yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
         vi.stubEnv('OPENAI_API_KEY', 'sk-owned-by-texra');
         vi.stubEnv('TEXRA_TEST_UNRELATED', 'kept');
 

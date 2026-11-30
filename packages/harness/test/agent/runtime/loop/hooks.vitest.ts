@@ -10,7 +10,7 @@
  *   hook rewrote it to, or runs it without the person's approval;
  * - the resume runs the hook again.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { layer } from '@effect/vitest';

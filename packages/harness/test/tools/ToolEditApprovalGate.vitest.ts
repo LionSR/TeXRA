@@ -11,9 +11,7 @@ import { Deferred, Effect, Fiber, FileSystem, Layer, Context } from 'effect';
 
 // Local imports
 
-import {
-  type RequestDecision,
-} from '@texra-ai/worldline/schemas';
+import { type RequestDecision } from '@texra-ai/worldline/schemas';
 import {
   requestToolEditApproval,
   type PluginToolServices,

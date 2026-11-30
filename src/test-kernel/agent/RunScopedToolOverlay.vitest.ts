@@ -2,10 +2,7 @@ import { layer } from '@effect/vitest';
 import { Effect, Layer, Schema, Context, SubscriptionRef } from 'effect';
 import { assert, expect, vi } from 'vitest';
 
-import {
-  AgentConfigSchema,
-  type RunId,
-} from '@texra-ai/worldline/schemas';
+import { AgentConfigSchema, type RunId } from '@texra-ai/worldline/schemas';
 import { mcpConfigPathOf, ValidationModel } from '@texra-ai/worldline/host';
 import { ModelInvoker } from '@agent/runtime/ModelInvoker';
 import { stored, type InvokeRequest } from '@agent/runtime/run/recordedRequest';

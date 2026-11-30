@@ -40,7 +40,7 @@
  * - a native plugin that runs on another native plugin is withheld when its
  *   name sorts before that plugin's.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { layer } from '@effect/vitest';
@@ -321,8 +321,8 @@ const replaceDuringCall = Effect.fn('replaceDuringCall')(function* (
   yield* until(
     roots.storage,
     () =>
-      linesOf(files.events).filter((line) => line.startsWith('call '))
-        .length >= n,
+      linesOf(files.events).filter((line) => line.startsWith('call ')).length >=
+      n,
   );
   files.write(revision, options);
   yield* InstalledPlugins.enable('echoes', roots, () => Effect.succeed(true));
@@ -346,8 +346,8 @@ const interruptedOnRevision1 = Effect.gen(function* () {
       yield* until(
         roots.storage,
         () =>
-          linesOf(files.events).filter((line) => line === 'call rev1')
-            .length >= 2,
+          linesOf(files.events).filter((line) => line === 'call rev1').length >=
+          2,
       );
       return runId;
     }),
