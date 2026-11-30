@@ -229,11 +229,11 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
 
     case 'response.finalized': {
       if (ix.closed || !event.text) return;
-      // Upsert by id, not by text: if this round's own MODEL_RESPONSE stream
-      // already wrote a (possibly raw, pre-replacement) row, replace its text
-      // with the final one and close the stream, so no later stream.end or
-      // run boundary can replace that text; otherwise this round
-      // never streamed (e.g. a non-streaming provider call), so append it.
+      // Upsert by id, not by text: if this turn's own MODEL_RESPONSE stream
+      // already wrote a row, replace its text with the final one and close
+      // the stream, so no later stream.end or run boundary can replace that
+      // text; otherwise the response never streamed (e.g. a non-streaming
+      // provider call), so append it.
       const correlatorId = ix.pendingModelResponseId;
       ix.pendingModelResponseId = undefined;
       if (correlatorId) {

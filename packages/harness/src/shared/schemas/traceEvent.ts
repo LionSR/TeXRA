@@ -110,14 +110,12 @@ export const TraceRowFieldsSchema = Schema.Union([
     id: Schema.String,
     finalText: Schema.optional(Schema.String),
   }),
-  /** Authoritative final assistant text for the round that just ended the
-   *  turn, decided once at the flow boundary (after replacement-rule
-   *  cleanup) and carried as data from there. Fires at every mid-run turn
-   *  boundary, not only the terminal round. The round's MODEL_RESPONSE stream carries raw
-   *  provider chunks, so subscribers reconcile that stream's entry to this
-   *  text rather than assume the two match. */
-  /** The answer shown as final. `cut` names the limit that ended it early:
-   *  the model's output budget, or the provider's content filter. */
+  /** The answer shown as final for a text-only response, written once per
+   *  turn as a row of the run's history (`finalizedRows`). The response's
+   *  MODEL_RESPONSE stream carries the provider's chunks, so a reader closes
+   *  that stream's row with this text rather than assume the two match.
+   *  `cut` names the limit that ended it early: the model's output budget,
+   *  or the provider's content filter. */
   trace('response.finalized', {
     text: Schema.String,
     cut: Schema.optional(ResponseCutSchema),
