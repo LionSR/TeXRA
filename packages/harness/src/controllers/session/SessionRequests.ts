@@ -10,7 +10,7 @@ import { resumeOwner } from '@agent/runtime/resumeRun';
 import { Inbox } from '@agent/followUp/Inbox';
 import {
   narrows,
-  decideUnderGrant,
+  decisionWrite,
   setPolicy,
   writeRejection,
 } from '@agent/runtime/runApprovalQueue';
@@ -230,7 +230,7 @@ const decideSurfaceRequest = (
   return Effect.flatMap(pendingOf(deps, runId, requestId), (pending) => {
     const reason = pending && answerMismatch(pending, decision, req.grant);
     if (reason) return Effect.fail(new Rejected({ reason }));
-    return decideUnderGrant(req, answer);
+    return answer(decisionWrite(req));
   });
 };
 
