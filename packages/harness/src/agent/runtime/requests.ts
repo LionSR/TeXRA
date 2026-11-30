@@ -48,12 +48,7 @@ import {
   runPolicy,
   withUnborn,
 } from '@shared/approvalBypassKind';
-import {
-  decideApproval,
-  type ApprovalAsk,
-  type ApprovalDecision,
-  type ApprovalPolicy,
-} from '@shared/approvalPolicy';
+import type { ApprovalPolicy } from '@shared/approvalPolicy';
 import {
   grantAnswering,
   decisionFits,
@@ -88,6 +83,69 @@ const policyOwners = Effect.all({
   interactions: Interactions,
 });
 type PolicyOwners = Effect.Success<typeof policyOwners>;
+
+/**
+ * What a request asks, as the policy reads it: a guarded operation (which a
+ * grant may answer, with what the call's `PreToolUse` hooks said), a
+ * question only a person can answer, or a retry past the automatic
+ * attempts (after a credential failure, or not).
+ */
+type ApprovalAsk =
+  | {
+      readonly kind: 'operation';
+      readonly granted: boolean;
+      readonly hook: HookAnswer;
+    }
+  | { readonly kind: 'question' }
+  | { readonly kind: 'retry'; readonly credentialFailure: boolean };
+
+/** The policy's answer: run unasked, show a person the prompt, or deny with
+ *  the reason the request records. */
+type ApprovalDecision =
+  | 'allow'
+  | 'present'
+  | { readonly action: 'deny'; readonly reason: string };
+
+const deny = (reason: string): ApprovalDecision => ({
+  action: 'deny',
+  reason,
+});
+
+/**
+ * The one reading of the policy for a request, from what holds at request
+ * time. A credential failure's retry can still be shown only by an `ask`
+ * session with a prompt. `yolo` or a grant allows an operation no hook
+ * routed to a person;
+ * `yolo` answers no question or retry on a person's behalf. What is left
+ * needs a prompt, which a hook's `allow` answers.
+ */
+export function decideApproval(input: {
+  readonly policy: ApprovalPolicy;
+  readonly canPresent: boolean;
+  readonly ask: ApprovalAsk;
+}): ApprovalDecision {
+  const { policy, canPresent, ask } = input;
+  if (ask.kind === 'retry' && ask.credentialFailure)
+    return policy === 'ask' && canPresent
+      ? 'present'
+      : deny('Retry skipped: credential exhausted or unauthorized.');
+  if (policy === 'yolo' || (ask.kind === 'operation' && ask.granted)) {
+    if (ask.kind === 'question')
+      return deny(
+        'User question requires human input; yolo mode cannot synthesize an answer.',
+      );
+    if (ask.kind === 'retry')
+      return deny(
+        'Retry skipped: explicit interactive approval is required after automatic attempts are exhausted.',
+      );
+    if (ask.hook !== 'ask') return 'allow';
+  }
+  if (!canPresent)
+    return deny(
+      'Interactive approval requires a prompt; this run cannot present one.',
+    );
+  return ask.kind === 'operation' && ask.hook === 'allow' ? 'allow' : 'present';
+}
 
 /** The policy's answer for `ask` on `runId`, under what the session's host
  *  can answer, read live: a host attached after a run started still
