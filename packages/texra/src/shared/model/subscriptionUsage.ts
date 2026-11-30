@@ -15,18 +15,12 @@ export const SubscriptionUsageWindowSchema = Schema.Struct({
 export type SubscriptionUsageWindow =
   (typeof SubscriptionUsageWindowSchema)['Type'];
 
-/**
- * What the process knows of one subscription plan's quota: its windows as
- * last learned and when, or why none is known. `unobserved` is a plan whose
- * replies state its quota and none has arrived in this process yet. The one
- * record every meter reads: the status bar's, the settings page's and the
- * terminal's.
- */
 const PlanUsageUnknownSchema = Schema.Literals([
   'unobserved',
   ...PlanQuotaFailureSchema.literals,
 ]);
-/** Why no window of a plan's quota is known. */
+/** Why no window of a plan's quota is known. `unobserved` is a plan whose
+ *  replies state its quota and none has arrived in this process yet. */
 export type PlanUsageUnknown = typeof PlanUsageUnknownSchema.Type;
 
 const KnownPlanUsageSchema = Schema.Struct({
@@ -42,6 +36,11 @@ const KnownPlanUsageSchema = Schema.Struct({
 /** A plan whose windows are known ({@link PlanUsage}). */
 export type KnownPlanUsage = typeof KnownPlanUsageSchema.Type;
 
+/**
+ * What the process knows of one subscription plan's quota: its windows as
+ * last learned and when, or why none is known. The one record every meter
+ * reads: the status bar's, the settings page's and the terminal's.
+ */
 export const PlanUsageSchema = Schema.Union([
   KnownPlanUsageSchema,
   Schema.Struct({
