@@ -80,9 +80,6 @@ export function recordLogRow(
         running: payload.data?.status === 'running',
       });
       return;
-    case MESSAGE_TYPES.TOOL_USE:
-      write(d, { kind: 'tool', base, log: payload.data, call: {} });
-      return;
     case MESSAGE_TYPES.USER_MESSAGE: {
       // The first message a park was followed by is where "Fork from here"
       // cuts; the rest of a batch taken at that park share its cut, so only

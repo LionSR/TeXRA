@@ -1190,7 +1190,7 @@ type LogOptions =
   | {
       // A payload is required unless the type's schema accepts none.
       [
-        K in MessageType
+        K in LogMessageType
       ]: undefined extends (typeof LOG_PAYLOAD_SCHEMAS)[K]['Encoded']
         ? {
             readonly messageType: K;
@@ -1200,7 +1200,7 @@ type LogOptions =
             readonly messageType: K;
             readonly data: (typeof LOG_PAYLOAD_SCHEMAS)[K]['Encoded'];
           };
-    }[MessageType];
+    }[LogMessageType];
 ```
 
 ## MemoryFolder

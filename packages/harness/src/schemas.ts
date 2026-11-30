@@ -97,6 +97,7 @@ export type {
   HarnessInstructionKey,
   LocalRuntimeState,
   LogLevel,
+  LogMessageType,
   MediaAttachmentKind,
   MessageType,
   ModelFailure,

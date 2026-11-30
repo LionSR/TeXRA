@@ -27,6 +27,17 @@ payload kind and its case in
 `packages/harness/src/shared/session/transcriptLogRows.ts`, and make
 `ToolRowModel.status` required.
 
+Landed 2026-11-30: the stored row narrows, as the `fileList` message's
+removal did. A `log` row's `messageType` is `LogMessageTypeSchema`
+(`packages/harness/src/shared/schemas/log.ts`: every message type but
+`toolUse`), so `LogOptions` no longer offers the pairing; `log` is at
+version 3. The scene seeds `tool.start` and `tool.end`, and the
+transcript's card (`ToolCallLog`) carries a required `status`; `ToolUseLog`,
+what a plugin's `openToolCard` takes, keeps its optional one. Left:
+`ToolRowModel.status` stays optional, since an open PR (#15325) rewrites
+the lines of `toolRowModel.ts` that build it; requiring it then lets
+`toolRowLook` always have a look and `statusOf` name its running case.
+
 ## 2. `HostInteractions.dispose` reaches the session from no production host
 
 `packages/harness/src/agent/runtime/HostInteractions.ts`: the one production

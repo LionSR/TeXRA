@@ -3,7 +3,11 @@
 import { Schema } from 'effect';
 
 import { ContextStateDataSchema } from './contextManagement';
-import { LogLevelSchema, MessageTypeSchema } from './log';
+import {
+  LogLevelSchema,
+  LogMessageTypeSchema,
+  MessageTypeSchema,
+} from './log';
 import {
   ToolCallStatusSchema,
   ToolCardEndSchema,
@@ -41,7 +45,7 @@ export const TraceRowFieldsSchema = Schema.Union([
     level: LogLevelSchema,
     message: Schema.String,
     data: Schema.optional(Schema.Json),
-    messageType: Schema.optional(MessageTypeSchema),
+    messageType: Schema.optional(LogMessageTypeSchema),
   }),
   /** A chunk of a process run's output (a background command's), on the
    *  stream it came from: the run's transcript, and what `/output` reads.

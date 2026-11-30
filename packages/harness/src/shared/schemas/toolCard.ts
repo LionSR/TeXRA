@@ -148,11 +148,13 @@ export const ToolCardEndSchema = ToolUseLogSchema.mapFields(
 export type ToolCardEnd = typeof ToolCardEndSchema.Type;
 
 /**
- * A tool card as the transcript holds it: what its tool states and, for a
- * call with a run history, the result its `tool.result` stored, which the
- * card shows in place of the stated output, summary and error.
+ * A tool card as the transcript holds it: what its tool states, the status
+ * its `tool.start` or `tool.end` gave it and, for a call with a run
+ * history, the result its `tool.result` stored, which the card shows in
+ * place of the stated output, summary and error.
  */
 export type ToolCallLog = ToolUseLog & {
+  readonly status: ToolCallStatus;
   readonly result?: FinishedToolResult;
 };
 
