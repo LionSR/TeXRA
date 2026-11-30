@@ -7,8 +7,8 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 
 // Local imports
 import { credentialOriginLabel } from '@ui/copy/credentials';
+import { statusGlyph, type StatusLook } from '@ui/copy/runStatus';
 import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMessages';
-import type { IconName } from '@ui/wa/iconNames';
 import { waSpinner } from '@ui/wa/spinner';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
@@ -18,12 +18,12 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
  * beside it, or its holder's label, say the status.
  */
 export function statusMark(
-  status: { readonly tone: string; readonly glyph: IconName },
+  status: StatusLook,
   className?: string,
 ): TemplateResult {
   return status.tone === 'running'
     ? waSpinner(className)
-    : waIcon(status.glyph, { className });
+    : waIcon(statusGlyph(status), { className });
 }
 
 /** `wa-tag` reads compact and inline; `wa-badge` reads as a filled pill. */

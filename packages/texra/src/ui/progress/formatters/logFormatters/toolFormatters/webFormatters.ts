@@ -1,12 +1,11 @@
 /** Web-search log-entry formatter: the query label is the whole row. */
 
-import { html } from 'lit';
+import { html, type TemplateResult } from 'lit';
 
 import { rowHeadline, type WebSearchRow } from '@texra-ai/worldline/transcript';
-import type { FormatResult } from '@ui/progress/formatters/baseLogFormatter';
 import { buildToolUseDetails } from './toolCard';
 
-export function formatWebSearchTemplate(row: WebSearchRow): FormatResult {
+export function formatWebSearchTemplate(row: WebSearchRow): TemplateResult {
   return buildToolUseDetails({
     iconName: 'globe',
     running: false,

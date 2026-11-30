@@ -32,7 +32,6 @@ export class SettingsCatalog extends TexraElement {
   @property({ attribute: false }) items: readonly SettingsCatalogItem[] = [];
   @property() label = 'Items';
   @property() actionLabel = '';
-  @property() placeholder = 'Search name or purpose';
   @property({ attribute: false }) selectedKey: string | null = null;
   @state() private query = '';
   @state() private group = 'all';
@@ -108,7 +107,7 @@ export class SettingsCatalog extends TexraElement {
       <div class="catalog-toolbar">
         ${renderFilterField({
           label: `Search ${this.label.toLocaleLowerCase()}`,
-          placeholder: this.placeholder,
+          placeholder: 'Search name or purpose',
           value: this.query,
           onInput: (value) => {
             this.query = value;

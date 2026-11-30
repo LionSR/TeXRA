@@ -318,7 +318,7 @@ export class BackgroundTasksPanel extends TexraElement {
         ${statusMark(status, 'task-icon')}
         <span class="task-name">${child.label}</span>
         ${latest ? html`<span class="task-latest">${latest}</span>` : nothing}
-        ${renderClock(child, child.approval === 'own', this._ticker.now)}
+        ${renderClock(child, this._ticker.now)}
         ${waIcon('chevron-right', { className: 'task-chevron' })}
       </button>
     `;
@@ -333,12 +333,8 @@ export class BackgroundTasksPanel extends TexraElement {
  * The row's clock: "approval" while the child waits on the user, the live
  * elapsed while it runs (the host ticks), else when it was last active.
  */
-function renderClock(
-  child: RunView,
-  pendingApproval: boolean,
-  nowMs: number,
-): TemplateResult {
-  if (pendingApproval) {
+function renderClock(child: RunView, nowMs: number): TemplateResult {
+  if (child.approval === 'own') {
     return html`<span class="task-elapsed is-approval tone-${WAITING.tone}"
       >approval</span
     >`;

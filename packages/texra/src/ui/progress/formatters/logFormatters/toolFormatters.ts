@@ -37,7 +37,6 @@ import {
   renderToolSections,
 } from './toolFormatters/toolSections';
 import type { ToolRow } from '@texra-ai/worldline/transcript';
-import type { FormatResult } from '../baseLogFormatter';
 
 // Side-effect import - register the <tool-timer> element rendered below
 import '@ui/progress/components/ToolTimer';
@@ -56,7 +55,7 @@ const DRAWN_ICONS: ReadonlyMap<string, IconName> = new Map(
 export function formatToolUseTemplate(
   row: ToolRow,
   tools: HostSnapshot['tools'],
-): FormatResult {
+): TemplateResult {
   const { model } = row;
   const running = model.status === 'in_progress';
   const stopped = model.status === 'interrupted';

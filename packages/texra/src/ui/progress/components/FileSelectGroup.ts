@@ -61,7 +61,7 @@ export class FileSelectGroup extends LitElement {
     this,
     () => this.fileListElement,
     () => this.files,
-    (result) => this.patchLaunch({ [this.listId]: result.items }),
+    (items) => this.patchLaunch({ [this.listId]: items }),
   );
 
   private get listId() {

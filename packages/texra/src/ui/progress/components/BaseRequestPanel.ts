@@ -333,7 +333,6 @@ export abstract class BaseRequestPanel<
       splitMain: true,
     });
     const { menu, tooltip } = renderSplitButtonMenuParts({
-      classPrefix: 'request-grant',
       triggerId: 'request-grant-trigger',
       triggerAriaLabel: 'More approve options',
       tooltip: `${grant.scope ?? grant.label} (a)`,

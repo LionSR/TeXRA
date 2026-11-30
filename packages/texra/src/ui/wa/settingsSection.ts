@@ -147,8 +147,8 @@ export function renderSettingsToggleRow(
 export interface SettingsNumberRowOptions {
   readonly label: string;
   readonly description: string;
-  /** `undefined` shows an empty field with {@link placeholder}. */
-  readonly value: number | undefined;
+  /** `null` shows an empty field with {@link placeholder}. */
+  readonly value: number | null;
   readonly placeholder?: string;
   readonly min?: number;
   readonly max?: number;
@@ -183,7 +183,7 @@ export function renderSettingsNumberRow(
   options: SettingsNumberRowOptions,
 ): TemplateResult {
   const id = settingsRowId('number', options.label);
-  const shown = options.value === undefined ? '' : String(options.value);
+  const shown = options.value === null ? '' : String(options.value);
 
   const commit = (input: WaInput, raw: string): void => {
     const parsed = Number(raw);

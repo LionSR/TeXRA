@@ -183,7 +183,6 @@ interface RunStatus {
   readonly key: RunStatusKey;
   readonly word: string;
   readonly tone: RunTone;
-  readonly glyph: IconName;
   readonly section: RunSection;
 }
 
@@ -192,7 +191,7 @@ interface RunStatus {
 export function runStatus(run: RunStatusFacts): RunStatus {
   const key = runStatusKey(run);
   const { word, tone } = RUN_STATUS[key];
-  return { key, word, tone, glyph: TONE_GLYPH[tone], section: runSection(run) };
+  return { key, word, tone, section: runSection(run) };
 }
 
 /** The word a status key reads as. */
@@ -223,14 +222,14 @@ export function runAttentionLine(
 export function stageStatus(
   stage: Pick<Stage, 'end'>,
   run: Pick<RunView, 'holder' | 'outcome' | 'position'> | null,
-): Pick<RunStatus, 'word' | 'tone' | 'glyph'> & {
+): Pick<RunStatus, 'word' | 'tone'> & {
   readonly key: RunOutcome | 'running' | 'interrupted';
 } {
   const key =
     stage.end?.outcome ??
     (run !== null && isInterrupted(run) ? 'interrupted' : 'running');
   const { word, tone } = RUN_STATUS[key];
-  return { key, word, tone, glyph: TONE_GLYPH[tone] };
+  return { key, word, tone };
 }
 
 /**

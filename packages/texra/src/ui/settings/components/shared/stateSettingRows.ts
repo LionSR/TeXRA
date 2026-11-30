@@ -102,7 +102,7 @@ export function renderStateSettingNumberRow(
     description: entry.description,
     ...settingNumberBounds(row),
     ...options,
-    value: settingSignal(row).get() ?? undefined,
+    value: settingSignal(row).get(),
     ackGeneration:
       settingsSnapshotRevisions.get()[entry.surfaces.settingsView] ?? 0,
     onChange: (value) => postStateSetting(row.key, value),

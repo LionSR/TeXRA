@@ -33,7 +33,6 @@ import type {
   TranscriptRow,
   TranscriptRowKind,
 } from '@texra-ai/worldline/transcript';
-import type { FormatResult } from './baseLogFormatter';
 
 /** Each row kind's row: indexing it by a kind parameter keeps the pairing. */
 type RowMap = { [K in TranscriptRowKind]: TranscriptRow & { kind: K } };
@@ -43,7 +42,7 @@ type RowFormatters = {
   [K in TranscriptRowKind]: (
     row: RowMap[K],
     tools: HostSnapshot['tools'],
-  ) => FormatResult;
+  ) => TemplateResult;
 };
 
 /** One painter per row kind. Exhaustive by construction. */
@@ -77,12 +76,12 @@ function formatRenderError(label: string, errorMsg: string): TemplateResult {
 export function formatLogEntry(
   row: TranscriptRow,
   tools: HostSnapshot['tools'],
-): TemplateResult | typeof nothing {
+): TemplateResult {
   try {
     // Generic over the kind, so the painter and its row share one `K`.
     const paint = <K extends TranscriptRowKind>(kind: K, of: RowMap[K]) =>
       ROW_FORMATTERS[kind](of, tools);
-    return paint(row.kind, row) ?? nothing;
+    return paint(row.kind, row);
   } catch (e) {
     const label = renderLabel(row);
     console.error(`Error rendering ${label}:`, e);

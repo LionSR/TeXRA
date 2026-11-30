@@ -16,7 +16,6 @@ export interface ChipMenu {
   readonly icon: IconName;
   readonly label: string;
   readonly title: string;
-  readonly description?: string;
   readonly items: TemplateResult;
   readonly onSelect: (value: string) => void;
 }

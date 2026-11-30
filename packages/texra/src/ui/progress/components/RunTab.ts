@@ -26,8 +26,7 @@ import {
   runStatus,
   runStatusLabel,
   runStatusLook,
-  statusGlyph,
-  type RunTone,
+  type StatusLook,
 } from '@ui/copy/runStatus';
 import { designTokens } from '@ui/styles';
 import {
@@ -68,10 +67,8 @@ import type { RunView } from '@texra-ai/worldline/schemas';
 /** How the row reads: a request anywhere under the run (its own, or a
  *  descendant's) waits on the user, which the row says in the status
  *  table's word for that state; otherwise as the run's status reads. */
-function rowStatus(run: RunView): {
+function rowStatus(run: RunView): StatusLook & {
   readonly word: string;
-  readonly tone: RunTone;
-  readonly glyph: ReturnType<typeof statusGlyph>;
   readonly waiting: boolean;
   readonly shown: boolean;
 } {
@@ -81,8 +78,7 @@ function rowStatus(run: RunView): {
   const look = runStatusLook('waitingOnUser');
   return {
     word: runStatusLabel('waitingOnUser'),
-    tone: look.tone,
-    glyph: statusGlyph(look),
+    ...look,
     waiting: true,
     shown: true,
   };

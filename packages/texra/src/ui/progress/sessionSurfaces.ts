@@ -116,7 +116,6 @@ export function createSessionSurfaces(options: {
 }): SessionSurfaces {
   const transport = installWebviewTransport(options.post);
   interface Held extends SessionSurface {
-    readonly session: WebviewSession;
     readonly persisted: PersistedState<typeof PersistedSurfaceSchema.Type>;
     subscribedTranscript: string;
     unsubscribe(): void;
@@ -177,7 +176,6 @@ export function createSessionSurfaces(options: {
       view$: session.view$,
       surface$,
       host$: session.host$,
-      session,
       persisted,
       subscribedTranscript: '',
       unsubscribe: () => undefined,
