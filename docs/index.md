@@ -6,6 +6,7 @@ titleTemplate: false
 
 <script setup>
 import LandingCliStrip from './.vitepress/components/LandingCliStrip.vue';
+import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 </script>
 
 <LandingHero />
@@ -181,10 +182,11 @@ import LandingCliStrip from './.vitepress/components/LandingCliStrip.vue';
 
 <section class="bottom-cta">
   <h2>Start in under two minutes</h2>
-  <p>Install the VS Code extension from the Marketplace, the CLI (<code>npm install -g @texra-ai/cli</code>), or the upcoming <a href="/guide/desktop">Desktop App</a>; add your own API key or connect a provider subscription, and run your first task.</p>
+  <p>Download the <a href="/guide/desktop">Desktop App</a> for macOS or Linux, install the VS Code extension from the Marketplace, or run the CLI (<code>npm install -g @texra-ai/cli</code>); add your own API key or connect a provider subscription, and run your first task.</p>
   <div class="cta-buttons">
-    <a href="/guide/quick-start" class="cta-button cta-primary">Quick start guide</a>
-    <a href="/guide/programs" class="cta-button cta-secondary">Browse the programs</a>
+    <a :href="DESKTOP_RELEASE.macDmg.href" :download="DESKTOP_RELEASE.macDmg.filename" class="cta-button cta-primary">Download for macOS (.dmg)</a>
+    <a href="/guide/desktop" class="cta-button cta-secondary">All desktop downloads</a>
+    <a href="/guide/quick-start" class="cta-button cta-secondary">Quick start guide</a>
     <a href="/guide/texra-cli" class="cta-button cta-secondary">Use the CLI</a>
   </div>
   <LandingCliStrip />
@@ -210,7 +212,7 @@ import LandingCliStrip from './.vitepress/components/LandingCliStrip.vue';
 
   <details>
     <summary>Can I use it without VS Code?</summary>
-    <p>Yes. Use the <code>@texra-ai/cli</code> terminal client for interactive sessions, scripts, CI, and remote machines (<a href="/guide/texra-cli">CLI guide</a>), or the standalone <a href="/guide/desktop">Desktop App</a> (coming soon).</p>
+    <p>Yes. Download the standalone <a href="/guide/desktop">Desktop App</a> (signed macOS <code>.dmg</code> and Linux installers available now), or use the <code>@texra-ai/cli</code> terminal client for interactive sessions, scripts, CI, and remote machines (<a href="/guide/texra-cli">CLI guide</a>).</p>
   </details>
 
   <details>
@@ -593,9 +595,15 @@ section p {
   background: var(--vp-c-brand);
   color: #ffffff !important;
 }
+.dark .cta-primary {
+  color: #16101a !important;
+}
 .cta-primary:hover {
   background: var(--vp-c-brand-dark);
   color: #ffffff !important;
+}
+.dark .cta-primary:hover {
+  color: #16101a !important;
 }
 .cta-secondary {
   background: var(--vp-c-bg);

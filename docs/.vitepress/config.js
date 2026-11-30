@@ -199,9 +199,14 @@ const baseConfig = {
     logo: '/favicon.svg',
     nav: [
       {
+        text: 'Download',
+        link: '/guide/desktop',
+        activeMatch: '/guide/desktop',
+      },
+      {
         text: 'Docs',
         link: '/guide/',
-        activeMatch: '/guide/(?!programs)',
+        activeMatch: '/guide/(?!programs|desktop)',
       },
       {
         text: 'Programs',
