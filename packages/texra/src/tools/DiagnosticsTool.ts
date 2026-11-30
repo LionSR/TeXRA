@@ -92,20 +92,18 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
     );
   }
 
-  // The host's own failure, matched by tag: `reason` says whether the
+  // The host's own failure, matched by tag: its message says whether the
   // refresh build faulted or the collection itself threw, and the agent is
   // told which.
   const messages = yield* linter(diagnosticsPath).pipe(
     Effect.catchTag('DiagnosticsReadFailed', (error) =>
       Effect.logError(
-        `Failed to collect diagnostics for ${diagnosticsPath} (${error.reason}): ${error.message}`,
+        `Failed to collect diagnostics for ${diagnosticsPath}: ${error.message}`,
       ).pipe(
         withLogChannel(CHANNEL),
         Effect.flatMap(() =>
           Effect.fail(
-            new ToolError(
-              `Failed to collect diagnostics (${error.reason}): ${error.message}`,
-            ),
+            new ToolError(`Failed to collect diagnostics: ${error.message}`),
           ),
         ),
       ),
