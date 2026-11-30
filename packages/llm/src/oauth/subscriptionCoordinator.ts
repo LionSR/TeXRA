@@ -9,6 +9,7 @@ import type {
   CredentialStore,
   SecretsFailed,
 } from '../providers/credentials.js';
+import type { OAuthRequestError } from './oauthRequest.js';
 import type { SubscriptionOAuthError } from './subscriptionOAuthError.js';
 import type {
   SubscriptionSessionBaseSchema,
@@ -136,7 +137,11 @@ export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
    */
   readonly deviceGrant?: (
     onPrompt: SubscriptionDeviceCodeHandler,
-  ) => Effect.Effect<SubscriptionTokenResponse, Error, HttpClient.HttpClient>;
+  ) => Effect.Effect<
+    SubscriptionTokenResponse,
+    OAuthRequestError | SubscriptionOAuthError,
+    HttpClient.HttpClient
+  >;
   /** The provider's authorize endpoint, for the PKCE code flow (`./pkce.ts`). */
   readonly authorize: {
     readonly url: string;

@@ -107,8 +107,13 @@ export class SubscriptionOAuthCoordinator<
     // kept whoever stops waiting.
     if (deviceGrant !== undefined)
       this.signInWithDeviceCode = (onPrompt) =>
-        Effect.flatMap(deviceGrant(onPrompt), (tokens) =>
-          this.storeTokens(tokens),
+        deviceGrant(onPrompt).pipe(
+          Effect.mapError((error) =>
+            error._tag === 'SubscriptionOAuthError'
+              ? error
+              : grantFailure(error),
+          ),
+          Effect.flatMap((tokens) => this.storeTokens(tokens)),
         );
   }
 
