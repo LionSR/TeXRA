@@ -47,7 +47,6 @@ import { editedProposal, proposalApproval } from './proposalEdit';
 import {
   installWebviewTransport,
   transcriptAggregates,
-  type WebviewSession,
   type WebviewTransport,
 } from './sessionTransport';
 import type {
@@ -116,7 +115,6 @@ export function createSessionSurfaces(options: {
 }): SessionSurfaces {
   const transport = installWebviewTransport(options.post);
   interface Held extends SessionSurface {
-    readonly session: WebviewSession;
     readonly persisted: PersistedState<typeof PersistedSurfaceSchema.Type>;
     subscribedTranscript: string;
     unsubscribe(): void;
@@ -177,7 +175,6 @@ export function createSessionSurfaces(options: {
       view$: session.view$,
       surface$,
       host$: session.host$,
-      session,
       persisted,
       subscribedTranscript: '',
       unsubscribe: () => undefined,
@@ -203,24 +200,21 @@ export function createSessionSurfaces(options: {
     held.set(key, entry);
   }
 
-  /** An asynchronous operation keeps the draft that started it, even if
-   *  selection changes before its response. */
-  interface DraftOrigin {
-    readonly runId: RunId | null;
-  }
-
-  function draftText(entry: Held, origin: DraftOrigin): string {
+  // An asynchronous operation keeps the draft that started it (`origin`:
+  // a run's, or the launch form's when null), even if selection changes
+  // before its response.
+  function draftText(entry: Held, origin: RunId | null): string {
     const surface = entry.surface$.get();
-    return origin.runId === null
+    return origin === null
       ? surface.launch.instruction
-      : runSurface(surface, origin.runId).draft.text;
+      : runSurface(surface, origin).draft.text;
   }
 
-  function setDraftText(entry: Held, origin: DraftOrigin, text: string): void {
-    if (origin.runId !== null) {
+  function setDraftText(entry: Held, origin: RunId | null, text: string): void {
+    if (origin !== null) {
       // A completed operation cannot recreate a deleted conversation.
-      if (!entry.view$.get().runs.has(origin.runId)) return;
-      act(entry, { kind: 'draft', runId: origin.runId, patch: { text } });
+      if (!entry.view$.get().runs.has(origin)) return;
+      act(entry, { kind: 'draft', runId: origin, patch: { text } });
       return;
     }
     act(entry, { kind: 'launch', patch: { instruction: text } });
@@ -245,7 +239,7 @@ export function createSessionSurfaces(options: {
   function applyHostOutcome(
     entry: Held,
     request: HostCommand,
-    origin: DraftOrigin,
+    origin: RunId | null,
     result: Answer<HostOutcome>,
   ): void {
     if (Result.isFailure(result)) return;
@@ -272,18 +266,18 @@ export function createSessionSurfaces(options: {
         // The launcher has no image draft, so the stored file joins its
         // media list as a picker's paths would; a follow-up draft holds the
         // chip under the pasted name and the send carries the stored file.
-        if (origin.runId === null) {
+        if (origin === null) {
           act(entry, {
             kind: 'launch',
             patch: withPickedPaths(launch, 'media', [outcome.fileName]),
           });
           return;
         }
-        const draft = entry.surface$.get().runs.get(origin.runId)?.draft;
+        const draft = entry.surface$.get().runs.get(origin)?.draft;
         if (!draft) return;
         act(entry, {
           kind: 'draft',
-          runId: origin.runId,
+          runId: origin,
           patch: {
             images: draft.images.map((image) =>
               image.fileName === request.fileName
@@ -331,7 +325,7 @@ export function createSessionSurfaces(options: {
   function applyHostAnswer(
     entry: Held,
     request: HostCommand,
-    origin: DraftOrigin,
+    origin: RunId | null,
     result: Answer<HostOutcome>,
   ): void {
     presentResult(entry, result);
@@ -364,15 +358,14 @@ export function createSessionSurfaces(options: {
     if (request.kind === 'record' && request.action.kind === 'start') {
       runId = request.action.target === 'launch' ? null : request.action.target;
     }
-    const origin: DraftOrigin = { runId };
-    const target = origin.runId ?? 'launch';
+    const target = runId ?? 'launch';
     // Built when it runs: a click that finds the stream busy sends nothing.
     const exchange = Effect.flatMap(
       Effect.suspend(() =>
         Effect.result(transport.hostRequest({ session: entry.key, request })),
       ),
       (result) =>
-        Effect.sync(() => applyHostAnswer(entry, request, origin, result)),
+        Effect.sync(() => applyHostAnswer(entry, request, runId, result)),
     );
     if (request.kind === 'polish') {
       if (surface.polishing.has(target)) return;

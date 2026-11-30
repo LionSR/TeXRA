@@ -1,7 +1,7 @@
 /** Displays compaction / clearing / max_tokens reduction events as collapsible details. */
 
 // Third-party imports
-import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
+import { html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 
@@ -30,13 +30,6 @@ interface StatItem {
   value: string;
 }
 
-/** Action configuration */
-export interface ActionConfig {
-  icon: IconName;
-  label: string;
-  color: string;
-}
-
 @customElement('context-management')
 export class ContextManagement extends TexraElement {
   static override styles = [
@@ -45,20 +38,11 @@ export class ContextManagement extends TexraElement {
     contextManagementStyles,
   ];
 
-  /** Action configuration (icon, label, color) — every call site supplies one. */
-  @property({ attribute: false }) config!: ActionConfig;
+  /** The event's title. */
+  @property() label = '';
 
   /** Statistics items to display */
   @property({ attribute: false }) items: StatItem[] = [];
-
-  // The event colour tints the summary icon (`--accent-color` in the
-  // component's styles), set on the host so the card's markup is the shared
-  // shell's.
-  protected override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has('config')) {
-      this.style.setProperty('--accent-color', this.config.color);
-    }
-  }
 
   override render(): TemplateResult | typeof nothing {
     if (this.items.length === 0) {
@@ -68,8 +52,8 @@ export class ContextManagement extends TexraElement {
     return html`
       ${buildDetailsCard({
         summary: {
-          iconName: this.config.icon,
-          label: this.config.label,
+          iconName: 'caret-down',
+          label: this.label,
           labelClass: 'context-title',
         },
         body: html`<div class="context-content">

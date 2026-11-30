@@ -17,8 +17,8 @@ export class ProgramRunContent extends BaseRunContent {
   static override styles = conversationContentStyles;
 
   override render(): TemplateResult | typeof nothing {
-    const { run, view, surface } = this;
-    if (!run || !view || !surface || !run.program) return nothing;
+    const run = this.run;
+    if (!run.program) return nothing;
     return html`
       <div class="conversation-content">
         ${this.renderLog()}

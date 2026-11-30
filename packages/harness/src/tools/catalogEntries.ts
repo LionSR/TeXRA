@@ -133,7 +133,7 @@ export const toolDigests = (
 export const entriesOf = (
   plugin: string,
   tools: Iterable<ITool<Error, PluginToolServices>>,
-  loaded?: { readonly revision: string },
+  revision = 'builtin',
 ): ReadonlyMap<string, ToolEntry> =>
   new Map(
     [...tools].map((tool) => [
@@ -141,8 +141,7 @@ export const entriesOf = (
       {
         tool,
         plugin,
-        revision: 'builtin',
-        ...loaded,
+        revision,
         digest: toolDigests(tool).digest,
       },
     ]),

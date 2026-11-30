@@ -163,15 +163,15 @@ export class UsagePanel extends LitElement {
 
   /** The total this footer shows: the run and every agent under it
    *  (`RunView.treeUsage`). */
-  @property({ attribute: false }) usage: TokenUsageStats | null = null;
+  @property({ attribute: false }) usage!: TokenUsageStats;
   /** The run's own model calls (`RunView.usage`): its share of `usage`,
    *  named on hover when its agents spent too. */
-  @property({ attribute: false }) ownUsage: TokenUsageStats | null = null;
+  @property({ attribute: false }) ownUsage!: TokenUsageStats;
   @property({ attribute: false }) contextState: ContextStateData | null = null;
 
   /** Whether the usage stats have any non-zero values worth displaying. */
   private get hasUsage(): boolean {
-    return this.usage != null && !isEmptyUsage(this.usage);
+    return !isEmptyUsage(this.usage);
   }
 
   /** `ContextStateDataSchema` requires both gauge fields, so presence is all
@@ -190,9 +190,9 @@ export class UsagePanel extends LitElement {
         <span class="context-state"> ${this.renderContext()} </span>
         <span
           class="run-summary focus-ring-inset"
-          role=${this.usage ? 'group' : nothing}
+          role="group"
           aria-label=${this.buildUsageLabel()}
-          tabindex=${this.usage ? '0' : nothing}
+          tabindex="0"
         >
           ${this.renderUsage()}
         </span>
@@ -200,9 +200,7 @@ export class UsagePanel extends LitElement {
     `;
   }
 
-  private renderUsage(): TemplateResult | typeof nothing {
-    if (!this.usage) return nothing;
-
+  private renderUsage(): TemplateResult {
     const ownShare = this.ownShareLabel();
     // prettier-ignore
     const costRoute = ownShare === undefined
@@ -222,7 +220,7 @@ export class UsagePanel extends LitElement {
   private ownShareLabel(): string | undefined {
     const own = this.ownUsage;
     const total = this.usage;
-    if (!total || !own || !agentsSpent(own, total)) return undefined;
+    if (!agentsSpent(own, total)) return undefined;
     return `${OWN_USAGE_LABEL}: ${formatCompactTokenCount(own.inputTokens)} input, ${formatCompactTokenCount(own.outputTokens)} output tokens, ${usageCostLabel(own)}. The total includes its agents.`;
   }
 
@@ -273,7 +271,6 @@ export class UsagePanel extends LitElement {
   }
 
   private buildUsageLabel(): string {
-    if (!this.usage) return '';
     const parts = visibleTokenStats(this.usage).map(
       ({ value, label }) =>
         `${formatCompactTokenCount(value)} ${label.toLowerCase()}`,

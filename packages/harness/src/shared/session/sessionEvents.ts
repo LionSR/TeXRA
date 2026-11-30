@@ -49,12 +49,6 @@ export const InPublisherJob = Context.Reference<boolean>(
   { defaultValue: () => false },
 );
 
-/** `failed` hears a detached job's own failure, a failed commit's
- *  included. */
-interface JobOptions {
-  readonly failed?: (error: unknown) => void;
-}
-
 /** A row that is not part of any run's state, or a run's end, which nothing
  *  continues from until the next open folds it: any job may append it as
  *  is, with the blobs it stores. */
@@ -128,7 +122,7 @@ export class SessionEvents extends Context.Service<
         unknown,
         DatabaseAggregateClosed | DatabaseReadFailed | DatabaseWriteFailed
       >,
-      options?: JobOptions,
+      failed?: (error: unknown) => void,
     ) => void;
     /** Remove a run and its dependents: the deletion's transaction is a
      *  job like any other, so what this publisher tracks forgets every run

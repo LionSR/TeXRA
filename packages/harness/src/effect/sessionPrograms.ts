@@ -248,12 +248,8 @@ export function makeSessions(
       Effect.map(
         owner.open({
           roots,
-          ...(answeredFromView !== true && {
-            approvalPromptsUnavailable: true,
-          }),
-          ...(!persistent && {
-            ephemeral: true,
-          }),
+          approvalPromptsUnavailable: answeredFromView !== true,
+          ephemeral: persistent !== true,
         }),
         sessionOf,
       ),

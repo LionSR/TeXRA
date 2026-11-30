@@ -3,7 +3,7 @@
  * run's `program` and `identity.kind` over plain properties; the three
  * bodies take the same four records and nothing is provided by context.
  */
-import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
+import { LitElement, css, html, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
@@ -51,14 +51,15 @@ export class RunConversation extends LitElement {
     }
   `;
 
-  @property({ attribute: false }) run: RunView | null = null;
-  @property({ attribute: false }) view: SessionView | null = null;
-  @property({ attribute: false }) surface: Surface | null = null;
-  @property({ attribute: false }) host: HostSnapshot | null = null;
+  /** The app mounts a conversation only for a selected run, once the
+   *  first snapshot is in (`ProgressApp.render`). */
+  @property({ attribute: false }) run!: RunView;
+  @property({ attribute: false }) view!: SessionView;
+  @property({ attribute: false }) surface!: Surface;
+  @property({ attribute: false }) host!: HostSnapshot;
 
-  override render(): TemplateResult | typeof nothing {
+  override render(): TemplateResult {
     const { run, view, surface } = this;
-    if (!run || !view || !surface) return nothing;
 
     if (run.identity.kind === 'process') {
       return html`<process-run-content

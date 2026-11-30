@@ -143,7 +143,7 @@ export function makeRunTrace({
         // A refused row, or its transaction failing (a busy lock past the
         // budget, the store gate, the commit), loses the row; the first loss
         // is kept for the run's end.
-        { failed: (error) => keep(runId, error) },
+        (error) => keep(runId, error),
       );
     },
     lost: (runId) =>

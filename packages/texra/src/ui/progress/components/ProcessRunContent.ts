@@ -54,9 +54,8 @@ export class ProcessRunContent extends BaseRunContent {
     `,
   ];
 
-  override render(): TemplateResult | typeof nothing {
+  override render(): TemplateResult {
     const run = this.run;
-    if (!run) return nothing;
 
     // The full command that spawned the process, from its launch's
     // `run.config`; the toolbar itself stays neutral for a process identity.

@@ -53,7 +53,7 @@ export function renderBannerFrame(options: {
  */
 export function renderWarningBanner(options: {
   readonly id: string;
-  readonly role?: 'alert' | 'status';
+  readonly role: 'alert' | 'status';
   readonly body: TemplateResult;
 }): TemplateResult {
   return renderBannerFrame({

@@ -100,7 +100,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   // No idle time-to-live: a server stops as soon as its last reference ends.
   const servers = yield* LayerMap.make((root: string) =>
-    LeanServer.layer({ workspaceRoot: root }),
+    LeanServer.layer(root),
   );
 
   /** Every root the map holds now, read off the map itself. */

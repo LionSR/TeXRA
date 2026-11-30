@@ -1,6 +1,5 @@
 // Third-party imports
 import { Schema, SchemaGetter } from 'effect';
-import type { ToolFileAttachment } from '@shared/schemas';
 import { optionalInput } from './core/inputSchema';
 
 const LineNumberSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
@@ -70,8 +69,6 @@ interface FileViewResult {
   status: 'executed';
   output: string;
   summary: string;
-  /** Optional file attachments carried alongside the view (e.g. images extracted from an email message). */
-  files?: ToolFileAttachment[];
 }
 
 /**

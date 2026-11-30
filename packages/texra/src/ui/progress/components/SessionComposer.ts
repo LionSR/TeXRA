@@ -470,7 +470,7 @@ export class SessionComposer extends TexraElement {
       // prettier-ignore
       text: html`<span class="chip-label">${menu.label}</span>`,
       label: `${menu.title}: ${menu.label}`,
-      tooltip: menu.description ?? menu.title,
+      tooltip: menu.title,
       caret: true,
     });
     return html`<wa-dropdown

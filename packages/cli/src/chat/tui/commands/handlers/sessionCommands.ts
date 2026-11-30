@@ -40,9 +40,10 @@ import {
 export function showCliSlashCommandHelp(commands: SlashCommands): void {
   openInfoPane(
     '/help',
-    formatSlashCommandHelp(commands.list, {
-      shiftEnterNewline: terminalCapabilities.get().kittyKeyboard,
-    }),
+    formatSlashCommandHelp(
+      commands.list,
+      terminalCapabilities.get().kittyKeyboard,
+    ),
   );
 }
 

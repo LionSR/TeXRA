@@ -9,15 +9,9 @@ import type { ReactiveController, ReactiveControllerHost } from 'lit';
  */
 export class DetailsOpenController implements ReactiveController {
   private _open = false;
-  private readonly onShow: (() => void) | undefined;
-
   private readonly host: ReactiveControllerHost;
-  constructor(
-    host: ReactiveControllerHost,
-    options: { onShow?: () => void } = {},
-  ) {
+  constructor(host: ReactiveControllerHost) {
     this.host = host;
-    this.onShow = options.onShow;
     host.addController(this);
   }
 
@@ -38,7 +32,6 @@ export class DetailsOpenController implements ReactiveController {
   readonly handleShow = (event: Event): void => {
     if (!isOwnDetailsToggle(event)) return;
     this.open = true;
-    this.onShow?.();
   };
 
   readonly handleHide = (event: Event): void => {

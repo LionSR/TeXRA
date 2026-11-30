@@ -193,9 +193,9 @@ export class RunHeader extends TexraElement {
     runGrantStyles,
   ];
 
-  @property({ attribute: false }) run: RunView | null = null;
+  @property({ attribute: false }) run!: RunView;
   /** For the per-run policy snapshot behind the grant chips. */
-  @property({ attribute: false }) view: SessionView | null = null;
+  @property({ attribute: false }) view!: SessionView;
   /** The shell's window items (pop out or back), after the run's
    *  actions in its menu. */
   @property({ attribute: false }) menuItems: readonly ActionMenuItem[] = [];
@@ -215,7 +215,7 @@ export class RunHeader extends TexraElement {
    *  run closes it. */
   protected override willUpdate(changed: PropertyValues<this>): void {
     const previous = changed.get('run');
-    if (previous !== undefined && previous?.id !== this.run?.id)
+    if (previous !== undefined && previous.id !== this.run.id)
       this.renaming = false;
   }
 
@@ -249,7 +249,7 @@ export class RunHeader extends TexraElement {
   private renderForkedFrom(run: RunView): TemplateResult | typeof nothing {
     const source = run.forkedFrom;
     if (source === null) return nothing;
-    const from = this.view?.runs.get(source.id);
+    const from = this.view.runs.get(source.id);
     const label = TASK_ACTIONS.forkedFromRun(from);
     return html`<button
       type="button"
@@ -264,7 +264,7 @@ export class RunHeader extends TexraElement {
 
   /** Whether a run grant is on, its own or its ancestry's. */
   private grantActive(run: RunView, kind: ApprovalBypassKind): boolean {
-    return this.view != null && resolveBypass(this.view, run.id, kind) !== null;
+    return resolveBypass(this.view, run.id, kind) !== null;
   }
 
   /** Revoke one run grant; granting is the approval card's. */
@@ -277,9 +277,8 @@ export class RunHeader extends TexraElement {
     );
   }
 
-  override render(): TemplateResult | typeof nothing {
+  override render(): TemplateResult {
     const run = this.run;
-    if (!run) return nothing;
     const status = runStatus(run);
     // The header offers exactly what the session view's `actions` licenses.
     const canStop = run.actions.includes('stop');
@@ -346,7 +345,7 @@ export class RunHeader extends TexraElement {
       run.actions.includes(action.action),
     );
     const { copied } = this.copyDiagnostics;
-    const forks = [...(this.view?.runs.values() ?? [])].filter(
+    const forks = [...this.view.runs.values()].filter(
       (candidate) => candidate.forkedFrom?.id === run.id,
     );
     const items: ActionMenuItem[] = [

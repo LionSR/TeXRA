@@ -65,7 +65,6 @@ export function modelAccessContribution(): SlashCommandContribution & {
         }
       },
       {
-        onDone: props.onDone,
         completion: 'busy',
         busyTitle: (value) => {
           switch (value.kind) {

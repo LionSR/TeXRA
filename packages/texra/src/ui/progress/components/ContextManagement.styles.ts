@@ -15,7 +15,7 @@ export const contextManagementStyles: CSSResult = css`
   /* Keep the event color on the decorative status cue. Chart tokens are not
      guaranteed to meet text contrast across every host theme. */
   .details-summary .icon {
-    color: var(--accent-color, var(--wa-color-text-normal));
+    color: var(--wa-color-chart-yellow);
   }
 
   .context-title {

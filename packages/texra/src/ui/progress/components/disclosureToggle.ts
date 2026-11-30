@@ -14,10 +14,10 @@ import type { RunId } from '@texra-ai/worldline/schemas';
 export function dispatchDisclosureToggle(
   host: EventTarget,
   event: Event,
-  runId: RunId | null,
+  runId: RunId,
   key: string,
 ): void {
-  if (!isOwnDetailsToggle(event) || runId === null) return;
+  if (!isOwnDetailsToggle(event)) return;
   host.dispatchEvent(
     SessionUiEvents.surface({
       kind: 'group',

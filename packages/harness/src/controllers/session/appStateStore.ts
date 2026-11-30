@@ -36,13 +36,13 @@ function appStateStoreFromDatabase(
   storage: string,
   values: CurrentValues,
   namespace: string,
-  scope?: { readonly repoRoot: string },
+  repoRoot?: string,
 ): AppStateStore {
-  const family = scope === undefined ? APP_STATE : REPO_STATE;
+  const family = repoRoot === undefined ? APP_STATE : REPO_STATE;
   const rowKey = (key: string) =>
-    scope === undefined
+    repoRoot === undefined
       ? `${namespace}.${key}`
-      : JSON.stringify([scope.repoRoot, `${namespace}.${key}`]);
+      : JSON.stringify([repoRoot, `${namespace}.${key}`]);
   const refused = (key: string, cause: unknown) =>
     new StateWriteFailed({
       key,
@@ -158,9 +158,12 @@ const openRepoStateStore = Effect.fn('appStateStore.openRepoStateStore')(
     workspaceRoot: string | undefined,
   ) {
     const store = (repoRoot: string) =>
-      appStateStoreFromDatabase(storage, values, namespace, {
-        repoRoot: normalizeFilePath(repoRoot),
-      });
+      appStateStoreFromDatabase(
+        storage,
+        values,
+        namespace,
+        normalizeFilePath(repoRoot),
+      );
     if (workspaceRoot === undefined) return store(storage);
     const dirs = yield* gitDirAndTopLevel(workspaceRoot);
     if (dirs === null) return store(workspaceRoot);

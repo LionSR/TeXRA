@@ -170,10 +170,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       const gui = yield* openGuiWindow({
         runs: project,
         roots: project.roots,
-        // The desktop shows the credential in Settings.
-        snapshot: {
-          workspaceRoots: () => [],
-        },
+        workspaceRoots: () => [],
         // The tool-edit preview: staged copies of the original and proposed
         // content the review pane diffs, for each tool edit the project's
         // session lists, here or in the service.

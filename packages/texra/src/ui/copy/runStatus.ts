@@ -183,7 +183,6 @@ interface RunStatus {
   readonly key: RunStatusKey;
   readonly word: string;
   readonly tone: RunTone;
-  readonly glyph: IconName;
   readonly section: RunSection;
 }
 
@@ -192,7 +191,7 @@ interface RunStatus {
 export function runStatus(run: RunStatusFacts): RunStatus {
   const key = runStatusKey(run);
   const { word, tone } = RUN_STATUS[key];
-  return { key, word, tone, glyph: TONE_GLYPH[tone], section: runSection(run) };
+  return { key, word, tone, section: runSection(run) };
 }
 
 /** The word a status key reads as. */
@@ -218,19 +217,17 @@ export function runAttentionLine(
 
 /** How a stage reads: the outcome it closed with, or, while it is open, as
  *  its run reads: interrupted when nobody drives the run any more (its
- *  process died before the run's end closed the stage), else running. A
- *  transcript shown without its run (null) reads an open stage as running. */
+ *  process died before the run's end closed the stage), else running. */
 export function stageStatus(
   stage: Pick<Stage, 'end'>,
-  run: Pick<RunView, 'holder' | 'outcome' | 'position'> | null,
-): Pick<RunStatus, 'word' | 'tone' | 'glyph'> & {
+  run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
+): Pick<RunStatus, 'word' | 'tone'> & {
   readonly key: RunOutcome | 'running' | 'interrupted';
 } {
   const key =
-    stage.end?.outcome ??
-    (run !== null && isInterrupted(run) ? 'interrupted' : 'running');
+    stage.end?.outcome ?? (isInterrupted(run) ? 'interrupted' : 'running');
   const { word, tone } = RUN_STATUS[key];
-  return { key, word, tone, glyph: TONE_GLYPH[tone] };
+  return { key, word, tone };
 }
 
 /**

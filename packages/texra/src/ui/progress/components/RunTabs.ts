@@ -73,8 +73,8 @@ export class RunTabs extends TexraElement {
   /** Runs that finished since the surface last showed them, read once per
    *  render and marked on their rows. */
   private unseen: ReadonlySet<RunId> = new Set();
-  @property({ attribute: false }) view: SessionView | null = null;
-  @property({ attribute: false }) surface: Surface | null = null;
+  @property({ attribute: false }) view!: SessionView;
+  @property({ attribute: false }) surface!: Surface;
   /** Only top-level rows, no tree: the Active-now strip and the desktop
    *  rail. */
   @property({ type: Boolean }) topLevelOnly = false;
@@ -96,10 +96,10 @@ export class RunTabs extends TexraElement {
   protected override updated(): void {
     const pending = this.focusAfterDelete;
     if (pending === null) return;
-    if (this.view?.runs.has(pending.runId)) {
+    if (this.view.runs.has(pending.runId)) {
       const ended =
-        !this.surface?.deleting.has(pending.runId) &&
-        this.surface?.runs.get(pending.runId)?.rejected !== undefined;
+        !this.surface.deleting.has(pending.runId) &&
+        this.surface.runs.get(pending.runId)?.rejected !== undefined;
       if (ended) this.focusAfterDelete = null;
       return;
     }
@@ -109,7 +109,7 @@ export class RunTabs extends TexraElement {
 
   /** The surfaces send nothing while this run's delete is in flight. */
   private deleteRun(tab: RunTab, runId: RunId): void {
-    if (this.surface?.deleting.has(runId)) return;
+    if (this.surface.deleting.has(runId)) return;
     if (tab.matches(':focus-within')) {
       const rows = [...this.renderRoot.querySelectorAll<RunTab>('run-tab')];
       const at = rows.indexOf(tab);
@@ -119,12 +119,11 @@ export class RunTabs extends TexraElement {
   }
 
   private runOfEvent(id: RunId): RunView | undefined {
-    return this.view?.runs.get(id);
+    return this.view.runs.get(id);
   }
 
   /** A run is listed when it or any run under it matches the filter. */
   private matchesSearch(run: RunView, query: string): boolean {
-    if (this.view === null) return false;
     return descendantRuns(this.view, run.id, { includeRoot: true }).some(
       (id) => {
         const shown = this.runOfEvent(id);
@@ -137,8 +136,7 @@ export class RunTabs extends TexraElement {
   }
 
   private isExpanded(run: RunView): boolean {
-    if (this.view === null) return false;
-    return runExpanded(this.surface ?? { runs: new Map() }, this.view, run);
+    return runExpanded(this.surface, this.view, run);
   }
 
   /** The tree under a row, at any depth. The rail (`topLevelOnly`) shows
@@ -216,10 +214,10 @@ export class RunTabs extends TexraElement {
   override render(): TemplateResult {
     const view = this.view;
     const surface = this.surface;
-    const selected = surface ? shownRun(surface) : null;
-    this.unseen = view && surface ? unseenRuns(surface, view) : new Set();
-    const query = surface?.search ?? '';
-    const top = (view?.order ?? [])
+    const selected = shownRun(surface);
+    this.unseen = unseenRuns(surface, view);
+    const query = surface.search;
+    const top = view.order
       .map((id) => this.runOfEvent(id))
       .filter(Predicate.isNotUndefined)
       .filter((run) => !this.activeOnly || runStatus(run).section !== 'recent')
@@ -227,7 +225,7 @@ export class RunTabs extends TexraElement {
       // A list without section headings leads with what needs the person;
       // a sort keeps the rest in the view's order.
       .toSorted((a, b) =>
-        !this.sections && view
+        !this.sections
           ? Number(needsUser(b, view.runs)) - Number(needsUser(a, view.runs))
           : 0,
       );
@@ -258,7 +256,7 @@ export class RunTabs extends TexraElement {
           >
             ${body}
           </div>
-          ${when((view?.order.length ?? 0) === 0, () =>
+          ${when(view.order.length === 0, () =>
             renderEmptyState({
               icon: 'list-ul',
               title: EMPTY_TASK_LIST.title,

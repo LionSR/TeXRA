@@ -25,11 +25,13 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
             name: 'key',
             aliases: ['keys'],
             description: 'Add an API key',
+            category: 'account',
             redactInput: true,
           },
           {
             name: 'model',
             description: 'Choose a model',
+            category: 'configuration',
           },
         ],
       },
