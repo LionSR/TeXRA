@@ -110,10 +110,11 @@ export class FileSelectGroup extends LitElement {
     if (target < 0 || target >= files.length) {
       return;
     }
-    const reordered = [...files];
-    const [moved] = reordered.splice(index, 1);
-    reordered.splice(target, 0, moved);
-    this.patchLaunch({ [this.listId]: reordered });
+    this.patchLaunch({
+      [this.listId]: files
+        .toSpliced(index, 1)
+        .toSpliced(target, 0, files[index]),
+    });
   }
 
   private renderFileList(): TemplateResult {
