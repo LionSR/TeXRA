@@ -27,7 +27,7 @@ import {
   cloneProviderLabel,
   overleafCloneNotice,
 } from '@ui/copy/clone';
-import { hasPackageManager } from '@texra/utils/system/toolChecks';
+import { platformManagerInstalled } from '@texra/utils/system/toolChecks';
 import {
   Secrets,
   withLogChannel,
@@ -79,9 +79,8 @@ const promptGitMissing = Effect.fnUntraced(function* () {
   // The command is worth offering only where its package manager is
   // installed.
   const command =
-    advice.command &&
-    hasPackageManager(advice.command.packageManager, (yield* CommandDirs)())
-      ? advice.command.command
+    advice.command && platformManagerInstalled((yield* CommandDirs)())
+      ? advice.command
       : null;
   const message = CLONE_COPY.gitMissing(platform);
 

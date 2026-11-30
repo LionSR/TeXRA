@@ -333,7 +333,6 @@ function interruptedTasksView(): SessionView {
       type: 'run.start',
       maxCostUsd: null,
       identity: { kind: 'agent', agent: 'assistant' },
-      worktree: { workingDirectory: '/paper' },
       parent: null,
       provenance: null,
       takesFollowUps: true,
@@ -355,7 +354,6 @@ function interruptedTasksView(): SessionView {
       parent: log.parent(REVIEW_TASK),
       provenance: null,
       takesFollowUps: true,
-      worktree: null,
       grants: NO_GRANTS,
     });
     log.emit(id, T.childProgress, { type: 'run.activate' });
@@ -383,7 +381,6 @@ function forkView(): SessionView {
     id: typeof FORK,
     at: number,
     provenance: null | {
-      kind: 'fork';
       from: { id: typeof FORK; uid: string };
       at: number;
     },
@@ -392,7 +389,6 @@ function forkView(): SessionView {
       type: 'run.start',
       maxCostUsd: null,
       identity: { kind: 'agent', agent: 'assistant' },
-      worktree: { workingDirectory: '/paper' },
       parent: null,
       provenance,
       takesFollowUps: true,
@@ -437,7 +433,6 @@ function forkView(): SessionView {
     output: { response: '', files: [] },
   });
   start(FORK, T.childDone, {
-    kind: 'fork',
     from: { id: FORK_SOURCE, uid: log.parent(FORK_SOURCE).uid },
     at: firstPark.seq,
   });
@@ -464,7 +459,6 @@ function conversationView(): SessionView {
     type: 'run.start',
     maxCostUsd: null,
     identity: { kind: 'agent', agent: 'assistant' },
-    worktree: { workingDirectory: '/paper' },
     parent: null,
     provenance: null,
     takesFollowUps: true,
@@ -477,6 +471,7 @@ function conversationView(): SessionView {
       label: 'assistant',
       model: 'claude-sonnet-5-5',
       instruction: 'Check Lemma B.3',
+      workingDirectory: '/paper',
     }),
   });
   log.emit(TALK, T.root, {

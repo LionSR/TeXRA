@@ -100,6 +100,9 @@ On 2026-11-22, by the owner's decision:
 4. **Lean passes no `cancel` hook**, so an interrupted LSP request is never
    cancelled on the server with `$/cancelRequest`. A behavior gap, not a
    helper.
+   Landed 2026-11-30: the connection sends `$/cancelRequest` for every
+   interrupted request still waiting, with no hook
+   (`packages/harness/src/tools/jsonRpc.ts`).
 
 ## Checked and declined
 

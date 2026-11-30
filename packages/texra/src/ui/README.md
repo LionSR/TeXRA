@@ -45,6 +45,9 @@ supervise each step. Every surface serves one of these:
    components use: `--height-button`, `--height-control-compact`,
    `--field-radius`, `--field-focus-halo`, `--row-height`, the type ramp. A
    step that differs per host reads a `--wa-*` indirection.
+   A floating surface (menu, popover, listbox, tooltip, dialog, Monaco's
+   widgets) is `--menu-background` inside `--menu-border`, under a
+   `--wa-shadow-*` step and `--surface-edge-highlight`.
 4. **Skins:** `styles/controlStyles.ts` and `styles/selectStyles.ts`. These
    are the only place a control's look is defined.
 5. **Content surfaces:** `styles/surfaceStyles.ts` owns the common panel frame

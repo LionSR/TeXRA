@@ -13,6 +13,7 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { entryTypeIn } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
+import { LATEX_EXTENSIONS } from '@texra/shared/latexFileTypes';
 import type { FileFilterConfig } from '@texra/common/files/fileListingRules';
 import { listWorkspaceFiles } from '@texra/common/files/workspaceFileListing';
 
@@ -21,9 +22,9 @@ import { LatexProgress } from '../progress';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { LatexFormatter } from './texFormatter';
 
-/** Every `.tex` file outside the directories bulk operations skip. */
+/** Every LaTeX file outside the directories bulk operations skip. */
 const TEX_SOURCES: FileFilterConfig = {
-  include: ['.tex'],
+  include: [...LATEX_EXTENSIONS],
   excludeExtensions: [],
   excludeDirs: [...FILE_HANDLING_RULES.ignored.bulkOperationDirectories],
   excludeKeywords: [],
@@ -34,7 +35,7 @@ export type IndentLatexResult =
   | {
       status: 'formatted';
       count: number;
-      /** The `.tex` files the formatter ran on and failed. */
+      /** The files the formatter ran on and failed. */
       failed: readonly string[];
     }
   | { status: 'disabled' }
@@ -122,7 +123,7 @@ export const indentLatexFilesInDirectory = Effect.fn(
     Effect.flatMap((outcomes) => {
       const [indented, failed] = Arr.separate(outcomes);
       return Effect.logInfo(
-        `${indented.length} .tex files have been formatted in ${directory}`,
+        `${indented.length} LaTeX files have been formatted in ${directory}`,
       ).pipe(
         withLogChannel(CHANNEL),
         Effect.as<IndentLatexResult>({

@@ -10,7 +10,6 @@
  */
 import {
   Clock,
-  Config,
   Effect,
   FileSystem,
   Option,
@@ -22,6 +21,7 @@ import {
 import type { PlatformError } from 'effect/PlatformError';
 
 import {
+  envVar,
   homeDirectory,
   isPathWithin,
   listedEntryGone,
@@ -123,11 +123,9 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
     /** An agent's home: where its variable says, a leading `~` read as the
      *  home directory as the agents read it, else its folder under home. */
     const agentHome = (variable: string, fallback: string) =>
-      Config.String(variable).pipe(
-        Config.option,
-        Effect.orDie,
+      envVar(variable).pipe(
         Effect.map((set) => {
-          const named = Option.getOrUndefined(set)?.trim();
+          const named = set?.trim();
           if (!named) return path.join(home, fallback);
           return path.resolve(
             named === '~' || /^~[\\/]/.test(named)

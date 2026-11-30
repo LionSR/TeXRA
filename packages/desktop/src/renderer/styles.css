@@ -64,10 +64,10 @@ wa-dialog.desktop-overlay {
 }
 
 wa-dialog.desktop-overlay::part(dialog) {
-  border: var(--border-thin) solid var(--wa-color-menu-border);
+  border: var(--border-thin) solid var(--menu-border);
   border-radius: var(--wa-border-radius-xl);
   background: var(--wa-color-surface-default);
-  box-shadow: var(--desktop-shadow-lg), var(--desktop-edge-highlight);
+  box-shadow: var(--desktop-shadow-lg), var(--surface-edge-highlight);
 }
 
 wa-dialog.desktop-overlay::part(body) {
@@ -180,10 +180,10 @@ wa-dialog.desktop-command-palette::part(dialog) {
   max-height: min(720px, 76vh);
   margin-block-start: 10vh;
   overflow: hidden;
-  border: var(--border-thin) solid var(--wa-color-menu-border);
+  border: var(--border-thin) solid var(--menu-border);
   border-radius: var(--border-radius-large);
-  background: var(--wa-color-menu-background);
-  box-shadow: var(--desktop-shadow-lg), var(--desktop-edge-highlight);
+  background: var(--menu-background);
+  box-shadow: var(--desktop-shadow-lg), var(--surface-edge-highlight);
 }
 
 wa-dialog.desktop-command-palette::part(body) {
@@ -251,7 +251,7 @@ wa-input.desktop-command-palette-input {
   top: calc(var(--wa-space-2xs) * -1);
   margin: 0;
   padding: var(--wa-space-xs) var(--wa-space-2xs) var(--wa-space-3xs);
-  background: var(--wa-color-menu-background);
+  background: var(--menu-background);
 }
 
 .desktop-command-palette-item {

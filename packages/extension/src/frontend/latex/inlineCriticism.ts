@@ -23,8 +23,9 @@ import * as vscode from 'vscode';
 
 // Local imports
 import { readNormalizedFile } from '@texra-ai/worldline/node';
-import { toErrorMessage, hasExtension } from '@texra-ai/worldline/schemas';
+import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { lineToRange } from '@frontend/vscode/vscodeEditor';
+import { isLatexFile } from '@texra/shared/latexFileTypes';
 import type { ManualCriticismEntry } from '@texra/tools/editorHost';
 import { parseCriticismAnnotations } from '@latex/criticismParser';
 import { appSignalStream } from '@texra-ai/worldline/host';
@@ -100,7 +101,7 @@ export function makeInlineCriticism(): InlineCriticism {
   ) {
     const activeCollection = collection;
     if (!activeCollection) return;
-    if (!hasExtension(absolutePath, '.tex')) return;
+    if (!isLatexFile(absolutePath)) return;
 
     const fs = yield* FileSystem.FileSystem;
     // An unreadable file loses its squiggles, not the whole refresh.

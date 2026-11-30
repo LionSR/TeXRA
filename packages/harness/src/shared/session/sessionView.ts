@@ -88,6 +88,8 @@ const RunViewSchema = Schema.Struct({
   /** Each plugin row kind's latest value, by `plugin/kind` (`plugin.fact`):
    *  undecoded here, read through its plugin's reader. */
   facts: Schema.Record(FactNameSchema, Schema.Json),
+  /** The directory its tool calls run in, from `run.config`; null before
+   *  its config, or when it names none. */
   worktree: Schema.NullOr(WorktreeInfoSchema),
   /** Where its loop stands (`standingAfter`): `ready` before its first
    *  activation and after an end, `running` inside a turn, `waiting`
@@ -104,8 +106,6 @@ const RunViewSchema = Schema.Struct({
   output: Schema.NullOr(RunEndSchema.fields.output),
   /** What the run's banner says (`RunNoticeSchema`); null: nothing. */
   statusNotice: Schema.NullOr(RunNoticeSchema),
-  /** The result its end lost (a `result-lost` error), whatever its outcome. */
-  lost: Schema.NullOr(Schema.String),
   /** Immutable: the commit ordinal of this run's `run.start`; the
    *  ordering key. */
   createdAt: CommitOrdinalSchema,

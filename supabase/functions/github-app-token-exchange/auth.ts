@@ -1,5 +1,7 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 
+import type { GitHubRepositoryIdentity } from './githubApp.ts';
+
 const GITHUB_OIDC_AUDIENCE = 'texra-github-action';
 const GITHUB_OIDC_ISSUER = 'https://token.actions.githubusercontent.com';
 const GITHUB_OIDC_JWKS = createRemoteJWKSet(
@@ -67,10 +69,7 @@ export function parseRepositoryClaim(repository: string): {
  */
 export function validateWorkflowIdentity(
   claims: GitHubActionsClaims,
-  repository: {
-    id: number;
-    ownerId: number;
-  },
+  repository: Pick<GitHubRepositoryIdentity, 'id' | 'ownerId'>,
 ): string {
   if (claims.repositoryId !== String(repository.id)) {
     throw new TokenRejected(

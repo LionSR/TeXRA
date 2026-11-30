@@ -124,7 +124,9 @@ export const CURRENT_VALUE_VERSION = 1;
 export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
   Object.freeze({
     // v2: a run's grants carry no `never` limit.
-    'run.start': Object.freeze({ version: 2, listing: 'lifecycle' }),
+    // v3: no worktree (the working directory is the run config's), and a
+    // fork's provenance names no kind.
+    'run.start': Object.freeze({ version: 3, listing: 'lifecycle' }),
     'run.activate': Object.freeze({ ...V1, listing: 'own' }),
     // v2: run config no longer carries attached memory paths.
     // v3: nor output files or the launching app's own record.
@@ -146,12 +148,14 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'approval.policy': Object.freeze({ version: 2, listing: 'own' }),
     'run.position': Object.freeze({ ...V1, listing: 'own' }),
     // v2: no `fileList` message; a script delivery's files are paths.
-    log: Object.freeze({ version: 2, listing: 'none' }),
+    // v3: no `toolUse` message; a tool card is its call's rows.
+    log: Object.freeze({ version: 3, listing: 'none' }),
     'tool.start': Object.freeze({ ...V1, listing: 'none' }),
     'tool.end': Object.freeze({ ...V1, listing: 'none' }),
     usage: Object.freeze({ ...V1, listing: 'none' }),
     'context.state': Object.freeze({ ...V1, listing: 'own' }),
-    'stream.start': Object.freeze({ ...V1, listing: 'none' }),
+    // v2: a stream is a model's thinking or its answer.
+    'stream.start': Object.freeze({ version: 2, listing: 'none' }),
     'stream.end': Object.freeze({ ...V1, listing: 'none' }),
     'response.finalized': Object.freeze({ ...V1, listing: 'none' }),
     'run.report': Object.freeze({ ...V1, listing: 'own' }),

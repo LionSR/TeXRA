@@ -1,7 +1,7 @@
 /**
  * Fork: a new root run whose history is another run's model view at a
  * finished position. The new run's `run.start` names where its history came
- * from (`provenance: { kind: 'fork', from, at }`), and its first run history
+ * from (`provenance: { from, at }`), and its first run history
  * row is the `context.edit` that seeds that view, followed by the loop state
  * a resume restores and a `waiting` position: the fork is a conversation
  * waiting for its user's next message, which any host's Resume or follow-up
@@ -221,7 +221,7 @@ export const forkRun = Effect.fn('forkRun')(function* (
   const { rows, config } = yield* registrationRows(runId, record, {
     identity: start.identity,
     takesFollowUps: true,
-    provenance: { kind: 'fork', from, at: cut },
+    provenance: { from, at: cut },
   });
   // Registration, the source's title (by whoever wrote it) and history are
   // one commit, through the fork's cell: a fork exists with its history or

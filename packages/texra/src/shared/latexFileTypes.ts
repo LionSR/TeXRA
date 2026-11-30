@@ -10,6 +10,11 @@ export const LATEX_EXTENSIONS = Object.freeze([
   '.latex',
 ] as const);
 
+/** Every LaTeX file under a directory, as a glob (a search's pattern). */
+export const LATEX_FILE_GLOB = `**/*.{${LATEX_EXTENSIONS.map((ext) =>
+  ext.slice(1),
+).join(',')}}`;
+
 /**
  * Returns true if the file has a LaTeX extension (.tex, .ltx, .latex).
  * Use this for features that should work with all LaTeX document types.

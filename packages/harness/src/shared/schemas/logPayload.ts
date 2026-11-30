@@ -5,12 +5,8 @@ import {
   ContextManagementDataSchema,
 } from './contextManagement';
 import { ErrorLogDataSchema } from './errors';
-import { MESSAGE_TYPES, type MessageType } from './log';
-import {
-  ToolUseLogSchema,
-  UserMessagePayloadSchema,
-  WebSearchPayloadSchema,
-} from './toolCard';
+import { MESSAGE_TYPES, type LogMessageType } from './log';
+import { UserMessagePayloadSchema, WebSearchPayloadSchema } from './toolCard';
 
 const StreamingTextDataSchema = Schema.StructWithRest(
   Schema.Struct({
@@ -26,10 +22,6 @@ const StreamingTextDataSchema = Schema.StructWithRest(
  */
 const LOG_PAYLOAD_SCHEMAS = {
   [MESSAGE_TYPES.THINKING]: Schema.optional(StreamingTextDataSchema),
-  // Passthrough: a tool's extra fields (e.g. `files`) are forwarded as-is.
-  [MESSAGE_TYPES.TOOL_USE]: Schema.StructWithRest(ToolUseLogSchema, [
-    Schema.Record(Schema.String, Schema.Unknown),
-  ]),
   [MESSAGE_TYPES.WEB_SEARCH]: WebSearchPayloadSchema,
   [MESSAGE_TYPES.MODEL_RESPONSE]: Schema.optional(StreamingTextDataSchema),
   [MESSAGE_TYPES.USER_MESSAGE]: Schema.optional(UserMessagePayloadSchema),
@@ -39,7 +31,7 @@ const LOG_PAYLOAD_SCHEMAS = {
   [MESSAGE_TYPES.ERROR]: Schema.optional(ErrorLogDataSchema),
   [MESSAGE_TYPES.CONTEXT_MANAGEMENT]: ContextManagementDataSchema,
   [MESSAGE_TYPES.DEFAULT]: Schema.optional(Schema.Unknown),
-} satisfies Record<MessageType, Schema.Top>;
+} satisfies Record<LogMessageType, Schema.Top>;
 
 /**
  * What a trace's log methods take: a row's category (subscribers pick a
@@ -53,7 +45,7 @@ export type LogOptions =
   | {
       // A payload is required unless the type's schema accepts none.
       [
-        K in MessageType
+        K in LogMessageType
       ]: undefined extends (typeof LOG_PAYLOAD_SCHEMAS)[K]['Encoded']
         ? {
             readonly messageType: K;
@@ -63,19 +55,21 @@ export type LogOptions =
             readonly messageType: K;
             readonly data: (typeof LOG_PAYLOAD_SCHEMAS)[K]['Encoded'];
           };
-    }[MessageType];
+    }[LogMessageType];
 
 /** The decoded `log` row payload for message type `K`. */
-type LogPayloadOf<K extends MessageType> = {
+type LogPayloadOf<K extends LogMessageType> = {
   readonly messageType: K;
   readonly data: (typeof LOG_PAYLOAD_SCHEMAS)[K]['Type'];
 };
 
 /** A decoded `log` row payload, discriminated by its message type. */
-export type LogPayload = { [K in MessageType]: LogPayloadOf<K> }[MessageType];
+export type LogPayload = {
+  [K in LogMessageType]: LogPayloadOf<K>;
+}[LogMessageType];
 
 /** Decode one `log` row payload, or name the schema's objection. */
-export function decodeLogPayload<K extends MessageType>(
+export function decodeLogPayload<K extends LogMessageType>(
   messageType: K,
   data: unknown,
 ):

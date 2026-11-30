@@ -51,7 +51,7 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
   config: OpenAIResponsesConfiguration,
   documents: DocumentAccess,
 ) {
-  const namespace = config.toolNamespace;
+  const dialect = config.requestDialect;
   const content = (part: Parameters<typeof responsesContent>[0]) =>
     responsesContent(part, documents);
   const invalidRequest = (message: string) =>
@@ -181,7 +181,9 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
             type: 'function_call',
             call_id: part.providerCallId,
             name: part.name,
-            ...(namespace === null ? {} : { namespace }),
+            ...(dialect.kind === 'chatgpt'
+              ? { namespace: dialect.toolNamespace }
+              : {}),
             arguments: part.argumentsText,
             ...(part.evidence?.itemId !== undefined
               ? { id: part.evidence.itemId }

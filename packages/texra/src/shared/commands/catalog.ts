@@ -1,11 +1,17 @@
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 
-/** A command's default key chord, in VS Code's tokens (`ctrl+alt+m`); `mac`
- *  replaces `key` on macOS. Each host translates it for itself. */
-export interface CommandKeybinding {
-  readonly key: string;
-  readonly mac: string;
-}
+/** The tokens a chord takes on macOS in place of the others'. */
+const MAC_KEYS: Readonly<Record<string, string>> = Object.freeze({
+  ctrl: 'cmd',
+  alt: 'option',
+});
+
+/** A chord as macOS takes it: `cmd` for `ctrl`, `option` for `alt`. */
+export const macChord = (chord: string): string =>
+  chord
+    .split('+')
+    .map((key) => MAC_KEYS[key] ?? key)
+    .join('+');
 
 /** The palette group of TeXRA's commands on every host that has a palette. */
 export const COMMAND_CATEGORY = 'TeXRA';
@@ -16,7 +22,9 @@ export interface CommandCatalogEntry {
   readonly title: string;
   /** The label where the full title does not fit (a toolbar, a menu). */
   readonly shortTitle?: string;
-  readonly keybinding?: CommandKeybinding;
+  /** The default key chord, in VS Code's tokens (`ctrl+alt+m`); macOS takes
+   *  its {@link macChord}. Each host translates it for itself. */
+  readonly keybinding?: string;
   /**
    * Settings page, or `page/section`, this command opens. Single source of
    * truth for the command → settings-tab mapping: both hosts derive their
@@ -76,7 +84,7 @@ export const COMMAND_CATALOG = Object.freeze([
   Object.freeze({
     id: 'texra.execute',
     title: 'Run Task',
-    keybinding: Object.freeze({ key: 'ctrl+alt+e', mac: 'cmd+option+e' }),
+    keybinding: 'ctrl+alt+e',
   }),
   Object.freeze({ id: 'texra.setApiKey', title: 'Set API Key' }),
   Object.freeze({ id: 'texra.removeApiKey', title: 'Remove API Key' }),
@@ -112,12 +120,12 @@ export const COMMAND_CATALOG = Object.freeze([
   Object.freeze({
     id: 'texra.showMainView',
     title: 'New Task',
-    keybinding: Object.freeze({ key: 'ctrl+alt+m', mac: 'cmd+option+m' }),
+    keybinding: 'ctrl+alt+m',
   }),
   Object.freeze({
     id: 'texra.showProgressView',
     title: 'Show Tasks',
-    keybinding: Object.freeze({ key: 'ctrl+alt+p', mac: 'cmd+option+p' }),
+    keybinding: 'ctrl+alt+p',
   }),
   Object.freeze({
     id: 'texra.openProgressViewInTab',

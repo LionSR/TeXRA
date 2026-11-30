@@ -106,7 +106,7 @@ export class SessionComposer extends TexraElement {
         border: var(--border-thin) solid var(--wa-form-control-border-color);
         border-radius: var(--wa-border-radius-xl);
         background: var(--composer-background, var(--wa-color-surface-raised));
-        box-shadow: var(--wa-surface-edge-highlight, inset 0 0 0 0 transparent);
+        box-shadow: var(--surface-edge-highlight);
         transition:
           border-color var(--transition-fast),
           box-shadow var(--transition-fast);
@@ -183,17 +183,6 @@ export class SessionComposer extends TexraElement {
         gap: var(--wa-space-2xs);
         min-width: 0;
         flex: 1 1 auto;
-      }
-      .menu-choice {
-        display: grid;
-        gap: var(--wa-space-3xs);
-        max-inline-size: 34ch;
-        white-space: normal;
-      }
-      .menu-choice small {
-        font-size: var(--font-size-xs);
-        line-height: var(--line-height-normal);
-        color: var(--color-text-secondary);
       }
       .recording::part(base) {
         color: var(--color-error);

@@ -2,7 +2,7 @@
 import { layer } from '@effect/vitest';
 import { Deferred, Effect, Fiber, Schema, Stream, Context } from 'effect';
 import { expect } from 'vitest';
-import { type BashRequest, generateRunId } from '@texra-ai/worldline/schemas';
+import type { BashRequest } from '@texra-ai/worldline/schemas';
 import { defineTool } from '@texra-ai/worldline/plugins';
 import { humanGrant } from '@agent/runtime/runApprovalQueue';
 
@@ -59,8 +59,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           Effect.gen(function* () {
             yield* setTestApprovalPolicy('ask');
             const session = yield* isolatedTestSession();
-            const runId = generateRunId();
-            yield* publishTestRunStart(session, runId);
+            const runId = yield* publishTestRunStart(session);
             yield* Context.get(session, SessionLog).drained;
             const requests = yield* watchBashRequests(session);
 
@@ -106,8 +105,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           Effect.gen(function* () {
             yield* setTestApprovalPolicy('ask');
             const session = yield* isolatedTestSession();
-            const runId = generateRunId();
-            yield* publishTestRunStart(session, runId);
+            const runId = yield* publishTestRunStart(session);
             yield* Context.get(session, SessionLog).drained;
             const requests = yield* watchBashRequests(session);
 

@@ -22,7 +22,6 @@ import {
   LATEX_RECOMMENDED_SETTINGS,
   PROBED_LATEX_TOOLS,
   type ProbedLatexTool,
-  SYSTEM_PACKAGE_MANAGERS,
 } from '@texra/shared/constants/latexToolchain';
 import { ModelAvailabilityFieldsSchema } from '@texra/shared/pickerOptions';
 import { SubscriptionAuthStatusSchema } from '@texra/shared/model/subscriptionAuthStatus';
@@ -294,8 +293,9 @@ const LatexSettingsStatusSchema = Schema.Struct({
     Schema.Literals(PROBED_LATEX_TOOLS),
     Schema.NullOr(Schema.String),
   ),
-  /** Detected package manager available on the system (null = none found). */
-  packageManager: Schema.NullOr(Schema.Literals(SYSTEM_PACKAGE_MANAGERS)),
+  /** Whether the platform's package manager (`PLATFORM_PACKAGE_MANAGER`),
+   *  the one every install command is written for, is installed. */
+  platformManagerInstalled: Schema.Boolean,
 });
 export type LatexSettingsStatus = typeof LatexSettingsStatusSchema.Type;
 
@@ -322,7 +322,7 @@ export const DEFAULT_LATEX_SETTINGS_STATUS: LatexSettingsStatus = Object.freeze(
     }),
     platform: 'linux',
     paths: Object.freeze(probedToolPaths(() => null)),
-    packageManager: null,
+    platformManagerInstalled: false,
   },
 );
 

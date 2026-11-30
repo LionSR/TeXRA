@@ -7,8 +7,7 @@ import * as path from 'node:path';
 
 import { Context, Effect, Record as EffectRecord, String as Str } from 'effect';
 
-import { normalizeFilePath } from '@utils/core/pathBasics';
-import { isPathWithin } from '@utils/core/pathCore';
+import { relativeWithin } from '@utils/core/pathCore';
 import { canonicalizePath } from '@utils/files/canonicalPath';
 import { envNameKey } from '@utils/system/platformPaths';
 
@@ -41,16 +40,13 @@ export function relativeToRoot(
   root: string,
   filePath: string,
 ): string | undefined {
-  const resolvedRoot = path.resolve(root);
-  const resolvedFilePath = path.resolve(filePath);
-  if (isPathWithin(resolvedRoot, resolvedFilePath)) {
-    return normalizeFilePath(path.relative(resolvedRoot, resolvedFilePath));
-  }
-  const canonicalRoot = canonicalizeWorkspaceRoot(root);
-  const canonicalFilePath = canonicalizeWorkspaceRoot(filePath);
-  return isPathWithin(canonicalRoot, canonicalFilePath)
-    ? normalizeFilePath(path.relative(canonicalRoot, canonicalFilePath))
-    : undefined;
+  return (
+    relativeWithin(path.resolve(root), path.resolve(filePath)) ??
+    relativeWithin(
+      canonicalizeWorkspaceRoot(root),
+      canonicalizeWorkspaceRoot(filePath),
+    )
+  );
 }
 
 /**

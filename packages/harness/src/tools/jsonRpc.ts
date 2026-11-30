@@ -5,9 +5,10 @@
  * Inbound bytes run through the frame decoder (`Stream.mapAccumEffect` over a
  * byte buffer) and are routed: responses complete the `Deferred` registered
  * per request id, notifications go to the owner's handler, and a request the
- * peer sends us is answered by the owner's `onRequest` or refused with
- * JSON-RPC's method-not-found error. Outbound frames are queued to the sink by a writer
- * fiber. Both fibers live in the connection's scope.
+ * peer sends us is refused with JSON-RPC's method-not-found error. A request
+ * whose caller is interrupted before its answer is cancelled on the peer
+ * with LSP's `$/cancelRequest`. Outbound frames are queued to the sink by a
+ * writer fiber. Both fibers live in the connection's scope.
  *
  * The connection has one terminal state: `close(reason)` fails every pending
  * request with {@link JsonRpcConnectionDisposed} carrying that reason, drops
@@ -87,7 +88,7 @@ export interface JsonRpcConnection {
 }
 
 /** What `makeJsonRpcConnection` connects: the peer's byte streams
- *  and the owner's handlers. */
+ *  and the owner's notification handler. */
 export interface JsonRpcConnectionOptions {
   /** The peer's output: bytes we decode. */
   readonly input: Stream.Stream<Uint8Array, Error>;
@@ -97,20 +98,6 @@ export interface JsonRpcConnectionOptions {
     method: string,
     params: unknown,
   ) => Effect.Effect<void>;
-  /**
-   * The result of a request the peer sends us, or `undefined` to refuse it
-   * with JSON-RPC's method-not-found error (`-32601`).
-   */
-  readonly onRequest?: (
-    method: string,
-    params: unknown,
-  ) => Effect.Effect<unknown> | undefined;
-  /** The notification telling the peer we stopped waiting for unanswered
-   *  request `id` (its caller was interrupted, a timeout too). */
-  cancel?(
-    id: number,
-    method: string,
-  ): { readonly method: string; readonly params: unknown } | undefined;
 }
 
 type PendingError = JsonRpcRequestError | JsonRpcConnectionDisposed;
@@ -314,12 +301,7 @@ export const makeJsonRpcConnection = Effect.fn('JsonRpc.make')(function* (
       return;
     }
     if (message.id != null) {
-      // A request from the peer: the owner's answer, else refused.
-      const answer = options.onRequest?.(message.method, message.params);
-      if (answer) {
-        yield* send({ jsonrpc: '2.0', id: message.id, result: yield* answer });
-        return;
-      }
+      // A request from the peer: nothing here answers one.
       yield* send({
         jsonrpc: '2.0',
         id: message.id,
@@ -403,7 +385,8 @@ export const makeJsonRpcConnection = Effect.fn('JsonRpc.make')(function* (
   ) {
     // The entry is in the table from here until the request ends, however
     // it ends: an answer or `close` takes it, and any other exit takes it
-    // here, telling the peer a call it interrupted is no longer wanted.
+    // here, telling the peer a call it interrupted (a timeout too) is no
+    // longer wanted.
     return yield* Effect.acquireUseRelease(
       Effect.flatMap(Deferred.make<unknown, PendingError>(), (deferred) =>
         Ref.modify(state, (current): readonly [Registered, ConnectionState] => {
@@ -437,15 +420,11 @@ export const makeJsonRpcConnection = Effect.fn('JsonRpc.make')(function* (
       (entry, exit) =>
         'closed' in entry
           ? Effect.void
-          : Effect.flatMap(takePending(entry.id), (waiting) => {
-              const notice =
-                waiting && Exit.hasInterrupts(exit)
-                  ? options.cancel?.(entry.id, method)
-                  : undefined;
-              return notice
-                ? notify(notice.method, notice.params)
-                : Effect.void;
-            }),
+          : Effect.flatMap(takePending(entry.id), (waiting) =>
+              waiting && Exit.hasInterrupts(exit)
+                ? notify('$/cancelRequest', { id: entry.id })
+                : Effect.void,
+            ),
     );
   });
 
@@ -461,7 +440,7 @@ export interface JsonRpcProcessOptions extends Omit<
   /** How much of the end of the process's stderr `end` is given. */
   readonly stderrTailLimit: number;
   /** Each piece of stderr as it arrives. */
-  readonly onStderr?: (text: string) => Effect.Effect<void>;
+  readonly onStderr: (text: string) => Effect.Effect<void>;
   /** How long the close waits, after the exit, for the process's output to
    *  be read: a grandchild may hold the pipes open. */
   readonly drainTimeout: Duration.Input;
@@ -493,7 +472,7 @@ export const connectJsonRpcProcess = Effect.fn('JsonRpc.process')(function* (
       Stream.decodeText(),
       Stream.runForEach((text) =>
         Effect.andThen(
-          options.onStderr?.(text) ?? Effect.void,
+          options.onStderr(text),
           Ref.update(tail, (current) =>
             appendTail(current, text, options.stderrTailLimit),
           ),

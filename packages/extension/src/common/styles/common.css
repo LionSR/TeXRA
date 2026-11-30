@@ -31,7 +31,6 @@
   --wa-color-text-link: var(--vscode-textLink-foreground);
   --wa-color-text-link-active: var(--vscode-textLink-activeForeground);
   --wa-color-text-preformat: var(--vscode-textPreformat-foreground);
-  --wa-color-text-placeholder: var(--vscode-input-placeholderForeground);
 
   --wa-color-surface-default: var(--vscode-editor-background);
   --wa-color-surface-raised: var(--vscode-editorWidget-background);
@@ -47,7 +46,6 @@
   /* WA form-control tokens — wired to VS Code input palette so wa-input,
      wa-textarea, wa-select inherit the host theme's editor surface. */
   --wa-form-control-background-color: var(--vscode-input-background);
-  --wa-form-control-text-color: var(--vscode-input-foreground);
   --wa-form-control-border-color: var(--vscode-input-border);
 
   /* ── Semantic variants ──────────────────────────────────────────────────
@@ -180,11 +178,6 @@
 
   /* Buttons — niche tokens consumers still need. */
   --wa-color-button-hover: var(--vscode-button-hoverBackground);
-  --wa-color-button-border: var(--vscode-button-border, transparent);
-  --wa-color-button-separator: var(
-    --vscode-button-separator,
-    rgb(255 255 255 / 40%)
-  );
 
   /* Lists — no native WA equivalent yet (#3690). */
   --wa-color-list-active-bg: var(--vscode-list-activeSelectionBackground);
@@ -194,19 +187,12 @@
   /* Menus. */
   --wa-color-menu-background: var(--vscode-menu-background);
   --wa-color-menu-border: var(--vscode-menu-border);
-  --wa-color-menu-foreground: var(--vscode-menu-foreground);
-
-  /* Toolbar. */
-  --wa-color-toolbar-active: var(--vscode-toolbar-activeBackground);
-  --wa-color-toolbar-hover: var(--vscode-toolbar-hoverBackground);
 
   /* Charts — palette tokens with no WA equivalent. */
   --wa-color-chart-blue: var(--vscode-charts-blue);
   --wa-color-chart-green: var(--vscode-charts-green);
-  --wa-color-chart-orange: var(--vscode-charts-orange);
   --wa-color-chart-red: var(--vscode-charts-red);
   --wa-color-chart-yellow: var(--vscode-charts-yellow);
-  --wa-color-chart-purple: var(--vscode-charts-purple);
 
   /* Diff editor. */
   --wa-color-diff-inserted: var(--vscode-diffEditor-insertedTextBackground);
@@ -244,23 +230,12 @@
   --wa-color-editor-find-match-highlight: var(
     --vscode-editor-findMatchHighlightBackground
   );
-  --wa-color-editor-find-match-highlight-fg: var(
-    --vscode-editor-findMatchHighlightForeground
-  );
 
   /* Tabs. */
-  --wa-color-tabs-background: var(--vscode-editorGroupHeader-tabsBackground);
   --wa-color-tabs-border: var(--vscode-editorGroupHeader-tabsBorder);
 
-  /* Block quote. */
-  --wa-color-blockquote-border: var(--vscode-textBlockQuote-border);
-
   /* Misc indicators. */
-  --wa-color-progress-bg: var(--vscode-progressBar-background);
-  --wa-color-status-warning-bg: var(--vscode-statusBarItem-warningBackground);
   --wa-color-icon-info: var(--vscode-notificationsInfoIcon-foreground);
-  --wa-color-activity-badge-bg: var(--vscode-activityBarBadge-background);
-  --wa-color-badge-bg: var(--vscode-badge-background);
 
   /* Testing icons. */
   --wa-color-testing-passed: var(

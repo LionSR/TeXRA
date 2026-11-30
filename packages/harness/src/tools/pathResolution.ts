@@ -5,7 +5,7 @@ import { Effect, Result } from 'effect';
 // Local imports
 import { asToolError, ToolError } from '@shared/schemas';
 import { normalizeFilePath } from '@utils/core/pathBasics';
-import { locateInWorkspace } from '@utils/files/workspaceFS';
+import { pathToLocationIn } from '@common/storage/fileLocation';
 import { canonicalizePath } from '@utils/files/canonicalPath';
 import {
   getPathSegments,
@@ -94,7 +94,7 @@ export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
         if (input && path.isAbsolute(input)) return outside(input);
         throw new ToolError('Workspace path is not available.');
       }
-      const resolved = locateInWorkspace(root, input);
+      const resolved = pathToLocationIn(root, input);
       if (resolved.kind === 'external') return outside(resolved.absolutePath);
       // A symlink inside the root (`ln -s .. up`) makes `up/x` name a file
       // outside it, which the confined workspace view would refuse: such a

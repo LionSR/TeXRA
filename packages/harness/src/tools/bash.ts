@@ -26,6 +26,7 @@ import { BASH_TOOL_DEFAULT_TIMEOUT_MS, elidedNote } from '@shared/toolUse';
 import {
   processExit,
   ToolError,
+  type ProcessOutputStream,
   type RunId,
   type ToolResult,
 } from '@shared/schemas';
@@ -65,7 +66,7 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
  * leading whitespace is dropped, and trailing whitespace waits, in a window
  * of its own, until something else follows it.
  */
-function boundedOutput(streamName: 'stdout' | 'stderr') {
+function boundedOutput(streamName: ProcessOutputStream) {
   const window = headTail(TOOL_RESULT_TRUNCATION);
   let pending = headTail(TOOL_RESULT_TRUNCATION);
   let started = false;
@@ -173,11 +174,11 @@ function backgroundBashTurn(params: {
   // log's last rows when the command ends, however it ends, each marking
   // the gap before it.
   const streams: Record<
-    'stdout' | 'stderr',
+    ProcessOutputStream,
     { recorded: number; window?: ReturnType<typeof headTail> }
   > = { stdout: { recorded: 0 }, stderr: { recorded: 0 } };
   let capReached = false;
-  const record = (stream: 'stdout' | 'stderr', chunk: string): void => {
+  const record = (stream: ProcessOutputStream, chunk: string): void => {
     const held = streams[stream];
     if (
       !capReached &&

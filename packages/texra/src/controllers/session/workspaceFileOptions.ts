@@ -42,7 +42,7 @@ export const findLabelInWorkspace = Effect.fn(
   const workspaceFs = yield* WorkspaceFs;
   const pattern = new RegExp(
     `\\\\label\\{${EffectRegExp.escape(label)}\\}`,
-    'm',
+    'g',
   );
   const openAt = (file: string, line: number) =>
     workspaceFs
@@ -60,8 +60,15 @@ export const findLabelInWorkspace = Effect.fn(
       continue;
     }
     const text = content.success;
-    const match = text.match(pattern);
-    if (!match || match.index === undefined) continue;
+    // A `\label` after an unescaped `%` on its line is commented out, not a
+    // definition.
+    const match = [...text.matchAll(pattern)].find(
+      ({ index }) =>
+        !/(?<!\\)(?:\\\\)*%/.test(
+          text.slice(text.lastIndexOf('\n', index) + 1, index),
+        ),
+    );
+    if (!match) continue;
     const line = text.slice(0, match.index).split('\n').length;
     const opened = yield* Effect.result(openAt(file, line));
     if (Result.isSuccess(opened)) return true;

@@ -183,7 +183,10 @@ export class SessionBridge {
   readonly attach = (port: SessionPort) =>
     Effect.acquireUseRelease(
       Scope.fork(this.scope),
-      (scope) => this.install(port, scope),
+      (scope) =>
+        this.scope.state._tag === 'Closed'
+          ? Effect.fail(new SessionBridgeClosedError())
+          : this.install(port, scope),
       (scope, exit) =>
         Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void,
     );
@@ -198,8 +201,6 @@ export class SessionBridge {
       SessionBridgeClosedError,
       ProcessServices
     > {
-      if (this.scope.state._tag === 'Closed')
-        return yield* new SessionBridgeClosedError();
       const released = yield* Latch.make();
       const entry: PortEntry = {
         actions: yield* Queue.sliding<HostSurfaceAction>(HELD_ACTIONS),
@@ -242,6 +243,7 @@ export class SessionBridge {
       // ID when woken, and claim it in the same turn that found it vacant.
       for (;;) {
         if (
+          this.scope.state._tag === 'Closed' ||
           scope.state._tag === 'Closed' ||
           port.owner?.state._tag === 'Closed'
         )

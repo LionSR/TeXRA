@@ -82,10 +82,11 @@ export class SortableController implements ReactiveController {
       return;
     }
 
-    const items = [...this.getItems()];
-    const [moved] = items.splice(oldIndex, 1);
-    items.splice(newIndex, 0, moved);
-
-    this.onReorder({ items });
+    const items = this.getItems();
+    this.onReorder({
+      items: items
+        .toSpliced(oldIndex, 1)
+        .toSpliced(newIndex, 0, items[oldIndex]),
+    });
   }
 }

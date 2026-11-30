@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { it } from '@effect/vitest';
 import { build } from 'esbuild';
 import { Effect, Exit, Fiber, Schedule } from 'effect';
-import { describe, expect } from 'vitest';
+import { describe, expect, vi } from 'vitest';
 
 // Local imports
 import { executeCommand, processRunning } from '@texra-ai/worldline/node';
@@ -70,20 +70,9 @@ describe('executeCommand', () => {
     "withholds TeXRA's provider key variables from the child and keeps the rest",
     () =>
       Effect.gen(function* () {
-        const saved = {
-          OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-          TEXRA_TEST_UNRELATED: process.env.TEXRA_TEST_UNRELATED,
-        };
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            for (const [name, value] of Object.entries(saved)) {
-              if (value === undefined) delete process.env[name];
-              else process.env[name] = value;
-            }
-          }),
-        );
-        process.env.OPENAI_API_KEY = 'sk-owned-by-texra';
-        process.env.TEXRA_TEST_UNRELATED = 'kept';
+        yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
+        vi.stubEnv('OPENAI_API_KEY', 'sk-owned-by-texra');
+        vi.stubEnv('TEXRA_TEST_UNRELATED', 'kept');
 
         const result = yield* executeCommand(
           [

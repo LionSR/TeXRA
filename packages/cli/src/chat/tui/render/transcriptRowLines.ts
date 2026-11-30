@@ -57,7 +57,7 @@ export function elidedTextLines(
     ? [...head, ...tail]
     : [
         ...head,
-        `${hiddenRowsText(hiddenLines, 'lines')} (Ctrl-T to view full output)`,
+        `${hiddenRowsText(hiddenLines, 'line')} (Ctrl-T to view full output)`,
         ...tail,
       ];
 }

@@ -12,6 +12,7 @@ import {
   COMMAND_CATALOG,
   COMMAND_CATEGORY,
   type CommandId,
+  macChord,
 } from '@texra/shared/commands/catalog';
 
 interface CommandPresentation {
@@ -96,6 +97,13 @@ export const packageCommandPalette = COMMAND_CATALOG.map((entry) => ({
 /** The manifest's `contributes.keybindings`, in catalog order. */
 export const commandKeybindings = COMMAND_CATALOG.flatMap((entry) =>
   'keybinding' in entry
-    ? [{ command: entry.id, ...entry.keybinding, when: ACTIVATED }]
+    ? [
+        {
+          command: entry.id,
+          key: entry.keybinding,
+          mac: macChord(entry.keybinding),
+          when: ACTIVATED,
+        },
+      ]
     : [],
 );

@@ -77,15 +77,12 @@ const NOTICE_OF: PresentationEventHandlers<
   requestShowError: (payload) => ({ event: 'requestShowError', payload }),
 };
 
-/** Why a call a run waited on got no answer from a window. */
+/** A call a run waited on got no answer from a window: the window went
+ *  before it answered, did not answer in time, or answered with its own
+ *  failure, as the message says. */
 class WindowCallFailed extends Schema.TaggedError<WindowCallFailed>()(
   'WindowCallFailed',
-  {
-    /** `detached`: the window went before it answered; `no-answer`: it did
-     *  not answer in time; `failed`: it answered with its own failure. */
-    reason: Schema.Literals(['detached', 'no-answer', 'failed']),
-    message: Schema.String,
-  },
+  { message: Schema.String },
 ) {}
 
 /** Calls the service has sent a window that its stream has not carried
@@ -167,22 +164,19 @@ export const makeWindowTable = () => {
       if (window === undefined)
         return Effect.fail(
           new WindowCallFailed({
-            reason: 'detached',
             message: 'No TeXRA window is open for this project.',
           }),
         );
       const within = ASKED_WITHIN[kind];
       return call(window.calls).pipe(
         Effect.mapError(
-          (error) =>
-            new WindowCallFailed({ reason: 'failed', message: error.message }),
+          (error) => new WindowCallFailed({ message: error.message }),
         ),
         Effect.timeoutOrElse({
           duration: within,
           orElse: () =>
             Effect.fail(
               new WindowCallFailed({
-                reason: 'no-answer',
                 message: `The TeXRA window did not respond within ${within}.`,
               }),
             ),
@@ -195,11 +189,9 @@ export const makeWindowTable = () => {
             Effect.fail(
               Cause.hasDies(cause)
                 ? new WindowCallFailed({
-                    reason: 'failed',
                     message: `The TeXRA window returned an unexpected response for ${kind}.`,
                   })
                 : new WindowCallFailed({
-                    reason: 'detached',
                     message: 'The TeXRA window closed before responding.',
                   }),
             ),
@@ -251,8 +243,6 @@ export const makeWindowTable = () => {
           Effect.mapError(
             (failure) =>
               new DiagnosticsReadFailed({
-                reason:
-                  failure.reason === 'failed' ? 'read-failed' : failure.reason,
                 path,
                 message: failure.message,
               }),

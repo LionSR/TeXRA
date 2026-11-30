@@ -28,7 +28,8 @@ import { Tar } from 'effect/encoding';
 import { HttpClient } from 'effect/http';
 
 import type { WorkspaceRoots } from '@texra-ai/worldline';
-import { toErrorMessage, hasExtension } from '@texra-ai/worldline/schemas';
+import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { isLatexFile } from '@texra/shared/latexFileTypes';
 import { removeBestEffort } from '@texra/common/files/removeBestEffort';
 import { normaliseArxivIdentifier } from './arxivIdentifier';
 import { LatexProgress } from './progress';
@@ -435,7 +436,7 @@ const hasExistingSource: (
   // One unreadable entry must not turn "the source is already here" into a
   // failed download; the tolerant listing drops that entry instead.
   const entries = yield* permanentFs(readDirectoryTypedTolerant(paperDirFull));
-  const hasTexFiles = entries.some(([name]) => hasExtension(name, '.tex'));
+  const hasTexFiles = entries.some(([name]) => isLatexFile(name));
   if (hasTexFiles) {
     yield* Effect.logInfo(`arXiv source already exists at: ${paperDirFull}`);
   }

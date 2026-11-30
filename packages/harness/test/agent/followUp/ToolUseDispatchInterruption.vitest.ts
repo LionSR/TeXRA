@@ -130,8 +130,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       () =>
         Effect.gen(function* () {
           const session = yield* isolatedTestSession({ emit: () => {} });
-          const runId = generateRunId();
-          yield* publishTestRunStart(session, runId);
+          const runId = yield* publishTestRunStart(session);
           const toolA = executedTool('toolA');
           const toolB = blockingTool('toolB');
           const toolC = executedTool('toolC');
@@ -219,8 +218,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     it.effect('replays a replay-safe call however often it was cut short', () =>
       Effect.gen(function* () {
         const session = yield* isolatedTestSession({ emit: () => {} });
-        const runId = generateRunId();
-        yield* publishTestRunStart(session, runId);
+        const runId = yield* publishTestRunStart(session);
         const starts = yield* Queue.unbounded<void>();
         // The first three starts never finish; a fourth would.
         let started = 0;

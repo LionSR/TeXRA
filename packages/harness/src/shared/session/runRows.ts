@@ -143,7 +143,7 @@ export const freshRunRowState = (): RunRowState => ({
 export const freshSharedRunRows = (): SharedRunRows => ({
   ...freshRunRowState(),
   followUps: [],
-  taken: new Map(),
+  taken: new Set(),
 });
 
 const applied = (rows: Partial<SharedRunRows>): RunRowVerdict => ({
@@ -162,8 +162,6 @@ const rowStateOnly = (row: FollowUpRow): RunRowVerdict => ({
   kind: 'contradiction',
   detail: `${row.type} reached a reader that keeps only the run's row state`,
 });
-
-const copyMap = <V>(entries: ReadonlyMap<string, V>) => new Map(entries);
 
 /**
  * Apply one shared row. `current` is `null` for a reader that holds nothing
@@ -258,7 +256,7 @@ export function applyRunRow(
       // says why. An id this reader never queued (queued by another writer
       // while the loop ran, or not carried by the read that delivered this
       // row) consumes nothing and is recorded, so the queuing cannot land twice.
-      const { followUpId, disposition, commit } = row;
+      const { followUpId } = row;
       if (slice === undefined) return rowStateOnly(row);
       if (slice === null || slice.taken.has(followUpId))
         return { kind: 'unchanged' };
@@ -267,8 +265,8 @@ export function applyRunRow(
       );
       const removed = followUps.length !== slice.followUps.length;
       if (removed) copies?.add(followUps);
-      const taken = ownCopy(copies, slice.taken, copyMap);
-      taken.set(followUpId, { disposition, commit });
+      const taken = ownCopy(copies, slice.taken, (ids) => new Set(ids));
+      taken.add(followUpId);
       return applied({ ...(removed ? { followUps } : {}), taken });
     }
   }

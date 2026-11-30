@@ -82,6 +82,9 @@ export function describedString(
   );
 }
 
+/** The longest time limit a tool call may ask for: a day. */
+export const MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+
 /**
  * A tool call's optional time limit in milliseconds, from one second to a
  * day. Each tool annotates it with what the limit stops.
@@ -89,7 +92,7 @@ export function describedString(
 export const timeoutMsField = Schema.optional(
   Schema.NullOr(
     Schema.Int.check(
-      Schema.isBetween({ minimum: 1000, maximum: 24 * 60 * 60 * 1000 }),
+      Schema.isBetween({ minimum: 1000, maximum: MAX_TIMEOUT_MS }),
     ),
   ),
 );

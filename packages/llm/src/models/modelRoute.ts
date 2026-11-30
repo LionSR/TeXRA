@@ -36,10 +36,10 @@ import { ModelProvider, type ModelConfig, type ReasoningMode } from 'llm-zoo';
 
 import { PLAN_ROUTES, type PlanRoute } from '../errors.js';
 import { isApiProvider } from '../providers/apiProviders.js';
-import { KIMI_CODE_BASE_URL } from '../providers/providers.js';
 import {
   type ApiKeyProviderId,
   findModelProviderPlugin,
+  KIMI_CODE_BASE_URL,
   OPENAI_DEFAULT_ENDPOINT,
   type RegionalProviderId,
   XAI_DEFAULT_ENDPOINT,

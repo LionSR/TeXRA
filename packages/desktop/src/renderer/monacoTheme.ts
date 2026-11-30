@@ -43,8 +43,8 @@ export function applyMonacoTheme(
   const border = color('--wa-color-surface-border');
   const accent = color('--wa-color-focus');
   const selected = color('--wa-color-brand-fill-quiet');
-  const menu = color('--wa-color-menu-background');
-  const menuBorder = color('--wa-color-menu-border') ?? border;
+  const menu = color('--menu-background');
+  const menuBorder = color('--menu-border');
   const keyword = color('--wa-color-symbol-keyword') ?? accent;
   const stringColor = color('--wa-color-debug-string');
   const numberColor = color('--wa-color-debug-number');

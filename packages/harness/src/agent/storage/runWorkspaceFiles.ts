@@ -3,8 +3,7 @@ import * as path from 'node:path';
 import { Effect, Predicate } from 'effect';
 
 import type { AgentConfig, RunId, RunWorkspaceFile } from '@shared/schemas';
-import { normalizeFilePath } from '@utils/core/pathBasics';
-import { isStrictlyWithin } from '@utils/core/pathCore';
+import { relativeWithin } from '@utils/core/pathCore';
 import { entryMetadataAt } from '@utils/files/fsDurability';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 
@@ -33,15 +32,8 @@ export function resolveRunWorkspaceFilePath(
   const absolutePath = path.isAbsolute(cleanedPath)
     ? path.normalize(cleanedPath)
     : path.resolve(absoluteRoot, cleanedPath);
-  const relativePath = path.relative(absoluteRoot, absolutePath);
-  if (!isStrictlyWithin(absoluteRoot, absolutePath)) {
-    return undefined;
-  }
-
-  return {
-    absolutePath,
-    path: normalizeFilePath(relativePath),
-  };
+  const relativePath = relativeWithin(absoluteRoot, absolutePath);
+  return relativePath ? { absolutePath, path: relativePath } : undefined;
 }
 
 export const listRunWorkspaceFiles = Effect.fn('storage.listRunWorkspaceFiles')(

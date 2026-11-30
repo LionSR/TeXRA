@@ -106,7 +106,7 @@ function boundedAgentProposalInstructionLines(
   return boundedLines(instructionLines, {
     maxLines: AGENT_PROPOSAL_INSTRUCTION_MAX_LINES,
     maxChars: AGENT_PROPOSAL_INSTRUCTION_MAX_CHARS,
-    hiddenTrailer: (count) => hiddenRowsText(count, 'instruction lines'),
+    hiddenTrailer: (count) => hiddenRowsText(count, 'instruction line'),
     truncateLine: (line) =>
       truncateLineToWidth(line, AGENT_PROPOSAL_INSTRUCTION_MAX_LINE_CHARS),
   });
@@ -270,7 +270,7 @@ function boundedToolEditDiffLines(
   return boundedLines(diffLines, {
     maxLines: TOOL_EDIT_APPROVAL_DIFF_MAX_LINES,
     maxChars: TOOL_EDIT_APPROVAL_DIFF_MAX_CHARS,
-    hiddenTrailer: (count) => hiddenRowsText(count, 'diff lines'),
+    hiddenTrailer: (count) => hiddenRowsText(count, 'diff line'),
     truncateLine: (line) =>
       truncateLineToWidth(line, TOOL_EDIT_APPROVAL_DIFF_MAX_LINE_CHARS),
   });

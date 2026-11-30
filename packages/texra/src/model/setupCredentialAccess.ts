@@ -2,7 +2,7 @@ import {
   readModelOptions,
   type RunModelCandidate,
 } from '@texra-ai/worldline/host';
-import { Array as Arr, Effect, Result } from 'effect';
+import { Array as Arr, Effect } from 'effect';
 
 import { modelConfig } from '@texra-ai/llm';
 import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
@@ -112,18 +112,14 @@ export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* (
       }),
     ),
   ];
-  const reads = yield* Effect.forEach(
+  const [readable, failures] = yield* Effect.partition(
     unlisted,
     (id) =>
       loadModelOptions(stores, [id]).pipe(
-        Effect.match({
-          onSuccess: Result.succeed,
-          onFailure: (failure) => Result.fail([id, failure] as const),
-        }),
+        Effect.mapError((failure) => [id, failure] as const),
       ),
     { concurrency: 'unbounded' },
   );
-  const [readable, failures] = Arr.separate(reads);
   const rows: ModelOptionData[] = [...listed, ...readable.flat()];
   const failed = new Map(failures);
   const choice = decideLaunchModel(rows, candidates);

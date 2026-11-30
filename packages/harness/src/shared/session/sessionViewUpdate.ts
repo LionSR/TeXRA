@@ -333,13 +333,12 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     inputFiles: [],
     program: null,
     facts: {},
-    worktree: event.worktree,
+    worktree: null,
     position: 'ready',
     outcome: null,
     holder: 'none',
     output: null,
     statusNotice: null,
-    lost: null,
     createdAt: event.commit,
     launchedAt: event.at,
     runStartedAt: null,
@@ -355,9 +354,9 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
         ? null
         : { id: event.parent.id, card: event.parent.call?.card ?? null },
     forkedFrom:
-      event.provenance?.kind === 'fork'
-        ? { id: event.provenance.from.id, at: event.provenance.at }
-        : null,
+      event.provenance === null
+        ? null
+        : { id: event.provenance.from.id, at: event.provenance.at },
     forkPoint: null,
     ancestors: [],
     childIds: [],
@@ -400,7 +399,7 @@ function withoutId(ids: readonly RunId[], id: RunId): RunId[] {
   return ids.filter((existing) => existing !== id);
 }
 
-/** Root first. A parent edge always names a run the view holds: `relink`
+/** Root first. A parent edge always names a run the view holds: `link`
  *  makes a run whose parent the view lacks top-level. */
 function ancestorsOf(view: SessionView, run: RunView): RunView['ancestors'] {
   const chain: RunView['ancestors'][number][] = [];
@@ -464,11 +463,14 @@ function withAggregates(u: Update, run: RunView): RunView {
   if (waiting) approval = 'own';
   else if (children.some((child) => child.approval !== 'none'))
     approval = 'descendant';
+  // The result its end lost (a `result-lost` error), whatever its outcome:
+  // its record holds no end once an activation started it over.
+  const work = runWork(u, run.id);
+  const { end } = work.record;
   let statusNotice: RunView['statusNotice'] = null;
   if (unreadable !== undefined) statusNotice = { kind: unreadable };
-  else if (run.lost !== null)
-    statusNotice = { kind: 'lost', message: run.lost };
-  const work = runWork(u, run.id);
+  else if (end?.error?.kind === 'result-lost')
+    statusNotice = { kind: 'lost', message: end.error.message };
   const next = withDerived(run, {
     holder,
     approval,
@@ -673,13 +675,6 @@ function applyTextChunk(u: Update, chunk: TextChunk): boolean {
 /** A durable event `runRows.ts` does not handle, other than a priced turn. */
 type OwnEvent = Exclude<DisplayRow, SharedRunRow | { type: 'usage' }>;
 
-/** What the run's end left, off its record: nothing once an activation
- *  started the run over. */
-const endOf = ({ end }: RunRows) => ({
-  output: end?.output ?? null,
-  lost: end?.error?.kind === 'result-lost' ? end.error.message : null,
-});
-
 /** What the event changes on its own run, whose `record` already holds it
  *  (topology, session-level fields and the transcript are the caller's). */
 function applyRunEvent(
@@ -706,12 +701,14 @@ function applyRunEvent(
     case 'run.activate':
       // Every activation (the launch, a resume, a follow-up) sets the run
       // running (`applyEvent` puts it there), which clears its outcome; the
-      // tool-call count is the run's and carries over. Its turn's clock
-      // starts here (`applyEvent`).
-      return { ...run, turn: null, ...endOf(record) };
+      // tool-call count is the run's and carries over, its last output does
+      // not. Its turn's clock starts here (`applyEvent`).
+      return { ...run, turn: null, output: null };
     case 'run.config': {
       // A process has no model; any other run is on its newest config's.
       const { config } = event;
+      // Trimmed, as its tool calls resolve it (`parseWorkingDirectory`).
+      const workingDirectory = config.workingDirectory?.trim();
       const kept = config.model ?? run.model;
       const model = run.identity.kind === 'process' ? null : kept;
       return {
@@ -720,6 +717,7 @@ function applyRunEvent(
         modelLabel: model === null ? null : getModelLabel(model),
         command: run.identity.kind === 'process' ? config.instruction : null,
         inputFiles: 'inputFiles' in config ? config.inputFiles : [],
+        worktree: workingDirectory ? { workingDirectory } : null,
         program: programOf(config)?.name ?? null,
       };
     }
@@ -751,9 +749,8 @@ function applyRunEvent(
             title: event.description || run.label,
           };
     case 'run.end':
-      // The run ended (`applyEvent` puts it at its outcome): its output, and
-      // any result its end lost.
-      return { ...run, ...endOf(record) };
+      // The run ended (`applyEvent` puts it at its outcome) with its output.
+      return { ...run, output: event.output };
   }
 }
 
@@ -820,39 +817,28 @@ const queuedMessages = (rows: SharedRunRows): RunView['queuedFollowUps'] =>
   }));
 
 /**
- * Move `run` from `previousParentId` to its current parent. A run whose
- * parent the view has no `run.start` for becomes top-level, as does one that
- * names itself as its parent: the database refuses that row, but a trace
- * file can carry one, and every reader walks the tree. Those are the only
- * ways to a cycle: a parent is set only on the run's creation, before
- * anything can name the run as its parent, and is only ever cleared after.
+ * Place a new run under its parent, or top-level when the view has no
+ * `run.start` for that parent or the run names itself as its parent: the
+ * database refuses that row, but a trace file can carry one, and every
+ * reader walks the tree. Those are the only ways to a cycle: a parent is set
+ * only on the run's creation, before anything can name the run as its
+ * parent, and is only ever cleared after.
  */
-function relink(u: Update, run: RunView, previousParentId: RunId | null): void {
+function link(u: Update, run: RunView): void {
   const { view } = u;
-  const previousParent =
-    previousParentId === null ? undefined : view.runs.get(previousParentId);
-  if (previousParent) {
-    setRun(u, {
-      ...previousParent,
-      childIds: withoutId(previousParent.childIds, run.id),
-    });
-  }
   const parent =
     run.parentId === null || run.parentId === run.id
       ? undefined
       : view.runs.get(run.parentId);
-  if (!parent && run.parentId !== null) setRun(u, { ...run, parentId: null });
   if (parent) {
     setRun(u, {
       ...parent,
       childIds: insertOrdered(view, parent.childIds, run.id),
     });
-  }
-  const inOrder = view.order.includes(run.id);
-  if (!parent && !inOrder) {
+  } else {
+    if (run.parentId !== null) setRun(u, { ...run, parentId: null });
     view.order = insertOrdered(view, view.order, run.id);
   }
-  if (parent && inOrder) view.order = withoutId(view.order, run.id);
   refreshAncestors(u, run.id);
 }
 
@@ -933,11 +919,9 @@ function applyEvent(
   };
   setRun(u, next);
 
-  if (created || next.parentId !== before.parentId) {
-    relink(u, next, created ? null : before.parentId);
-    if (!created) walkUp(u, before.parentId);
-  }
-  // Relinking rewrote the run's ancestors in the view.
+  // A run's parent is fixed at its creation, so only a new run is linked.
+  if (created) link(u, next);
+  // Linking rewrote the run's ancestors in the view.
   next = requireRun(u.view, next.id);
   setRun(u, withAggregates(u, next));
   walkUp(u, next.parentId);
