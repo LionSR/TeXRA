@@ -7,8 +7,8 @@ import {
 
 export const SubscriptionUsageWindowSchema = Schema.Struct({
   name: Schema.NonEmptyString,
-  percentUsed: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)).check(
-    Schema.isLessThanOrEqualTo(100),
+  percentUsed: Schema.Number.check(
+    Schema.isBetween({ minimum: 0, maximum: 100 }),
   ),
   resetAt: Schema.optional(NonNegativeIntSchema),
 });

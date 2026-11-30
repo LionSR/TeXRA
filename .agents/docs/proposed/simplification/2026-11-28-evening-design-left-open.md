@@ -49,6 +49,9 @@ and declared by one `returns` schema. What it found and did not land:
    `structured` with its run and spend (`ChildResultSchema`,
    `packages/harness/src/agent/runtime/delegation/agentChild.ts`). The
    example wants rewriting over a program that exists.
+   Landed 2026-11-30: the example fixes the drafts with `agent(...)`
+   calls, reviews them with the `annotate` program, and the guide names the
+   fields a finished call resolves to.
 
 ## Plugin system
 

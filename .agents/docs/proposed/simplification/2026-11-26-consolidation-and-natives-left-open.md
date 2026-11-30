@@ -78,6 +78,9 @@ These landed in the PR that adds this note:
    second is held), and `rowsOf(rows, runId, type)` is written in four
    suites; `src/test-kernel/support/storeFaults.ts` already owns
    `storedRows`.
+   Landed 2026-11-30: the signal wait is `untilSignal`
+   (`src/test-kernel/cli/fixtures/untilSignal.ts`). `rowsOf` was declined
+   on 2026-11-27.
 7. Items 1 and 2 of the 2026-11-25 note (the chat export's file name, the
    settings select row) are unchanged, as are the `ifCurrent` comparison,
    the home directory and the timestamp format of the 2026-11-23 note.

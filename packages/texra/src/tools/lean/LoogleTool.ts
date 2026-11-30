@@ -52,9 +52,7 @@ const LeanLoogleInputSchema = Schema.Struct({
   }),
   /** Maximum number of results to return per query */
   limit: nullishWithDefault(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).check(
-      Schema.isLessThanOrEqualTo(20),
-    ),
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 })),
     10,
     'Max results per query (default: 10)',
   ),

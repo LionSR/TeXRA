@@ -89,7 +89,7 @@ type OpenServices = SessionLog | SessionRoots | Approvals;
 /** What building a run's registration fails with: a read of the run or its
  *  parent, a record that does not decode, a refused parent, or a run that
  *  exists already. */
-type RegistrationError =
+export type RegistrationError =
   | DatabaseReadFailed
   | Schema.SchemaError
   | RunOpenRejected
@@ -230,7 +230,7 @@ type EndedRun = Omit<RunEnd, 'usage'> | null;
 type EndServices = SessionLog | Inbox | RunHistory;
 
 /** What a run's end fails with: its rows' read or commit. */
-type EndError = CellError | LogWriteError;
+export type EndError = CellError | LogWriteError;
 
 /** The log channel of a run's end: its verdict, its report and its rows. */
 export const RUN_LIFECYCLE_CHANNEL = 'agentRunLifecycle';

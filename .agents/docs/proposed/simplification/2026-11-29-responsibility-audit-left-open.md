@@ -80,6 +80,10 @@ The PR that adds this note lands six findings, one commit each:
    declarations** (`packages/texra/src/shared/agentCliSettings.ts` against
    the rules in `packages/texra/src/tools/agentCli/`); the shared file holds
    no settings and only that directory imports it.
+   Landed 2026-11-30: `listedAgentCliModels(rule)` (`agentCliModel.ts`)
+   lists what each CLI's `AgentCliModelRule` accepts, the lists and default
+   models sit beside the rules (`claudeAgentShared.ts`, `codexConfig.ts`),
+   the effort schema in `agentCliModel.ts`, and the shared file is gone.
 8. **`.tex` only, beside `isLatexFile`.** The inline criticism decorations
    (`packages/extension/src/frontend/latex/inlineCriticism.ts`), a named
    directory's expansion (`packages/texra/src/controllers/session/taskFiles.ts`)

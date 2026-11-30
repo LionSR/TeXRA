@@ -136,6 +136,15 @@ joins. What it found and did not land:
    `packages/harness/src/effect/sessionReads.ts` and `sessions.ts`, which a
    background service's session also implements, and the plugin-facing
    `ChildRunsShape` in `packages/harness/src/agent/runtime/ToolServices.ts`).
+   Landed 2026-11-30: `RunRegistry.stop` and `RunsShape.stop` fail with
+   `EndError`, `forkRun` and `forkSeed` with `Rejected` and the storage
+   unions (so the fork request's `catchIf` reads `Rejected` alone),
+   `openRun` and `afterTextResponse` in `runLoop.ts` with their storage
+   errors, and `endVerdict` and `commitEnd` with the exit's own error type
+   beside the store's. `endRun`, a process child's end, `RunRegistry.start`,
+   the resume path and `childLaunch.ts` keep `Error`: they carry the run
+   program's exit, which is `Error` until the loop's own failures are
+   named.
 
 2. **`SkillIssueCode`'s `read_error` is a kind only one relabel reads.**
    Discovery marks a failed read of a source's own path `read_error` so

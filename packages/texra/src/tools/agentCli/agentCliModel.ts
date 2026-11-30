@@ -12,16 +12,30 @@ import { Effect, Result, Schema } from 'effect';
 import {
   chooseReasoning,
   type ChooseReasoningOptions,
+  MODEL_CONFIGS,
   type ModelConfig,
+  type ModelRef,
   type ReasoningChoice,
+  ReasoningEffort,
   type SelectedModel,
   selectModel,
 } from '@texra-ai/llm';
 import { ToolError } from '@texra-ai/worldline/plugins';
-import {
-  AgentCliEffortSchema,
-  type AgentCliEffort,
-} from '@texra/shared/agentCliSettings';
+
+/**
+ * An effort level either agent CLI takes. A level the model lacks is snapped
+ * to the nearest one it has. `claudeAgentShared.ts` guards this against the
+ * Claude SDK's `EffortLevel` and `codexConfig.ts` against the Codex SDK's
+ * `ModelReasoningEffort`.
+ */
+export const AgentCliEffortSchema = Schema.Literals([
+  ReasoningEffort.LOW,
+  ReasoningEffort.MEDIUM,
+  ReasoningEffort.HIGH,
+  ReasoningEffort.XHIGH,
+  ReasoningEffort.MAX,
+]);
+export type AgentCliEffort = typeof AgentCliEffortSchema.Type;
 
 /** Which models an agent CLI accepts, for validation and its error message. */
 export interface AgentCliModelRule {
@@ -31,6 +45,17 @@ export interface AgentCliModelRule {
   /** What an eligible model is, e.g. `a non-retired Anthropic model`. */
   readonly requirement: string;
 }
+
+/** The models `rule` accepts that are not deprecated, by reference, in
+ *  registry order: what the CLI tool's `model` input lists. */
+export const listedAgentCliModels = (
+  rule: AgentCliModelRule,
+): readonly ModelRef[] =>
+  Object.freeze(
+    Object.values(MODEL_CONFIGS)
+      .filter((config) => rule.eligible(config) && config.deprecated !== true)
+      .map((config) => config.ref),
+  );
 
 interface AgentCliModel {
   readonly choice: ReasoningChoice;

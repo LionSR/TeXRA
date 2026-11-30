@@ -40,12 +40,8 @@ import { buildAgentWorkspaceOptions } from '@texra/tools/agentCli/agentWorkspace
 
 // Local file imports
 import { openCodexClient } from './codexImport';
-import {
-  AgentCliEffortSchema,
-  CODEX_DEFAULT_MODEL,
-  CODEX_MODELS,
-} from '@texra/shared/agentCliSettings';
-import { codexRun } from './codexConfig';
+import { AgentCliEffortSchema } from './agentCliModel';
+import { CODEX_DEFAULT_MODEL, CODEX_MODELS, codexRun } from './codexConfig';
 import { CodexThreads } from './agentCliSessionStores';
 import {
   agentCliTool,

@@ -5,13 +5,15 @@ import {
   codexBackendModelId,
   EFFORT_SCALE,
   isCodexModel,
+  type ModelRef,
   ReasoningEffort,
 } from '@texra-ai/llm';
 import { executeCommand } from '@texra-ai/worldline/node';
-import { type AgentCliEffort } from '@texra/shared/agentCliSettings';
 import {
   agentCliReasoning,
+  listedAgentCliModels,
   selectAgentCliModel,
+  type AgentCliEffort,
   type AgentCliModelRule,
 } from './agentCliModel';
 import {
@@ -26,7 +28,6 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Type-only imports
 import type { ModelReasoningEffort } from '@openai/codex-sdk';
-import { CODEX_DEFAULT_MODEL } from '@texra/shared/agentCliSettings';
 
 const CHANNEL = 'codexConfig';
 
@@ -41,6 +42,16 @@ const CODEX_MODEL_RULE: AgentCliModelRule = {
   eligible: isCodexModel,
   requirement: 'a non-retired OpenAI model served by the Codex backend',
 };
+
+/** The current models the `codex` tool's `model` input lists. */
+export const CODEX_MODELS = listedAgentCliModels(CODEX_MODEL_RULE);
+
+/**
+ * The model a Codex call runs when it names none: the newest Codex model. llm-zoo records no release
+ * date, so "newest" is not derivable from the registry;
+ * `PinnedModels.vitest.ts` checks it is live.
+ */
+export const CODEX_DEFAULT_MODEL: ModelRef = 'openai/gpt-6.1-sol';
 
 // ============================================================================
 // Model and effort

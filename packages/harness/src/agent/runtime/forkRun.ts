@@ -17,7 +17,10 @@
 import { Effect, Option, Result } from 'effect';
 
 import { agentConfigOf } from '@agent/storage/runOwnership';
-import { registrationRows } from '@agent/storage/runLifecycle';
+import {
+  type RegistrationError,
+  registrationRows,
+} from '@agent/storage/runLifecycle';
 import type { SessionRoots } from '@platform/rootedFs';
 import {
   type RunId,
@@ -31,6 +34,7 @@ import type { RegisterRunOptions } from '@shared/session/runFacts';
 import { Rejected } from '@shared/session/runtimeRequest';
 import {
   type Approvals,
+  type CellError,
   RunHistory,
   SessionLog,
   SessionViewAccess,
@@ -206,7 +210,11 @@ const forkedFacts = Effect.fn('forkRun.facts')(function* (
 export const forkRun = Effect.fn('forkRun')(function* (
   from: { readonly id: RunId; readonly uid: string },
   at: number | null,
-): Effect.fn.Return<RunId, Rejected | Error, ForkServices> {
+): Effect.fn.Return<
+  RunId,
+  Rejected | RegistrationError | CellError,
+  ForkServices
+> {
   const cutAt = yield* cutOf(from.id, at);
   const { seq: cut, state, start, title, record } = cutAt;
   const runId = generateRunId();
@@ -263,7 +271,7 @@ export const forkSeed = Effect.fn('forkSeed')(function* (
     readonly record: AgentConfig;
     readonly seed: NonNullable<RegisterRunOptions['seed']>;
   },
-  Rejected | Error,
+  Rejected | CellError,
   ForkServices
 > {
   const { seq, state, record } = yield* cutOf(from, null, before);

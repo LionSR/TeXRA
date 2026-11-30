@@ -11,13 +11,14 @@ import { logSdkError } from '@agent/trace/traceLogs';
 import {
   endRunRows,
   RUN_LIFECYCLE_CHANNEL,
+  type EndError,
   type RunEnding,
 } from '@agent/storage/runLifecycle';
 import { classifyAgentError } from './agentErrorClassification';
 import { AgentError } from '@common/errors/agentErrors';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import type { ResultEvent } from '@shared/session/agentEvent';
-import { SessionLog } from '@shared/session/runHistory';
+import { type CellError, SessionLog } from '@shared/session/runHistory';
 import {
   runEndErrorMessage,
   type RunEnd,
@@ -60,10 +61,10 @@ interface EndVerdict {
  * left as its rows stand, to read as interrupted, resumable, at the next
  * open, as after a crash.
  */
-export const endVerdict = Effect.fnUntraced(function* (
+export const endVerdict = Effect.fnUntraced(function* <E>(
   runId: RunId,
-  exit: Exit.Exit<RunOutcome, Error>,
-): Effect.fn.Return<EndVerdict, Error, RunRegistry | SessionLog> {
+  exit: Exit.Exit<RunOutcome, E>,
+): Effect.fn.Return<EndVerdict, E | CellError, RunRegistry | SessionLog> {
   const log = yield* SessionLog;
   if (
     Exit.isFailure(exit) &&
@@ -112,10 +113,10 @@ function emptyReport(outcome: RunOutcome): RunReport {
  * committed. Uninterruptible: a stop lands before this or after its row,
  * never inside.
  */
-export const commitEnd = Effect.fn('commitEnd')(function* (
-  exit: Exit.Exit<unknown, Error>,
+export const commitEnd = Effect.fn('commitEnd')(function* <E>(
+  exit: Exit.Exit<unknown, E>,
   ending: RunEnding,
-): Effect.fn.Return<void, Error, AgentRunServices> {
+): Effect.fn.Return<void, EndError | E, AgentRunServices> {
   const { runId } = ending;
   const ended = yield* endRunRows(ending).pipe(
     Effect.tapError((unsaved) =>

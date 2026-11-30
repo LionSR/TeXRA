@@ -4,7 +4,6 @@
 // with `request.decide`, which the session stores as the request's
 // `request.decided`.
 
-import { computed } from '@lit-labs/signals';
 import { layer } from '@effect/vitest';
 import { Context, Effect, Fiber, Layer, Schema, SubscriptionRef } from 'effect';
 import { expect, vi } from 'vitest';
@@ -31,7 +30,7 @@ import { notices } from '@cli/chat/tui/state/transcript';
 import { bindSessionView } from '@cli/chat/tui/state/sessionView';
 import { startChat, rootRunId } from '@cli/chat/tui/state/cliState';
 import { createTuiHostInteractions } from '@cli/chat/tui/state/subscribeApprovals';
-import { subscribeToSignalChanges } from '@texra/shared/signals';
+import { untilSignal } from '@test/cli/fixtures/untilSignal';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import {
   SessionLog,
@@ -63,19 +62,6 @@ import { bashApprovalRequest } from '../agent/progressTestUtils';
 /** The file's session as the harness holds it: its requests, interactions,
  *  log and view. */
 const sessionHandle = Effect.flatMap(TestSession, sessionHandleOf);
-
-/** Done once `holds` reads true of the TUI's signals. */
-const until = (holds: () => boolean): Effect.Effect<void> =>
-  Effect.callback<void>((resume) => {
-    const watched = computed(holds);
-    if (watched.get()) return resume(Effect.void);
-    const unsubscribe = subscribeToSignalChanges([watched], () => {
-      if (!watched.get()) return;
-      unsubscribe();
-      resume(Effect.void);
-    });
-    return Effect.sync(unsubscribe);
-  });
 
 /**
  * Close whatever the test did not answer: a request left open outlives its
@@ -238,7 +224,7 @@ const PERSONAL_KEY_RETRY = {
 
 /** Done once the modal shows a `kind` request whose data matches `data`. */
 const untilApproval = (kind: string, data: { readonly runId: RunId }) =>
-  until(() => {
+  untilSignal(() => {
     const payload = currentApproval.get()?.payload;
     return payload?.kind === kind && payload.data.runId === data.runId;
   });
