@@ -8,7 +8,7 @@
 import {
   MESSAGE_TYPES,
   decodeLogPayload,
-  type MessageType,
+  type StreamKind,
   type TraceRowFields,
 } from '@shared/schemas';
 import { elidedNote } from '@shared/toolUse';
@@ -16,9 +16,10 @@ import type { StreamingTextRow } from '@shared/transcript/transcriptRow';
 
 import { open, write, type TranscriptUpdate } from './transcriptState';
 
-/** The two message types whose payload is streaming markdown text. */
-export const STREAMING_TEXT_ROW_KIND: Partial<
-  Record<MessageType, StreamingTextRow['kind']>
+/** The row each kind of streaming markdown text paints: a stream's, or a
+ *  `log` row of the same message type. */
+export const STREAMING_TEXT_ROW_KIND: Readonly<
+  Record<StreamKind, StreamingTextRow['kind']>
 > = Object.freeze({
   [MESSAGE_TYPES.MODEL_RESPONSE]: 'assistant',
   [MESSAGE_TYPES.THINKING]: 'thinking',

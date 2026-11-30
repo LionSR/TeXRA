@@ -37,6 +37,11 @@ what a plugin's `openToolCard` takes, keeps its optional one. Left:
 `ToolRowModel.status` stays optional, since an open PR (#15325) rewrites
 the lines of `toolRowModel.ts` that build it; requiring it then lets
 `toolRowLook` always have a look and `statusOf` name its running case.
+The same held for streams: a `stream.start`'s `kind` took any message type
+where its one opener (`ModelInvoker`) opens only thinking and the answer,
+so a text slot carried a row kind that could be absent. `kind` is
+`StreamKindSchema` (`stream.start` v2), `AgentTrace.openStream` takes it,
+and every text slot paints a streaming row.
 
 ## 2. `HostInteractions.dispose` reaches the session from no production host
 

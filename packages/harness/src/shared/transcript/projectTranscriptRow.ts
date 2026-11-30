@@ -58,7 +58,7 @@ function shownText(text: string): TranscriptText | undefined {
 }
 
 /** A plain log row, or no row when the text paints nothing. */
-export function plainLogRow(
+function plainLogRow(
   base: TranscriptRowBase,
   text: string,
 ): LogRow | undefined {

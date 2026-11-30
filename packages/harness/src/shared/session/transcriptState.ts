@@ -24,7 +24,6 @@ import {
 } from '@shared/transcript/transcriptRow';
 import {
   logPayloadRow,
-  plainLogRow,
   streamingTextRow,
   toolRow,
   type LogRowPayload,
@@ -55,8 +54,7 @@ export type RowState =
   | {
       readonly kind: 'text';
       base: TranscriptRowBase;
-      /** Undefined for a stream of a kind with no streaming row. */
-      readonly rowKind: StreamingTextRow['kind'] | undefined;
+      readonly rowKind: StreamingTextRow['kind'];
       /** The durable text; live text is held apart (`live`). */
       text: string;
       running: boolean;
@@ -284,12 +282,12 @@ export function write(d: TranscriptUpdate, slot: RowState): void {
   d.touched = true;
 }
 
-/** Whether the slot's row still takes live text: a stream that paints a
- *  streaming row, while it runs, or a card in progress. A row that finalized
- *  takes none, so a late chunk cannot reopen it. */
+/** Whether the slot's row still takes live text: a stream while it runs,
+ *  or a card in progress. A row that finalized takes none, so a late chunk
+ *  cannot reopen it. */
 export function takesLiveText(slot: RowState): boolean {
   return slot.kind === 'text'
-    ? slot.running && slot.rowKind !== undefined
+    ? slot.running
     : slot.kind === 'tool' && slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS;
 }
 
@@ -303,16 +301,13 @@ export function slotRow(
 ): TranscriptRow | undefined {
   switch (slot.kind) {
     case 'text': {
-      const text = live ?? slot.text;
-      return slot.rowKind
-        ? streamingTextRow(
-            slot.base,
-            slot.rowKind,
-            text,
-            slot.running,
-            slot.cut,
-          )
-        : plainLogRow(slot.base, text);
+      return streamingTextRow(
+        slot.base,
+        slot.rowKind,
+        live ?? slot.text,
+        slot.running,
+        slot.cut,
+      );
     }
     case 'tool':
       return toolRow(slot.base, slot.log, live, run, slot.call);

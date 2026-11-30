@@ -75,7 +75,7 @@ interface AgentTrace {
    * no phase that never happens. A stream that ends without content emits
    * nothing at all.
    */
-  openStream(kind: MessageType): StreamHandle;
+  openStream(kind: StreamKind): StreamHandle;
   /**
    * Open a tool call's card with its first log (`tool.start`). A log whose
    * status is already terminal opens and closes the card at once; one without

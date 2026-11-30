@@ -3,11 +3,7 @@
 import { Schema } from 'effect';
 
 import { ContextStateDataSchema } from './contextManagement';
-import {
-  LogLevelSchema,
-  LogMessageTypeSchema,
-  MessageTypeSchema,
-} from './log';
+import { LogLevelSchema, LogMessageTypeSchema, StreamKindSchema } from './log';
 import {
   ToolCallStatusSchema,
   ToolCardEndSchema,
@@ -108,7 +104,7 @@ export const TraceRowFieldsSchema = Schema.Union([
   }),
   trace('stream.start', {
     id: Schema.String,
-    kind: MessageTypeSchema,
+    kind: StreamKindSchema,
   }),
   trace('stream.end', {
     id: Schema.String,

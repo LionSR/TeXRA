@@ -1,8 +1,8 @@
 /**
  * Default in-process implementation of {@link AgentTrace}.
  *
- * This is the agent-general core: no app-specific sugar; `MessageType`
- * is the only product vocabulary it takes. Product-specific helpers are plain
+ * This is the agent-general core: no app-specific sugar; the message types
+ * are the only product vocabulary it takes. Product-specific helpers are plain
  * functions in `traceLogs.ts` over the {@link AgentTrace} interface.
  *
  * It also owns how its streams read back: `responseText` picks the answer's
@@ -24,8 +24,8 @@ import {
   type ToolCallStatus,
   type ToolCardEnd,
   type LogLevel,
-  type MessageType,
   type ProcessOutputStream,
+  type StreamKind,
   type ToolUseLog,
 } from '@shared/schemas';
 import type { LogOptions } from '@shared/schemas/logPayload';
@@ -115,7 +115,7 @@ export class TraceEmitter implements AgentTrace {
 
   // ─── Streams ───────────────────────────────────────────────────────
 
-  openStream(kind: MessageType): StreamHandle {
+  openStream(kind: StreamKind): StreamHandle {
     const id = crypto.randomUUID();
     return new StreamHandleImpl(this, id, () =>
       this.emit({ type: 'stream.start', id, kind }),

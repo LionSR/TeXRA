@@ -153,7 +153,8 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'tool.end': Object.freeze({ ...V1, listing: 'none' }),
     usage: Object.freeze({ ...V1, listing: 'none' }),
     'context.state': Object.freeze({ ...V1, listing: 'own' }),
-    'stream.start': Object.freeze({ ...V1, listing: 'none' }),
+    // v2: a stream is a model's thinking or its answer.
+    'stream.start': Object.freeze({ version: 2, listing: 'none' }),
     'stream.end': Object.freeze({ ...V1, listing: 'none' }),
     'response.finalized': Object.freeze({ ...V1, listing: 'none' }),
     'run.report': Object.freeze({ ...V1, listing: 'own' }),

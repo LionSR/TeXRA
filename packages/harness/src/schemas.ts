@@ -119,6 +119,7 @@ export type {
   SessionRow,
   SessionRowDraft,
   Stage,
+  StreamKind,
   ToolCallLog,
   ToolCallStatus,
   ToolCard,
