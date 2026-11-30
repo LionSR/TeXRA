@@ -20,24 +20,26 @@ const SendToTerminalInputSchema = Schema.Struct({
   // The single non-cosmetic guard: VS Code normalizes \n / \r when typed
   // into a terminal, so a multi-line input would smuggle a second
   // command past the bash approval dialog. The agent must rewrite
-  // multi-step work as a single line.
+  // multi-step work as a single line. Checked before the trim, so a
+  // trailing newline is refused too; the approval and the terminal then
+  // see the same trimmed command.
   command: Schema.String.check(
     Schema.makeFilter((s) => !/[\r\n]/.test(s), {
       message: 'command must not contain newline / carriage-return characters.',
     }),
-  ).annotate({
-    description:
-      'The command to run inside the integrated terminal. One line; no embedded newlines.',
-  }),
+  )
+    .annotate({
+      description:
+        'The command to run inside the integrated terminal. One line; no embedded newlines.',
+    })
+    .pipe(Schema.decodeTo(Schema.Trim.check(Schema.isMinLength(1)))),
   label: nullishWithDefault(
-    Schema.String,
+    Schema.Trim,
     'setup',
     `Short suffix for the terminal tab name; the tool prepends "${TERMINAL_NAME_PREFIX}".`,
   ),
   timeout: nullishWithDefault(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1_000)).check(
-      Schema.isLessThanOrEqualTo(900_000),
-    ),
+    Schema.Int.check(Schema.isBetween({ minimum: 1_000, maximum: 900_000 })),
     DEFAULT_TIMEOUT_MS,
     'Hard cap (ms) on how long to wait for the run. Defaults to 5 min.',
   ),
@@ -54,8 +56,8 @@ const sendToTerminal = Effect.fn('SendToTerminalTool.execute')(function* (
       'VS Code integrated terminal execution is unavailable in this host.',
     );
   }
-  const command = input.command.trim();
-  const name = TERMINAL_NAME_PREFIX + input.label.trim();
+  const { command } = input;
+  const name = TERMINAL_NAME_PREFIX + input.label;
 
   const { exitCode, output, outputLost, timedOut } = yield* terminal({
     name,
@@ -98,11 +100,11 @@ export const SendToTerminalTool = defineTool({
   hostCapability: 'terminal' satisfies keyof SetupPlatform['Service'],
   description: `Run a command in a VS Code integrated terminal: use this instead of \`bash\` when the command needs a real TTY: \`sudo\` password prompts, package managers that ask for confirmation (e.g. \`brew install --cask\`), or anything that drops the user into an interactive UI. Approval reuses the regular \`bash\` approval dialog. Returns an exit code and an ANSI-stripped output tail of up to ${TERMINAL_OUTPUT_MAX_CHARS} characters when shell integration is active (bash/zsh/pwsh/fish in VS Code-launched terminals); otherwise the exit code is unknown and the result says the output could not be captured: re-probe with \`probe_environment\` to confirm what actually happened. Do NOT use this to bypass \`bash\` approvals on commands that would work in \`bash\`.`,
   schema: SendToTerminalInputSchema,
-  // Approval reuses the regular bash dialog: the loop gates the same trimmed
-  // command the terminal receives. No cwd: the command goes to a named
+  // Approval reuses the regular bash dialog: the loop gates the command the
+  // terminal receives. No cwd: the command goes to a named
   // terminal whose shell keeps its own directory, which this tool never sets.
   command: {
-    text: (input: SendToTerminalInput) => input.command.trim(),
+    text: (input: SendToTerminalInput) => input.command,
     cwd: 'unknown',
   },
   execute: sendToTerminal,

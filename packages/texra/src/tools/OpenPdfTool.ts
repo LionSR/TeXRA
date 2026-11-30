@@ -14,6 +14,7 @@ import {
 import {
   resolveToolPath,
   runDirUnder,
+  describedString,
   nullishWithDefault,
   executed,
   ToolError,
@@ -26,9 +27,7 @@ import {
 import { EditorHost, type EditorCapability } from './editorHost';
 
 const OpenPdfInputSchema = Schema.Struct({
-  path: Schema.String.annotate({
-    description: 'Path to the PDF file to open.',
-  }),
+  path: describedString('Path to the PDF file to open.'),
   preserve_focus: nullishWithDefault(
     Schema.Boolean,
     false,
@@ -56,27 +55,23 @@ export const OpenPdfTool = defineTool({
       );
     }
 
-    const trimmedPath = input.path.trim();
-    if (!trimmedPath) {
-      return yield* new ToolError('path is required.');
-    }
     // An absolute path inside this run's own storage directory names a
     // run-storage file; anything else resolves as a tool path.
     const runDirectory = runDirUnder(env.roots.storage, runId);
     const runRelative =
-      path.isAbsolute(trimmedPath) && isPathWithin(runDirectory, trimmedPath)
-        ? normalizeFilePath(path.relative(runDirectory, trimmedPath))
+      path.isAbsolute(input.path) && isPathWithin(runDirectory, input.path)
+        ? normalizeFilePath(path.relative(runDirectory, input.path))
         : '';
     const location: FileLocation = runRelative
       ? {
           kind: 'runStorage',
-          absolutePath: trimmedPath,
+          absolutePath: input.path,
           relativePath: runRelative,
           runId,
         }
       : pathToLocationIn(
           env.roots.workspace,
-          (yield* resolveToolPath(env, trimmedPath)).absolute,
+          (yield* resolveToolPath(env, input.path)).absolute,
         );
     const displayPath = fileLocationDisplayPath(location);
 

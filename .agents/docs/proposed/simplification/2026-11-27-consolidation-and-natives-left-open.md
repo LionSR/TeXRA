@@ -75,6 +75,8 @@ the PR that adds this note:
 5. **`bash.ts` still chains its two range checks**, and
    `chatSessionController.vitest.ts` the second copy of the signal-wait
    `until` (item 6 of the 2026-11-26 note). Both files are held.
+   Landed 2026-11-30: `Schema.isBetween` for the range in `bash.ts`,
+   `SendToTerminalTool.ts`, `LoogleTool.ts` and `subscriptionUsage.ts`.
 6. **xterm's font size is read two ways.** The desktop terminal pane reads
    the body's computed size (fallback 14); the progress view's terminal
    output reads `--wa-editor-font-size` (fallback 12). Both take the font

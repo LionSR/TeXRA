@@ -108,8 +108,8 @@ const BashInputSchema = Schema.Struct({
     'A short description of what the command does, in 5-10 words (e.g. "Run the unit tests"). It names the call in the transcript and the background task list; execution ignores it.',
   ),
   timeout: nullishWithDefault(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1000)).check(
-      Schema.isLessThanOrEqualTo(BASH_TOOL_MAX_TIMEOUT_MS),
+    Schema.Int.check(
+      Schema.isBetween({ minimum: 1000, maximum: BASH_TOOL_MAX_TIMEOUT_MS }),
     ),
     BASH_TOOL_DEFAULT_TIMEOUT_MS,
     `Timeout in milliseconds (max ${timeoutWords(BASH_TOOL_MAX_TIMEOUT_MS)}, default ${timeoutWords(BASH_TOOL_DEFAULT_TIMEOUT_MS)}).`,

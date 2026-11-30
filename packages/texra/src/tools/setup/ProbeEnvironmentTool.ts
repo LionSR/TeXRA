@@ -101,7 +101,12 @@ export const getChatGptSubscriptionStatus = Effect.fn(
 const CHANNEL = 'Setup Credentials';
 const ProbeEnvironmentInputSchema = Schema.Struct({
   tool: optionalInput(
-    Schema.String,
+    Schema.Trim.check(
+      Schema.isMinLength(1, {
+        message:
+          'tool must be a non-empty command name (e.g. "pdflatex"). Call probe_environment with no arguments for the full report.',
+      }),
+    ),
     'If provided, re-checks just this one tool on PATH (e.g. "pdflatex") and answers in one line. Otherwise returns the full JSON report.',
   ),
 });
@@ -172,12 +177,7 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   input: ProbeInput,
 ) {
   if (input.tool != null) {
-    const name = input.tool.trim();
-    if (!name) {
-      return yield* new ToolError(
-        'tool must be a non-empty command name (e.g. "pdflatex"). Call probe_environment with no arguments for the full report.',
-      );
-    }
+    const name = input.tool;
     // Accept the image-capability label as an alias since that's how the
     // full report names a missing image tool; the agent naturally reuses
     // that token.

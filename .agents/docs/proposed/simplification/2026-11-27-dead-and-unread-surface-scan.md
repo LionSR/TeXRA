@@ -72,6 +72,11 @@ hand. Same JSON schema; behavior-preserving.
    `inputSchema.ts` is the declared home for shared tool-input field spellings;
    a `describedString(description)` there collapses the copies. `DiagnosticsTool`
    is held by an open PR.
+   Landed 2026-11-30: `open_pdf`'s path is a `describedString`, and
+   `send_to_terminal`'s command and label and `probe_environment`'s tool
+   are trimmed (and the command and tool refused empty) by their schemas,
+   so no tool body trims its input. The two schema copies had landed
+   earlier.
 3. **Two more over-exports** wait on the PRs that hold their files:
    `ToolPluginSetup` (`tools/registry.ts`, #15230) and `DerivedSettingsSnapshot`
    (`shared/settingsView/settingsViewMessages.ts`).
