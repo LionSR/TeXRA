@@ -127,9 +127,7 @@ export function createDesktopWindowHost(options: {
         close: 'Later',
       });
       if (download)
-        yield* fromHost('shell.openExternal', () =>
-          shell.openExternal(DESKTOP_RELEASES_PAGE_URL),
-        );
+        yield* previewHost.openExternal(DESKTOP_RELEASES_PAGE_URL);
     }),
     /** The folder the user picked, or undefined when they cancelled. */
     pickFolder: (title: string, defaultPath: string) =>
