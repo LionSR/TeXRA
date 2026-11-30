@@ -160,6 +160,10 @@ harness passes the same three arguments.
   it goes with the next `request.decided` version bump, not alone: a bump
   also means regenerating the golden store
   (`src/test-kernel/fixtures/storage/golden-1.0.sql`).
+  Landed 2026-11-30: the golden store is gone, and the same change bumps
+  `log` (item 1 of `2026-11-29-data-shapes-left-open.md`), which already
+  makes nearly every stored run read as an earlier build's; `credentials`
+  is `'personal'` or absent, at `request.decided` v2.
 
 ## 6. Checked and refused
 

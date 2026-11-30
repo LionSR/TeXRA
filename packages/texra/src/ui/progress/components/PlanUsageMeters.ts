@@ -31,6 +31,7 @@ import { TexraElement } from '@ui/litBase';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { popoverPanelStyles } from '@ui/styles/overlaySurfaceStyles';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { quotaBarStyles, renderQuotaBar } from '@ui/wa/quotaBar';
@@ -103,8 +104,7 @@ export class PlanUsageMeters extends TexraElement {
         margin-inline-end: auto;
       }
       .quiet {
-        color: var(--color-text-secondary);
-        font-size: var(--font-size-xs);
+        ${captionDeclarations}
       }
       .window {
         display: grid;
@@ -133,7 +133,8 @@ export class PlanUsageMeters extends TexraElement {
   }
 
   private renderChip(usage: PlanUsage): TemplateResult {
-    const window = limitingUsageWindow(usage.windows);
+    const window =
+      'unknown' in usage ? undefined : limitingUsageWindow(usage.windows);
     if (window === undefined)
       return html`<span class="chip">${planUsageName(usage)}</span>`;
     const tone = subscriptionQuotaTone(window);
@@ -149,7 +150,7 @@ export class PlanUsageMeters extends TexraElement {
       <div class="plan-head">
         <span class="plan-name">${planUsageName(usage)}</span>
         ${
-          usage.at === undefined
+          'unknown' in usage
             ? nothing
             : html`<span class="quiet"
                 >${formatSubscriptionUsageUpdated(usage.at, now)}</span
@@ -157,32 +158,34 @@ export class PlanUsageMeters extends TexraElement {
         }
       </div>
       ${
-        usage.unknown === undefined
-          ? nothing
-          : html`<span class="quiet"
+        'unknown' in usage
+          ? html`<span class="quiet"
               >${subscriptionUsageUnavailable(usage.unknown)}</span
             >`
+          : usage.windows.map((window) => {
+              const tone = subscriptionQuotaTone(window);
+              const toneClass = tone === undefined ? '' : `tone-${tone}`;
+              const reset = formatSubscriptionUsageReset(window.resetAt, now);
+              return html`<div class="window ${toneClass}">
+                <span>${subscriptionUsageWindowLabel(window)}</span>
+                ${renderQuotaBar(window, subscriptionUsageWindowLabel(window))}
+                <span class="window-used"
+                  >${subscriptionQuotaUsed(window)}</span
+                >
+                ${reset ? html`<span class="window-reset quiet">${reset}</span>` : nothing}
+              </div>`;
+            })
       }
-      ${usage.windows.map((window) => {
-        const tone = subscriptionQuotaTone(window);
-        const toneClass = tone === undefined ? '' : `tone-${tone}`;
-        const reset = formatSubscriptionUsageReset(window.resetAt, now);
-        return html`<div class="window ${toneClass}">
-          <span>${subscriptionUsageWindowLabel(window)}</span>
-          ${renderQuotaBar(window, subscriptionUsageWindowLabel(window))}
-          <span class="window-used">${subscriptionQuotaUsed(window)}</span>
-          ${reset ? html`<span class="window-reset quiet">${reset}</span>` : nothing}
-        </div>`;
-      })}
     </section>`;
   }
 
   override render(): TemplateResult | typeof nothing {
     const now = this.ticker.now;
-    const usage = this.usage.map((plan) => ({
-      ...plan,
-      windows: currentUsageWindows(plan, now),
-    }));
+    const usage = this.usage.map((plan): PlanUsage =>
+      'unknown' in plan
+        ? plan
+        : { ...plan, windows: currentUsageWindows(plan, now) },
+    );
     if (usage.length === 0) return nothing;
     return html`
       <button

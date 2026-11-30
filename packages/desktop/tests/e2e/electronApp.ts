@@ -163,19 +163,18 @@ export async function openDesktopAppearance(page: Page) {
   await expect(settings).toHaveJSProperty('open', true);
   await settings.getByRole('tab', { name: 'General', exact: true }).click();
   await settings.locator('[data-section="appearance"]').click();
-  const select = settings.locator('#settings-select-theme');
-  await expect(select).toBeVisible();
-  return select;
+  const group = settings.locator('#settings-choice-theme');
+  await expect(group).toBeVisible();
+  return group;
 }
 
 export async function chooseDesktopTheme(
   page: Page,
   theme: 'light' | 'dark' | 'system',
 ) {
-  const select = await openDesktopAppearance(page);
-  await select.click();
-  await select.locator(`wa-option[value="${theme}"]`).click();
-  await expect(select).toHaveJSProperty('value', theme);
+  const group = await openDesktopAppearance(page);
+  await group.locator(`wa-radio[value="${theme}"]`).click();
+  await expect(group).toHaveJSProperty('value', theme);
   await page.locator('.desktop-settings-close').click();
   await expect(
     page.locator('wa-dialog.desktop-settings-overlay'),

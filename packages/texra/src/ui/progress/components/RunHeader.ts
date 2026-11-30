@@ -435,22 +435,19 @@ export class RunHeader extends TexraElement {
         ${repeat(
           nearestFirst,
           (ancestor) => ancestor.id,
-          (ancestor, index) => html`
+          (ancestor) => html`
             <span class="ancestor-separator" aria-hidden="true"
               >${waIcon('chevron-right')}</span
             >
             <button
               type="button"
               class="run-chip ancestor"
-              id=${`ancestor-${index}`}
               aria-label=${`Go to ${ancestor.label}`}
+              title=${`Go to ${ancestor.label}`}
               @click=${() => this.navigateTo(ancestor.id)}
             >
               <span class="ancestor-label">${ancestor.label}</span>
             </button>
-            <wa-tooltip for=${`ancestor-${index}`}
-              >Go to ${ancestor.label}</wa-tooltip
-            >
           `,
         )}
       </nav>

@@ -193,8 +193,7 @@ export const runTabStyles = css`
   .tab-time {
     display: var(--run-tab-time-display, none);
     flex-shrink: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
+    ${captionDeclarations}
     font-variant-numeric: tabular-nums;
   }
 
@@ -204,8 +203,7 @@ export const runTabStyles = css`
     display: var(--run-tab-rollup-display, inline);
     flex-shrink: 0;
     margin-inline-end: var(--wa-space-2xs);
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
+    ${captionDeclarations}
     white-space: nowrap;
   }
 

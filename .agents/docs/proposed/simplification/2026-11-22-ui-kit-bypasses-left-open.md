@@ -45,9 +45,9 @@ pointer prompt row and render-error line onto the kit.
    `maxDisplayRows={1}` once an Ink render check confirms the other three
    rows do not change.
 
-8. **`RunHeader.ts` chips hint two ways.** The forked-from chip names a
-   native `title`, the ancestor chips beside it a `<wa-tooltip>`; both are
-   native `<button class="run-chip">`. Pick one hint for the chip.
+8. **Closed on 2026-11-30.** Every `RunHeader.ts` chip hints with a native
+   `title`, as a file path does; the ancestor chips' `<wa-tooltip>`s and
+   their ids are gone.
 9. **`renderDisclosureToggle` (`wa/settingsSection.ts`)** still builds its
    own `wa-button` with a `.settings-disclosure-toggle` skin, because its
    content is a template (a name and a count). The chevron is the kit's;

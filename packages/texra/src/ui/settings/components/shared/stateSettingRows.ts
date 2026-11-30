@@ -25,10 +25,10 @@ import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewMessages';
-import { DETAIL_SEPARATOR, type SettingRow } from '@texra-ai/worldline/schemas';
+import type { SettingRow } from '@texra-ai/worldline/schemas';
 import {
   renderSettingsNumberRow,
-  renderSettingsSelectRow,
+  renderSettingsChoiceRow,
   renderSettingsToggleRow,
   type SettingsNumberRowOptions,
 } from '@ui/wa/settingsSection';
@@ -110,24 +110,19 @@ export function renderStateSettingNumberRow(
 }
 
 /**
- * The select counterpart of {@link renderStateSettingToggleRow}: label, help
+ * The choice counterpart of {@link renderStateSettingToggleRow}: label, help
  * text, and options (with their per-value descriptions) all come from the
  * catalog row, and a change posts the write itself.
  */
-export function renderStateSettingSelectRow(
+export function renderStateSettingChoiceRow(
   row: SettingRow<string>,
 ): TemplateResult {
   const entry = TEXRA_SETTINGS.settingsViewRow(row.key);
-  return renderSettingsSelectRow({
+  return renderSettingsChoiceRow({
     label: entry.title,
     description: entry.description,
     value: settingSignal(row).get(),
-    choices: (settingEnumChoices(entry) ?? []).map((choice) => ({
-      value: choice.value,
-      label: choice.description
-        ? `${choice.label}${DETAIL_SEPARATOR}${choice.description}`
-        : choice.label,
-    })),
+    choices: settingEnumChoices(entry) ?? [],
     onChange: (selected) => postStateSetting(row.key, selected),
   });
 }
