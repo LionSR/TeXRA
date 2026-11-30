@@ -328,22 +328,23 @@ function ChoiceQuestion(props: QuestionVariantProps): React.JSX.Element {
       ]}
     >
       <Select
-        mode={multi ? 'multi' : 'single'}
         items={options.map((option) => ({
           value: option.label,
           label: option.label,
           description: option.description,
         }))}
         maxVisibleItems={maxVisibleOptions}
-        selectedValues={multi ? selectedValues : undefined}
-        onToggle={
+        multi={
           multi
-            ? (label: string) =>
-                setSelected((s) =>
-                  s.includes(label)
-                    ? s.filter((item) => item !== label)
-                    : [...s, label],
-                )
+            ? {
+                selected: selectedValues,
+                onToggle: (label) =>
+                  setSelected((s) =>
+                    s.includes(label)
+                      ? s.filter((item) => item !== label)
+                      : [...s, label],
+                  ),
+              }
             : undefined
         }
         onSelect={(label: string) =>

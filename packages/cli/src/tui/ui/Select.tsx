@@ -70,17 +70,16 @@ interface SelectProps<T> {
    *  cyclic menu: a move past either edge clamps instead of wrapping.
    *  Defaults to true (existing wrap-around behavior). */
   readonly wrap?: boolean;
-  /** Defaults to `'single'`: hotkeys (1-9, then a-z) select-and-close via
-   *  `onSelect`; Enter does the same on the highlighted row; Space is
-   *  unhandled. In `'multi'`, Space and hotkeys instead toggle membership via
-   *  `onToggle` (caller owns the selected set and reads it back in its own
-   *  `onSelect`, which Enter still calls once to submit); the tick glyph
-   *  reflects `selectedValues` instead of `activeValue`. */
-  readonly mode?: 'single' | 'multi';
-  /** Required in `'multi'` mode: the set of currently-toggled-on values. */
-  readonly selectedValues?: ReadonlySet<T>;
-  /** Required in `'multi'` mode: called with the row's value on Space/hotkey. */
-  readonly onToggle?: (value: T) => void;
+  /** Absent, a single-select list: hotkeys (1-9, then a-z) select-and-close
+   *  via `onSelect`; Enter does the same on the highlighted row; Space is
+   *  unhandled. Present, a multi-select one: Space and hotkeys instead toggle
+   *  membership via `onToggle` (caller owns the selected set and reads it
+   *  back in its own `onSelect`, which Enter still calls once to submit); the
+   *  tick glyph reflects `selected` instead of `activeValue`. */
+  readonly multi?: {
+    readonly selected: ReadonlySet<T>;
+    readonly onToggle: (value: T) => void;
+  };
   /** Paints the row after Select's own focus-pointer gutter cell. */
   readonly renderItem?: (
     item: SelectItem<T>,
@@ -347,9 +346,9 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
         cancelAndDrop();
         return;
       }
-      if (props.mode === 'multi' && input === ' ') {
+      if (props.multi !== undefined && input === ' ') {
         const choice = props.items[highlightRef.current];
-        if (choice && !choice.disabled) props.onToggle?.(choice.value);
+        if (choice && !choice.disabled) props.multi.onToggle(choice.value);
         return;
       }
       if (isPlainReturnInput(input, key)) {
@@ -372,12 +371,12 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
           if (choice && !choice.disabled) {
             highlightRef.current = idx;
             props.onHighlightChange?.(choice.value);
-            if (props.mode === 'multi') {
+            if (props.multi !== undefined) {
               // Unlike single-select's onSelect, onToggle doesn't end this
               // list's lifetime — it keeps rendering, so the visible pointer
               // and scroll window must actually follow the hotkey press.
               setHighlight(idx);
-              props.onToggle?.(choice.value);
+              props.multi.onToggle(choice.value);
             } else {
               props.onSelect(choice.value);
             }
@@ -399,8 +398,8 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
         const i = visibleRange.start + offset;
         const focused = props.highlightedValue !== null && i === highlight;
         const active =
-          props.mode === 'multi'
-            ? (props.selectedValues?.has(item.value) ?? false)
+          props.multi !== undefined
+            ? props.multi.selected.has(item.value)
             : item.value === props.activeValue;
         const pointer = focused ? POINTER : ' ';
         const tick = active ? TICK : ' ';
