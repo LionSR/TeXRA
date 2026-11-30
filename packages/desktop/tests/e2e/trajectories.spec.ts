@@ -482,9 +482,7 @@ test('appearance settings override the system and remember the choice', async ()
         dialogShadow: read(
           'var(--desktop-shadow-lg), var(--surface-edge-highlight)',
         ),
-        menuShadow: read(
-          'var(--wa-shadow-m), var(--surface-edge-highlight)',
-        ),
+        menuShadow: read('var(--wa-shadow-m), var(--surface-edge-highlight)'),
       };
       probe.remove();
       return results;
