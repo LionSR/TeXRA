@@ -23,7 +23,7 @@ import {
   Schema,
   Stream,
 } from 'effect';
-import { assert, describe, expect } from 'vitest';
+import { assert, describe, expect, vi } from 'vitest';
 
 import { processRunning } from '@texra-ai/worldline/node';
 import { RunIdSchema } from '@texra-ai/worldline/schemas';
@@ -210,9 +210,9 @@ describe('MCP server plugins', () => {
             writeConfig('a');
             // A credential-shaped variable of this process never reaches the
             // server unless its entry names it.
-            process.env.FIXTURE_API_KEY = 'secret';
+            vi.stubEnv('FIXTURE_API_KEY', 'secret');
             yield* Effect.addFinalizer(() =>
-              Effect.sync(() => delete process.env.FIXTURE_API_KEY),
+              Effect.sync(() => vi.unstubAllEnvs()),
             );
 
             const services = yield* Layer.build(mcpToolTableLayer(dir));
