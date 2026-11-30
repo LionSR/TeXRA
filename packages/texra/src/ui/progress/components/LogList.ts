@@ -27,9 +27,9 @@ import type { RunView, SessionView, RunId } from '@texra-ai/worldline/schemas';
 export class LogList extends LitElement {
   static override styles = [designTokens, ...logStyles];
 
-  @property({ attribute: false }) run: RunView | null = null;
+  @property({ attribute: false }) run!: RunView;
   @property({ attribute: false }) view: SessionView | null = null;
-  @property({ attribute: false }) surface: Surface | null = null;
+  @property({ attribute: false }) surface!: Surface;
   /** Set by the run content, from the snapshot it renders under. */
   @property({ attribute: false }) tools!: HostSnapshot['tools'];
 
@@ -51,17 +51,10 @@ export class LogList extends LitElement {
   }
 
   protected override willUpdate(): void {
-    const run = this.run;
-    if (!run) {
-      if (this.runCache.size > 0) this.runCache.clear();
-      return;
-    }
-    this.runCache.set(run.id, run);
+    this.runCache.set(this.run.id, this.run);
   }
 
-  override render(): TemplateResult | typeof nothing {
-    // The run bodies mount the transcript only for a run.
-    if (!this.run) return nothing;
+  override render(): TemplateResult {
     // Each entry is cached under its run's id.
     const runs = [...this.runCache.rvalues()].filter(
       (run) => run !== undefined,
@@ -80,13 +73,12 @@ export class LogList extends LitElement {
             aria-label=${terminal ? nothing : `Activity for ${run.label}`}
             aria-relevant=${terminal ? nothing : 'additions'}
             .shown=${shown}
-            .runId=${id}
             .run=${run}
             .view=${shown ? this.view : null}
             .surface=${this.surface}
             .tools=${this.tools}
             .transcript=${run.transcript}
-            .expanded=${this.surface?.runs.get(id)?.disclosures}
+            .expanded=${this.surface.runs.get(id)?.disclosures}
             ?terminal=${terminal}
           ></stage-list>
         `;

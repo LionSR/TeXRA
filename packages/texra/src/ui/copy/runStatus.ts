@@ -217,17 +217,15 @@ export function runAttentionLine(
 
 /** How a stage reads: the outcome it closed with, or, while it is open, as
  *  its run reads: interrupted when nobody drives the run any more (its
- *  process died before the run's end closed the stage), else running. A
- *  transcript shown without its run (null) reads an open stage as running. */
+ *  process died before the run's end closed the stage), else running. */
 export function stageStatus(
   stage: Pick<Stage, 'end'>,
-  run: Pick<RunView, 'holder' | 'outcome' | 'position'> | null,
+  run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
 ): Pick<RunStatus, 'word' | 'tone'> & {
   readonly key: RunOutcome | 'running' | 'interrupted';
 } {
   const key =
-    stage.end?.outcome ??
-    (run !== null && isInterrupted(run) ? 'interrupted' : 'running');
+    stage.end?.outcome ?? (isInterrupted(run) ? 'interrupted' : 'running');
   const { word, tone } = RUN_STATUS[key];
   return { key, word, tone };
 }

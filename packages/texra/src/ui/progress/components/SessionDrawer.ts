@@ -63,9 +63,9 @@ export class SessionDrawer extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) view: SessionView | null = null;
-  @property({ attribute: false }) surface: Surface | null = null;
-  @property({ attribute: false }) host: HostSnapshot | null = null;
+  @property({ attribute: false }) view!: SessionView;
+  @property({ attribute: false }) surface!: Surface;
+  @property({ attribute: false }) host!: HostSnapshot;
   /** The desktop renders no drawer. */
   @property() placement: 'sidebar' | 'editor' = 'sidebar';
 
@@ -105,7 +105,7 @@ export class SessionDrawer extends TexraElement {
         @wa-after-hide=${this.handleAfterHide}
       >
         <div class="overlay-header">
-          <span class="overlay-title">${this.host?.project.name ?? ''}</span>
+          <span class="overlay-title">${this.host.project.name}</span>
           ${renderIconActionButton({
             id: 'drawer-close',
             icon: 'xmark',
@@ -116,7 +116,7 @@ export class SessionDrawer extends TexraElement {
             },
           })}
         </div>
-        ${renderTaskFilter(this, this.surface?.search ?? '')}
+        ${renderTaskFilter(this, this.surface.search)}
         <div class="drawer-body">
           <run-tabs
             sections
