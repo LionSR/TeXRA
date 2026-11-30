@@ -35,11 +35,6 @@ import {
   defineTool,
   optionalInput,
 } from '@texra-ai/worldline/plugins';
-import {
-  AgentCliEffortSchema,
-  CLAUDE_AGENT_DEFAULT_MODEL,
-  CLAUDE_AGENT_MODELS,
-} from '@texra/shared/agentCliSettings';
 import { buildAgentWorkspaceOptions } from '@texra/tools/agentCli/agentWorkspaceOptions';
 
 // Local file imports
@@ -55,9 +50,12 @@ import {
   StreamedToolCards,
   type AgentCliTurn,
 } from './agentCliShared';
+import { AgentCliEffortSchema } from './agentCliModel';
 import {
   buildClaudeToolUseLog,
   claudeResultUsage,
+  CLAUDE_AGENT_DEFAULT_MODEL,
+  CLAUDE_AGENT_MODELS,
   CLAUDE_AGENT_NAME,
   readClaudeCodeRun,
 } from './claudeAgentShared';

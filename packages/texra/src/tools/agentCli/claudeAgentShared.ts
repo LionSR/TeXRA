@@ -9,15 +9,19 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { Effect, Number as Num, Predicate } from 'effect';
 
-import type { AgentCliEffort } from '@texra/shared/agentCliSettings';
-
 import {
   agentCliReasoning,
+  listedAgentCliModels,
   selectAgentCliModel,
+  type AgentCliEffort,
   type AgentCliModelRule,
 } from './agentCliModel';
 import { type ToolError, withLogChannel } from '@texra-ai/worldline/plugins';
-import { isClaudeCodeModel, type ModelConfig } from '@texra-ai/llm';
+import {
+  isClaudeCodeModel,
+  type ModelConfig,
+  type ModelRef,
+} from '@texra-ai/llm';
 
 import type {
   EffortLevel,
@@ -25,12 +29,11 @@ import type {
   SDKResultMessage,
   ThinkingConfig,
 } from '@anthropic-ai/claude-agent-sdk';
-import { CLAUDE_AGENT_DEFAULT_MODEL } from '@texra/shared/agentCliSettings';
 
 /**
- * Compile-time guard: the agent CLI effort vocabulary in `@shared` (the one
- * the settings UI, the IPC schema, and the tool runtime share) and the SDK's
- * `EffortLevel` union must stay synchronized in both directions. If the SDK
+ * Compile-time guard: the agent CLI effort vocabulary
+ * (`AgentCliEffortSchema`) and the SDK's `EffortLevel` union must stay
+ * synchronized in both directions. If the SDK
  * adds or removes an effort level, this line produces a type error so
  * `AgentCliEffortSchema` and the SDK type are reviewed together.
  */
@@ -52,6 +55,13 @@ const CLAUDE_CODE_MODEL_RULE: AgentCliModelRule = {
   eligible: isClaudeCodeModel,
   requirement: 'a non-retired Anthropic model',
 };
+
+/** The current models the `claude_code` tool's `model` input lists. */
+export const CLAUDE_AGENT_MODELS = listedAgentCliModels(CLAUDE_CODE_MODEL_RULE);
+
+/** The model a Claude Code call runs when it names none. */
+export const CLAUDE_AGENT_DEFAULT_MODEL: ModelRef =
+  'anthropic/claude-sonnet-5-5';
 
 /** What one Claude Code session runs: the SDK's model, effort and thinking. */
 interface ClaudeCodeRun {
