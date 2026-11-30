@@ -156,15 +156,18 @@ Checked and left:
 
 The part over `packages/llm/src` outside the per-protocol codecs (provider
 and route tables, credentials, sign-in, plan quotas, cost) and the harness's
-model access over them. It landed five changes: the subscription accounts'
+model access over them. It made five changes. Two land with this note: a
+run's route type has one owner and the route decision is a union, so the
+binding's impossible validation branch is gone; and the custom-endpoint rows
+are built from llm's backends instead of a hand list held by a check. Three
+touch sign-in and subscription accounts and are in #15335, left for the
+owner: the subscription accounts'
 programs fail with the tagged errors they raise, not `Error` (so the harness
 reads a session's `needsReauth` by its tag and the app catches the loopback
 failure by its tag); a device-code sign-in's grant failure is the
-coordinator's `SubscriptionOAuthError` like every other sign-in failure; a
-run's route type has one owner and the route decision is a union, so the
-binding's impossible validation branch is gone; the custom-endpoint rows are
-built from llm's backends instead of a hand list held by a check; and a
-coding plan's `exclusiveCredential` is read from the provider manifest.
+coordinator's `SubscriptionOAuthError` like every other sign-in failure;
+and a coding plan's `exclusiveCredential` is read from the provider
+manifest.
 
 ### 1. "A plan route bills nothing" is decided twice
 
