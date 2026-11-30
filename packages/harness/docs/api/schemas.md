@@ -1370,11 +1370,13 @@ function normalizeFilePath(filePath: string): string
 ## offeredGrant
 
 The run grant a request offers to turn on ("approve all in this
-task"): the one that answers it, none for a person's. The one reading
-every surface renders the offer from.
+task"): the one that answers it, none for a person's, and none while
+its run takes no grant (one no process holds, which the answer
+resumes: a decision that carries a grant is rejected there). The one
+reading every surface renders the offer from.
 
 ```ts
-const offeredGrant: (request: { readonly answeredBy: "bash" | "toolEdit" | "superYolo" | "person"; }) => "bash" | "toolEdit" | "superYolo" | null
+const offeredGrant: (request: { readonly answeredBy: "bash" | "toolEdit" | "superYolo" | "person"; }, run: { readonly actions: readonly ("fork" | "compact" | "stop" | "grant" | "resume" | "runAgain" | "delete" | "rename" | "openRunStorage" | "export" | "copy")[]; } | null | undefined) => "bash" | "toolEdit" | "superYolo" | null
 ```
 
 ## OPENAI_FAST_TIER_SETTING
