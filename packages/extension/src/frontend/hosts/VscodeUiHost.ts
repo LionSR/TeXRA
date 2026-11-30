@@ -43,7 +43,7 @@ type MessageItem<T extends string> =
 
 /** What an answerable message takes, in VS Code's `MessageOptions` words. */
 interface MessageOptions<T extends string> {
-  readonly items?: readonly MessageItem<T>[];
+  readonly items: readonly MessageItem<T>[];
   readonly detail?: string;
   readonly modal?: boolean;
 }
@@ -85,7 +85,7 @@ class VscodeUiHost implements Dialogs {
   /** Asked of VS Code, the notice is done: a toast answers only when it is
    *  dismissed, which nobody waits for. */
   notify(level: NoticeLevel, message: string): Effect.Effect<void> {
-    return this.showMessage(level, message, {}).pipe(
+    return this.showMessage(level, message, { items: [] }).pipe(
       Effect.catch((failure) =>
         Effect.logWarning(
           `Could not show notification (${failure.message}): ${message}`,
@@ -101,7 +101,7 @@ class VscodeUiHost implements Dialogs {
   ask<T extends string = string>(
     level: NoticeLevel,
     message: string,
-    options: MessageOptions<T> = {},
+    options: MessageOptions<T>,
   ): Effect.Effect<T | undefined, HostFailed> {
     return this.showMessage(level, message, options);
   }
@@ -154,7 +154,7 @@ class VscodeUiHost implements Dialogs {
     message: string,
     options: MessageOptions<T>,
   ): Effect.Effect<T | undefined, HostFailed> {
-    const items = (options.items ?? []).map(
+    const items = options.items.map(
       (item): vscode.MessageItem & { title: T } =>
         typeof item === 'string'
           ? { title: item }

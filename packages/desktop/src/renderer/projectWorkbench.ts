@@ -42,11 +42,7 @@ export function createProjectWorkbench(options: {
   conversationView: ProgressApp;
   isActive(): boolean;
   confirmDiscard(title: string, discard: () => void): void;
-  onLayoutChanged(
-    session: string,
-    previous: DesktopShellState,
-    next: DesktopShellState,
-  ): void;
+  onLayoutChanged(session: string): void;
 }) {
   const { session, surfaces } = options;
   const surface = surfaces.get(session);
@@ -62,11 +58,10 @@ export function createProjectWorkbench(options: {
   const getState = (): DesktopShellState => state;
   function updateState(next: DesktopShellState): void {
     if (disposed) return;
-    const previous = state;
-    if (previous === next) return;
+    if (state === next) return;
     state = next;
     surfaces.act(session, { kind: 'workbench', layout: next });
-    options.onLayoutChanged(session, previous, next);
+    options.onLayoutChanged(session);
   }
   const send = (message: DesktopWorkspaceRequest) =>
     postToMain({ ...message, session });
