@@ -5,7 +5,7 @@ import {
   PlanQuotaFailureSchema,
 } from '@texra-ai/worldline/schemas';
 
-export const SubscriptionUsageWindowSchema = Schema.Struct({
+const SubscriptionUsageWindowSchema = Schema.Struct({
   name: Schema.NonEmptyString,
   percentUsed: Schema.Number.check(
     Schema.isBetween({ minimum: 0, maximum: 100 }),

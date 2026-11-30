@@ -216,11 +216,6 @@ export function planCreditsHint(provider: string): PlanCredits | undefined {
   return PLAN_CREDITS[provider];
 }
 
-/** The one-line form of the reminders above, where a surface names the
- *  API-key choice once for every provider rather than one row per key. */
-export const PLAN_CREDITS_SUMMARY =
-  'Claude Max/Team and ChatGPT Pro/Business plans include monthly API credits you can use via an API key.';
-
 /**
  * Display names for the ChatGPT plans the Codex token can name, keyed by the
  * `chatgpt_plan_type` claim. An unlisted plan renders as no plan at all

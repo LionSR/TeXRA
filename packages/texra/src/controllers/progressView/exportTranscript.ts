@@ -18,7 +18,7 @@ import type { RunId } from '@texra-ai/worldline/schemas';
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import type { writeTranscript } from './ChatExportController';
 
-export type TranscriptExportFormat = Parameters<typeof writeTranscript>[1];
+type TranscriptExportFormat = Parameters<typeof writeTranscript>[1];
 
 /**
  * A step of the transcript export could not be carried out: the writer's

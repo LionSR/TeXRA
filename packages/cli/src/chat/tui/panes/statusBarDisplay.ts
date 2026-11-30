@@ -57,9 +57,6 @@ import type {
   SessionView,
 } from '@texra-ai/worldline/schemas';
 
-/** Which approval bypasses are on for a run, its own or inherited. */
-export type BypassState = ReturnType<typeof runBypasses>;
-
 /** What the pending-interaction count names: approvals, questions, or both. */
 type ApprovalQueueStatusKind = 'approval' | 'question' | 'request';
 

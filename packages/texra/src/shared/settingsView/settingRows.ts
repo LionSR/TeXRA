@@ -64,7 +64,7 @@ export function settingNumberBounds(entry: SettingRow): {
   };
 }
 
-export interface SettingEnumChoice {
+interface SettingEnumChoice {
   readonly value: string;
   readonly label: string;
   readonly description?: string;
