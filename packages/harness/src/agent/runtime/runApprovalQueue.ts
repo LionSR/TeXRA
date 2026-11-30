@@ -39,7 +39,11 @@ import {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
-import type { SessionLogShape } from '@shared/session/sessionLog';
+import type { DatabaseReadFailed } from '@shared/session/database';
+import type {
+  LogWriteError,
+  SessionLogShape,
+} from '@shared/session/sessionLog';
 import { decideRequest } from './requests';
 import { APPROVAL_POLICY_SETTING } from '@shared/state/stateSettings';
 
@@ -327,7 +331,11 @@ export const decisionWrite = (
   req: Extract<RuntimeCommand, { kind: 'request.decide' }>,
 ): Effect.Effect<boolean, RequestError, SessionLog | Approvals> => {
   const { runId, requestId, decision, grant } = req;
-  const write: Effect.Effect<boolean, Error, SessionLog | Approvals> =
+  const write: Effect.Effect<
+    boolean,
+    DatabaseReadFailed | LogWriteError,
+    SessionLog | Approvals
+  > =
     grant == null
       ? decideRequest(runId, requestId, decision)
       : Approvals.use((approvals) =>

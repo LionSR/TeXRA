@@ -9,6 +9,7 @@
  */
 import { Clock, Effect, Result, Schema } from 'effect';
 
+import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { DELIVERY_FAMILY } from '@shared/deliveryTags';
 import {
@@ -176,7 +177,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   startedAt: number,
 ): Effect.fn.Return<
   ChildRunDelivery | null,
-  Error,
+  DatabaseReadFailed,
   SessionLog | SessionViewAccess
 > {
   const delivery = {

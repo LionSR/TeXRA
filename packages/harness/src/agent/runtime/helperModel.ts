@@ -64,7 +64,7 @@ export const helperCall = Effect.fn('helperCall')(
     } = {},
   ): Effect.fn.Return<
     { readonly text: string; readonly usage: NormalizedUsage | null },
-    CallFailure | Error,
+    CallFailure,
     | Scope.Scope
     | HttpClient.HttpClient
     | UsageLog
