@@ -3,13 +3,8 @@ import { Effect, Stream } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports
+import type { ApiKeyProviderId } from '@texra-ai/llm';
 import {
-  API_KEY_PROVIDER_IDS,
-  type ApiKeyProviderId,
-  apiKeyOrigins,
-} from '@texra-ai/llm';
-import {
-  Secrets,
   withLogChannel,
   type SettingsStores,
 } from '@texra-ai/worldline/plugins';
@@ -20,6 +15,7 @@ import { eventStream } from '@frontend/vscode/vscodeEvents';
 import { showLoggedErrorMessage } from '@frontend/ui/errorHandlingUtils';
 import {
   commitProviderKey,
+  providerKeyRows,
   removeProviderKey,
 } from '@texra/controllers/settingsView/providerKeyActions';
 import {
@@ -94,20 +90,14 @@ const pickApiProvider = Effect.fn('pickApiProvider')(function* (
   placeHolder: string,
   prompt: string,
 ) {
-  // One batched read of the key statuses: the pick shows each provider's
-  // stored/environment state.
-  const origins = yield* apiKeyOrigins(yield* Secrets);
-  const providerItems = yield* Effect.forEach(
-    API_KEY_PROVIDER_IDS,
-    (provider) =>
-      Effect.map(getProviderDisplayName(stores, provider), (label) => ({
-        label,
-        description: credentialOriginLabel(origins[provider]),
-        provider,
-      })),
-  );
+  // The pick shows each provider's stored or environment state.
+  const rows = yield* providerKeyRows(stores);
   const providerPick = yield* quickPick<ApiProviderQuickPickItem>(
-    providerItems,
+    rows.map(({ provider, displayName, status }) => ({
+      label: displayName,
+      description: credentialOriginLabel(status),
+      provider,
+    })),
     { placeHolder, prompt },
   );
   return providerPick?.provider;
