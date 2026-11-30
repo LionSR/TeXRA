@@ -669,6 +669,7 @@ type ToolOutputSuppression =
   | 'duplicate-of-header'
   | 'duplicate-of-error'
   | 'rendered-by-sections'
+  | 'replaced-by-diff'
   | 'file-link'
   | 'trivial-write';
 ```

@@ -158,6 +158,7 @@ export type ToolOutputSuppression =
   | 'duplicate-of-header'
   | 'duplicate-of-error'
   | 'rendered-by-sections'
+  | 'replaced-by-diff'
   | 'file-link'
   | 'trivial-write';
 
@@ -282,8 +283,11 @@ function toolHeaderPreview(
  *
  *  - `duplicate-of-header`  — the output is exactly the header preview.
  *  - `duplicate-of-error`   — the output is exactly the error text.
- *  - `rendered-by-sections` — the matched section builder already carries it:
- *                             MCP structured/`Result:` sections, an edit diff.
+ *  - `rendered-by-sections` — the matched section builder's sections hold
+ *                             its text: MCP structured/`Result:` sections,
+ *                             a script's return, a child run's answer.
+ *  - `replaced-by-diff`     — an applied edit, whose diff says what the
+ *                             confirmation would; the text is not painted.
  *  - `file-link`            — a `read`-kind call, whose file link IS the
  *                             content.
  *  - `trivial-write`        — a `write`-kind call whose whole output is
@@ -302,7 +306,7 @@ function rowOutput(
   outputText: string,
   errorText: string,
   headerPreview: string,
-  carriesOutput: boolean,
+  carriesOutput: 'rendered-by-sections' | 'replaced-by-diff' | undefined,
   fileLinkKind: 'read' | 'write' | undefined,
 ): ToolRowOutput {
   if (!outputText) return { kind: 'empty' };
@@ -319,7 +323,7 @@ function rowOutput(
   if (collapsed && collapsed === collapseWhitespace(errorText)) {
     return withheld('duplicate-of-error');
   }
-  if (carriesOutput) return withheld('rendered-by-sections');
+  if (carriesOutput) return withheld(carriesOutput);
   if (fileLinkKind === 'read') return withheld('file-link');
   if (fileLinkKind === 'write' && outputText.trim() === TRIVIAL_WRITE_OUTPUT) {
     return withheld('trivial-write');
@@ -397,7 +401,7 @@ export function toolRowModel(
             }),
           };
         }),
-        carriesOutput: false,
+        carriesOutput: undefined,
         fileLinkKind: undefined,
       }
     : dispatchSections({

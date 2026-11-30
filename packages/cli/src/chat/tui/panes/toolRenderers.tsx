@@ -15,12 +15,10 @@
 import { truncateWithEllipsis } from '@texra-ai/worldline/schemas';
 import {
   CUT_BY_RUN_END_NOTE,
-  isMcpToolName,
   type ToolSection,
   type ToolSectionFile,
   type TranscriptText,
 } from '@texra-ai/worldline/transcript';
-import { AGENT_TOOL_NAME } from '@texra-ai/worldline/builtins';
 import { buildDiffHunks } from '@texra-ai/worldline/plugins';
 import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
 import {
@@ -325,7 +323,6 @@ function buildStyledLines(
 ): readonly ToolDisplayLine[] {
   const { model } = toolRow;
   const { headerPreview, output } = model;
-  const toolName = toolRow.log.toolName.trim();
   const elide = options.elide !== false;
   const isBashKind = model.kind === 'bash';
   const failed = model.status === 'failed';
@@ -373,19 +370,18 @@ function buildStyledLines(
   const compactOutput: ToolDisplayLine[] = [];
   // The full transcript prints what the card withheld, unless the card
   // already painted that exact text in full (the full transcript does not
-  // elide): the error block, an MCP call's result section, or an agent
-  // call's `Result:` (its answer without the delivery envelope). Everything
-  // else still hides it: a `file-link` card shows a link, a
-  // `duplicate-of-header` card paints the header cut to its width, and an
-  // edit's diff is the proposed change from the input, while its output is
-  // the confirmation plus any user adjustments. A `trivial-write` output is
-  // the word the card's file link already implies.
+  // elide): the error block, or sections that hold it (`rendered-by-sections`:
+  // an MCP call's result, a script's return, a child run's answer without
+  // the delivery envelope). Everything else still hides it: a `file-link`
+  // card shows a link, a `duplicate-of-header` card paints the header cut
+  // to its width, and an edit's diff is the proposed change from the input,
+  // while its output is the confirmation plus any user adjustments. A
+  // `trivial-write` output is the word the card's file link already implies.
   const cardPaintsOutput =
     output.kind === 'withheld' &&
     (output.reason === 'duplicate-of-error' ||
       output.reason === 'trivial-write' ||
-      (output.reason === 'rendered-by-sections' &&
-        (isMcpToolName(toolName) || toolName === AGENT_TOOL_NAME)));
+      output.reason === 'rendered-by-sections');
   if (
     options.showFullOutput &&
     output.kind === 'withheld' &&
