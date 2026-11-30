@@ -4,6 +4,7 @@ import { Schema } from 'effect';
 import { RunIdSchema, type TraceDocument } from '@texra-ai/worldline/schemas';
 import { DisplayRowSchema } from '@texra-ai/worldline/transcript';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
+import { runStart } from '@test/support/sessionRows';
 import { traceFrame } from '../../../packages/trace-viewer/src/traceFrames';
 // Relative import: `packages/trace-viewer` is a separate workspace package
 // with no path alias into the root vitest config, but this suite exercises
@@ -45,22 +46,10 @@ function traceDocument(
   };
 }
 
-function runStart(): Record<string, unknown> {
-  return {
-    type: 'run.start',
-    maxCostUsd: null,
-    identity: { kind: 'agent', agent: 'assistant' },
-    takesFollowUps: false,
-    parent: null,
-    provenance: null,
-    grants: { own: {}, goal: [] },
-  };
-}
-
 describe('traceFrame replays the document through the one fold', () => {
   it('reports no durable outcome when the document carries no run.end', () => {
     // No terminal fact: an exported trace with no producer folds as an
     // interrupted run, never as a finished one.
-    expect(foldTrace(traceDocument(runStart()))?.outcome).toBeNull();
+    expect(foldTrace(traceDocument(runStart(AGGREGATE)))?.outcome).toBeNull();
   });
 });

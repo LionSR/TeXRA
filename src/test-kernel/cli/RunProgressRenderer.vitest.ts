@@ -15,11 +15,11 @@ import {
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { createCliRuntimeHost } from '@cli/runtime/headless/cliPresentationHost';
 import { attachCliSessionProgressProjection } from '@cli/runtime/headless/sessionProgressSubscription';
 import { createTestCliContext } from '@test/cli/fixtures/cliContext';
 import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
+import { runStart } from '@test/support/sessionRows';
 import { holdTestRun, publishTestRows } from '@test/support/sessionTestUtils';
 import {
   SessionGraph,
@@ -45,16 +45,10 @@ const publishRun = (
   // One batch, so the renderer's first view of the run already holds its
   // inputs and its running phase.
   return publishTestRows(session, [
-    {
-      type: 'run.start',
-      maxCostUsd: null,
-      aggregateId,
+    runStart(runId, {
       identity: { kind: 'agent', agent },
       takesFollowUps: true,
-      parent: null,
-      provenance: null,
-      grants: NO_APPROVAL_GRANTS,
-    },
+    }),
     {
       type: 'run.config',
       aggregateId,
@@ -197,26 +191,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 // first sight of the parent already holds its child.
                 yield* attachCliSessionProgressProjection(session);
                 yield* publishTestRows(handle, [
-                  {
-                    type: 'run.start',
-                    maxCostUsd: null,
-                    aggregateId: parentId,
-                    identity: { kind: 'agent', agent: 'chat' },
-                    takesFollowUps: true,
-                    parent: null,
-                    provenance: null,
-                    grants: NO_APPROVAL_GRANTS,
-                  },
-                  {
-                    type: 'run.start',
-                    maxCostUsd: null,
-                    aggregateId: childRunId,
+                  runStart(parentId, { takesFollowUps: true }),
+                  runStart(childRunId, {
                     identity: { kind: 'agent', agent: 'review' },
-                    takesFollowUps: false,
                     parent: { id: parentId, call: null },
-                    provenance: null,
-                    grants: NO_APPROVAL_GRANTS,
-                  },
+                  }),
                 ]);
                 yield* holdTestRun(handle, childRunId);
                 yield* Effect.promise(() => settle());
