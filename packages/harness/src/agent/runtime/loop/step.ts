@@ -36,11 +36,13 @@ import {
   Context,
   Effect,
   Equivalence,
+  type FileSystem,
   Order,
   Record,
   Schema,
   ScopedRef,
 } from 'effect';
+import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import stableStringify from 'safe-stable-stringify';
 
 import {
@@ -52,10 +54,7 @@ import {
   OWN_PROGRAMS_LISTED,
   readOwnPrograms,
 } from '@agent/memory/ownPrograms';
-import {
-  type buildOpeningSystemPrompt,
-  stepInstructions,
-} from '@agent/prompt/PromptBuilder';
+import { stepInstructions } from '@agent/prompt/PromptBuilder';
 import {
   ACCESSIBLE_EXTERNAL_DIRS_HEADING,
   EXTERNAL_ROOT_TOOLS,
@@ -534,14 +533,14 @@ export const dispatchTools = Effect.fn('Step.dispatch')(function* (
  * until the opening commits, what `opening` renders from the tools the step
  * offers.
  */
-export const stepFor = Effect.fn('Step.for')(function* (
+export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   run: AgentRunShape,
   state: RunState,
   waits: boolean,
   opening?: (
     offered: readonly string[],
     memory: readonly MemoryFolder[],
-  ) => ReturnType<typeof buildOpeningSystemPrompt>,
+  ) => Effect.Effect<string, E, FileSystem.FileSystem | ChildProcessSpawner>,
 ) {
   const open = yield* ScopedRef.get(run.steps);
   const held = open === null || open.holding;

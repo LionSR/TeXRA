@@ -282,14 +282,9 @@ export type OpeningError =
   | MediaReadError;
 
 /** Why a run's loop fails once its opening committed: a write or read of
- *  its rows or settings, the bind a model switch asks, a step's prompt, or
- *  the end of a child a resume found left over. */
-export type LoopError =
-  | CellError
-  | StateReadFailed
-  | AgentsMdUnread
-  | CallFailure
-  | EndError;
+ *  its rows or settings, the bind a model switch asks, or the end of a
+ *  child a resume found left over. */
+export type LoopError = CellError | StateReadFailed | CallFailure | EndError;
 
 /**
  * The policy a committed text-only response runs: its text is the answer
