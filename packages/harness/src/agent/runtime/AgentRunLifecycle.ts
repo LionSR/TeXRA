@@ -150,10 +150,10 @@ export const commitEnd = Effect.fn('commitEnd')(function* <E>(
  * committed.
  * Uninterruptible, as that end is.
  */
-export const endRun = Effect.fn('endRun')(function* (
+export const endRun = Effect.fn('endRun')(function* <E>(
   ctx: RunLaunch,
-  exit: Exit.Exit<RunReport, Error>,
-): Effect.fn.Return<void, Error, AgentRunServices> {
+  exit: Exit.Exit<RunReport, E>,
+): Effect.fn.Return<void, E | EndError | AgentError, AgentRunServices> {
   const { runId } = ctx;
   const agentIdentifier = ctx.config.label;
   const carried = Exit.isSuccess(exit) ? exit.value : undefined;

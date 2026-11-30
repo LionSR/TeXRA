@@ -28,9 +28,14 @@ import {
 } from '@shared/session/runHistory';
 import { humanGrant } from './runApprovalQueue';
 import { prepareAgentDefinition } from './AgentLaunchContext';
-import { executeAgent, type ExecuteAgentOptions } from './executeAgent';
+import {
+  type AgentRunError,
+  executeAgent,
+  type ExecuteAgentOptions,
+} from './executeAgent';
 import { servableHelperModel } from './helperModelName';
-import { RunRegistry } from './runRegistry';
+import { type LaunchRefusal, RunRegistry } from './runRegistry';
+import type { SecretsFailed } from '@texra-ai/llm';
 import type { SessionHandleInit } from './SessionHandle';
 import type { Interactions } from './HostInteractions';
 import type { ProjectTools } from './loop/step';
@@ -109,7 +114,11 @@ type RootLaunch = typeof StartOptionsSchema.Type &
  */
 export const rootRun = Effect.fn('rootRun')(function* (
   launch: RootLaunch,
-): Effect.fn.Return<CommitOrdinal, Error, SessionServices> {
+): Effect.fn.Return<
+  CommitOrdinal,
+  SecretsFailed | AgentRunError | LaunchRefusal,
+  SessionServices
+> {
   const runs = yield* RunRegistry;
   const { runId, continues, approval } = launch;
   // A chat round takes the human grants of the round it continues, never
