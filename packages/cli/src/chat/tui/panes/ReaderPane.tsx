@@ -107,7 +107,7 @@ export function TranscriptReader(props: ReaderProps): React.JSX.Element {
     [run, allNotices, props.runId],
   );
   return (
-    <ReaderPane {...props} hiddenNoun="transcript rows" laidOut text={text} />
+    <ReaderPane {...props} hiddenNoun="transcript row" laidOut text={text} />
   );
 }
 
@@ -116,5 +116,5 @@ export function WorkPlanReader(props: ReaderProps): React.JSX.Element {
   const run = useSignal(sessionView()).runs.get(props.runId);
   const objective = (run ? planOf(run) : null)?.objective ?? '(no objective)';
   const text = useCallback(() => `Objective\n${objective}`, [objective]);
-  return <ReaderPane {...props} hiddenNoun="work plan rows" text={text} />;
+  return <ReaderPane {...props} hiddenNoun="work plan row" text={text} />;
 }

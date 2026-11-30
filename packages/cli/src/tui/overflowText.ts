@@ -4,17 +4,20 @@
 // commands print (approval summaries); plus the compact
 // "+N earlier, +N more" suffix Select puts inline on the focused row.
 
+// Third-party imports
+import { formatResultCount, pluralize } from '@texra-ai/worldline/schemas';
+
 export function previousRowsText(count: number): string {
-  return `… ${count} previous rows`;
+  return `… ${count} previous ${pluralize(count, 'row')}`;
 }
 
 export function moreRowsText(count: number): string {
-  return `… ${count} more rows`;
+  return `… ${count} more ${pluralize(count, 'row')}`;
 }
 
-/** `noun` lets callers qualify what is hidden (e.g. `diff lines`). */
-export function hiddenRowsText(count: number, noun = 'rows'): string {
-  return `… ${count} ${noun} hidden`;
+/** `noun` is the singular of what is hidden (e.g. `diff line`). */
+export function hiddenRowsText(count: number, noun = 'row'): string {
+  return `… ${formatResultCount(count, noun)} hidden`;
 }
 
 /** One-line scroll position: both sides when the window is in the middle,
@@ -24,7 +27,7 @@ export function scrollStatusText(
   hiddenAfter: number,
 ): string {
   if (hiddenBefore > 0 && hiddenAfter > 0) {
-    return `… ${hiddenBefore} previous, ${hiddenAfter} more rows`;
+    return `… ${hiddenBefore} previous, ${hiddenAfter} more ${pluralize(hiddenAfter, 'row')}`;
   }
   if (hiddenBefore > 0) return previousRowsText(hiddenBefore);
   return moreRowsText(hiddenAfter);
