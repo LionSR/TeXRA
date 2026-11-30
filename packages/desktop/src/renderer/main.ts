@@ -30,7 +30,6 @@ import {
 } from '@ui/progress/PersistedState';
 
 import { DESKTOP_THEME_KIND } from '@texra/shared/ipc';
-import { runStatusLabel } from '@ui/copy/runStatus';
 import { createSessionSurfaces } from '@ui/progress/sessionSurfaces';
 import { ProgressApp } from '@ui/progress/ProgressApp';
 
@@ -58,6 +57,7 @@ import {
 } from './desktopShortcutRegistry';
 import './desktopShell.css';
 import {
+  revealButton,
   shellSidebarTemplate,
   shellStatusBarTemplate,
   type RailProject,
@@ -410,33 +410,21 @@ function shellWorkspaceToolbarTemplate(): TemplateResult {
   const hasPendingApproval = projects.some(
     (project) => attentionOf(project.view).requests.length > 0,
   );
-  const sidebarCollapsedWithPendingApproval =
-    shellState().sidebarCollapsed && hasPendingApproval;
-  let sidebarToggleLabel = shellState().sidebarCollapsed
-    ? 'Show sidebar'
-    : 'Hide sidebar';
-  if (sidebarCollapsedWithPendingApproval) {
-    sidebarToggleLabel = `Show sidebar (${runStatusLabel('waitingOnUser').toLowerCase()})`;
-  }
-  const sidebarToggle = html`<span class="shell-status-button">
-    ${renderIconActionButton({
-      id: 'shellSidebarToggle',
-      icon: 'table-columns',
-      label: sidebarToggleLabel,
-      tooltip: sidebarToggleLabel,
-      className: 'shell-header-button',
-      size: 's',
-      onClick: () => updateShell(toggleSidebar(shellState())),
-    })}
-    ${
-      sidebarCollapsedWithPendingApproval
-        ? html`<span
-            class="status-indicator shell-hidden-approval-badge tone-warning"
-            aria-hidden="true"
-          ></span>`
-        : nothing
-    }
-  </span>`;
+  const sidebarCollapsed = shellState().sidebarCollapsed;
+  const sidebarToggle = revealButton(
+    sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar',
+    sidebarCollapsed && hasPendingApproval,
+    (label) =>
+      renderIconActionButton({
+        id: 'shellSidebarToggle',
+        icon: 'table-columns',
+        label,
+        tooltip: label,
+        className: 'shell-header-button',
+        size: 's',
+        onClick: () => updateShell(toggleSidebar(shellState())),
+      }),
+  );
   return html`
     <header class="shell-workspace-toolbar">
       ${sidebarToggle}

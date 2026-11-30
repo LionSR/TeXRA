@@ -135,17 +135,6 @@ export const dropTargetStyles: CSSResult = css`
 export const commonViewStyles: CSSResult = css`
   ${noticeStyles}
 
-  .list-item {
-    border: var(--border-thin) solid var(--wa-color-surface-border);
-    border-radius: var(--border-radius-large);
-    padding: var(--wa-space-xs);
-    background-color: var(--wa-color-surface-default);
-  }
-
-  .list-item:hover {
-    background-color: var(--surface-hover);
-  }
-
   .settings-disclosure-list {
     display: grid;
     gap: 0;
@@ -227,13 +216,6 @@ export const commonViewStyles: CSSResult = css`
     padding: var(--wa-space-xs);
     border-top: var(--border-thin) solid var(--color-border);
     background: var(--color-bg-secondary);
-  }
-
-  .list-item-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--wa-space-2xs);
   }
 
   /* The primitive owns one frame. Host borders would sit outside WA's own

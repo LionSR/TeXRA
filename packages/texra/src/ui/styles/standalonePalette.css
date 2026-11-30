@@ -60,8 +60,6 @@
 
   --desktop-color-button-secondary: light-dark(#e9edf3, #20242a);
   --desktop-color-button-secondary-hover: light-dark(#dee5ef, #282d35);
-  --desktop-color-toolbar-active: light-dark(#e7edfc, #1d273b);
-  --desktop-color-toolbar-hover: light-dark(#e3e9f2, #20242a);
   --desktop-color-menu-background: light-dark(#ffffff, #22262d);
   --desktop-color-menu-border: light-dark(#dfe4ec, #323843);
 
@@ -150,7 +148,6 @@
   --wa-color-text-link: var(--desktop-color-accent-ink);
   --wa-color-text-link-active: var(--desktop-color-accent-ink-hover);
   --wa-color-text-preformat: var(--desktop-color-input-foreground);
-  --wa-color-text-placeholder: var(--desktop-color-placeholder);
   --wa-color-surface-default: var(--desktop-color-background);
   /* Mirror the extension bridge in common.css: `surface-lowered` is the
      sidebar surface (consumers like .desktop-nav and .desktop-explorer rely
@@ -174,7 +171,6 @@
 
   /* WA form-control tokens. */
   --wa-form-control-background-color: var(--desktop-color-input-background);
-  --wa-form-control-text-color: var(--desktop-color-input-foreground);
   --wa-form-control-border-color: var(--desktop-color-input-border);
   --wa-form-control-activated-color: var(--desktop-color-accent);
   --wa-form-control-placeholder-color: var(--desktop-color-placeholder);
@@ -263,10 +259,6 @@
   --wa-color-neutral-border-loud: var(--desktop-color-widget-border);
   --wa-color-neutral-on-loud: var(--desktop-color-foreground);
 
-  /* Data palette — chart/identity colors with no semantic WA equivalent. */
-  --wa-color-data-orange: var(--desktop-color-orange);
-  --wa-color-data-yellow: var(--desktop-color-yellow);
-
   /* Compact controls, softly rounded cards, and larger overlay corners. */
   --wa-border-radius-s: 4px;
   --wa-border-radius-m: 6px;
@@ -309,11 +301,6 @@
 
   /* Buttons — niche tokens consumers still need. */
   --wa-color-button-hover: var(--desktop-color-accent-hover);
-  --wa-color-button-border: transparent;
-  --wa-color-button-separator: light-dark(
-    rgb(255 255 255 / 38%),
-    rgb(255 255 255 / 26%)
-  );
 
   /* Lists — no native WA equivalent yet (#3690). */
   --wa-color-list-warning-fg: var(--desktop-color-warning);
@@ -321,19 +308,12 @@
   /* Menus. */
   --wa-color-menu-background: var(--desktop-color-menu-background);
   --wa-color-menu-border: var(--desktop-color-menu-border);
-  --wa-color-menu-foreground: var(--desktop-color-input-foreground);
-
-  /* Toolbar. */
-  --wa-color-toolbar-active: var(--desktop-color-toolbar-active);
-  --wa-color-toolbar-hover: var(--desktop-color-toolbar-hover);
 
   /* Charts. */
   --wa-color-chart-blue: var(--desktop-color-info);
   --wa-color-chart-green: var(--desktop-color-success);
-  --wa-color-chart-orange: var(--desktop-color-orange);
   --wa-color-chart-red: var(--desktop-color-error);
   --wa-color-chart-yellow: var(--desktop-color-yellow);
-  --wa-color-chart-purple: var(--desktop-color-purple);
 
   /* Diff editor. */
   --wa-color-diff-inserted: light-dark(
@@ -372,21 +352,12 @@
   );
   --wa-color-editor-find-match: light-dark(#fff8c5, #5c3d1e);
   --wa-color-editor-find-match-highlight: light-dark(#ffe09c, #3d2c1b);
-  --wa-color-editor-find-match-highlight-fg: var(--desktop-color-foreground);
 
   /* Tabs. */
-  --wa-color-tabs-background: var(--desktop-color-sidebar-header);
   --wa-color-tabs-border: var(--desktop-color-border);
 
-  /* Block quote. */
-  --wa-color-blockquote-border: var(--desktop-color-info);
-
   /* Misc indicators. */
-  --wa-color-progress-bg: var(--desktop-color-accent);
-  --wa-color-status-warning-bg: var(--desktop-color-warning);
   --wa-color-icon-info: var(--desktop-color-info);
-  --wa-color-activity-badge-bg: var(--desktop-color-accent);
-  --wa-color-badge-bg: var(--desktop-color-accent);
 
   /* Testing icons. */
   --wa-color-testing-passed: var(--desktop-color-success);
@@ -484,8 +455,6 @@ body.vscode-high-contrast-light {
   --desktop-color-focus: Highlight;
   --desktop-color-button-secondary: ButtonFace;
   --desktop-color-button-secondary-hover: ButtonFace;
-  --desktop-color-toolbar-active: Highlight;
-  --desktop-color-toolbar-hover: ButtonFace;
   --desktop-color-menu-background: Canvas;
   --desktop-color-menu-border: CanvasText;
   --desktop-color-shadow: transparent;
