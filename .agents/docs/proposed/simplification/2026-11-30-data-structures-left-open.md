@@ -98,6 +98,8 @@ id is a plan's own key) and delete the column.
 
 Held back: coding plans and credentials were outside this sweep's charter,
 and the read needs a new llm export, which is a public-surface decision.
+Landed by the 2026-11-30 evening sweep with no new export: the row builder
+reads `BACKEND_PROTOCOLS`, which the llm entry already exports.
 
 ### 2. `invalidatesModelOptions` on the two coding-plan rows is read past the write that takes them
 
