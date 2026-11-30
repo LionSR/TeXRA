@@ -4,7 +4,6 @@ import { html, type TemplateResult } from 'lit';
 
 import type { CompactionActivityRow } from '@texra-ai/worldline/transcript';
 
-
 /** Render one projected compaction lifecycle as a stable activity row. */
 export function formatCompactionActivityTemplate(
   row: CompactionActivityRow,

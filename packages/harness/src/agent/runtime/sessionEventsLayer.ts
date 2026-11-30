@@ -230,9 +230,7 @@ export const sessionEventsLayer = Layer.effect(
             Effect.logError('Session publication failed').pipe(
               Effect.annotateLogs({ data: cause }),
               withLogChannel(CHANNEL),
-              Effect.andThen(
-                Effect.sync(() => failed?.(Cause.squash(cause))),
-              ),
+              Effect.andThen(Effect.sync(() => failed?.(Cause.squash(cause)))),
             ),
           ),
         ),

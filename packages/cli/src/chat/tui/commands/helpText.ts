@@ -45,10 +45,9 @@ function commandSections(commands: readonly SlashCommand[]): string[] {
 function keyboardSection(shiftEnterNewline: boolean): string {
   // `Alt` on most platforms, `Esc` on macOS.
   const focusChord = focusChordLabel(defaultShortcutModifierLabel());
-  const newline =
-    shiftEnterNewline
-      ? '`Shift-Enter` or `Ctrl-J` insert a newline'
-      : '`Ctrl-J` inserts a newline';
+  const newline = shiftEnterNewline
+    ? '`Shift-Enter` or `Ctrl-J` insert a newline'
+    : '`Ctrl-J` inserts a newline';
   return [
     '**Keyboard**',
     '- `Enter` sends · `Shift-Tab` queues for the end of the turn · ' + newline,

@@ -132,7 +132,6 @@ type LeanRequestError =
   | JsonRpcRequestError
   | JsonRpcConnectionDisposed;
 
-
 export class LeanServer extends Context.Service<
   LeanServer,
   {

@@ -110,15 +110,14 @@ const sessionGraphLayer = (key: SessionKey) => {
     Database,
     DatabaseOpenFailed,
     ProjectDatabases | Layer.Services<ReturnType<typeof databaseLayer>>
-  > =
-    key.open.ephemeral
-      ? databaseLayer('ephemeral')
-      : Layer.effect(
-          Database,
-          Effect.flatMap(ProjectDatabases, (databases) =>
-            RcMap.get(databases, key.storage),
-          ),
-        );
+  > = key.open.ephemeral
+    ? databaseLayer('ephemeral')
+    : Layer.effect(
+        Database,
+        Effect.flatMap(ProjectDatabases, (databases) =>
+          RcMap.get(databases, key.storage),
+        ),
+      );
   return SessionViewService.layer.pipe(
     Layer.provideMerge(sessionInputsLayer),
     Layer.provideMerge(sessionEventsLayer.pipe(Layer.provideMerge(database))),

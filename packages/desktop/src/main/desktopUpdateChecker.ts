@@ -43,9 +43,7 @@ const fetchLatestDesktopRelease = () =>
       accept: 'application/vnd.github+json',
       'user-agent': GITHUB_USER_AGENT,
     },
-  }).pipe(
-    Effect.map((tag) => (tag ? tag.replace(/^v/, '') : undefined)),
-  );
+  }).pipe(Effect.map((tag) => (tag ? tag.replace(/^v/, '') : undefined)));
 
 interface CheckForDesktopUpdateOptions {
   currentVersion: string;

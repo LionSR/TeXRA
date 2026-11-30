@@ -9,7 +9,7 @@
  */
 
 // Third-party imports - Lit template utilities
-import { html, nothing, type TemplateResult } from 'lit';
+import { html, type TemplateResult } from 'lit';
 
 // Local imports - shared transcript model
 import { toErrorMessage } from '@texra-ai/worldline/schemas';

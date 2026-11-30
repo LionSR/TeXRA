@@ -154,11 +154,10 @@ class VscodeUiHost implements Dialogs {
     message: string,
     options: MessageOptions<T>,
   ): Effect.Effect<T | undefined, HostFailed> {
-    const items = options.items.map(
-      (item): vscode.MessageItem & { title: T } =>
-        typeof item === 'string'
-          ? { title: item }
-          : { title: item.label, isCloseAffordance: item.isCloseAffordance },
+    const items = options.items.map((item): vscode.MessageItem & { title: T } =>
+      typeof item === 'string'
+        ? { title: item }
+        : { title: item.label, isCloseAffordance: item.isCloseAffordance },
     );
     return fromHost(`window.show ${level} message`, async () =>
       SHOW_OF_LEVEL[level](

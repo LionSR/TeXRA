@@ -47,7 +47,6 @@ import { editedProposal, proposalApproval } from './proposalEdit';
 import {
   installWebviewTransport,
   transcriptAggregates,
-  type WebviewSession,
   type WebviewTransport,
 } from './sessionTransport';
 import type {
