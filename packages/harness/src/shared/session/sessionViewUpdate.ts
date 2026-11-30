@@ -400,7 +400,7 @@ function withoutId(ids: readonly RunId[], id: RunId): RunId[] {
   return ids.filter((existing) => existing !== id);
 }
 
-/** Root first. A parent edge always names a run the view holds: `relink`
+/** Root first. A parent edge always names a run the view holds: `link`
  *  makes a run whose parent the view lacks top-level. */
 function ancestorsOf(view: SessionView, run: RunView): RunView['ancestors'] {
   const chain: RunView['ancestors'][number][] = [];
@@ -820,39 +820,28 @@ const queuedMessages = (rows: SharedRunRows): RunView['queuedFollowUps'] =>
   }));
 
 /**
- * Move `run` from `previousParentId` to its current parent. A run whose
- * parent the view has no `run.start` for becomes top-level, as does one that
- * names itself as its parent: the database refuses that row, but a trace
- * file can carry one, and every reader walks the tree. Those are the only
- * ways to a cycle: a parent is set only on the run's creation, before
- * anything can name the run as its parent, and is only ever cleared after.
+ * Place a new run under its parent, or top-level when the view has no
+ * `run.start` for that parent or the run names itself as its parent: the
+ * database refuses that row, but a trace file can carry one, and every
+ * reader walks the tree. Those are the only ways to a cycle: a parent is set
+ * only on the run's creation, before anything can name the run as its
+ * parent, and is only ever cleared after.
  */
-function relink(u: Update, run: RunView, previousParentId: RunId | null): void {
+function link(u: Update, run: RunView): void {
   const { view } = u;
-  const previousParent =
-    previousParentId === null ? undefined : view.runs.get(previousParentId);
-  if (previousParent) {
-    setRun(u, {
-      ...previousParent,
-      childIds: withoutId(previousParent.childIds, run.id),
-    });
-  }
   const parent =
     run.parentId === null || run.parentId === run.id
       ? undefined
       : view.runs.get(run.parentId);
-  if (!parent && run.parentId !== null) setRun(u, { ...run, parentId: null });
   if (parent) {
     setRun(u, {
       ...parent,
       childIds: insertOrdered(view, parent.childIds, run.id),
     });
-  }
-  const inOrder = view.order.includes(run.id);
-  if (!parent && !inOrder) {
+  } else {
+    if (run.parentId !== null) setRun(u, { ...run, parentId: null });
     view.order = insertOrdered(view, view.order, run.id);
   }
-  if (parent && inOrder) view.order = withoutId(view.order, run.id);
   refreshAncestors(u, run.id);
 }
 
@@ -933,11 +922,9 @@ function applyEvent(
   };
   setRun(u, next);
 
-  if (created || next.parentId !== before.parentId) {
-    relink(u, next, created ? null : before.parentId);
-    if (!created) walkUp(u, before.parentId);
-  }
-  // Relinking rewrote the run's ancestors in the view.
+  // A run's parent is fixed at its creation, so only a new run is linked.
+  if (created) link(u, next);
+  // Linking rewrote the run's ancestors in the view.
   next = requireRun(u.view, next.id);
   setRun(u, withAggregates(u, next));
   walkUp(u, next.parentId);
