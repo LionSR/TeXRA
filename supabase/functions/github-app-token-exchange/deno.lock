@@ -2,6 +2,8 @@
   "version": "5",
   "specifiers": {
     "npm:@octokit/auth-app@8.3.1": "8.3.1",
+    "npm:@octokit/request-error@7.1.2": "7.1.2",
+    "npm:@octokit/request@10.0.16": "10.0.16",
     "npm:jose@6.2.12": "6.2.12"
   },
   "npm": {
@@ -114,6 +116,8 @@
   "workspace": {
     "dependencies": [
       "npm:@octokit/auth-app@8.3.1",
+      "npm:@octokit/request-error@7.1.2",
+      "npm:@octokit/request@10.0.16",
       "npm:jose@6.2.12"
     ]
   }

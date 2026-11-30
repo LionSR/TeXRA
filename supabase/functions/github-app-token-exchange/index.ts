@@ -5,6 +5,8 @@
  * Deploy with `--no-verify-jwt`: this endpoint verifies GitHub's OIDC token,
  * not a Supabase user JWT.
  */
+import { RequestError } from '@octokit/request-error';
+
 import { handleCors } from '../_shared/cors.ts';
 import { bearerToken, errorResponse, jsonResponse } from '../_shared/http.ts';
 import {
@@ -14,11 +16,7 @@ import {
   verifyGitHubActionsToken,
   type GitHubActionsClaims,
 } from './auth.ts';
-import {
-  createGitHubAppClient,
-  GitHubApiError,
-  type GitHubAppClient,
-} from './githubApp.ts';
+import { createGitHubAppClient, type GitHubAppClient } from './githubApp.ts';
 
 /**
  * Callers treat this code as "skip the run", not "fail": it means the workflow
@@ -108,7 +106,7 @@ export async function handleExchangeRequest(
     const installationToken = await appClient.mintRepositoryToken();
     return jsonResponse(req, { token: installationToken }, 200);
   } catch (error) {
-    if (error instanceof GitHubApiError && error.status === 404) {
+    if (error instanceof RequestError && error.status === 404) {
       return errorResponse(
         req,
         'TeXRA GitHub App is not installed on this repository',
