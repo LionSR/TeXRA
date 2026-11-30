@@ -6,7 +6,7 @@
  * the protocol and default endpoint of each backend.
  *
  * Derived from this list: the provider display name, the API-key provider
- * order and API-key env names (`./providers.ts`), default endpoints
+ * order and API-key env names (`./apiProviders.ts`), default endpoints
  * (`decideModelRoute`). The app owns everything a user
  * sees about a provider beyond its name: key pages, picker grouping and the
  * setup assistant's probe models, as well as the settings over this list —
@@ -34,6 +34,10 @@ export const OPENAI_DEFAULT_ENDPOINT = 'https://api.openai.com/v1';
 
 /** xAI's own endpoint, the one surface a Grok subscription's token serves. */
 export const XAI_DEFAULT_ENDPOINT = 'https://api.x.ai/v1';
+
+/** OpenAI-compatible base URL for the Kimi Code (Moonshot coding-subscription)
+ *  coding endpoint, which the route decision and its endpoint both name. */
+export const KIMI_CODE_BASE_URL = 'https://api.kimi.com/coding/v1';
 
 /** A default endpoint that depends on the provider's region toggle. */
 export interface RegionalBaseUrl {
@@ -252,6 +256,14 @@ export function findModelProviderPlugin(
   id: string,
 ): ModelProviderPlugin | undefined {
   return MANIFEST.find((plugin) => plugin.id === id);
+}
+
+/**
+ * A provider's own name, the one people know it by, falling back to the id
+ * when the id names no provider plugin.
+ */
+export function providerDisplayName(provider: string): string {
+  return findModelProviderPlugin(provider)?.displayName ?? provider;
 }
 
 type AssertNever<T extends never> = T;

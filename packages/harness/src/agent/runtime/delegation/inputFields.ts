@@ -20,12 +20,7 @@ import {
 import { resolveOwnRunFile } from '@agent/storage/ownRunFile';
 import { runStorageLocationUnder } from '@common/storage/storageLayout';
 import { SessionRoots } from '@platform/rootedFs';
-import {
-  asToolError,
-  SpendCapUsdSchema,
-  ToolError,
-  type RunId,
-} from '@shared/schemas';
+import { SpendCapUsdSchema, ToolError, type RunId } from '@shared/schemas';
 import type {
   RunHistory,
   SessionLog,
@@ -39,7 +34,6 @@ import {
   optionalInput,
   timeoutMsField,
 } from '@tools/core/inputSchema';
-import { workspaceAbsolutePath } from '@utils/files/workspaceFS';
 import { entryExists, realPathIfPresent } from '@utils/files/fsEntryExists';
 import { formatError } from '@utils/errors/errorMessage';
 import { escapesRoot } from '@utils/core/pathCore';
@@ -142,21 +136,19 @@ export const CALL_FIELDS = Object.freeze({
 });
 
 /**
- * `workspaceAbsolutePath` validates the path it resolved and throws when the
- * session has no workspace folder and the target is relative. Under an
- * `Effect.fn` body or an `Effect.forEach` mapper that throw is a defect, where
- * the facade's async call turned it into a typed failure; `Effect.try` keeps
- * the channel, so a no-workspace session still gets a tool error naming the
- * path rather than an unexpected-error defect.
+ * The absolute form of `target` against the session's workspace folder: a
+ * relative path joins it, and with no folder open only an absolute path
+ * resolves.
  */
 const absoluteWorkspacePath = (
   workspaceRoot: string | undefined,
   target: string,
-): Effect.Effect<string, ToolError> =>
-  Effect.try({
-    try: () => workspaceAbsolutePath(workspaceRoot, target),
-    catch: asToolError,
-  });
+): Effect.Effect<string, ToolError> => {
+  if (path.isAbsolute(target)) return Effect.succeed(target);
+  if (!workspaceRoot)
+    return Effect.fail(new ToolError('Workspace path is not available.'));
+  return Effect.succeed(path.join(workspaceRoot, target));
+};
 
 interface InputFileGroup {
   readonly label: string;

@@ -1358,7 +1358,7 @@ resolved against the process's working directory, and an empty one throws.
 function pathToLocationIn(
   workspaceRoot: string | undefined,
   target: string,
-): FileLocation
+): Exclude<FileLocation, { kind: 'runStorage' }>
 ```
 
 ## PerKeyLane

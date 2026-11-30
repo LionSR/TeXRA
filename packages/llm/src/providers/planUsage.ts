@@ -24,8 +24,11 @@ import type { Cause, SchemaAST } from 'effect';
 import type { HttpClientError } from 'effect/http';
 
 import type { PlanRoute } from '../errors.js';
-import { GLM_BASE_URLS, type RegionalBaseUrl } from './providerPlugins.js';
-import { KIMI_CODE_BASE_URL } from './providers.js';
+import {
+  GLM_BASE_URLS,
+  KIMI_CODE_BASE_URL,
+  type RegionalBaseUrl,
+} from './providerPlugins.js';
 
 /** One quota window of a plan, as a share of its limit. */
 export interface PlanUsageWindow {

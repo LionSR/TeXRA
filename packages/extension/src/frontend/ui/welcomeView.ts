@@ -6,7 +6,12 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { CommandId } from '@texra/shared/commands/catalog';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { TEXRA_SITE_URL } from '@ui/copy/guide';
-import { TEXRA_TAGLINE, WELCOME_TITLE } from '@ui/copy/onboarding';
+import {
+  GETTING_STARTED_ACTION_PRESENTATION,
+  ONBOARDING_OPEN_WALKTHROUGH,
+  TEXRA_TAGLINE,
+  WELCOME_TITLE,
+} from '@ui/copy/onboarding';
 import { TEXRA_MARK_COLORS, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 
 /**
@@ -159,7 +164,7 @@ function renderWelcomeHtml(): string {
           <span class="row-name">Start from a sample</span>
           <span class="row-detail">A short paper to try TeXRA on</span>
         </span>
-        <a class="button secondary" href="${createSample}">Create sample project</a>
+        <a class="button secondary" href="${createSample}">${GETTING_STARTED_ACTION_PRESENTATION.createSampleProject.label}</a>
       </div>
       <div class="row">
         <span class="row-text">
@@ -178,7 +183,7 @@ function renderWelcomeHtml(): string {
     </section>
   </div>
   <div class="footer">
-    <a href="${openWalkthrough}">Open walkthrough</a>
+    <a href="${openWalkthrough}">${ONBOARDING_OPEN_WALKTHROUGH.label}</a>
     <a href="${TEXRA_SITE_URL}">Read docs</a>
   </div>
 </body>

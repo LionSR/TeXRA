@@ -8,6 +8,7 @@ import { askNotice } from '@frontend/hosts/VscodeUiHost';
 import { showLoggedErrorMessage } from '@frontend/ui/errorHandlingUtils';
 import { vscodeEditorIntegration } from '@frontend/vscodeEditorIntegration';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
+import { LATEX_FILE_GLOB } from '@texra/shared/latexFileTypes';
 import { askUnlessSilenced } from '@texra/controllers/session/windowNotices';
 import {
   LATEX_WORKSHOP_EXT_ID,
@@ -91,7 +92,7 @@ export function initializeLatexSupport(
 }
 
 /** A failed search propagates: `initializeLatexSupport` logs it and skips the
- *  recommendation, rather than reading "the query failed" as "no .tex files". */
+ *  recommendation, rather than reading "the query failed" as "no LaTeX files". */
 const workspaceContainsLatexFiles = fromHost('workspace.findFiles', async () =>
-  vscode.workspace.findFiles('**/*.tex', '**/node_modules/**', 1),
+  vscode.workspace.findFiles(LATEX_FILE_GLOB, '**/node_modules/**', 1),
 ).pipe(Effect.map((hits) => hits.length > 0));

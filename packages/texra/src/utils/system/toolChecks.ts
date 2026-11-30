@@ -155,6 +155,18 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
 });
 
 /**
+ * Whether this platform's package manager, the one every install command is
+ * written for (`installAdvice`), is installed: the one rule for offering
+ * such a command.
+ */
+export function platformManagerInstalled(appDirs: readonly string[]): boolean {
+  return hasPackageManager(
+    PLATFORM_PACKAGE_MANAGER[osPlatformOf(process.platform)],
+    appDirs,
+  );
+}
+
+/**
  * Detect the first available package manager on the system.
  * Returns 'brew', 'apt', 'scoop', or null if none found. Each answer is a
  * {@link hasPackageManager} PATH lookup, made on each call.
