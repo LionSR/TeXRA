@@ -133,8 +133,6 @@ const addCriticism = Effect.fn('DiagnosticsTool.addCriticism')(function* (
     );
   }
 
-  // Path resolution shares the sink's failure report: both are the "add"
-  // command failing before it could annotate anything.
   const absolutePath = (yield* resolveToolPath(call, path)).absolute;
   const accepted = yield* addCriticismSink({
     absolutePath,

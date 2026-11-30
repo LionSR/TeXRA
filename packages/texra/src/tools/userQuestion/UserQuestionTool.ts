@@ -9,7 +9,6 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   formatResultCount,
-  UserQuestionAnswersSchema,
   type UserQuestionPrompt,
 } from '@texra-ai/worldline/schemas';
 
@@ -126,9 +125,8 @@ const askUserQuestion = Effect.fn('AskUserQuestionTool.execute')(function* (
       );
   }
 
-  const answers = Schema.decodeUnknownSync(UserQuestionAnswersSchema)(
-    decision.answers,
-  );
+  // `requests.open` answers with the decision its row decoded to.
+  const { answers } = decision;
   const answerCount = Object.keys(answers).length;
   if (answerCount === 0) {
     return executed('The user submitted no answers.');
