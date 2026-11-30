@@ -707,6 +707,8 @@ function applyRunEvent(
     case 'run.config': {
       // A process has no model; any other run is on its newest config's.
       const { config } = event;
+      // Trimmed, as its tool calls resolve it (`parseWorkingDirectory`).
+      const workingDirectory = config.workingDirectory?.trim();
       const kept = config.model ?? run.model;
       const model = run.identity.kind === 'process' ? null : kept;
       return {
@@ -715,9 +717,7 @@ function applyRunEvent(
         modelLabel: model === null ? null : getModelLabel(model),
         command: run.identity.kind === 'process' ? config.instruction : null,
         inputFiles: 'inputFiles' in config ? config.inputFiles : [],
-        worktree: config.workingDirectory?.trim()
-          ? { workingDirectory: config.workingDirectory }
-          : null,
+        worktree: workingDirectory ? { workingDirectory } : null,
         program: programOf(config)?.name ?? null,
       };
     }
