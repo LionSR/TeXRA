@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Effect, Exit, Fiber, Latch, Scope, Stream } from 'effect';
+import { Effect, Exit, Fiber, Latch, Option, Scope, Stream } from 'effect';
 import { expect } from 'vitest';
 
 import { SessionBridge } from '@texra/controllers/session/SessionBridge';
@@ -78,4 +78,41 @@ it.effect(
       expect(Exit.isFailure(refused)).toBe(true);
       expect(closed).toEqual(['sidebar', 'sidebar']);
     }).pipe(Effect.scoped, Effect.provide(SessionGraph.hosted)),
+);
+
+it.effect('refuses a waiting replacement once the bridge starts closing', () =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.fork(yield* Effect.scope);
+    const sidebarClosing = yield* Latch.make();
+    const sidebarReleased = yield* Latch.make();
+    const editorClosing = yield* Latch.make();
+    const editorReleased = yield* Latch.make();
+    const bridge = yield* SessionBridge.make({
+      session: yield* TestSession.open(),
+      host: Stream.empty,
+      handleHostCommand: () => Effect.die('No host command expected'),
+      onPortClosed: (id) =>
+        id === sidebar.id
+          ? sidebarClosing.open.pipe(Effect.andThen(sidebarReleased.await))
+          : editorClosing.open.pipe(Effect.andThen(editorReleased.await)),
+    }).pipe(Effect.provideService(Scope.Scope, scope));
+
+    yield* bridge.attach(sidebar);
+    const replacement = yield* Effect.forkChild(bridge.attach(sidebar));
+    yield* sidebarClosing.await;
+    yield* bridge.attach({ ...sidebar, id: 'editor' });
+
+    // The editor closes first and keeps the bridge from reaching the
+    // replacement's scope while the old sidebar's close completes.
+    const close = yield* Effect.forkChild(Scope.close(scope, Exit.void));
+    yield* editorClosing.await;
+    yield* sidebarReleased.open;
+    const attached = yield* Fiber.await(replacement);
+    yield* editorReleased.open;
+    yield* Fiber.join(close);
+
+    expect(Option.getOrUndefined(Exit.findErrorOption(attached))?._tag).toBe(
+      'SessionBridgeClosedError',
+    );
+  }).pipe(Effect.scoped, Effect.provide(SessionGraph.hosted)),
 );
