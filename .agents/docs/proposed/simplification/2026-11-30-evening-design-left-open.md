@@ -151,3 +151,117 @@ Checked and left:
   seam.
 - **`texfmt.ts`** has one caller, `formatter/texFormatter.ts`, which open
   #15333 changes; fold it after that PR lands.
+
+## llm outside the protocol codecs
+
+The part over `packages/llm/src` outside the per-protocol codecs (provider
+and route tables, credentials, sign-in, plan quotas, cost) and the harness's
+model access over them. It landed five changes: the subscription accounts'
+programs fail with the tagged errors they raise, not `Error` (so the harness
+reads a session's `needsReauth` by its tag and the app catches the loopback
+failure by its tag); a device-code sign-in's grant failure is the
+coordinator's `SubscriptionOAuthError` like every other sign-in failure; a
+run's route type has one owner and the route decision is a union, so the
+binding's impossible validation branch is gone; the custom-endpoint rows are
+built from llm's backends instead of a hand list held by a check; and a
+coding plan's `exclusiveCredential` is read from the provider manifest.
+
+### 1. "A plan route bills nothing" is decided twice
+
+`routeConfig` zeroes a plan route's prices and tiers
+(`zeroCostAccessOverrides`, `packages/llm/src/models/modelRoute.ts:254`,
+applied at `:424`), and `turnCost` returns 0 for `billing.plan` before it
+reads any price (`packages/llm/src/models/turnCost.ts:135`), which the
+harness passes as `usageRoute !== 'api-key'`
+(`packages/harness/src/agent/runtime/run/pricing.ts:45`). The flag exists
+for one case the zeroed prices miss: an xAI receipt's own cost
+(`costInUsdTicks`), which a Grok subscription's reply may carry.
+
+Proposed: `turnCost` takes the binding's `BillingRoute` it already has and
+reads the receipt's cost only on `'api-key'`, or the xAI usage decode drops
+`costInUsdTicks` on a plan route; either deletes the boolean. Held back: the
+flag is public API of `@texra-ai/llm` (`turnCost`'s third parameter, used by
+`packages/harness/example/01-llm-turn.ts`), so its shape is a surface
+decision.
+
+### 2. A plan's quota platform is read beside the route's
+
+`planRegion` (`packages/harness/src/agent/runtime/modelAccess/planQuotas.ts:86`)
+reads the provider's region toggle (`providerRegionSetting`, `:90`) to pick
+the GLM quota host, and llm builds that host from `GLM_BASE_URLS[region]`
+(`packages/llm/src/providers/planUsage.ts:98`). The route decision reads the
+same toggles through `readEndpointFacts`
+(`packages/harness/src/model/modelSettings.ts:106`, `chinaPlatforms` at
+`:123`) and picks the platform in `pluginEndpoint`
+(`packages/llm/src/models/modelRoute.ts:275`). Two readers of the toggle and
+two pickers of the platform, with the same default (international).
+
+Proposed: `fetchPlanUsage` takes `Pick<RouteFacts, 'chinaPlatforms'>` and
+picks the host through `pluginEndpoint`; `ProviderRegion` (an
+`@texra-ai/llm/node` export whose one reader is `planQuotas.ts`) and
+`planRegion` go. Held back: the quota cache is keyed by plan and region
+(`EndpointKey`); keying it by the facts changes when a cached answer is
+reused, which wants a decision on the key.
+
+### 3. A sign-in through the app's provider still declares `Error`
+
+`SubscriptionProvider.signIn`
+(`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts:162`)
+declares `Error`, though its failures are now all nameable (the account's
+`SubscriptionFailure`, `LoopbackSignInFailed`, the app's
+`SubscriptionSignInFailed`). `setPreferSubscription` (`:200`) declares
+`ConfigWriteFailed | Error` because `Settings.set` does
+(`packages/harness/src/shared/config/settings.ts:353`, restated at
+`packages/harness/src/model/subscriptionAccess.ts:50`): its slot write
+(`writeSlot`, `settings.ts:249`) fails with the config store's
+`ConfigWriteFailed` or a state store's own tagged failure, widened to
+`Error` there.
+
+Proposed: `writeSlot`, `set` and `reset` declare the two store failures by
+name and the restatements follow; then `signIn` names its union. Held back:
+`Settings` is outside this charter and its writers span every host.
+
+### 4. A session failure rides inside a `ModelError` and is taken out again
+
+A subscription token read that fails inside a request becomes llm's
+`authentication` `ModelError` whose `cause` is the route's
+`RouteUnavailable` (`inRequest`,
+`packages/harness/src/agent/runtime/modelAccess/credentials.ts:71`), and
+`routeFailureOf` (`packages/harness/src/agent/runtime/modelAccess/failureInfo.ts:23`)
+unwraps it again for the run's verdict. The carrier exists because
+`SessionToken.current` must fail with `ModelError`
+(`packages/llm/src/node.ts:43`).
+
+Proposed: `SessionToken` is generic over its caller's failure, and llm's
+transport passes a token failure through untouched; the wrap and the unwrap
+go. Held back: it changes a public llm contract and the Responses transport's
+renewal path, which wants its own change with a WebSocket and HTTP run.
+
+### 5. `DEFAULT_EFFORT` is a public export nobody outside llm reads
+
+`packages/llm/src/index.ts:158` exports it; no package, suite or example
+imports it. Dropping it is a public-surface change of a published 0.x
+package, so it is recorded rather than done.
+
+### Checked and left
+
+- `PLAN_ROUTES` in `packages/llm/src/errors.ts`: moving the plan table out
+  of the error module moves its import cycle with it, as
+  `.agents/docs/proposed/architecture/2026-11-19-a-subscription-plan-is-one-row.md`
+  found.
+- `MODEL_PROVIDERS` and the stored `ApiKeyProviderIdSchema` restate llm's
+  provider ids on purpose: storage owns the enum, and llm's types are checked
+  assignable to it.
+- `isTransientHttpStatus` (`packages/harness/src/tools/timeouts.ts`) and
+  llm's `isRetryableStatus` differ by 409, documented as deliberate.
+- `refuseAmbientHeaders` (`packages/llm/src/api/transport.ts`) reads
+  `process.env`, not the ambient `ConfigProvider`: it guards what the
+  provider SDK itself reads, which is the process environment.
+- `RESPONSES_ROUTES` (`packages/llm/src/api/responsesConfiguration.ts`): no
+  column is constant across its rows.
+- `apiKeyEntry` and `routedApiKeyProvider`
+  (`packages/llm/src/providers/apiProviders.ts`) answer two questions (any
+  API-key entry, and one that can route a model), each with readers.
+- `subscriptionCredential`'s switch per session plan
+  (`packages/harness/src/agent/runtime/modelAccess/credentials.ts`) is the
+  compile stop a new session plan needs.
