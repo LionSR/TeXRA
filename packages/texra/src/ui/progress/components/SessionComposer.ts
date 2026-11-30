@@ -184,17 +184,6 @@ export class SessionComposer extends TexraElement {
         min-width: 0;
         flex: 1 1 auto;
       }
-      .menu-choice {
-        display: grid;
-        gap: var(--wa-space-3xs);
-        max-inline-size: 34ch;
-        white-space: normal;
-      }
-      .menu-choice small {
-        font-size: var(--font-size-xs);
-        line-height: var(--line-height-normal);
-        color: var(--color-text-secondary);
-      }
       .recording::part(base) {
         color: var(--color-error);
       }

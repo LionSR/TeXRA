@@ -43,7 +43,6 @@ export const designTokens: CSSResult = css`
 
     /* Component aliases */
     --background-color: var(--color-bg-secondary);
-    --dropdown-border: var(--wa-form-control-border-color);
 
     /* Typography */
     --font-size: var(--wa-font-size-m);
@@ -172,9 +171,6 @@ export const designTokens: CSSResult = css`
     --textarea-h-m: 6rem;
 
     /* Opacity levels */
-    --opacity-disabled: 0.5;
-    --opacity-subtle: 0.7;
-    --opacity-normal: 0.85;
     --opacity-full: 1;
 
     /* Motion. One easing, two durations; only paint and compositing

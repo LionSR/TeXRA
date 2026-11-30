@@ -38,13 +38,6 @@ export const messageHeaderStyles = css`
     color: var(--color-text-secondary);
     white-space: nowrap;
   }
-  .message-actions {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--wa-space-3xs);
-  }
   /* A formatter's Copy is a light-DOM <copy-button> laid out as its button. */
   .message-header > copy-button > .banner-content-copy {
     flex: none;
