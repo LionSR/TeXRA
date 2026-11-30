@@ -2,8 +2,16 @@
 import Sortable from 'sortablejs';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 
-/** Called with the reordered items after a drag-and-drop. */
-type SortableReorderCallback = (items: string[]) => void;
+interface SortableReorderResult {
+  /** Reordered items array */
+  items: string[];
+}
+
+/**
+ * Callback invoked when items are reordered via drag-and-drop.
+ * @param result - Contains the reordered items array
+ */
+type SortableReorderCallback = (result: SortableReorderResult) => void;
 
 /**
  * Lit reactive controller for managing Sortable.js on a file list element.
@@ -15,10 +23,10 @@ type SortableReorderCallback = (items: string[]) => void;
  *   this,
  *   () => this.fileListElement,
  *   () => this.files,
- *   (items) => this.dispatchEvent(
+ *   (result) => this.dispatchEvent(
  *     SessionUiEvents.surface({
  *       kind: 'launch',
- *       patch: { [this.listId]: items },
+ *       patch: { [this.listId]: result.items },
  *     })
  *   ),
  * );
@@ -78,6 +86,6 @@ export class SortableController implements ReactiveController {
     const [moved] = items.splice(oldIndex, 1);
     items.splice(newIndex, 0, moved);
 
-    this.onReorder(items);
+    this.onReorder({ items });
   }
 }
