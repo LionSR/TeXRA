@@ -79,3 +79,74 @@ record counts as a reader first. About 25 lines.
 - `run.start.identity.agent` restates `run.config`'s `label`, but the
   identity is the run's documented durable authority, read before any
   config.
+
+## llm and app
+
+### 1. A coding plan's `exclusiveCredential` restates the provider manifest
+
+`packages/texra/src/shared/model/codingPlans.ts`: `exclusiveCredential` is
+`true` for Kimi Code and `false` for the GLM Coding Plan, which is exactly
+whether the plan's `apiProvider` is a `plan-key` entry of the provider
+manifest (`kimiCode`, a key of its own) or a `backend` (`glm`, the key an API
+route also takes) in `packages/llm/src/providers/providerPlugins.ts`. Readers:
+`packages/cli/src/chat/tui/apiStatus.ts`,
+`packages/cli/src/chat/tui/forms/ProviderApiKeyForm.tsx`,
+`packages/cli/src/chat/tui/commands/handlers/modelAccessCommands.ts`.
+
+Proposed: read the manifest's kind (an llm export saying whether a provider
+id is a plan's own key) and delete the column.
+
+Held back: coding plans and credentials were outside this sweep's charter,
+and the read needs a new llm export, which is a public-surface decision.
+
+### 2. `invalidatesModelOptions` on the two coding-plan rows is read past the write that takes them
+
+`packages/texra/src/shared/settings/settingSurfaces.ts` sets the flag on
+`KIMI_CODE_PREFER_SETTING` and `GLM_CODING_PLAN_SETTING` (and on the ChatGPT
+context window). `applyStateSettingUpdate`
+(`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`) sends
+both coding-plan rows to `setCodingPlanPreference`, which announces
+`modelAccessChanged` itself, so the flag's announcement there never runs for
+them; only the settings view's `credentialsChanged` repaint
+(`packages/texra/src/controllers/settingsView/settingsViewBody.ts`) reads it, and that is derivable from the coding-plan
+catalog (the `preference` rows of `CODING_PLAN_SUBSCRIPTIONS`).
+
+Held back: deciding whether the repaint belongs to the row or to the plan
+changes what the settings view repaints after a write, which needs the
+settings view run, and the region toggles (which also move endpoints) carry
+no flag, so the column's meaning should be settled first.
+
+### 3. Shapes a UI file reads, derivable where they are produced
+
+Each is a field the producer derives from a fact the reader could derive
+too, held back because the reader is a webview or renderer component this
+sweep did not edit:
+
+- `MissingTool.interchangeable`
+  (`packages/texra/src/shared/session/hostSnapshot.ts`) is
+  `IMAGE_LATEX_TOOLS.includes(name)`; read by
+  `packages/texra/src/ui/progress/components/DependencyBanner.ts`. The wire
+  carries a label, not the name, so the derivation would need the name sent.
+- `InstallCommand.packageManager`
+  (`packages/texra/src/shared/constants/latexToolchain.ts`) is
+  `PLATFORM_PACKAGE_MANAGER[platform]`; read by
+  `packages/texra/src/ui/settings/tabs/LaTeXTab.ts` and
+  `packages/extension/src/commands/git/gitCommands.ts`, neither of which
+  holds the platform the advice was rendered for.
+
+### 4. Checked and refused
+
+- `IMAGE_LIMITS` (`packages/llm/src/protocol.ts`): three identical rows, a
+  column constant across rows on its face, but the table per protocol is the
+  landed design of #15122 (item 2 of `2026-11-19-layer-audit-left-open.md`),
+  waiting for each protocol's own numbers; collapsing it reverses a ruling.
+- `ServiceUnavailable.failure.kind`
+  (`packages/texra/src/controllers/server/client.ts`): every case is
+  branched on (`client.ts`, `packages/cli/src/runtime/platform/cliService.ts`).
+- `TerminalRunFailed.reason` (`packages/texra/src/hosts/uiHosts.ts`): the
+  send-to-terminal tool words its advice by it.
+- `AgentCliProvider` (`packages/texra/src/tools/agentCli/agentCliShared.ts`):
+  its two rows differ in every column.
+- `LATEX_DEPENDENCIES.installs`: not the first or last tool of each `needs`
+  group (the compiler installs `pdflatex` behind `latexmk`, the image tools
+  `gm` beside `magick`), so it is a column of its own.
