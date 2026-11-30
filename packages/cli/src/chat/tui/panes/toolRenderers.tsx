@@ -16,7 +16,6 @@ import { truncateWithEllipsis } from '@texra-ai/worldline/schemas';
 import {
   CUT_BY_RUN_END_NOTE,
   isMcpToolName,
-  toolDisplayKind,
   type ToolSection,
   type ToolSectionFile,
   type TranscriptText,
@@ -328,7 +327,7 @@ function buildStyledLines(
   const { headerPreview, output } = model;
   const toolName = toolRow.log.toolName.trim();
   const elide = options.elide !== false;
-  const isBashKind = toolDisplayKind(toolName) === 'bash';
+  const isBashKind = model.kind === 'bash';
   const failed = model.status === 'failed';
 
   const budget = toolHeaderPreviewBudget(options.width, model.headerLabel);

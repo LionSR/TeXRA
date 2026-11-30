@@ -36,7 +36,11 @@ import {
   normalizeToolName,
 } from '@shared/tools/toolDisplayName';
 import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
-import { toolDisplayKind } from '@shared/tools/toolKind';
+import {
+  isEditLikeToolName,
+  toolDisplayKind,
+  type ToolDisplayKind,
+} from '@shared/tools/toolKind';
 import { collapseWhitespace } from '@utils/text/stringUtils';
 
 import {
@@ -185,6 +189,12 @@ export interface ToolRowModel {
   /** Untruncated single-line "what is this call doing" text; `''` when the
    *  call says nothing beyond its name. Hosts cut it to their own width. */
   readonly headerPreview: string;
+  /** The display treatment the tool's name selects; absent for a tool with
+   *  the generic one. A `bash` call's output is terminal text. */
+  readonly kind?: ToolDisplayKind;
+  /** The call's input draws as an old/new diff: the `edit` kind, and the
+   *  edit tools a delegated agent or a provider names its own way. */
+  readonly isEdit: boolean;
   readonly sections: readonly ToolSection[];
   readonly output: ToolRowOutput;
   /** Untruncated error text. Named `preview` because hosts cut it. */
@@ -432,9 +442,12 @@ export function toolRowModel(
       ? toolTimeoutMs(toolName, input)
       : undefined;
 
+  const kind = toolDisplayKind(toolName);
   return {
     headerLabel: card?.title ?? displayToolName(toolName),
     headerPreview,
+    ...(kind ? { kind } : {}),
+    isEdit: isEditLikeToolName(toolName),
     sections,
     output: shownOutput,
     ...(errorPreview ? { errorPreview } : {}),
@@ -442,7 +455,7 @@ export function toolRowModel(
     showsNoOutputMarker:
       shownOutput.kind === 'empty' &&
       log.status === TOOL_CALL_STATUS.COMPLETED &&
-      (toolDisplayKind(toolName) === 'bash' || isMcpToolName(toolName)),
+      (kind === 'bash' || isMcpToolName(toolName)),
     ...(status ? { status } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(log.exitCode !== undefined ? { exitCode: log.exitCode } : {}),
