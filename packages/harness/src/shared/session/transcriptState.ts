@@ -255,7 +255,6 @@ export interface TranscriptUpdate extends TranscriptWork {
 export function open(
   d: TranscriptUpdate,
   id: string,
-  stageId: string | undefined,
   messageType: MessageType,
   final: boolean,
   level: LogLevel = 'info',
@@ -269,7 +268,6 @@ export function open(
     verbose: d.ctx.debug,
     messageType,
     ...(final ? { finalSeqNo: (d.ix.finalized += 1) } : {}),
-    ...(stageId !== undefined ? { stageId } : {}),
   };
 }
 

@@ -160,13 +160,10 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       }
       write(d, {
         kind: 'tool',
-        base: open(
-          d,
-          event.logId,
-          event.stageId,
-          MESSAGE_TYPES.TOOL_USE,
-          false,
-        ),
+        base: {
+          ...open(d, event.logId, MESSAGE_TYPES.TOOL_USE, false),
+          ...(event.stageId !== undefined && { stageId: event.stageId }),
+        },
         log,
         call,
       });
@@ -215,7 +212,7 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       }
       write(d, {
         kind: 'text',
-        base: open(d, event.id, event.stageId, messageType, false),
+        base: open(d, event.id, messageType, false),
         rowKind: STREAMING_TEXT_ROW_KIND[messageType],
         text: '',
         running: true,
@@ -249,13 +246,7 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       }
       write(d, {
         kind: 'text',
-        base: open(
-          d,
-          d.stampId,
-          event.stageId,
-          MESSAGE_TYPES.MODEL_RESPONSE,
-          true,
-        ),
+        base: open(d, d.stampId, MESSAGE_TYPES.MODEL_RESPONSE, true),
         rowKind: 'assistant',
         text: event.text,
         running: false,

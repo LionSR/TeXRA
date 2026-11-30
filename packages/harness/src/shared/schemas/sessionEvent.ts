@@ -48,7 +48,7 @@ import {
 import { ContextBlobSchema, ToolsOfferedPayloadSchema } from './offeredTools';
 import { HookOutcomePayloadSchema } from './hookOutcome';
 import { WorktreeInfoSchema } from './run';
-import { TraceRowFieldsSchema } from './traceEvent';
+import { CardStageIdSchema, TraceRowFieldsSchema } from './traceEvent';
 import { PositiveIntSchema } from './nonNegativeInt';
 import { ToolFactSchema } from './toolResult';
 
@@ -85,7 +85,6 @@ function durable<T extends string, const F extends Schema.Struct.Fields>(
 ) {
   return Schema.Struct({
     aggregateId: RunIdSchema,
-    stageId: Schema.optional(Schema.String),
     type: Schema.Literal(type),
     ...fields,
   });
@@ -326,10 +325,17 @@ const RunRecordEventDraftSchema = Schema.Union([
 const RunHistoryEventDraftSchema = Schema.Union([
   durable('model.message', { payload: ModelMessagePayloadSchema }),
   durable('context.edit', { payload: ContextEditPayloadSchema }),
-  durable('tool.intent', { payload: ToolIntentPayloadSchema }),
+  /** A call's body starts; under a script's stage, its card's (`stageId`). */
+  durable('tool.intent', {
+    stageId: CardStageIdSchema,
+    payload: ToolIntentPayloadSchema,
+  }),
   /** A call a script issued, with its arguments: committed with its intent. */
   durable('script.call', { payload: ScriptCallPayloadSchema }),
-  durable('tool.result', { payload: ToolResultPayloadSchema }),
+  durable('tool.result', {
+    stageId: CardStageIdSchema,
+    payload: ToolResultPayloadSchema,
+  }),
   durable('tools.offered', { payload: ToolsOfferedPayloadSchema }),
   durable('context.blob', { payload: ContextBlobSchema }),
   durable('hook.outcome', { payload: HookOutcomePayloadSchema }),
