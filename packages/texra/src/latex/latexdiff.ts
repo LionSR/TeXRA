@@ -22,7 +22,6 @@ import type { FileLocation } from '@texra-ai/worldline/schemas';
 import { runTool } from '@texra/utils/system/toolChecks';
 
 // Local file imports
-import { generateDiffFileName } from './latexdiff/diffFileNameManager';
 import {
   LATEXDIFF_CHANGES_ONLY_SETTING,
   LATEXDIFF_MATH_MARKUP_SETTING,
@@ -205,8 +204,9 @@ interface LatexdiffOptions {
   /** Directory latexdiff runs in, named by the caller from the roots it
    *  holds (#12421). */
   readonly cwd: string | undefined;
-  /** Where the diff is written, as {@link generateDiffFileName} names it. */
-  readonly outputDirectory: string;
+  /** The file the diff is written to: the caller names it, so it can
+   *  register the file's removal before the run starts. */
+  readonly outputPath: string;
 }
 
 /**
@@ -244,12 +244,8 @@ export const latexdiff = Effect.fn('latexdiff')(function* (
     options.cwd,
   );
 
-  const { outputDirectory } = options;
-  const diffPath = path.join(
-    outputDirectory,
-    generateDiffFileName(revised.absolutePath),
-  );
-  yield* fs.makeDirectory(outputDirectory, { recursive: true });
+  const diffPath = options.outputPath;
+  yield* fs.makeDirectory(path.dirname(diffPath), { recursive: true });
   yield* fs.writeFileString(diffPath, cleanDiff(stdout, revisedContent));
   yield* Effect.logDebug(
     `latexdiff wrote ${diffPath} for ${base.absolutePath} -> ${revised.absolutePath}`,
