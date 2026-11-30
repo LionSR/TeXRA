@@ -169,8 +169,7 @@ export const markdownStyles: CSSResult = css`
   .markdown-content img {
     max-width: 100%;
     border-radius: var(--border-radius);
-    outline: var(--border-thin) solid
-      light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 10%));
+    outline: var(--border-thin) solid var(--border-hairline);
     outline-offset: calc(-1 * var(--border-thin));
   }
 
