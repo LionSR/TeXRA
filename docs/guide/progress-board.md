@@ -13,12 +13,12 @@ The CLI shows the same streaming reasoning, tool calls, and diffs in `texra chat
 :::
 
 ::: info Background service
-On macOS and Linux, tasks run through the shared background TeXRA service. A task keeps running if you close the window, and another window or `/tasks` in a terminal can follow it. If the service cannot start, the window runs tasks locally instead.
+On macOS and Linux, tasks run through the shared background TeXRA service. A task continues running if you close the window, and another window or `/tasks` in a terminal can monitor it. If the service cannot start, the window runs tasks locally instead.
 :::
 
 <CliHistoryHero />
 
-<p class="hero-caption">The same tasks from a terminal: one tab-separated row each. <code>texra resume</code> continues a stored task.</p>
+<p class="hero-caption">The same tasks listed in a terminal as tab-separated rows. Use <code>texra resume</code> to continue a stored task.</p>
 
 ## Opening the Tasks view
 
@@ -44,7 +44,7 @@ The Tasks view has two parts:
 Lists stored tasks for the project, including tasks started from the CLI or desktop app.
 
 - **Switching tasks**: Select a task's title to view its logs and status in the Content Area.
-- **Renaming or deleting a task**: Each row's <wa-icon library="texra" name="ellipsis"></wa-icon> menu offers **Rename…** and **Delete task**; deleting removes the stored task and its run folder, not just the row. Double-clicking a title also renames it.
+- **Renaming or deleting a task**: Each row's <wa-icon library="texra" name="ellipsis"></wa-icon> menu includes **Rename…** and **Delete task**; deleting permanently removes both the stored task record and its run folder. Double-clicking a title also renames it.
 - **Metadata**: A row's second line shows the run label (assistant or program), when the task was last active, and the model, with an icon for the kind of task.
 
 ## Content area
@@ -56,12 +56,12 @@ This area shows the details for the task selected in the Task list.
 The header summarizes and controls the selected task:
 
 - **Task title**: Displays the title of the current task (select it to
-  rename). Input files stay on the files panel, not on the task row.
-- **Status indicator**: A colored circle shows the current status, with the status word beside it:
+  rename). Input files are listed in the files panel rather than on the task row.
+- **Status indicator**: A colored circle shows the current status, with the status label beside it:
 
 <StatusDotLegend />
 
-<p class="hero-caption">The status dot: green while running or completed, yellow while waiting on you or interrupted, gray when ready for your next message or stopped, red on error.</p>
+<p class="hero-caption">Status indicator colors: green while running or completed, yellow while waiting for input or interrupted, gray when ready for the next message or stopped, and red on error.</p>
 
 - **Token and cost summary**: A footer below the log shows the task's input and output token counts and its estimated cost, including the agents it started.
 - **Header row**: Shows the **Tasks** button, the task's title, status and elapsed time, **Stop** while running (cancels the active request immediately where the provider supports it, or stops after the current API call finishes), **New task**, and the **Task actions** menu (`⋯`).
@@ -77,7 +77,7 @@ The header summarizes and controls the selected task:
     - **Compact conversation**: Summarize earlier turns.
     - **Run again…**: Open the New task form prefilled with the chat's model, instruction, skills, and images to start a fresh task.
   - **Global**: **Open Tasks in Editor** (or **Back to sidebar**).
-- **After a task ends**: The composer area is replaced by a completion bar offering **Fork** (starts a new task with the conversation up to its last finished turn, leaving the original untouched) and, for interrupted tasks, **Resume** (continues from where the task stopped instead of starting over). Hovering over any of your messages after the first also offers **Fork from here**, which branches the conversation before that message and places the message in the composer.
+- **After a task ends**: The composer is replaced by a completion bar with **Fork** (starts a new task from the conversation up to its last completed turn without modifying the original task) and, for interrupted tasks, **Resume** (continues from where the task stopped). Hovering over any of your messages after the first also displays **Fork from here**, which branches the conversation before that message and loads the message into the composer.
 
 ### Checking a launch
 
@@ -85,44 +85,45 @@ When the assistant proposes a helper agent or program, the card shows the model,
 
 ### Auto-approval
 
-An approval card's ▾ menu (**Approve all … in this task**) is where you let a
-task approve a kind of request on its own: **edits**, **commands** or
-**agent work**. Later requests of that kind in the task are approved without
-asking. Edits and commands are independent. Agent work also covers the other
-two, and turning it off returns all three to asking.
+Use an approval card's ▾ menu (**Approve all … in this task**) to
+auto-approve a category of requests for the remainder of the task: **edits**,
+**commands**, or **agent work**. Subsequent requests in that category proceed
+without prompting. **Edits** and **commands** are independent; **agent work**
+covers both, and disabling it re-enables prompts for all three categories.
 
-While a grant is on, the task's header shows an amber chip for it
-(**Auto: edits**, **Auto: commands**, **Auto: agent work**); its × turns the
-grant off. In the narrow sidebar one **Auto** chip stands for all of them,
-and its × turns them all off. The composer's **Approval** chip sets the
-policy a new task starts with. In the CLI, `/status` lists the same grants
-(`auto-approvals: edits, commands`) and `/approval` turns them off.
+Active auto-approval grants appear as amber chips in the task header
+(**Auto: edits**, **Auto: commands**, **Auto: agent work**); select a chip's ×
+button to revoke that grant. In the narrow sidebar, a single **Auto** chip
+represents all active grants, and its × button revokes all of them. Use the
+composer's **Approval** chip to set the initial policy for a new task. In the
+CLI, `/status` lists active grants (`auto-approvals: edits, commands`) and
+`/approval` revokes them.
 
 ### Context utilization
 
-A **Context** gauge next to the token count shows how full the model's context window is, as tokens used, the window size and a percentage. When it climbs toward 100%, the conversation may get compacted automatically, or you may want to start a fresh session. An agent can also replace parts of its own context with text it writes (its `context` tool), for example a long tool output it no longer needs; the transcript shows this as **Agent edited its context** with the number of messages replaced and the tokens freed, and still shows the original messages.
+A **Context** gauge next to the token count shows how full the model's context window is, as tokens used, the window size, and a percentage. As usage approaches 100%, the conversation may be compacted automatically, or you can start a new session. An agent can also replace parts of its own context with text it writes (its `context` tool), for example a long tool output it no longer needs; the transcript shows this as **Agent edited its context** with the number of messages replaced and the tokens freed, and still shows the original messages.
 
 ### After a program run
 
-A program's answer is its last message in the log: the check's verdict and
-what the helper agent reported. To follow up in chat, start a **New task**
-and name the files.
+A program's final message in the log contains the verification verdict and the
+helper agent's report. To follow up in chat, start a **New task** and specify
+the relevant files.
 
 ### Memory
 
-Agents can remember things between sessions. When memory is enabled (toggle in the Settings **Memory** tab), agents keep useful notes about you and your project as Markdown files. The **Memory** tab in Settings, reached with **TeXRA: Open Settings**, opens the two folders they live in. Read the [memory guide](./memory.md) for a full walkthrough.
+When memory is enabled in the Settings **Memory** tab, agents save persistent Markdown notes about your preferences and project across sessions. Open **Settings → Memory** (via **TeXRA: Open Settings**) to access both memory directories. See the [memory guide](./memory.md) for details.
 
 ### Log content
 
 This scrollable area displays the detailed, timestamped logs for the selected agent run.
 
 - **Structure**: Logs are organized into expandable groups (e.g., `Round 1`). Response cycles are logged within the corresponding group. Select the arrow next to a group name to expand or collapse it.
-- **Log levels**: Each line carries an icon for its severity. Debug-level lines and their extra detail are only shown when `texra.logger.debugMode` is set to `true` in `<project>/.texra/config.json` or `~/.texra/v1/global-storage/config.json`; TeXRA does not read VS Code settings.
-- **Agent thinking**: Model reasoning appears in shaded **Thinking** blocks, so you can spot when the model is exploring ideas.
-- **Errors**: Errors are highlighted and often show what went wrong.
+- **Log levels**: Each line displays an icon indicating its severity. Debug-level entries and additional detail appear only when `texra.logger.debugMode` is set to `true` in `<project>/.texra/config.json` or `~/.texra/v1/global-storage/config.json`; TeXRA does not read VS Code settings.
+- **Agent thinking**: Model reasoning appears in shaded **Thinking** blocks, showing intermediate reasoning steps.
+- **Errors**: Errors are highlighted with diagnostic messages where available.
 
 <ProgressLogHero />
 
 <p class="hero-caption">The log: each row is color-keyed by severity (green for info/success, yellow for warnings, red for errors), with expandable nested detail and per-task IDs.</p>
 
-The log content is the main source for diagnosing problems and seeing how TeXRA and the models process your requests. Read the [troubleshooting guide](./troubleshooting.md) for more on using logs.
+The log content is the main source for diagnosing problems and seeing how TeXRA and the models process your requests. See the [troubleshooting guide](./troubleshooting.md) for more on using logs.

@@ -4,61 +4,61 @@ import RunParityHero from '../.vitepress/components/RunParityHero.vue';
 
 # TeXRA
 
-An open-source AI theorist for VS Code, desktop, and the terminal. It handles
-real theory work: deriving results, checking derivations in Wolfram, and
-formalizing proofs in Lean 4, splitting large jobs across helper agents and
-programs. Manuscript preparation, LaTeX tooling, and figures sit alongside your
-research project.
+TeXRA is an open-source AI theorist for VS Code, desktop, and the terminal. It
+assists with theoretical research—deriving results, checking calculations in
+Wolfram, formalizing proofs in Lean 4, and delegating large tasks to helper
+agents and programs—alongside manuscript preparation, LaTeX tooling, and figure
+generation.
 
 <GuideIntroHero />
 
-<p class="hero-caption">A single task, split across three programs in the TeXRA view. Select a delegation to see what it produced.</p>
+<p class="hero-caption">A single task split across three programs in the TeXRA view. Select a delegation to inspect its output.</p>
 
 ## Get started
 
 - [**Installation**](./installation.md): VS Code extension, desktop app, or the `texra` CLI
-- [**First run**](./first-run.md): open a `.tex` file, watch one program work
-- [**Quick start**](./quick-start.md): the longer walkthrough in VS Code
+- [**First run**](./first-run.md): open a `.tex` file and run your first task
+- [**Quick start**](./quick-start.md): step-by-step walkthrough in VS Code
 - [**Desktop app**](./desktop.md): standalone macOS (`.dmg`) and Linux installers
 
 ## Use it
 
-| Task                                       | Workflow                                                             |
-| ------------------------------------------ | -------------------------------------------------------------------- |
-| Verify proofs and derivations              | ask the assistant, see [Programs](./programs.md#everything-else-ask) |
-| Formalize in Lean 4                        | [Lean 4 proofs](./lean.md)                                           |
-| Search literature, no fabricated citations | ask the assistant, see [Research tools](./research-tools.md)         |
-| Tighten prose in a draft                   | [Polish a draft](./workflows/polish-a-draft.md)                      |
-| Fix typos, grammar and notation            | ask the assistant, see [Programs](./programs.md#everything-else-ask) |
-| Build slides from a paper                  | ask the assistant, see [Programs](./programs.md#everything-else-ask) |
-| Generate TikZ figures                      | [TikZ figures](./tikz-figures.md)                                    |
+| Task                                    | Workflow                                                     |
+| --------------------------------------- | ------------------------------------------------------------ |
+| Verify proofs and derivations           | ask the assistant, see [Programs](./programs.md#other-tasks) |
+| Formalize in Lean 4                     | [Lean 4 proofs](./lean.md)                                   |
+| Search literature with verified sources | ask the assistant, see [Research tools](./research-tools.md) |
+| Tighten prose in a draft                | [Polish a draft](./workflows/polish-a-draft.md)              |
+| Fix typos, grammar, and notation        | ask the assistant, see [Programs](./programs.md#other-tasks) |
+| Build slides from a paper               | ask the assistant, see [Programs](./programs.md#other-tasks) |
+| Generate TikZ figures                   | [TikZ figures](./tikz-figures.md)                            |
 
 ## Understand the system
 
-- [**The assistant and programs**](./programs.md): what you can ask for, and every program
-- [**Programs: how they work**](./agent-architecture.md): the coded check
-- [**Multi-agent workflows**](./multi-agent-workflows.md): how the assistant fans work out in parallel
-- [**Models**](./models.md): picking a model for the job
-- [**Tailoring TeXRA**](./customizing.md): project instructions, skills, plugins and your own programs
+- [**The assistant and programs**](./programs.md): built-in programs and chat tasks
+- [**Programs: how they work**](./agent-architecture.md): programmatic verification in built-in programs
+- [**Multi-agent workflows**](./multi-agent-workflows.md): running helper agents and programs in parallel
+- [**Models**](./models.md): choosing a model for a task
+- [**Customizing TeXRA**](./customizing.md): project instructions, skills, plugins, and custom programs
 
 ## Why multi-agent
 
 Theoretical work depends on long chains of steps: a sign error in Section 3
 breaks Appendix C, a Lean proof needs the right lemma to close a goal, and a
 numerical script has to match an analytical formula. The manuscript has its own
-constraints: uniform notation across sections, real citations in BibTeX, and
+constraints: uniform notation across sections, verified citations in BibTeX, and
 figures that compile cleanly.
 
 General-purpose chatbots struggle with this:
 
-- **Hallucinated citations**: without grounded search, models invent references.
-- **Lost structure**: a single prompt rarely keeps theorem environments, `\label`/`\ref` links, BibTeX, and multi-file projects straight at once.
-- **No verification**: raw text output gives you no way to check an algebra step, type-check a proof, or diff what changed.
-- **No tools**: no WolframScript, no Mathlib search by type signature, no compiler in the loop.
+- **Hallucinated citations**: without external search tools, models invent references.
+- **Lost structure**: a single prompt rarely maintains theorem environments, `\label`/`\ref` links, BibTeX entries, and multi-file projects consistently.
+- **No verification**: raw text output provides no way to check an algebra step, type-check a proof, or inspect changes as a diff.
+- **No tools**: no WolframScript, no Mathlib search by type signature, and no compiler in the loop.
 
-TeXRA's assistant and programs call real tools and return verifiable output.
+TeXRA's assistant and programs invoke external tools directly and return verifiable output.
 
-## Three apps, one system
+## Shared workspace across VS Code, desktop, and CLI
 
 The VS Code extension, the desktop app, and the `texra` CLI share the same
 assistant, programs, credentials, and task history. A task started in the CLI appears live in
@@ -91,7 +91,7 @@ TeXRA works in two ways:
 
 <AgentClasses />
 
-<p class="hero-caption">A program runs a helper agent and checks its work in code; the assistant works conversationally with grounded tools.</p>
+<p class="hero-caption">A program runs a helper agent and verifies its output programmatically; the assistant works interactively using external tools.</p>
 
 TeXRA combines three mechanisms: **reflection** (critiquing and revising output),
 **tool use** (checking work against compilers, language servers,
@@ -133,22 +133,22 @@ as results come back).
 
 ## Privacy and data handling
 
-**Bring-your-own-key mode.** API calls go directly from your machine
-to the model provider you chose. TeXRA does not sit between you and
-the provider. Your unpublished proofs, manuscripts, and API keys
-never leave your machine except to the provider endpoint.
+**Personal API keys.** API calls go directly from your machine to the selected
+model provider without passing through TeXRA servers. Your unpublished proofs,
+manuscripts, and API keys are sent only to your chosen provider endpoint.
 
-**Provider subscriptions** (ChatGPT, Grok, Kimi Code and the GLM Coding
-Plan). Requests still go straight from your machine to that provider:
-ChatGPT and Grok via OAuth sign-in, Kimi Code and the GLM Coding Plan via a
-plan-specific key. ChatGPT and Grok connect from the **Settings → Models →
-Subscriptions** tab (or `texra auth chatgpt login` / `/login` in the CLI); Kimi
-Code and the GLM Coding Plan take their key under **Models → API keys**.
+**Provider subscriptions** (ChatGPT, Grok, Kimi Code, and the GLM Coding Plan).
+Requests are also sent directly from your machine to the provider: ChatGPT and
+Grok authenticate via OAuth sign-in, and Kimi Code and the GLM Coding Plan use
+plan-specific keys. Connect ChatGPT and Grok under **Settings → Models →
+Subscriptions** (or run `texra auth chatgpt login` / `/login` in the CLI);
+enter Kimi Code and GLM Coding Plan keys under **Settings → Models → API
+keys**.
 
-API keys, whichever mode you use, stay on your machine, in one owner-only
-`secrets/` folder under `~/.texra` that the extension, the desktop app and the
-CLI share (readable by your user alone; not keychain-encrypted). You can also supply them via environment
-variables or a `.env` file in your project.
+In all modes, API keys are stored locally in `~/.texra/secrets/` (shared across
+the extension, desktop app, and CLI, with owner-only file permissions; not
+keychain-encrypted). You can also supply them via environment variables or a
+`.env` file in your project.
 
 ## Support
 

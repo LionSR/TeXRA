@@ -21,7 +21,7 @@ const rows = [
   {
     icon: 'chart-line',
     use: 'Complex tasks',
-    note: 'Powerful flagship models',
+    note: 'Flagship models',
     models: [
       'anthropic/claude-fable-5-2',
       'anthropic/claude-opus-5-5',

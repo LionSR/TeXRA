@@ -16,28 +16,28 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
     <span class="trust-icon" aria-hidden="true">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/></svg>
     </span>
-    <h3>Output you can check</h3>
-    <p>Derivations are checked in Wolfram, proofs compile in Lean 4, citations resolve to real database entries. Edits arrive as diffs you read line by line before they touch your files.</p>
+    <h3>Verifiable output</h3>
+    <p>Derivations are checked in Wolfram, proofs compile in Lean 4, and citations resolve to database records. File edits are presented as line-by-line diffs for review before being applied.</p>
   </div>
   <div class="trust-card">
     <span class="trust-icon" aria-hidden="true">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18.5" r="2.5"/><circle cx="19" cy="18.5" r="2.5"/><path d="M12 7.5v3.5M12 11h-7v5M12 11h7v5"/></svg>
     </span>
-    <h3>One assistant, many hands</h3>
-    <p>You tell one assistant what you need. It splits a large job across helper agents and programs that search, compute, review, and formalize, each with only the tools its piece needs.</p>
+    <h3>Multi-agent delegation</h3>
+    <p>A single assistant breaks complex tasks into subtasks and delegates them to helper agents and programs for literature search, computation, review, and formalization, each scoped to the tools it needs.</p>
   </div>
   <div class="trust-card">
     <span class="trust-icon" aria-hidden="true">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
     </span>
-    <h3>Your keys, direct to the model</h3>
-    <p>Use your own API keys or existing ChatGPT, Grok, Kimi Code, or GLM subscriptions. Requests go straight from your machine to the provider.</p>
+    <h3>Direct provider connections</h3>
+    <p>Use your own API keys or existing ChatGPT, Grok, Kimi Code, or GLM subscriptions. Requests are sent directly from your machine to the model provider.</p>
   </div>
 </section>
 
 <section class="architecture-section">
-  <h2>One assistant, programs for every stage</h2>
-  <p class="arch-subtitle">You describe the problem. The assistant breaks it into sub-tasks, runs helper agents and programs in parallel, and returns results you approve before they touch your files.</p>
+  <h2>Architecture across the research workflow</h2>
+  <p class="arch-subtitle">Describe the task and the assistant decomposes it into subtasks, runs helper agents and programs in parallel, and presents edits for review before modifying files.</p>
 
   <!-- Research Lifecycle -->
   <div class="lifecycle">
@@ -127,7 +127,7 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg>
       </div>
       <div class="orch-label">Assistant</div>
-      <div class="orch-desc">Breaks work into sub-tasks, starts helper agents and programs, coordinates results</div>
+      <div class="orch-desc">Decomposes tasks, launches helper agents and programs, and coordinates results</div>
     </div>
     <div class="paradigm paradigm-tooluse">
       <div class="paradigm-label">Chat</div>
@@ -175,14 +175,14 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
     <div class="case-card">
       <span class="case-label">Verify</span>
       <h3>Formalizing subadditivity of entropy in Lean 4</h3>
-      <p>The assistant (or the <code>prove</code> program) searches Loogle for the right Mathlib lemma, reads the proof state, adds a missing hypothesis, and produces a proof that compiles with zero errors.</p>
+      <p>The assistant (or the <code>prove</code> program) searches Loogle for relevant Mathlib lemmas, inspects the proof state, adds missing hypotheses, and produces a proof that compiles without errors.</p>
     </div>
   </div>
 </section>
 
 <section class="bottom-cta">
-  <h2>Start in under two minutes</h2>
-  <p>Download the <a href="/guide/desktop">Desktop App</a> for macOS or Linux, install the VS Code extension from the Marketplace, or run the CLI (<code>npm install -g @texra-ai/cli</code>); add your own API key or connect a provider subscription, and run your first task.</p>
+  <h2>Get started</h2>
+  <p>Download the <a href="/guide/desktop">Desktop App</a> for macOS or Linux, install the VS Code extension from the Marketplace, or install the CLI (<code>npm install -g @texra-ai/cli</code>). Add an API key or connect a provider subscription to run your first task.</p>
   <div class="cta-buttons">
     <a :href="DESKTOP_RELEASE.macDmg.href" class="cta-button cta-primary">Download for macOS (.dmg)</a>
     <a href="/guide/desktop" class="cta-button cta-secondary">All desktop downloads</a>
@@ -197,36 +197,36 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 
   <details>
     <summary>What models does it support?</summary>
-    <p>OpenAI, Anthropic Claude, Google Gemini, DeepSeek, xAI Grok, Moonshot Kimi, Qwen, GLM, MiniMax, Meta Muse, and any OpenAI-compatible endpoint. Bring your own API key, or use a provider subscription you already pay for (ChatGPT, Grok, Kimi Code and the GLM Coding Plan). Each helper agent or program the assistant starts can run a different model.</p>
+    <p>OpenAI, Anthropic Claude, Google Gemini, DeepSeek, xAI Grok, Moonshot Kimi, Qwen, GLM, MiniMax, Meta Muse, and any OpenAI-compatible endpoint. Use your own API key or an existing provider subscription (ChatGPT, Grok, Kimi Code, and the GLM Coding Plan). Each helper agent or program launched by the assistant can use a different model.</p>
   </details>
 
   <details>
     <summary>Does it work with Overleaf?</summary>
-    <p>Yes, via git sync. Read the <a href="/guide/working-with-overleaf">Overleaf guide</a>.</p>
+    <p>Yes, via Git sync. See the <a href="/guide/working-with-overleaf">Overleaf guide</a>.</p>
   </details>
 
   <details>
     <summary>Does it work with Lean 4?</summary>
-    <p>Yes: Loogle search, proof state inspection, diagnostics, build and cache management. TeXRA spawns its own Lean server in every build (VS Code, desktop and CLI), so you only need elan (<code>lake</code> on PATH) and a Lake project.</p>
+    <p>Yes: Loogle search, proof state inspection, diagnostics, build and cache management. TeXRA spawns its own Lean server in every host (VS Code, desktop, and CLI), so you only need elan (<code>lake</code> on PATH) and a Lake project.</p>
   </details>
 
   <details>
     <summary>Can I use it without VS Code?</summary>
-    <p>Yes. Download the standalone <a href="/guide/desktop">Desktop App</a> (signed macOS <code>.dmg</code> and Linux installers available now), or use the <code>@texra-ai/cli</code> terminal client for interactive sessions, scripts, CI, and remote machines (<a href="/guide/texra-cli">CLI guide</a>).</p>
+    <p>Yes. Download the standalone <a href="/guide/desktop">Desktop App</a> (signed macOS <code>.dmg</code> and Linux installers), or use the <code>@texra-ai/cli</code> terminal client for interactive sessions, scripts, CI, and remote machines (<a href="/guide/texra-cli">CLI guide</a>).</p>
   </details>
 
   <details>
     <summary>Is my data private?</summary>
-    <p>Yes. Model calls go directly from your machine to the provider, whether you use your own API key or a provider subscription. TeXRA does not sit between you and the model. TeXRA sends anonymous usage metadata (built-in program name, model, token counts), never prompts or document content, and you can turn it off; read <a href="/guide/configuration#usage-logging">Usage logging</a>.</p>
+    <p>Yes. Model calls go directly from your machine to the provider, whether you use an API key or a provider subscription; requests do not pass through TeXRA servers. TeXRA collects optional anonymous usage metadata (built-in program name, model, and token counts), excluding prompts and document content. See <a href="/guide/configuration#usage-logging">Usage logging</a> for details and opt-out instructions.</p>
   </details>
 
   <details>
     <summary>Is TeXRA open source?</summary>
-    <p>Yes. The VS Code extension, desktop app, CLI, and agent runtime are published under the Apache 2.0 license, and you run them with your own model keys or subscriptions. Read the <a href="/guide/open-source">open source guide</a>.</p>
+    <p>Yes. The VS Code extension, desktop app, CLI, and agent runtime are published under the Apache 2.0 license, and you run them with your own model keys or subscriptions. See the <a href="/guide/open-source">open source guide</a>.</p>
   </details>
   <details>
-    <summary>Can I tailor TeXRA to my project?</summary>
-    <p>Yes. Put your project's conventions in <code>AGENTS.md</code>, add skills, and install plugins that carry skills and programs of your own. Read <a href="/guide/customizing">Tailoring TeXRA</a>.</p>
+    <summary>Can I customize TeXRA for my project?</summary>
+    <p>Yes. Add project conventions in <code>AGENTS.md</code>, define custom skills, and install plugins that provide additional skills and programs. See <a href="/guide/customizing">Customizing TeXRA</a>.</p>
   </details>
 
   <details>

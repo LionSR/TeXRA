@@ -1,6 +1,6 @@
 # Open source projects
 
-Research tools benefit from community collaboration. TeXRA's client software is open source, and so are several satellite projects it builds on, so developers, researchers, and tool builders can use and contribute to them independently.
+TeXRA's client software and several supporting projects are open source, so developers and researchers can use and contribute to them independently.
 
 ## TeXRA
 
@@ -17,13 +17,13 @@ TeXRA's client software is licensed under the Apache License 2.0: the agent runt
 
 ## llm-zoo
 
-**One package to look up any LLM's pricing, capabilities, and context window.**
+**A TypeScript package for looking up LLM pricing, capabilities, and context windows.**
 
 [![npm](https://img.shields.io/npm/v/llm-zoo)](https://www.npmjs.com/package/llm-zoo)
 [![GitHub](https://img.shields.io/github/stars/texra-ai/llm-zoo)](https://github.com/texra-ai/llm-zoo)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/texra-ai/llm-zoo/blob/main/LICENSE)
 
-Keeping track of LLM pricing, context windows, and capabilities across providers is hard. **llm-zoo** is a single, typed package (its only peer dependency is `effect`) covering 140+ models from Claude, GPT, Gemini, DeepSeek, Grok, and more.
+**llm-zoo** is a typed package (with `effect` as its only peer dependency) containing pricing, context windows, and capabilities for 140+ models from Anthropic, OpenAI, Google, DeepSeek, xAI, and other providers.
 
 ### Highlights
 
@@ -31,7 +31,7 @@ Keeping track of LLM pricing, context windows, and capabilities across providers
 - **No dependencies** beyond the `effect` peer dependency, with full TypeScript support
 - **Tree-shakeable** for efficient bundling
 - **Effect Schema** for runtime validation and wire shapes
-- **Always current**: pricing and capabilities are updated regularly
+- **Regularly updated**: pricing and capability metadata are updated as providers release or revise models
 
 ### Quick start
 
@@ -142,7 +142,7 @@ Then configure your MCP client to connect to the running server.
 [![GitHub](https://img.shields.io/github/stars/texra-ai/texra-scientific-skills)](https://github.com/texra-ai/texra-scientific-skills)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/texra-ai/texra-scientific-skills/blob/main/LICENSE)
 
-TeXRA's capabilities, packaged as portable agent skills. **texra-scientific-skills** distributes specialized skills for working with LaTeX manuscripts, mathematical content, and scientific communication, usable as Claude Code plugins or Codex skill bundles.
+**texra-scientific-skills** packages TeXRA's workflows for LaTeX manuscripts, mathematical content, and scientific communication as portable agent skills usable with TeXRA, Claude Code, and Codex.
 
 ### Skills
 
@@ -212,20 +212,20 @@ You can also install the skills through Codex or by symlinking individual skill 
 
 ## Zotero cleanup (zotcleanup)
 
-**Point an AI agent at your Zotero library and let it fix the metadata, previewing every change before it writes.**
+**An agent skill and dry-run-safe scripts for correcting Zotero library metadata, with change previews before writing.**
 
 [![GitHub](https://img.shields.io/github/stars/texra-ai/zotero-cleanup-skills)](https://github.com/texra-ai/zotero-cleanup-skills)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/texra-ai/zotero-cleanup-skills/blob/main/LICENSE)
 
-A working Zotero library accumulates errors. **zotcleanup** is a Claude Code / Codex skill plus independent, **dry-run-safe** scripts, built on [pyzotero](https://github.com/urschrei/pyzotero), arXiv, and Crossref, that fix it one reviewable pass at a time. Every value is looked up from a named authority (arXiv, Crossref, DBLP) above a match threshold; nothing is guessed, and nothing is written until you pass `--apply`.
+**zotcleanup** provides a Claude Code / Codex skill and standalone, **dry-run-safe** scripts built on [pyzotero](https://github.com/urschrei/pyzotero), arXiv, and Crossref for cleaning Zotero library metadata in reviewable passes. Replacement values are queried from arXiv, Crossref, or DBLP above a match threshold rather than inferred, and no changes are written until you pass `--apply`.
 
 ### What it fixes
 
-- **Stale item types**: arXiv preprints that were published long ago but are still typed `preprint`
+- **Stale item types**: published papers that still have the `preprint` item type from arXiv
 - **Inconsistent venues**: one journal under several names (`Phys Rev Lett`, `Physical Review Letters`, …)
-- **Import gunk**: `{{braces}}`, `&amp;`, all-caps names, and broken escapes in titles and authors
-- **Placeholder DOIs**: ResearchGate / DataCite stand-ins replaced with the real DOI
-- **Unfiled references**: hundreds of loose items organized
+- **Malformed import text**: `{{braces}}`, `&amp;`, all-caps names, and broken escapes in titles and author fields
+- **Placeholder DOIs**: ResearchGate or DataCite placeholder DOIs replaced with publisher DOIs
+- **Unfiled references**: unfiled library items sorted into collections
 
 ### Quick start
 

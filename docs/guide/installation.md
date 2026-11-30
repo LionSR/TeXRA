@@ -15,7 +15,7 @@ Install TeXRA as a standalone [Desktop App](./desktop.md), a VS Code extension, 
 - **Internet Connection**: Required for model API calls
 
 ::: info Usage logging
-TeXRA logs anonymous usage metadata (model, token counts, cost, timing — never prompts, files, or paths) under a random install ID. Opt out anytime with `TEXRA_NO_TELEMETRY=1`, `DO_NOT_TRACK=1`, or `"texra.telemetry.enabled": false`. See [Usage logging](./configuration.md#usage-logging).
+TeXRA logs anonymous usage metadata (model, token counts, cost, and timing; prompts, files, and paths are not collected) under a random install ID. Opt out at any time with `TEXRA_NO_TELEMETRY=1`, `DO_NOT_TRACK=1`, or `"texra.telemetry.enabled": false`. See [Usage logging](./configuration.md#usage-logging).
 :::
 
 ## Desktop App
@@ -59,7 +59,7 @@ brew install texra-ai/tap/texra
 ```
 
 ::: details Linux / WSL `EACCES` permission errors with npm
-If a system-wide Node.js install fails with `EACCES`, use a version manager ([nvm](https://github.com/nvm-sh/nvm) or [fnm](https://github.com/Schniz/fnm)) or point npm at a user-owned prefix:
+If a system-wide Node.js install fails with `EACCES`, use a version manager ([nvm](https://github.com/nvm-sh/nvm) or [fnm](https://github.com/Schniz/fnm)) or configure npm to use a user-owned prefix:
 
 ```bash
 npm config set prefix ~/.npm-global
@@ -68,7 +68,7 @@ npm install -g @texra-ai/cli
 ```
 :::
 
-Read the [TeXRA CLI guide](./texra-cli.md) for usage, shell completion, and project defaults.
+See the [TeXRA CLI guide](./texra-cli.md) for usage, shell completion, and project defaults.
 
 ### From VSIX file
 
@@ -82,7 +82,7 @@ For compiling and diffing LaTeX documents, you need a local **LaTeX distribution
   min="220px"
   :cards="[
     { icon: 'file-code', title: 'LaTeX distribution', tag: 'For LaTeX', tagVariant: 'accent', desc: 'Required for compiling and rendering .tex; optional for chat, code, or Lean.', chips: [{ text: 'MiKTeX / TeX Live', variant: 'neutral' }] },
-    { icon: 'diff-multiple', title: 'Perl', tag: 'Optional', tagVariant: 'neutral', desc: 'Backs the latexindent and latexdiff scripts.', chips: [{ text: 'auto-format', variant: 'info' }, { text: 'latexdiff', variant: 'info' }] },
+    { icon: 'diff-multiple', title: 'Perl', tag: 'Optional', tagVariant: 'neutral', desc: 'Required by the latexindent and latexdiff scripts.', chips: [{ text: 'auto-format', variant: 'info' }, { text: 'latexdiff', variant: 'info' }] },
     { icon: 'image', title: 'GraphicsMagick / ImageMagick', tag: 'Optional', tagVariant: 'neutral', desc: 'Figure and image processing.', chips: [{ text: 'figures', variant: 'info' }] },
     { icon: 'file-pdf', title: 'Ghostscript', tag: 'Optional', tagVariant: 'neutral', desc: 'Rasterizes PDF figures for the image tools above.', chips: [{ text: 'figures', variant: 'info' }] }
   ]"
@@ -135,7 +135,7 @@ pdflatex --version
 
 #### macOS
 
-Install **TeX Live** through [Homebrew](#homebrew). This is the recommended option for most TeXRA users: it is smaller, stays current with `brew upgrade`, and skips the Mac-specific GUI apps that VS Code users don't need:
+Install **TeX Live** through [Homebrew](#homebrew). This is the recommended option for most TeXRA users: it has a smaller footprint, updates through `brew upgrade`, and omits the macOS GUI apps that VS Code users do not need:
 
 ```bash
 brew install texlive
@@ -170,12 +170,12 @@ pdflatex --version
 ### Perl
 
 ::: info OPTIONAL
-Perl backs the `latexindent` and `latexdiff` LaTeX tools (both are Perl scripts). You only need it if you use auto-formatting or `latexdiff`. It ships with macOS and with TeX Live, and is present on most Linux installs, but **not** with MiKTeX, and not on minimal or container Linux images. Check with `perl --version` rather than assuming.
+`latexindent` and `latexdiff` are Perl scripts and require Perl. You only need Perl if you use auto-formatting or `latexdiff`. Perl is included with macOS and TeX Live and is present on most Linux installations, but it is **not** included with MiKTeX or minimal/container Linux images. Verify availability with `perl --version`.
 :::
 
 #### Windows
 
-TeX Live for Windows ships its own Perl, so `latexindent` and `latexdiff` work without further setup. **MiKTeX does not bundle Perl.** If you installed MiKTeX (the option recommended above for beginners), install Perl separately:
+TeX Live for Windows includes Perl, so `latexindent` and `latexdiff` work with no additional setup. **MiKTeX does not bundle Perl.** If you installed MiKTeX (the option recommended above for beginners), install Perl separately:
 
 1. Download [Strawberry Perl](https://strawberryperl.com/)
 2. Run the installer, which adds Perl to your PATH
@@ -185,7 +185,7 @@ TeX Live for Windows ships its own Perl, so `latexindent` and `latexdiff` work w
 perl --version
 ```
 
-If you skip this on MiKTeX, TeXRA still compiles documents; only auto-formatting and `latexdiff` are unavailable. The Setup Assistant flags the missing dependency and points to the same download.
+If you skip this on MiKTeX, TeXRA still compiles documents; only auto-formatting and `latexdiff` are unavailable. The Setup Assistant detects the missing dependency and links to the same download.
 
 #### macOS
 
@@ -201,7 +201,7 @@ sudo apt-get install perl
 ### GraphicsMagick/ImageMagick
 
 ::: tip OPTIONAL
-Needed only for TeXRA's figure and image processing features. GraphicsMagick is the recommended option for better performance; ImageMagick is a drop-in alternative.
+Needed only for TeXRA's figure and image processing features. GraphicsMagick is recommended for better performance; ImageMagick is also supported.
 :::
 
 #### GraphicsMagick
@@ -267,7 +267,7 @@ sudo apt-get install ghostscript
 
 ## Setting up API keys
 
-TeXRA talks to model providers directly with an API key you supply. You need a key from at least one provider (Anthropic, OpenAI, Google, etc.), and you give it to TeXRA the same way on every platform: the key is named `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` and so on.
+TeXRA sends requests directly to model providers using your API key. You need a key from at least one provider (such as Anthropic, OpenAI, or Google), configured with the same standard environment variable names (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, etc.) on every platform.
 
 ### In VS Code or the desktop app
 
@@ -296,16 +296,16 @@ texra auth grok login
 texra auth chatgpt status
 ```
 
-Read the [TeXRA CLI guide](./texra-cli.md) for provider keys, subscriptions, and project defaults.
+See the [TeXRA CLI guide](./texra-cli.md) for provider keys, subscriptions, and project defaults.
 
 ::: info Getting API Keys
 
-- **OpenAI API Key**: Available from [OpenAI API](https://platform.openai.com/api-keys); a ChatGPT Pro or Business plan includes [monthly API credits](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions) that this key can spend once you claim them for an API organization you own
-- **Anthropic API Key**: Available from [Claude Console](https://platform.claude.com/settings/keys); a Claude Max or Team plan includes [monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that this key can spend once you link a Console organization to the plan
+- **OpenAI API Key**: Available from [OpenAI API](https://platform.openai.com/api-keys); ChatGPT Pro and Business plans include [monthly API credits](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions) usable with this key once you claim them for an API organization you own
+- **Anthropic API Key**: Available from [Claude Console](https://platform.claude.com/settings/keys); Claude Max and Team plans include [monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) usable with this key once you link a Console organization to the plan
 - **Google API Key**: Available from [Google AI Studio](https://aistudio.google.com/app/apikey)
 - **xAI API Key**: Available from [xAI Console](https://console.x.ai/)
 - **DeepSeek API Key**: Available from [DeepSeek Platform](https://platform.deepseek.com/api_keys)
-- **Moonshot API Key**: Available from [Moonshot Console](https://platform.moonshot.cn/console); a Kimi Code plan key (`KIMI_CODE_API_KEY`) is a separate slot alongside it
+- **Moonshot API Key**: Available from [Moonshot Console](https://platform.moonshot.cn/console); a Kimi Code plan key (`KIMI_CODE_API_KEY`) is configured separately
 - **DashScope API Key**: Available from [DashScope Console](https://dashscope.aliyun.com/api-console/)
 - **MiniMax API Key**: Available from [MiniMax Platform](https://platform.minimax.io/) (international) or [MiniMax China](https://platform.minimaxi.com/) (China region)
 - **GLM API Key**: Available from [Z.AI](https://z.ai/) (international) or [BigModel](https://open.bigmodel.cn/) (China region)
@@ -324,4 +324,4 @@ If an issue persists, check the [troubleshooting guide](/guide/troubleshooting) 
 
 ## Next steps
 
-Read [First run](./first-run.md) or the [Quick start guide](/guide/quick-start) to run your first task.
+See [First run](./first-run.md) or the [Quick start guide](/guide/quick-start) to run your first task.

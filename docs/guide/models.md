@@ -10,15 +10,15 @@ TeXRA connects directly to models from Anthropic, OpenAI, Google, DeepSeek, Moon
 
 <ModelPickerHero />
 
-<p class="hero-caption">The model picker: one entry per model, named by its model reference, with a <code>T</code> badge on models that think, and a hover popover showing context window and per-1M token pricing.</p>
+<p class="hero-caption">The model picker: one entry per model, identified by its model reference, with a <code>T</code> badge on reasoning-capable models and a hover popover showing context window and per-1M token pricing.</p>
 
 **Model references.** A model is named `provider/id`, where `id` is the provider's own API model ID: `anthropic/claude-opus-5-5`, `openai/gpt-6.1-sol`. Wherever you type a model (`--model` or `.texra/config.json`), you can add:
 
-- `@effort` to set the reasoning effort: `@low`, `@medium`, `@high`, `@xhigh`, or `@max` (for example `anthropic/claude-opus-5-5@high`); a few models, such as Muse Spark, also take `@minimal`
+- `@effort` to set the reasoning effort: `@low`, `@medium`, `@high`, `@xhigh`, or `@max` (for example `anthropic/claude-opus-5-5@high`); a few models, such as Muse Spark, also accept `@minimal`
 - `@none` to turn thinking off, on models that allow it (for example `deepseek/deepseek-v4-pro@none`)
 - `+pro` to run an OpenAI model in pro reasoning mode (for example `openai/gpt-6.1-sol+pro`)
 
-Thinking and non-thinking versions of a model are one entry, not separate models. Without an `@effort`, TeXRA uses the level you last picked for that model in the model picker, otherwise **medium**, for every model. Each model remembers its own level, so switching back to a model returns to the level you last used with it. If a model does not offer the level you ask for, TeXRA uses the nearest level it does offer (a tie goes to the higher level, so `medium` on a model with only `low`, `high`, and `max` runs at `high`), and the run log says so. The CLI's `--model` and `texra models show` also take a model's bare API ID or label when it names exactly one model (`claude-opus-5-5`, `Opus 5.5`, or `opus55`); `.texra/config.json` takes the reference.
+Thinking and non-thinking variants of a model share a single entry. When no `@effort` suffix is given, TeXRA uses the last effort level selected for that model in the model picker, defaulting to **medium**. Effort levels are saved per model, so returning to a model restores its last-used level. If a model does not support the requested level, TeXRA uses the nearest supported level (rounding up on a tie, so `medium` on a model offering only `low`, `high`, and `max` runs at `high`) and records the adjustment in the run log. The CLI's `--model` flag and `texra models show` also accept a bare API ID or label when unambiguous (`claude-opus-5-5`, `Opus 5.5`, or `opus55`), whereas `.texra/config.json` requires the full `provider/id` reference.
 
 ## Anthropic models
 
@@ -27,19 +27,19 @@ Thinking and non-thinking versions of a model are one entry, not separate models
 | `anthropic/claude-fable-5-2`  | Newest flagship, 1M context, adaptive thinking   | $$$$ | Slow   |
 | `anthropic/claude-fable-5-1`  | Previous flagship, 1M context, adaptive thinking | $$$$ | Slow   |
 | `anthropic/claude-opus-5-5`   | Long-running agentic work                        | $$$  | Medium |
-| `anthropic/claude-sonnet-5-5` | All-rounder, always-on adaptive thinking         | $$$  | Medium |
+| `anthropic/claude-sonnet-5-5` | General-purpose, always-on adaptive thinking     | $$$  | Medium |
 | `anthropic/claude-haiku-5-5`  | Fast; `@none` for fastest responses              | $    | Fast   |
 
 Fable 5.2, Fable 5.1, Opus 5.5, and Sonnet 5.5 (and the older Opus 4.6 through Opus 5, Sonnet 4.6, and Sonnet 5) include the full 1M context window at standard pricing, with no opt-in or
 beta header required. Haiku 5.5 (`anthropic/claude-haiku-5-5`) also has a 1M context window, billed at $0.10 / $0.50 per 1M tokens up to 100K input tokens ($0.50 / $2.50 above 100K), with adaptive thinking on by default and `@none` to turn thinking off. Haiku 4.5, Opus 4.5, and Sonnet 4.5 use a 200K context window.
 
-Claude Fable 5.2 (`anthropic/claude-fable-5-2`, $8 / $40 per 1M tokens) and Fable 5.1 (`anthropic/claude-fable-5-1`, $10 / $50) are Anthropic's most capable models. Thinking is always on (adaptive, with summarized reasoning), so they do not take `@none`. Both support the full reasoning-effort range up to `@xhigh` and `@max`, and are eligible for context compaction in tool-use mode.
+Claude Fable 5.2 (`anthropic/claude-fable-5-2`, $8 / $40 per 1M tokens) and Fable 5.1 (`anthropic/claude-fable-5-1`, $10 / $50) are Anthropic's most capable models. Thinking is always on (adaptive, with summarized reasoning), so they do not accept `@none`. Both support the full reasoning-effort range up to `@xhigh` and `@max`, and are eligible for context compaction in tool-use mode.
 
-Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) costs $2 / $10 per 1M tokens with a 1M context window. Thinking is always on (adaptive), so it does not take `@none`. It supersedes Sonnet 5 (`anthropic/claude-sonnet-5`), which is now deprecated.
+Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`) costs $2 / $10 per 1M tokens with a 1M context window. Thinking is always on (adaptive), so it does not accept `@none`. It supersedes Sonnet 5 (`anthropic/claude-sonnet-5`), which is now deprecated.
 
 Claude Opus 5.5 (`anthropic/claude-opus-5-5`) is built for long-running agentic coding and knowledge work at $4 / $20 per 1M tokens, below Opus 5. Like Fable, thinking is always on, and it accepts the full effort range up to `@max`.
 
-TeXRA's reasoning-effort selector maps to Anthropic's effort levels automatically: pick `anthropic/claude-opus-5-5` or `anthropic/claude-fable-5-2` with Extra High (`@xhigh`) or Max (`@max`) for the strongest agentic coding and long-horizon tasks. Opus 5.5 and Fable read dense charts, diagrams, and screenshots more precisely than earlier models. TeXRA downscales images above `texra.maxImageDimension` (default 2000px) before sending, so raise that setting to send higher-resolution figures.
+TeXRA's reasoning-effort selector maps to Anthropic's effort levels automatically: select `anthropic/claude-opus-5-5` or `anthropic/claude-fable-5-2` with Extra High (`@xhigh`) or Max (`@max`) for complex agentic coding and long-horizon tasks. Opus 5.5 and Fable read dense charts, diagrams, and screenshots more precisely than earlier models. TeXRA downscales images above `texra.maxImageDimension` (default 2000px) before sending, so raise that setting to send higher-resolution figures.
 
 ## OpenAI models
 
@@ -52,29 +52,29 @@ TeXRA's reasoning-effort selector maps to Anthropic's effort levels automaticall
 | `openai/gpt-6.1-terra` | Lower-cost reasoning               | $$   | Fast  |
 | `openai/gpt-6-luna`    | Budget reasoning                   | $    | Fast  |
 
-GPT-6.2 Astra (`openai/gpt-6.2-astra`, $8 / $40 per 1M tokens) and GPT-6 Astra (`openai/gpt-6-astra`, $10 / $50) are OpenAI's most capable models for the hardest end-to-end work; both support reasoning effort up to `@max`. GPT-6 Astra is also available in Codex for Pro, Enterprise, and Business Premium subscribers. Note the long-context pricing across the GPT-6 series: prompts above 272K input tokens bill at 2x input/cache and 1.5x output for the full request.
+GPT-6.2 Astra (`openai/gpt-6.2-astra`, $8 / $40 per 1M tokens) and GPT-6 Astra (`openai/gpt-6-astra`, $10 / $50) are OpenAI's flagship models for complex end-to-end tasks; both support reasoning effort up to `@max`. GPT-6 Astra is also available in Codex for Pro, Enterprise, and Business Premium subscribers. Note the long-context pricing across the GPT-6 series: prompts above 272K input tokens bill at 2x input/cache and 1.5x output for the full request.
 
-GPT-6.2 Sol (`openai/gpt-6.2-sol`, $2 / $10), GPT-6.1 Sol (`openai/gpt-6.1-sol`, $2 / $10), GPT-6.1 Terra (`openai/gpt-6.1-terra`, $1 / $5), and GPT-6 Luna (`openai/gpt-6-luna`, $0.10 / $0.50) bring Astra's advances to faster, lower-cost tiers with reasoning effort up to `@max` and the same 272K long-context threshold. `openai/gpt-6.1-sol` is the default model in VS Code and the desktop app (the CLI defaults to `deepseek/deepseek-v4-pro`) and the default for the [Codex integration](./agent-integrations.md#openai-codex).
+GPT-6.2 Sol (`openai/gpt-6.2-sol`, $2 / $10), GPT-6.1 Sol (`openai/gpt-6.1-sol`, $2 / $10), GPT-6.1 Terra (`openai/gpt-6.1-terra`, $1 / $5), and GPT-6 Luna (`openai/gpt-6-luna`, $0.10 / $0.50) provide faster, lower-cost tiers with reasoning effort up to `@max` and the same 272K long-context threshold. `openai/gpt-6.1-sol` is the default model in VS Code and the desktop app (the CLI defaults to `deepseek/deepseek-v4-pro`) and the default for the [Codex integration](./agent-integrations.md#openai-codex).
 
 **Pro mode.** Add `+pro` to a supported GPT model (for example `openai/gpt-6.1-sol+pro`) to run it in the Responses API's pro reasoning mode, billed at standard token rates
-rather than a premium tier, for the hardest planning and long-horizon tasks.
+rather than a premium tier, for complex planning and long-horizon tasks.
 
-**Fast mode.** Turn on **Fast mode** under OpenAI in Settings → Models (or in `/config` in the CLI, or set `"texra.model.openaiFastTier": true` in the global `config.json`; a project's `.texra/config.json` cannot set it) to send OpenAI requests on OpenAI's fast service tier, for models that offer it. Responses come back faster at a higher per-token price (for example $4 / $20 per 1M tokens for GPT-6.1 Sol), and run costs use the fast-tier prices. Read the [OpenAI API reference](https://developers.openai.com/api/docs) for
+**Fast mode.** Turn on **Fast mode** under OpenAI in Settings → Models (or in `/config` in the CLI, or set `"texra.model.openaiFastTier": true` in the global `config.json`; a project's `.texra/config.json` cannot set it) to send OpenAI requests on OpenAI's fast service tier, for models that offer it. Responses return with lower latency at a higher per-token price (for example $4 / $20 per 1M tokens for GPT-6.1 Sol), and run costs use the fast-tier prices. See the [OpenAI API reference](https://developers.openai.com/api/docs) for
 full capabilities.
 
 ## Google models
 
-| Model                           | Use Case                                        | Cost | Speed  |
-| :------------------------------ | :---------------------------------------------- | :--- | :----- |
-| `google/gemini-4-neon`          | Frontier Gemini 4, fast, up to `@xhigh`, 1M ctx | $$$  | Medium |
-| `google/gemini-4-carbon`        | Deepest reasoning Gemini 4, 1M context          | $$$  | Medium |
-| `google/gemini-4-argon`         | Complex coding, math & science, 1M context      | $$$  | Medium |
-| `google/gemini-4-hydrogen`      | Everyday Gemini 4, up to `@xhigh`, 1M context   | $$   | Fast   |
-| `google/gemini-3.8-flash`       | Flash model with 1M context                     | $$   | Fast   |
-| `google/gemini-3.5-flash-lite`  | Lightweight Flash, 1M context                   | $    | Fast   |
-| `google/gemini-3.1-pro-preview` | Previous Pro with reasoning, 1M context         | $$$  | Medium |
+| Model                           | Use Case                                         | Cost | Speed  |
+| :------------------------------ | :----------------------------------------------- | :--- | :----- |
+| `google/gemini-4-neon`          | Fast Gemini 4 flagship, up to `@xhigh`, 1M ctx   | $$$  | Medium |
+| `google/gemini-4-carbon`        | High-depth reasoning Gemini 4, 1M context        | $$$  | Medium |
+| `google/gemini-4-argon`         | Complex coding, math & science, 1M context       | $$$  | Medium |
+| `google/gemini-4-hydrogen`      | General-purpose Gemini 4, up to `@xhigh`, 1M ctx | $$   | Fast   |
+| `google/gemini-3.8-flash`       | Flash model with 1M context                      | $$   | Fast   |
+| `google/gemini-3.5-flash-lite`  | Lightweight Flash, 1M context                    | $    | Fast   |
+| `google/gemini-3.1-pro-preview` | Previous Pro with reasoning, 1M context          | $$$  | Medium |
 
-The Gemini 4 family shares a 1M-token window across input, thinking, and output (up to 65,536 output tokens per response) with native vision, PDF, and audio support. Gemini 4 Neon ($3 / $15 per 1M tokens) and Gemini 4 Hydrogen ($1.50 / $7.50) support reasoning effort up to `@xhigh`; Gemini 4 Carbon ($2 / $10 introductory pricing through November 30, 2026) and Gemini 4 Argon ($2 / $10 introductory pricing, cached input at $0.10, until November 30, 2026, then $4 / $20) support `@low`, `@medium`, and `@high`. None of the Gemini 4 models take `@none`. Caching is automatic; Gemini 4 Hydrogen is available on Google's Free tier, while Carbon, Neon, and Argon require the paid tier.
+The Gemini 4 family shares a 1M-token window across input, thinking, and output (up to 65,536 output tokens per response) with native vision, PDF, and audio support. Gemini 4 Neon ($3 / $15 per 1M tokens) and Gemini 4 Hydrogen ($1.50 / $7.50) support reasoning effort up to `@xhigh`; Gemini 4 Carbon ($2 / $10 introductory pricing through November 30, 2026) and Gemini 4 Argon ($2 / $10 introductory pricing, cached input at $0.10, until November 30, 2026, then $4 / $20) support `@low`, `@medium`, and `@high`. None of the Gemini 4 models accept `@none`. Caching is automatic; Gemini 4 Hydrogen is available on Google's Free tier, while Carbon, Neon, and Argon require the paid tier.
 
 ## DeepSeek models
 
@@ -92,7 +92,7 @@ DeepSeek offers `low`, `high`, and `max` effort, so the medium default runs at `
 | `moonshot/kimi-k3.1-pro` | K3.1 Pro flagship, 1M context ($2 / $10) | $$$  | Medium |
 | `moonshot/kimi-k3`       | K3 flagship, 1M context ($3 / $15)       | $$$  | Medium |
 
-Kimi Code plan keys (`KIMI_CODE_API_KEY`) also unlock `moonshot/kimi-for-coding` and `moonshot/kimi-for-coding-highspeed` (256K context).
+Kimi Code plan keys (`KIMI_CODE_API_KEY`) also provide access to `moonshot/kimi-for-coding` and `moonshot/kimi-for-coding-highspeed` (256K context).
 
 ## DashScope Qwen models
 
@@ -104,7 +104,7 @@ Kimi Code plan keys (`KIMI_CODE_API_KEY`) also unlock `moonshot/kimi-for-coding`
 | `dashscope/qwen3.8-flash` | Fast Qwen 3.8, vision, 1M context      | $    | Fast   |
 | `dashscope/qwen-plus`     | Hybrid thinking, 1M context            | $    | Medium |
 
-TeXRA sends Qwen no reasoning setting: each model thinks or not by its own default, and an `@effort` suffix (other than `@none`) is rejected.
+TeXRA does not send a reasoning-effort parameter to Qwen models: each model uses its default reasoning behavior, and any `@effort` suffix other than `@none` is rejected.
 
 ## MiniMax models
 
@@ -113,7 +113,7 @@ TeXRA sends Qwen no reasoning setting: each model thinks or not by its own defau
 | `minimax/MiniMax-M3.1-Flash` | Fast M3.1 Flash, 1M context ($0.15 / $0.60)    | $    | Fast   |
 | `minimax/MiniMax-M3`         | Flagship with interleaved thinking, 1M context | $    | Medium |
 
-MiniMax uses interleaved thinking (chain-of-thought woven into responses). API keys are region-specific: international keys (api.minimax.io) and China keys (api.minimax.cn) are not interchangeable. Expand the MiniMax row in **Models → API keys** and toggle **MiniMax China region** (GLM, Kimi/Moonshot, and Qwen have matching toggles; GLM's and Kimi/Moonshot's are on by default).
+MiniMax uses interleaved thinking (chain-of-thought steps interspersed within responses). API keys are region-specific: international keys (api.minimax.io) and China keys (api.minimax.cn) are not interchangeable. Expand the MiniMax row in **Models → API keys** and toggle **MiniMax China region** (GLM, Kimi/Moonshot, and Qwen have matching toggles; GLM's and Kimi/Moonshot's are on by default).
 
 - **International**: Get your API key at [platform.minimax.io](https://platform.minimax.io/)
 - **China**: Get your API key at [platform.minimaxi.com](https://platform.minimaxi.com/)
@@ -127,7 +127,7 @@ MiniMax uses interleaved thinking (chain-of-thought woven into responses). API k
 | `glm/glm-5-turbo` | Fast inference, agent-optimized, 200K context | $$   | Medium |
 
 GLM models support thinking mode (reasoning is shown inline). TeXRA uses the
-Responses API each region serves at `/api/v1`.
+regional Responses API endpoint at `/api/v1`.
 
 - **International (Z.AI)**: Get your API key at [z.ai](https://z.ai/); endpoint: api.z.ai
 - **China (BigModel)**: Get your API key at [open.bigmodel.cn](https://open.bigmodel.cn/); endpoint: open.bigmodel.cn (default)
@@ -141,8 +141,8 @@ Responses API each region serves at `/api/v1`.
 | `meta/muse-spark-1.3`  | Balanced reasoning + vision + PDF, 1M ($1.25/$4.25)    | $$   | Medium |
 | `meta/muse-ember-1.0`  | Fast budget reasoning + vision + PDF, 1M ($0.10/$0.50) | $    | Fast   |
 
-Muse models always reason (effort is adjustable from `@minimal` to `@max`, and they do not take `@none`). TeXRA
-uses the Meta Model API's Responses surface, which carries reasoning across
+Muse models always reason (effort is adjustable from `@minimal` to `@max`, and they do not accept `@none`). TeXRA
+uses the Meta Model API's Responses endpoint, which preserves reasoning state across
 turns and supports tool calling. The API is in public preview for US-based
 developers.
 
@@ -166,11 +166,11 @@ and Google's own APIs).
 
 <ModelChoiceMatrix />
 
-<p class="hero-caption">Pick a model by intent: each use case maps to a short list of recommended model references.</p>
+<p class="hero-caption">Choose a model by task type: each use case maps to a short list of recommended model references.</p>
 
 ## Setting API keys
 
-Using your own provider API key? TeXRA stores keys in `~/.texra/secrets/`, a folder only your user can read, shared by the extension, the desktop app and the CLI; they are never written to settings files.
+TeXRA stores provider API keys in `~/.texra/secrets/` (a directory readable only by your user account and shared across the extension, desktop app, and CLI) and does not write them to settings files.
 
 1.  **Open Settings**: Select the <wa-icon library="texra" name="settings-gear"></wa-icon> gear icon in the TeXRA panel header, or run **TeXRA: Open Settings** from the Command Palette.
 2.  **Go to the Models page**: The **API keys** list shows every provider with its current key status (`Key set`, `Env`, or `Not set`).
@@ -188,30 +188,30 @@ Expand a provider's row (select the chevron) to point requests at a custom endpo
 
 You can also place a `.env` file in your workspace with variables such as `OPENAI_API_KEY`. Every task of the project reads it, in the extension, the desktop app and the CLI, so you don't need to enter keys each time.
 
-Already paying for a ChatGPT or Grok subscription? Sign in and skip the API key for those models.
-Kimi Code and the GLM Coding Plan also run on a subscription you already pay for, authenticated with a
-plan-specific key instead of a full provider key. Read
+If you have a ChatGPT or Grok subscription, you can sign in instead of supplying an API key for those models.
+Kimi Code and the GLM Coding Plan also use existing subscriptions, authenticated with a
+plan-specific key rather than a standard provider key. See
 [Quick start → Add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).
 
 The ChatGPT section's **Advanced → Input token budget** (`texra.chatgptCodex.contextWindowK`) is the
 input budget for ChatGPT-subscription (Codex) routing, in thousands of tokens, like Codex CLI's
-`model_context_window`. Left empty, each model takes the window the Codex backend grants it; a value
-overrides it for every model, up to 872.
+`model_context_window`. When left empty, each model uses the default context window provided by the
+Codex backend; setting a value overrides that window for every model, up to 872.
 Automatic compaction may run earlier, according to the separate compaction threshold, and the context
 window TeXRA displays adds the model's output budget. OpenAI enforces the real per-account limit: a value
 above what your plan allows fails and triggers compaction recovery.
 
 ## Customizing the model list
 
-Choose which models appear in the model picker from **Settings → Models → Models**: toggle them on or off per provider, no JSON required (the choice is saved in TeXRA's user-wide state, not in a settings file, and applies across the extension, desktop app, CLI `/model`, and assistant delegation). When you sign in to ChatGPT, every model your subscription serves appears automatically without toggling them on one by one.
+Choose which models appear in the model picker from **Settings → Models → Models**: toggle them on or off per provider (this selection is stored in TeXRA's user-wide state rather than a settings file and applies across the extension, desktop app, CLI `/model`, and assistant delegation). When you sign in to ChatGPT, all models included in your subscription appear automatically.
 
-In the CLI TUI, run `/model` after a chat starts to see the models your current credentials can run. Mid-session switching is limited to models that share the active model's provider family; other entries are shown disabled with a reason, and switching waits until the current response finishes. To change family, start a new chat with `--model`.
+In the CLI TUI, run `/model` after a chat starts to see the models your current credentials can run. Mid-session switching is limited to models that share the active model's provider family; other entries are shown disabled with a reason, and the switch takes effect after the current response finishes. To change family, start a new chat with `--model`.
 
 For headless CLI runs, list what is available with `texra models list` (or `texra models show <model>` for details), then pick a default for your project by setting the `texra.model` key in `.texra/config.json`, or override per run with `--model <model>` (an `@effort` or `+pro` suffix works here too):
 
 <CliModelsHero />
 
-<p class="hero-caption">The first column is exactly what <code>--model</code> takes: the same model references used in the tables above. <code>--all</code> includes models your current credentials can't run, with the reason.</p>
+<p class="hero-caption">The first column matches the references accepted by <code>--model</code> and shown in the tables above. <code>--all</code> includes models your current credentials cannot run, with the reason.</p>
 
 ## Next steps
 

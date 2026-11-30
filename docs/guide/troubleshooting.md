@@ -6,7 +6,7 @@ import DoctorSliceHero from '../.vitepress/components/DoctorSliceHero.vue';
 
 # Troubleshooting
 
-This guide helps you diagnose and resolve common issues with TeXRA, whether an agent run stalls, a model refuses to connect, or the LaTeX toolchain is missing. Entries are grouped by category so you can find the one that matches your problem.
+This guide covers how to diagnose and resolve common issues with TeXRA, including stalled agent runs, API connection failures, and missing LaTeX tools.
 
 ::: tip CLI users
 Most steps below describe the VS Code extension, but the underlying causes
@@ -47,9 +47,8 @@ integration's state.
 
 **Problem**: Error messages about missing dependencies like LaTeX, Perl, or GraphicsMagick.
 
-One command checks them all. `texra doctor` probes the LaTeX toolchain (plus
-Node, model access, and usage logging) and says exactly what is missing and how to fix
-it:
+Run `texra doctor` to check the LaTeX toolchain, Node.js, model access, and
+usage logging; it reports what is missing and how to install it:
 
 <DoctorSliceHero
   :rows="[
@@ -214,7 +213,7 @@ memory` error.
 
 ### Using the Tasks view
 
-The Tasks view is your main debugging tool in VS Code. Read the [Tasks view guide](./progress-board.md) for a full walkthrough.
+The Tasks view is your main debugging tool in VS Code. See the [Tasks view guide](./progress-board.md) for details.
 
 1. **Open the Tasks view**: Select the TeXRA icon in the Secondary Side Bar and click **Tasks**, or run **TeXRA: Show Tasks** from the Command Palette.
 2. **Inspect logs**: Entries are color-coded by severity (green for info/success, yellow for warnings, red for errors) and expand to show nested tool calls and model responses:
@@ -232,8 +231,6 @@ The Tasks view is your main debugging tool in VS Code. Read the [Tasks view guid
 
 ## Next steps
 
-If you've resolved your issue or want to learn more about TeXRA:
-
-- [Best practices](/guide/best-practices): learn how to use TeXRA effectively
-- [Configuration](/guide/configuration): customize TeXRA for your needs
-- [The assistant and programs](/guide/programs): what TeXRA can do
+- [Best practices](/guide/best-practices): prompting, model selection, and workflow guidance
+- [Configuration](/guide/configuration): settings and configuration reference
+- [The assistant and programs](/guide/programs): built-in programs and chat tasks

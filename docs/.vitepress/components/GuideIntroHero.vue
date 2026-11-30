@@ -200,7 +200,7 @@ const view = ref('search');
           <div class="bl">}</div>
         </div>
         <div class="term-note">
-          Every entry comes from a real lookup — no fabricated citations.
+          All entries are retrieved directly from arXiv metadata.
           <span class="term-ok">✓ 3/3 verified</span>
         </div>
       </div>

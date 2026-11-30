@@ -18,7 +18,7 @@ and push as usual.
 ## Prerequisites
 
 - Overleaf account with Git access enabled for your project (check Overleaf plans).
-- An **Overleaf Git authentication token** (starts with `olp_`). Generate one from [Account Settings → Git Integration](https://www.overleaf.com/user/settings). Read [Overleaf's token documentation](https://docs.overleaf.com/integrations-and-add-ons/git-integration-and-github-synchronization/git-integration/git-integration-authentication-tokens) for step-by-step instructions.
+- An **Overleaf Git authentication token** (starts with `olp_`). Generate one from [Account Settings → Git Integration](https://www.overleaf.com/user/settings). See [Overleaf's token documentation](https://docs.overleaf.com/integrations-and-add-ons/git-integration-and-github-synchronization/git-integration/git-integration-authentication-tokens) for step-by-step instructions.
 - Git installed locally. Install it using your platform's package manager:
   - **macOS:** `brew install git` (via [Homebrew](./installation.md#homebrew)), or run `xcode-select --install` to get git as part of the Xcode Command Line Tools.
   - **Windows:** Download the installer from [git-scm.com](https://git-scm.com/downloads), or install via `winget install --id Git.Git -e`.
@@ -28,11 +28,11 @@ and push as usual.
 
 ## Workflow steps
 
-The whole loop is a round trip: pull your project down from Overleaf, edit it locally with TeXRA, then push your commits back.
+The Git workflow follows a round trip: clone or pull your project from Overleaf, edit it locally with TeXRA, and push your commits back.
 
 <OverleafRoundTripFlow />
 
-<p class="hero-caption">Clone or pull brings the project into VS Code, where TeXRA does the editing; <code>git push</code> sends your committed changes back to Overleaf for your collaborators.</p>
+<p class="hero-caption"><code>git clone</code> or <code>git pull</code> copies the project locally for editing with TeXRA in VS Code; <code>git push</code> uploads your committed changes to Overleaf for your collaborators.</p>
 
 ### 1. Clone your Overleaf project
 
@@ -45,15 +45,15 @@ The whole loop is a round trip: pull your project down from Overleaf, edit it lo
 
 <OverleafCloneFlow />
 
-<p class="hero-caption">Three steps: pick the command, enter the project URL or 24-character ID, then enter your <code>olp_</code> token, which is saved in <code>~/.texra/secrets/</code> for next time.</p>
+<p class="hero-caption">Select the command, enter the project URL or 24-character ID, and enter your <code>olp_</code> token, which is saved in <code>~/.texra/secrets/</code> for future clones.</p>
 
-> **Token storage:** Reset the saved token at any time by removing its entry from `~/.texra/secrets/`. The token is never written into the clone's remote URL: after cloning, TeXRA offers it to your Git credential helper (the macOS keychain or Git Credential Manager, for example) so later pulls and pushes sign in. Without a helper, Git asks for it; enter the token as the password.
+> **Token storage:** Reset the saved token at any time by removing its entry from `~/.texra/secrets/`. The token is never written into the clone's remote URL: after cloning, TeXRA passes it to your Git credential helper (such as the macOS Keychain or Git Credential Manager) so subsequent pulls and pushes authenticate automatically. Without a credential helper, Git prompts for credentials; enter the token as the password.
 
 #### Option B: use the TeXRA CLI
 
 Pass either the Overleaf project URL or its 24-character project ID, and
-optionally the directory to create or clone into (the working directory when
-left out):
+optionally the target directory (defaults to the current working directory if
+omitted):
 
 ```bash
 texra clone 0123456789abcdef01234567 ./project
@@ -81,7 +81,7 @@ Open `your-local-folder` in VS Code and work with the assistant and its programs
 
 <OverleafEditActions />
 
-<p class="hero-caption">Each action in the local edit loop, from picking a model and writing instructions through <code>Start task</code>, reviewing outputs, and <code>latexdiff</code>/accept.</p>
+<p class="hero-caption">The local editing steps: select a model, write instructions, run <code>Start task</code>, review outputs, and run <code>latexdiff</code> or accept changes.</p>
 
 ### 3. Commit local changes
 
@@ -109,11 +109,11 @@ git commit -m "Refine methodology section with TeXRA"
 
 ## Important considerations
 
-- **Merge conflicts:** Pull changes from Overleaf _before_ pushing your local work to keep conflicts small.
-- **Authentication:** Git may re-prompt for Overleaf credentials. If your token expires, generate a new one from [Overleaf account settings](https://www.overleaf.com/user/settings) (read the [token documentation](https://docs.overleaf.com/integrations-and-add-ons/git-integration-and-github-synchronization/git-integration/git-integration-authentication-tokens)).
+- **Merge conflicts:** Pull changes from Overleaf before pushing local commits to minimize merge conflicts.
+- **Authentication:** Git may re-prompt for Overleaf credentials. If your token expires, generate a new one from [Overleaf account settings](https://www.overleaf.com/user/settings) (see the [token documentation](https://docs.overleaf.com/integrations-and-add-ons/git-integration-and-github-synchronization/git-integration/git-integration-authentication-tokens)).
 - **Large projects:** Overleaf Git has size limits; keep them in mind for large projects.
 
 ## Next steps
 
-- [Best practices](./best-practices.md): get more out of TeXRA.
+- [Best practices](./best-practices.md): prompting, model selection, and workflow guidance.
 - [LaTeX Diff](./latex-diff.md): change comparison in detail.

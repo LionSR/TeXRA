@@ -2,29 +2,28 @@
 
 This walkthrough runs your first task, a polish of a `.tex` file, and shows how to inspect what changed in VS Code or the terminal. It takes under five minutes.
 
-If you don't have TeXRA yet, read the [installation guide](./installation.md).
+If you have not installed TeXRA yet, see the [installation guide](./installation.md).
 
-::: tip Fresh install?
-On a fresh install, the setup assistant offers to run this flow
-conversationally: it checks your environment, asks what you're working
-on, and runs the same polish demo, ending at the diff. Start it any time
-with **TeXRA: Run Setup Assistant** from the Command Palette in VS Code,
-or `texra setup` in the terminal. This page is the manual mirror of that
-conversation.
+::: tip Guided setup on a fresh install
+On a fresh install, the setup assistant can run this workflow interactively:
+it checks your environment, asks about your project, runs the same polish
+example, and displays the resulting diff. Start it at any time with
+**TeXRA: Run Setup Assistant** from the Command Palette in VS Code or
+`texra setup` in the terminal. This page documents the same steps manually.
 :::
 
-## Step 0: add a key or connect a subscription
+## Add a key or connect a subscription
 
-A credential is the one step no agent can do for you. Two ways in:
+Configure a model credential before running a task using either option below:
 
 - **Use your own provider API key**: Anthropic, OpenAI, Google, and
-  more. Read
+  more. See
   [Quick start: add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).
 - **Use a ChatGPT subscription**: OpenAI models through your ChatGPT plan.
   In VS Code, open **Settings → Models → Subscriptions** and use the
   ChatGPT sign-in section; in the terminal, run `texra auth chatgpt login`.
-  Grok connects from the same place; Kimi Code and the GLM Coding Plan take
-  a key under **Settings → Models → API keys**.
+  Grok subscriptions are connected from the same section; Kimi Code and the GLM
+  Coding Plan use API keys configured under **Settings → Models → API keys**.
 
 ## Get a sample file
 
@@ -34,8 +33,8 @@ Otherwise:
 ### In VS Code
 
 Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run
-**`TeXRA: Create Sample Project`**. This creates a ready-to-run
-workspace at `texra-sample/draft.tex`.
+**`TeXRA: Create Sample Project`**. This creates a sample workspace containing
+`texra-sample/draft.tex`.
 
 ### In the terminal
 
@@ -56,7 +55,7 @@ EOF
 
 ### In VS Code
 
-1. Open the folder that holds `draft.tex`.
+1. Open the folder containing `draft.tex`.
 2. Select the TeXRA icon in the Secondary Side Bar.
 3. Pick
    **Sonnet 5.5** (`anthropic/claude-sonnet-5-5`) from the **Model** menu (or any available model).
@@ -64,10 +63,10 @@ EOF
    > Polish draft.tex: tighten the prose. Preserve all math and citations.
 5. Select **Start task** (the arrow button).
 
-The Tasks view opens and streams the run. The assistant reads `draft.tex`,
-edits it in place and compiles it; each edit asks for your approval with a
-preview of the change. When it finishes, review the file in the editor or
-with `git diff`.
+The Tasks view opens and streams progress live. The assistant reads `draft.tex`,
+edits it in place, and compiles it, prompting you to approve each edit with a
+preview of the change. When it finishes, review the file in the editor or with
+`git diff`.
 
 ### In the terminal
 
@@ -78,12 +77,12 @@ texra run chat \
 git diff draft.tex
 ```
 
-## What just happened
+## How the task ran
 
-The assistant worked as a person would: it read the file, made its edits
-with its file tools, and compiled the result. For a job with a check that
-must hold, such as a referee's comments that leave the text alone, it starts
-a [program](./programs.md):
+The assistant read `draft.tex`, applied edits using its file tools, and compiled
+the document. For tasks that require programmatic verification—such as adding
+referee comments without altering the existing text—it runs a
+[program](./programs.md):
 
 ```bash
 texra run annotate --input draft.tex --instruction "Read as a first-time reader"
@@ -91,8 +90,8 @@ texra run annotate --input draft.tex --instruction "Read as a first-time reader"
 
 ## Next steps
 
-- [**Polish a draft**](./workflows/polish-a-draft.md): how to ask for a careful polish
-- [**The assistant and programs**](./programs.md): what you can ask for, and every program you can start
-- [**Models**](./models.md): choosing a model that matches the work
+- [**Polish a draft**](./workflows/polish-a-draft.md): workflow guidance for polishing a draft
+- [**The assistant and programs**](./programs.md): built-in programs and chat tasks
+- [**Models**](./models.md): selecting a model for your task
 - [**TeXRA CLI**](./texra-cli.md): sign-in, project defaults, headless output formats
-- [**LaTeX Diff**](./latex-diff.md): a marked-up PDF of what changed
+- [**LaTeX Diff**](./latex-diff.md): marked-up PDFs showing document changes

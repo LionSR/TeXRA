@@ -26,7 +26,7 @@ TeXRA groups files into three categories:
       title: 'Context',
       tag: 'Read-only',
       tagVariant: 'info',
-      desc: 'Reference material a program sees but never modifies.',
+      desc: 'Reference material a program reads but does not modify.',
       chips: [
         { text: '.bib', variant: 'info' },
         { text: '.bbl', variant: 'info' },
@@ -40,7 +40,7 @@ TeXRA groups files into three categories:
       title: 'Media',
       tag: 'Visual / audio',
       tagVariant: 'neutral',
-      desc: 'Figures and recordings handed to vision/audio models.',
+      desc: 'Figures and recordings passed to vision and audio models.',
       chips: [
         { text: 'images', variant: 'neutral' },
         { text: 'PDF figures', variant: 'neutral' },
@@ -50,11 +50,11 @@ TeXRA groups files into three categories:
   ]"
 />
 
-<p class="hero-caption">Three categories: Input is read + edited, Context is read-only, Media carries visual and audio content.</p>
+<p class="hero-caption">The three file categories: Input files are read and edited, Context files are read-only, and Media includes visual and audio files.</p>
 
-Input and Context belong to a [program](./programs.md) run: the files it revises and the files it only reads. The assistant reads project files with its own tools, so a chat takes only Media attachments.
+Input and Context apply to [program](./programs.md) runs, specifying which files a program edits and which it reads as reference. In a chat, the assistant reads project files directly with its tools, so chats only accept Media attachments.
 
-Read the [Working with figures](./working-with-figures.md) guide for supported media formats and automatic figure extraction.
+See the [Working with figures](./working-with-figures.md) guide for supported media formats and automatic figure extraction.
 
 ### Pasting images from the clipboard
 
@@ -66,11 +66,11 @@ When an agent proposes a program run, the proposal card lists the files it chose
 
 <FileSelectHero />
 
-<p class="hero-caption">Each category holds an ordered list of files with three quick actions in the header.</p>
+<p class="hero-caption">Each category displays an ordered list of files with three actions in the header.</p>
 
 ### File list controls
 
-Each category (Input, Context, and Media) manages a list of files; a single-file workflow is a list of length one. The header has three buttons:
+Each category (Input, Context, and Media) contains an ordered list of files. The header has three buttons:
 
 - **Add opened files** (<wa-icon library="texra" name="folder-open"></wa-icon>): Append every editor tab whose extension matches the category to the list.
 - **Clear all files** (<wa-icon library="texra" name="trash"></wa-icon>): Empty the list.
@@ -83,12 +83,11 @@ Inside the list:
 - Each file row has a small trash icon to remove that file.
 - Drag a row to reorder files. Input files are sent to the program in this order.
 
-The list is the only mode; there is no separate "single file" view. To work with one file, keep the list at length one.
+All categories use this list interface; to work with a single file, add only that file to the list.
 
 ### Output files
 
-A program edits its input files in place. `transcribe` writes a new file,
-`transcript.tex` unless the instruction names another.
+A program edits its input files in place. `transcribe` writes a new file—`transcript.tex` by default, or the filename specified in your instruction.
 
 ## File path handling
 
@@ -103,21 +102,21 @@ TeXRA handles file paths as follows:
 ### File discovery rules
 
 TeXRA uses built-in file extensions and exclusions when discovering inputs,
-context, edited files, and media. Read the [file discovery section of the configuration guide](./configuration.md#file-discovery).
+context, edited files, and media. See the [file discovery section of the configuration guide](./configuration.md#file-discovery).
 
 ## Run storage
 
-Every run gets a run folder under TeXRA's workspace storage directory:
+Each run creates a directory under TeXRA's workspace storage directory:
 
 ```text
 executions/<executionId>/
 ```
 
-It holds the run's own files: pasted images, tool-edit previews and, when
-`texra.debug.saveModelIO` is enabled, debug JSON files. Use
+This directory stores run-specific artifacts: pasted images, tool-edit
+previews, and (when `texra.debug.saveModelIO` is enabled) debug JSON files. Use
 <wa-icon library="texra" name="folder-open"></wa-icon> **Open task folder**
-in the Tasks view to inspect it, and `texra history show <id>` in the
-terminal. The documents a task edits stay in your project.
+in the Tasks view to inspect it, or run `texra history show <id>` in the
+terminal. The documents a task edits remain in your project directory.
 
 ## Working with LaTeX projects
 
@@ -149,7 +148,7 @@ to inspect and apply the available workspace recommendations explicitly.
 
 ## Cross-computer syncing
 
-If you work on several computers, you can sync the **History** folder (which holds packed document versions) via a cloud storage folder using a symlink:
+If you work on several computers, you can sync the **History** folder (which stores packed document versions) via a cloud storage folder using a symlink:
 
 ```bash
 ln -s /path/to/Dropbox/texra-projects/ProjectName/History /path/to/local/ProjectName/History

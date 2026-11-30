@@ -54,15 +54,15 @@ async function copyCli() {
   <div class="lh">
     <p class="lh-eyebrow">Open-source multi-agent AI for theorists</p>
     <h1 class="lh-headline">
-      Derive it, check it,<br />
-      do good work.
+      Derive, verify,<br />
+      and write in one workspace.
     </h1>
     <p class="lh-tagline">
-      You tell one assistant what you need. It searches real databases, computes
-      in Wolfram, proves in Lean&nbsp;4, splits large jobs across helper agents
-      and programs, and hands back every change as a diff you approve. Open
-      source under Apache&nbsp;2.0, as a desktop app, in VS&nbsp;Code and its
-      forks, and in the terminal.
+      Describe a task to the assistant: it searches academic databases, runs
+      Wolfram computations, verifies proofs in Lean&nbsp;4, delegates large jobs
+      to helper agents and programs, and returns every edit as a diff for your
+      approval. Open source under Apache&nbsp;2.0 as a desktop app, for
+      VS&nbsp;Code and compatible editors, and in the terminal.
     </p>
 
     <div class="lh-actions" @keydown.esc="installOpen = false">
@@ -141,7 +141,9 @@ async function copyCli() {
 
     <!-- CLI install, kept prominent -->
     <div class="lh-cli">
-      <span class="lh-cli-label">or run it anywhere from your terminal</span>
+      <span class="lh-cli-label"
+        >or install the CLI to run from a terminal</span
+      >
       <div class="lh-cli-pill">
         <code><span class="lh-cli-dollar">$</span> {{ CLI }}</code>
         <button type="button" class="lh-copy" @click="copyCli">

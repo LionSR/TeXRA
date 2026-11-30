@@ -56,7 +56,7 @@ const guideSidebar = [
         text: 'How programs work',
         link: '/guide/agent-architecture',
       },
-      { text: 'Tailoring TeXRA', link: '/guide/customizing' },
+      { text: 'Customizing TeXRA', link: '/guide/customizing' },
       {
         text: 'Multi-agent workflows',
         link: '/guide/multi-agent-workflows',
@@ -113,7 +113,7 @@ const baseConfig = {
   title: 'TeXRA',
   base,
   description:
-    'An open-source AI theorist for VS Code, desktop, and the terminal. Derives results, checks derivations in Wolfram, formalizes proofs in Lean 4, and splits large jobs across helper agents and programs.',
+    'An open-source AI theorist for VS Code, desktop, and the terminal. Derives results, checks derivations in Wolfram, formalizes proofs in Lean 4, and delegates large jobs to helper agents and programs.',
   head: [
     ['link', { rel: 'icon', href: `${base}favicon.svg` }],
     [

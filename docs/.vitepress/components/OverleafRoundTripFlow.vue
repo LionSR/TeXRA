@@ -9,10 +9,10 @@
 // shared `--mk-*` colour + dimensional tokens resolve and the card flips with
 // the docs light / dark theme.
 const stages = [
-  { icon: 'repo-clone', label: 'Clone', sub: 'pull project down' },
+  { icon: 'repo-clone', label: 'Clone', sub: 'clone locally' },
   { icon: 'sparkle', label: 'Edit', sub: 'TeXRA agents' },
   { icon: 'git-commit', label: 'Commit', sub: 'granular history' },
-  { icon: 'arrow-right', label: 'Sync', sub: 'push back up' },
+  { icon: 'arrow-right', label: 'Sync', sub: 'push to Overleaf' },
 ];
 </script>
 

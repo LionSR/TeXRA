@@ -1,6 +1,6 @@
 # Quick start guide
 
-On a fresh install, the **setup assistant** walks you through connecting a model, checking your environment, and running a first task. This page is the reference for the **New task** view in VS Code and its CLI equivalents.
+On a fresh install, the **setup assistant** guides you through connecting a model, checking your environment, and running a first task. This page is the reference for the **New task** view in VS Code and its CLI equivalents.
 
 <QuickStartHero />
 
@@ -18,12 +18,12 @@ Editing a document typically takes five steps:
 
 ::: tip Get started walkthrough
 Inside VS Code you can open the **Get started with TeXRA** walkthrough from the Get Started page
-(or by running `TeXRA: Open Getting Started Walkthrough`). It tells the same story in four steps (connect a
+(or by running `TeXRA: Open Getting Started Walkthrough`). It covers the same setup sequence in four steps (connect a
 model, open your paper, run the setup assistant, your first task) and links directly to the relevant commands.
 :::
 
-::: tip Prefer the terminal?
-This guide walks through the VS Code extension. If you installed the
+::: tip Using the terminal
+This guide covers the VS Code extension. If you installed the
 [CLI](./texra-cli.md), the same assistant runs from the command line: start an
 interactive session with `texra chat`, or run a single program with
 `texra run annotate --input draft.tex`.
@@ -37,18 +37,18 @@ On a fresh install, the TeXRA panel opens on a **Welcome to TeXRA** page. It lis
 2. **Use ChatGPT subscription**: Sign in under **Settings → Models → Subscriptions**.
 3. **Other provider subscriptions**: Connect Grok (xAI), Kimi Code, or the GLM Coding Plan from the same **Models** page.
 
-See [Models → Setting API keys](./models.md#setting-api-keys) for the full provider list. There is no TeXRA account — everything runs directly on your configured credentials.
+See [Models → Setting API keys](./models.md#setting-api-keys) for the full provider list. TeXRA does not require a TeXRA account; model requests use your configured provider credentials directly.
 
-Once a model is ready, **Run Setup Assistant** on the same page starts the **setup assistant**, which checks your environment and runs a quick test edit ending at a diff. [First run](./first-run.md) covers the same steps manually.
+Once a model is ready, **Run Setup Assistant** on the same page starts the **setup assistant**, which checks your environment, runs a short test edit, and displays the resulting diff. [First run](./first-run.md) covers the same steps manually.
 
 ::: tip CLI credentials
-The terminal uses the same paths: provider env vars for your own keys,
+The terminal supports the same authentication methods: provider environment variables for your own keys,
 `texra auth chatgpt login` for a ChatGPT subscription, `texra auth grok login`
 for a Grok (xAI) subscription, or `/login` in a chat to manage the ChatGPT and
 Grok sign-ins. Running `texra` without any of these opens the chat with a
-**Connect a model** panel instead of an error. `texra setup` is the terminal counterpart of the setup
-assistant: it walks you through a ChatGPT sign-in or an API key, then your
-environment and first task. Read the
+**Connect a model** panel instead of an error. `texra setup` is the terminal equivalent of the setup
+assistant: it guides you through signing in to ChatGPT or entering an API key, checking your
+environment, and running your first task. See the
 [Authentication section](./texra-cli.md#authentication) of the CLI guide.
 :::
 
@@ -59,12 +59,12 @@ Open the TeXRA panel from the TeXRA icon in the Secondary Side Bar, or run **TeX
 
 ### Choose a model and write the instruction
 
-The menu at the bottom of the instruction box picks the model (e.g.
-**Sonnet 5.5**, whose id is `anthropic/claude-sonnet-5-5`). There is no agent
-to pick: one assistant takes every task, and splits a larger job across helper
-agents and [programs](./programs.md) itself.
+Use the menu at the bottom of the instruction box to select a model (for example,
+**Sonnet 5.5**, ID `anthropic/claude-sonnet-5-5`). You do not select an agent:
+a single assistant handles every task and delegates larger tasks to helper
+agents and [programs](./programs.md) as needed.
 
-Then say what you want, and on which file, in the text area:
+Enter your instruction and target file in the text area:
 
 ```
 Polish main.tex: improve the clarity and flow, and make the technical
@@ -76,19 +76,20 @@ Keep the terminology consistent and do not change the equations.
 Be specific about your objectives: state both what the assistant should improve and what constraints (notation, theorem numbering, environment structures) it must preserve.
 :::
 
-To send figures or other media along, use **Attach** in the instruction box.
+To include figures or other media, select **Attach** in the instruction box.
 
-### Approve what it proposes
+### Approve proposed actions
 
-The assistant edits your files itself and asks before each change under your
-approval policy. For a job one of the [programs](./programs.md) packages
-(`annotate` for a referee's comments, `prove` for Lean proofs) it proposes a
-program run: the proposal card shows the program, the instruction and the
-files. Approve it, or select **Edit** to change the files first.
+The assistant edits your files directly and requests approval before each change
+according to your approval policy. For tasks handled by a
+[program](./programs.md) (`annotate` for referee comments, `prove` for Lean
+proofs), it proposes a program run; the proposal card displays the program name,
+instruction, and target files. Approve the proposal, or select **Edit** to
+change the file list first.
 
-### Start the task and watch it
+### Start and monitor the task
 
-Select **Start task** (<wa-icon library="texra" name="arrow-up"></wa-icon>). The Tasks view opens in the TeXRA panel and streams progress live. Read the [Tasks view guide](./progress-board.md) for details.
+Select **Start task** (<wa-icon library="texra" name="arrow-up"></wa-icon>). The Tasks view opens in the TeXRA panel and streams progress live. See the [Tasks view guide](./progress-board.md) for details.
 
 <GuideIntroHero />
 
@@ -96,9 +97,9 @@ Select **Start task** (<wa-icon library="texra" name="arrow-up"></wa-icon>). The
 
 ### Review results
 
-The files in your project are the result. Open them in the editor, or run
-`git diff`, to see what changed; ask the assistant for a `latexdiff` PDF when
-you want the changes marked up in the compiled document.
+Changes are written directly to your project files. Open them in the editor or run
+`git diff` to inspect what changed, or ask the assistant for a `latexdiff` PDF to
+view marked-up changes in the compiled document.
 
 ## From the CLI
 
@@ -110,7 +111,7 @@ The same assistant and programs run from the terminal. After
 # Set ANTHROPIC_API_KEY / OPENAI_API_KEY in your shell, or connect a subscription:
 texra auth chatgpt login
 
-# Or let the guided setup handle credentials, environment, and your first task:
+# Or run the guided setup for credentials, environment checks, and your first task:
 texra setup
 
 # One-shot run: the assistant edits draft.tex in place and prints its answer.
@@ -122,11 +123,11 @@ texra chat
 ```
 
 ::: tip Included API credits on paid plans
-Claude Max/Team and ChatGPT Pro/Business subscriptions include monthly API credits that an ordinary provider API key can spend; see [Getting API keys](./installation.md#setting-up-api-keys).
+Claude Max/Team and ChatGPT Pro/Business subscriptions include monthly API credits usable with a standard provider API key; see [Getting API keys](./installation.md#setting-up-api-keys).
 :::
 
 Task history is shared across the CLI, VS Code extension, and desktop app, so a
-task started in the CLI shows up in the Tasks view (and vice versa). Read the
+task started in the CLI appears in the Tasks view (and vice versa). See the
 [TeXRA CLI guide](./texra-cli.md) for sign-in, project defaults, and headless
 output formats.
 
@@ -143,10 +144,10 @@ Some common tasks to try with TeXRA. Ask the assistant in the New task view, or 
 
 ## Understanding the output
 
-A task changes the files in your project, so your editor and `git diff` show
-its result. Each task also has a run folder under `executions/<run-id>/` in
-the project's storage folder under `~/.texra`, shared by the CLI, VS Code
-and the desktop app, which holds its conversation and logs. Read
+Tasks modify your project files directly, so changes appear in your editor and
+`git diff`. Each task also creates a run folder under `executions/<run-id>/` in
+the project's storage directory under `~/.texra` (shared by the CLI, VS Code,
+and the desktop app) that stores its conversation history and logs. See
 [First run](./first-run.md) for the terminal walkthrough.
 
 ## Next steps
@@ -155,6 +156,6 @@ After your first task with TeXRA, you can:
 
 - Explore the [programs](./programs.md) for specialized tasks
 - Learn about [LaTeX diff](./latex-diff.md) for comparing document versions
-- Tune your workflow with [custom configuration](./configuration.md)
+- Customize your workflow with [configuration](./configuration.md)
 
-For issues or questions, read the [troubleshooting guide](/guide/troubleshooting) or check the [GitHub issues page](https://github.com/LionSR/TeXRA/issues).
+For issues or questions, see the [troubleshooting guide](/guide/troubleshooting) or open an issue on [GitHub](https://github.com/LionSR/TeXRA/issues).

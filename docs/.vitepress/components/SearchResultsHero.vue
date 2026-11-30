@@ -60,7 +60,7 @@ const results = [
 
     <div class="sr-foot">
       <wa-icon library="texra" name="shield"></wa-icon>
-      Every result is a real arXiv lookup — never fabricated.
+      All results are retrieved directly from the arXiv API.
     </div>
   </MockCard>
 </template>

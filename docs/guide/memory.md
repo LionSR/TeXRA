@@ -1,60 +1,60 @@
 # Memory
 
-The assistant (and the helper agents it starts) keep notes that persist across conversations. The next time you start a chat, even days later, the assistant sees an index of those notes and picks up where it left off without needing to re-explain the project.
+The assistant and its helper agents can save notes that persist across conversations. When you start a new chat, the assistant loads an index of those notes so you do not need to re-explain project context.
 
 ## What memory is for
 
-Memory is for facts the assistant should remember about **you** and **your project**, not the conversation itself. Good things to keep:
+Memory stores persistent facts about your preferences and your project rather than conversation history. Useful entries include:
 
-- Conventions you want enforced (label prefixes, citation styles, notation choices)
-- Project structure (where figures live, which file is the main document)
-- Decisions you've made that the assistant would otherwise revisit
-- Pitfalls you keep hitting (a compiler quirk, a finicky package, a flaky reference)
-- Your own preferences that hold in every project (spelling, tone, how much explanation you want)
+- Conventions to follow (label prefixes, citation styles, notation choices)
+- Project layout (figure directories, main document path)
+- Past decisions that should remain fixed
+- Known project issues (compiler quirks, package incompatibilities, problematic references)
+- General preferences that apply across projects (spelling, tone, level of detail)
 
-Memory is **not** a chat transcript. The assistant doesn't replay old conversations; it reads the notes.
+Memory does not store chat transcripts; in a new conversation, the assistant loads saved notes rather than replaying earlier sessions.
 
-## Memory is two folders of Markdown files
+## Storage format and locations
 
-There is no memory tool. Notes are ordinary Markdown files in two folders, which the assistant reads and writes with the same file tools it uses on your project:
+Memory does not use a dedicated tool. Notes are plain Markdown files stored in two directories, which the assistant reads and edits with its standard file tools:
 
-| Folder             | What belongs in it                    | Where it is                                                       |
+| Directory          | Scope                                 | Location                                                          |
 | ------------------ | ------------------------------------- | ----------------------------------------------------------------- |
-| **Your memory**    | What is true of you, in every project | `~/.texra/memories/`                                              |
-| **Project memory** | What is true of this project          | `~/.texra/v1/workspace-storage/<workspace-name>-<hash>/memories/` |
+| **Your memory**    | User preferences across all projects  | `~/.texra/memories/`                                              |
+| **Project memory** | Facts specific to the current project | `~/.texra/v1/workspace-storage/<workspace-name>-<hash>/memories/` |
 
-Neither folder is inside your repository, so a project you clone brings no memory with it, and nothing remembered is committed. The VS Code extension, the desktop app, and the CLI share both folders.
+Both directories are stored outside your repository, so cloned repositories do not include memory files and notes are never committed to version control. The VS Code extension, desktop app, and CLI share both directories.
 
-Each folder has an index, `MEMORY.md`, with one line per note. The index is the only part of memory shown automatically: its current text is in the assistant's instructions at every request, so a note written in one conversation is listed in the next, and a note written mid-task is listed at the next step. The notes themselves are read when a line of the index looks relevant. Only the first 16,000 characters of an index are shown, so keep it to one short line per note.
+Each directory has an index file, `MEMORY.md`, with one line per note. The index is the only part of memory loaded automatically: its current text is included in the assistant's instructions on every request, so a note written in one conversation is listed in the next, and a note written mid-task is listed on the next step. Individual note files are read only when an index entry matches the current task. Only the first 16,000 characters of an index are loaded, so keep each entry to one short line.
 
-Instructions you want followed in full, every time, belong in [`AGENTS.md`](./customizing.md#project-instructions-agentsmd), which is loaded whole; memory is for what the assistant learns as it works.
+Rules that must always be loaded in full belong in [`AGENTS.md`](./customizing.md#project-instructions-agentsmd); use memory for notes the assistant accumulates across tasks.
 
 ## Enabling memory
 
-Memory is **on by default**. To turn it off, open **Settings** (Command Palette → `TeXRA: Open Settings`), switch to the **Memory** tab, and flip the **Enable memory for chat agents** switch. While it is off, agents are given neither folder and no index.
+Memory is **enabled by default**. To disable it, open **Settings** (Command Palette → `TeXRA: Open Settings`), go to the **Memory** tab, and disable **Enable memory for chat agents**. When disabled, agents do not receive access to the memory directories or their index files.
 
-Memory needs the file tools: an agent with no tool to read a file has no memory. Writing a note is a file edit like any other, so under **Ask** you review it; under the default, Auto-approve, it is written without asking.
+Memory requires file tools, so agents without file-reading access cannot use it. Writing a note follows the same approval policy as any other file edit: under **Ask**, you must approve each write; under the default **Auto-approve** setting, notes are written automatically.
 
 ## Reading and editing notes yourself
 
-The **Memory** tab has two buttons, **Open your memory folder** and **Open this project's memory folder**. The notes are plain files: read them, edit them, delete them, or add your own in any editor. To make sure the assistant sees a note you wrote, add a line for it to that folder's `MEMORY.md`.
+The **Memory** tab has two buttons, **Open your memory folder** and **Open this project's memory folder**. Because notes are standard Markdown files, you can read, edit, delete, or create them in any editor. To make sure the assistant loads a note you wrote, add a line for it to that directory's `MEMORY.md`.
 
-In a task's view, a note the assistant writes appears as a file edit, with its diff.
+In a task's view, a note the assistant writes appears as a file edit with its diff.
 
-## Memory is shared across a task
+## Sharing across helper agents
 
-Within a single run, the assistant and every helper agent it starts read and write the **same** two folders. A helper agent can write a note that the assistant sees at its next step, and that note survives into the next conversation.
+Within a single run, the assistant and all helper agents it launches read and write the **same** two memory directories. A note written by a helper agent becomes visible to the assistant on its next step and persists into subsequent conversations.
 
-The assistant can also keep programs for itself in the project folder: a file at `programs/<name>.js` there is the program `own:<name>` (see [the CLI guide](./texra-cli.md)).
+The assistant can also store custom programs in the project memory directory: a file at `programs/<name>.js` is registered as `own:<name>` (see [the CLI guide](./texra-cli.md)).
 
-## When _not_ to use memory
+## What not to store in memory
 
-- **Throwaway intermediate work**: that belongs in the agent's plan or scratch reasoning, not in a saved note.
-- **Sensitive credentials**: memory files are plain Markdown on disk; treat them like any other file.
-- **Auto-generated logs**: runs already have run storage for artifacts; don't duplicate them as memories.
+- **Temporary intermediate work**: Keep scratch notes in the agent's plan or current turn rather than in persistent memory.
+- **Sensitive credentials**: Memory files are stored as unencrypted Markdown on disk; do not save secrets or credentials in them.
+- **Auto-generated logs**: Run artifacts are already saved in run storage and do not need to be duplicated in memory.
 
 ## Related
 
-- [Tasks view](./progress-board.md): see what an agent is doing in real time, including the notes it reads and writes
-- [Configuration](./configuration.md): the full list of Settings tabs
-- [Tailoring TeXRA](./customizing.md): project instructions, skills, plugins, and your own programs
+- [Tasks view](./progress-board.md): monitor agent runs in real time, including the notes they read and write
+- [Configuration](./configuration.md): full list of Settings tabs
+- [Customizing TeXRA](./customizing.md): project instructions, skills, plugins, and custom programs

@@ -31,7 +31,7 @@ On macOS, open the `.dmg`, drag **TeXRA** into **Applications**, and launch it. 
   { n: 4, icon: 'play', title: 'Start a task', desc: 'Ask TeXRA to tighten a section or check a proof and review the diff.', chips: [{ text: 'Tasks', variant: 'success', icon: 'list-check' }] }
 ]" />
 
-On a fresh install the app opens on a **Welcome to TeXRA** page: the model providers that are already usable, the ways to connect another, and **Run Setup Assistant**. Under **Projects**, **Find my projects** reads where your Claude Code and Codex sessions ran (never what was said in them) and lists those folders; check the ones you want and **Open** adds them to the sidebar.
+On a fresh install, the app opens to the **Welcome to TeXRA** page, which lists already-configured model providers, options to connect additional providers, and **Run Setup Assistant**. Under **Projects**, **Find my projects** reads the working directories of your previous Claude Code and Codex sessions (without reading session contents) and lists those folders; select the folders you want and choose **Open** to add them to the sidebar.
 
 ### Shared with VS Code and CLI
 
@@ -49,7 +49,7 @@ Open projects appear in the **Projects** section of the left sidebar with a stat
 
 ### Background service
 
-On macOS and Linux, the desktop app runs tasks through the shared background TeXRA service (starting it automatically if needed). Tasks keep running if you close the app and can be followed from `texra chat` (`/tasks`) or a VS Code window open to the same project. If the service cannot start, the app falls back to running tasks locally.
+On macOS and Linux, the desktop app runs tasks through the shared background TeXRA service (starting it automatically if needed). Tasks continue running if you close the app and can be monitored from `texra chat` (`/tasks`) or a VS Code window open to the same project. If the service cannot start, the app falls back to running tasks locally.
 
 ## Logs
 
@@ -57,7 +57,7 @@ TeXRA writes desktop logs to `texra-desktop.log`. Open **View → Show Logs** (o
 
 ## Updates
 
-Packaged builds check the public releases page on launch and notify you with a link when a newer version is available (updates are never downloaded or installed automatically). Set `TEXRA_NO_UPDATE_CHECK=1` to disable update checks.
+Packaged builds check the public releases page on launch and notify you with a link when a newer version is available (updates are not downloaded or installed automatically). Set `TEXRA_NO_UPDATE_CHECK=1` to disable update checks.
 
 ## Related Docs
 

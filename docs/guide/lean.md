@@ -11,17 +11,17 @@ TeXRA runs a Lean 4 language server for your project so the assistant can read c
 
 ## Prerequisites
 
-Every build (VS Code, the desktop app and the CLI) drives Lean the same way: it spawns its own headless server process (`lake env lean --server`), one per Lake project, which stops when the last run using it ends. So the one thing TeXRA needs is `lake` on your `PATH`.
+All three hosts (VS Code, the desktop app, and the CLI) interact with Lean in the same way: each spawns a headless language server process (`lake env lean --server`) per Lake project and stops it when the last run using it finishes. As a result, TeXRA only requires `lake` to be available on your `PATH`.
 
-::: tip You always need a Lake project
-Lean tools only work on `.lean` files that live inside a **Lake project**: a folder (or ancestor folder) containing a `lakefile.lean` or `lakefile.toml`. If there's no lakefile, the language server has nothing to attach to. Create one with `lake new myproject` or `lake init`.
+::: tip Lake project required
+Lean tools work only on `.lean` files inside a **Lake project**—a directory (or ancestor directory) containing a `lakefile.lean` or `lakefile.toml`. Without a lakefile, the language server cannot initialize. Create a project with `lake new myproject` or `lake init`.
 :::
 
 1. Install **elan** (the Lean version manager):
    ```bash
    curl https://elan.lean-lang.org/elan-init.sh -sSf | sh
    ```
-   In VS Code, the official **Lean 4** extension (`leanprover.lean4`) can install elan and the Lean toolchain for you when you first open a Lean file; it is also the editor you will want for reading proofs, but TeXRA's tools do not go through it.
+   In VS Code, the official **Lean 4** extension (`leanprover.lean4`) can install elan and the Lean toolchain automatically when you first open a Lean file. It is useful for viewing and editing proofs in the editor, but TeXRA's tools do not depend on it.
 2. Confirm it works in a fresh shell:
    ```bash
    lake --version
@@ -30,13 +30,13 @@ Lean tools only work on `.lean` files that live inside a **Lake project**: a fol
 
 <CliLeanHero />
 
-<p class="hero-caption">No extension underneath: TeXRA talks to Lake directly, and the same <code>lean_*</code> tools run against its own server process in every build.</p>
+<p class="hero-caption">TeXRA invokes Lake directly without relying on an editor extension, running the same <code>lean_*</code> tools against its own language server process across VS Code, desktop, and CLI.</p>
 
 If you don't have elan yet, follow the [Lean community install guide](https://leanprover-community.github.io/install/).
 
 ## Activating Lean
 
-There is **no switch to flip**. Lean support turns on the moment the assistant runs a Lean tool on a `.lean` file in a Lake project: ask it to work on your proof.
+No manual activation is required. Lean support starts automatically when the assistant runs a Lean tool on a `.lean` file inside a Lake project.
 
 ::: tip Check that it's working
 Open **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>) → **Lean 4 Proof Assistant** (<wa-icon library="texra" name="beaker"></wa-icon>) to confirm your setup is detected. The panel shows whether `lake` was found and lists any active language servers.
@@ -44,30 +44,30 @@ Open **Settings → Plugins** (<wa-icon library="texra" name="cube"></wa-icon>) 
 
 ## Working on proofs
 
-Ask the assistant: it uses the Lean tools below whenever `lake` is found, so
-the same conversation can search Mathlib, write and debug a proof, clean it up
-to Mathlib style, and edit the LaTeX paper it formalizes. For a whole
-formalization project it can split the work across helper agents
-([Multi-agent workflows](./multi-agent-workflows.md)), and for a job with a
-built-in check it starts one of the Lean programs.
+Whenever `lake` is available on your `PATH`, the assistant has access to the
+Lean tools below. In a single conversation, it can search Mathlib, write and
+debug proofs, refactor them to Mathlib conventions, and update the
+corresponding LaTeX paper. For larger formalization projects, it can delegate
+subtasks to helper agents ([Multi-agent workflows](./multi-agent-workflows.md)),
+or run one of the Lean programs when automated verification is needed.
 
 ## Lean programs
 
-The Lean plugin also ships four programs. Three are fixed procedures that check their own work with Lean's tools before they hand it back: each runs a helper agent on the files you name, then checks the result and reports what the check found. The fourth, `lean-search`, hands one search to a helper agent and answers with what it found.
+The Lean plugin includes four programs. Three execute fixed workflows that verify their output with Lean's tools before returning: each runs a helper agent on the specified files, runs the verification check, and reports the result. The fourth, `lean-search`, delegates a search query to a helper agent and returns its findings.
 
-| Program         | What it does                                                                                                                                                                                                                                                     | How it checks the work                                                                                                                            |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `prove`         | Completes the proofs in the `.lean` files you pass, keeping their statements.                                                                                                                                                                                    | Lean's diagnostics for every file: no error and no `sorry`, and no `axiom` declared in a file that was not there before.                          |
-| `lean-simplify` | Brings the `.lean` files you pass toward Mathlib quality (names, style, generality, simpler proofs, library lemmas in place of hand-written ones) without changing what they state.                                                                              | The same check as `prove`.                                                                                                                        |
-| `blueprint`     | Writes or brings up to date a LeanBlueprint document (its `.tex` files).                                                                                                                                                                                         | `leanblueprint web` builds it and `leanblueprint checkdecls` finds every `\lean` declaration in the built project. Needs the `leanblueprint` CLI. |
-| `lean-search`   | Finds what Mathlib and the project already have for the statement, API or formalization question in the instruction: exact and close matches with their names, types and imports, and what is missing. It edits no file unless the instruction asks for a draft. | No check: one helper agent, whose report is the answer.                                                                                           |
+| Program         | What it does                                                                                                                                                                                                                                                        | Verification check                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prove`         | Completes the proofs in the specified `.lean` files while preserving their theorem statements.                                                                                                                                                                      | Checks Lean diagnostics for every file: no errors, no `sorry` placeholders, and no newly declared `axiom` statements.                                                |
+| `lean-simplify` | Refactors the specified `.lean` files toward Mathlib conventions (naming, style, generality, simpler proofs, and replacing custom proofs with library lemmas) without changing theorem statements.                                                                  | The same check as `prove`.                                                                                                                                           |
+| `blueprint`     | Creates or updates a LeanBlueprint document's `.tex` files.                                                                                                                                                                                                         | Verifies that `leanblueprint web` succeeds and `leanblueprint checkdecls` resolves every `\lean` declaration in the built project. Requires the `leanblueprint` CLI. |
+| `lean-search`   | Searches Mathlib and the current project for definitions matching the statement, API, or formalization question in the instruction, reporting exact and close matches (names, types, and imports) as well as gaps. Does not edit files unless a draft is requested. | None; returns the helper agent's report directly.                                                                                                                    |
 
 Key details for running Lean programs:
 
 - **Narrowing scope:** Pass an instruction to limit the job (for example `"prove only oddSum_eq_sq"` or `"add entries for the new lemmas in Basic.lean"`). For `lean-search`, the instruction is the question itself.
 - **Verdict and checks:** Each checked program returns its verification verdict alongside the helper agent's summary. `prove` and `lean-simplify` check for new `axiom` declarations only in the files you pass, not in imported files; run `#print axioms` on a theorem for the full axiom audit.
 - **Blueprints:** Initialize a new blueprint with `leanblueprint new`, then pass the generated files to `blueprint`. It stops immediately if the `leanblueprint` CLI is not installed (`pip install leanblueprint`).
-- **Availability:** The assistant is told about all four programs only when `lake` is on `PATH`, matching how Lean tools are offered.
+- **Availability:** All four programs are exposed to the assistant only when `lake` is on `PATH`, matching the availability of the Lean tools.
 
 ```bash
 texra run prove --input Proofs/Basic.lean --instruction "Prove the two lemmas about oddSum"
@@ -76,15 +76,15 @@ texra run blueprint --input blueprint/src/content.tex
 texra run lean-search --input Proofs/Basic.lean --instruction "Does Mathlib have the sum of the first n odd numbers?"
 ```
 
-All four are always registered: `texra run` lists them beside the LaTeX programs, with or without Lean installed. `prove` and `lean-simplify` need `lake` on your `PATH`, since their check is Lean's own diagnostics. Like every program, `lean-search` needs an `--input` file; pass the file the question is about. In the app, ask the assistant for the job (for example "finish the proofs in Proofs/Basic.lean") and it proposes the program.
+All four are always registered: `texra run` lists them beside the LaTeX programs, with or without Lean installed. `prove` and `lean-simplify` require `lake` on your `PATH`, since their verification relies on Lean diagnostics. Like every program, `lean-search` requires an `--input` file; pass the file relevant to the question. In the app, describe the task (for example, "finish the proofs in Proofs/Basic.lean") and the assistant proposes the program.
 
 ## What you can do
 
-Describe the task in plain language; the assistant decides which tools to call. Below are the five Lean tools it reaches for, as they surface in the tool-call log.
+Describe the task in natural language, and the assistant selects the appropriate tools. The five Lean tools appear in the tool-call log as follows:
 
 <LeanToolsHero />
 
-<p class="hero-caption">The agent picks the tool (read diagnostics, inspect the proof state, search Mathlib, refresh a file, or manage the build) and you watch each call land in the run log.</p>
+<p class="hero-caption">The agent selects the appropriate tool (diagnostics, proof-state inspection, Mathlib search, file reload, or project build), and each call is recorded in the run log.</p>
 
 ### <wa-icon library="texra" name="alert"></wa-icon> Read diagnostics
 
@@ -112,7 +112,7 @@ The `lean_inspect` tool reads the **tactic proof state** (`goal`), the **expecte
 Find a Mathlib lemma that says the sum of two continuous functions is continuous.
 ```
 
-The `lean_loogle` tool queries [Loogle](https://loogle.lean-lang.org/) to find lemmas by name, type signature, or the constants they mention, so the agent cites real Mathlib lemmas instead of inventing them. Like the other Lean tools, it is offered only when Lean support is available (`lake` on your `PATH`).
+The `lean_loogle` tool queries [Loogle](https://loogle.lean-lang.org/) to search for lemmas by name, type signature, or referenced constants, so the agent uses verified Mathlib lemmas rather than guessing names. Like the other Lean tools, it is available only when `lake` is on your `PATH`.
 
 ### <wa-icon library="texra" name="sync"></wa-icon> Refresh a stuck file
 
@@ -132,10 +132,10 @@ The `lean_project` tool runs project-wide commands without a target file, groupe
 
 <LeanProjectCommands />
 
-<p class="hero-caption">Both groups run in every build. <code>fetch_cache</code> pulls the Mathlib build cache for the whole project.</p>
+<p class="hero-caption">Both groups run across VS Code, desktop, and CLI. <code>fetch_cache</code> downloads the Mathlib build cache for the project.</p>
 
 ::: tip Toolchain setup
-In VS Code, the setup assistant can run the Lean 4 extension's installers (install or update elan, install dependencies, select the default toolchain). In any build, you can manage your toolchain with `elan` and `lake` directly (for example `elan self update`, `elan toolchain install`, or `lake update`). Follow the [Lean install guide](https://leanprover-community.github.io/install/).
+In VS Code, the setup assistant can run the Lean 4 extension's installers (install or update elan, install dependencies, select the default toolchain). In any host, you can manage your toolchain with `elan` and `lake` directly (for example `elan self update`, `elan toolchain install`, or `lake update`). Follow the [Lean install guide](https://leanprover-community.github.io/install/).
 :::
 
 ::: tip Build output
@@ -148,12 +148,12 @@ In VS Code, the setup assistant can run the Lean 4 extension's installers (insta
 
 **"Failed to spawn `lake env lean --server`"**: `lake` isn't on your `PATH`. Install elan and confirm `lake --version` works in a fresh shell.
 
-**Lean shows "Needs setup" in VS Code with the Lean 4 extension installed**: the extension is not what TeXRA's tools run on. Make sure `lake --version` works in a fresh login shell. The TeXRA service reads its `PATH` from your login shell when it starts, so after installing elan run `texra service restart` (see [the CLI guide](./texra-cli.md)) and reload the VS Code window.
+**Lean shows "Needs setup" in VS Code even with the Lean 4 extension installed**: TeXRA's tools do not use the VS Code Lean 4 extension. Make sure `lake --version` works in a fresh login shell. The TeXRA service reads its `PATH` from your login shell when it starts, so after installing elan run `texra service restart` (see [the CLI guide](./texra-cli.md)) and reload the VS Code window.
 
 **Diagnostics look stale**: ask the agent to run `lean_file` on the file, or `lean_project` with `restart_server`. A missing Mathlib cache can also cause long stalls; run `fetch_cache`.
 
 ## Next steps
 
-- [The assistant and programs](./programs.md): every program, Lean's included
+- [The assistant and programs](./programs.md): full list of built-in programs, including Lean
 - [Research tools](./research-tools.md): literature search, citations, and Wolfram verification
-- [Multi-agent workflows](./multi-agent-workflows.md): how the assistant splits a large job
+- [Multi-agent workflows](./multi-agent-workflows.md): delegating subtasks to helper agents

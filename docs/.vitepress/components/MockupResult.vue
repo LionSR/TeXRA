@@ -66,8 +66,8 @@ const view = defineModel('view', { type: String, default: 'diff' });
         <ins
           >the largest eigenvalue of its adjacency matrix is
           λ₁&nbsp;=&nbsp;d</ins
-        >. The spectral gap, defined as d&nbsp;−&nbsp;λ₂, plays a crucial role
-        in the expansion properties of the graph.
+        >. The spectral gap, defined as d&nbsp;−&nbsp;λ₂, governs the expansion
+        properties of the graph.
       </p>
       <p class="pg-p">
         <b>Theorem 2 (Alon–Boppana).</b>
@@ -110,7 +110,7 @@ const view = defineModel('view', { type: String, default: 'diff' });
       <div class="wl out">4.41</div>
       <div class="term-note">
         analytic bound&nbsp;&nbsp;2√(d−1) = 2√5 ≈ 4.472&nbsp;… the measured λ₂ =
-        4.41 sits just inside the Ramanujan limit.
+        4.41 is below the Ramanujan limit.
         <span class="term-ok">✓ bound holds</span>
       </div>
     </div>

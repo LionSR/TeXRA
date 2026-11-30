@@ -1,10 +1,11 @@
 # Polish a draft
 
-Once the results are in, a polish rewrites a LaTeX draft for clarity while
-keeping the math, the citations and the structure. There is no polish
-program: ask the assistant.
+Once the technical content is complete, you can ask the assistant to revise a
+LaTeX draft for clarity while preserving equations, citations, and document
+structure. There is no dedicated polish program; run this workflow directly in
+chat with the assistant.
 
-## Ask for it
+## Example prompts
 
 In the TeXRA panel or `texra` in a terminal:
 
@@ -19,25 +20,27 @@ texra run chat --instruction "Proofread paper.tex: fix typos, grammar and LaTeX 
 ```
 
 The assistant edits the file in place with its file tools, compiles it with
-`latexmk`, and runs `latexdiff` when you ask for a marked-up PDF. Each edit
-asks for approval under your [approval policy](../configuration.md), with a
-preview of the change.
+`latexmk`, and runs `latexdiff` when you request a marked-up PDF. TeXRA shows a
+preview and requests approval for each edit according to your
+[approval policy](../configuration.md).
 
 ## Getting a careful result
 
-- **Commit first.** The edits land in your files; `git diff` shows them and
-  `git checkout` undoes them.
-- **Say how far to go.** "Proofread" changes wording and formatting; "polish"
-  may rewrite sentences and paragraphs; "expand the derivation of (12)" adds
-  content.
-- **Ask for a second look.** "Then review your changes against the original
-  and revert any the instruction did not ask for" has the assistant check
-  its own work, with a fresh helper agent if you ask for one.
-- **Ask for alternatives.** "Try this three ways in separate copies and keep
-  the best" has it work in copies of the project and write only the winner.
+- **Commit first.** Edits are written directly to your files; use `git diff` to
+  inspect them and `git checkout` to revert them.
+- **Specify the scope of edits.** "Proofread" limits changes to wording and
+  formatting; "polish" allows rewriting sentences and paragraphs; "expand the
+  derivation of (12)" adds new content.
+- **Request a verification pass.** Adding "Then review your changes against the
+  original and revert any unrequested edits" prompts the assistant to verify its
+  changes, or to delegate that check to a separate helper agent if you ask for
+  one.
+- **Request multiple options.** Adding "Try this three ways in separate copies
+  and keep the best" instructs the assistant to generate three revisions in
+  separate copies and apply only the selected one.
 
 ## See also
 
 - [The assistant and programs](../programs.md): `annotate` reviews a draft
   without rewriting it
-- [LaTeX diff](../latex-diff.md): what the marked-up PDF shows
+- [LaTeX diff](../latex-diff.md): generating and previewing `latexdiff` PDFs

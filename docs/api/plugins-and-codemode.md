@@ -1,6 +1,6 @@
 # Plugins, Tools & Codemode
 
-File operations, shell execution, web search, memory, goal loops, multi-agent delegation, and QuickJS orchestration are implemented as plugins in [`@texra-ai/worldline/builtins`](./harness/builtins); a plugin of your own is written with [`@texra-ai/worldline/plugins`](./harness/plugins).
+File operations, shell execution, web search, memory, goal loops, multi-agent delegation, and QuickJS orchestration are implemented as plugins in [`@texra-ai/worldline/builtins`](./harness/builtins); custom plugins are built with [`@texra-ai/worldline/plugins`](./harness/plugins).
 
 ## Built-in plugins (`harnessBuiltins`)
 
@@ -53,7 +53,7 @@ export const countEquationsTool = defineTool({
 });
 ```
 
-`execute` succeeds with the text the model reads back (`Effect.succeed(text)`), or, as here, with a whole `ToolResult` from [`executed(output, summary)`](./harness/plugins#executed) when the tool also reports a summary. Failing with an `Error` gives the model its message as the tool's error.
+`execute` returns either a plain text string for the model (`Effect.succeed(text)`) or a `ToolResult` via [`executed(output, summary)`](./harness/plugins#executed) when providing a display summary. Failing with an `Error` returns its message to the model as the tool error.
 
 ### Tool options
 
@@ -65,7 +65,7 @@ export const countEquationsTool = defineTool({
 - **`replay`**:
   - `'safe'`: read-only or idempotent tools that recovery re-executes automatically if the process crashed after `tool.intent` and before `tool.result`.
   - `'unsafe'` (default): side-effecting tools that recovery never re-runs automatically after an unclean crash.
-- **`guard` and `requiresApproval`**: declaring `guard: { writes, command }` or `requiresApproval: true` checks writable workspace paths and prompts for human approval before `tool.intent` commits and before `execute` runs. A tool whose body opens its own request (an edit's review, a question) declares `requiresApproval: 'inBody'`.
+- **`guard` and `requiresApproval`**: declaring `guard: { writes, command }` or `requiresApproval: true` checks writable workspace paths and prompts for human approval before `tool.intent` commits and before `execute` runs. A tool that creates its own interactive request inside `execute` (such as a diff review or user question) declares `requiresApproval: 'inBody'`.
 
 Pass run-scoped tools directly to `session.start({ runTools: [countEquationsTool], ... })` (and pass the same `runTools` array to `session.resume`), or register them process-wide in a plugin with [`definePlugin`](./harness/plugins#defineplugin).
 
@@ -87,13 +87,13 @@ A [`PluginDefinition`](./harness/plugins#plugindefinition) can declare:
 - **`tools`**: list of `ITool` values, registered by each tool's `definition.name`. Every tool name is unique across the process's [`ToolRegistry`](./harness/plugins#toolregistry).
 - **`availability` and `toggle`**: `availability` ([`ToolAvailabilityChecks`](./harness/plugins#toolavailabilitychecks)) probes external dependencies, and missing dependencies withhold the plugin's tools; a plugin without it is always available. `toggle: 'on' | 'off'` creates a user setting switch seeded on first install.
 - **`injectedWhen`**: maps tool names to a boolean setting row (or `true`) to inject those tools into every tool-using agent while the plugin is enabled.
-- **`processLayer` and `sessionLayer`**: lazy Effect `Layer`s ([`ProcessPluginLayer`](./harness/plugins#processpluginlayer), [`SessionPluginLayer`](./harness/plugins#sessionpluginlayer)) up while the plugin is switched on or a step pins it. Work that outlives a step keeps the session layer alive with [`PluginHold`](./harness/plugins#pluginhold).
+- **`processLayer` and `sessionLayer`**: lazy Effect `Layer`s ([`ProcessPluginLayer`](./harness/plugins#processpluginlayer), [`SessionPluginLayer`](./harness/plugins#sessionpluginlayer)) kept active while the plugin is enabled or pinned by an in-flight step. Background work that outlives a step retains the session layer using [`PluginHold`](./harness/plugins#pluginhold).
 - **`prompt`**: [`PromptSection`](./harness/plugins#promptsection) appended to the system prompt while active.
-- **`factKinds`**: [`FactKind`](./harness/plugins#factkind) schemas and fork policy for versioned `plugin.fact` rows committed by the plugin (latest values appear on `RunView.facts`; `fork: 'copy'` carries a run's row into its forks).
-- **`scriptModules`** and **`requires`**: script module sources a `script` imports as `builtIn:<name>`, and the ids of the plugins this one runs on.
-- **`programs`**: those of its `scriptModules` that are started by name ([`Program`](./harness/plugins#program)): each a run opened on `script.kind: 'program'`, which imports the module and calls its default export with the launch's arguments, instruction and files.
+- **`factKinds`**: [`FactKind`](./harness/plugins#factkind) schemas and fork policy for versioned `plugin.fact` rows committed by the plugin (latest values appear on `RunView.facts`; `fork: 'copy'` copies a run's row into forked runs).
+- **`scriptModules`** and **`requires`**: script module sources a `script` imports as `builtIn:<name>`, and the ids of the plugins this one depends on.
+- **`programs`**: `scriptModules` that can be invoked by name ([`Program`](./harness/plugins#program)): each runs with `script.kind: 'program'`, importing the module and invoking its default export with the launch arguments, instruction, and files.
 
-An availability `check(inputs)` returns `{ available, statusLabel?, statusDetail? }` from one observation of the asking workspace. The check owns optional-detail failures: log the cause and retain an availability result already established. The harness owns the complete check's deadline, cached results and refresh.
+An availability `check(inputs)` returns `{ available, statusLabel?, statusDetail? }` for the current workspace. The check handles failures in optional detail lookups by logging the error and preserving any previously established availability result, while the harness manages the overall timeout, caching, and refresh lifecycle.
 
 ### Runtime services inside a tool body
 

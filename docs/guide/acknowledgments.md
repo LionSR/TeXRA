@@ -17,7 +17,7 @@ If TeXRA was useful in your research, you can cite the position paper behind it 
 
 ### Supporting TeXRA
 
-If TeXRA helps you push a derivation through, check a proof, or finish a paper sooner, you can support its development:
+If TeXRA is useful in your research, you can support its development:
 
 - [**Sponsor on GitHub**](https://github.com/sponsors/texra-ai)
 - [**Buy Me a Coffee**](https://buymeacoffee.com/texra.ai)
