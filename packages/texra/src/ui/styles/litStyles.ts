@@ -121,6 +121,20 @@ export const designTokens: CSSResult = css`
       light-dark(rgb(0 0 0 / 9%), rgb(255 255 255 / 12%))
     );
 
+    /* Floating surfaces: a menu, popover, listbox, tooltip or dialog. Each
+       is the host's menu fill inside its menu border, under one of the
+       --wa-shadow-* steps and this top-edge highlight, which only a host
+       with a dark palette of its own draws. */
+    --menu-background: var(
+      --wa-color-menu-background,
+      var(--wa-color-surface-default)
+    );
+    --menu-border: var(--wa-color-menu-border, var(--wa-color-surface-border));
+    --surface-edge-highlight: var(
+      --wa-surface-edge-highlight,
+      inset 0 0 0 0 transparent
+    );
+
     /* Seams. Alpha hairlines for the places a border is load-bearing (settings
        rows, code blocks, inputs); large regions separate by a background step
        instead. */
@@ -230,9 +244,7 @@ export const designTokens: CSSResult = css`
   }
 
   wa-tooltip::part(body) {
-    box-shadow:
-      var(--wa-shadow-s),
-      var(--wa-surface-edge-highlight, inset 0 0 0 0 transparent);
+    box-shadow: var(--wa-shadow-s), var(--surface-edge-highlight);
   }
 
   /* Honor the OS-level reduced-motion preference inside every shadow root

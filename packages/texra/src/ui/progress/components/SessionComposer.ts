@@ -106,7 +106,7 @@ export class SessionComposer extends TexraElement {
         border: var(--border-thin) solid var(--wa-form-control-border-color);
         border-radius: var(--wa-border-radius-xl);
         background: var(--composer-background, var(--wa-color-surface-raised));
-        box-shadow: var(--wa-surface-edge-highlight, inset 0 0 0 0 transparent);
+        box-shadow: var(--surface-edge-highlight);
         transition:
           border-color var(--transition-fast),
           box-shadow var(--transition-fast);
