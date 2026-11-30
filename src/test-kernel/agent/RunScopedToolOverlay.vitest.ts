@@ -4,7 +4,6 @@ import { assert, expect, vi } from 'vitest';
 
 import {
   AgentConfigSchema,
-  generateRunId,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import { mcpConfigPathOf, ValidationModel } from '@texra-ai/worldline/host';
@@ -157,8 +156,7 @@ layer(
     () =>
       Effect.gen(function* () {
         const session = yield* isolatedTestSession({ emit: () => {} });
-        const runId = generateRunId();
-        yield* publishTestRunStart(session, runId);
+        const runId = yield* publishTestRunStart(session);
         const config = Schema.decodeUnknownSync(AgentConfigSchema)({
           label: 'chat',
           model: 'test-model',
@@ -209,8 +207,7 @@ layer(
   it.effect('a resumed step names an activated skill it no longer offers', () =>
     Effect.gen(function* () {
       const session = yield* isolatedTestSession({ emit: () => {} });
-      const runId = generateRunId();
-      yield* publishTestRunStart(session, runId);
+      const runId = yield* publishTestRunStart(session);
       const config = Schema.decodeUnknownSync(AgentConfigSchema)({
         label: 'chat',
         model: 'test-model',
@@ -266,8 +263,7 @@ layer(texraHosted, { excludeTestServices: true })(
             'send_to_terminal',
           ];
           const session = yield* isolatedTestSession({ emit: () => {} });
-          const runId = generateRunId();
-          yield* publishTestRunStart(session, runId);
+          const runId = yield* publishTestRunStart(session);
           const config = Schema.decodeUnknownSync(AgentConfigSchema)({
             label: 'chat',
             model: 'test-model',
@@ -303,8 +299,7 @@ layer(texraHosted, { excludeTestServices: true })(
       () =>
         Effect.gen(function* () {
           const session = yield* isolatedTestSession({ emit: () => {} });
-          const runId = generateRunId();
-          yield* publishTestRunStart(session, runId);
+          const runId = yield* publishTestRunStart(session);
           const config = Schema.decodeUnknownSync(AgentConfigSchema)({
             label: 'chat',
             model: 'test-model',
