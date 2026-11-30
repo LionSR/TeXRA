@@ -186,12 +186,8 @@ function formatThread(thread: InlineCommentThreadView): string {
   return comments ? `${header}\n${comments}` : header;
 }
 
-/**
- * Wrap an unexpected failure from path resolution or the provider. A
- * `ToolError` already names itself and passes through unchanged.
- */
+/** Report a provider that threw as the call's failure, logged. */
 function addCommentFailure(error: unknown): Effect.Effect<never, ToolError> {
-  if (error instanceof ToolError) return Effect.fail(error);
   const detail = toErrorMessage(error);
   return Effect.logError(`Failed to add inline comment: ${detail}`).pipe(
     withLogChannel(CHANNEL),
@@ -213,9 +209,7 @@ const addThread = Effect.fn('InlineCommentTool.addThread')(function* (
 ) {
   const call = yield* ToolContext;
   const { path, line, endLine, body } = input;
-  const resolved = yield* resolveToolPath(call.env, path).pipe(
-    Effect.catch(addCommentFailure),
-  );
+  const resolved = yield* resolveToolPath(call.env, path);
   const provider = yield* requireProvider;
   // The provider is host code: one that throws fails the call, not the
   // tool's fiber.
@@ -265,7 +259,7 @@ const listThreads = Effect.fn('InlineCommentTool.list')(function* (
   const absolutePath =
     input.path == null
       ? undefined
-      : (yield* resolveToolPath(call.env, input.path ?? undefined)).absolute;
+      : (yield* resolveToolPath(call.env, input.path)).absolute;
   const threads = (yield* requireProvider).list({ absolutePath });
   if (threads.length === 0) {
     return executed(

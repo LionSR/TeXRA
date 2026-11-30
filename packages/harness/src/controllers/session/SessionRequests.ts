@@ -29,7 +29,12 @@ import {
   type RunId,
   runNoun,
 } from '@shared/schemas';
-import type { AggregateState, Database } from '@shared/session/database';
+import type {
+  AggregateState,
+  Database,
+  DatabaseReadFailed,
+} from '@shared/session/database';
+import type { LogWriteError } from '@shared/session/sessionLog';
 import {
   Rejected,
   Unavailable,
@@ -373,7 +378,7 @@ export function sessionRequests(
       ).pipe(
         // The refusals a send states: its own, and a skill read that failed.
         Effect.catchIf(
-          (e): e is Error =>
+          (e): e is DatabaseReadFailed | LogWriteError =>
             !(e instanceof Rejected) && !(e instanceof Unavailable),
           Effect.die,
         ),

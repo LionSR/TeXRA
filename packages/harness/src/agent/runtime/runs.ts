@@ -5,6 +5,7 @@
  */
 
 import type { EndError } from '@agent/storage/runLifecycle';
+import type { RouteUnavailable } from '@common/errors/agentErrors';
 import type { RunId, RunStopReason } from '@shared/schemas';
 import type { Effect } from 'effect';
 
@@ -16,7 +17,7 @@ import type { Effect } from 'effect';
 export interface RunControls {
   modelSwitchDisabledReason(
     model: string,
-  ): Effect.Effect<string | undefined, Error>;
+  ): Effect.Effect<string | undefined, RouteUnavailable>;
 }
 
 /** What this process holds for one run: the fiber that drives it here,

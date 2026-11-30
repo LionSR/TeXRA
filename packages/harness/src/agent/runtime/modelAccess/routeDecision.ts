@@ -22,7 +22,11 @@ import {
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
 import { routeFactsFor, type ModelSettings } from '@model/modelSettings';
-import { decideReasoning, servingBackend } from '@model/reasoningLevel';
+import {
+  decideReasoning,
+  type RunRoute,
+  servingBackend,
+} from '@model/reasoningLevel';
 import {
   ModelBackendSchema,
   type CredentialSwitch,
@@ -47,16 +51,20 @@ export class ValidationModel extends Context.Service<
   }
 >()('@texra-ai/worldline/ValidationModel') {}
 
-/** A run's route: llm's decision, or the canned validation model. */
-type RunRoute = ModelRoute | { readonly kind: 'validation' };
-
-/** What one route decision found. */
-export interface RouteDecision {
-  /** The unserved route fails in the decision. */
-  readonly route: Exclude<RunRoute, { kind: 'unserved' }>;
-  /** The backend the route serves the model from. */
-  readonly backend: ModelBackend;
-}
+/**
+ * What one route decision found: the validation model on its own backend,
+ * or llm's route (the unserved one fails in the decision) and the backend it
+ * serves the model from.
+ */
+export type RouteDecision =
+  | {
+      readonly route: { readonly kind: 'validation' };
+      readonly backend: 'validation';
+    }
+  | {
+      readonly route: Exclude<ModelRoute, { kind: 'unserved' }>;
+      readonly backend: Exclude<ModelBackend, 'validation'>;
+    };
 
 /** What the decision is asked for besides the model. */
 interface RouteAsk {

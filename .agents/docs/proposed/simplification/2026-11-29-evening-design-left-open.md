@@ -144,7 +144,13 @@ joins. What it found and did not land:
    beside the store's. `endRun`, a process child's end, `RunRegistry.start`,
    the resume path and `childLaunch.ts` keep `Error`: they carry the run
    program's exit, which is `Error` until the loop's own failures are
-   named.
+   named. Landed 2026-11-30 evening: the loop's failures are named
+   (`OpeningError`, `LoopError`, `AgentRunError`), and `endRun`,
+   `RunRegistry.start`'s native launches (`rootRun`, the resume path,
+   `childLaunch.ts`) and their callers carry the precise union. A process
+   child's end keeps `Error` through the plugin's `ProcessTurn` and the
+   launch's single error type:
+   `.agents/docs/proposed/simplification/2026-11-30-evening-design-left-open.md`.
 
 2. **`SkillIssueCode`'s `read_error` is a kind only one relabel reads.**
    Discovery marks a failed read of a source's own path `read_error` so

@@ -5,12 +5,13 @@
  * (`@texra-ai/llm`) owns the provider data; these rows are the host's, read
  * into `RouteFacts` by `readEndpointFacts` and listed in the
  * settings catalog (`stateSettings.ts`). A row's title names the provider
- * as the catalog does. The rows cover the catalog exactly, which
+ * as the catalog does. The endpoint rows are built from the catalog's
+ * backends; the region rows cover its regional providers exactly, which
  * `modelSettings.ts` checks at compile time.
  */
 
 // Third-party imports
-import { Schema } from 'effect';
+import { Schema, Struct } from 'effect';
 import { decodingDefault } from '@shared/schemas';
 import {
   BACKEND_PROTOCOLS,
@@ -44,19 +45,14 @@ const endpointRow = <const Id extends BackendProviderId>(id: Id) =>
     slot: 'globalState',
   }) as const satisfies SettingRow<string> & { readonly id: Id };
 
-/** The providers' custom-endpoint rows, in catalog order. */
-export const PROVIDER_ENDPOINT_SETTINGS = Object.freeze([
-  endpointRow('openai'),
-  endpointRow('anthropic'),
-  endpointRow('google'),
-  endpointRow('xai'),
-  endpointRow('deepseek'),
-  endpointRow('moonshot'),
-  endpointRow('dashscope'),
-  endpointRow('minimax'),
-  endpointRow('glm'),
-  endpointRow('meta'),
-] as const);
+/** The custom-endpoint row of every backend provider, in catalog order. */
+export const PROVIDER_ENDPOINT_SETTINGS = Object.freeze(
+  // cast: each row is built from its own id, so its key names that id's
+  // protocol, not any backend's.
+  Struct.keys(BACKEND_PROTOCOLS).map(endpointRow) as {
+    readonly [Id in BackendProviderId]: ReturnType<typeof endpointRow<Id>>;
+  }[BackendProviderId][],
+);
 
 /** A China-region toggle: "set" is the China region. */
 type RegionSettingRow = SettingRow<boolean> & { readonly provider: string };

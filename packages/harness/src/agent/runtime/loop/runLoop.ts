@@ -41,7 +41,13 @@ import {
   type BoundModel,
   ModelAccess,
 } from '@agent/runtime/modelAccess/ModelAccess';
-import { activationRows, RunOpenRejected } from '@agent/storage/runLifecycle';
+import {
+  activationRows,
+  type EndError,
+  RunOpenRejected,
+} from '@agent/storage/runLifecycle';
+import type { AgentsMdUnread } from '@agent/prompt/agentsMd';
+import type { StateReadFailed } from '@shared/config/settings';
 import { SessionRoots } from '@platform/rootedFs';
 import {
   type CommitOrdinal,
@@ -72,7 +78,8 @@ import {
   compactAfterOverflow,
   compactAtBoundary,
 } from '../run/compaction';
-import { mediaInputParts } from '../run/mediaInput';
+import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
+import type { CallFailure } from '../modelAccess/failureInfo';
 import type { InputPart } from '@texra-ai/llm';
 import { claimFollowUps, type FollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
@@ -245,7 +252,7 @@ const finishRun =
     lease: FollowUps,
   ) =>
   (
-    exit: Exit.Exit<RunExit, Error>,
+    exit: Exit.Exit<RunExit, LoopError>,
   ): Effect.Effect<void, never, RunRegistry> => {
     // The body's own value when it returned.
     const outcome = Exit.match(exit, {
@@ -261,6 +268,23 @@ const finishRun =
 
 /** What a turn of the loop reads from its run's context. */
 type TurnServices = AgentRun | AgentRunServices | ModelAccess;
+
+/** Why a run's opening fails: its rows refused or unreadable, its launch
+ *  refused (an empty task, a skill it cannot activate), or what its first
+ *  step reads (settings, `AGENTS.md`, the attached media). */
+export type OpeningError =
+  | CellError
+  | RunOpenRejected
+  | Schema.SchemaError
+  | LaunchRefused
+  | StateReadFailed
+  | AgentsMdUnread
+  | MediaReadError;
+
+/** Why a run's loop fails once its opening committed: a write or read of
+ *  its rows or settings, the bind a model switch asks, or the end of a
+ *  child a resume found left over. */
+export type LoopError = CellError | StateReadFailed | CallFailure | EndError;
 
 /**
  * The policy a committed text-only response runs: its text is the answer
@@ -307,7 +331,7 @@ const afterTextResponse = Effect.fn('toolUse.afterTextResponse')(function* (
  * ({@link runToolUse}) then runs over what this answered.
  */
 export const openToolUse = Effect.fn('toolUse.open')(
-  function* (): Effect.fn.Return<ToolUseOpening, Error, TurnServices> {
+  function* (): Effect.fn.Return<ToolUseOpening, OpeningError, TurnServices> {
     const run = yield* AgentRun;
     const { runId, logger } = run;
     const roots = yield* SessionRoots;
@@ -444,7 +468,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   opened: ToolUseOpening,
 ): Effect.fn.Return<
   RunReport,
-  Error,
+  LoopError,
   TurnServices | ModelInvoker | Scope.Scope
 > {
   const run = yield* AgentRun;
@@ -483,7 +507,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // ------------------------------------------------------------ the turn
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
-  ): Effect.fn.Return<RunExit, Error, TurnServices> {
+  ): Effect.fn.Return<RunExit, LoopError, TurnServices> {
     let state = yield* cell.current;
     // A turn begins at a finished boundary; a resumed one where its rows left.
     const begins =

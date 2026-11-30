@@ -54,11 +54,7 @@ interface ModelCall {
  */
 export const callModel = Effect.fn('ModelInvoker.call')(function* (
   call: ModelCall,
-): Effect.fn.Return<
-  ModelCallResult,
-  CallFailure | Error,
-  UsageLog | RouteRetries
-> {
+): Effect.fn.Return<ModelCallResult, CallFailure, UsageLog | RouteRetries> {
   const usageLog = yield* UsageLog;
   const gate = yield* RouteRetries;
   const retries = call.retries ?? (yield* call.binding).automaticRetries;

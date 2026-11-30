@@ -76,7 +76,7 @@ export class RunStopped extends Schema.TaggedError<RunStopped>()('RunStopped', {
 }
 
 /** Run work refused because the session is disposed or closing. */
-class RunAdmissionClosed extends Schema.TaggedError<RunAdmissionClosed>()(
+export class RunAdmissionClosed extends Schema.TaggedError<RunAdmissionClosed>()(
   'RunAdmissionClosed',
   { message: Schema.String },
 ) {}
@@ -211,7 +211,7 @@ export interface Launch<A, E, B, C> {
 }
 
 /** Why a launch is refused before or as its run opens. */
-type LaunchRefusal = RunLive | RunAdmissionClosed | RunStopped;
+export type LaunchRefusal = RunLive | RunAdmissionClosed | RunStopped;
 
 /** Session-owned registry of runs: one per session, built by the session
  *  layer in that session's scope and provided as {@link RunRegistry}. */

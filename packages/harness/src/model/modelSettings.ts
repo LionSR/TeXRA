@@ -6,7 +6,6 @@
 import { Array as Arr, Effect, Struct } from 'effect';
 
 import {
-  type BackendProviderId,
   hasUsableApiKey,
   type PlanRoute,
   type ReasoningEffort,
@@ -48,21 +47,10 @@ import {
 type AssertNever<T extends never> = T;
 
 /**
- * The provider settings rows cover the catalog exactly: every provider with
- * an HTTP endpoint of its own has a custom-endpoint row and every regional
- * provider a region toggle, and no row names another provider. The error
- * names the provider ids on either side that lack their counterpart.
+ * The region toggles cover the catalog exactly: every regional provider has
+ * one, and none names another provider. The error names the provider ids on
+ * either side that lack their counterpart.
  */
-type _EndpointRowsCoverTheCatalog = AssertNever<
-  | Exclude<
-      BackendProviderId,
-      (typeof PROVIDER_ENDPOINT_SETTINGS)[number]['id']
-    >
-  | Exclude<
-      (typeof PROVIDER_ENDPOINT_SETTINGS)[number]['id'],
-      BackendProviderId
-    >
->;
 type _RegionRowsCoverTheCatalog = AssertNever<
   | Exclude<
       RegionalProviderId,

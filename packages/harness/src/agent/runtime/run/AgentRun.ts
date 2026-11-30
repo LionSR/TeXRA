@@ -40,12 +40,18 @@ import {
 } from '@shared/schemas';
 import type { Registration } from '@agent/storage/runLifecycle';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
-import { RunHistory } from '@shared/session/runHistory';
+import { type CellError, RunHistory } from '@shared/session/runHistory';
+import type { StateReadFailed } from '@shared/config/settings';
+import type { CallFailure } from '../modelAccess/failureInfo';
 import type { Alongside } from '@shared/session/sessionEvents';
 import { buildTerminalTool } from '@tools/structuredOutput';
 import type { ToolRegistry } from '@tools/toolTable';
 import { ProjectTools, type OpenStep } from '../loop/step';
-import { scriptCallOf, type ScriptCall } from '../programRun';
+import {
+  type ProgramNotRegistered,
+  scriptCallOf,
+  type ScriptCall,
+} from '../programRun';
 import type { ModelConfig } from '@texra-ai/llm';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { HttpClient } from 'effect/http';
@@ -191,7 +197,7 @@ export const agentRunLayer = (
   input: AgentRunLayerInput,
 ): Layer.Layer<
   AgentRun | ModelAccess,
-  Error,
+  CellError | ProgramNotRegistered | StateReadFailed | CallFailure,
   | RunHistory
   | ProjectTools
   | ToolRegistry
