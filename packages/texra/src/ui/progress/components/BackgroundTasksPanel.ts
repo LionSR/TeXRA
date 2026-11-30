@@ -158,9 +158,8 @@ export class BackgroundTasksPanel extends TexraElement {
       .task-elapsed {
         flex-shrink: 0;
         margin-inline-start: auto;
-        font-size: var(--font-size-xs);
+        ${captionDeclarations}
         font-variant-numeric: tabular-nums;
-        color: var(--color-text-secondary);
       }
       .task-elapsed.is-approval {
         color: var(--tone-color);

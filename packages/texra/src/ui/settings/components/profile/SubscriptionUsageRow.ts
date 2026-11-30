@@ -15,6 +15,7 @@ import {
   subscriptionUsageWindowLabel,
 } from '@ui/copy/subscriptionUsage';
 import { TexraElement } from '@ui/litBase';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { quotaBarStyles, renderQuotaBar } from '@ui/wa/quotaBar';
 
@@ -77,8 +78,7 @@ export class SubscriptionUsageRow extends TexraElement {
 
       .usage-updated,
       .usage-unavailable-detail {
-        color: var(--color-text-secondary);
-        font-size: var(--font-size-xs);
+        ${captionDeclarations}
       }
 
       @container settings (max-width: 520px) {
@@ -111,8 +111,8 @@ export class SubscriptionUsageRow extends TexraElement {
     const snapshot = this.snapshot;
     if (!snapshot) return nothing;
     // A plan with no credential has no usage to show; its key row says so.
-    if (snapshot.unknown === 'missing_credentials') return nothing;
-    if (snapshot.unknown !== undefined) {
+    if ('unknown' in snapshot) {
+      if (snapshot.unknown === 'missing_credentials') return nothing;
       return html`
         <div class="settings-row subscription-usage-row">
           <div class="settings-row-text">
@@ -157,13 +157,9 @@ export class SubscriptionUsageRow extends TexraElement {
                 </div>
               `;
             })}
-            ${
-              snapshot.at === undefined
-                ? nothing
-                : html`<span class="usage-updated">
-                    ${formatSubscriptionUsageUpdated(snapshot.at, this.now)}
-                  </span>`
-            }
+            <span class="usage-updated">
+              ${formatSubscriptionUsageUpdated(snapshot.at, this.now)}
+            </span>
           </div>
         </div>
       </div>

@@ -3,7 +3,9 @@
  * reset and freshness, as the settings view and the CLI status print them.
  */
 import type {
+  KnownPlanUsage,
   PlanUsage,
+  PlanUsageUnknown,
   SubscriptionUsageWindow,
 } from '@texra/shared/model/subscriptionUsage';
 import {
@@ -19,7 +21,7 @@ const STALE_AFTER_MS = 2 * 60_000;
 
 /** The plan as its provider names its tier, else as TeXRA names the plan. */
 export const planUsageName = (usage: PlanUsage): string =>
-  usage.planName ??
+  ('planName' in usage ? usage.planName : undefined) ??
   modelAvailabilityLabel({
     availability: 'subscription-access',
     usageRoute: usage.plan,
@@ -28,7 +30,7 @@ export const planUsageName = (usage: PlanUsage): string =>
 /** A plan's windows still running at `now`: a figure learned before its
  *  window reset says nothing about the window that followed. */
 export const currentUsageWindows = (
-  usage: PlanUsage,
+  usage: KnownPlanUsage,
   now: number,
 ): readonly SubscriptionUsageWindow[] =>
   usage.windows.filter(
@@ -100,9 +102,7 @@ export function formatSubscriptionUsageUpdated(
 
 /** Why a plan shows no windows, as the settings page and the status bar
  *  both say it. */
-export function subscriptionUsageUnavailable(
-  reason: NonNullable<PlanUsage['unknown']>,
-): string {
+export function subscriptionUsageUnavailable(reason: PlanUsageUnknown): string {
   switch (reason) {
     case 'unobserved':
       return 'Usage shows after the next reply on this plan.';
@@ -121,8 +121,10 @@ export function formatSubscriptionUsageSummary(
   usage: PlanUsage,
   now: number,
 ): string | undefined {
-  if (usage.unknown === 'missing_credentials') return undefined;
-  if (usage.unknown !== undefined) return 'usage unavailable';
+  if ('unknown' in usage)
+    return usage.unknown === 'missing_credentials'
+      ? undefined
+      : 'usage unavailable';
   return (
     currentUsageWindows(usage, now)
       .map((window) => {

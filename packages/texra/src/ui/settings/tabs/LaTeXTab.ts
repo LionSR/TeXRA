@@ -51,7 +51,7 @@ import '@ui/wa/CopyButton';
 
 // Local imports - catalog-driven settings rows
 import {
-  renderStateSettingSelectRow,
+  renderStateSettingChoiceRow,
   renderStateSettingToggleRow,
 } from '../components/shared/stateSettingRows';
 import { latexTabStyles } from './LaTeXTab.styles';
@@ -458,7 +458,7 @@ export class LaTeXTab extends TexraSignalElement {
           icon: 'bolt',
         })}
         ${renderStateSettingToggleRow(LATEXDIFF_CHANGES_ONLY_SETTING)}
-        ${renderStateSettingSelectRow(LATEXDIFF_MATH_MARKUP_SETTING)}
+        ${renderStateSettingChoiceRow(LATEXDIFF_MATH_MARKUP_SETTING)}
       </div>
     `;
   }
@@ -470,7 +470,7 @@ export class LaTeXTab extends TexraSignalElement {
           title: 'Formatting and review',
           icon: 'wand-magic-sparkles',
         })}
-        ${renderStateSettingSelectRow(LATEX_FORMATTER_SETTING)}
+        ${renderStateSettingChoiceRow(LATEX_FORMATTER_SETTING)}
         ${
           // Inline criticism is an editor's diagnostics: shown where there is
           // an editor.

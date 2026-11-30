@@ -132,9 +132,8 @@ export const settingsCatalogStyles: CSSResult = css`
   }
   .catalog-count {
     padding-block-start: var(--wa-space-2xs);
-    font-size: var(--font-size-xs);
+    ${captionDeclarations}
     font-variant-numeric: tabular-nums;
-    color: var(--color-text-secondary);
   }
   @container settings-catalog (max-width: 560px) {
     .catalog-toolbar {

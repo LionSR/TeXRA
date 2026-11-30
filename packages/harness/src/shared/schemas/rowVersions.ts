@@ -142,7 +142,8 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v2: proposals no longer carry attached memory paths.
     // v3: a user question stores no nulls and states both of its switches.
     'request.opened': Object.freeze({ version: 3, listing: 'request' }),
-    'request.decided': Object.freeze({ ...V1, listing: 'request' }),
+    // v2: a retry's credentials are `personal` or absent.
+    'request.decided': Object.freeze({ version: 2, listing: 'request' }),
     // v2: a run's grants carry no `never` limit.
     'approval.policy': Object.freeze({ version: 2, listing: 'own' }),
     'run.position': Object.freeze({ ...V1, listing: 'own' }),

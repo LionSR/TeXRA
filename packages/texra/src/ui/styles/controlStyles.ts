@@ -729,6 +729,12 @@ export const settingsRowStyles: CSSResult = css`
     margin-inline-start: 0;
   }
 
+  /* The row's label names a choice group on screen; the group's own label
+     only names its inner radio group. */
+  .settings-choice::part(form-control-label) {
+    ${visuallyHiddenDeclarations}
+  }
+
   @container settings (max-width: 520px) {
     .settings-row:not(.is-toggle) {
       align-items: stretch;
