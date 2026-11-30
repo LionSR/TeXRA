@@ -47,6 +47,7 @@ import { appSignalStream } from '@texra-ai/worldline/host';
 import { codingPlanForUsageSetting } from '@texra/model/codingPlanSubscriptions';
 import {
   announceSignIn,
+  signOutReport,
   subscriptionAuthStatuses,
   subscriptionProvider,
   type SubscriptionProviderId,
@@ -209,19 +210,14 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       const provider = subscriptionProvider(providerId);
       return subscriptionChange(
         ACCOUNT_OUTCOME.signOutFailed(provider.displayName),
-        Effect.flatMap(provider.signOut(roots), ({ preferenceError }) =>
-          Effect.andThen(
-            notice(ACCOUNT_OUTCOME.signedOut(provider.displayName)),
-            preferenceError === undefined
-              ? Effect.void
-              : alert(
-                  ACCOUNT_OUTCOME.subscriptionNotDisabled(
-                    provider.displayName,
-                    preferenceError,
-                  ),
-                ),
-          ),
-        ),
+        // The page shows the switch off; only a switch left on is said.
+        Effect.flatMap(provider.signOut(roots), (result) => {
+          const report = signOutReport(providerId, result);
+          return Effect.andThen(
+            notice(report.signedOut),
+            report.preferenceFailed ? alert(report.preference) : Effect.void,
+          );
+        }),
       );
     };
     /** A subscription switched on while signed out is not written: the
