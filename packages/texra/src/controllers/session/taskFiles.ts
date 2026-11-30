@@ -27,6 +27,7 @@ import {
 } from '@texra-ai/worldline/node';
 import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
 import type { HostFailed } from '@texra/hosts/uiHosts';
+import { LATEX_FILE_GLOB } from '@texra/shared/latexFileTypes';
 
 /**
  * A glob that did not expand. The `glob` package rejects, and a named path
@@ -180,7 +181,7 @@ const expandSpec = Effect.fn('taskFiles.expandSpec')(function* (
   if (stats?.type === 'Directory') {
     // The directory itself must be one the run may read.
     yield* projectPath(trimmed, role, root, task);
-    const matches = yield* listMatches('**/*.tex', {
+    const matches = yield* listMatches(LATEX_FILE_GLOB, {
       cwd: absolutePath,
       absolute: true,
       nodir: true,

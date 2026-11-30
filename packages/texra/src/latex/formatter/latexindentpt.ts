@@ -77,16 +77,16 @@ export const runLatexIndent = Effect.fn('latex.runLatexIndent')(function* (
     cwd: workspaceRoot,
   });
 
-  // Always clean up the `<base>.tex.bak*` and `<base>.bak*` backups —
+  // Always clean up the `<base><ext>.bak*` and `<base>.bak*` backups —
   // latexindent creates them before modifying, so a crash or failure can
   // still leave orphaned backups — and its indent.log, which it may also
   // write at the process cwd (the workspace root).
   const fs = yield* FileSystem.FileSystem;
-  const fileBaseName = path.basename(absolutePath, '.tex');
+  const { name, ext } = path.parse(absolutePath);
   const fileDir = path.dirname(absolutePath);
   const backupFiles = yield* filesByPrefix(fileDir, [
-    `${fileBaseName}.tex.bak`,
-    `${fileBaseName}.bak`,
+    `${name}${ext}.bak`,
+    `${name}.bak`,
   ]);
   yield* removeBestEffort(fs, backupFiles, 'backup file');
   yield* removeBestEffort(
