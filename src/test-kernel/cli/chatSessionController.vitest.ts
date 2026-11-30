@@ -18,7 +18,6 @@
  * - a message's late reply that resumed the old root takes the chat's root
  *   back from the conversation the user resumed meanwhile.
  */
-import { computed } from '@lit-labs/signals';
 import { layer } from '@effect/vitest';
 import {
   Effect,
@@ -49,7 +48,7 @@ import {
 } from '@cli/chat/tui/state/sessionView';
 import { TuiSession } from '@cli/chat/tui/state/sessionRunState';
 import { notices } from '@cli/chat/tui/state/transcript';
-import { subscribeToSignalChanges } from '@texra/shared/signals';
+import { untilSignal } from '@test/cli/fixtures/untilSignal';
 import {
   answerOf,
   waitingRoot,
@@ -71,20 +70,6 @@ import { entryAgent } from '@texra/agent/entryAgent';
 
 /** The validation host's model, which its stored key makes available. */
 const MODEL = 'openai/gpt-5.6-sol';
-
-/** Done once `holds` reads true of the chat's signals (its state and the
- *  view it shows). */
-const until = (holds: () => boolean): Effect.Effect<void> =>
-  Effect.callback<void>((resume) => {
-    const watched = computed(holds);
-    if (watched.get()) return resume(Effect.void);
-    const unsubscribe = subscribeToSignalChanges([watched], () => {
-      if (!watched.get()) return;
-      unsubscribe();
-      resume(Effect.void);
-    });
-    return Effect.sync(unsubscribe);
-  });
 
 /** The chat's view of `runId`. */
 const shown = (runId: RunId) => runViewOf(currentView(), runId);
@@ -209,7 +194,7 @@ describe('createChatSessionController', { timeout: REAL_RUN_TIMEOUT }, () => {
             // The resume ended once the chat's view showed the run held;
             // the stop then ends it cancelled, and the chat exits as
             // interrupted.
-            yield* until(() => shown(runId)?.outcome === 'cancelled');
+            yield* untilSignal(() => shown(runId)?.outcome === 'cancelled');
             expect(shown(runId)?.holder).not.toBe('here');
             expect(tui.exitCode).toBe(CliExitCode.Interrupted);
           }),
@@ -232,7 +217,7 @@ describe('createChatSessionController', { timeout: REAL_RUN_TIMEOUT }, () => {
             yield* faults.failNext('appendAll', 'run.end');
             ctrl.stop();
 
-            yield* until(() => shown(runId)?.holder !== 'here');
+            yield* untilSignal(() => shown(runId)?.holder !== 'here');
             expect(shown(runId)?.outcome).toBeNull();
             expect(tui.exitCode).toBe(CliExitCode.AgentError);
           }),
@@ -251,7 +236,7 @@ describe('createChatSessionController', { timeout: REAL_RUN_TIMEOUT }, () => {
             yield* ctrl.submit(typed('Start here.'));
             const root = rootRunId.get();
             assert(root !== undefined, 'the first message started no root');
-            yield* until(() => shown(root)?.position === 'waiting');
+            yield* untilSignal(() => shown(root)?.position === 'waiting');
 
             ctrl.stop();
             const first = yield* Effect.forkChild(
@@ -265,13 +250,13 @@ describe('createChatSessionController', { timeout: REAL_RUN_TIMEOUT }, () => {
             yield* Fiber.join(first);
             yield* Fiber.join(second);
             // Both answered: the run waits again, past its first turn.
-            yield* until(() => {
+            yield* untilSignal(() => {
               const run = shown(root);
               return run?.position === 'waiting' && (run.turn ?? 0) >= 2;
             });
 
             ctrl.stop();
-            yield* until(() => {
+            yield* untilSignal(() => {
               const run = shown(root);
               return (
                 run?.outcome === 'cancelled' &&
@@ -309,7 +294,7 @@ describe('createChatSessionController', { timeout: REAL_RUN_TIMEOUT }, () => {
               ctrl.submit(typed('Start here.')),
               { startImmediately: true },
             );
-            yield* until(() => tui.launched !== undefined);
+            yield* untilSignal(() => tui.launched !== undefined);
             const messaging = yield* Effect.forkChild(
               ctrl.submit(typed('And then this.')),
               { startImmediately: true },
@@ -347,7 +332,7 @@ describe('createChatSessionController', { timeout: REAL_RUN_TIMEOUT }, () => {
             yield* faults.failNext('appendAll', 'run.end');
             ctrl.stop();
 
-            yield* until(() =>
+            yield* untilSignal(() =>
               notices.get().some((notice) => notice.row.kind === 'error'),
             );
             expect(tui.exitCode).toBe(CliExitCode.AgentError);
@@ -412,9 +397,9 @@ describe('createChatSessionController', { timeout: REAL_RUN_TIMEOUT }, () => {
             yield* ctrl.submit(typed('Start here.'));
             const old = rootRunId.get();
             assert(old !== undefined, 'the first message started no root');
-            yield* until(() => shown(old)?.position === 'waiting');
+            yield* untilSignal(() => shown(old)?.position === 'waiting');
             ctrl.stop();
-            yield* until(() => shown(old)?.outcome === 'cancelled');
+            yield* untilSignal(() => shown(old)?.outcome === 'cancelled');
 
             // The message's commit waits until the resume has claimed the
             // chat's launch, and the resume's read of its run waits until
