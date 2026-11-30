@@ -640,23 +640,15 @@ const MANAGER_INSTALL: Record<SystemPackageManager, string> = {
   scoop: 'scoop install',
 };
 
-/**
- * A concrete install command for a dependency on a given platform, which the
- * LaTeX tab copies or runs once its package manager is detected.
- */
-interface InstallCommand {
-  /** The full shell command (e.g. "brew install ghostscript"). */
-  readonly command: string;
-  readonly packageManager: SystemPackageManager;
-}
-
 /** What {@link installAdvice} renders for one platform. */
 export interface InstallAdvice {
   /** The steps to read, the text a missing tool reports. */
   readonly guide: string;
-  /** One command over every package the platform's manager has for them,
-   *  or null when it has none. */
-  readonly command: InstallCommand | null;
+  /** One shell command over every package the platform's manager
+   *  (`PLATFORM_PACKAGE_MANAGER`) has for them ("brew install ghostscript"),
+   *  or null when it has none. A host offers it to copy or run once that
+   *  manager is installed. */
+  readonly command: string | null;
 }
 
 /**
@@ -689,12 +681,9 @@ export function installAdvice(
   const command =
     packages.length === 0
       ? null
-      : Object.freeze({
-          command: `${MANAGER_INSTALL[manager]} ${packages.join(' ')}`,
-          packageManager: manager,
-        });
-  const sections = command ? [`Install ${label}:\n  ${command.command}`] : [];
-  if (command?.packageManager === 'brew') sections.push(HOMEBREW_NOTE);
+      : `${MANAGER_INSTALL[manager]} ${packages.join(' ')}`;
+  const sections = command ? [`Install ${label}:\n  ${command}`] : [];
+  if (command && manager === 'brew') sections.push(HOMEBREW_NOTE);
   for (const [record, name] of records) {
     if (platform === 'win32' && record.tex) {
       sections.push(

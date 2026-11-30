@@ -19,7 +19,7 @@ import {
   PROBED_LATEX_TOOLS,
   SCOOP_INSTALL_COMMAND,
 } from '@texra/shared/constants/latexToolchain';
-import { detectPackageManager } from '@texra/utils/system/toolChecks';
+import { platformManagerInstalled } from '@texra/utils/system/toolChecks';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { OsPlatformSchema, osPlatformOf } from '@texra/shared/osPlatform';
 
@@ -31,7 +31,7 @@ const ALLOWED_INSTALL_COMMANDS: ReadonlySet<string> = new Set([
   ...Object.values(LATEX_DEPENDENCIES).flatMap(({ label, installs }) =>
     OsPlatformSchema.literals.flatMap((platform) => {
       const { command } = installAdvice(label, installs, platform);
-      return command ? [command.command] : [];
+      return command ? [command] : [];
     }),
   ),
 ]);
@@ -67,7 +67,9 @@ export function detectLatexSettingsStatus(
       paths: probedToolPaths(
         (name) => tools.find((tool) => tool.name === name)?.path ?? null,
       ),
-      packageManager: detectPackageManager((yield* CommandDirs)()),
+      platformManagerInstalled: platformManagerInstalled(
+        (yield* CommandDirs)(),
+      ),
     } satisfies LatexSettingsStatus;
   }).pipe(
     // Every tool then reports as not installed, so the failure must not be
