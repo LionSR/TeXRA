@@ -5,18 +5,18 @@
  * task only and is not set here.
  */
 
-import '@awesome.me/webawesome/dist/components/radio/radio.js';
-import WaRadioGroup from '@awesome.me/webawesome/dist/components/radio-group/radio-group.js';
 import { html, css, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
 
 import {
   GOAL_MAX_COST_SETTING,
-  parseApprovalPolicy,
   APPROVAL_POLICY_SETTING,
 } from '@texra-ai/worldline/schemas';
 import { APPROVAL_POLICY_OPTIONS } from '@ui/copy/approvalPolicy';
-import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
+import {
+  renderSettingsChoiceRow,
+  renderSettingsSectionHeading,
+} from '@ui/wa/settingsSection';
 import { TexraSignalElement } from '@ui/litBase';
 
 import {
@@ -33,23 +33,10 @@ export class ApprovalTab extends TexraSignalElement {
       :host {
         display: block;
       }
-
-      .setting-block {
-        margin-bottom: var(--wa-space-2xs);
-      }
     `,
   ];
 
-  private handleApprovalPolicyChange = (e: Event): void => {
-    const group = e.currentTarget;
-    if (!(group instanceof WaRadioGroup) || typeof group.value !== 'string')
-      return;
-    const policy = parseApprovalPolicy(group.value);
-    if (policy) postStateSetting(APPROVAL_POLICY_SETTING.key, policy);
-  };
-
   override render(): TemplateResult {
-    const policy = settingSignal(APPROVAL_POLICY_SETTING).get();
     return html`
       <div class="tab-content-container">
         <div class="category-section">
@@ -59,32 +46,13 @@ export class ApprovalTab extends TexraSignalElement {
             description: 'Choose when agents pause for approval before acting.',
           })}
           <div class="settings-section">
-            <div class="setting-block">
-              <!-- Three choices, all visible: the one control that decides how
-                much the user stays in the loop is not hidden in a dropdown. -->
-              <wa-radio-group
-                id="texra-approval-policy"
-                label="Approval policy"
-                orientation="horizontal"
-                value=${policy}
-                @change=${this.handleApprovalPolicyChange}
-              >
-                ${APPROVAL_POLICY_OPTIONS.map(
-                  (option) => html`
-                    <wa-radio appearance="button" value=${option.value}
-                      >${option.label}</wa-radio
-                    >
-                  `,
-                )}
-              </wa-radio-group>
-              <p class="settings-row-help">
-                ${
-                  APPROVAL_POLICY_OPTIONS.find(
-                    (option) => option.value === policy,
-                  )?.description
-                }
-              </p>
-            </div>
+            ${renderSettingsChoiceRow({
+              label: 'Approval policy',
+              value: settingSignal(APPROVAL_POLICY_SETTING).get(),
+              choices: APPROVAL_POLICY_OPTIONS,
+              onChange: (policy) =>
+                postStateSetting(APPROVAL_POLICY_SETTING.key, policy),
+            })}
             ${renderStateSettingNumberRow(GOAL_MAX_COST_SETTING, {
               step: 0.5,
             })}

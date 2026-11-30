@@ -3,6 +3,7 @@
 import { css, type CSSResult } from 'lit';
 
 import { visuallyHiddenDeclarations } from '@ui/styles';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
 
 export const userQuestionPanelStyles: CSSResult = css`
   /* The questions are the card; the dock scrolls rather than this body. */
@@ -91,8 +92,7 @@ export const userQuestionPanelStyles: CSSResult = css`
   }
 
   .user-question-request__option small {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
+    ${captionDeclarations}
   }
 
   .user-question-request__free-text {
@@ -102,8 +102,7 @@ export const userQuestionPanelStyles: CSSResult = css`
   .user-question-request__answer-requirement {
     min-height: calc(var(--font-size-xs) * var(--line-height-normal));
     margin: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
+    ${captionDeclarations}
     line-height: var(--line-height-normal);
   }
 `;

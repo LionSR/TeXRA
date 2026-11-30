@@ -1,6 +1,7 @@
 /** Component-scoped styles for {@link ModelSelectionList}. */
 
 import { css, type CSSResult } from 'lit';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 
 export const modelSelectionListStyles: CSSResult = css`
@@ -27,8 +28,7 @@ export const modelSelectionListStyles: CSSResult = css`
   }
 
   .helper-model-help {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
+    ${captionDeclarations}
   }
 
   .helper-model-select {
@@ -89,23 +89,20 @@ export const modelSelectionListStyles: CSSResult = css`
 
   .model-shortname {
     font-family: var(--wa-font-family-mono);
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
+    ${captionDeclarations}
   }
 
   .model-metadata {
     display: flex;
     gap: var(--wa-space-xs);
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
+    ${captionDeclarations}
     white-space: nowrap;
     margin-inline-start: auto;
     font-variant-numeric: tabular-nums;
   }
 
   .model-route {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
+    ${captionDeclarations}
   }
 
   /* The kit's disclosure row, in the quieter type of a secondary list. */

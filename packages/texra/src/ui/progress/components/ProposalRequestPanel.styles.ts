@@ -1,6 +1,7 @@
 /** Component-scoped styles for {@link ProposalRequestPanel} (script proposal requests). */
 
 import { css, type CSSResult } from 'lit';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
 
 export const proposalRequestPanelStyles: CSSResult = css`
   .request-card__actions {
@@ -23,8 +24,7 @@ export const proposalRequestPanelStyles: CSSResult = css`
 
   .workflow-proposal__plan-note {
     margin-block: var(--wa-space-2xs);
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
+    ${captionDeclarations}
   }
 
   .workflow-proposal__instruction {

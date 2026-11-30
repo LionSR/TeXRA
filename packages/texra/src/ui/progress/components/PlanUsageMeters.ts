@@ -31,6 +31,7 @@ import { TexraElement } from '@ui/litBase';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { popoverPanelStyles } from '@ui/styles/overlaySurfaceStyles';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { quotaBarStyles, renderQuotaBar } from '@ui/wa/quotaBar';
@@ -103,8 +104,7 @@ export class PlanUsageMeters extends TexraElement {
         margin-inline-end: auto;
       }
       .quiet {
-        color: var(--color-text-secondary);
-        font-size: var(--font-size-xs);
+        ${captionDeclarations}
       }
       .window {
         display: grid;
