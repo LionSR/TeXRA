@@ -478,8 +478,8 @@ body.vscode-high-contrast-light {
   --desktop-color-placeholder: GrayText;
   --desktop-color-accent: Highlight;
   --desktop-color-accent-hover: Highlight;
-  --desktop-color-accent-ink: Highlight;
-  --desktop-color-accent-ink-hover: Highlight;
+  --desktop-color-accent-ink: LinkText;
+  --desktop-color-accent-ink-hover: LinkText;
   --desktop-color-accent-subtle: Canvas;
   --desktop-color-focus: Highlight;
   --desktop-color-button-secondary: ButtonFace;
@@ -510,8 +510,8 @@ body.vscode-high-contrast-light {
      dictate contrast. Accent fills carry their system text pair. */
   --wa-color-brand-on-loud: HighlightText;
   --wa-color-brand-border-loud: CanvasText;
-  --wa-color-brand-on-quiet: Highlight;
-  --wa-color-brand-on-normal: Highlight;
+  --wa-color-brand-on-quiet: LinkText;
+  --wa-color-brand-on-normal: LinkText;
   --wa-color-success-on-loud: HighlightText;
   --wa-color-text-link: LinkText;
   --wa-color-text-link-active: LinkText;
