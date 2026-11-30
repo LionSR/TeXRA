@@ -708,8 +708,9 @@ interface ToolRowModel {
   /** The display treatment the tool's name selects; absent for a tool with
    *  the generic one. A `bash` call's output is terminal text. */
   readonly kind?: ToolDisplayKind;
-  /** The call's input draws as an old/new diff: the `edit` kind, and the
-   *  edit tools a delegated agent or a provider names its own way. */
+  /** The row draws the call's change as an old/new diff: an `edit`-kind
+   *  call, or an edit tool a delegated agent or a provider names its own
+   *  way, whose input the diff could be read from. */
   readonly isEdit: boolean;
   readonly sections: readonly ToolSection[];
   readonly output: ToolRowOutput;
