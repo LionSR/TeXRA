@@ -117,18 +117,10 @@ import {
   validationHost,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
+import { linesOf } from '@test/support/fsTestUtils';
 import { runStart } from '@test/support/sessionRows';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 
-/** A file's lines, none when it is absent. */
-const linesOf = (file: string): string[] =>
-  existsSync(file)
-    ? readFileSync(file, 'utf8')
-        .split('\n')
-        // Windows' `echo x >> file` writes `x \r\n`.
-        .map((line) => line.trimEnd())
-        .filter(Boolean)
-    : [];
 const decodeFields = Schema.decodeUnknownSync(
   Schema.Record(Schema.String, Schema.Unknown),
 );

@@ -4,6 +4,7 @@
  */
 
 // Node imports
+import { existsSync, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 
 // Third-party imports
@@ -69,6 +70,16 @@ export function rootedFsLayer(roots: {
     nodePlatformLayer,
   );
 }
+
+/** A file's lines, none when it is absent. Trailing whitespace is dropped:
+ *  cmd.exe's `echo text >> file` writes `text \r\n`. */
+export const linesOf = (file: string): string[] =>
+  existsSync(file)
+    ? readFileSync(file, 'utf8')
+        .split('\n')
+        .map((line) => line.trimEnd())
+        .filter(Boolean)
+    : [];
 
 /**
  * Whether `path` exists on disk. Non-ENOENT stat failures (permissions,
