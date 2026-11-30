@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 // Third-party imports
 import * as os from 'node:os';
-import { Config, Effect, Option, Predicate, Schema } from 'effect';
+import { Effect, Predicate, Schema } from 'effect';
 
 // Local imports
 import { API_KEY_PROVIDER_IDS, apiKeyEntry, apiKey } from '@texra-ai/llm';
@@ -13,6 +13,7 @@ import { CHATGPT_SETUP_MODEL } from '@texra/model/setupModelDefaults';
 import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
   CommandDirs,
+  envVar,
   homeDirectory,
   withExtendedPath,
 } from '@texra-ai/worldline/node';
@@ -160,16 +161,12 @@ const PROBED_TOOL_NAMES = reportedNames(
 
 /** OS, arch and shell; the shell comes from the ambient ConfigProvider. */
 const readHostInfo = Effect.map(
-  Effect.all([
-    Config.String('SHELL').pipe(Config.option, Effect.orDie),
-    Config.String('ComSpec').pipe(Config.option, Effect.orDie),
-  ]),
+  Effect.all([envVar('SHELL'), envVar('ComSpec')]),
   ([shell, comSpec]) => ({
     platform: process.platform,
     arch: process.arch,
     osRelease: os.release(),
-    shell:
-      Option.getOrUndefined(Option.orElse(shell, () => comSpec)) ?? 'unknown',
+    shell: shell ?? comSpec ?? 'unknown',
   }),
 );
 
