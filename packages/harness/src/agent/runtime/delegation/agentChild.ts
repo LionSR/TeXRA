@@ -53,7 +53,11 @@ import { type SessionView } from '@shared/session/sessionView';
 import { errorResult, type ToolAnswer } from '@tools/core/result';
 
 // Local file imports
-import { resumeSubagentInBand, type ChildRunEnd } from './childLaunch';
+import {
+  resumeSubagentInBand,
+  type ChildRunEnd,
+  type ChildWaitError,
+} from './childLaunch';
 
 /** What a script's awaited call resolves to once its child completed: the
  *  output the child's end stored, its run, what it and the runs it started
@@ -178,10 +182,10 @@ class AgentTimedOut extends Schema.TaggedError<AgentTimedOut>()(
  * call waits, so it belongs to the wait and not to the child. Past it the
  * wait is interrupted, which stops the child.
  */
-export const withinTime = <R>(
+export const withinTime = <E, R>(
   timeoutMs: number | null | undefined,
-  work: Effect.Effect<ChildRunEnd, Error, R>,
-): Effect.Effect<ChildRunEnd, Error, R> =>
+  work: Effect.Effect<ChildRunEnd, E, R>,
+): Effect.Effect<ChildRunEnd, E | AgentTimedOut, R> =>
   timeoutMs == null
     ? work
     : Effect.timeoutOrElse(work, {
@@ -220,7 +224,11 @@ export const recoverAgentChild = Effect.fn('agent.recoverChild')(function* (
      *  child's read is not timed. */
     readonly timeoutMs: number | null | undefined;
   },
-): Effect.fn.Return<ChildRunEnd | null, Error, AgentRunServices> {
+): Effect.fn.Return<
+  ChildRunEnd | null,
+  ChildWaitError | AgentTimedOut,
+  AgentRunServices
+> {
   const earlier = yield* earlierChild(call);
   if (earlier === null) return null;
   const standing = yield* standingOf(earlier);

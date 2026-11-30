@@ -22,12 +22,17 @@ import {
   type PreparedAgentDefinition,
 } from '@agent/runtime/AgentLaunchContext';
 import {
+  type AgentRunError,
   executeAgent,
   type ExecuteAgentOptions,
 } from '@agent/runtime/executeAgent';
 import { openResume } from '@agent/runtime/resumeRun';
 import type { RunToolCall } from '@agent/runtime/RunCall';
-import { RunRegistry, type AgentRunServices } from '@agent/runtime/runRegistry';
+import {
+  RunRegistry,
+  type AgentRunServices,
+  type LaunchRefusal,
+} from '@agent/runtime/runRegistry';
 import { getRunRecords } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
 import {
@@ -40,6 +45,7 @@ import {
   type SubagentProgressNotify,
   type AgentConfig,
 } from '@shared/schemas';
+import type { DatabaseReadFailed } from '@shared/session/database';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 
 /** What a child's end answers its awaiting call. */
@@ -70,7 +76,11 @@ export const startChildRun = Effect.fn('startChildRun')(function* (
   definition: PreparedAgentDefinition,
   registration: Omit<RegisterRunOptions, 'takesFollowUps'>,
   options: Pick<ExecuteAgentOptions, 'onProgress'> = {},
-): Effect.fn.Return<CommitOrdinal, Error, AgentRunServices> {
+): Effect.fn.Return<
+  CommitOrdinal,
+  AgentRunError | LaunchRefusal,
+  AgentRunServices
+> {
   const { opened } = yield* (yield* RunRegistry).start(
     runId,
     executeAgent(
@@ -98,7 +108,11 @@ const resumeOwnedChild = Effect.fn('resumeOwnedChild')(function* (
   runId: RunId,
   parentId: RunId,
   onProgress: ExecuteAgentOptions['onProgress'],
-): Effect.fn.Return<CommitOrdinal, Error, AgentRunServices> {
+): Effect.fn.Return<
+  CommitOrdinal,
+  AgentRunError | LaunchRefusal | ToolError,
+  AgentRunServices
+> {
   const { opened } = yield* (yield* RunRegistry).start(
     runId,
     executeAgent(
@@ -131,15 +145,23 @@ const resumeOwnedChild = Effect.fn('resumeOwnedChild')(function* (
 const awaitChildRun = (
   call: RunToolCall,
   runId: RunId,
-  start: Effect.Effect<unknown, Error, AgentRunServices>,
-): Effect.Effect<ChildRunEnd, Error, AgentRunServices> =>
+  start: Effect.Effect<unknown, ChildWaitError, AgentRunServices>,
+): Effect.Effect<ChildRunEnd, ChildWaitError, AgentRunServices> =>
   call.run.awaitedCalls.withPermits(1)(childRunEnd(runId, start));
+
+/** What awaiting a child fails with: its launch or resume, its end not
+ *  read, or the child's own failure as the call's. */
+export type ChildWaitError =
+  | AgentRunError
+  | LaunchRefusal
+  | DatabaseReadFailed
+  | ToolError;
 
 /** {@link awaitChildRun}'s wait, under its permit. */
 const childRunEnd = Effect.fn('childRunEnd')(function* (
   runId: RunId,
-  start: Effect.Effect<unknown, Error, AgentRunServices>,
-): Effect.fn.Return<ChildRunEnd, Error, AgentRunServices> {
+  start: Effect.Effect<unknown, ChildWaitError, AgentRunServices>,
+): Effect.fn.Return<ChildRunEnd, ChildWaitError, AgentRunServices> {
   const runs = yield* RunRegistry;
   // The call let go, the child opening or running: the child's stop says
   // so, unless a stop of it (its parent's cascade) already did. Nobody
@@ -201,7 +223,7 @@ export const executeSubagentInBand = (
   config: AgentConfig,
   registration: ChildRegistration,
   notify: SubagentProgressNotify,
-): Effect.Effect<ChildRunEnd, Error, AgentRunServices> =>
+): Effect.Effect<ChildRunEnd, ChildWaitError, AgentRunServices> =>
   awaitChildRun(
     call,
     runId,
@@ -225,5 +247,5 @@ export const resumeSubagentInBand = (
   call: RunToolCall,
   runId: RunId,
   notify: SubagentProgressNotify,
-): Effect.Effect<ChildRunEnd, Error, AgentRunServices> =>
+): Effect.Effect<ChildRunEnd, ChildWaitError, AgentRunServices> =>
   awaitChildRun(call, runId, resumeOwnedChild(runId, call.run.runId, notify));
