@@ -11,10 +11,7 @@ import { Deferred, Effect, Fiber, FileSystem, Layer, Context } from 'effect';
 
 // Local imports
 
-import {
-  generateRunId,
-  type RequestDecision,
-} from '@texra-ai/worldline/schemas';
+import { type RequestDecision } from '@texra-ai/worldline/schemas';
 import {
   requestToolEditApproval,
   type PluginToolServices,
@@ -66,7 +63,7 @@ const setUp = (
     ) =>
       setTestApprovalPolicy(policy).pipe(Effect.provideService(FakeHost, host));
     yield* approvalPolicy('ask');
-    const runId = yield* publishTestRunStart(session, generateRunId());
+    const runId = yield* publishTestRunStart(session);
     yield* Context.get(session, SessionLog).drained;
     const decisions = yield* autoDecideRequests(session, decide);
 

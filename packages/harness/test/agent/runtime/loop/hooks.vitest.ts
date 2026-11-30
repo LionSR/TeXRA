@@ -10,7 +10,7 @@
  *   hook rewrote it to, or runs it without the person's approval;
  * - the resume runs the hook again.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { layer } from '@effect/vitest';
@@ -31,17 +31,8 @@ import {
   validationHost,
   approvalRunAfterCrash,
 } from '@test/support/storeFaults';
+import { linesOf } from '@test/support/fsTestUtils';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
-
-/** A file's lines, none when it is absent. Trailing whitespace is dropped:
- *  cmd.exe's `echo text >> file` writes `text \r\n`. */
-const linesOf = (file: string): string[] =>
-  existsSync(file)
-    ? readFileSync(file, 'utf8')
-        .split('\n')
-        .map((line) => line.trimEnd())
-        .filter((line) => line !== '')
-    : [];
 
 /** `runId`'s rows of `type` in the store at `storage`, each payload parsed. */
 const rowsOf = (storage: string, runId: RunId, type: string) =>

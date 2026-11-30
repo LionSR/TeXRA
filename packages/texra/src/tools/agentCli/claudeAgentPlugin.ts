@@ -2,7 +2,7 @@
  *  availability check, its icons and its card. */
 
 // Third-party imports
-import { Config, Effect, Option } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports
 import { apiKey, apiKeyEnvName } from '@texra-ai/llm';
@@ -11,6 +11,7 @@ import {
   Secrets,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
+import { envVar } from '@texra-ai/worldline/node';
 import {
   ClaudeAgentSessions,
   claudeAgentSessionsLayer,
@@ -72,28 +73,16 @@ export const claudeAgent: TexraPlugin = texraPlugin({
             ).pipe(
               withLogChannel('claudeAgentPlugin'),
               Effect.annotateLogs({ data: failure }),
-              Effect.andThen(
-                Config.String(anthropicApiKeyEnv).pipe(
-                  Config.option,
-                  Effect.orDie,
-                ),
-              ),
+              Effect.andThen(envVar(anthropicApiKeyEnv)),
               Effect.map((env) => ({
-                origin:
-                  Option.isSome(env) && env.value
-                    ? ('env' as const)
-                    : ('unknown' as const),
+                origin: env ? ('env' as const) : ('unknown' as const),
                 failure: failure.message,
               })),
             ),
           ),
         );
-        const hasOauthToken = Option.isSome(
-          yield* Config.String('CLAUDE_CODE_OAUTH_TOKEN').pipe(
-            Config.option,
-            Effect.orDie,
-          ),
-        );
+        const hasOauthToken =
+          (yield* envVar('CLAUDE_CODE_OAUTH_TOKEN')) !== undefined;
         const authBits: string[] = [];
         if (key.origin === 'secret')
           authBits.push(`${anthropicApiKeyEnv} (TeXRA Settings)`);

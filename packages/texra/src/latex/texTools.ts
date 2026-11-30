@@ -2,7 +2,7 @@
 import * as path from 'node:path';
 
 // External imports
-import { Config, Effect, FileSystem, Option } from 'effect';
+import { Effect, FileSystem } from 'effect';
 
 // Local imports
 import {
@@ -10,7 +10,7 @@ import {
   Settings,
   type SettingsStores,
 } from '@texra-ai/worldline/plugins';
-import { statIfPresent } from '@texra-ai/worldline/node';
+import { envVar, statIfPresent } from '@texra-ai/worldline/node';
 import {
   splitContentLines,
   type FileLocation,
@@ -93,11 +93,11 @@ const latexInputEnv = Effect.fn('texTools.latexInputEnv')(function* (
   workspaceRoot: string | undefined,
   tikzInputDirectory: string,
 ): Effect.fn.Return<Record<string, string>> {
-  const [tex, bib, bst] = (yield* Effect.all([
-    Config.String('TEXINPUTS').pipe(Config.option, Effect.orDie),
-    Config.String('BIBINPUTS').pipe(Config.option, Effect.orDie),
-    Config.String('BSTINPUTS').pipe(Config.option, Effect.orDie),
-  ])).map(Option.getOrUndefined);
+  const [tex, bib, bst] = yield* Effect.all([
+    envVar('TEXINPUTS'),
+    envVar('BIBINPUTS'),
+    envVar('BSTINPUTS'),
+  ]);
   // A blank part is dropped by `buildKpathseaSearchPath`.
   const workspaceParts = workspaceRoot ? [workspaceRoot] : [];
   const texInputParts = [

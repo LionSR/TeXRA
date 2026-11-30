@@ -23,7 +23,7 @@ interface RetryRequestProps {
   readonly onDecide: (decision: SurfaceDecision) => void;
 }
 
-const RETRY_REQUEST_HIDDEN_NOUN = 'error rows';
+const RETRY_REQUEST_HIDDEN_NOUN = 'error row';
 
 export function RetryRequest(props: RetryRequestProps): React.JSX.Element {
   const { columns } = useWindowSize();

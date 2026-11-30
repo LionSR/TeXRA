@@ -104,7 +104,7 @@ interface ScrollableModalTextProps {
   /** Paint a reader's footer below the body: the scroll keys while there is
    *  anything to scroll, then these. Replaces the scroll-only hint row. */
   readonly footerHints?: readonly KeyHint[];
-  /** Qualifies single-row overflow markers (e.g. `prompt rows`). */
+  /** Qualifies single-row overflow markers (e.g. `prompt row`), in the singular. */
   readonly hiddenNoun?: string;
   /** Rows granted to the text body — see scrollableModalTextRowsBudget. */
   readonly maxRows: number;
