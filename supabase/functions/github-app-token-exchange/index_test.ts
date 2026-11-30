@@ -1,5 +1,7 @@
 import { strictEqual } from 'node:assert/strict';
 
+import { RequestError } from '@octokit/request-error';
+
 import type { GitHubActionsClaims } from './auth.ts';
 import { handleExchangeRequest } from './index.ts';
 
@@ -97,12 +99,19 @@ Deno.test('exchange rejects workflow content that differs from the default branc
 });
 
 Deno.test('exchange reports missing App only when installation lookup fails', async () => {
-  const { GitHubApiError } = await import('./githubApp.ts');
   const response = await handleExchangeRequest(
     request(),
     dependencies({
       createAppClient: () =>
-        Promise.reject(new GitHubApiError(404, 'Not Found')),
+        Promise.reject(
+          new RequestError('Not Found', 404, {
+            request: {
+              method: 'GET',
+              url: 'https://api.github.com',
+              headers: {},
+            },
+          }),
+        ),
     }),
   );
   strictEqual(response.status, 403);

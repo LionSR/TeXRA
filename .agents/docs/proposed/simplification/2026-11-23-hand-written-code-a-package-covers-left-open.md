@@ -510,3 +510,67 @@ Landed:
   `packages/harness/src/common/plugins/pluginHooks.ts`: `$CLAUDE_PLUGIN_ROOTS`
   becomes the root followed by `S`). That is how the format TeXRA reads
   these hooks from expands it.
+
+## The 2026-11-30 run
+
+Deno ran in this session (`npm install deno`, with `jsr.io` reachable), so
+`supabase/functions/` was read and checked for the first time: `deno check`,
+`deno lint` and `deno test` per function, as the CI job does. One read-only
+sweep covered the sources changed since 2026-11-28, `ui/`, the terminal UI,
+the desktop renderer and the trace viewer. That sweep found no package swap
+above ten lines, the seventh run to find none; it found three faults.
+
+Landed:
+
+- **The GitHub App token exchange calls GitHub through `@octokit/request`**
+  ([npm](https://www.npmjs.com/package/@octokit/request), 10.0.16 in the
+  function's lockfile already, as a dependency of `@octokit/auth-app`).
+  `githubApp.ts` wrote a fetch helper, its headers, an error class, three
+  response interfaces and the encoding of every path and query value. The
+  typed routes encode their parameters and a failed call throws
+  `RequestError` (`@octokit/request-error`) with the status. Two things
+  differ on the wire: the `Accept` header is octokit's
+  `application/vnd.github.v3+json`, and the workflow path's slashes are
+  sent as `%2F`, which the contents API reads the same (checked against
+  this repository). One thing differs in the answer: a 404 from
+  `@octokit/auth-app`'s own token request is now the same error class as
+  a 404 from a lookup, so it reads as "the App is not installed" (403)
+  where it was a 502.
+- **Item 3, the device flow's encoding.** `randomBase64Url` and `sha256Hex`
+  call `encodeBase64Url` and `encodeHex` of `jsr:@std/encoding` 1.0.11;
+  the outputs were compared with the old helpers' over random input.
+  `randomUserCode` is `customAlphabet` of **nanoid**
+  ([npm](https://www.npmjs.com/package/nanoid), 6.0.2, no dependencies),
+  which samples the alphabet without bias as the hand-written loop did.
+- **On Windows the default pager lost the output** of `texra history` and
+  `texra models` (`packages/cli/src/runtime/terminal/pager.ts`). `cmd`
+  answers a missing `less` with an exit code that is not 126 or 127, so
+  the launch was not read as failed and nothing was written. Windows has
+  no default pager now; `$PAGER` is still honored there.
+- **The desktop Logs tab's tail began inside a line**
+  (`packages/desktop/src/main/desktopAppLog.ts`), so a path or a key cut
+  by the read no longer matched the redaction patterns. The partial first
+  line is dropped.
+- **The label search opened a commented-out `\label`**
+  (`packages/texra/src/controllers/session/workspaceFileOptions.ts`) when
+  one stood above the definition.
+
+### Open after 2026-11-30
+
+Items 2, 5, 11 and 12 are unchanged.
+
+### Checked and declined on 2026-11-30
+
+- **Item 4, `hono/cors` for `_shared/cors.ts`.** Only `auth-device` is a
+  Hono app. The shared handler also answers a disallowed origin with 403
+  and a request without an `Origin` with `*`, neither of which the
+  middleware does, so the origin function would stay.
+- **`jsr:@std/html` for `escapeHtml` in `auth-bridge`.** The function has
+  no import map today, and the helper is five replacements over three
+  literal messages.
+- **Effect `Schema` for the request bodies of `auth-device`**
+  (`parseApprovalDecision`, the `typeof body?.x === 'string'` reads). The
+  function does not load Effect, and each read is one line.
+- **`formatRelativeTime` at a quarter or year boundary, the export file's
+  UTC date and the 4000-unit cut in the terminal's input history.** Each is
+  under ten lines and arguably what the code means.

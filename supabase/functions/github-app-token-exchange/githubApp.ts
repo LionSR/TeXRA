@@ -1,54 +1,21 @@
 import { createAppAuth } from '@octokit/auth-app';
+import { request } from '@octokit/request';
+import { RequestError } from '@octokit/request-error';
 
-const GITHUB_API = 'https://api.github.com';
-const GITHUB_API_VERSION = '2022-11-28';
+/** GitHub's REST API with this function's headers; a failed request throws
+ *  a `RequestError` carrying the response status. */
+const github = request.defaults({
+  headers: {
+    'user-agent': 'texra-github-app-token-exchange',
+    'x-github-api-version': '2022-11-28',
+  },
+});
 
-interface InstallationResponse {
-  id: number;
-}
-
-interface RepositoryResponse {
-  id: number;
-  default_branch: string;
-  owner: { id: number };
-}
-
-interface ContentResponse {
-  type: string;
-  sha: string;
-}
-
-export class GitHubApiError extends Error {
-  constructor(
-    readonly status: number,
-    statusText: string,
-  ) {
-    super(`GitHub API request failed (${status} ${statusText})`);
-  }
-}
-
-function githubHeaders(token: string): HeadersInit {
-  return {
-    Accept: 'application/vnd.github+json',
-    Authorization: `Bearer ${token}`,
-    'X-GitHub-Api-Version': GITHUB_API_VERSION,
-    'User-Agent': 'texra-github-app-token-exchange',
-  };
-}
-
-async function githubJson<T>(path: string, token: string): Promise<T> {
-  const response = await fetch(`${GITHUB_API}${path}`, {
-    headers: githubHeaders(token),
-  });
-  if (!response.ok) {
-    throw new GitHubApiError(response.status, response.statusText);
-  }
-  return (await response.json()) as T;
-}
-
-interface GitHubRepositoryIdentity {
-  id: number;
-  ownerId: number;
+/** Ids as GitHub's schema types them; the claims they are compared with are
+ *  their decimal text. */
+export interface GitHubRepositoryIdentity {
+  id: number | bigint;
+  ownerId: number | bigint;
   defaultBranch: string;
 }
 
@@ -76,23 +43,30 @@ export async function createGitHubAppClient(input: {
     appId: input.appId,
     privateKey: input.privateKey.replaceAll('\\n', '\n'),
   });
-  const appAuthentication = await auth({ type: 'app' });
-  const encodedOwner = encodeURIComponent(input.owner);
-  const encodedRepo = encodeURIComponent(input.repo);
-  const installation = await githubJson<InstallationResponse>(
-    `/repos/${encodedOwner}/${encodedRepo}/installation`,
-    appAuthentication.token,
+  const repo = { owner: input.owner, repo: input.repo };
+  const withToken = ({ token }: { token: string }) =>
+    github.defaults({ headers: { authorization: `Bearer ${token}` } });
+
+  const { data: installation } = await withToken(await auth({ type: 'app' }))(
+    'GET /repos/{owner}/{repo}/installation',
+    repo,
+  );
+  const asInstallation = withToken(
+    await auth({ type: 'installation', installationId: installation.id }),
+  );
+  const { data: repository } = await asInstallation(
+    'GET /repos/{owner}/{repo}',
+    repo,
   );
 
-  const verificationAuthentication = await auth({
-    type: 'installation',
-    installationId: installation.id,
-  });
-  const repository = await githubJson<RepositoryResponse>(
-    `/repos/${encodedOwner}/${encodedRepo}`,
-    verificationAuthentication.token,
-  );
-  const repositoryPath = `/repos/${encodedOwner}/${encodedRepo}`;
+  /** The blob at `path` on `ref`, or undefined when it is not a file. */
+  const fileSha = async (path: string, ref: string) => {
+    const { data } = await asInstallation(
+      'GET /repos/{owner}/{repo}/contents/{path}',
+      { ...repo, path, ref },
+    );
+    return !Array.isArray(data) && data.type === 'file' ? data.sha : undefined;
+  };
 
   return {
     getRepositoryIdentity: () =>
@@ -102,29 +76,17 @@ export async function createGitHubAppClient(input: {
         defaultBranch: repository.default_branch,
       }),
     isWorkflowOnDefaultBranch: async (path, workflowSha) => {
-      const encodedPath = path
-        .split('/')
-        .map((segment) => encodeURIComponent(segment))
-        .join('/');
       try {
-        const workflow = await githubJson<ContentResponse>(
-          `${repositoryPath}/contents/${encodedPath}?ref=${encodeURIComponent(workflowSha)}`,
-          verificationAuthentication.token,
-        );
-        const defaultWorkflow = await githubJson<ContentResponse>(
-          `${repositoryPath}/contents/${encodedPath}?ref=${encodeURIComponent(repository.default_branch)}`,
-          verificationAuthentication.token,
-        );
+        const workflow = await fileSha(path, workflowSha);
         return (
-          workflow.type === 'file' &&
-          defaultWorkflow.type === 'file' &&
-          workflow.sha === defaultWorkflow.sha
+          workflow !== undefined &&
+          workflow === (await fileSha(path, repository.default_branch))
         );
       } catch (error) {
         // Missing workflow on either ref means the blob is not trusted yet
         // (new file on a PR, deleted on default, etc.) — same skip as a
         // SHA mismatch. Do not treat this as "App not installed".
-        if (error instanceof GitHubApiError && error.status === 404) {
+        if (error instanceof RequestError && error.status === 404) {
           return false;
         }
         throw error;

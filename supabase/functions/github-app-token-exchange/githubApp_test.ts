@@ -1,10 +1,12 @@
 import { rejects, strictEqual } from 'node:assert/strict';
 
-import { createGitHubAppClient, GitHubApiError } from './githubApp.ts';
+import { RequestError } from '@octokit/request-error';
+
+import { createGitHubAppClient } from './githubApp.ts';
 
 const WORKFLOW_PATH = '.github/workflows/texra-code-review.yml';
 const WORKFLOW_SHA = 'feature-branch-sha';
-const CONTENTS_PATH = `/repos/owner/repo/contents/${WORKFLOW_PATH}`;
+const CONTENTS_PATH = `/repos/owner/repo/contents/${encodeURIComponent(WORKFLOW_PATH)}`;
 
 /**
  * `@octokit/auth-app` signs its app JWT locally, so a freshly generated PKCS#8
@@ -143,7 +145,7 @@ Deno.test('a failed content lookup surfaces instead of reading as untrusted', as
     (client) =>
       rejects(
         () => client.isWorkflowOnDefaultBranch(WORKFLOW_PATH, WORKFLOW_SHA),
-        GitHubApiError,
+        RequestError,
       ),
   );
 });

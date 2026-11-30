@@ -1,6 +1,8 @@
 {
   "imports": {
     "@hono/hono": "jsr:@hono/hono@4.13.7",
+    "@std/encoding": "jsr:@std/encoding@1.0.11",
+    "nanoid": "npm:nanoid@6.0.2",
     "@supabase/supabase-js": "jsr:@supabase/supabase-js@2.115.0"
   }
 }

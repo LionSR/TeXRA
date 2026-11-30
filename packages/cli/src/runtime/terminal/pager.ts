@@ -1,5 +1,7 @@
 import { Effect, type Result } from 'effect';
 
+import { IS_WINDOWS } from '@texra-ai/worldline/node';
+
 import { cliEnvValue } from '../platform/cliContext';
 import { runForegroundCommand } from '../platform/foregroundCommand';
 import { writeTextStdout } from '../platform/logSinks';
@@ -13,11 +15,15 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
  *   -I  case-insensitive search.
  *   -R  pass through ANSI color so styled output survives the pager.
  *   -X  don't clear the screen on exit, leaving the output in scrollback.
+ *
+ * None on Windows, which ships no `less`: `cmd` answers a missing command
+ * with an exit code that is not the 126/127 a launch failure is read from,
+ * so the output would be lost.
  */
-const DEFAULT_PAGER = 'less -FIRX';
+const DEFAULT_PAGER = IS_WINDOWS ? '' : 'less -FIRX';
 
 /**
- * Write `text` to stdout, paging through `$PAGER` (default `less -FIRX`) **only**
+ * Write `text` to stdout, paging through `$PAGER` (default `less -FIRX`, none on Windows) **only**
  * when `interactive` (stdout is a TTY and the context is not headless). When it
  * is not (piped, redirected, `--print`, `--no-input`, `--output-format
  * json|ndjson`) this is a strict
