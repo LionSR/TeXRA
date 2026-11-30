@@ -381,7 +381,6 @@ function forkView(): SessionView {
     id: typeof FORK,
     at: number,
     provenance: null | {
-      kind: 'fork';
       from: { id: typeof FORK; uid: string };
       at: number;
     },
@@ -434,7 +433,6 @@ function forkView(): SessionView {
     output: { response: '', files: [] },
   });
   start(FORK, T.childDone, {
-    kind: 'fork',
     from: { id: FORK_SOURCE, uid: log.parent(FORK_SOURCE).uid },
     at: firstPark.seq,
   });

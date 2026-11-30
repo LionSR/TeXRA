@@ -355,9 +355,9 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
         ? null
         : { id: event.parent.id, card: event.parent.call?.card ?? null },
     forkedFrom:
-      event.provenance?.kind === 'fork'
-        ? { id: event.provenance.from.id, at: event.provenance.at }
-        : null,
+      event.provenance === null
+        ? null
+        : { id: event.provenance.from.id, at: event.provenance.at },
     forkPoint: null,
     ancestors: [],
     childIds: [],

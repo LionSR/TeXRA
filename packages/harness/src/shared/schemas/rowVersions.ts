@@ -124,7 +124,8 @@ export const CURRENT_VALUE_VERSION = 1;
 export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
   Object.freeze({
     // v2: a run's grants carry no `never` limit.
-    // v3: no worktree; the working directory is the run config's.
+    // v3: no worktree (the working directory is the run config's), and a
+    // fork's provenance names no kind.
     'run.start': Object.freeze({ version: 3, listing: 'lifecycle' }),
     'run.activate': Object.freeze({ ...V1, listing: 'own' }),
     // v2: run config no longer carries attached memory paths.

@@ -214,7 +214,7 @@ const textsOf = (value: unknown): string[] => {
   );
 };
 const isFork = (row: Row) =>
-  row.type === 'run.start' && row.data.includes('"kind":"fork"');
+  row.type === 'run.start' && !row.data.includes('"provenance":null');
 
 const answers = (rows: readonly Row[], run: string) =>
   rows.flatMap((row) => {

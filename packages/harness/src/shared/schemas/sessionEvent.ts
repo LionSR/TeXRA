@@ -145,13 +145,10 @@ export type RunParent = typeof RunParentSchema.Type;
  * copies the model view of run `from` at its finished `seq` `at`. Resume is
  * not a provenance; it is the same run.
  */
-const RunProvenanceSchema = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal('fork'),
-    from: RunParentSchema.mapFields(Struct.pick(['id', 'uid'])),
-    at: PositiveIntSchema,
-  }),
-]);
+const RunProvenanceSchema = Schema.Struct({
+  from: RunParentSchema.mapFields(Struct.pick(['id', 'uid'])),
+  at: PositiveIntSchema,
+});
 export type RunProvenance = typeof RunProvenanceSchema.Type;
 
 /** A spend cap: the amount in USD at which a run and every run under it
