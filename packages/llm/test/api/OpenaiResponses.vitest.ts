@@ -33,8 +33,7 @@ const CONFIG: OpenAIResponsesConfiguration = {
   ],
   continuationInheritsInstructions: false,
   supportsForcedToolChoice: true,
-  requestDialect: 'openai',
-  toolNamespace: null,
+  requestDialect: { kind: 'openai' },
   background: false,
   defaults: {
     temperature: 0.7,

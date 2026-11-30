@@ -255,7 +255,7 @@ export function servesWebSocket(
     configuration.protocol === 'openai-responses' &&
     options.webSocket &&
     !(options.background && backgroundCapable(configuration)) &&
-    configuration.requestDialect === 'openai' &&
+    configuration.requestDialect.kind === 'openai' &&
     onOpenAiEndpoint(configuration)
   );
 }

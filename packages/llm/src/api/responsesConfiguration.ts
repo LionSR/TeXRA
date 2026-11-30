@@ -23,8 +23,8 @@ type ResponsesConfiguration = ConfigurationOf<'openai-responses'>;
 export const onOpenAiEndpoint = (
   configuration: Pick<ResponsesConfiguration, 'requestDialect' | 'deployment'>,
 ): boolean =>
-  configuration.requestDialect === 'chatgpt' ||
-  (configuration.requestDialect === 'openai' &&
+  configuration.requestDialect.kind === 'chatgpt' ||
+  (configuration.requestDialect.kind === 'openai' &&
     configuration.deployment.endpoint === OPENAI_DEFAULT_ENDPOINT);
 
 /** The request fields a vendor route sets for itself. */
@@ -54,8 +54,7 @@ function vendorRoute(
     allowedReasoningEfforts: acceptedEfforts,
     continuationInheritsInstructions: false,
     supportsForcedToolChoice: fields.supportsForcedToolChoice,
-    requestDialect: 'compatible',
-    toolNamespace: null,
+    requestDialect: { kind: 'compatible' },
     defaults: {
       maxOutputTokens: controls.maxOutputTokens,
       temperature: fields.temperature,
@@ -101,8 +100,7 @@ function firstPartyResponses(facts: Facts): ResponsesConfiguration {
         continuationInheritsInstructions: false,
         // OpenAI documents no `tool_choice` for a namespaced function.
         supportsForcedToolChoice: false,
-        requestDialect: 'chatgpt',
-        toolNamespace: spec.client.id,
+        requestDialect: { kind: 'chatgpt', toolNamespace: spec.client.id },
         defaults: {
           maxOutputTokens: null,
           temperature: null,
@@ -135,8 +133,7 @@ function firstPartyResponses(facts: Facts): ResponsesConfiguration {
     allowedReasoningEfforts: facts.acceptedEfforts,
     continuationInheritsInstructions: xai,
     supportsForcedToolChoice: true,
-    requestDialect: 'openai',
-    toolNamespace: null,
+    requestDialect: { kind: 'openai' },
     defaults: {
       maxOutputTokens: controls.maxOutputTokens,
       temperature: controls.temperature,
