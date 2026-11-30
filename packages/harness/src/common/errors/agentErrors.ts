@@ -1,4 +1,5 @@
-import { Predicate, Schema } from 'effect';
+import { Schema } from 'effect';
+import type { SubscriptionFailure } from '@texra-ai/llm/node';
 
 import {
   LaunchNoticeSchema,
@@ -68,15 +69,14 @@ export class RouteUnavailable extends Schema.TaggedError<RouteUnavailable>()(
    */
   static ofSession(
     route: (typeof SubscriptionSessionFailureSchema.Type)['route'],
-    error: Error,
+    error: SubscriptionFailure,
   ): RouteUnavailable {
     return new RouteUnavailable({
       message: error.message,
       session: {
         route,
         needsReauth:
-          Predicate.hasProperty(error, 'needsReauth') &&
-          error.needsReauth === true,
+          error._tag === 'SubscriptionOAuthError' && error.needsReauth,
       },
       cause: error,
     });

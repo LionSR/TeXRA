@@ -19,6 +19,7 @@ import { toErrorMessage } from '../errors.js';
 import type {
   SubscriptionAuthorizeRequest,
   SubscriptionCallback,
+  SubscriptionFailure,
   SubscriptionOAuthPolicy,
 } from './subscriptionCoordinator.js';
 
@@ -48,19 +49,19 @@ export class LoopbackTransportUnavailableError extends Schema.TaggedError<Loopba
 /** The browser sign-in was started and delivered no usable code: the
  *  provider reported an error, the callback could not be read, or none
  *  arrived in time. */
-class LoopbackSignInFailed extends Schema.TaggedError<LoopbackSignInFailed>()(
+export class LoopbackSignInFailed extends Schema.TaggedError<LoopbackSignInFailed>()(
   'LoopbackSignInFailed',
   { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
 /** What one browser sign-in runs: the provider's registered callback, the
  *  account's two protocol steps, and the host's presentation. */
-interface LoopbackLoginOptions<S> {
+interface LoopbackLoginOptions<S, E> {
   readonly loopback: SubscriptionOAuthPolicy<never>['loopback'];
   /** The PKCE authorize request for a callback on `port`. */
   readonly authorize: (
     port: number,
-  ) => Effect.Effect<SubscriptionAuthorizeRequest, Error>;
+  ) => Effect.Effect<SubscriptionAuthorizeRequest, SubscriptionFailure>;
   /**
    * Exchange the callback's code and store the session. A program, so it
    * runs on this flow's own fiber: interrupting the sign-in reaches the
@@ -69,14 +70,14 @@ interface LoopbackLoginOptions<S> {
   readonly exchange: (
     request: SubscriptionAuthorizeRequest,
     callback: SubscriptionCallback,
-  ) => Effect.Effect<S, Error, HttpClient.HttpClient>;
+  ) => Effect.Effect<S, SubscriptionFailure, HttpClient.HttpClient>;
   /**
    * Show (and normally open) the consent URL. A program, so the host's own
    * presentation runs on this flow's fibers and its failure — typically a
    * {@link LoopbackTransportUnavailableError} — reaches the caller through
    * the error channel instead of a rejection this flow has to re-wrap.
    */
-  readonly openBrowser: (url: string) => Effect.Effect<void, Error>;
+  readonly openBrowser: (url: string) => Effect.Effect<void, E>;
 }
 
 function respondHtml(
@@ -213,9 +214,16 @@ function decideCallback(
  * The loopback sign-in flow end to end: bind, open the browser, wait for the
  * callback, and exchange its code.
  */
-export function loginWithLoopback<S>(
-  options: LoopbackLoginOptions<S>,
-): Effect.Effect<S, Error, HttpClient.HttpClient> {
+export function loginWithLoopback<S, E = never>(
+  options: LoopbackLoginOptions<S, E>,
+): Effect.Effect<
+  S,
+  | E
+  | LoopbackTransportUnavailableError
+  | LoopbackSignInFailed
+  | SubscriptionFailure,
+  HttpClient.HttpClient
+> {
   const { authorize, exchange, openBrowser, loopback } = options;
   const { ports, callbackPath, displayName } = loopback;
   // Everything the sign-in starts lives in its scope: the server, the

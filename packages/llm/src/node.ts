@@ -205,9 +205,13 @@ export type {
   SubscriptionDeviceCodeHandler,
   SubscriptionDeviceCodePrompt,
 } from './oauth/deviceAuthorization.js';
-export { LoopbackTransportUnavailableError } from './oauth/loopbackLogin.js';
+export {
+  LoopbackSignInFailed,
+  LoopbackTransportUnavailableError,
+} from './oauth/loopbackLogin.js';
 export type {
   SubscriptionCoordinator,
+  SubscriptionFailure,
   SubscriptionSession,
   SubscriptionSessionStatus,
 } from './oauth/subscriptionCoordinator.js';
