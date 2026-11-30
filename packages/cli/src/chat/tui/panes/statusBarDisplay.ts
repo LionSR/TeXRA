@@ -224,7 +224,7 @@ function accessModeSegment(
 function subscriptionQuotaSegment(
   usage: PlanUsage | undefined,
 ): StatusBarSegment | undefined {
-  if (usage === undefined) return undefined;
+  if (usage === undefined || 'unknown' in usage) return undefined;
   const limiting = limitingUsageWindow(usage.windows);
   if (!limiting) return undefined;
   const used = subscriptionQuotaUsed(limiting);

@@ -38,9 +38,9 @@ export const planUsageOf = (
         })),
       };
     case 'failed':
-      return { plan, windows: [], unknown: quota.reason };
+      return { plan, unknown: quota.reason };
     case 'unobserved':
-      return { plan, windows: [], unknown: quota.state };
+      return { plan, unknown: quota.state };
     case 'unread':
       return undefined;
   }

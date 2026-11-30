@@ -22,7 +22,14 @@ export type SubscriptionUsageWindow =
  * record every meter reads: the status bar's, the settings page's and the
  * terminal's.
  */
-export const PlanUsageSchema = Schema.Struct({
+const PlanUsageUnknownSchema = Schema.Literals([
+  'unobserved',
+  ...PlanQuotaFailureSchema.literals,
+]);
+/** Why no window of a plan's quota is known. */
+export type PlanUsageUnknown = typeof PlanUsageUnknownSchema.Type;
+
+const KnownPlanUsageSchema = Schema.Struct({
   plan: DeclinableUsageRouteSchema,
   /** The plan's tier as its provider names it, when it says: plans of one
    *  route differ in their windows and limits, so the name is the
@@ -30,9 +37,16 @@ export const PlanUsageSchema = Schema.Struct({
   planName: Schema.optional(Schema.NonEmptyString),
   windows: Schema.Array(SubscriptionUsageWindowSchema),
   /** When the windows were learned, in epoch milliseconds. */
-  at: Schema.optional(NonNegativeIntSchema),
-  unknown: Schema.optional(
-    Schema.Literals(['unobserved', ...PlanQuotaFailureSchema.literals]),
-  ),
+  at: NonNegativeIntSchema,
 });
+/** A plan whose windows are known ({@link PlanUsage}). */
+export type KnownPlanUsage = typeof KnownPlanUsageSchema.Type;
+
+export const PlanUsageSchema = Schema.Union([
+  KnownPlanUsageSchema,
+  Schema.Struct({
+    plan: DeclinableUsageRouteSchema,
+    unknown: PlanUsageUnknownSchema,
+  }),
+]);
 export type PlanUsage = typeof PlanUsageSchema.Type;
