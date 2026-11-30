@@ -51,7 +51,6 @@ const publishRun = (
       aggregateId,
       identity: { kind: 'agent', agent },
       takesFollowUps: true,
-      worktree: null,
       parent: null,
       provenance: null,
       grants: NO_APPROVAL_GRANTS,
@@ -206,7 +205,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                     takesFollowUps: true,
                     parent: null,
                     provenance: null,
-                    worktree: null,
                     grants: NO_APPROVAL_GRANTS,
                   },
                   {
@@ -217,7 +215,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                     takesFollowUps: false,
                     parent: { id: parentId, call: null },
                     provenance: null,
-                    worktree: null,
                     grants: NO_APPROVAL_GRANTS,
                   },
                 ]);

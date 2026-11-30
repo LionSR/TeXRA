@@ -59,7 +59,6 @@ describe('logUserMessage', () => {
             aggregateId: draft.aggregateId,
             identity: { kind: 'agent', agent: 'chat' },
             takesFollowUps: true,
-            worktree: null,
             parent: null,
             provenance: null,
             grants: NO_APPROVAL_GRANTS,

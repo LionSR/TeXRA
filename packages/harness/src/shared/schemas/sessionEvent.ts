@@ -47,7 +47,6 @@ import {
 } from './runHistoryEvent';
 import { ContextBlobSchema, ToolsOfferedPayloadSchema } from './offeredTools';
 import { HookOutcomePayloadSchema } from './hookOutcome';
-import { WorktreeInfoSchema } from './run';
 import { CardStageIdSchema, TraceRowFieldsSchema } from './traceEvent';
 import { PositiveIntSchema } from './nonNegativeInt';
 import { ToolFactSchema } from './toolResult';
@@ -163,9 +162,8 @@ export const SpendCapUsdSchema = Schema.Finite.check(Schema.isGreaterThan(0));
  * Per-run launch facts. Existence fact: a run exists iff its `run.start`
  * exists, once per incarnation, seq 1 of its aggregate; the
  * aggregate's logical id is the run id, so the row carries no second copy of
- * it. `worktree` is null for a run that executes in the workspace itself
- * rather than in a dedicated worktree. `category`
- * and `takesFollowUps` are explicit on every run: the
+ * it, and its working directory is its `run.config`'s. `identity` and
+ * `takesFollowUps` are explicit on every run: the
  * launcher knows them for an agent, a process, and a script alike,
  * and the fold reads them verbatim and derives nothing. The
  * initial approval-policy snapshot rides here rather than as its own event:
@@ -178,7 +176,6 @@ const RunStartEventSchema = durable('run.start', {
   /** Whether the run takes a message (a person's or a parent's) as its
    *  next cycle: a process run and a headless one-shot root take none. */
   takesFollowUps: Schema.Boolean,
-  worktree: Schema.NullOr(WorktreeInfoSchema),
   /** The launching run with its creation coordinate; null for a root. */
   parent: Schema.NullOr(RunParentSchema),
   /** Null for a run that starts fresh. */

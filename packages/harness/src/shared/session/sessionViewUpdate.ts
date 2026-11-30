@@ -333,7 +333,7 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     inputFiles: [],
     program: null,
     facts: {},
-    worktree: event.worktree,
+    worktree: null,
     position: 'ready',
     outcome: null,
     holder: 'none',
@@ -720,6 +720,9 @@ function applyRunEvent(
         modelLabel: model === null ? null : getModelLabel(model),
         command: run.identity.kind === 'process' ? config.instruction : null,
         inputFiles: 'inputFiles' in config ? config.inputFiles : [],
+        worktree: config.workingDirectory?.trim()
+          ? { workingDirectory: config.workingDirectory }
+          : null,
         program: programOf(config)?.name ?? null,
       };
     }

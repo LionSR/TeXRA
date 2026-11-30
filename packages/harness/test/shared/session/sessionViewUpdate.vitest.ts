@@ -105,7 +105,6 @@ describe('session view update', () => {
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      worktree: null,
       grants: NO_APPROVAL_GRANTS,
     });
     log.emit(ROOT, T.root, { type: 'run.activate' });
@@ -146,7 +145,6 @@ describe('session view update', () => {
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      worktree: null,
       grants: NO_APPROVAL_GRANTS,
     });
     log.emit(ROOT, T.root, { type: 'run.activate' });
@@ -187,7 +185,6 @@ describe('session view update', () => {
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      worktree: null,
       grants: NO_APPROVAL_GRANTS,
     });
     log.emit(ROOT, T.root, { type: 'run.activate' });

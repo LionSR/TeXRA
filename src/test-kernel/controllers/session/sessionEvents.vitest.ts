@@ -103,7 +103,7 @@ const [storage, run] = process.argv.slice(2);
 const append = Effect.flatMap(Database, (db) =>
   db.appendAll([{ type: 'run.start', aggregateId: run,
     identity: { kind: 'agent', agent: 'chat' }, takesFollowUps: false,
-    worktree: null, parent: null, provenance: null,
+    parent: null, provenance: null,
     grants: { own: {}, goal: [] }, maxCostUsd: null }]));
 await Effect.runPromise(append.pipe(Effect.provide(databaseLayer('persistent').pipe(
   Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),

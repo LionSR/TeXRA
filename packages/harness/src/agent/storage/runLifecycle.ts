@@ -178,13 +178,11 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
     return yield* new AgentError({
       message: `Run ${runId} already exists; resume it.`,
     });
-  const worktree = config.workingDirectory?.trim();
   const start = {
     type: 'run.start',
     aggregateId: runId,
     identity: options.identity,
     takesFollowUps: options.takesFollowUps,
-    worktree: worktree ? { workingDirectory: worktree } : null,
     parent: options.parent ?? null,
     provenance: options.provenance ?? null,
     grants: options.grants ?? NO_APPROVAL_GRANTS,

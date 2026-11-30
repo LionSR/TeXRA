@@ -51,7 +51,6 @@ function runStart(): Record<string, unknown> {
     maxCostUsd: null,
     identity: { kind: 'agent', agent: 'assistant' },
     takesFollowUps: false,
-    worktree: null,
     parent: null,
     provenance: null,
     grants: { own: {}, goal: [] },
