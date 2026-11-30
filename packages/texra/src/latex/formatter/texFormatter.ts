@@ -9,7 +9,7 @@ import type { ToolMissing } from '@texra/utils/system/toolChecks';
 import { runLatexIndent } from './latexindentpt';
 import { runTexFmt } from './texfmt';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
-import type { FileSystem } from 'effect';
+import type { FileSystem, PlatformError } from 'effect';
 import type { SettingRow } from '@texra-ai/worldline/schemas';
 import {
   LATEX_FORMATTER_SETTING,
@@ -32,7 +32,7 @@ interface LatexFormatterDefinition {
     configPath: string,
   ): Effect.Effect<
     boolean,
-    ToolMissing,
+    ToolMissing | PlatformError.PlatformError,
     FileSystem.FileSystem | ChildProcessSpawner
   >;
 }
