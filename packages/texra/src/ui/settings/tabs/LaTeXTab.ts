@@ -190,11 +190,10 @@ export class LaTeXTab extends TexraSignalElement {
     const advice = workshop || installed ? null : this.adviceFor(key);
     const guideText = advice?.guide;
     const detectedPaths = installed ? this.getDetectedPaths(dep) : [];
-    // The command shows once its package manager is detected.
-    const installCmd =
-      advice?.command?.packageManager === this.settings.packageManager
-        ? advice.command
-        : null;
+    // The command shows once its package manager is installed.
+    const installCmd = this.settings.platformManagerInstalled
+      ? (advice?.command ?? null)
+      : null;
 
     let actionSlot: TemplateResult | typeof nothing;
     if (installed) {
@@ -242,15 +241,15 @@ export class LaTeXTab extends TexraSignalElement {
             ? html`
                 <div class="dependency-install-actions">
                   <copy-button
-                    .text=${installCmd.command}
+                    .text=${installCmd}
                     .label=${COPY_INSTALL_COMMAND}
                   ></copy-button>
                   ${renderLabeledActionButton({
                     icon: 'terminal',
                     text: PLUGINS_PAGE.installInTerminal,
-                    title: `Run: ${installCmd.command}`,
+                    title: `Run: ${installCmd}`,
                     kind: 'secondary',
-                    onClick: () => this.handleRunInTerminal(installCmd.command),
+                    onClick: () => this.handleRunInTerminal(installCmd),
                   })}
                 </div>
               `
@@ -277,8 +276,8 @@ export class LaTeXTab extends TexraSignalElement {
    * that isn't installed yet (e.g. Homebrew on macOS, Scoop on Windows).
    */
   private renderPrerequisiteHint(): TemplateResult | typeof nothing {
+    if (this.settings.platformManagerInstalled) return nothing;
     const wanted = PLATFORM_PACKAGE_MANAGER[this.settings.platform];
-    if (this.settings.packageManager === wanted) return nothing;
 
     // macOS without Homebrew — installing it unlocks every brew command
     if (wanted === 'brew') {

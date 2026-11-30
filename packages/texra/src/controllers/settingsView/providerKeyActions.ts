@@ -28,23 +28,38 @@ import type { SettingsHostState } from '@texra/shared/settingsView/settingsViewM
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 
 /**
- * The settings view's profile page: every canonical provider id with its key
- * status, read from the process `Secrets`, and its native controls, read
- * from the three setting slots.
+ * Every provider that takes a key, under the name of the platform its region
+ * toggle picks, with where its key comes from: one batched read of the
+ * process `Secrets`. The rows every key list shows.
+ */
+export const providerKeyRows = Effect.fn('providerKeyRows')(function* (
+  stores: SettingsStores,
+) {
+  const origins = yield* apiKeyOrigins(yield* Secrets);
+  return yield* Effect.forEach(API_KEY_PROVIDER_IDS, (provider) =>
+    Effect.map(getProviderDisplayName(stores, provider), (displayName) => ({
+      provider,
+      displayName,
+      status: origins[provider],
+    })),
+  );
+});
+
+/**
+ * The settings view's profile page: each key row with its native controls,
+ * read from the three setting slots.
  */
 export const buildProfilePage = Effect.fn('buildProfilePage')(function* (
   stores: SettingsStores,
 ): Effect.fn.Return<SettingsHostState['profile'], Error, Secrets> {
-  const origins = yield* apiKeyOrigins(yield* Secrets);
   return {
     providerKeyStatuses: yield* Effect.forEach(
-      API_KEY_PROVIDER_IDS,
-      Effect.fnUntraced(function* (provider) {
+      yield* providerKeyRows(stores),
+      Effect.fnUntraced(function* (row) {
+        const { provider } = row;
         const endpoint = providerEndpointSetting(provider);
         return {
-          provider,
-          displayName: yield* getProviderDisplayName(stores, provider),
-          status: origins[provider],
+          ...row,
           customEndpoint: endpoint
             ? yield* Settings.get(stores, endpoint)
             : null,

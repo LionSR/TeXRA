@@ -284,7 +284,6 @@ const testEntry = (
             aggregateId: runId,
             identity: { kind: 'agent', agent: config.label },
             takesFollowUps: false,
-            worktree: null,
             parent: null,
             provenance: null,
             grants: NO_APPROVAL_GRANTS,

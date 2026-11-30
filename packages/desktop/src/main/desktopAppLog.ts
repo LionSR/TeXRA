@@ -101,10 +101,14 @@ export function readDesktopLogSnapshot(options: {
     } finally {
       closeSync(file);
     }
+    // A tail starts inside a line. That line goes: half a path or half a key
+    // is not what the redaction patterns match.
+    const tail = excerpt.toString('utf8');
+    const text = truncated ? tail.slice(tail.indexOf('\n') + 1) : tail;
     return {
       path: redactedPath,
       truncated,
-      text: redactDesktopLogText(excerpt.toString('utf8'), workspaceRoot),
+      text: redactDesktopLogText(text, workspaceRoot),
     };
   } catch (error) {
     return {

@@ -20,6 +20,14 @@ import type { ProcessServices } from '@texra-ai/worldline/host';
 
 const CHANNEL = 'SampleProjectCommands';
 
+/** The folder the sample is created as, under the chosen parent or the
+ *  open project. */
+const SAMPLE_FOLDER = 'texra-sample';
+
+/** The bundled sample the extension ships. */
+const sampleSource = (extensionPath: string): string =>
+  path.join(extensionPath, 'resources', 'examples');
+
 /** Both entries report a failed creation the same way. */
 const reportFailure = (err: unknown) =>
   showLoggedErrorMessage('Failed to create sample project', err);
@@ -45,13 +53,13 @@ export const createSampleProjectWithoutWorkspace: (
       return;
     }
 
-    const dest = path.join(parentPath, 'texra-sample');
+    const dest = path.join(parentPath, SAMPLE_FOLDER);
     if (yield* pathExists(fs, dest)) {
       yield* showLoggedInfoMessage(
-        'A texra-sample folder already exists there — opening it.',
+        `A ${SAMPLE_FOLDER} folder already exists there — opening it.`,
       );
     } else {
-      yield* fs.copy(path.join(extensionPath, 'resources', 'examples'), dest);
+      yield* fs.copy(sampleSource(extensionPath), dest);
     }
     yield* executeVscodeCommand('vscode.openFolder', vscode.Uri.file(dest), {
       forceNewWindow: false,
@@ -84,23 +92,21 @@ export const createSampleProject: (
       return;
     }
 
-    const destFolder = 'texra-sample';
-    if (yield* workspaceFs.exists(destFolder)) {
+    if (yield* workspaceFs.exists(SAMPLE_FOLDER)) {
       yield* showLoggedInfoMessage(
         'Sample project already exists in this project.',
       );
       return;
     }
 
-    const sourcePath = path.join(extensionPath, 'resources', 'examples');
-    const destPath = yield* workspaceFs.resolve(destFolder);
+    const destPath = yield* workspaceFs.resolve(SAMPLE_FOLDER);
 
-    yield* workspaceFs.makeDirectory(destFolder, { recursive: true });
-    yield* fs.copy(sourcePath, destPath, { overwrite: true });
+    yield* workspaceFs.makeDirectory(SAMPLE_FOLDER, { recursive: true });
+    yield* fs.copy(sampleSource(extensionPath), destPath, { overwrite: true });
 
     yield* showLoggedInfoMessage('Created TeXRA sample project.');
 
-    const readmeRelativePath = path.join(destFolder, 'README.md');
+    const readmeRelativePath = path.join(SAMPLE_FOLDER, 'README.md');
     if (yield* workspaceFs.exists(readmeRelativePath)) {
       yield* openFileInEditor(path.join(destPath, 'README.md'));
     }

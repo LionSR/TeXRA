@@ -27,6 +27,13 @@ Held back: it needs a decision.
 `$/cancelRequest` a behavior gap, so `cancel` may be the hook to wire in
 `leanServer.ts`, not delete. The type is on the plugin surface.
 
+Landed 2026-11-30: the connection speaks LSP's framing, so the notice is
+LSP's: an interrupted request still waiting for its answer sends
+`$/cancelRequest` with its id, which closes the gap
+`2026-11-20-effect-modules-audit-left-open.md` item 4 names without an
+option. `onRequest` is gone (a peer's request is refused with
+method-not-found, as every one was), and `onStderr` is required.
+
 ## 2. `SkillSourceOptions` is a one-field bag carried through three optional layers
 
 `packages/harness/src/skills/skillSources.ts`: `{ additionalPaths? }`, held

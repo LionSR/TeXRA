@@ -1,5 +1,4 @@
 import { css, type CSSResult } from 'lit';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
 
 export const catalogDetailStyles: CSSResult = css`
   .catalog-toolbar-actions,
@@ -46,26 +45,9 @@ export const catalogDetailStyles: CSSResult = css`
     margin: 0 0 var(--wa-space-xs);
     min-width: 0;
   }
-  .catalog-detail-tools {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--wa-space-2xs);
-  }
   .catalog-tool-badge {
     font-family: var(--wa-font-family-mono);
     max-width: 100%;
     overflow-wrap: anywhere;
-  }
-  .catalog-detail-actions {
-    display: flex;
-    gap: var(--wa-space-2xs);
-    flex-wrap: wrap;
-    margin-block: var(--wa-space-xs);
-  }
-  .catalog-detail-path {
-    font-size: var(--font-size-xs);
-    font-family: var(--wa-font-family-mono);
-    color: var(--color-text-secondary);
-    ${truncateDeclarations}
   }
 `;

@@ -70,30 +70,35 @@ function withConversation(): SessionView {
     messageType: MESSAGE_TYPES.USER_MESSAGE,
     message: 'what should we do next',
   });
-  log.emit(CHILD, CHAT + 10, {
-    type: 'log',
-    level: 'info',
-    messageType: MESSAGE_TYPES.TOOL_USE,
-    message: 'bash',
-    data: {
-      toolName: 'bash',
-      input: { command: 'git status && echo "--- LOG ---" && git log -n 5' },
-      output: 'On branch main\nnothing to commit, working tree clean',
+  const tool = (
+    at: number,
+    logId: string,
+    toolName: string,
+    input: Record<string, string>,
+    output: string,
+  ) => {
+    log.emit(CHILD, at, { type: 'tool.start', logId, toolName, input });
+    log.emit(CHILD, at, {
+      type: 'tool.end',
+      logId,
       status: 'completed',
-    },
-  });
-  log.emit(CHILD, CHAT + 20, {
-    type: 'log',
-    level: 'info',
-    messageType: MESSAGE_TYPES.TOOL_USE,
-    message: 'glob',
-    data: {
-      toolName: 'glob',
-      input: { pattern: '*' },
-      output: 'Found 18 files for "*" in .',
-      status: 'completed',
-    },
-  });
+      result: { status: 'executed', output },
+    });
+  };
+  tool(
+    CHAT + 10,
+    'chat-bash',
+    'bash',
+    { command: 'git status && echo "--- LOG ---" && git log -n 5' },
+    'On branch main\nnothing to commit, working tree clean',
+  );
+  tool(
+    CHAT + 20,
+    'chat-glob',
+    'glob',
+    { pattern: '*' },
+    'Found 18 files for "*" in .',
+  );
   log.emit(CHILD, CHAT + 30, {
     type: 'log',
     level: 'info',

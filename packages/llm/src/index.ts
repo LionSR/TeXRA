@@ -106,6 +106,7 @@ export {
   API_KEY_PATTERN_SOURCE,
   API_KEY_PROVIDER_IDS,
   BACKEND_PROTOCOLS,
+  providerDisplayName,
 } from './providers/providerPlugins.js';
 export type {
   ApiKeyProviderId,
@@ -115,11 +116,8 @@ export type {
 } from './providers/providerPlugins.js';
 export {
   API_KEY_ENV_NAMES,
-  apiKeyEnvName,
-  providerDisplayName,
-} from './providers/providers.js';
-export {
   apiKey,
+  apiKeyEnvName,
   apiKeyOrigins,
   apiKeySecretName,
   apiKeyEntry,

@@ -7,16 +7,16 @@ export const monacoStyles = css`
   :root,
   :host,
   .monaco-component {
-    --vscode-menu-background: var(--wa-color-menu-background);
+    --vscode-menu-background: var(--menu-background);
     --vscode-menu-foreground: var(--wa-color-text-normal);
-    --vscode-menu-border: var(--color-border);
+    --vscode-menu-border: var(--menu-border);
     --vscode-menu-selectionBackground: var(--wa-color-brand-fill-quiet);
     --vscode-menu-selectionForeground: var(--wa-color-text-normal);
     --vscode-menu-separatorBackground: var(--color-border);
     --vscode-widget-shadow: var(--wa-color-surface-shadow);
-    --vscode-editorHoverWidget-background: var(--wa-color-menu-background);
+    --vscode-editorHoverWidget-background: var(--menu-background);
     --vscode-editorHoverWidget-foreground: var(--wa-color-text-normal);
-    --vscode-editorHoverWidget-border: var(--color-border);
+    --vscode-editorHoverWidget-border: var(--menu-border);
     /* Monaco also paints its outer context view and scroll wrapper. Without
        its geometry tokens those surfaces keep square corners around our menu. */
     --vscode-cornerRadius-small: var(--border-radius-small);
@@ -27,11 +27,11 @@ export const monacoStyles = css`
   }
 
   .context-view.monaco-menu-container:has(.monaco-menu) {
-    background: var(--wa-color-menu-background);
+    background: var(--menu-background);
     color: var(--wa-color-text-normal);
-    border: var(--border-thin) solid var(--color-border);
+    border: var(--border-thin) solid var(--menu-border);
     border-radius: var(--border-radius-medium);
-    box-shadow: var(--wa-shadow-m);
+    box-shadow: var(--wa-shadow-m), var(--surface-edge-highlight);
     overflow: hidden;
   }
 
@@ -68,8 +68,8 @@ export const monacoStyles = css`
   }
 
   .quick-input-widget {
-    border: var(--border-thin) solid var(--color-border);
-    box-shadow: 0 8px 24px var(--wa-color-surface-shadow);
+    border: var(--border-thin) solid var(--menu-border);
+    box-shadow: var(--wa-shadow-m), var(--surface-edge-highlight);
     max-width: calc(100vw - var(--wa-space-l));
     overflow: auto;
   }

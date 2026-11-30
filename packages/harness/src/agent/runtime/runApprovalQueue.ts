@@ -276,19 +276,12 @@ export const writeRejection =
     new Unavailable({ runId, reason: `${unwritten}: ${cause.message}` });
 
 type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
-type Answer<A, R> = Effect.Effect<A, RequestError, R>;
 
 /** Whether `change` only narrows a run (a bypass off, a lower limit): open
  *  on any run, live or not, where a widening needs a working run's `grant`. */
 export const narrows = (change: PolicyChange): boolean =>
   change.field === 'limit' || !change.enabled;
 
-/**
- * Apply a grant change (a bypass, or a lower limit) once its `approval.policy`
- * row is durable, then `decide`, the decision it came with. Turning a bypass
- * on approves what else waits behind it in the grant's own transaction
- * (`approvalsUnder`).
- */
 /** The edit a policy change makes to a run's grants: a limit only lowers;
  *  the delegated-work grant covers the command and edit grants too. */
 const policyEdit = (
@@ -301,6 +294,12 @@ const policyEdit = (
         change.enabled,
       );
 
+/**
+ * Apply a grant change (a bypass, or a lower limit) once its `approval.policy`
+ * row is durable, then `decide`, the decision it came with. Turning a bypass
+ * on approves what else waits behind it in the grant's own transaction
+ * (`approvalsUnder`).
+ */
 export function setPolicy<A, R>(
   change: PolicyChange,
   decide: Effect.Effect<A, RequestError, R>,
@@ -319,25 +318,18 @@ export function setPolicy<A, R>(
 }
 
 /**
- * Decide `req` through `answer`, which `write`s it (did it land?) if it can
- * still be decided. With a `grant`, the decision and the grant are one
- * transaction (`Approvals.decideUnder`): the grant lands whatever the
- * request's state, so a request the run opens once it reads the decision
- * is approved as it opens.
+ * The write that decides `req`: did it land? With a `grant`, the decision
+ * and the grant are one transaction (`Approvals.decideUnder`): the grant
+ * lands whatever the request's state, so a request the run opens once it
+ * reads the decision is approved as it opens.
  */
-export const decideUnderGrant = <A, R>(
+export const decisionWrite = (
   req: Extract<RuntimeCommand, { kind: 'request.decide' }>,
-  answer: (
-    write: Effect.Effect<boolean, RequestError, SessionLog | Approvals>,
-  ) => Answer<A, R>,
-): Answer<A, R | Approvals | SessionLog> => {
+): Effect.Effect<boolean, RequestError, SessionLog | Approvals> => {
   const { runId, requestId, decision, grant } = req;
-  const rejected = writeRejection(runId, 'The decision could not be recorded');
-  const write: Effect.Effect<boolean, RequestError, SessionLog | Approvals> =
+  const write: Effect.Effect<boolean, Error, SessionLog | Approvals> =
     grant == null
-      ? decideRequest(runId, requestId, decision).pipe(
-          Effect.mapError(rejected),
-        )
+      ? decideRequest(runId, requestId, decision)
       : Approvals.use((approvals) =>
           approvals.decideUnder(
             runId,
@@ -350,6 +342,10 @@ export const decideUnderGrant = <A, R>(
               enabled: true,
             }),
           ),
-        ).pipe(Effect.mapError(rejected));
-  return answer(write);
+        );
+  return write.pipe(
+    Effect.mapError(
+      writeRejection(runId, 'The decision could not be recorded'),
+    ),
+  );
 };

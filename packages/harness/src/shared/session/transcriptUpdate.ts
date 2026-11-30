@@ -160,13 +160,10 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       }
       write(d, {
         kind: 'tool',
-        base: open(
-          d,
-          event.logId,
-          event.stageId,
-          MESSAGE_TYPES.TOOL_USE,
-          false,
-        ),
+        base: {
+          ...open(d, event.logId, MESSAGE_TYPES.TOOL_USE, false),
+          ...(event.stageId !== undefined && { stageId: event.stageId }),
+        },
         log,
         call,
       });
@@ -215,7 +212,7 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       }
       write(d, {
         kind: 'text',
-        base: open(d, event.id, event.stageId, messageType, false),
+        base: open(d, event.id, messageType, false),
         rowKind: STREAMING_TEXT_ROW_KIND[messageType],
         text: '',
         running: true,
@@ -232,11 +229,11 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
 
     case 'response.finalized': {
       if (ix.closed || !event.text) return;
-      // Upsert by id, not by text: if this round's own MODEL_RESPONSE stream
-      // already wrote a (possibly raw, pre-replacement) row, replace its text
-      // with the final one and close the stream, so no later stream.end or
-      // run boundary can replace that text; otherwise this round
-      // never streamed (e.g. a non-streaming provider call), so append it.
+      // Upsert by id, not by text: if this turn's own MODEL_RESPONSE stream
+      // already wrote a row, replace its text with the final one and close
+      // the stream, so no later stream.end or run boundary can replace that
+      // text; otherwise the response never streamed (e.g. a non-streaming
+      // provider call), so append it.
       const correlatorId = ix.pendingModelResponseId;
       ix.pendingModelResponseId = undefined;
       if (correlatorId) {
@@ -249,13 +246,7 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       }
       write(d, {
         kind: 'text',
-        base: open(
-          d,
-          d.stampId,
-          event.stageId,
-          MESSAGE_TYPES.MODEL_RESPONSE,
-          true,
-        ),
+        base: open(d, d.stampId, MESSAGE_TYPES.MODEL_RESPONSE, true),
         rowKind: 'assistant',
         text: event.text,
         running: false,

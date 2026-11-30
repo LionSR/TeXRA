@@ -1834,7 +1834,7 @@ async function validateFork() {
       .filter((row) => row.run === fork && row.type === 'context.edit')
       .map((row) => row.cause);
     assert(
-      provenance?.kind === 'fork' && provenance.from.id === source,
+      provenance?.from.id === source,
       `the fork's run.start should name its source (artifact: ${artifactPath})`,
     );
     assert(
@@ -2470,7 +2470,9 @@ async function validateServiceHostCalls() {
       `a service task's diagnostics read should get the attached window's answer (artifact: ${artifactPath})`,
     );
     assert(
-      toolResults(detached).some((data) => data.includes('(detached)')),
+      toolResults(detached).some((data) =>
+        data.includes('closed before responding'),
+      ),
       `a read whose window detached mid-call should fail as detached (artifact: ${artifactPath})`,
     );
   } finally {

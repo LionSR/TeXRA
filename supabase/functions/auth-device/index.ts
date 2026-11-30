@@ -29,6 +29,7 @@
  */
 
 import { type Context, Hono } from '@hono/hono';
+import { customAlphabet } from 'nanoid';
 import { parseApprovalDecision } from './approvalRequest.ts';
 import { randomBase64Url, sha256Hex } from './crypto.ts';
 import { mintGoTrueSession, sessionResponseBody } from './goTrueSession.ts';
@@ -104,20 +105,8 @@ app.use('*', async (c, next) => {
 // Helpers
 // =============================================================================
 
-function randomUserCode(): string {
-  const bytes = new Uint8Array(USER_CODE_LENGTH * 2);
-  crypto.getRandomValues(bytes);
-  let code = '';
-  // Rejection sampling keeps the distribution uniform over the alphabet.
-  const limit = 256 - (256 % USER_CODE_ALPHABET.length);
-  for (const byte of bytes) {
-    if (byte >= limit) continue;
-    code += USER_CODE_ALPHABET[byte % USER_CODE_ALPHABET.length];
-    if (code.length === USER_CODE_LENGTH) return code;
-  }
-  // Astronomically unlikely to run dry; recurse for the missing tail.
-  return (code + randomUserCode()).slice(0, USER_CODE_LENGTH);
-}
+/** Uniform over the alphabet: nanoid discards the bytes that would bias it. */
+const randomUserCode = customAlphabet(USER_CODE_ALPHABET, USER_CODE_LENGTH);
 
 /** XXXX-XXXX display form shown to humans. */
 function formatUserCode(userCode: string): string {

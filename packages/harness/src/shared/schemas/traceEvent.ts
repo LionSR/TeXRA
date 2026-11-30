@@ -3,7 +3,7 @@
 import { Schema } from 'effect';
 
 import { ContextStateDataSchema } from './contextManagement';
-import { LogLevelSchema, MessageTypeSchema } from './log';
+import { LogLevelSchema, LogMessageTypeSchema, StreamKindSchema } from './log';
 import {
   ToolCallStatusSchema,
   ToolCardEndSchema,
@@ -18,10 +18,13 @@ function trace<T extends string, const F extends Schema.Struct.Fields>(
 ) {
   return Schema.Struct({
     type: Schema.Literal(type),
-    stageId: Schema.optional(Schema.String),
     ...fields,
   });
 }
+
+/** The `script` card whose stage a call's card belongs to: carried by the
+ *  card rows of a script's calls, and by no other row. */
+export const CardStageIdSchema = Schema.optional(Schema.String);
 
 const ProcessOutputStreamSchema = Schema.Literals(['stdout', 'stderr']);
 /** The stream a process run's output chunk came from. */
@@ -38,7 +41,7 @@ export const TraceRowFieldsSchema = Schema.Union([
     level: LogLevelSchema,
     message: Schema.String,
     data: Schema.optional(Schema.Json),
-    messageType: Schema.optional(MessageTypeSchema),
+    messageType: Schema.optional(LogMessageTypeSchema),
   }),
   /** A chunk of a process run's output (a background command's), on the
    *  stream it came from: the run's transcript, and what `/output` reads.
@@ -58,6 +61,7 @@ export const TraceRowFieldsSchema = Schema.Union([
    * every card's.
    */
   trace('tool.start', {
+    stageId: CardStageIdSchema,
     logId: Schema.String,
     toolName: Schema.String,
     input: Schema.Json,
@@ -79,6 +83,7 @@ export const TraceRowFieldsSchema = Schema.Union([
    * last stated as `log`.
    */
   trace('tool.end', {
+    stageId: CardStageIdSchema,
     logId: Schema.String,
     status: ToolCallStatusSchema,
     result: Schema.optional(FinishedToolResultSchema),
@@ -99,20 +104,18 @@ export const TraceRowFieldsSchema = Schema.Union([
   }),
   trace('stream.start', {
     id: Schema.String,
-    kind: MessageTypeSchema,
+    kind: StreamKindSchema,
   }),
   trace('stream.end', {
     id: Schema.String,
     finalText: Schema.optional(Schema.String),
   }),
-  /** Authoritative final assistant text for the round that just ended the
-   *  turn, decided once at the flow boundary (after replacement-rule
-   *  cleanup) and carried as data from there. Fires at every mid-run turn
-   *  boundary, not only the terminal round. The round's MODEL_RESPONSE stream carries raw
-   *  provider chunks, so subscribers reconcile that stream's entry to this
-   *  text rather than assume the two match. */
-  /** The answer shown as final. `cut` names the limit that ended it early:
-   *  the model's output budget, or the provider's content filter. */
+  /** The answer shown as final for a text-only response, written once per
+   *  turn as a row of the run's history (`finalizedRows`). The response's
+   *  MODEL_RESPONSE stream carries the provider's chunks, so a reader closes
+   *  that stream's row with this text rather than assume the two match.
+   *  `cut` names the limit that ended it early: the model's output budget,
+   *  or the provider's content filter. */
   trace('response.finalized', {
     text: Schema.String,
     cut: Schema.optional(ResponseCutSchema),

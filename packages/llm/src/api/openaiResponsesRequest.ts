@@ -88,7 +88,7 @@ export const responseParameters = Effect.fn('llm.responses.parameters')(
     const reasoning = turn.controls.reasoning;
     // A compatible route sends `store` only to ask for storage it defaults off.
     let storage: Pick<ResponseCreateParamsBase, 'store' | 'include'> = {};
-    if (config.requestDialect !== 'compatible') {
+    if (config.requestDialect.kind !== 'compatible') {
       storage = {
         store: turn.controls.store,
         include: ['reasoning.encrypted_content'],
@@ -135,9 +135,9 @@ export const responseParameters = Effect.fn('llm.responses.parameters')(
       ...(turn.tools.length > 0
         ? {
             tools: groupedTools(
-              config.toolNamespace,
+              config.requestDialect,
               turn.tools.map((tool): OpenAI.Responses.FunctionTool => {
-                if (config.requestDialect !== 'compatible')
+                if (config.requestDialect.kind !== 'compatible')
                   return { type: 'function', ...tool, strict: false };
                 const vendorTool: Omit<
                   OpenAI.Responses.FunctionTool,
@@ -167,15 +167,15 @@ export const responseParameters = Effect.fn('llm.responses.parameters')(
 
 /** The function tools, inside the route's one namespace when it requires one. */
 const groupedTools = (
-  namespace: string | null,
+  dialect: OpenAIResponsesConfiguration['requestDialect'],
   tools: OpenAI.Responses.FunctionTool[],
 ): OpenAI.Responses.Tool[] =>
-  namespace === null
+  dialect.kind !== 'chatgpt'
     ? tools
     : [
         {
           type: 'namespace',
-          name: namespace,
+          name: dialect.toolNamespace,
           description: 'The tools this agent can call.',
           tools,
         },

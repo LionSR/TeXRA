@@ -30,7 +30,7 @@ function usageMessage(reason: TaskFilesReason): string {
     case 'NoMatch':
       return `${FLAG_BY_ROLE[reason.role]}: no files matched: ${reason.pattern}`;
     case 'NoTexFiles':
-      return `No .tex input files found in directory: ${reason.directory}`;
+      return `No LaTeX input files found in directory: ${reason.directory}`;
     case 'OutsideProject':
       return `${FLAG_BY_ROLE[reason.role]}: file is outside --cwd: ${reason.path}`;
     case 'EmptyText':

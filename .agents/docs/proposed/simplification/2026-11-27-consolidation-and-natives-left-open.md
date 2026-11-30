@@ -36,7 +36,7 @@ the PR that adds this note:
    owner.** `VALIDATION_PROVIDER_KEYS`
    (`packages/cli/scripts/validationAgent.mjs`) lists nine provider key
    variables; `API_KEY_ENV_NAMES`
-   (`packages/llm/src/providers/providers.ts`) derives eleven from the
+   (`packages/llm/src/providers/apiProviders.ts`) derives eleven from the
    provider manifest, so `META_API_KEY` and `KIMI_CODE_API_KEY` set in a
    developer's shell reach every validation child. A script cannot import
    the llm sources (their specifiers name `.js` files). Decide between a

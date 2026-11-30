@@ -74,4 +74,19 @@ describe('desktop app log', () => {
     expect(snapshot.text).toMatch(/^Opened \[path\][\\/]+paper\.tex$/);
     expect(snapshot.text).not.toContain('work');
   });
+
+  it('drops the line a tail read starts inside', async () => {
+    // The 160 KiB tail begins after `C:\\work\\pro`, where the rest of the
+    // path no longer matches the workspace root.
+    const cut = 'Opened C:\\work\\project\\draft.tex\n';
+    await writeDesktopLog(`${cut}${'x'.repeat(160 * 1024 - 15)}`);
+    const { readDesktopLogSnapshot } = await loadDesktopAppLogModule();
+
+    const snapshot = readDesktopLogSnapshot({
+      workspaceRoot: 'C:\\work\\project',
+    });
+
+    expect(snapshot.truncated).toBe(true);
+    expect(snapshot.text).not.toContain('draft.tex');
+  });
 });

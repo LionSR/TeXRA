@@ -186,7 +186,6 @@ export function buildScenario({ proposal = false } = {}) {
     type: 'run.start',
     maxCostUsd: null,
     identity: ROOT_IDENTITY,
-    worktree: { workingDirectory: '/paper' },
     parent: null,
     provenance: null,
     takesFollowUps: false,
@@ -201,6 +200,7 @@ export function buildScenario({ proposal = false } = {}) {
       model: 'claude-sonnet-5-5',
       instruction: 'review the draft',
       label: 'review',
+      workingDirectory: '/paper',
     }),
   });
   log.emit(ROOT, T.root + 1, {
@@ -231,7 +231,6 @@ export function buildScenario({ proposal = false } = {}) {
     },
     provenance: null,
     takesFollowUps: true,
-    worktree: null,
     grants: NO_APPROVAL_GRANTS,
   });
   log.emit(CHILD, T.child, {
@@ -285,7 +284,6 @@ export function buildScenario({ proposal = false } = {}) {
     takesFollowUps: false,
     parent: log.parent(CHILD),
     provenance: null,
-    worktree: null,
     grants: NO_APPROVAL_GRANTS,
   });
   log.emit(GRANDCHILD, T.grandchild, {
@@ -318,7 +316,6 @@ export function buildScenario({ proposal = false } = {}) {
     parent: null,
     provenance: null,
     takesFollowUps: false,
-    worktree: null,
     grants: NO_APPROVAL_GRANTS,
   });
   log.emit(PROCESS, T.process, {

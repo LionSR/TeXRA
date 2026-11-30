@@ -27,6 +27,7 @@ import {
 } from '@texra-ai/worldline/node';
 import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
 import type { HostFailed } from '@texra/hosts/uiHosts';
+import { LATEX_FILE_GLOB } from '@texra/shared/latexFileTypes';
 
 /**
  * A glob that did not expand. The `glob` package rejects, and a named path
@@ -49,7 +50,7 @@ const TaskFileRoleSchema = Schema.Literals(['input', 'context']);
 export type TaskFileRole = typeof TaskFileRoleSchema.Type;
 
 /**
- * One thing a person named for a run: a path, a directory (its `.tex`
+ * One thing a person named for a run: a path, a directory (its LaTeX
  * files) or a glob, as written; or text the host captured, which is
  * written to a file called `name` that lives as long as the caller's
  * scope. A text source's `text` is read once, after every named path has
@@ -69,7 +70,7 @@ const TaskFilesReasonSchema = Schema.TaggedUnion({
   NotFound: { role: TaskFileRoleSchema, path: Schema.String },
   /** A named glob matched no file. */
   NoMatch: { role: TaskFileRoleSchema, pattern: Schema.String },
-  /** A named directory holds no `.tex` file. */
+  /** A named directory holds no LaTeX file. */
   NoTexFiles: { role: TaskFileRoleSchema, directory: Schema.String },
   /** An agent works in its project, and a named file is outside it. */
   OutsideProject: { role: TaskFileRoleSchema, path: Schema.String },
@@ -180,7 +181,7 @@ const expandSpec = Effect.fn('taskFiles.expandSpec')(function* (
   if (stats?.type === 'Directory') {
     // The directory itself must be one the run may read.
     yield* projectPath(trimmed, role, root, task);
-    const matches = yield* listMatches('**/*.tex', {
+    const matches = yield* listMatches(LATEX_FILE_GLOB, {
       cwd: absolutePath,
       absolute: true,
       nodir: true,

@@ -352,7 +352,6 @@ function bareStart(row: typeof RowSchema.Type): SessionRow | null {
     takesFollowUps: false,
     parent: null,
     provenance: null,
-    worktree: null,
     grants: NO_APPROVAL_GRANTS,
   };
 }

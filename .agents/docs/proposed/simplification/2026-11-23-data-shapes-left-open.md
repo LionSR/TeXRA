@@ -34,6 +34,9 @@ with `tool.start` and `tool.end` rows, and make both statuses required.
 Held back: the harness scenes are many, and whether an installed plugin may
 log a `toolUse` payload through `AgentTrace` needs checking first.
 
+Landed 2026-11-30 (item 1 of `2026-11-29-data-shapes-left-open.md`): a
+`log` row no longer takes the type, so no plugin can log one.
+
 ## 2. `ScriptCallCard` is a status beside fields valid in one status
 
 `packages/harness/src/agent/runtime/scriptRun.ts`: `error` belongs to a

@@ -11,9 +11,9 @@ import {
   resolveCredential,
   type SecretsFailed,
 } from './credentials.js';
-import { apiKeyEnvName } from './providers.js';
 import {
   API_KEY_PROVIDER_IDS,
+  findModelProviderPlugin,
   type ApiKeyProviderId,
 } from './providerPlugins.js';
 
@@ -26,6 +26,23 @@ export function isApiProvider(provider: string): provider is ApiKeyProviderId {
 export function apiKeySecretName(provider: ApiKeyProviderId): string {
   return `apiKey.${provider}`;
 }
+
+/** Environment variable for a provider's API key. */
+export function apiKeyEnvName(provider: ApiKeyProviderId): string {
+  const plugin = findModelProviderPlugin(provider);
+  return plugin?.kind === 'plan-key'
+    ? plugin.apiKeyEnvName
+    : `${provider.toUpperCase()}_API_KEY`;
+}
+
+/**
+ * Every environment variable read as a provider API key, derived from the
+ * provider manifest, so a provider added there is covered here: what a host
+ * keeps out of a child process's environment, for one.
+ */
+export const API_KEY_ENV_NAMES: readonly string[] = Object.freeze(
+  API_KEY_PROVIDER_IDS.map(apiKeyEnvName),
+);
 
 /**
  * What a secret-store entry is, the inverse of {@link apiKeySecretName}: the

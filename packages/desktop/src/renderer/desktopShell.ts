@@ -104,9 +104,32 @@ function onProjectRow(event: Event): boolean {
 }
 
 /**
- * One project and its task tree. A collapsed project shows pending requests
- * on the button that reveals the tree.
+ * The button that shows a closed part of the rail. While that part holds a
+ * request for the person (`hidesRequest`), the button's name says so and it
+ * wears the waiting badge, so a held call is never behind a closed row.
  */
+export function revealButton(
+  label: string,
+  hidesRequest: boolean,
+  button: (label: string) => TemplateResult,
+): TemplateResult {
+  const named = hidesRequest
+    ? `${label} (${runStatusLabel('waitingOnUser').toLowerCase()})`
+    : label;
+  return html`<span class="shell-status-button">
+    ${button(named)}
+    ${
+      hidesRequest
+        ? html`<span
+            class="status-indicator shell-hidden-approval-badge tone-warning"
+            aria-hidden="true"
+          ></span>`
+        : nothing
+    }
+  </span>`;
+}
+
+/** One project and its task tree. */
 function projectSection(
   project: RailProject,
   model: ShellSidebarModel,
@@ -118,11 +141,6 @@ function projectSection(
   const idBase = `shell-project-${encodeURIComponent(key)}`;
   const collapsed = model.shell.collapsed.includes(key);
   const hasTasks = project.view.order.length > 0;
-  const waitingOnUser =
-    collapsed && attentionOf(project.view).requests.length > 0;
-  const toggleLabel = collapsed
-    ? `Show ${name}'s tasks${waitingOnUser ? ` (${runStatusLabel('waitingOnUser').toLowerCase()})` : ''}`
-    : `Hide ${name}'s tasks`;
   const menu = actionMenu([
     {
       icon: 'plus',
@@ -153,23 +171,18 @@ function projectSection(
         callbacks.onProjectAction(key, 'rename');
       }}
     >
-      <span class="shell-status-button">
-        ${renderIconActionButton({
-          id: `${idBase}-toggle`,
-          expanded: !collapsed,
-          label: toggleLabel,
-          className: 'shell-project-toggle',
-          onClick: () => callbacks.onToggleProject(key),
-        })}
-        ${
-          waitingOnUser
-            ? html`<span
-                class="status-indicator shell-hidden-approval-badge tone-warning"
-                aria-hidden="true"
-              ></span>`
-            : nothing
-        }
-      </span>
+      ${revealButton(
+        collapsed ? `Show ${name}'s tasks` : `Hide ${name}'s tasks`,
+        collapsed && attentionOf(project.view).requests.length > 0,
+        (label) =>
+          renderIconActionButton({
+            id: `${idBase}-toggle`,
+            expanded: !collapsed,
+            label,
+            className: 'shell-project-toggle',
+            onClick: () => callbacks.onToggleProject(key),
+          }),
+      )}
       ${
         model.renamingProjectKey === key
           ? inlineRenameField({
