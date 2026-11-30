@@ -321,7 +321,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         );
         yield* write({
           planUsage: planUsage.flatMap((usage) =>
-            usage === undefined || usage.unknown === 'missing_credentials'
+            usage === undefined ||
+            ('unknown' in usage && usage.unknown === 'missing_credentials')
               ? []
               : [usage],
           ),
