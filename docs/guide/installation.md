@@ -1,11 +1,12 @@
 <script setup>
+import DesktopDownloadCard from '../.vitepress/components/DesktopDownloadCard.vue';
 import DoctorReportCard from '../.vitepress/components/DoctorReportCard.vue';
 import InstallTroubleshootCards from '../.vitepress/components/InstallTroubleshootCards.vue';
 </script>
 
 # Installation guide
 
-Install TeXRA as a VS Code extension, a standalone CLI, or the upcoming [Desktop App](./desktop.md). Chat, coding, and Lean tasks need only an API key or provider subscription; local LaTeX tools are needed for compiling PDFs, generating diffs, and formatting `.tex` files.
+Install TeXRA as a standalone [Desktop App](./desktop.md), a VS Code extension, or a terminal CLI. Chat, coding, and Lean tasks need only an API key or provider subscription; local LaTeX tools are needed for compiling PDFs, generating diffs, and formatting `.tex` files.
 
 ## System requirements
 
@@ -16,6 +17,14 @@ Install TeXRA as a VS Code extension, a standalone CLI, or the upcoming [Desktop
 ::: info Usage logging
 TeXRA logs anonymous usage metadata (model, token counts, cost, timing — never prompts, files, or paths) under a random install ID. Opt out anytime with `TEXRA_NO_TELEMETRY=1`, `DO_NOT_TRACK=1`, or `"texra.telemetry.enabled": false`. See [Usage logging](./configuration.md#usage-logging).
 :::
+
+## Desktop App
+
+Download the standalone Desktop App (no VS Code required):
+
+<DesktopDownloadCard />
+
+See the [Desktop App guide](./desktop.md) for setup details and platform notes.
 
 ## Installing the extension
 
@@ -60,10 +69,6 @@ npm install -g @texra-ai/cli
 :::
 
 Read the [TeXRA CLI guide](./texra-cli.md) for usage, shell completion, and project defaults.
-
-### Desktop App
-
-Standalone installers for macOS, Windows, and Linux are coming soon. See the [Desktop App guide](./desktop.md).
 
 ### From VSIX file
 

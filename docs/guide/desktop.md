@@ -1,22 +1,26 @@
 <script setup>
+import DesktopDownloadCard from '../.vitepress/components/DesktopDownloadCard.vue';
 import FlowSteps from '../.vitepress/components/FlowSteps.vue';
+import { DESKTOP_RELEASE } from '../.vitepress/downloads.js';
 </script>
 
 # Desktop App
 
 The TeXRA desktop app is a standalone application for researchers who want the full TeXRA workspace without installing VS Code. It shares your settings (`.texra/config.json` and `~/.texra`), credentials (`~/.texra/secrets/`), and task history with the VS Code extension and the CLI.
 
+<DesktopDownloadCard />
+
 ## Availability & installation
 
-Public installers are coming soon.
+Preview installers for macOS and Linux are available now on the <a :href="DESKTOP_RELEASE.releasePageUrl" target="_blank" rel="noopener">GitHub releases page</a>.
 
-| Platform | Artifact                 | Notes                 |
-| -------- | ------------------------ | --------------------- |
-| macOS    | Universal `.dmg` and zip |                       |
-| Windows  | x64 NSIS installer       |                       |
-| Linux    | x64 AppImage and `.deb`  | Manual install/update |
+| Platform | Artifact                                                                                                                                                                                                           | Notes                                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| macOS    | <a :href="DESKTOP_RELEASE.macDmg.href">Universal `.dmg`</a> ({{ DESKTOP_RELEASE.macDmg.size }}) · <a :href="DESKTOP_RELEASE.macZip.href">Universal `.zip`</a> ({{ DESKTOP_RELEASE.macZip.size }})                  | Apple Silicon & Intel · Signed and notarized |
+| Linux    | <a :href="DESKTOP_RELEASE.linuxAppImage.href">`x86_64` AppImage</a> ({{ DESKTOP_RELEASE.linuxAppImage.size }}) · <a :href="DESKTOP_RELEASE.linuxDeb.href">`amd64` `.deb`</a> ({{ DESKTOP_RELEASE.linuxDeb.size }}) | Manual install/update                        |
+| Windows  | x64 NSIS installer                                                                                                                                                                                                 | Coming soon (pending code signing setup)     |
 
-Once installers are published, download the build for your OS from the releases page, install it normally, and open your project folder. For LaTeX system dependencies, see [Installation](/guide/installation).
+On macOS, open the `.dmg`, drag **TeXRA** into **Applications**, and launch it. On Linux, make the `.AppImage` executable (`chmod +x TeXRA-*.AppImage`) or install the `.deb` with `sudo apt install ./TeXRA-*.deb`. For LaTeX system dependencies, see [Installation](/guide/installation).
 
 ## First run
 

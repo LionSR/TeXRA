@@ -19,7 +19,7 @@ research project.
 - [**Installation**](./installation.md): VS Code extension, desktop app, or the `texra` CLI
 - [**First run**](./first-run.md): open a `.tex` file, watch one program work
 - [**Quick start**](./quick-start.md): the longer walkthrough in VS Code
-- [**Desktop app**](./desktop.md): standalone app (coming soon)
+- [**Desktop app**](./desktop.md): standalone macOS (`.dmg`) and Linux installers
 
 ## Use it
 

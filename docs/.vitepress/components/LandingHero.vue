@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue';
 import { withBase } from 'vitepress';
+import { DESKTOP_RELEASE } from '../downloads.js';
 import MockupFrame from './MockupFrame.vue';
 import MockupSidebar from './MockupSidebar.vue';
 import MockupResult from './MockupResult.vue';
@@ -60,14 +61,30 @@ async function copyCli() {
       You tell one assistant what you need. It searches real databases, computes
       in Wolfram, proves in Lean&nbsp;4, splits large jobs across helper agents
       and programs, and hands back every change as a diff you approve. Open
-      source under Apache&nbsp;2.0, in VS&nbsp;Code, its forks, and the
-      terminal.
+      source under Apache&nbsp;2.0, as a desktop app, in VS&nbsp;Code and its
+      forks, and in the terminal.
     </p>
 
-    <div class="lh-actions">
-      <a class="lh-btn lh-btn-primary" :href="withBase('/guide/quick-start')"
-        >Get started</a
-      >
+    <div class="lh-actions" @keydown.esc="installOpen = false">
+      <a class="lh-btn lh-btn-primary" :href="DESKTOP_RELEASE.macDmg.href">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+        <span>{{ DESKTOP_RELEASE.macDmg.label }}</span>
+        <span class="lh-btn-ext">.dmg</span>
+      </a>
       <div class="lh-install">
         <button
           type="button"
@@ -94,6 +111,32 @@ async function copyCli() {
           </a>
         </div>
       </div>
+      <a class="lh-btn lh-btn-alt" :href="withBase('/guide/quick-start')"
+        >Quick start</a
+      >
+    </div>
+
+    <div class="lh-download-meta">
+      <span class="lh-download-spec">
+        v{{ DESKTOP_RELEASE.version }} · {{ DESKTOP_RELEASE.macDmg.note }} ({{
+          DESKTOP_RELEASE.macDmg.size
+        }})
+      </span>
+      <span class="lh-download-links">
+        <a :href="DESKTOP_RELEASE.linuxAppImage.href">{{
+          DESKTOP_RELEASE.linuxAppImage.label
+        }}</a>
+        <span aria-hidden="true">·</span>
+        <a :href="DESKTOP_RELEASE.linuxDeb.href">{{
+          DESKTOP_RELEASE.linuxDeb.label
+        }}</a>
+        <span aria-hidden="true">·</span>
+        <a :href="DESKTOP_RELEASE.macZip.href">{{
+          DESKTOP_RELEASE.macZip.label
+        }}</a>
+        <span aria-hidden="true">·</span>
+        <a :href="withBase('/guide/desktop')">All downloads</a>
+      </span>
     </div>
 
     <!-- CLI install, kept prominent -->
@@ -191,11 +234,53 @@ async function copyCli() {
 }
 .lh-btn-primary {
   background: var(--vp-c-brand-1);
-  color: var(--vp-c-white) !important;
+  color: var(--tx-on-brand) !important;
   border: 1px solid var(--vp-c-brand-1);
 }
 .lh-btn-primary:hover {
   background: var(--vp-c-brand-2);
+}
+.lh-btn:focus-visible,
+.lh-copy:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+.lh-btn-ext {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.lh-download-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 1.25rem;
+  font-size: 0.82rem;
+  color: var(--vp-c-text-3);
+}
+.lh-download-spec {
+  color: var(--vp-c-text-2);
+}
+.lh-download-links {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.lh-download-links a {
+  color: var(--vp-c-text-2);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition:
+    color var(--tx-dur-fast) var(--tx-ease),
+    border-color var(--tx-dur-fast) var(--tx-ease);
+}
+.lh-download-links a:hover {
+  color: var(--vp-c-brand-1);
+  border-bottom-color: var(--vp-c-brand-1);
 }
 .lh-btn-alt {
   background: var(--vp-c-bg-soft);
