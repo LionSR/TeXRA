@@ -133,10 +133,12 @@ change to the pane's save path, since the fallback is the unsafe direction.
 ## Still open from earlier notes
 
 `2026-11-29-data-shapes-left-open.md` items 1 to 5;
-`2026-11-28-data-shapes-left-open.md` items 1, 2, 4 and 6;
-`2026-11-25-data-shapes-left-open.md` items 1 and 3 and the retry
-decision's `'configured'` literal; `RunRows.grants`
-(`2026-11-23-data-shapes-left-open.md`); `WorkbenchTab` as a union on
-`kind` and `ExecResult.success` (`2026-11-20-data-shapes-left-open.md`);
-`ToolFileAttachment`'s three payload fields
-(`2026-11-18-data-shapes-left-open.md`).
+`2026-11-28-data-shapes-left-open.md` items 1, 2 and 6 (item 4, the plan
+usage union, landed in #15328, with the retry decision's `'configured'`
+literal); `2026-11-25-data-shapes-left-open.md` items 1 and 3;
+`RunRows.grants` (`2026-11-23-data-shapes-left-open.md`); `WorkbenchTab` as
+a union on `kind` and `ExecResult.success`
+(`2026-11-20-data-shapes-left-open.md`); `ToolFileAttachment`'s three
+payload fields (`2026-11-18-data-shapes-left-open.md`). The open sweep
+#15327 takes the `toolUse` log payload (11-29 item 1) and the JSON-RPC
+options (11-28 item 1).
