@@ -154,7 +154,7 @@ export function settingsToolCommands(ports: {
           yield* changed('latex');
         }),
       ),
-    applyLatexSettings: ({ field, reset = false }) =>
+    applyLatexSettings: ({ field, reset }) =>
       reported(
         'Failed to update LaTeX settings',
         Effect.gen(function* () {

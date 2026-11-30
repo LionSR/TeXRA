@@ -11,9 +11,7 @@ import type {
   SlashCommandEffect,
 } from './handlers/slashContext';
 
-/** Help-screen grouping. Uncategorized commands land in a trailing
- *  "Other" section, so no contribution's command drops out of
- *  `/help`. */
+/** Help-screen grouping. */
 export type SlashCommandCategory = 'session' | 'configuration' | 'account';
 
 /** A structured-form component renders inline when the user picks a slash
@@ -33,7 +31,7 @@ export interface SlashCommand {
   /** Optional alias list for autocomplete (matches both `name` and aliases). */
   readonly aliases?: readonly string[];
   /** Where the command appears in the grouped `/help` listing. */
-  readonly category?: SlashCommandCategory;
+  readonly category: SlashCommandCategory;
   /** Dispatch policy for the typed command line in native scrollback. */
   readonly echo?: 'ifPersists' | 'never';
   /**

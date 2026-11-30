@@ -178,12 +178,11 @@ function labeled(label: string, value: string): string {
 }
 
 function sectionFileLine(file: ToolSectionFile): string {
-  const from = file.from ? ` ← ${file.from}` : '';
   const note = file.note ? ` (${file.note})` : '';
   const changes = file.lineChanges
     ? ` (${formatLineChanges(file.lineChanges.added, file.lineChanges.removed)})`
     : '';
-  return `${file.path}${from}${note}${changes}`;
+  return `${file.path}${note}${changes}`;
 }
 
 function sectionLines(section: ToolSection, elide: boolean): readonly string[] {

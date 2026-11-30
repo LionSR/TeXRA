@@ -48,8 +48,8 @@ export type CliPluginPin = typeof CliPluginPinSchema.Type;
 const CliRunResultSchema = RunEndSchema.mapFields(
   Struct.assign({
     runId: RunIdSchema,
-    plugins: Schema.optional(Schema.Array(CliPluginPinSchema)),
-    workingDirectory: Schema.optional(Schema.String),
+    plugins: Schema.Array(CliPluginPinSchema),
+    workingDirectory: Schema.String,
   }),
 );
 export type CliRunResult = typeof CliRunResultSchema.Type;

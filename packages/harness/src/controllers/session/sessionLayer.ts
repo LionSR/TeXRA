@@ -110,15 +110,14 @@ const sessionGraphLayer = (key: SessionKey) => {
     Database,
     DatabaseOpenFailed,
     ProjectDatabases | Layer.Services<ReturnType<typeof databaseLayer>>
-  > =
-    key.open.ephemeral === true
-      ? databaseLayer('ephemeral')
-      : Layer.effect(
-          Database,
-          Effect.flatMap(ProjectDatabases, (databases) =>
-            RcMap.get(databases, key.storage),
-          ),
-        );
+  > = key.open.ephemeral
+    ? databaseLayer('ephemeral')
+    : Layer.effect(
+        Database,
+        Effect.flatMap(ProjectDatabases, (databases) =>
+          RcMap.get(databases, key.storage),
+        ),
+      );
   return SessionViewService.layer.pipe(
     Layer.provideMerge(sessionInputsLayer),
     Layer.provideMerge(sessionEventsLayer.pipe(Layer.provideMerge(database))),
@@ -179,7 +178,7 @@ const openSession = (open: SessionHandleInit) =>
       .contextEffect(key)
       .pipe(Effect.onError(() => sessions.invalidate(key)));
     // Read once held, so racing first opens agree: the other store refused.
-    const store = (init: SessionHandleInit) => init.ephemeral === true;
+    const store = (init: SessionHandleInit) => init.ephemeral;
     for (const held of yield* RcMap.keys(sessions.rcMap))
       if (held.storage === key.storage && store(held.open) !== store(open))
         return yield* new SessionOptionsConflict({

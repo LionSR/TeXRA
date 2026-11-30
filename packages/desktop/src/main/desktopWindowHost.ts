@@ -117,12 +117,12 @@ export function createDesktopWindowHost(options: {
      *  releases page rather than any network-provided URL, so an
      *  unauthenticated API response can never influence what
      *  `shell.openExternal` opens. */
-    announceRelease: Effect.fn('announceRelease')(function* (release: {
-      version: string;
-    }): Effect.fn.Return<void, HostFailed> {
+    announceRelease: Effect.fn('announceRelease')(function* (
+      version: string,
+    ): Effect.fn.Return<void, HostFailed> {
       const download = yield* choose(window, {
         type: 'info',
-        message: `TeXRA ${release.version} is available (you have ${app.getVersion()}).`,
+        message: `TeXRA ${version} is available (you have ${app.getVersion()}).`,
         choices: [{ label: 'Download', value: true, default: true }],
         close: 'Later',
       });

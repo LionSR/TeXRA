@@ -46,7 +46,6 @@ import type {
   ProgressStatusRow,
   UserRow,
 } from '@texra-ai/worldline/transcript';
-import type { FormatResult } from '../baseLogFormatter';
 
 /** Level-decorated icon shared by the progress-status and default formatters;
  *  its colour comes from the `log-level-icon--{level}` classes in logEntryStyles. */
@@ -129,7 +128,7 @@ function formatReceivedMessageTemplate(
 }
 
 /** Format user message entry as TemplateResult. */
-export function formatUserMessageTemplate(row: UserRow): FormatResult {
+export function formatUserMessageTemplate(row: UserRow): TemplateResult {
   if (row.sender !== undefined)
     return formatReceivedMessageTemplate(row, row.sender);
   return html`<user-message .row=${row}></user-message>`;
@@ -138,7 +137,7 @@ export function formatUserMessageTemplate(row: UserRow): FormatResult {
 /** Format progress status entry as TemplateResult. */
 export function formatProgressStatusTemplate(
   row: ProgressStatusRow,
-): FormatResult {
+): TemplateResult {
   const { level, timestamp } = row;
   const summaryText = row.summary.full;
 
@@ -152,7 +151,7 @@ export function formatProgressStatusTemplate(
  * order are the row's, and a model failure reads in the app's words
  * (`errorRowText`).
  */
-export function formatErrorTemplate(row: ErrorRow): FormatResult {
+export function formatErrorTemplate(row: ErrorRow): TemplateResult {
   const { timestamp } = row;
 
   const worded = errorRowText(row);
@@ -184,7 +183,7 @@ export function formatErrorTemplate(row: ErrorRow): FormatResult {
 }
 
 /** Format a plain log line as TemplateResult. */
-export function formatDefaultLogMessageTemplate(row: LogRow): FormatResult {
+export function formatDefaultLogMessageTemplate(row: LogRow): TemplateResult {
   const { level, timestamp, verbose } = row;
   const text = row.text.full;
 

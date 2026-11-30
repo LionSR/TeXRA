@@ -73,7 +73,7 @@ const bounded = (text: string): string => {
  * and not its path, which the run's opening states once in `<workspace_info>`:
  * the section is built again at every step, and a path in it would read as a
  * change to a run resumed with its storage somewhere else. When memory was off
- * at opening (`includePaths: true`), `<workspace_info>` carries no memory
+ * at opening (`includePaths`), `<workspace_info>` carries no memory
  * paths, so the section supplies them directly. A folder with no index says
  * so. An index that is there and cannot be read is named with its error, and
  * logged, because a section that silently dropped it would read as a folder
@@ -81,9 +81,8 @@ const bounded = (text: string): string => {
  */
 export const memorySection = Effect.fn('memory.section')(function* (
   folders: readonly MemoryFolder[],
-  options: { readonly includePaths?: boolean } = {},
+  includePaths: boolean,
 ): Effect.fn.Return<string, never, FileSystem.FileSystem> {
-  const includePaths = options.includePaths === true;
   const fs = yield* FileSystem.FileSystem;
   const indexes = yield* Effect.forEach(
     folders,

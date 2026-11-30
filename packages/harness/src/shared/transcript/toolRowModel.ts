@@ -57,8 +57,6 @@ import {
 /** One file row inside a {@link ToolFileListSection}. */
 export interface ToolSectionFile {
   readonly path: string;
-  /** Source path when the call maps a produced file onto a different one. */
-  readonly from?: string;
   /** Parenthetical qualifier for this file alone — a patch's change kind
    *  (`add`/`update`/`delete`), for instance. */
   readonly note?: string;

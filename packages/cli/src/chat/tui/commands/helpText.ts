@@ -16,23 +16,15 @@ import { textInputEditingHelp } from '../input/textInputBindings';
 import type { SlashCommand, SlashCommandCategory } from './slashRegistry';
 import { DETAIL_SEPARATOR } from '@texra-ai/worldline/schemas';
 
-// Help sections in display order; `undefined` collects uncategorized
-// commands into a trailing "Other" section.
+// Help sections in display order.
 const CATEGORY_SECTIONS: ReadonlyArray<{
-  readonly category: SlashCommandCategory | undefined;
+  readonly category: SlashCommandCategory;
   readonly label: string;
 }> = [
   { category: 'session', label: 'Task' },
   { category: 'configuration', label: 'Configuration' },
   { category: 'account', label: 'Account' },
-  { category: undefined, label: 'Other' },
 ];
-
-interface SlashCommandHelpOptions {
-  /** Advertise Shift+Enter for newline when the Kitty keyboard protocol is
-   *  active; Ctrl-J is the universal fallback. */
-  readonly shiftEnterNewline?: boolean;
-}
 
 function commandListItem(command: SlashCommand): string {
   const aliases = (command.aliases ?? [])
@@ -50,13 +42,12 @@ function commandSections(commands: readonly SlashCommand[]): string[] {
   });
 }
 
-function keyboardSection(options: SlashCommandHelpOptions): string {
+function keyboardSection(shiftEnterNewline: boolean): string {
   // `Alt` on most platforms, `Esc` on macOS.
   const focusChord = focusChordLabel(defaultShortcutModifierLabel());
-  const newline =
-    options.shiftEnterNewline === true
-      ? '`Shift-Enter` or `Ctrl-J` insert a newline'
-      : '`Ctrl-J` inserts a newline';
+  const newline = shiftEnterNewline
+    ? '`Shift-Enter` or `Ctrl-J` insert a newline'
+    : '`Ctrl-J` inserts a newline';
   return [
     '**Keyboard**',
     '- `Enter` sends · `Shift-Tab` queues for the end of the turn · ' + newline,
@@ -73,13 +64,17 @@ function keyboardSection(options: SlashCommandHelpOptions): string {
   ].join('\n');
 }
 
+/**
+ * The `/help` text. `shiftEnterNewline` advertises Shift+Enter for a newline,
+ * which needs the Kitty keyboard protocol; Ctrl-J works everywhere.
+ */
 export function formatSlashCommandHelp(
   commands: readonly SlashCommand[],
-  options: SlashCommandHelpOptions = {},
+  shiftEnterNewline: boolean,
 ): string {
   return [
     ...commandSections(commands),
-    keyboardSection(options),
+    keyboardSection(shiftEnterNewline),
     'Typing while a response is running queues a follow-up.',
     'Goal mode: press `r` on a plan to run it autonomously (commands auto-approved); press `a` to also auto-approve edits and agent work.',
   ].join('\n\n');

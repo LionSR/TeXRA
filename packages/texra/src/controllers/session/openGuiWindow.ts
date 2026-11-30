@@ -231,10 +231,8 @@ export interface GuiWindowHost {
 interface GuiWindowPorts {
   readonly runs: GuiSession;
   readonly roots: WorkspaceRoots;
-  /** The snapshot reads only this host answers. */
-  readonly snapshot: {
-    workspaceRoots(): HostSnapshot['workspaceRoots'];
-  };
+  /** The folders this host has open, which only it can answer. */
+  readonly workspaceRoots: () => HostSnapshot['workspaceRoots'];
   readonly toolEdits: ToolEditApprovalHost;
   /** Whether the user works in this window: only a focused window opens a
    *  new tool edit's diff on its own, and the project's calls go first to
@@ -280,7 +278,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     ...(yield* ToolRegistry).entries.values(),
   ] as readonly TexraPlugin[];
   const snapshot = yield* openHostSnapshotSource({
-    ...ports.snapshot,
+    workspaceRoots: ports.workspaceRoots,
     project: projectDisplayOf(roots.storage, roots.workspace),
     tools: {
       icons: Object.fromEntries(
@@ -555,7 +553,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           const asked = request.launch.workingDirectory.trim();
           const folders = [
             roots.workspace,
-            ...ports.snapshot.workspaceRoots().map((folder) => folder.value),
+            ...ports.workspaceRoots().map((folder) => folder.value),
           ];
           if (
             asked !== '' &&

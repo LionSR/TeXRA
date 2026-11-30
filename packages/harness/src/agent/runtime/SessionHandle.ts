@@ -31,9 +31,9 @@ export interface SessionHandleInit {
   readonly roots: WorkspaceRoots;
   /** Whether, while no host is attached, nobody can answer an approval
    *  prompt. */
-  readonly approvalPromptsUnavailable?: true;
-  /** Absent, the project's database; ephemeral, a throwaway one. */
-  readonly ephemeral?: true;
+  readonly approvalPromptsUnavailable: boolean;
+  /** Whether the session writes a throwaway database, not the project's. */
+  readonly ephemeral: boolean;
 }
 
 /**

@@ -214,7 +214,7 @@ export const sessionEventsLayer = Layer.effect(
           ),
         ),
       );
-    const detach: SessionEventsShape['detach'] = (job, options = {}) => {
+    const detach: SessionEventsShape['detach'] = (job, failed) => {
       // Direct sink write: `detach` is the synchronous door for producers
       // with no fiber.
       if (closed) {
@@ -230,9 +230,7 @@ export const sessionEventsLayer = Layer.effect(
             Effect.logError('Session publication failed').pipe(
               Effect.annotateLogs({ data: cause }),
               withLogChannel(CHANNEL),
-              Effect.andThen(
-                Effect.sync(() => options.failed?.(Cause.squash(cause))),
-              ),
+              Effect.andThen(Effect.sync(() => failed?.(Cause.squash(cause)))),
             ),
           ),
         ),

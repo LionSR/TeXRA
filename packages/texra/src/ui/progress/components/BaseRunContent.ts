@@ -27,19 +27,19 @@ import './LogList';
 import './UsagePanel';
 
 export abstract class BaseRunContent extends LitElement {
-  @property({ attribute: false }) run: RunView | null = null;
-  @property({ attribute: false }) view: SessionView | null = null;
-  @property({ attribute: false }) surface: Surface | null = null;
-  /** The app renders a conversation only once the first snapshot is in
+  /** `<run-conversation>` sets all four; the app renders a conversation
+   *  only for a selected run once the first snapshot is in
    *  (`ProgressApp.render`), so there is no null case here. */
+  @property({ attribute: false }) run!: RunView;
+  @property({ attribute: false }) view!: SessionView;
+  @property({ attribute: false }) surface!: Surface;
   @property({ attribute: false }) host!: HostSnapshot;
 
   /** The pending requests this run has open, in the session view's request order:
    *  oldest first, the newest last. */
   protected get runRequests(): readonly PendingRequest[] {
-    const run = this.run;
-    if (!run || !this.view) return [];
-    return this.view.requests.filter((request) => request.runId === run.id);
+    const runId = this.run.id;
+    return this.view.requests.filter((request) => request.runId === runId);
   }
 
   protected renderApprovalDock(): TemplateResult | typeof nothing {
@@ -50,7 +50,6 @@ export abstract class BaseRunContent extends LitElement {
         <request-panels
           .requests=${requests}
           .surface=${this.surface}
-          .host=${this.host}
           .run=${this.run}
         ></request-panels>
       </div>
@@ -61,13 +60,13 @@ export abstract class BaseRunContent extends LitElement {
     return html`<div
       class="conversation-log"
       style=${styleMap({
-        '--texra-fork-from-here': this.run?.actions.includes('fork')
+        '--texra-fork-from-here': this.run.actions.includes('fork')
           ? undefined
           : 'none',
       })}
       @fork-from-here=${(event: CustomEvent<ForkFromHere>) => {
         const run = this.run;
-        if (!run?.actions.includes('fork')) return;
+        if (!run.actions.includes('fork')) return;
         this.dispatchEvent(
           SessionUiEvents.host({
             kind: 'fork',
@@ -148,7 +147,7 @@ export abstract class BaseRunContent extends LitElement {
     if (source === null) return nothing;
     return html`<p class="forked-from-line">
       ${waIcon('code-branch')}
-      ${TASK_ACTIONS.forkedFromRun(this.view?.runs.get(source.id))} (step
+      ${TASK_ACTIONS.forkedFromRun(this.view.runs.get(source.id))} (step
       ${source.at}).
     </p>`;
   }

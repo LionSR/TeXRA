@@ -8,7 +8,7 @@
 import '@awesome.me/webawesome/dist/components/details/details.js';
 
 // Third-party imports - Lit utilities
-import { html, nothing } from 'lit';
+import { html, nothing, type TemplateResult } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
 // Local imports - shared transcript model
@@ -19,7 +19,6 @@ import { messageTimestamp } from '../timestampUtils';
 import { renderMarkdownHtml } from '../markdownRenderer';
 import { buildDetailsCard } from '../htmlBuilders';
 import type { StreamingTextRow } from '@texra-ai/worldline/transcript';
-import type { FormatResult } from '../baseLogFormatter';
 
 /** What differs between the two streaming-text rows' content. */
 const CONTENT = {
@@ -39,7 +38,7 @@ const CONTENT = {
  */
 export function formatBannerContentTemplate(
   row: StreamingTextRow,
-): FormatResult {
+): TemplateResult {
   const { timestamp, level, kind } = row;
   // The projector leaves no streaming row whose text paints nothing.
   const trimmedContent = row.text.full.trim();

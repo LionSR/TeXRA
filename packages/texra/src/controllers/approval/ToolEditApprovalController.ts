@@ -275,14 +275,10 @@ export class ToolEditApprovalController {
             return Effect.uninterruptible(entry.preview.showDiff());
           case 'previewProposed':
             return isLatexFile(entry.request.path)
-              ? previewProposedLatex(entry, {
-                  openBuildDisplay: this.buildDisplayFor(entry),
-                })
+              ? previewProposedLatex(entry, this.buildDisplayFor(entry))
               : Effect.uninterruptible(entry.preview.openProposed());
           case 'showLatexdiff':
-            return runLatexdiff(entry, {
-              openBuildDisplay: this.buildDisplayFor(entry),
-            });
+            return runLatexdiff(entry, this.buildDisplayFor(entry));
         }
       };
       const program = Effect.suspend(action).pipe(

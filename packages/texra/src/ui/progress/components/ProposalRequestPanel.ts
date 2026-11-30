@@ -7,7 +7,7 @@ import {
   type AgentProposalRequest,
 } from '@texra-ai/worldline/schemas';
 import { html, nothing, type TemplateResult } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
@@ -17,7 +17,6 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
 // Local imports - shared styles
-import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
 import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
@@ -55,9 +54,6 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
     proposalRequestPanelStyles,
   ];
 
-  /** The host's catalogs, the lists the launch form offers. */
-  @property({ attribute: false }) host: HostSnapshot | null = null;
-
   /** What the agent wants to start: the agent and the model. */
   protected override renderAsk(): TemplateResult {
     const data = this.permission.data;
@@ -82,14 +78,12 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
   /** A script's request approves the script, not one call's agent work,
    *  so only an agent's own proposal opens in the form. */
   private get editable(): boolean {
-    return this.host !== null && !this.permission.data.script;
+    return !this.permission.data.script;
   }
 
   /** Edit: the launch form opens on this proposal, filled with what it
    *  would launch; the form's Send approves it with the changes. */
   private edit(): void {
-    const { host } = this;
-    if (host === null) return;
     const data = this.permission.data;
     this.dispatchEvent(
       SessionUiEvents.surface({

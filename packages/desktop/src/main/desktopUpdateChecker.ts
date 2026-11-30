@@ -32,12 +32,8 @@ export const DESKTOP_RELEASES_PAGE_URL =
 const GITHUB_USER_AGENT = 'TeXRA-Desktop';
 const FETCH_TIMEOUT_MS = 5000;
 
-interface DesktopLatestRelease {
-  /** Release version with any leading `v` stripped, e.g. `0.40.0`. */
-  version: string;
-}
-
-/** Fetch the latest release's version, or undefined on any failure. */
+/** Fetch the latest release's version with any leading `v` stripped
+ *  (`0.40.0`), or undefined on any failure. */
 const fetchLatestDesktopRelease = () =>
   fetchJsonStringField({
     url: RELEASES_API_URL,
@@ -47,15 +43,14 @@ const fetchLatestDesktopRelease = () =>
       accept: 'application/vnd.github+json',
       'user-agent': GITHUB_USER_AGENT,
     },
-  }).pipe(
-    Effect.map((tag) => (tag ? { version: tag.replace(/^v/, '') } : undefined)),
-  );
+  }).pipe(Effect.map((tag) => (tag ? tag.replace(/^v/, '') : undefined)));
 
 interface CheckForDesktopUpdateOptions {
   currentVersion: string;
   /** Skip entirely for unpackaged/dev runs, whose version is not meaningful. */
   isPackaged: boolean;
-  notify: (release: DesktopLatestRelease) => Effect.Effect<void, Error>;
+  /** Announces the newer release's version. */
+  notify: (version: string) => Effect.Effect<void, Error>;
 }
 
 /** One check. The window that runs it owns it: it stops when that window
@@ -71,9 +66,9 @@ export const checkForDesktopUpdate = Effect.fn('checkForDesktopUpdate')(
       currentVersion,
       host: 'desktop',
       fetchLatest: fetchLatestDesktopRelease().pipe(
-        Effect.map((release) => ({
-          version: release?.version,
-          refreshed: release !== undefined,
+        Effect.map((version) => ({
+          version,
+          refreshed: version !== undefined,
         })),
       ),
     });
@@ -83,7 +78,7 @@ export const checkForDesktopUpdate = Effect.fn('checkForDesktopUpdate')(
     // announced is recorded before an interruption can lose it.
     if (latest !== undefined && found.lastNotifiedVersion !== latest)
       yield* Effect.uninterruptible(
-        notify({ version: latest }).pipe(
+        notify(latest).pipe(
           Effect.andThen(
             recordUpdateCheck('desktop', { lastNotifiedVersion: latest }),
           ),

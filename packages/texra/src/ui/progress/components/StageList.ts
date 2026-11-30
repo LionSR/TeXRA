@@ -17,7 +17,6 @@ import { repeat } from 'lit/directives/repeat.js';
 // Local imports - shared schemas
 import {
   isWorking,
-  type RunId,
   formatCompactDuration,
   pluralize,
   runNoun,
@@ -117,30 +116,29 @@ export class StageList extends LitElement {
    * place and replaces the slice on every change, so the slice, never one
    * of its arrays, is the property Lit compares.
    */
-  @property({ attribute: false }) transcript: TranscriptView | null = null;
+  @property({ attribute: false }) transcript!: TranscriptView;
 
   private get stages(): TranscriptView['stages'] {
-    return this.transcript?.stages ?? [];
+    return this.transcript.stages;
   }
 
   private get rows(): TranscriptView['rows'] {
-    return this.transcript?.rows ?? [];
+    return this.transcript.rows;
   }
 
-  /** The run, the session and the surface a script stage reads and acts
-   *  through; absent, a script stage paints as a plain section. */
-  @property({ attribute: false }) run: RunView | null = null;
+  /** The run these rows belong to (every stage toggle names it), and the
+   *  session and the surface a script stage reads and acts through. The
+   *  log list hands the session only to the list on screen; without it, a
+   *  script stage paints as a plain section. */
+  @property({ attribute: false }) run!: RunView;
   @property({ attribute: false }) view: SessionView | null = null;
-  @property({ attribute: false }) surface: Surface | null = null;
+  @property({ attribute: false }) surface!: Surface;
   /** How the host paints tool calls (`HostSnapshot.tools`), set by the
    *  log list. */
   @property({ attribute: false }) tools!: HostSnapshot['tools'];
 
   /** The run's script stages by id (`scriptStages`). */
   private scripts: ReadonlyMap<string, ScriptStageView> = new Map();
-
-  /** The stream these rows belong to; every stage toggle names it. */
-  @property({ attribute: false }) runId: RunId | null = null;
 
   /** `RunSurface.disclosures` for this stream: true is expanded, false collapsed,
    *  a missing key expanded. Toggles go out as surface actions. */
@@ -226,26 +224,20 @@ export class StageList extends LitElement {
   override willUpdate(changedProperties: PropertyValues<this>): void {
     if (changedProperties.has('shown')) this.hidden = !this.shown;
     if (changedProperties.has('run') || changedProperties.has('view')) {
-      this.scripts =
-        this.run && this.view
-          ? new Map(
-              scriptStages(this.run, this.view).map((stage) => [
-                stage.id,
-                stage,
-              ]),
-            )
-          : new Map();
+      this.scripts = this.view
+        ? new Map(
+            scriptStages(this.run, this.view).map((stage) => [stage.id, stage]),
+          )
+        : new Map();
     }
     const transcriptChanged = changedProperties.has('transcript');
     if (this.terminal) return;
     // Whether the last turn folds depends on the run still working.
     if (transcriptChanged || changedProperties.has('run'))
-      this.layout = this.transcript
-        ? turnLayout(
-            transcriptTimeline(this.transcript),
-            this.run?.position === 'running',
-          )
-        : [];
+      this.layout = turnLayout(
+        transcriptTimeline(this.transcript),
+        this.run.position === 'running',
+      );
     if (!transcriptChanged) return;
     // The windows count from the tail; a transcript that shrank (a
     // replaced history) or a fresh mount no longer lines up with them.
@@ -387,7 +379,7 @@ export class StageList extends LitElement {
   ): TemplateResult {
     const open = this.expanded?.get(key) === true;
     const onToggle = (event: Event) =>
-      dispatchDisclosureToggle(this, event, this.runId, key);
+      dispatchDisclosureToggle(this, event, this.run.id, key);
     return html`
       <wa-details
         appearance="plain"
@@ -510,7 +502,7 @@ export class StageList extends LitElement {
    *  row of the stage that is no call follows the list. */
   private renderStageBody(node: StageEntry): TemplateResult {
     const script = this.scripts.get(node.stage.id);
-    if (!script || !this.view || !this.surface)
+    if (!script || !this.view)
       return this.renderRowEntries(node.rows, `stage:${node.stage.id}`);
     const cards = new Set(
       script.calls.flatMap((call) =>
@@ -576,7 +568,7 @@ export class StageList extends LitElement {
     // wa-show and wa-hide both: `dispatchDisclosureToggle` owns the bubble guard
     // and reads the direction from the event type.
     const onToggle = (event: Event) =>
-      dispatchDisclosureToggle(this, event, this.runId, stage.id);
+      dispatchDisclosureToggle(this, event, this.run.id, stage.id);
 
     return html`
       <wa-details
@@ -622,8 +614,8 @@ export class StageList extends LitElement {
     // with no output the terminal buffer is empty and would render a blank
     // pane, so show the same "Task is starting" / idle text instead.
     if (this.rows.length === 0 && this.stages.length === 0) {
-      const active = this.run !== null && isWorking(this.run);
-      const noun = runNoun(this.run ?? undefined);
+      const active = isWorking(this.run);
+      const noun = runNoun(this.run);
       return renderEmptyMessage(
         active
           ? `${Str.capitalize(noun)} is starting. Progress updates will appear here.`

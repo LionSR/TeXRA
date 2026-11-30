@@ -112,12 +112,12 @@ export abstract class BaseRequestPanel<
 
   /** The surface whose `requestDrafts` keeps what is entered on this card
    *  and not yet sent, so a run switch does not lose it. */
-  @property({ attribute: false }) surface: Surface | null = null;
+  @property({ attribute: false }) surface!: Surface;
 
   /** What is entered on this card and not yet sent. */
   protected get draft(): RequestDraft {
     return (
-      this.surface?.requestDrafts.get(this.permission.data.requestId) ??
+      this.surface.requestDrafts.get(this.permission.data.requestId) ??
       EMPTY_DRAFT
     );
   }
@@ -330,7 +330,6 @@ export abstract class BaseRequestPanel<
       splitMain: true,
     });
     const { menu, tooltip } = renderSplitButtonMenuParts({
-      classPrefix: 'request-grant',
       triggerId: 'request-grant-trigger',
       triggerAriaLabel: 'More approve options',
       tooltip: `${grant.scope ?? grant.label} (a)`,

@@ -19,7 +19,6 @@ import {
   type PendingRequest,
   type RequestPayload,
 } from '@texra-ai/worldline/schemas';
-import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
 import type { RunView } from '@texra-ai/worldline/schemas';
 import { isTypingKeystroke, textEntryHasFocus } from '@ui/wa/keyActivation';
@@ -69,13 +68,10 @@ export class RequestPanels extends LitElement {
   @property({ attribute: false }) requests: readonly PendingRequest[] = [];
 
   /** The run asking: each card reads whether this window can answer it. */
-  @property({ attribute: false }) run: RunView | null = null;
+  @property({ attribute: false }) run!: RunView;
 
   /** For every card's unsent answer (`Surface.requestDrafts`). */
-  @property({ attribute: false }) surface: Surface | null = null;
-
-  /** For the proposal card's agent and model pickers. */
-  @property({ attribute: false }) host: HostSnapshot | null = null;
+  @property({ attribute: false }) surface!: Surface;
 
   /** Pending keys seen after the previous update — drives first-appearance focus. */
   private seenKeys = new Set<string>();
@@ -97,7 +93,6 @@ export class RequestPanels extends LitElement {
         .permission=${permission}
         .answeredBy=${request.answeredBy}
         .surface=${this.surface}
-        .host=${this.host}
         .run=${this.run}
       ></${tag}>`;
     })}`;

@@ -15,8 +15,6 @@ import { renderIconActionButtonParts } from './actionButtons';
 import { actionMenu, type ActionMenuItem } from './actionMenu';
 
 interface SplitButtonMenuOptions {
-  /** Component-specific prefix for the menu and caret-trigger classes. */
-  readonly classPrefix: string;
   /** Trigger button id; the tooltip anchors to it via `for`. */
   readonly triggerId: string;
   readonly triggerAriaLabel: string;
@@ -68,7 +66,6 @@ export const splitButtonTriggerStyles: CSSResult = css`
  * primary (accent, brand) skin of the main button it extends.
  */
 export function renderSplitButtonMenuParts({
-  classPrefix,
   triggerId,
   triggerAriaLabel,
   tooltip,
@@ -78,7 +75,7 @@ export function renderSplitButtonMenuParts({
   const trigger = renderIconActionButtonParts({
     id: triggerId,
     slot: 'trigger',
-    className: `${classPrefix}-trigger split-trigger`,
+    className: 'split-trigger',
     icon: 'chevron-down',
     label: triggerAriaLabel,
     tooltip,
@@ -87,7 +84,7 @@ export function renderSplitButtonMenuParts({
   return {
     menu: html`
       <wa-dropdown
-        class="${classPrefix}-menu split-menu"
+        class="split-menu"
         placement="bottom-end"
         @wa-select=${menu.onSelect}
       >

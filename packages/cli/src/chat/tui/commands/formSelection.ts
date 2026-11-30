@@ -43,14 +43,12 @@ export function bindSelection<T>(
   props: SlashFormProps,
   action: FormAction<T>,
   overrides: {
-    readonly onDone?: (value: T) => void;
     readonly completion?: SelectionCompletion;
     readonly busyTitle?: (value: T) => string;
   } = {},
 ): (value: T) => void {
   const { chat } = context;
-  const { onPersist, echoOnPersist } = props;
-  const onDone = overrides.onDone ?? props.onDone;
+  const { onDone, onPersist, echoOnPersist } = props;
   const { completion = 'afterAction', busyTitle } = overrides;
   // Reporting is a step of the failure path, not a wait inside it.
   const reportError = (error: unknown): Effect.Effect<void> =>
