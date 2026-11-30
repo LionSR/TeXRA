@@ -75,7 +75,7 @@ interface AgentTrace {
    * no phase that never happens. A stream that ends without content emits
    * nothing at all.
    */
-  openStream(kind: MessageType): StreamHandle;
+  openStream(kind: StreamKind): StreamHandle;
   /**
    * Open a tool call's card with its first log (`tool.start`). A log whose
    * status is already terminal opens and closes the card at once; one without
@@ -1093,7 +1093,7 @@ class JsonRpcConnectionDisposed extends Schema.TaggedError<JsonRpcConnectionDisp
 ## JsonRpcConnectionOptions
 
 What `makeJsonRpcConnection` connects: the peer's byte streams
-and the owner's handlers.
+and the owner's notification handler.
 
 ```ts
 interface JsonRpcConnectionOptions {
@@ -1105,20 +1105,6 @@ interface JsonRpcConnectionOptions {
     method: string,
     params: unknown,
   ) => Effect.Effect<void>;
-  /**
-   * The result of a request the peer sends us, or `undefined` to refuse it
-   * with JSON-RPC's method-not-found error (`-32601`).
-   */
-  readonly onRequest?: (
-    method: string,
-    params: unknown,
-  ) => Effect.Effect<unknown> | undefined;
-  /** The notification telling the peer we stopped waiting for unanswered
-   *  request `id` (its caller was interrupted, a timeout too). */
-  cancel?(
-    id: number,
-    method: string,
-  ): { readonly method: string; readonly params: unknown } | undefined;
 }
 ```
 
@@ -1134,7 +1120,7 @@ interface JsonRpcProcessOptions extends Omit<
   /** How much of the end of the process's stderr `end` is given. */
   readonly stderrTailLimit: number;
   /** Each piece of stderr as it arrives. */
-  readonly onStderr?: (text: string) => Effect.Effect<void>;
+  readonly onStderr: (text: string) => Effect.Effect<void>;
   /** How long the close waits, after the exit, for the process's output to
    *  be read: a grandchild may hold the pipes open. */
   readonly drainTimeout: Duration.Input;
@@ -1190,7 +1176,7 @@ type LogOptions =
   | {
       // A payload is required unless the type's schema accepts none.
       [
-        K in MessageType
+        K in LogMessageType
       ]: undefined extends (typeof LOG_PAYLOAD_SCHEMAS)[K]['Encoded']
         ? {
             readonly messageType: K;
@@ -1200,7 +1186,7 @@ type LogOptions =
             readonly messageType: K;
             readonly data: (typeof LOG_PAYLOAD_SCHEMAS)[K]['Encoded'];
           };
-    }[MessageType];
+    }[LogMessageType];
 ```
 
 ## MemoryFolder

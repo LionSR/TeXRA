@@ -1,4 +1,4 @@
-import type { CommandKeybinding } from '@texra/shared/commands/catalog';
+import { macChord } from '@texra/shared/commands/catalog';
 import type { OsPlatform } from '@texra/shared/osPlatform';
 
 /**
@@ -11,11 +11,11 @@ import type { OsPlatform } from '@texra/shared/osPlatform';
  */
 
 export function toElectronAccelerator(
-  keybinding: CommandKeybinding,
+  keybinding: string,
   platform: OsPlatform,
 ): string {
-  const key = platform === 'darwin' ? keybinding.mac : keybinding.key;
-  return key.split('+').map(toElectronAcceleratorPart).join('+');
+  const chord = platform === 'darwin' ? macChord(keybinding) : keybinding;
+  return chord.split('+').map(toElectronAcceleratorPart).join('+');
 }
 
 export function formatDesktopAccelerator(

@@ -28,7 +28,6 @@ export const runStart = (
   parent: null,
   provenance: null,
   ...over,
-  worktree: null,
   grants: NO_APPROVAL_GRANTS,
 });
 

@@ -47,8 +47,7 @@ import {
 } from './runHistoryEvent';
 import { ContextBlobSchema, ToolsOfferedPayloadSchema } from './offeredTools';
 import { HookOutcomePayloadSchema } from './hookOutcome';
-import { WorktreeInfoSchema } from './run';
-import { TraceRowFieldsSchema } from './traceEvent';
+import { CardStageIdSchema, TraceRowFieldsSchema } from './traceEvent';
 import { PositiveIntSchema } from './nonNegativeInt';
 import { ToolFactSchema } from './toolResult';
 
@@ -85,7 +84,6 @@ function durable<T extends string, const F extends Schema.Struct.Fields>(
 ) {
   return Schema.Struct({
     aggregateId: RunIdSchema,
-    stageId: Schema.optional(Schema.String),
     type: Schema.Literal(type),
     ...fields,
   });
@@ -147,13 +145,10 @@ export type RunParent = typeof RunParentSchema.Type;
  * copies the model view of run `from` at its finished `seq` `at`. Resume is
  * not a provenance; it is the same run.
  */
-const RunProvenanceSchema = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal('fork'),
-    from: RunParentSchema.mapFields(Struct.pick(['id', 'uid'])),
-    at: PositiveIntSchema,
-  }),
-]);
+const RunProvenanceSchema = Schema.Struct({
+  from: RunParentSchema.mapFields(Struct.pick(['id', 'uid'])),
+  at: PositiveIntSchema,
+});
 export type RunProvenance = typeof RunProvenanceSchema.Type;
 
 /** A spend cap: the amount in USD at which a run and every run under it
@@ -164,9 +159,8 @@ export const SpendCapUsdSchema = Schema.Finite.check(Schema.isGreaterThan(0));
  * Per-run launch facts. Existence fact: a run exists iff its `run.start`
  * exists, once per incarnation, seq 1 of its aggregate; the
  * aggregate's logical id is the run id, so the row carries no second copy of
- * it. `worktree` is null for a run that executes in the workspace itself
- * rather than in a dedicated worktree. `category`
- * and `takesFollowUps` are explicit on every run: the
+ * it, and its working directory is its `run.config`'s. `identity` and
+ * `takesFollowUps` are explicit on every run: the
  * launcher knows them for an agent, a process, and a script alike,
  * and the fold reads them verbatim and derives nothing. The
  * initial approval-policy snapshot rides here rather than as its own event:
@@ -179,7 +173,6 @@ const RunStartEventSchema = durable('run.start', {
   /** Whether the run takes a message (a person's or a parent's) as its
    *  next cycle: a process run and a headless one-shot root take none. */
   takesFollowUps: Schema.Boolean,
-  worktree: Schema.NullOr(WorktreeInfoSchema),
   /** The launching run with its creation coordinate; null for a root. */
   parent: Schema.NullOr(RunParentSchema),
   /** Null for a run that starts fresh. */
@@ -326,10 +319,17 @@ const RunRecordEventDraftSchema = Schema.Union([
 const RunHistoryEventDraftSchema = Schema.Union([
   durable('model.message', { payload: ModelMessagePayloadSchema }),
   durable('context.edit', { payload: ContextEditPayloadSchema }),
-  durable('tool.intent', { payload: ToolIntentPayloadSchema }),
+  /** A call's body starts; under a script's stage, its card's (`stageId`). */
+  durable('tool.intent', {
+    stageId: CardStageIdSchema,
+    payload: ToolIntentPayloadSchema,
+  }),
   /** A call a script issued, with its arguments: committed with its intent. */
   durable('script.call', { payload: ScriptCallPayloadSchema }),
-  durable('tool.result', { payload: ToolResultPayloadSchema }),
+  durable('tool.result', {
+    stageId: CardStageIdSchema,
+    payload: ToolResultPayloadSchema,
+  }),
   durable('tools.offered', { payload: ToolsOfferedPayloadSchema }),
   durable('context.blob', { payload: ContextBlobSchema }),
   durable('hook.outcome', { payload: HookOutcomePayloadSchema }),

@@ -70,7 +70,6 @@ export function viewWith(
       parent: run.parentId === undefined ? null : log.parent(run.parentId),
       provenance: null,
       takesFollowUps: true,
-      worktree: null,
       grants: NO_APPROVAL_GRANTS,
     });
     log.emit(run.id, 1, { type: 'run.activate' });

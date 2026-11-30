@@ -8,7 +8,7 @@
 import {
   MESSAGE_TYPES,
   decodeLogPayload,
-  type MessageType,
+  type StreamKind,
   type TraceRowFields,
 } from '@shared/schemas';
 import { elidedNote } from '@shared/toolUse';
@@ -16,9 +16,10 @@ import type { StreamingTextRow } from '@shared/transcript/transcriptRow';
 
 import { open, write, type TranscriptUpdate } from './transcriptState';
 
-/** The two message types whose payload is streaming markdown text. */
-export const STREAMING_TEXT_ROW_KIND: Partial<
-  Record<MessageType, StreamingTextRow['kind']>
+/** The row each kind of streaming markdown text paints: a stream's, or a
+ *  `log` row of the same message type. */
+export const STREAMING_TEXT_ROW_KIND: Readonly<
+  Record<StreamKind, StreamingTextRow['kind']>
 > = Object.freeze({
   [MESSAGE_TYPES.MODEL_RESPONSE]: 'assistant',
   [MESSAGE_TYPES.THINKING]: 'thinking',
@@ -32,14 +33,7 @@ export function recordProcessOutputRow(
   event: Extract<TraceRowFields, { type: 'process.output' }>,
 ): void {
   const level = event.stream === 'stderr' ? 'warn' : 'info';
-  const base = open(
-    d,
-    d.stampId,
-    event.stageId,
-    MESSAGE_TYPES.DEFAULT,
-    true,
-    level,
-  );
+  const base = open(d, d.stampId, MESSAGE_TYPES.DEFAULT, true, level);
   write(d, {
     kind: 'log',
     base,
@@ -59,14 +53,13 @@ export function recordLogRow(
   event: Extract<TraceRowFields, { type: 'log' }>,
 ): void {
   if (event.level === 'debug' && !d.ctx.debug) return;
-  const stageId = event.stageId;
   const messageType = event.messageType ?? MESSAGE_TYPES.DEFAULT;
   const text = event.message;
   const decoded = decodeLogPayload(messageType, event.data);
   if ('issue' in decoded) {
     write(d, {
       kind: 'log',
-      base: open(d, d.stampId, stageId, MESSAGE_TYPES.ERROR, true, 'error'),
+      base: open(d, d.stampId, MESSAGE_TYPES.ERROR, true, 'error'),
       text: `Malformed ${messageType} payload`,
       payload: {
         messageType: MESSAGE_TYPES.ERROR,
@@ -75,7 +68,7 @@ export function recordLogRow(
     });
     return;
   }
-  const base = open(d, d.stampId, stageId, messageType, true, event.level);
+  const base = open(d, d.stampId, messageType, true, event.level);
   const { payload } = decoded;
   switch (payload.messageType) {
     case MESSAGE_TYPES.MODEL_RESPONSE:
@@ -87,9 +80,6 @@ export function recordLogRow(
         text,
         running: payload.data?.status === 'running',
       });
-      return;
-    case MESSAGE_TYPES.TOOL_USE:
-      write(d, { kind: 'tool', base, log: payload.data, call: {} });
       return;
     case MESSAGE_TYPES.USER_MESSAGE: {
       // The first message a park was followed by is where "Fork from here"

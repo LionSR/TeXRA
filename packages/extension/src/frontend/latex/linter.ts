@@ -20,9 +20,9 @@ const DIAGNOSTIC_UPDATE_TIMEOUT_MS = 7500;
  * `filePath` is already absolute: the diagnostics tool resolves the model's
  * input against its tool root before calling.
  *
- * Each of the two stages fails as its own `DiagnosticsReadFailed` reason, so
- * the diagnostics tool can tell the agent which one gave out instead of
- * reporting an unknown rejection.
+ * Each of the two stages fails as a `DiagnosticsReadFailed` worded for that
+ * stage, so the diagnostics tool can tell the agent which one gave out
+ * instead of reporting an unknown rejection.
  */
 export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
   function* (
@@ -38,7 +38,6 @@ export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
       try: () => vscode.languages.getDiagnostics(fileUri),
       catch: (cause) =>
         new DiagnosticsReadFailed({
-          reason: 'read-failed',
           path: filePath,
           message: 'Could not read diagnostics for this file.',
           cause,
@@ -50,7 +49,7 @@ export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
 /**
  * Trigger a LaTeX build and wait for diagnostics to update.
  *
- * Every stage fails as the same `build-failed` reason: the caller cannot act
+ * Every stage fails with the same build message: the caller cannot act
  * differently on a file that would not open than on a build that would not
  * start, and both leave the diagnostics just as stale.
  */
@@ -60,7 +59,6 @@ const triggerLaTeXBuild = (
 ): Effect.Effect<void, DiagnosticsReadFailed> => {
   const buildFailed = (cause: unknown) =>
     new DiagnosticsReadFailed({
-      reason: 'build-failed',
       path: filePath,
       message: 'The LaTeX build that refreshes diagnostics failed.',
       cause,

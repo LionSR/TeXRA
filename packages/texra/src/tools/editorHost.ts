@@ -18,20 +18,14 @@ import type { GenericDiagnostic } from '@texra/tools/diagnosticFormatting';
 import type { FileLocation } from '@texra-ai/worldline/schemas';
 
 /**
- * Why the host could not read a file's diagnostics: the LaTeX build the read
- * triggers faulted (`build-failed`), the host's diagnostics collection threw
- * (`read-failed`), or, for a service window, it closed before answering
- * (`detached`) or did not answer in time (`no-answer`).
+ * The host could not read a file's diagnostics. The message says why: the
+ * LaTeX build the read triggers faulted, the host's diagnostics collection
+ * threw, or, for a service window, it closed before answering or did not
+ * answer in time.
  */
 export class DiagnosticsReadFailed extends Schema.TaggedError<DiagnosticsReadFailed>()(
   'DiagnosticsReadFailed',
   {
-    reason: Schema.Literals([
-      'build-failed',
-      'read-failed',
-      'detached',
-      'no-answer',
-    ]),
     path: Schema.String,
     message: Schema.String,
     cause: Schema.optional(Schema.Defect()),

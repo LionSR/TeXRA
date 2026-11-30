@@ -58,7 +58,7 @@ function shownText(text: string): TranscriptText | undefined {
 }
 
 /** A plain log row, or no row when the text paints nothing. */
-export function plainLogRow(
+function plainLogRow(
   base: TranscriptRowBase,
   text: string,
 ): LogRow | undefined {
@@ -205,14 +205,13 @@ export function toolRow(
 // ---------------------------------------------------------------------------
 
 /** The decoded `log` payloads the fold routes here: every one but the
- *  streaming text and tool payloads, which it keeps open. */
+ *  streaming text payloads, which it keeps open. */
 export type LogRowPayload = Exclude<
   LogPayload,
   {
     messageType:
       | typeof MESSAGE_TYPES.MODEL_RESPONSE
-      | typeof MESSAGE_TYPES.THINKING
-      | typeof MESSAGE_TYPES.TOOL_USE;
+      | typeof MESSAGE_TYPES.THINKING;
   }
 >;
 
