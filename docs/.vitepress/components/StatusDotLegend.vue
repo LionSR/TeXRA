@@ -18,19 +18,19 @@ const states = [
   {
     cls: 'd-run',
     label: 'Completed',
-    desc: 'Finished, with nothing more to send',
+    desc: 'Finished with no pending output',
   },
   {
     cls: 'd-wait',
     label: 'Waiting on you',
-    desc: 'A request needs your answer, or the task was interrupted',
+    desc: 'Waiting for your approval or input, or interrupted',
   },
   {
     cls: 'd-done',
     label: 'Ready',
     desc: 'Ready for your next message, or stopped',
   },
-  { cls: 'd-err', label: 'Error', desc: 'The task hit an error' },
+  { cls: 'd-err', label: 'Error', desc: 'The task failed with an error' },
 ];
 </script>
 

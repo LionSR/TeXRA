@@ -64,7 +64,7 @@ const issues = [
     >
       <template #head>
         <StatusPill class="its-tag" variant="warning" shape="pill"
-          >check these</StatusPill
+          >checklist</StatusPill
         >
       </template>
       <div class="todos its-todos">

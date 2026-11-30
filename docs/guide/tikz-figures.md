@@ -4,17 +4,17 @@
 import TikzTroubleshootCards from '../.vitepress/components/TikzTroubleshootCards.vue';
 </script>
 
-[TikZ](https://github.com/pgf-tikz/pgf) is a LaTeX package for creating vector graphics programmatically. It is widely used in academia for diagrams, plots, and technical illustrations because of its output quality and its integration with LaTeX. Learning TikZ can feel like learning a new language. TeXRA helps with that, so the figures that illustrate a derivation or a result take less of your time than the theory itself.
+[TikZ](https://github.com/pgf-tikz/pgf) is a LaTeX package for creating vector graphics programmatically, commonly used for academic diagrams, plots, and technical illustrations. TeXRA assists with writing, compiling, and visually verifying TikZ figures directly in your project.
 
-TeXRA offers features built for TikZ, centered on the assistant, which writes TikZ, compiles it, and visually verifies the result together with a compile command. This guide covers the TikZ-specific workflows.
+In addition to a Command Palette command for compiling existing figures, TeXRA's assistant can write TikZ code, compile it, and visually inspect the rendered PDF.
 
 ::: tip General media handling
-For other figure types (standard images, PDFs) and media selection in the UI, read the [Working with figures](./working-with-figures.md) guide.
+For other figure types (standard images, PDFs) and media selection in the UI, see the [Working with figures](./working-with-figures.md) guide.
 :::
 
 ## <wa-icon library="texra" name="sparkle"></wa-icon> Generating TikZ with the assistant
 
-The assistant can create new TikZ figures from a description, refine existing diagrams, fix compilation errors, and inspect the rendered PDF in a loop until the layout is clean:
+The assistant can create new TikZ figures from a description, refine existing diagrams, fix compilation errors, and inspect the rendered PDF iteratively until layout issues are resolved:
 
 <ToolCallPanel
   title="assistant"
@@ -23,12 +23,12 @@ The assistant can create new TikZ figures from a description, refine existing di
   :calls="[
     { state: 'done', verb: 'write_file', target: 'figures/ml-pipeline.tex', effect: 'Writes a first draft of the flowchart' },
     { state: 'done', verb: 'bash', target: 'latexmk ml-pipeline.tex', effect: 'pdflatex OK → renders the standalone PDF' },
-    { state: 'done', verb: 'read_file', target: 'ml-pipeline.pdf', effect: 'Sees nodes overlap, one arrow misaligned' },
+    { state: 'done', verb: 'read_file', target: 'ml-pipeline.pdf', effect: 'Detects overlapping nodes and a misaligned arrow' },
     { state: 'active', verb: 'edit_file', target: 'figures/ml-pipeline.tex', effect: 'Adjusts node spacing and arrow anchors, then recompiles' },
   ]"
 />
 
-<p class="hero-caption">The assistant writes, compiles, looks at the rendered PDF, and loops back to fix what it sees: a self-correcting draw cycle, not a one-shot generation.</p>
+<p class="hero-caption">The assistant writes the TikZ code, compiles it, inspects the rendered PDF, and iteratively edits the code to fix visual issues rather than stopping after a single pass.</p>
 
 ![TikZ Figure Example](/images/tikz-figure-example.png)
 
@@ -39,8 +39,8 @@ The assistant can create new TikZ figures from a description, refine existing di
 3. Describe the figure you want in detail.
 4. Select **Start task** (<wa-icon library="texra" name="arrow-up"></wa-icon>).
 
-From the CLI, the same draw, compile, and inspect loop runs headlessly with
-`texra run chat`:
+From the CLI, you can run the same generation, compilation, and visual
+verification workflow headlessly with `texra run chat`:
 
 ```bash
 texra run chat --input figures.tex \
@@ -59,7 +59,7 @@ Connect the steps with arrows and add appropriate labels.
 ### Enhancing existing figures
 
 1. Open a new task in the TeXRA panel.
-2. Describe the improvements you want, and name the file that holds the TikZ code; the assistant reads it with its own tools.
+2. Describe the changes you want and specify the file containing the TikZ code; the assistant reads it with its file tools.
 3. Select **Start task** (<wa-icon library="texra" name="arrow-up"></wa-icon>).
 
 **Example instruction:**
@@ -72,7 +72,7 @@ Add a legend explaining the color scheme and improve the layout for better reada
 
 ## <wa-icon library="texra" name="file-submodule"></wa-icon> TikZ extraction
 
-TeXRA can pull TikZ figures out of your LaTeX source for separate processing.
+TeXRA can extract TikZ figures from your LaTeX source for standalone compilation.
 
 ### Compile from the Command Palette
 
@@ -86,11 +86,11 @@ This wraps each TikZ figure in a standalone file, compiles it to PDF with `pdfla
 
 ### In a chat
 
-The assistant has no dedicated extraction tool: to look at a TikZ figure it copies the `tikzpicture` into a standalone document, compiles it in the shell, and opens the PDF with `read_file`, which attaches it for a multimodal model. Ask for it in plain words ("render the second diagram and check the labels").
+The assistant does not have a dedicated extraction tool. To inspect a TikZ figure, it copies the `tikzpicture` environment into a standalone document, compiles it in the shell, and opens the PDF with `read_file` to attach it for a multimodal model. Request this directly in chat (for example, "render the second diagram and check the labels").
 
 ## <wa-icon library="texra" name="settings-gear"></wa-icon> Customizing TikZ processing
 
-Several settings tune how TeXRA handles TikZ. They have no control in Settings, so set the keys below as flat `texra.*` keys in `<project>/.texra/config.json` (project) or `~/.texra/v1/global-storage/config.json` (user-wide). All three hosts read those files; TeXRA does not read VS Code settings.
+Several configuration keys control how TeXRA processes TikZ figures. Because they are not exposed in the Settings UI, add them as flat `texra.*` keys in `<project>/.texra/config.json` (project-specific) or `~/.texra/v1/global-storage/config.json` (user-wide). All three hosts read these files; TeXRA does not read VS Code settings.
 
 ### TikZ template
 
@@ -128,8 +128,8 @@ Agents with tools can reuse existing figures as references when creating new one
 
 ### Using reference figures
 
-1. Name the files that hold the earlier TikZ figures in your instructions; the assistant reads them with its own tools.
-2. Say what to take from them.
+1. Specify the files containing the reference TikZ figures in your prompt; the assistant reads them with its file tools.
+2. Specify which elements (such as styles, macros, or layout) to reuse.
 3. Ask the assistant to adopt similar styles or approaches.
 
 **Example instruction:**
@@ -146,15 +146,15 @@ When a figure does not build, find the matching failure mode and work through it
 
 <TikzTroubleshootCards />
 
-<p class="hero-caption">Three failure modes, each with its remedies: find your symptom, fix it, recompile.</p>
+<p class="hero-caption">Common TikZ compilation failure modes and their fixes.</p>
 
 ## <wa-icon library="texra" name="lightbulb"></wa-icon> Tips
 
-- **Point at a reference figure**: Name an existing `.tex` figure in your instruction when you want a new diagram to match its node styles, arrow tips, and color palette.
+- **Reference an existing figure**: Name an existing `.tex` figure in your prompt when you want a new diagram to match its node styles, arrow tips, and color palette.
 - **Cache slow figures**: For documents with many complex `tikzpicture` environments, enable PGF's `external` library so unchanged figures are not recompiled on every build.
 
 ## Next steps
 
 - [LaTeX Diff](./latex-diff.md): compare document versions including figures
-- [LaTeX Tools](./latex-tools.md): the full set of LaTeX tools TeXRA plugs into
+- [LaTeX Tools](./latex-tools.md): the full set of LaTeX tools TeXRA integrates with
 - [Best practices](./best-practices.md): general tips for working with TeXRA

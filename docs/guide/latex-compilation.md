@@ -14,7 +14,7 @@ Install a TeX distribution for your platform:
 - **macOS**: TeX Live (`brew install texlive`) or MacTeX
 - **Linux**: TeX Live (`texlive-full` via your package manager)
 
-Make sure `latexmk` (preferred) or `pdflatex` is on your `PATH`. Run `texra doctor` to verify the toolchain in one pass:
+Make sure `latexmk` (preferred) or `pdflatex` is on your `PATH`. Run `texra doctor` to check the toolchain:
 
 <DoctorSliceHero
   :rows="[
@@ -25,18 +25,18 @@ Make sure `latexmk` (preferred) or `pdflatex` is on your `PATH`. Run `texra doct
   ]"
 />
 
-<p class="hero-caption">The doctor's LaTeX rows confirm each binary is on PATH. The same check works for extension and CLI users alike.</p>
+<p class="hero-caption">The LaTeX section of <code>texra doctor</code> verifies that each binary is on <code>PATH</code>. The same check applies to both extension and CLI users.</p>
 
-Read the [installation guide](./installation.md) for details on installing LaTeX and other dependencies such as Perl (required for `latexdiff`).
+See the [installation guide](./installation.md) for details on installing LaTeX and other dependencies such as Perl (required for `latexdiff`).
 
 ## Integration with LaTeX Workshop
 
 TeXRA works alongside the [LaTeX Workshop](https://marketplace.visualstudio.com/items?itemName=James-Yu.latex-workshop) extension, which provides compilation, previewing, and IntelliSense.
-If the extension isn't detected and your workspace contains LaTeX files, TeXRA prompts you to install it. On a workspace without LaTeX files there is no prompt; you can still install it from the Settings LaTeX tab.
+If the extension is not detected and your workspace contains LaTeX files, TeXRA prompts you to install it. Otherwise, you can install it at any time from **Settings → LaTeX**.
 
 **Workflow interaction:**
 
-TeXRA uses LaTeX Workshop when available. For example, after generating a comparison file with its `latexdiff` features (read the [LaTeX diff guide](./latex-diff.md)), TeXRA attempts to trigger LaTeX Workshop's build and view commands automatically, so you can compile and see the visualized changes in the resulting PDF.
+TeXRA uses LaTeX Workshop when available. For example, after generating a comparison file with `latexdiff` (see the [LaTeX diff guide](./latex-diff.md)), TeXRA attempts to trigger LaTeX Workshop's build and view commands automatically so you can view the highlighted changes in the compiled PDF.
 
 **Recommended output directory (`%DIR%/build/`):**
 

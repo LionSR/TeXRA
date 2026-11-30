@@ -16,23 +16,23 @@ Every PR gets a single review from `texra-ai-bot[bot]` with a top-level verdict 
 
 ## How it works
 
-If you have not used GitHub Actions before, here is the whole picture:
+If you have not used GitHub Actions before, this is how the workflow runs:
 
 - **GitHub Actions** is GitHub's built-in automation service. You describe a
   job in a YAML file inside your repo (under `.github/workflows/`), and GitHub
-  runs it on its own servers whenever the trigger you chose fires. Here, that
-  is whenever a pull request is opened or updated.
-- **The job checks out your PR and asks an AI model to review the diff.** It
-  installs the [TeXRA CLI](./texra-cli.md), feeds it the pull request diff plus
-  any files the model wants to read, and posts the result back as a normal
-  GitHub review.
-- **The model call uses _your_ API key**, stored as an encrypted repository
-  _secret_. The diff travels directly from GitHub's runner to your model
-  provider (Anthropic, OpenAI, Google, …). There is no TeXRA server in the
-  middle, and no TeXRA account or sign-in is needed.
-- **Cost:** each review is one ordinary API call billed to your key by the
-  provider. The price depends on the model you pick and the size of the diff.
-  For typical PRs it is small, but very large diffs on premium models cost
+  runs it on its own servers whenever the configured trigger fires—in this
+  case, whenever a pull request is opened or updated.
+- **The job checks out your PR and runs a model review on the diff.** It
+  installs the [TeXRA CLI](./texra-cli.md), passes it the pull request diff
+  along with any repository files the agent reads for context, and posts the
+  result as a standard GitHub review.
+- **The model call uses your API key**, stored as an encrypted repository
+  secret. The diff is sent directly from GitHub's runner to your model provider
+  (Anthropic, OpenAI, Google, …) without passing through a TeXRA server, and no
+  TeXRA account or sign-in is required.
+- **Cost:** each review is billed directly to your API key by the provider at
+  standard API rates. Cost depends on the selected model and the diff size;
+  typical PRs are inexpensive, whereas large diffs with flagship models cost
   more.
 
 ## What you need
@@ -73,13 +73,14 @@ gh secret set DEEPSEEK_API_KEY
 (Or `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or
 `XAI_API_KEY`; names must match exactly. The action
 also accepts `MOONSHOT_API_KEY`, `DASHSCOPE_API_KEY`, `MINIMAX_API_KEY`, and
-`GLM_API_KEY`, but the scaffolded workflow only wires the first five, so for
-those you add the matching `moonshot-api-key`, `dashscope-api-key`,
+`GLM_API_KEY`, but the scaffolded workflow only configures the first five, so
+for those you add the matching `moonshot-api-key`, `dashscope-api-key`,
 `minimax-api-key`, or `glm-api-key` input to the review step yourself.)
 
-Merge the install PR to your default branch. From then on, same-repo PRs get a
-TeXRA review. Open the PR checks (or the repo **Actions** tab) and select
-**TeXRA Code Review** to watch a run.
+Merge the install PR into your default branch. Subsequent pull requests from
+branches in the same repository will trigger a TeXRA review. Open the PR checks
+(or the repository **Actions** tab) and select **TeXRA Code Review** to inspect
+a run.
 
 ::: tip
 You must be able to install GitHub Apps on the repository and to add Actions
@@ -87,12 +88,12 @@ secrets. If `gh pr create --web` fails with a workflow-scope error, run
 `gh auth refresh -h github.com -s workflow` and retry.
 :::
 
-::: warning Forks don't get reviewed
-PRs opened from a **fork** are not reviewed. GitHub deliberately does not share
-your repo secrets with forks, so the workflow has nothing to talk to the model
-provider with and exits quietly. If a contributor needs a TeXRA review, push
-their branch into your repo (or to a topic branch you control) and reopen the
-PR from there.
+::: warning Fork PRs are not reviewed
+Pull requests opened from a **fork** are not reviewed. Because GitHub does not
+expose repository secrets to fork workflows, the workflow has no provider API
+key and skips the review without failing. If a contributor needs a TeXRA
+review, push their branch to your repository (or a topic branch you control)
+and reopen the PR from there.
 :::
 
 ### Manual setup
@@ -114,18 +115,17 @@ GitHub Actions OIDC token for a short-lived App installation token. Leave
 `github-token` unset unless you intentionally override App auth.
 
 ::: tip Pin the action version for reproducible CI
-`@v2` (what the scaffolded workflow uses) tracks the latest v2.x release. To change review behavior only when you
-decide, pin a reviewed release commit
-(`uses: texra-ai/texra-action/review@<full-commit-sha>`) and bump it
-deliberately.
+`@v2` (used in the scaffolded workflow) tracks the latest v2.x release. For
+reproducible CI, pin a specific release commit
+(`uses: texra-ai/texra-action/review@<full-commit-sha>`) and update it
+explicitly.
 :::
 
 ## Picking a model
 
-You can skip this section. By default TeXRA picks a model for
-whichever provider key you set, trying providers in this order: **DeepSeek →
-Anthropic → OpenAI → Google → xAI → Moonshot → DashScope → MiniMax →
-GLM**.
+Model configuration is optional. By default, TeXRA selects a model for
+whichever provider API key is set, checking providers in this order: **DeepSeek
+→ Anthropic → OpenAI → Google → xAI → Moonshot → DashScope → MiniMax → GLM**.
 
 The built-in defaults:
 
@@ -146,16 +146,16 @@ Of these short names the current CLI runs only `gpt55`, `qwenplus`, and
 `minimaxM27`. It reports `deepseekproT`, `opus48T`, `gemini31p`, and `kimi26T`
 as `Model not found`, and `grok4` and `glm51` name retired models that cannot
 be selected. With a DeepSeek, Anthropic, Google, xAI, Moonshot, or GLM key, the
-review fails until the action's defaults are updated. Set `TEXRA_REVIEW_MODEL`
-to a current model such as `deepseek/deepseek-v4-pro`, or set
-`TEXRA_REVIEW_MODEL_DEFAULTS` to a map such as `{"xai":"xai/grok-4.7"}`, and
-wire the variable through as described below. `texra models list --all` prints
-every model id and whether it can run.
+review fails until the action's defaults are updated. Set `TEXRA_REVIEW_MODEL` to a current model such as `deepseek/deepseek-v4-pro`,
+or set `TEXRA_REVIEW_MODEL_DEFAULTS` to a map such as
+`{"xai":"xai/grok-4.7"}`, and pass the variable in the workflow file as
+described below. `texra models list --all` prints every model id and whether it
+can run.
 :::
 
-To override, add a repo **variable**: the same place as secrets, but the
-**Variables** tab (Settings → Secrets and variables → Actions → **Variables**
-→ **New repository variable**). Variables are plain, non-secret settings:
+To override the default, add a repository **variable** under **Settings →
+Secrets and variables → Actions → Variables → New repository variable**.
+Variables are plain, non-secret settings:
 
 - `TEXRA_REVIEW_MODEL`: pin one model id for every review, regardless of
   provider. Use a `provider/id` model reference, such as
@@ -168,7 +168,7 @@ To override, add a repo **variable**: the same place as secrets, but the
 
 The scaffolded workflow does not pass either variable yet: the `model` input is
 present only as a commented-out line, and there is no `model-defaults` input.
-Wire them through under the review step's `with:` block:
+Pass them under the review step's `with:` block:
 
 ```yaml
 model: ${{ vars.TEXRA_REVIEW_MODEL }}
@@ -185,13 +185,12 @@ you want reviews tailored to your project ("focus on the math", "enforce our
 naming conventions", "be terse"), you can supply your own prompt file that
 replaces the bundled one.
 
-There is one security rule to understand first: **read the prompt from the
-trusted base branch, not from the PR being reviewed.** The prompt is the
-reviewer's instructions. If the workflow read it from the PR's own checkout, any
-PR could rewrite the instructions (for example to "approve everything") before
-being reviewed. The pattern below checks the prompt out from the PR's _base_
-commit, so a PR can propose prompt changes but they only take effect after
-they are merged.
+For security, **read the prompt from the trusted base branch rather than from
+the PR being reviewed.** The prompt is the reviewer's instructions. If the
+workflow read it from the PR's own checkout, any PR could rewrite the
+instructions (for example, to "approve everything") before being reviewed. The
+workflow below checks out the prompt from the PR's base commit, so changes to
+the prompt file take effect only after they are merged.
 
 1. Add your prompt at `.github/prompts/texra-code-review-prompt.md` on your
    default branch. Start from the bundled prompt in
@@ -225,8 +224,8 @@ checkout step.
 
 By default the workflow installs the latest published `texra` CLI on each run.
 To pin a specific version (for example, for reproducibility), add a
-`texra-version` input to the review step. The scaffolded workflow carries it as
-a commented-out example; uncomment it with a literal version, or read it from
+`texra-version` input to the review step. The scaffolded workflow includes it
+as a commented-out example; uncomment it and specify a version, or read it from
 a repository variable:
 
 ```yaml
@@ -237,7 +236,7 @@ Then set `TEXRA_CLI_VERSION` to the version you want: a version number,
 `latest`, or empty for latest. `review@v2` runs `texra run`, so it needs
 `@texra-ai/cli` 0.41 or newer; don't pin an older version.
 
-## Everyday controls
+## Common controls
 
 ### Pausing reviews
 
@@ -262,7 +261,8 @@ both, allowing `dependabot[bot]`.
 
 ### My PR didn't get a review
 
-Work down this checklist; each item maps to a quiet skip:
+Check the following conditions; each causes the workflow to skip the review
+without failing:
 
 1. **Is the workflow on the default branch?** PRs only trigger it once
    `.github/workflows/texra-code-review.yml` exists on your default branch
@@ -284,12 +284,12 @@ explaining the skip.
 ### The check failed
 
 If the model provider or CLI run fails, the action fails the workflow check
-instead of posting a fallback review. Treat that failed check as the signal
-that no review was completed. Open the run log from the **Actions** tab to see
-the error. Common causes are an expired or out-of-credit API key and provider
-outages. Use **Re-run failed jobs** on the run page to try again.
+instead of posting a fallback review. A failed check indicates that no review
+was completed. Open the run log from the **Actions** tab to see the error.
+Common causes are an expired or out-of-credit API key and provider outages. Use
+**Re-run failed jobs** on the run page to try again.
 
 ## Next steps
 
 - [TeXRA CLI](./texra-cli.md): the `texra` command the action runs.
-- [The assistant and programs](./programs.md): what you can ask for and the programs it starts.
+- [The assistant and programs](./programs.md): built-in programs and chat tasks.

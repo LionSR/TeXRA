@@ -90,7 +90,7 @@ const loopSteps = ['read', 'edit', 'run tool'];
       </div>
 
       <p class="ams-sub">
-        Revise the input files in fixed revisions; hand back a versioned diff.
+        Revise the input files in fixed passes and return a versioned diff.
       </p>
     </section>
   </div>

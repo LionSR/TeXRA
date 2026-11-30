@@ -78,7 +78,7 @@ const children = [
       <span class="cma-bindings"
         >Tab agents · Ctrl-T transcript · / commands · Ctrl-C stop</span
       >
-      <span class="cma-hint-note">each subagent keeps its own transcript</span>
+      <span class="cma-hint-note">each subagent has its own transcript</span>
     </template>
   </TermWindow>
 </template>

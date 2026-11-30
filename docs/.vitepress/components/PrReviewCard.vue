@@ -43,9 +43,9 @@
     <div class="pr-summary">
       <div class="pr-summary-bar"></div>
       <div class="pr-summary-body">
-        2 issues worth a look, otherwise looks good. The new
+        2 issues found. The new
         <code class="pr-code">summarize()</code> path needs an empty-input guard
-        before it indexes, and one log line leaks a token.
+        before indexing, and one log line exposes a token.
       </div>
     </div>
 

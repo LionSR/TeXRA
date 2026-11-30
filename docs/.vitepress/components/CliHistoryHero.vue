@@ -66,7 +66,7 @@ const rows = [
         <span class="mk-term-cmd">texra resume c4e19b07a52d</span>
       </div>
       <div class="chh-note">
-        reopens the stored session in the chat TUI, on its saved model
+        reopens the stored session in the chat TUI with its saved model
       </div>
     </div>
   </TermWindow>

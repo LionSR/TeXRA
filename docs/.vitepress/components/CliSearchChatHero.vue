@@ -63,7 +63,7 @@
       <span class="csr-diamond">◆</span>
       <span class="csr-seg">running</span>
       <span class="csr-seg">API keys</span>
-      <span class="csr-seg-dim">every row a real lookup — arXiv + web</span>
+      <span class="csr-seg-dim">live arXiv and web lookups</span>
     </template>
   </TermWindow>
 </template>

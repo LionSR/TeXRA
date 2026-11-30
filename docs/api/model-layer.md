@@ -5,7 +5,7 @@
 ## Scope and boundaries
 
 - **Zero repo dependencies and zero ambient state.** `@texra-ai/llm` imports nothing from `@texra-ai/worldline`, reads no settings stores, calls no `Effect.run*`, and creates no `AbortController`s outside Effect fiber interruption. Configuration arrives as values ([`RouteFacts`](./llm/#routefacts), [`BindSpec`](./llm/node#bindspec)), and credentials arrive through [`CredentialStore`](./llm/#credentialstore).
-- **One turn in, one stream out.** A `Model` prepares and streams a single turn (`prepareTurn` → `streamTurn`). Conversation state, tool execution, retry gates, durable permits, and persistence belong to [`@texra-ai/worldline`](./harness/).
+- **Single-turn streaming contract.** A `Model` prepares and streams a single turn (`prepareTurn` → `streamTurn`). Conversation state, tool execution, retry gates, durable permits, and persistence belong to [`@texra-ai/worldline`](./harness/).
 - **No internal retries.** Vendor SDK retries are disabled. Every failure is classified into [`ModelError`](./llm/#modelerror) (`kind`, `retryable`, `scope`, `retryAfterMs`, `quota`, `status`) so the caller controls retry policy.
 - **Explicit failure on unsupported input.** Unsupported controls, media parts, or provider-hosted tool blocks fail in `prepareTurn` or stream decoding with `ModelError` rather than being silently dropped.
 
@@ -14,7 +14,7 @@
 | Entry                                  | Environment  | Exports                                                                                                                                                                               |
 | -------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **[`@texra-ai/llm`](./llm/)**          | Browser-safe | `Model`, `TurnRequest`, `ResolvedTurn`, `TurnEvent`, `TurnResult`, `completedTurn`, `ModelError`, `selectModel`, `decideModelRoute`, `chooseReasoning`, `turnCost`, `CredentialStore` |
-| **[`@texra-ai/llm/node`](./llm/node)** | Node.js      | `bindModel(spec)`, `BindSpec`, `Binding`, and `SubscriptionAccounts`: the ChatGPT and Grok accounts, each running its own browser (and Grok's device-code) sign-in                    |
+| **[`@texra-ai/llm/node`](./llm/node)** | Node.js      | `bindModel(spec)`, `BindSpec`, `Binding`, and `SubscriptionAccounts` (ChatGPT and Grok OAuth and device-code sign-in managers)                                                        |
 
 `bindModel` loads its protocol module on demand (`import('./api/<protocol>.js')`), so a process only loads the SDK of the provider it binds, and the published `.d.ts` files never expose vendor SDK types.
 
@@ -46,7 +46,7 @@ const program = Effect.gen(function* () {
     model: selected.config,
     route,
     bearer: process.env.ANTHROPIC_API_KEY ?? '',
-    // The app the requests are sent for: llm names no client of its own.
+    // Identifies the calling application (llm does not define a default client).
     client: { name: 'Example App', id: 'example-app' },
   });
 
@@ -80,13 +80,13 @@ const program = Effect.gen(function* () {
 
 Every failure from `bindModel`, `prepareTurn`, or `streamTurn` is a [`ModelError`](./llm/#modelerror) (`_tag: 'ModelError'`):
 
-| Field                                        | Meaning                                                                                                                                                                                     |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`                                       | `'invalid-request'` · `'authentication'` · `'context-overflow'` · `'continuation-gone'` · `'transport'` · `'provider-rejection'` (a rate limit is `status` 429, a used-up quota is `quota`) |
-| `retryable`                                  | Whether repeating the request unchanged can succeed (derived from `kind`, `status`, and vendor reply metadata).                                                                             |
-| `scope`                                      | `'model'` (limit on this model) or `'route'` (provider, credential, or endpoint).                                                                                                           |
-| `retryAfterMs`                               | Provider-reported retry delay in milliseconds, when present.                                                                                                                                |
-| `quota`                                      | For a failure that used up a quota: the exhausted `plan` (`PlanRoute` or `null` for account credit), the provider's `planType`, and `resetsInMs` until it resets.                           |
-| `status`, `requestId`, `responseId`, `model` | HTTP status and provider trace identifiers when a reply was received.                                                                                                                       |
+| Field                                        | Meaning                                                                                                                                                                                               |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`                                       | `'invalid-request'` · `'authentication'` · `'context-overflow'` · `'continuation-gone'` · `'transport'` · `'provider-rejection'` (rate limits report `status` 429; exhausted quotas populate `quota`) |
+| `retryable`                                  | Whether repeating the request unchanged can succeed (derived from `kind`, `status`, and vendor reply metadata).                                                                                       |
+| `scope`                                      | `'model'` (limit on this model) or `'route'` (provider, credential, or endpoint).                                                                                                                     |
+| `retryAfterMs`                               | Provider-reported retry delay in milliseconds, when present.                                                                                                                                          |
+| `quota`                                      | When a quota is exhausted: the affected `plan` (`PlanRoute` or `null` for account credit), the provider's `planType`, and `resetsInMs` until reset.                                                   |
+| `status`, `requestId`, `responseId`, `model` | HTTP status and provider trace identifiers when a reply was received.                                                                                                                                 |
 
 [`ModelErrorFields`](./llm/#modelerrorfields) types these fields as plain data for persistence and IPC.

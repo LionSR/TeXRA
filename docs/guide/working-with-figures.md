@@ -4,7 +4,7 @@
 import MediaSectionPanel from '../.vitepress/components/MediaSectionPanel.vue';
 </script>
 
-Figures carry a lot of the evidence in theoretical work: a plot that a derivation predicts, a diagram of a construction, a page of a reference PDF. TeXRA lets agents analyze, reference, and generate figures inside your documents, from `.png` screenshots to embedded TikZ diagrams and PDFs.
+TeXRA lets agents analyze, reference, and generate figures in your documents, including `.png` screenshots, embedded TikZ diagrams, and PDFs.
 
 ::: tip CLI
 This page covers attaching media in the VS Code panel. From the [`texra` CLI](./texra-cli.md),
@@ -24,7 +24,7 @@ and `.bib` sources, not images.)
 
 ## <wa-icon library="texra" name="file-media"></wa-icon> The Media section
 
-A chat takes media through **Attach** in the instruction box, or by pasting. A program run has a **Media** group next to Input and Context: select **Edit** on the proposal card of a program run to see it. It holds images, PDFs, and audio files for the run:
+In a chat, attach media using **Attach** in the instruction box or by pasting. A program run includes a **Media** section next to Input and Context; select **Edit** on the proposal card to view or modify the list of images, PDFs, and audio files for the run:
 
 <MediaSectionPanel />
 
@@ -90,11 +90,11 @@ Paste any copied image directly into the instruction box with `Ctrl+V` / `Cmd+V`
 
 ## <wa-icon library="texra" name="tools"></wa-icon> Figures in a chat
 
-A chat agent has no dedicated extraction tool. It finds the figures a document includes by searching the source for `\includegraphics`, and opens each file with `read_file`, which returns an image or a PDF as an attachment a multimodal model can read. For a `tikzpicture` it compiles the picture in the shell and reads the PDF; for a citation it searches the project's `.bib` files for the key. Ask for it in plain words ("look at Figure 3 and check the caption against it").
+A chat agent has no dedicated extraction tool. It finds the figures a document includes by searching the source for `\includegraphics`, and opens each file with `read_file`, which returns an image or a PDF as an attachment a multimodal model can read. For a `tikzpicture` it compiles the picture in the shell and reads the PDF; for a citation it searches the project's `.bib` files for the key. Ask directly (for example, "look at Figure 3 and check the caption against it").
 
 ## <wa-icon library="texra" name="eye"></wa-icon> Using media files with models
 
-When you provide media files, they are handed to the model according to its capabilities:
+When you attach media files, they are passed to the model according to its capabilities:
 
 - **Vision models** (GPT-6.2 Sol, Claude Fable 5.2 / Opus 5.5 / Sonnet 5.5, Gemini 4 Neon, …): images are encoded and attached to the prompt.
 - **Audio models**: audio files are uploaded for transcription.
@@ -107,4 +107,4 @@ Common use cases:
 - <wa-icon library="texra" name="file-text"></wa-icon> Turn handwriting or scans into LaTeX (the `transcribe` program)
 - <wa-icon library="texra" name="unmute"></wa-icon> Transcribe audio (the `transcribe` program)
 
-For TikZ-specific workflows, read the [TikZ figures guide](./tikz-figures.md).
+For TikZ-specific workflows, see the [TikZ figures guide](./tikz-figures.md).

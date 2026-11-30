@@ -67,8 +67,8 @@ const view = defineModel('view', { type: String, default: 'diff' });
         </div>
 
         <div class="reason">
-          I'll hand the derivation and its checks to a helper agent, then have
-          the edit program tighten the prose and return a diff.
+          I'll delegate the derivation and its checks to a helper agent, then
+          run the edit program to tighten the prose and return a diff.
         </div>
 
         <button

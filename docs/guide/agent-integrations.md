@@ -8,18 +8,17 @@ import DelegatedStreamHero from '../.vitepress/components/DelegatedStreamHero.vu
 TeXRA's assistant can delegate programming tasks—such as running numerical checks or writing figure scripts—to a local coding agent. Two integrations are supported:
 
 - **OpenAI Codex**: a sandboxed coding agent on your ChatGPT Plus / Pro plan
-  (or an OpenAI API key). The assistant reaches it through the `codex` tool.
+  (or an OpenAI API key). The assistant invokes it through the `codex` tool.
   (ChatGPT Pro/Business plans also include monthly API credits for TeXRA's own
   OpenAI models; see [Getting API keys](./installation.md#setting-up-api-keys).)
 - **Claude Code**: Anthropic's coding agent on your Claude Pro / Max plan
-  (or an Anthropic API key). The assistant reaches it through the `claude_code`
+  (or an Anthropic API key). The assistant invokes it through the `claude_code`
   tool. (Claude Max/Team plans also include monthly API credits for TeXRA's own
   Anthropic models; see [Getting API keys](./installation.md#setting-up-api-keys).)
 
-Each one is set up from its own row on **Settings → Plugins**. When the
-assistant uses the tool, the work runs in a side panel on the Tasks view
-that you can watch live. TeXRA carries on while the side agent
-works.
+Each integration is configured from its row under **Settings → Plugins**. When
+the assistant invokes the tool, the delegated session streams live in a
+separate tab in the Tasks view while TeXRA continues its own work.
 
 ## Quick start
 
@@ -31,21 +30,21 @@ Both integrations follow the same setup flow from the TeXRA Settings.
 4. Reopen Settings (or select **Re-check** on the **Plugins** page). The status changes to a green <wa-icon library="texra" name="check"></wa-icon> check (tooltip **Ready**) once TeXRA detects the install.
 
 <IntegrationCard />
-<p class="hero-caption">Each integration has its own row: a <strong>Needs setup</strong> row expands its setup actions, and <strong>Re-check</strong> flips it to <strong>Ready</strong> with a settings summary.</p>
+<p class="hero-caption">Each integration has its own row: a <strong>Needs setup</strong> row expands to show setup actions, and <strong>Re-check</strong> updates the status to <strong>Ready</strong> with a settings summary.</p>
 
 In the terminal client, `/plugins` lists the same integrations with their
 state and switches each one on or off. Install and sign in to each CLI with its
 own installer and sign-in command.
 
-Per-call approval prompts follow **Settings → General → Approval**: **Auto-approve** (default) or **Ask**. Choose **Ask** to review each launch, or approve all agent work for the task on its first request card. When you approve a single launch, Codex runs in `workspace-write` mode and Claude Code in `acceptEdits`; under **Auto-approve** (or an all-agent-work grant), both run with full permissions. Codex never stops to ask on its own.
+Per-call approval prompts follow **Settings → General → Approval**: **Auto-approve** (default) or **Ask**. Choose **Ask** to review each launch, or approve all agent work for the task on its first request card. When you approve a single launch, Codex runs in `workspace-write` mode and Claude Code in `acceptEdits`; under **Auto-approve** (or an all-agent-work grant), both run with full permissions. Codex does not pause for interactive approval prompts during a turn.
 
-Both CLIs are installed once per machine and shared by VS Code, the desktop app, and the CLI. Neither ships inside TeXRA, so TeXRA uses whichever version is installed on your machine.
+Both CLIs are installed once per machine and shared by VS Code, the desktop app, and the CLI. Neither CLI is bundled with TeXRA, so TeXRA uses whichever version is installed on your machine.
 
 ::: warning Windows
-TeXRA spawns each CLI binary directly in the same environment as the extension host, so it needs a real `.exe`, not one of the `claude` / `.cmd` / `.ps1` shims that a global npm install leaves behind. Claude Code is therefore installed with `winget` (or its native installer) on Windows, which is what **Install in terminal** offers there. For Codex, **Install in terminal** on Windows runs OpenAI's PowerShell installer (`irm https://chatgpt.com/codex/install.ps1 | iex`), which installs a native `codex.exe` that TeXRA finds without a restart. TeXRA looks for each CLI in the environment it runs in, so an install inside WSL is found only when TeXRA itself runs inside WSL (the **WSL Remote** case below), not from a native Windows window.
+TeXRA spawns each CLI binary directly in the same environment as the extension host, so it requires a native `.exe` binary rather than the `claude`, `.cmd`, or `.ps1` shims created by a global npm install. Claude Code is therefore installed with `winget` (or its native installer) on Windows, which is what **Install in terminal** offers there. For Codex, **Install in terminal** on Windows runs OpenAI's PowerShell installer (`irm https://chatgpt.com/codex/install.ps1 | iex`), which installs a native `codex.exe` that TeXRA finds without a restart. TeXRA looks for each CLI in the environment it runs in, so an install inside WSL is found only when TeXRA itself runs inside WSL (the **WSL Remote** case below), not from a native Windows window.
 
 - **WSL Remote**: open TeXRA inside the WSL window before installing.
-- **Native Windows**: install the CLI on Windows so the real binary is on PATH.
+- **Native Windows**: install the CLI on Windows so the native binary is on PATH.
 :::
 
 ## OpenAI Codex
@@ -57,20 +56,20 @@ TeXRA spawns each CLI binary directly in the same environment as the extension h
 
 ### Settings
 
-| Setting              | Options                                                      | Default       | What it controls                                                                                                                           |
-| -------------------- | ------------------------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Model**            | the current OpenAI models your ChatGPT plan can use in Codex | `GPT-6.1 Sol` | Which model Codex runs.                                                                                                                    |
-| **Reasoning effort** | `Low`, `Medium`, `High`, `Extra high`, `Maximum`             | `Medium`      | How deeply Codex deliberates. A level the model or your installed Codex lacks becomes the nearest one it has; older installs stop at High. |
+| Setting              | Options                                                      | Default       | What it controls                                                                                                                                                                       |
+| -------------------- | ------------------------------------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Model**            | the current OpenAI models your ChatGPT plan can use in Codex | `GPT-6.1 Sol` | Which model Codex runs.                                                                                                                                                                |
+| **Reasoning effort** | `Low`, `Medium`, `High`, `Extra high`, `Maximum`             | `Medium`      | Reasoning effort level for Codex. If the model or installed Codex version does not support the selected level, the nearest supported level is used; older installs support up to High. |
 
 Providers, MCP servers, and custom instructions come from Codex's own `~/.codex/config.toml`.
 
 ### Follow-ups
 
 To continue an earlier Codex turn instead of starting a fresh one, the calling
-agent calls `codex` again with the `thread_id` it received in the previous
-delivery. The new prompt joins that Codex session as the next turn. A thread
-whose turn is still running refuses another until that turn's result has been
-delivered.
+agent calls `codex` again with the `thread_id` returned in the previous result.
+The new prompt is appended to that Codex session as the next turn. A thread
+with a turn still in progress rejects additional calls until that turn completes
+and returns its result.
 
 ## Claude Code
 
@@ -81,19 +80,20 @@ delivered.
 
 ### Settings
 
-| Setting              | Options                                          | Default      | What it controls                                                                                     |
-| -------------------- | ------------------------------------------------ | ------------ | ---------------------------------------------------------------------------------------------------- |
-| **Model**            | the current Claude models                        | `Sonnet 5.5` | Which Claude model the delegated agent runs on. Agents may override per call.                        |
-| **Reasoning effort** | `Low`, `Medium`, `High`, `Extra high`, `Maximum` | `Medium`     | How deeply Claude deliberates before acting; a level the model lacks becomes the nearest one it has. |
+| Setting              | Options                                          | Default      | What it controls                                                                                                               |
+| -------------------- | ------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Model**            | the current Claude models                        | `Sonnet 5.5` | Which Claude model the delegated agent runs on. Agents may override per call.                                                  |
+| **Reasoning effort** | `Low`, `Medium`, `High`, `Extra high`, `Maximum` | `Medium`     | Reasoning effort level for Claude Code. If the model does not support the selected level, the nearest supported level is used. |
 
 MCP servers, custom instructions, and hooks come from Claude Code's own configuration.
 
 ### Follow-ups
 
 To continue an earlier Claude Code session, the calling agent calls
-`claude_code` again with the `session_id` from the previous delivery. The new
-prompt joins that session as the next turn. A session whose turn is still
-running refuses another until that turn's result has been delivered.
+`claude_code` again with the `session_id` returned in the previous result. The
+new prompt is appended to that session as the next turn. A session with a turn
+still in progress rejects additional calls until that turn completes and
+returns its result.
 
 ## Running an integration
 
@@ -103,25 +103,25 @@ Turn the integration on under **Settings → Plugins**, then ask the assistant:
 
 > Use claude_code to add a `--dry-run` flag to the build script and update its tests.
 
-When the tool fires:
+When the assistant invokes the tool:
 
 1. A new stream tab opens on the Tasks view labelled `codex` or `claude_code`.
-2. You see the side agent's reasoning, the commands it runs, the file changes it makes, and any web searches (<wa-icon library="texra" name="globe"></wa-icon>), all live.
-3. When the turn ends, the run shows **Completed**. Each call is one turn: to send a follow-up, the agent calls the tool again with the `thread_id` or `session_id` the result carried. Select <wa-icon library="texra" name="circle-stop"></wa-icon> **Stop** to end a turn early.
-4. The result (final message and token cost) is handed back to the assistant (or helper agent) that asked for it, which then continues its own work.
+2. You see the delegated agent's reasoning, the commands it runs, the file changes it makes, and any web searches (<wa-icon library="texra" name="globe"></wa-icon>), all live.
+3. When the turn ends, the run displays **Completed**. Each tool call runs one turn; to send a follow-up, the calling agent invokes the tool again with the `thread_id` or `session_id` returned in the previous result. Select <wa-icon library="texra" name="circle-stop"></wa-icon> **Stop** to end a turn early.
+4. The result (final message and token cost) is returned to the calling assistant or helper agent, which then resumes execution.
 
 Both tools deliver their result as a follow-up message, so they are not available in a one-shot run such as `texra run`; there the assistant delegates to a helper agent instead.
 
 <DelegatedStreamHero />
-<p class="hero-caption">The delegated session streams live in its own Tasks view tab (reasoning, commands, file changes, and web searches), then shows <strong>Completed</strong> and hands its result back to the calling agent.</p>
+<p class="hero-caption">The delegated session streams live in its own Tasks view tab (reasoning, commands, file changes, and web searches), then shows <strong>Completed</strong> and returns its result to the calling agent.</p>
 
 ## GitHub activity
 
-The assistant follows a pull request's reviews and CI, an issue or a repository with the [`gh` command line](https://cli.github.com) in its shell, and comes back to check again by scheduling itself a later turn. The bundled `github` skill has the commands; the assistant reads it only while **Enable skills for agents** is on (**Settings → Agents → Skills**, or `texra.skills.enabled`; off by default).
+The assistant can monitor pull request reviews, CI checks, issues, and repositories using the [`gh` CLI](https://cli.github.com) in its shell, scheduling follow-up turns to recheck status later. The bundled `github` skill provides the commands; the assistant loads it only while **Enable skills for agents** is enabled (**Settings → Agents → Skills**, or `texra.skills.enabled`; off by default).
 
-- Sign in with `gh auth login` in a terminal, or start TeXRA with `GH_TOKEN` set. TeXRA stores no GitHub token of its own.
-- Nothing polls in the background: each look is a turn the assistant scheduled, at least a minute after the last. A scheduled turn is kept by the running TeXRA process; if TeXRA is closed when one is due, it runs once, late, the next time the project is opened. Stopping the task cancels what it scheduled.
-- A one-shot run such as `texra run` cannot be continued later, so it can check once (or wait on `gh pr checks --watch`) but not follow over time.
+- Sign in with `gh auth login` in a terminal, or start TeXRA with `GH_TOKEN` set. TeXRA does not store its own GitHub token.
+- There is no background polling loop: each check executes as a scheduled turn at least one minute after the previous one. Scheduled turns are held by the running TeXRA process; if TeXRA is closed when a turn is due, it executes once when the project is next opened. Stopping the task cancels all pending scheduled turns.
+- A one-shot run such as `texra run` cannot be continued later, so it can check once (or wait on `gh pr checks --watch`) but not monitor over time.
 
 ## MCP servers
 
@@ -146,11 +146,11 @@ Server names may use letters, digits, `_`, and `-` (up to 32 characters, no `__`
 
 - **Approval:** Every MCP tool call uses the same approval rules as shell commands (**Settings → General → Approval**). Headless runs require **Auto-approve** to call MCP tools.
 - **Lifecycle:** A server starts on first use, is shared by tasks in the project, and stops 30 minutes after the last task finishes.
-- **Environment:** Inherited environment variables containing `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, or `CREDENTIAL` are stripped so provider keys are never leaked; pass required credentials explicitly in `env`.
+- **Environment:** Inherited environment variables containing `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, or `CREDENTIAL` are stripped so provider keys are not exposed to MCP servers; pass required credentials explicitly in `env`.
 - **Limits:** Calls time out after 60 seconds, and output over 200,000 characters is truncated in the middle.
 
-Not yet supported: a project-level `.texra/mcp.json`, HTTP servers, servers
-that change their tool list while running, and MCP resources and prompts.
+Project-level `.texra/mcp.json` files, HTTP servers, servers that change their
+tool list while running, and MCP resources and prompts are not yet supported.
 
 ## Troubleshooting
 
@@ -162,11 +162,11 @@ The exact error message is shown inline on the row, below its description. Read 
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `@openai/codex-sdk package not found`          | Reinstall TeXRA (in a source checkout, run `corepack pnpm install`), then **Re-check**.                                                 |
 | `Codex SDK loaded but native binary not found` | Run the install command the message names in the same environment as the extension host. On Windows, follow the **Windows** note above. |
-| `Platform not supported`                       | Codex ships native binaries for Linux, macOS, and Windows (`x64` / `arm64`). On other hosts, use WSL.                                   |
+| `Platform not supported`                       | Codex provides native binaries for Linux, macOS, and Windows (`x64` / `arm64`). On other hosts, use WSL.                                |
 
 **`codex login` opens a terminal but nothing happens.** The button runs `codex login` in a fresh integrated terminal. Focus the terminal and press **Enter** if the browser didn't open, or paste the login URL manually.
 
-**A turn interrupted by a reload.** TeXRA interrupts Codex turns when the extension reloads; the run shows Interrupted. Start a new turn, passing the previous `thread_id` to continue where you left off.
+**Turn interrupted by a window reload.** TeXRA interrupts Codex turns when the extension reloads and marks the run as Interrupted. Start a new turn with the previous `thread_id` to resume the session.
 
 ### Claude Code
 
@@ -179,10 +179,10 @@ The exact error message is shown inline on the row, below its description. Read 
 
 ### Either integration
 
-**Still Needs setup after everything ran.** Reload the window (`Developer: Reload Window`) so the extension re-checks for the binary.
+**Status remains "Needs setup" after installation.** Reload the window (`Developer: Reload Window`) so the extension re-checks for the binary.
 
 ## Next steps
 
 - [Configuration](./configuration.md): full Settings reference
-- [LaTeX tools](./latex-tools.md): other local tools TeXRA plugs into
+- [LaTeX tools](./latex-tools.md): other local tools TeXRA integrates with
 - [Research tools](./research-tools.md): arXiv, Zotero, and web search

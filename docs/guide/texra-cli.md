@@ -6,9 +6,9 @@ import ConfigPrecedenceStack from '../.vitepress/components/ConfigPrecedenceStac
 
 # TeXRA CLI
 
-The TeXRA CLI brings TeXRA's assistant to the terminal: a local `texra`
-command for chatting with it, running long autonomous attempts at a problem,
-and running [programs](./programs.md) over your project. It is published to npm as [`@texra-ai/cli`](https://www.npmjs.com/package/@texra-ai/cli).
+The TeXRA CLI provides the `texra` command for running TeXRA in the terminal,
+supporting interactive chat, long-running autonomous tasks, and
+[programs](./programs.md) on your project. It is published to npm as [`@texra-ai/cli`](https://www.npmjs.com/package/@texra-ai/cli).
 
 ## Install
 
@@ -33,21 +33,21 @@ texra version
 texra config
 ```
 
-Run `texra` with no model connected and the chat still opens, with a
-**Connect a model** panel in front: sign in with a ChatGPT or Grok
-subscription, or add a provider API key. A message typed before you connect
-is sent as soon as you do.
+If you run `texra` without a connected model, the chat opens with a
+**Connect a model** panel where you can sign in with a ChatGPT or Grok
+subscription or add a provider API key. Any message typed before connecting is
+sent once authentication completes.
 
-For a guided first run, use `texra setup`. It walks you through sign-in
-(a ChatGPT or Grok subscription, or an API key), checks your
-environment, and starts your first task:
+For a guided first run, run `texra setup`. It guides you through signing in
+(with a ChatGPT or Grok subscription, or an API key), checks your environment,
+and starts your first task:
 
 ```bash
 texra setup
 ```
 
-Working from an Overleaf or ShareLaTeX project? Clone it into a directory
-first, by URL, git URL, or 24-character project id:
+To work on an Overleaf or ShareLaTeX project, clone it into a local directory
+by URL, Git URL, or 24-character project ID:
 
 ```bash
 texra clone <project> ./project
@@ -65,13 +65,13 @@ program works on the project's files in place and needs at least one
 texra run annotate --input paper.tex --instruction "Read as a first-time reader" --print
 ```
 
-The run prints its progress on stderr and its reply on stdout: the check's
-verdict and what the helper agent reported. There is no output file to
-collect: the program edited the files you passed, so `git diff` shows the
-result.
+Progress is written to stderr and the final reply—the verification result and
+the helper agent's report—is written to stdout. Programs edit the input files
+in place rather than creating separate output files, so `git diff` shows the
+changes.
 
-The instruction says what the program should do, for example which point of
-view `annotate` reads from. Pass it with `--instruction <text>` or
+The instruction specifies what the program should do, such as the reviewer
+perspective `annotate` should apply. Pass it with `--instruction <text>` or
 `--instruction-file <file>`. When both are set, the file contents are passed
 first:
 
@@ -104,21 +104,21 @@ texra run annotate --input Draft0.tex --input appendices.tex
 texra run annotate --input 'sections/**/*.tex'
 ```
 
-JSON and NDJSON output carry the run's result: its `runId`, its canonical
-`outcome`, and `output.response`, the program's reply. To polish or rewrite
-a document headlessly, give `chat` the instruction:
+JSON and NDJSON output contain the run's `runId`, canonical `outcome`, and
+`output.response` (the program's reply). To polish or rewrite a document
+headlessly, pass the instruction to `texra run chat`:
 
 ```bash
 texra run chat --instruction "Polish paper.tex for clarity; keep the math. Compile it with latexmk." --print
 ```
 
-Final run result objects report their terminal state through `outcome` and name
-the run through `runId`. A `texra run` result also records the plugins it ran
+Final run result objects report the terminal state in `outcome` and identify
+the run with `runId`. A `texra run` result also records the plugins it ran
 with: `plugins` lists the installed plugins that loaded when it started or
 resumed, enabled and trusted (`name`, `source`, and for a fetched plugin its
-`ref` and pinned `commit`). The
-tools a run offered can change between its model requests when a plugin is
-switched on or off; the run records each change in its history.
+`ref` and pinned `commit`). The tools available to a run can change between
+model requests when a plugin is enabled or disabled; each change is recorded
+in the run history.
 
 ### NDJSON contract, version 3
 
@@ -126,10 +126,10 @@ Every `--output-format ndjson` line is one JSON object whose first key is
 `kind`, followed by the record's own fields, a `ts` timestamp, and
 `contract: 3` (the 1.0 contract version):
 
-- `kind: "progress"` carries a session event verbatim, with `event` set to the
+- `kind: "progress"` wraps a session event verbatim, with `event` set to the
   event's `type` (`run.start`, `run.activate`, `run.end`, `usage`,
-  `tool.start`, `run.description`, `run.removed`, and so on) and `payload`
-  holding the remaining fields:
+  `tool.start`, `run.description`, `run.removed`, etc.) and `payload`
+  containing the remaining fields:
   - **Identity & outcomes:** Run events identify their run via
     `payload.aggregateId` (plugin-owned events use a `plugin:` key instead).
     Parent edges appear on `run.start` as `payload.parent`; terminal outcomes
@@ -137,28 +137,28 @@ Every `--output-format ndjson` line is one JSON object whose first key is
   - **Spend:** Each `usage` event represents one priced model turn, so total
     run spend is the sum of its `usage` events.
   - **Turns & scripts:** Run turns appear as `run.position` events
-    (`turn.begin`, `turn.end`). Tool calls made inside a script carry a
-    `stageId` matching the enclosing `script` card's `logId`, which closes with
-    its own `tool.end`.
-  - **Live children (`event: "run.children"`):** The one synthetic progress event (no
-    underlying session row) reports a parent's active children as
-    `{ runId, children }`, where each entry carries `childRunId`, `identity`,
-    `agentName`, and `status` (`running`, `waiting`, or `ready` before first
-    activation). Completed children leave this list and report their outcome on
-    `run.end`.
-- `kind: "agent-result"` and `kind: "result"` carry the run result described
-  above under `result`, with `runId`.
-- History records (`history-entry`, `history-detail`) carry the run's
+    (`turn.begin`, `turn.end`). Tool calls made inside a script include a
+    `stageId` matching the enclosing `script` card's `logId`, which finishes
+    with its own `tool.end` event.
+  - **Live children (`event: "run.children"`):** The only synthetic progress
+    event (with no underlying session row) reports a parent run's active child
+    runs as `{ runId, children }`, where each entry contains `childRunId`,
+    `identity`, `agentName`, and `status` (`running`, `waiting`, or `ready`
+    before first activation). Completed child runs are removed from this list
+    and emit their outcome in a `run.end` event.
+- `kind: "agent-result"` and `kind: "result"` contain the run result described
+  above under `result`, along with `runId`.
+- History records (`history-entry`, `history-detail`) contain the run's
   `outcome` (`completed`, `cancelled`, `failed`, or `null` when none was
-  recorded) and, separately, whether `texra resume` continues it
-  (`continues`).
+  recorded) and a separate `continues` boolean indicating whether
+  `texra resume` can continue the run.
 
 ## Authentication
 
-Model calls run on your own provider API keys, or on a provider subscription
-you already pay for. There is no TeXRA account: everything ships bundled.
+Model calls use your provider API keys or an existing provider subscription.
+TeXRA does not require a TeXRA account.
 
-**Bring your own provider keys.** Set the environment variable for the
+**Provider API keys.** Set the environment variable for the
 provider you want to use (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
 `GOOGLE_API_KEY`, …), then run the CLI normally:
 
@@ -168,31 +168,31 @@ texra run annotate --input paper.tex
 ```
 
 Claude Max/Team and ChatGPT Pro/Business plans also include monthly API credits
-that a standard Anthropic or OpenAI API key can spend; see
+usable with a standard Anthropic or OpenAI API key; see
 [Getting API keys](./installation.md#setting-up-api-keys).
 
-A project's `.env` file is read by every task of that project. A key set
-only in this terminal (`OPENAI_API_KEY=… texra chat`) travels with the
-tasks this terminal starts, wherever they run.
+Every task in a project reads that project's `.env` file. An API key set in a
+terminal session (`OPENAI_API_KEY=… texra chat`) is forwarded to tasks started
+from that terminal, including tasks executed in the background service.
 
-**Use a provider subscription.** Kimi Code and the GLM Coding Plan are paid
-through the plan's own key, added like any provider key. A ChatGPT or Grok
-(xAI) subscription can serve model calls in place of an API key:
+**Provider subscriptions.** Kimi Code and the GLM Coding Plan use
+plan-specific keys configured like any provider key. A ChatGPT or Grok (xAI)
+subscription can authenticate model calls in place of an API key:
 
 ```bash
 texra auth chatgpt login    # OpenAI models through your ChatGPT plan
 texra auth grok login       # Grok models through an xAI subscription
 ```
 
-Inside a chat, `/login` manages the same preferences: its form signs you in
-or out and sets which subscription serves each provider's models, and
-`/login status` prints how each model will be paid for.
+Inside a chat, `/login` manages the same settings: you can sign in or out and
+choose which subscription is used for each provider's models, and
+`/login status` prints the billing method for each model.
 
-**CI pipelines.** Headless pipelines can't sign in interactively. Store the
+**CI pipelines.** Headless pipelines cannot sign in interactively. Store the
 provider API key as a CI secret and export it in the pipeline environment.
-With a provider key set, `texra run …` needs no other credentials.
+With a provider key set, `texra run …` requires no additional credentials.
 
-Subscriptions sign in through `texra auth <provider> login`:
+Sign in to a provider subscription with `texra auth <provider> login`:
 
 ```bash
 texra auth chatgpt login              # browser sign-in
@@ -202,7 +202,8 @@ texra auth chatgpt logout
 texra auth grok login --device        # device code: approve from a browser on any device
 ```
 
-`grok` takes the same verbs. `--no-browser` still uses a local callback server.
+`texra auth grok` supports the same subcommands (`login`, `status`, `logout`).
+`--no-browser` still uses a local callback server.
 Open the printed URL in a browser that can reach the terminal session; SSH and
 container sessions may need callback port forwarding.
 
@@ -213,10 +214,10 @@ or a container, forward port 1455 from the machine with the browser. On the
 consent page, allow TeXRA to use your ChatGPT plan; without it, sign-in stops
 with an error. ChatGPT plan usage is shown in ChatGPT's own settings.
 
-Grok's `--device` needs no callback at all: the CLI prints a short code and a
-verification URL. Open the URL in a browser on any device, including your
-phone, and approve the code. This is the recommended path for Grok on SSH,
-WSL2, and containers.
+Grok's `--device` flow does not require a local callback server: the CLI prints
+a short code and a verification URL. Open the URL in a browser on any device,
+including your phone, and approve the code. This is the recommended path for
+Grok on SSH, WSL2, and containers.
 
 Run `texra doctor` at any time to see which dependencies are detected and which
 models the CLI can reach with the current credentials.
@@ -226,8 +227,8 @@ models the CLI can reach with the current credentials.
 `texra chat` opens an interactive chat in the terminal. It streams
 reasoning, tool calls, and diffs, and writes to the same run history as the VS
 Code extension. Running bare `texra` in a terminal opens this same session.
-While a run is working, pressing `Enter` delivers your message at its next model
-step, while `Shift-Tab` holds it until the end of the current turn.
+While a run is in progress, pressing `Enter` sends your message at the next
+model step, while `Shift-Tab` queues it until the end of the current turn.
 
 <CliChatHero />
 
@@ -242,7 +243,7 @@ texra run chat --input main.tex --instruction "Check the proof of Lemma 2." --pr
 
 Slash commands inside the session:
 
-- `/login`: sign in and choose which provider subscriptions serve their models (`/login status` prints how each model is billed).
+- `/login`: sign in and choose which provider subscriptions authenticate their models (`/login status` prints how each model is billed).
 - `/approval`: set the approval policy and revoke grants given with `a` on an approval card (`/status` lists active grants).
 - `/config`: open settings and integrations.
 - `/model`: switch to another model from the same provider mid-session (applies immediately and persists on resume).
@@ -255,13 +256,13 @@ Slash commands inside the session:
 `texra chat` requires an interactive terminal. For scripts and CI, use `texra run <program | chat>` with `--print` or `--output-format json|ndjson`:
 
 - **`chat`** gives the assistant one instruction (`--instruction`, `--instruction-file`, or both; required) with optional `--input` and `--context` files, and prints its answer.
-- A **program** runs over `--input` files (required), edits them in place, and prints its reply. A name that is neither a program nor `chat` prints the program names.
+- A **program** runs over `--input` files (required), edits them in place, and prints its reply. Passing a name other than `chat` or a valid program prints the available program names.
 
 ## Helper agents
 
-For a larger job the assistant hands pieces of the work to helper agents it
-sets up for each piece, or starts programs, and can fan them out in parallel
-as a scripted [multi-agent workflow](./multi-agent-workflows.md):
+For larger tasks, the assistant can delegate subtasks to specialized helper
+agents, invoke programs, or run them in parallel as a scripted
+[multi-agent workflow](./multi-agent-workflows.md):
 
 ```bash
 texra run chat --instruction "Profile scripts/simulate.py, then speed up its hot loops without changing its results" --print
@@ -287,23 +288,23 @@ texra run annotate --input paper.tex --source ~/my-skills
 
 Imported skill folders (`.agents`, `.claude`, `.codex`, `.gemini`) start disabled
 by default; toggle them under `texra config` → Skills or **Settings → Agents →
-Skills** (`texra.skills.disabledSources`). Project skills live in `.texra/skills/`
-and override user skills (`--source` overrides both). In chat, pick a skill with
-`/skills`.
+Skills** (`texra.skills.disabledSources`). Project skills are stored in
+`.texra/skills/` and override user skills (`--source` overrides both). In chat,
+pick a skill with `/skills`.
 
 ### Plugins
 
 TeXRA installs plugins published for Claude Code and Codex. It reads the
-plugin's own manifest, `.claude-plugin/plugin.json` or
-`.codex-plugin/plugin.json`, and the folders beside it: skills from `skills/`,
-commands from `commands/`, agents from `agents/`, MCP servers from `.mcp.json`,
-plus any of these paths the manifest declares. A plugin can also carry
-[programs](#programs-in-a-plugin) for TeXRA in `programs/` and a native
-`harness.mjs` entry that adds in-process tools, layers, or prompt sections once
-explicitly trusted at its file digest (loaded from a snapshot of the trusted
-files). In chat, `/plugins add` installs a plugin interactively, and the
-assistant can also list, install, or toggle plugins (always prompting you before
-trusting, disabling, or removing one) through the `plugin_manager` tool.
+plugin's manifest (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`)
+and adjacent directories: skills from `skills/`, commands from `commands/`,
+agents from `agents/`, MCP servers from `.mcp.json`, plus any paths declared in
+the manifest. A plugin can also include [programs](#programs-in-a-plugin) for
+TeXRA in `programs/` and a native `harness.mjs` entry that adds in-process
+tools, layers, or prompt sections once explicitly trusted at its file digest
+(loaded from a snapshot of the trusted files). In chat, `/plugins add` installs
+a plugin interactively, and the assistant can also list, install, or toggle
+plugins (always prompting you before trusting, disabling, or removing one)
+through the `plugin_manager` tool.
 
 ```bash
 texra plugin install github.com/LionSR/AgenticPublicationProtocol
@@ -318,17 +319,17 @@ texra plugin disable paper-protocol
 texra plugin remove paper-protocol
 ```
 
-An installed plugin stays off until you enable it:
+An installed plugin remains disabled until you enable it:
 
 - **Trust on enable**: `texra plugin enable` shows what the plugin declares (skills, commands, agents, and each MCP server's command line) and asks you to trust it. Trust covers that version, every file in the plugin folder, and the MCP servers' commands, arguments, and environment values. External binaries a server runs (such as `node`) are trusted by path, size, and modification time. If any covered file or setting changes, the plugin stops loading until you re-enable and re-trust it.
-- **Names and unsupported features**: A plugin's name uses lowercase letters, digits and single hyphens, at most 32 characters, and cannot be `own`, which names the [programs an agent writes for itself](#programs-an-agent-writes-for-itself). Plugins with LSP servers cannot be enabled yet; output styles and apps are not loaded.
+- **Names and unsupported features**: A plugin's name uses lowercase letters, digits and single hyphens, at most 32 characters, and cannot be `own`, which is reserved for [agent-authored programs](#agent-authored-programs). Plugins with LSP servers cannot be enabled yet; output styles and apps are not loaded.
 - **Hooks**: Claude Code hooks run as processes in the project folder. A `Stop` hook that blocks (`decision: "block"`, or exit code 2) continues the task for one extra turn using its reason as the next instruction, even under `texra run`. The stop after that turn passes `stop_hook_active: true` and cannot block again.
 
 Once enabled and trusted, a plugin's components load under its namespace:
 
 - **Names**: Skills, commands, agents and programs become `<plugin>:<name>`, and MCP tools are offered to top-level chat runs as `mcp__plugin_<plugin>_<server>__<tool>`.
 - **Tool inheritance**: The assistant starts a plugin agent by name with the `agent` tool. One that lists `tools` receives exactly those. One that omits `tools` receives the file, shell and web tools and, as a top-level run does, the tools the enabled plugins add, including installed plugins' MCP tools.
-- **Runtime changes**: Each MCP server runs as its own process in the plugin folder, with tool calls approved like shell commands. Enabling, disabling, or modifying a plugin takes effect at the next model request in a running conversation; calls to removed tools are refused, while earlier history is preserved.
+- **Runtime changes**: Each MCP server runs as its own process in the plugin folder, with tool calls approved like shell commands. Enabling, disabling, or modifying a plugin takes effect at the next model request in a running conversation; calls to removed tools are rejected, while earlier history is preserved.
 
 Fetched plugins are stored in `~/.texra/v1/global-storage/plugins/<name>/`, pinned to the resolved commit. `texra plugin update` re-fetches the branch or tag and pins the new commit. Local folders are used in place without copying, so edits take effect immediately and `texra plugin remove` only unregisters them (if removing a fetched plugin fails to delete its folder, run `texra plugin remove` again).
 
@@ -338,9 +339,9 @@ The CLI, VS Code extension, and desktop app share installed plugins and trust de
 
 #### Programs in a plugin
 
-A plugin is also where your own programs live: a folder with a manifest and a
-`programs/` directory is enough. Each `programs/<name>.js` is one program,
-started as `<plugin>:<name>`:
+Plugins can also contain custom programs: a folder with a manifest and a
+`programs/` directory is sufficient. Each `programs/<name>.js` file defines a
+program invoked as `<plugin>:<name>`:
 
 ```js
 // my-programs/programs/todo-list.js
@@ -366,17 +367,17 @@ texra plugin enable my-programs
 texra run my-programs:todo-list --input paper.tex
 ```
 
-- **Header declarations:** Each file must begin with `export const description = '...';` (single line, at most 300 characters) and `export const uses = ['...'];`, in either order. Both must be quoted literals ending in `;`, with only comments before or between them. TeXRA parses them statically without executing the file; a computed value, template string, or leading statement causes that file to be rejected while the plugin's other programs still load. (`uses` is named so it never shadows the `tools` object inside the sandbox.)
-- **Program body:** The default export is `async (args, launch) => result`, where `launch` carries `instruction`, `inputFiles`, `contextFiles`, and `mediaFiles`, and the return value becomes the program's output. It runs in the same QuickJS sandbox as a model-written script—no filesystem, network, timers, or `Date.now()`, only the tools named in `uses` (`tools.<name>(...)`, plus `agent(...)` and `program(...)` when listed). It may also `import` built-in modules and programs from enabled plugins.
+- **Header declarations:** Each file must begin with `export const description = '...';` (single line, at most 300 characters) and `export const uses = ['...'];`, in either order. Both must be quoted literals ending in `;`, with only comments before or between them. TeXRA parses them statically without executing the file; a computed value, template string, or leading statement causes that file to be rejected while the plugin's other programs still load. (`uses` is named this way so it does not shadow the `tools` object inside the sandbox.)
+- **Program body:** The default export is `async (args, launch) => result`, where `launch` provides `instruction`, `inputFiles`, `contextFiles`, and `mediaFiles`, and the return value becomes the program's output. It runs in the same QuickJS sandbox as model-written scripts, without filesystem, network, timer, or `Date.now()` access, and can invoke only the tools listed in `uses` (`tools.<name>(...)`, plus `agent(...)` and `program(...)` when listed). It may also `import` built-in modules and programs from enabled plugins.
 - **Naming:** The filename is the program name (lowercase letters, digits, and hyphens). TeXRA does not follow symbolic links inside `programs/`.
-- **Trust and approvals:** `texra plugin enable` lists each program with its description, declared tools, and any rejected files. A program can only invoke the tools in `uses`, and unlike built-in programs, those tools are withheld while their owning plugin is off. Individual calls that require approval (shell commands, file edits) follow your approval policy, while agents and programs launched by a trusted plugin program are not re-prompted one by one. Editing any file in the plugin withdraws all of its programs until you re-enable and re-trust it.
-- **Discovery:** `texra plugin list` and **Settings → Plugins** list a plugin's programs; `texra run <plugin>:<name>` starts one directly, and the assistant sees it alongside the built-in programs.
+- **Trust and approvals:** `texra plugin enable` lists each program with its description, declared tools, and any rejected files. A program can only invoke the tools in `uses`, and unlike built-in programs, those tools are unavailable while the plugin providing them is disabled. Individual calls that require approval (shell commands, file edits) follow your approval policy, while agents and programs launched by a trusted plugin program are not re-prompted one by one. Editing any file in the plugin withdraws all of its programs until you re-enable and re-trust it.
+- **Discovery:** `texra plugin list` and **Settings → Plugins** list a plugin's programs; `texra run <plugin>:<name>` starts one directly, and the program is exposed to the assistant alongside the built-in programs.
 
-#### Programs an agent writes for itself
+#### Agent-authored programs
 
-The assistant can also author reusable project programs. Any file it writes at `programs/<name>.js` in the project's memory folder becomes available as `own:<name>` on the next step—no restart or installation needed—and persists across conversations in the same project. It uses the same header declarations and default export as a plugin program, and can also be started directly with `texra run own:<name> --input paper.tex`.
+The assistant can also author reusable project programs. Any file it writes at `programs/<name>.js` in the project's memory folder becomes available as `own:<name>` on the next step without restarting or installing, and persists across conversations in the same project. It uses the same header declarations and default export as a plugin program, and can also be started directly with `texra run own:<name> --input paper.tex`.
 
-- **Storage:** These files live in project [memory](./memory.md) alongside saved notes, not in your repository, so cloning a repo never brings them in. The Memory tab's **Open this project's memory folder** reveals the files; delete one to remove its program. Self-written programs load even when memory is switched off (that setting controls only whether a chat gets the memory folders and their indexes).
+- **Storage:** These files are stored in the project [memory](./memory.md) directory alongside saved notes rather than in your repository, so they are not included when cloning a repository. The Memory tab's **Open this project's memory folder** reveals the files; delete one to remove its program. Self-written programs load even when memory is switched off (that setting controls only whether chats receive memory folders and their indexes).
 - **Trust and approvals:** Self-written programs run in the same sandbox with only the tools listed in `uses`, subject to plugin switches and your approval policy. Unlike plugin programs, every helper agent or nested program they start still prompts for approval (and under `--approval-policy never`, tools that require approval are withheld). No plugin may use the reserved name `own`.
 - **Listing:** The first 20 self-written programs are listed to the assistant by name; any beyond that can still be invoked by name. Malformed files are rejected individually without blocking the rest.
 
@@ -417,14 +418,15 @@ Text output prints one tab-separated row per task, with no header line:
 <id>    <timestamp>    <name>    <status>    <subject>
 ```
 
-The name is the task's label (a program's name, or the chat's), and the
-subject is its first input file's name, else its title, else `-`.
+The name is the task's label (a program's name or the chat label), and the
+subject is the first input file's name, or the task title if there is no input
+file, or `-`.
 
 The NDJSON form is stable for scripts under the version 3 contract above.
 Each line has kind `history-entry` and contains the same task entry object used
-by JSON output, with the terminal `outcome` spelled as `completed`,
-`cancelled`, or `failed` (`null` when none was recorded) and `continues`
-saying whether `texra resume` continues it. The text status column matches the Tasks view (`Completed`, `Stopped`, `Error`, or `No outcome`), plus `(can continue)` or `(can resume)` when resumable.
+by JSON output, with the terminal `outcome` set to `completed`, `cancelled`, or
+`failed` (`null` when none was recorded) and a `continues` boolean indicating
+whether `texra resume` can continue it. The text status column matches the Tasks view (`Completed`, `Stopped`, `Error`, or `No outcome`), plus `(can continue)` or `(can resume)` when resumable.
 
 Inspect, export, or delete tasks:
 
@@ -444,28 +446,28 @@ texra --resume <id>
 
 How `texra resume` handles each kind of run:
 
-- **Interactive chats:** Reopens in the interactive chat UI and waits for your next message. Without a TTY, it exits with a usage error pointing scripts at `texra run`.
+- **Interactive chats:** Reopens in the interactive chat UI ready for your next message. Without a TTY, it exits with a usage error directing non-interactive callers to `texra run`.
 - **One-shot `texra run chat` tasks:** If stopped mid-turn, resumes in chat to finish that turn. Once ended, `texra resume` exits with code 2 and suggests `texra history show <id>` or `texra resume <id> --fork`.
-- **Program runs:** Resumes headlessly under the original execution ID and honors `--print`, `--output-format`, and `--no-input`.
+- **Program runs:** Resumes headlessly under the original execution ID and applies `--print`, `--output-format`, and `--no-input`.
 - **Approval policy:** A resumed run keeps its original approval policy (passing `--approval-policy` prints a notice that it does not apply to the resumed turn, though new messages in chat use it).
 - **In-chat commands:** Inside `texra chat`, `/resume` lists recent tasks by title, `/resume <id>` continues one, `/resume all` continues every interrupted task, and `/rename <title>` renames the focused task. A missing or malformed ID exits with code 2.
 
 Fork a conversation as you continue it:
 
 ```bash
-texra resume <id> --fork               # a new task holding the conversation
+texra resume <id> --fork               # create a new task branched from the conversation
 ```
 
-Inside the chat, `/fork` continues a new task holding the conversation
-(the original stays in `/resume`).
+Inside the chat, `/fork` creates a new task branched from the current
+conversation while keeping the original task available in `/resume`.
 
-A fork holds the conversation as it stood at the end of its last turn and
-leaves the original task unchanged. Forking continues in an interactive chat,
-so it needs a terminal, and a program run cannot be forked.
+A fork copies the conversation state from the end of its last turn without
+modifying the original task. Forking continues in an interactive chat, so it
+requires a terminal, and a program run cannot be forked.
 
-When `texra chat` opens, interrupted tasks stay paused until you resume them with `/resume` or `/resume all`. `texra run` never auto-resumes either.
+When `texra chat` opens, interrupted tasks remain paused until you resume them with `/resume` or `/resume all`. `texra run` also does not auto-resume interrupted tasks.
 
-If another TeXRA process still holds a task, resume refuses with that process's PID and host. If the original process is gone and cannot be verified (for example on another machine), delete the task from history and start a new one.
+If another TeXRA process still holds the lock on a task, `texra resume` fails and reports that process's PID and host. If the original process is no longer running and cannot be verified (for example, on another machine), delete the task from history and start a new one.
 
 ## Background service
 
@@ -492,20 +494,19 @@ texra service restart   # reload shell PATH, keys, or config.json changes
 texra serve             # run in the foreground
 ```
 
-The service listens on a user-only socket in `~/.texra/run/` (logs in `~/.texra/run/serve.log`) and inherits `PATH` and keys from your login shell. When a newer TeXRA version starts, it asks any older service to finish active tasks and exit before starting the updated one.
+The service listens on a user-only socket in `~/.texra/run/` (logs in `~/.texra/run/serve.log`) and inherits `PATH` and keys from your login shell. When a newer TeXRA version starts, it signals any older running service to complete active tasks and exit before starting the updated service.
 
 ## Tools and integrations
 
 In the interactive TUI, `/plugins` lists TeXRA's plugins, including the
-external agent integrations shown in the extension settings, with installed
-plugins and MCP servers beside them, and switches the ones that can be switched
-on or off. Plugins you install yourself are also managed from the shell with
+external agent integrations shown in the extension settings, alongside
+installed plugins and MCP servers, and toggles those that can be enabled or
+disabled. User-installed plugins are also managed from the shell with
 `texra plugin` (see above).
 
 ## Models and memories
 
-List the models TeXRA knows about, and manage which ones appear in the
-model pickers:
+List available models and manage which ones appear in the model pickers:
 
 ```bash
 texra models list
@@ -530,7 +531,7 @@ overrides built-in defaults.
 
 <ConfigPrecedenceStack />
 
-<p class="hero-caption">Resolution order, highest priority on top: a CLI flag beats its <code>TEXRA_*</code> env var, which beats the <code>.texra/config.json</code> key (and, below it, your user configuration file), which beats the built-in default (<code>deepseek/deepseek-v4-pro</code>).</p>
+<p class="hero-caption">Precedence order, from highest to lowest: CLI flags override <code>TEXRA_*</code> environment variables, which override <code>.texra/config.json</code>, which overrides your user configuration file, which overrides the built-in default (<code>deepseek/deepseek-v4-pro</code>).</p>
 
 ```json
 {
@@ -547,25 +548,24 @@ overrides built-in defaults.
 
 Supported top-level keys are `texra.model` and `texra.outputFormat`;
 `texra.chat` and `texra.run` may each set a command-specific `model`
-default. Shared TeXRA settings
-the CLI honors, such as `texra.telemetry.enabled` (which a project file can
-only turn off), are also accepted. The
-built-in CLI model default is `deepseek/deepseek-v4-pro`.
+default. Shared TeXRA settings supported by the CLI, such as
+`texra.telemetry.enabled` (which a project file can only disable), are also
+accepted. The built-in CLI model default is `deepseek/deepseek-v4-pro`.
 
-The approval policy (`texra.approvalPolicy`) is never read from
-`.texra/config.json`, because a repository you clone can carry that file. Set
-it with `/config` or the settings view: it is kept in your own storage for the
-current project, and a value in your user configuration file is the default
-for every project. A project file that sets it is ignored and `texra doctor` reports the key.
+The approval policy (`texra.approvalPolicy`) is not read from
+`.texra/config.json`, because a cloned repository can include that file. Set
+it with `/config` or the settings view: it is stored in your user storage for
+the current project, and a value in your user configuration file serves as the
+default for all projects. A project file that sets it is ignored and `texra doctor` reports the key.
 
 The corresponding environment variables are `TEXRA_MODEL`,
-`TEXRA_OUTPUT_FORMAT`, and `TEXRA_APPROVAL_POLICY`. The approval policy a
-command asks for (`--approval-policy` or `TEXRA_APPROVAL_POLICY`) does not
-replace the stored one: it applies to that command's tasks only. Run
-`texra doctor` to see which project config file was loaded and whether any
+`TEXRA_OUTPUT_FORMAT`, and `TEXRA_APPROVAL_POLICY`. An approval policy
+specified for a command (`--approval-policy` or `TEXRA_APPROVAL_POLICY`)
+applies only to that command's tasks and does not replace the stored setting.
+Run `texra doctor` to see which project config file was loaded and whether any
 keys were ignored.
 
-Two more switches live in the environment:
+Two additional environment variables control CLI behavior:
 
 | Variable                              | Effect                                                                     |
 | ------------------------------------- | -------------------------------------------------------------------------- |
@@ -577,5 +577,6 @@ in your user configuration file, `~/.texra/v1/global-storage/config.json`
 (`texra doctor` prints this hint). The environment variables override a stored `true`, but
 not the reverse: they can only switch logging off.
 
-Both take `1`, `true`, or any other value; `0`, `false`, `no`, `off`, empty,
-and unset mean "leave it on".
+Setting either variable to `1`, `true`, or any value other than `0`, `false`,
+`no`, `off`, or an empty string disables the feature; those values (or leaving
+the variable unset) keep it enabled.

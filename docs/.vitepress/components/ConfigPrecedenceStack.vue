@@ -97,7 +97,7 @@ const layers = [
               variant="success"
               shape="pill"
               icon="check"
-              >wins</StatusPill
+              >applied</StatusPill
             >
           </div>
         </div>

@@ -4,36 +4,36 @@ import AgentModeShapes from '../.vitepress/components/AgentModeShapes.vue';
 
 # The assistant and programs
 
-TeXRA has one assistant. You start every task the same way: open the TeXRA
-panel (or run `texra` in a terminal), say what you want and on which files,
-and send it. There is nothing to pick first.
+TeXRA uses a single assistant for all tasks. To start a task, open the TeXRA
+panel (or run `texra` in a terminal), describe the task and target files, and
+send the message; no mode or agent selection is required.
 
 The assistant reads your project, edits files, runs shell commands, searches
 arXiv, the web and your Zotero library, runs Wolfram and Python computations,
-works on Lean 4 proofs, and compiles your documents. For a larger job it does
-one of two things:
+works on Lean 4 proofs, and compiles your documents. For larger tasks, it can
+take one of two approaches:
 
-- **Starts a program**: a packaged job that checks its own work in code,
-  such as a referee's annotations that must leave the text alone. The
-  programs are listed below.
-- **Hands part of the work to a helper agent** that it sets up for that job,
-  with only the tools the job needs, and reads the result before relying on
-  it. Several helpers can run in parallel; read
+- **Start a program**: launch a predefined workflow that programmatically
+  verifies its output—for example, inserting referee annotations while checking
+  that the original text is unchanged. The built-in programs are listed below.
+- **Delegate to a helper agent**: launch a helper agent configured with only
+  the tools required for that subtask, then review the result before using it.
+  Multiple helper agents can run in parallel; see
   [Multi-agent workflows](./multi-agent-workflows.md).
 
-You can also start any program yourself, by name, from the terminal.
+You can also run any program directly by name from the terminal.
 
 <AgentModeShapes />
 
-<p class="hero-caption">A chat loops: the assistant converses and calls tools until the work is done. A program runs a helper agent and checks its work in code.</p>
+<p class="hero-caption">In a chat, the assistant iterates over messages and tool calls until the task finishes. A program runs a helper agent and verifies its output programmatically.</p>
 
 ## Starting a program
 
-- **In a chat**: ask in plain words, for example "referee section 2 of
-  main.tex", or name the program: "run the annotate program on main.tex". The
-  assistant proposes the run. The proposal card shows the program, the
-  instruction and the files; approve it, or select **Edit** to change them
-  first.
+- **In a chat**: describe the request in natural language (for example,
+  "referee section 2 of main.tex") or name the program directly ("run the
+  annotate program on main.tex"). The assistant proposes the run in a card
+  showing the program, instruction, and files; approve it, or select **Edit**
+  to change those fields first.
 - **From the terminal**: `texra run <program> --input <file>`, with an
   optional `--instruction`:
 
@@ -42,9 +42,9 @@ You can also start any program yourself, by name, from the terminal.
   texra run transcribe --input notes-page1.jpg --input notes-page2.jpg
   ```
 
-  Every program needs at least one `--input` file. A name that is not a
-  program prints the list of programs. Read the
-  [CLI guide](./texra-cli.md#running-programs) for the other flags.
+  Every program requires at least one `--input` file. Passing an unrecognized
+  program name prints the list of available programs. See the
+  [CLI guide](./texra-cli.md#running-programs) for additional flags.
 
 The assistant can start programs only while the **Multi-Agent Workflow**
 plugin is on (**Settings → Plugins**, or `/plugins` in the terminal chat). It
@@ -52,24 +52,24 @@ is on by default.
 
 ## LaTeX programs
 
-Both work on the files in your project directly, with the same file tools
-the assistant uses. Nothing is staged for you to accept: review the changes
-with your editor or `git diff`.
+Both programs modify project files directly using the same file tools as the
+assistant. Changes are written in place rather than staged for separate
+approval; review them in your editor or with `git diff`.
 
-| Program      | What it does                                                                                       | What the instruction decides                                                                            |
-| :----------- | :------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
-| `annotate`   | Reviews the `.tex` files by adding `\\criticize{}` comments in place. It never rewrites.           | The point of view, for example a first-time reader. With none it reads as a referee of the mathematics. |
-| `transcribe` | Turns media files into a new LaTeX file: handwriting or scans, or audio, by the media file's type. | The file to write, and anything specific about the content, such as who the speakers are.               |
+| Program      | What it does                                                                                            | What the instruction specifies                                                                                  |
+| :----------- | :------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------- |
+| `annotate`   | Reviews the `.tex` files by inserting `\criticize{}` comments in place without modifying existing text. | The review perspective (for example, a first-time reader). If omitted, it reviews the mathematics as a referee. |
+| `transcribe` | Converts media files (handwriting, scans, or audio, detected from file type) into a new LaTeX file.     | The output filename and any content details, such as speaker names.                                             |
 
 ### `annotate`
 
-Each comment is `\\criticize{comment}{severity}{confidence}`, placed where the
-issue is: severity runs from 5 (invalidates a main claim) down to 1
-(cosmetic), with 0 for a point verified correct, and confidence from 1 (a
-guess) to 5 (certain). When the helper is done the program compares every file with
-what it was when the program started: outside the comments and the macro's
-definition nothing may differ, and the answer names each file where
-something did.
+Each comment has the form `\criticize{comment}{severity}{confidence}`, inserted
+at the location of the issue. Severity ranges from 5 (invalidates a main claim)
+down to 1 (cosmetic), with 0 for a verified point; confidence ranges from 1 (a
+guess) to 5 (certain). When the helper agent finishes, the program compares
+each file against its initial contents: only the added comments and the macro
+definition are allowed to differ, and the final report lists any file with
+other modifications.
 
 ```
 Read as a first-time reader and mark every place where you lose the thread.
@@ -77,54 +77,56 @@ Read as a first-time reader and mark every place where you lose the thread.
 
 ### `transcribe`
 
-For images, converts handwritten or scanned mathematics into LaTeX that
-matches the notation of the context files. For audio, writes a transcript
-with timestamps, speaker labels, and spoken mathematics typeset as equations;
-audio needs a model with native audio support (read
-[Working with figures](./working-with-figures.md)). It writes
-`transcript.tex` unless the instruction names another file, and never
-overwrites a file that exists.
+For images, `transcribe` converts handwritten or scanned mathematics into LaTeX
+that matches the notation of the context files. For audio, it writes a
+transcript with timestamps, speaker labels, and spoken mathematics typeset as
+equations; audio requires a model with native audio support (see
+[Working with figures](./working-with-figures.md)). It writes to
+`transcript.tex` unless the instruction specifies another filename, and it will
+not overwrite an existing file.
 
-## Everything else: ask
+## Other tasks
 
-There is no program for polishing or rewriting a draft, applying a review's
-comments, making slides or a poster, auditing a manuscript, searching the
-literature, deriving a result, running a numerical experiment, writing or
-reviewing code, fixing a LaTeX build or diffing two versions with
-`latexdiff`. Ask the assistant in plain words ("polish section 2 of main.tex
-and show me the latexdiff", "turn this paper into a 15-slide Beamer deck",
-"find recent papers on tensor-network contraction"). It edits the files in
-place, compiles them and runs `latexdiff` itself; for a change it wants to
-try several ways it works on copies of the project and keeps the best. It does the
-work itself, or sets up a helper agent for it with the instructions and tools
-that job needs; read [Multi-agent workflows](./multi-agent-workflows.md).
+Tasks such as polishing or rewriting a draft, applying review comments,
+creating slides or a poster, auditing a manuscript, searching the literature,
+deriving a result, running numerical experiments, writing or reviewing code,
+fixing a LaTeX build, or comparing versions with `latexdiff` do not have
+dedicated programs. Request them directly in chat (for example, "polish section
+2 of main.tex and show me the latexdiff", "turn this paper into a 15-slide
+Beamer deck", or "find recent papers on tensor-network contraction"). The
+assistant edits files in place, compiles them, and runs `latexdiff` directly;
+when testing multiple approaches, it can work on copies of the project and keep
+the best result. Depending on the task, it handles the work itself or creates a
+helper agent configured with the necessary instructions and tools; see
+[Multi-agent workflows](./multi-agent-workflows.md).
 
 ## Lean programs
 
-The Lean plugin adds four: `prove` completes the proofs in `.lean` files,
-then reports whether Lean finds an error or a `sorry` and whether the files
-declare a new `axiom`; `lean-simplify` brings them toward Mathlib quality
-without changing what they state, under the same check; `blueprint` writes
-or updates a LeanBlueprint document, then reports whether
-`leanblueprint web` and `leanblueprint checkdecls` pass; and `lean-search` finds what Mathlib and the
-project already have for a statement or an API and says what is missing.
-Read [Lean 4 proofs](./lean.md#lean-programs).
+The Lean plugin provides four programs: `prove` completes proofs in `.lean`
+files and reports whether Lean detects any errors, `sorry` placeholders, or
+newly declared `axiom` statements; `lean-simplify` refactors proofs toward
+Mathlib conventions without changing theorem statements, using the same
+verification check; `blueprint` creates or updates a LeanBlueprint document and
+reports whether `leanblueprint web` and `leanblueprint checkdecls` succeed; and
+`lean-search` identifies relevant definitions in Mathlib and the current
+project for a given statement or API and reports what is missing.
+See [Lean 4 proofs](./lean.md#lean-programs).
 
-## Your own programs
+## Custom programs
 
-A plugin can carry programs of its own, and the assistant can write a
-program for itself that it reuses in later conversations. Read
-[Tailoring TeXRA](./customizing.md).
+Plugins can provide additional programs, and the assistant can save custom
+programs in project memory for reuse in later conversations. See
+[Customizing TeXRA](./customizing.md).
 
 ::: info If you used 0.40
-There is no agent menu any more, and no `--agent` flag. Ask the assistant
-for what an agent used to do: reviewing, searching, proving, deriving,
-numerics, coding, simplifying, testing, fixing LaTeX and `latexdiff` are
-requests in plain words, not programs, and so are polishing, slide decks
-and posters; the Lean agents' jobs are `prove`,
-`lean-simplify` (was `leanSimplifier`), `lean-search` (was `leanSearch`) and
-`blueprint`. Custom agent files are not read; see
-[Tailoring TeXRA](./customizing.md).
+The agent menu and the `--agent` CLI flag have been removed. Tasks previously
+handled by dedicated agents—reviewing, searching, proving, deriving, numerical
+computation, coding, simplifying, testing, fixing LaTeX, running `latexdiff`,
+polishing text, and creating slide decks or posters—are now standard chat
+requests rather than separate programs. The former Lean agents are now the
+programs `prove`, `lean-simplify` (previously `leanSimplifier`), `lean-search`
+(previously `leanSearch`), and `blueprint`. Custom agent files are no longer
+loaded; see [Customizing TeXRA](./customizing.md).
 :::
 
 ## Next steps
