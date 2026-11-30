@@ -438,7 +438,7 @@ const SetSubscriptionPreferenceMessageSchema = Schema.Struct({
 });
 const GetSubscriptionUsageMessageSchema = Schema.Struct({
   command: Schema.Literal(SETTINGS_VIEW_COMMANDS.GET_SUBSCRIPTION_USAGE),
-  forceRefresh: Schema.optional(Schema.Boolean),
+  forceRefresh: Schema.Boolean,
 });
 
 // LaTeX settings inbound messages
@@ -447,7 +447,7 @@ const ApplyLatexSettingsMessageSchema = Schema.Struct({
   field: Schema.optional(
     Schema.Literals(Struct.keys(LATEX_RECOMMENDED_SETTINGS)),
   ),
-  reset: Schema.optional(Schema.Boolean),
+  reset: Schema.Boolean,
 });
 const RunInstallCommandMessageSchema = Schema.Struct({
   command: Schema.Literal(SETTINGS_VIEW_COMMANDS.RUN_INSTALL_COMMAND),

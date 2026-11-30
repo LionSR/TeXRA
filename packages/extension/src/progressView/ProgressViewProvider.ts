@@ -45,15 +45,11 @@ import {
 } from '@texra/tools/editorHost';
 import type { SessionWire } from '@texra/shared/session/sessionFrames';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
-import type { HostSnapshotSource } from '@texra/controllers/session/hostSnapshotSource';
 import {
   openGuiWindow,
   type GuiSession,
 } from '@texra/controllers/session/openGuiWindow';
-import type {
-  AttachedPort,
-  SessionBridge,
-} from '@texra/controllers/session/SessionBridge';
+import type { AttachedPort } from '@texra/controllers/session/SessionBridge';
 import { BundledViewContentProvider } from '../common/webview/BundledViewContentProvider';
 
 import {
@@ -215,13 +211,11 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       const gui = yield* openGuiWindow({
         runs: windowSession,
         roots,
-        snapshot: {
-          workspaceRoots: () =>
-            vscode.workspace.workspaceFolders?.map((folder) => ({
-              label: folder.name,
-              value: folder.uri.fsPath,
-            })) ?? [],
-        },
+        workspaceRoots: () =>
+          vscode.workspace.workspaceFolders?.map((folder) => ({
+            label: folder.name,
+            value: folder.uri.fsPath,
+          })) ?? [],
         // The tool-edit preview: staged copies of the original and proposed
         // content the diff editor shows, for each tool edit the session
         // where the runs run lists, until the view drops it or the window
@@ -289,8 +283,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       ),
   );
 
-  private readonly bridge: SessionBridge;
-  private readonly snapshot: HostSnapshotSource;
   private readonly scope: Scope.Scope;
   private readonly contentProvider: BundledViewContentProvider;
 
@@ -311,8 +303,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
   private readonly fork: ScopedFork<ProcessServices>;
   private constructor(parts: ViewParts) {
     this.window = parts.window;
-    this.bridge = parts.window.bridge;
-    this.snapshot = parts.window.snapshot;
     this.scope = parts.scope;
     this.contentProvider = parts.contentProvider;
     this.runSession = parts.runSession;
@@ -360,15 +350,15 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     );
     yield* Effect.forkScoped(
       Stream.runForEach(foldersChanged, () =>
-        this.snapshot.refreshWorkspaceRoots.pipe(
-          Effect.andThen(this.snapshot.refreshFiles),
+        this.window.snapshot.refreshWorkspaceRoots.pipe(
+          Effect.andThen(this.window.snapshot.refreshFiles),
         ),
       ),
     );
     yield* Effect.forkScoped(
       filesChanged.pipe(
         Stream.debounce('300 millis'),
-        Stream.runForEach(() => this.snapshot.refreshFiles),
+        Stream.runForEach(() => this.window.snapshot.refreshFiles),
       ),
     );
   });
@@ -479,7 +469,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
           ),
         );
       };
-      const attached = yield* this.bridge
+      const attached = yield* this.window.bridge
         .attach({ id, send, owner: scope })
         .pipe(Effect.mapError((cause) => hostFailed('attach', cause)));
       if (closed()) return;
@@ -501,7 +491,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
           (html) => {
             view.webview.html = html;
           },
-          { sessionKey: this.bridge.key, placement: id },
+          { sessionKey: this.window.bridge.key, placement: id },
         ),
         surface.scope,
       );
@@ -614,7 +604,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       // A surface on the New-task state opens this run, visible or just
       // revealed; one showing a session keeps it, and its run tabs mark the
       // one waiting.
-      this.bridge.surfaceAction({ kind: 'showSessions', runId });
+      this.window.bridge.surfaceAction({ kind: 'showSessions', runId });
     }).pipe(
       Effect.catch((failure) =>
         Effect.logWarning(
@@ -663,7 +653,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     { self: this },
     function* () {
       yield* showInSidebar;
-      this.bridge.surfaceAction({ kind: 'selectNew' });
+      this.window.bridge.surfaceAction({ kind: 'selectNew' });
     },
   );
 
@@ -677,7 +667,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     // state opens the newest session, one showing a session keeps it.
     const newest = this.runSession.view.current().order.at(0);
     if (newest !== undefined)
-      this.bridge.surfaceAction({ kind: 'showSessions', runId: newest });
+      this.window.bridge.surfaceAction({ kind: 'showSessions', runId: newest });
   });
 
   public readonly popOutToEditor = Effect.fn(

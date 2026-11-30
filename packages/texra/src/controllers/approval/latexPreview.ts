@@ -101,10 +101,6 @@ export const compileForDisplay = Effect.fn('latexPreview.compileForDisplay')(
   },
 );
 
-interface LatexPreviewDisplayOptions {
-  openBuildDisplay: BuildDisplayFn;
-}
-
 /** Interface for entries that support LaTeX preview operations */
 export interface LatexPreviewEntry {
   /**
@@ -279,7 +275,7 @@ const createTempFileWithCleanup = Effect.fn('createTempFileWithCleanup')(
 /** Preview the proposed LaTeX document by creating a temp file and building it */
 export const previewProposedLatex = (
   entry: LatexPreviewEntry,
-  options: LatexPreviewDisplayOptions,
+  openBuildDisplay: BuildDisplayFn,
 ): Effect.Effect<void, never, PreviewServices> =>
   withLatexOperation(
     entry,
@@ -295,7 +291,7 @@ export const previewProposedLatex = (
         '_preview',
       );
 
-      yield* options.openBuildDisplay(
+      yield* openBuildDisplay(
         pathToLocationIn(entry.request.roots.workspace, tempPath),
       );
     }),
@@ -307,7 +303,7 @@ export const previewProposedLatex = (
  */
 export const runLatexdiff = (
   entry: LatexPreviewEntry,
-  options: LatexPreviewDisplayOptions,
+  openBuildDisplay: BuildDisplayFn,
 ): Effect.Effect<void, never, PreviewServices> =>
   withLatexOperation(
     entry,
@@ -362,6 +358,6 @@ export const runLatexdiff = (
         entry.request.roots.workspace,
         diffPath,
       );
-      yield* options.openBuildDisplay(diffLocation);
+      yield* openBuildDisplay(diffLocation);
     }),
   );

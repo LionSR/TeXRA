@@ -43,19 +43,17 @@ describe('previewProposedLatex', () => {
           operation: yield* Semaphore.make(1),
           onError: (message) => Effect.sync(() => errors.push(message)),
         },
-        {
-          openBuildDisplay: (location) =>
-            Effect.gen(function* () {
-              const buildDir = path.join(workspace, 'build');
-              const stem = path.basename(location.absolutePath, '.tex');
-              yield* fs.makeDirectory(buildDir, { recursive: true });
-              for (const ext of ['.aux', '.log', '.pdf']) {
-                const output = path.join(buildDir, stem + ext);
-                yield* fs.writeFileString(output, '');
-                built.push(output);
-              }
-            }).pipe(Effect.orDie),
-        },
+        (location) =>
+          Effect.gen(function* () {
+            const buildDir = path.join(workspace, 'build');
+            const stem = path.basename(location.absolutePath, '.tex');
+            yield* fs.makeDirectory(buildDir, { recursive: true });
+            for (const ext of ['.aux', '.log', '.pdf']) {
+              const output = path.join(buildDir, stem + ext);
+              yield* fs.writeFileString(output, '');
+              built.push(output);
+            }
+          }).pipe(Effect.orDie),
       );
       yield* Scope.close(files, Exit.void);
 

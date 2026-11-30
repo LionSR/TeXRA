@@ -131,7 +131,7 @@ describe('latexdiff shadow output', () => {
           operation: yield* Semaphore.make(1),
           onError: () => Effect.void,
         },
-        { openBuildDisplay: () => Effect.void },
+        () => Effect.void,
       ).pipe(Effect.provide(tool.layer));
 
       const diffArgs = tool.calls

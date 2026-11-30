@@ -1,7 +1,7 @@
 /**
  * One Lean LSP server per workspace root, as a scoped service.
  *
- * `LeanServer.layer(options)` spawns `lake env lean --server` from the
+ * `LeanServer.layer(root)` spawns `lake env lean --server` from the
  * project root through the `ChildProcessSpawner`, runs the JSON-RPC pipeline
  * over the child's stdio, completes the `initialize` handshake racing the
  * process exit (a spawn failure or early death fails the layer with
@@ -132,9 +132,6 @@ type LeanRequestError =
   | JsonRpcRequestError
   | JsonRpcConnectionDisposed;
 
-interface LeanServerOptions {
-  readonly workspaceRoot: string;
-}
 
 export class LeanServer extends Context.Service<
   LeanServer,
@@ -171,12 +168,12 @@ export class LeanServer extends Context.Service<
   }
 >()('@texra-ai/texra/tools/LeanServer') {
   static readonly layer = (
-    options: LeanServerOptions,
+    root: string,
   ): Layer.Layer<
     LeanServer,
     LeanStartError,
     ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
-  > => Layer.effect(LeanServer)(make(options));
+  > => Layer.effect(LeanServer)(make(root));
 }
 
 /** What Lean has said about the open version of a file. */
@@ -235,9 +232,9 @@ function describeEnd(
   };
 }
 
-const make = ({
-  workspaceRoot: root,
-}: LeanServerOptions): Effect.Effect<
+const make = (
+  root: string,
+): Effect.Effect<
   LeanServer['Service'],
   LeanStartError,
   ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Scope.Scope
