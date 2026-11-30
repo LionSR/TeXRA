@@ -33,6 +33,20 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Graceful whole-window cross-fade on explicit theme changes. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--wa-transition-slow);
+  animation-timing-function: var(--wa-transition-easing);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0ms;
+  }
+}
+
 /* Custom elements need an explicit `[hidden]` rule — the user-agent
    stylesheet's `[hidden] { display: none }` doesn't reach into wa-button's
    shadow DOM consistently. */
@@ -53,7 +67,7 @@ wa-dialog.desktop-overlay::part(dialog) {
   border: var(--border-thin) solid var(--wa-color-menu-border);
   border-radius: var(--wa-border-radius-xl);
   background: var(--wa-color-surface-default);
-  box-shadow: var(--desktop-shadow-lg);
+  box-shadow: var(--desktop-shadow-lg), var(--desktop-edge-highlight);
 }
 
 wa-dialog.desktop-overlay::part(body) {

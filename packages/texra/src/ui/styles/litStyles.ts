@@ -125,10 +125,10 @@ export const designTokens: CSSResult = css`
     /* Seams. Alpha hairlines for the places a border is load-bearing (settings
        rows, code blocks, inputs); large regions separate by a background step
        instead. */
-    --border-hairline: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 10%));
+    --border-hairline: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 8%));
     --border-hairline-strong: light-dark(
       rgb(0 0 0 / 15%),
-      rgb(255 255 255 / 20%)
+      rgb(255 255 255 / 13%)
     );
 
     /* Control geometry, consumed by controlStyles.ts.
@@ -153,8 +153,8 @@ export const designTokens: CSSResult = css`
       --wa-field-focus-halo,
       0 0 0 1px var(--wa-color-focus)
     );
-    --control-fill: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 5%));
-    --control-fill-hover: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 9%));
+    --control-fill: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 4%));
+    --control-fill-hover: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 8%));
     --row-height: var(--wa-row-height, 36px);
     --row-radius: var(--border-radius-medium);
     --row-padding: var(--wa-row-padding, 6px 10px);
@@ -231,6 +231,12 @@ export const designTokens: CSSResult = css`
     font-size: var(--wa-tooltip-font-size);
     font-weight: var(--font-weight-normal);
     line-height: var(--line-height-normal);
+  }
+
+  wa-tooltip::part(body) {
+    box-shadow:
+      var(--wa-shadow-s),
+      var(--wa-surface-edge-highlight, inset 0 0 0 0 transparent);
   }
 
   /* Honor the OS-level reduced-motion preference inside every shadow root

@@ -19,79 +19,83 @@
      All components receive this palette through the Web Awesome bridge. */
   /* The main process paints these two before the renderer loads
      (`desktopBrowserWindow.ts`); change them together. */
-  --desktop-color-background: light-dark(#fbfcfe, #1b1e23);
-  --desktop-color-foreground: light-dark(#202632, #e9edf3);
-  --desktop-color-muted: light-dark(#626d7d, #a8b1be);
+  --desktop-color-background: light-dark(#fbfcfe, #16191d);
+  --desktop-color-foreground: light-dark(#202632, #e8ebef);
+  --desktop-color-muted: light-dark(#626d7d, #b2b7c0);
 
   /* Surface ladder. Opaque neutral steps keep nested panels legible without
      translucent blue layers compounding into unrelated colors. */
-  --desktop-color-sidebar: light-dark(#f0f2f6, #14171c);
-  --desktop-color-sidebar-header: light-dark(#e8ecf2, #242930);
+  --desktop-color-sidebar: light-dark(#f0f2f6, #111317);
+  --desktop-color-sidebar-header: light-dark(#e8ecf2, #1f2329);
 
   /* Seams are intentionally quiet: enough contrast to explain containment,
      but never strong enough to make every region look like a card. */
-  --desktop-color-border: light-dark(#dfe4ec, #30363f);
-  --desktop-color-widget-border: light-dark(#cbd3df, #434c5b);
-  --desktop-edge-highlight: light-dark(
-    none,
-    inset 0 1px 0 rgb(255 255 255 / 4%)
-  );
+  --desktop-color-border: light-dark(#dfe4ec, #252930);
+  --desktop-color-widget-border: light-dark(#cbd3df, #313640);
+  --desktop-edge-highlight: inset 0 1px 0
+    light-dark(transparent, rgb(255 255 255 / 6%));
 
   /* Inputs, and the composer with them: on warm paper the composer is the
      one bright card, the place the eye should land. */
   --conversation-width: 800px;
   --conversation-gutter: 28px;
   --composer-background: var(--desktop-color-input-background);
-  --desktop-color-input-background: light-dark(#ffffff, #222730);
-  --desktop-color-input-border: light-dark(#cbd3df, #434c5b);
-  --desktop-color-input-foreground: light-dark(#202632, #e9edf3);
+  --desktop-color-input-background: light-dark(#ffffff, #1c1f24);
+  --desktop-color-input-border: light-dark(#cbd3df, #313640);
+  --desktop-color-input-foreground: light-dark(#202632, #e8ebef);
   /* Placeholders sit at 4.5:1+ on the input surface: a placeholder is often a
      control's only visible label, so it must meet normal-text contrast. */
-  --desktop-color-placeholder: light-dark(#6b7585, #9fa9b8);
+  --desktop-color-placeholder: light-dark(#6b7585, #9ea5b0);
 
   /* The blue interaction accent remains separate from status colors defined in
-     the semantic palette below. */
-  --desktop-color-accent: light-dark(#3d61bf, #97b5ff);
-  --desktop-color-accent-hover: light-dark(#2f4f9e, #bed0ff);
-  --desktop-color-accent-subtle: light-dark(#e7edfc, #29354d);
-  --desktop-color-focus: light-dark(#3d61bf, #97b5ff);
+     the semantic palette below. Filled brand surfaces (`--desktop-color-accent`)
+     stay rich enough for crisp white ink in both modes, while text/link/focus
+     accents (`--desktop-color-accent-ink`) lift in dark mode for readability. */
+  --desktop-color-accent: light-dark(#3d61bf, #3b64c2);
+  --desktop-color-accent-hover: light-dark(#2f4f9e, #456dc9);
+  --desktop-color-accent-ink: light-dark(#3d61bf, #92b7ff);
+  --desktop-color-accent-ink-hover: light-dark(#2f4f9e, #b6cfff);
+  --desktop-color-accent-subtle: light-dark(#e7edfc, #1d273b);
+  --desktop-color-focus: var(--desktop-color-accent-ink);
 
-  --desktop-color-button-secondary: light-dark(#e9edf3, #252b34);
-  --desktop-color-button-secondary-hover: light-dark(#dee5ef, #303949);
-  --desktop-color-toolbar-active: light-dark(#e7edfc, #29354d);
-  --desktop-color-toolbar-hover: light-dark(#e3e9f2, #252b34);
-  --desktop-color-menu-background: light-dark(#ffffff, #252b34);
-  --desktop-color-menu-border: light-dark(#dfe4ec, #434c5b);
+  --desktop-color-button-secondary: light-dark(#e9edf3, #20242a);
+  --desktop-color-button-secondary-hover: light-dark(#dee5ef, #282d35);
+  --desktop-color-toolbar-active: light-dark(#e7edfc, #1d273b);
+  --desktop-color-toolbar-hover: light-dark(#e3e9f2, #20242a);
+  --desktop-color-menu-background: light-dark(#ffffff, #22262d);
+  --desktop-color-menu-border: light-dark(#dfe4ec, #323843);
 
   /* Neutral, restrained elevation. No colored glow: raised surfaces should
      feel close to the canvas, not like floating blue glass. */
-  --desktop-color-shadow: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 32%));
-  --desktop-shadow-lg: light-dark(
-    0 18px 48px rgb(0 0 0 / 14%),
-    0 24px 64px rgb(0 0 0 / 38%)
-  );
+  --desktop-color-shadow: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 42%));
+  --desktop-shadow-lg: 0 18px 48px
+    light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 56%));
 
   /* Semantic status colors remain chromatic and independent from the neutral
-     interaction accent. */
-  --desktop-color-error: light-dark(#c2303c, #ff7a85);
-  --desktop-color-warning: light-dark(#a16207, #ffcf5c);
+     interaction accent. Dark values restrain chroma to avoid glare on dark
+     surfaces while preserving WCAG AA and APCA >= 60 contrast. */
+  --desktop-color-error: light-dark(#c2303c, #fca2a2);
+  --desktop-color-error-fill: light-dark(#c2303c, #b83b41);
+  --desktop-color-warning: light-dark(#a16207, #eec36e);
+  --desktop-color-warning-fill: light-dark(#a16207, #9d6010);
   --desktop-color-warning-background: light-dark(
     #fdf6e3,
-    rgb(255 207 92 / 13%)
+    rgb(238 195 110 / 10%)
   );
-  --desktop-color-info: light-dark(#087ea4, #74c7ec);
-  --desktop-color-success: light-dark(#0a7a54, #56e0a0);
+  --desktop-color-info: light-dark(#087ea4, #78c9e9);
+  --desktop-color-success: light-dark(#0a7a54, #77d4a5);
+  --desktop-color-success-fill: light-dark(#0a7a54, #177c56);
   --desktop-color-success-background: light-dark(
     #e3f7ee,
-    rgb(86 224 160 / 12%)
+    rgb(119 212 165 / 10%)
   );
-  --desktop-color-error-background: light-dark(#fdecee, rgb(255 122 133 / 12%));
-  --desktop-color-orange: light-dark(#c2410c, #ff9d54);
-  --desktop-color-yellow: light-dark(#a16207, #ffcf5c);
-  --desktop-color-purple: light-dark(#7c3aed, #b183ff);
+  --desktop-color-error-background: light-dark(#fdecee, rgb(252 162 162 / 11%));
+  --desktop-color-orange: light-dark(#c2410c, #f4a474);
+  --desktop-color-yellow: light-dark(#a16207, #eec36e);
+  --desktop-color-purple: light-dark(#7c3aed, #bda9fa);
   --desktop-color-terminal-selection: light-dark(
     #e7e7e7,
-    rgb(255 255 255 / 18%)
+    rgb(146 183 255 / 22%)
   );
 }
 
@@ -130,7 +134,7 @@
   --wa-icon-size: 14px;
   --wa-font-size-s: var(--wa-type-small);
   --wa-font-size-xs: var(--wa-type-caption);
-  --wa-surface-hover: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 6%));
+  --wa-surface-hover: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 5%));
   --wa-surface-active: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 9%));
   --wa-surface-selected: var(--desktop-color-accent-subtle);
   --wa-font-weight-normal: var(--desktop-font-weight, 400);
@@ -143,8 +147,8 @@
   /* Surface / text. */
   --wa-color-text-normal: var(--desktop-color-foreground);
   --wa-color-text-quiet: var(--desktop-color-muted);
-  --wa-color-text-link: var(--desktop-color-accent);
-  --wa-color-text-link-active: var(--desktop-color-accent-hover);
+  --wa-color-text-link: var(--desktop-color-accent-ink);
+  --wa-color-text-link-active: var(--desktop-color-accent-ink-hover);
   --wa-color-text-preformat: var(--desktop-color-input-foreground);
   --wa-color-text-placeholder: var(--desktop-color-placeholder);
   --wa-color-surface-default: var(--desktop-color-background);
@@ -155,6 +159,11 @@
   --wa-color-surface-lowered: var(--desktop-color-sidebar);
   --wa-color-surface-border: var(--desktop-color-border);
   --wa-color-surface-shadow: var(--desktop-color-shadow);
+  --wa-surface-edge-highlight: var(--desktop-edge-highlight);
+  --wa-color-overlay-modal: light-dark(rgb(15 20 30 / 32%), rgb(6 8 11 / 62%));
+  --wa-shadow-s: 0 2px 8px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 38%));
+  --wa-shadow-m: 0 6px 20px light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 48%));
+  --wa-shadow-l: 0 14px 36px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 54%));
 
   --wa-color-focus: var(--desktop-color-focus);
   --wa-focus-ring-style: solid;
@@ -167,6 +176,7 @@
   --wa-form-control-background-color: var(--desktop-color-input-background);
   --wa-form-control-text-color: var(--desktop-color-input-foreground);
   --wa-form-control-border-color: var(--desktop-color-input-border);
+  --wa-form-control-activated-color: var(--desktop-color-accent);
   --wa-form-control-placeholder-color: var(--desktop-color-placeholder);
   --wa-form-control-value-color: var(--desktop-color-input-foreground);
   --wa-form-control-value-line-height: 1.5;
@@ -180,27 +190,27 @@
 
   /* Brand variant — primary buttons, links, focus accents. */
   --wa-color-brand-fill-loud: var(--desktop-color-accent);
-  --wa-color-brand-on-loud: light-dark(#ffffff, #1d1a20);
+  --wa-color-brand-on-loud: #ffffff;
   --wa-color-brand-border-loud: transparent;
   --wa-color-brand-fill-quiet: var(--desktop-color-accent-subtle);
   --wa-color-brand-border-quiet: color-mix(
     in srgb,
-    var(--desktop-color-accent) 28%,
+    var(--desktop-color-accent-ink) 26%,
     transparent
   );
-  --wa-color-brand-on-quiet: var(--desktop-color-accent-hover);
+  --wa-color-brand-on-quiet: light-dark(#2f4f9e, #a0c1ff);
   --wa-color-brand-fill-normal: var(--desktop-color-accent-subtle);
   --wa-color-brand-border-normal: var(--wa-color-brand-border-quiet);
-  --wa-color-brand-on-normal: var(--desktop-color-accent-hover);
+  --wa-color-brand-on-normal: var(--wa-color-brand-on-quiet);
 
   /* Warning variant. */
-  --wa-color-warning-fill-loud: var(--desktop-color-warning);
-  --wa-color-warning-on-loud: light-dark(#ffffff, #241a00);
+  --wa-color-warning-fill-loud: var(--desktop-color-warning-fill);
+  --wa-color-warning-on-loud: #ffffff;
   --wa-color-warning-border-loud: transparent;
   --wa-color-warning-fill-quiet: var(--desktop-color-warning-background);
   --wa-color-warning-border-quiet: color-mix(
     in srgb,
-    var(--desktop-color-warning) 34%,
+    var(--desktop-color-warning) 28%,
     transparent
   );
   --wa-color-warning-on-quiet: var(--desktop-color-warning);
@@ -209,13 +219,13 @@
   --wa-color-warning-on-normal: var(--desktop-color-warning);
 
   /* Danger variant. */
-  --wa-color-danger-fill-loud: var(--desktop-color-error);
-  --wa-color-danger-on-loud: light-dark(#ffffff, #2a0d10);
+  --wa-color-danger-fill-loud: var(--desktop-color-error-fill);
+  --wa-color-danger-on-loud: #ffffff;
   --wa-color-danger-border-loud: transparent;
   --wa-color-danger-fill-quiet: var(--desktop-color-error-background);
   --wa-color-danger-border-quiet: color-mix(
     in srgb,
-    var(--desktop-color-error) 34%,
+    var(--desktop-color-error) 28%,
     transparent
   );
   --wa-color-danger-on-quiet: var(--desktop-color-error);
@@ -224,13 +234,13 @@
   --wa-color-danger-on-normal: var(--desktop-color-error);
 
   /* Success variant. */
-  --wa-color-success-fill-loud: var(--desktop-color-success);
-  --wa-color-success-on-loud: light-dark(#ffffff, #04241a);
+  --wa-color-success-fill-loud: var(--desktop-color-success-fill);
+  --wa-color-success-on-loud: #ffffff;
   --wa-color-success-border-loud: transparent;
   --wa-color-success-fill-quiet: var(--desktop-color-success-background);
   --wa-color-success-border-quiet: color-mix(
     in srgb,
-    var(--desktop-color-success) 34%,
+    var(--desktop-color-success) 28%,
     transparent
   );
   --wa-color-success-on-quiet: var(--desktop-color-success);
@@ -286,7 +296,10 @@
   --wa-control-padding-inline: 8px;
   --wa-form-control-border-radius: var(--wa-border-radius-m);
   --wa-field-focus-halo: 0 0 0 3px
-    color-mix(in srgb, var(--desktop-color-focus) 20%, transparent);
+    light-dark(
+      color-mix(in srgb, var(--desktop-color-focus) 20%, transparent),
+      color-mix(in srgb, var(--desktop-color-focus) 26%, transparent)
+    );
 
   /* The semantic tokens (type ramp, control geometry, overlays, seams,
      motion) are not declared here: packages/texra/src/ui/styles/litStyles.ts defines them
@@ -299,7 +312,7 @@
   --wa-color-button-border: transparent;
   --wa-color-button-separator: light-dark(
     rgb(255 255 255 / 38%),
-    rgb(0 0 0 / 20%)
+    rgb(255 255 255 / 26%)
   );
 
   /* Lists — no native WA equivalent yet (#3690). */
@@ -325,11 +338,11 @@
   /* Diff editor. */
   --wa-color-diff-inserted: light-dark(
     rgb(46 160 67 / 15%),
-    rgb(46 160 67 / 30%)
+    rgb(119 212 165 / 16%)
   );
   --wa-color-diff-removed: light-dark(
     rgb(248 81 73 / 15%),
-    rgb(248 81 73 / 30%)
+    rgb(252 162 162 / 17%)
   );
 
   /* Git decoration. */
@@ -357,8 +370,8 @@
     rgb(31 35 40 / 6%),
     rgb(255 255 255 / 4%)
   );
-  --wa-color-editor-find-match: light-dark(#fff8c5, #623315);
-  --wa-color-editor-find-match-highlight: light-dark(#ffe09c, #4a3219);
+  --wa-color-editor-find-match: light-dark(#fff8c5, #5c3d1e);
+  --wa-color-editor-find-match-highlight: light-dark(#ffe09c, #3d2c1b);
   --wa-color-editor-find-match-highlight-fg: var(--desktop-color-foreground);
 
   /* Tabs. */
@@ -388,21 +401,21 @@
   --wa-color-terminal-foreground: var(--desktop-color-foreground);
   --wa-color-terminal-selection-bg: var(--desktop-color-terminal-selection);
   --wa-color-terminal-cursor: var(--desktop-color-foreground);
-  --wa-color-terminal-ansi-black: light-dark(#24292f, #6e7681);
-  --wa-color-terminal-ansi-blue: var(--desktop-color-accent);
-  --wa-color-terminal-ansi-cyan: light-dark(#1b7c83, #4ec9b0);
+  --wa-color-terminal-ansi-black: light-dark(#24292f, #636b78);
+  --wa-color-terminal-ansi-blue: var(--desktop-color-accent-ink);
+  --wa-color-terminal-ansi-cyan: light-dark(#1b7c83, #6ecfd0);
   --wa-color-terminal-ansi-green: var(--desktop-color-success);
-  --wa-color-terminal-ansi-magenta: light-dark(#8250df, #c586c0);
+  --wa-color-terminal-ansi-magenta: light-dark(#8250df, #d9a6e8);
   --wa-color-terminal-ansi-red: var(--desktop-color-error);
-  --wa-color-terminal-ansi-white: light-dark(#6e7781, #cccccc);
+  --wa-color-terminal-ansi-white: light-dark(#6e7781, #d4d9e1);
   --wa-color-terminal-ansi-yellow: var(--desktop-color-yellow);
-  --wa-color-terminal-ansi-bright-black: light-dark(#6e7781, #666666);
-  --wa-color-terminal-ansi-bright-blue: light-dark(#0550ae, #3794ff);
-  --wa-color-terminal-ansi-bright-cyan: light-dark(#1b7c83, #39cccc);
+  --wa-color-terminal-ansi-bright-black: light-dark(#6e7781, #7b8494);
+  --wa-color-terminal-ansi-bright-blue: light-dark(#0550ae, #a6c4ff);
+  --wa-color-terminal-ansi-bright-cyan: light-dark(#1b7c83, #8be0df);
   --wa-color-terminal-ansi-bright-green: var(--desktop-color-success);
-  --wa-color-terminal-ansi-bright-magenta: light-dark(#8250df, #d670d6);
+  --wa-color-terminal-ansi-bright-magenta: light-dark(#8250df, #e2b4ec);
   --wa-color-terminal-ansi-bright-red: var(--desktop-color-error);
-  --wa-color-terminal-ansi-bright-white: light-dark(#57606a, #ffffff);
+  --wa-color-terminal-ansi-bright-white: light-dark(#57606a, #f3f5f8);
   --wa-color-terminal-ansi-bright-yellow: var(--desktop-color-yellow);
 
   /* Web Awesome canonical space scale — kept in sync with WA default theme. */
@@ -458,13 +471,15 @@ body.vscode-high-contrast-light {
   --desktop-color-sidebar-header: Canvas;
   --desktop-color-border: CanvasText;
   --desktop-color-widget-border: CanvasText;
-  --desktop-edge-highlight: none;
+  --desktop-edge-highlight: inset 0 0 0 0 transparent;
   --desktop-color-input-background: Field;
   --desktop-color-input-border: CanvasText;
   --desktop-color-input-foreground: FieldText;
   --desktop-color-placeholder: GrayText;
   --desktop-color-accent: Highlight;
   --desktop-color-accent-hover: Highlight;
+  --desktop-color-accent-ink: LinkText;
+  --desktop-color-accent-ink-hover: LinkText;
   --desktop-color-accent-subtle: Canvas;
   --desktop-color-focus: Highlight;
   --desktop-color-button-secondary: ButtonFace;
@@ -474,15 +489,18 @@ body.vscode-high-contrast-light {
   --desktop-color-menu-background: Canvas;
   --desktop-color-menu-border: CanvasText;
   --desktop-color-shadow: transparent;
-  --desktop-shadow-lg: none;
+  --desktop-shadow-lg: 0 0 0 0 transparent;
   /* Error/warning FOREGROUNDS stay CanvasText: Mark is a background keyword
      paired with MarkText, so as text on Canvas its contrast is OS-defined and
      can fail (yellow-on-white ≈1.6:1). Loud fills below re-pin the Mark chip
      pairing explicitly; text roles differentiate by weight/icon instead. */
   --desktop-color-error: CanvasText;
+  --desktop-color-error-fill: Mark;
   --desktop-color-warning: CanvasText;
+  --desktop-color-warning-fill: Mark;
   --desktop-color-info: Highlight;
   --desktop-color-success: Highlight;
+  --desktop-color-success-fill: Highlight;
   --desktop-color-warning-background: Canvas;
   --desktop-color-error-background: Canvas;
   --desktop-color-success-background: Canvas;
@@ -492,6 +510,8 @@ body.vscode-high-contrast-light {
      dictate contrast. Accent fills carry their system text pair. */
   --wa-color-brand-on-loud: HighlightText;
   --wa-color-brand-border-loud: CanvasText;
+  --wa-color-brand-on-quiet: LinkText;
+  --wa-color-brand-on-normal: LinkText;
   --wa-color-success-on-loud: HighlightText;
   --wa-color-text-link: LinkText;
   --wa-color-text-link-active: LinkText;
@@ -501,6 +521,9 @@ body.vscode-high-contrast-light {
   --wa-color-warning-border-quiet: Mark;
   --wa-color-danger-border-quiet: Mark;
   --wa-color-success-border-quiet: Highlight;
+  --wa-shadow-s: 0 0 0 0 transparent;
+  --wa-shadow-m: 0 0 0 0 transparent;
+  --wa-shadow-l: 0 0 0 0 transparent;
 
   /* Loud fills keep the Mark chip: a Mark background with MarkText on it is
      the OS-guaranteed pairing, unlike Mark as a foreground on Canvas. */

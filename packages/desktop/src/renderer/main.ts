@@ -75,17 +75,17 @@ import {
   DESKTOP_PROJECT_COMMANDS,
   type DesktopDrainProgress,
 } from '../shared/desktopProjectMessages';
-import { DESKTOP_SHELL_COMMANDS } from '../shared/desktopShellMessages';
+import {
+  DESKTOP_SHELL_COMMANDS,
+  DesktopThemePreferenceSchema,
+} from '../shared/desktopShellMessages';
 import {
   resolveDesktopPushes,
   resolveSessionWire,
 } from '../shared/hostBridgeChannels';
 import { createDesktopPromptOverlay } from './promptOverlay';
 import { createDiscardChangesDialog } from './discardDialog';
-import {
-  createDesktopSettingsDialog,
-  DesktopThemePreferenceSchema,
-} from './settingsDialog';
+import { createDesktopSettingsDialog } from './settingsDialog';
 import { createLogsPane } from './logsPane';
 import { createProjectWorkbench } from './projectWorkbench';
 import { injectXtermStyles } from './terminalPane';
@@ -145,6 +145,7 @@ const appearance = new PersistedState(
 );
 const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
 const forcedColors = window.matchMedia('(forced-colors: active)');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 function currentTheme() {
   if (forcedColors.matches) return DESKTOP_THEME_KIND.HIGH_CONTRAST;
   const preference = appearance.getState().theme;
@@ -154,12 +155,35 @@ function currentTheme() {
 }
 function applyTheme(): void {
   const theme = currentTheme();
+  const forced = forcedColors.matches;
+  const dark = forced ? darkScheme.matches : theme !== DESKTOP_THEME_KIND.LIGHT;
   // light-dark() tokens and native form controls must follow the chosen
-  // appearance even when it differs from the operating system.
-  document.documentElement.style.colorScheme =
-    theme === DESKTOP_THEME_KIND.LIGHT ? 'light' : 'dark';
+  // appearance even when it differs from the operating system. Under forced
+  // colors, follow the OS polarity and hand nativeTheme back to `system` so
+  // light high-contrast themes never inherit dark window chrome.
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   applyHostBodyTheme(theme);
   for (const project of projectWorkbenches.values()) project.setTheme(theme);
+  postToMain({
+    command: DESKTOP_SHELL_COMMANDS.SET_THEME,
+    preference: forced ? 'system' : appearance.getState().theme,
+    dark,
+  });
+}
+/** Cross-fade the whole window (including canvas widgets and shadow roots) on
+ *  an explicit theme switch, falling back to an instant swap under reduced
+ *  motion or when the theme did not change. */
+function transitionTheme(previous: ReturnType<typeof currentTheme>): void {
+  const next = currentTheme();
+  if (
+    previous === next ||
+    reducedMotion.matches ||
+    typeof document.startViewTransition !== 'function'
+  ) {
+    applyTheme();
+    return;
+  }
+  document.startViewTransition(applyTheme);
 }
 darkScheme.addEventListener('change', applyTheme);
 forcedColors.addEventListener('change', applyTheme);
@@ -357,8 +381,9 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
 const settingsDialog = createDesktopSettingsDialog(appRoot, {
   getTheme: () => appearance.getState().theme,
   setTheme: (theme) => {
+    const previous = currentTheme();
     appearance.setState({ theme });
-    applyTheme();
+    transitionTheme(previous);
   },
 });
 

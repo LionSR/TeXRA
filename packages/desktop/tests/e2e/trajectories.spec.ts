@@ -426,10 +426,71 @@ test('appearance settings override the system and remember the choice', async ()
   await expectTheme('light');
   await chooseDesktopTheme(page, 'system');
   await expectTheme('dark');
+  async function readWindowChrome() {
+    return launched.app.evaluate(({ BrowserWindow, nativeTheme }) => ({
+      themeSource: nativeTheme.themeSource,
+      background:
+        BrowserWindow.getAllWindows()[0]?.getBackgroundColor().toLowerCase() ??
+        '',
+    }));
+  }
+
   await page.emulateMedia({ colorScheme: 'light' });
   await expectTheme('light');
-  await page.emulateMedia({ forcedColors: 'active' });
+  await expect
+    .poll(readWindowChrome)
+    .toEqual({ themeSource: 'system', background: '#fbfcfe' });
+  await chooseDesktopTheme(page, 'dark');
+  await expect
+    .poll(readWindowChrome)
+    .toEqual({ themeSource: 'dark', background: '#16191d' });
+  // Toggling light forced-colors on must hand nativeTheme back to `system`
+  // and switch native chrome to light rather than keeping the dark override.
+  await page.emulateMedia({ forcedColors: 'active', colorScheme: 'light' });
   await expect(page.locator('body')).toHaveClass(/vscode-high-contrast/);
+  await expect
+    .poll(readWindowChrome)
+    .toEqual({ themeSource: 'system', background: '#fbfcfe' });
+  await page.emulateMedia({ forcedColors: 'active', colorScheme: 'dark' });
+  await expect
+    .poll(readWindowChrome)
+    .toEqual({ themeSource: 'system', background: '#16191d' });
   await page.emulateMedia({ forcedColors: 'none', colorScheme: 'dark' });
   await expectTheme('dark');
+  await chooseDesktopTheme(page, 'system');
+  await expectTheme('dark');
+
+  // Verify shadow tokens and comma-separated edge highlights resolve to valid
+  // shadows in both themes (light-dark() on whole shadows or `, none` in a
+  // list would collapse the computed box-shadow to `none`).
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expectTheme(theme);
+    const computedShadows = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      document.body.append(probe);
+      const read = (value: string) => {
+        probe.style.boxShadow = '';
+        probe.style.boxShadow = value;
+        return getComputedStyle(probe).boxShadow;
+      };
+      const results = {
+        focusHalo: read('var(--wa-field-focus-halo)'),
+        shadowS: read('var(--wa-shadow-s)'),
+        shadowM: read('var(--wa-shadow-m)'),
+        shadowL: read('var(--wa-shadow-l)'),
+        dialogShadow: read(
+          'var(--desktop-shadow-lg), var(--desktop-edge-highlight)',
+        ),
+        menuShadow: read(
+          'var(--wa-shadow-m), var(--wa-surface-edge-highlight, inset 0 0 0 0 transparent)',
+        ),
+      };
+      probe.remove();
+      return results;
+    });
+    for (const [key, value] of Object.entries(computedShadows)) {
+      expect(value, `${theme} ${key}`).not.toBe('none');
+    }
+  }
 });
