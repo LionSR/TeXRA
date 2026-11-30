@@ -45,7 +45,11 @@ Each entry changes something a user sees unless it says otherwise.
    `<wa-tag size="s">` themselves (`SubscriptionSection.ts`, `PluginCard.ts`,
    `LaTeXTab.ts`, `SkillsTab.ts`, the last with no variant);
    `renderStatusBadge` requires an icon.
-7. **Caption text is restated.** Sixteen rules in the settings sheets and
+7. **Closed on 2026-11-30 for the Lit sheets:** the rules there that wrote
+   the pair interpolate `captionDeclarations` (`styles/commonViewStyles.ts`),
+   but for `.message-timestamp` (`styles/messageHeaderStyles.ts`) and
+   `.menu-choice small` (`SessionComposer.ts`), held by an open PR; the
+   desktop's plain CSS files cannot interpolate and keep theirs. It read: **Caption text is restated.** Sixteen rules in the settings sheets and
    two desktop sheets pair `--font-size-xs` with `--color-text-secondary`;
    nine more pair `--font-size-sm` with it. A `captionDeclarations` block
    beside `truncateDeclarations` would hold the first. No visible change.

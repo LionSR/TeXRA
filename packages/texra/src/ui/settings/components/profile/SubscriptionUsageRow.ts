@@ -15,6 +15,7 @@ import {
   subscriptionUsageWindowLabel,
 } from '@ui/copy/subscriptionUsage';
 import { TexraElement } from '@ui/litBase';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { quotaBarStyles, renderQuotaBar } from '@ui/wa/quotaBar';
 
@@ -77,8 +78,7 @@ export class SubscriptionUsageRow extends TexraElement {
 
       .usage-updated,
       .usage-unavailable-detail {
-        color: var(--color-text-secondary);
-        font-size: var(--font-size-xs);
+        ${captionDeclarations}
       }
 
       @container settings (max-width: 520px) {
