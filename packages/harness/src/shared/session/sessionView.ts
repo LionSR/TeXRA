@@ -106,8 +106,6 @@ const RunViewSchema = Schema.Struct({
   output: Schema.NullOr(RunEndSchema.fields.output),
   /** What the run's banner says (`RunNoticeSchema`); null: nothing. */
   statusNotice: Schema.NullOr(RunNoticeSchema),
-  /** The result its end lost (a `result-lost` error), whatever its outcome. */
-  lost: Schema.NullOr(Schema.String),
   /** Immutable: the commit ordinal of this run's `run.start`; the
    *  ordering key. */
   createdAt: CommitOrdinalSchema,

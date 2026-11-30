@@ -339,7 +339,6 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     holder: 'none',
     output: null,
     statusNotice: null,
-    lost: null,
     createdAt: event.commit,
     launchedAt: event.at,
     runStartedAt: null,
@@ -464,11 +463,14 @@ function withAggregates(u: Update, run: RunView): RunView {
   if (waiting) approval = 'own';
   else if (children.some((child) => child.approval !== 'none'))
     approval = 'descendant';
+  // The result its end lost (a `result-lost` error), whatever its outcome:
+  // its record holds no end once an activation started it over.
+  const work = runWork(u, run.id);
+  const { end } = work.record;
   let statusNotice: RunView['statusNotice'] = null;
   if (unreadable !== undefined) statusNotice = { kind: unreadable };
-  else if (run.lost !== null)
-    statusNotice = { kind: 'lost', message: run.lost };
-  const work = runWork(u, run.id);
+  else if (end?.error?.kind === 'result-lost')
+    statusNotice = { kind: 'lost', message: end.error.message };
   const next = withDerived(run, {
     holder,
     approval,
@@ -673,13 +675,6 @@ function applyTextChunk(u: Update, chunk: TextChunk): boolean {
 /** A durable event `runRows.ts` does not handle, other than a priced turn. */
 type OwnEvent = Exclude<DisplayRow, SharedRunRow | { type: 'usage' }>;
 
-/** What the run's end left, off its record: nothing once an activation
- *  started the run over. */
-const endOf = ({ end }: RunRows) => ({
-  output: end?.output ?? null,
-  lost: end?.error?.kind === 'result-lost' ? end.error.message : null,
-});
-
 /** What the event changes on its own run, whose `record` already holds it
  *  (topology, session-level fields and the transcript are the caller's). */
 function applyRunEvent(
@@ -706,9 +701,9 @@ function applyRunEvent(
     case 'run.activate':
       // Every activation (the launch, a resume, a follow-up) sets the run
       // running (`applyEvent` puts it there), which clears its outcome; the
-      // tool-call count is the run's and carries over. Its turn's clock
-      // starts here (`applyEvent`).
-      return { ...run, turn: null, ...endOf(record) };
+      // tool-call count is the run's and carries over, its last output does
+      // not. Its turn's clock starts here (`applyEvent`).
+      return { ...run, turn: null, output: null };
     case 'run.config': {
       // A process has no model; any other run is on its newest config's.
       const { config } = event;
@@ -754,9 +749,8 @@ function applyRunEvent(
             title: event.description || run.label,
           };
     case 'run.end':
-      // The run ended (`applyEvent` puts it at its outcome): its output, and
-      // any result its end lost.
-      return { ...run, ...endOf(record) };
+      // The run ended (`applyEvent` puts it at its outcome) with its output.
+      return { ...run, output: event.output };
   }
 }
 
