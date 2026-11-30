@@ -50,8 +50,9 @@ traceable to recently-landed deletions, and no large consolidation.
 
 - `BypassState` (`packages/cli/src/chat/tui/panes/statusBarDisplay.ts`): an
   exported `type BypassState = ReturnType<typeof runBypasses>` with no reader
-  anywhere in the repo (the `runBypasses` function it aliased keeps its two
-  real callers in the same file and elsewhere). Deleted.
+  anywhere in the repo (the `runBypasses` function it aliased keeps its three
+  call sites — `statusBarDisplay.ts:573`, `registerBuiltins.tsx:87`,
+  `sessionStatus.ts:118` — and a harness test assertion). Deleted.
 - `PLAN_CREDITS_SUMMARY` (`packages/texra/src/ui/copy/modelAccess.ts`): an
   exported one-line copy string ("the plan-credits reminder, named once for
   every provider rather than one row per key") with no reader — the per-provider
@@ -68,8 +69,10 @@ traceable to recently-landed deletions, and no large consolidation.
   read only inside its own module (the `settingEnumChoices` return type). Made
   file-local.
 
-The three unexports are in the bundled app packages (`texra`, `cli`), which
-publish no `.d.ts`, so dropping `export` changes nothing a build or another
+The three unexports are all in the bundled app package `packages/texra`
+(`cli` contributed only the deleted `BypassState`, not an unexport); `texra`
+is `"private": true` and `cli` publishes only a bundled `dist`, so neither
+emits a `.d.ts` and dropping `export` changes nothing a build or another
 package sees. The two deletions remove symbols with no repo-wide reference.
 
 ## Confirmed impossible (not a candidate for a tenth run)
@@ -87,9 +90,11 @@ recorded 2026-11-27.
 
 ## The public SDK entry surface is deliberately curated, not dead
 
-A scan of the re-exports from the published entry files found 11 of 43 names on
-`@texra-ai/worldline` and 22 of 220 on `@texra-ai/worldline/schemas` with no
-in-repo consumer outside the harness. **These are not dead.** They are the
+A scan of the re-exports from the published entry files found a minority of
+names on `@texra-ai/worldline` and on `@texra-ai/worldline/schemas` with no
+in-repo consumer outside the harness (roughly a quarter and a tenth; the exact
+fraction depends on how re-export lines are counted, so treat the figures as
+indicative, not a census). **These are not dead.** They are the
 public API embedders write against, tracked on purpose in the api-reports
 (`config/api-reports/`, `packages/{harness,llm}/docs/api/`); "no in-repo
 consumer" is the expected state of an SDK contract. The two deliberate surface
