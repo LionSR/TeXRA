@@ -65,7 +65,7 @@ Exports: 138
 - `noLaterTurn` — `const noLaterTurn: (run: Pick<ToolRun, "entry" | "toolPolicy">) => boolean`
 - `nullishWithDefault` — `function nullishWithDefault: <S extends Schema.Top>(schema: S, fallback: S["Type"], description: string) => decodeTo<toType<S>, optional<NullOr<S>>, never, never>`
 - `optionalInput` — `function optionalInput: <S extends Schema.Top>(schema: S, description: string) => optional<NullOr<S>>`
-- `pathToLocationIn` — `function pathToLocationIn: (workspaceRoot: string | undefined, target: string) => { readonly absolutePath: string; readonly kind: "external"; } | { readonly absolutePath: string; readonly kind: "runStorage"; readonly relativePath: string; readonly runId: string & Brand<"RunId">; } | { readonly absolutePath: string; readonly kind: "workspace"; readonly relativePath: string; }`
+- `pathToLocationIn` — `function pathToLocationIn: (workspaceRoot: string | undefined, target: string) => { readonly absolutePath: string; readonly kind: "external"; } | { readonly absolutePath: string; readonly kind: "workspace"; readonly relativePath: string; }`
 - `PerKeyLane` — `interface PerKeyLane { readonly lock: Semaphore.Semaphore; fibers: number; }`
 - `PerKeyLanes` — `interface PerKeyLanes<Key> { get(key: Key): PerKeyLane | undefined; set(key: Key, lane: PerKeyLane): unknown; delete(key: Key): unknown; }`
 - `PlatformSecrets` — `interface PlatformSecrets extends CredentialStore { listStoredKeys(): Effect.Effect<readonly string[], SecretsFailed>; }`
