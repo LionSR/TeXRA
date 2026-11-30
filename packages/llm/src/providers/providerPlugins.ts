@@ -6,7 +6,7 @@
  * the protocol and default endpoint of each backend.
  *
  * Derived from this list: the provider display name, the API-key provider
- * order and API-key env names (`./providers.ts`), default endpoints
+ * order and API-key env names (`./apiProviders.ts`), default endpoints
  * (`decideModelRoute`). The app owns everything a user
  * sees about a provider beyond its name: key pages, picker grouping and the
  * setup assistant's probe models, as well as the settings over this list —

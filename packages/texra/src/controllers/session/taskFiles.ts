@@ -50,7 +50,7 @@ const TaskFileRoleSchema = Schema.Literals(['input', 'context']);
 export type TaskFileRole = typeof TaskFileRoleSchema.Type;
 
 /**
- * One thing a person named for a run: a path, a directory (its `.tex`
+ * One thing a person named for a run: a path, a directory (its LaTeX
  * files) or a glob, as written; or text the host captured, which is
  * written to a file called `name` that lives as long as the caller's
  * scope. A text source's `text` is read once, after every named path has
@@ -70,7 +70,7 @@ const TaskFilesReasonSchema = Schema.TaggedUnion({
   NotFound: { role: TaskFileRoleSchema, path: Schema.String },
   /** A named glob matched no file. */
   NoMatch: { role: TaskFileRoleSchema, pattern: Schema.String },
-  /** A named directory holds no `.tex` file. */
+  /** A named directory holds no LaTeX file. */
   NoTexFiles: { role: TaskFileRoleSchema, directory: Schema.String },
   /** An agent works in its project, and a named file is outside it. */
   OutsideProject: { role: TaskFileRoleSchema, path: Schema.String },
