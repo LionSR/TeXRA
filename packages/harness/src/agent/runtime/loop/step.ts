@@ -415,9 +415,7 @@ const openStep = Effect.fn('Step.open')(function* (
     const memory = remembers
       ? {
           folders,
-          section: yield* memorySection(folders, {
-            includePaths: includeMemoryPaths,
-          }),
+          section: yield* memorySection(folders, includeMemoryPaths),
         }
       : null;
     const modules = tools.registry.has(SCRIPT_TOOL_NAME) ? imported : {};
