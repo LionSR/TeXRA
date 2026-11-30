@@ -318,7 +318,7 @@ layer(texraHosted, { excludeTestServices: true })(
               new Map([
                 [
                   Context.get(session, SessionRoots).workspace,
-                  [{ id: 'lean4', tools: [], status: 'not-found' as const }],
+                  [{ id: 'lean4', status: 'not-found' as const }],
                 ],
               ]),
             ),

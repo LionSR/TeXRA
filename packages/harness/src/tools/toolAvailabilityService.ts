@@ -16,7 +16,6 @@ import type { ToolDependencyStatus } from '@shared/schemas';
 /** Result of running a single external tool check. */
 export interface ExternalToolCheckResult {
   readonly id: string;
-  readonly tools: readonly string[];
   readonly status: ToolDependencyStatus;
   /** Short status label for the dashboard badge, when the default is too generic. */
   readonly statusLabel?: string;

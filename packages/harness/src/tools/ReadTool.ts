@@ -113,18 +113,18 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
     range: input.range,
   });
 
-  if (emlImages.length > 0) {
-    result.files = yield* Effect.forEach(emlImages, (img) =>
+  if (emlImages.length === 0) return result;
+  return {
+    ...result,
+    files: yield* Effect.forEach(emlImages, (img) =>
       buildBytesAttachment({
         path: img.filename,
         mimeType: img.mimeType,
         bytes: img.bytes,
         description: `Image attachment from email: ${img.filename}`,
       }),
-    );
-  }
-
-  return result;
+    ),
+  };
 });
 
 function getAttachmentConfig(filePath: string): AttachmentKind | null {

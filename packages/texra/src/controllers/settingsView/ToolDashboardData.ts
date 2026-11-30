@@ -109,13 +109,13 @@ export const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(
     for (const { card, plugin } of visible) {
       const result = resultById.get(plugin.id);
       if (result === undefined) continue;
-      const { tools, status, statusLabel, statusDetail } = result;
+      const { status, statusLabel, statusDetail } = result;
       const { actions = [], configNotes, authNote } = card.setup ?? {};
       externalItems.push({
         id: plugin.id,
         name: card.name,
         description: card.description,
-        tools,
+        tools: (plugin.tools ?? []).map(({ definition }) => definition.name),
         setup: {
           status,
           statusLabel,

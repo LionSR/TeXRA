@@ -292,16 +292,13 @@ const probeToolGroup = (
     )(error).pipe(
       Effect.as({
         id: plugin.id,
-        tools: (plugin.tools ?? []).map((tool) => tool.definition.name),
         status: 'unknown' as const,
-        statusLabel: undefined,
         statusDetail: `Availability check failed: ${toErrorMessage(error)}`,
       }),
     );
   const check = Effect.suspend(() => plugin.availability.check(inputs)).pipe(
     Effect.map(({ available, statusLabel, statusDetail }) => ({
       id: plugin.id,
-      tools: (plugin.tools ?? []).map((tool) => tool.definition.name),
       status: available ? ('available' as const) : ('not-found' as const),
       statusLabel,
       statusDetail,
