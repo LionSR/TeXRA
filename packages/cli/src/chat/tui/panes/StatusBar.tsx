@@ -198,13 +198,14 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const quotaRead = useFollowedRead(mount, quotaPlan, readQuota, QUOTA_REFRESH);
   const runStartedAt = displayRun?.runStartedAt ?? undefined;
   const now = useLiveNowMsSince([runStartedAt]);
-  const subscriptionQuota =
+  const quota =
     quotaRead !== undefined && Exit.isSuccess(quotaRead)
-      ? {
-          ...quotaRead.value,
-          windows: currentUsageWindows(quotaRead.value, now),
-        }
+      ? quotaRead.value
       : undefined;
+  const subscriptionQuota =
+    quota === undefined || 'unknown' in quota
+      ? quota
+      : { ...quota, windows: currentUsageWindows(quota, now) };
 
   // Every request awaiting the user: the session view's pending approvals, the
   // same list the modal and the title read.

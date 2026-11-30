@@ -30,7 +30,7 @@ interface PlanRequestProps {
 
 const COMPACT_PLAN_APPROVAL_MAX_ROWS = 7;
 const PLAN_APPROVAL_GOAL_NOTICE_ROWS = 2;
-const PLAN_APPROVAL_HIDDEN_NOUN = 'plan rows';
+const PLAN_APPROVAL_HIDDEN_NOUN = 'plan row';
 /** Run as goal: `r` auto-approves commands only; `a`, the card's key handlers'
  *  "approve broadly" key, also approves edits and agent work. Each has a
  *  short form, so both fit beside y and n on a narrow card. */

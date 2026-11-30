@@ -1,6 +1,9 @@
 // Third-party imports
 import { css, type CSSResult } from 'lit';
 
+// Local imports
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
+
 export const settingsViewStyles: CSSResult[] = [
   css`
     :host {
@@ -188,8 +191,7 @@ export const settingsViewStyles: CSSResult[] = [
     .settings-nav-group-label {
       margin-block-start: var(--wa-space-s);
       padding: var(--wa-space-2xs) var(--wa-space-xs);
-      color: var(--color-text-secondary);
-      font-size: var(--font-size-xs);
+      ${captionDeclarations}
       font-weight: var(--font-weight-medium);
       line-height: var(--line-height-normal);
     }

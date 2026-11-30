@@ -4,12 +4,12 @@ import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest';
 
 import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { TraceEmitter, runEventDraft } from '@agent/trace/TraceEmitter';
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import { prepareEventDraft } from '@controllers/session/rowCodec';
 import type { AgentEvent } from '@shared/session/agentEvent';
 import { buildRunTranscript } from '@shared/session/transcriptUpdate';
 import { EventsFrameSchema } from '@texra/shared/session/sessionFrames';
+import { runStart } from '@test/support/sessionRows';
 import { createTestRunTrace } from '@test/support/sessionTestUtils';
 import type { AgentTrace } from '@texra-ai/worldline/plugins';
 
@@ -54,15 +54,7 @@ describe('logUserMessage', () => {
           _tag: 'event',
           read: 'all',
           event: {
-            type: 'run.start',
-            maxCostUsd: null,
-            aggregateId: draft.aggregateId,
-            identity: { kind: 'agent', agent: 'chat' },
-            takesFollowUps: true,
-            worktree: null,
-            parent: null,
-            provenance: null,
-            grants: NO_APPROVAL_GRANTS,
+            ...runStart(draft.aggregateId, { takesFollowUps: true }),
             seq: 1,
             commit: 1,
             at: 0,

@@ -66,6 +66,12 @@ Held back: `2026-11-27-responsibility-audit-left-open.md` item 2 proposes
 one record for `PlanUsage` and `SubscriptionUsageSnapshot`, whose schema is
 already the union. Take this inside that change.
 
+Landed 2026-11-30, after that change made `PlanUsage`
+(`packages/texra/src/shared/model/subscriptionUsage.ts`) the one record: a
+union of a known plan (`windows`, a required `at`, its `planName`) and an
+unknown one (`unknown` alone). The settings row's and the meters' absent-`at`
+branches are gone; the meters and the status bar narrow on `unknown`.
+
 ## 5. `RunEnding.report` spells "nothing to report" as null or absent
 
 `packages/harness/src/agent/storage/runLifecycle.ts`: three producers pass

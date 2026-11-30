@@ -37,10 +37,12 @@ export const LATEXDIFF_MATH_MARKUP_SETTING = Object.freeze({
   category: 'latexdiff',
   slot: 'workspaceState',
   choices: Object.freeze({
-    off: Object.freeze({ description: 'suppress markup' }),
-    whole: Object.freeze({ description: 'equation-level' }),
-    coarse: Object.freeze({ description: 'within equations' }),
-    fine: Object.freeze({ description: 'small changes inside equations' }),
+    off: Object.freeze({ description: 'No markup.' }),
+    whole: Object.freeze({ description: 'Marks whole equations.' }),
+    coarse: Object.freeze({ description: 'Marks changes within equations.' }),
+    fine: Object.freeze({
+      description: 'Marks small changes inside equations.',
+    }),
   }),
   surfaces: Object.freeze({ settingsView: 'latex' }),
 } as const satisfies TexraSettingRow<typeof MathMarkupSchema.Type>);

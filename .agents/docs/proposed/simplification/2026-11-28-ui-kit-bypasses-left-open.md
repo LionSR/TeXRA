@@ -44,10 +44,8 @@ native control with a local skin and no hand-drawn Ink box, spinner or list.
    hand.** The plan notice pads its line with `fillRows` and the queue
    panel builds its rows in a display function its row budget reads, so
    neither is the one-line move the two request cards were.
-6. **The desktop theme is a three-option select.** The README's rule for
-   two to four exclusive options is a segmented `wa-radio-group`; the row
-   is now `renderSettingsSelectRow`, and the kit has no segmented settings
-   row yet (`ApprovalTab.ts` writes its own).
+6. **Closed on 2026-11-30.** The desktop theme is a segmented
+   `renderSettingsChoiceRow`, as the approval policy is.
 
 7. **The plugin card's tool badge** (`.catalog-tool-badge` in
    `settings/components/plugins/PluginCard.ts`) is the one `<wa-tag>` still

@@ -338,8 +338,8 @@ export const ScriptCallPayloadSchema = Schema.Struct({
   callId: CallIdSchema,
   toolName: Schema.NonEmptyString,
   input: Schema.Json,
-  /** As a response's dispatch fact records it (`DispatchFacts.replay`). */
-  replay: Schema.Literals(['safe', 'unsafe']),
+  /** As a response's dispatch fact records it. */
+  replay: DispatchFactsSchema.fields.replay,
   logId: Schema.NonEmptyString,
   /** The guest's latest `section()` title when it issued the call. */
   section: Schema.NullOr(Schema.String),

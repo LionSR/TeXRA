@@ -40,7 +40,7 @@
  * - a native plugin that runs on another native plugin is withheld when its
  *   name sorts before that plugin's.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { layer } from '@effect/vitest';
@@ -66,6 +66,7 @@ import {
   validationHost,
   waitingAfter,
 } from '@test/support/storeFaults';
+import { linesOf } from '@test/support/fsTestUtils';
 import { setTestApprovalPolicy } from '@test/support/sessionTestUtils';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { toolTable, withNatives } from '@tools/toolTable';
@@ -249,12 +250,6 @@ const pluginFiles = Effect.map(FakeHost, (host) => {
 const until = (storage: string, ready: Parameters<typeof untilStored>[1]) =>
   TestClock.withLive(untilStored(storage, ready));
 
-/** The lines the plugin wrote so far. */
-const eventsIn = (file: string): string[] =>
-  existsSync(file)
-    ? readFileSync(file, 'utf8').split('\n').filter(Boolean)
-    : [];
-
 /** What `runId`'s tool calls answered, in commit order. */
 const toolOutputs = (storage: string, runId: RunId): string[] =>
   storedRows(storage).flatMap((row) => {
@@ -326,8 +321,8 @@ const replaceDuringCall = Effect.fn('replaceDuringCall')(function* (
   yield* until(
     roots.storage,
     () =>
-      eventsIn(files.events).filter((line) => line.startsWith('call '))
-        .length >= n,
+      linesOf(files.events).filter((line) => line.startsWith('call ')).length >=
+      n,
   );
   files.write(revision, options);
   yield* InstalledPlugins.enable('echoes', roots, () => Effect.succeed(true));
@@ -351,8 +346,8 @@ const interruptedOnRevision1 = Effect.gen(function* () {
       yield* until(
         roots.storage,
         () =>
-          eventsIn(files.events).filter((line) => line === 'call rev1')
-            .length >= 2,
+          linesOf(files.events).filter((line) => line === 'call rev1').length >=
+          2,
       );
       return runId;
     }),
@@ -390,7 +385,7 @@ describe(
                 'enabled',
                 'echo rev1',
               ]);
-              expect(eventsIn(files.events)).toStrictEqual([
+              expect(linesOf(files.events)).toStrictEqual([
                 'acquire rev1',
                 'call rev1',
                 'done rev1',
@@ -496,7 +491,7 @@ describe(
                 );
                 // The call that never finishes runs into its deadline.
                 yield* until(roots.storage, () =>
-                  eventsIn(files.events).includes('hang'),
+                  linesOf(files.events).includes('hang'),
                 );
                 yield* TestClock.adjust('61 seconds');
                 yield* until(
@@ -590,7 +585,7 @@ describe(
                 // One session layer for the session, beside the process
                 // layer.
                 expect(
-                  eventsIn(files.events).filter((line) =>
+                  linesOf(files.events).filter((line) =>
                     /^(session )?acquire/.test(line),
                   ),
                 ).toStrictEqual(['acquire rev1', 'session acquire rev1']);
@@ -611,7 +606,7 @@ describe(
                   false,
                 );
                 yield* until(roots.storage, () =>
-                  eventsIn(files.events).includes('call rev1'),
+                  linesOf(files.events).includes('call rev1'),
                 );
                 yield* InstalledPlugins.disable('echoes', roots);
                 files.release(1);
@@ -626,7 +621,7 @@ describe(
                 ]);
                 const [answer] = answersOf(roots.storage, runId);
                 expect(answer).toContain('native_echo is not offered');
-                expect(eventsIn(files.events)).toStrictEqual([
+                expect(linesOf(files.events)).toStrictEqual([
                   'acquire rev1',
                   'call rev1',
                   'done rev1',
@@ -662,7 +657,7 @@ describe(
                   SKIPPED_OUTCOME_UNKNOWN,
                 ]);
                 expect(
-                  eventsIn(files.events).filter((line) =>
+                  linesOf(files.events).filter((line) =>
                     line.startsWith('call'),
                   ),
                 ).toStrictEqual(['call rev1', 'call rev1', 'call rev2']);
@@ -715,7 +710,7 @@ describe(
                   'echo rev1',
                   'echo rev2',
                 ]);
-                const events = eventsIn(files.events);
+                const events = linesOf(files.events);
                 expect(
                   events.filter((line) => line.startsWith('acquire')),
                 ).toStrictEqual(['acquire rev1', 'acquire rev2']);
@@ -784,7 +779,7 @@ describe(
                 expect(warned).toHaveLength(1);
                 // Revision 2 never came up; revision 1 went down once, after
                 // revision 3 came up and before it served a call.
-                const events = eventsIn(files.events);
+                const events = linesOf(files.events);
                 expect(
                   events.filter((line) => /^(acquire|release)/.test(line)),
                 ).toStrictEqual([

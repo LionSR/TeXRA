@@ -7,7 +7,6 @@ import { Effect, Context } from 'effect';
 import { expect } from 'vitest';
 
 // Local imports
-import { generateRunId } from '@texra-ai/worldline/schemas';
 import { guardedToolCall } from '@agent/runtime/loop/toolGuard';
 import { SessionLog } from '@shared/session/runHistory';
 import { createFakeHost } from '@test/support/fakeHost';
@@ -72,8 +71,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         const session = yield* isolatedTestSession(
           createRecordingHost().interactions,
         );
-        const runId = generateRunId();
-        yield* publishTestRunStart(session, runId);
+        const runId = yield* publishTestRunStart(session);
         yield* Context.get(session, SessionLog).drained;
         const requests = yield* autoDecideRequests(session, () => ({
           action: 'reject',

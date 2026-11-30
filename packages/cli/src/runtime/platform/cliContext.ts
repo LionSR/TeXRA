@@ -6,8 +6,6 @@ import {
   Context,
   Effect,
   FileSystem,
-  Config,
-  Option,
   Schema,
   Semaphore,
   type LogLevel,
@@ -22,6 +20,7 @@ import {
   meansAbsent,
   approvalPolicyEnv,
   canonicalizeWorkspaceRoot,
+  envVar,
 } from '@texra-ai/worldline/node';
 import {
   APPROVAL_POLICY_SETTING,
@@ -367,8 +366,8 @@ export interface BuildCliContextInit {
 
 /** One env-tier value from the ambient ConfigProvider, trimmed; blank reads as unset. */
 const envTier = (key: string): Effect.Effect<string | undefined> =>
-  Effect.map(Config.String(key).pipe(Config.option, Effect.orDie), (raw) => {
-    const value = Option.getOrUndefined(raw)?.trim();
+  Effect.map(envVar(key), (raw) => {
+    const value = raw?.trim();
     return value === '' ? undefined : value;
   });
 

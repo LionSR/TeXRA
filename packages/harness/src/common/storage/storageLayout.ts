@@ -19,7 +19,7 @@ import {
   type RunStorageFileLocation,
 } from '@shared/schemas';
 import { normalizeFilePath } from '@utils/core/pathBasics';
-import { getPathSegments, isPathWithin } from '@utils/core/pathCore';
+import { getPathSegments, relativeWithin } from '@utils/core/pathCore';
 import { entryTypeIn } from '@utils/files/fsEntryExists';
 
 import { pathToLocationIn } from './fileLocation';
@@ -33,16 +33,6 @@ export const WORKSPACE_STORAGE_LAYOUT = Object.freeze({
 /** A storage-relative (POSIX) path under the runs directory. */
 function resolveRunStoragePath(...segments: string[]): string {
   return path.posix.join(WORKSPACE_STORAGE_LAYOUT.runs, ...segments);
-}
-
-function runStorageRelativePath(
-  absolutePath: string,
-  runDirectory: string,
-): string | undefined {
-  if (!isPathWithin(runDirectory, absolutePath)) return undefined;
-  return (
-    normalizeFilePath(path.relative(runDirectory, absolutePath)) || undefined
-  );
 }
 
 /** A run's directory under `storageRoot`. */
@@ -61,7 +51,7 @@ export function runStorageLocationUnder(
   if (!path.isAbsolute(absolutePath)) return undefined;
 
   const root = path.join(storageRoot, resolveRunStoragePath());
-  const runRelativePath = runStorageRelativePath(absolutePath, root);
+  const runRelativePath = relativeWithin(root, absolutePath);
   if (!runRelativePath) return undefined;
 
   const [rawRunId, ...entrySegments] = getPathSegments(runRelativePath);

@@ -41,7 +41,7 @@ interface AgentProposalProps {
 }
 
 const FILE_LIMIT = 5;
-const AGENT_PROPOSAL_HIDDEN_NOUN = 'prompt rows';
+const AGENT_PROPOSAL_HIDDEN_NOUN = 'prompt row';
 
 interface MetadataSegment {
   readonly text: string;
@@ -269,7 +269,7 @@ export function AgentProposal(props: AgentProposalProps): React.JSX.Element {
         ))}
       </Box>
       <ScrollableModalText
-        hiddenNoun={script ? 'code rows' : AGENT_PROPOSAL_HIDDEN_NOUN}
+        hiddenNoun={script ? 'code row' : AGENT_PROPOSAL_HIDDEN_NOUN}
         maxRows={maxInstructionRows}
         scrollHint={script ? 'scroll code' : 'scroll prompt'}
         text={proposalText(props.payload)}

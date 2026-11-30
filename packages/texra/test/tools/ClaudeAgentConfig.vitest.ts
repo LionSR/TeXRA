@@ -33,8 +33,7 @@ describe('Claude Code CLI configuration', () => {
     // Deterministic baseline: no API key and no token in the environment.
     // The config dir is one with no login, should a test reach the CLI.
     vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', '');
-    vi.stubEnv('ANTHROPIC_API_KEY', '');
-    delete process.env.ANTHROPIC_API_KEY;
+    vi.stubEnv('ANTHROPIC_API_KEY', undefined);
     vi.stubEnv(
       'CLAUDE_CONFIG_DIR',
       path.join(os.tmpdir(), 'texra-test-no-claude-config'),

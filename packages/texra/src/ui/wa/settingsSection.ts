@@ -3,15 +3,15 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { guard } from 'lit/directives/guard.js';
 import { live } from 'lit/directives/live.js';
 
-// Web Awesome switch, select + input (the rows render them; the input is checked by class)
-import '@awesome.me/webawesome/dist/components/option/option.js';
-import '@awesome.me/webawesome/dist/components/select/select.js';
+// Web Awesome switch, radio group + input (the rows render them; the input
+// and the group are checked by class)
+import '@awesome.me/webawesome/dist/components/radio/radio.js';
 import '@awesome.me/webawesome/dist/components/switch/switch.js';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
+import WaRadioGroup from '@awesome.me/webawesome/dist/components/radio-group/radio-group.js';
 
 // Local imports - utils
 import type { IconName } from '@ui/wa/iconNames';
-import { readSelectValue } from '@ui/wa/selectTemplates';
 
 // Local imports - Web Awesome
 import { waIcon } from './webAwesomeIcons';
@@ -96,7 +96,7 @@ interface SettingsToggleRowOptions {
  *  churn across re-renders the way a counter would. Labels are unique within a
  *  settings page. */
 function settingsRowId(
-  kind: 'toggle' | 'number' | 'select',
+  kind: 'toggle' | 'number' | 'choice',
   label: string,
 ): string {
   return `settings-${kind}-${label
@@ -261,52 +261,74 @@ export function renderSettingsNumberRow(
   `;
 }
 
-interface SettingsSelectRowOptions {
+interface SettingsChoiceRowOptions<T extends string> {
   readonly label: string;
-  readonly description: string;
-  readonly value: string;
+  /** What the setting decides; the chosen option's description follows it. */
+  readonly description?: string;
+  readonly value: T;
   readonly choices: readonly {
-    readonly value: string;
+    readonly value: T;
     readonly label: string;
+    readonly description?: string;
   }[];
-  /** The chosen option's value; never the empty selection. */
-  readonly onChange: (value: string) => void;
+  readonly onChange: (value: T) => void;
 }
 
 /**
- * The select row of a Settings page, for a list too long or too dynamic to
- * show as a segmented group: label and help on the left, the select in the
- * control slot, named by the label and described by the help text.
+ * The row of a Settings page for two to four exclusive options, all visible:
+ * label and help on the left, a segmented radio group in the control slot.
+ * The help is the setting's description followed by the chosen option's.
+ * The group carries the label as well, visually hidden, because Web Awesome
+ * names its internal radio group from it.
  */
-export function renderSettingsSelectRow(
-  options: SettingsSelectRowOptions,
+export function renderSettingsChoiceRow<T extends string>(
+  options: SettingsChoiceRowOptions<T>,
 ): TemplateResult {
-  const id = settingsRowId('select', options.label);
+  const id = settingsRowId('choice', options.label);
+  const chosen = options.choices.find(
+    (choice) => choice.value === options.value,
+  );
+  const help = [options.description, chosen?.description]
+    .filter(Boolean)
+    .join(' ');
   return html`
     <div class="settings-row">
       <div class="settings-row-text">
-        <label class="settings-row-label" for=${id}>${options.label}</label>
-        <span class="settings-row-help" id="${id}-help"
-          >${options.description}</span
+        <span class="settings-row-label" aria-hidden="true"
+          >${options.label}</span
         >
+        ${
+          help
+            ? html`<span class="settings-row-help" id="${id}-help"
+                >${help}</span
+              >`
+            : nothing
+        }
       </div>
       <div class="settings-row-control">
-        <wa-select
+        <wa-radio-group
           id=${id}
-          aria-describedby="${id}-help"
-          .value=${options.value}
+          class="settings-choice"
+          label=${options.label}
+          orientation="horizontal"
+          aria-describedby=${help ? `${id}-help` : nothing}
+          .value=${live(options.value)}
           @change=${(event: Event) => {
-            const selected = readSelectValue(event);
-            if (selected) options.onChange(selected);
+            const group = event.currentTarget;
+            const picked =
+              group instanceof WaRadioGroup
+                ? options.choices.find((choice) => choice.value === group.value)
+                : undefined;
+            if (picked) options.onChange(picked.value);
           }}
         >
           ${options.choices.map(
             (choice) =>
-              html`<wa-option value=${choice.value}
-                >${choice.label}</wa-option
+              html`<wa-radio appearance="button" value=${choice.value}
+                >${choice.label}</wa-radio
               >`,
           )}
-        </wa-select>
+        </wa-radio-group>
       </div>
     </div>
   `;

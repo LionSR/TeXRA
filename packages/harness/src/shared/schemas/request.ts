@@ -78,12 +78,13 @@ export const RequestDecisionSchema = Schema.Union([
     action: Schema.Literal('skip'),
     feedback: Schema.optional(Schema.String),
   }),
-  /** A retry, on the configured credentials or on the user's own key once
-   *  the host has stored one (`credentials: 'personal'`). */
+  /** A retry, on the configured credentials (no `credentials`) or on the
+   *  user's own key once the host has stored one (`credentials:
+   *  'personal'`). */
   Schema.Struct({
     action: Schema.Literal('retry'),
     feedback: Schema.optional(Schema.String),
-    credentials: Schema.optional(Schema.Literals(['configured', 'personal'])),
+    credentials: Schema.optional(Schema.Literal('personal')),
   }),
   Schema.Struct({
     action: Schema.Literal('reject'),
