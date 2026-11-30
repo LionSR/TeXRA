@@ -9,9 +9,9 @@
  * order and API-key env names (`./apiProviders.ts`), default endpoints
  * (`decideModelRoute`). The app owns everything a user
  * sees about a provider beyond its name: key pages, picker grouping and the
- * setup assistant's probe models, as well as the settings over this list —
- * the custom-endpoint and region toggles, their keys and their control copy,
- * which it reads into `RouteFacts` (`endpoints`, `chinaPlatforms`).
+ * setup assistant's probe models. The harness owns the settings over this
+ * list (the custom-endpoint and region toggles, their keys and their control
+ * copy), which it reads into `RouteFacts` (`endpoints`, `chinaPlatforms`).
  *
  * Rules: an id is persisted (the `apiKey.<id>` secret, model configs,
  * settings, a run's backend), so it never changes and is never reused.

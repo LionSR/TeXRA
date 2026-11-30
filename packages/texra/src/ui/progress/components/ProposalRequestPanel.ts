@@ -215,8 +215,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
   private renderProposalFiles(
     data: AgentProposalRequest,
   ): TemplateResult | typeof nothing {
-    // Only a document task revises files; a chat delegation names none.
-    const groups = data.task ? getProposalFileGroups(data) : [];
+    const groups = getProposalFileGroups(data);
     const workingDirectoryRow = this.renderWorkingDirectory(data);
     if (groups.length === 0 && workingDirectoryRow === nothing) return nothing;
     return html`<div class="workflow-proposal__files">

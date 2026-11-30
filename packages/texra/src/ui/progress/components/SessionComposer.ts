@@ -56,7 +56,7 @@ import './QueuedFollowUps';
 import { launcherChipMenus, type ChipMenu } from './composerChipMenus';
 import { chipTriggerStyles } from './ModelPicker';
 import {
-  isUnreadable,
+  acceptsFollowUp,
   type SessionView,
   type RunView,
   type RunId,
@@ -489,14 +489,13 @@ export class SessionComposer extends TexraElement {
   }
 
   /** Where a follow-up goes, shown only when there is a choice: a parent
-   *  that takes replies too. A top-level run's name is already in the
-   *  header, and a parent that takes none (a background script run has no
-   *  chat) leaves nothing to choose. */
+   *  that takes one too (`acceptsFollowUp`, the rule that mounts this
+   *  composer on a run). A top-level run's name is already in the header,
+   *  and a parent that takes none (a background script run has no chat)
+   *  leaves nothing to choose. */
   private renderRouting(run: RunView): TemplateResult | typeof nothing {
     const parent = run.parentId ? this.view?.runs.get(run.parentId) : undefined;
-    if (parent === undefined || !parent.takesFollowUps) {
-      return nothing;
-    }
+    if (parent === undefined || !acceptsFollowUp(parent)) return nothing;
     return html`<div class="routing">
       ${waIcon('code-branch')}
       <span class="routing-target">Your message goes to ${run.label}</span>
@@ -512,9 +511,7 @@ export class SessionComposer extends TexraElement {
 
   override render(): TemplateResult | typeof nothing {
     const run = this.run;
-    if (run && !run.takesFollowUps) return nothing;
     const compact = this.compact;
-    const readOnly = run != null && isUnreadable(run);
     const queued = (run?.queuedFollowUps ?? []).map(
       (followUp) => followUp.text,
     );
@@ -552,7 +549,6 @@ export class SessionComposer extends TexraElement {
           autocomplete="off"
           spellcheck="true"
           aria-describedby="composer-text-hint"
-          ?disabled=${readOnly}
           .value=${live(text)}
           @input=${this.handleInput}
           @keydown=${this.handleKeydown}
@@ -571,7 +567,7 @@ export class SessionComposer extends TexraElement {
               label: 'Polish',
               tooltip: 'Polish with AI',
               busy: this.surface?.polishing.has(this.run?.id ?? 'launch'),
-              disabled: readOnly || !hasText,
+              disabled: !hasText,
               onClick: this.polish,
             })}
             ${renderIconActionButton({
@@ -580,7 +576,6 @@ export class SessionComposer extends TexraElement {
               label: this.recording ? 'Stop recording' : 'Dictate',
               tooltip: this.recording ? 'Stop recording' : 'Dictate',
               className: this.recording ? 'recording' : '',
-              disabled: readOnly,
               onClick: this.toggleRecording,
             })}
             ${
@@ -593,7 +588,6 @@ export class SessionComposer extends TexraElement {
                     icon: 'file-circle-plus',
                     label: 'Attach',
                     tooltip: 'Attach media files',
-                    disabled: readOnly,
                     onClick: this.attach,
                   })
             }

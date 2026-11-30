@@ -47,6 +47,7 @@ export {
   JsonObjectSchema,
   ModelOriginSchema,
   originOf,
+  PROTOCOL_API_NAMES,
   sameModelOrigin,
   takesImageInput,
   TurnProtocolSchema,

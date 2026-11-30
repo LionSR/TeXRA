@@ -34,6 +34,7 @@ import {
   UserQuestionAnswersSchema,
   UserQuestionRequestSchema,
 } from './requestPayloads';
+import type { RunAction } from './run';
 
 /** What a person changed in a proposal's launch form before approving it:
  *  its agent and model when they are not the proposal's, its instruction
@@ -208,12 +209,17 @@ export const grantAnswering = (
 ): boolean => answeredBy !== 'person' && STANDS_FOR[answeredBy].some(held);
 
 /** The run grant a request offers to turn on ("approve all in this
- *  task"): the one that answers it, none for a person's. The one reading
- *  every surface renders the offer from. */
-export const offeredGrant = (request: {
-  readonly answeredBy: AnsweredBy;
-}): ApprovalBypassKind | null =>
-  request.answeredBy === 'person' ? null : request.answeredBy;
+ *  task"): the one that answers it, none for a person's, and none while
+ *  its run takes no grant (one no process holds, which the answer
+ *  resumes: a decision that carries a grant is rejected there). The one
+ *  reading every surface renders the offer from. */
+export const offeredGrant = (
+  request: { readonly answeredBy: AnsweredBy },
+  run: { readonly actions: readonly RunAction[] } | null | undefined,
+): ApprovalBypassKind | null =>
+  request.answeredBy === 'person' || run?.actions.includes('grant') !== true
+    ? null
+    : request.answeredBy;
 
 /** Whether `decision` is one `request` takes ({@link DecisionOf}): one of
  *  its actions, an approval's edit being its own kind's. */

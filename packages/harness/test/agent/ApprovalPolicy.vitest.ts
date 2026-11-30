@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { decideApproval } from '@shared/approvalPolicy';
+import { decideApproval } from '@agent/runtime/requests';
 
 const UNPRESENTABLE =
   'Interactive approval requires a prompt; this run cannot present one.';

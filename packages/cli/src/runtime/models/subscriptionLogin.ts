@@ -13,13 +13,8 @@ import {
   verificationTarget,
   type SubscriptionProviderId,
   type SubscriptionSignInPresenter,
-  type SubscriptionSignOutResult,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
-import {
-  ACCOUNT_OUTCOME,
-  SIGN_IN_PROMPT,
-  SUBSCRIPTION_AUTH_COPY,
-} from '@ui/copy/accountAuth';
+import { SIGN_IN_PROMPT } from '@ui/copy/accountAuth';
 
 import type { LoginTransport } from './loginOptions';
 import { presentCliSignInUrl, type CliSignInProgress } from './signInUrl';
@@ -53,9 +48,6 @@ export function resolveLoginTransport(
     );
   return unreachable ? 'device' : 'auto';
 }
-
-/** A sign-out whose preference write failed carries the reason. */
-type CliSubscriptionSignOutResult = SubscriptionSignOutResult;
 
 /**
  * One subscription sign-in program for every OAuth provider: device-code when
@@ -129,32 +121,3 @@ export const signOutCliSubscription = Effect.fn(
     .signOut(stores)
     .pipe(Effect.mapError(ensureError));
 });
-
-/** The preference half of a sign-out report. */
-export function subscriptionSignOutPreferenceMessage(
-  providerId: SubscriptionProviderId,
-  result: CliSubscriptionSignOutResult,
-): string {
-  const { displayName, modelFamily } = subscriptionProvider(providerId);
-  return result.preferenceError === undefined
-    ? ACCOUNT_OUTCOME.planDisabled(
-        SUBSCRIPTION_AUTH_COPY[providerId].subscriptionLabel,
-        modelFamily,
-      )
-    : ACCOUNT_OUTCOME.subscriptionNotDisabled(
-        displayName,
-        result.preferenceError,
-      );
-}
-
-/**
- * Full sign-out outcome text, so the auth command and the launcher account
- * action report the same lines.
- */
-export function subscriptionSignOutOutcomeMessage(
-  providerId: SubscriptionProviderId,
-  result: CliSubscriptionSignOutResult,
-): string {
-  const { displayName } = subscriptionProvider(providerId);
-  return `${ACCOUNT_OUTCOME.signedOut(displayName)}\n${subscriptionSignOutPreferenceMessage(providerId, result)}`;
-}

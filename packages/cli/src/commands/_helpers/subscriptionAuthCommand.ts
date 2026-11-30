@@ -10,10 +10,10 @@ import {
   resolveLoginTransport,
   signInCliSubscription,
   signOutCliSubscription,
-  subscriptionSignOutOutcomeMessage,
 } from '@cli/runtime/models/subscriptionLogin';
 import type { LoginTransport } from '@cli/runtime/models/loginOptions';
 import {
+  signOutReport,
   subscriptionProvider,
   type SubscriptionAccount,
   type SubscriptionProviderId,
@@ -130,10 +130,11 @@ export function defineSubscriptionAuthCommand(
           ? { preferenceError: update.preferenceError }
           : {}),
       };
+      const report = signOutReport(options.providerId, update);
       yield* emitCliResult({
         json: payload,
         ndjson: { kind: ndjsonKind, ...payload },
-        text: subscriptionSignOutOutcomeMessage(options.providerId, update),
+        text: `${report.signedOut}\n${report.preference}`,
       });
     }),
   });

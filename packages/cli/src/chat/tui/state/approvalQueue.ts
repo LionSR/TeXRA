@@ -216,7 +216,10 @@ export const currentApproval = computed<PendingApproval | undefined>(() => {
   if (!first) return undefined;
   return {
     payload: first.payload,
-    grant: offeredGrant(first.request),
+    grant: offeredGrant(
+      first.request,
+      sessionView().get().runs.get(first.request.runId),
+    ),
     decide: (surface, decision) =>
       decideRequest(surface, first.request, first.payload, decision),
   };

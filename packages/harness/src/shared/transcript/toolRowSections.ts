@@ -560,8 +560,10 @@ const SECTION_BUILDERS: readonly {
 
 export function dispatchSections(ctx: SectionContext): {
   sections: ToolSection[];
-  /** True when the matched builder already carries the call's output. */
-  carriesOutput: boolean;
+  /** How the matched builder's sections stand for the call's output:
+   *  `rendered-by-sections` when they hold its text, `replaced-by-diff`
+   *  when an applied edit's diff says what its confirmation would. */
+  carriesOutput?: 'rendered-by-sections' | 'replaced-by-diff';
   /** The file link the matched builder actually built, if any. */
   fileLinkKind?: 'read' | 'write';
 } {
@@ -572,20 +574,26 @@ export function dispatchSections(ctx: SectionContext): {
     // renderer instead of leaving the row bare.
     const sections = build(ctx);
     if (sections.length === 0) break;
+    const holdsOutput =
+      isMcpToolName(ctx.toolName) ||
+      (toolDisplayKind(ctx.toolName) === 'script' &&
+        scriptReturn(ctx) !== undefined) ||
+      (DELEGATION_TOOLS.has(ctx.toolName) &&
+        childAnswer(ctx.parsedOutput) !== undefined);
+    // A diff shows what an edit changed, so it stands for the output only
+    // when the edit applied: a failed edit's output is its failure, which
+    // no diff shows, and a host may paint no diff for it at all.
+    const diffStandsIn =
+      !ctx.failed && sections.some((section) => section.kind === 'diff');
     return {
       sections,
-      // A diff shows what an edit changed, so it stands for the output only
-      // when the edit applied: a failed edit's output is its failure, which
-      // no diff shows, and a host may paint no diff for it at all.
-      carriesOutput:
-        isMcpToolName(ctx.toolName) ||
-        (toolDisplayKind(ctx.toolName) === 'script' &&
-          scriptReturn(ctx) !== undefined) ||
-        (DELEGATION_TOOLS.has(ctx.toolName) &&
-          childAnswer(ctx.parsedOutput) !== undefined) ||
-        (!ctx.failed && sections.some((section) => section.kind === 'diff')),
+      ...(holdsOutput
+        ? { carriesOutput: 'rendered-by-sections' as const }
+        : diffStandsIn
+          ? { carriesOutput: 'replaced-by-diff' as const }
+          : {}),
       ...(fileLinkKind ? { fileLinkKind } : {}),
     };
   }
-  return { sections: buildDefaultSections(ctx), carriesOutput: false };
+  return { sections: buildDefaultSections(ctx) };
 }

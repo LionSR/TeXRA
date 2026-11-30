@@ -32,7 +32,11 @@ import {
 import type { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
 import type { SecretsFailed } from '@texra-ai/llm';
 import type { HttpClient } from 'effect/http';
-import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
+import {
+  ACCOUNT_OUTCOME,
+  SIGN_IN_PROMPT,
+  SUBSCRIPTION_AUTH_COPY,
+} from '@ui/copy/accountAuth';
 import {
   emitAppSignal,
   logFailure,
@@ -411,6 +415,37 @@ export function subscriptionProvider(
   id: SubscriptionProviderId,
 ): SubscriptionProvider {
   return SUBSCRIPTION_PROVIDERS[id];
+}
+
+/**
+ * What a finished sign-out reports, in the words every surface uses: that
+ * the account is signed out, then what became of the plan's switch.
+ * `preferenceFailed` marks the second sentence as a failure: the account is
+ * signed out and its switch could not be turned off.
+ */
+export function signOutReport(
+  providerId: SubscriptionProviderId,
+  result: SubscriptionSignOutResult,
+): {
+  readonly signedOut: string;
+  readonly preference: string;
+  readonly preferenceFailed: boolean;
+} {
+  const { displayName, modelFamily } = subscriptionProvider(providerId);
+  return {
+    signedOut: ACCOUNT_OUTCOME.signedOut(displayName),
+    preference:
+      result.preferenceError === undefined
+        ? ACCOUNT_OUTCOME.planDisabled(
+            SUBSCRIPTION_AUTH_COPY[providerId].subscriptionLabel,
+            modelFamily,
+          )
+        : ACCOUNT_OUTCOME.subscriptionNotDisabled(
+            displayName,
+            result.preferenceError,
+          ),
+    preferenceFailed: result.preferenceError !== undefined,
+  };
 }
 
 /**

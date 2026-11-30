@@ -14,7 +14,6 @@ import {
   resolveLoginTransport,
   signInCliSubscription,
   signOutCliSubscription,
-  subscriptionSignOutPreferenceMessage,
 } from '@cli/runtime/models/subscriptionLogin';
 import { loadCliModelAccessOverview } from '@cli/chat/tui/apiStatus';
 import {
@@ -24,7 +23,10 @@ import {
   type LoginTransport,
   type CliLogoutTarget,
 } from '@cli/runtime/models/loginOptions';
-import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
+import {
+  signOutReport,
+  type SubscriptionProviderId,
+} from '@texra/controllers/modelAccess/subscriptionProviders';
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 
 import {
@@ -122,10 +124,10 @@ const logoutLines = Effect.fn('loginCommands.logoutLines')(function* (
               toErrorMessage(error),
             ),
           ],
-          onSuccess: (update) => [
-            ACCOUNT_OUTCOME.signedOut(label),
-            subscriptionSignOutPreferenceMessage(providerId, update),
-          ],
+          onSuccess: (update) => {
+            const report = signOutReport(providerId, update);
+            return [report.signedOut, report.preference];
+          },
         }),
       );
     },

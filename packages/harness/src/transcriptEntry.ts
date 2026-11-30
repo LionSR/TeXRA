@@ -120,11 +120,7 @@ export type {
   ToolStatusSection,
   ToolTextSection,
 } from '@shared/transcript/toolRowModel';
-export {
-  isEditLikeToolName,
-  toolDisplayKind,
-  type ToolDisplayKind,
-} from '@shared/tools/toolKind';
+export type { ToolDisplayKind } from '@shared/tools/toolKind';
 export {
   buildMcpToolName,
   isMcpToolName,

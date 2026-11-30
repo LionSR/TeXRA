@@ -165,14 +165,11 @@ export abstract class BaseRequestPanel<
   }
 
   /** The run-scoped grant on the primary's ▾ menu: the one that answers the
-   *  request (`offeredGrant`), none when a person answers it or the run
-   *  takes no grant now (`RunView.actions`: a run no process holds, which
-   *  the answer resumes). The delegated-work grant's scope names the edits
-   *  and commands it also turns on. */
+   *  request on its run (`offeredGrant`). The delegated-work grant's scope
+   *  names the edits and commands it also turns on. */
   protected get grant(): RunGrant | null {
-    const kind = offeredGrant(this);
-    if (kind === null || this.run?.actions.includes('grant') !== true)
-      return null;
+    const kind = offeredGrant(this, this.run);
+    if (kind === null) return null;
     return {
       label: runGrantLabel(kind),
       ...(kind === 'superYolo' && {

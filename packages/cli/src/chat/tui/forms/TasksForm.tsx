@@ -118,6 +118,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const [level, setLevel] = useState<AttachedTaskLevel>({
     run: undefined,
+    runs: new Map(),
     requests: [],
   });
   /** Why the attachment ended, once it has. */
@@ -345,7 +346,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
           // feedback never carry into the next one.
           key={pending.requestId}
           payload={presentable}
-          grant={offeredGrant(pending)}
+          grant={offeredGrant(pending, level.runs.get(pending.runId))}
           availableRows={REQUEST_CARD_ROWS}
           onDecide={decide}
         />

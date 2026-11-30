@@ -27,6 +27,8 @@ import type { GlobalValues } from '@texra-ai/worldline/plugins';
 /** One level of the attached task, as the view paints it. */
 export interface AttachedTaskLevel {
   readonly run: RunView | undefined;
+  /** The project's runs, for the run each request is on. */
+  readonly runs: SessionView['runs'];
   /** The task's answerable requests, its agents' included, in commit order. */
   readonly requests: SessionView['requests'];
 }
@@ -89,6 +91,7 @@ export function followAttachedTask(
         );
         onLevel({
           run,
+          runs: view.runs,
           // Only what the service can take an answer for now (the rule
           // every window reads): an interrupted run's request waits for a
           // resume, and is not offered here.

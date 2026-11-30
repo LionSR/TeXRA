@@ -14,6 +14,7 @@ import { Schema } from 'effect';
 import { decodingDefault } from '@shared/schemas';
 import {
   BACKEND_PROTOCOLS,
+  PROTOCOL_API_NAMES,
   providerDisplayName,
   type BackendProviderId,
 } from '@texra-ai/llm';
@@ -24,16 +25,6 @@ import type { SettingRow } from '@shared/state/stateSettings';
 /** The schema of a boolean setting: `value` when the key is absent. */
 export const booleanWithDefault = (value: boolean) =>
   decodingDefault(Schema.Boolean, value);
-
-/** Each protocol's API, as its vendor names it. */
-const PROTOCOL_API = {
-  'openai-responses': 'OpenAI Responses API',
-  'anthropic-messages': 'Anthropic Messages API',
-  'google-interactions': 'Gemini Interactions API',
-} as const satisfies Record<
-  (typeof BACKEND_PROTOCOLS)[BackendProviderId],
-  string
->;
 
 /**
  * A provider's custom-endpoint row, stored as
@@ -49,7 +40,7 @@ const endpointRow = <const Id extends BackendProviderId>(id: Id) =>
     key: `endpoint.${id}.${BACKEND_PROTOCOLS[id]}` as const,
     schema: decodingDefault(Schema.String, ''),
     title: `${providerDisplayName(id)} endpoint`,
-    description: `Custom base URL for ${providerDisplayName(id)} requests, which use the ${PROTOCOL_API[BACKEND_PROTOCOLS[id]]}. Leave empty to use the default endpoint.`,
+    description: `Custom base URL for ${providerDisplayName(id)} requests, which use the ${PROTOCOL_API_NAMES[BACKEND_PROTOCOLS[id]]}. Leave empty to use the default endpoint.`,
     slot: 'globalState',
   }) as const satisfies SettingRow<string> & { readonly id: Id };
 

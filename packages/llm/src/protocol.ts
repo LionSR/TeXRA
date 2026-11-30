@@ -39,6 +39,13 @@ export const TurnProtocolSchema = Schema.Literals([
   'anthropic-messages',
 ]);
 
+/** Each protocol's API, as its vendor names it. */
+export const PROTOCOL_API_NAMES = Object.freeze({
+  'google-interactions': 'Gemini Interactions API',
+  'openai-responses': 'OpenAI Responses API',
+  'anthropic-messages': 'Anthropic Messages API',
+} satisfies Record<typeof TurnProtocolSchema.Type, string>);
+
 /** One protocol's limits on an image's longest side, in pixels. */
 interface ImageLimits {
   /** The largest side any image may have; a larger one is rejected. */

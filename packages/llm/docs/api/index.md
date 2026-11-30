@@ -964,6 +964,14 @@ type PreparedHistoryEntry =
     };
 ```
 
+## PROTOCOL_API_NAMES
+
+Each protocol's API, as its vendor names it.
+
+```ts
+const PROTOCOL_API_NAMES: Readonly<{ 'google-interactions': string; 'openai-responses': string; 'anthropic-messages': string; }>
+```
+
 ## providerDisplayName
 
 A provider's own name, the one people know it by, falling back to the id

@@ -36,7 +36,7 @@ import {
   normalizeToolName,
 } from '@shared/tools/toolDisplayName';
 import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
-import { toolDisplayKind } from '@shared/tools/toolKind';
+import { toolDisplayKind, type ToolDisplayKind } from '@shared/tools/toolKind';
 import { collapseWhitespace } from '@utils/text/stringUtils';
 
 import {
@@ -152,6 +152,7 @@ export type ToolOutputSuppression =
   | 'duplicate-of-header'
   | 'duplicate-of-error'
   | 'rendered-by-sections'
+  | 'replaced-by-diff'
   | 'file-link'
   | 'trivial-write';
 
@@ -183,6 +184,13 @@ export interface ToolRowModel {
   /** Untruncated single-line "what is this call doing" text; `''` when the
    *  call says nothing beyond its name. Hosts cut it to their own width. */
   readonly headerPreview: string;
+  /** The display treatment the tool's name selects; absent for a tool with
+   *  the generic one. A `bash` call's output is terminal text. */
+  readonly kind?: ToolDisplayKind;
+  /** The row draws the call's change as an old/new diff: an `edit`-kind
+   *  call, or an edit tool a delegated agent or a provider names its own
+   *  way, whose input the diff could be read from. */
+  readonly isEdit: boolean;
   readonly sections: readonly ToolSection[];
   readonly output: ToolRowOutput;
   /** Untruncated error text. Named `preview` because hosts cut it. */
@@ -270,8 +278,11 @@ function toolHeaderPreview(
  *
  *  - `duplicate-of-header`  — the output is exactly the header preview.
  *  - `duplicate-of-error`   — the output is exactly the error text.
- *  - `rendered-by-sections` — the matched section builder already carries it:
- *                             MCP structured/`Result:` sections, an edit diff.
+ *  - `rendered-by-sections` — the matched section builder's sections hold
+ *                             its text: MCP structured/`Result:` sections,
+ *                             a script's return, a child run's answer.
+ *  - `replaced-by-diff`     — an applied edit, whose diff says what the
+ *                             confirmation would; the text is not painted.
  *  - `file-link`            — a `read`-kind call, whose file link IS the
  *                             content.
  *  - `trivial-write`        — a `write`-kind call whose whole output is
@@ -290,7 +301,7 @@ function rowOutput(
   outputText: string,
   errorText: string,
   headerPreview: string,
-  carriesOutput: boolean,
+  carriesOutput: 'rendered-by-sections' | 'replaced-by-diff' | undefined,
   fileLinkKind: 'read' | 'write' | undefined,
 ): ToolRowOutput {
   if (!outputText) return { kind: 'empty' };
@@ -307,7 +318,7 @@ function rowOutput(
   if (collapsed && collapsed === collapseWhitespace(errorText)) {
     return withheld('duplicate-of-error');
   }
-  if (carriesOutput) return withheld('rendered-by-sections');
+  if (carriesOutput) return withheld(carriesOutput);
   if (fileLinkKind === 'read') return withheld('file-link');
   if (fileLinkKind === 'write' && outputText.trim() === TRIVIAL_WRITE_OUTPUT) {
     return withheld('trivial-write');
@@ -385,7 +396,7 @@ export function toolRowModel(
             }),
           };
         }),
-        carriesOutput: false,
+        carriesOutput: undefined,
         fileLinkKind: undefined,
       }
     : dispatchSections({
@@ -430,9 +441,12 @@ export function toolRowModel(
       ? toolTimeoutMs(toolName, input)
       : undefined;
 
+  const kind = toolDisplayKind(toolName);
   return {
     headerLabel: card?.title ?? displayToolName(toolName),
     headerPreview,
+    ...(kind ? { kind } : {}),
+    isEdit: sections.some((section) => section.kind === 'diff'),
     sections,
     output: shownOutput,
     ...(errorPreview ? { errorPreview } : {}),
@@ -440,7 +454,7 @@ export function toolRowModel(
     showsNoOutputMarker:
       shownOutput.kind === 'empty' &&
       log.status === TOOL_CALL_STATUS.COMPLETED &&
-      (toolDisplayKind(toolName) === 'bash' || isMcpToolName(toolName)),
+      (kind === 'bash' || isMcpToolName(toolName)),
     ...(status ? { status } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(log.exitCode !== undefined ? { exitCode: log.exitCode } : {}),

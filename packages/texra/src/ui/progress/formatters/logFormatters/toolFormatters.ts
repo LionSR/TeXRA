@@ -15,7 +15,6 @@ import { html, nothing, type TemplateResult } from 'lit';
 // Local imports - shared utilities
 import {
   CUT_BY_RUN_END_NOTE,
-  toolDisplayKind,
   normalizeToolName,
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
@@ -61,7 +60,6 @@ export function formatToolUseTemplate(
   const stopped = model.status === 'interrupted';
   const toolName = row.log.toolName.trim();
   const normalizedToolName = normalizeToolName(toolName);
-  const displayKind = toolDisplayKind(toolName);
   const look = toolRowLook(model);
   const showAsError = look?.tone === 'danger';
 
@@ -93,8 +91,7 @@ export function formatToolUseTemplate(
   // the header, the error, or the sections above).
   if (model.output.kind === 'shown') {
     sections.push(
-      displayKind === 'bash' ||
-        tools.terminalOutput.includes(normalizedToolName)
+      model.kind === 'bash' || tools.terminalOutput.includes(normalizedToolName)
         ? buildTerminalSection('', model.output.text.full)
         : buildToolSection('', model.output.text.full, {
             extraClass: 'tool-output-full',
@@ -134,7 +131,7 @@ export function formatToolUseTemplate(
 
   // A running call shows its live output, and an edit its diff: the change
   // is what a person reads, so it is not behind a click.
-  const shouldOpen = running || displayKind === 'edit';
+  const shouldOpen = running || model.isEdit;
 
   // Live timer for in-progress tools, with timeout limit when available
   // prettier-ignore

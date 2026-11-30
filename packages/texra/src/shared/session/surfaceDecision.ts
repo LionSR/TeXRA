@@ -10,7 +10,6 @@
  */
 
 import {
-  offeredGrant,
   type ApprovalBypassKind,
   type ProposalEdit,
   type RequestPayload,
@@ -138,8 +137,8 @@ export function approvalDecisionDelivery(
   switch (decision.action) {
     case APPROVE_SESSION_ACTION: {
       // The grant that answers the request, or none: a person answers it.
-      const bypass = offeredGrant(request);
-      if (bypass === null) {
+      const bypass = request.answeredBy;
+      if (bypass === 'person') {
         throw new Error(
           `A ${permission.kind} request has no session bypass to enable.`,
         );
