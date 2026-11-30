@@ -61,27 +61,27 @@ const DESKTOP_ONLY_COMMANDS = {
     title: 'Show Commands',
     shortTitle: 'Commands',
     category: COMMAND_CATEGORY,
-    keybinding: { key: 'ctrl+k', mac: 'cmd+k' },
+    keybinding: 'ctrl+k',
   },
   [DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR]: {
     title: 'Show Terminal',
     category: 'View',
-    keybinding: { key: 'ctrl+j', mac: 'cmd+j' },
+    keybinding: 'ctrl+j',
   },
   [DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL]: {
     title: 'Show Files',
     category: 'View',
-    keybinding: { key: 'ctrl+alt+b', mac: 'cmd+option+b' },
+    keybinding: 'ctrl+alt+b',
   },
   [DESKTOP_LOCAL_COMMANDS.SAVE_FILE]: {
     title: 'Save',
     category: 'File',
-    keybinding: { key: 'ctrl+s', mac: 'cmd+s' },
+    keybinding: 'ctrl+s',
   },
   [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: {
     title: 'Open Project Folder',
     category: 'File',
-    keybinding: { key: 'ctrl+o', mac: 'cmd+o' },
+    keybinding: 'ctrl+o',
   },
   [DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT]: {
     title: 'Switch Project',
