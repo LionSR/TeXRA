@@ -68,7 +68,7 @@ and `RunListing.vitest.ts` write the same over `TestSession.open()`.
    `modelSettings.ts` checks at compile time that the list equals llm's
    `BackendProviderId`. Deriving the rows from `BACKEND_PROTOCOLS` deletes
    the check, but `HarnessRowKey` must stay an exact key union, which needs
-   a mapped type and a cast.
+   a mapped type and a cast. Landed by the 2026-11-30 evening sweep.
 5. **`publishTestRunStart` is followed by a drain of the session log at
    twelve sites.** Draining inside the helper removes them and
    `Continuation.vitest.ts`'s `start`, and adds a wait at about thirty-five
