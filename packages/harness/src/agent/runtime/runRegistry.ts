@@ -30,7 +30,7 @@ import {
   type Scope,
 } from 'effect';
 
-import { stopRun } from '@agent/storage/runLifecycle';
+import { type EndError, stopRun } from '@agent/storage/runLifecycle';
 import { logFailure } from '@logger/effectLog';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
@@ -748,7 +748,7 @@ export class SessionRunRegistry implements RunsShape {
    * closing session records no stop: the fiber is interrupted and the run
    * left as its rows stand.
    */
-  stop(runId: RunId, reason: RunStopReason): Effect.Effect<boolean, Error> {
+  stop(runId: RunId, reason: RunStopReason): Effect.Effect<boolean, EndError> {
     return Effect.suspend(() =>
       this.closing
         ? Effect.succeed(this.interrupt(runId))
@@ -768,11 +768,11 @@ export class SessionRunRegistry implements RunsShape {
     runId: RunId,
     reason: RunStopReason,
     cascade: boolean,
-  ): Effect.Effect<boolean, Error> {
+  ): Effect.Effect<boolean, EndError> {
     const under = cascade ? this.stopUnder(runId, reason) : Effect.void;
     return Effect.acquireUseRelease(
       Effect.sync(() => this.claimStop(runId, reason, cascade)),
-      (claim): Effect.Effect<StopResult, Error> => {
+      (claim): Effect.Effect<StopResult, EndError> => {
         switch (claim.kind) {
           case 'done':
             return Effect.succeed(claim.took ? 'took' : 'none');
@@ -871,7 +871,7 @@ export class SessionRunRegistry implements RunsShape {
   private stopUnder(
     runId: RunId,
     reason: RunStopReason,
-  ): Effect.Effect<void, Error> {
+  ): Effect.Effect<void, EndError> {
     return Effect.flatMap(this.heldUnder(runId), (held) =>
       Effect.forEach(held, (id) => this.stopping(id, reason, false), {
         discard: true,

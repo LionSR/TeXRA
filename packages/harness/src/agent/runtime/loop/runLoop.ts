@@ -23,7 +23,14 @@
  * instead of asked of its model; `RunState.handedDown` ends the turn.
  */
 
-import { Context, Effect, Exit, type Scope, ScopedRef } from 'effect';
+import {
+  Context,
+  Effect,
+  Exit,
+  type Schema,
+  type Scope,
+  ScopedRef,
+} from 'effect';
 
 import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
@@ -50,6 +57,7 @@ import {
   RunHistory,
   RunHistoryRefused,
   SessionLog,
+  type CellError,
   type RunCell,
 } from '@shared/session/runHistory';
 import { isResuming, type RunState } from '@shared/session/runState';
@@ -151,7 +159,7 @@ const openRun = Effect.fn('toolUse.openRun')(function* (
   runId: RunId,
 ): Effect.fn.Return<
   RunCell,
-  Error,
+  CellError | RunOpenRejected | Schema.SchemaError,
   RunHistory | AgentRun | ActivationServices
 > {
   const runHistory = yield* RunHistory;
@@ -266,7 +274,7 @@ const afterTextResponse = Effect.fn('toolUse.afterTextResponse')(function* (
   text: string,
 ): Effect.fn.Return<
   { readonly state: RunState; readonly done: boolean },
-  Error,
+  CellError,
   AgentRun | RunHistory
 > {
   const { runId, finalToolName } = yield* AgentRun;

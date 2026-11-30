@@ -4,6 +4,7 @@
  * The registry itself, with its launch door, is `runRegistry.ts`.
  */
 
+import type { EndError } from '@agent/storage/runLifecycle';
 import type { RunId, RunStopReason } from '@shared/schemas';
 import type { Effect } from 'effect';
 
@@ -46,7 +47,7 @@ export interface RunsShape {
    *  CANCELLED in the batch that records the stop. Resolves to whether a
    *  fiber here took the stop; fails when the rows the stop owed storage
    *  were refused. */
-  stop(runId: RunId, reason: RunStopReason): Effect.Effect<boolean, Error>;
+  stop(runId: RunId, reason: RunStopReason): Effect.Effect<boolean, EndError>;
   /** What this process holds for `runId`, or undefined while no fiber here
    *  drives it. */
   get(runId: RunId): LiveRun | undefined;
