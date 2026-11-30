@@ -42,37 +42,35 @@ A script looks like this:
 
 ```js
 section('Fix');
+const drafts = ['drafts/a.tex', 'drafts/b.tex'];
 const fixed = await Promise.allSettled(
-  ['drafts/a.tex', 'drafts/b.tex'].map((file) =>
-    program('edit', {
-      prompt: 'Fix spelling errors only.',
-      inputFiles: [file],
+  drafts.map((file) =>
+    agent(`Fix the spelling errors in ${file}. Change nothing else.`, {
+      system: 'You copy-edit LaTeX files in place with your file tools.',
+      tools: ['read_file', 'edit_file'],
       label: `Fix: ${file}`,
     }),
   ),
 );
-// The last copy each fix wrote of each file.
-const corrected = new Map();
-for (const result of fixed) {
-  if (result.status !== 'fulfilled') continue;
-  for (const change of result.value.changes) {
-    corrected.set(change.path, change.absolutePath);
-  }
-}
+// The drafts whose fix finished.
+const corrected = drafts.filter((_, i) => fixed[i].status === 'fulfilled');
 section('Review');
 return program('annotate', {
   prompt:
     'Read the two drafts together and mark where they contradict each other.',
-  inputFiles: [...corrected.values()],
+  inputFiles: corrected,
 });
 ```
 
-This fixes two drafts in parallel, then reviews the corrected files together.
-`Promise.allSettled` keeps the fixes that succeeded, so a failed fix is left
-out of the review instead of stopping the script. Besides `program(...)`, a
-script can call `agent(...)` (a helper agent), `self(...)` (the assistant
-again, for example with a second model as an independent check), and any
-other tool the assistant has. TeXRA records every call, so an interrupted
+This fixes two drafts in parallel with a helper agent each, then reviews the
+corrected files together with the `annotate` program. `Promise.allSettled`
+keeps the fixes that succeeded, so a failed fix is left out of the review
+instead of stopping the script. A finished call resolves to its result:
+the reply (`response`), the files it edited (`files`), a value it submitted
+(`structured`), and what it spent. Besides `agent(...)` and `program(...)`,
+a script can call `self(...)` (the assistant again, for example with a
+second model as an independent check) and any other tool the assistant
+has. TeXRA records every call, so an interrupted
 script resumes without repeating finished work.
 
 For work that stands on its own, the assistant can instead start a new
