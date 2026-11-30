@@ -1,7 +1,7 @@
 import { Effect, Predicate, Result, Schema } from 'effect';
 import {
   decodingDefault,
-  ModelBackendSchema,
+  MODEL_PROVIDERS,
   type ModelBackend,
 } from '@shared/schemas';
 
@@ -96,25 +96,26 @@ type _EveryBackendProviderIsStored = AssertNever<
   Exclude<BackendProviderId, ModelBackend>
 >;
 
+/** Whether a provider id names a stored backend other than the validation model. */
+const isProviderBackend = Schema.is(Schema.Literals(MODEL_PROVIDERS));
+
 /**
  * The backend a fresh run serves `config` from off the validation model: the
  * model's own provider, whatever credential its route bills.
  */
 export function servingBackend(
   config: Pick<ModelConfig, 'provider'>,
-): ModelBackend | undefined {
-  return Result.getOrUndefined(
-    Schema.decodeUnknownResult(ModelBackendSchema)(config.provider),
-  );
+): Exclude<ModelBackend, 'validation'> | undefined {
+  return isProviderBackend(config.provider) ? config.provider : undefined;
 }
 
 /**
- * The route a run's reasoning is decided on. The validation model carries
- * every control the model has, so it names no llm route.
+ * A run's route: llm's decision, or the canned validation model, which
+ * carries every control the model has and so names no llm route.
  */
-type ReasoningRoute = ModelRoute | { readonly kind: 'validation' };
+export type RunRoute = ModelRoute | { readonly kind: 'validation' };
 
-const llmRoute = (route: ReasoningRoute) =>
+const llmRoute = (route: RunRoute) =>
   route.kind === 'validation' ? undefined : route;
 
 /**
@@ -128,7 +129,7 @@ export function decideReasoning(
   config: ModelConfig,
   request: ReasoningRequest,
   userEffort: ReasoningEffort | undefined,
-  route: ReasoningRoute,
+  route: RunRoute,
 ): Result.Result<ReasoningChoice, ReasoningChoiceError> {
   return chooseReasoning(config, request, {
     userEffort,
@@ -169,7 +170,7 @@ export function routeReasoningOf(input: {
   readonly config: ModelConfig;
   readonly request: ReasoningRequest;
   readonly saved: ReasoningEffort | undefined;
-  readonly route: ReasoningRoute;
+  readonly route: RunRoute;
 }): RouteReasoning | undefined {
   const { config, request, saved, route } = input;
   const { acceptedEfforts: efforts, wireEffort } = reasoningOnRoute(
