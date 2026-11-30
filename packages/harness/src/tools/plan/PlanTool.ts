@@ -42,6 +42,7 @@ import {
 } from '@shared/schemas';
 import { launchBackgroundScript } from '@tools/codemode/backgroundScript';
 import { defineTool } from '@tools/core/definition';
+import { MAX_TIMEOUT_MS } from '@tools/core/inputSchema';
 import { errorResult, executed, ToolOutputSchema } from '@tools/core/result';
 
 // Local file imports
@@ -60,9 +61,6 @@ const PLAN = 'plan';
 
 /** The run a plan answered with a goal launched, on its result. */
 const LaunchedSchema = Schema.Struct({ runId: RunIdSchema });
-
-/** How long a goal's script may run: the longest a script may. */
-const GOAL_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 
 /** What a goal the user armed auto-approves: commands alone, or all agent
  *  work. */
@@ -157,7 +155,8 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
     call,
     {
       code: goalScript(strategy, plan.objective, maxCostUsd),
-      timeoutMs: GOAL_TIMEOUT_MS,
+      // A goal's script may run as long as any script may.
+      timeoutMs: MAX_TIMEOUT_MS,
     },
     GOAL_TITLE,
     goalGrant(GOAL_AUTO_APPROVALS[armed])(NO_APPROVAL_GRANTS),

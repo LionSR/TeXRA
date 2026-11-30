@@ -37,6 +37,7 @@ import {
   getBase64EncodedMedia,
   MediaConversionFailed,
   rasterizePdfPages,
+  toBase64,
 } from './img';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import {
@@ -345,7 +346,7 @@ export const captureAttachments = Effect.fn('toolUse.captureAttachments')(
       }
       const inline =
         attachment.base64Data ||
-        Buffer.from(attachment.bytes ?? []).toString('base64');
+        (attachment.bytes ? toBase64(attachment.bytes) : '');
       const read =
         inline !== ''
           ? Exit.succeed(inline)
@@ -354,7 +355,7 @@ export const captureAttachments = Effect.fn('toolUse.captureAttachments')(
                 .readFile(
                   pathToLocationIn(workspaceRoot, attachment.path).absolutePath,
                 )
-                .pipe(Effect.map((b) => Buffer.from(b).toString('base64'))),
+                .pipe(Effect.map(toBase64)),
             );
       if (Exit.isSuccess(read)) {
         const digest = blobAddress(read.value);

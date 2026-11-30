@@ -92,7 +92,7 @@ export class MediaConversionFailed extends Schema.TaggedError<MediaConversionFai
 ) {}
 
 /** Base64 of file bytes, without copying them. */
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
     'base64',
   );
