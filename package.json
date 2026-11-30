@@ -45,7 +45,7 @@
     "@effect/platform-node": "catalog:",
     "@effect/sql-sqlite-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@electron/asar": "^4.3.2",
+    "@electron/asar": "^4.3.4",
     "@jitl/quickjs-wasmfile-release-sync": "catalog:",
     "@lit-labs/signals": "^0.3.0",
     "@texra-ai/worldline": "workspace:*",
@@ -63,7 +63,7 @@
     "oxlint": "1.95.0",
     "typescript": "catalog:",
     "undici": "catalog:",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }
