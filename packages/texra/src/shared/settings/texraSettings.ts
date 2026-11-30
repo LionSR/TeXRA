@@ -213,11 +213,11 @@ export const LATEX_FORMATTER_SETTING = Object.freeze({
   category: 'latex',
   slot: 'workspaceState',
   choices: Object.freeze({
-    latexindent: Object.freeze({ description: 'needs Perl' }),
-    'tex-fmt': Object.freeze({ description: 'standalone Rust binary' }),
+    latexindent: Object.freeze({ description: 'Needs Perl.' }),
+    'tex-fmt': Object.freeze({ description: 'A standalone Rust binary.' }),
     none: Object.freeze({
       label: 'None',
-      description: 'leave formatting unchanged',
+      description: 'Leaves formatting unchanged.',
     }),
   }),
   surfaces: Object.freeze({ settingsView: 'latex' }),

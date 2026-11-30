@@ -198,13 +198,11 @@ test('appearance settings', async () => {
   const { page } = launched;
   for (const theme of ['dark', 'light'] as const) {
     await chooseDesktopTheme(page, theme);
-    const themeControl = await openDesktopAppearance(page);
-    await themeControl.click();
+    await openDesktopAppearance(page);
     await page.screenshot({
       path: test.info().outputPath(`appearance-theme-${theme}.png`),
       animations: 'disabled',
     });
-    await page.keyboard.press('Escape');
     await page.locator('.desktop-settings-close').click();
   }
   await chooseDesktopTheme(page, 'system');

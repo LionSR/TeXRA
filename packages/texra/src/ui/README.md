@@ -122,8 +122,9 @@ supervise each step. Every surface serves one of these:
   (`styles/commonViewStyles.ts`); it never paints its own drag outline.
 - **Few choices, all visible.** Two to four mutually exclusive options are a
   segmented `wa-radio-group` (`appearance="button"`), with the selected
-  option's one-line description under it. A dropdown is for long or dynamic
-  lists.
+  option's one-line description under it; on a Settings page that is
+  `renderSettingsChoiceRow` (`wa/settingsSection.ts`). A dropdown is for long
+  or dynamic lists.
 
 ## Rules
 

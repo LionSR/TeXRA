@@ -1,14 +1,10 @@
-import { Result, Schema } from 'effect';
 import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
 import '@ui/settings';
 import { render } from 'lit';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
-import { renderSettingsSelectRow } from '@ui/wa/settingsSection';
-import {
-  DesktopThemePreferenceSchema,
-  type DesktopThemePreference,
-} from '../shared/desktopShellMessages';
+import { renderSettingsChoiceRow } from '@ui/wa/settingsSection';
+import type { DesktopThemePreference } from '../shared/desktopShellMessages';
 import { resolvePostMessageTargetOrigin } from '../shared/postMessageOrigin';
 
 import { createOverlayDialog } from './overlayDialog';
@@ -44,7 +40,7 @@ export function createDesktopSettingsDialog(
     const appearance = document.createElement('section');
     appearance.slot = 'appearance';
     render(
-      renderSettingsSelectRow({
+      renderSettingsChoiceRow({
         label: 'Theme',
         description: 'Match your OS or pick a fixed appearance.',
         value: hooks.getTheme(),
@@ -53,12 +49,7 @@ export function createDesktopSettingsDialog(
           { value: 'light', label: 'Light' },
           { value: 'dark', label: 'Dark' },
         ],
-        onChange: (value) => {
-          const result = Schema.decodeUnknownResult(
-            DesktopThemePreferenceSchema,
-          )(value);
-          if (Result.isSuccess(result)) hooks.setTheme(result.success);
-        },
+        onChange: hooks.setTheme,
       }),
       appearance,
     );

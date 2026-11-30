@@ -47,12 +47,11 @@ colour literal outside `packages/cli/src/tui/ui/`.
    are still hand sums over a `BorderedPanel`; each also counts margins and
    rows its own body draws, so each wants an Ink render check before it
    reads `borderedPanelChromeRows`.
-5. **The desktop theme as a segmented group** (entry 6 of the 2026-11-28
-   note) needs a segmented settings row in `wa/settingsSection.ts` that
-   `settings/tabs/ApprovalTab.ts` and the desktop's `settingsDialog.ts`
-   both use, and a look at the row in the desktop window: the e2e helper
-   in `packages/desktop/tests/e2e/electronApp.ts` picks the theme through
-   the select.
+5. **Closed on 2026-11-30.** `renderSettingsChoiceRow`
+   (`wa/settingsSection.ts`) is the segmented settings row: the approval
+   policy, the desktop theme and the two LaTeX choices (math markup,
+   formatter) use it, and the select row is gone. The e2e helper picks the
+   theme through the radio.
 
 ## Checked and declined
 
