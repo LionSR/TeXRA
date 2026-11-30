@@ -15,6 +15,8 @@
 
   /* 1px low-opacity outline for raster images / screenshots in prose. */
   --tx-image-outline: 0 0 0 1px rgba(0, 0, 0, 0.08);
+  /* High-contrast label color over solid --vp-c-brand-1 surfaces. */
+  --tx-on-brand: #ffffff;
 
   /* Motion tokens for surfaces outside `.mockup` (landing hero, launch page).
      Values mirror the --mk-* motion set in mockup.css. */
@@ -35,6 +37,7 @@
   --vp-c-brand-dark: var(--vp-c-brand-3);
 
   --tx-image-outline: 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --tx-on-brand: #16101a;
 }
 
 /* ---- Web Awesome in prose ----

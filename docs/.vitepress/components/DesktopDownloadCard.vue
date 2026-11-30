@@ -20,11 +20,7 @@ const secondaryDownloads = [
           {{ DESKTOP_RELEASE.macDmg.note }} · {{ DESKTOP_RELEASE.macDmg.size }}
         </p>
       </div>
-      <a
-        class="ddc-primary"
-        :href="DESKTOP_RELEASE.macDmg.href"
-        :download="DESKTOP_RELEASE.macDmg.filename"
-      >
+      <a class="ddc-primary" :href="DESKTOP_RELEASE.macDmg.href">
         <svg
           class="ddc-icon"
           width="16"
@@ -49,10 +45,9 @@ const secondaryDownloads = [
     <div class="ddc-alt">
       <a
         v-for="item in secondaryDownloads"
-        :key="item.filename"
+        :key="item.href"
         class="ddc-pill"
         :href="item.href"
-        :download="item.filename"
       >
         <span class="ddc-pill-name">{{ item.label }}</span>
         <span class="ddc-pill-size">{{ item.size }}</span>
@@ -121,7 +116,7 @@ const secondaryDownloads = [
   padding: 0.7rem 1.25rem;
   border-radius: 9px;
   background: var(--vp-c-brand-1);
-  color: #ffffff !important;
+  color: var(--tx-on-brand) !important;
   font-size: 0.94rem;
   font-weight: 600;
   text-decoration: none !important;
@@ -140,9 +135,6 @@ const secondaryDownloads = [
 .ddc-pill:focus-visible {
   outline: 2px solid var(--vp-c-brand-1);
   outline-offset: 2px;
-}
-:global(.dark) .ddc-primary {
-  color: #16101a !important;
 }
 .ddc-ext {
   font-family: var(--vp-font-family-mono);

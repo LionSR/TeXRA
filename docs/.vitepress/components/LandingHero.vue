@@ -66,11 +66,7 @@ async function copyCli() {
     </p>
 
     <div class="lh-actions" @keydown.esc="installOpen = false">
-      <a
-        class="lh-btn lh-btn-primary"
-        :href="DESKTOP_RELEASE.macDmg.href"
-        :download="DESKTOP_RELEASE.macDmg.filename"
-      >
+      <a class="lh-btn lh-btn-primary" :href="DESKTOP_RELEASE.macDmg.href">
         <svg
           width="16"
           height="16"
@@ -127,23 +123,17 @@ async function copyCli() {
         }})
       </span>
       <span class="lh-download-links">
-        <a
-          :href="DESKTOP_RELEASE.linuxAppImage.href"
-          :download="DESKTOP_RELEASE.linuxAppImage.filename"
-          >{{ DESKTOP_RELEASE.linuxAppImage.label }}</a
-        >
+        <a :href="DESKTOP_RELEASE.linuxAppImage.href">{{
+          DESKTOP_RELEASE.linuxAppImage.label
+        }}</a>
         <span aria-hidden="true">·</span>
-        <a
-          :href="DESKTOP_RELEASE.linuxDeb.href"
-          :download="DESKTOP_RELEASE.linuxDeb.filename"
-          >{{ DESKTOP_RELEASE.linuxDeb.label }}</a
-        >
+        <a :href="DESKTOP_RELEASE.linuxDeb.href">{{
+          DESKTOP_RELEASE.linuxDeb.label
+        }}</a>
         <span aria-hidden="true">·</span>
-        <a
-          :href="DESKTOP_RELEASE.macZip.href"
-          :download="DESKTOP_RELEASE.macZip.filename"
-          >{{ DESKTOP_RELEASE.macZip.label }}</a
-        >
+        <a :href="DESKTOP_RELEASE.macZip.href">{{
+          DESKTOP_RELEASE.macZip.label
+        }}</a>
         <span aria-hidden="true">·</span>
         <a :href="withBase('/guide/desktop')">All downloads</a>
       </span>
@@ -244,11 +234,8 @@ async function copyCli() {
 }
 .lh-btn-primary {
   background: var(--vp-c-brand-1);
-  color: var(--vp-c-white) !important;
+  color: var(--tx-on-brand) !important;
   border: 1px solid var(--vp-c-brand-1);
-}
-:global(.dark) .lh-btn-primary {
-  color: #16101a !important;
 }
 .lh-btn-primary:hover {
   background: var(--vp-c-brand-2);

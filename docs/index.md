@@ -184,7 +184,7 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
   <h2>Start in under two minutes</h2>
   <p>Download the <a href="/guide/desktop">Desktop App</a> for macOS or Linux, install the VS Code extension from the Marketplace, or run the CLI (<code>npm install -g @texra-ai/cli</code>); add your own API key or connect a provider subscription, and run your first task.</p>
   <div class="cta-buttons">
-    <a :href="DESKTOP_RELEASE.macDmg.href" :download="DESKTOP_RELEASE.macDmg.filename" class="cta-button cta-primary">Download for macOS (.dmg)</a>
+    <a :href="DESKTOP_RELEASE.macDmg.href" class="cta-button cta-primary">Download for macOS (.dmg)</a>
     <a href="/guide/desktop" class="cta-button cta-secondary">All desktop downloads</a>
     <a href="/guide/quick-start" class="cta-button cta-secondary">Quick start guide</a>
     <a href="/guide/texra-cli" class="cta-button cta-secondary">Use the CLI</a>
@@ -593,17 +593,11 @@ section p {
 }
 .cta-primary {
   background: var(--vp-c-brand);
-  color: #ffffff !important;
-}
-.dark .cta-primary {
-  color: #16101a !important;
+  color: var(--tx-on-brand) !important;
 }
 .cta-primary:hover {
   background: var(--vp-c-brand-dark);
-  color: #ffffff !important;
-}
-.dark .cta-primary:hover {
-  color: #16101a !important;
+  color: var(--tx-on-brand) !important;
 }
 .cta-secondary {
   background: var(--vp-c-bg);
