@@ -156,6 +156,19 @@ function fetchPlanUsage(
 >
 ```
 
+## LoopbackSignInFailed
+
+The browser sign-in was started and delivered no usable code: the
+provider reported an error, the callback could not be read, or none
+arrived in time.
+
+```ts
+class LoopbackSignInFailed extends Schema.TaggedError<LoopbackSignInFailed>()(
+  'LoopbackSignInFailed',
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
+)
+```
+
 ## LoopbackTransportUnavailableError
 
 The loopback route could never be established — the registered callback
@@ -281,41 +294,45 @@ class SubscriptionAccounts extends Context.Service<
 One provider's subscription session over the caller's secret store:
 reading it, keeping it fresh, signing in and out. The account runs the
 provider's sign-in protocol itself; the caller supplies only the
-presentation. The mutating and refreshing programs fail with
-{@link SubscriptionOAuthError}, or with the secret store's own
-{@link SecretsFailed} when it rejects.
+presentation. Every program fails with a {@link SubscriptionFailure}; a
+sign-in also with its transport's own failures.
 
 ```ts
 interface SubscriptionCoordinator<S extends SubscriptionSession> {
   /** Signed-in status of the stored session. */
-  getStatus(): Effect.Effect<
-    SubscriptionSessionStatus,
-    SecretsFailed | SubscriptionOAuthError
-  >;
+  getStatus(): Effect.Effect<SubscriptionSessionStatus, SubscriptionFailure>;
   /** The stored session, refreshed when it expires soon. */
-  getFreshSession(): Effect.Effect<S, Error, HttpClient.HttpClient>;
+  getFreshSession(): Effect.Effect<
+    S,
+    SubscriptionFailure,
+    HttpClient.HttpClient
+  >;
   /** Refresh now, while the stored session still holds `accessToken`: the
    *  provider rejected it before its expiry. */
   refreshRejected(
     accessToken: string,
-  ): Effect.Effect<void, Error, HttpClient.HttpClient>;
+  ): Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient>;
   /** End the stored session at the provider, then forget it either way; a
    *  provider that could not confirm the end fails after the local sign-out. */
-  signOut(): Effect.Effect<
-    void,
-    SecretsFailed | SubscriptionOAuthError,
-    HttpClient.HttpClient
-  >;
+  signOut(): Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient>;
   /**
    * Sign in through a browser: bind the provider's loopback callback, show
    * the consent URL with `openBrowser`, and store the session the callback's
-   * code grants. A callback that cannot be bound, or a browser that cannot
-   * be reached, fails with `LoopbackTransportUnavailableError` before
-   * anything is asked of the user.
+   * code grants. A callback that cannot be bound fails with
+   * {@link LoopbackTransportUnavailableError} before anything is asked of
+   * the user, and `openBrowser`'s own failure is the sign-in's; a callback
+   * that brings no code is {@link LoopbackSignInFailed}.
    */
-  readonly signInWithBrowser: (
-    openBrowser: (url: string) => Effect.Effect<void, Error>,
-  ) => Effect.Effect<S, Error, HttpClient.HttpClient>;
+  readonly signInWithBrowser: <E>(
+    openBrowser: (url: string) => Effect.Effect<void, E>,
+  ) => Effect.Effect<
+    S,
+    | E
+    | LoopbackTransportUnavailableError
+    | LoopbackSignInFailed
+    | SubscriptionFailure,
+    HttpClient.HttpClient
+  >;
   /**
    * Sign in with a one-time device code (RFC 8628): `onPrompt` shows the
    * code, and the session is stored once the user approves. Absent where
@@ -323,7 +340,7 @@ interface SubscriptionCoordinator<S extends SubscriptionSession> {
    */
   readonly signInWithDeviceCode?: (
     onPrompt: SubscriptionDeviceCodeHandler,
-  ) => Effect.Effect<S, Error, HttpClient.HttpClient>;
+  ) => Effect.Effect<S, SubscriptionFailure, HttpClient.HttpClient>;
 }
 ```
 
@@ -351,6 +368,15 @@ interface SubscriptionDeviceCodePrompt {
   /** Prefilled verification URL when the provider supplies one (xAI). */
   readonly verificationUrlComplete?: string;
 }
+```
+
+## SubscriptionFailure
+
+How reading, refreshing or storing a session fails: the account's own
+{@link SubscriptionOAuthError}, or the secret store's {@link SecretsFailed}.
+
+```ts
+type SubscriptionFailure = SubscriptionOAuthError | SecretsFailed;
 ```
 
 ## SubscriptionOAuthError

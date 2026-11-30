@@ -15,7 +15,11 @@ import {
   ModelError,
   OWN_KEY_ROUTE_FACTS,
 } from '@texra-ai/llm';
-import { type SessionToken, SubscriptionAccounts } from '@texra-ai/llm/node';
+import {
+  type SessionToken,
+  SubscriptionAccounts,
+  type SubscriptionFailure,
+} from '@texra-ai/llm/node';
 import { HttpClient } from 'effect/http';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
@@ -60,12 +64,12 @@ const subscriptionCredential = Effect.fn('credentials.subscription')(function* (
   const accounts = yield* SubscriptionAccounts;
   const account = accounts[route];
   const http = yield* HttpClient.HttpClient;
-  const unavailable = (error: Error) =>
+  const unavailable = (error: SubscriptionFailure) =>
     RouteUnavailable.ofSession(route, error);
   /** A read of the session inside a request: its failures llm's
    *  `authentication`, caused by this route's own. */
   const inRequest = <A>(
-    effect: Effect.Effect<A, Error, HttpClient.HttpClient>,
+    effect: Effect.Effect<A, SubscriptionFailure, HttpClient.HttpClient>,
   ): Effect.Effect<A, ModelError> =>
     effect.pipe(
       Effect.provideService(HttpClient.HttpClient, http),

@@ -4,7 +4,7 @@
  *
  * The poll is `Effect.retry` while the endpoint reports "pending", spaced by
  * the server's interval with RFC 8628 `slow_down` growth applied to the
- * schedule. A transient failure (a network blip, a 5xx) is retried too, but
+ * schedule. A network failure (the endpoint not reached) is retried too, but
  * only a few times in a row: it is logged at warn each time, and when the
  * budget runs out, or the deadline passes, the poll fails with the transient's
  * own error. The schedule caps waits at the code's deadline, and each poll
@@ -13,6 +13,7 @@
  */
 import { Cause, Clock, Duration, Effect, Schedule, Schema } from 'effect';
 
+import { OAuthNetworkError } from './oauthRequest.js';
 import { SubscriptionOAuthError } from './subscriptionOAuthError.js';
 
 /** The device-code prompt a host renders while polling for approval. */
@@ -38,13 +39,14 @@ export class DeviceAuthorizationPending extends Schema.TaggedError<DeviceAuthori
 ) {}
 
 /**
- * One poll failed in a way worth retrying. `error` is the failure the poll
- * raises once {@link MAX_CONSECUTIVE_TRANSIENTS} transients in a row have
- * exhausted the budget, or when the code's lifetime ends on one.
+ * One poll could not reach the endpoint, which is worth retrying. `error` is
+ * the failure the poll raises once {@link MAX_CONSECUTIVE_TRANSIENTS}
+ * transients in a row have exhausted the budget, or when the code's lifetime
+ * ends on one.
  */
 export class DeviceAuthorizationTransient extends Schema.TaggedError<DeviceAuthorizationTransient>()(
   'DeviceAuthorizationTransient',
-  { error: Schema.instanceOf(Error) },
+  { error: Schema.instanceOf(OAuthNetworkError) },
 ) {}
 
 const MAX_CONSECUTIVE_TRANSIENTS = 3;
@@ -59,8 +61,13 @@ const isTransient = (error: unknown): error is DeviceAuthorizationTransient =>
   error instanceof DeviceAuthorizationTransient;
 
 interface DeviceAuthorizationOptions<Token, E, R> {
-  /** One poll of the token endpoint; pending is a typed failure. */
-  readonly poll: Effect.Effect<Token, E, R>;
+  /** One poll of the token endpoint; pending and an unreachable endpoint
+   *  are typed failures. */
+  readonly poll: Effect.Effect<
+    Token,
+    E | DeviceAuthorizationPending | DeviceAuthorizationTransient,
+    R
+  >;
   /** Poll interval in milliseconds, as the server reported it. */
   readonly intervalMs: number;
   /** Lifetime of the user code in milliseconds. */
@@ -119,7 +126,7 @@ export const pollDeviceAuthorization = Effect.fn(
     // A wait can end at expiry. Preserve the previous network failure if
     // it was the last answer the endpoint gave us.
     const { input } = yield* Schedule.CurrentMetadata;
-    return yield* Effect.fail(isTransient(input) ? input.error : timedOut);
+    return yield* isTransient(input) ? input.error : timedOut;
   }).pipe(
     Effect.retry(schedule),
     Effect.mapError((error) => {

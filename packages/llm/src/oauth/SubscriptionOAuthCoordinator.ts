@@ -11,7 +11,8 @@
  *
  * Every method is an Effect program the caller yields or runs at its own
  * edge. A program fails with {@link SubscriptionOAuthError} or with the
- * secret store's own {@link SecretsFailed}.
+ * secret store's own {@link SecretsFailed}; a sign-in also with its
+ * transport's failures, as {@link SubscriptionCoordinator} names them.
  */
 // Third-party imports
 import { Clock, Effect, Exit, Result, Schema, Semaphore } from 'effect';
@@ -35,12 +36,12 @@ import type {
   SubscriptionAuthorizeRequest,
   SubscriptionCallback,
   SubscriptionCoordinator,
+  SubscriptionFailure,
   SubscriptionOAuthPolicy,
   SubscriptionSession,
   SubscriptionSessionStatus,
   SubscriptionTokenResponse,
 } from './subscriptionCoordinator.js';
-import type { SubscriptionDeviceCodeHandler } from './deviceAuthorization.js';
 import type { HttpClient } from 'effect/http';
 
 /** Refresh this long before expiry (the Codex CLI's and Zed's buffer). */
@@ -90,9 +91,7 @@ export class SubscriptionOAuthCoordinator<
   private readonly policy: SubscriptionOAuthPolicy<S>;
   /** Held across every read-then-write of the stored session. */
   private readonly lock: Semaphore.Semaphore;
-  readonly signInWithDeviceCode?: (
-    onPrompt: SubscriptionDeviceCodeHandler,
-  ) => Effect.Effect<S, Error, HttpClient.HttpClient>;
+  readonly signInWithDeviceCode?: SubscriptionCoordinator<S>['signInWithDeviceCode'];
 
   private constructor(
     secrets: CredentialStore,
@@ -107,22 +106,26 @@ export class SubscriptionOAuthCoordinator<
     // kept whoever stops waiting.
     if (deviceGrant !== undefined)
       this.signInWithDeviceCode = (onPrompt) =>
-        Effect.flatMap(deviceGrant(onPrompt), (tokens) =>
-          this.storeTokens(tokens),
+        deviceGrant(onPrompt).pipe(
+          Effect.mapError((error) =>
+            error._tag === 'SubscriptionOAuthError'
+              ? error
+              : grantFailure(error),
+          ),
+          Effect.flatMap((tokens) => this.storeTokens(tokens)),
         );
   }
 
   // Bound, like the device sign-in: a caller hands a sign-in around apart
   // from its account.
-  readonly signInWithBrowser = (
-    openBrowser: (url: string) => Effect.Effect<void, Error>,
-  ): Effect.Effect<S, Error, HttpClient.HttpClient> =>
-    loginWithLoopback({
-      loopback: this.policy.loopback,
-      authorize: (port) => this.buildAuthorizeRequest(port),
-      exchange: (request, callback) => this.loginWithCode(request, callback),
-      openBrowser,
-    });
+  readonly signInWithBrowser: SubscriptionCoordinator<S>['signInWithBrowser'] =
+    (openBrowser) =>
+      loginWithLoopback({
+        loopback: this.policy.loopback,
+        authorize: (port) => this.buildAuthorizeRequest(port),
+        exchange: (request, callback) => this.loginWithCode(request, callback),
+        openBrowser,
+      });
 
   /**
    * The stored session, or null when none is stored. A stored session that
@@ -133,7 +136,7 @@ export class SubscriptionOAuthCoordinator<
     'SubscriptionOAuthCoordinator.loadSession',
   )(function* (
     this: SubscriptionOAuthCoordinator<S>,
-  ): Effect.fn.Return<S | null, SecretsFailed | SubscriptionOAuthError> {
+  ): Effect.fn.Return<S | null, SubscriptionFailure> {
     const raw = yield* this.secrets.get(this.policy.secretKey);
     if (!raw) return null;
     const parsed = Schema.decodeUnknownResult(
@@ -147,10 +150,7 @@ export class SubscriptionOAuthCoordinator<
   });
 
   /** Signed-in status of the stored session. */
-  getStatus(): Effect.Effect<
-    SubscriptionSessionStatus,
-    SecretsFailed | SubscriptionOAuthError
-  > {
+  getStatus(): Effect.Effect<SubscriptionSessionStatus, SubscriptionFailure> {
     return Effect.map(this.loadSession(), (session) =>
       session
         ? {
@@ -186,7 +186,7 @@ export class SubscriptionOAuthCoordinator<
    */
   refreshRejected(
     token: string,
-  ): Effect.Effect<void, Error, HttpClient.HttpClient> {
+  ): Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient> {
     return Effect.asVoid(this.getFreshSession(token));
   }
 

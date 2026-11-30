@@ -15,7 +15,7 @@ import {
   LoopbackTransportUnavailableError,
   SubscriptionAccounts,
   type SubscriptionDeviceCodePrompt,
-  type SubscriptionOAuthError,
+  type SubscriptionFailure,
   type SubscriptionSessionStatus,
 } from '@texra-ai/llm/node';
 import { SubscriptionPreference } from '@texra-ai/worldline/host';
@@ -30,7 +30,6 @@ import {
   type SubscriptionAuthStatus,
 } from '@texra/shared/model/subscriptionAuthStatus';
 import type { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
-import type { SecretsFailed } from '@texra-ai/llm';
 import type { HttpClient } from 'effect/http';
 import {
   ACCOUNT_OUTCOME,
@@ -46,10 +45,6 @@ import {
 } from '@texra-ai/worldline/plugins';
 
 const CHANNEL = 'subscriptionProviders';
-
-/** Why a subscription's status could not be read: the store, or a stored
- *  session that does not parse. */
-type SubscriptionStatusError = SecretsFailed | SubscriptionOAuthError;
 
 /**
  * A provider's id, spelled once: the wire vocabulary in
@@ -180,7 +175,7 @@ export interface SubscriptionProvider {
     stores: SettingsStores,
   ): Effect.Effect<
     SubscriptionSignOutResult,
-    SubscriptionStatusError,
+    SubscriptionFailure,
     SubscriptionAccounts | HttpClient.HttpClient | AppSignals
   >;
   /**
@@ -189,7 +184,7 @@ export interface SubscriptionProvider {
    */
   getStatus(): Effect.Effect<
     SubscriptionAccount,
-    SubscriptionStatusError,
+    SubscriptionFailure,
     SubscriptionAccounts
   >;
   isPreferSubscription(stores: SettingsStores): boolean;
@@ -247,26 +242,24 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
     SubscriptionAccounts,
     (accounts) => accounts[SUBSCRIPTION_ROUTES[descriptor.id]],
   );
-  const deviceCodeLogin = (
+  const deviceCodeLogin = Effect.fnUntraced(function* (
     signIn: AccountOf<Id>['signInWithDeviceCode'],
     options: SubscriptionSignInOptions,
     reason: string | undefined,
-  ) =>
-    signIn === undefined
-      ? Effect.fail(
-          new SubscriptionSignInFailed({
-            message: `${descriptor.displayName} sign-in has no device code: it returns to a browser on the machine running TeXRA (127.0.0.1). Sign in where TeXRA runs, or forward its sign-in callback port from your browser's machine to this one.`,
-          }),
-        )
-      : // The prompt is shown beside the poll, not before it: the poll waits
-        // on the user, who may be reading (or dismissing) exactly this
-        // prompt. A child fiber, so cancelling the sign-in closes it with
-        // the flow.
-        signIn((prompt) =>
-          Effect.asVoid(
-            Effect.forkChild(options.present.presentDeviceCode(prompt, reason)),
-          ),
-        );
+  ) {
+    if (signIn === undefined)
+      return yield* new SubscriptionSignInFailed({
+        message: `${descriptor.displayName} sign-in has no device code: it returns to a browser on the machine running TeXRA (127.0.0.1). Sign in where TeXRA runs, or forward its sign-in callback port from your browser's machine to this one.`,
+      });
+    // The prompt is shown beside the poll, not before it: the poll waits on
+    // the user, who may be reading (or dismissing) exactly this prompt. A
+    // child fiber, so cancelling the sign-in closes it with the flow.
+    return yield* signIn((prompt) =>
+      Effect.asVoid(
+        Effect.forkChild(options.present.presentDeviceCode(prompt, reason)),
+      ),
+    );
+  });
 
   /** Write the preference and say model access changed, so every launcher
    *  and status bar that shows a route reads it again. */
@@ -305,9 +298,8 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
                 ),
               )
               .pipe(
-                Effect.catchIf(
-                  (error): error is LoopbackTransportUnavailableError =>
-                    error instanceof LoopbackTransportUnavailableError,
+                Effect.catchTag(
+                  'LoopbackTransportUnavailableError',
                   (error) => {
                     const causeMessage =
                       error.cause === undefined
@@ -484,7 +476,7 @@ export function subscriptionAuthStatus(
   stores: SettingsStores,
 ): Effect.Effect<
   SubscriptionAuthStatus,
-  SubscriptionStatusError,
+  SubscriptionFailure,
   SubscriptionAccounts
 > {
   const provider = subscriptionProvider(providerId);
@@ -507,7 +499,7 @@ export function subscriptionAuthStatuses(
   stores: SettingsStores,
 ): Effect.Effect<
   Readonly<Record<SubscriptionProviderId, SubscriptionAuthStatus>>,
-  SubscriptionStatusError,
+  SubscriptionFailure,
   SubscriptionAccounts
 > {
   return Effect.all(

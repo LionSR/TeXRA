@@ -12,7 +12,11 @@ import {
   KIMI_CODE_PREFER_SETTING,
   type SettingRow,
 } from '@texra-ai/worldline/schemas';
-import { type KeyPlanRoute, PLAN_ROUTES } from '@texra-ai/llm';
+import {
+  BACKEND_PROTOCOLS,
+  type KeyPlanRoute,
+  PLAN_ROUTES,
+} from '@texra-ai/llm';
 
 /** One coding plan's identity and presentation, as the catalog writes it.
  *  Its route is its one key (its usage, its preference and its row in
@@ -20,23 +24,26 @@ import { type KeyPlanRoute, PLAN_ROUTES } from '@texra-ai/llm';
  *  provider (`PLAN_ROUTES`), so that provider's name and key page
  *  (`providerDisplayName`, `providerKeyUrl`) are the credential's. */
 interface CodingPlanRow {
-  readonly exclusiveCredential: boolean;
   readonly displayName: string;
   /** The switch that routes the provider's models through the plan. */
   readonly preference: SettingRow<boolean>;
   readonly modelFamily: string;
 }
 
-/** A catalog row with the two facts the route already holds: the route
- *  itself and the provider whose key pays for it. */
+/** A catalog row with the facts the route already holds: the route itself,
+ *  the provider whose key pays for it, and whether that key is the plan's
+ *  own (`exclusiveCredential`: its provider is no backend, so no per-token
+ *  route takes the key) or also the provider's API key. */
 function codingPlan<R extends KeyPlanRoute, const T extends CodingPlanRow>(
   usageRoute: R,
   row: T,
 ) {
+  const apiProvider = PLAN_ROUTES[usageRoute].provider;
   return Object.freeze({
     ...row,
     usageRoute,
-    apiProvider: PLAN_ROUTES[usageRoute].provider,
+    apiProvider,
+    exclusiveCredential: !Object.hasOwn(BACKEND_PROTOCOLS, apiProvider),
   });
 }
 
@@ -44,13 +51,11 @@ function codingPlan<R extends KeyPlanRoute, const T extends CodingPlanRow>(
  *  added to llm without a row here does not compile. */
 const CODING_PLANS = Object.freeze({
   'kimi-code-subscription': codingPlan('kimi-code-subscription', {
-    exclusiveCredential: true,
     displayName: 'Kimi Code',
     preference: KIMI_CODE_PREFER_SETTING,
     modelFamily: 'Kimi models',
   }),
   'glm-coding-plan-subscription': codingPlan('glm-coding-plan-subscription', {
-    exclusiveCredential: false,
     displayName: 'GLM Coding Plan',
     preference: GLM_CODING_PLAN_SETTING,
     modelFamily: 'GLM models',

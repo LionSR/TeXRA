@@ -105,9 +105,9 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   const selected = selectModel(request.modelId);
   const requested = request.config ?? selected?.config;
   if (requested === undefined) {
-    return yield* RouteUnavailable.of(
-      new Error(`Model ${request.modelId} is not registered`),
-    );
+    return yield* new RouteUnavailable({
+      message: `Model ${request.modelId} is not registered`,
+    });
   }
   const ask = selected?.request ?? {};
   const settings = yield* readSettings;
