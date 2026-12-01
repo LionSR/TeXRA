@@ -36,10 +36,11 @@ function titleBarOverlayOptions(dark: boolean) {
   };
 }
 
-// Only the background follows a theme switch. Electron enables the title
-// bar overlay for `titleBarStyle: 'hidden'` alone (or `hiddenInset` on
-// macOS), so off macOS this window has none and `setTitleBarOverlay` throws;
-// thrown from the `nativeTheme` listener it froze the main process.
+// Only the background follows a theme switch. On Windows and Linux,
+// Electron enables the title bar overlay only for `titleBarStyle: 'hidden'`;
+// this window uses `hiddenInset`, so it has no overlay there and
+// `setTitleBarOverlay` throws. Thrown from the `nativeTheme` listener, that
+// froze the main process.
 function applyWindowChrome(window: BrowserWindow, dark: boolean): void {
   if (window.isDestroyed()) return;
   window.setBackgroundColor(chromePalette(dark).background);
@@ -90,8 +91,9 @@ export const openDesktopBrowserWindow = (options: {
         //
         // `hiddenInset` (macOS) keeps the traffic-light buttons but removes
         // the bar, so the desktop shell header becomes the drag region. On
-        // Windows/Linux, `titleBarOverlay` hands us the same arrangement with
-        // system controls drawn over our surface.
+        // Windows/Linux, Electron draws a `titleBarOverlay` only for
+        // `titleBarStyle: 'hidden'`, so under `hiddenInset` the option below
+        // has no effect there and those windows keep their system frame.
         titleBarStyle: 'hiddenInset',
         // Inset the traffic lights so they sit centred in the 48px header
         // rather than crowding its top-left corner.
