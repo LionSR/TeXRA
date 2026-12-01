@@ -8,7 +8,6 @@ import {
 } from '@platform/rootedFs';
 import {
   APPROVAL_BYPASS_KINDS,
-  inheritedGrants,
   NO_APPROVAL_GRANTS,
   type ApprovalPolicyLimit,
 } from '@shared/approvalBypassKind';
@@ -26,7 +25,7 @@ import {
   type RunHistory,
   type SessionLog,
 } from '@shared/session/runHistory';
-import { humanGrant } from './runApprovalQueue';
+import { humanGrant, inheritedGrants } from './runApprovalQueue';
 import { prepareAgentDefinition } from './AgentLaunchContext';
 import {
   type AgentRunError,

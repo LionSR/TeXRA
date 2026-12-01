@@ -145,7 +145,7 @@ const openExportPath = (
  *  verb mapped onto a VS Code command, an editor API, or the sidebar. */
 export function createExtensionHostRequests(
   options: ExtensionHostRequestsOptions,
-): Omit<GuiWindowHost, 'openFile' | 'window' | 'runs'> {
+): Omit<GuiWindowHost, 'window' | 'runs'> {
   const { roots } = options;
 
   /** What each getting-started action runs. */

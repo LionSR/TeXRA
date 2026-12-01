@@ -14,14 +14,11 @@ import {
   Result,
   Schedule,
   Schema,
+  Struct,
 } from 'effect';
 import { HttpClient, HttpClientError, HttpClientRequest } from 'effect/http';
 
-import {
-  UsageLog,
-  UsageLogEntrySchema,
-  type UsageLogEntry,
-} from '@texra-ai/worldline/host';
+import { UsageLog, UsageRecordSchema } from '@texra-ai/worldline/host';
 import {
   randomizedExponentialBackoff,
   withLogChannel,
@@ -42,6 +39,37 @@ import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings'
 const CHANNEL = 'UsageLogService';
 
 const USAGE_LOG_ENDPOINT = 'https://remote.texra.ai/functions/v1/log-usage-v2';
+
+/**
+ * One entry of the usage log's wire, a body of the `log-usage-v2` edge
+ * function: the harness's record of a call, its run id under the wire's
+ * `streamId` (stored in the `stream_id` column), and what this host stamps.
+ * The sender checks each entry against it before queueing, so nothing goes
+ * out that the edge would reject.
+ *
+ * The edge function decodes the same entry, and the two must match:
+ * everything this schema accepts, that one accepts. There the counts are
+ * non-negative ints, `listCost` a non-negative finite number, `timestamp` a
+ * UTC ISO 8601 date-time and every string non-empty, `provider` and
+ * `usageRoute` included.
+ */
+const UsageLogEntrySchema = UsageRecordSchema.mapFields(
+  Struct.omit(['runId']),
+).mapFields(
+  Struct.assign({
+    timestamp: Schema.String.check(
+      Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/, {
+        expected: 'a UTC ISO 8601 date-time',
+      }),
+    ),
+    streamId: Schema.optional(Schema.NonEmptyString),
+    extensionVersion: Schema.optional(Schema.NonEmptyString),
+    editorType: Schema.optional(Schema.NonEmptyString),
+  }),
+);
+
+/** One entry the sender queues and ships ({@link UsageLogEntrySchema}). */
+export type UsageLogEntry = typeof UsageLogEntrySchema.Type;
 
 /** One request body of the `log-usage-v2` edge function. */
 interface UsageLogBatch {
@@ -511,7 +539,7 @@ export const usageLogLayer = (
        *  recorded it (the run's session roots), read for consent now and again
        *  at flush. */
       const log = Effect.fn('UsageLogService.log')(function* (
-        entry: Parameters<UsageLog['Service']['log']>[0],
+        { runId, ...record }: Parameters<UsageLog['Service']['log']>[0],
         config: ConfigProvider,
         env?: Readonly<Record<string, string | undefined>>,
       ) {
@@ -521,7 +549,8 @@ export const usageLogLayer = (
         // it: it is dropped here instead, naming the fields.
         const checked = decodeEntry(
           {
-            ...entry,
+            ...record,
+            ...(runId !== undefined && { streamId: runId }),
             timestamp: DateTime.formatIso(yield* DateTime.now),
             extensionVersion: version,
             editorType,

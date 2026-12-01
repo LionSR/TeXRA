@@ -16,7 +16,7 @@ import type { DesktopSpawn } from './desktopWindows.js';
 
 interface DesktopShellCommandOptions {
   openExternalUrl(url: string): Effect.Effect<void, HostFailed>;
-  openLogFolder(): Effect.Effect<void, HostFailed>;
+  openLogFolder(): Effect.Effect<void, HostFailed, FileSystem.FileSystem>;
   openWorkspaceFolder(): Effect.Effect<
     void,
     Error,

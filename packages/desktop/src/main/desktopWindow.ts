@@ -179,7 +179,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
         spawn(routing(receive), { startImmediately: true });
       }),
   });
-  const host = createDesktopWindowHost({ window, runtime, spawn, bridge });
+  const host = createDesktopWindowHost({ window, spawn, bridge });
   const { previewHost } = host;
   const promptController = yield* makeDesktopPrompts(host.post);
   attachRendererConsoleLog(window.webContents);
@@ -249,7 +249,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
 
   const bindings: ProjectBindings = yield* openProjectBindings({
     host,
-    runtime,
     projects,
     draftRequests: options.draftRequests,
     // `surface` is declared below and read only when a card asks.

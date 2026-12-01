@@ -40,7 +40,7 @@ import type {
 
 import { makeRunTrace } from './runTrace';
 import { SessionViewService } from '@shared/session/sessionViewService';
-import { TextChunkSource } from '@shared/session/sessionSources';
+import { TextChunkSource } from './sessionInputsLayer';
 
 /** What the session layer composes a session from, beside the handle. The
  *  store is the one owner of the session's publisher: nothing else reaches

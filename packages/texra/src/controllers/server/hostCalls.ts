@@ -15,7 +15,6 @@ import {
   FileLocationSchema,
   LaunchNoticeSchema,
   RequestShowErrorPayloadSchema,
-  type OpenFilePayload,
 } from '@texra-ai/worldline/schemas';
 import { RpcClientMessageSchema } from '@texra/shared/rpcOverMessages';
 import { ManualCriticismEntrySchema } from '@texra/tools/editorHost';
@@ -24,13 +23,6 @@ import { GenericDiagnosticSchema } from '@texra/tools/diagnosticFormatting';
 /** The runtime's notices, by event, as a window presents them: the one a
  *  refused launch carries among them. */
 const NoticeSchema = Schema.Union([
-  Schema.Struct({
-    event: Schema.Literal('openFile'),
-    payload: Schema.Struct({
-      location: FileLocationSchema,
-      preserveFocus: Schema.Boolean,
-    }) satisfies Schema.Codec<OpenFilePayload, unknown>,
-  }),
   LaunchNoticeSchema,
   Schema.Struct({
     event: Schema.Literal('requestShowError'),

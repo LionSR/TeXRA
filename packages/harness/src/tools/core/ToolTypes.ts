@@ -43,7 +43,7 @@ export interface ToolCommand<T> {
    * run's command grant ("approve all commands in this task"), which the
    * shell declares. Omitted: each call is asked about and only the
    * delegated-work grant covers it, so a tool whose prompt looks like a
-   * command (an MCP tool, codex) never inherits shell permission.
+   * command (an MCP tool, an agent CLI) never inherits shell permission.
    */
   readonly grant?: 'bash';
   /**
@@ -51,7 +51,7 @@ export interface ToolCommand<T> {
    * own directory. Omitted: the call's working directory, else the
    * workspace, which is what a shell-shaped tool uses. `'unknown'`: the
    * executor cannot name one, so the prompt names none rather than a
-   * directory the command may not run in (`send_to_terminal` reuses a
+   * directory the command may not run in (a tool that types into a
    * terminal whose shell has its own directory).
    */
   readonly cwd?: 'unknown';

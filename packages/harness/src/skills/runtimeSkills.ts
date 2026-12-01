@@ -9,7 +9,6 @@ import {
 
 import {
   ActivatedSkillsSchema,
-  SKILL_CATALOG_MAX_SKILLS,
   type ActiveSkillSourceScope,
   type SkillDisplayIssue,
   type SkillDisplayItem,
@@ -39,6 +38,9 @@ import {
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
 } from '@shared/state/stateSettings';
+
+/** The most skills a step lists. */
+const SKILL_CATALOG_MAX_SKILLS = 200;
 
 /** One skill in a step's catalog, as the prompt lists it. A step discovers
  *  its catalog; the system text it sends and the names it lists are what

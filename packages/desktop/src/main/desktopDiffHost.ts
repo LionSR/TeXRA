@@ -1,10 +1,6 @@
 import { Effect, FileSystem } from 'effect';
 
 import {
-  type ProcessRuntime,
-  withProcessServices,
-} from '@texra-ai/worldline/host';
-import {
   buildDiffHunks,
   countLineChanges,
   reportDiffTimeout,
@@ -19,10 +15,6 @@ import type { WorkspaceRoots } from '@texra-ai/worldline';
 
 interface DesktopDiffHostOptions {
   postToRenderer(message: DesktopPush): void;
-  /** The process runtime the window was handed. The members below are
-   *  programs the caller runs, so this only supplies the filesystem they
-   *  read and write through; nothing runs on it here. */
-  runtime: ProcessRuntime;
 }
 
 /** The pair of Review-tab verbs one open project's diffs are shown under. */
@@ -30,14 +22,15 @@ interface ProjectDiffHost {
   /**
    * Show the diff of two absolute paths in the Review workbench under
    * `previewId`, the key {@link ProjectDiffHost.closeDiff} closes it by, so
-   * no close can dismiss a diff its sender did not open.
+   * no close can dismiss a diff its sender did not open. Both sides are
+   * read through the caller's filesystem.
    */
   openDiff(
     originalPath: string,
     proposedPath: string,
     label: DiffLabel,
     previewId: string,
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, Error, FileSystem.FileSystem>;
   /**
    * Close the diff `previewId` names: the renderer's `desktop:closeDiff`,
    * the counterpart of the `desktop:showDiff` that opened it. The Review
@@ -73,40 +66,37 @@ export function createDesktopDiffHost(
     proposedPath: string,
     { title, displayPath }: DiffLabel,
     previewId: string,
-  ): Effect.Effect<void, Error> {
-    return withProcessServices(
-      options.runtime,
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        // Both sides of a diff are absolute paths their caller chose — a run's
-        // output, an accepted file, a temp copy — so they are read through the
-        // process filesystem rather than through either rooted view.
-        const [originalContent, proposedContent] = yield* Effect.all(
-          [
-            readNormalizedFile(fs, originalPath),
-            readNormalizedFile(fs, proposedPath),
-          ],
-          { concurrency: 2 },
-        );
-        // Compare opens pairs no approval diffed, so this diff reports its
-        // own timeout.
-        const diff = buildDiffHunks(originalContent, proposedContent);
-        yield* reportDiffTimeout(diff.timeout);
-        const { added, removed } = countLineChanges(diff.hunks);
-        options.postToRenderer({
-          command: DESKTOP_DIFF_COMMANDS.SHOW_DIFF,
-          session: reviewSession,
-          previewId,
-          title,
-          displayPath,
-          originalText: originalContent,
-          proposedText: proposedContent,
-          additions: added,
-          deletions: removed,
-          language: monacoLanguageForPath(proposedPath),
-        });
-      }),
-    );
+  ): Effect.Effect<void, Error, FileSystem.FileSystem> {
+    return Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      // Both sides of a diff are absolute paths their caller chose — a run's
+      // output, an accepted file, a temp copy — so they are read through the
+      // process filesystem rather than through either rooted view.
+      const [originalContent, proposedContent] = yield* Effect.all(
+        [
+          readNormalizedFile(fs, originalPath),
+          readNormalizedFile(fs, proposedPath),
+        ],
+        { concurrency: 2 },
+      );
+      // Compare opens pairs no approval diffed, so this diff reports its
+      // own timeout.
+      const diff = buildDiffHunks(originalContent, proposedContent);
+      yield* reportDiffTimeout(diff.timeout);
+      const { added, removed } = countLineChanges(diff.hunks);
+      options.postToRenderer({
+        command: DESKTOP_DIFF_COMMANDS.SHOW_DIFF,
+        session: reviewSession,
+        previewId,
+        title,
+        displayPath,
+        originalText: originalContent,
+        proposedText: proposedContent,
+        additions: added,
+        deletions: removed,
+        language: monacoLanguageForPath(proposedPath),
+      });
+    });
   }
 
   /** Close the review `previewId` opened in the renderer. */

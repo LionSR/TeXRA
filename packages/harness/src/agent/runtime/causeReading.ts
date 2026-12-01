@@ -1,6 +1,6 @@
 import { Cause, Result } from 'effect';
 
-import { outcomeFromCause, RUN_OUTCOME, type RunId } from '@shared/schemas';
+import { RUN_OUTCOME, type RunId, type RunOutcome } from '@shared/schemas';
 
 import type { DatabaseWriteFailed } from '@shared/session/database';
 import {
@@ -8,6 +8,18 @@ import {
   runRefusal,
   type RunHistoryRefused,
 } from '@shared/session/runHistory';
+
+/**
+ * The one verdict of how a run that did not return ended, from its failure
+ * cause: a stop outranks a failure, and any interrupt in the cause is a
+ * stop, even when a finalizer then failed (`Interrupt` + `Die`), so every
+ * terminal row agrees.
+ */
+export function outcomeFromCause(cause: Cause.Cause<unknown>): RunOutcome {
+  return Cause.hasInterrupts(cause)
+    ? RUN_OUTCOME.CANCELLED
+    : RUN_OUTCOME.FAILED;
+}
 
 /**
  * What a failed cause of run `runId`'s work means for the run, asked in one

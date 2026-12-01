@@ -14,7 +14,11 @@ import { describe, expect, it } from 'vitest';
 import { ResolvedTurnSchema } from '@texra-ai/llm';
 
 import { RecordedRequestSchema } from '@agent/runtime/run/recordedRequest';
-import { WORKSPACE_STORES } from '@shared/session/valueFamily';
+import {
+  APP_STATE,
+  REPO_STATE,
+  WORKSPACE_STORES,
+} from '@controllers/session/appStateStore';
 import { DESKTOP_PROJECTS } from '@desktop/main/desktopProjectRecords';
 import {
   CURRENT_VALUE_VERSION,
@@ -22,7 +26,6 @@ import {
   ROW_KINDS,
   SessionRowDraftSchema,
 } from '@shared/schemas';
-import { APP_STATE, REPO_STATE } from '@shared/session/valueFamily';
 import { TEXRA_SERVICE } from '@texra/controllers/server/protocol';
 import { UPDATE_CHECKS } from '@texra/utils/system/updateCheck';
 import { texraPlugins } from '@texra/tools/registry';
