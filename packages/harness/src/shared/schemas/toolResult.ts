@@ -1,4 +1,4 @@
-import { Data, Schema, SchemaGetter, SchemaIssue, Struct } from 'effect';
+import { Data, Schema, SchemaIssue, Struct } from 'effect';
 
 import { ensureError } from '@utils/errors/errorMessage';
 
@@ -245,41 +245,14 @@ export const FinishedAttachmentSchema = Schema.Struct({
   ]),
 });
 
-/**
- * The follow-up builder's input. Derived from the exported members, never
- * re-declared: `files` loses its binary payload.
- *
- * A finished file is the attachment a tool produced, decoded as such, with
- * `base64Data` and `bytes` dropped: real attachments carry them plus whatever
- * extra keys a tool attached, and those extra keys stay. What the drop leaves
- * is then validated as JSON, because an arbitrary value in a durable payload
- * is a `JSON.stringify` throw waiting for a cycle or a BigInt: a third byte
- * buffer or a cyclic object among the extra keys is that throw, on a row
- * that is already committed. Encoding is the identity: a finished file is an
- * attachment without its bytes.
- */
-const FinishedFileMetadataSchema = Schema.StructWithRest(
-  ToolFileAttachmentFieldsSchema.mapFields(
-    Struct.omit(['base64Data', 'bytes']),
-  ),
-  // `undefined` accepted beside JSON: the optional fields read
-  // `string | undefined`, which an index signature must cover in the
-  // published declarations, and `JSON.stringify` drops such a key.
-  [Schema.Record(Schema.String, Schema.Union([Schema.Json, Schema.Undefined]))],
-);
-const FinishedFileSchema = ToolFileAttachmentSchema.pipe(
-  Schema.decodeTo(Schema.Unknown, {
-    decode: SchemaGetter.transform(
-      ({ base64Data: _base64Data, bytes: _bytes, ...file }) => file,
-    ),
-    encode: SchemaGetter.passthrough({ strict: false }),
-  }),
-  Schema.decodeTo(FinishedFileMetadataSchema),
-);
+/** A call's result as its `tool.result` row stores it: the attachment
+ *  bytes are already gone before this schema sees the result, so `files`
+ *  carries the same path/mimeType/description reference the extraction leaves
+ *  (`extractToolAttachments`), and this is where that one shape is decoded. */
 export const FinishedToolResultSchema = Schema.Union([
   ExecutedResultFieldsSchema.mapFields(
     Struct.assign({
-      files: Schema.optional(Schema.Array(FinishedFileSchema)),
+      files: Schema.optional(Schema.Array(FileReferenceFieldsSchema)),
     }),
   ),
   ErrorToolResultSchema,

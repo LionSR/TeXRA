@@ -126,23 +126,15 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             kind: 'started',
             attempt: 1,
           });
-          // A real attachment carries loose keys and binary fields: accepted, and
-          // the binary fields never reach the row.
+          // A tool result's file attachment is stored as a reference only
+          // (path, mimeType, description); the bytes are captured on their own
+          // path and never reach the row.
           state = yield* cell.append([
             turn.result('call-a', {
               result: {
                 status: 'executed',
                 output: 'ok',
-                files: [
-                  {
-                    path: 'out/plot.png',
-                    mimeType: 'image/png',
-                    base64Data: 'AAAA',
-                    // cast: not part of the row shape; the decode must drop it.
-                    bytes: new Uint8Array([1, 2]) as never,
-                    sourceTool: 'bash',
-                  },
-                ],
+                files: [{ path: 'out/plot.png', mimeType: 'image/png' }],
               },
             }),
           ]);
@@ -155,7 +147,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           expect(file).toEqual({
             path: 'out/plot.png',
             mimeType: 'image/png',
-            sourceTool: 'bash',
           });
           // A credential-bearing endpoint is refused before anything is written,
           // and the refusal carries the permitted components only: the rejected
