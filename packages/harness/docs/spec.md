@@ -472,7 +472,7 @@ context and the `attempt` row, before it streams or submits the request
 compaction summary, a helper call) records no row, its attempts and failures
 included (`agent/runtime/run/modelCall.ts#'modelCall.attempt'`); a summary's
 usage rides the `context.edit` that lands it
-(`agent/runtime/run/compaction.ts#'compaction.land'`).
+(`agent/runtime/run/compaction.ts#'compaction.compact'`).
 
 **W2.** A completed provider turn of a loop invocation (one invocation's answer;
 a loop turn may hold none, or several as the loop calls the model again after
