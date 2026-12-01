@@ -106,42 +106,22 @@ const AgentInputSchema = Schema.Struct({ ...LAUNCH_FIELDS, ...CALL_FIELDS });
 type AgentInput = typeof AgentInputSchema.Type;
 
 /**
- * One child launch as the shared core runs it: its prompt and what the
- * child is. A chat (`program: null`) is told `system` and given `tools`,
- * or is the installed plugin's agent `agentName`; it may ask for a value of
- * `schema` and attaches `mediaFiles` to its prompt. A
- * program's child is a run named for the registered program `name`, works
- * over `files` and is called with `args`, which its proposal shows as its
- * options.
+ * One child launch as the shared core runs it: the fields of its call
+ * (`CALL_FIELDS`), its prompt and what the child is. A chat
+ * (`program: null`) is an `agent` call's input; a program's child is a run
+ * named for the registered program `name`, works over `files` and is
+ * called with `args`, which its proposal shows as its options.
  */
-type ChildLaunch = {
-  readonly prompt: string;
-  readonly model: string | null | undefined;
-  readonly workingDirectory: string | undefined;
-  readonly id: string | null | undefined;
-  readonly background: boolean | null | undefined;
-  /** How long an awaited call waits for the child (`withinTime`). */
-  readonly timeoutMs: number | null | undefined;
-  /** The child's spend cap, recorded on its run (`run.start.maxCostUsd`). */
-  readonly maxCostUsd: number | null | undefined;
-} & (
-  | {
-      readonly program: null;
-      readonly system: string | null | undefined;
-      readonly tools: readonly string[] | null | undefined;
-      readonly agentName: string | null | undefined;
-      readonly label: string | null | undefined;
-      readonly schema: Record<string, unknown> | null | undefined;
-      readonly mediaFiles: readonly string[];
-    }
-  | {
+type ChildLaunch =
+  | (AgentInput & { readonly program: null })
+  | (Schema.Struct.Type<typeof CALL_FIELDS> & {
+      readonly prompt: string;
       readonly program: {
         readonly name: string;
         readonly args: Readonly<Record<string, Schema.Json>>;
       };
       readonly files: ChildFiles;
-    }
-);
+    });
 
 /** The three lists of files a child is handed. */
 type ChildFiles = {
@@ -369,7 +349,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   }
   const { agent, files } = child;
   const unusable = yield* rejectUnusableWorkingDirectory(
-    launch.workingDirectory,
+    launch.working_directory,
   );
   if (unusable) return unusable;
   const outputSchema = yield* childOutputSchema(
@@ -433,7 +413,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
           schema: outputSchema ?? null,
           ...files,
           program,
-          workingDirectory: launch.workingDirectory ?? null,
+          workingDirectory: launch.working_directory ?? null,
           id: launch.id ?? null,
           files: yield* fingerprint(
             [inputs, contexts, media].map((group) =>
@@ -474,7 +454,8 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
 
   const model = yield* childModel(call, launch.model);
   if (typeof model !== 'string') return model;
-  const workingDirectory = launch.workingDirectory ?? call.env.workingDirectory;
+  const workingDirectory =
+    launch.working_directory ?? call.env.workingDirectory;
   const proposal: AgentProposal = Schema.decodeUnknownSync(AgentProposalSchema)(
     {
       label: agent.name,
@@ -574,20 +555,5 @@ Called directly, the child runs in the background and its result arrives as a fo
 Its result is the child's final reply, or a \`schema\` value. \`agentName\` instead runs an agent an installed plugin provides, with its own system text and tools, when the delegation targets list one.`,
     schema: AgentInputSchema,
     execute: (input: AgentInput) =>
-      launchChildAgent({
-        system: input.system,
-        tools: input.tools,
-        agentName: input.agentName,
-        label: input.label,
-        prompt: input.prompt,
-        model: input.model,
-        schema: input.schema,
-        workingDirectory: input.working_directory,
-        id: input.id,
-        timeoutMs: input.timeoutMs,
-        maxCostUsd: input.maxCostUsd,
-        background: input.background,
-        mediaFiles: input.mediaFiles,
-        program: null,
-      }),
+      launchChildAgent({ ...input, program: null }),
   });
