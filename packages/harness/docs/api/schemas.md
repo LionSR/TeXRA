@@ -1672,14 +1672,18 @@ type ReadonlyDeep<T> = T extends
 ## readTraceFacts
 
 A parsed trace with each plugin fact checked as the store checks it,
-against the harness's built-in fact kind (the goal's plan). A fact at another version than its
-kind's, or whose value the kind's schema rejects, throws, naming it, as
-does a retired built-in fact no current plugin owns; one whose plugin
-this build lacks is kept as written, marked `unavailable`, as the store
-reads it.
+against the harness's built-in fact kind (the goal's plan). A fact at
+another version than its kind's, or whose value the kind's schema
+rejects, throws, naming it, as does one of a kind its plugin retired:
+the goal's, or one of `appRetired`, the app's plugins' retired kinds
+(`Plugin.retiredFactKinds`). Any other fact is kept as written, marked
+`unavailable`, as the store reads a fact no loaded plugin registers.
 
 ```ts
-function readTraceFacts(document: TraceDocument): TraceDocument
+function readTraceFacts(
+  document: TraceDocument,
+  appRetired: readonly { readonly plugin: string; readonly kind: string }[],
+): TraceDocument
 ```
 
 ## referencedAggregates
