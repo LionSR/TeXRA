@@ -86,8 +86,6 @@ export function createHostRunActions(
   ports: HostRunActionPorts,
 ): HostRunActions {
   const { session } = ports;
-  const view = () => session.view.current();
-  const runView = (runId: RunId) => view().runs.get(runId);
   /** The run's `actions` must still hold `action` as the request is
    *  handled, not only as it was rendered; a run the view no longer holds
    *  is left to the action's own read. A second Resume joins the first in
@@ -97,7 +95,7 @@ export function createHostRunActions(
     action: RunAction,
   ): Effect.Effect<void, Rejected> =>
     Effect.suspend(() => {
-      const run = runView(runId);
+      const run = session.view.current().runs.get(runId);
       return run === undefined || run.actions.includes(action)
         ? Effect.void
         : Effect.fail(new Rejected({ reason: runActionRefusal(run, action) }));

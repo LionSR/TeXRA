@@ -7,11 +7,7 @@ import { Cause, Effect, Schema, SubscriptionRef } from 'effect';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { formatError } from '@texra-ai/worldline/schemas';
-import type {
-  Dialogs,
-  ExternalOpener,
-  NoticeLevel,
-} from '@texra/hosts/uiHosts';
+import type { Dialogs, ExternalOpener } from '@texra/hosts/uiHosts';
 import type { EditorIntegrationShape } from '@texra/hosts/editorIntegration';
 import type {
   SubscriptionAccount,
@@ -146,12 +142,10 @@ export function settingsPresentation(
   bindings: SettingsHostBindings,
   inputs: SubscriptionRef.SubscriptionRef<SettingsInputCounts>,
 ): SettingsPresentation {
-  const shown = (level: NoticeLevel, message: string) =>
-    bindings.dialogs.notify(level, message);
   const alert = (message: string) =>
     Effect.andThen(
       Effect.logError(message).pipe(withLogChannel(SETTINGS_LOG_CHANNEL)),
-      shown('error', message),
+      bindings.dialogs.notify('error', message),
     );
   const report = (prefix: string, cause: unknown) =>
     alert(formatError(prefix, cause));
@@ -162,7 +156,7 @@ export function settingsPresentation(
         ...counts,
         [input]: (counts[input] ?? 0) + 1,
       })),
-    notice: (message) => shown('info', message),
+    notice: (message) => bindings.dialogs.notify('info', message),
     alert,
     report,
     // An interrupt is the runtime going away with the view it would report

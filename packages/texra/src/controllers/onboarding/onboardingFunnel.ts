@@ -68,11 +68,6 @@ export function setOnboardingDeclined(
   return state.update(DECLINED_KEY.key, declined);
 }
 
-/** Whether a real run has completed (or the user skipped setup). */
-function getFirstRunDone(state: StateStore) {
-  return Settings.state(state, FIRST_RUN_DONE_KEY);
-}
-
 /** Record that a real run completed or the user skipped setup. */
 export function setFirstRunDone(
   state: StateStore,
@@ -106,7 +101,7 @@ function hasCompletedRun(view: SessionView): boolean {
 export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
   function* (session: Session): Effect.fn.Return<void, never, Scope.Scope> {
     const state = session.roots.globalState;
-    const record = getFirstRunDone(state).pipe(
+    const record = Settings.state(state, FIRST_RUN_DONE_KEY).pipe(
       Effect.flatMap((done) => (done ? Effect.void : setFirstRunDone(state))),
       Effect.catch(
         logFailure('onboarding', 'Failed to record the first completed run'),
@@ -135,7 +130,7 @@ export const ONBOARDING_FLAG_KEYS: readonly string[] = Object.freeze([
 export const readOnboardingFlags = (state: StateStore) =>
   Effect.all({
     declined: Settings.state(state, DECLINED_KEY),
-    firstRunDone: getFirstRunDone(state),
+    firstRunDone: Settings.state(state, FIRST_RUN_DONE_KEY),
   });
 
 interface OnboardingFunnelInputs {
