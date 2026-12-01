@@ -474,17 +474,14 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const run = yield* AgentRun;
   const invoker = yield* ModelInvoker;
   const access = yield* ModelAccess;
-  const { runId, logger } = run;
+  const { runId } = run;
   const log = yield* SessionLog;
-  const roots = yield* SessionRoots;
   const isChild = () => run.entry.parent !== null;
   // A conversation claims its own input lease, never a parent's (FollowUps).
   const followUps = yield* claimFollowUps(run);
 
   // ---------------------------------------------------------------- state
   const { cell } = opened;
-  /** What a compaction of this run reads, but its request's binding. */
-  const compaction = { runId, logger, invoker, cell, stores: roots };
 
   // ------------------------------------------------------------ host port
   const controls: RunControls = modelSwitchPort(run, access, cell);
@@ -507,7 +504,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // ------------------------------------------------------------ the turn
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
-  ): Effect.fn.Return<RunExit, LoopError, TurnServices> {
+  ): Effect.fn.Return<RunExit, LoopError, TurnServices | ModelInvoker> {
     let state = yield* cell.current;
     // A turn begins at a finished boundary; a resumed one where its rows left.
     const begins =
@@ -571,15 +568,12 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       // compaction the history may need, the `/compact`s it answers, the
       // invocation. An open attempt's history is fixed.
       if (state.invocation === null) {
-        state = yield* agentEditsAtBoundary(
-          compaction,
-          bound.config.contextWindow,
-        );
+        state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
         // A `/compact`: the edit answering it applies it, else it is a no-op.
         const compacts = consumedRows(runId, 'compact');
         const requests = compacts(input.controls, { kind: 'applied' });
         const before = state.commit;
-        state = yield* compactAtBoundary({ ...compaction, bound }, requests);
+        state = yield* compactAtBoundary(cell, bound, requests);
         // An edit dropped the context updates: a new step renders them.
         if (state.offeredContext === null) {
           step = yield* stepFor(run, state, false);
@@ -609,7 +603,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       if (outcome.kind === 'cancelled')
         return { state, outcome: RUN_OUTCOME.CANCELLED } as const;
       if (outcome.kind !== 'failed') continue;
-      const compacted = yield* compactAfterOverflow({ ...compaction, bound });
+      const compacted = yield* compactAfterOverflow(cell, bound);
       if (compacted === null)
         return { state, outcome: RUN_OUTCOME.FAILED } as const;
       state = compacted;

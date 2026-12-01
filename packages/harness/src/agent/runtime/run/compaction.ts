@@ -15,21 +15,20 @@
  */
 import { Cause, Effect, Exit } from 'effect';
 
-import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { startCompactionActivity } from '@agent/trace/traceLogs';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-import { Settings, type SettingsStores } from '@shared/config/settings';
+import { SessionRoots } from '@platform/rootedFs';
+import { Settings } from '@shared/config/settings';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { formatResultCount } from '@utils/text/stringUtils';
-import { type RunId } from '@shared/schemas';
 import type { RunCell } from '@shared/session/runHistory';
 import { turnText } from '@shared/session/runFacts';
 import type { HistoryMessage } from '@shared/session/historyTurns';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import { toErrorMessage } from '@utils/errors/errorMessage';
+import { AgentRun } from './AgentRun';
 import { contextTokens, estimateMessageTokens } from './contextTokens';
-import type { ModelInvoker } from '../ModelInvoker';
-import type { ModelCallResult } from './modelCall';
+import { ModelInvoker } from '../ModelInvoker';
 import { MODEL_COMPACTION_THRESHOLD_SETTING } from '@shared/state/stateSettings';
 
 /** Prepended to a summary applied back into the conversation as a user
@@ -133,20 +132,6 @@ function rangeOf(
   return { from, to };
 }
 
-/** What a compaction of a run reads: the run's own services, and the cell
- *  and binding of the request it precedes. */
-interface CompactionInput {
-  readonly runId: RunId;
-  readonly logger: AgentTrace;
-  readonly bound: BoundModel;
-  /** The run's invoker, which makes the summary call. */
-  readonly invoker: ModelInvoker['Service'];
-  /** The run's cell, which the summary lands on. */
-  readonly cell: RunCell;
-  /** The session's setting slots: the threshold is a live per-check read. */
-  readonly stores: SettingsStores;
-}
-
 /** Why a compaction runs, as its `context.edit` records it (`trigger`),
  *  and how its debug line names it. */
 const TRIGGER_DEBUG = {
@@ -157,42 +142,47 @@ const TRIGGER_DEBUG = {
 
 type Trigger = keyof typeof TRIGGER_DEBUG;
 
-/** A summary the bound model produced of messages `[from, to)`. */
-interface Summary {
-  readonly replacement: RunState['messages'][number];
-  readonly usage: ModelCallResult['usage'];
-  readonly from: number;
-  readonly to: number;
-  readonly contextWindow: number;
-  readonly activity: ReturnType<typeof startCompactionActivity>;
-}
-
-/** The tokens the history may reach before a summary, the threshold share
- *  of the window: 0 with the threshold off or the window unknown. */
-const thresholdTokens = Effect.fn('compaction.thresholdTokens')(function* (
-  input: Pick<CompactionInput, 'stores' | 'bound'>,
-) {
-  const percent = yield* Settings.get(
-    input.stores,
-    MODEL_COMPACTION_THRESHOLD_SETTING,
-  );
-  const contextWindow = input.bound.config.contextWindow;
-  return contextWindow > 0 ? Math.floor((percent / 100) * contextWindow) : 0;
-});
+/** Finish `activity` with what an edit from `tokensBefore` to `tokens`
+ *  freed of a `contextWindow`, and for an agent's edit how many messages it
+ *  `replaced`. */
+const completed = (
+  activity: ReturnType<typeof startCompactionActivity>,
+  tokensBefore: number,
+  tokens: number,
+  contextWindow: number,
+  replaced?: number,
+) => {
+  const tokensAfter = Math.max(1, tokens);
+  activity.finish({
+    state: 'completed',
+    freed: {
+      tokens: tokensBefore - tokensAfter,
+      utilizationBefore: roundedUtilizationPercent(tokensBefore, contextWindow),
+      utilizationAfter: roundedUtilizationPercent(tokensAfter, contextWindow),
+    },
+    ...(replaced !== undefined && { replaced }),
+  });
+};
 
 /**
- * Summarize the part of the history `rangeOf` names, or null when that part
- * is too short to summarize or the summary failed, each logged and shown as
- * the compaction's activity, never silent.
+ * Summarize the part of the history `rangeOf` names on `bound`, the binding
+ * of the request it precedes, and land the summary on `cell`, on the
+ * caller's fiber: messages `[from, to)` are replaced by it, a provider-side
+ * continuation over the old history is dropped with them, and a `/compact`'s
+ * `answers` ride the edit. The state is unchanged when that part is too
+ * short to summarize or the summary failed, each logged and shown as the
+ * compaction's activity, never silent and never a stop.
  */
-const summarize = Effect.fn('compaction.summarize')(function* (
-  state: RunState,
-  input: Pick<CompactionInput, 'logger' | 'bound' | 'invoker'>,
+const compact = Effect.fn('compaction.compact')(function* (
+  cell: RunCell,
+  bound: BoundModel,
   trigger: Trigger,
+  answers: readonly RunHistoryDraft[],
   /** The tokens a threshold summary leaves as written. */
-  tail: number,
-): Effect.fn.Return<Summary | null> {
-  const { logger, bound } = input;
+  tail = 0,
+) {
+  const { runId, logger } = yield* AgentRun;
+  const state = yield* cell.current;
   const { from, to } = rangeOf(state, trigger, tail);
   // A threshold summary's range leaves the tail out, and the threshold is
   // three tails, so a range that holds anything holds most of the view:
@@ -202,7 +192,7 @@ const summarize = Effect.fn('compaction.summarize')(function* (
     if (trigger !== 'context-limit') {
       logger.debug('Conversation too short for compaction, skipping');
     }
-    return null;
+    return yield* cell.current; // nothing landed
   }
   // The summarizer reads the summaries the view keeps, for what came
   // before, and is told they stay.
@@ -220,13 +210,14 @@ const summarize = Effect.fn('compaction.summarize')(function* (
     },
   });
   const activity = startCompactionActivity(logger);
-  // A model call like any other (gated, priced, reported; its usage rides
-  // the edit that lands it), without the context updates, which the next
-  // step renders anew. Its output fits what its input leaves of the window,
-  // up to the model's limit; a limit too small for a manual thinking budget
-  // runs without thinking (the model's rule, not this one's).
+  // A model call like any other, through the run's invoker (gated, priced,
+  // reported; its usage rides the edit that lands it), without the context
+  // updates, which the next step renders anew. Its output fits what its
+  // input leaves of the window, up to the model's limit; a limit too small
+  // for a manual thinking budget runs without thinking (the model's rule,
+  // not this one's).
   const summarized = yield* Effect.exit(
-    input.invoker.call({
+    (yield* ModelInvoker).call({
       mode: 'foreground',
       system: COMPACTION_SYSTEM_PROMPT,
       messages: [
@@ -256,88 +247,45 @@ const summarize = Effect.fn('compaction.summarize')(function* (
       `Compaction failed, continuing with original messages: ${toErrorMessage(summarized.cause)}`,
       { data: summarized.cause },
     );
-    return null;
+    return yield* cell.current;
   }
   // The summary turn's own text, trimmed: an empty summary is skipped.
   const summary = turnText(summarized.value.turn).trim();
   if (!summary) {
     logger.warn('Compaction returned empty summary, skipping');
     activity.finish({ state: 'skipped' });
-    return null;
+    return yield* cell.current;
   }
-  return {
-    replacement: {
-      role: 'user',
-      content: [
-        { kind: 'text', text: `${COMPACTION_SUMMARY_PREFIX}${summary}` },
-      ],
-    },
-    usage: summarized.value.usage,
-    from,
-    to,
-    contextWindow,
-    activity,
-  };
-});
-
-/**
- * Land `summary`, made of `state`: messages `[summary.from, summary.to)`
- * are replaced by it, and a provider-side continuation over the old history
- * is dropped with them.
- */
-const land = Effect.fn('compaction.land')(function* (
-  input: Pick<CompactionInput, 'runId' | 'logger' | 'cell'>,
-  /** The `/compact` requests the edit answers, consumed with it. */
-  answers: readonly RunHistoryDraft[],
-  summary: Summary,
-  state: RunState,
-  trigger: Trigger,
-) {
-  const compacted = yield* input.cell.append([
+  const compacted = yield* cell.append([
     ...answers,
     {
       type: 'context.edit',
-      aggregateId: input.runId,
+      aggregateId: runId,
       payload: {
         cause: 'compaction',
         trigger,
-        range: { from: summary.from, to: summary.to },
-        messages: [summary.replacement],
-        usage: summary.usage,
+        range: { from, to },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { kind: 'text', text: `${COMPACTION_SUMMARY_PREFIX}${summary}` },
+            ],
+          },
+        ],
+        usage: summarized.value.usage,
       },
     },
   ]);
   // No count measures the edited view yet: what remains is its estimate.
   completed(
-    summary.activity,
-    contextTokens(state),
+    activity,
+    tokensBefore,
     estimateMessageTokens(compacted.messages),
-    summary.contextWindow,
+    contextWindow,
   );
   return compacted;
 });
-
-/** Finish `activity` with what an edit from `tokensBefore` to `tokens`
- *  freed of a `contextWindow`, and for an agent's edit how many messages it
- *  `replaced`. */
-const completed = (
-  activity: ReturnType<typeof startCompactionActivity>,
-  tokensBefore: number,
-  tokens: number,
-  contextWindow: number,
-  replaced?: number,
-) => {
-  const tokensAfter = Math.max(1, tokens);
-  activity.finish({
-    state: 'completed',
-    freed: {
-      tokens: tokensBefore - tokensAfter,
-      utilizationBefore: roundedUtilizationPercent(tokensBefore, contextWindow),
-      utilizationAfter: roundedUtilizationPercent(tokensAfter, contextWindow),
-    },
-    ...(replaced !== undefined && { replaced }),
-  });
-};
 
 /**
  * Apply the replacements the agent asked for (`RunState.contextEdits`),
@@ -349,21 +297,19 @@ const completed = (
  * result again as it commits.
  */
 export const agentEditsAtBoundary = Effect.fn('compaction.agentEdits')(
-  function* (
-    input: Pick<CompactionInput, 'runId' | 'logger' | 'cell'>,
-    contextWindow: number,
-  ) {
-    const initial = yield* input.cell.current;
+  function* (cell: RunCell, contextWindow: number) {
+    const { runId, logger } = yield* AgentRun;
+    const initial = yield* cell.current;
     return yield* Effect.reduce(
       initial.contextEdits,
       () => initial,
       Effect.fnUntraced(function* (state, { from, to, with: text }) {
-        const activity = startCompactionActivity(input.logger);
+        const activity = startCompactionActivity(logger);
         const tokensBefore = contextTokens(state);
-        const updated = yield* input.cell.append([
+        const updated = yield* cell.append([
           {
             type: 'context.edit',
-            aggregateId: input.runId,
+            aggregateId: runId,
             payload: {
               cause: 'edit',
               range: { from, to },
@@ -388,39 +334,35 @@ export const agentEditsAtBoundary = Effect.fn('compaction.agentEdits')(
 );
 
 /**
- * Summarize the history (`summarize` says how much of it) and land the
- * summary, on the caller's fiber:
- * a `/compact`'s answers ride the edit; an overflow's closes the failed
- * request. The state is unchanged when the history is too short to
- * summarize, or the summary attempt failed (logged and shown, never a stop).
- */
-const compact = Effect.fn('compaction.compact')(function* (
-  input: CompactionInput,
-  trigger: Trigger,
-  answers: readonly RunHistoryDraft[],
-  tail = 0,
-) {
-  const state = yield* input.cell.current;
-  const summary = yield* summarize(state, input, trigger, tail);
-  if (summary === null) return yield* input.cell.current; // nothing landed
-  return yield* land(input, answers, summary, state, trigger);
-});
-
-/**
  * The compaction a request boundary may need, no attempt open: one for the
  * `/compact`s waiting (`requests`, which the edit consumes), else one when
- * the history has reached the threshold. The request waits for the summary
- * and goes out over the state this answers.
+ * the history has reached the threshold share of `bound`'s window (none
+ * with the threshold off or the window unknown; the setting is read at each
+ * check). The request waits for the summary and goes out over the state
+ * this answers.
  */
 export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
-  input: CompactionInput,
+  cell: RunCell,
+  bound: BoundModel,
   requests: readonly RunHistoryDraft[],
 ) {
-  if (requests.length > 0) return yield* compact(input, 'user', requests);
-  const state = yield* input.cell.current;
-  const threshold = yield* thresholdTokens(input);
+  if (requests.length > 0) return yield* compact(cell, bound, 'user', requests);
+  const state = yield* cell.current;
+  const percent = yield* Settings.get(
+    yield* SessionRoots,
+    MODEL_COMPACTION_THRESHOLD_SETTING,
+  );
+  const { contextWindow } = bound.config;
+  const threshold =
+    contextWindow > 0 ? Math.floor((percent / 100) * contextWindow) : 0;
   if (threshold === 0 || contextTokens(state) <= threshold) return state;
-  return yield* compact(input, 'context-limit', [], TAIL_SHARE * threshold);
+  return yield* compact(
+    cell,
+    bound,
+    'context-limit',
+    [],
+    TAIL_SHARE * threshold,
+  );
 });
 
 /**
@@ -428,8 +370,8 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
  * answer with the state to send again, or null (the turn fails).
  */
 export const compactAfterOverflow = Effect.fn('compaction.afterOverflow')(
-  function* (input: CompactionInput) {
-    const state = yield* input.cell.current;
+  function* (cell: RunCell, bound: BoundModel) {
+    const state = yield* cell.current;
     const error = state.invocation?.current.failed?.error;
     if (
       state.overflowCompacted ||
@@ -437,7 +379,7 @@ export const compactAfterOverflow = Effect.fn('compaction.afterOverflow')(
       error.kind !== 'context-overflow'
     )
       return null;
-    const compacted = yield* compact(input, 'overflow', []);
+    const compacted = yield* compact(cell, bound, 'overflow', []);
     // Its edit is what marks the turn compacted: none landed without it.
     return compacted.overflowCompacted ? compacted : null;
   },
