@@ -8,13 +8,14 @@ import {
   type RunView,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import { goalGrant, humanGrant } from '@agent/runtime/runApprovalQueue';
+import {
+  goalGrant,
+  humanGrant,
+  inheritedGrants,
+} from '@agent/runtime/runApprovalQueue';
 
 // Local imports
-import {
-  NO_APPROVAL_GRANTS,
-  inheritedGrants,
-} from '@shared/approvalBypassKind';
+import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 
 /** A fixture run id: these suites name runs (`child`, `parent`) rather than
  *  minting hex ids, and the grants under test only compare them. */

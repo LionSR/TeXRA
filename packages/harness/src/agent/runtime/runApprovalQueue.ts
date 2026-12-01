@@ -13,15 +13,17 @@
 import { Array as Arr, Effect, SubscriptionRef } from 'effect';
 import { SessionRoots } from '@platform/rootedFs';
 import {
+  ancestry,
   APPROVAL_BYPASS_KINDS,
   NO_APPROVAL_GRANTS,
   resolveBypass,
-  runPolicy,
   type ApprovalBypassKind,
   type ApprovalGrants,
   type ApprovalGrantSource,
+  type ApprovalPolicyLimit,
   grantSource,
 } from '@shared/approvalBypassKind';
+import type { ApprovalPolicy } from '@shared/approvalPolicy';
 import { grantAnswering, type RunId } from '@shared/schemas';
 import {
   Unavailable,
@@ -39,12 +41,7 @@ import {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
-import type { DatabaseReadFailed } from '@shared/session/database';
-import type {
-  LogWriteError,
-  SessionLogShape,
-} from '@shared/session/sessionLog';
-import { decideRequest } from './requests';
+import type { SessionLogShape } from '@shared/session/sessionLog';
 import { APPROVAL_POLICY_SETTING } from '@shared/state/stateSettings';
 
 /**
@@ -180,6 +177,28 @@ const grantRows = Effect.fn('grantRows')(function* (
   ];
 });
 
+/** A run's policy: the project's (`project`), narrowed by the strictest
+ *  launch limit on its ancestry; without a run, the project's. */
+export function runPolicy(
+  project: ApprovalPolicy,
+  source: ApprovalGrantSource,
+  runId: RunId | undefined,
+): ApprovalPolicy {
+  const limit = runId === undefined ? undefined : policyLimit(source, runId);
+  return limit ?? project;
+}
+
+/** The launch limit on a run's ancestry while its edges stand, or
+ *  undefined when no launch narrowed it. */
+function policyLimit(
+  source: ApprovalGrantSource,
+  runId: RunId,
+): ApprovalPolicyLimit | undefined {
+  for (const grants of ancestry(source, runId))
+    if (grants?.limit !== undefined) return grants.limit;
+  return undefined;
+}
+
 /** The session's approvals over its view, its record door and its
  *  config. */
 export const sessionApprovals: Effect.Effect<
@@ -251,6 +270,26 @@ export const sessionApprovals: Effect.Effect<
   };
 });
 
+/** The human values a run's ancestry gives it, as grants of its own: what a
+ *  run keeps when its edge goes, or a conversation's next round starts
+ *  with. A goal's grant is not carried: it ends with its goal. */
+export function inheritedGrants(
+  source: ApprovalGrantSource,
+  runId: RunId,
+): ApprovalGrants {
+  const own: Partial<Record<ApprovalBypassKind, 'on' | 'off'>> = {};
+  for (const kind of APPROVAL_BYPASS_KINDS) {
+    for (const grants of ancestry(source, runId)) {
+      const value = grants?.own[kind];
+      if (value === undefined || value === 'parent') continue;
+      own[kind] = value;
+      break;
+    }
+  }
+  const limit = policyLimit(source, runId);
+  return { own, goal: [], ...(limit !== undefined && { limit }) };
+}
+
 /** A human's value for some kinds of one run: it supersedes the run's goal
  *  grant of those kinds. */
 export const humanGrant =
@@ -288,7 +327,7 @@ export const narrows = (change: PolicyChange): boolean =>
 
 /** The edit a policy change makes to a run's grants: a limit only lowers;
  *  the delegated-work grant covers the command and edit grants too. */
-const policyEdit = (
+export const policyEdit = (
   change: PolicyChange,
 ): ((grants: ApprovalGrants) => ApprovalGrants) =>
   change.field === 'limit'
@@ -320,40 +359,3 @@ export function setPolicy<A, R>(
     Effect.andThen(decide),
   );
 }
-
-/**
- * The write that decides `req`: did it land? With a `grant`, the decision
- * and the grant are one transaction (`Approvals.decideUnder`): the grant
- * lands whatever the request's state, so a request the run opens once it
- * reads the decision is approved as it opens.
- */
-export const decisionWrite = (
-  req: Extract<RuntimeCommand, { kind: 'request.decide' }>,
-): Effect.Effect<boolean, RequestError, SessionLog | Approvals> => {
-  const { runId, requestId, decision, grant } = req;
-  const write: Effect.Effect<
-    boolean,
-    DatabaseReadFailed | LogWriteError,
-    SessionLog | Approvals
-  > =
-    grant == null
-      ? decideRequest(runId, requestId, decision)
-      : Approvals.use((approvals) =>
-          approvals.decideUnder(
-            runId,
-            requestId,
-            decision,
-            policyEdit({
-              field: 'bypass',
-              runId,
-              bypass: grant,
-              enabled: true,
-            }),
-          ),
-        );
-  return write.pipe(
-    Effect.mapError(
-      writeRejection(runId, 'The decision could not be recorded'),
-    ),
-  );
-};

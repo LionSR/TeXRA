@@ -43,11 +43,7 @@ import {
 } from '@shared/session/runHistory';
 import { isRequestDecision } from '@shared/session/runRowReads';
 
-import {
-  resolveBypass,
-  runPolicy,
-  withUnborn,
-} from '@shared/approvalBypassKind';
+import { resolveBypass, withUnborn } from '@shared/approvalBypassKind';
 import type { ApprovalPolicy } from '@shared/approvalPolicy';
 import {
   grantAnswering,
@@ -73,6 +69,7 @@ import type { ToolStep } from '@tools/sessionTools';
 
 import { HostCapabilities, type StepToolInputs } from './agentToolResolution';
 import { Interactions } from './HostInteractions';
+import { runPolicy } from './runApprovalQueue';
 import type { AgentRunShape } from './run/AgentRun';
 import type { SessionRequestsShape } from './SessionHandle';
 

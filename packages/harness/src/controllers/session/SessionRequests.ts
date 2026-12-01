@@ -8,9 +8,10 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { resumeOwner } from '@agent/runtime/resumeRun';
 import { Inbox } from '@agent/followUp/Inbox';
+import { decideRequest } from '@agent/runtime/requests';
 import {
   narrows,
-  decisionWrite,
+  policyEdit,
   setPolicy,
   writeRejection,
 } from '@agent/runtime/runApprovalQueue';
@@ -43,7 +44,11 @@ import {
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
-import { SessionLog, type SessionViewAccess } from '@shared/session/runHistory';
+import {
+  Approvals,
+  SessionLog,
+  type SessionViewAccess,
+} from '@shared/session/runHistory';
 import { runActionRefusal } from '@shared/session/runActions';
 import { descriptionRow } from '@shared/session/runFacts';
 import { HostSkillSources, skillActivationText } from '@skills/runtimeSkills';
@@ -237,6 +242,43 @@ const decideSurfaceRequest = (
     if (reason) return Effect.fail(new Rejected({ reason }));
     return answer(decisionWrite(req));
   });
+};
+
+/**
+ * The write that decides `req`: did it land? With a `grant`, the decision
+ * and the grant are one transaction (`Approvals.decideUnder`): the grant
+ * lands whatever the request's state, so a request the run opens once it
+ * reads the decision is approved as it opens.
+ */
+const decisionWrite = (
+  req: Extract<RuntimeCommand, { kind: 'request.decide' }>,
+): Effect.Effect<boolean, RequestError, SessionLog | Approvals> => {
+  const { runId, requestId, decision, grant } = req;
+  const write: Effect.Effect<
+    boolean,
+    DatabaseReadFailed | LogWriteError,
+    SessionLog | Approvals
+  > =
+    grant == null
+      ? decideRequest(runId, requestId, decision)
+      : Approvals.use((approvals) =>
+          approvals.decideUnder(
+            runId,
+            requestId,
+            decision,
+            policyEdit({
+              field: 'bypass',
+              runId,
+              bypass: grant,
+              enabled: true,
+            }),
+          ),
+        );
+  return write.pipe(
+    Effect.mapError(
+      writeRejection(runId, 'The decision could not be recorded'),
+    ),
+  );
 };
 
 /** Queued on the run's input, answered once the input holds it. A
