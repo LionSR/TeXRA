@@ -22,7 +22,7 @@ import { Array as Arr, Result } from 'effect';
 import type { ModelOrigin, RemoteOperation } from '@texra-ai/llm';
 import type { RunRowState } from './runRowsShape';
 import type { HistoryMessage, ModelMessagePayload } from './historyTurns';
-import type { RowRejection } from './runState';
+import type { RowRejection, RunState } from './runState';
 
 /** How an attempt ended, as its `failed` row records it. */
 export type Failure = {
@@ -444,7 +444,12 @@ export const endsTurn = (
 ): boolean =>
   recorded?.result.status === 'executed' && recorded.result.endTurn === true;
 
-/** One of the response's own calls (never a script's) ended the turn by
- *  its result. */
-export const resultsEndTurn = (pending: PendingResponse): boolean =>
+/** The delivery of `pending`'s results, at `state`, ends the turn: a
+ *  script run's handed-down call has no model to answer it, and one of a
+ *  response's own calls (never a script's) may end it by its result. */
+export const deliveryEndsTurn = (
+  state: Pick<RunState, 'handedDown'>,
+  pending: PendingResponse,
+): boolean =>
+  state.handedDown !== null ||
   pending.calls.some(({ callId }) => endsTurn(callResultOf(pending, callId)));

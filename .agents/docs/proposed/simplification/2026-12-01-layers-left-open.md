@@ -319,18 +319,16 @@ landed three more:
 
 ### Left open
 
-- **`RETIRED_PLUGIN_FACTS` still names the app's `theory/*` kinds**
-  (`packages/harness/src/shared/schemas/rowVersions.ts`). The sweep's first
-  cut read every unknown kind of a listed plugin as an earlier build's
-  (`factKindOf`, `controllers/session/rowCodec.ts`), which deletes the set
-  but also catches a kind a _newer_ build added to that plugin: such a
-  store passes `storeGate` (a missing plugin kind's readable version is
-  `Infinity`) and its run would then read as `earlierBuild` instead of
-  keeping the fact `unavailable` (review on #15338). The same narrowing in
-  `readTraceFacts` would refuse a future `goal` kind. Fix: each plugin
-  declares the kinds it retired (beside `factKinds` in the tool table), and
-  `factKindOf` tests against that list; the theory plugin then carries
-  `output` and `accepted` and the harness set goes.
+- **Landed (2026-12-01 evening sweep): `RETIRED_PLUGIN_FACTS` named the
+  app's `theory/*` kinds.** The sweep's first cut read every unknown kind
+  of a listed plugin as an earlier build's, which also caught a kind a
+  _newer_ build added to that plugin (review on #15338). Now each plugin
+  declares the kinds it retired (`Plugin.retiredFactKinds`), the tool
+  table lists them as `retired` in `factKinds`, and `factKindOf` and
+  `readTraceFacts` test against that list: the goal's `state` is the
+  harness's (`GOAL_RETIRED_FACT_KINDS`), the theory plugin's `output` and
+  `accepted` are the app's (`THEORY_RETIRED_FACT_KINDS`, which the trace
+  viewer passes), and the harness set is gone.
 
 - **A dead handler in the terminal chat.**
   `packages/cli/src/chat/tui/state/subscribeApprovals.ts:103` still maps

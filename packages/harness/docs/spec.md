@@ -237,7 +237,7 @@ run an earlier build's (`DatabaseRowEarlier`), failing only that run's reads
 A kind changes with no upcaster: its version is bumped when an older build's
 row would read wrong (`shared/schemas/rowVersions.ts#ROW_KINDS`), and a stored
 row reads at its kind's version only
-(`controllers/session/rowCodec.ts#readableFrom`). A plugin's fact kind versions
+(`controllers/session/rowCodec.ts#rowRefusal`). A plugin's fact kind versions
 its own `value` the same way (`tools/plugins.ts#FactKind`,
 `controllers/session/rowCodec.ts#factKindOf`). A row is then classified by the
 reader (`controllers/session/rowCodec.ts#decodeRow`):
@@ -252,9 +252,9 @@ reader (`controllers/session/rowCodec.ts#decodeRow`):
   checked, with `unavailable` saying why; the row is unchanged, and
   a run holding one is refused resume as `pluginUnavailable`, naming the plugin
   (`controllers/session/rowCodec.ts#unavailableFactReason`,
-  `agent/storage/continuation.ts#'pluginUnavailable'`); a retired built-in kind
-  (`RETIRED_PLUGIN_FACTS`) is an earlier build's (`DatabaseRowEarlier`) instead
-  (`controllers/session/rowCodec.ts#factKindOf`)
+  `agent/storage/continuation.ts#'pluginUnavailable'`); a kind its plugin
+  retired (`tools/plugins.ts#retiredFactKinds`) is an earlier build's
+  (`DatabaseRowEarlier`) instead (`controllers/session/rowCodec.ts#factKindOf`)
 
 A read of one run's whole history MUST fail on any row of the aggregate that
 does not decode; a read of its records fails on any undecodable row among the
@@ -472,7 +472,7 @@ context and the `attempt` row, before it streams or submits the request
 compaction summary, a helper call) records no row, its attempts and failures
 included (`agent/runtime/run/modelCall.ts#'modelCall.attempt'`); a summary's
 usage rides the `context.edit` that lands it
-(`agent/runtime/run/compaction.ts#'compaction.land'`).
+(`agent/runtime/run/compaction.ts#'compaction.compact'`).
 
 **W2.** A completed provider turn of a loop invocation (one invocation's answer;
 a loop turn may hold none, or several as the loop calls the model again after

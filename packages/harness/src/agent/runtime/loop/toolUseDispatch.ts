@@ -75,8 +75,8 @@ import { type RunHistoryDraft, type RunState } from '@shared/session/runState';
 import {
   attemptOf,
   callResultOf,
+  deliveryEndsTurn,
   endsTurn,
-  resultsEndTurn,
   resumedAttempt,
   type ToolCallResult,
   type CallStatus,
@@ -818,10 +818,7 @@ const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
       new Error('The pending response changed during dispatch.'),
     );
   }
-  // A handed-down call has no model to answer it, so it ends the turn; else
-  // one of the response's own calls may, by its result.
-  const endTurn =
-    latestState.handedDown !== null || resultsEndTurn(latestPending);
+  const endTurn = deliveryEndsTurn(latestState, latestPending);
   const bound = yield* ScopedRef.get(run.model);
   const media: { readonly path: string; readonly part: StoredMediaPart }[] = [];
   const results = latestPending.calls.map((fact, ordinal) => {

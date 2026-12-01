@@ -1,5 +1,5 @@
 /**
- * The theory plugin's programs. `annotate` reviews LaTeX files by adding
+ * The theory plugin's programs and its retired fact kinds. `annotate` reviews LaTeX files by adding
  * `\criticize` annotations: a child edits the files in place, and the
  * program checks in code that nothing outside the annotations changed and
  * says so in its answer when something did. `transcribe` starts one
@@ -31,3 +31,12 @@ export const THEORY_PROGRAMS = Object.freeze({
     tools: Object.freeze(['agent']),
   }),
 } satisfies Record<string, Program>);
+
+/** The fact kinds an earlier build's document rounds wrote (each round's
+ *  outputs, and the files a run accepted), which this build no longer
+ *  reads: the plugin declares them retired, and the trace viewer refuses
+ *  an imported trace holding one. */
+export const THEORY_RETIRED_FACT_KINDS = Object.freeze([
+  Object.freeze({ plugin: 'theory', kind: 'output' }),
+  Object.freeze({ plugin: 'theory', kind: 'accepted' }),
+]);

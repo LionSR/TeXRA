@@ -177,10 +177,10 @@ export function logUserMessage(
 // ─── Category rows ──────────────────────────────────────────────────────
 
 /**
- * Emit a context-management event. Its producers (the output-budget clamp in
- * `ModelInvoker`, compaction in `run/compaction.ts`) build `text` and
- * `data.details` from token counts and their own labels, never from provider
- * or tool text, so no secret can reach this row; keep it that way.
+ * Emit a context-management event. Its one producer, the output-budget clamp
+ * in `ModelInvoker`, builds `text` and `data.details` from token counts and
+ * its own label, never from provider or tool text, so no secret can reach
+ * this row; keep it that way.
  */
 export function logContextManagementEvent(
   trace: AgentTrace,

@@ -32,7 +32,6 @@ import stableStringify from 'safe-stable-stringify';
 import { Effect, Predicate, Result, Schema } from 'effect';
 import {
   CURRENT_VALUE_VERSION,
-  RETIRED_PLUGIN_FACTS,
   RETIRED_ROW_KINDS,
   ROW_KINDS,
   SessionRowDraftSchema,
@@ -43,7 +42,6 @@ import {
   type SessionRowDraft,
   factName,
   FactNameSchema,
-  type FactName,
   PositiveIntSchema,
 } from '@shared/schemas';
 import {
@@ -52,7 +50,7 @@ import {
   DatabaseStoreNewer,
 } from '@shared/session/database';
 import type { DraftBlob, WithBlobs } from '@shared/session/historyTurns';
-import type { FactKinds } from '@tools/plugins';
+import type { FactKind, FactKinds } from '@tools/plugins';
 import { blobAddress, sha256Hex } from '@utils/core/idHash';
 
 /** One selected store row, its columns by name, decoded where it is read. */
@@ -101,6 +99,9 @@ export interface EncodedRow {
   /** Media the row names that the store already holds: linked to the row,
    *  so collection keeps them while it lives. */
   readonly references: readonly string[];
+  /** The `stored_kind` entries the row records ({@link UPSERT_KINDS}): its
+   *  kind at its version, and a plugin fact's own kind at the fact's. */
+  readonly kinds: readonly (readonly [type: string, version: number])[];
 }
 
 /** A run's aggregate as its two columns. */
@@ -115,11 +116,6 @@ export const aggregateList = (ids: readonly RunId[]): string =>
 
 const hasKind = (type: string): type is SessionRowDraft['type'] =>
   Object.hasOwn(ROW_KINDS, type);
-
-/** The stored version of `type` this build reads: its kind's, and none of
- *  a kind this build retired (an earlier build wrote every row of it). */
-const readableFrom = (type: string): number =>
-  hasKind(type) ? ROW_KINDS[type].version : Number.MAX_SAFE_INTEGER;
 
 /** Why this build refuses a row (an earlier build's, a newer build's, or
  *  damaged), `retired` for a display row it skips, or null for one it reads. */
@@ -140,10 +136,12 @@ function rowRefusal({ commit, type, version: stored }: typeof RowSchema.Type) {
 
 /**
  * The query, with its parameter, for the runs holding a row an earlier
- * build wrote ({@link readableFrom}), a retired display row aside: each
- * run's first such row of each kind, in the kinds' order, bound as one
- * `json_each(?)` list of `[type, version]` pairs. `CROSS JOIN` keeps the
- * list outermost, so each kind is one range of `event_type_commit`.
+ * build wrote: each run's first such row of each kind, in the kinds'
+ * order, bound as one `json_each(?)` list of `[type, version]` pairs, the
+ * version each kind reads from: none of a retired execution kind (an
+ * earlier build wrote every row of it), and its own of a kind past its
+ * first version. `CROSS JOIN` keeps the list outermost, so each kind is
+ * one range of `event_type_commit`.
  */
 export const EARLIER_RUNS: readonly [string, readonly unknown[]] =
   Object.freeze([
@@ -154,14 +152,14 @@ export const EARLIER_RUNS: readonly [string, readonly unknown[]] =
     WHERE s.kind = 'run'
     GROUP BY k.key, s.logical_id ORDER BY k.key`,
     Object.freeze([
-      JSON.stringify(
-        [...RETIRED_ROW_KINDS.keys(), ...Object.keys(ROW_KINDS)].flatMap(
-          (type) =>
-            RETIRED_ROW_KINDS.get(type) !== 'display' && readableFrom(type) > 1
-              ? [[type, readableFrom(type)]]
-              : [],
+      JSON.stringify([
+        ...[...RETIRED_ROW_KINDS].flatMap(([type, fed]) =>
+          fed === 'execution' ? [[type, Number.MAX_SAFE_INTEGER]] : [],
         ),
-      ),
+        ...Object.entries(ROW_KINDS).flatMap(([type, { version }]) =>
+          version > 1 ? [[type, version]] : [],
+        ),
+      ]),
     ]),
   ]);
 
@@ -237,6 +235,12 @@ export function encodeDraft(
       inline: inlined.has(digest),
     })),
     references: [...references].filter((digest) => !blobs.has(digest)),
+    kinds: [
+      [type, version],
+      ...(draft.type === 'plugin.fact'
+        ? [[pluginKind(draft.plugin, draft.kind), draft.version] as const]
+        : []),
+    ],
   };
 }
 
@@ -349,7 +353,7 @@ export function decodeRow(
  * A stored plugin fact's header (its row's top-level `plugin`, `kind` and
  * `version`) against its fact kind: the fact kind; none when this build
  * lacks it (the row reads unavailable); or a newer or an earlier build's
- * version, a retired kind's being an earlier build's. `decodeRow` and the
+ * version, a kind its plugin retired being an earlier build's. `decodeRow` and the
  * reader's earlier-run scan both ask it.
  */
 export function factKindOf(
@@ -361,13 +365,12 @@ export function factKindOf(
   commit: number,
   factKinds: FactKinds,
 ): Result.Result<
-  FactKinds[FactName] | undefined,
+  FactKind | undefined,
   DatabaseStoreNewer | DatabaseRowEarlier
 > {
-  const name = factName(fact);
   const type = pluginKind(fact.plugin, fact.kind);
-  const factKind = factKinds[name];
-  if (factKind === undefined && RETIRED_PLUGIN_FACTS.has(name))
+  const factKind = factKinds[factName(fact)];
+  if (factKind === 'retired')
     return Result.fail(new DatabaseRowEarlier({ commit, type }));
   if (factKind === undefined) return Result.succeed(undefined);
   if (fact.version > factKind.version)
@@ -379,11 +382,17 @@ export function factKindOf(
 
 /** The `stored_kind` entry a plugin value is recorded under: each fact kind
  *  versions its kind on its own. */
-export const pluginKind = (plugin: string, kind: string): string =>
+const pluginKind = (plugin: string, kind: string): string =>
   `plugin.fact/${factName({ plugin, kind })}`;
 
 /** The `stored_kind` entry every current value is recorded under. */
-export const CURRENT_VALUE_KIND = 'current_value';
+const CURRENT_VALUE_KIND = 'current_value';
+
+/** What a current-value write binds to {@link UPSERT_KINDS}: this build's
+ *  version of every value. */
+export const VALUE_KINDS = JSON.stringify([
+  [CURRENT_VALUE_KIND, CURRENT_VALUE_VERSION],
+]);
 
 /** Record the kinds written, bound as one `json_each(?)` array of
  *  `[type, version]` pairs; a kind keeps the highest version written. */
@@ -393,17 +402,21 @@ export const UPSERT_KINDS = `INSERT INTO stored_kind (type, version)
   SET version = max(stored_kind.version, excluded.version)`;
 
 /** The highest `stored_kind` version this build reads: `Infinity` for a
- *  plugin kind it lacks (`factKindOf` reads its rows), 0 for a core one. */
+ *  plugin kind it lacks or retired (`factKindOf` reads its rows), 0 for a
+ *  core one. */
 function readableVersion(type: string, factKinds: FactKinds): number {
   if (type === CURRENT_VALUE_KIND) return CURRENT_VALUE_VERSION;
-  if (type.startsWith('plugin.fact/'))
-    return (
+  if (type.startsWith('plugin.fact/')) {
+    const factKind =
       factKinds[
         Schema.decodeUnknownSync(FactNameSchema)(
           type.slice('plugin.fact/'.length),
         )
-      ]?.version ?? Infinity
-    );
+      ];
+    return factKind === undefined || factKind === 'retired'
+      ? Infinity
+      : factKind.version;
+  }
   if (RETIRED_ROW_KINDS.has(type)) return Infinity;
   return hasKind(type) ? ROW_KINDS[type].version : 0;
 }

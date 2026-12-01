@@ -846,10 +846,12 @@ interface FactKind {
 
 ## FactKinds
 
-The plugin fact kinds a store reads, by `plugin/kind`.
+The plugin fact kinds a store reads, by `plugin/kind`: each kind's
+current version and schema, or `retired` for one its plugin retired
+(`Plugin.retiredFactKinds`).
 
 ```ts
-type FactKinds = Readonly<Record<FactName, FactKind>>;
+type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>;
 ```
 
 ## getGitignoreMatcher
@@ -1451,6 +1453,10 @@ interface Plugin {
   readonly sessionLayer?: SessionPluginLayer;
   /** The row kinds it owns (`plugin.fact`), on or off: rows outlive it. */
   readonly factKinds?: readonly FactKind[];
+  /** The kinds it wrote before this build deleted them: a stored or
+   *  imported row of one is an earlier build's, never a newer build's kind
+   *  read unavailable. */
+  readonly retiredFactKinds?: readonly Pick<FactKind, 'plugin' | 'kind'>[];
   /** Script module sources by name, imported as `builtIn:<name>`. */
   readonly scriptModules?: Readonly<Record<string, string>>;
   /** Those of its `scriptModules` a person or a model starts by name
@@ -1599,15 +1605,13 @@ What one process turn reports as it returns.
 
 ```ts
 interface ProcessReport {
-  /** The delivery its parent reads, typed. */
+  /** The delivery its parent reads, typed. One that carries a failure
+   *  (`message`: an SDK's error result, reported without throwing) ends a
+   *  run with no exit of its own failed with it, still delivered. */
   readonly report: ChildRunDelivery;
   /** How a command exited, recorded as the run's `process.exit` row: a
    *  code other than 0 ends the run failed, its report still delivered. */
   readonly exit?: ProcessExit;
-  /** A failure a process with no exit of its own reported without
-   *  throwing (an SDK's error result): the run ends failed with it, its
-   *  report still delivered. */
-  readonly failure?: string;
 }
 ```
 
@@ -2565,8 +2569,9 @@ interface ToolTable {
   readonly get: (name: string) => ITool<Error, PluginToolServices> | undefined;
   /** The programs the plugins register, by name (`Plugin.programs`). */
   readonly programs: ReadonlyMap<string, Program>;
-  /** The row kinds the plugins own, by `plugin/kind` (`Plugin.factKinds`):
-   *  what a store opened in this process reads. A native plugin owns none. */
+  /** The row kinds the plugins own and retired, by `plugin/kind`
+   *  (`Plugin.factKinds`, `Plugin.retiredFactKinds`): what a store opened
+   *  in this process reads. A native plugin owns none. */
   readonly factKinds: FactKinds;
   /** The revision of the plugin `id`, which its layers are kept under and
    *  its tools' rows record: `builtin` for a listed plugin, and for a

@@ -29,7 +29,6 @@ import {
   type AgentConfig,
   AgentProposalSchema,
   type AgentProposal,
-  type ToolResult,
   programGrants,
   RUN_OUTCOME,
   AGENT_TOOL_NAME,
@@ -49,17 +48,24 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import {
   agentChildRunId,
   ChildReturnsSchema,
+  childOutputSchema,
   countLaunch,
   earlierChild,
+  failedResult,
   fingerprint,
-  limitResult,
+  printSubagentProgress,
   recoverAgentChild,
   reusable,
   treeCostOf,
   withinTime,
 } from './agentChild';
 import { selectAvailableDelegationModel } from './delegationAvailability';
-import { executeSubagentInBand, type ChildRunEnd } from './childLaunch';
+import {
+  childOf,
+  executeSubagentInBand,
+  startChildRun,
+  type ChildRunEnd,
+} from './childLaunch';
 import {
   CALL_FIELDS,
   fileList,
@@ -67,13 +73,11 @@ import {
   resolveInvocationFileList,
 } from './inputFields';
 import { pluginAgent } from './pluginAgents';
-import { AgentRequest, decideDelegation } from './proposalFlow';
 import {
+  AgentRequest,
+  decideDelegation,
   delegatedChildGrants,
-  childOutputSchema,
-  printSubagentProgress,
-  launchDetachedSubagent,
-} from './subagentRun';
+} from './proposalFlow';
 
 /** The fields that name what an `agent` call runs. */
 const LAUNCH_FIELDS = {
@@ -106,42 +110,22 @@ const AgentInputSchema = Schema.Struct({ ...LAUNCH_FIELDS, ...CALL_FIELDS });
 type AgentInput = typeof AgentInputSchema.Type;
 
 /**
- * One child launch as the shared core runs it: its prompt and what the
- * child is. A chat (`program: null`) is told `system` and given `tools`,
- * or is the installed plugin's agent `agentName`; it may ask for a value of
- * `schema` and attaches `mediaFiles` to its prompt. A
- * program's child is a run named for the registered program `name`, works
- * over `files` and is called with `args`, which its proposal shows as its
- * options.
+ * One child launch as the shared core runs it: the fields of its call
+ * (`CALL_FIELDS`), its prompt and what the child is. A chat
+ * (`program: null`) is an `agent` call's input; a program's child is a run
+ * named for the registered program `name`, works over `files` and is
+ * called with `args`, which its proposal shows as its options.
  */
-type ChildLaunch = {
-  readonly prompt: string;
-  readonly model: string | null | undefined;
-  readonly workingDirectory: string | undefined;
-  readonly id: string | null | undefined;
-  readonly background: boolean | null | undefined;
-  /** How long an awaited call waits for the child (`withinTime`). */
-  readonly timeoutMs: number | null | undefined;
-  /** The child's spend cap, recorded on its run (`run.start.maxCostUsd`). */
-  readonly maxCostUsd: number | null | undefined;
-} & (
-  | {
-      readonly program: null;
-      readonly system: string | null | undefined;
-      readonly tools: readonly string[] | null | undefined;
-      readonly agentName: string | null | undefined;
-      readonly label: string | null | undefined;
-      readonly schema: Record<string, unknown> | null | undefined;
-      readonly mediaFiles: readonly string[];
-    }
-  | {
+type ChildLaunch =
+  | (AgentInput & { readonly program: null })
+  | (Schema.Struct.Type<typeof CALL_FIELDS> & {
+      readonly prompt: string;
       readonly program: {
         readonly name: string;
         readonly args: Readonly<Record<string, Schema.Json>>;
       };
       readonly files: ChildFiles;
-    }
-);
+    });
 
 /** The three lists of files a child is handed. */
 type ChildFiles = {
@@ -264,21 +248,6 @@ export const launchChildAgent = (launch: ChildLaunch) =>
     Effect.withSpan('AgentTool.call'),
   );
 
-/** A child's run failed the call: past a limit of the call, or ended
- *  without an answer. */
-export function failedResult(
-  agentName: string,
-  error: Error,
-): Extract<ToolResult, { status: 'error' }> {
-  return (
-    limitResult(agentName, error) ??
-    errorResult(toErrorMessage(error), {
-      name: 'AgentFailed',
-      summary: `'${agentName}' failed`,
-    })
-  );
-}
-
 /**
  * The model a child of `call` runs on: the one its call names, else the
  * calling run's, else the first available, checked against the models that
@@ -369,7 +338,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   }
   const { agent, files } = child;
   const unusable = yield* rejectUnusableWorkingDirectory(
-    launch.workingDirectory,
+    launch.working_directory,
   );
   if (unusable) return unusable;
   const outputSchema = yield* childOutputSchema(
@@ -433,7 +402,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
           schema: outputSchema ?? null,
           ...files,
           program,
-          workingDirectory: launch.workingDirectory ?? null,
+          workingDirectory: launch.working_directory ?? null,
           id: launch.id ?? null,
           files: yield* fingerprint(
             [inputs, contexts, media].map((group) =>
@@ -474,7 +443,8 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
 
   const model = yield* childModel(call, launch.model);
   if (typeof model !== 'string') return model;
-  const workingDirectory = launch.workingDirectory ?? call.env.workingDirectory;
+  const workingDirectory =
+    launch.working_directory ?? call.env.workingDirectory;
   const proposal: AgentProposal = Schema.decodeUnknownSync(AgentProposalSchema)(
     {
       label: agent.name,
@@ -531,16 +501,36 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const runId = agentChildRunId(call);
   const registration = { grants, maxCostUsd: launch.maxCostUsd };
   if (!awaited) {
-    const receipt = yield* launchDetachedSubagent(
-      call,
-      runId,
-      config,
-      registration,
-      decided.childApproval,
-      model,
-    );
-    // What a script's `await` gets for a child sent to the background.
-    return { ...receipt, value: { runId } };
+    // Its report arrives later as a follow-up, and a follow-up to it is a
+    // resume with a message. It registers with its opening, which commits
+    // here, so the receipt names a child that exists and a launch that
+    // fails before it fails the call.
+    yield* startChildRun(runId, config, {
+      ...registration,
+      parent: childOf(call, false),
+    });
+    const { label } = config;
+    // The model the delegation proposed, which an approval may have changed.
+    const shownModel =
+      config.model === model
+        ? config.model
+        : `${config.model} (overridden from ${model})`;
+    const approval =
+      decided.childApproval === 'inherit' ? 'user-approved' : 'auto-approved';
+    return {
+      ...executed(
+        [
+          `Subagent '${label}' launched. Result will be delivered automatically as a follow-up message when complete.`,
+          `Run ID: ${runId}`,
+          `Approval: ${approval}. Model: ${shownModel}.`,
+          `To check progress: executions tool with path=/executions/${runId}; action=wait waits for it.`,
+          `To send follow-up instructions once it has reported: executions tool, action=send, path=/executions/${runId}; it continues from where it ended and reports again.`,
+        ].join('\n'),
+        `Launched '${label}' (async)`,
+      ),
+      // What a script's `await` gets for a child sent to the background.
+      value: { runId },
+    };
   }
   const launched = yield* Effect.result(
     withinTime(
@@ -574,20 +564,5 @@ Called directly, the child runs in the background and its result arrives as a fo
 Its result is the child's final reply, or a \`schema\` value. \`agentName\` instead runs an agent an installed plugin provides, with its own system text and tools, when the delegation targets list one.`,
     schema: AgentInputSchema,
     execute: (input: AgentInput) =>
-      launchChildAgent({
-        system: input.system,
-        tools: input.tools,
-        agentName: input.agentName,
-        label: input.label,
-        prompt: input.prompt,
-        model: input.model,
-        schema: input.schema,
-        workingDirectory: input.working_directory,
-        id: input.id,
-        timeoutMs: input.timeoutMs,
-        maxCostUsd: input.maxCostUsd,
-        background: input.background,
-        mediaFiles: input.mediaFiles,
-        program: null,
-      }),
+      launchChildAgent({ ...input, program: null }),
   });

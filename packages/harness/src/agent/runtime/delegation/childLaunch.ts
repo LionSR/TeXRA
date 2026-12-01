@@ -17,10 +17,7 @@
  */
 import { Effect } from 'effect';
 
-import {
-  prepareAgentDefinition,
-  type PreparedAgentDefinition,
-} from '@agent/runtime/AgentLaunchContext';
+import { prepareAgentDefinition } from '@agent/runtime/AgentLaunchContext';
 import {
   type AgentRunError,
   executeAgent,
@@ -65,22 +62,24 @@ export const childOf = (
 });
 
 /**
- * Start a fresh native child on the session's registry, forked under its
- * id, its opening (its registration batch) on its own fiber. Answers the
- * commit of its opening; a launch that fails before the run exists fails
- * this with no run behind it. The registry carries the launching call's
- * `LaunchKeys` onto the child, so it takes the parent's, awaited or not.
+ * Start a fresh native child on `config`, checked here (its tools and its
+ * model), then on the session's registry, forked under its id, its opening
+ * (its registration batch) on its own fiber. Answers the commit of its
+ * opening; a launch that fails before the run exists fails this with no
+ * run behind it. The registry carries the launching call's `LaunchKeys`
+ * onto the child, so it takes the parent's, awaited or not.
  */
 export const startChildRun = Effect.fn('startChildRun')(function* (
   runId: RunId,
-  definition: PreparedAgentDefinition,
-  registration: Omit<RegisterRunOptions, 'takesFollowUps'>,
+  config: AgentConfig,
+  registration: Omit<RegisterRunOptions, 'takesFollowUps' | 'identity'>,
   options: Pick<ExecuteAgentOptions, 'onProgress'> = {},
 ): Effect.fn.Return<
   CommitOrdinal,
   AgentRunError | LaunchRefusal,
   AgentRunServices
 > {
+  const definition = yield* prepareAgentDefinition({ config });
   const { opened } = yield* (yield* RunRegistry).start(
     runId,
     executeAgent(
@@ -227,17 +226,11 @@ export const executeSubagentInBand = (
   awaitChildRun(
     call,
     runId,
-    Effect.flatMap(prepareAgentDefinition({ config }), (definition) =>
-      startChildRun(
-        runId,
-        definition,
-        {
-          ...registration,
-          identity: { kind: 'agent', agent: definition.config.label },
-          parent: childOf(call, true),
-        },
-        { onProgress: notify },
-      ),
+    startChildRun(
+      runId,
+      config,
+      { ...registration, parent: childOf(call, true) },
+      { onProgress: notify },
     ),
   );
 

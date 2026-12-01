@@ -55,20 +55,19 @@ A file you write at \`${PROGRAMS_DIRECTORY}/<name>.js\` in the project memory fo
 
 From a script, \`program(name, opts)\` waits for the program and resolves to its result: \`{ response, files, structured?, runId, outcome, cost, spent }\`, where \`cost\` is what the program spent and \`spent\` what this run has spent in all so far. It rejects with an Error named \`AgentFailed\`, \`TimedOut\` (past \`timeoutMs\`), \`BudgetExceeded\` (the program and the runs it started spent \`maxCostUsd\` before it finished), \`Skipped\`, \`DuplicateCall\` (a second identical call in one script) or \`ModelUnavailable\`. With \`background: true\` it resolves to \`{ runId }\` at once and the result arrives as a follow-up. Called directly, the program runs in the background and its result arrives as a follow-up message; in a one-shot run the call waits for it.`,
     schema: ProgramInputSchema,
-    execute: (input: ProgramInput) =>
+    execute: ({
+      name,
+      args,
+      prompt,
+      inputFiles,
+      contextFiles,
+      mediaFiles,
+      ...call
+    }: ProgramInput) =>
       launchChildAgent({
-        prompt: input.prompt ?? '',
-        model: input.model,
-        workingDirectory: input.working_directory,
-        id: input.id,
-        timeoutMs: input.timeoutMs,
-        maxCostUsd: input.maxCostUsd,
-        background: input.background,
-        files: {
-          inputFiles: input.inputFiles,
-          contextFiles: input.contextFiles,
-          mediaFiles: input.mediaFiles,
-        },
-        program: { name: input.name, args: input.args ?? {} },
+        ...call,
+        prompt: prompt ?? '',
+        files: { inputFiles, contextFiles, mediaFiles },
+        program: { name, args: args ?? {} },
       }),
   });

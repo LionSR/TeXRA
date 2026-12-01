@@ -3,8 +3,8 @@
  * `window.__TEXRA_TRACE__`. `TraceDocumentSchema` owns the format: a document
  * written by an older export fails the parse loudly below rather than being
  * normalized (a field this build does not declare included), and so does a plugin fact this build cannot read, by the
- * store's own rules (`readTraceFacts`): a version outside its fact kind's, or a
- * value its fact kind's schema refuses. A fact whose plugin this build lacks is
+ * store's own rules (`readTraceFacts`): a version outside its fact kind's, a
+ * value its fact kind's schema refuses, or a kind its plugin retired. A fact whose plugin this build lacks is
  * kept as written, marked `unavailable`, as the store reads it.
  */
 import { Result, Schema } from 'effect';
@@ -15,6 +15,7 @@ import {
   TraceDocumentSchema,
   type TraceDocument,
 } from '@texra-ai/worldline/schemas';
+import { THEORY_RETIRED_FACT_KINDS } from '@texra/tools/theory/programs';
 
 const INCOMPATIBLE =
   'Trace data does not match the expected schema — this trace file may ' +
@@ -30,7 +31,7 @@ export function parseTraceData(raw: unknown): TraceDocument {
   if (!Result.isSuccess(result))
     throw new Error(INCOMPATIBLE + result.failure.message);
   try {
-    return readTraceFacts(result.success);
+    return readTraceFacts(result.success, THEORY_RETIRED_FACT_KINDS);
   } catch (error) {
     throw new Error(INCOMPATIBLE + toErrorMessage(error), { cause: error });
   }

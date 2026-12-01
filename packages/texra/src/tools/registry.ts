@@ -28,7 +28,11 @@ import {
 import { AskUserQuestionTool } from '@texra/tools/userQuestion/UserQuestionTool';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
-import { THEORY_MODULES, THEORY_PROGRAMS } from './theory/programs';
+import {
+  THEORY_MODULES,
+  THEORY_PROGRAMS,
+  THEORY_RETIRED_FACT_KINDS,
+} from './theory/programs';
 
 // Local file imports
 import { claudeAgent } from './agentCli/claudeAgentPlugin';
@@ -251,6 +255,7 @@ const theory: TexraPlugin = texraPlugin({
       : '',
   scriptModules: THEORY_MODULES,
   programs: THEORY_PROGRAMS,
+  retiredFactKinds: THEORY_RETIRED_FACT_KINDS,
 });
 
 /** TeXRA's plugins, in dashboard order. */

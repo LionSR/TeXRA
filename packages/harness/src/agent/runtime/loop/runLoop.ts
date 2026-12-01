@@ -20,7 +20,8 @@
  *
  * A run opened on a script (`AgentConfig.script`: a background script, a
  * plugin's program) opens on that one call, handed down in its opening batch
- * instead of asked of its model; `RunState.handedDown` ends the turn.
+ * instead of asked of its model; its delivery ends the turn
+ * (`results.final`).
  */
 
 import {
@@ -95,9 +96,8 @@ import {
 import { dispatchPendingResponse } from './toolUseDispatch'; // oxlint-disable-line import/no-cycle
 import { hooksOf } from './hooks';
 import { activatedSkills, dispatchTools, stepFor } from './step';
-import { applyPendingModelSwitch, modelSwitchPort } from './modelSwitch';
+import { applyPendingModelSwitch } from './modelSwitch';
 import { RunRegistry, type AgentRunServices } from '../runRegistry';
-import type { RunControls } from '../runs';
 import type { RunReport } from '../runReport';
 
 const FINAL_TOOL_INSTRUCTION = 'Submit the final structured output now.';
@@ -474,20 +474,14 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const run = yield* AgentRun;
   const invoker = yield* ModelInvoker;
   const access = yield* ModelAccess;
-  const { runId, logger } = run;
+  const { runId } = run;
   const log = yield* SessionLog;
-  const roots = yield* SessionRoots;
   const isChild = () => run.entry.parent !== null;
   // A conversation claims its own input lease, never a parent's (FollowUps).
   const followUps = yield* claimFollowUps(run);
 
   // ---------------------------------------------------------------- state
   const { cell } = opened;
-  /** What a compaction of this run reads, but its request's binding. */
-  const compaction = { runId, logger, invoker, cell, stores: roots };
-
-  // ------------------------------------------------------------ host port
-  const controls: RunControls = modelSwitchPort(run, access, cell);
 
   /** A turn's exit, and a handed-down call's run's at its park: a failed
    *  call's error fails it and is the reply (`turnResponse`). */
@@ -499,15 +493,10 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         : RUN_OUTCOME.COMPLETED,
   });
 
-  /** A handed-down call asks no model, and a delivered result may end the
-   *  turn: either way its delivery ends it. */
-  const turnEnded = (at: RunState) =>
-    at.handedDown !== null || at.at === 'results.final';
-
   // ------------------------------------------------------------ the turn
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
-  ): Effect.fn.Return<RunExit, LoopError, TurnServices> {
+  ): Effect.fn.Return<RunExit, LoopError, TurnServices | ModelInvoker> {
     let state = yield* cell.current;
     // A turn begins at a finished boundary; a resumed one where its rows left.
     const begins =
@@ -531,11 +520,11 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           yield* dispatchTools(run, state),
         );
         // Ended here, before the next step applies a queued model switch.
-        if (turnEnded(state)) return completeTurn(state);
+        if (state.at === 'results.final') return completeTurn(state);
         continue;
       }
       // A resume that finds the delivery committed and the turn's end not.
-      if (turnEnded(state)) return completeTurn(state);
+      if (state.at === 'results.final') return completeTurn(state);
       // A committed text-only response whose policy has not run: the
       // response this turn just received, or one a resume finds.
       const last =
@@ -571,15 +560,12 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       // compaction the history may need, the `/compact`s it answers, the
       // invocation. An open attempt's history is fixed.
       if (state.invocation === null) {
-        state = yield* agentEditsAtBoundary(
-          compaction,
-          bound.config.contextWindow,
-        );
+        state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
         // A `/compact`: the edit answering it applies it, else it is a no-op.
         const compacts = consumedRows(runId, 'compact');
         const requests = compacts(input.controls, { kind: 'applied' });
         const before = state.commit;
-        state = yield* compactAtBoundary({ ...compaction, bound }, requests);
+        state = yield* compactAtBoundary(cell, bound, requests);
         // An edit dropped the context updates: a new step renders them.
         if (state.offeredContext === null) {
           step = yield* stepFor(run, state, false);
@@ -609,7 +595,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       if (outcome.kind === 'cancelled')
         return { state, outcome: RUN_OUTCOME.CANCELLED } as const;
       if (outcome.kind !== 'failed') continue;
-      const compacted = yield* compactAfterOverflow({ ...compaction, bound });
+      const compacted = yield* compactAfterOverflow(cell, bound);
       if (compacted === null)
         return { state, outcome: RUN_OUTCOME.FAILED } as const;
       state = compacted;
@@ -728,9 +714,23 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       : {}),
   });
 
-  // The controls detach as the run's scope closes, after the bracket below
-  // finishes the cell; `cell.append` protects each commit from interruption.
-  yield* (yield* RunRegistry).attachControls(runId, controls);
+  // The host port: why `model` cannot replace the run's, decided as the
+  // next bind will, over the routes the run's cell holds. The controls
+  // detach as the run's scope closes, after the bracket below finishes the
+  // cell; `cell.append` protects each commit from interruption.
+  yield* (yield* RunRegistry).attachControls(runId, {
+    modelSwitchDisabledReason: (model) =>
+      Effect.flatMap(cell.current, (state) =>
+        Effect.map(
+          access.switchRejection(
+            model,
+            ScopedRef.getUnsafe(run.model),
+            state.declinedRoutes,
+          ),
+          (refused) => refused ?? undefined,
+        ),
+      ),
+  });
   return yield* loopBody(cell).pipe(
     Effect.onExit(finishRun(cell, followUps)),
     Effect.map((loop) => result(loop.outcome, loop.state)),

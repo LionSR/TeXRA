@@ -35,7 +35,6 @@ file, so `npm run gate:docs` fails when one moves.
 - `delegation/`: the child launches: [`AgentTool`](delegation/AgentTool.ts)
   (the `agent` tool), [`childLaunch`](delegation/childLaunch.ts) (how a
   call launches and awaits a native child),
-  [`subagentRun`](delegation/subagentRun.ts) (a detached child),
   [`agentChild`](delegation/agentChild.ts) (the child a call answers from),
   [`proposalFlow`](delegation/proposalFlow.ts) and
   [`delegationAvailability`](delegation/delegationAvailability.ts) (what a

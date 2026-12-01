@@ -283,7 +283,6 @@ function childTurn(params: {
           lines: turn.lines,
           message: turn.failure,
         },
-        failure: turn.failure,
       };
     }
     return {

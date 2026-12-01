@@ -92,12 +92,18 @@ const VERSIONED: readonly Versioned[] = [
       }),
     ),
   },
-  ...Object.entries(toolTable(texraPlugins({ name: 'vscode' })).factKinds).map(
-    ([name, factKind]) => ({
-      name: `plugin.fact.${name.replace('/', '.')}`,
-      version: factKind.version,
-      schema: factKind.schema,
-    }),
+  ...Object.entries(
+    toolTable(texraPlugins({ name: 'vscode' })).factKinds,
+  ).flatMap(([name, factKind]) =>
+    factKind === 'retired'
+      ? []
+      : [
+          {
+            name: `plugin.fact.${name.replace('/', '.')}`,
+            version: factKind.version,
+            schema: factKind.schema,
+          },
+        ],
   ),
   ...VALUE_FAMILIES.map(({ name, schema }) => ({
     name: `current-value.${name.replace('/', '.')}`,

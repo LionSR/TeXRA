@@ -6,8 +6,8 @@
  * session's registry, and ends the run with what the turn reports: its
  * delivery (`run.report`, queued on the parent's input by the end's
  * transaction), the process's exit (`process.exit`), and its failure: an
- * exit other than 0, or the failure a provider's SDK reported with no exit
- * of its own. The process's output goes to the run's trace as it
+ * exit other than 0, or, with no exit of its own, a report that carries a
+ * failure (`message`, as a provider's SDK reported it). The process's output goes to the run's trace as it
  * arrives (`AgentTrace.output`); a row of it the store refused fails the
  * run, as it fails any run (`endVerdict`). A stop interrupts the turn, and
  * a stopped process run delivers nothing: its interruption is the fact. A
@@ -41,15 +41,13 @@ import { ensureError } from '@utils/errors/errorMessage';
 
 /** What one process turn reports as it returns. */
 export interface ProcessReport {
-  /** The delivery its parent reads, typed. */
+  /** The delivery its parent reads, typed. One that carries a failure
+   *  (`message`: an SDK's error result, reported without throwing) ends a
+   *  run with no exit of its own failed with it, still delivered. */
   readonly report: ChildRunDelivery;
   /** How a command exited, recorded as the run's `process.exit` row: a
    *  code other than 0 ends the run failed, its report still delivered. */
   readonly exit?: ProcessExit;
-  /** A failure a process with no exit of its own reported without
-   *  throwing (an SDK's error result): the run ends failed with it, its
-   *  report still delivered. */
-  readonly failure?: string;
 }
 
 /** A process child's one turn, built around the run's trace. */
@@ -132,9 +130,9 @@ const endProcessChild = Effect.fnUntraced(
     ),
 );
 
-/** A returned turn's failure: its exit's, or the one it reported. */
-const failureOf = ({ exit, failure }: ProcessReport): string | undefined => {
-  if (exit === undefined || exit.code === 0) return failure;
+/** A returned turn's failure: its exit's, or the one its report carries. */
+const failureOf = ({ exit, report }: ProcessReport): string | undefined => {
+  if (exit === undefined || exit.code === 0) return report.message;
   if (exit.timedOut) return 'The command timed out.';
   if (exit.code === null) return 'The command ended with no exit code.';
   return `The command failed with exit code ${exit.code}.`;

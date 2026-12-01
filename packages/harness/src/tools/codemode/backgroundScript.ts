@@ -11,7 +11,6 @@
  */
 import { Effect, Schema, ScopedRef } from 'effect';
 
-import { prepareAgentDefinition } from '@agent/runtime/AgentLaunchContext';
 import { offeredBy } from '@agent/runtime/loop/step';
 import { type RunToolCall } from '@agent/runtime/RunCall';
 import {
@@ -65,34 +64,31 @@ export const launchBackgroundScript = Effect.fn('script.background')(function* (
   const offered = yield* offeredBy(run);
   // The parent's agent, model and tools, opened on the call rather than on
   // a prompt: it reads no input files and renders no instruction.
-  const definition = yield* prepareAgentDefinition({
-    config: Schema.decodeUnknownSync(AgentConfigSchema)({
-      ...run.config,
-      model: bound.modelId,
-      instruction: '',
-      displayInstruction: undefined,
-      inputFiles: [],
-      contextFiles: [],
-      mediaFiles: [],
-      outputSchema: undefined,
-      workingDirectory,
-      script: {
-        code: input.code,
-        title,
-        // The tools its parent's step offered it, less the parent's own
-        // terminal tool and the script tool its run adds itself.
-        tools: offered.flatMap(({ name, plugin }) =>
-          plugin === 'run' || name === SCRIPT_TOOL_NAME ? [] : [name],
-        ),
-        ...(input.timeoutMs !== undefined && { timeoutMs: input.timeoutMs }),
-        kind: 'background',
-      },
-    }),
+  const config = Schema.decodeUnknownSync(AgentConfigSchema)({
+    ...run.config,
+    model: bound.modelId,
+    instruction: '',
+    displayInstruction: undefined,
+    inputFiles: [],
+    contextFiles: [],
+    mediaFiles: [],
+    outputSchema: undefined,
+    workingDirectory,
+    script: {
+      code: input.code,
+      title,
+      // The tools its parent's step offered it, less the parent's own
+      // terminal tool and the script tool its run adds itself.
+      tools: offered.flatMap(({ name, plugin }) =>
+        plugin === 'run' || name === SCRIPT_TOOL_NAME ? [] : [name],
+      ),
+      ...(input.timeoutMs !== undefined && { timeoutMs: input.timeoutMs }),
+      kind: 'background',
+    },
   });
   // The script's opening commits here, under the session's runs; a launch
   // that fails before it fails this call.
-  yield* startChildRun(runId, definition, {
-    identity: { kind: 'script', title },
+  yield* startChildRun(runId, config, {
     parent: childOf(call, false),
     description: title,
     ...(grants !== undefined && { grants }),

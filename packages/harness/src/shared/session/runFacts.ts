@@ -244,7 +244,8 @@ export interface RegisterRunOptions {
    *  that launched this one (null: no call did). The database stamps the
    *  parent's `uid`. */
   readonly parent?: Omit<RunParent, 'uid'>;
-  /** The run's identity, declared by the launch site — the durable authority. */
+  /** The run's identity, the durable authority: a process run's launch
+   *  declares it, and `executeAgent` reads a run it drives from its config. */
   readonly identity: RunIdentity;
   /** Whether a message reaches the run (a child's is its resume): the
    *  run's runtime decides it (`executeAgent`, a process child's launch, a

@@ -12,6 +12,10 @@ import { Context, type Deferred, Effect, Exit } from 'effect';
 import type { RunToolCall } from '@agent/runtime/RunCall';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { recordedDecision } from '@agent/runtime/requests';
+import {
+  NO_APPROVAL_GRANTS,
+  type ApprovalGrants,
+} from '@shared/approvalBypassKind';
 import { programGrants } from '@shared/schemas';
 import type {
   AgentProposal,
@@ -32,8 +36,32 @@ import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { selectAvailableDelegationModel } from './delegationAvailability';
 
-// Local file imports
-import type { DelegatedChildApproval } from './subagentRun';
+/** How a delegation was approved, as the child's own grants record it:
+ *  by the user's one-off answer (`inherit`), or by the run's proposal
+ *  bypass, a human's (`auto-approved`) or an autonomous goal's. */
+type DelegatedChildApproval = 'inherit' | 'auto-approved' | 'goal-approved';
+
+/**
+ * The grants a delegated child is registered with, stamped on its
+ * `run.start`. Beyond them it inherits its parent's live grants through the
+ * parent edge, kind by kind, so the parent's command and edit grants
+ * reach it exactly as set, and a toggle on the parent
+ * after the child started reaches it too. A child a goal's grant approved
+ * gets a goal grant of its own, never a human value, so a resume leaves it
+ * off until a human re-arms the goal.
+ */
+export function delegatedChildGrants(
+  approval: DelegatedChildApproval,
+): ApprovalGrants {
+  switch (approval) {
+    case 'inherit':
+      return NO_APPROVAL_GRANTS;
+    case 'auto-approved':
+      return { own: { toolEdit: 'on' }, goal: [] };
+    case 'goal-approved':
+      return { own: {}, goal: ['toolEdit'] };
+  }
+}
 
 /** Build a concise summary of proposal parameters for rejection echo. */
 function summarizeProposal(proposal: AgentProposal): string {

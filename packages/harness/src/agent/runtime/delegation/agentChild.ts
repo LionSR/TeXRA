@@ -1,6 +1,6 @@
 /**
- * The child run an awaited `agent` call answers from, and the receipt a
- * detached one returns.
+ * The child run an awaited `agent`, `program` or `self()` call answers
+ * from, and what its card and its result read of it.
  *
  * A call's child is named by the call and its intent attempt
  * (`agentChildRunId`), so a resumed call finds what an earlier attempt
@@ -44,6 +44,8 @@ import {
   type RunEnd,
   type RunId,
   type SubagentProgressNotify,
+  type SubagentProgressUpdate,
+  ToolError,
   type ToolResult,
   type ToolResultPayload,
 } from '@shared/schemas';
@@ -51,6 +53,8 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { type SessionView } from '@shared/session/sessionView';
 import { errorResult, type ToolAnswer } from '@tools/core/result';
+import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
+import { toErrorMessage } from '@utils/errors/errorMessage';
 
 // Local file imports
 import {
@@ -80,6 +84,51 @@ export const ChildReturnsSchema = Schema.Union([
 /** A child call's answer: an error, or a result carrying
  *  {@link ChildReturnsSchema}'s value. */
 type ChildAnswer = ToolAnswer<typeof ChildReturnsSchema.Encoded>;
+
+/**
+ * One compact line per child progress update, for an awaited child: the
+ * call streams it to its card. Returns undefined for updates with nothing
+ * worth a line.
+ */
+function describeSubagentProgress(
+  agentName: string,
+  update: SubagentProgressUpdate,
+): string | undefined {
+  switch (update.kind) {
+    case 'started':
+      return `Subagent '${agentName}' started`;
+    case 'plan':
+      return update.plan
+        ? `Subagent '${agentName}' plan: ${update.plan.objective}`
+        : undefined;
+    case 'overview':
+      return `Subagent '${agentName}': ${update.toolCallCount} tool calls, ${update.filesChanged.length} files changed`;
+  }
+}
+
+/** Prints an awaited child's progress on its call's card: transient text,
+ *  never a row of the run. The child's own run is where its progress is kept. */
+export const printSubagentProgress =
+  (agentName: string, emit: (text: string) => void) =>
+  (update: SubagentProgressUpdate): void => {
+    const line = describeSubagentProgress(agentName, update);
+    if (line) emit(`${line}\n`);
+  };
+
+/** The JSON Schema a child's structured output must match, from the `schema`
+ *  its call named; a call that named none has none. */
+export const childOutputSchema = (
+  schema: Record<string, unknown> | null | undefined,
+) =>
+  schema == null
+    ? Effect.undefined
+    : Effect.try({
+        try: () => normalizeStructuredOutputSchema(schema).jsonSchema,
+        catch: (error) =>
+          new ToolError(
+            `\`schema\` is not a supported object-root JSON Schema: ${toErrorMessage(error)}`,
+          ),
+      });
 
 /** Most children one script may launch, by `agent()` and `self()` together. */
 const AGENT_CALL_LIMIT = 1000;
@@ -193,19 +242,22 @@ export const withinTime = <E, R>(
         orElse: () => Effect.fail(new AgentTimedOut({ timeoutMs })),
       });
 
-/** The result of a call whose wait passed its time limit
- *  ({@link withinTime}), under the name a script catches; null for any
- *  other failure. */
-export function limitResult(
+/** A child's run failed the call: its wait passed the call's time limit
+ *  ({@link withinTime}), or it ended without an answer; each under the
+ *  name a script catches. */
+export function failedResult(
   agentName: string,
   error: Error,
-): Extract<ToolResult, { status: 'error' }> | null {
+): Extract<ToolResult, { status: 'error' }> {
   if (error instanceof AgentTimedOut)
     return errorResult(
       `'${agentName}' did not finish within ${error.timeoutMs} ms; its run was stopped.`,
       { name: 'TimedOut', summary: `'${agentName}' timed out` },
     );
-  return null;
+  return errorResult(toErrorMessage(error), {
+    name: 'AgentFailed',
+    summary: `'${agentName}' failed`,
+  });
 }
 
 /**

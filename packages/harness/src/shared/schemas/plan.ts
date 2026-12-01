@@ -25,6 +25,12 @@ export const GOAL_PLAN_KIND = Object.freeze({
   fork: 'copy',
 } as const);
 
+/** The goal plugin's fact kinds an earlier build wrote and this one no
+ *  longer reads (`Plugin.retiredFactKinds`). */
+export const GOAL_RETIRED_FACT_KINDS = Object.freeze([
+  Object.freeze({ plugin: 'goal', kind: 'state' }),
+]);
+
 /**
  * Why a goal stopped short of its objective, told apart by `reason`: a
  * round said it needs the user (its report says what for), a round failed
