@@ -25,10 +25,10 @@ import {
   type RunId,
   type RunOutcome,
   emptyRunEndOutput,
-  outcomeFromCause,
   RUN_OUTCOME,
 } from '@shared/schemas';
 import { ensureError } from '@utils/errors/errorMessage';
+import { outcomeFromCause } from './causeReading';
 import { childEndReport } from './childDelivery';
 import type { RunReport } from './runReport';
 import { RunRegistry, type AgentRunServices } from './runRegistry';
