@@ -1,11 +1,9 @@
 import { Box, Text } from 'ink';
+import stringWidth from 'string-width';
 
 import { hiddenRowsText } from '@cli/tui/overflowText';
 import { COLOR_WARNING } from '@cli/tui/ui/colors';
-import {
-  textDisplayWidth,
-  truncateSummaryToWidth,
-} from '@cli/runtime/terminal/terminalText';
+import { truncateSummaryToWidth } from '@cli/runtime/terminal/terminalText';
 import type { RunView } from '@texra-ai/worldline/schemas';
 import { queuedMessagesTitle } from '@ui/copy/queuedMessages';
 
@@ -62,7 +60,7 @@ function queuedFollowUpPanelDisplay({
     .slice(0, visibleMessageCount)
     .map(({ followUpId, text }, index) => {
       const prefix = `${index + 1}. `;
-      const bodyColumns = Math.max(0, contentWidth - textDisplayWidth(prefix));
+      const bodyColumns = Math.max(0, contentWidth - stringWidth(prefix));
       return {
         key: followUpId,
         kind: 'message',

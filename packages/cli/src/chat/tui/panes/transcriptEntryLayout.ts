@@ -1,7 +1,7 @@
 // Declarative conversation-entry geometry shared by Ink renderers, viewport
 // budgeting, static scrollback, and print-once full output.
 
-import { textDisplayWidth } from '@cli/runtime/terminal/terminalText';
+import stringWidth from 'string-width';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import {
   ERROR_ENTRY_PREFIX,
@@ -135,8 +135,8 @@ function wrapWithPrefix(
   // further than its first line, so wrapping to the first prefix alone would
   // push every wrapped row past `columns` and let the terminal re-wrap it.
   const gutter = Math.max(
-    textDisplayWidth(firstPrefix),
-    textDisplayWidth(continuationPrefix),
+    stringWidth(firstPrefix),
+    stringWidth(continuationPrefix),
   );
   const width = Math.max(1, columns - gutter);
   return wrapAnsiToWidth(body, width)
@@ -202,7 +202,7 @@ function entryBodyLines(
   if (lines.length === 0) return lines;
   // The body hangs under the headline, in the kind's own continuation gutter.
   const gutter = ROW_GEOMETRY[row.kind].continuationPrefix;
-  const width = Math.max(1, columns - textDisplayWidth(gutter));
+  const width = Math.max(1, columns - stringWidth(gutter));
   return wrapDisplayLines(lines, width).map((line) => `${gutter}${line}`);
 }
 

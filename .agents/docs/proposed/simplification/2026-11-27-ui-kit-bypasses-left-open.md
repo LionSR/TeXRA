@@ -78,6 +78,11 @@ Each entry changes something a user sees unless it says otherwise.
     call `truncateToWidth` on a string they then paint;
     `wrap="truncate-end"` uses the same `cli-truncate`. The widths they
     pass re-derive the padding of the box around them.
+    **Closed on 2026-12-01:** the last one, `PlanRequest.tsx`'s goal
+    notice, is a `wrap="truncate-end"` row; `truncateToWidth` and the
+    `textDisplayWidth` alias of `string-width` are gone, and the terminal
+    imports `string-width` itself (an Ink render of the card at 30, 50 and
+    100 columns is unchanged).
 12. **A warning coloured by hand.** `PluginTrustRequest.tsx` and
     `AgentProposal.tsx` paint `COLOR_WARNING` where `ToneLine` draws the
     marker too.

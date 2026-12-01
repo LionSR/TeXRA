@@ -18,10 +18,6 @@ export function safeTerminalText(text: string): string {
     .join('\n');
 }
 
-export function textDisplayWidth(text: string): number {
-  return stringWidth(text);
-}
-
 function normalizeColumns(width: number): number {
   if (!Number.isFinite(width)) {
     throw new TypeError('Terminal width must be finite.');
@@ -34,17 +30,13 @@ export function clipToWidth(text: string, width: number): string {
   return sliceAnsi(text, 0, normalizeColumns(width));
 }
 
-/** Truncate to `maxColumns` display columns, ending with `…` when cut. */
-export function truncateToWidth(text: string, maxColumns: number): string {
-  return cliTruncate(text, normalizeColumns(maxColumns));
-}
-
-/** Collapse whitespace, then truncate to a terminal-column budget. */
+/** Collapse whitespace, then truncate to `maxColumns` display columns,
+ *  ending with `…` when cut. */
 export function truncateSummaryToWidth(
   text: string,
   maxColumns: number,
 ): string {
-  return truncateToWidth(collapseWhitespace(text), maxColumns);
+  return cliTruncate(collapseWhitespace(text), normalizeColumns(maxColumns));
 }
 
 /**
@@ -77,6 +69,6 @@ export function firstFittingCandidate<T>({
 export function fillRows(text: string, width: number): string {
   return text
     .split('\n')
-    .map((row) => row + ' '.repeat(Math.max(0, width - textDisplayWidth(row))))
+    .map((row) => row + ' '.repeat(Math.max(0, width - stringWidth(row))))
     .join('\n');
 }

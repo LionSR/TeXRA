@@ -1,8 +1,6 @@
 import { Number as Num } from 'effect';
-import {
-  clipToWidth,
-  textDisplayWidth,
-} from '@cli/runtime/terminal/terminalText';
+import stringWidth from 'string-width';
+import { clipToWidth } from '@cli/runtime/terminal/terminalText';
 import {
   hiddenRowsText,
   moreRowsText,
@@ -144,7 +142,7 @@ function compactHiddenLineText({
 }): string {
   const hiddenText = hiddenRowsText(hiddenLines, hiddenNoun);
   const suffix = ` ${hiddenText}`;
-  const prefixWidth = width - textDisplayWidth(suffix);
+  const prefixWidth = width - stringWidth(suffix);
   if (prefixWidth <= 0) return clipToWidth(hiddenText, width);
 
   const prefix = clipToWidth(firstLine, prefixWidth).trimEnd();

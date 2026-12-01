@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, Text, useInput, usePaste, type Key } from 'ink';
 import { Cause, Effect } from 'effect';
+import stringWidth from 'string-width';
 
 import {
   isPlainReturnInput,
@@ -15,7 +16,6 @@ import {
   isUnhandledControlInput,
 } from '@cli/tui/inputKeys';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
-import { textDisplayWidth } from '@cli/runtime/terminal/terminalText';
 import {
   restingCursor,
   graphemeAt,
@@ -101,7 +101,7 @@ interface TextInputProps {
 const PROMPT_PREFIX = `${POINTER} `;
 /** Columns a prompt's `› ` takes before its input, which the input's own
  *  wrap width leaves out. */
-export const PROMPT_PREFIX_COLUMNS = textDisplayWidth(PROMPT_PREFIX);
+export const PROMPT_PREFIX_COLUMNS = stringWidth(PROMPT_PREFIX);
 
 export function PromptInput({
   marginTop = 0,
