@@ -176,3 +176,124 @@ Checked and left:
   (`ProjectEnvironment`, `LaunchKeys`, `HostSkillSources`, `OtherProjects`,
   `LabelsRootRuns`, `ResourcesRoot` and `HostTelemetrySwitch` are each
   provided with a real value).
+
+## Layers that only forward
+
+Scope: `packages/harness/src/effect/` with the session composition it reads
+(`controllers/session/`), `packages/harness/src/platform/`,
+`packages/harness/src/agent/runtime/` outside `loop/`, and
+`packages/texra/src/controllers/`. Read against `main` at `cb2fa45`.
+
+How it was searched: every function, method and object-literal member in
+those trees whose body is one call (an AST scan, then each hit read in
+full), every generator body of one statement, every export with one consumer
+in the repo, every `build*`/`make*`/`create*` factory, and every re-export
+(there are none in the area). Each candidate was read and its callers
+counted with `git grep -w`, the path string included.
+
+### Result
+
+The area holds no forwarding layer, method or module. What the scan finds
+is a wrapper that decides something (a provision, a span, an error mapping,
+a default, a fixed private key) or an accessor whose callers would each
+restate it. This agrees with the nine agent-SDK-readiness runs over
+`agent/runtime` and `effect/` (the latest:
+[2026-11-30](2026-11-30-agent-sdk-readiness-left-open.md)). Three local
+aliases that only forwarded were inlined with this note:
+
+- `hostRunActions.ts`: `view` and `runView`, each used once, went into
+  `requireAction`.
+- `onboardingFunnel.ts`: `getFirstRunDone` (two callers) is
+  `Settings.state(state, FIRST_RUN_DONE_KEY)`, which is how the declined flag
+  beside it was already read.
+- `settingsHostBindings.ts`: `shown` (two callers) is
+  `bindings.dialogs.notify`.
+
+Nothing in the area needs a decision before it can be cut.
+
+### Checked and left
+
+Each of these looked like a pass-through. Each makes a decision of its own,
+or deleting it would copy its body to every caller.
+
+- `facts: (runId) => database.readRunRecord(runId)`
+  (`packages/harness/src/controllers/session/sessionStore.ts:216`): the
+  lambda reads the member at call time. The store-fault harness
+  (`src/test-kernel/support/storeFaults.ts`) replaces `readRunRecord` on
+  the borrowed `Database` after the store is built, and two kernel suites
+  (`resumeRun.vitest.ts`, `chatSessionController.vitest.ts`) fail when the
+  member is bound once as `facts: database.readRunRecord`. `blobs` binds
+  once because no fault is set on it.
+
+- `emitAppSignal` (`packages/harness/src/platform/appSignals.ts:175`):
+  the service accessor for 20 call sites. Inlined, each site would spell
+  `AppSignals.useSync(...)`.
+- `appSignalStream` (`appSignals.ts:215`): the stream that subscribes when
+  it starts. `subscribeAppSignal` subscribes in the caller's scope first.
+  These are two lifetimes, and its callers choose between them.
+- `globalStorageFsLayer` (`packages/harness/src/platform/rootedFs.ts:75`):
+  it narrows `rootedLayer` to the one process-wide root. Inlining it means
+  exporting the generic `rootedLayer`, so no name is removed.
+- `withSessionFs` (`rootedFs.ts:108`): ten host call sites. It provides the
+  rooted layer and removes `WorkspaceFs | StorageFs` from the requirements.
+- `AppState.layer` (`packages/harness/src/platform/interfaces.ts:32`): its
+  members bind to a class-based store, and it adds the `changes` feed a
+  supplied store does not have.
+- `withProcessServices` (`packages/harness/src/effect/processLayer.ts:101`):
+  public SDK surface (`config/api-reports/`). It provides a runtime's cached
+  context without a Promise edge.
+- `heldRun` and `read` (`packages/harness/src/effect/sessionReads.ts:108`,
+  `:177`): `heldRun` translates the registry's `LiveRun` into the public
+  `HeldRun` vocabulary. `read` provides the session.
+- `classifyAgentError`
+  (`packages/harness/src/agent/runtime/agentErrorClassification.ts:14`):
+  it unwraps an aggregate to its primary failure before `failureIn` reads
+  it. Ten references.
+- `resumeSubagentInBand` and `awaitChildRun`
+  (`packages/harness/src/agent/runtime/delegation/childLaunch.ts:246`,
+  `:145`): together they hold the awaited-call permit and compose the
+  resume. Inlining the first means exporting the second, so no name is
+  removed.
+- `launchChildAgent`
+  (`packages/harness/src/agent/runtime/delegation/AgentTool.ts:262`): it
+  adds the `AgentTool.call` span and the run-session provision.
+- `SessionRunRegistry.inSession` / `background` / `wakeTimer`
+  (`packages/harness/src/agent/runtime/runRegistry.ts:244`): each provides
+  the registry itself before it hands off to the session's fork.
+- `childRuns` (`packages/harness/src/agent/runtime/ToolServices.ts:119`):
+  the plugin door. Each member provides the picked session context, and this
+  is the plugin's one way into the runs.
+- `resumeRun` and `forkRun`
+  (`packages/texra/src/controllers/session/runActionPolicy.ts:29`, `:44`):
+  shared by the GUI hosts and the terminal. Each maps the session's errors
+  to one request rejection.
+- `setOnboardingDeclined` and `setFirstRunDone`
+  (`packages/texra/src/controllers/onboarding/onboardingFunnel.ts:64`,
+  `:72`): they keep the stored keys private to the funnel module.
+- `fromHost` and `openLink`
+  (`packages/texra/src/controllers/session/hostCallFailure.ts:75`, `:101`):
+  each wraps a host promise or opener once and tags the failure.
+- `undiciFetchThrough`
+  (`packages/harness/src/platform/defaults/longRunningModelTransport.ts:102`):
+  it carries the cast between undici's typings and the DOM typings, and it
+  has two consumers.
+- `'tasks.list'` (`packages/texra/src/controllers/server/service.ts:266`):
+  a generator around `listTasks`. Its `handlers.*`-style span and `orDie`
+  match the handlers beside it. Collapsing it would remove a trace span, not
+  a layer.
+- `buildSelectionItems`
+  (`packages/texra/src/controllers/settingsView/modelSelection.ts:110`):
+  one caller, but it is a phase that computes the rows, not a factory that
+  forwards. Inlining it would undo a phase split, which the
+  `LOOP-phase-split-long-functions` entry in
+  `.agents/docs/refuted-candidates.json` treats as a separate question.
+- `focused: () => ports.focus.now()`
+  (`packages/texra/src/controllers/session/openGuiWindow.ts:369`): a port
+  member whose receiver must not be lost.
+
+### Leads outside this theme
+
+- `prepareAgentDefinition({ config })`
+  (`packages/harness/src/agent/runtime/AgentLaunchContext.ts:41`) takes a
+  parameter object with one field at all six call sites. This is a data-shape
+  cut (pass `config`), not a forwarder.
