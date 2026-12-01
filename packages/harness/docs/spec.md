@@ -248,13 +248,13 @@ reader (`controllers/session/rowCodec.ts#decodeRow`):
   earlier build's (`controllers/session/rowCodec.ts#rowRefusal`)
 - **readable, payload fails parse**: `DatabaseRowCorrupt`, naming its commit
   (`controllers/session/rowCodec.ts#decodeRow`)
-- **a plugin kind this build lacks**: read as written, its value not
+- **a kind of a plugin the process lacks**: read as written, its value not
   checked, with `unavailable` saying why; the row is unchanged, and
   a run holding one is refused resume as `pluginUnavailable`, naming the plugin
   (`controllers/session/rowCodec.ts#unavailableFactReason`,
-  `agent/storage/continuation.ts#'pluginUnavailable'`); a retired built-in kind
-  (`RETIRED_PLUGIN_FACTS`) is an earlier build's (`DatabaseRowEarlier`) instead
-  (`controllers/session/rowCodec.ts#factKindOf`)
+  `agent/storage/continuation.ts#'pluginUnavailable'`); a kind a listed plugin
+  no longer owns is one it retired, an earlier build's (`DatabaseRowEarlier`)
+  instead (`controllers/session/rowCodec.ts#factKindOf`)
 
 A read of one run's whole history MUST fail on any row of the aggregate that
 does not decode; a read of its records fails on any undecodable row among the
