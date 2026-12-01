@@ -26,7 +26,6 @@ import {
 import {
   BIB_DEFAULT_PATH_SETTING,
   SOX_PATH_SETTING,
-  TEXRA_SETTINGS,
   TIKZ_INPUT_DIRECTORY_SETTING,
 } from '@texra/shared/settings/texraSettings';
 import { settingSchemaWithoutDefault } from '@texra/shared/settingsView/settingRows';
@@ -38,16 +37,25 @@ import { settingSchemaWithoutDefault } from '@texra/shared/settingsView/settingR
  * payload cannot flip an arbitrary setting; each row's schema validates the
  * value and its description explains it.
  */
-const UPDATABLE_ROWS: ReadonlyMap<string, SettingRow> = new Map(
-  [
-    BIB_DEFAULT_PATH_SETTING,
-    SOX_PATH_SETTING,
-    TIKZ_INPUT_DIRECTORY_SETTING,
-    MAX_IMAGE_DIMENSION_SETTING,
-  ].map((row) => [`${TEXRA_SETTINGS.catalog.namespace}.${row.key}`, row]),
+const ROWS = [
+  BIB_DEFAULT_PATH_SETTING,
+  SOX_PATH_SETTING,
+  TIKZ_INPUT_DIRECTORY_SETTING,
+  MAX_IMAGE_DIMENSION_SETTING,
+] as const;
+
+/** A key the model may name: `texra.` (the prefix `read_config` requires)
+ *  and one of the rows' own keys, so the input schema's type is the four
+ *  literals, not `string`. */
+type UpdatableKey = `texra.${(typeof ROWS)[number]['key']}`;
+
+const keyOf = (row: (typeof ROWS)[number]): UpdatableKey => `texra.${row.key}`;
+
+const UPDATABLE_ROWS: ReadonlyMap<UpdatableKey, SettingRow> = new Map(
+  ROWS.map((row) => [keyOf(row), row]),
 );
 
-const UPDATABLE_KEYS = [...UPDATABLE_ROWS.keys()];
+const UPDATABLE_KEYS = ROWS.map(keyOf);
 
 const ALLOWLIST_TEXT = UPDATABLE_KEYS.map((key) => `- \`${key}\``).join('\n');
 
