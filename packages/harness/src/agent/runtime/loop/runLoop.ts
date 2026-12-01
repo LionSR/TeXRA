@@ -20,7 +20,8 @@
  *
  * A run opened on a script (`AgentConfig.script`: a background script, a
  * plugin's program) opens on that one call, handed down in its opening batch
- * instead of asked of its model; `RunState.handedDown` ends the turn.
+ * instead of asked of its model; its delivery ends the turn
+ * (`results.final`).
  */
 
 import {
@@ -496,11 +497,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         : RUN_OUTCOME.COMPLETED,
   });
 
-  /** A handed-down call asks no model, and a delivered result may end the
-   *  turn: either way its delivery ends it. */
-  const turnEnded = (at: RunState) =>
-    at.handedDown !== null || at.at === 'results.final';
-
   // ------------------------------------------------------------ the turn
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
@@ -528,11 +524,11 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           yield* dispatchTools(run, state),
         );
         // Ended here, before the next step applies a queued model switch.
-        if (turnEnded(state)) return completeTurn(state);
+        if (state.at === 'results.final') return completeTurn(state);
         continue;
       }
       // A resume that finds the delivery committed and the turn's end not.
-      if (turnEnded(state)) return completeTurn(state);
+      if (state.at === 'results.final') return completeTurn(state);
       // A committed text-only response whose policy has not run: the
       // response this turn just received, or one a resume finds.
       const last =

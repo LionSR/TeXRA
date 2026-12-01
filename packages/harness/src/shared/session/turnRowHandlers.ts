@@ -29,7 +29,7 @@ import {
 import {
   attemptOf,
   callResultOf,
-  resultsEndTurn,
+  deliveryEndsTurn,
   invocationAfter,
   outOfOrder,
   type PendingCall,
@@ -264,7 +264,7 @@ const MESSAGE_HANDLERS: {
     if (unreported !== null) return mismatch(unreported);
     return Result.succeed({
       ...state,
-      at: resultsEndTurn(pending) ? 'results.final' : 'results.ready',
+      at: deliveryEndsTurn(state, pending) ? 'results.final' : 'results.ready',
       messages: appended(copies, state, pending.assistant, ...p.messages),
       pendingResponse: null,
     });

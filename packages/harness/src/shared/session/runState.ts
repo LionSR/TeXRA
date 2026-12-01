@@ -86,7 +86,8 @@ export class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsi
  * Where the loop stands: its newest `run.position`, or a row inside the
  * turn that no position restates, `response.ready` from a `response`, and
  * from the `append` delivering its calls' results `results.ready`, or
- * `results.final` when one of those results ends the turn. A stop
+ * `results.final` when that delivery ends the turn (`deliveryEndsTurn`: a
+ * handed-down call's, or a result that ends it). A stop
  * writes no position: the loop stops where it stands, so a resume
  * continues from there. `turn.ready` is input consumed while waiting,
  * still between turns; a `turn.end` that no `waiting` or `turn.begin`
