@@ -36,16 +36,17 @@ function titleBarOverlayOptions(dark: boolean) {
   };
 }
 
+// Only the background follows a theme switch. Electron enables the title
+// bar overlay for `titleBarStyle: 'hidden'` alone (or `hiddenInset` on
+// macOS), so off macOS this window has none and `setTitleBarOverlay` throws;
+// thrown from the `nativeTheme` listener it froze the main process.
 function applyWindowChrome(window: BrowserWindow, dark: boolean): void {
   if (window.isDestroyed()) return;
   window.setBackgroundColor(chromePalette(dark).background);
-  if (process.platform !== 'darwin') {
-    window.setTitleBarOverlay(titleBarOverlayOptions(dark));
-  }
 }
 
-/** Keep Electron's native window frame, menus, dialogs and title bar overlay
- *  aligned with the renderer's active theme. */
+/** Keep Electron's native window frame, menus and dialogs aligned with the
+ *  renderer's active theme. */
 export function syncDesktopWindowTheme(
   window: BrowserWindow,
   preference: DesktopThemePreference,
