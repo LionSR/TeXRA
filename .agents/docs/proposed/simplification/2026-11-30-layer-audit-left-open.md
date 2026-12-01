@@ -84,8 +84,13 @@ What follows is left open, in the order worth taking.
   in `packages/texra/src/ui/progress/components/ScriptStage.ts` and
   `packages/cli/src/chat/tui/panes/ScriptStagePopup.tsx`; `ScriptCallView`
   already carries `talkable` and `askingRunId`. Same behavior today.
+  Landed 2026-12-01: `ScriptCallView.stoppable` says a running call's child
+  takes Stop, and both hosts read it; the row's target was already
+  `askingRunId`, else the child.
 - **`RunHeader.ts` tests `resolveBypass` per kind** where the terminal reads
   `runBypasses`, and shows grants only on a run that takes one.
+  Landed 2026-12-01: the header reads `runBypasses` and hands the record to
+  `renderRunGrantChips`; where each surface shows grants is unchanged.
 - **`StageList.ts` folds a turn by `position === 'running'`** beside its own
   `isWorking` read; they differ for an interrupted run.
 - **The desktop builds "(waiting on you)" twice**

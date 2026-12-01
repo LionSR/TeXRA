@@ -421,6 +421,9 @@ interface ScriptCallView {
    *  the rule the composer it opens reads): opening it is talking to it
    *  (a host's talk-to-agent action). Any other agent opens read-only. */
   readonly talkable: boolean;
+  /** A running call whose child run takes Stop (its `actions`): a host's
+   *  stop action on the row, which answers the call `Skipped`. */
+  readonly stoppable: boolean;
   /** A finished agent's answer, else what its child last said, cut to its
    *  first line: never the delivery envelope or later paragraphs. */
   readonly summary?: string;
@@ -722,7 +725,7 @@ interface ToolRowModel {
   /** A completed shell or MCP call that printed nothing: "it ran and printed
    *  nothing" is a result for a call whose output is the point. */
   readonly showsNoOutputMarker: boolean;
-  readonly status?: ToolRowStatus;
+  readonly status: ToolRowStatus;
   /** The limit a running call is stopped at, the one its tool enforces;
    *  absent once it finished or was interrupted, and on a call with no
    *  limit. */

@@ -121,6 +121,9 @@ Open, in the order worth taking:
    derived from them and the catalog's namespace, and the lookup and its
    throw go. The input's enum is model-facing, so the derived literals must
    come out in the same order and spelling.
+   Landed 2026-12-01: the allowlist is the four rows, keyed by the
+   catalog's namespace and each row's key, in the same order and spelling;
+   `UPDATABLE_KEY_LIST`, `catalogEntry` and its untagged throw are gone.
 6. **The Claude Code CLI plugin keeps its old id for stored toggles.**
    `id: 'claude-agent'`
    (`packages/texra/src/tools/agentCli/claudeAgentPlugin.ts:50`) is kept,

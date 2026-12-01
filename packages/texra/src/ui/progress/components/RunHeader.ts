@@ -10,7 +10,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-import { resolveBypass } from '@texra-ai/worldline/schemas';
+import { runBypasses } from '@texra-ai/worldline/schemas';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
@@ -262,11 +262,6 @@ export class RunHeader extends TexraElement {
     </button>`;
   }
 
-  /** Whether a run grant is on, its own or its ancestry's. */
-  private grantActive(run: RunView, kind: ApprovalBypassKind): boolean {
-    return resolveBypass(this.view, run.id, kind) !== null;
-  }
-
   /** Revoke one run grant; granting is the approval card's. */
   private revokeGrant(run: RunView, bypass: ApprovalBypassKind): void {
     this.dispatchEvent(
@@ -308,9 +303,8 @@ export class RunHeader extends TexraElement {
         <span class="header-spacer"></span>
         ${
           canGrant
-            ? renderRunGrantChips(
-                (kind) => this.grantActive(run, kind),
-                (kind) => this.revokeGrant(run, kind),
+            ? renderRunGrantChips(runBypasses(this.view, run.id), (kind) =>
+                this.revokeGrant(run, kind),
               )
             : nothing
         }

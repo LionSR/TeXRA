@@ -150,15 +150,14 @@ const TOOL_USER_FEEDBACK_LOOK: StatusLook = Object.freeze({
 
 /**
  * How a tool card paints its state, in every host: the user's feedback
- * outranks the call's status (a rejection is their decision, not an error),
- * and a call whose status was never recorded has no look. A card reads as
- * an error exactly when this tone is `danger`.
+ * outranks the call's status (a rejection is their decision, not an error).
+ * A card reads as an error exactly when this tone is `danger`.
  */
 export function toolRowLook(
   model: Pick<ToolRowModel, 'status' | 'userInstruction'>,
-): StatusLook | undefined {
+): StatusLook {
   if (model.userInstruction !== undefined) return TOOL_USER_FEEDBACK_LOOK;
-  return model.status && TOOL_STATUS[model.status];
+  return TOOL_STATUS[model.status];
 }
 
 /** How an auto-approval grant on a run paints, in every host: a caution

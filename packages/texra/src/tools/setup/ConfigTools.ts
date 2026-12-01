@@ -18,39 +18,46 @@ import {
   ToolError,
   defineTool,
   Settings,
-  type ConfigProvider,
 } from '@texra-ai/worldline/plugins';
-import { type SettingRow } from '@texra-ai/worldline/schemas';
+import {
+  MAX_IMAGE_DIMENSION_SETTING,
+  type SettingRow,
+} from '@texra-ai/worldline/schemas';
+import {
+  BIB_DEFAULT_PATH_SETTING,
+  SOX_PATH_SETTING,
+  TIKZ_INPUT_DIRECTORY_SETTING,
+} from '@texra/shared/settings/texraSettings';
 import { settingSchemaWithoutDefault } from '@texra/shared/settingsView/settingRows';
 
 /**
- * Keys `update_config` may write. Read access (`read_config`) is open across
- * all `texra.*` keys, but writes are limited to this allowlist so a
- * hallucinated payload cannot flip an arbitrary setting. Each key's value
- * schema and description come from the settings catalog the call's
- * configuration carries, so the tool validates against, and explains, exactly
- * what that workspace reads.
+ * The rows `update_config` may write, by the key the model names
+ * (`texra.bib.defaultPath`). Read access (`read_config`) is open across all
+ * `texra.*` keys, but writes are limited to these rows so a hallucinated
+ * payload cannot flip an arbitrary setting; each row's schema validates the
+ * value and its description explains it.
  */
-const UPDATABLE_KEY_LIST = [
-  'texra.bib.defaultPath',
-  'texra.audio.soxPath',
-  'texra.latex.tikzInputDirectory',
-  'texra.maxImageDimension',
+const ROWS = [
+  BIB_DEFAULT_PATH_SETTING,
+  SOX_PATH_SETTING,
+  TIKZ_INPUT_DIRECTORY_SETTING,
+  MAX_IMAGE_DIMENSION_SETTING,
 ] as const;
 
-type UpdatableKey = (typeof UPDATABLE_KEY_LIST)[number];
+/** A key the model may name: `texra.` (the prefix `read_config` requires)
+ *  and one of the rows' own keys, so the input schema's type is the four
+ *  literals, not `string`. */
+type UpdatableKey = `texra.${(typeof ROWS)[number]['key']}`;
 
-function catalogEntry(config: ConfigProvider, key: UpdatableKey): SettingRow {
-  const entry = config.catalog.byStoredKey(key);
-  if (!entry) {
-    throw new Error(`update_config allowlist key ${key} is not in the catalog`);
-  }
-  return entry;
-}
+const keyOf = (row: (typeof ROWS)[number]): UpdatableKey => `texra.${row.key}`;
 
-const ALLOWLIST_TEXT = UPDATABLE_KEY_LIST.map((key) => `- \`${key}\``).join(
-  '\n',
+const UPDATABLE_ROWS: ReadonlyMap<UpdatableKey, SettingRow> = new Map(
+  ROWS.map((row) => [keyOf(row), row]),
 );
+
+const UPDATABLE_KEYS = ROWS.map(keyOf);
+
+const ALLOWLIST_TEXT = UPDATABLE_KEYS.map((key) => `- \`${key}\``).join('\n');
 
 const ReadConfigInputSchema = Schema.Struct({
   key: Schema.String.check(Schema.isMinLength(1))
@@ -89,7 +96,7 @@ Accepts any key starting with \`texra.\`. Returns the current resolved value (wo
 });
 
 const UpdateConfigInputSchema = Schema.Struct({
-  key: Schema.Literals(UPDATABLE_KEY_LIST).annotate({
+  key: Schema.Literals(UPDATABLE_KEYS).annotate({
     description: `Configuration key to update. Must be on the setup allowlist:\n${ALLOWLIST_TEXT}`,
   }),
   value: Schema.Unknown.annotate({
@@ -109,21 +116,25 @@ const updateConfig = Effect.fn('UpdateConfigTool.execute')(function* (
   input: UpdateConfigInput,
 ) {
   const { roots } = (yield* ToolContext).env;
-  const entry = catalogEntry(roots.config, input.key);
+  // The input's key literals are this map's keys, so every decoded key has
+  // a row.
+  const row = UPDATABLE_ROWS.get(input.key);
+  if (row === undefined)
+    return yield* new ToolError(`${input.key} is not on the allowlist.`);
   const value = yield* Schema.decodeUnknownEffect(
-    settingSchemaWithoutDefault(entry),
+    settingSchemaWithoutDefault(row),
   )(input.value).pipe(
     Effect.mapError(
       (error) =>
         new ToolError(
-          `Value rejected for ${input.key}: ${error.message}. ${entry.description ?? ''}`,
+          `Value rejected for ${input.key}: ${error.message}. ${row.description ?? ''}`,
         ),
     ),
   );
 
-  const previous = roots.config.get(entry.key);
+  const previous = roots.config.get(row.key);
   const target = input.target === 'workspace' ? 'workspace' : 'global';
-  yield* Settings.set(roots, entry, value, target);
+  yield* Settings.set(roots, row, value, target);
 
   const before = JSON.stringify(previous);
   const after = JSON.stringify(value);

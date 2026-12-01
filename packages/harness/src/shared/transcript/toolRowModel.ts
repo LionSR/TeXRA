@@ -201,7 +201,7 @@ export interface ToolRowModel {
   /** A completed shell or MCP call that printed nothing: "it ran and printed
    *  nothing" is a result for a call whose output is the point. */
   readonly showsNoOutputMarker: boolean;
-  readonly status?: ToolRowStatus;
+  readonly status: ToolRowStatus;
   /** The limit a running call is stopped at, the one its tool enforces;
    *  absent once it finished or was interrupted, and on a call with no
    *  limit. */
@@ -432,7 +432,7 @@ export function toolRowModel(
   const userInstruction = texts.userInstructionText
     ? transcriptText(texts.userInstructionText)
     : undefined;
-  const status: ToolRowStatus | undefined =
+  const status: ToolRowStatus =
     log.status === TOOL_CALL_STATUS.IN_PROGRESS && ctx.interrupted === true
       ? 'interrupted'
       : log.status;
@@ -455,7 +455,7 @@ export function toolRowModel(
       shownOutput.kind === 'empty' &&
       log.status === TOOL_CALL_STATUS.COMPLETED &&
       (kind === 'bash' || isMcpToolName(toolName)),
-    ...(status ? { status } : {}),
+    status,
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(log.exitCode !== undefined ? { exitCode: log.exitCode } : {}),
   };

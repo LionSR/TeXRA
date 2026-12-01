@@ -68,19 +68,24 @@ export class EditorPaneError extends Schema.TaggedError<EditorPaneError>()(
   { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
+/** An opened file: its model and what this pane last read from or wrote
+ *  to the file, which a save sends as its base, so it lands only while the
+ *  file still holds it. */
+interface LoadedFile {
+  readonly model: TextModel;
+  disk: string;
+}
+
 /** Everything the pane tracks for one workspace path. */
 interface FileState {
   // One model per opened file so switching tabs preserves each file's undo
   // history and cursor — recreating a model on every switch would lose both.
-  model?: TextModel;
+  loaded?: LoadedFile;
   viewState?: NonNullable<ReturnType<CodeEditor['saveViewState']>>;
   /** The file's reads and writes, one at a time in the order asked: a
    *  read never lands between a save's write and its bookkeeping, and each
    *  save sends the base the one before it wrote. */
   readonly lane: Semaphore.Semaphore;
-  /** What this pane last read from or wrote to the file: a save lands only
-   *  while the file still holds it. */
-  disk?: string;
   syncing: boolean;
 }
 
@@ -492,13 +497,17 @@ export function createEditorPane(
     `;
   }
 
-  /** Put `contents` in `model` without marking the file dirty. */
-  function setClean(file: FileState, model: TextModel, contents: string): void {
-    file.disk = contents;
-    if (model.getValue() === contents) return;
+  /** Put `contents` in the file's model without marking the file dirty. */
+  function setClean(
+    file: FileState,
+    loaded: LoadedFile,
+    contents: string,
+  ): void {
+    loaded.disk = contents;
+    if (loaded.model.getValue() === contents) return;
     file.syncing = true;
     try {
-      model.setValue(contents);
+      loaded.model.setValue(contents);
     } finally {
       file.syncing = false;
     }
@@ -513,10 +522,10 @@ export function createEditorPane(
   ): Effect.Effect<TextModel, EditorPaneError> {
     return file.lane.withPermit(
       Effect.suspend(() => {
-        const { model } = file;
-        if (model) return Effect.as(syncClean(path, file, model), model);
+        const { loaded } = file;
+        if (loaded)
+          return Effect.as(syncClean(path, file, loaded), loaded.model);
         return Effect.map(callbacks.readFile(path), (contents) => {
-          file.disk = contents;
           const created = loadedMonaco.editor.createModel(
             contents,
             monacoLanguageForPath(path),
@@ -528,7 +537,7 @@ export function createEditorPane(
             if (file.syncing || isDirty(path)) return;
             setDirty(path, true);
           });
-          file.model = created;
+          file.loaded = { model: created, disk: contents };
           return created;
         });
       }),
@@ -539,18 +548,18 @@ export function createEditorPane(
   function syncClean(
     path: string,
     file: FileState,
-    model: TextModel,
+    loaded: LoadedFile,
   ): Effect.Effect<void, EditorPaneError> {
     return Effect.suspend(() => {
       if (isDirty(path)) return Effect.void;
-      const version = model.getVersionId();
+      const version = loaded.model.getVersionId();
       return Effect.map(callbacks.readFile(path), (contents) => {
         // Typing while the read was in flight is newer than it.
-        if (isDirty(path) || model.getVersionId() !== version) return;
+        if (isDirty(path) || loaded.model.getVersionId() !== version) return;
         // Only a read that is accepted retires an earlier notice, so a save
         // that failed before it keeps its warning.
         notice.clear(path);
-        setClean(file, model, contents);
+        setClean(file, loaded, contents);
       });
     });
   }
@@ -559,18 +568,21 @@ export function createEditorPane(
    *  rewritten and the user chose the disk's version). */
   function reload(path: string): Promise<void> {
     const file = files.get(path);
-    const model = file?.model;
-    if (!file || !model) return Promise.resolve();
-    const version = model.getVersionId();
+    const loaded = file?.loaded;
+    if (!file || !loaded) return Promise.resolve();
+    const version = loaded.model.getVersionId();
     return run(
       file.lane
         .withPermit(
           Effect.map(callbacks.readFile(path), (contents) => {
             // Typing since the choice is newer than it: keep it, and the
             // file's base, so its save asks again.
-            if (file.model !== model || model.getVersionId() !== version)
+            if (
+              file.loaded !== loaded ||
+              loaded.model.getVersionId() !== version
+            )
               return;
-            setClean(file, model, contents);
+            setClean(file, loaded, contents);
             setDirty(path, false);
             notice.clear(path);
           }),
@@ -650,7 +662,7 @@ export function createEditorPane(
       file.lane
         .withPermit(
           Effect.suspend(() =>
-            file.model ? syncClean(path, file, file.model) : Effect.void,
+            file.loaded ? syncClean(path, file, file.loaded) : Effect.void,
           ),
         )
         .pipe(
@@ -675,8 +687,9 @@ export function createEditorPane(
    *  names its own file, never whichever one is open by then. */
   function save(path: string | undefined, overwrite = false): Promise<void> {
     const file = path ? files.get(path) : undefined;
-    const model = file?.model;
-    if (!path || !file || !model) return Promise.resolve();
+    const loaded = file?.loaded;
+    if (!path || !file || !loaded) return Promise.resolve();
+    const { model } = loaded;
     return run(
       file.lane
         .withPermit(
@@ -687,7 +700,7 @@ export function createEditorPane(
               callbacks.writeFile(
                 path,
                 contents,
-                overwrite ? null : (file.disk ?? null),
+                overwrite ? null : loaded.disk,
               ),
               (outcome) => {
                 if (outcome === 'changedOnDisk') {
@@ -697,10 +710,10 @@ export function createEditorPane(
                   });
                   return;
                 }
-                file.disk = contents;
+                loaded.disk = contents;
                 // Typing during the write is not saved.
                 if (
-                  file.model !== model ||
+                  file.loaded !== loaded ||
                   model.getVersionId() !== savedVersion
                 )
                   return;
@@ -749,8 +762,8 @@ export function createEditorPane(
       editor?.dispose();
       editor = undefined;
       for (const file of files.values()) {
-        file.model?.dispose();
-        file.model = undefined;
+        file.loaded?.model.dispose();
+        file.loaded = undefined;
         file.viewState = undefined;
       }
     },

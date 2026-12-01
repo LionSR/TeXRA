@@ -42,6 +42,10 @@ where its one opener (`ModelInvoker`) opens only thinking and the answer,
 so a text slot carried a row kind that could be absent. `kind` is
 `StreamKindSchema` (`stream.start` v2), `AgentTrace.openStream` takes it,
 and every text slot paints a streaming row.
+Landed 2026-12-01: `ToolRowModel.status` is required, read off the card's
+required `status`; `toolRowLook` always returns a look, so the web card's
+and the terminal's guards for a call with no recorded status (the dim dot)
+are gone, and `statusOf` (`scriptStage.ts`) names its running case.
 
 ## 2. `HostInteractions.dispose` reaches the session from no production host
 
