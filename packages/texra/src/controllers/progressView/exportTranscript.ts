@@ -8,7 +8,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, Schema } from 'effect';
+import { Effect, type FileSystem, Schema } from 'effect';
 
 // Local imports - export presentation
 import { withLogChannel } from '@texra-ai/worldline/plugins';
@@ -40,7 +40,7 @@ export class TranscriptExportFailed extends Schema.TaggedError<TranscriptExportF
 export type TranscriptExportOpenKind = 'text' | 'pdf' | 'external';
 
 /** What a host does for a transcript export: ask for a format and open
- *  what was written. */
+ *  what was written, over the export's own filesystem. */
 export interface TranscriptExportHost {
   /** A cancelled format picker answers `undefined`. */
   readonly pickFormat: Effect.Effect<
@@ -50,7 +50,7 @@ export interface TranscriptExportHost {
   openPath(
     filePath: string,
     kind: TranscriptExportOpenKind,
-  ): Effect.Effect<void, HostFailed>;
+  ): Effect.Effect<void, HostFailed, FileSystem.FileSystem>;
 }
 
 type TranscriptExportPorts = Parameters<typeof writeTranscript>[2] &

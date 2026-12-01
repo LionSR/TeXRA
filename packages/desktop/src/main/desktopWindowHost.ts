@@ -16,7 +16,6 @@ import { createDesktopDiffHost } from './desktopDiffHost.js';
 import { createDesktopPreviewHost } from './desktopPreviewHost.js';
 import { DESKTOP_RELEASES_PAGE_URL } from './desktopUpdateChecker.js';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
-import type { ProcessRuntime } from '@texra-ai/worldline/host';
 import type { DesktopHostBridge } from './hostBridge.js';
 import type { DesktopSpawn } from './desktopWindows.js';
 
@@ -24,12 +23,11 @@ export type DesktopWindowHost = ReturnType<typeof createDesktopWindowHost>;
 
 export function createDesktopWindowHost(options: {
   window: BrowserWindow;
-  runtime: ProcessRuntime;
   spawn: DesktopSpawn;
   /** The renderer's push channels, installed before anything can post. */
   bridge: DesktopHostBridge;
 }) {
-  const { window, runtime, spawn, bridge } = options;
+  const { window, spawn, bridge } = options;
   const post = bridge.postToRenderer;
 
   const dialogs = createDesktopDialogs(window, spawn);
@@ -60,10 +58,9 @@ export function createDesktopWindowHost(options: {
   // `presented`.
   const previewHost = createDesktopPreviewHost({
     shell,
-    runtime,
     postToRenderer: post,
   });
-  const diffHost = createDesktopDiffHost({ runtime, postToRenderer: post });
+  const diffHost = createDesktopDiffHost({ postToRenderer: post });
 
   /** Run `program`, showing its failure in the window's error dialog first;
    *  the failure still reaches the caller. */
