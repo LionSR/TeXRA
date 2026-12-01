@@ -92,7 +92,6 @@ export const launchBackgroundScript = Effect.fn('script.background')(function* (
   // The script's opening commits here, under the session's runs; a launch
   // that fails before it fails this call.
   yield* startChildRun(runId, definition, {
-    identity: { kind: 'script', title },
     parent: childOf(call, false),
     description: title,
     ...(grants !== undefined && { grants }),

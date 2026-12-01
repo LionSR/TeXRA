@@ -117,7 +117,6 @@ describe(
               }).pipe(
                 Effect.flatMap((definition) =>
                   startChildRun(runId, definition, {
-                    identity: { kind: 'agent', agent: 'assistant' },
                     parent: { id: parentId, call: null },
                   }),
                 ),

@@ -74,7 +74,7 @@ export const childOf = (
 export const startChildRun = Effect.fn('startChildRun')(function* (
   runId: RunId,
   definition: PreparedAgentDefinition,
-  registration: Omit<RegisterRunOptions, 'takesFollowUps'>,
+  registration: Omit<RegisterRunOptions, 'takesFollowUps' | 'identity'>,
   options: Pick<ExecuteAgentOptions, 'onProgress'> = {},
 ): Effect.fn.Return<
   CommitOrdinal,
@@ -233,7 +233,6 @@ export const executeSubagentInBand = (
         definition,
         {
           ...registration,
-          identity: { kind: 'agent', agent: definition.config.label },
           parent: childOf(call, true),
         },
         { onProgress: notify },

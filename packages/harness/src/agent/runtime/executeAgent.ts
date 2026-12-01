@@ -22,8 +22,11 @@ import { runEventDraft } from '@agent/trace/TraceEmitter';
 import { withLogChannel } from '@logger/effectLog';
 import type { AgentEvent } from '@shared/session/agentEvent';
 import {
+  backgroundScriptOf,
   runsScript,
+  type AgentConfig,
   type RunId,
+  type RunIdentity,
   type SubagentProgressNotify,
   type ToolError,
 } from '@shared/schemas';
@@ -59,11 +62,16 @@ export interface ExecuteAgentOptions {
   /** How the run is entered: fresh, with the registration its opening
    *  batch commits (the run is born with its opening or not at all), or
    *  resumed, from the facts its resume read: its parent as its rows hold
-   *  it (less one the store no longer lists) and its `run.start`. */
+   *  it (less one the store no longer lists) and its `run.start`. What the
+   *  run is and whether it takes messages follow from its config and its
+   *  place, so a launch site's registration leaves them out. */
   readonly entry:
     | {
         readonly kind: 'fresh';
-        readonly registration: Omit<RegisterRunOptions, 'takesFollowUps'>;
+        readonly registration: Omit<
+          RegisterRunOptions,
+          'takesFollowUps' | 'identity'
+        >;
       }
     | {
         readonly kind: 'resume';
@@ -80,6 +88,17 @@ export interface ExecuteAgentOptions {
    *  says. */
   readonly stopAfterCycle?: boolean;
 }
+
+/** What a run this program drives is (`run.start.identity`), read from its
+ *  config: a background script's run is that script, any other the agent
+ *  its label names. A process run, which this program does not drive,
+ *  names its own at its launch. */
+const identityOf = (config: AgentConfig): RunIdentity => {
+  const script = backgroundScriptOf(config);
+  return script === null
+    ? { kind: 'agent', agent: config.label }
+    : { kind: 'script', title: script.title };
+};
 
 /**
  * How a launch enters its run (`LaunchEntry`), its trace held until then:
@@ -121,6 +140,7 @@ const enterRun = Effect.fn('enterRun')(function* (
       ? null
       : yield* registrationRows(runId, config, {
           ...asked,
+          identity: identityOf(config),
           // A child takes a message as its resume; a one-shot root none.
           takesFollowUps: !stopAfterCycle || parent !== null,
         });

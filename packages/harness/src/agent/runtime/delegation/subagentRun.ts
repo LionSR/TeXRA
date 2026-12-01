@@ -129,7 +129,6 @@ export const launchDetachedSubagent = Effect.fn('launchDetachedSubagent')(
     // The child registers with its opening, which commits here.
     yield* startChildRun(runId, definition, {
       ...registration,
-      identity: { kind: 'agent', agent: definition.config.label },
       parent: childOf(call, false),
     });
     const model =
