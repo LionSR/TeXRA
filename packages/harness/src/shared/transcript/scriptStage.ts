@@ -171,7 +171,7 @@ function statusOf(
     // for Resume, which reissues it.
     case 'interrupted':
       return 'interrupted';
-    default:
+    case TOOL_CALL_STATUS.IN_PROGRESS:
       // An `agent` call waits for its turn under the child-run budget (or
       // for its script's request) until its child starts.
       return agent && child === undefined ? 'queued' : 'running';

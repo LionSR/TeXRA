@@ -166,7 +166,7 @@ function toolErrorLines(
 ): string[] {
   if (cutByRunEnd === true) return [CUT_BY_RUN_END_NOTE];
   if (model.errorPreview) return elidedLines(model.errorPreview, elide);
-  return toolRowLook(model)?.tone === 'danger' ? ['(error)'] : [];
+  return toolRowLook(model).tone === 'danger' ? ['(error)'] : [];
 }
 
 // ---------------------------------------------------------------------------
@@ -331,9 +331,7 @@ function buildStyledLines(
     budget > 0 && headerPreview
       ? truncateSummaryToWidth(safeTerminalText(headerPreview), budget)
       : '';
-  // A call whose status was never recorded has no look: a dim dot.
-  const look = toolRowLook(model);
-  const statusColor = look && TONE_PAINT[look.tone].color;
+  const statusColor = TONE_PAINT[toolRowLook(model).tone].color;
 
   const patchGroups = patchGroupsFromSections(model.sections, failed);
   const sectionRows = model.sections.flatMap((section) =>
@@ -394,7 +392,7 @@ function buildStyledLines(
 
   return [
     row([
-      { text: `${STATUS_DOT} `, color: statusColor, dim: !statusColor },
+      { text: `${STATUS_DOT} `, color: statusColor },
       { text: model.headerLabel, bold: true },
       ...(preview
         ? [

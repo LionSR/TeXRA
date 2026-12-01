@@ -61,17 +61,14 @@ export function formatToolUseTemplate(
   const toolName = row.log.toolName.trim();
   const normalizedToolName = normalizeToolName(toolName);
   const look = toolRowLook(model);
-  const showAsError = look?.tone === 'danger';
+  const showAsError = look.tone === 'danger';
 
   // A card wears its tool's icon unless its state has something to say:
   // the user's feedback, an interruption or a failure.
   let iconName: IconName;
   // Whether the row's icon is the tool's own, so it names the tool.
   let iconNamesTool = false;
-  if (
-    look !== undefined &&
-    (model.userInstruction !== undefined || stopped || showAsError)
-  ) {
+  if (model.userInstruction !== undefined || stopped || showAsError) {
     iconName = statusGlyph(look);
   } else {
     const icon = tools.icons[normalizedToolName];

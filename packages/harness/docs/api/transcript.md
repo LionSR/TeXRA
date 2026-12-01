@@ -722,7 +722,7 @@ interface ToolRowModel {
   /** A completed shell or MCP call that printed nothing: "it ran and printed
    *  nothing" is a result for a call whose output is the point. */
   readonly showsNoOutputMarker: boolean;
-  readonly status?: ToolRowStatus;
+  readonly status: ToolRowStatus;
   /** The limit a running call is stopped at, the one its tool enforces;
    *  absent once it finished or was interrupted, and on a call with no
    *  limit. */
