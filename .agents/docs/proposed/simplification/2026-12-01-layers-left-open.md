@@ -304,15 +304,12 @@ The harness (`packages/harness/src`) was searched for app facts: LaTeX and
 paper names, file extensions, TeXRA's name in logic, app plugin and tool
 names, app setting keys and branches on an app's kind. The vocabulary lane
 of the harness-general plan had already moved most of them; this sweep
-landed four more:
+landed three more:
 
 - The usage log's wire (`log-usage-v2`: the host stamps, the `streamId`
   name for the run id, the edge contract) moved to the app's sender
   (`packages/texra/src/telemetry/UsageLogService.ts`); the harness gives the
   `UsageLog` port its own record (`UsageRecordSchema`, with `runId`).
-- `RETIRED_PLUGIN_FACTS`, which named the app's `theory/*` kinds, is gone:
-  a fact of a plugin the process lists that owns no such kind reads as an
-  earlier build's (`factKindOf`, `controllers/session/rowCodec.ts`).
 - The `openFile` presentation event ("build and show it if the host can")
   lost its last emitter with the document pipeline (#15229); the event, its
   payload and the hosts' handlers went.
@@ -321,6 +318,19 @@ landed four more:
   `test/tools/lean/` folder.
 
 ### Left open
+
+- **`RETIRED_PLUGIN_FACTS` still names the app's `theory/*` kinds**
+  (`packages/harness/src/shared/schemas/rowVersions.ts`). The sweep's first
+  cut read every unknown kind of a listed plugin as an earlier build's
+  (`factKindOf`, `controllers/session/rowCodec.ts`), which deletes the set
+  but also catches a kind a *newer* build added to that plugin: such a
+  store passes `storeGate` (a missing plugin kind's readable version is
+  `Infinity`) and its run would then read as `earlierBuild` instead of
+  keeping the fact `unavailable` (review on #15338). The same narrowing in
+  `readTraceFacts` would refuse a future `goal` kind. Fix: each plugin
+  declares the kinds it retired (beside `factKinds` in the tool table), and
+  `factKindOf` tests against that list; the theory plugin then carries
+  `output` and `accepted` and the harness set goes.
 
 - **A dead handler in the terminal chat.**
   `packages/cli/src/chat/tui/state/subscribeApprovals.ts:103` still maps
