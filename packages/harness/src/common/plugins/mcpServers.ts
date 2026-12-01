@@ -1,7 +1,7 @@
 /**
  * The `mcpServers` map of Claude's `.mcp.json` shape
  * (`{ "<name>": { "command", "args"?, "env"? } }`), stdio servers only: the
- * one reader of the user's `~/.texra/mcp.json` (`@tools/mcp/mcpConfig`) and
+ * one reader of the storage root's `mcp.json` (`@tools/mcp/mcpConfig`) and
  * of the servers an installed plugin declares (`./pluginManifest`). An entry
  * that does not validate is skipped with a warning its reader reports. It
  * also names that file's path and a configured server's plugin id.

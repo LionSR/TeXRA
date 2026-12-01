@@ -41,7 +41,7 @@ const SWITCH_READ = Schedule.exponential('200 millis');
 /**
  * The process's `ToolRegistry` over the validated table and the tool catalog
  * (`ToolCatalog`) over it, with the MCP servers of `mcpConfigPath` (a host's is
- * the user's `~/.texra/mcp.json`) and the installed plugins, whose native
+ * the storage root's `mcp.json`) and the installed plugins, whose native
  * code this process copies under `nativeCopies` to load it.
  * `processLayer` passes the table it validated at build. The layer takes the process `FileSystem`
  * that `processLayer` serves, to read that file, and its

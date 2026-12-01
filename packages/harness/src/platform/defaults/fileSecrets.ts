@@ -1,9 +1,9 @@
 /**
- * The one credential store of every host (the CLI, the desktop app, the
- * VS Code extension and the background service): `~/.texra/secrets/`, a
- * directory only the user can open (0700) holding one file per key (0600).
- * The protection is the file mode, not keychain encryption, which is what
- * lets a background service read the keys a window saved.
+ * The one credential store of every host process: `secrets/` under the
+ * storage root (TeXRA's `~/.texra`), a directory only the user can open
+ * (0700) holding one file per key (0600). The protection is the file mode,
+ * not keychain encryption, which is what lets a background service read the
+ * keys a window saved.
  *
  * One file per key is what makes several processes safe without a lock:
  * a write replaces its own key's file by an atomic rename and reads no other
@@ -285,8 +285,7 @@ export class FileSecrets implements PlatformSecrets {
   }
 }
 
-/** The credential directory under a storage root (`~/.texra` in
- *  production). */
+/** The credential directory under a storage root. */
 export function secretsDirectory(storageRoot: string): string {
   return path.join(storageRoot, 'secrets');
 }

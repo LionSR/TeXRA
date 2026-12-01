@@ -43,9 +43,8 @@ import { Context, Effect, Layer, PubSub, type Scope, Stream } from 'effect';
 export interface AppSignalPayloads {
   /**
    * A write or removal of one secret-store entry finished. Emitted by the
-   * store itself, so every writer is covered — the settings controllers, the
-   * setup agent's `unset_api_key` — without any of
-   * them remembering to. The one file store emits from its own commit
+   * store itself, so every writer is covered (a settings surface, a tool
+   * that removes a key) without any of them remembering to. The one file store emits from its own commit
    * finalizer, and the process's watch of the directory (`FileSecrets.watch`,
    * started once by the app's process layer) emits for writes from other
    * processes. The finalizer runs on every exit of the write, failure and
