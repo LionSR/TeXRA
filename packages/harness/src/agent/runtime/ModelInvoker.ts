@@ -118,9 +118,9 @@ type InvocationOutcome =
   | { readonly kind: 'cancelled'; readonly state: RunState };
 
 /**
- * The run history failures `invoke` can hand back. One definition: the dispatch
- * path in `loop/toolUseDispatch` branches on the same union, so it imports
- * this rather than re-declaring the alias.
+ * The run history failures `invoke` can hand back: a write or read of the
+ * run's rows, or of its settings. The dispatch (`loop/toolUseDispatch`) and
+ * a background attempt fail with the same union.
  */
 export type InvokeError = CellError | StateReadFailed | DatabaseReadFailed;
 
