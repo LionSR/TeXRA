@@ -41,7 +41,7 @@ These landed in the PR that adds this note:
    every consumer through `@texra-ai/worldline/schemas`. A single exported
    `OneBasedLineSchema` that keeps `minimum: 1` replaces them, so every tool's
    model-facing JSON Schema is byte-identical. This continues finding #3 of
-   `2026-11-30-consolidation-and-natives-left-open.md`. The `>= 1` *count*
+   `2026-11-30-consolidation-and-natives-left-open.md`. The `>= 1` _count_
    sites (`grep.ts` `head_limit`, `traceEvent.ts` `elided`) and the 0-based
    `LspPositionSchema` are deliberately excluded.
 
