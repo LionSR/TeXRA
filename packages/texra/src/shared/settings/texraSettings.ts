@@ -15,7 +15,6 @@
 
 // Third-party imports
 import { Schema } from 'effect';
-import type { UsageLogEntry } from '@texra-ai/worldline/host';
 import {
   decodingDefault,
   GIT_AUTHOR_EMAIL_SETTING,
@@ -27,6 +26,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 // Local imports
+import type { UsageLogEntry } from '@telemetry/UsageLogService';
 import { CliOutputFormatSchema } from '@texra/shared/cliOutputFormat';
 import { CURATED_MODELS } from '@texra/model/curatedModels';
 import { LATEXDIFF_SETTINGS } from '@texra/shared/settings/latexdiffSettings';
