@@ -95,16 +95,6 @@ export const RETIRED_ROW_KINDS: ReadonlyMap<string, 'display' | 'execution'> =
     ['workflow.script', 'execution'],
   ]);
 
-/** Plugin fact kinds a built-in plugin wrote before this build retired
- *  them, by `plugin/kind`: a row of one is an earlier build's, refused by
- *  the store (`factKindOf`) and an imported trace alike, never read
- *  unavailable, since its plugin is loaded. */
-export const RETIRED_PLUGIN_FACTS: ReadonlySet<string> = new Set([
-  'goal/state',
-  'theory/output',
-  'theory/accepted',
-]);
-
 /** Why a plugin fact is read uninterpreted: no plugin of this process
  *  registers its kind. Its row stays as written; the store and an imported
  *  trace read it with this reason (`unavailable`), its value and version

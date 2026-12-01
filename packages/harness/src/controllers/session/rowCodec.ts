@@ -32,7 +32,6 @@ import stableStringify from 'safe-stable-stringify';
 import { Effect, Predicate, Result, Schema } from 'effect';
 import {
   CURRENT_VALUE_VERSION,
-  RETIRED_PLUGIN_FACTS,
   RETIRED_ROW_KINDS,
   ROW_KINDS,
   SessionRowDraftSchema,
@@ -43,7 +42,6 @@ import {
   type SessionRowDraft,
   factName,
   FactNameSchema,
-  type FactName,
   PositiveIntSchema,
 } from '@shared/schemas';
 import {
@@ -52,7 +50,7 @@ import {
   DatabaseStoreNewer,
 } from '@shared/session/database';
 import type { DraftBlob, WithBlobs } from '@shared/session/historyTurns';
-import type { FactKinds } from '@tools/plugins';
+import type { FactKind, FactKinds } from '@tools/plugins';
 import { blobAddress, sha256Hex } from '@utils/core/idHash';
 
 /** One selected store row, its columns by name, decoded where it is read. */
@@ -349,7 +347,7 @@ export function decodeRow(
  * A stored plugin fact's header (its row's top-level `plugin`, `kind` and
  * `version`) against its fact kind: the fact kind; none when this build
  * lacks it (the row reads unavailable); or a newer or an earlier build's
- * version, a retired kind's being an earlier build's. `decodeRow` and the
+ * version, a kind its plugin retired being an earlier build's. `decodeRow` and the
  * reader's earlier-run scan both ask it.
  */
 export function factKindOf(
@@ -361,13 +359,12 @@ export function factKindOf(
   commit: number,
   factKinds: FactKinds,
 ): Result.Result<
-  FactKinds[FactName] | undefined,
+  FactKind | undefined,
   DatabaseStoreNewer | DatabaseRowEarlier
 > {
-  const name = factName(fact);
   const type = pluginKind(fact.plugin, fact.kind);
-  const factKind = factKinds[name];
-  if (factKind === undefined && RETIRED_PLUGIN_FACTS.has(name))
+  const factKind = factKinds[factName(fact)];
+  if (factKind === 'retired')
     return Result.fail(new DatabaseRowEarlier({ commit, type }));
   if (factKind === undefined) return Result.succeed(undefined);
   if (fact.version > factKind.version)
@@ -393,17 +390,21 @@ export const UPSERT_KINDS = `INSERT INTO stored_kind (type, version)
   SET version = max(stored_kind.version, excluded.version)`;
 
 /** The highest `stored_kind` version this build reads: `Infinity` for a
- *  plugin kind it lacks (`factKindOf` reads its rows), 0 for a core one. */
+ *  plugin kind it lacks or retired (`factKindOf` reads its rows), 0 for a
+ *  core one. */
 function readableVersion(type: string, factKinds: FactKinds): number {
   if (type === CURRENT_VALUE_KIND) return CURRENT_VALUE_VERSION;
-  if (type.startsWith('plugin.fact/'))
-    return (
+  if (type.startsWith('plugin.fact/')) {
+    const factKind =
       factKinds[
         Schema.decodeUnknownSync(FactNameSchema)(
           type.slice('plugin.fact/'.length),
         )
-      ]?.version ?? Infinity
-    );
+      ];
+    return factKind === undefined || factKind === 'retired'
+      ? Infinity
+      : factKind.version;
+  }
   if (RETIRED_ROW_KINDS.has(type)) return Infinity;
   return hasKind(type) ? ROW_KINDS[type].version : 0;
 }

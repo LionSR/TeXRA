@@ -67,13 +67,11 @@ worth taking.
   `tools/` and `controllers/` read. `packages/harness/AGENTS.md` places the
   row model there on purpose; moving them is about 150 import edits and
   changes that document first.
-- **The harness names a deleted app plugin.** `RETIRED_PLUGIN_FACTS`
-  (`packages/harness/src/shared/schemas/rowVersions.ts`) lists
-  `theory/output` and `theory/accepted`. It is a stored-format rule, so the
-  cut is a format change. Tried 2026-12-01 and withdrawn: reading every
-  unknown kind of a listed plugin as retired also catches a kind a newer
-  build added to it (see `2026-12-01-layers-left-open.md`, "App facts in
-  the harness").
+- **Landed 2026-12-01 (evening sweep): the harness named a deleted app
+  plugin.** `RETIRED_PLUGIN_FACTS` is gone: each plugin declares the fact
+  kinds it retired (`Plugin.retiredFactKinds`), so the theory plugin
+  carries `output` and `accepted` (see `2026-12-01-layers-left-open.md`,
+  "App facts in the harness"). No stored format changed.
 
 ## 2. Held by an open PR
 

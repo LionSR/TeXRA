@@ -158,8 +158,9 @@ export interface ToolTable {
   readonly get: (name: string) => ITool<Error, PluginToolServices> | undefined;
   /** The programs the plugins register, by name (`Plugin.programs`). */
   readonly programs: ReadonlyMap<string, Program>;
-  /** The row kinds the plugins own, by `plugin/kind` (`Plugin.factKinds`):
-   *  what a store opened in this process reads. A native plugin owns none. */
+  /** The row kinds the plugins own and retired, by `plugin/kind`
+   *  (`Plugin.factKinds`, `Plugin.retiredFactKinds`): what a store opened
+   *  in this process reads. A native plugin owns none. */
   readonly factKinds: FactKinds;
   /** The revision of the plugin `id`, which its layers are kept under and
    *  its tools' rows record: `builtin` for a listed plugin, and for a
@@ -256,15 +257,18 @@ const tableOf = (
         );
       programs.set(name, program);
     }
-  const factKinds = new Map<FactName, FactKind>();
-  for (const { id, factKinds: own = [] } of plugins)
-    for (const factKind of own) {
+  const factKinds = new Map<FactName, FactKind | 'retired'>();
+  for (const { id, factKinds: own = [], retiredFactKinds = [] } of plugins)
+    for (const [factKind, read] of [
+      ...own.map((factKind) => [factKind, factKind] as const),
+      ...retiredFactKinds.map((factKind) => [factKind, 'retired'] as const),
+    ]) {
       const name = factName(factKind);
       if (factKind.plugin !== id || factKinds.has(name))
         return Result.fail(
           `plugin ${id} contributes the row kind ${name}, which is not its own or is contributed twice.`,
         );
-      factKinds.set(name, factKind);
+      factKinds.set(name, read);
     }
   const revisions = new Map(
     natives.map(({ plugin, revision }) => [plugin.id, revision]),

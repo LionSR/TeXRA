@@ -107,6 +107,10 @@ export interface Plugin {
   readonly sessionLayer?: SessionPluginLayer;
   /** The row kinds it owns (`plugin.fact`), on or off: rows outlive it. */
   readonly factKinds?: readonly FactKind[];
+  /** The kinds it wrote before this build deleted them: a stored or
+   *  imported row of one is an earlier build's, never a newer build's kind
+   *  read unavailable. */
+  readonly retiredFactKinds?: readonly Pick<FactKind, 'plugin' | 'kind'>[];
   /** Script module sources by name, imported as `builtIn:<name>`. */
   readonly scriptModules?: Readonly<Record<string, string>>;
   /** Those of its `scriptModules` a person or a model starts by name
@@ -165,8 +169,10 @@ export const definePlugin = <ROut = never>(
   // cast: `ROut` is checked by the parameter type and erased here.
   frozenLiterals(plugin) as unknown as Plugin;
 
-/** The plugin fact kinds a store reads, by `plugin/kind`. */
-export type FactKinds = Readonly<Record<FactName, FactKind>>;
+/** The plugin fact kinds a store reads, by `plugin/kind`: each kind's
+ *  current version and schema, or `retired` for one its plugin retired
+ *  (`Plugin.retiredFactKinds`). */
+export type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>;
 
 /**
  * Throw unless every fact a call of `plugin`'s tool states is a row of one of

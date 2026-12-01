@@ -15,7 +15,6 @@ import type { SqlError } from 'effect/sql/SqlError';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { withLogChannel } from '@logger/effectLog';
 import {
-  RETIRED_PLUGIN_FACTS,
   RunIdSchema,
   TOOL_CALL_STATUS,
   type DisplayRow,
@@ -203,9 +202,9 @@ export function rowReader(
   };
   // Only a retired fact kind, or one past its first version, can hold an
   // earlier build's fact.
-  const floored =
-    RETIRED_PLUGIN_FACTS.size > 0 ||
-    Object.values(factKinds).some((factKind) => factKind.version > 1);
+  const floored = Object.values(factKinds).some(
+    (factKind) => factKind === 'retired' || factKind.version > 1,
+  );
   /** Find, once, every run holding an earlier build's row. */
   const scan = Effect.gen(function* () {
     if (scanned) return;
