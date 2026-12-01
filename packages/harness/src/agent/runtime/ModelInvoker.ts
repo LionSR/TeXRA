@@ -13,7 +13,6 @@ import {
   Exit,
   type FileSystem,
   Layer,
-  Result,
   ScopedRef,
   Stream,
 } from 'effect';
@@ -497,48 +496,59 @@ export const modelInvokerLayer = (): Layer.Layer<
 
       /** Rebind for a retry on its credentials, retiring the failed binding,
        *  on the routes the run declines as its rows now stand plus the one
-       *  the retry `declines`; the new binding, or null when another stands.
-       *  A failure keeps the old one, loudly. The turn's loop is the
-       *  binding's one writer while it runs, the switch at its model
-       *  boundary the other, so a binding that already replaced `failed` is
-       *  one the loop bound itself, and stands. */
+       *  the retry `declines`. The new binding goes into force only once
+       *  its `run.config` (its model and the routes it declines) has
+       *  committed, as a model switch's does. A failed bind keeps the old
+       *  one, loudly. The turn's loop is the binding's one writer while it
+       *  runs, the switch at its model boundary the other, so a binding
+       *  that already replaced `failed` is one the loop bound itself, and
+       *  stands. */
       const rebind = (
         cell: RunCell,
         { personal, declines }: RetryCredentials,
         failed: BoundModel,
-      ): Effect.Effect<BoundModel | null, CallFailure> =>
+      ): Effect.Effect<void, CallFailure | CellError> =>
         Effect.flatMap(cell.current, (state) => {
-          if (ScopedRef.getUnsafe(run.model) !== failed)
-            return Effect.succeed(null);
+          if (ScopedRef.getUnsafe(run.model) !== failed) return Effect.void;
           const declinedRoutes =
             declines === null || state.declinedRoutes.includes(declines)
               ? state.declinedRoutes
               : [...state.declinedRoutes, declines];
+          // The ref masks its acquisition; a stop must still cut a bind in
+          // progress.
           return ScopedRef.set(
             run.model,
-            access
-              .bind({
-                modelId: failed.modelId,
-                // A personal-key retry drops the route's overlay (window,
-                // prices, PDF acceptance, Kimi endpoint) for the catalog's.
-                config: personal ? undefined : failed.config,
-                backend: failed.backend,
-                declinedRoutes,
-                textOnly: failed.textOnly,
-              })
-              // The ref masks its acquisition; a stop must still cut a
-              // bind in progress.
-              .pipe(Effect.interruptible),
-          ).pipe(Effect.andThen(ScopedRef.get(run.model)));
-        }).pipe(
-          Effect.tapError((error) =>
-            Effect.sync(() =>
-              logger.warn('Failed to refresh the model binding', {
-                data: error,
-              }),
-            ),
-          ),
-        );
+            Effect.gen(function* () {
+              const renewed = yield* access
+                .bind({
+                  modelId: failed.modelId,
+                  // A personal-key retry drops the route's overlay (window,
+                  // prices, PDF acceptance, Kimi endpoint) for the
+                  // catalog's.
+                  config: personal ? undefined : failed.config,
+                  backend: failed.backend,
+                  declinedRoutes,
+                  textOnly: failed.textOnly,
+                })
+                .pipe(
+                  Effect.tapError((error) =>
+                    Effect.sync(() =>
+                      logger.warn('Failed to refresh the model binding', {
+                        data: error,
+                      }),
+                    ),
+                  ),
+                );
+              yield* cell.append([
+                configRow(runId, run.config, renewed.modelId, {
+                  backend: renewed.backend,
+                  declinedRoutes: renewed.declinedRoutes,
+                }),
+              ]);
+              return renewed;
+            }).pipe(Effect.interruptible),
+          );
+        });
 
       /** Record the failure of attempt `ref` (`observed`: an observation's)
        *  and the step after it, read off the attempts before it, llm's
@@ -749,28 +759,20 @@ export const modelInvokerLayer = (): Layer.Layer<
           const ref =
             step.kind === 'observe' ? step.attempt.ref : nextRef(invocation);
           if (step.kind === 'send' && step.retry !== null) {
-            // Rebind before sending `ref` on a person's retry answer. A
-            // failed rebind is `ref`'s failure, recorded unsent, so nothing
-            // goes out on the binding it meant to leave.
+            // Rebind before sending `ref` on a person's retry answer, its
+            // binding recorded before the send. A failed bind is `ref`'s
+            // failure, recorded unsent, so nothing goes out on the binding
+            // it meant to leave.
             const bound = yield* ScopedRef.get(run.model);
-            const rebound = yield* Effect.result(
-              rebind(cell, step.retry, bound),
+            const unbound = yield* rebind(cell, step.retry, bound).pipe(
+              Effect.as(null),
+              Effect.catchIf(isCallFailure, Effect.succeed),
             );
-            if (Result.isFailure(rebound)) {
-              const failure = { error: rebound.failure, unsent: true };
+            if (unbound !== null) {
+              const failure = { error: unbound, unsent: true };
               yield* recordFailure(cell, ref, failure, false, retries, bound);
               continue;
             }
-            // The binding the retry is sent on, with the routes it declines,
-            // recorded before the send.
-            const { success: renewed } = rebound;
-            if (renewed !== null)
-              yield* cell.append([
-                configRow(runId, run.config, renewed.modelId, {
-                  backend: renewed.backend,
-                  declinedRoutes: renewed.declinedRoutes,
-                }),
-              ]);
           }
           const bound = yield* ScopedRef.get(run.model);
           const tried = yield* tryAttempt(cell, request, step, ref, bound);
