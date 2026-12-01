@@ -87,3 +87,92 @@ the set that it guards external output, not a TeXRA result field.
   the runtime decides): none found beyond what the 2026-11-30 note and the
   2026-12-01 upkeep landed (`offeredGrant`, `ScriptCallView.stoppable`,
   `runBypasses` in `RunHeader.ts`).
+
+## Host ports
+
+The part over the boundary between the host-agnostic layers and the three
+hosts (the harness's platform ports, the app's host tables in
+`packages/texra/src/controllers/`, and the hosts' non-UI code) asked, of
+each port: is every host's implementation the same code, is its one
+implementation the default, does a host capability reach agnostic code some
+other way, and is any member stubbed by every host but one. It landed: the
+desktop's preview and diff hosts read the caller's filesystem instead of
+holding the process runtime for it (and `createDesktopWindowHost` stopped
+taking the runtime); `openNodeWorkspaceRoots` reads the process's
+`StateStores` and `AppState` from context instead of from its two callers;
+the progress reveal moved from `HostRunActionPorts` into `openGuiWindow`
+(the terminal's stub went, and `createHostRunActions` is a plain function);
+and the app-signal notes that named a deleted `documents/accepted` fact and
+a launcher approval snapshot. What it found and did not land:
+
+1. **`HostInteractions.dispose` has no production caller in the harness.**
+   The public `session.attach` takes a `SessionHost`
+   (`Omit<HostInteractions, 'dispose'>`) and attaches `overlay(host)`
+   (`packages/harness/src/effect/requestAnswerer.ts:236`), which copies only
+   `emit` and `approvalPromptsUnavailable`. So the three `dispose?.()` calls
+   in `packages/harness/src/agent/runtime/HostInteractions.ts` (`:214`,
+   `:262`, `:295`) reach a host only when a suite calls
+   `attachInteractions` directly (`src/test-kernel/cli/TuiApprovalRetry.vitest.ts:113`).
+   The terminal chat disposes its own host
+   (`packages/cli/src/chat/chatSessionController.ts:298`). Proposed: delete
+   the member and its three calls, `SessionHost` extends `HostInteractions`,
+   `TuiHostInteractions` (`packages/cli/src/chat/tui/state/subscribeApprovals.ts`)
+   declares its own `dispose`, and the TUI suite closes the host it
+   attached. Left because the TUI declaration is in `packages/cli/src/chat/tui`,
+   outside this part's charter.
+2. **The desktop's `runs` verbs are both no-ops.** `GuiWindowHost.runs`
+   (`revealProgress`, `showRunView`) does something only on the extension;
+   the desktop answers both with `Effect.void`
+   (`packages/desktop/src/main/desktopHostRequests.ts:120-121`), its progress
+   surface always being on screen. An optional member with a guard in
+   `openGuiWindow` would trade the stubs for a `?.` at three call sites;
+   not taken.
+3. **The extension hands its editor integration over twice.**
+   `vscodeEditorIntegration` reaches the setup tools through
+   `texraProcessLayer({ editor })` (`packages/extension/src/extension.ts:159`,
+   served by the setup plugin's layer, `packages/texra/src/tools/registry.ts:219`)
+   and the settings body through `SettingsHostBindings.editor`
+   (`packages/extension/src/settingsView/SettingsViewProvider.ts:122`). A
+   plugin's services reach only the steps that pin it, so the settings body
+   cannot read the plugin's `EditorIntegration`. One owner would serve the
+   reference beneath every session (as `ResourcesRoot` is) and have the setup
+   plugin derive its capability from it; that changes where the plugin's
+   service comes from, so it needs a decision on whether a plugin may read a
+   process reference for its capability list.
+4. **The recorder is threaded through four layers on the desktop.**
+   `HostDraftRequests` is made in `packages/desktop/src/main/index.ts:145`
+   and handed through `openDesktopWindow`, `openProjectBindings` and
+   `openGuiWindow`'s ports; the extension makes its own in
+   `ProgressViewProvider.make`. A process service built in
+   `texraProcessLayer` would delete the threading, but the desktop makes it
+   at that point of its shutdown order on purpose (a take stops after the
+   sessions close and before the projects go), and a process layer is
+   released after both.
+
+Checked and left:
+
+- The two hosts' `openFile` verbs still build over the process runtime
+  (`withProcessServices` in `desktopHostRequests.ts:113` and
+  `ProgressViewProvider.ts:249`): item 1 of the 2026-11-29 evening note's
+  "GUI hosts", an owner's call because the runtime decides the build's
+  `ProjectEnvironment`. The desktop's remaining `runtime` plumbing through
+  `openProjectBindings` and `createDesktopHostRequests` exists for it alone.
+- `WindowHost`'s optional members are the capabilities a window offers
+  (`capabilitiesOf`), not stubs; the terminal attaches with `emit` alone.
+- `SetupPlatform`, `EditorIntegration` and `InlineComments` are VS Code's
+  capabilities, each gating its tools by `hostCapability`; the other hosts
+  leave them out.
+- `LinkPolicy.drainProgress` is the desktop's startup progress; the other
+  hosts have no surface for it.
+- `openLocalSession(sessions, roots)`: its callers pass the process's
+  `Sessions`, but the CLI's memoized open is typed with no requirement, so
+  reading `Sessions` from context would move a provision rather than delete
+  one.
+- `SettingsHostBindings.externalOpener` is an object of one method where
+  `GuiWindowHost` takes the method; the fakes in
+  `src/test-kernel/support/fakeUiPorts.ts` assemble the object, so flattening
+  it moves lines without deleting a concept.
+- Context references with a hand provision of their default: none found
+  (`ProjectEnvironment`, `LaunchKeys`, `HostSkillSources`, `OtherProjects`,
+  `LabelsRootRuns`, `ResourcesRoot` and `HostTelemetrySwitch` are each
+  provided with a real value).
