@@ -6,7 +6,6 @@
 
 // Third-party imports
 import { Effect } from 'effect';
-import { prepareAgentDefinition } from '@agent/runtime/AgentLaunchContext';
 
 // Local imports
 import { type RunToolCall } from '@agent/runtime/RunCall';
@@ -124,10 +123,9 @@ export const launchDetachedSubagent = Effect.fn('launchDetachedSubagent')(
   ) {
     const agentName = childConfig.label;
     // Like every child, it ends with its reply, and a follow-up to it is
-    // a resume with a message.
-    const definition = yield* prepareAgentDefinition({ config: childConfig });
-    // The child registers with its opening, which commits here.
-    yield* startChildRun(runId, definition, {
+    // a resume with a message. It registers with its opening, which
+    // commits here.
+    yield* startChildRun(runId, childConfig, {
       ...registration,
       parent: childOf(call, false),
     });
