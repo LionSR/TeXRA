@@ -14,7 +14,7 @@ import {
   presentRunFailure,
 } from '@texra-ai/worldline/host';
 import { logFailure } from '@texra-ai/worldline/plugins';
-import { Effect, Scope } from 'effect';
+import { Effect } from 'effect';
 
 import {
   toErrorMessage,
@@ -46,10 +46,6 @@ type RunValidatedOptions = Pick<
 export interface HostRunActionPorts {
   /** Where a failure before a run opens is presented. */
   readonly present: Notices;
-  /** Bring the host's progress surface into view for a run this window just
-   *  started, or name the run in a notice when it cannot; a host whose
-   *  surface is always on screen does nothing. */
-  readonly revealProgress: (config: AgentConfig) => Effect.Effect<void, Error>;
   /** Where this window's run actions land: its own session, or the
    *  background service's. Run state is read from its view, a run's saved
    *  setup from its records. */
@@ -60,7 +56,7 @@ export interface HostRunActionPorts {
 }
 
 /** What a host's request handlers do once {@link createHostRunActions} has
- *  bound that host's session, notices and progress view. */
+ *  bound that host's session and notices. */
 export interface HostRunActions {
   /**
    * The window's launcher: start a fresh run of an already decoded
@@ -86,13 +82,9 @@ export interface HostRunActions {
   ): Effect.Effect<RunId, RequestRefusal, ProcessServices>;
 }
 
-export const createHostRunActions = Effect.fn(
-  'hostRunActions.createHostRunActions',
-)(function* (
+export function createHostRunActions(
   ports: HostRunActionPorts,
-): Effect.fn.Return<HostRunActions, never, Scope.Scope> {
-  // A launch's reveal outlives its request and lives as long as the window.
-  const scope = yield* Scope.Scope;
+): HostRunActions {
   const { session } = ports;
   const view = () => session.view.current();
   const runView = (runId: RunId) => view().runs.get(runId);
@@ -150,22 +142,7 @@ export const createHostRunActions = Effect.fn(
       Effect.tap(ports.launched),
     );
   const runValidated: HostRunActions['runValidated'] = (config, options) =>
-    launch(session.start({ config, ...options, interactive: true })).pipe(
-      // The reveal, and the toast it falls back to, outlive the launch
-      // request: nothing waits on a person dismissing a notice, and a failed
-      // reveal is a diagnostic for a run already started.
-      Effect.tap(() =>
-        Effect.forkIn(
-          ports.revealProgress(config).pipe(
-            Effect.ignore({
-              log: 'Warn',
-              message: 'Revealing the progress view',
-            }),
-          ),
-          scope,
-        ),
-      ),
-    );
+    launch(session.start({ config, ...options, interactive: true }));
   /** A run the launcher can relaunch: one with a saved config. */
   const nativeAgentRun = Effect.fn('HostRunActions.nativeAgentRun')(function* (
     runId: RunId,
@@ -210,4 +187,4 @@ export const createHostRunActions = Effect.fn(
       return forked;
     }),
   };
-});
+}

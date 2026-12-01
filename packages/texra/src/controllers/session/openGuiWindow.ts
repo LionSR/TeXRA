@@ -81,17 +81,14 @@ import {
 import { texraGuideUrl } from '@ui/copy/guide';
 import { HISTORY_SOURCES } from '@ui/copy/onboarding';
 import { pickLauncherFiles, type OpenFilesDialog } from './launcherFilePicker';
-import {
-  createHostRunActions,
-  type HostRunActionPorts,
-} from './hostRunActions';
+import { createHostRunActions, type HostRunActions } from './hostRunActions';
 import { openHostSnapshotSource } from './hostSnapshotSource';
 import { SessionBridge } from './SessionBridge';
 import { findLabelInWorkspace } from './workspaceFileOptions';
 import { windowNotices, type AskNotice } from './windowNotices';
 import { answerWorkspaceFile } from './workspaceFileRequest';
 import type { WriteProjectFile } from '@texra/common/files/projectFileWrite';
-import type { RunId } from '@texra-ai/worldline/schemas';
+import type { AgentConfig, RunId } from '@texra-ai/worldline/schemas';
 import {
   toErrorMessage,
   formatResultCount,
@@ -217,7 +214,11 @@ export interface GuiWindowHost {
    *  every host, so the window's opening adds it. */
   readonly window: Omit<WindowHost, 'filesWritten' | 'emit'>;
 
-  readonly runs: Pick<HostRunActionPorts, 'revealProgress'> & {
+  readonly runs: {
+    /** Bring the host's progress surface into view for a run this window
+     *  just started, or name the run in a notice when it cannot; a host
+     *  whose surface is always on screen does nothing. */
+    revealProgress(config: AgentConfig): Effect.Effect<void, Error>;
     /** Bring the window's run view into view, so a selection reaches the
      *  surface that brings up. */
     showRunView(): Effect.Effect<void, Error>;
@@ -376,8 +377,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
    *  its project's `.env`: the root a request writes under is chosen here,
    *  at the window's edge, once for the whole dispatch. */
   const requestLayer = Layer.merge(sessionFsLayer(roots), env);
-  const runActions = yield* createHostRunActions({
-    ...host.runs,
+  const runActions = createHostRunActions({
     // A run this window started is in the window's view before it is in a
     // surface's, whose frames are cut from the session after it: each
     // surface selects the run once its own view holds its activation.
@@ -392,10 +392,28 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     present,
     session,
   });
+  // The reveal, and the toast it falls back to, outlive the launch request
+  // and live as long as the window: nothing waits on a person dismissing a
+  // notice, and a failed reveal is a diagnostic for a run already started.
+  const windowScope = yield* Effect.scope;
+  const runValidated: HostRunActions['runValidated'] = (config, options) =>
+    runActions.runValidated(config, options).pipe(
+      Effect.tap(() =>
+        Effect.forkIn(
+          host.runs.revealProgress(config).pipe(
+            Effect.ignore({
+              log: 'Warn',
+              message: 'Revealing the progress view',
+            }),
+          ),
+          windowScope,
+        ),
+      ),
+    );
   const runSetup = yield* openWindowSetup({
     session,
     roots,
-    start: runActions.runValidated,
+    start: runValidated,
     present,
     notify: host.notify,
     showRun: (runId) =>
@@ -571,9 +589,9 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           // The launcher has told, in this window, why a run did not start:
           // `Cancelled` is the answer the form shows nothing for, and it keeps
           // the instruction to send again.
-          yield* runActions
-            .runValidated(config)
-            .pipe(Effect.mapError(() => new Cancelled()));
+          yield* runValidated(config).pipe(
+            Effect.mapError(() => new Cancelled()),
+          );
           return done;
         }
         case 'resume':
@@ -741,7 +759,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   return {
     bridge,
     snapshot,
-    runValidated: runActions.runValidated,
+    runValidated,
     runSetup,
   };
 });
