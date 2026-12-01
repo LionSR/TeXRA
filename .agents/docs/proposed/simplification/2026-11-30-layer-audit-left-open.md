@@ -89,6 +89,8 @@ What follows is left open, in the order worth taking.
   `askingRunId`, else the child.
 - **`RunHeader.ts` tests `resolveBypass` per kind** where the terminal reads
   `runBypasses`, and shows grants only on a run that takes one.
+  Landed 2026-12-01: the header reads `runBypasses` and hands the record to
+  `renderRunGrantChips`; where each surface shows grants is unchanged.
 - **`StageList.ts` folds a turn by `position === 'running'`** beside its own
   `isWorking` read; they differ for an interrupted run.
 - **The desktop builds "(waiting on you)" twice**

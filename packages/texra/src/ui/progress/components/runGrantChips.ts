@@ -48,10 +48,10 @@ function grantChip(
  * Stop and the menu keep their place on the row.
  */
 export function renderRunGrantChips(
-  active: (kind: ApprovalBypassKind) => boolean,
+  bypasses: Readonly<Record<ApprovalBypassKind, boolean>>,
   revoke: (kind: ApprovalBypassKind) => void,
 ): TemplateResult | typeof nothing {
-  const on = RUN_GRANT_ORDER.filter(active);
+  const on = RUN_GRANT_ORDER.filter((kind) => bypasses[kind]);
   if (on.length === 0) return nothing;
   return html`<div class="run-grants" role="group">
     <span class="run-grants-wide">
