@@ -214,3 +214,107 @@ Checked and left:
   sandbox**: one table of programs by origin, one header reader shared
   with native entries, Effect queues and a `FiberSet` for the sandbox's
   calls. Nothing decided twice.
+
+## Session storage
+
+Scope: the session database (`packages/harness/src/controllers/session/`:
+the row codec, the row reader, the database layer, the projections and the
+current values), the row registry and format gate
+(`packages/harness/src/shared/schemas/rowVersions.ts`), plugin facts, and the
+trace document reader (`packages/harness/src/shared/schemas/traceDocument.ts`).
+Read against `main` at `ade3cdb`.
+
+What landed: each plugin declares the fact kinds it retired
+(`Plugin.retiredFactKinds`), so the harness's `RETIRED_PLUGIN_FACTS` and its
+app names went; the reader finds the runs holding an earlier build's plugin
+fact in one SQL query instead of pulling every fact's payload into
+TypeScript; the row codec names the `stored_kind` entries each write records
+(the database layer no longer reads a plugin fact's payload); the earlier-run
+floors are stated where `EARLIER_RUNS` binds them; the request and follow-up
+pairs share one listing class. No row version, store stamp or file name
+changed.
+
+### 1. The aggregate `kind` column only ever holds `run`
+
+Every aggregate this build writes is a run (`aggregateColumns`,
+`packages/harness/src/controllers/session/rowCodec.ts:108`), but
+`event_sequence` keeps a `(kind, logical_id)` key so an earlier build's
+plugin aggregate can be found and refused. The dimension is paid for at
+every read and write: `EVENT_COLUMNS` selects it (`rowCodec.ts:78`), the
+codec refuses any other kind (`rowCodec.ts:344`), `EARLIER_AGGREGATE_PARENTS`
+exists only for it (`rowCodec.ts:211`), the reader and the projection
+catch-up skip it (`rowReader.ts:248`, `:285`, `:306`;
+`projections.ts:368`), and every statement keyed by a run binds `'run'`
+beside its id (`AGGREGATE`, `rowReader.ts:50`; `READ_RUN_RECORD`,
+`rowReader.ts:89`; `AGGREGATE_LIST`, `NEXT_SEQ`, the deletion statements and
+`typedRows`, `databaseLayer.ts:135`, `:298`, `:327`, `:351`). About forty
+sites in the area.
+
+Proposed: drop `kind` from `event_sequence` (the key becomes `logical_id`),
+with `aggregateColumns`, `aggregateList`, `EARLIER_AGGREGATE_PARENTS`, the
+three `kind !== 'run'` branches and the `kind` column of `RowSchema`. That is
+a DDL change, so it needs a `PROJECT_SCHEMA` stamp bump
+(`storeSchema.ts:184`), after which every store written on `main` today
+fails its open with "move it away"; or a new file name
+(`PROJECT_STORE_FORMAT`, `packages/harness/src/utils/system/appNamespace.ts:15`),
+which leaves today's store beside the new one unread. Either is a stored
+format change for every current user of `main`, so it needs the owner's
+call on whether those stores may be left behind before 1.0 freezes the
+format (`config/storage/frozen/` does not exist yet, so nothing is
+released).
+
+### 2. A damaged `run.start` is read as a made-up one
+
+`bareStart` (`rowReader.ts:305`) answers a `run.start` that does not decode
+with a synthesized row (`identity: { kind: 'agent', agent: 'unknown' }`, no
+parent, no grants) so its run still lists; the run is also marked
+`damaged`. The listing then shows values no row holds. Proposed: the view
+lists a run the reader found unopenable from `damaged` alone
+(`ExistenceReconciliation.unreadable`, which every read already carries)
+and `bareStart` goes. That moves the existence of an unreadable run into the
+view's update (`packages/harness/src/shared/session/sessionViewUpdate.ts`),
+which creates a run only from its `run.start`, so it needs a pass over the
+view's run construction and the hosts' run cards first.
+
+### 3. A blob that does not inflate is reported as missing
+
+The reader's batch inflate (`inflated`, `rowReader.ts:202`) drops a blob
+whose bytes do not decompress or do not hash to their digest
+(`catch { continue; }`); the row naming it then fails as "Blob … is
+missing" (`parseData`, `rowCodec.ts`), and `blobs` says the store "holds no
+readable blob". The run is marked damaged either way, but the warning names
+the wrong cause. Proposed: keep each digest's inflate failure beside the
+texts and let the row's damage name it. Left because it changes the
+`Blobs` reader the codec takes, for a message.
+
+### Checked and left
+
+- **`STORE-fact-version-one-reader`** (`.agents/docs/refuted-candidates.json`)
+  still holds after the retired-kinds change: the store answers with typed
+  errors carrying a commit, the trace import throws one message per case.
+- **`AgentConfigSchema`'s decoding defaults** (`system`, `tools`,
+  `instruction` and the three file lists,
+  `packages/harness/src/shared/schemas/agentConfig.ts`,
+  `fileFields.ts`) on the persisted `run.config` row. They fill an absent
+  field of a launch input (five launch sites decode with them); a stored row
+  always carries every field, since the encoded type requires them, and a
+  row from before them is below its kind's version and refused before it
+  decodes. No corruption reads as a default.
+- **`readableVersion` and `rowRefusal`** (`rowCodec.ts`) both read
+  `ROW_KINDS` and `RETIRED_ROW_KINDS`, but answer different questions: the
+  highest version the gate lets a store hold, and what one row's version
+  means. A shared reader would return a standing both switch over again.
+- **`UPSERT_KINDS`** stays one statement for the two writers of
+  `stored_kind` (a batch of rows and a current-value write); each now binds
+  what the codec names.
+- **`listingKeyOf`'s `usage` key**
+  (`packages/harness/src/shared/schemas/sessionEvent.ts:458`): the view's key
+  for a run's spend, which the listing projector does not take (spend is
+  `run_usage`'s).
+- **`PRIOR_COLUMN`** (`projections.ts`) has one entry, `run_usage`; the
+  generic prior read is three lines and both projectors share the catch-up
+  loop that calls it.
+- **The trace viewer's retired kinds.** It passes the theory plugin's list
+  (`THEORY_RETIRED_FACT_KINDS`, `packages/texra/src/tools/theory/programs.ts`)
+  to `readTraceFacts`, since it loads no plugin table; a second app plugin
+  that retires a kind adds its list there.
