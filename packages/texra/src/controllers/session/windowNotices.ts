@@ -108,9 +108,9 @@ const ACTION_RUN: Record<
  */
 export function windowNotices(
   host: WindowNoticeHost,
-): Omit<
-  PresentationEventHandlers<RuntimePresentationEventPayloads, HostPresentation>,
-  'openFile'
+): PresentationEventHandlers<
+  RuntimePresentationEventPayloads,
+  HostPresentation
 > {
   const requestShowError = (
     failure: RequestShowErrorPayload,

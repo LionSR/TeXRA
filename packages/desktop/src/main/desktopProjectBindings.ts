@@ -9,7 +9,7 @@ import { homedir } from 'node:os';
 
 import { Effect, Exit, Queue, Scope, Stream, SubscriptionRef } from 'effect';
 
-import type { ProcessRuntime, ProcessServices } from '@texra-ai/worldline/host';
+import type { ProcessServices } from '@texra-ai/worldline/host';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { fromHostSync } from '@texra/controllers/session/hostCallFailure';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
@@ -59,7 +59,6 @@ export interface ProjectBindings {
 
 interface ProjectBindingsOptions {
   readonly host: DesktopWindowHost;
-  readonly runtime: ProcessRuntime;
   readonly projects: DesktopProjectRegistry;
   /** Recording has one process owner, shared by every project and window. */
   readonly draftRequests: HostDraftRequests;
@@ -72,7 +71,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
   function* (
     options: ProjectBindingsOptions,
   ): Effect.fn.Return<ProjectBindings, never, Scope.Scope> {
-    const { host, runtime, projects } = options;
+    const { host, projects } = options;
     // Registered here, so the window's close releases the bindings after the
     // surfaces registered later (its IPC listener among them) have stopped.
     const bindingsScope = yield* Scope.fork(yield* Scope.Scope);
@@ -182,7 +181,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         host: createDesktopHostRequests({
           window: host,
           project,
-          runtime,
           projects,
           settings: options.settings,
         }),

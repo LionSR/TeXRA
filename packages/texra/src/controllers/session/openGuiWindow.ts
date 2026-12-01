@@ -15,18 +15,12 @@ import * as path from 'node:path';
 
 import { Effect, Exit, FileSystem, Layer, Scope, Stream } from 'effect';
 
-import type {
-  Session,
-  WorkspaceRoots,
-  HostPresentation,
-  RuntimePresentationEventPayloads,
-} from '@texra-ai/worldline';
+import type { Session, WorkspaceRoots } from '@texra-ai/worldline';
 import {
   PlanQuotas,
   presenterOn,
   sessionFsLayer,
   workspaceEnvironmentLayer,
-  type PresentationEventHandlers,
   type ProcessServices,
   setReasoningLevel,
 } from '@texra-ai/worldline/host';
@@ -205,10 +199,6 @@ export interface GuiWindowHost {
     open(root: string): HostVerb<void>;
     show(root: string): HostVerb<void>;
   };
-  /** Show a file a run asks to be opened, built when it is a document. */
-  openFile(
-    payload: RuntimePresentationEventPayloads['openFile'],
-  ): HostPresentation;
   /** What the window's editor does for its project's runs, here or in the
    *  service. Announcing the files a service task wrote is the same on
    *  every host, so the window's opening adds it. */
@@ -314,25 +304,19 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   // A notice's buttons run the verbs the window's requests run. The session
   // forks a notice outside any request, so the key store the set-key verb
   // reads is handed over here.
-  const notices: PresentationEventHandlers<
-    RuntimePresentationEventPayloads,
-    HostPresentation
-  > = {
-    openFile: host.openFile,
-    ...windowNotices({
-      ask: host.ask,
-      setApiKey: host.setApiKey().pipe(Effect.provideService(Secrets, secrets)),
-      // The button was pressed, so a guide that does not open is said in
-      // the window.
-      openGuide: (page) =>
-        host
-          .openExternal(texraGuideUrl(page))
-          .pipe(
-            Effect.tapError((failed) => host.notify('error', failed.message)),
-          ),
-      globalState: roots.globalState,
-    }),
-  };
+  const notices = windowNotices({
+    ask: host.ask,
+    setApiKey: host.setApiKey().pipe(Effect.provideService(Secrets, secrets)),
+    // The button was pressed, so a guide that does not open is said in
+    // the window.
+    openGuide: (page) =>
+      host
+        .openExternal(texraGuideUrl(page))
+        .pipe(
+          Effect.tapError((failed) => host.notify('error', failed.message)),
+        ),
+    globalState: roots.globalState,
+  });
   const window: WindowHost = {
     ...host.window,
     emit: (event, payload) => notices[event](payload),

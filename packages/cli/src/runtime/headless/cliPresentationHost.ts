@@ -68,7 +68,6 @@ export function createCliRuntimeHost(context: CliContext): CliRuntimeHost {
    * `RuntimePresentationEventPayloads` addition is a compile error to decide
    * on rather than a silent fall-through.
    *
-   * `openFile` has no presentation of its own in either mode.
    * `runProgress?.preserve()` is inert in NDJSON mode: production never builds
    * a renderer there (`shouldRenderRunProgress`), and where a test context
    * does, `preserve()` no-ops behind its own `ansi && liveLine` guard.
@@ -94,7 +93,6 @@ export function createCliRuntimeHost(context: CliContext): CliRuntimeHost {
         });
         return true;
       },
-      openFile: () => false,
     };
 
   return {

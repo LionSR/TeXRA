@@ -249,7 +249,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
 
   const bindings: ProjectBindings = yield* openProjectBindings({
     host,
-    runtime,
     projects,
     draftRequests: options.draftRequests,
     // `surface` is declared below and read only when a card asks.
