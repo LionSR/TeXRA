@@ -312,6 +312,8 @@ rather than per finding:
   the end records. `processRun`'s `failureOf` is the one reading now: an
   exit other than 0 is the failure, its message named from the exit; a
   provider SDK's error result, which has no exit, keeps `failure`.
+  2026-12-01: that error result is the report's own `message`, which
+  already marks the delivery an error, so `failure` is gone.
 - **`childEndReport`** switches on the child's kind (a background script's
   notice, a subagent's envelope) in one function; two delivery formats, one
   function, where the kind is known at the launch. Refused on 2026-11-19
