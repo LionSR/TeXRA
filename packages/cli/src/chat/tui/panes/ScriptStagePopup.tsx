@@ -46,7 +46,7 @@ import type { IconName } from '@ui/wa/iconNames';
 
 // Local imports - TUI state
 import { type ScriptPopupView } from '../state/cliState';
-import { killableRunId, runViewOf, sessionView } from '../state/sessionView';
+import { runViewOf, sessionView } from '../state/sessionView';
 import { useSignal } from '../state/useSignal';
 import { RowSegment } from './SubagentList';
 import type { RuntimeCommand, RunId } from '@texra-ai/worldline/schemas';
@@ -170,8 +170,7 @@ export function ScriptStagePopup({
     selectedKey === undefined ? undefined : byKey.get(selectedKey);
   const call = selected?.kind === 'call' ? selected.call : undefined;
   const child = runViewOf(session, call?.childRunId);
-  const stoppable =
-    call?.status === 'running' && killableRunId(child) !== undefined;
+  const stoppable = call?.stoppable === true;
   const target = call?.askingRunId ?? child?.id;
 
   // Enter focuses the run: the one asking, else an agent's own stream,

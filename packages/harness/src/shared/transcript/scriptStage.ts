@@ -94,6 +94,9 @@ export interface ScriptCallView {
    *  the rule the composer it opens reads): opening it is talking to it
    *  (a host's talk-to-agent action). Any other agent opens read-only. */
   readonly talkable: boolean;
+  /** A running call whose child run takes Stop (its `actions`): a host's
+   *  stop action on the row, which answers the call `Skipped`. */
+  readonly stoppable: boolean;
   /** A finished agent's answer, else what its child last said, cut to its
    *  first line: never the delivery envelope or later paragraphs. */
   readonly summary?: string;
@@ -254,6 +257,7 @@ function callView(
       asking === undefined &&
       child !== undefined &&
       acceptsFollowUp(child),
+    stoppable: status === 'running' && child?.actions.includes('stop') === true,
     ...(summary !== undefined && summary.length > 0 ? { summary } : {}),
   };
 }

@@ -202,17 +202,13 @@ export class ScriptStage extends LitElement {
         })}</span
       >`;
     }
-    const child =
-      call.childRunId === undefined
-        ? undefined
-        : this.view.runs.get(call.childRunId);
-    if (call.status !== 'running' || !child?.actions.includes('stop'))
-      return nothing;
+    const childId = call.childRunId;
+    if (!call.stoppable || childId === undefined) return nothing;
     const menu = actionMenu([
       {
         icon: 'circle-stop',
         label: 'Stop this agent',
-        activate: () => this.stop(child.id),
+        activate: () => this.stop(childId),
       },
     ]);
     return html`<wa-dropdown
