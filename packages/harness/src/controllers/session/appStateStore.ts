@@ -2,7 +2,7 @@
  *  the global `AppState`), read from SQLite on every operation. */
 import * as path from 'node:path';
 
-import { Effect, Layer, RcMap, Result } from 'effect';
+import { Effect, Layer, RcMap, Result, Schema } from 'effect';
 
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { logFailure } from '@logger/effectLog';
@@ -16,15 +16,36 @@ import {
   ProjectDatabases,
   type CurrentValues,
 } from '@shared/session/database';
-import {
-  APP_STATE,
-  REPO_STATE,
-  WORKSPACE_STORES,
-  type ValuesChange,
-} from '@shared/session/valueFamily';
+import type { ValueFamily, ValuesChange } from '@shared/session/valueFamily';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { gitDirAndTopLevel } from '@utils/system/git';
+
+/** The process's settings store, keyed by the setting key. A settings
+ *  store hands its callers' values on as they come (`unknown`): the write
+ *  encodes each with this schema, which fails one that is not JSON. */
+export const APP_STATE: ValueFamily<unknown> = Object.freeze({
+  name: 'app-state',
+  schema: Schema.Json,
+});
+
+/** The settings every checkout of one repository shares, keyed by the
+ *  repository root and the setting key. */
+export const REPO_STATE: ValueFamily<unknown> = Object.freeze({
+  name: 'repo-state',
+  schema: Schema.Json,
+});
+
+/**
+ * The global root's record of a workspace store, keyed by its storage
+ * directory id: the root it serves, so a storage prune can tell a store
+ * whose root is gone.
+ */
+export const WORKSPACE_STORES: ValueFamily<{ readonly root: string }> =
+  Object.freeze({
+    name: 'workspace-store',
+    schema: Schema.Struct({ root: Schema.NonEmptyString }),
+  });
 
 /**
  * A settings store over one family of a root's current values, captured from
