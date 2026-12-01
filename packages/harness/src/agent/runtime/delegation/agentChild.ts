@@ -51,6 +51,7 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { type SessionView } from '@shared/session/sessionView';
 import { errorResult, type ToolAnswer } from '@tools/core/result';
+import { toErrorMessage } from '@utils/errors/errorMessage';
 
 // Local file imports
 import {
@@ -193,19 +194,22 @@ export const withinTime = <E, R>(
         orElse: () => Effect.fail(new AgentTimedOut({ timeoutMs })),
       });
 
-/** The result of a call whose wait passed its time limit
- *  ({@link withinTime}), under the name a script catches; null for any
- *  other failure. */
-export function limitResult(
+/** A child's run failed the call: its wait passed the call's time limit
+ *  ({@link withinTime}), or it ended without an answer; each under the
+ *  name a script catches. */
+export function failedResult(
   agentName: string,
   error: Error,
-): Extract<ToolResult, { status: 'error' }> | null {
+): Extract<ToolResult, { status: 'error' }> {
   if (error instanceof AgentTimedOut)
     return errorResult(
       `'${agentName}' did not finish within ${error.timeoutMs} ms; its run was stopped.`,
       { name: 'TimedOut', summary: `'${agentName}' timed out` },
     );
-  return null;
+  return errorResult(toErrorMessage(error), {
+    name: 'AgentFailed',
+    summary: `'${agentName}' failed`,
+  });
 }
 
 /**

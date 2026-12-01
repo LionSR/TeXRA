@@ -29,7 +29,6 @@ import {
   type AgentConfig,
   AgentProposalSchema,
   type AgentProposal,
-  type ToolResult,
   programGrants,
   RUN_OUTCOME,
   AGENT_TOOL_NAME,
@@ -51,8 +50,8 @@ import {
   ChildReturnsSchema,
   countLaunch,
   earlierChild,
+  failedResult,
   fingerprint,
-  limitResult,
   recoverAgentChild,
   reusable,
   treeCostOf,
@@ -243,21 +242,6 @@ export const launchChildAgent = (launch: ChildLaunch) =>
   inRunSession((call) => agentCall(call, launch)).pipe(
     Effect.withSpan('AgentTool.call'),
   );
-
-/** A child's run failed the call: past a limit of the call, or ended
- *  without an answer. */
-export function failedResult(
-  agentName: string,
-  error: Error,
-): Extract<ToolResult, { status: 'error' }> {
-  return (
-    limitResult(agentName, error) ??
-    errorResult(toErrorMessage(error), {
-      name: 'AgentFailed',
-      summary: `'${agentName}' failed`,
-    })
-  );
-}
 
 /**
  * The model a child of `call` runs on: the one its call names, else the
