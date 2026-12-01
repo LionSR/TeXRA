@@ -105,3 +105,112 @@ Checked and left:
 - **`guardedToolCall`'s default hooks and body start** are used only by
   suites; the loop passes both. Removing them moves the defaults into four
   suites.
+
+## Child runs and programs
+
+The part over how a run starts and waits for other runs: the delegation
+tools (`packages/harness/src/agent/runtime/delegation/`), process runs
+(`runtime/processRun.ts`), script and program runs, and child deliveries.
+The problem it took: a fact about a child launch decided at each launch
+site instead of once where the launch is run. Landed with this note: a
+native run's identity is read from its config by `executeAgent` (four
+launch sites stated it); `startChildRun` checks the config it is given
+(three callers prepared it first); a process turn's failure is its
+report's `message` (the plugin-facing `ProcessReport.failure` restated
+it); a child's files are probed once, by their real path; the launch the
+agent and program tools share is their decoded input, not a hand copy of
+twelve fields; one function maps a failed wait to its result; and
+`delegation/subagentRun.ts` is folded into its readers.
+
+Open, in the order worth taking:
+
+1. **A run offered `program` without `script` is told the programs by two
+   app plugins, and of no other** (carried from
+   `2026-11-30-evening-design-left-open.md`, "The app's tools and LaTeX",
+   item 1). Still as recorded: the `theory` and `lean4` plugins carry the
+   same `prompt` rule (`packages/texra/src/tools/registry.ts:244`,
+   `packages/texra/src/tools/lean/plugin.ts:45`), the script tool lists
+   every program from its `describe`
+   (`packages/harness/src/tools/codemode/ScriptTool.ts:352`), and the
+   program tool has none
+   (`packages/harness/src/agent/runtime/delegation/ProgramTool.ts:44`).
+   What this pass found: giving the program tool a `describe` is not a
+   change to the tool alone. `describedAtFreeze`
+   (`packages/harness/src/agent/runtime/loop/step.ts:191-198`) leaves every
+   tool that has a `describe` out of the declarations the script tool
+   renders, which is how the script tool keeps itself out of its own list;
+   a `describe` on the program tool would drop `program()` from the
+   script's declared globals too. Proposed: the filter names the script
+   tool (`SCRIPT_TOOL_NAME`) rather than "has a `describe`", the program
+   tool renders the programs list from its own `describe`, the script
+   tool's description stops listing them (each list once, on the tool that
+   starts them), and the two plugins' `prompt` sections go. It changes two
+   tools' descriptions and drops two prompt sections, and the filter is in
+   the run loop's step module, which another worker held tonight.
+2. **A background child's receipt says a person approved it when nobody
+   was asked.** The receipt reads `Approval: user-approved` whenever the
+   decision's `childApproval` is `inherit`
+   (`packages/harness/src/agent/runtime/delegation/AgentTool.ts:519`), but
+   `requestDelegationProposal` returns `inherit` also for a delegation the
+   policy approves unasked (`answer === 'ask'` with no hook,
+   `packages/harness/src/agent/runtime/delegation/proposalFlow.ts:167`)
+   and for one a plugin's program starts (`:159`). Proposed: the decision
+   says who answered (a person, the policy, a bypass grant), the receipt
+   reads that, and `inherit` keeps meaning only "no grant of its own". It
+   changes what the model reads back from a background `agent` call.
+3. **The awaited wait's time limit is applied by each caller.**
+   `withinTime` wraps the wait at three sites (`AgentTool.ts:536`,
+   `agentChild.ts:293` for a resumed child,
+   `packages/harness/src/tools/codemode/SelfTool.ts:165`), though the limit
+   is the wait's by its own comment. Proposed: `executeSubagentInBand` and
+   `resumeSubagentInBand` take the call's `timeoutMs` and apply it around
+   their wait, and `withinTime` and `AgentTimedOut` become file-local in
+   `childLaunch.ts` beside `failedResult`. Held back: `self()` builds its
+   fork seed (`forkSeed`, `SelfTool.ts:171`) inside the timed effect today,
+   so moving the limit to the wait stops counting that read against the
+   call's `timeoutMs`, a timing change, however small, to decide.
+4. **A process child's parent edge is built apart from every other
+   child's.** `launchProcessChild` writes `{ id, call: { callId, card,
+   awaited: false } }` itself, reading the call id from `ToolContext`
+   (`packages/harness/src/agent/runtime/processRun.ts:195`), where the
+   native launches take `childOf`
+   (`packages/harness/src/agent/runtime/delegation/childLaunch.ts`).
+   Proposed: `launchProcessChild` takes the edge and its callers pass
+   `childOf(call, false)`. Held back: `childOf` lives in `childLaunch.ts`,
+   which imports `executeAgent`; importing it from `processRun.ts` and
+   `ToolServices.ts` closes an import cycle through the run loop, so the
+   edge builder would first move to a module below both
+   (`shared/session/runFacts.ts`, beside `RegisterRunOptions`).
+5. **An installed plugin's agent is found by reading every plugin's agent
+   files.** `pluginAgent` reads the agents of all loadable plugins and then
+   looks one name up
+   (`packages/harness/src/agent/runtime/delegation/pluginAgents.ts:193`),
+   though the name already says the plugin. Proposed: read only that
+   plugin's agents. It changes the "Available: ..." list in the error a
+   model reads (that plugin's agents only) and stops logging other
+   plugins' broken files at a launch, so it is a wording decision.
+
+Checked and left:
+
+- **`Launch`'s one `E` across `open`, `run` and `end`**
+  (`packages/harness/src/agent/runtime/runRegistry.ts:199`, item 1 of the
+  2026-11-30 note's "The run program's failures"): still a change to the
+  registry's launch protocol (its `leave` answering the launcher from the
+  opening's own cause), so `launchProcessChild` and `endProcessChild` keep
+  reading `Error` through it.
+- **A thrown process turn's delivery** (`ProcessTurn.reportError`, built by
+  `bash.ts:254`, `agentCliShared.ts:306` and the suite) repeats each
+  driver's family and attributes. Building it in `processRun.ts` needs
+  both on `ProcessChildLaunch`, two fields for one member: no fewer
+  elements.
+- **The approved proposal less its display fields** (`task`, `script`,
+  `options`) is destructured in both the agent and the task tool
+  (`AgentTool.ts:480`, `TaskTool.ts:133`). Returning it stripped from
+  `decideDelegation` moves the destructure without deleting a decision.
+- **`awaitChildRun` over `childRunEnd`** (`childLaunch.ts`): folding the
+  permit into the wait's `Effect.fn` leaves a parameter its body never
+  reads; two short functions read better.
+- **`programRun.ts`, `pluginPrograms.ts`, `ownPrograms.ts` and the code
+  sandbox**: one table of programs by origin, one header reader shared
+  with native entries, Effect queues and a `FiberSet` for the sandbox's
+  calls. Nothing decided twice.
