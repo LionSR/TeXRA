@@ -226,13 +226,25 @@ Read against `main` at `ade3cdb`.
 
 What landed: each plugin declares the fact kinds it retired
 (`Plugin.retiredFactKinds`), so the harness's `RETIRED_PLUGIN_FACTS` and its
-app names went; the reader finds the runs holding an earlier build's plugin
-fact in one SQL query instead of pulling every fact's payload into
-TypeScript; the row codec names the `stored_kind` entries each write records
+app names went; the row codec names the `stored_kind` entries each write records
 (the database layer no longer reads a plugin fact's payload); the earlier-run
 floors are stated where `EARLIER_RUNS` binds them; the request and follow-up
 pairs share one listing class. No row version, store stamp or file name
 changed.
+
+### 0. Find the runs holding an earlier build's plugin fact in one query
+
+On a run's first strict read the reader pulls every plugin-fact row's
+payload into TypeScript (`RUN_PLUGIN_FACTS`), parses each header
+(`decodeFactHeader`) and asks `factKindOf`, gated by `floored`
+(`packages/harness/src/controllers/session/rowReader.ts`). One SQL query
+built like `EARLIER_RUNS`, binding `[plugin/kind, floor]` pairs (a retired
+kind at `MAX_SAFE_INTEGER`, kinds still at version 1 skipped) and guarding
+malformed payloads with `json_valid` and `json_type`, would return each
+run's first such fact and delete the parse, the gate and the second loop.
+It was written and checked against sample rows on `node:sqlite`, but no
+suite covers the scan, so it was held back from the PR: land it with a
+reader test over an earlier, current, newer, retired and malformed fact.
 
 ### 1. The aggregate `kind` column only ever holds `run`
 
