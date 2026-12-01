@@ -27,10 +27,12 @@ interface RowKind {
   /**
    * Where the listing keeps the kind's newest row: under the kind's own
    * type, under a key shared with the rows that update the same thing, or
-   * nowhere. The request pair updates one set and the follow-up pair
-   * another; the lifecycle pair (`run.start`, `run.removed`) updates one
-   * existence, so a deletion marker's commit outranks a replayed
-   * `run.start` below it, which makes the marker final under every read.
+   * nowhere. A request's pair and a follow-up's pair (`pending`) each
+   * update the one entry the opening row keyed (`pendingKeyOf`), which the
+   * closing row drops; the lifecycle pair (`run.start`, `run.removed`)
+   * updates one existence, so a deletion marker's commit outranks a
+   * replayed `run.start` below it, which makes the marker final under
+   * every read.
    * The run history and the transcript tier but `context.state` (the
    * run's context gauge, read from its newest row) are listed nowhere: a
    * cold initial load would pull the newest one of every run into every
@@ -38,7 +40,7 @@ interface RowKind {
    * from it, so a listing without it would paint every waiting run as
    * ready.
    */
-  readonly listing: 'none' | 'own' | 'request' | 'followup' | 'lifecycle';
+  readonly listing: 'none' | 'own' | 'pending' | 'lifecycle';
 }
 
 const V1 = { version: 1 } as const;
@@ -127,13 +129,13 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'run.description': Object.freeze({ ...V1, listing: 'own' }),
     'plugin.fact': Object.freeze({ ...V1, listing: 'own' }),
     // v2: a script delivery's files are paths, with no line counts.
-    'followup.queued': Object.freeze({ version: 2, listing: 'followup' }),
-    'followup.consumed': Object.freeze({ ...V1, listing: 'followup' }),
+    'followup.queued': Object.freeze({ version: 2, listing: 'pending' }),
+    'followup.consumed': Object.freeze({ ...V1, listing: 'pending' }),
     // v2: proposals no longer carry attached memory paths.
     // v3: a user question stores no nulls and states both of its switches.
-    'request.opened': Object.freeze({ version: 3, listing: 'request' }),
+    'request.opened': Object.freeze({ version: 3, listing: 'pending' }),
     // v2: a retry's credentials are `personal` or absent.
-    'request.decided': Object.freeze({ version: 2, listing: 'request' }),
+    'request.decided': Object.freeze({ version: 2, listing: 'pending' }),
     // v2: a run's grants carry no `never` limit.
     'approval.policy': Object.freeze({ version: 2, listing: 'own' }),
     'run.position': Object.freeze({ ...V1, listing: 'own' }),
