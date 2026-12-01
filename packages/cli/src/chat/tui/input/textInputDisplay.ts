@@ -1,4 +1,4 @@
-import { textDisplayWidth } from '@cli/runtime/terminal/terminalText';
+import stringWidth from 'string-width';
 import { clampCursor, graphemesOf } from './textInputEditing';
 
 interface TextInputDisplayWindow {
@@ -82,7 +82,7 @@ function textInputDisplayRows(
       continue;
     }
 
-    const charWidth = textDisplayWidth(point.text);
+    const charWidth = stringWidth(point.text);
     if (column + charWidth > width && column > 0) {
       let wrapIndex = index;
       if (isSoftBreakChar(point.text)) {
@@ -146,17 +146,17 @@ function leadingEllipsisDisplay(
   if (width <= 1) {
     return { text: '…', removedPrefixCodeUnits: text.length };
   }
-  if (textDisplayWidth(text) < width) {
+  if (stringWidth(text) < width) {
     return { text: `…${text}`, removedPrefixCodeUnits: 0 };
   }
 
-  const budget = width - textDisplayWidth('…');
+  const budget = width - stringWidth('…');
   const graphemeAt = graphemesOf(text);
   let start = text.length;
   while (start > 0) {
     const point = graphemeAt(start - 1);
     if (point === undefined) break;
-    if (textDisplayWidth(text.slice(point.start)) > budget) break;
+    if (stringWidth(text.slice(point.start)) > budget) break;
     start = point.start;
   }
   return { text: `…${text.slice(start)}`, removedPrefixCodeUnits: start };
@@ -173,7 +173,7 @@ function lastDisplayRowIsFull(
   const last = rows.at(-1);
   return (
     last !== undefined &&
-    textDisplayWidth(textInputDisplayRowValue(value, last)) >= columns
+    stringWidth(textInputDisplayRowValue(value, last)) >= columns
   );
 }
 

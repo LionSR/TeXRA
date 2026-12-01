@@ -13,6 +13,7 @@ import {
   type Scope,
   Stream,
 } from 'effect';
+import stringWidth from 'string-width';
 
 import {
   DETAIL_SEPARATOR,
@@ -34,7 +35,6 @@ import {
 
 import {
   safeTerminalText,
-  textDisplayWidth,
   truncateSummaryToWidth,
 } from '../terminal/terminalText';
 import { getStderrColumns, writeRawStderr } from '../platform/logSinks';
@@ -309,8 +309,8 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
     ]);
     return Num.clamp(
       columns -
-        textDisplayWidth(lineWithoutDescription) -
-        textDisplayWidth(DETAIL_SEPARATOR),
+        stringWidth(lineWithoutDescription) -
+        stringWidth(DETAIL_SEPARATOR),
       { minimum: 0, maximum: ACTIVE_CHILD_DESCRIPTION_MAX_LENGTH },
     );
   }

@@ -1,6 +1,7 @@
 import { Number as Num } from 'effect';
 import { useMemo, useState } from 'react';
 import { Box, Text, useWindowSize } from 'ink';
+import stringWidth from 'string-width';
 
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import {
@@ -14,10 +15,7 @@ import { Select, selectHotkeyRangeLabel } from '@cli/tui/ui/Select';
 import { COLOR_SUCCESS } from '@cli/tui/ui/colors';
 import { POINTER } from '@cli/tui/ui/glyphs';
 import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
-import {
-  clipToWidth,
-  textDisplayWidth,
-} from '@cli/runtime/terminal/terminalText';
+import { clipToWidth } from '@cli/runtime/terminal/terminalText';
 
 import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
 import {
@@ -74,7 +72,7 @@ function userQuestionInlineClipIndicator({
 }): UserQuestionPromptLine {
   const prefix = `${hiddenRowsText(hiddenRows)} - `;
   const clippedPrefix = clipToWidth(prefix, width);
-  const remainingWidth = width - textDisplayWidth(clippedPrefix);
+  const remainingWidth = width - stringWidth(clippedPrefix);
   if (remainingWidth <= 0) return { kind: 'overflow', text: clippedPrefix };
   return {
     ...line,
@@ -153,7 +151,7 @@ function userQuestionFreeTextSuggestionLine({
   const prefix = `${optionIndex + 1}. ${option.label}`;
   if (overflowText) {
     const suffix = `${DETAIL_SEPARATOR}${overflowText}`;
-    const prefixWidth = width - textDisplayWidth(suffix);
+    const prefixWidth = width - stringWidth(suffix);
     if (prefixWidth <= 0) return clipToWidth(suffix, width);
     return `${clipToWidth(prefix, prefixWidth).trimEnd()}${suffix}`;
   }

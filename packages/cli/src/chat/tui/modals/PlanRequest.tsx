@@ -3,7 +3,6 @@ import { Box, Text, useWindowSize } from 'ink';
 
 import { COLOR_INFO } from '@cli/tui/ui/colors';
 import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
-import { fillRows, truncateToWidth } from '@cli/runtime/terminal/terminalText';
 import {
   REQUEST_ACTIONS,
   type SurfaceDecision,
@@ -57,11 +56,14 @@ function isCompactPlanApprovalRows(availableRows: number): boolean {
   );
 }
 
-function planApprovalGoalNoticeLine(width: number): string {
-  const lineWidth = Math.max(1, width);
-  return fillRows(
-    truncateToWidth(PLAN_GOAL_COPY.cliNotice, lineWidth),
-    lineWidth,
+/** The run-as-goal notice on one row of the card's content width. */
+function PlanApprovalGoalNotice(props: {
+  readonly width: number;
+}): React.JSX.Element {
+  return (
+    <Box width={Math.max(1, props.width)}>
+      <Text wrap="truncate-end">{PLAN_GOAL_COPY.cliNotice}</Text>
+    </Box>
   );
 }
 
@@ -164,7 +166,7 @@ function PlanApprovalBody({
   return (
     <>
       {compact && goalNoticeVisible && (
-        <Text>{planApprovalGoalNoticeLine(contentWidth)}</Text>
+        <PlanApprovalGoalNotice width={contentWidth} />
       )}
       <ScrollableModalText
         hiddenNoun={PLAN_APPROVAL_HIDDEN_NOUN}
@@ -177,9 +179,8 @@ function PlanApprovalBody({
         width={contentWidth}
       />
       {!compact && goalNoticeVisible && (
-        <Box flexDirection="column">
-          <Text> </Text>
-          <Text>{planApprovalGoalNoticeLine(contentWidth)}</Text>
+        <Box flexDirection="column" marginTop={1}>
+          <PlanApprovalGoalNotice width={contentWidth} />
         </Box>
       )}
     </>

@@ -1,11 +1,9 @@
+import stringWidth from 'string-width';
 import { FACT_SEPARATOR } from '@texra-ai/worldline/schemas';
 import { type ReturnKeyInput } from '@cli/tui/inputKeys';
 import { BACK_HINT, keyHintsText, type KeyHint } from '@cli/tui/ui/KeyHints';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
-import {
-  firstFittingCandidate,
-  textDisplayWidth,
-} from '@cli/runtime/terminal/terminalText';
+import { firstFittingCandidate } from '@cli/runtime/terminal/terminalText';
 import { HOLLOW_DOT, STATUS_DOT } from '@cli/tui/ui/glyphs';
 import {
   APPROVE_SESSION_ACTION,
@@ -186,7 +184,7 @@ export function confirmCardKeyHintsForWidth(
     candidates,
     fallback: fullHints.slice(-1),
     maxColumns: options.maxColumns,
-    measure: (hints) => textDisplayWidth(keyHintsText(hints)),
+    measure: (hints) => stringWidth(keyHintsText(hints)),
   });
 }
 
@@ -195,7 +193,7 @@ export function confirmCardCompactHintLayout({
   columns,
   ...options
 }: ConfirmCardCompactHintLayoutOptions): ConfirmCardCompactHintLayout {
-  const pulsedTitleColumns = textDisplayWidth(confirmCardPulsedTitle(0, title));
+  const pulsedTitleColumns = stringWidth(confirmCardPulsedTitle(0, title));
   const inlineHints = confirmCardKeyHintsForWidth({
     ...options,
     maxColumns: Math.max(

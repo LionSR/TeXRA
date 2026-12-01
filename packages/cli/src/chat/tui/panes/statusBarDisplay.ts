@@ -1,4 +1,5 @@
 import { absurd, Predicate } from 'effect';
+import stringWidth from 'string-width';
 import {
   runBypasses,
   type ContextStateData,
@@ -21,7 +22,6 @@ import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import {
   firstFittingCandidate,
-  textDisplayWidth,
   truncateSummaryToWidth,
 } from '@cli/runtime/terminal/terminalText';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
@@ -323,7 +323,7 @@ const STATUS_BAR_SLOTS = {
 type StatusBarSlot = keyof typeof STATUS_BAR_SLOTS;
 
 function statusBarSegmentWidth(segment: StatusBarSegment): number {
-  return textDisplayWidth(segment.text) + (segment.badgeColor ? 2 : 0);
+  return stringWidth(segment.text) + (segment.badgeColor ? 2 : 0);
 }
 
 function statusBarSegmentsWidth(segments: readonly StatusBarSegment[]): number {
@@ -386,7 +386,7 @@ function fitStatusBarLeftSegments(
     const over =
       statusBarSegmentsWidth(given.filter(Predicate.isNotNullish)) - innerWidth;
     if (over <= 0) continue;
-    const room = textDisplayWidth(segment.text) - over;
+    const room = stringWidth(segment.text) - over;
     given[index] =
       policy(segment) === 'truncate' && room > 0
         ? { ...segment, text: truncateSummaryToWidth(segment.text, room) }
@@ -455,7 +455,7 @@ function statusBarBindingsText(
     ],
     fallback: ctrlC,
     maxColumns,
-    measure: textDisplayWidth,
+    measure: stringWidth,
   });
 }
 
@@ -498,7 +498,7 @@ function childListBindingsText(
     ],
     fallback: ctrlCBinding,
     maxColumns,
-    measure: textDisplayWidth,
+    measure: stringWidth,
   });
 }
 

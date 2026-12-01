@@ -24,10 +24,10 @@ import MarkdownIt, {
   type StateCore,
   type Token,
 } from 'markdown-it';
+import stringWidth from 'string-width';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { colorer } from '@cli/runtime/terminal/style';
-import { textDisplayWidth } from '@cli/runtime/terminal/terminalText';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
 import {
@@ -128,12 +128,12 @@ function tableColWidths(
   if (usable < numCols * TABLE_MIN_COL_WIDTH) return undefined;
 
   // Natural width per column = widest cell content + padding (clamped to the
-  // minimum). `textDisplayWidth` strips ANSI and counts wide glyphs as 2 cells.
+  // minimum). `stringWidth` strips ANSI and counts wide glyphs as 2 cells.
   const natural = Array.from({ length: numCols }, (_, col) => {
-    let widest = head[col] === undefined ? 0 : textDisplayWidth(head[col]);
+    let widest = head[col] === undefined ? 0 : stringWidth(head[col]);
     for (const row of rows) {
       const cell = row[col];
-      if (cell !== undefined) widest = Math.max(widest, textDisplayWidth(cell));
+      if (cell !== undefined) widest = Math.max(widest, stringWidth(cell));
     }
     return Math.max(TABLE_MIN_COL_WIDTH, widest + TABLE_CELL_PADDING);
   });
@@ -158,9 +158,7 @@ function tableColWidths(
 function tableCell(content: string, colWidth: number | undefined): string {
   if (colWidth === undefined) return content;
   const contentWidth = colWidth - TABLE_CELL_PADDING;
-  if (
-    content.split(/\s/u).some((word) => textDisplayWidth(word) > contentWidth)
-  ) {
+  if (content.split(/\s/u).some((word) => stringWidth(word) > contentWidth)) {
     return wrapAnsiToWidth(content, contentWidth);
   }
   return content;

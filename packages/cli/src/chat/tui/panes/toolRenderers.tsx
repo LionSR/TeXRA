@@ -11,6 +11,9 @@
 // printing. The patch preview (DiffView) is the one rich block that renders
 // beyond its plain-text projection.
 
+// Third-party imports
+import stringWidth from 'string-width';
+
 // Local imports - shared schemas and utilities
 import { truncateWithEllipsis } from '@texra-ai/worldline/schemas';
 import {
@@ -23,7 +26,6 @@ import { buildDiffHunks } from '@texra-ai/worldline/plugins';
 import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
 import {
   safeTerminalText,
-  textDisplayWidth,
   truncateSummaryToWidth,
 } from '@cli/runtime/terminal/terminalText';
 import { COLOR_ERROR, COLOR_HINT } from '@cli/tui/ui/colors';
@@ -72,8 +74,7 @@ function toolHeaderPreviewBudget(
   displayName: string,
 ): number {
   if (columns === undefined || columns <= 0) return MAX_HEADER_PREVIEW;
-  const available =
-    columns - textDisplayWidth(displayName) - HEADER_CHROME_COLS;
+  const available = columns - stringWidth(displayName) - HEADER_CHROME_COLS;
   return available >= MIN_HEADER_PREVIEW ? available : 0;
 }
 
