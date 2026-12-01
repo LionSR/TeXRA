@@ -362,7 +362,8 @@ type ConfigInspection<T = unknown> = Partial<
 ## ConfigTarget
 
 Where a config write lands. `workspace` is the project's committable
-`.texra/config.json`, which a cloned repository controls; `local` is this
+config file (TeXRA's `.texra/config.json`), which a cloned repository
+controls; `local` is this
 user's private file for the workspace, under the storage root and never in
 the project; `global` is the user's file for every workspace.
 
@@ -1391,18 +1392,6 @@ const offeredGrant: (request: { readonly answeredBy: "bash" | "toolEdit" | "supe
 const OPENAI_FAST_TIER_SETTING: { readonly key: "model.openaiFastTier"; readonly slot: "config"; readonly schema: withDecodingDefault<Boolean, never>; readonly configTarget: "global"; readonly title: "Fast mode"; readonly description: "Use OpenAI's fast service tier on supported models (faster responses at a higher per-token price)."; }
 ```
 
-## OpenFilePayload
-
-Open a file for the person, beside what they are looking at, and build
-and show it if the host can.
-
-```ts
-interface OpenFilePayload {
-  location: FileLocation;
-  preserveFocus: boolean;
-}
-```
-
 ## OutcomeSchema
 
 What the runtime answers with: a typed value the host renders.
@@ -1655,11 +1644,11 @@ type ReadonlyDeep<T> = T extends
 ## readTraceFacts
 
 A parsed trace with each plugin fact checked as the store checks it,
-against the harness's built-in fact kind (the goal's plan). A fact at another version than its
-kind's, or whose value the kind's schema rejects, throws, naming it, as
-does a retired built-in fact no current plugin owns; one whose plugin
-this build lacks is kept as written, marked `unavailable`, as the store
-reads it.
+against the harness's built-in fact kind (the goal's plan). A fact at
+another version than its kind's, or whose value the kind's schema
+rejects, throws, naming it, as does a fact of a kind the goal plugin no
+longer owns; one of any other plugin is kept as written, marked
+`unavailable`, as the store reads a plugin its process lacks.
 
 ```ts
 function readTraceFacts(document: TraceDocument): TraceDocument

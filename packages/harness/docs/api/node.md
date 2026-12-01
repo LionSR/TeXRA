@@ -587,11 +587,6 @@ interface NodeWorkspaceRootsInit {
    *  provider from, or the provider a host already built from them (the
    *  CLI's, opened by its startup read). */
   readonly config: JsonConfigProviderOptions | ConfigProvider;
-  /** The process's `StateStores`, which open the project's and the
-   *  repository's stores under the workspace's storage path. */
-  readonly stateStores: Context.Service.Shape<typeof StateStores>;
-  /** The process's application state (`AppState`), shared by every root. */
-  readonly globalState: StateStore;
   /** The project's state store when another process holds it (a background
    *  service the host is a client of); absent, the project's own store opens
    *  in the caller's scope. */
@@ -603,14 +598,19 @@ interface NodeWorkspaceRootsInit {
 
 Open the `WorkspaceRoots` for one workspace folder: its pinned storage
 path under the storage root, the file-backed config provider, the
-project's state store (held for the caller's scope), the repository's
-settings and the process's application state. Every host (and the
-desktop, once per open project) opens its roots here.
+project's state store (held for the caller's scope, opened by the
+process's `StateStores`), the repository's settings and the process's
+application state (`AppState`). Every host (and the desktop, once per
+open project) opens its roots here.
 
 ```ts
 const openNodeWorkspaceRoots: (
   init: NodeWorkspaceRootsInit,
-) => Effect.Effect<WorkspaceRoots, DatabaseOpenFailed, Scope.Scope>
+) => Effect.Effect<
+  WorkspaceRoots,
+  DatabaseOpenFailed,
+  Scope.Scope | StateStores | AppState
+>
 ```
 
 ## originDefaultBranch
@@ -769,8 +769,7 @@ function runsInWsl(): boolean
 
 ## secretsDirectory
 
-The credential directory under a storage root (`~/.texra` in
-production).
+The credential directory under a storage root.
 
 ```ts
 function secretsDirectory(storageRoot: string): string
