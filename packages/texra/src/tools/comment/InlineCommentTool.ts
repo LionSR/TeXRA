@@ -3,7 +3,11 @@ import { Context, Effect, Option, Schema } from 'effect';
 import { ToolContext } from '@texra-ai/worldline/plugins';
 
 // Internal imports
-import { toErrorMessage, formatResultCount } from '@texra-ai/worldline/schemas';
+import {
+  OneBasedLineSchema,
+  toErrorMessage,
+  formatResultCount,
+} from '@texra-ai/worldline/schemas';
 import {
   resolveToolPath,
   describedString,
@@ -103,11 +107,11 @@ const InlineCommentInputSchema = Schema.Union([
     path: describedString(
       'File the comment anchors to. Workspace-relative or absolute.',
     ),
-    line: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+    line: OneBasedLineSchema.annotate({
       description: '1-based start line the comment anchors to.',
     }),
     endLine: optionalInput(
-      Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+      OneBasedLineSchema,
       '1-based end line of the range; defaults to the start line.',
     ),
     body: Schema.NonEmptyString.annotate({

@@ -12,7 +12,11 @@ import {
 } from 'effect';
 
 // Local imports - shared contracts
-import { SUPPORTED_HOOK_EVENTS, type HookEvent } from '@shared/schemas';
+import {
+  PositiveFiniteSchema,
+  SUPPORTED_HOOK_EVENTS,
+  type HookEvent,
+} from '@shared/schemas';
 import { lineRangeOf } from '@shared/toolUse';
 import { formatResultCount } from '@utils/text/stringUtils';
 
@@ -25,7 +29,7 @@ const HookHandlerSchema = Schema.Struct({
   type: Schema.String,
   command: Schema.optional(Schema.String),
   args: Schema.optional(Schema.Array(Schema.String)),
-  timeout: Schema.optional(Schema.Number.check(Schema.isGreaterThan(0))),
+  timeout: Schema.optional(PositiveFiniteSchema),
   async: Schema.optional(Schema.Boolean),
   asyncRewake: Schema.optional(Schema.Boolean),
   shell: Schema.optional(Schema.String),

@@ -3,6 +3,7 @@ import { Context, Effect, Layer, Schema } from 'effect';
 import { TurnProtocolSchema } from '@texra-ai/llm';
 import type { ConfigProvider } from '@shared/config/settings';
 import {
+  NonNegativeFiniteSchema,
   NonNegativeIntSchema,
   RunIdSchema,
   UsageRouteSchema,
@@ -36,7 +37,7 @@ export const UsageRecordSchema = Schema.Struct({
    *  the route billed: a plan's call is covered by its subscription. A
    *  model the catalog lists only for a plan (Kimi Code's
    *  `kimi-for-coding*`) has no list price, so its calls report 0. */
-  listCost: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  listCost: NonNegativeFiniteSchema,
   responseTimeMs: Schema.optional(Count),
   cachedInputTokens: Schema.optional(Count),
   reasoningTokens: Schema.optional(Count),

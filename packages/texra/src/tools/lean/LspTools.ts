@@ -17,6 +17,7 @@ import {
 import {
   collapseWhitespace,
   formatResultCount,
+  OneBasedLineSchema,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -92,12 +93,12 @@ const LeanInspectInputSchema = Schema.Struct({
   }),
   file: Schema.String.annotate({ description: 'Path to the .lean file' }),
   /** 1-indexed line number */
-  line: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+  line: OneBasedLineSchema.annotate({
     description: 'Line number (1-indexed)',
   }),
   /** 1-indexed column number */
   column: nullishWithDefault(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+    OneBasedLineSchema,
     1,
     'Column number (1-indexed, default: 1)',
   ),

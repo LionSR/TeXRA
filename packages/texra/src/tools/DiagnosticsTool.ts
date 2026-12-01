@@ -9,7 +9,11 @@ import {
 } from '@latex/criticismParser';
 
 // Local imports
-import { settingName, toErrorMessage } from '@texra-ai/worldline/schemas';
+import {
+  OneBasedLineSchema,
+  settingName,
+  toErrorMessage,
+} from '@texra-ai/worldline/schemas';
 import { INLINE_CRITICISM_SETTING } from '@texra/shared/settings/texraSettings';
 import {
   resolveToolPath,
@@ -60,7 +64,7 @@ const DiagnosticsInputSchema = Schema.Union([
         'Push a critique annotation as a diagnostic (squiggle + Problems panel entry) without inserting a literal \\criticize{...}{...}{...} macro into the document.',
     }),
     path: DiagnosticsPathSchema,
-    line: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+    line: OneBasedLineSchema.annotate({
       description: '1-based line number where the issue occurs.',
     }),
     message: Schema.NonEmptyString.annotate({

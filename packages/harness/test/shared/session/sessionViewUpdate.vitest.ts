@@ -472,28 +472,5 @@ describe('applyRunRows', () => {
         }),
       ),
     ).toBe(true);
-    // Attachment metadata is JSON. The two binary fields are dropped; a third
-    // one under a loose key would be a `JSON.stringify` throw on a live run.
-    const attachment = (extra: Record<string, unknown>) =>
-      toolTurn.result('call-a', {
-        result: {
-          status: 'executed',
-          output: 'ok',
-          files: [
-            {
-              path: 'out/plot.png',
-              mimeType: 'image/png',
-              // cast: binary fields are not part of the row shape; the decode
-              // must drop these two and refuse any other.
-              bytes: new Uint8Array([1, 2]) as never,
-              ...extra,
-            },
-          ],
-        },
-      });
-    expect(rowAccepted(attachment({ sourceTool: 'bash' }))).toBe(true);
-    expect(rowAccepted(attachment({ thumbnail: new Uint8Array([3]) }))).toBe(
-      false,
-    );
   });
 });

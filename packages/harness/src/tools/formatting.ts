@@ -1,15 +1,14 @@
 // Third-party imports
 import { Schema, SchemaGetter } from 'effect';
+import { OneBasedLineSchema } from '@shared/schemas';
 import { optionalInput } from './core/inputSchema';
 
-const LineNumberSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
-
 const LineRangeObjectSchema = Schema.Struct({
-  start: LineNumberSchema.annotate({
+  start: OneBasedLineSchema.annotate({
     description: 'First line, 1-indexed.',
   }),
   end: optionalInput(
-    LineNumberSchema,
+    OneBasedLineSchema,
     'Last line, inclusive and 1-indexed; the end of the file when omitted.',
   ),
 }).check(
@@ -31,8 +30,8 @@ const LineRangeObjectSchema = Schema.Struct({
 export const LineRangeSchema = Schema.Union([
   LineRangeObjectSchema,
   Schema.Tuple([
-    LineNumberSchema,
-    Schema.optionalKey(Schema.NullOr(LineNumberSchema)),
+    OneBasedLineSchema,
+    Schema.optionalKey(Schema.NullOr(OneBasedLineSchema)),
   ]).pipe(
     Schema.decodeTo(LineRangeObjectSchema, {
       decode: SchemaGetter.transform(([start, end]) => ({ start, end })),

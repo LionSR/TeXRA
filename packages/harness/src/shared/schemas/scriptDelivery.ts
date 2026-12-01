@@ -1,6 +1,9 @@
 import { Schema } from 'effect';
 
-import { NonNegativeIntSchema } from './nonNegativeInt';
+import {
+  NonNegativeFiniteSchema,
+  NonNegativeIntSchema,
+} from './nonNegativeInt';
 
 /** How a background script's calls ended, by outcome: every call counts
  *  under one. */
@@ -20,7 +23,7 @@ export const ScriptDeliverySummarySchema = Schema.Struct({
   outcome: Schema.Literals(['completed', 'failed', 'stopped']),
   sectionCount: NonNegativeIntSchema,
   tally: ScriptTallySchema,
-  costUsd: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+  costUsd: NonNegativeFiniteSchema,
   durationMs: NonNegativeIntSchema,
   /** The files the script's calls wrote, each once, by workspace path. */
   files: Schema.Array(Schema.String),
