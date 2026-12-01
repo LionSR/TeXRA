@@ -93,7 +93,7 @@ export const openDesktopBrowserWindow = (options: {
         // the bar, so the desktop shell header becomes the drag region. On
         // Windows/Linux, Electron draws a `titleBarOverlay` only for
         // `titleBarStyle: 'hidden'`, so under `hiddenInset` the option below
-        // has no effect there and those windows keep their system frame.
+        // has no effect there.
         titleBarStyle: 'hiddenInset',
         // Inset the traffic lights so they sit centred in the 48px header
         // rather than crowding its top-left corner.
