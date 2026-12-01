@@ -335,6 +335,7 @@ export {
   LaunchNoticeSchema,
   NonNegativeIntSchema,
   PositiveIntSchema,
+  OneBasedLineSchema,
   listingTypeOf,
   type McpToolOutput,
   MESSAGE_TYPES,
