@@ -25,17 +25,15 @@ import { childModel, childResult } from '@agent/runtime/delegation/AgentTool';
 import {
   agentChildRunId,
   ChildResultSchema,
+  childOutputSchema,
   countLaunch,
   failedResult,
+  printSubagentProgress,
   recoverAgentChild,
   withinTime,
 } from '@agent/runtime/delegation/agentChild';
 import { executeSubagentInBand } from '@agent/runtime/delegation/childLaunch';
 import { CHILD_FIELDS } from '@agent/runtime/delegation/inputFields';
-import {
-  childOutputSchema,
-  printSubagentProgress,
-} from '@agent/runtime/delegation/subagentRun';
 import {
   AgentConfigSchema,
   backgroundScriptOf,

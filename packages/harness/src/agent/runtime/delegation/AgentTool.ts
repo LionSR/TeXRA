@@ -48,17 +48,24 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import {
   agentChildRunId,
   ChildReturnsSchema,
+  childOutputSchema,
   countLaunch,
   earlierChild,
   failedResult,
   fingerprint,
+  printSubagentProgress,
   recoverAgentChild,
   reusable,
   treeCostOf,
   withinTime,
 } from './agentChild';
 import { selectAvailableDelegationModel } from './delegationAvailability';
-import { executeSubagentInBand, type ChildRunEnd } from './childLaunch';
+import {
+  childOf,
+  executeSubagentInBand,
+  startChildRun,
+  type ChildRunEnd,
+} from './childLaunch';
 import {
   CALL_FIELDS,
   fileList,
@@ -66,13 +73,11 @@ import {
   resolveInvocationFileList,
 } from './inputFields';
 import { pluginAgent } from './pluginAgents';
-import { AgentRequest, decideDelegation } from './proposalFlow';
 import {
+  AgentRequest,
+  decideDelegation,
   delegatedChildGrants,
-  childOutputSchema,
-  printSubagentProgress,
-  launchDetachedSubagent,
-} from './subagentRun';
+} from './proposalFlow';
 
 /** The fields that name what an `agent` call runs. */
 const LAUNCH_FIELDS = {
@@ -496,16 +501,36 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const runId = agentChildRunId(call);
   const registration = { grants, maxCostUsd: launch.maxCostUsd };
   if (!awaited) {
-    const receipt = yield* launchDetachedSubagent(
-      call,
-      runId,
-      config,
-      registration,
-      decided.childApproval,
-      model,
-    );
-    // What a script's `await` gets for a child sent to the background.
-    return { ...receipt, value: { runId } };
+    // Its report arrives later as a follow-up, and a follow-up to it is a
+    // resume with a message. It registers with its opening, which commits
+    // here, so the receipt names a child that exists and a launch that
+    // fails before it fails the call.
+    yield* startChildRun(runId, config, {
+      ...registration,
+      parent: childOf(call, false),
+    });
+    const { label } = config;
+    // The model the delegation proposed, which an approval may have changed.
+    const shownModel =
+      config.model === model
+        ? config.model
+        : `${config.model} (overridden from ${model})`;
+    const approval =
+      decided.childApproval === 'inherit' ? 'user-approved' : 'auto-approved';
+    return {
+      ...executed(
+        [
+          `Subagent '${label}' launched. Result will be delivered automatically as a follow-up message when complete.`,
+          `Run ID: ${runId}`,
+          `Approval: ${approval}. Model: ${shownModel}.`,
+          `To check progress: executions tool with path=/executions/${runId}; action=wait waits for it.`,
+          `To send follow-up instructions once it has reported: executions tool, action=send, path=/executions/${runId}; it continues from where it ended and reports again.`,
+        ].join('\n'),
+        `Launched '${label}' (async)`,
+      ),
+      // What a script's `await` gets for a child sent to the background.
+      value: { runId },
+    };
   }
   const launched = yield* Effect.result(
     withinTime(
