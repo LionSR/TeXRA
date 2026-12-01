@@ -15,3 +15,15 @@ export const PositiveIntSchema = Schema.Int.check(Schema.isGreaterThan(0));
 export const OneBasedLineSchema = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(1),
 );
+
+/** A finite number that is zero or more: a USD cost, a utilization ratio, a
+ *  response time in milliseconds. `Finite` refuses NaN and Infinity, which such
+ *  a quantity never is; `Schema.Number` would accept them. */
+export const NonNegativeFiniteSchema = Schema.Finite.check(
+  Schema.isGreaterThanOrEqualTo(0),
+);
+
+/** A finite number greater than zero: a spend cap, a positive time budget. */
+export const PositiveFiniteSchema = Schema.Finite.check(
+  Schema.isGreaterThan(0),
+);

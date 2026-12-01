@@ -48,7 +48,11 @@ import {
 import { ContextBlobSchema, ToolsOfferedPayloadSchema } from './offeredTools';
 import { HookOutcomePayloadSchema } from './hookOutcome';
 import { CardStageIdSchema, TraceRowFieldsSchema } from './traceEvent';
-import { PositiveIntSchema } from './nonNegativeInt';
+import {
+  NonNegativeIntSchema,
+  PositiveFiniteSchema,
+  PositiveIntSchema,
+} from './nonNegativeInt';
 import { ToolFactSchema } from './toolResult';
 
 /** Per-aggregate append order; `run.start` is seq 1 of its run. Dense from
@@ -58,9 +62,7 @@ const SeqSchema = PositiveIntSchema;
 /** The session-wide insert ordinal a replay follows; zero is "before the
  *  first commit", the cursor an empty view starts from. Local: no row
  *  stores one. */
-export const CommitOrdinalSchema = Schema.Int.check(
-  Schema.isGreaterThanOrEqualTo(0),
-);
+export const CommitOrdinalSchema = NonNegativeIntSchema;
 export type CommitOrdinal = typeof CommitOrdinalSchema.Type;
 
 /**
@@ -153,7 +155,7 @@ export type RunProvenance = typeof RunProvenanceSchema.Type;
 
 /** A spend cap: the amount in USD at which a run and every run under it
  *  are stopped. */
-export const SpendCapUsdSchema = Schema.Finite.check(Schema.isGreaterThan(0));
+export const SpendCapUsdSchema = PositiveFiniteSchema;
 
 /**
  * Per-run launch facts. Existence fact: a run exists iff its `run.start`

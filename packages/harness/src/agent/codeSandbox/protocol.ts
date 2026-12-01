@@ -4,7 +4,7 @@
 // objects.
 
 import { Schema } from 'effect';
-import { NonNegativeIntSchema } from '@shared/schemas';
+import { NonNegativeIntSchema, PositiveFiniteSchema } from '@shared/schemas';
 
 /** What the worker is started with: one script and the limits it runs under. */
 export const WorkerInputSchema = Schema.Struct({
@@ -16,7 +16,7 @@ export const WorkerInputSchema = Schema.Struct({
   globals: Schema.Array(Schema.String),
   /** The modules the script may import, source by specifier. */
   modules: Schema.Record(Schema.String, Schema.String),
-  cpuBudgetMs: Schema.Number.check(Schema.isGreaterThan(0)),
+  cpuBudgetMs: PositiveFiniteSchema,
   /** The QuickJS module the host compiled once, shared with every worker. */
   wasm: Schema.instanceOf(WebAssembly.Module),
   /** One Int32 the host sets to preempt guest code that never yields. */

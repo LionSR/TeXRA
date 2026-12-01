@@ -336,6 +336,8 @@ export {
   NonNegativeIntSchema,
   PositiveIntSchema,
   OneBasedLineSchema,
+  NonNegativeFiniteSchema,
+  PositiveFiniteSchema,
   listingTypeOf,
   type McpToolOutput,
   MESSAGE_TYPES,

@@ -2,7 +2,10 @@ import { Schema, Struct, type Types } from 'effect';
 import { PLAN_ROUTES } from '@texra-ai/llm';
 
 import { StoredProtocolSchema } from './storedTurn';
-import { NonNegativeIntSchema } from './nonNegativeInt';
+import {
+  NonNegativeFiniteSchema,
+  NonNegativeIntSchema,
+} from './nonNegativeInt';
 
 /**
  * The subscription routes a run can decline: llm's `PLAN_ROUTES`, whose
@@ -33,7 +36,7 @@ export type UsageRoute = typeof UsageRouteSchema.Type;
 export const TokenUsageStatsSchema = Schema.Struct({
   inputTokens: NonNegativeIntSchema,
   outputTokens: NonNegativeIntSchema,
-  cost: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+  cost: NonNegativeFiniteSchema,
   /** Prompt tokens read from the provider's cache. */
   cachedInputTokens: Schema.optional(NonNegativeIntSchema),
   /** Prompt tokens billed at the full input rate: input minus cache reads. */
@@ -130,8 +133,8 @@ export function addUsage(
  */
 export const NormalizedUsageSchema = TokenUsageStatsSchema.mapFields(
   Struct.assign({
-    /** Response time in milliseconds */
-    responseTimeMs: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+    /** Response time in milliseconds (stored unrounded, so a finite float) */
+    responseTimeMs: NonNegativeFiniteSchema,
     /** Wire surface that produced this usage; usage is billed per surface. */
     provider: StoredProtocolSchema,
   }),

@@ -1,8 +1,10 @@
 import { Schema } from 'effect';
 
-import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
-
-const UtilizationSchema = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
+import {
+  NonNegativeFiniteSchema,
+  NonNegativeIntSchema,
+  PositiveIntSchema,
+} from './nonNegativeInt';
 
 /**
  * The one context-management event the run writes: a request's output
@@ -11,7 +13,7 @@ const UtilizationSchema = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
 export const ContextManagementDataSchema = Schema.Struct({
   action: Schema.Literal('max_tokens_reduced'),
   contextWindow: PositiveIntSchema,
-  utilizationBefore: UtilizationSchema,
+  utilizationBefore: NonNegativeFiniteSchema,
   details: Schema.optional(Schema.String),
   originalMaxTokens: PositiveIntSchema,
   reducedMaxTokens: PositiveIntSchema,
@@ -41,8 +43,8 @@ export const CompactionActivityDataSchema = Schema.Union([
     state: Schema.Literal('completed'),
     freed: Schema.Struct({
       tokens: Schema.Int,
-      utilizationBefore: UtilizationSchema,
-      utilizationAfter: UtilizationSchema,
+      utilizationBefore: NonNegativeFiniteSchema,
+      utilizationAfter: NonNegativeFiniteSchema,
     }),
     replaced: Schema.optional(NonNegativeIntSchema),
   }),
@@ -58,7 +60,7 @@ export type CompactionActivityOutcome = Exclude<
 export const ContextStateDataSchema = Schema.Struct({
   inputTokens: NonNegativeIntSchema,
   contextWindow: PositiveIntSchema,
-  utilizationPercent: UtilizationSchema,
+  utilizationPercent: NonNegativeFiniteSchema,
 });
 
 export type ContextStateData = typeof ContextStateDataSchema.Type;
