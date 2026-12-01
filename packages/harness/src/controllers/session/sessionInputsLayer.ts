@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 // Third-party imports
 import {
-  type Context,
+  Context,
   Effect,
   Exit,
   Layer,
@@ -45,14 +45,80 @@ import {
 import { SessionInputs } from '@shared/session/sessionInputs';
 import { Settings } from '@shared/config/settings';
 import { LISTED_KINDS } from './projections';
-import {
-  LocalRuntimeSource,
-  TextChunkSource,
-  textSince,
-  type InflightText,
-} from '@shared/session/sessionSources';
 import { SessionWorkspace } from '@shared/session/sessionWorkspace';
 import { DEBUG_MODE_SETTING } from '@shared/state/stateSettings';
+
+/**
+ * What this process knows that the events cannot say: the runs a launch
+ * here holds (`runsHere`, written by the session's run registry). A level
+ * in a `SubscriptionRef`, which replays its current value on subscribe, so
+ * this reader loses nothing between a snapshot and its changes.
+ */
+export class LocalRuntimeSource extends Context.Service<
+  LocalRuntimeSource,
+  {
+    readonly ref: SubscriptionRef.SubscriptionRef<LocalRuntimeState>;
+  }
+>()('@texra-ai/worldline/session/LocalRuntimeSource') {
+  static readonly layer = Layer.effect(
+    LocalRuntimeSource,
+    Effect.map(
+      SubscriptionRef.make<LocalRuntimeState>({ runsHere: [] }),
+      (ref) => ({ ref }),
+    ),
+  );
+}
+
+/** An immutable append and its preceding text, shared by successive reads. */
+interface InflightTextChunk {
+  readonly previous: InflightTextChunk | undefined;
+  readonly text: string;
+  readonly length: number;
+}
+
+/** Each run's streaming rows, by row id, each at its current chunk tail. */
+export type InflightText = ReadonlyMap<
+  RunId,
+  ReadonlyMap<string, InflightTextChunk>
+>;
+
+/** The text `chunk` holds past `tail`, from the tail's length when `chunk`
+ *  extends it, else the whole chain from 0 (no tail, or a new chain). */
+export function textSince(
+  chunk: InflightTextChunk,
+  tail?: InflightTextChunk,
+): { readonly from: number; readonly text: string } {
+  const parts: string[] = [];
+  let at: InflightTextChunk | undefined = chunk;
+  while (at !== undefined && at !== tail) {
+    parts.push(at.text);
+    at = at.previous;
+  }
+  return {
+    from: at === tail ? (tail?.length ?? 0) : 0,
+    text: parts.toReversed().join(''),
+  };
+}
+
+/**
+ * The in-flight text per streaming row, by run and row id, a level like
+ * {@link LocalRuntimeSource}: this reader derives suffixes from successive
+ * chunk tails after reading the events committed before them, and a webview
+ * receives the ordered inputs without building another copy of the text.
+ */
+export class TextChunkSource extends Context.Service<
+  TextChunkSource,
+  {
+    readonly ref: SubscriptionRef.SubscriptionRef<InflightText>;
+  }
+>()('@texra-ai/worldline/session/TextChunkSource') {
+  static readonly layer = Layer.effect(
+    TextChunkSource,
+    Effect.map(SubscriptionRef.make<InflightText>(new Map()), (ref) => ({
+      ref,
+    })),
+  );
+}
 
 /**
  * A read the view cannot continue without. A failure is logged and retried

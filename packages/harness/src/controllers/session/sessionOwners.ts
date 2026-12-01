@@ -75,14 +75,11 @@ import { ToolRegistry } from '@tools/toolTable';
 import { deletionCollector } from './deletionCleanup';
 import { sessionRequests } from './SessionRequests';
 import { makeSessionStore } from './sessionStore';
-import {
-  LocalRuntimeSource,
-  type TextChunkSource,
-  type TranscriptSubscriptions,
-} from '@shared/session/sessionSources';
+import { LocalRuntimeSource, type TextChunkSource } from './sessionInputsLayer';
 import {
   makeSessionViewAccess,
   type SessionViewService,
+  type TranscriptSubscriptions,
 } from '@shared/session/sessionViewService';
 import { sweepLeftoverRuns } from './sweepLeftoverRuns';
 
