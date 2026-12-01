@@ -34,7 +34,7 @@ import {
   optionalInput,
   timeoutMsField,
 } from '@tools/core/inputSchema';
-import { entryExists, realPathIfPresent } from '@utils/files/fsEntryExists';
+import { realPathIfPresent } from '@utils/files/fsEntryExists';
 import { formatError } from '@utils/errors/errorMessage';
 import { escapesRoot } from '@utils/core/pathCore';
 
@@ -150,42 +150,10 @@ const absoluteWorkspacePath = (
   return Effect.succeed(path.join(workspaceRoot, target));
 };
 
-interface InputFileGroup {
-  readonly label: string;
-  readonly files: readonly string[];
-}
-
 /**
- * Validate workspace-backed input files before launching a child run.
- * `workspaceRoot` is the owning session's workspace folder, handed in as
- * data, so a relative declaration resolves against that session.
- */
-const assertInputFilesExist = Effect.fn('assertInputFilesExist')(function* (
-  workspaceRoot: string | undefined,
-  groups: readonly InputFileGroup[],
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const entries = groups.flatMap(({ label, files }) =>
-    files.filter((file) => file.trim() !== '').map((path) => ({ label, path })),
-  );
-  const missing = yield* Effect.filter(
-    entries,
-    (entry) =>
-      absoluteWorkspacePath(workspaceRoot, entry.path).pipe(
-        Effect.flatMap((absolute) => entryExists(fs, absolute)),
-        Effect.map((exists) => !exists),
-      ),
-    { concurrency: 'unbounded' },
-  );
-  const first = missing[0];
-  if (first !== undefined) {
-    return yield* new ToolError(`${first.label} not found: ${first.path}`);
-  }
-});
-
-/**
- * Resolve input files against their owning session's roots,
- * read once from the session's `SessionRoots`.
+ * Resolve input files against their owning session's roots, read once from
+ * the session's `SessionRoots`. Each must exist: resolving its real path
+ * fails for one that does not.
  */
 export const resolveInvocationFileList = Effect.fn('resolveInvocationFileList')(
   function* (
@@ -242,16 +210,6 @@ export const resolveInvocationFileList = Effect.fn('resolveInvocationFileList')(
         }),
         { concurrency: 'unbounded' },
       );
-      // After the paths resolve, as it ran before: a reference this run does
-      // not own is refused before anything is probed on disk.
-      yield* assertInputFilesExist(workspace, [
-        {
-          label,
-          files: references
-            .filter((reference) => reference.runStoragePath === undefined)
-            .map((reference) => reference.absolutePath),
-        },
-      ]);
       return yield* Effect.forEach(
         references,
         Effect.fnUntraced(function* ({ file, absolutePath, runStoragePath }) {
