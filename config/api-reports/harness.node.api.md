@@ -43,8 +43,8 @@ Exports: 62
 - `nodePlatform` — `function nodePlatform: (options: NodePlatformOptions) => AgentPlatform`
 - `NodePlatformOptions` — `interface NodePlatformOptions { readonly workspaceDir?: string; readonly storageDir: string; readonly settings?: SettingsCatalog; }`
 - `nodePlatformServices` — `const nodePlatformServices: Layer<ChildProcessSpawner | FileSystem | Path, never, never>`
-- `NodeWorkspaceRootsInit` — `interface NodeWorkspaceRootsInit { readonly workspaceRoot: string | undefined; readonly storageRoot: string; readonly config: JsonConfigProviderOptions | ConfigProvider; readonly stateStores: Context.Service.Shape<typeof StateStores>; readonly globalState: StateStore; readonly workspaceState?: StateStore; }`
-- `openNodeWorkspaceRoots` — `const openNodeWorkspaceRoots: (init: NodeWorkspaceRootsInit) => Effect<WorkspaceRoots, DatabaseOpenFailed, Scope>`
+- `NodeWorkspaceRootsInit` — `interface NodeWorkspaceRootsInit { readonly workspaceRoot: string | undefined; readonly storageRoot: string; readonly config: JsonConfigProviderOptions | ConfigProvider; readonly workspaceState?: StateStore; }`
+- `openNodeWorkspaceRoots` — `const openNodeWorkspaceRoots: (init: NodeWorkspaceRootsInit) => Effect<WorkspaceRoots, DatabaseOpenFailed, AppState | Scope | StateStores>`
 - `originDefaultBranch` — `function originDefaultBranch: (cwd: string) => Effect<null | string, never, ChildProcessSpawner>`
 - `originUrl` — `function originUrl: (cwd: string) => Effect<null | string, never, ChildProcessSpawner>`
 - `pathExists` — `const pathExists: (fs: FileSystem, target: string) => Effect<boolean, PlatformError, never>`

@@ -1,6 +1,6 @@
 /**
- * MCP servers as loaded plugins (`@tools/toolTable`): the user's
- * `~/.texra/mcp.json`, in the `.mcp.json` shape Claude Code reads
+ * MCP servers as loaded plugins (`@tools/toolTable`): the storage root's
+ * `mcp.json`, in the `.mcp.json` shape Claude Code reads
  * (`{ "mcpServers": { "<name>": { "command", "args"?, "env"? } } }`), stdio
  * servers only.
  *
@@ -22,8 +22,7 @@
  * the project's next root run, so one task waits on a dead start once.
  *
  * An entry that does not validate is skipped with a warning the resolving
- * run shows in its transcript. The project-level `.texra/mcp.json` is not
- * read: a checked-in file that spawns processes needs a trust prompt first.
+ * run shows in its transcript. No project-level `mcp.json` is read: a checked-in file that spawns processes needs a trust prompt first.
  */
 import {
   Duration,

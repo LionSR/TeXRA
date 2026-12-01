@@ -1,8 +1,8 @@
 /**
  * The `log-usage-v2` wire, checked here at its boundary. The client checks
- * each entry against its own schema before sending
- * (`UsageLogEntrySchema`, `packages/harness/src/shared/usageLog.ts`), and the
- * two must match: everything that one accepts, this one accepts. `provider`
+ * each entry against its own schema before sending (`UsageLogEntrySchema`,
+ * `packages/texra/src/telemetry/UsageLogService.ts`), and the two must
+ * match: everything that one accepts, this one accepts. `provider`
  * and `usageRoute` are non-empty strings stored verbatim: the columns are an
  * external contract versioned with this function, so a client's new route
  * is a new value, not a rejected batch.

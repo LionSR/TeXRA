@@ -2,10 +2,12 @@
 // plugin manifest (`.claude-plugin/plugin.json`) and the Codex plugin
 // manifest (`.codex-plugin/plugin.json`), with the conventional component
 // locations beside them (`skills/`, `commands/`, `agents/`, `.mcp.json`),
-// the programs a plugin carries for TeXRA (`programs/`,
-// `./pluginPrograms`) and its native entry (`harness.mjs`, `./nativeEntry`). The harness defines no manifest of its own. Each file is validated with a schema
-// here, at the boundary; fields the harness does not read are stripped. The
-// marketplace files that list plugins are read by `./marketplace`.
+// the programs a plugin carries for this harness (`programs/`,
+// `./pluginPrograms`) and its native entry (`harness.mjs`, `./nativeEntry`).
+// The harness defines no manifest of its own. Each file is validated with a
+// schema here, at the boundary; fields the harness does not read are
+// stripped. The marketplace files that list plugins are read by
+// `./marketplace`.
 
 // Node imports
 import * as path from 'node:path';

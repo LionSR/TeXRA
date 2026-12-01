@@ -62,13 +62,15 @@ import {
 import { sessionEventsLayer } from '@agent/runtime/sessionEventsLayer';
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { SessionWorkspace } from '@shared/session/sessionWorkspace';
-import { sessionInputsLayer } from '@controllers/session/sessionInputsLayer';
-import { SessionViewService } from '@shared/session/sessionViewService';
 import {
   LocalRuntimeSource,
+  sessionInputsLayer,
   TextChunkSource,
+} from '@controllers/session/sessionInputsLayer';
+import {
+  SessionViewService,
   TranscriptSubscriptions,
-} from '@shared/session/sessionSources';
+} from '@shared/session/sessionViewService';
 import { deletionCollector } from '@controllers/session/deletionCleanup';
 import {
   databaseLayer,

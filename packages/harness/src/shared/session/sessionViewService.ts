@@ -20,6 +20,7 @@ import {
   Cause,
   Context,
   Effect,
+  Equivalence,
   Exit,
   Fiber,
   Layer,
@@ -29,6 +30,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 
+import type { RunId, TranscriptSubscription } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionInputs } from '@shared/session/sessionInputs';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
@@ -38,8 +40,67 @@ import type {
   SubscribeTranscripts,
   TranscriptInterest,
 } from '@shared/session/sessionViewAccess';
-import { TranscriptSubscriptions } from './sessionSources';
 import { SessionWorkspace } from './sessionWorkspace';
+
+/**
+ * The aggregates some surface holds a transcript subscription on: the union
+ * of one set per port, a level a reader captures on subscribe.
+ */
+export class TranscriptSubscriptions extends Context.Service<
+  TranscriptSubscriptions,
+  {
+    /** The merged interest of all subscribers. */
+    readonly ref: SubscriptionRef.SubscriptionRef<
+      readonly TranscriptSubscription[]
+    >;
+    /** Subscribe `set` for the caller's scope, as
+     *  `SessionViewAccessShape.subscribe` does. */
+    readonly subscribe: SubscribeTranscripts;
+  }
+>()('@texra-ai/worldline/session/TranscriptSubscriptions') {
+  static readonly layer = Layer.effect(
+    TranscriptSubscriptions,
+    Effect.gen(function* () {
+      const ref = yield* SubscriptionRef.make<
+        readonly TranscriptSubscription[]
+      >([]);
+      const sameInterest = Equivalence.Array<TranscriptSubscription>(
+        (left, right) => left.id === right.id && left.fromSeq === right.fromSeq,
+      );
+      // One entry per subscriber, keyed by the token its scope holds.
+      const ports = new Map<object, readonly TranscriptSubscription[]>();
+      const write = (
+        key: object,
+        set: readonly TranscriptSubscription[] | null,
+      ) =>
+        SubscriptionRef.updateSome(ref, (current) => {
+          if (set === null) ports.delete(key);
+          else ports.set(key, set);
+          // A port that has read further cannot shorten another port's read.
+          const byId = new Map<RunId, TranscriptSubscription>();
+          for (const entries of ports.values())
+            for (const entry of entries) {
+              const held = byId.get(entry.id);
+              if (!held || entry.fromSeq < held.fromSeq)
+                byId.set(entry.id, entry);
+            }
+          // Unchanged interest does not restart the underlying read.
+          const next = [...byId.values()];
+          return sameInterest(current, next)
+            ? Option.none()
+            : Option.some(next);
+        });
+      return {
+        ref,
+        subscribe: Effect.fnUntraced(function* (set) {
+          const key = {};
+          yield* Effect.acquireRelease(write(key, set), () => write(key, null));
+          return { set: (next) => write(key, next) };
+        }),
+      };
+    }),
+  );
+}
 
 export class SessionViewService extends Context.Service<
   SessionViewService,

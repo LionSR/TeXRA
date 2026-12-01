@@ -16,8 +16,6 @@
  * derived from several inputs (the funnel, a banner's visibility) is never
  * stored. The model options follow the shared picker preferences. The model
  * options and credentials also follow changes announced by this process.
- * The approval policy is read live as
- * each snapshot is mapped.
  */
 import {
   Array as Arr,
@@ -219,7 +217,7 @@ const keepOnFailure =
 /**
  * The project's display record and the model options, assembled per session
  * for the caller's scope: the scope holds the followers of the onboarding
- * flags, the model options, the credential and the approval policy.
+ * flags, the model options and the credential.
  */
 export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
   function* (

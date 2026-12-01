@@ -13,7 +13,7 @@ import {
   Stream,
 } from 'effect';
 
-import { scopedFork, withProcessServices } from '@texra-ai/worldline/host';
+import { scopedFork } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   attentionOf,
@@ -242,14 +242,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
             popOutToEditor: () => onView((view) => view.popOutToEditor()),
             showInSidebar: () => showInSidebar,
           }),
-          // The open-and-build program takes this window's file services
-          // from the runtime's context, which the session that forks it
-          // does not carry.
-          openFile: (payload) =>
-            withProcessServices(
-              runtime,
-              showBuilt(payload.location, payload.preserveFocus),
-            ),
           window: editor,
           runs: {
             showRunView: () => onView((view) => view.showProgressView()),

@@ -67,13 +67,15 @@ import { globalDatabaseLayer } from './globalDatabaseLayer';
 import { processStoresLayer } from './appStateStore';
 import { projectDatabaseLayer } from './projectDatabase';
 import {
-  LocalRuntimeSource,
-  TextChunkSource,
+  SessionViewService,
   TranscriptSubscriptions,
-} from '@shared/session/sessionSources';
-import { SessionViewService } from '@shared/session/sessionViewService';
+} from '@shared/session/sessionViewService';
 import { sessionOwnersLayer, stopSessionRuns } from './sessionOwners';
-import { sessionInputsLayer } from './sessionInputsLayer';
+import {
+  LocalRuntimeSource,
+  sessionInputsLayer,
+  TextChunkSource,
+} from './sessionInputsLayer';
 import { SessionWorkspace } from '@shared/session/sessionWorkspace';
 
 const CHANNEL = 'sessionLayer';

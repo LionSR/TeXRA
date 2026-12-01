@@ -303,19 +303,14 @@ export function createChatSessionController(
     }),
   );
 
-  // The terminal's binding of the hosts' one run-action body: what follows
-  // a run's end lives as long as the process, as the chat's sends do. The
-  // transcript is always on screen, so nothing is revealed, and a run is
+  // The terminal's binding of the hosts' one run-action body. A run is
   // taken up by the path that launched it (the root launch adopts its run;
   // a task resumed beside the chat joins the agent list).
-  const runActions = untilShutdown.sync(
-    createHostRunActions({
-      session: runSession,
-      present: notices,
-      revealProgress: () => Effect.void,
-      launched: () => Effect.void,
-    }),
-  );
+  const runActions = createHostRunActions({
+    session: runSession,
+    present: notices,
+    launched: () => Effect.void,
+  });
   const resumeTask: ChatSessionController['resumeTask'] = (id) =>
     runActions.resume(id);
 

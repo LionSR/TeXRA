@@ -1397,9 +1397,9 @@ class ToolAvailability extends Context.Service<
 
 ## UsageAttribution
 
-Who a call's usage is billed to, as the usage log's wire names them: the
-program it serves (`usageAgentName`; absent for a chat run) and its run,
-null for a call that serves no run (a draft polish).
+Who a call's usage is billed to: the program it serves
+(`usageAgentName`; absent for a chat run) and its run, null for a call
+that serves no run (a draft polish).
 
 ```ts
 interface UsageAttribution {
@@ -1410,17 +1410,15 @@ interface UsageAttribution {
 
 ## UsageLog
 
-The process-owned producer; telemetry supplies its scoped sender implementation.
+The process-owned producer; the app supplies its scoped sender
+implementation.
 
 ```ts
 class UsageLog extends Context.Service<
   UsageLog,
   {
     readonly log: (
-      entry: Omit<
-        UsageLogEntry,
-        'timestamp' | 'extensionVersion' | 'editorType'
-      >,
+      record: UsageRecord,
       config: ConfigProvider,
       /** The environment the recording run saw (its project's `.env`
        *  over the process's), whose opt-out variables also gate it;
@@ -1431,26 +1429,21 @@ class UsageLog extends Context.Service<
 >()('@texra-ai/worldline/UsageLog')
 ```
 
-## UsageLogEntry
+## UsageRecord
 
 ```ts
-type UsageLogEntry = typeof UsageLogEntrySchema.Type;
+type UsageRecord = typeof UsageRecordSchema.Type;
 ```
 
-## UsageLogEntrySchema
+## UsageRecordSchema
 
-One entry of the usage log's wire, a body of the `log-usage-v2` edge
-function. The sender checks each entry against it before queueing, so
-nothing goes out that the edge would reject. Field names are the wire's,
-not `NormalizedUsage`'s.
-
-The edge function decodes the same entry, and the two must match: everything this schema accepts, that one accepts.
-There the counts are non-negative ints, `listCost` a non-negative finite
-number, `timestamp` a UTC ISO 8601 date-time and every string non-empty,
-`provider` and `usageRoute` included.
+One model call's usage as the harness reports it to the process's
+{@link UsageLog}: the catalog entry and its protocol, the call's counts
+and list cost, and who it served. What a sender adds to it and ships is
+the sender's own.
 
 ```ts
-const UsageLogEntrySchema: Struct<{ readonly timestamp: String; readonly model: NonEmptyString; readonly provider: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly agentName: optional<NonEmptyString>; readonly usageRoute: optional<Literals<readonly [...("chatgpt-subscription" | "xai-subscription" | "kimi-code-subscription" | "glm-coding-plan-subscription")[], "api-key"]>>; readonly streamId: optional<NonEmptyString>; readonly inputTokens: Int; readonly outputTokens: Int; readonly listCost: Finite; readonly responseTimeMs: optional<Int>; readonly cachedInputTokens: optional<Int>; readonly reasoningTokens: optional<Int>; readonly extensionVersion: optional<NonEmptyString>; readonly editorType: optional<NonEmptyString>; }>
+const UsageRecordSchema: Struct<{ readonly model: NonEmptyString; readonly provider: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly agentName: optional<NonEmptyString>; readonly usageRoute: optional<Literals<readonly [...("chatgpt-subscription" | "xai-subscription" | "kimi-code-subscription" | "glm-coding-plan-subscription")[], "api-key"]>>; readonly runId: optional<brand<String, "RunId">>; readonly inputTokens: Int; readonly outputTokens: Int; readonly listCost: Finite; readonly responseTimeMs: optional<Int>; readonly cachedInputTokens: optional<Int>; readonly reasoningTokens: optional<Int>; }>
 ```
 
 ## ValidationModel

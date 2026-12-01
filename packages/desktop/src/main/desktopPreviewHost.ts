@@ -3,10 +3,6 @@ import { pathToFileURL } from 'node:url';
 
 import { Effect, FileSystem, type Path, type PlatformError } from 'effect';
 
-import {
-  type ProcessRuntime,
-  withProcessServices,
-} from '@texra-ai/worldline/host';
 import { meansAbsent } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { isLatexFile } from '@texra/shared/latexFileTypes';
@@ -41,8 +37,11 @@ interface DesktopPreviewHost {
    *  {@link HostFailed}; the caller presents it. */
   openExternal(url: string): Effect.Effect<void, HostFailed>;
   /** Open a workspace file in the OS default application; a file that is
-   *  not there, or the shell's refusal, is {@link HostFailed}. */
-  openPath(filePath: string): Effect.Effect<void, HostFailed>;
+   *  not there, or the shell's refusal, is {@link HostFailed}. Its probe
+   *  reads the caller's filesystem. */
+  openPath(
+    filePath: string,
+  ): Effect.Effect<void, HostFailed, FileSystem.FileSystem>;
   /**
    * The build-and-show preview of one open project: a LaTeX source compiles
    * against `roots` (its workspace, its LaTeX settings) and its PDF opens in
@@ -54,9 +53,6 @@ interface DesktopPreviewHost {
 interface DesktopPreviewHostOptions {
   postToRenderer(message: DesktopPush): void;
   shell: DesktopShellAdapter;
-  /** The process runtime the window was handed. It only supplies the
-   *  filesystem `openPath` probes through; nothing else runs on it. */
-  runtime: ProcessRuntime;
 }
 
 export function createDesktopPreviewHost(
@@ -89,7 +85,7 @@ export function createDesktopPreviewHost(
     );
   }
 
-  const openPathProgram = Effect.fn('openPathProgram')(function* (
+  const openPath = Effect.fn('openPath')(function* (
     filePath: string,
   ): Effect.fn.Return<void, HostFailed, FileSystem.FileSystem> {
     yield* ensurePathExists('openPath', filePath);
@@ -127,7 +123,7 @@ export function createDesktopPreviewHost(
     yield* ensurePathExists('openBuildDisplay', sourcePath);
 
     if (!isLatexFile(sourcePath)) {
-      yield* openPathProgram(sourcePath);
+      yield* openPath(sourcePath);
       return;
     }
 
@@ -160,7 +156,6 @@ export function createDesktopPreviewHost(
     openBuildDisplayIn: (roots) => (location) =>
       buildDisplayProgram(roots, location),
     openExternal,
-    openPath: (filePath) =>
-      withProcessServices(options.runtime, openPathProgram(filePath)),
+    openPath,
   };
 }

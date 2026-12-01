@@ -2,9 +2,6 @@ import { Schema } from 'effect';
 
 import { QualifiedSkillNameSchema } from './skillName';
 
-/** The most skills a step lists. */
-export const SKILL_CATALOG_MAX_SKILLS = 200;
-
 /** The most skills a run keeps activated; a newer activation displaces the
  *  oldest. */
 export const ACTIVATED_SKILLS_MAX = 20;

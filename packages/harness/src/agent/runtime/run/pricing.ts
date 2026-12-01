@@ -75,9 +75,9 @@ export function usageAgentName(
 }
 
 /**
- * Who a call's usage is billed to, as the usage log's wire names them: the
- * program it serves (`usageAgentName`; absent for a chat run) and its run,
- * null for a call that serves no run (a draft polish).
+ * Who a call's usage is billed to: the program it serves
+ * (`usageAgentName`; absent for a chat run) and its run, null for a call
+ * that serves no run (a draft polish).
  */
 export interface UsageAttribution {
   readonly agentName: string | undefined;
@@ -124,9 +124,7 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
       cachedInputTokens,
       reasoningTokens: usage.reasoningTokens ?? 0,
       usageRoute: bound.billing,
-      // The usage-log edge function's wire key, which stores the run id
-      // in its `stream_id` column; a server-side rename, not ours.
-      ...(attribution.runId === null ? {} : { streamId: attribution.runId }),
+      ...(attribution.runId === null ? {} : { runId: attribution.runId }),
     },
     config,
     env,

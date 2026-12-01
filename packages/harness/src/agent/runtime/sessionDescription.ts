@@ -16,7 +16,6 @@ import { SessionRoots } from '@platform/rootedFs';
 import type { Secrets } from '@platform/secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import {
-  outcomeFromCause,
   RUN_OUTCOME,
   type RunId,
   type RunOutcome,
@@ -25,6 +24,7 @@ import {
 import { SessionLog } from '@shared/session/runHistory';
 import type { UsageLog } from '@shared/usageLog';
 import { descriptionRow } from '@shared/session/runFacts';
+import { outcomeFromCause } from './causeReading';
 import type { RouteRetries } from './ModelRetryGate';
 import { usageAgentName } from './run/pricing';
 import type { PlanQuotas } from './modelAccess/planQuotas';

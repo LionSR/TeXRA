@@ -69,7 +69,6 @@ const NOTICE_OF: PresentationEventHandlers<
   RuntimePresentationEventPayloads,
   Notice
 > = {
-  openFile: (payload) => ({ event: 'openFile', payload }),
   requestShowInstruction: (payload) => ({
     event: 'requestShowInstruction',
     payload,

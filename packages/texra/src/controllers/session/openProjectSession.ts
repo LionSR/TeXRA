@@ -18,11 +18,7 @@ import {
   type ConfigStore,
   openNodeWorkspaceRoots,
 } from '@texra-ai/worldline/node';
-import {
-  withLogChannel,
-  AppState,
-  StateStores,
-} from '@texra-ai/worldline/plugins';
+import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { recordFirstCompletedRun } from '@texra/controllers/onboarding/onboardingFunnel';
 import { HostWindows } from '@texra/controllers/server/hostWindows';
 import {
@@ -111,8 +107,6 @@ export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
       workspaceRoot !== undefined && {
         workspaceState: serviceProjectState(service, workspaceRoot),
       }),
-    stateStores: yield* StateStores,
-    globalState: yield* AppState,
   });
 });
 

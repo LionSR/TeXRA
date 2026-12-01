@@ -19,11 +19,7 @@ import {
   type SessionOpenError,
 } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
-import {
-  type SettingsStores,
-  AppState,
-  StateStores,
-} from '@texra-ai/worldline/plugins';
+import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { openNodeWorkspaceRoots } from '@texra-ai/worldline/node';
 import { telemetryNoticeIfDue } from '@telemetry/telemetryNotice';
 import { openLocalSession } from '@texra/controllers/session/openProjectSession';
@@ -161,7 +157,6 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   runtime: () => CliProcessRuntime,
   scope: Scope.Closeable,
 ): Effect.fn.Return<CliPlatformServices, Error, ProcessServices | Sessions> {
-  const globalState = yield* AppState;
   const sessions = yield* Sessions;
   // A running service holds the project's state and runs: this process
   // links to it for the platform's life and opens no store of the project,
@@ -186,8 +181,6 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
     ...(link !== undefined && {
       workspaceState: serviceProjectState(link, context.cwd),
     }),
-    stateStores: yield* StateStores,
-    globalState,
   }).pipe(Scope.provide(scope));
   // The one open of the process session, memoized so the first step that
   // needs a session opens it and every later one gets the same handle. Its
@@ -254,7 +247,7 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
     config: roots.config,
     workspaceState: roots.workspaceState,
     repoState: roots.repoState,
-    globalState,
+    globalState: roots.globalState,
     session: openSession,
     service,
     runSession,

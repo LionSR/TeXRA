@@ -176,9 +176,8 @@ subscriber; "no equivalent surface" is a valid, and common, answer.
 interface AppSignalPayloads {
   /**
    * A write or removal of one secret-store entry finished. Emitted by the
-   * store itself, so every writer is covered — the settings controllers, the
-   * setup agent's `unset_api_key` — without any of
-   * them remembering to. The one file store emits from its own commit
+   * store itself, so every writer is covered (a settings surface, a tool
+   * that removes a key) without any of them remembering to. The one file store emits from its own commit
    * finalizer, and the process's watch of the directory (`FileSecrets.watch`,
    * started once by the app's process layer) emits for writes from other
    * processes. The finalizer runs on every exit of the write, failure and
@@ -220,28 +219,29 @@ interface AppSignalPayloads {
    * The approval policy was written from a settings view or the terminal's
    * `/config` (the shared write path, `applyStateSettingUpdate`).
    *
-   * Consumed by: the extension's status-bar tooltip and the launchers'
-   * approval snapshot, painted outside the
+   * Consumed by: the extension's status-bar tooltip, painted outside the
    * settings webview's round-trip. The settings views repaint their own
    * approval snapshot inline. The terminal chat follows it to repaint its
-   * session line; its own `/approval` choice repaints directly. Enforcement reads the config
-   * live, so this signal only repaints.
+   * session line; its own `/approval` choice repaints directly. Enforcement
+   * reads the config live, so this signal only repaints.
    */
   approvalPolicyChanged: undefined;
 
   /**
    * One or more files were written directly to the workspace. Frontends can
    * badge or refresh those files without routing through a run-scoped channel.
-   * A run's accepted files arrive as its `documents/accepted` fact, announced
-   * in every process that folds the run (the arm's `writes`); a host's own
-   * write (an accepted diff, the progress view's Accept) emits here directly.
+   * Emitted by the session for each executed tool call's edits, once its
+   * view holds the call's end, and by a window for the files its project's
+   * service task wrote (`WindowHost.filesWritten`), so a window hears a
+   * service task's write as it hears one of this process.
    *
    * Consumed by: each GUI window's host snapshot (a write inside its project
    * re-lists the launcher's files, and the desktop's file tree follows the
    * same filtered stream, since it caches a directory listing with no
    * filesystem watcher), the extension's `FileDecorationProvider` (it
-   * badges the written Explorer entries), and the service, which forwards
-   * its tasks' writes to their windows. Not the CLI: it has no file tree or
+   * badges the written Explorer entries) and its inline criticism (it
+   * parses a written file's annotations again), and the service, which
+   * forwards its tasks' writes to their windows. Not the CLI: it has no file tree or
    * decoration surface — accepted paths are printed into the transcript by the
    * tool row, which is built from the tool result and cannot go stale.
    */
@@ -2279,7 +2279,7 @@ interface ToolCommand<T> {
    * run's command grant ("approve all commands in this task"), which the
    * shell declares. Omitted: each call is asked about and only the
    * delegated-work grant covers it, so a tool whose prompt looks like a
-   * command (an MCP tool, codex) never inherits shell permission.
+   * command (an MCP tool, an agent CLI) never inherits shell permission.
    */
   readonly grant?: 'bash';
   /**
@@ -2287,7 +2287,7 @@ interface ToolCommand<T> {
    * own directory. Omitted: the call's working directory, else the
    * workspace, which is what a shell-shaped tool uses. `'unknown'`: the
    * executor cannot name one, so the prompt names none rather than a
-   * directory the command may not run in (`send_to_terminal` reuses a
+   * directory the command may not run in (a tool that types into a
    * terminal whose shell has its own directory).
    */
   readonly cwd?: 'unknown';

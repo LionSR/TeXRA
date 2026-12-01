@@ -2,17 +2,13 @@
 // capability a surface asks its host for, mapped onto the window's dialogs,
 // the preview host, the file pickers, its settings view, and the project's
 // launch path. Its dialogs name the project, since the window may be showing
-// another, and a file or build it opens for a run shows its failure in the
-// window. It has no editor, no pop-out and no getting-started commands, so
+// another, and a file it opens shows its failure in the window. It has no
+// editor, no pop-out and no getting-started commands, so
 // the shared body refuses those requests and shows no getting-started card.
 // Its window holds several projects, so it opens the folders the welcome
 // page found.
 
 import { Effect } from 'effect';
-import {
-  withProcessServices,
-  type ProcessRuntime,
-} from '@texra-ai/worldline/host';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
 import {
@@ -35,7 +31,6 @@ import type { DesktopWindowHost } from './desktopWindowHost.js';
 interface DesktopHostRequestsOptions {
   window: DesktopWindowHost;
   project: DesktopProject;
-  runtime: ProcessRuntime;
   projects: DesktopProjectRegistry;
   /** The window's settings surface, absent while the window switches
    *  projects; the welcome page's sign-in goes through it. */
@@ -106,14 +101,6 @@ export const createDesktopHostRequests = (
           Effect.mapError((cause) => hostFailure('projects.show', cause)),
         ),
     },
-    // A TeX file is built into the PDF tab and any other file goes to the
-    // OS. The build takes this window's file services from the runtime's
-    // context, which the session that forks it does not carry.
-    openFile: (data) =>
-      withProcessServices(
-        options.runtime,
-        presented(previewHost.openBuildDisplayIn(project.roots)(data.location)),
-      ),
     window: {},
     runs: {
       // The progress surface is always on screen in the desktop window.

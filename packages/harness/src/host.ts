@@ -127,11 +127,11 @@ export type { RouteRetries } from '@agent/runtime/ModelRetryGate';
 export type { UsageAttribution } from '@agent/runtime/run/pricing';
 export type { CallFailure } from '@agent/runtime/modelAccess/failureInfo';
 export { getHelperModelName } from '@agent/runtime/helperModelName';
-// Where every model call's usage goes, and the entry a sender ships.
+// Where every model call's usage goes, and the record it is given.
 export {
   UsageLog,
-  UsageLogEntrySchema,
-  type UsageLogEntry,
+  UsageRecordSchema,
+  type UsageRecord,
 } from '@shared/usageLog';
 // The layers of the rooted file systems plugins read (`./plugins`), for a
 // host that reads them outside a run.

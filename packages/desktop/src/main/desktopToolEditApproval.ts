@@ -28,7 +28,9 @@ import { type HostCommandFailure } from '@texra/controllers/session/hostCallFail
 
 interface DesktopToolEditApprovalUi {
   /** Open a staged copy in the OS's application for it. */
-  openPath(filePath: string): Effect.Effect<void, HostFailed>;
+  openPath(
+    filePath: string,
+  ): Effect.Effect<void, HostFailed, FileSystem.FileSystem>;
   openBuildDisplay: BuildDisplayFn;
   /**
    * Show the staged diff under `previewId`, the key `closeDiff` below closes
@@ -40,7 +42,7 @@ interface DesktopToolEditApprovalUi {
     proposedPath: string,
     label: DiffLabel,
     previewId: string,
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<void, Error, FileSystem.FileSystem>;
   /**
    * Take this request's staged diff off the Review workbench and nothing
    * else: an answer here must not dismiss another request's pending preview
@@ -134,7 +136,7 @@ class DesktopToolEditPreview implements ToolEditPreview {
     return this.staged.proposedPath;
   }
 
-  showDiff(): Effect.Effect<void, HostCommandFailure> {
+  showDiff(): Effect.Effect<void, HostCommandFailure, FileSystem.FileSystem> {
     return this.ui
       .openDiff(
         this.staged.originalPath,
@@ -147,7 +149,11 @@ class DesktopToolEditPreview implements ToolEditPreview {
       );
   }
 
-  openProposed(): Effect.Effect<void, HostCommandFailure> {
+  openProposed(): Effect.Effect<
+    void,
+    HostCommandFailure,
+    FileSystem.FileSystem
+  > {
     return this.ui.openPath(this.staged.proposedPath);
   }
 

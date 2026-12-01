@@ -80,6 +80,11 @@ What follows is left open, in the order worth taking.
   module of `agent/runtime/`. They use the file's private `ancestry` and
   `policyLimit`, so moving them needs those two exported or the grant walk
   split first.
+  Landed 2026-12-01: `runPolicy`, `policyLimit` and `inheritedGrants` are
+  in `agent/runtime/runApprovalQueue.ts`, and the shared module exports
+  `ancestry`. `withUnborn` and `grantSource` stay: each builds a grant
+  source entry and so spells the parent edge, which the fact-spread check
+  holds to the files that already decide it.
 - **"Can this script call be stopped" and what its row opens** are derived
   in `packages/texra/src/ui/progress/components/ScriptStage.ts` and
   `packages/cli/src/chat/tui/panes/ScriptStagePopup.tsx`; `ScriptCallView`
@@ -105,6 +110,9 @@ What follows is left open, in the order worth taking.
 - **`TOOL_RESULT_METADATA_FIELDS`** (`packages/harness/src/shared/toolUse.ts`)
   lists `diagnostics`, which `ToolResultSchema` no longer has; two comments
   still describe it. Unverified whether a live output can carry the key.
+  Checked 2026-12-01: an agent-CLI child's `tool.end` output can (its
+  `ToolCardEndSchema` output is any JSON), so dropping the key is a display
+  decision; moved to `2026-12-01-layers-left-open.md`.
 - **The walkthrough in `packages/extension/package.json`** says "Clone from
   Overleaf" and "Download from arXiv" where the copy says "Import".
 

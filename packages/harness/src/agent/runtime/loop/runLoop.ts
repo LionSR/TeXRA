@@ -34,6 +34,7 @@ import {
 
 import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
+import { outcomeFromCause } from '@agent/runtime/causeReading';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
@@ -52,7 +53,6 @@ import { SessionRoots } from '@platform/rootedFs';
 import {
   type CommitOrdinal,
   type MediaAttachmentKind,
-  outcomeFromCause,
   RUN_OUTCOME,
   type RunId,
   type SessionRowDraft,

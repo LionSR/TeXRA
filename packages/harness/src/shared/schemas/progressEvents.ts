@@ -1,7 +1,6 @@
 import { Schema } from 'effect';
 
 import { ModelFailureSchema } from './errors';
-import type { FileLocation } from './output';
 
 /**
  * Shared output-file and host-presentation payloads. Session state is
@@ -23,13 +22,6 @@ export const HARNESS_INSTRUCTION_KEY = {
 
 export type HarnessInstructionKey =
   (typeof HARNESS_INSTRUCTION_KEY)[keyof typeof HARNESS_INSTRUCTION_KEY];
-
-/** Open a file for the person, beside what they are looking at, and build
- *  and show it if the host can. */
-export interface OpenFilePayload {
-  location: FileLocation;
-  preserveFocus: boolean;
-}
 
 /** Show an instruction message. */
 export interface RequestShowInstructionPayload {

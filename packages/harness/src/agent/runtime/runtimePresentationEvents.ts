@@ -1,7 +1,6 @@
 import { type Effect, Schema } from 'effect';
 
 import type {
-  OpenFilePayload,
   RequestShowErrorPayload,
   RequestShowInstructionPayload,
 } from '@shared/schemas';
@@ -15,7 +14,6 @@ import type {
  * that cannot render an event logs the cause itself.
  */
 export interface RuntimePresentationEventPayloads {
-  openFile: OpenFilePayload;
   requestShowInstruction: RequestShowInstructionPayload;
   requestShowError: RequestShowErrorPayload;
 }
@@ -24,7 +22,6 @@ export type RuntimePresentationEvent = keyof RuntimePresentationEventPayloads;
 
 /** Every event name, as {@link HostPresentationFailed} records it. */
 const RuntimePresentationEventSchema = Schema.Literals([
-  'openFile',
   'requestShowInstruction',
   'requestShowError',
 ] as const satisfies readonly RuntimePresentationEvent[]);

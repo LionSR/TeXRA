@@ -105,7 +105,6 @@ export type {
   ModelBackend,
   RequestPayload,
   ProposalFileGroup,
-  OpenFilePayload,
   RequestShowErrorPayload,
   RequestShowInstructionPayload,
   ResponseCut,

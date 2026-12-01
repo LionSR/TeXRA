@@ -639,7 +639,6 @@ that cannot render an event logs the cause itself.
 
 ```ts
 interface RuntimePresentationEventPayloads {
-  openFile: OpenFilePayload;
   requestShowInstruction: RequestShowInstructionPayload;
   requestShowError: RequestShowErrorPayload;
 }

@@ -362,7 +362,8 @@ type ConfigInspection<T = unknown> = Partial<
 ## ConfigTarget
 
 Where a config write lands. `workspace` is the project's committable
-`.texra/config.json`, which a cloned repository controls; `local` is this
+config file (TeXRA's `.texra/config.json`), which a cloned repository
+controls; `local` is this
 user's private file for the workspace, under the storage root and never in
 the project; `global` is the user's file for every workspace.
 
@@ -1389,18 +1390,6 @@ const offeredGrant: (request: { readonly answeredBy: "bash" | "toolEdit" | "supe
 
 ```ts
 const OPENAI_FAST_TIER_SETTING: { readonly key: "model.openaiFastTier"; readonly slot: "config"; readonly schema: withDecodingDefault<Boolean, never>; readonly configTarget: "global"; readonly title: "Fast mode"; readonly description: "Use OpenAI's fast service tier on supported models (faster responses at a higher per-token price)."; }
-```
-
-## OpenFilePayload
-
-Open a file for the person, beside what they are looking at, and build
-and show it if the host can.
-
-```ts
-interface OpenFilePayload {
-  location: FileLocation;
-  preserveFocus: boolean;
-}
 ```
 
 ## OutcomeSchema

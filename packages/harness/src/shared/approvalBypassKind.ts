@@ -8,7 +8,6 @@
  */
 import { Schema } from 'effect';
 
-import type { ApprovalPolicy } from './approvalPolicy';
 import type { RunId } from './schemas/identifiers';
 
 export const APPROVAL_BYPASS_KINDS = Object.freeze([
@@ -33,7 +32,6 @@ export type LaunchApproval = typeof LaunchApprovalSchema.Type;
  *  derived at an activation: follow the ancestry's human values, not its
  *  goals. */
 const OwnGrantSchema = Schema.Literals(['on', 'off', 'parent']);
-type OwnGrant = typeof OwnGrantSchema.Type;
 
 /**
  * A run's own approval grants, the one record of them (its latest
@@ -59,17 +57,6 @@ export const ApprovalGrantsSchema = Schema.Struct({
 });
 export type ApprovalGrants = typeof ApprovalGrantsSchema.Type;
 
-/** A run's policy: the project's (`project`), narrowed by the strictest
- *  launch limit on its ancestry; without a run, the project's. */
-export function runPolicy(
-  project: ApprovalPolicy,
-  source: ApprovalGrantSource,
-  runId: RunId | undefined,
-): ApprovalPolicy {
-  const limit = runId === undefined ? undefined : policyLimit(source, runId);
-  return limit ?? project;
-}
-
 /** `source` holding a run it has not applied yet with the parent edge and
  *  grants its `run.start` names: what the run is born with, read before
  *  that row commits. A run `source` holds is read as it holds it. */
@@ -83,20 +70,9 @@ export function withUnborn(
   return { runs: new Map(source.runs).set(runId, { parentId, grants }) };
 }
 
-/** The launch limit on a run's ancestry while its edges stand, or
- *  undefined when no launch narrowed it. */
-function policyLimit(
-  source: ApprovalGrantSource,
-  runId: RunId,
-): ApprovalPolicyLimit | undefined {
-  for (const grants of ancestry(source, runId))
-    if (grants?.limit !== undefined) return grants.limit;
-  return undefined;
-}
-
 /** The grants of a run and each ancestor while its edges stand, the run
  *  first; a cycle in the edges ends the walk. */
-function* ancestry(
+export function* ancestry(
   source: ApprovalGrantSource,
   runId: RunId,
 ): Generator<ApprovalGrants | undefined> {
@@ -161,26 +137,6 @@ export function runBypasses(
     toolEdit: resolveBypass(source, runId, 'toolEdit') !== null,
     superYolo: resolveBypass(source, runId, 'superYolo') !== null,
   };
-}
-
-/** The human values a run's ancestry gives it, as grants of its own: what a
- *  run keeps when its edge goes, or a conversation's next round starts
- *  with. A goal's grant is not carried: it ends with its goal. */
-export function inheritedGrants(
-  source: ApprovalGrantSource,
-  runId: RunId,
-): ApprovalGrants {
-  const own: Partial<Record<ApprovalBypassKind, OwnGrant>> = {};
-  for (const kind of APPROVAL_BYPASS_KINDS) {
-    for (const grants of ancestry(source, runId)) {
-      const value = grants?.own[kind];
-      if (value === undefined || value === 'parent') continue;
-      own[kind] = value;
-      break;
-    }
-  }
-  const limit = policyLimit(source, runId);
-  return { own, goal: [], ...(limit !== undefined && { limit }) };
 }
 
 /** The grant source over runs' rows: each run's parent edge and its grants,
