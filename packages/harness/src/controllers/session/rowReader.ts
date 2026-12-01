@@ -147,6 +147,11 @@ const decodeFactHeader = Schema.decodeUnknownResult(
 
 /** A selected row's reader, and the runs it found it cannot open. */
 export interface RowReader {
+  /** The strings stored under `digests`, inflated and verified; a digest
+   *  the store lacks fails the read. */
+  readonly blobs: (
+    digests: readonly string[],
+  ) => Effect.Effect<StoredBlobs, SqlError | StoreCheckFailed>;
   /** The events of `rows`. A newer row fails the read; one that does not
    *  decode fails a strict read (`whole`: a run's history and its records),
    *  so no decision is made from part of a run's rows, and is left out of a
@@ -155,11 +160,6 @@ export interface RowReader {
    *  and a retired display row is skipped (warned once per kind).
    *  A strict read of a run an earlier build wrote fails as that build's,
    *  whichever of its rows it selected. */
-  /** The strings stored under `digests`, inflated and verified; a digest
-   *  the store lacks fails the read. */
-  readonly blobs: (
-    digests: readonly string[],
-  ) => Effect.Effect<StoredBlobs, SqlError | StoreCheckFailed>;
   readonly read: (
     rows: readonly SqlRow[],
     whole: boolean,
