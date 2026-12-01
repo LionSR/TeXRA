@@ -17,10 +17,9 @@ import {
   SubscriptionRef,
 } from 'effect';
 import { logFailure } from '@logger/effectLog';
-import { CURRENT_VALUE_VERSION } from '@shared/schemas';
 import type { CurrentValues } from '@shared/session/database';
 import type { ValueFamily, ValuesChange } from '@shared/session/valueFamily';
-import { CURRENT_VALUE_KIND, UPSERT_KINDS, type SqlRow } from './rowCodec';
+import { UPSERT_KINDS, VALUE_KINDS, type SqlRow } from './rowCodec';
 import { StoreCheckFailed } from './storeAside';
 import type { StoreConnection } from './storeConnection';
 
@@ -48,11 +47,6 @@ const SNAPSHOT = `SELECT json_group_array(json_array(key, value) ORDER BY key)
 /** Use the same UTF-8 strings SQLite would see as individual bound keys. */
 const requestedKeys = (keys: readonly string[]) =>
   JSON.stringify(keys.map((key) => key.toWellFormed()));
-
-/** What a value write records for the store gate: this build's version. */
-const VALUE_KIND = JSON.stringify([
-  [CURRENT_VALUE_KIND, CURRENT_VALUE_VERSION],
-]);
 
 /** A failed change read's backoff: 250 ms doubling, at most 30 s, eight
  *  times, so it ends after about a minute. */
@@ -190,7 +184,7 @@ export function currentValues(
             ]);
             upserted = true;
           }
-          if (upserted) yield* exec(UPSERT_KINDS, [VALUE_KIND]);
+          if (upserted) yield* exec(UPSERT_KINDS, [VALUE_KINDS]);
           if (upserted || deleted) yield* notifyWritten;
           return result;
         }),

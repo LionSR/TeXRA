@@ -99,6 +99,9 @@ export interface EncodedRow {
   /** Media the row names that the store already holds: linked to the row,
    *  so collection keeps them while it lives. */
   readonly references: readonly string[];
+  /** The `stored_kind` entries the row records ({@link UPSERT_KINDS}): its
+   *  kind at its version, and a plugin fact's own kind at the fact's. */
+  readonly kinds: readonly (readonly [type: string, version: number])[];
 }
 
 /** A run's aggregate as its two columns. */
@@ -235,6 +238,12 @@ export function encodeDraft(
       inline: inlined.has(digest),
     })),
     references: [...references].filter((digest) => !blobs.has(digest)),
+    kinds: [
+      [type, version],
+      ...(draft.type === 'plugin.fact'
+        ? [[pluginKind(draft.plugin, draft.kind), draft.version] as const]
+        : []),
+    ],
   };
 }
 
@@ -376,11 +385,17 @@ export function factKindOf(
 
 /** The `stored_kind` entry a plugin value is recorded under: each fact kind
  *  versions its kind on its own. */
-export const pluginKind = (plugin: string, kind: string): string =>
+const pluginKind = (plugin: string, kind: string): string =>
   `plugin.fact/${factName({ plugin, kind })}`;
 
 /** The `stored_kind` entry every current value is recorded under. */
-export const CURRENT_VALUE_KIND = 'current_value';
+const CURRENT_VALUE_KIND = 'current_value';
+
+/** What a current-value write binds to {@link UPSERT_KINDS}: this build's
+ *  version of every value. */
+export const VALUE_KINDS = JSON.stringify([
+  [CURRENT_VALUE_KIND, CURRENT_VALUE_VERSION],
+]);
 
 /** Record the kinds written, bound as one `json_each(?)` array of
  *  `[type, version]` pairs; a kind keeps the highest version written. */

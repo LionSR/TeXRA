@@ -72,7 +72,6 @@ import {
   aggregateColumns,
   aggregateList,
   encodeDraft,
-  pluginKind,
   prepareEventDraft,
   UPSERT_KINDS,
   type EncodedRow,
@@ -376,14 +375,7 @@ export const databaseLayer = (
         const committed = yield* Effect.forEach(prepared, ({ draft, row }) =>
           appendRow(draft, row, at),
         );
-        const kinds = new Map(
-          prepared.flatMap(({ draft, row }) => [
-            [row.type, row.version] as const,
-            ...(draft.type === 'plugin.fact'
-              ? [[pluginKind(draft.plugin, draft.kind), draft.version] as const]
-              : []),
-          ]),
-        );
+        const kinds = new Map(prepared.flatMap(({ row }) => row.kinds));
         yield* exec(UPSERT_KINDS, [JSON.stringify([...kinds])]);
         yield* upkeep.follow(committed);
         return committed;
