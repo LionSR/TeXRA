@@ -117,11 +117,6 @@ export const aggregateList = (ids: readonly RunId[]): string =>
 const hasKind = (type: string): type is SessionRowDraft['type'] =>
   Object.hasOwn(ROW_KINDS, type);
 
-/** The stored version of `type` this build reads: its kind's, and none of
- *  a kind this build retired (an earlier build wrote every row of it). */
-const readableFrom = (type: string): number =>
-  hasKind(type) ? ROW_KINDS[type].version : Number.MAX_SAFE_INTEGER;
-
 /** Why this build refuses a row (an earlier build's, a newer build's, or
  *  damaged), `retired` for a display row it skips, or null for one it reads. */
 function rowRefusal({ commit, type, version: stored }: typeof RowSchema.Type) {
@@ -141,10 +136,12 @@ function rowRefusal({ commit, type, version: stored }: typeof RowSchema.Type) {
 
 /**
  * The query, with its parameter, for the runs holding a row an earlier
- * build wrote ({@link readableFrom}), a retired display row aside: each
- * run's first such row of each kind, in the kinds' order, bound as one
- * `json_each(?)` list of `[type, version]` pairs. `CROSS JOIN` keeps the
- * list outermost, so each kind is one range of `event_type_commit`.
+ * build wrote: each run's first such row of each kind, in the kinds'
+ * order, bound as one `json_each(?)` list of `[type, version]` pairs, the
+ * version each kind reads from: none of a retired execution kind (an
+ * earlier build wrote every row of it), and its own of a kind past its
+ * first version. `CROSS JOIN` keeps the list outermost, so each kind is
+ * one range of `event_type_commit`.
  */
 export const EARLIER_RUNS: readonly [string, readonly unknown[]] =
   Object.freeze([
@@ -155,14 +152,14 @@ export const EARLIER_RUNS: readonly [string, readonly unknown[]] =
     WHERE s.kind = 'run'
     GROUP BY k.key, s.logical_id ORDER BY k.key`,
     Object.freeze([
-      JSON.stringify(
-        [...RETIRED_ROW_KINDS.keys(), ...Object.keys(ROW_KINDS)].flatMap(
-          (type) =>
-            RETIRED_ROW_KINDS.get(type) !== 'display' && readableFrom(type) > 1
-              ? [[type, readableFrom(type)]]
-              : [],
+      JSON.stringify([
+        ...[...RETIRED_ROW_KINDS].flatMap(([type, fed]) =>
+          fed === 'execution' ? [[type, Number.MAX_SAFE_INTEGER]] : [],
         ),
-      ),
+        ...Object.entries(ROW_KINDS).flatMap(([type, { version }]) =>
+          version > 1 ? [[type, version]] : [],
+        ),
+      ]),
     ]),
   ]);
 
