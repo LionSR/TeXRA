@@ -96,9 +96,8 @@ import {
 import { dispatchPendingResponse } from './toolUseDispatch'; // oxlint-disable-line import/no-cycle
 import { hooksOf } from './hooks';
 import { activatedSkills, dispatchTools, stepFor } from './step';
-import { applyPendingModelSwitch, modelSwitchPort } from './modelSwitch';
+import { applyPendingModelSwitch } from './modelSwitch';
 import { RunRegistry, type AgentRunServices } from '../runRegistry';
-import type { RunControls } from '../runs';
 import type { RunReport } from '../runReport';
 
 const FINAL_TOOL_INSTRUCTION = 'Submit the final structured output now.';
@@ -484,9 +483,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // ---------------------------------------------------------------- state
   const { cell } = opened;
 
-  // ------------------------------------------------------------ host port
-  const controls: RunControls = modelSwitchPort(run, access, cell);
-
   /** A turn's exit, and a handed-down call's run's at its park: a failed
    *  call's error fails it and is the reply (`turnResponse`). */
   const completeTurn = (at: RunState): RunExit => ({
@@ -718,9 +714,23 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       : {}),
   });
 
-  // The controls detach as the run's scope closes, after the bracket below
-  // finishes the cell; `cell.append` protects each commit from interruption.
-  yield* (yield* RunRegistry).attachControls(runId, controls);
+  // The host port: why `model` cannot replace the run's, decided as the
+  // next bind will, over the routes the run's cell holds. The controls
+  // detach as the run's scope closes, after the bracket below finishes the
+  // cell; `cell.append` protects each commit from interruption.
+  yield* (yield* RunRegistry).attachControls(runId, {
+    modelSwitchDisabledReason: (model) =>
+      Effect.flatMap(cell.current, (state) =>
+        Effect.map(
+          access.switchRejection(
+            model,
+            ScopedRef.getUnsafe(run.model),
+            state.declinedRoutes,
+          ),
+          (refused) => refused ?? undefined,
+        ),
+      ),
+  });
   return yield* loopBody(cell).pipe(
     Effect.onExit(finishRun(cell, followUps)),
     Effect.map((loop) => result(loop.outcome, loop.state)),

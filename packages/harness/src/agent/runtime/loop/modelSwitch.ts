@@ -12,7 +12,7 @@ import type { RunState } from '@shared/session/runState';
 
 import type { CellError, RunCell } from '@shared/session/runHistory';
 import type { CallFailure } from '../modelAccess/failureInfo';
-import { AgentRun, type AgentRunShape } from '../run/AgentRun';
+import { AgentRun } from '../run/AgentRun';
 import { configRow, consumedRows } from './rows';
 
 /** Apply the model switches the run's input queues (the latest wins): the
@@ -85,25 +85,3 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     return switched;
   },
 );
-
-/** The host port's model check: why `model` cannot replace the run's,
- *  decided as the next bind will, over the routes the run's cell holds. */
-export function modelSwitchPort(
-  run: AgentRunShape,
-  access: ModelAccess['Service'],
-  cell: RunCell,
-) {
-  return {
-    modelSwitchDisabledReason: (model: string) =>
-      Effect.flatMap(cell.current, (state) =>
-        Effect.map(
-          access.switchRejection(
-            model,
-            ScopedRef.getUnsafe(run.model),
-            state.declinedRoutes,
-          ),
-          (refused) => refused ?? undefined,
-        ),
-      ),
-  };
-}
