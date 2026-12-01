@@ -96,6 +96,9 @@ fields, about twelve sites.
 
 Held back for size against one deleted coalesce; worth taking with the next
 change to the pane's save path, since the fallback is the unsafe direction.
+Landed 2026-12-01: `FileState.loaded` (`LoadedFile`, the model and its
+`disk`) replaces the two fields, so a save sends `loaded.disk` with no
+coalesce and the reload and save checks compare the one value.
 
 ## 7. Checked and refused
 
