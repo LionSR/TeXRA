@@ -70,7 +70,9 @@ worth taking.
 - **The harness names a deleted app plugin.** `RETIRED_PLUGIN_FACTS`
   (`packages/harness/src/shared/schemas/rowVersions.ts`) lists
   `theory/output` and `theory/accepted`. It is a stored-format rule, so the
-  cut is a format change.
+  cut is a format change. Landed 2026-12-01 with no format change: a fact
+  of a listed plugin that owns no such kind reads as an earlier build's
+  (`factKindOf`), so the set is gone.
 
 ## 2. Held by an open PR
 

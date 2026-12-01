@@ -297,3 +297,69 @@ or deleting it would copy its body to every caller.
   (`packages/harness/src/agent/runtime/AgentLaunchContext.ts:41`) takes a
   parameter object with one field at all six call sites. This is a data-shape
   cut (pass `config`), not a forwarder.
+
+## App facts in the harness
+
+The harness (`packages/harness/src`) was searched for app facts: LaTeX and
+paper names, file extensions, TeXRA's name in logic, app plugin and tool
+names, app setting keys and branches on an app's kind. The vocabulary lane
+of the harness-general plan had already moved most of them; this sweep
+landed four more:
+
+- The usage log's wire (`log-usage-v2`: the host stamps, the `streamId`
+  name for the run id, the edge contract) moved to the app's sender
+  (`packages/texra/src/telemetry/UsageLogService.ts`); the harness gives the
+  `UsageLog` port its own record (`UsageRecordSchema`, with `runId`).
+- `RETIRED_PLUGIN_FACTS`, which named the app's `theory/*` kinds, is gone:
+  a fact of a plugin the process lists that owns no such kind reads as an
+  earlier build's (`factKindOf`, `controllers/session/rowCodec.ts`).
+- The `openFile` presentation event ("build and show it if the host can")
+  lost its last emitter with the document pipeline (#15229); the event, its
+  payload and the hosts' handlers went.
+- Harness comments that described harness behavior through TeXRA's paths,
+  tools and a deleted fact were rewritten, and the JSON-RPC suite left its
+  `test/tools/lean/` folder.
+
+### Left open
+
+- **A dead handler in the terminal chat.**
+  `packages/cli/src/chat/tui/state/subscribeApprovals.ts:103` still maps
+  `openFile: () => undefined` in `presentInTranscript`. It compiles (the
+  object passes through `Object.freeze`, so no excess-property check runs),
+  but the event no longer exists. The sweep stayed out of the TUI. Fix:
+  delete the line and the comment's last sentence above it.
+- **Claude Code's tool names in the shared transcript.**
+  `isEditLikeToolName` (`packages/harness/src/shared/tools/toolKind.ts:58`)
+  knows the names a delegated Claude Code reports (`edit`, `multiedit`) and
+  provider variants (`str_replace`, `text_editor`), because the app's
+  agent-CLI plugin records an external call as `claude:<its own name>`
+  (`packages/texra/src/tools/agentCli/claudeAgentShared.ts:202`). The
+  harness's own tools are `edit_file`. Proposed fix: the plugin records
+  the harness's canonical name for an external edit, and the classifier
+  keeps only the harness's names. That changes the tool names stored on
+  those calls' rows, so it needs a decision first.
+
+### Checked and left
+
+- `ReadTool` and `mediaInput` read PDFs and images: general media input,
+  not a LaTeX fact. `OFFICE_EXTENSIONS` (`utils/files/mimeUtils.ts`) is
+  the same.
+- `INTEROP_SKILL_DIRS` (`.agents`, `.claude`, `.codex`, `.gemini`) and the
+  `.claude-plugin` and `.codex-plugin` manifests are other agent tools'
+  formats the harness reads for any app.
+- `RunIdentity.tool` examples (`codex`, `claude_code`) are data its
+  producers set; nothing in the harness branches on them.
+- `RETIRED_ROW_KINDS` keeps `output.produced` ("a document round's
+  outputs"): a stored kind the registry lists by its spelling, never by
+  meaning.
+- `tools/jsonRpc.ts` on `./plugins`: its one importer is the app's Lean
+  server, but LSP framing over a child's stdio is general authoring
+  surface, as the harness-general plan's re-check says.
+- `TOOL_RESULT_METADATA_FIELDS` names `diagnostics`: a generic field word,
+  hidden from an MCP card's raw section, not the app's diagnostics tool.
+- No harness identifier says `paper`; the one hit is a doc example in
+  `utils/core/pathBasics.ts:71`. There is nothing to rename.
+- Comments naming TeXRA's commands (`texra history show`,
+  `texra models enabled`, `texra config` in `runRecords.ts`,
+  `computeModelOptions.ts`, `stateSettings.ts`) say who reads a value; they
+  state no rule the harness follows.
