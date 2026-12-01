@@ -15,6 +15,7 @@ import type { SqlError } from 'effect/sql/SqlError';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { withLogChannel } from '@logger/effectLog';
 import {
+  RETIRED_PLUGIN_FACTS,
   RunIdSchema,
   TOOL_CALL_STATUS,
   type DisplayRow,
@@ -28,6 +29,7 @@ import {
   type DatabaseStoreNewer,
   type StoredBlobs,
 } from '@shared/session/database';
+import type { FactKinds } from '@tools/plugins';
 import { sha256Hex } from '@utils/core/idHash';
 
 import {
@@ -40,7 +42,6 @@ import {
   EVENT_JOINS,
   RowSchema,
   type Blobs,
-  type FactTable,
   type SqlRow,
 } from './rowCodec';
 import { StoreCheckFailed } from './storeAside';
@@ -172,15 +173,14 @@ export interface RowReader {
 }
 
 /**
- * The reader of a store's rows, over the process's plugins and their fact
- * kinds. Its first strict read or `damaged` finds, on the connection, every
- * run holding an earlier build's row, which the listing (it never reads a
- * run's history) would not meet: one finding, read by the listing, history
- * and resume alike.
+ * The reader of a store's rows, over the process's plugin `factKinds`. Its
+ * first strict read or `damaged` finds, on the connection, every run holding an
+ * earlier build's row, which the listing (it never reads a run's history)
+ * would not meet: one finding, read by the listing, history and resume alike.
  */
 export function rowReader(
   { exec, path }: Pick<StoreConnection, 'exec' | 'path'>,
-  table: FactTable,
+  factKinds: FactKinds,
 ): RowReader {
   const warned = new Set<string>();
   const unopenable = new Map<RunId, UnreadableRun['reason']>();
@@ -201,6 +201,11 @@ export function rowReader(
     mark(runId, true);
     if (!earlier.has(runId)) earlier.set(runId, row);
   };
+  // Only a retired fact kind, or one past its first version, can hold an
+  // earlier build's fact.
+  const floored =
+    RETIRED_PLUGIN_FACTS.size > 0 ||
+    Object.values(factKinds).some((factKind) => factKind.version > 1);
   /** Find, once, every run holding an earlier build's row. */
   const scan = Effect.gen(function* () {
     if (scanned) return;
@@ -215,12 +220,12 @@ export function rowReader(
         new DatabaseRowEarlier({ commit, type }),
       );
     }
-    for (const row of yield* exec(RUN_PLUGIN_FACTS, [])) {
+    for (const row of floored ? yield* exec(RUN_PLUGIN_FACTS, []) : []) {
       const { logicalId, commit } = Schema.decodeUnknownSync(
         EarlierRowSchema.mapFields(Struct.omit(['type'])),
       )(row);
       const header = Result.getOrUndefined(decodeFactHeader(String(row.data)));
-      const factKind = header && factKindOf(header, commit, table);
+      const factKind = header && factKindOf(header, commit, factKinds);
       if (
         factKind &&
         Result.isFailure(factKind) &&
@@ -295,7 +300,7 @@ export function rowReader(
     );
     const events: SessionRow[] = [];
     for (const row of rows) {
-      const decoded = decodeRow(row, table, texts);
+      const decoded = decodeRow(row, factKinds, texts);
       if (Result.isSuccess(decoded)) {
         if (decoded.success !== undefined) events.push(decoded.success);
         else {

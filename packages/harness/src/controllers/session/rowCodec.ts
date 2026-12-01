@@ -32,6 +32,7 @@ import stableStringify from 'safe-stable-stringify';
 import { Effect, Predicate, Result, Schema } from 'effect';
 import {
   CURRENT_VALUE_VERSION,
+  RETIRED_PLUGIN_FACTS,
   RETIRED_ROW_KINDS,
   ROW_KINDS,
   SessionRowDraftSchema,
@@ -52,7 +53,6 @@ import {
 } from '@shared/session/database';
 import type { DraftBlob, WithBlobs } from '@shared/session/historyTurns';
 import type { FactKinds } from '@tools/plugins';
-import type { ToolTable } from '@tools/toolTable';
 import { blobAddress, sha256Hex } from '@utils/core/idHash';
 
 /** One selected store row, its columns by name, decoded where it is read. */
@@ -279,16 +279,11 @@ function parseData(data: string, blobs: Blobs): unknown {
   });
 }
 
-/** What a store reads plugin facts against: the plugins this process lists
- *  and the kinds they own. */
-export type FactTable = Pick<ToolTable, 'entries' | 'factKinds'>;
-
 /** A selected row as its event (undefined: a retired display row), or why
- *  not; a plugin fact of a plugin this process lacks reads as written
- *  (`unavailable`). */
+ *  not; a plugin fact this build lacks reads as written (`unavailable`). */
 export function decodeRow(
   input: SqlRow,
-  table: FactTable,
+  factKinds: FactKinds,
   blobs: Blobs,
 ): Result.Result<
   SessionRow | undefined,
@@ -335,7 +330,7 @@ export function decodeRow(
   if (!Result.isSuccess(parsed)) return corrupt(parsed.failure);
   const event = parsed.success;
   if (event.type !== 'plugin.fact') return Result.succeed(event);
-  const factKind = factKindOf(event, row.commit, table);
+  const factKind = factKindOf(event, row.commit, factKinds);
   if (Result.isFailure(factKind)) return Result.fail(factKind.failure);
   if (factKind.success === undefined)
     return Result.succeed({
@@ -352,11 +347,10 @@ export function decodeRow(
 
 /**
  * A stored plugin fact's header (its row's top-level `plugin`, `kind` and
- * `version`) against its fact kind: the fact kind; none when this process
- * lacks its plugin (the row reads unavailable); or a newer or an earlier
- * build's version. A kind its plugin no longer owns is one the plugin
- * retired, so its fact is an earlier build's. `decodeRow` and the reader's
- * earlier-run scan both ask it.
+ * `version`) against its fact kind: the fact kind; none when this build
+ * lacks it (the row reads unavailable); or a newer or an earlier build's
+ * version, a retired kind's being an earlier build's. `decodeRow` and the
+ * reader's earlier-run scan both ask it.
  */
 export function factKindOf(
   fact: {
@@ -365,7 +359,7 @@ export function factKindOf(
     readonly version: number;
   },
   commit: number,
-  { entries, factKinds }: FactTable,
+  factKinds: FactKinds,
 ): Result.Result<
   FactKinds[FactName] | undefined,
   DatabaseStoreNewer | DatabaseRowEarlier
@@ -373,7 +367,7 @@ export function factKindOf(
   const name = factName(fact);
   const type = pluginKind(fact.plugin, fact.kind);
   const factKind = factKinds[name];
-  if (factKind === undefined && entries.has(fact.plugin))
+  if (factKind === undefined && RETIRED_PLUGIN_FACTS.has(name))
     return Result.fail(new DatabaseRowEarlier({ commit, type }));
   if (factKind === undefined) return Result.succeed(undefined);
   if (fact.version > factKind.version)

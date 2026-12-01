@@ -265,11 +265,8 @@ export const databaseLayer = (
         row === undefined
           ? 0
           : Schema.decodeUnknownSync(EventSeqSchema)(row.seq);
-      const table = yield* ToolRegistry;
-      const store = storeConnection(sql, path, {
-        shared: false,
-        factKinds: table.factKinds,
-      });
+      const { factKinds } = yield* ToolRegistry;
+      const store = storeConnection(sql, path, { shared: false, factKinds });
       const {
         exec,
         execOne,
@@ -280,7 +277,7 @@ export const databaseLayer = (
         snapshot,
         writeFailed,
       } = store;
-      const reader = rowReader(store, table);
+      const reader = rowReader(store, factKinds);
       const decodedRows = (
         statement: string,
         params: readonly unknown[],

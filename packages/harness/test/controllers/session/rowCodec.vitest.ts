@@ -27,7 +27,7 @@ const read = (factKinds: FactKinds, version: number, value: number) =>
       seq: 1,
       at: 0,
     },
-    { entries: new Map(), factKinds },
+    factKinds,
     new Map(),
   );
 
@@ -88,7 +88,7 @@ it('reads a run.config bound to a backend this build does not have', () => {
         binding: { backend: 'openrouter', declinedRoutes: [] },
       }),
     },
-    { entries: new Map(), factKinds: {} },
+    {},
     new Map(),
   );
   expect(Result.getOrThrow(stored)).toMatchObject({
