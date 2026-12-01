@@ -323,7 +323,7 @@ landed three more:
   (`packages/harness/src/shared/schemas/rowVersions.ts`). The sweep's first
   cut read every unknown kind of a listed plugin as an earlier build's
   (`factKindOf`, `controllers/session/rowCodec.ts`), which deletes the set
-  but also catches a kind a *newer* build added to that plugin: such a
+  but also catches a kind a _newer_ build added to that plugin: such a
   store passes `storeGate` (a missing plugin kind's readable version is
   `Infinity`) and its run would then read as `earlierBuild` instead of
   keeping the fact `unavailable` (review on #15338). The same narrowing in
