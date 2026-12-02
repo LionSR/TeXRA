@@ -298,6 +298,10 @@ view's run construction and the hosts' run cards first.
 
 ### 3. A blob that does not inflate is reported as missing
 
+Landed 2026-12-02: `Blobs` holds each digest's string or why it does not
+read, so the row's damage and the `blobs` read name the cause (`blobText`,
+`rowCodec.ts`).
+
 The reader's batch inflate (`inflated`, `rowReader.ts:202`) drops a blob
 whose bytes do not decompress or do not hash to their digest
 (`catch { continue; }`); the row naming it then fails as "Blob … is

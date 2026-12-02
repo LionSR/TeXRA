@@ -244,8 +244,9 @@ export function encodeDraft(
   };
 }
 
-/** Where a row failed, never its stored text (a JSON parse error quotes it). */
-function causeOf(error: unknown): string {
+/** Where a row or a blob failed, never its stored text (a JSON parse error
+ *  quotes it). */
+export function causeOf(error: unknown): string {
   if (error instanceof SyntaxError) return 'not JSON';
   // The rendered issue names what was expected and where, never the value.
   if (error instanceof Schema.SchemaError)
@@ -264,22 +265,30 @@ export const RowSchema = Schema.Struct({
   at: Schema.Int,
   data: Schema.String,
 });
-/** A batch's blobs, inflated and verified by the reader, by digest. */
-export type Blobs = ReadonlyMap<string, string>;
+/** A batch's blobs the reader fetched, by digest: each one's string,
+ *  inflated and verified, or why it does not read. */
+export type Blobs = ReadonlyMap<string, Result.Result<string, string>>;
+
+/** The string stored under `digest`, or why there is none: the store does
+ *  not hold it, or its bytes do not read. */
+export const blobText = (
+  blobs: Blobs,
+  digest: string,
+): Result.Result<string, string> =>
+  blobs.get(digest) ?? Result.fail(`Blob ${digest} is missing`);
 
 const jsonObject = Schema.decodeUnknownSync(Schema.JsonObject);
 
-/** `data`, its references inflated from `blobs` (one missing throws) and
- *  its escaped keys restored. */
+/** `data`, its references inflated from `blobs` (one that does not read
+ *  throws why) and its escaped keys restored. */
 function parseData(data: string, blobs: Blobs): unknown {
   if (!/"\$+b":/.test(data)) return JSON.parse(data);
   return JSON.parse(data, (_key, value: unknown) => {
     if (!Predicate.isObject(value)) return value;
     if (!('$b' in value)) return renameRefShaped(value, (key) => key.slice(1));
-    const digest = String(value.$b);
-    const text = blobs.get(digest);
-    if (text === undefined) throw new Error(`Blob ${digest} is missing`);
-    return text;
+    const text = blobText(blobs, String(value.$b));
+    if (Result.isFailure(text)) throw new Error(text.failure);
+    return text.success;
   });
 }
 
