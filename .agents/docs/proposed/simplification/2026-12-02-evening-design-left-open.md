@@ -259,6 +259,12 @@ whether the view writes the row and, apart from that, which derived snapshot
 carries it. Held back: the reader that keys on it is the webview's number row
 (`packages/texra/src/ui/settings/components/shared/stateSettingRows.ts`).
 
+- **`subscriptionAccess.ts` still restates a setting write's error as
+  `ConfigWriteFailed | Error`** (`packages/harness/src/model/subscriptionAccess.ts`).
+  `Settings.set` now fails with `ConfigWriteFailed | StateWriteFailed`; the
+  restated type compiles as it is and can follow, but the file is
+  subscription code, which the sweep leaves to the owner.
+
 ### Checked and left
 
 - `invalidatesModelOptions` on the coding-plan rows (2026-11-30 data
