@@ -1,35 +1,24 @@
 /**
- * Untruncated text plus the measurements a host needs to paint an elided
- * form of it.
+ * Untruncated text, and the head/tail elision a host applies to it.
  *
  * Every text a transcript row carries is complete. A host that cannot show
  * all of it picks a head/tail budget at paint time and calls
- * {@link elideText}; the counts it reports ("+N lines") come from the same
- * measurement both hosts hold, so a terminal and a webview can never disagree
- * on how much was hidden. Nothing here knows about terminal columns — width
- * is applied by the painter, never by the model.
+ * {@link elideText}, which counts the lines it hid ("+N lines") the same way
+ * on every host. Nothing here knows about terminal columns — width is
+ * applied by the painter, never by the model.
  */
 import yaml from 'yaml';
 
-import { collapseWhitespace, splitContentLines } from '@utils/text/stringUtils';
+import { splitContentLines } from '@utils/text/stringUtils';
 
 /** One text-bearing field of a transcript row. */
 export interface TranscriptText {
-  /** Lines in the untruncated text; a trailing newline is not a line. */
-  readonly lineCount: number;
   /** The complete text, as the producer wrote it; a model or log text
    *  without the zero-width characters and blank lines it led with. */
   readonly full: string;
-  /** Whitespace-collapsed single line — still untruncated. For one-line
-   *  density paints and for equality tests between two texts. */
-  readonly oneLine: string;
 }
 
-const EMPTY_TRANSCRIPT_TEXT: TranscriptText = {
-  full: '',
-  oneLine: '',
-  lineCount: 0,
-};
+const EMPTY_TRANSCRIPT_TEXT: TranscriptText = { full: '' };
 
 /** Zero-width characters, which paint nothing on any host. */
 const ZERO_WIDTH = /\u200B|\u200C|\u200D|\uFEFF/g;
@@ -43,12 +32,7 @@ export function paintsNothing(text: string): boolean {
 }
 
 export function transcriptText(raw: string): TranscriptText {
-  if (!raw) return EMPTY_TRANSCRIPT_TEXT;
-  return {
-    full: raw,
-    oneLine: collapseWhitespace(raw),
-    lineCount: splitContentLines(raw).length,
-  };
+  return raw ? { full: raw } : EMPTY_TRANSCRIPT_TEXT;
 }
 
 /** Head/tail line budget a host chooses for one paint. */

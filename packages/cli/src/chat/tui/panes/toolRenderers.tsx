@@ -15,7 +15,10 @@
 import stringWidth from 'string-width';
 
 // Local imports - shared schemas and utilities
-import { truncateWithEllipsis } from '@texra-ai/worldline/schemas';
+import {
+  collapseWhitespace,
+  truncateWithEllipsis,
+} from '@texra-ai/worldline/schemas';
 import {
   type ToolSection,
   type ToolSectionFile,
@@ -254,7 +257,7 @@ function isHeaderRedundantSection(
   if (section.kind !== 'code' || section.label !== '') return false;
   if (section.language === 'yaml') return true;
   if (section.language !== 'shell') return false;
-  return !isBashKind || section.text.oneLine === headerPreview;
+  return !isBashKind || collapseWhitespace(section.text.full) === headerPreview;
 }
 
 /**
