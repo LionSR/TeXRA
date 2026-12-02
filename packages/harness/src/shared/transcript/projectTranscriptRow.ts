@@ -292,9 +292,6 @@ export function logPayloadRow(
         label: 'Context window',
         value: formatCompactTokenCount(data.contextWindow),
       });
-      if (data.details) {
-        items.push({ key: 'details', label: 'Details', value: data.details });
-      }
       return {
         ...base,
         kind: 'contextManagement',
