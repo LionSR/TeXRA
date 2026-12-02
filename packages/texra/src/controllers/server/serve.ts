@@ -24,7 +24,7 @@
  * (its hold on the project's store), before its socket closes: the socket
  * closing is what tells a client the stores are free. Every
  * fact the lifetime follows is a published one (the projects' load, the
- * admissions, the watch streams), never a poll.
+ * tasks starting, the watch streams), never a poll.
  */
 import * as NodeSocketServer from '@effect/platform-node/NodeSocketServer';
 import {
@@ -440,7 +440,7 @@ export const serve = Effect.fn('server.serve')(function* (
   // A drain ends once no task is at work and none is starting. The
   // projects' load is the trigger; the decision reads the registries, which
   // hold a run as its start ends, where the view shows it only once its
-  // rows fold.
+  // rows are applied.
   yield* Effect.forkScoped(
     facts.pipe(
       Stream.filterEffect(([now]) =>

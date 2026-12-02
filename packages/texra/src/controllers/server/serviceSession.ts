@@ -3,8 +3,8 @@
  * window drives when its runs run in `texra serve`. Starts, resumes and
  * requests are procedures of the service, so this window writes nothing to
  * the run history; the view it reads run state from is the service's
- * listing folded here, and a watch is the service's feed, read back as the
- * fold inputs it carries.
+ * listing applied here, and a watch is the service's feed, read back as the
+ * view inputs it carries.
  */
 import {
   type RunId,
@@ -268,7 +268,7 @@ const taskFailed = (prefix: string) => (error: TaskFailed) =>
 
 /**
  * The session of `workspace` in the service, keyed by `roots.storage` (the
- * session's storage root, as this window spells it). The view it folds
+ * session's storage root, as this window spells it). The view it builds
  * lives for the caller's scope.
  */
 export const serviceSession = Effect.fn('serviceSession')(function* (
@@ -375,13 +375,13 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       ),
     );
   /** The run's stored end from the service's answer, whatever its outcome,
-   *  held until this window's fold shows it too: the answer and the fold's
+   *  held until this window's view shows it too: the answer and the view's
    *  `task.watch` stream arrive apart, so an end that went by the answer
    *  alone could find the window still showing the run live, or a resumed
    *  run with the outcome its previous activation left. Held until this
-   *  window's fold is at or past `at`, the log's commit when the service
-   *  answered, where it holds the run's end, or its removal. The fold-aware
-   *  stream ends the wait with the fold, never parks on it. */
+   *  window's view is at or past `at`, the log's commit when the service
+   *  answered, where it holds the run's end, or its removal. The view-aware
+   *  stream ends the wait with the view, never blocks on it. */
   const endOf = ({
     at,
     ...end
@@ -399,7 +399,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       (client) => requestOnService(client, workspace, runtimeRequest),
     );
   // The watch names its runs to this window's own view too, so the view
-  // folds their transcripts while it runs; each service the link holds
+  // applies their transcripts while it runs; each service the link holds
   // serves it from the cursor it last delivered.
   const watch: Session['view']['watch'] = (set, from) =>
     Stream.unwrap(
