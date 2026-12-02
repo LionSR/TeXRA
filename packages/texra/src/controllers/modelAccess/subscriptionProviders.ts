@@ -202,7 +202,7 @@ export interface SubscriptionProvider {
 
 /** What a sign-out reports beside the sign-out itself: why the provider's
  *  subscription preference could not be turned off, when it could not. */
-export interface SubscriptionSignOutResult {
+interface SubscriptionSignOutResult {
   readonly preferenceError?: string;
 }
 
