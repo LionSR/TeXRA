@@ -322,7 +322,7 @@ export class WelcomePage extends TexraElement {
           >`,
         })
       : renderRow({
-          lead: waIcon('triangle-exclamation'),
+          lead: waIcon(statusGlyph({ tone: 'warning' })),
           name: model.label,
           end: html`<span class="quiet">${access}</span>`,
         });

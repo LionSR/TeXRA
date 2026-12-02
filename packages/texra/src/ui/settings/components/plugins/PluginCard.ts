@@ -418,7 +418,7 @@ export class PluginCard extends TexraElement {
           ${
             problem
               ? renderStatusBadge({
-                  icon: waIcon('triangle-exclamation'),
+                  icon: waIcon(statusGlyph({ tone: 'warning' })),
                   label: problem,
                   className: 'plugin-badge',
                 })
