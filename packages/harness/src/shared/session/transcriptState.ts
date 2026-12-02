@@ -16,6 +16,7 @@ import {
 } from '@shared/schemas';
 import type { CompactionActivityProjection } from '@shared/runs/compactionActivityProjection';
 import type { RunLabels } from '@shared/tools/executionsDisplay';
+import type { ToolRowModelContext } from '@shared/transcript/toolRowModel';
 import {
   compactionActivityRow,
   type StreamingTextRow,
@@ -27,20 +28,11 @@ import {
   streamingTextRow,
   toolRow,
   type LogRowPayload,
-  type RowRunFacts,
   type ToolCallFacts,
 } from '@shared/transcript/projectTranscriptRow';
 
 import { ownCopy } from './runRows';
 import type { TranscriptView } from './sessionView';
-
-/** What a run's transcript is built under. */
-export interface TranscriptContext {
-  /** The surface shows debug-level log rows. */
-  readonly debug: boolean;
-  /** The session's runs by id, for the `executions` tool header. */
-  readonly runLabels?: RunLabels;
-}
 
 // ---------------------------------------------------------------------------
 // Working state (never on the view)
@@ -152,14 +144,20 @@ type DraftArrays = {
 // ---------------------------------------------------------------------------
 
 /**
- * A run's working state, and the arrays the current update call created:
- * those are written in place. Any other array belongs to a transcript already
- * returned, so it is copied on its first write; one call copies each array at
- * most once, however many events it applies.
+ * A run's working state, the arrays the current update call created, and
+ * what its rows read of the run and the session. The arrays are written in
+ * place; any other array belongs to a transcript already returned, so it is
+ * copied on its first write, and one call copies each array at most once,
+ * however many events it applies.
  */
 export interface TranscriptWork {
   readonly ix: TranscriptIndexes;
   readonly owned: WeakSet<object>;
+  /** The surface shows debug-level log rows. */
+  readonly debug: boolean;
+  /** The session's runs by id, for the `executions` tool header and a
+   *  message's sender; a cold read has none. */
+  readonly runLabels?: RunLabels;
   /** Nobody drives the run's turn: a card still open paints as
    *  interrupted. A cold read, which knows no holder, says false. */
   readonly interrupted: boolean;
@@ -240,7 +238,6 @@ export function upsertCompactionRows(
 /** One event's working copy: the next value and the slots it wrote. */
 export interface TranscriptUpdate extends TranscriptWork {
   readonly next: TranscriptDraft;
-  readonly ctx: TranscriptContext;
   readonly at: number;
   /** The event's durable coordinates: the id of a row it appends. */
   readonly stampId: string;
@@ -263,7 +260,7 @@ export function open(
     seqNo: d.ix.appended,
     timestamp: d.at,
     level,
-    verbose: d.ctx.debug,
+    verbose: d.debug,
     messageType,
     ...(final ? { finalSeqNo: (d.ix.finalized += 1) } : {}),
   };
@@ -297,7 +294,7 @@ export function takesLiveText(slot: RowState): boolean {
 export function slotRow(
   slot: RowState,
   live: string | undefined,
-  run: RowRunFacts,
+  run: ToolRowModelContext,
 ): TranscriptRow | undefined {
   switch (slot.kind) {
     case 'text': {
@@ -338,10 +335,7 @@ export function paint(d: TranscriptUpdate, slot: RowState): void {
   if (takesLive && slot.kind === 'text' && slot.text && !ix.live.has(id)) {
     ix.live.set(id, slot.text);
   }
-  const row = slotRow(slot, takesLive ? ix.live.get(id) : undefined, {
-    runLabels: d.ctx.runLabels,
-    interrupted: d.interrupted,
-  });
+  const row = slotRow(slot, takesLive ? ix.live.get(id) : undefined, d);
   if (row) upsertRow(d, next, row);
   const at = ix.rowIndex.get(id);
   const current = at === undefined ? undefined : next.rows[at];

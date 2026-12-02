@@ -44,7 +44,6 @@ import {
   write,
   type TranscriptUpdate,
   type RowState,
-  type TranscriptContext,
   type TranscriptWork,
 } from './transcriptState';
 import { standingAfter, type RunStanding } from './runRowReads';
@@ -320,12 +319,10 @@ export function applyTranscriptEvent(
   transcript: TranscriptView,
   work: TranscriptWork,
   event: SessionRow,
-  ctx: TranscriptContext,
 ): TranscriptView {
   const d: TranscriptUpdate = {
     ...work,
     next: { ...transcript },
-    ctx,
     at: event.at,
     stampId: JSON.stringify([event.aggregateId, event.seq]),
     written: [],
@@ -380,6 +377,7 @@ export function buildRunTranscript(
   const work: TranscriptWork = {
     ix: emptyTranscriptIndexes(),
     owned: new WeakSet(),
+    debug,
     interrupted: false,
   };
   let transcript = emptyTranscript();
@@ -388,9 +386,8 @@ export function buildRunTranscript(
   if (start.type !== 'run.start' || start.seq !== 1) {
     throw new Error('A transcript read must begin with its creation row.');
   }
-  const ctx: TranscriptContext = { debug };
   for (const event of events) {
-    transcript = applyTranscriptEvent(transcript, work, event, ctx);
+    transcript = applyTranscriptEvent(transcript, work, event);
   }
   return transcript;
 }

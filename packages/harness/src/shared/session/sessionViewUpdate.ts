@@ -298,12 +298,19 @@ function runWork(u: Update, runId: RunId): RunWork {
   return work;
 }
 
-/** The run's transcript working state, with the arrays this call owns. A
- *  card can be open only while the run's rows say it is running, so a turn
- *  that is over with one open is a run nobody holds: interrupted. */
+/** The run's transcript working state, with the arrays this call owns and
+ *  what its rows read of the view. A card can be open only while the run's
+ *  rows say it is running, so a turn that is over with one open is a run
+ *  nobody holds: interrupted. */
 function transcriptWork(u: Update, runId: RunId): TranscriptWork {
   const work = runWork(u, runId);
-  return { ix: work.transcript, owned: u.owned, interrupted: work.turnOver };
+  return {
+    ix: work.transcript,
+    owned: u.owned,
+    debug: u.view.debug,
+    runLabels: u.view.runs,
+    interrupted: work.turnOver,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -490,7 +497,7 @@ function withAggregates(u: Update, run: RunView): RunView {
   // the transcript's boundary; one whose holder went away has written no
   // such row, so its open cards read as interrupted until a holder returns.
   const tWork = transcriptWork(u, next.id);
-  const cards = repaintOpenCards(next.transcript, tWork, u.view.runs);
+  const cards = repaintOpenCards(next.transcript, tWork);
   const transcript = turnOver ? finishOpenCompactions(cards, tWork) : cards;
   return withTranscriptFacts(
     u,
@@ -661,7 +668,6 @@ function applyTextChunk(u: Update, chunk: TextChunk): boolean {
     run.transcript,
     transcriptWork(u, run.id),
     chunk,
-    u.view.runs,
   );
   if (applied.outcome === 'repainted')
     setRun(u, { ...run, transcript: applied.transcript });
@@ -938,10 +944,6 @@ function applyTranscriptRow(u: Update, event: DisplayRow): boolean {
     run.transcript,
     transcriptWork(u, run.id),
     event,
-    {
-      debug: u.view.debug,
-      runLabels: u.view.runs,
-    },
   );
   u.view.transcriptSeq = writable(u, u.view.transcriptSeq).set(
     event.aggregateId,

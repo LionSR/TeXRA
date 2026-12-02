@@ -4,7 +4,6 @@
  */
 import { type TextChunk } from '@shared/schemas';
 import { finalizeCompactionActivities } from '@shared/runs/compactionActivityProjection';
-import type { RunLabels } from '@shared/tools/executionsDisplay';
 
 import {
   rowById,
@@ -44,7 +43,6 @@ export function applyLiveText(
   transcript: TranscriptView,
   work: TranscriptWork,
   chunk: TextChunk,
-  runLabels: RunLabels,
 ): LiveTextOutcome {
   const { ix } = work;
   const slot = ix.slots.get(chunk.rowId);
@@ -60,8 +58,7 @@ export function applyLiveText(
   ix.live.set(chunk.rowId, text);
   // A chunk ahead of its row: the row paints when its event is applied,
   // joined with this text. A stream whose text is still blank paints none.
-  const row =
-    slot && slotRow(slot, text, { runLabels, interrupted: work.interrupted });
+  const row = slot && slotRow(slot, text, work);
   if (row === undefined) return HELD;
   const next: TranscriptDraft = { ...transcript };
   upsertRow(work, next, row);
@@ -85,16 +82,12 @@ export function clearLiveText(ix: TranscriptIndexes): void {
 export function repaintOpenCards(
   transcript: TranscriptView,
   work: TranscriptWork,
-  runLabels: RunLabels,
 ): TranscriptView {
   const { ix } = work;
   let next: TranscriptDraft | undefined;
   for (const slot of ix.slots.values()) {
     if (slot.kind !== 'tool' || !takesLiveText(slot)) continue;
-    const row = slotRow(slot, ix.live.get(slot.base.id), {
-      runLabels,
-      interrupted: work.interrupted,
-    });
+    const row = slotRow(slot, ix.live.get(slot.base.id), work);
     if (row === undefined) continue;
     next ??= { ...transcript };
     upsertRow(work, next, row);

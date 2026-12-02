@@ -52,7 +52,7 @@ export function recordLogRow(
   d: TranscriptUpdate,
   event: Extract<TraceRowFields, { type: 'log' }>,
 ): void {
-  if (event.level === 'debug' && !d.ctx.debug) return;
+  if (event.level === 'debug' && !d.debug) return;
   const messageType = event.messageType ?? MESSAGE_TYPES.DEFAULT;
   const text = event.message;
   const decoded = decodeLogPayload(messageType, event.data);
