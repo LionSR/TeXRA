@@ -1,8 +1,20 @@
-import { Result, Schema } from 'effect';
-import { expect, it } from 'vitest';
+// Third-party imports
+import { it } from '@effect/vitest';
+import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
+import * as Reactivity from 'effect/reactivity/Reactivity';
+import { Effect, Result, Schema } from 'effect';
+import { expect } from 'vitest';
 
+// Local imports - store boundary
 import { factName, RunIdSchema } from '@texra-ai/worldline/schemas';
-import { decodeRow, encodeDraft } from '@controllers/session/rowCodec';
+import {
+  decodeRow,
+  encodeDraft,
+  EVENT_COLUMNS,
+  EVENT_FROM,
+} from '@controllers/session/rowCodec';
+import { rowReader } from '@controllers/session/rowReader';
+import { PROJECT_SCHEMA } from '@controllers/session/storeSchema';
 import { ROW_KINDS } from '@shared/schemas';
 import type { FactKinds } from '@tools/plugins';
 
@@ -125,3 +137,111 @@ it('reads a run.config bound to a backend this build does not have', () => {
     binding: { backend: 'openrouter', declinedRoutes: [] },
   });
 });
+
+/** A fact row's stored payload. */
+const fact = (plugin: string, kind: string, version: unknown) =>
+  JSON.stringify({ plugin, kind, version, value: 2 });
+
+// Failure modes: the first strict read misses a run holding an earlier
+// build's plugin fact (one below its kind's version, or of a kind its
+// plugin retired, its value a blob reference or not), or names another of
+// its rows than the first; or it marks a run holding a current fact, a
+// newer build's kind of a listed plugin, an unlisted plugin's fact, a
+// non-fact row, or a payload it cannot read (malformed JSON, a string
+// version), which `decodeRow` judges when a read meets it.
+it.effect("finds every run holding an earlier build's plugin fact", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqliteClient.make({
+      filename: ':memory:',
+      disableWAL: true,
+    });
+    for (const statement of PROJECT_SCHEMA.tables) yield* sql.unsafe(statement);
+    const blobbed = encodeDraft({
+      type: 'plugin.fact',
+      aggregateId: RunIdSchema.make('aa0007'),
+      plugin: 'example',
+      kind: 'count',
+      version: 1,
+      value: 'x'.repeat(5000),
+    }).data;
+    expect(blobbed).toContain('"$b"');
+    const rows: readonly (readonly [string, string, string])[] = [
+      ['aa0001', 'plugin.fact', fact('example', 'count', 1)],
+      ['aa0002', 'plugin.fact', fact('example', 'count', 2)],
+      ['aa0003', 'plugin.fact', fact('example', 'added', 1)],
+      ['aa0004', 'plugin.fact', fact('example', 'gone', 3)],
+      [
+        'aa0005',
+        'plugin.fact',
+        '{"plugin":"example","kind":"count","version":1',
+      ],
+      ['aa0006', 'plugin.fact', fact('example', 'count', '1')],
+      ['aa0007', 'plugin.fact', blobbed],
+      ['aa0008', 'plugin.fact', fact('other', 'count', 1)],
+      ['aa0009', 'run.description', fact('example', 'count', 1)],
+      ['aa0001', 'plugin.fact', fact('example', 'gone', 1)],
+    ];
+    for (const [seq, [runId, type, data]] of rows.entries()) {
+      yield* sql.unsafe(
+        `INSERT OR IGNORE INTO event_sequence (kind, logical_id, uid, seq)
+          VALUES ('run', ?, ?, 1)`,
+        [runId, runId],
+      );
+      yield* sql.unsafe(
+        `INSERT INTO event (aggregate, seq, type, version, at, data)
+          VALUES ((SELECT id FROM event_sequence WHERE logical_id = ?),
+            ?, ?, 1, 0, ?)`,
+        [runId, seq + 1, type, data],
+      );
+    }
+    const reader = rowReader(
+      {
+        exec: (statement, params) => sql.unsafe(statement, params),
+        path: 'store',
+      },
+      {
+        [factName({ plugin: 'example', kind: 'count' })]: {
+          plugin: 'example',
+          kind: 'count',
+          version: 2,
+          schema: Schema.Int,
+          fork: 'drop',
+        },
+        [factName({ plugin: 'example', kind: 'total' })]: {
+          plugin: 'example',
+          kind: 'total',
+          version: 1,
+          schema: Schema.Int,
+          fork: 'drop',
+        },
+        [factName({ plugin: 'example', kind: 'gone' })]: 'retired',
+      },
+    );
+    const damaged = yield* reader.damaged;
+    expect(damaged.toSorted((a, b) => a.runId.localeCompare(b.runId))).toEqual(
+      ['aa0001', 'aa0004', 'aa0007'].map((runId) => ({
+        runId,
+        reason: 'earlierBuild',
+      })),
+    );
+    for (const [runId, commit, type] of [
+      ['aa0001', 1, 'plugin.fact/example/count'],
+      ['aa0004', 4, 'plugin.fact/example/gone'],
+    ] as const) {
+      const refusal = yield* Effect.flip(
+        reader.read(
+          yield* sql.unsafe<Record<string, unknown>>(
+            `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM} WHERE s.logical_id = ?`,
+            [runId],
+          ),
+          true,
+        ),
+      );
+      expect(refusal).toMatchObject({
+        _tag: 'DatabaseRowEarlier',
+        commit,
+        type,
+      });
+    }
+  }).pipe(Effect.provide(Reactivity.layer)),
+);

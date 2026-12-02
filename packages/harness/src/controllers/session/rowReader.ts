@@ -9,7 +9,7 @@
  */
 import { zstdDecompressSync } from 'node:zlib';
 
-import { Effect, Result, Schema, Struct } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 import type { SqlError } from 'effect/sql/SqlError';
 
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
@@ -37,9 +37,8 @@ import {
   decodeRow,
   EARLIER_AGGREGATE_PARENTS,
   EARLIER_RUNS,
-  factKindOf,
+  earlierFactRuns,
   EVENT_COLUMNS,
-  EVENT_FROM,
   EVENT_JOINS,
   RowSchema,
   type Blobs,
@@ -121,32 +120,13 @@ const INLINE_BLOBS = `SELECT DISTINCT b.digest AS digest, b.value AS value
 const decodeCommit = Schema.decodeUnknownSync(Schema.Int);
 const decodeRunId = Schema.decodeUnknownSync(RunIdSchema);
 const readSqlRow = Schema.decodeUnknownSync(RowSchema);
-/** An earlier-build run row, as `EARLIER_RUNS` and
+/** An earlier-build run row, as `EARLIER_RUNS`, `earlierFactRuns` and
  *  `EARLIER_AGGREGATE_PARENTS` select it. */
 const EarlierRowSchema = Schema.Struct({
   logicalId: Schema.String,
   commit: Schema.Int,
   type: Schema.String,
 });
-
-/** Every run's plugin fact, its envelope and raw payload: a fact's version
- *  is in its payload, read in TypeScript. Large strings are blob refs, so
- *  the payload's header is small; no blob is joined or inflated. */
-const RUN_PLUGIN_FACTS = `SELECT s.logical_id AS logicalId, e."commit" AS "commit",
-  e.data AS data FROM ${EVENT_FROM}
-  WHERE s.kind = 'run' AND e.type = 'plugin.fact'`;
-
-/** A plugin fact row's header: the top-level fields `decodeRow` reads. A
- *  row this cannot read is left to `decodeRow`, which reads it as damaged. */
-const decodeFactHeader = Schema.decodeUnknownResult(
-  Schema.fromJsonString(
-    Schema.Struct({
-      plugin: Schema.String,
-      kind: Schema.String,
-      version: Schema.Int,
-    }),
-  ),
-);
 
 /** A selected row's reader, and the runs it found it cannot open. */
 export interface RowReader {
@@ -204,17 +184,14 @@ export function rowReader(
     mark(runId, true);
     if (!earlier.has(runId)) earlier.set(runId, row);
   };
-  // Only a retired fact kind, or one past its first version, can hold an
-  // earlier build's fact.
-  const floored = Object.values(factKinds).some(
-    (factKind) => factKind === 'retired' || factKind.version > 1,
-  );
+  const earlierFacts = earlierFactRuns(factKinds);
   /** Find, once, every run holding an earlier build's row. */
   const scan = Effect.gen(function* () {
     if (scanned) return;
     for (const row of [
       ...(yield* exec(...EARLIER_RUNS)),
       ...(yield* exec(EARLIER_AGGREGATE_PARENTS, [])),
+      ...(earlierFacts === null ? [] : yield* exec(...earlierFacts)),
     ]) {
       const { logicalId, commit, type } =
         Schema.decodeUnknownSync(EarlierRowSchema)(row);
@@ -222,19 +199,6 @@ export function rowReader(
         decodeRunId(logicalId),
         new DatabaseRowEarlier({ commit, type }),
       );
-    }
-    for (const row of floored ? yield* exec(RUN_PLUGIN_FACTS, []) : []) {
-      const { logicalId, commit } = Schema.decodeUnknownSync(
-        EarlierRowSchema.mapFields(Struct.omit(['type'])),
-      )(row);
-      const header = Result.getOrUndefined(decodeFactHeader(String(row.data)));
-      const factKind = header && factKindOf(header, commit, factKinds);
-      if (
-        factKind &&
-        Result.isFailure(factKind) &&
-        factKind.failure._tag === 'DatabaseRowEarlier'
-      )
-        markEarlier(decodeRunId(logicalId), factKind.failure);
     }
     scanned = true;
   });

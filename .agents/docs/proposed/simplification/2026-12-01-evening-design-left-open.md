@@ -254,6 +254,13 @@ It was written and checked against sample rows on `node:sqlite`, but no
 suite covers the scan, so it was held back from the PR: land it with a
 reader test over an earlier, current, newer, retired and malformed fact.
 
+Landed 2026-12-02: `earlierFactRuns` (`rowCodec.ts`) is that query, read
+by the reader's scan beside `EARLIER_RUNS`; `RUN_PLUGIN_FACTS`,
+`decodeFactHeader`, `floored` and the second loop are gone, and
+`factKindOf` is `decodeRow`'s alone. The reader test in
+`packages/harness/test/controllers/session/rowCodec.vitest.ts` was written
+against the TypeScript scan first.
+
 ### 1. The aggregate `kind` column only ever holds `run`
 
 Every aggregate this build writes is a run (`aggregateColumns`,

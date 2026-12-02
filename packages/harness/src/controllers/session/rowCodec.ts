@@ -168,6 +168,43 @@ export const EARLIER_RUNS: readonly [string, readonly unknown[]] =
   ]);
 
 /**
+ * The query, with its parameter, for the runs holding a plugin fact an
+ * earlier build wrote, each with its first such fact, or null when no kind
+ * of `factKinds` can hold one: bound as one `json_each(?)` list of
+ * `[plugin/kind, version]` pairs, the version each kind reads from: none of
+ * a retired kind, its own of a kind past its first version. A payload whose
+ * `plugin`, `kind` and `version` are not a JSON object's two strings and an
+ * integer is left to `decodeRow` (`CASE` reads the JSON only once it is
+ * valid). Large strings are blob references, so the header is read without
+ * inflating any.
+ */
+export function earlierFactRuns(
+  factKinds: FactKinds,
+): readonly [string, readonly unknown[]] | null {
+  const floors = Object.entries(factKinds).flatMap(([name, factKind]) => {
+    if (factKind === 'retired') return [[name, Number.MAX_SAFE_INTEGER]];
+    return factKind.version > 1 ? [[name, factKind.version]] : [];
+  });
+  if (floors.length === 0) return null;
+  return [
+    `SELECT s.logical_id AS logicalId, min(e."commit") AS "commit",
+      'plugin.fact/' || (k.value ->> 0) AS type
+    FROM event e CROSS JOIN json_each(?) k ${EVENT_JOINS}
+    WHERE s.kind = 'run' AND e.type = 'plugin.fact'
+      AND CASE WHEN json_valid(e.data) THEN
+        json_type(e.data, '$.plugin') = 'text'
+        AND json_type(e.data, '$.kind') = 'text'
+        AND json_type(e.data, '$.version') = 'integer'
+        AND (e.data ->> '$.plugin') || '/' || (e.data ->> '$.kind')
+          = k.value ->> 0
+        AND e.data ->> '$.version' < k.value ->> 1
+      ELSE 0 END
+    GROUP BY s.logical_id`,
+    [JSON.stringify(floors)],
+  ];
+}
+
+/**
  * The runs an aggregate of another kind than a run's hangs under (a
  * plugin's own aggregate an earlier build wrote, collected with its run),
  * each with that aggregate's first row: what the run decided from those
@@ -366,10 +403,10 @@ export function decodeRow(
  * A stored plugin fact's header (its row's top-level `plugin`, `kind` and
  * `version`) against its fact kind: the fact kind; none when this build
  * lacks it (the row reads unavailable); or a newer or an earlier build's
- * version, a kind its plugin retired being an earlier build's. `decodeRow` and the
- * reader's earlier-run scan both ask it.
+ * version, a kind its plugin retired being an earlier build's
+ * ({@link earlierFactRuns} finds a store's earlier ones by the same rule).
  */
-export function factKindOf(
+function factKindOf(
   fact: {
     readonly plugin: string;
     readonly kind: string;

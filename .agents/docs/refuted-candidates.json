@@ -879,7 +879,7 @@
         {
           "file": "packages/harness/src/controllers/session/rowCodec.ts",
           "symbol": "factKindOf",
-          "signature": "export function factKindOf(fact: { readonly plugin: string; readonly kind: string; readonly version: number; }, commit: number, factKinds: FactKinds): Result.Result<FactKinds[FactName] | undefined, DatabaseStoreNewer | DatabaseRowEarlier> {…}"
+          "signature": "function factKindOf(fact: { readonly plugin: string; readonly kind: string; readonly version: number; }, commit: number, factKinds: FactKinds): Result.Result<FactKind | undefined, DatabaseStoreNewer | DatabaseRowEarlier> {…}"
         },
         {
           "file": "packages/harness/src/shared/schemas/traceDocument.ts",
