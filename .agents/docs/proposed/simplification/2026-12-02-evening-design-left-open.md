@@ -102,3 +102,95 @@ Checked and left:
   the session's rejection never starts the twelve retries.
 - `ApprovalGrants.limit` as a one-value flag: recorded on 2026-11-27 and
   2026-11-28, still a row-version change for a name.
+
+## The transcript row model
+
+The problem this part of the sweep fixed: facts the row model holds that a
+reader decided again, and facts the rows carry or the working state keeps
+that nothing reads. What landed: the transcript work carries what its rows
+read of the run (`TranscriptContext` and `RowRunFacts` gone); `isFinalRow`
+decides each kind once; a cut call's note is its row model's error
+(`CUT_BY_RUN_END_NOTE` no longer exported from `./transcript`); rows drop
+`messageType`; `TranscriptText` drops `oneLine` and `lineCount`;
+`thinkingActive` reads the newest thinking row from the rows
+(`thinkingRowId` gone); a tool row's withheld output says whether the row
+already paints it (`ToolOutputSuppression` gone).
+
+### Open
+
+1. **Every row carries the view's debug flag as `verbose`.** `open` stamps
+   `verbose: d.debug` on every row
+   (`packages/harness/src/shared/session/transcriptState.ts:249`), while
+   `SessionView.debug` says the flag is "never stamped onto a row"
+   (`packages/harness/src/shared/session/sessionView.ts:334`). Its one
+   reader is the web's plain log line
+   (`packages/texra/src/ui/progress/formatters/logFormatters/messageFormatters.ts:188`),
+   which shows a level column in debug mode. Proposed: the formatter reads
+   the view's `debug` and `TranscriptRowBase.verbose` goes. The web
+   formatters take a row and the host's tools (`formatLogEntry`), not the
+   view, so the flag needs a path into them first; that is the UI sweep's
+   code.
+2. **`TranscriptText` is a one-field wrapper.** After its measures went it
+   holds `full` alone, and every reader writes `.full`. It stays an object
+   because the terminal keys its sanitized copies by the text object
+   (`SAFE_TEXT_CACHE`,
+   `packages/cli/src/chat/tui/render/transcriptRowLines.ts:33`), which a
+   string cannot be in a `WeakMap`. Proposed: rows carry strings, and the
+   terminal sanitizes per paint or keys a bounded cache by row id. A public
+   `./transcript` change across about forty reads; it needs the terminal's
+   paint cost measured first.
+3. **A resumed call's card reads final while it runs.** A `tool.start` that
+   reopens a card the run's end cut keeps its envelope's `finalSeqNo`
+   (`packages/harness/src/shared/session/transcriptUpdate.ts:152`), so
+   `isFinalRow` (`packages/harness/src/shared/transcript/transcriptRow.ts:252`)
+   answers true for an in-progress card and the view's `finalRows` prefix
+   covers it; an append-only scrollback has already printed it as cut and
+   never shows the resumed call. Proposed: the reopen drops `finalSeqNo`
+   (the card finishes again on its result). That changes what the terminal
+   prints on a resume, so it needs a check of the scrollback's flush
+   (`packages/cli/src/chat/tui/state/transcript.ts:52`) first.
+4. **The run's latest line reads a tool card's summary off its log.**
+   `operationalLatestLine` calls `toolCallTexts(row.log).headerSummary`
+   (`packages/harness/src/shared/session/sessionViewUpdate.ts:564`) on every
+   update for each tool row it walks, a reading `toolRowModel` already made
+   for the row. The row's `model.headerPreview` is not the same text (a
+   bash call's description leads it, a summary is cut where it quotes
+   output), so reading it would change the line hosts show under a script
+   run. Proposed: decide whether the latest line should be the header
+   preview; if so, read it and drop the second `toolCallTexts`.
+5. **A script call's error detail reads the error off its log.**
+   `callView` takes `toolCallTexts(row.log).errorText`
+   (`packages/harness/src/shared/transcript/scriptStage.ts:235`) where the
+   row model has `errorPreview`. They differ on a call the user rejected
+   with feedback (the model leaves its error out), so the stage would stop
+   showing the rejection text. Proposed with item 4: one reading of a call's
+   error for the card and the stage.
+6. **The conversation formatter has five options for two callers.**
+   `ConversationFormatOptions`
+   (`packages/harness/src/shared/transcript/conversationFormat.ts:20`) is
+   passed by the executions endpoint (both limits, markers with input,
+   reasoning shown) and by the terminal's history
+   (`packages/cli/src/runtime/history/conversationFormat.ts:60`: no limits,
+   input and reasoning hidden, markers by scope). `includeToolUseInput` and
+   `hideProviderReasoning` always flip together. Proposed: one option that
+   says whom the text is for, beside the limits. A `./host` public change.
+
+### Checked and left
+
+- **`finishedToolCalls` beside `isFinalRow`'s tool case**
+  (`packages/harness/src/shared/session/sessionViewUpdate.ts:541`). Not
+  the same predicate: a resumed card keeps its `finalSeqNo` (item 3), which
+  `isFinalRow` counts and the tool count does not.
+- **`dispatchSections` re-deriving which builder matched**
+  (`holdsOutput`, `packages/harness/src/shared/transcript/toolRowSections.ts:577`)
+  by tool name instead of by the entry that matched. An MCP tool whose
+  name is edit-like matches the edit builder first and reads
+  `rendered-by-sections` today; moving the test onto the entries would make
+  it `replaced-by-diff`, which the full transcript prints differently.
+- **`callCard` returning an array of at most one row**
+  (`packages/harness/src/controllers/session/rowReader.ts`). Its one caller
+  spreads it inside a `flatMap` beside the display rows, so an optional
+  would add a branch there and delete none.
+- **`SessionViewService` and `SessionViewAccess`.** Refused before
+  (`.agents/docs/refuted-candidates.json`); nothing in this sweep changes
+  the reason.
