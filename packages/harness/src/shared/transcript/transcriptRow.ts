@@ -15,7 +15,6 @@ import {
   type ModelFailure,
   type MediaAttachmentKind,
   type LogLevel,
-  type MessageType,
   type ResponseCut,
   type RunId,
   type ToolCallLog,
@@ -64,9 +63,6 @@ export interface TranscriptRowBase {
   /** The stage the row belongs to (`Stage.id`), from its event's
    *  `stageId`. */
   readonly stageId?: string;
-  /** Source vocabulary. Absent on the one row with no message type of its
-   *  own, `compactionActivity` (a projection). */
-  readonly messageType?: MessageType;
   /** Present when a host synthesized this row rather than the projection
    *  building it from an event: a local notice the run itself never recorded. Such a
    *  row is immutable from birth, carries the host's own id, and takes its

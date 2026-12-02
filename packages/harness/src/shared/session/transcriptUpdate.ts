@@ -160,7 +160,7 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       write(d, {
         kind: 'tool',
         base: {
-          ...open(d, event.logId, MESSAGE_TYPES.TOOL_USE, false),
+          ...open(d, event.logId, false),
           ...(event.stageId !== undefined && { stageId: event.stageId }),
         },
         log,
@@ -205,14 +205,13 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
 
     case 'stream.start': {
       if (ix.closed) return;
-      const messageType = event.kind;
-      if (messageType === MESSAGE_TYPES.MODEL_RESPONSE) {
+      if (event.kind === MESSAGE_TYPES.MODEL_RESPONSE) {
         ix.pendingModelResponseId = event.id;
       }
       write(d, {
         kind: 'text',
-        base: open(d, event.id, messageType, false),
-        rowKind: STREAMING_TEXT_ROW_KIND[messageType],
+        base: open(d, event.id, false),
+        rowKind: STREAMING_TEXT_ROW_KIND[event.kind],
         text: '',
         running: true,
       });
@@ -245,7 +244,7 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       }
       write(d, {
         kind: 'text',
-        base: open(d, d.stampId, MESSAGE_TYPES.MODEL_RESPONSE, true),
+        base: open(d, d.stampId, true),
         rowKind: 'assistant',
         text: event.text,
         running: false,

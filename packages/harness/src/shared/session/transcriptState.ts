@@ -10,7 +10,6 @@
 import {
   TOOL_CALL_STATUS,
   type LogLevel,
-  type MessageType,
   type Stage,
   type ToolCallLog,
 } from '@shared/schemas';
@@ -250,7 +249,6 @@ export interface TranscriptUpdate extends TranscriptWork {
 export function open(
   d: TranscriptUpdate,
   id: string,
-  messageType: MessageType,
   final: boolean,
   level: LogLevel = 'info',
 ): TranscriptRowBase {
@@ -261,7 +259,6 @@ export function open(
     timestamp: d.at,
     level,
     verbose: d.debug,
-    messageType,
     ...(final ? { finalSeqNo: (d.ix.finalized += 1) } : {}),
   };
 }

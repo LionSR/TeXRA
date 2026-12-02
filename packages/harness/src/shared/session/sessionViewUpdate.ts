@@ -22,7 +22,6 @@
 
 import { Equal, type Types } from 'effect';
 import {
-  MESSAGE_TYPES,
   programOf,
   listingKeyOf,
   isTranscriptEvent,
@@ -568,11 +567,7 @@ function operationalLatestLine(
       if (line) return line;
       continue;
     }
-    if (
-      row.kind === 'error' ||
-      ((row.kind === 'assistant' || row.kind === 'log') &&
-        row.messageType === MESSAGE_TYPES.DEFAULT)
-    ) {
+    if (row.kind === 'error' || row.kind === 'log') {
       const line = nonEmpty(rowHeadline(row));
       if (line) return line;
     }
@@ -590,11 +585,8 @@ function latestConversationLine(
     const headline = rowHeadline(row);
     if (headline.trim().length === 0) continue;
     if (row.kind === 'user') return headline;
-    const response =
-      (row.kind === 'assistant' || row.kind === 'log') &&
-      row.messageType === MESSAGE_TYPES.MODEL_RESPONSE;
     if (
-      response &&
+      row.kind === 'assistant' &&
       (index < finalRows || isFinalRow(row, index < rows.length - 1))
     ) {
       return headline;
