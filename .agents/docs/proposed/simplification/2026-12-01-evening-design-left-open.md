@@ -185,6 +185,10 @@ Open, in the order worth taking:
    `ToolServices.ts` closes an import cycle through the run loop, so the
    edge builder would first move to a module below both
    (`shared/session/runFacts.ts`, beside `RegisterRunOptions`).
+   Landed 2026-12-02: `childOf` is in `shared/session/runFacts.ts`, and
+   `launchProcessChild` takes the edge: the background shell passes
+   `childOf(call, false)`, and the plugin door reads the call id from the
+   call's `ToolContext` for it.
 5. **An installed plugin's agent is found by reading every plugin's agent
    files.** `pluginAgent` reads the agents of all loadable plugins and then
    looks one name up

@@ -16,7 +16,6 @@
  */
 import { Effect, Exit } from 'effect';
 
-import { ToolContext } from '@tools/core/ToolTypes';
 import type { PlatformServices } from '@platform/processRuntime';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
 import { RunRegistry, type AgentRunServices } from '@agent/runtime/runRegistry';
@@ -35,6 +34,7 @@ import {
   type RunIdentity,
   type RunRecord,
 } from '@shared/schemas';
+import type { RegisterRunOptions } from '@shared/session/runFacts';
 import { SessionLog } from '@shared/session/runHistory';
 import type { UnfoldedDraft } from '@shared/session/sessionEvents';
 import { ensureError } from '@utils/errors/errorMessage';
@@ -187,20 +187,16 @@ const endingOf = (
  * that fails before the run exists fails here with no run behind it.
  */
 export const launchProcessChild = Effect.fn('launchProcessChild')(function* (
-  parent: { readonly runId: RunId; readonly logId: string },
+  parent: NonNullable<RegisterRunOptions['parent']>,
   launch: ProcessChildLaunch,
-): Effect.fn.Return<RunId, Error, AgentRunServices | ToolContext> {
+): Effect.fn.Return<RunId, Error, AgentRunServices> {
   const runId = generateRunId();
   const log = yield* SessionLog;
-  const { callId } = yield* ToolContext;
   const open = Effect.gen(function* () {
     yield* registerRun(runId, launch.config, {
       identity: launch.identity,
       takesFollowUps: false,
-      parent: {
-        id: parent.runId,
-        call: { callId, card: parent.logId, awaited: false },
-      },
+      parent,
       description: launch.description,
     });
     const logger = new TraceEmitter((event) => log.publish(runId, event));

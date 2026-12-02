@@ -40,6 +40,7 @@ import {
   GIT_AUTHOR_NAME_SETTING,
   GIT_MARK_COMMITS_SETTING,
 } from '@shared/state/stateSettings';
+import { childOf } from '@shared/session/runFacts';
 import { SessionLog } from '@shared/session/runHistory';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 import { executed } from '@tools/core/result';
@@ -349,27 +350,24 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
   // The durable record states only what a shell command has: no run mode,
   // no model. The run's name reaches terminals (the task list): no control
   // characters.
-  const runId = yield* launchProcessChild(
-    { runId: call.run.runId, logId: call.logId },
-    {
-      identity: { kind: 'process', tool: 'bash' },
-      config: { name: 'bash', instruction: command },
-      description: stripControlCharacters(
-        input.description?.trim() || command,
-        ' ',
-      ).trim(),
-      turn: ({ logger, runId }) =>
-        backgroundBashTurn({
-          runId,
-          call: input,
-          timeoutMs,
-          cwd,
-          env,
-          logger,
-          log,
-        }),
-    },
-  );
+  const runId = yield* launchProcessChild(childOf(call, false), {
+    identity: { kind: 'process', tool: 'bash' },
+    config: { name: 'bash', instruction: command },
+    description: stripControlCharacters(
+      input.description?.trim() || command,
+      ' ',
+    ).trim(),
+    turn: ({ logger, runId }) =>
+      backgroundBashTurn({
+        runId,
+        call: input,
+        timeoutMs,
+        cwd,
+        env,
+        logger,
+        log,
+      }),
+  });
   return executed(
     [
       `Command launched in background.`,

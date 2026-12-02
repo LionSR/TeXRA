@@ -43,23 +43,13 @@ import {
   type AgentConfig,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
-import type { RegisterRunOptions } from '@shared/session/runFacts';
+import { childOf, type RegisterRunOptions } from '@shared/session/runFacts';
 
 /** What a child's end answers its awaiting call. */
 export interface ChildRunEnd {
   readonly runId: RunId;
   readonly result: RunEnd;
 }
-
-/** The parent edge of a child `call` launches: the calling run, and the
- *  call and its card, which await the child or send it to the background. */
-export const childOf = (
-  call: RunToolCall,
-  awaited: boolean,
-): NonNullable<RegisterRunOptions['parent']> => ({
-  id: call.run.runId,
-  call: { callId: call.callId, card: call.logId, awaited },
-});
 
 /**
  * Start a fresh native child on `config`, checked here (its tools and its
