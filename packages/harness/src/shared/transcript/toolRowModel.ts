@@ -193,7 +193,8 @@ export interface ToolRowModel {
   readonly isEdit: boolean;
   readonly sections: readonly ToolSection[];
   readonly output: ToolRowOutput;
-  /** Untruncated error text. Named `preview` because hosts cut it. */
+  /** Untruncated error text, or the note of a call the run's end cut
+   *  short (`ToolRow.cutByRunEnd`). Named `preview` because hosts cut it. */
   readonly errorPreview?: TranscriptText;
   /** The instruction a user typed when rejecting or redirecting the call:
    *  present exactly when the card reads as the user's feedback. */

@@ -30,6 +30,7 @@ import {
   type TranscriptText,
 } from './transcriptText';
 import {
+  CUT_BY_RUN_END_NOTE,
   ERROR_DETAIL_KEYS,
   type ErrorDetailKey,
   type ErrorRow,
@@ -175,7 +176,8 @@ export type ToolCallFacts = Pick<
 /** A tool card from its decoded payload; `output` is the live text a running
  *  card printed, which paints in place of the durable output, `run` is what
  *  the card reads of its run, and `call` is what its slot holds beyond the
- *  payload, which every repaint carries. */
+ *  payload, which every repaint carries. A call the run's end cut short
+ *  reads {@link CUT_BY_RUN_END_NOTE} as its error. */
 export function toolRow(
   base: TranscriptRowBase,
   log: ToolCallLog,
@@ -185,11 +187,15 @@ export function toolRow(
 ): ToolRow {
   const { result: _result, ...stated } = log;
   const shown: ToolCallLog = output === undefined ? log : { ...stated, output };
+  const model = toolRowModel(shown, run);
   return {
     ...base,
     ...call,
     kind: 'tool',
-    model: toolRowModel(shown, run),
+    model:
+      call.cutByRunEnd === true
+        ? { ...model, errorPreview: transcriptText(CUT_BY_RUN_END_NOTE) }
+        : model,
     log,
   };
 }

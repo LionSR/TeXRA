@@ -17,7 +17,6 @@ import stringWidth from 'string-width';
 // Local imports - shared schemas and utilities
 import { truncateWithEllipsis } from '@texra-ai/worldline/schemas';
 import {
-  CUT_BY_RUN_END_NOTE,
   type ToolSection,
   type ToolSectionFile,
   type TranscriptText,
@@ -157,15 +156,11 @@ function labeledLines(
   return lines.length === 1 ? [`${label} ${lines[0]}`] : [label, ...lines];
 }
 
-/** The failure block: the note for a call the run's end cut short, the error
- *  text when there is one, and a bare marker when a call failed without
- *  saying why. A user-feedback rejection has no error of its own — its
- *  `Feedback:` block is the whole story. */
-function toolErrorLines(
-  { model, cutByRunEnd }: ToolRow,
-  elide: boolean,
-): string[] {
-  if (cutByRunEnd === true) return [CUT_BY_RUN_END_NOTE];
+/** The failure block: the error text when there is one (a call the run's
+ *  end cut short reads its note), and a bare marker when a call failed
+ *  without saying why. A user-feedback rejection has no error of its own —
+ *  its `Feedback:` block is the whole story. */
+function toolErrorLines({ model }: ToolRow, elide: boolean): string[] {
   if (model.errorPreview) return elidedLines(model.errorPreview, elide);
   return toolRowLook(model).tone === 'danger' ? ['(error)'] : [];
 }

@@ -173,9 +173,9 @@ export interface ToolRow extends TranscriptRowBase {
   /** The call's attempt, from the second on (its card's `tool.start`). */
   readonly attempt?: number;
   /** The run waited or ended while the call was open: the call never
-   *  finished, so nothing records how it ended, and the row reads failed.
-   *  A result that lands once the run runs again replaces it. The row
-   *  holds no text for it; every reader says {@link CUT_BY_RUN_END_NOTE}. */
+   *  finished, so nothing records how it ended, and the row reads failed
+   *  with {@link CUT_BY_RUN_END_NOTE} as its model's error. A result that
+   *  lands once the run runs again replaces it. */
   readonly cutByRunEnd?: true;
 }
 
