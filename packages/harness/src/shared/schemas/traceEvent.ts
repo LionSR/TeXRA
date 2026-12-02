@@ -1,4 +1,4 @@
-/** Trace inputs used by the same transcript fold during live display and replay. */
+/** Trace inputs the transcript projection reads, live and on replay. */
 // Shared contracts and utilities
 import { Schema } from 'effect';
 
@@ -35,7 +35,7 @@ const ResponseCutSchema = Schema.Literals(['length', 'content-filter']);
  *  (`length`), or the provider's content filter. */
 export type ResponseCut = typeof ResponseCutSchema.Type;
 
-/** Durable transcript vocabulary; session events extend each arm. */
+/** Durable transcript vocabulary; session events extend each case. */
 export const TraceRowFieldsSchema = Schema.Union([
   trace('log', {
     level: LogLevelSchema,
@@ -128,7 +128,7 @@ const TRANSCRIPT_EVENT_TYPES = new Set<string>(
   TraceRowFieldsSchema.members.map((schema) => schema.fields.type.literal),
 );
 
-/** Trace rows consumed by the transcript projection, including listing arms. */
+/** Trace rows the transcript projection reads, listing cases included. */
 export function isTranscriptEvent<T extends { type: string }>(
   event: T,
 ): event is Extract<T, { type: TraceRowFields['type'] }> {

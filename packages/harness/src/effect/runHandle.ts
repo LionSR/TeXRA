@@ -60,7 +60,7 @@ export function activationView(
       const held = yield* source.subscribe(setOf(subscribed));
       const sameIds = Equivalence.Array(Equivalence.String);
       return source.changes.pipe(
-        // The level replays on subscribe, and the fold lands the
+        // The level replays on subscribe, and the view update lands the
         // activation's row and the subscription's replay asynchronously,
         // so a replayed level can predate them: the run absent, its
         // transcript not yet read, or a resumed run with the outcome of

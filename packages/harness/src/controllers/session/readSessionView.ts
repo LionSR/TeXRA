@@ -16,7 +16,7 @@ import {
   Result,
 } from 'effect';
 
-import { logFailure } from '@logger/effectLog';
+import { logFailure, withLogChannel } from '@logger/effectLog';
 import type { LocalRuntimeState } from '@shared/schemas';
 import {
   Database,
@@ -139,7 +139,10 @@ export const projectViews = Effect.fn('projectViews')(function* (
                 Effect.logWarning(
                   `Leaving ${workspace} out of the project list: its store could not be read`,
                   cause,
-                ).pipe(Effect.as(Option.none<SessionView>())),
+                ).pipe(
+                  withLogChannel(CHANNEL),
+                  Effect.as(Option.none<SessionView>()),
+                ),
               ),
             )
           : Option.some(live);

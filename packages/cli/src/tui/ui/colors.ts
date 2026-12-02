@@ -3,8 +3,7 @@ import { cliEnvValue } from '@cli/runtime/platform/cliContext';
 // Semantic color palette for the CLI TUI. Components say WHAT (semantic
 // color); this module says WHICH Ink/chalk color name backs it — so
 // re-theming or contrast-tuning happens in one owned place instead of at
-// each of the dozens of `color="cyan"` / `borderColor="yellow"` call sites
-// this replaces (see TeXRA#8118).
+// each `color="cyan"` / `borderColor="yellow"` call site.
 //
 // Ink's `color`/`borderColor` props accept any chalk color name typed as
 // `LiteralUnion<ForegroundColorName, string>`. These constants are typed as

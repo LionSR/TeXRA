@@ -110,8 +110,8 @@ export const setApiKeyHandler = (roots: WorkspaceRoots) =>
  * answers `false`. The registered callback is the command's one execution
  * boundary: it runs the handler's program over the window's rooted
  * filesystems and returns that promise, so VS Code forwards the program's
- * value and rejection to `executeCommand` callers (the bug fixed by #3782
- * was a swallowed rejection).
+ * value and rejection to `executeCommand` callers instead of swallowing a
+ * rejection.
  */
 export function registerHandlers(
   context: vscode.ExtensionContext,

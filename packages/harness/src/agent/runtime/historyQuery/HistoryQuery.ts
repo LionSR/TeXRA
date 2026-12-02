@@ -38,7 +38,7 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 import {
   SessionLog,
   SessionViewAccess,
-  runReadRefusal,
+  unusableRowsReason,
 } from '@shared/session/runHistory';
 import { type SessionView } from '@shared/session/sessionView';
 
@@ -59,7 +59,7 @@ import {
   cutJson,
   cutText,
   replaceRuns,
-  statementRefusal,
+  statementRejection,
   type HistoryWrite,
 } from './views';
 
@@ -315,10 +315,10 @@ export class HistoryQueryStore implements Context.Service.Shape<
     HistoryPage,
     HistoryQueryRefused | HistoryQueryFailed | DatabaseReadFailed
   > {
-    const refusal = statementRefusal(sql);
-    if (refusal !== null) {
+    const rejection = statementRejection(sql);
+    if (rejection !== null) {
       return Effect.fail(
-        new HistoryQueryRefused({ reason: 'not-a-read', message: refusal }),
+        new HistoryQueryRefused({ reason: 'not-a-read', message: rejection }),
       );
     }
     return this.lane.withPermit(
@@ -421,7 +421,7 @@ export class HistoryQueryStore implements Context.Service.Shape<
         const after = fed?.seq ?? 0;
         const rows = yield* this.session.log.history(run.id, after + 1).pipe(
           Effect.catchIf(
-            (error) => runReadRefusal(error) !== undefined,
+            (error) => unusableRowsReason(error) !== undefined,
             (error) =>
               Effect.logWarning(
                 `History query leaves out the calls of run ${run.id}: ${error.message}`,

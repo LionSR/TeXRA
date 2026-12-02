@@ -17,7 +17,7 @@ import { renderEmptyState } from '@ui/wa/emptyState';
 import 'katex/dist/katex.min.css';
 import { mountProgressWebview } from '@ui/progress/progressWebview';
 import { ProgressApp } from '@ui/progress/ProgressApp';
-import { formatLoopPositionLabel } from '@ui/copy/runStatus';
+import { formatLoopPositionLabel, statusGlyph } from '@ui/copy/runStatus';
 
 import { setTraceCut, trace } from './traceHostBridge';
 import {
@@ -39,7 +39,7 @@ function renderLoadError(err: unknown): void {
   errorRegion.setAttribute('role', 'alert');
   render(
     renderEmptyState({
-      icon: 'circle-exclamation',
+      icon: statusGlyph({ tone: 'danger' }),
       title: 'Unable to load trace',
       body: toErrorMessage(err),
       headingTag: 'h1',

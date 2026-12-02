@@ -25,7 +25,7 @@ import {
   type RunId,
   RunIdSchema,
 } from '@shared/schemas';
-import { runReadRefusal, SessionLog } from '@shared/session/runHistory';
+import { unusableRowsReason, SessionLog } from '@shared/session/runHistory';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import {
@@ -95,7 +95,7 @@ function refusalFor<E extends Error>(
   error: E,
   runId: RunId,
 ): Effect.Effect<ResumeRefusalAnswer, E> {
-  const refused = runReadRefusal(error);
+  const refused = unusableRowsReason(error);
   if (refused === undefined) return Effect.fail(error);
   const cause = toErrorMessage(error);
   if (refused === 'earlierBuild')
@@ -206,10 +206,10 @@ const joinOpening = (
       // A run this resume cannot read is refused, and the read's failure
       // is logged rather than read as an ordinary refusal.
       Effect.catch((error) =>
-        Effect.logWarning(
+        logFailure(
+          CHANNEL,
           `Could not read run ${runId} to join its opening; the resume is refused.`,
-          error,
-        ).pipe(Effect.as(REFUSED)),
+        )(error).pipe(Effect.as(REFUSED)),
       ),
     ),
   );

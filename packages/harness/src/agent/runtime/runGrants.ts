@@ -1,6 +1,6 @@
 /**
- * The session's approvals: a run's grants, and how a request's session
- * write fails it.
+ * The session's approvals: a run's grants, and the policy its requests are
+ * decided under.
  *
  * A run's grants have one owner, its `approval.policy` rows: a change is an
  * awaited commit of the run's next grants, read back from the rows, never a
@@ -25,18 +25,12 @@ import {
 } from '@shared/approvalBypassKind';
 import type { ApprovalPolicy } from '@shared/approvalPolicy';
 import { grantAnswering, type RunId } from '@shared/schemas';
-import {
-  Unavailable,
-  type RequestError,
-  type RuntimeCommand,
-} from '@shared/session/runtimeRequest';
 import type { SessionApprovals } from '@shared/session/sessionApprovals';
 import type { SessionRowDraft } from '@shared/schemas';
 import { Settings } from '@shared/config/settings';
 import { ancestryRows } from './runRelation';
 import { descendantRuns, type SessionView } from '@shared/session/sessionView';
 import {
-  Approvals,
   runStateAppend,
   SessionLog,
   SessionViewAccess,
@@ -310,52 +304,3 @@ export const humanGrant =
 export const goalGrant =
   (kinds: readonly ApprovalBypassKind[]) =>
   (grants: ApprovalGrants): ApprovalGrants => ({ ...grants, goal: kinds });
-
-/** How a session write the request made fails it: an `Unavailable` that
- *  says what was not written (`unwritten`) and why, a closed run's included. */
-export const writeRejection =
-  (runId: RunId, unwritten: string) =>
-  (cause: Error): RequestError =>
-    new Unavailable({ runId, reason: `${unwritten}: ${cause.message}` });
-
-type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
-
-/** Whether `change` only narrows a run (a bypass off, a lower limit): open
- *  on any run, live or not, where a widening needs a working run's `grant`. */
-export const narrows = (change: PolicyChange): boolean =>
-  change.field === 'limit' || !change.enabled;
-
-/** The edit a policy change makes to a run's grants: a limit only lowers;
- *  the delegated-work grant covers the command and edit grants too. */
-export const policyEdit = (
-  change: PolicyChange,
-): ((grants: ApprovalGrants) => ApprovalGrants) =>
-  change.field === 'limit'
-    ? (grants) => ({ ...grants, limit: change.limit })
-    : humanGrant(
-        change.bypass === 'superYolo' ? APPROVAL_BYPASS_KINDS : [change.bypass],
-        change.enabled,
-      );
-
-/**
- * Apply a grant change (a bypass, or a lower limit) once its `approval.policy`
- * row is durable, then `decide`, the decision it came with. Turning a bypass
- * on approves what else waits behind it in the grant's own transaction
- * (`approvalsUnder`).
- */
-export function setPolicy<A, R>(
-  change: PolicyChange,
-  decide: Effect.Effect<A, RequestError, R>,
-  /** A request of the run the grant leaves to its own decision
-   *  (`SessionApprovals.change`). */
-  except?: string,
-): Effect.Effect<A, RequestError, R | Approvals> {
-  return Approvals.use((approvals) =>
-    approvals.change(change.runId, policyEdit(change), except),
-  ).pipe(
-    Effect.mapError(
-      writeRejection(change.runId, 'The approval change could not be saved'),
-    ),
-    Effect.andThen(decide),
-  );
-}

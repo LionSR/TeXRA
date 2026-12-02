@@ -127,7 +127,7 @@ export const owningCall = Effect.fn('owningCall')(function* (
  * `run.end`'s outcome, error and output, and the usage its activation
  * spent: its `history` rows from its own `run.activate` on and its label's
  * request (a program's with its children's then); none with no end. An
- * unreadable fold is logged and reads as no usage.
+ * unreadable history is logged and reads as no usage.
  */
 const runEndOf = Effect.fn('runEndOf')(function* (
   runId: RunId,
@@ -168,7 +168,7 @@ const runEndOf = Effect.fn('runEndOf')(function* (
   );
   if (Result.isFailure(loaded)) {
     yield* Effect.logWarning(
-      'Failed to fold the run usage from its run history rows',
+      'Failed to read the run usage from its run history rows',
     ).pipe(Effect.annotateLogs({ runId, error: loaded.failure.message }));
   }
   const turns = Result.getOrUndefined(loaded)?.usage;
@@ -239,7 +239,7 @@ export function getRunRecords(runId: RunId) {
   const read = <A>(select: (facts: RunRows | null) => A): RecordRead<A> =>
     Effect.map(facts, select);
   /** The run's loaded state, or null with no run history. A run whose rows
-   *  this build cannot fold is a failed read of that run, never a refusal
+   *  this build cannot apply is a failed read of that run, never a rejection
    *  of the caller's own writes. */
   const loaded = RunHistory.use((history) => history.load(runId)).pipe(
     Effect.catchTag('RunHistoryRefused', (refused) =>

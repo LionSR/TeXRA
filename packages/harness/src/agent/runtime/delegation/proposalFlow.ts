@@ -11,7 +11,7 @@ import { Context, type Deferred, Effect, Exit } from 'effect';
 // Local imports
 import type { RunToolCall } from '@agent/runtime/RunCall';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { recordedDecision } from '@agent/runtime/requests';
+import { operationPermission, recordedDecision } from '@agent/runtime/requests';
 import {
   NO_APPROVAL_GRANTS,
   type ApprovalGrants,
@@ -76,15 +76,15 @@ function summarizeProposal(proposal: AgentProposal): string {
 }
 
 /** A declined proposal, as the call's result. */
-function proposalRefusalResult(
-  refusal: RefusalDecision,
+function declinedProposalResult(
+  decision: RefusalDecision,
   proposal: AgentProposal,
 ): Extract<ToolResult, { status: 'error' }> {
   const { label: agentName } = proposal;
   const echo = summarizeProposal(proposal);
-  switch (refusal.action) {
+  switch (decision.action) {
     case 'cancel': {
-      const cause = refusal.cause?.trim();
+      const cause = decision.cause?.trim();
       const detail = cause ? `\n${cause}` : '';
       return errorResult(
         `Delegation approval for '${agentName}' was cancelled.\nYour delegation was: ${echo}${detail}`,
@@ -92,7 +92,7 @@ function proposalRefusalResult(
       );
     }
     case 'deny': {
-      const reason = refusal.reason.trim();
+      const reason = decision.reason.trim();
       const detail = reason ? `\n${reason}` : '';
       return errorResult(
         `Delegation to '${agentName}' was denied.\nYour delegation was: ${echo}${detail}`,
@@ -100,7 +100,7 @@ function proposalRefusalResult(
       );
     }
     case 'reject': {
-      const feedback = refusal.feedback?.trim();
+      const feedback = decision.feedback?.trim();
       const feedbackLine = feedback ? `\nUser feedback: ${feedback}` : '';
       return errorResult(
         `Delegation to '${agentName}' was rejected.\nYour delegation was: ${echo}${feedbackLine}`,
@@ -151,25 +151,24 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
     SessionServices
   > {
     const { runId, config } = parent.run;
-    const approvals = yield* Approvals;
     const { hook } = parent;
     // The delegation of a program a plugin ships is approved unless a hook
     // asked for it; one the agent wrote for itself asks as its script would.
     const approved = programGrants(config).startsApproved;
     if (approved && hook !== 'ask')
       return { result: { action: 'approve' }, childApproval: 'inherit' };
-    const answer = approvals.permission(runId, 'proposal', hook);
-    if (answer !== 'allow' && answer !== 'ask')
+    const answer = yield* operationPermission(runId, 'proposal', hook);
+    if (answer !== 'allow' && answer !== 'present')
       return { result: answer, childApproval: 'inherit' };
     // Starting an agent is the model's call: where the policy would ask, the
     // child starts unasked and inherits the policy, so its own commands and
     // edits still ask. Only a hook that asked puts a delegation to a person.
-    if (answer === 'ask' && hook !== 'ask')
+    if (answer === 'present' && hook !== 'ask')
       return { result: { action: 'approve' }, childApproval: 'inherit' };
     if (answer === 'allow') {
       // Under `yolo` alone the child inherits, so its bash and edits still
       // gate; the run's delegated-work grant approves them too.
-      const granted = approvals.bypass(runId, 'superYolo');
+      const granted = (yield* Approvals).bypass(runId, 'superYolo');
       const childApproval = granted ? GRANTED_CHILD[granted] : 'inherit';
       return { result: { action: 'approve' }, childApproval };
     }
@@ -251,7 +250,7 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
 
   const { result } = decision;
   if (result.action !== 'approve')
-    return proposalRefusalResult(result, proposal);
+    return declinedProposalResult(result, proposal);
 
   // Route an approved model override through the same availability gate the
   // initial delegation uses (selectAvailableDelegationModel), so an unavailable

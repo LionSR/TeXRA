@@ -13,7 +13,7 @@ import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { EditorCapabilities } from '@texra/tools/editorHost';
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
-import { linkRefusals, type ServiceLink } from './client';
+import { linkRejections, type ServiceLink } from './client';
 
 import {
   HostCallFailed,
@@ -151,14 +151,14 @@ export const attachWindowHost = Effect.fn('server.attachWindowHost')(function* <
   const attached = yield* Deferred.make<void>();
   // A link away for good (a newer TeXRA's service refused this window, or
   // the service keeps failing to start) finishes the wait (no attachment
-  // comes) and is said once per refusal and link, in the first
-  // window that hears it (a reconnect resets `refusalTold`, so a later
-  // refusal is said again): every call it makes says it too.
+  // comes) and is said once per rejection and link, in the first
+  // window that hears it (a reconnect resets `rejectionTold`, so a later
+  // rejection is said again): every call it makes says it too.
   yield* Effect.forkScoped(
-    linkRefusals(link).pipe(
+    linkRejections(link).pipe(
       Stream.runForEach((message) =>
         Deferred.succeed(attached, undefined).pipe(
-          Effect.andThen(Ref.getAndSet(link.refusalTold, true)),
+          Effect.andThen(Ref.getAndSet(link.rejectionTold, true)),
           Effect.flatMap((told) =>
             told
               ? Effect.void

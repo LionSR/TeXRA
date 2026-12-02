@@ -36,7 +36,7 @@ import {
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import { SessionLog } from '@shared/session/runHistory';
-import type { UnfoldedDraft } from '@shared/session/sessionEvents';
+import type { NonStateDraft } from '@shared/session/sessionEvents';
 import { ensureError } from '@utils/errors/errorMessage';
 
 /** What one process turn reports as it returns. */
@@ -149,7 +149,7 @@ const endingOf = (
 ): {
   readonly report: ChildRunDelivery | null;
   readonly error?: RunEnd['error'];
-  readonly leading: readonly UnfoldedDraft[];
+  readonly leading: readonly NonStateDraft[];
 } => {
   if (Exit.isSuccess(exit)) {
     const { report, exit: processExit } = exit.value;

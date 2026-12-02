@@ -24,7 +24,7 @@ import type {
 import type { RunRowRead, RunRowsRead } from './runRowReads';
 import type { RunRows } from './runRowsShape';
 import type { RunHistoryDraft } from './runState';
-import type { Append, UnfoldedDraft } from './sessionEvents';
+import type { Append, NonStateDraft } from './sessionEvents';
 
 /** A streaming row's closing fact, as the run history commits it. */
 export type StreamClosure = Extract<RunHistoryDraft, { type: 'stream.end' }>;
@@ -49,16 +49,16 @@ export interface SessionLogShape {
   /** One transaction on the session's publisher, returned once the view
    *  applied it: a batch of rows, or a job that reads
    *  committed rows and appends what depends on them with no other write
-   *  between. A refusal wrote nothing, comes back typed, never retried. */
+   *  between. A rejection wrote nothing, comes back typed, never retried. */
   transact(
-    events: readonly UnfoldedDraft[],
+    events: readonly NonStateDraft[],
   ): Effect.Effect<readonly SessionRow[], LogWriteError>;
   transact<A, E>(
     job: (tx: SessionTransaction) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E | LogWriteError>;
   /** Publish one trace event (display rows only: no {@link AgentEvent} is
    *  part of the run's state) as its row, a chunk as transient text; its order
-   *  is this call, a refusal the run's own ({@link lost}). */
+   *  is this call, a rejection the run's own ({@link lost}). */
   publish(runId: RunId, event: AgentEvent): void;
   /** The first row of `runId` the store refused, taken, as its `run.end`
    *  error. */

@@ -4,6 +4,7 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { html, nothing, type TemplateResult } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 
+import { statusGlyph } from '@ui/copy/runStatus';
 import type { IconName } from '@ui/wa/iconNames';
 import type { WaVariant } from '@ui/wa/waVariant';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -59,7 +60,7 @@ export function renderWarningBanner(options: {
   return renderBannerFrame({
     id: options.id,
     variant: 'warning',
-    icon: 'triangle-exclamation',
+    icon: statusGlyph({ tone: 'warning' }),
     role: options.role,
     body: html`<div class="banner-row">${options.body}</div>`,
   });

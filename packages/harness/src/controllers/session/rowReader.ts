@@ -9,7 +9,7 @@
  */
 import { zstdDecompressSync } from 'node:zlib';
 
-import { Effect, Result, Schema, Struct } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 import type { SqlError } from 'effect/sql/SqlError';
 
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
@@ -32,12 +32,13 @@ import type { FactKinds } from '@tools/plugins';
 import { sha256Hex } from '@utils/core/idHash';
 
 import {
+  blobText,
+  causeOf,
   decodeRow,
   EARLIER_AGGREGATE_PARENTS,
   EARLIER_RUNS,
-  factKindOf,
+  earlierFactRuns,
   EVENT_COLUMNS,
-  EVENT_FROM,
   EVENT_JOINS,
   RowSchema,
   type Blobs,
@@ -106,7 +107,8 @@ const decodeBlobText = Schema.decodeUnknownSync(
 /** One blob's string, verified against its address. */
 function inflateBlob(value: Uint8Array, digest: string): string {
   const text = zstdDecompressSync(value).toString('utf8');
-  if (sha256Hex(text) !== digest) throw new Error(`Blob ${digest} is corrupt`);
+  if (sha256Hex(text) !== digest)
+    throw new Error('its text does not hash to its digest');
   return decodeBlobText(text);
 }
 /** The blobs a batch of rows inflates, by the rows' commits: the strings
@@ -118,7 +120,7 @@ const INLINE_BLOBS = `SELECT DISTINCT b.digest AS digest, b.value AS value
 const decodeCommit = Schema.decodeUnknownSync(Schema.Int);
 const decodeRunId = Schema.decodeUnknownSync(RunIdSchema);
 const readSqlRow = Schema.decodeUnknownSync(RowSchema);
-/** An earlier-build run row, as `EARLIER_RUNS` and
+/** An earlier-build run row, as `EARLIER_RUNS`, `earlierFactRuns` and
  *  `EARLIER_AGGREGATE_PARENTS` select it. */
 const EarlierRowSchema = Schema.Struct({
   logicalId: Schema.String,
@@ -126,29 +128,11 @@ const EarlierRowSchema = Schema.Struct({
   type: Schema.String,
 });
 
-/** Every run's plugin fact, its envelope and raw payload: a fact's version
- *  is in its payload, read in TypeScript. Large strings are blob refs, so
- *  the payload's header is small; no blob is joined or inflated. */
-const RUN_PLUGIN_FACTS = `SELECT s.logical_id AS logicalId, e."commit" AS "commit",
-  e.data AS data FROM ${EVENT_FROM}
-  WHERE s.kind = 'run' AND e.type = 'plugin.fact'`;
-
-/** A plugin fact row's header: the top-level fields `decodeRow` reads. A
- *  row this cannot read is left to `decodeRow`, which reads it as damaged. */
-const decodeFactHeader = Schema.decodeUnknownResult(
-  Schema.fromJsonString(
-    Schema.Struct({
-      plugin: Schema.String,
-      kind: Schema.String,
-      version: Schema.Int,
-    }),
-  ),
-);
-
 /** A selected row's reader, and the runs it found it cannot open. */
 export interface RowReader {
   /** The strings stored under `digests`, inflated and verified; a digest
-   *  the store lacks fails the read. */
+   *  the store lacks, or whose bytes do not read, fails the read naming
+   *  which. */
   readonly blobs: (
     digests: readonly string[],
   ) => Effect.Effect<StoredBlobs, SqlError | StoreCheckFailed>;
@@ -200,17 +184,14 @@ export function rowReader(
     mark(runId, true);
     if (!earlier.has(runId)) earlier.set(runId, row);
   };
-  // Only a retired fact kind, or one past its first version, can hold an
-  // earlier build's fact.
-  const floored = Object.values(factKinds).some(
-    (factKind) => factKind === 'retired' || factKind.version > 1,
-  );
+  const earlierFacts = earlierFactRuns(factKinds);
   /** Find, once, every run holding an earlier build's row. */
   const scan = Effect.gen(function* () {
     if (scanned) return;
     for (const row of [
       ...(yield* exec(...EARLIER_RUNS)),
       ...(yield* exec(EARLIER_AGGREGATE_PARENTS, [])),
+      ...(earlierFacts === null ? [] : yield* exec(...earlierFacts)),
     ]) {
       const { logicalId, commit, type } =
         Schema.decodeUnknownSync(EarlierRowSchema)(row);
@@ -219,56 +200,47 @@ export function rowReader(
         new DatabaseRowEarlier({ commit, type }),
       );
     }
-    for (const row of floored ? yield* exec(RUN_PLUGIN_FACTS, []) : []) {
-      const { logicalId, commit } = Schema.decodeUnknownSync(
-        EarlierRowSchema.mapFields(Struct.omit(['type'])),
-      )(row);
-      const header = Result.getOrUndefined(decodeFactHeader(String(row.data)));
-      const factKind = header && factKindOf(header, commit, factKinds);
-      if (
-        factKind &&
-        Result.isFailure(factKind) &&
-        factKind.failure._tag === 'DatabaseRowEarlier'
-      )
-        markEarlier(decodeRunId(logicalId), factKind.failure);
-    }
     scanned = true;
   });
   /** The blobs `statement` selects by the keys it is given, inflated. */
   const inflated = (statement: string, keys: readonly unknown[]) =>
     keys.length === 0
-      ? Effect.succeed(new Map<string, string>())
-      : Effect.map(exec(statement, [JSON.stringify(keys)]), (rows) => {
-          // A damaged blob is left out: the row naming it reads as damaged,
-          // a strict read of it fails by name.
-          const texts = new Map<string, string>();
+      ? Effect.succeed<Blobs>(new Map())
+      : Effect.map(exec(statement, [JSON.stringify(keys)]), (rows): Blobs => {
+          // A damaged blob is kept with why it does not read: the row naming
+          // it reads as damaged, a strict read of it fails, each saying why.
+          const texts = new Map<string, Result.Result<string, string>>();
           for (const row of rows) {
             const { digest, value } =
               Schema.decodeUnknownSync(BlobRowSchema)(row);
-            try {
-              texts.set(digest, inflateBlob(value, digest));
-            } catch {
-              continue;
-            }
+            texts.set(
+              digest,
+              Result.try({
+                try: () => inflateBlob(value, digest),
+                catch: (error) =>
+                  `Blob ${digest} is unreadable: ${causeOf(error)}`,
+              }),
+            );
           }
           return texts;
         });
   /** A blob a row names that the store no longer holds readable fails the
-   *  read, typed. */
+   *  read, typed, saying why. */
   const blobs = (digests: readonly string[]) =>
     Effect.flatMap(inflated(READ_BLOBS, digests), (texts) => {
-      const missing = digests.filter((digest) => !texts.has(digest));
-      if (missing.length > 0)
+      const unread = digests.flatMap((digest) => {
+        const text = blobText(texts, digest);
+        return Result.isFailure(text) ? [text.failure] : [];
+      });
+      if (unread.length > 0)
         return Effect.fail(
-          new StoreCheckFailed({
-            message: `${path} holds no readable blob ${missing.join(', ')}`,
-          }),
+          new StoreCheckFailed({ message: `${path}: ${unread.join('; ')}` }),
         );
       return Effect.succeed((digest: string) => {
         const text = texts.get(digest);
-        if (text === undefined)
+        if (text === undefined || Result.isFailure(text))
           throw new Error(`The blob ${digest} was not part of this read`);
-        return text;
+        return text.success;
       });
     });
   const read = Effect.fnUntraced(function* (

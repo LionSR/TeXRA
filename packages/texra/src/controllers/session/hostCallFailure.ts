@@ -2,12 +2,12 @@
  * The one failure tag a GUI host's capability names (`hostFailure`), and
  * `fromHost`, which lifts a host API that still answers with a promise (a
  * VS Code command, an editor API, an Electron dialog) at the host edge
- * rather than at the depth that calls it. `hostFailure` passes a refusal
- * the callee already worded through as itself and tags every other
- * rejection with the member it came from, so the bridge can tell a refusal
- * from a defect; `fromHost` and `fromHostSync` tag every rejection, since a
- * host API raises no refusal. `openLink` is the one wording of a browser
- * open that failed.
+ * rather than at the depth that calls it. `hostFailure` passes a request
+ * rejection the callee already worded through as itself and tags every
+ * other failure with the member it came from, so the bridge can tell a
+ * request rejection from a defect; `fromHost` and `fromHostSync` tag every
+ * promise rejection, since a host API raises no request rejection.
+ * `openLink` is the one wording of a browser open that failed.
  */
 import { Effect } from 'effect';
 
@@ -21,7 +21,7 @@ import { HostFailed, type ExternalOpener } from '@texra/hosts/uiHosts';
 
 /**
  * How a host's request handler fails: with a tagged error, always. The three
- * {@link RequestRefusal}s reach the surface as themselves; every other tag
+ * {@link RequestRejection}s reach the surface as themselves; every other tag
  * is a defect the bridge logs and answers `Internal`, but a named one, so
  * the log says which capability produced it. The bound is structural
  * because the tags a host raises are its own (its lifted capabilities, its
@@ -32,12 +32,12 @@ export interface HostCommandFailure extends Error {
   readonly _tag: string;
 }
 
-/** A request's refusal, as opposed to its defect: the three a handler may
+/** A request's rejection, as opposed to its defect: the three a handler may
  *  answer the surface with. */
-export type RequestRefusal = Cancelled | Unavailable | Rejected;
+export type RequestRejection = Cancelled | Unavailable | Rejected;
 
 /** Whether a failure is one of the three the bridge answers on the wire. */
-export function isRequestRefusal(error: unknown): error is RequestRefusal {
+export function isRequestRejection(error: unknown): error is RequestRejection {
   return (
     error instanceof Cancelled ||
     error instanceof Unavailable ||
@@ -46,8 +46,8 @@ export function isRequestRefusal(error: unknown): error is RequestRefusal {
 }
 
 /** A host member's failure in the cause's own words, for a member that
- *  raises no refusal. `what` says what the user was denied ("The log could
- *  not be copied") and goes before those words. */
+ *  raises no request rejection. `what` says what the user was denied ("The
+ *  log could not be copied") and goes before those words. */
 export function hostFailed(
   member: string,
   cause: unknown,
@@ -65,13 +65,13 @@ export function hostFailed(
 export function hostFailure(
   member: string,
   cause: unknown,
-): HostFailed | RequestRefusal {
-  return isRequestRefusal(cause) ? cause : hostFailed(member, cause);
+): HostFailed | RequestRejection {
+  return isRequestRejection(cause) ? cause : hostFailed(member, cause);
 }
 
 /** A host capability that still answers with a promise, lifted once and
- *  named through {@link hostFailed}: a host API raises no refusal, so its
- *  every rejection is the member's failure. */
+ *  named through {@link hostFailed}: a host API raises no request rejection,
+ *  so its every promise rejection is the member's failure. */
 export function fromHost<A>(
   member: string,
   call: () => PromiseLike<A>,

@@ -145,10 +145,10 @@ export const showOutput = Effect.fn('ExecutionsTool.showOutput')(function* (
   const { lines, chars } = projectProcessOutput(
     yield* (yield* SessionLog).display(runId),
   );
-  // The footer states the same reading as the header, and both come from
-  // the fold: "no handle in this process" alone never justifies calling a
-  // command finished, and a run whose owner is gone reads as interrupted
-  // rather than as one that recorded how it ended.
+  // The footer states the same reading as the header, and both come from the
+  // session view: "no handle in this process" alone never justifies calling a
+  // command finished, and a run whose owner is gone reads as interrupted rather
+  // than as one that recorded how it ended.
   const lead =
     run.outcome !== null
       ? 'finished:'

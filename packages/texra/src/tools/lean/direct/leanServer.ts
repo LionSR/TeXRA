@@ -326,11 +326,13 @@ const make = (
               : ignoreMalformed(method, decoded.failure);
           }
           case 'window/logMessage':
-            return Effect.logDebug(`[${root}] ${JSON.stringify(params)}`).pipe(
+            return Effect.logDebug(`[${root}] ${method}`).pipe(
+              Effect.annotateLogs({ data: params }),
               withLogChannel(LOG_CHANNEL),
             );
           case 'window/showMessage':
-            return Effect.logInfo(`[${root}] ${JSON.stringify(params)}`).pipe(
+            return Effect.logInfo(`[${root}] ${method}`).pipe(
+              Effect.annotateLogs({ data: params }),
               withLogChannel(LOG_CHANNEL),
             );
           default:

@@ -32,7 +32,7 @@ import { chatField, fieldOf, sessionRunIds } from './cliState';
 import { sessionView } from './sessionView';
 import {
   appendLocalErrorTranscript,
-  appendLocalRequestRefusal,
+  appendLocalRequestRejection,
   reportRequestDefect,
 } from './transcript';
 import type { Session } from '@texra-ai/worldline';
@@ -275,7 +275,7 @@ export function reopenRequest(requestId: string): void {
 }
 
 /**
- * Issue the runtime request one decision names; a refusal reads in the
+ * Issue the runtime request one decision names; a rejection reads in the
  * conversation and puts `requestId` back on this surface, since the
  * durable request it answered is still pending and nobody else will re-ask.
  */
@@ -292,17 +292,17 @@ function issue(
       Effect.match({
         onFailure: (error) => {
           reopen();
-          appendLocalRequestRefusal(error, runId);
+          appendLocalRequestRejection(error, runId);
         },
         onSuccess: () => undefined,
       }),
-      // `match` recovers only the typed refusal; a collaborator that rejects
+      // `match` recovers only the typed rejection; a collaborator that rejects
       // defects, and fire-and-forget would leave it an unhandled rejection.
       // A pure interruption is teardown, not a failure to report.
       Effect.catchCause((cause) => {
         if (Cause.hasInterruptsOnly(cause)) return Effect.void;
         // The durable request never recorded the decision; reopen it the
-        // same way a typed refusal does, or `currentApproval` keeps
+        // same way a typed rejection does, or `currentApproval` keeps
         // filtering it out and the run waits with no UI.
         reopen();
         return Effect.map(reportRequestDefect(cause), (message) =>

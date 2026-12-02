@@ -37,9 +37,8 @@ import {
 /**
  * Name the entries of a config file that cannot apply. An unknown key (a
  * typo such as `texra.modle`) is a setting that silently never applies, and
- * so is a known key whose value its catalog row rejects: a typed read gets
- * its row's default, and a fail-closed reader its own reading (telemetry
- * reads as off). Unknown keys are named for the project file only: the
+ * so is a known key whose value its catalog row rejects: a read gets its
+ * row's default, or the row's `invalidValue` (telemetry reads as off). Unknown keys are named for the project file only: the
  * internal and user files are shared by every TeXRA build on the machine,
  * and may hold rows this one does not declare.
  */

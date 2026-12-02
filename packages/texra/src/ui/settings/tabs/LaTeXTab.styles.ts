@@ -23,14 +23,6 @@ export const latexTabStyles: CSSResult = css`
     font-size: var(--font-size-lg);
   }
 
-  .dependency-icon.installed {
-    color: var(--color-status-ok);
-  }
-
-  .dependency-icon.missing {
-    color: var(--color-status-error);
-  }
-
   .dependency-info {
     flex: 1;
     min-width: 0;

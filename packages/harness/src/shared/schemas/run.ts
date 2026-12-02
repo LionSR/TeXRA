@@ -37,8 +37,8 @@ export const WorktreeInfoSchema = Schema.Struct({
 export type WorktreeInfo = typeof WorktreeInfoSchema.Type;
 
 /**
- * The actions a host can offer on a run. The fold computes each run's set
- * from its state ({@link runActions}); every host renders from that set and
+ * The actions a host can offer on a run. The session view computes each run's
+ * set from its state ({@link runActions}); every host renders from that set and
  * every handler refuses an action the set no longer holds.
  */
 const RUN_ACTIONS = [

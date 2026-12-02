@@ -36,7 +36,7 @@ import {
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 import {
   type HostCommandFailure,
-  type RequestRefusal,
+  type RequestRejection,
 } from '@texra/controllers/session/hostCallFailure';
 
 // Local file imports
@@ -95,7 +95,7 @@ const openedFiles = Effect.sync(() =>
 function runHandler<A, E, R>(
   command: string,
   handler: Effect.Effect<A, E, R>,
-): Effect.Effect<A, HostFailed | RequestRefusal, R> {
+): Effect.Effect<A, HostFailed | RequestRejection, R> {
   const log = (failure: unknown) =>
     Effect.logError(`Command ${command} failed: ${toErrorMessage(failure)}`);
   return handler.pipe(

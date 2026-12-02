@@ -45,7 +45,7 @@ import type { SessionServices } from './rootLaunch';
 
 const CHANNEL = 'RunRegistry';
 
-/** A launch already has the run here: the one refusal for that fact. Hosts
+/** A launch already has the run here: the one rejection for that fact. Hosts
  *  word it from `message`; a resume reads the tag to report the run
  *  unresumable, not failed. */
 export class RunLive extends Schema.TaggedError<RunLive>()('RunLive', {
@@ -211,7 +211,7 @@ export interface Launch<A, E, B, C> {
 }
 
 /** Why a launch is refused before or as its run opens. */
-export type LaunchRefusal = RunLive | RunAdmissionClosed | RunStopped;
+export type LaunchRejection = RunLive | RunAdmissionClosed | RunStopped;
 
 /** Session-owned registry of runs: one per session, built by the session
  *  layer in that session's scope and provided as {@link RunRegistry}. */
@@ -457,7 +457,7 @@ export class SessionRunRegistry implements RunsShape {
   // -------------------------------------------------------------- launches
 
   /** Why this registry takes no run work, or `undefined` while it does. */
-  private closedRefusal(): RunAdmissionClosed | undefined {
+  private closedRejection(): RunAdmissionClosed | undefined {
     if (this.session === 'open') return undefined;
     const when =
       this.session === 'disposed' ? 'after session disposal' : 'while closing';
@@ -503,7 +503,7 @@ export class SessionRunRegistry implements RunsShape {
     launch: Launch<A, E, B, C>,
   ): Effect.Effect<
     { readonly opened: A; readonly fiber: Fiber.Fiber<C, E> },
-    E | LaunchRefusal
+    E | LaunchRejection
   > {
     return Effect.flatMap(Effect.service(LaunchKeys), (keys) =>
       Effect.suspend(() => {
@@ -537,11 +537,11 @@ export class SessionRunRegistry implements RunsShape {
     | {
         readonly kind: 'live';
         readonly fiber: Fiber.Fiber<C, E>;
-        readonly answer: Deferred.Deferred<A, E | LaunchRefusal>;
+        readonly answer: Deferred.Deferred<A, E | LaunchRejection>;
       }
-    | { readonly kind: 'refused'; readonly error: LaunchRefusal }
+    | { readonly kind: 'refused'; readonly error: LaunchRejection }
     | { readonly kind: 'again'; readonly after: Effect.Effect<void> } {
-    const refused = this.closedRefusal();
+    const refused = this.closedRejection();
     if (refused) return { kind: 'refused', error: refused };
     const entry = this.entries.get(runId);
     switch (entry?.kind) {
@@ -555,7 +555,7 @@ export class SessionRunRegistry implements RunsShape {
         this.entries.delete(runId);
         return { kind: 'refused', error: new RunStopped({ runId }) };
     }
-    const answer = Deferred.makeUnsafe<A, E | LaunchRefusal>();
+    const answer = Deferred.makeUnsafe<A, E | LaunchRejection>();
     // The fiber takes the run here as its first step, which the fork runs
     // before it returns: no other launch, stop or read finds the id free
     // in between, and the program finds its run held.
@@ -570,7 +570,7 @@ export class SessionRunRegistry implements RunsShape {
     );
     // A fork that only schedules its fiber would leave the id free until
     // that step runs; this registry is wrong on such a runtime, so it says
-    // so rather than admit a second launch.
+    // so rather than accept a second launch.
     if (held === undefined) {
       fiber.interruptUnsafe();
       throw new Error(`Run ${runId}: its fiber did not start as it forked`);
@@ -586,7 +586,7 @@ export class SessionRunRegistry implements RunsShape {
   private hold<A, E>(
     runId: RunId,
     fiber: AnyFiber,
-    answer: Deferred.Deferred<A, E | LaunchRefusal>,
+    answer: Deferred.Deferred<A, E | LaunchRejection>,
   ): Live {
     const live: Live = {
       kind: 'live',
@@ -607,7 +607,7 @@ export class SessionRunRegistry implements RunsShape {
   private leave<A, C, E>(
     runId: RunId,
     live: Live,
-    answer: Deferred.Deferred<A, E | LaunchRefusal>,
+    answer: Deferred.Deferred<A, E | LaunchRejection>,
     exit: Exit.Exit<C, E>,
   ): void {
     const opened = Deferred.isDoneUnsafe(answer);
@@ -637,9 +637,9 @@ export class SessionRunRegistry implements RunsShape {
   private notOpened<E>(
     runId: RunId,
     cause: Cause.Cause<E>,
-  ): Cause.Cause<E | LaunchRefusal> {
+  ): Cause.Cause<E | LaunchRejection> {
     if (!Cause.hasInterruptsOnly(cause)) return cause;
-    return Cause.fail(this.closedRefusal() ?? new RunStopped({ runId }));
+    return Cause.fail(this.closedRejection() ?? new RunStopped({ runId }));
   }
 
   /**
@@ -652,7 +652,7 @@ export class SessionRunRegistry implements RunsShape {
   private program<A, E, B, C>(
     runId: RunId,
     launch: Launch<A, E, B, C>,
-    answer: Deferred.Deferred<A, E | LaunchRefusal>,
+    answer: Deferred.Deferred<A, E | LaunchRejection>,
   ): Effect.Effect<C, E, AgentRunServices> {
     return Effect.uninterruptibleMask((restore) =>
       Effect.flatMap(Effect.exit(restore(launch.open)), (opened) => {

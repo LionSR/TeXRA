@@ -50,7 +50,7 @@ import {
   previewUnavailable,
   toolEditDiffLabel,
 } from '@ui/copy/toolEditPreview';
-import { CliPromptFailed, writeTextStderr } from '../platform/logSinks';
+import { CliPromptFailed } from '../platform/logSinks';
 import type {
   Session,
   SessionHost,
@@ -162,24 +162,16 @@ export const createHeadlessCliHostInteractions = Effect.fnUntraced(function* (
       case 'proposal':
         return yield* ask(buildAgentProposalApprovalContent(payload.data));
       case 'retry': {
-        const summary = formatRetryRequestMessage(payload.data);
-        // The summary is written under the prompt's hold, so the status
-        // line it displaced cannot repaint between it and the question;
-        // `askApproval` holds again inside, which nests.
-        const decision = yield* whilePrompting(
-          hooks.prompting,
-          Effect.suspend(() => {
-            writeTextStderr(summary);
-            return ask({ summary });
-          }),
-        );
+        const decision = yield* ask({
+          summary: formatRetryRequestMessage(payload.data),
+        });
         if (decision.action === 'approve') return REQUEST_ACTIONS.retry.y;
         // A dismissed retry is the operator stopping the task, not a policy
-        // refusal; the note they left goes to stderr beside it.
-        const note =
-          decision.action === 'reject' ? decision.feedback : decision.cause;
-        writeTextStderr(note ? `${summary}\n${note}` : summary);
-        return declineDecision('retry', note);
+        // refusal.
+        return declineDecision(
+          'retry',
+          decision.action === 'reject' ? decision.feedback : decision.cause,
+        );
       }
       case 'userQuestion':
         return yield* askHeadlessUserQuestion(payload.data, hooks.prompting);

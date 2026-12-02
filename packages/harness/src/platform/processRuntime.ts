@@ -210,10 +210,10 @@ export const scopedFork = <R = never>(): Effect.Effect<
 
 /**
  * The logger of a view's runtime, which builds no process diagnostics layer:
- * each entry takes the log sink's write path, redacted unless a host marked
- * the sink trusted, instead of Effect's default console logger. An entry
- * keeps its level: fork-failure reports and fold defects show in DevTools
- * as the errors they are.
+ * each entry takes the log sink's write path, redacted unless a host marked the
+ * sink trusted, instead of Effect's default console logger. An entry keeps its
+ * level: fork-failure reports and view update defects show in DevTools as the
+ * errors they are.
  */
 export const viewDiagnosticsLayer: Layer.Layer<never> = Logger.layer([
   diagnosticLogger,

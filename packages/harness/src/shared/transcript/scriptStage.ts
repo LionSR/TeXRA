@@ -129,7 +129,7 @@ export interface ScriptStageView {
 type ToolRow = ReadonlyDeep<AppliedToolRow>;
 
 /** The run under `run` that is asking: itself, else the first descendant
- *  the fold marked, following `descendant` down. */
+ *  the projection marked, following `descendant` down. */
 function askingRun(
   view: Pick<SessionView, 'runs' | 'requests'>,
   run: RunView,

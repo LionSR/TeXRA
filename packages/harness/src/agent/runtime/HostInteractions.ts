@@ -42,7 +42,7 @@ const MAX_PENDING_PRESENTATION_REPLAYS = 256;
 /**
  * The host's presentation surface for a session: what a host
  * can show or do on the runtime's behalf. It answers nothing. Every request a
- * run makes of a person is a `request.opened` row the fold lists and a
+ * run makes of a person is a `request.opened` row the session view lists and a
  * `request.decide` command a surface sends, so
  * there is no queue behind this port and no method returns a decision.
  */

@@ -26,7 +26,6 @@ import {
 import { ModelAvailabilityFieldsSchema } from '@texra/shared/pickerOptions';
 import { SubscriptionAuthStatusSchema } from '@texra/shared/model/subscriptionAuthStatus';
 import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
-import { settingSchemaWithoutDefault } from '@texra/shared/settingsView/settingRows';
 import {
   SETTINGS_VIEW_COMMANDS,
   WebviewReadyMessageSchema,
@@ -104,9 +103,10 @@ function snapshotMessage<S extends DerivedSettingsSnapshot>(snapshot: S) {
     snapshot: Schema.Literal(snapshot),
     values: Schema.Struct(
       Object.fromEntries(
+        // A present value, without the row's decoding default.
         TEXRA_SETTINGS.snapshotEntries(snapshot).map((entry) => [
           entry.key,
-          settingSchemaWithoutDefault(entry),
+          Schema.toType(entry.schema),
         ]),
       ),
     ),

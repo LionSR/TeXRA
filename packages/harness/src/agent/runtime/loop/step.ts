@@ -2,7 +2,7 @@
  * The step: the one boundary where a run's tools and prompt contributions
  * change, and where the change is recorded.
  *
- * Each model request opens a step, and so does a conversation's park. It
+ * Each model request opens a step, and so does a conversation's wait. It
  * applies the user's plugin switches, and the installed plugins enabled and
  * trusted from any host, to the live catalog (`ToolCatalog`), pins its
  * current generations, and resolves from them
@@ -23,7 +23,7 @@
  * recorded, the step returns a `tools.offered` row, preceded by the
  * `context.blob` rows of the content it names that the run has not stored
  * yet and followed by that message, which the loop appends before the
- * request (or the park's decision) through the run's one run history writer. A
+ * request (or the wait's decision) through the run's one run history writer. A
  * resumed run's first step is held to what it recorded: it offers the recorded tools that are still in
  * the catalog as the same tool (the digest of its name and input schema, and
  * its plugin's id and revision), and names each one that is gone or changed.
@@ -260,7 +260,7 @@ const openStep = Effect.fn('Step.open')(function* (
       ? Effect.succeed(new Set<string>())
       : readDisabledTools(roots.globalState);
     const pinned = yield* (yield* ProjectTools).pin(off, run.toolInputs.held);
-    const { policy, ...gates } = yield* liveToolGates(run);
+    const gates = yield* liveToolGates(run);
     // The step resolves against the table it read, as its calls do.
     const resolved = yield* resolveStepTools(pinned.entries, {
       ...run.toolInputs,

@@ -1,22 +1,12 @@
 /**
- * What TeXRA's settings UIs read off a catalog row: the row's schema without its default, the enum
- * choices a dropdown lists. Plain
+ * What TeXRA's settings UIs read off a catalog row: the enum choices a
+ * dropdown lists and the bounds a number widget takes. Plain
  * functions of a row, so the extension webview, the desktop renderer and the
  * CLI `/config` panel render the same choices.
  */
 import { Predicate, Schema, SchemaAST } from 'effect';
 
 import type { SettingRow } from '@texra-ai/worldline/schemas';
-
-/**
- * The entry's schema with its decoding default removed: the shape a value that
- * is present must match, which is what a wire payload or a write carries.
- */
-export function settingSchemaWithoutDefault(
-  entry: SettingRow,
-): Schema.Codec<unknown> {
-  return Schema.toType(entry.schema);
-}
 
 /**
  * Enum option values for a setting, read off its `Schema.Literals(...)` AST (a

@@ -120,7 +120,7 @@ export function applyCompactionActivityEvent(
   const activity = Schema.decodeUnknownResult(CompactionActivityDataSchema)(
     event.data,
   );
-  // A payload its schema rejects moves nothing here; the transcript fold
+  // A payload its schema rejects moves nothing here; the transcript projection
   // writes it as an error row (`transcriptLogRows.ts`).
   if (!Result.isSuccess(activity)) return [];
   const outcome = activity.success;

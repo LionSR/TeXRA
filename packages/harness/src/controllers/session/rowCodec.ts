@@ -1,7 +1,7 @@
 /**
  * The row codec: the one module that knows a stored shape. It turns a validated draft
  * into the column tuple `Database` inserts, and a selected column tuple back
- * into a typed event or a typed refusal, so nothing above it sees a `version`, a
+ * into a typed event or a typed rejection, so nothing above it sees a `version`, a
  * `data` text, an integer aggregate id or the `blob` table, and nothing
  * below it reads a payload field.
  *
@@ -50,7 +50,7 @@ import {
   DatabaseStoreNewer,
 } from '@shared/session/database';
 import type { DraftBlob, WithBlobs } from '@shared/session/historyTurns';
-import type { FactKind, FactKinds } from '@tools/plugins';
+import type { FactKinds } from '@tools/plugins';
 import { blobAddress, sha256Hex } from '@utils/core/idHash';
 
 /** One selected store row, its columns by name, decoded where it is read. */
@@ -119,7 +119,11 @@ const hasKind = (type: string): type is SessionRowDraft['type'] =>
 
 /** Why this build refuses a row (an earlier build's, a newer build's, or
  *  damaged), `retired` for a display row it skips, or null for one it reads. */
-function rowRefusal({ commit, type, version: stored }: typeof RowSchema.Type) {
+function rowRejection({
+  commit,
+  type,
+  version: stored,
+}: typeof RowSchema.Type) {
   const retired = RETIRED_ROW_KINDS.get(type);
   if (retired === 'display') return 'retired' as const;
   if (retired === 'execution') return new DatabaseRowEarlier({ commit, type });
@@ -162,6 +166,43 @@ export const EARLIER_RUNS: readonly [string, readonly unknown[]] =
       ]),
     ]),
   ]);
+
+/**
+ * The query, with its parameter, for the runs holding a plugin fact an
+ * earlier build wrote, each with its first such fact, or null when no kind
+ * of `factKinds` can hold one: bound as one `json_each(?)` list of
+ * `[plugin/kind, version]` pairs, the version each kind reads from: none of
+ * a retired kind, its own of a kind past its first version. A payload whose
+ * `plugin`, `kind` and `version` are not a JSON object's two strings and an
+ * integer is left to `decodeRow` (`CASE` reads the JSON only once it is
+ * valid). Large strings are blob references, so the header is read without
+ * inflating any.
+ */
+export function earlierFactRuns(
+  factKinds: FactKinds,
+): readonly [string, readonly unknown[]] | null {
+  const floors = Object.entries(factKinds).flatMap(([name, factKind]) => {
+    if (factKind === 'retired') return [[name, Number.MAX_SAFE_INTEGER]];
+    return factKind.version > 1 ? [[name, factKind.version]] : [];
+  });
+  if (floors.length === 0) return null;
+  return [
+    `SELECT s.logical_id AS logicalId, min(e."commit") AS "commit",
+      'plugin.fact/' || (k.value ->> 0) AS type
+    FROM event e CROSS JOIN json_each(?) k ${EVENT_JOINS}
+    WHERE s.kind = 'run' AND e.type = 'plugin.fact'
+      AND CASE WHEN json_valid(e.data) THEN
+        json_type(e.data, '$.plugin') = 'text'
+        AND json_type(e.data, '$.kind') = 'text'
+        AND json_type(e.data, '$.version') = 'integer'
+        AND (e.data ->> '$.plugin') || '/' || (e.data ->> '$.kind')
+          = k.value ->> 0
+        AND e.data ->> '$.version' < k.value ->> 1
+      ELSE 0 END
+    GROUP BY s.logical_id`,
+    [JSON.stringify(floors)],
+  ];
+}
 
 /**
  * The runs an aggregate of another kind than a run's hangs under (a
@@ -244,8 +285,9 @@ export function encodeDraft(
   };
 }
 
-/** Where a row failed, never its stored text (a JSON parse error quotes it). */
-function causeOf(error: unknown): string {
+/** Where a row or a blob failed, never its stored text (a JSON parse error
+ *  quotes it). */
+export function causeOf(error: unknown): string {
   if (error instanceof SyntaxError) return 'not JSON';
   // The rendered issue names what was expected and where, never the value.
   if (error instanceof Schema.SchemaError)
@@ -264,22 +306,30 @@ export const RowSchema = Schema.Struct({
   at: Schema.Int,
   data: Schema.String,
 });
-/** A batch's blobs, inflated and verified by the reader, by digest. */
-export type Blobs = ReadonlyMap<string, string>;
+/** A batch's blobs the reader fetched, by digest: each one's string,
+ *  inflated and verified, or why it does not read. */
+export type Blobs = ReadonlyMap<string, Result.Result<string, string>>;
+
+/** The string stored under `digest`, or why there is none: the store does
+ *  not hold it, or its bytes do not read. */
+export const blobText = (
+  blobs: Blobs,
+  digest: string,
+): Result.Result<string, string> =>
+  blobs.get(digest) ?? Result.fail(`Blob ${digest} is missing`);
 
 const jsonObject = Schema.decodeUnknownSync(Schema.JsonObject);
 
-/** `data`, its references inflated from `blobs` (one missing throws) and
- *  its escaped keys restored. */
+/** `data`, its references inflated from `blobs` (one that does not read
+ *  throws why) and its escaped keys restored. */
 function parseData(data: string, blobs: Blobs): unknown {
   if (!/"\$+b":/.test(data)) return JSON.parse(data);
   return JSON.parse(data, (_key, value: unknown) => {
     if (!Predicate.isObject(value)) return value;
     if (!('$b' in value)) return renameRefShaped(value, (key) => key.slice(1));
-    const digest = String(value.$b);
-    const text = blobs.get(digest);
-    if (text === undefined) throw new Error(`Blob ${digest} is missing`);
-    return text;
+    const text = blobText(blobs, String(value.$b));
+    if (Result.isFailure(text)) throw new Error(text.failure);
+    return text.success;
   });
 }
 
@@ -307,7 +357,7 @@ export function decodeRow(
     return Result.fail(
       new DatabaseRowEarlier({ commit: row.commit, type: row.type }),
     );
-  const refused = rowRefusal(row);
+  const refused = rowRejection(row);
   if (refused === 'retired') return Result.succeed(undefined);
   if (refused !== null) return Result.fail(refused);
   let data: Record<string, Schema.Json>;
@@ -334,50 +384,25 @@ export function decodeRow(
   if (!Result.isSuccess(parsed)) return corrupt(parsed.failure);
   const event = parsed.success;
   if (event.type !== 'plugin.fact') return Result.succeed(event);
-  const factKind = factKindOf(event, row.commit, factKinds);
-  if (Result.isFailure(factKind)) return Result.fail(factKind.failure);
-  if (factKind.success === undefined)
+  // A plugin fact against its kind: read as written when this build lacks
+  // the kind, refused at another version, and a kind its plugin retired is
+  // an earlier build's (`earlierFactRuns` finds those by the same rule).
+  const type = pluginKind(event.plugin, event.kind);
+  const factKind = factKinds[factName(event)];
+  if (factKind === undefined)
     return Result.succeed({
       ...event,
       unavailable: unavailableFactReason(event),
     });
-  const checked = Schema.decodeUnknownResult(factKind.success.schema)(
-    event.value,
-  );
-  if (Result.isFailure(checked))
-    return corrupt(checked.failure, pluginKind(event.plugin, event.kind));
+  if (factKind !== 'retired' && event.version > factKind.version)
+    return Result.fail(
+      new DatabaseStoreNewer({ type, version: event.version }),
+    );
+  if (factKind === 'retired' || event.version < factKind.version)
+    return Result.fail(new DatabaseRowEarlier({ commit: row.commit, type }));
+  const checked = Schema.decodeUnknownResult(factKind.schema)(event.value);
+  if (Result.isFailure(checked)) return corrupt(checked.failure, type);
   return Result.succeed(event);
-}
-
-/**
- * A stored plugin fact's header (its row's top-level `plugin`, `kind` and
- * `version`) against its fact kind: the fact kind; none when this build
- * lacks it (the row reads unavailable); or a newer or an earlier build's
- * version, a kind its plugin retired being an earlier build's. `decodeRow` and the
- * reader's earlier-run scan both ask it.
- */
-export function factKindOf(
-  fact: {
-    readonly plugin: string;
-    readonly kind: string;
-    readonly version: number;
-  },
-  commit: number,
-  factKinds: FactKinds,
-): Result.Result<
-  FactKind | undefined,
-  DatabaseStoreNewer | DatabaseRowEarlier
-> {
-  const type = pluginKind(fact.plugin, fact.kind);
-  const factKind = factKinds[factName(fact)];
-  if (factKind === 'retired')
-    return Result.fail(new DatabaseRowEarlier({ commit, type }));
-  if (factKind === undefined) return Result.succeed(undefined);
-  if (fact.version > factKind.version)
-    return Result.fail(new DatabaseStoreNewer({ type, version: fact.version }));
-  if (fact.version < factKind.version)
-    return Result.fail(new DatabaseRowEarlier({ commit, type }));
-  return Result.succeed(factKind);
 }
 
 /** The `stored_kind` entry a plugin value is recorded under: each fact kind
@@ -402,7 +427,7 @@ export const UPSERT_KINDS = `INSERT INTO stored_kind (type, version)
   SET version = max(stored_kind.version, excluded.version)`;
 
 /** The highest `stored_kind` version this build reads: `Infinity` for a
- *  plugin kind it lacks or retired (`factKindOf` reads its rows), 0 for a
+ *  plugin kind it lacks or retired (`decodeRow` reads its rows), 0 for a
  *  core one. */
 function readableVersion(type: string, factKinds: FactKinds): number {
   if (type === CURRENT_VALUE_KIND) return CURRENT_VALUE_VERSION;

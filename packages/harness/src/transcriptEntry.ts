@@ -68,10 +68,7 @@ export {
 
 // The rows: one kind each, the headline a row is listed by, and the
 // untruncated text a host elides to fit.
-export {
-  CUT_BY_RUN_END_NOTE,
-  rowHeadline,
-} from '@shared/transcript/transcriptRow';
+export { rowHeadline } from '@shared/transcript/transcriptRow';
 export type {
   CompactionActivityRow,
   ContextManagementRow,
@@ -110,7 +107,6 @@ export type {
   ToolFileNamespace,
   ToolFileSection,
   ToolIdentifierSection,
-  ToolOutputSuppression,
   ToolRowModel,
   ToolRowOutput,
   ToolRowStatus,

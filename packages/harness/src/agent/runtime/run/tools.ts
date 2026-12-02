@@ -1,9 +1,9 @@
 /**
- * The run's tools, as the package sees them and as the run history records them:
- * the uniform tool definitions of a `TurnRequest`, and the per-call dispatch
- * facts stamped on a `response` row so the fold and the resume rule need no
- * tool registry. Contiguous parallel calls run together; every barrier
- * runs alone.
+ * The run's tools, as the package sees them and as the run history records
+ * them: the uniform tool definitions of a `TurnRequest`, and the per-call
+ * dispatch facts stamped on a `response` row so the run state and the resume
+ * rule need no tool registry. Contiguous parallel calls run together; every
+ * barrier runs alone.
  */
 import { Effect, Predicate, Result, Schema } from 'effect';
 import type { ResolvedTools } from '@agent/runtime/agentToolResolution';

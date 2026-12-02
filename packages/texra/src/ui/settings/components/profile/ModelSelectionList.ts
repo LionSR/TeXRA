@@ -23,8 +23,9 @@ import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMe
 import { EXPENSIVE_MODEL_HINT } from '@texra/shared/model/modelPicker';
 import { factDot } from '@ui/wa/factDot';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-import { renderKeyStatusIcon, statusCheckIconStyles } from '@ui/wa/statusIcons';
+import { renderKeyStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
+import { statusGlyph } from '@ui/copy/runStatus';
 import {
   renderDisclosureToggle,
   renderSettingsSectionHeading,
@@ -56,7 +57,7 @@ function availabilityOf({ availability, usageRoute }: ModelSelectionItem) {
 export class ModelSelectionList extends TexraSignalElement {
   static override styles = [
     TexraSignalElement.styles,
-    statusCheckIconStyles,
+    statusMarkStyles,
     modelSelectionListStyles,
   ];
 
@@ -95,7 +96,9 @@ export class ModelSelectionList extends TexraSignalElement {
     const { locked: isLastEnabledModel } = model;
     const { available, missingKey, label } = availabilityOf(model);
     const icon =
-      missingKey && !isLastEnabledModel ? 'key' : 'triangle-exclamation';
+      missingKey && !isLastEnabledModel
+        ? 'key'
+        : statusGlyph({ tone: 'warning' });
     const title = isLastEnabledModel
       ? 'At least one active model must stay enabled'
       : missingKey
@@ -140,7 +143,7 @@ export class ModelSelectionList extends TexraSignalElement {
           ${availabilityIcon}
           ${
             model.isExpensive
-              ? waIcon('triangle-exclamation', {
+              ? waIcon(statusGlyph({ tone: 'warning' }), {
                   className: 'model-row-icon model-row-icon--warning',
                   label: EXPENSIVE_MODEL_HINT,
                   title: EXPENSIVE_MODEL_HINT,

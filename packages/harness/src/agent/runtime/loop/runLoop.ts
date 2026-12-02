@@ -12,7 +12,7 @@
  * delivering `append` with the complete tool group; a follow-up consumed at a
  * request or a nudge, each an `append`; `turn.end` and `waiting`; the
  * follow-up consumption; and the `run.end` at every exit that ends the
- * run. Every branch reads the fold: a run `waiting` re-enters the wait (a
+ * run. Every branch reads the run state: a run `waiting` re-enters the wait (a
  * batch consumed at `turn.ready` runs its turn), an unanswered open attempt
  * invokes again under its gate, a pending response dispatches what is
  * unfinished, a committed text response runs its policy, and a run whose turn
@@ -482,7 +482,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // ---------------------------------------------------------------- state
   const { cell } = opened;
 
-  /** A turn's exit, and a handed-down call's run's at its park: a failed
+  /** A turn's exit, and a handed-down call's run's when it waits: a failed
    *  call's error fails it and is the reply (`turnResponse`). */
   const completeTurn = (at: RunState): RunExit => ({
     state: at,
@@ -564,7 +564,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         const compacts = consumedRows(runId, 'compact');
         const requests = compacts(input.controls, { kind: 'applied' });
         const before = state.commit;
-        state = yield* compactAtBoundary(cell, bound, requests);
+        state = yield* compactAtBoundary(cell, requests);
         // An edit dropped the context updates: a new step renders them.
         if (state.offeredContext === null) {
           step = yield* stepFor(run, state, false);
@@ -594,7 +594,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       if (outcome.kind === 'cancelled')
         return { state, outcome: RUN_OUTCOME.CANCELLED } as const;
       if (outcome.kind !== 'failed') continue;
-      const compacted = yield* compactAfterOverflow(cell, bound);
+      const compacted = yield* compactAfterOverflow(cell);
       if (compacted === null)
         return { state, outcome: RUN_OUTCOME.FAILED } as const;
       state = compacted;
@@ -608,8 +608,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     for (;;) {
       let state = yield* cell.current;
       const waiting = state.at === 'waiting' || state.at === 'turn.end';
-      // The invoker commits the run's failure fact and the input that
-      // recovers the run clears it, so the fold is the one place to read it.
+      // The invoker commits the run's failure fact and the input that recovers
+      // the run clears it, so the run state is the one place to read it.
       const afterError = state.lastError !== null;
       if (waiting) {
         if (state.handedDown !== null) return completeTurn(state);
@@ -619,7 +619,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         const queued = input.pending('idle');
         if (isChild() && afterError && !queued)
           return { state, outcome: RUN_OUTCOME.FAILED };
-        // An activation clears the step the view shows: a park it found
+        // An activation clears the step the view shows: a wait it found
         // idle is written again, unless the queued input starts a turn.
         if (isResuming(state) && !queued)
           state = yield* cell.append([positionRow(runId, state, 'waiting')]);
@@ -629,7 +629,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           const step = yield* stepFor(run, state, true);
           if (step.rows.length > 0) state = yield* cell.append(step.rows);
         }
-        // A one-shot run ends at its park, unless a message queued for it
+        // A one-shot run ends when it waits, unless a message queued for it
         // starts its cycle: a child resumed for its parent's message.
         if (run.toolPolicy.stopAfterCycle && !queued) {
           return {
@@ -688,7 +688,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       }
       if (block !== null) continue;
       // A one-shot run ends with its completed turn; a handed-down call's
-      // run ends at its park, however its turn ended.
+      // run ends when it waits, however its turn ended.
       if (
         run.toolPolicy.stopAfterCycle &&
         turn.outcome === RUN_OUTCOME.COMPLETED

@@ -13,14 +13,14 @@ catalogs:
       specifier: ^0.3.332
       version: 0.3.332
     '@effect/platform-node':
-      specifier: 4.1.7
-      version: 4.1.7
+      specifier: 4.2.0
+      version: 4.2.0
     '@effect/sql-sqlite-node':
-      specifier: 4.1.7
-      version: 4.1.7
+      specifier: 4.2.0
+      version: 4.2.0
     '@effect/vitest':
-      specifier: 4.1.7
-      version: 4.1.7
+      specifier: 4.2.0
+      version: 4.2.0
     '@jitl/quickjs-wasmfile-release-sync':
       specifier: 0.32.0
       version: 0.32.0
@@ -34,8 +34,8 @@ catalogs:
       specifier: ^9.0.0
       version: 9.0.0
     effect:
-      specifier: 4.1.7
-      version: 4.1.7
+      specifier: 4.2.0
+      version: 4.2.0
     esbuild:
       specifier: ^0.28.2
       version: 0.28.2
@@ -112,13 +112,13 @@ importers:
         version: 0.87.5
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(redis@6.2.1(@opentelemetry/api@1.9.1))
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
       '@effect/sql-sqlite-node':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)
+        version: 4.2.0(effect@4.2.0)
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(jsdom@31.0.1(@noble/hashes@2.2.0))(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)))
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(jsdom@31.0.1(@noble/hashes@2.2.0))(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)))
       '@electron/asar':
         specifier: ^4.3.4
         version: 4.3.4
@@ -151,7 +151,7 @@ importers:
         version: 3.1.0(supports-color@10.2.2)
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.0
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -193,7 +193,7 @@ importers:
         version: 8.0.7(@babel/core@8.1.0)
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(redis@6.2.1(@opentelemetry/api@1.9.1))
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
       '@lit-labs/signals':
         specifier: ^0.3.0
         version: 0.3.0
@@ -223,7 +223,7 @@ importers:
         version: 6.2.0
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.0
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -299,7 +299,7 @@ importers:
         version: 6.0.0
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.0
       electron:
         specifier: ^45.5.0
         version: 45.5.0(supports-color@10.2.2)
@@ -350,7 +350,7 @@ importers:
         version: 10.0.7
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.0
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -420,10 +420,10 @@ importers:
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(redis@6.2.1(@opentelemetry/api@1.9.1))
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
       '@effect/sql-sqlite-node':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)
+        version: 4.2.0(effect@4.2.0)
       '@jitl/quickjs-wasmfile-release-sync':
         specifier: 'catalog:'
         version: 0.32.0
@@ -444,7 +444,7 @@ importers:
         version: typescript@7.0.2
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.0
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -465,17 +465,17 @@ importers:
         version: 3.6.1(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.5))(supports-color@10.2.2)
       llm-zoo:
         specifier: 4.7.0
-        version: 4.7.0(effect@4.1.7)
+        version: 4.7.0(effect@4.2.0)
       ws:
         specifier: 8.23.1
         version: 8.23.1
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(redis@6.2.1(@opentelemetry/api@1.9.1))
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(jsdom@31.0.1(@noble/hashes@2.2.0))(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)))
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(jsdom@31.0.1(@noble/hashes@2.2.0))(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)))
       '@types/ws':
         specifier: 8.18.2
         version: 8.18.2
@@ -484,7 +484,7 @@ importers:
         version: typescript@7.0.2
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.0
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -508,7 +508,7 @@ importers:
         version: 3.15.0(@floating-ui/utils@0.2.12)(@types/node@22.20.5)(@types/react@19.3.3)
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(redis@6.2.1(@opentelemetry/api@1.9.1))
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))
       '@fortawesome/free-solid-svg-icons':
         specifier: ^7.3.1
         version: 7.3.1
@@ -535,7 +535,7 @@ importers:
         version: 9.0.0
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.0
       glob:
         specifier: 'catalog:'
         version: 14.0.6
@@ -923,28 +923,28 @@ packages:
     resolution: {integrity: sha512-np/zJgk71/PyHxtoqyUKLYcpQhoRBI+L6+1Z0ILk35JSQ/lvXzwlwOwddYZLDkeC4bdF2ukKekqKlla/F88R5w==}
     hasBin: true
 
-  '@effect/platform-node-shared@4.1.7':
-    resolution: {integrity: sha512-EDnlB5zL6EW0ahVAeQAUtpuMHc/0yruMLKBsX3nC4Zn3PuG4McWv2A6Rvdk2OUSFM/OFTCclt3sKWNCvk3pEUw==}
+  '@effect/platform-node-shared@4.2.0':
+    resolution: {integrity: sha512-jDUwIMXXv+K0cGVg/3P/rFeDNbmPZw1gMwLBXIl8YWo4tExNtE2BI6fSpiFG2ivF8vQ80ee9IZZ0D2YMoTXIEg==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.0
 
-  '@effect/platform-node@4.1.7':
-    resolution: {integrity: sha512-+hWmfkd5QtfeDKdCnyf+Vs/XK6lnNCfwXWMXWb6YOAyhAQC6qBvHNR5Tx6Lkk8l33eL8xAalHexXF64jL8ABiQ==}
+  '@effect/platform-node@4.2.0':
+    resolution: {integrity: sha512-WkG7WrPHMqwt4qEZJ7areQD3jrCqErPsfcwpi/qqgC2aw5ylkIf5iabNxKxzVyyqkkrM6Dmp5BKwZZ+9SXQKHw==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.0
       redis: '>=5.1.0 <7.0.0'
 
-  '@effect/sql-sqlite-node@4.1.7':
-    resolution: {integrity: sha512-xefsa1OXteTe4zJBFt0ze0B0lE7kHq6OYtyqqgACv8CzwEhuGw/0HDLrms3FbEr2ZDJn8t+HGtUQAjO5dvfcpA==}
+  '@effect/sql-sqlite-node@4.2.0':
+    resolution: {integrity: sha512-nfhXkslZZESO7jrLhMCxkZLcY1ebfzOsfUL/Jv0Us9Vctw/qmSGhHEuV2ZfZqJzogHpdDnACa2berUdblZdOMw==}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.0
 
-  '@effect/vitest@4.1.7':
-    resolution: {integrity: sha512-4Rj7db3Zol7HtCkuQ2KZ26KrbIWIKAS2rpvH5s3drB1sMZh93nSaK6zXZ6EOtMtWl2CM/flz7tJ8ADaMCRHUWw==}
+  '@effect/vitest@4.2.0':
+    resolution: {integrity: sha512-Aifs7PrGY+6tSYrUjHsnWsdA/DY3RmPiwom0kIbF4U7pf3KwVPe5OllrBhUTQabdFiS4+trc76rPbPEwQBWIfA==}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.0
       vitest: '>=5.0.0 <6.0.0'
 
   '@electron-internal/extract-zip@1.0.5':
@@ -2683,8 +2683,8 @@ packages:
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
-  effect@4.1.7:
-    resolution: {integrity: sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing==}
+  effect@4.2.0:
+    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
 
   ejs@3.1.10:
     resolution: {integrity: sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA==}
@@ -5032,32 +5032,32 @@ snapshots:
 
   '@effect/language-service@0.87.5': {}
 
-  '@effect/platform-node-shared@4.1.7(effect@4.1.7)':
+  '@effect/platform-node-shared@4.2.0(effect@4.2.0)':
     dependencies:
       '@types/ws': 8.18.2
-      effect: 4.1.7
+      effect: 4.2.0
       ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.2.1(@opentelemetry/api@1.9.1))':
+  '@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1(@opentelemetry/api@1.9.1))':
     dependencies:
-      '@effect/platform-node-shared': 4.1.7(effect@4.1.7)
-      effect: 4.1.7
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
       redis: 6.2.1(@opentelemetry/api@1.9.1)
       undici: 8.14.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/sql-sqlite-node@4.1.7(effect@4.1.7)':
+  '@effect/sql-sqlite-node@4.2.0(effect@4.2.0)':
     dependencies:
-      effect: 4.1.7
+      effect: 4.2.0
 
-  '@effect/vitest@4.1.7(effect@4.1.7)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(jsdom@31.0.1(@noble/hashes@2.2.0))(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)))':
+  '@effect/vitest@4.2.0(effect@4.2.0)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(jsdom@31.0.1(@noble/hashes@2.2.0))(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)))':
     dependencies:
-      effect: 4.1.7
+      effect: 4.2.0
       vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(jsdom@31.0.1(@noble/hashes@2.2.0))(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1))
 
   '@electron-internal/extract-zip@1.0.5': {}
@@ -6525,7 +6525,7 @@ snapshots:
 
   ee-first@1.1.1: {}
 
-  effect@4.1.7: {}
+  effect@4.2.0: {}
 
   ejs@3.1.10:
     dependencies:
@@ -7312,9 +7312,9 @@ snapshots:
       lit-element: 4.2.2
       lit-html: 3.3.2
 
-  llm-zoo@4.7.0(effect@4.1.7):
+  llm-zoo@4.7.0(effect@4.2.0):
     optionalDependencies:
-      effect: 4.1.7
+      effect: 4.2.0
 
   lodash.includes@4.3.0: {}
 

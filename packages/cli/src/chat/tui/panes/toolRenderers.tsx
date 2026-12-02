@@ -15,9 +15,11 @@
 import stringWidth from 'string-width';
 
 // Local imports - shared schemas and utilities
-import { truncateWithEllipsis } from '@texra-ai/worldline/schemas';
 import {
-  CUT_BY_RUN_END_NOTE,
+  collapseWhitespace,
+  truncateWithEllipsis,
+} from '@texra-ai/worldline/schemas';
+import {
   type ToolSection,
   type ToolSectionFile,
   type TranscriptText,
@@ -157,15 +159,11 @@ function labeledLines(
   return lines.length === 1 ? [`${label} ${lines[0]}`] : [label, ...lines];
 }
 
-/** The failure block: the note for a call the run's end cut short, the error
- *  text when there is one, and a bare marker when a call failed without
- *  saying why. A user-feedback rejection has no error of its own — its
- *  `Feedback:` block is the whole story. */
-function toolErrorLines(
-  { model, cutByRunEnd }: ToolRow,
-  elide: boolean,
-): string[] {
-  if (cutByRunEnd === true) return [CUT_BY_RUN_END_NOTE];
+/** The failure block: the error text when there is one (a call the run's
+ *  end cut short reads its note), and a bare marker when a call failed
+ *  without saying why. A user-feedback rejection has no error of its own —
+ *  its `Feedback:` block is the whole story. */
+function toolErrorLines({ model }: ToolRow, elide: boolean): string[] {
   if (model.errorPreview) return elidedLines(model.errorPreview, elide);
   return toolRowLook(model).tone === 'danger' ? ['(error)'] : [];
 }
@@ -259,7 +257,7 @@ function isHeaderRedundantSection(
   if (section.kind !== 'code' || section.label !== '') return false;
   if (section.language === 'yaml') return true;
   if (section.language !== 'shell') return false;
-  return !isBashKind || section.text.oneLine === headerPreview;
+  return !isBashKind || collapseWhitespace(section.text.full) === headerPreview;
 }
 
 /**
@@ -366,25 +364,10 @@ function buildStyledLines(
       )
     : [];
   const compactOutput: ToolDisplayLine[] = [];
-  // The full transcript prints what the card withheld, unless the card
-  // already painted that exact text in full (the full transcript does not
-  // elide): the error block, or sections that hold it (`rendered-by-sections`:
-  // an MCP call's result, a script's return, a child run's answer without
-  // the delivery envelope). Everything else still hides it: a `file-link`
-  // card shows a link, a `duplicate-of-header` card paints the header cut
-  // to its width, and an edit's diff is the proposed change from the input,
-  // while its output is the confirmation plus any user adjustments. A
-  // `trivial-write` output is the word the card's file link already implies.
-  const cardPaintsOutput =
-    output.kind === 'withheld' &&
-    (output.reason === 'duplicate-of-error' ||
-      output.reason === 'trivial-write' ||
-      output.reason === 'rendered-by-sections');
-  if (
-    options.showFullOutput &&
-    output.kind === 'withheld' &&
-    !cardPaintsOutput
-  ) {
+  // The full transcript prints what the card withheld: the card says it
+  // only in another form (a file link, the header cut to its width, an
+  // edit's diff of its input), and the full transcript does not elide.
+  if (options.showFullOutput && output.kind === 'withheld') {
     compactOutput.push(row([{ text: 'Full output:' }]));
     for (const line of elidedTextLines(output.text, false)) {
       compactOutput.push(row([{ text: line }]));

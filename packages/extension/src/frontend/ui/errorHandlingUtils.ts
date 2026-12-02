@@ -72,7 +72,9 @@ export function showLoggedErrorMessage(
     if (choice === INSTALL_GUIDE_ACTION)
       yield* openGuidePage('installation').pipe(
         Effect.catch((error) =>
-          Effect.logError('Could not open the installation guide', error),
+          Effect.logError('Could not open the installation guide').pipe(
+            Effect.annotateLogs({ data: error }),
+          ),
         ),
       );
   });

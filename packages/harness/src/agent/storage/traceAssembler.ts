@@ -22,11 +22,12 @@ import { SessionLog } from '@shared/session/runHistory';
 import { isRequestDecision } from '@shared/session/runRowReads';
 
 /**
- * A decision's action, without what the user typed or approved. The fold reads
- * a `request.decided` row for its id alone — it closes the pending request and
- * renders nothing from the decision — while the payload can hold a whole
- * edited document (a tool edit's `content`), question answers, or free-text feedback. An exported trace is a file
- * people share, so it carries the action and drops the content.
+ * A decision's action, without what the user typed or approved. The session
+ * view reads a `request.decided` row for its id alone — it closes the pending
+ * request and renders nothing from the decision — while the payload can hold a
+ * whole edited document (a tool edit's `content`), question answers, or
+ * free-text feedback. An exported trace is a file people share, so it carries
+ * the action and drops the content.
  */
 const decisionAction = (decision: RequestDecision): RequestDecision => {
   switch (decision.action) {

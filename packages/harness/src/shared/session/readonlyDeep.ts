@@ -1,7 +1,7 @@
 /**
  * A runtime value as a host or an embedder holds it: read-only all the
  * way down, every map, array, and record included. The value itself is not copied
- * (the fold publishes immutable levels); the type is what keeps a write
+ * (the session view publishes immutable levels); the type is what keeps a write
  * from reaching it. A primitive stays itself, so a branded id (a `RunId`)
  * is still that id.
  */

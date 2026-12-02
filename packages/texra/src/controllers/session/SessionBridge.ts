@@ -61,7 +61,7 @@ import { serveOverMessages } from '@texra/shared/rpcOverMessages';
 import { frameSubscription } from '@texra/controllers/session/SessionFramer';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import {
-  isRequestRefusal,
+  isRequestRejection,
   type HostCommandFailure,
 } from '@texra/controllers/session/hostCallFailure';
 import { Internal, type BridgeError } from '@texra/shared/session/bridgeErrors';
@@ -114,7 +114,7 @@ export interface AttachedPort {
   readonly close: Effect.Effect<void>;
 }
 
-/** Expected refusal when a host attaches after the bridge has closed. */
+/** Expected rejection when a host attaches after the bridge has closed. */
 class SessionBridgeClosedError extends Schema.TaggedError<SessionBridgeClosedError>()(
   'SessionBridgeClosedError',
   {},
@@ -300,7 +300,9 @@ export class SessionBridge {
           port,
           handleHostCommand(request, port).pipe(
             Effect.catch((error) =>
-              isRequestRefusal(error) ? Effect.fail(error) : Effect.die(error),
+              isRequestRejection(error)
+                ? Effect.fail(error)
+                : Effect.die(error),
             ),
           ),
         ),

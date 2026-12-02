@@ -40,7 +40,8 @@ import {
 } from '@ui/copy/plugins';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderSettingsToggleRow } from '@ui/wa/settingsSection';
-import { renderStatusBadge } from '@ui/wa/statusIcons';
+import { statusGlyph } from '@ui/copy/runStatus';
+import { renderStatusBadge, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { TexraElement } from '@ui/litBase';
 import { catalogDetailStyles } from '../shared/catalogDetailStyles';
@@ -52,6 +53,7 @@ export class PluginCard extends TexraElement {
   static override styles = [
     TexraElement.styles,
     catalogDetailStyles,
+    statusMarkStyles,
     css`
       :host {
         display: block;
@@ -84,7 +86,6 @@ export class PluginCard extends TexraElement {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-3xs);
-        color: var(--color-status-ok);
         font-size: var(--font-size-sm);
       }
 
@@ -318,7 +319,9 @@ export class PluginCard extends TexraElement {
     if (row.kind !== 'texra' || row.item.setup === null) return nothing;
     const { status, statusLabel } = row.item.setup;
     const label = toolDependencyStatusLabel(status, statusLabel);
-    return html`<span class="plugin-ready">${waIcon('check')}${label}</span>`;
+    return html`<span class="plugin-ready status-mark tone-success"
+      >${waIcon(statusGlyph({ tone: 'success' }))}${label}</span
+    >`;
   }
 
   /** The row's one switch, or none for a row that is always on or read-only. */
@@ -415,7 +418,7 @@ export class PluginCard extends TexraElement {
           ${
             problem
               ? renderStatusBadge({
-                  icon: waIcon('triangle-exclamation'),
+                  icon: waIcon(statusGlyph({ tone: 'warning' })),
                   label: problem,
                   className: 'plugin-badge',
                 })

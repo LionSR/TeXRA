@@ -150,12 +150,8 @@ Delivery and error order, which this module owns and no caller may vary:
   one holds up neither the publisher nor another subscriber.
 - A subscriber that throws is logged at `warn` by its own delivery fiber
   and keeps its subscription: one broken listener never truncates a
-  delivery. This is the one contract the `PubSub` conversion changed — the
-  `EventEmitter` this replaces ran every listener on the emitter's stack
-  and then rethrew the first listener's error into `emit`, so a settings
-  view that failed to repaint could fail the tool call that wrote the
-  file. Nothing depended on that throw; every caller emitted as a
-  statement.
+  delivery, and a settings view that fails to repaint cannot fail the
+  tool call that wrote the file.
 - A subscriber is live once its forked fiber has reached the `subscribe`
   below, which is a later scheduler turn than the `runFork` at the host's
   run edge: `runFork` schedules the fiber and returns, it does not run it.
@@ -347,7 +343,7 @@ interface BoundModel extends Binding {
   /** The backend its `run.config` records. */
   readonly backend: ModelBackend;
   /** The subscription routes the run had declined when this binding was
-   *  decided; its `run.config` records them, and the fold unions them with
+   *  decided; its `run.config` records them, and the run state unions them with
    *  every route a retry declines after. */
   readonly declinedRoutes: readonly DeclinableUsageRoute[];
   /** The route decision this binding carries out, or the validation model. */
@@ -488,10 +484,10 @@ Platform configuration provider interface.
 ```ts
 interface ConfigProvider {
   /**
-   * Resolution order an implementation must honor: stored workspace value,
-   * stored global value, then the setting catalog's own default
-   * (`catalog.defaultOf`) for a config-file row; any other key reads as
-   * `undefined` when absent.
+   * The stored value of the first scope that answers for `key` under the
+   * provider's scope rule (the project file, the user's file for the
+   * workspace for a `local` row, the global file); `undefined` when none
+   * stores it. A row's default is its schema's, which `Settings` applies.
    *
    * It is synchronous because some readers cannot wait for an Effect: a
    * tool's `prompt` callback, the approval `policy` callback, the VS Code status bar's paint, the host
@@ -502,8 +498,9 @@ interface ConfigProvider {
    * process's edit is seen without a watcher.
    *
    * It casts: the value it returns is whatever the store holds. A reader
-   * that needs the value checked reads through `Settings.get`, which
-   * safe-parses the stored value against the row's schema; a hand-edited
+   * that needs the value checked, or the default of an absent one, reads
+   * through `Settings.get`, which safe-parses the stored value against the
+   * row's schema; a hand-edited
    * `"false"` in a boolean row is a truthy string here and silently means
    * the opposite.
    * Nothing may cache what either read returns: a setting the user changes
@@ -626,7 +623,7 @@ interface CurrentValues {
 ## DecisionOf
 
 The decisions a request of kind `K` takes: its own actions and the three
-refusals, an approval carrying only its own kind's edit.
+declines, an approval carrying only its own kind's edit.
 
 ```ts
 type DecisionOf<K extends RequestKind> =
@@ -683,7 +680,7 @@ const definePlugin: <ROut = never>(plugin: PluginDefinition<ROut>) => Plugin
 
 Define a tool: validate the model's input against `schema`, run `execute`,
 and turn ordinary failures into `{ status: 'error' }` feedback.
-Interruption, run history refusals and database write failures propagate.
+Interruption, run history rejections and database write failures propagate.
 
 A tool whose `execute` succeeds with a `ToolResult` carrying a `value`
 hands a script that value in place of `{ output, summary }`; `returns`
@@ -1677,7 +1674,7 @@ function randomizedExponentialBackoff(base: Duration.Input)
 
 ## RefusalDecision
 
-The arms that decline a request, whatever the provenance.
+The cases that decline a request, whatever the provenance.
 
 ```ts
 type RefusalDecision = Extract<
@@ -1864,13 +1861,13 @@ class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>(
 
 ## RunHistoryRefused
 
-A refusal the run history itself decided. Database failures are kept OUT of
+A rejection the run history itself decided. Database failures are kept OUT of
 this type: reporting a disk error as a refused run is the silent-
 degradation defect in a different costume, so `open` and `load` keep
 them in their error channel beside it.
 
 `reason` says why the run's stored rows cannot be used, the one thing a
-reader asks of a refusal ({@link runReadRefusal}); a refused write that
+reader asks of a rejection ({@link unusableRowsReason}); a refused write that
 says nothing about the stored rows has none, and its `detail` words it.
 From where each comes:
 - no reason: from `RunCell.append`. Either the session's log refused a
@@ -1890,7 +1887,7 @@ From where each comes:
   the history replays was recorded on another protocol than the run's
   binding speaks now, so no request could replay it.
 A violated `RunCell.append` precondition is a caller defect
-(`Effect.die`), not a refusal: the loop must not handle it.
+(`Effect.die`), not a rejection: the loop must not handle it.
 
 ```ts
 class RunHistoryRefused extends Schema.TaggedError<RunHistoryRefused>()(
@@ -2010,7 +2007,7 @@ type SessionPluginLayer = Layer.Layer<never, never, PluginHold>;
 Every read and write of a setting; see the module comment.
 
 ```ts
-const Settings: Readonly<{ readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly inspect: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<StoredSetting<A>, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: ConfigTarget | undefined) => Effect<void, Error | ConfigWriteFailed, never>; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: ConfigTarget | undefined) => Effect<void, Error | ConfigWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; }>
+const Settings: Readonly<{ readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; }>
 ```
 
 ## SettingsStores
@@ -2100,7 +2097,7 @@ class StateWriteFailed extends Schema.TaggedError<StateWriteFailed>()(
   {
     key: Schema.String,
     message: Schema.String,
-    cause: Schema.Defect(),
+    cause: Schema.optional(Schema.Defect()),
   },
 )
 ```
@@ -2113,20 +2110,6 @@ The session's own storage root (under the process's storage directory).
 class StorageFs extends Context.Service<StorageFs, RootedFileSystem>()(
   '@texra-ai/worldline/platform/StorageFs',
 )
-```
-
-## StoredSetting
-
-A stored value classified against its row's schema. `value` is always
-schema-parsed: the stored value when it validates, the row's default when
-the key is absent. A present value that no longer validates is `invalid`
-and carries only the parse failure, never a substitute value, so a caller
-that must not read corruption as the default cannot pick one up by accident.
-
-```ts
-type StoredSetting<T = unknown> =
-  | { readonly kind: 'value'; readonly value: T }
-  | { readonly kind: 'invalid'; readonly cause: string };
 ```
 
 ## StreamHandle
@@ -2490,13 +2473,12 @@ type ToolProbeInputs = Pick<WorkspaceRoots, 'workspace' | 'config'>;
 ## ToolProbeServices
 
 The process services a plugin's availability callbacks read: provider
-credentials, the HTTP client a localhost probe requests through, the
-spawner every probe runs its child processes on, and the filesystem the
-CLI binary probes look in. All four are `ProcessServices` arms, so every
-caller of the availability surface already holds them. A plugin's probe
-may also read its own process services (`definePlugin`), which it is
-served while its layer is up; what its host passes it (an editor's
-extensions) it closes over.
+credentials, the HTTP client a localhost probe requests through, the spawner
+every probe runs its child processes on, and the filesystem the CLI binary
+probes look in. All four are members of `ProcessServices`, so every caller of
+the availability surface already holds them. A plugin's probe may also read
+its own process services (`definePlugin`), which it is served while its layer
+is up; what its host passes it (an editor's extensions) it closes over.
 
 ```ts
 type ToolProbeServices =

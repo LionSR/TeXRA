@@ -185,11 +185,16 @@ export const USAGE_LOGGING_SENDS = `TeXRA sends anonymous usage metadata (${[
   ', ',
 )}) with a random install ID and no account. It never sends prompts, document content, file paths or error text.`;
 
-/** The usage-telemetry opt-in. */
+/**
+ * The usage-telemetry opt-in. A stored value that is not a boolean (a
+ * hand-typed `"false"`) reads as off: consent is never assumed from a value
+ * that does not parse.
+ */
 export const TELEMETRY_ENABLED_SETTING = Object.freeze({
   key: 'telemetry.enabled',
   slot: 'config',
   schema: decodingDefault(Schema.Boolean, true),
+  invalidValue: false,
   title: 'Share usage telemetry',
   description: `${USAGE_LOGGING_SENDS} Turning this off stops all reporting.`,
   category: 'privacy',
@@ -239,7 +244,6 @@ export const INLINE_CRITICISM_SETTING = Object.freeze({
   surfaces: Object.freeze({ settingsView: 'latex' }),
 } as const satisfies TexraSettingRow<boolean>);
 
-/** TeXRA's rows no TeXRA UI shows, in catalog order. */
 /** The audio tools' SoX binary, when automatic detection should not decide. */
 export const SOX_PATH_SETTING = Object.freeze({
   key: 'audio.soxPath',
@@ -249,6 +253,7 @@ export const SOX_PATH_SETTING = Object.freeze({
   description: 'Path to the SoX executable. Overrides automatic detection.',
 } as const satisfies SettingRow<string>);
 
+/** TeXRA's rows no TeXRA UI shows, in catalog order. */
 const TEXRA_UNSHOWN_ROWS: readonly SettingRow[] = [
   SOX_PATH_SETTING,
   CLI_MODEL_SETTING,
@@ -350,11 +355,6 @@ export const TEXRA_SETTINGS = Object.freeze({
   cliRows: Object.freeze(
     placedRows.filter((row) => row.surfaces.cliConfig === true),
   ),
-  /** Look up a row the CLI `/config` panel lists, and so may write. */
-  cliByKey: (key: string): TexraSettingRow | undefined => {
-    const row = placedByKey.get(key);
-    return row?.surfaces.cliConfig === true ? row : undefined;
-  },
   /**
    * The Models tab's controls for one provider, in catalog order, each with
    * its row, whose title and description a control without its own shows.

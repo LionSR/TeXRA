@@ -50,13 +50,11 @@ const OnboardingFlagSchema = decodingDefault(Schema.Boolean, false);
  *  under which it was first stored. */
 const DECLINED_KEY = {
   key: 'cli.onboardingDeclined',
-  slot: 'globalState',
   schema: OnboardingFlagSchema,
 } as const satisfies StateKey<boolean>;
 /** A real run completed, or the user skipped setup. */
 const FIRST_RUN_DONE_KEY = {
   key: 'onboarding.firstRunDone',
-  slot: 'globalState',
   schema: OnboardingFlagSchema,
 } as const satisfies StateKey<boolean>;
 

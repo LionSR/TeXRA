@@ -42,6 +42,11 @@ Open, in the order worth taking:
    itself and takes only the cell. It changes the output limit of a summary
    made after a personal-key retry that then overflowed, so it is a
    behavior change to take on its own.
+   Landed 2026-12-02: the compaction reads `run.model` and takes only the
+   cell (the boundary's, which reads the binding the loop read just before,
+   too); a regression test in
+   `packages/harness/test/agent/followUp/ToolUseProgressEvents.vitest.ts`
+   rebinds through a person's retry before the overflow.
 2. **`consume` normalizes a failed stream's cause, and `tryAttempt` does it
    again.** `consume` reads its stream's exit with `readCause` and re-raises
    each kind (`ModelInvoker.ts:285`, `:289`), and `tryAttempt` reads the
@@ -254,6 +259,13 @@ It was written and checked against sample rows on `node:sqlite`, but no
 suite covers the scan, so it was held back from the PR: land it with a
 reader test over an earlier, current, newer, retired and malformed fact.
 
+Landed 2026-12-02: `earlierFactRuns` (`rowCodec.ts`) is that query, read
+by the reader's scan beside `EARLIER_RUNS`; `RUN_PLUGIN_FACTS`,
+`decodeFactHeader`, `floored` and the second loop are gone, and
+`factKindOf` is `decodeRow`'s alone. The reader test in
+`packages/harness/test/controllers/session/rowCodec.vitest.ts` was written
+against the TypeScript scan first.
+
 ### 1. The aggregate `kind` column only ever holds `run`
 
 Every aggregate this build writes is a run (`aggregateColumns`,
@@ -297,6 +309,10 @@ which creates a run only from its `run.start`, so it needs a pass over the
 view's run construction and the hosts' run cards first.
 
 ### 3. A blob that does not inflate is reported as missing
+
+Landed 2026-12-02: `Blobs` holds each digest's string or why it does not
+read, so the row's damage and the `blobs` read name the cause (`blobText`,
+`rowCodec.ts`).
 
 The reader's batch inflate (`inflated`, `rowReader.ts:202`) drops a blob
 whose bytes do not decompress or do not hash to their digest

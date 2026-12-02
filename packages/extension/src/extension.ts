@@ -102,7 +102,6 @@ const EXTENSION_CHANNEL = 'extension';
 /** Set once the first-run welcome card has been shown. */
 const WELCOME_SHOWN_KEY = {
   key: 'welcomeShown',
-  slot: 'globalState',
   schema: decodingDefault(Schema.Boolean, false),
 } as const satisfies StateKey<boolean>;
 

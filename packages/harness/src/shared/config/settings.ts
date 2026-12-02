@@ -71,10 +71,10 @@ export class ConfigWriteFailed extends Schema.TaggedError<ConfigWriteFailed>()(
  */
 export interface ConfigProvider {
   /**
-   * Resolution order an implementation must honor: stored workspace value,
-   * stored global value, then the setting catalog's own default
-   * (`catalog.defaultOf`) for a config-file row; any other key reads as
-   * `undefined` when absent.
+   * The stored value of the first scope that answers for `key` under the
+   * provider's scope rule (the project file, the user's file for the
+   * workspace for a `local` row, the global file); `undefined` when none
+   * stores it. A row's default is its schema's, which `Settings` applies.
    *
    * It is synchronous because some readers cannot wait for an Effect: a
    * tool's `prompt` callback, the approval `policy` callback, the VS Code status bar's paint, the host
@@ -85,8 +85,9 @@ export interface ConfigProvider {
    * process's edit is seen without a watcher.
    *
    * It casts: the value it returns is whatever the store holds. A reader
-   * that needs the value checked reads through `Settings.get`, which
-   * safe-parses the stored value against the row's schema; a hand-edited
+   * that needs the value checked, or the default of an absent one, reads
+   * through `Settings.get`, which safe-parses the stored value against the
+   * row's schema; a hand-edited
    * `"false"` in a boolean row is a truthy string here and silently means
    * the opposite.
    * Nothing may cache what either read returns: a setting the user changes
@@ -129,7 +130,7 @@ export class StateWriteFailed extends Schema.TaggedError<StateWriteFailed>()(
   {
     key: Schema.String,
     message: Schema.String,
-    cause: Schema.Defect(),
+    cause: Schema.optional(Schema.Defect()),
   },
 ) {}
 
@@ -168,11 +169,11 @@ export interface SettingsStores {
  * A stored value classified against its row's schema. `value` is always
  * schema-parsed: the stored value when it validates, the row's default when
  * the key is absent. A present value that no longer validates is `invalid`
- * and carries only the parse failure, never a substitute value, so a caller
- * that must not read corruption as the default cannot pick one up by accident.
+ * and carries only the parse failure; what it reads as is the row's
+ * `invalidValue`, else its default.
  */
-export type StoredSetting<T = unknown> =
-  | { readonly kind: 'value'; readonly value: T }
+type StoredSetting =
+  | { readonly kind: 'value'; readonly value: unknown }
   | { readonly kind: 'invalid'; readonly cause: string };
 
 /** The row `catalog` holds under `row`'s key, which carries any app default;
@@ -225,22 +226,6 @@ const valueOrDefault = (
         Effect.map(() => valueAfterInvalid(row)),
       );
 
-function inspectEntry(
-  entry: SettingRow,
-  stores: SettingsStores,
-): Effect.Effect<StoredSetting, StateReadFailed> {
-  return Effect.suspend(() => {
-    const slot = entry.slot;
-    return slot === 'config'
-      ? Effect.sync(() =>
-          classifyStored(entry.schema, stores.config.get<unknown>(entry.key)),
-        )
-      : Effect.map(stores[slot].get(entry.key), (raw) =>
-          classifyStored(entry.schema, raw),
-        );
-  });
-}
-
 /**
  * Persist a value to an entry's slot. The only slot-specific detail is that
  * `config` writes carry a target while state stores do not, so the dispatch
@@ -252,14 +237,10 @@ function writeSlot(
   value: unknown,
   stores: SettingsStores,
   target: ConfigTarget | undefined,
-): Effect.Effect<void, ConfigWriteFailed | Error> {
+): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed> {
   const slot = entry.slot;
   if (slot === 'config') {
-    return stores.config.update(
-      entry.key,
-      value,
-      target ?? entry.configTarget ?? 'workspace',
-    );
+    return stores.config.update(entry.key, value, target ?? entry.configTarget);
   }
   return stores[slot].update(entry.key, value);
 }
@@ -274,27 +255,15 @@ function get<A>(
   row: SettingRow<A>,
 ): Effect.Effect<A, StateReadFailed> {
   const entry = entryOf(stores.config.catalog, row);
+  const slot = entry.slot;
+  const stored: Effect.Effect<unknown, StateReadFailed> =
+    slot === 'config'
+      ? Effect.sync(() => stores.config.get<unknown>(entry.key))
+      : Effect.suspend(() => stores[slot].get(entry.key));
   // cast: the catalog's row under this key has `row`'s schema, which parsed it.
-  return Effect.flatMap(inspectEntry(entry, stores), (stored) =>
-    valueOrDefault(entry, stored),
+  return Effect.flatMap(stored, (raw) =>
+    valueOrDefault(entry, classifyStored(entry.schema, raw)),
   ) as Effect.Effect<A, StateReadFailed>;
-}
-
-/**
- * {@link get} without the snap to the default: a present value that fails
- * the row's schema comes back as `invalid` with its cause. For a permission
- * gate whose absent default is permissive, where corruption of a deliberate
- * denial must deny rather than re-permit.
- */
-function inspect<A>(
-  stores: SettingsStores,
-  row: SettingRow<A>,
-): Effect.Effect<StoredSetting<A>, StateReadFailed> {
-  // cast: the catalog's row under this key has `row`'s schema, which parsed it.
-  return inspectEntry(
-    entryOf(stores.config.catalog, row),
-    stores,
-  ) as Effect.Effect<StoredSetting<A>, StateReadFailed>;
 }
 
 /**
@@ -336,22 +305,22 @@ function defaultOf<A>(catalog: SettingsCatalog, row: SettingRow<A>): A {
  * validates.
  *
  * A value the row's schema rejects is a defect of the program, not a member
- * of the `ConfigWriteFailed | Error` channel: it is thrown, so it will not
+ * of the store-failure channel: it is thrown, so it will not
  * arrive as a catchable failure. Callers pass a value they already know is
  * valid; user input is validated upstream (a settings-UI write is decoded
  * by the app before it reaches here).
  *
  * A config-slot row is written to `target` when given (the one caller that
  * keeps a value in whichever scope already holds it: the "prefer my
- * subscription" switches), else the row's `configTarget`, else
- * `'workspace'`. State slots ignore `target`.
+ * subscription" switches), else the row's `configTarget`, else the
+ * provider's own default, the workspace. State slots ignore `target`.
  */
 function set<A>(
   stores: SettingsStores,
   row: SettingRow<A>,
   value: A,
   target?: ConfigTarget,
-): Effect.Effect<void, ConfigWriteFailed | Error> {
+): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed> {
   const entry = entryOf(stores.config.catalog, row);
   // The store holds the row's encoded form. A value the schema refuses is
   // thrown rather than constructed as a typed failure: it is a defect of
@@ -370,7 +339,7 @@ function reset(
   stores: SettingsStores,
   row: SettingRow,
   target?: ConfigTarget,
-): Effect.Effect<void, ConfigWriteFailed | Error> {
+): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed> {
   return writeSlot(
     entryOf(stores.config.catalog, row),
     undefined,
@@ -400,7 +369,6 @@ function state<A>(
 /** Every read and write of a setting; see the module comment. */
 export const Settings = Object.freeze({
   get,
-  inspect,
   getConfig,
   defaultOf,
   set,

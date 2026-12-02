@@ -53,9 +53,8 @@ export const findLabelInWorkspace = Effect.fn(
   for (const file of new Set([...inputs.files, ...contexts.files])) {
     const content = yield* Effect.result(readNormalizedFile(workspaceFs, file));
     if (Result.isFailure(content)) {
-      yield* Effect.logWarning(
-        `Skipping ${file} in the label search`,
-        content.failure,
+      yield* Effect.logWarning(`Skipping ${file} in the label search`).pipe(
+        Effect.annotateLogs({ data: content.failure }),
       );
       continue;
     }
@@ -74,8 +73,7 @@ export const findLabelInWorkspace = Effect.fn(
     if (Result.isSuccess(opened)) return true;
     yield* Effect.logWarning(
       `The match for ${label} in ${file} could not be opened`,
-      opened.failure,
-    );
+    ).pipe(Effect.annotateLogs({ data: opened.failure }));
     unopened = Option.some(opened.failure);
   }
   if (Option.isSome(unopened)) return yield* Effect.fail(unopened.value);

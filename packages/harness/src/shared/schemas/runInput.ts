@@ -49,7 +49,7 @@ export type ModelBackend = typeof ModelBackendSchema.Type;
 /**
  * What a run's turns answer besides their messages, recorded on the row that
  * changes it: a fresh run's opening `append`, a delivery's `append`, or a
- * fork's seeding `context.edit`. The fold keeps the latest value of each
+ * fork's seeding `context.edit`. The run state keeps the latest value of each
  * field (`RunState.input`); a row names only what it changes.
  */
 export const RunInputSchema = Schema.Struct({

@@ -48,7 +48,7 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
   limit: number,
 ) {
   const access = yield* SessionViewAccess;
-  // One cold fold of the log's listing tier: every run's identity, model,
+  // One cold read of the log's listing tier: every run's identity, model,
   // description, parentage and status, already decided. Nothing per row.
   const view = yield* access.read([]);
   const entries = [...view.runs.values()].toSorted(compareByNewestCreationTime);
@@ -57,7 +57,7 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
     return executed('No run history found.');
   }
 
-  // Unread input is the live fold's: the listing tier carries no follow-ups.
+  // Unread input is the live view's: the listing tier carries no follow-ups.
   const live = SubscriptionRef.getUnsafe(access.ref).runs;
   const asking = view.runs.get(caller);
   const relationTo = (run: RunView): string | undefined => {

@@ -50,6 +50,7 @@ import {
 import { registerTeXRAWebAwesomeIcons, waIcon } from '@ui/wa/webAwesomeIcons';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import { requestErrorText } from '@ui/copy/requestErrors';
+import { statusGlyph } from '@ui/copy/runStatus';
 
 // Local imports - progress view frontend
 import { progressAppStyles } from './progressAppStyles';
@@ -159,7 +160,7 @@ export class ProgressApp extends LitElement {
     const error = this.surface?.requestError;
     if (!error) return nothing;
     return html`<wa-callout class="request-notice" variant="danger">
-      ${waIcon('circle-exclamation', { slot: 'icon' })}
+      ${waIcon(statusGlyph({ tone: 'danger' }), { slot: 'icon' })}
       <div class="request-notice-content">
         <div>${requestErrorText(error)}</div>
         ${renderIconActionButton({

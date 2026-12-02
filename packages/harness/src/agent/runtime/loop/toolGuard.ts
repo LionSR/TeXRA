@@ -3,9 +3,8 @@
  * permission cover the operation that actually runs: what the call's
  * `PreToolUse` hooks said and how they rewrote it (recorded by `StepHooks.preToolUse`,
  * so a resume reads them back), the final input decoded again, then the
- * policy's one reading (`sessionPermission`, as
- * `Approvals.permission`) over that input, whose ask opens the call's
- * request through the run's cell. The hooks' answer is on `RunCall.hook`
+ * policy's one reading (`operationPermission`) over that input, whose ask
+ * opens the call's request through the run's cell. The hooks' answer is on `RunCall.hook`
  * for the whole call: a tool whose body opens its own request (an edit's
  * review, a plan, a delegation proposal) is decided there, after its
  * proposal exists; a question it asks is no permission. A body's own
@@ -21,7 +20,6 @@ import {
   type ITool,
 } from '@tools/core/ToolTypes';
 import {
-  type DecisionOf,
   type HookOutcomePayload,
   type RequestPayload,
   type RunId,
@@ -34,7 +32,7 @@ import {
   type AttemptRequests,
   type CallAttempt,
 } from '@shared/session/inFlight';
-import { Approvals, type CellError } from '@shared/session/runHistory';
+import type { Approvals, CellError } from '@shared/session/runHistory';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import type {
   ApprovalOperation,
@@ -43,7 +41,12 @@ import type {
 import { previewLabel } from '@utils/text/stringUtils';
 
 import { Interactions } from '../HostInteractions';
-import { decisionOf, openRequest, recordedDecision } from '../requests';
+import {
+  decisionOf,
+  openRequest,
+  operationPermission,
+  recordedDecision,
+} from '../requests';
 import { RunCall } from '../RunCall';
 import type { AgentRunShape } from '../run/AgentRun';
 import type { SessionServices } from '../rootLaunch';
@@ -54,57 +57,51 @@ import type { ToolCallHooks } from './hooks';
 type RequestOpenError = Effect.Error<ReturnType<CallRequests['open']>>;
 
 /**
- * Ask the person about `command`: a `request.opened` on the run, answered
- * by a surface's `request.decide`, or by the grant that answers it turned
- * on meanwhile, which answers every open request it covers. `operation`
- * says which grant that is: the shell's command grant (`'bash'`), or, for
- * another tool's call, the delegated-work grant; a `PreToolUse` hook that
- * asked leaves it to a person.
- */
-const askCommandApproval = Effect.fn('askCommandApproval')(function* (
-  runId: RunId,
-  requests: CallRequests,
-  ask: {
-    readonly command: string;
-    readonly cwd: string | undefined;
-    readonly operation: Extract<ApprovalOperation, 'bash' | 'call'>;
-  },
-): Effect.fn.Return<DecisionOf<'bash'>, RequestOpenError> {
-  // The payload every host lists: a blank directory is dropped, so no
-  // renderer decides what an empty `cwd` means.
-  const cwd = ask.cwd?.trim();
-  const { decision } = yield* requests.open(
-    {
-      kind: 'bash',
-      data: {
-        requestId: requests.nextId(),
-        command: ask.command,
-        ...(cwd && { cwd }),
-        runId,
-      },
-    },
-    { operation: ask.operation },
-  );
-  return decision;
-});
-
-/**
- * Ask about `ask.command` under the session's policy (`Approvals.permission`)
- * and, when it presents, the person ({@link askCommandApproval}): the result
- * that replaces the call when it is refused, `undefined` when it may run.
- * The guard's question for a guarded call, and a tool's own for a change
- * it asks about as a command.
+ * Ask about `ask.command` under the session's policy
+ * (`operationPermission`) and, when it presents, the person: a `bash`
+ * request on the run, answered by a surface's `request.decide`, or by the
+ * grant that answers it turned on meanwhile, which answers every open
+ * request it covers. `operation` says which grant that is: the shell's
+ * command grant (`'bash'`), or, for another tool's call, the delegated-work
+ * grant; a `PreToolUse` hook that asked leaves it to a person. The result
+ * replaces the call when it is refused, `undefined` when it may run. The
+ * guard's question for a guarded call, and a tool's own for a change it
+ * asks about as a command.
  */
 export const commandApproval = Effect.fn('commandApproval')(function* (
   runId: RunId,
   requests: CallRequests,
   hook: HookAnswer,
-  ask: Parameters<typeof askCommandApproval>[2],
-): Effect.fn.Return<ToolResult | undefined, RequestOpenError, Approvals> {
-  const answer = (yield* Approvals).permission(runId, ask.operation, hook);
+  ask: {
+    readonly command: string;
+    readonly cwd: string | undefined;
+    readonly operation: Extract<ApprovalOperation, 'bash' | 'call'>;
+  },
+): Effect.fn.Return<
+  ToolResult | undefined,
+  RequestOpenError,
+  Approvals | Interactions
+> {
+  const answer = yield* operationPermission(runId, ask.operation, hook);
   if (answer === 'allow') return undefined;
+  // The payload every host lists: a blank directory is dropped, so no
+  // renderer decides what an empty `cwd` means.
+  const cwd = ask.cwd?.trim();
   const decision =
-    answer === 'ask' ? yield* askCommandApproval(runId, requests, ask) : answer;
+    answer === 'present'
+      ? (yield* requests.open(
+          {
+            kind: 'bash',
+            data: {
+              requestId: requests.nextId(),
+              command: ask.command,
+              ...(cwd && { cwd }),
+              runId,
+            },
+          },
+          { operation: ask.operation },
+        )).decision
+      : answer;
   if (decision.action === 'approve') return undefined;
   const preview = previewLabel(ask.command);
   return refusalResult('Command', decision, {

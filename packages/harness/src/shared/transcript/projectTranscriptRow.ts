@@ -1,7 +1,8 @@
 /**
- * The transcript row builders: what each thing a run says looks like as the
- * row every host paints. The transcript fold decides which builder an event reaches and supplies the row envelope; these
- * turn typed, already-decoded values into rows and never parse.
+ * The transcript row builders: what each thing a run says looks like as the row
+ * every host paints. The transcript projection decides which builder an event
+ * reaches and supplies the row envelope; these turn typed, already-decoded
+ * values into rows and never parse.
  *
  * Membership for a decoded `log` payload is a single allowlist: every message
  * type either produces a row or is explicitly decided against in
@@ -29,6 +30,7 @@ import {
   type TranscriptText,
 } from './transcriptText';
 import {
+  CUT_BY_RUN_END_NOTE,
   ERROR_DETAIL_KEYS,
   type ErrorDetailKey,
   type ErrorRow,
@@ -164,38 +166,36 @@ const MAX_TOKENS_REDUCED_DISPLAY_THRESHOLD = 32_768;
 // ---------------------------------------------------------------------------
 
 /** What a tool row says of its call beyond its payload, as the transcript
- *  fold holds it: from the card's `tool.start`, a script's call's section and
- *  attempt; from the run, a cut by its end. */
+ *  projection holds it: from the card's `tool.start`, a script's call's section
+ *  and attempt; from the run, a cut by its end. */
 export type ToolCallFacts = Pick<
   ToolRow,
   'section' | 'attempt' | 'cutByRunEnd'
 >;
 
-/** What a row reads of its run and session, which its own events do not
- *  carry: the session's runs by id, and whether anybody drives its run. */
-export type RowRunFacts = Pick<
-  ToolRowModelContext,
-  'runLabels' | 'interrupted'
->;
-
 /** A tool card from its decoded payload; `output` is the live text a running
  *  card printed, which paints in place of the durable output, `run` is what
  *  the card reads of its run, and `call` is what its slot holds beyond the
- *  payload, which every repaint carries. */
+ *  payload, which every repaint carries. A call the run's end cut short
+ *  reads {@link CUT_BY_RUN_END_NOTE} as its error. */
 export function toolRow(
   base: TranscriptRowBase,
   log: ToolCallLog,
   output: string | undefined,
-  run: RowRunFacts,
+  run: ToolRowModelContext,
   call: ToolCallFacts,
 ): ToolRow {
   const { result: _result, ...stated } = log;
   const shown: ToolCallLog = output === undefined ? log : { ...stated, output };
+  const model = toolRowModel(shown, run);
   return {
     ...base,
     ...call,
     kind: 'tool',
-    model: toolRowModel(shown, run),
+    model:
+      call.cutByRunEnd === true
+        ? { ...model, errorPreview: transcriptText(CUT_BY_RUN_END_NOTE) }
+        : model,
     log,
   };
 }
@@ -204,7 +204,7 @@ export function toolRow(
 // Log payload rows
 // ---------------------------------------------------------------------------
 
-/** The decoded `log` payloads the fold routes here: every one but the
+/** The decoded `log` payloads the projection routes here: every one but the
  *  streaming text payloads, which it keeps open. */
 export type LogRowPayload = Exclude<
   LogPayload,
@@ -312,7 +312,7 @@ export function logPayloadRow(
 
     // ── No row ──────────────────────────────────────────────────────────
     // A compaction lifecycle row is not a row of its own: the correlated
-    // block the fold projects from several of them is, via
+    // block the projection builds from several of them is, via
     // `compactionActivityRow`.
     case MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY:
       return undefined;

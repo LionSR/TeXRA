@@ -10,7 +10,7 @@ import { cancelWakeRows, Inbox } from '@agent/followUp/Inbox';
 import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
 import { consumedRows } from '@agent/runtime/loop/rows';
 import { AgentError } from '@common/errors/agentErrors';
-import { logFailure } from '@logger/effectLog';
+import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import {
@@ -32,7 +32,7 @@ import {
   Approvals,
   type CellError,
   RunHistory,
-  runReadRefusal,
+  unusableRowsReason,
   SessionLog,
 } from '@shared/session/runHistory';
 import {
@@ -45,7 +45,7 @@ import {
   cancelRequestRows,
   type RunInputDraft,
 } from '@shared/session/runState';
-import type { UnfoldedDraft } from '@shared/session/sessionEvents';
+import type { NonStateDraft } from '@shared/session/sessionEvents';
 import type {
   LogWriteError,
   SessionTransaction,
@@ -159,7 +159,7 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
   const parentId = options.parent?.id;
   if (parentId !== undefined) {
     // The database refuses a closed or unborn parent; this only words
-    // the refusal.
+    // the rejection.
     const log = yield* SessionLog;
     const parent = yield* log.facts(parentId);
     if (parent === null)
@@ -217,7 +217,7 @@ export interface RunEnding {
   readonly report?: ChildRunDelivery | null;
   /** Rows committed ahead of the end (a stop's `run.stop`, a process run's
    *  exit). */
-  readonly leading?: readonly UnfoldedDraft[];
+  readonly leading?: readonly NonStateDraft[];
 }
 
 /** The `run.end` the store holds once the transaction committed (an
@@ -390,14 +390,15 @@ const endIn = Effect.fn('endIn')(function* (
     );
     yield* cell.success.append(cancels, Effect.succeed(beside));
   } else {
-    if (runReadRefusal(cell.failure) === undefined) return yield* cell.failure;
+    if (unusableRowsReason(cell.failure) === undefined)
+      return yield* cell.failure;
     yield* Effect.logWarning(
       `Run ${runId} ends unloaded: ${cell.failure.message}`,
     );
     yield* append(beside);
   }
   return endOf(end);
-});
+}, withLogChannel(RUN_LIFECYCLE_CHANNEL));
 
 /**
  * The one transaction of a run's end ({@link endIn}), run by the fiber

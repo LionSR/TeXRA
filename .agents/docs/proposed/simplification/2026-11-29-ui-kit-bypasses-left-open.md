@@ -30,6 +30,11 @@ colour literal outside `packages/cli/src/tui/ui/`.
    is `check` and the word in `--color-success`. It joins entry 5 of the
    2026-11-27 note: which mark and which green stay is a design call, and
    `statusGlyph` with a `tone-*` class is the owner once it is made.
+   Landed 2026-12-02: every ready, set or installed mark is the success
+   tone's glyph (`statusGlyph`) in the tone's colour, through
+   `statusMarkStyles` (`wa/statusIcons.ts`); a missing LaTeX dependency is
+   the danger tone's. `--color-status-ok`, `--color-status-error`, the
+   testing bridge tokens and `statusCheckIconStyles` are gone.
 2. **A top rule is drawn twice in the terminal.** The `/model` form's
    reasoning strip (`packages/cli/src/chat/tui/forms/ModelListForm.tsx`) and
    the session header

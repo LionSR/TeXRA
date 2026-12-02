@@ -31,7 +31,6 @@ import { type AppSignals, emitAppSignal } from '@platform/appSignals';
  */
 export const REASONING_LEVELS_KEY = {
   key: 'reasoningLevels',
-  slot: 'globalState',
   schema: decodingDefault(Schema.Record(Schema.String, Schema.Unknown), {}),
 } as const satisfies StateKey<Readonly<Record<string, unknown>>>;
 
@@ -60,8 +59,7 @@ export const reasoningEffortOverrides = Effect.fn('reasoningEffortOverrides')(
       // dropping the entry silently.
       yield* Effect.logWarning(
         `Stored reasoning level ${JSON.stringify(value)} for model ${model} is not one of llm-zoo's efforts; using the model's default.`,
-        parsed.failure,
-      );
+      ).pipe(Effect.annotateLogs({ data: parsed.failure }));
     }
     return overrides;
   },

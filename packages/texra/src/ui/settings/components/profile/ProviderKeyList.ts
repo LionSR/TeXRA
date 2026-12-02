@@ -27,7 +27,7 @@ import {
   renderDisclosureToggle,
   renderSettingsSectionHeading,
 } from '@ui/wa/settingsSection';
-import { renderKeyStatusIcon, statusCheckIconStyles } from '@ui/wa/statusIcons';
+import { renderKeyStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 
 // Side-effect imports - register WA icon component
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
@@ -43,7 +43,7 @@ import './SubscriptionUsageRow';
 export class ProviderKeyList extends TexraElement {
   static override styles = [
     TexraElement.styles,
-    statusCheckIconStyles,
+    statusMarkStyles,
     providerKeyListStyles,
   ];
 

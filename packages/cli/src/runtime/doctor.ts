@@ -250,9 +250,11 @@ function checkConfig(
  * wording states what is in a record and how to switch it off.
  */
 
-/** The setting's key as the config file stores it, under the catalog's
- *  namespace: the line the hint tells the user to paste. */
-const TELEMETRY_STORED_KEY = `${TEXRA_SETTINGS.catalog.namespace}.${TELEMETRY_ENABLED_SETTING.key}`;
+/** The setting's key as the config file stores it: the line the hint tells
+ *  the user to paste. */
+const TELEMETRY_STORED_KEY = TEXRA_SETTINGS.catalog.storedKey(
+  TELEMETRY_ENABLED_SETTING.key,
+);
 
 function checkTelemetry(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
   return deps.usageLoggingOptOut.pipe(

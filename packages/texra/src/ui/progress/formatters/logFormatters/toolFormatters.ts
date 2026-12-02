@@ -4,19 +4,16 @@
  * Everything this card says about a call — its header label and preview, the
  * structured sections, whether the output block is shown at all, the error
  * text and the user instruction — comes from `ToolRow.model`
- * (`toolRowModel` in `@texra-ai/worldline/transcript`), and the error note of
- * a call the run's end cut short is `CUT_BY_RUN_END_NOTE` beside it. This file paints that model with Lit and applies the webview's own
- * widths, icons, and live controls.
+ * (`toolRowModel` in `@texra-ai/worldline/transcript`). This file paints that
+ * model with Lit and applies the webview's own widths, icons, and live
+ * controls.
  */
 
 // Third-party imports - Lit template utilities
 import { html, nothing, type TemplateResult } from 'lit';
 
 // Local imports - shared utilities
-import {
-  CUT_BY_RUN_END_NOTE,
-  normalizeToolName,
-} from '@texra-ai/worldline/transcript';
+import { normalizeToolName } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
   statusGlyph,
@@ -103,9 +100,7 @@ export function formatToolUseTemplate(
     sections.push(html`<div class="tool-use-section tool-exit-code" dir="ltr">exit ${model.exitCode}</div>`);
   }
 
-  // A call the run's end cut short shows the note in place of an error.
-  const errorText =
-    row.cutByRunEnd === true ? CUT_BY_RUN_END_NOTE : model.errorPreview?.full;
+  const errorText = model.errorPreview?.full;
   if (errorText !== undefined) {
     sections.push(
       buildToolUseSection('Error:', wrapInPre(errorText, 'tool-error-content')),

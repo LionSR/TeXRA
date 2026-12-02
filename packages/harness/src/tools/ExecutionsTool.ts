@@ -1,10 +1,10 @@
 /**
  * Query and manage run history, generated files and live processes.
  *
- * Every fact about a run — what it is, what it is called, how far it got,
- * whose child it is, what it still has to do — is read off the session fold
- * (`SessionView`), and whether it is live here off the
- * `RunRegistry`. The fold is the one reading of the durable rows, so this surface never resolves
+ * Every fact about a run — what it is, what it is called, how far it got, whose
+ * child it is, what it still has to do — is read off the session view
+ * (`SessionView`), and whether it is live here off the `RunRegistry`. The view
+ * is the one reading of the durable rows, so this surface never resolves
  * parentage or a task list a second time.
  */
 
@@ -108,7 +108,7 @@ interface RunToolContext {
  * The caller is inside this tool call, so nothing it is sent is taken before
  * the wait sees it, whoever sent it; a change landing after `initial` (the
  * view `runIds` were chosen on) still wakes it, since the stream's first
- * element is the view as it stands, and `settled` is asked of every view.
+ * element is the view as it stands, and `done` is asked of every view.
  * The view stream ends with the session, which ends the wait too, and a
  * failed view update fails the wait at once instead of at the deadline.
  */
@@ -118,7 +118,7 @@ const awaitStatusChange = Effect.fn('ExecutionsTool.awaitStatusChange')(
     initial: SessionView,
     timeoutSeconds: number,
     runIds: readonly RunId[],
-    settled: (view: SessionView) => boolean,
+    done: (view: SessionView) => boolean,
   ) {
     const phase = (view: SessionView, id: RunId) => {
       const run = view.runs.get(id);
@@ -137,7 +137,7 @@ const awaitStatusChange = Effect.fn('ExecutionsTool.awaitStatusChange')(
         (view) =>
           runIds.some((id, index) => phase(view, id) !== started[index]) ||
           followUps(view).some(({ followUpId }) => !held.has(followUpId)) ||
-          settled(view),
+          done(view),
       ),
       Stream.runHead,
       Effect.timeoutOption(Duration.seconds(timeoutSeconds)),
@@ -438,8 +438,8 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
 });
 
 /**
- * One line set for a live run and a finished one alike: the fold answers
- * for both, so there is no second summary shape to keep in step.
+ * One line set for a live run and a finished one alike: the session view
+ * answers for both, so there is no second summary shape to keep in step.
  *
  * The view is applied cold rather than read off the live projection, which
  * deliberately keeps only a bounded transcript for inactive runs: a
@@ -459,7 +459,7 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* (
   if (!run)
     return yield* missingRun(context.runs, runId, `Run not found: ${runId}`);
 
-  // The report is a private record row, never part of the display fold.
+  // The report is a private record row, never part of the session view.
   const report = yield* getRunRecords(runId).readReport();
   const lines = buildSummaryLines(run);
 
@@ -499,7 +499,7 @@ const handleKill = Effect.fn('ExecutionsTool.handleKill')(function* (
     return yield* new ToolError(`Run ${runId} not found or already completed.`);
   }
 
-  // Only your own children, by the attached parent the fold reads.
+  // Only your own children, by the attached parent the session view reads.
   const view = yield* (yield* SessionViewAccess).read([]);
   if (view.runs.get(runId)?.parentId !== context.runId) {
     return yield* new ToolError(

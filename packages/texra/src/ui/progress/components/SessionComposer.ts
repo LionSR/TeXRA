@@ -129,7 +129,7 @@ export class SessionComposer extends TexraElement {
         --control-size: var(--control-size-l);
       }
 
-      /* A plain native textarea (#11851): the card draws the one focus
+      /* A plain native textarea: the card draws the one focus
          ring, so the field carries no chrome of its own (scoped, to out-rank
          the shared :focus-visible ring) and grows between the two heights. */
       .composer textarea {

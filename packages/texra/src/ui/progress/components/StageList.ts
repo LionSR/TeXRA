@@ -30,7 +30,7 @@ import {
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
-import { stageStatus } from '@ui/copy/runStatus';
+import { stageStatus, TOOL_STATUS } from '@ui/copy/runStatus';
 import { toolRunFailed, toolRunSentence, workedFor } from '@ui/copy/toolRun';
 import { designTokens } from '@ui/styles';
 
@@ -404,7 +404,7 @@ export class StageList extends LitElement {
         <span class="label">${toolRunSentence(run.counts)}</span>
         ${
           run.failed > 0
-            ? html`<span class="tool-run-failed tone-danger"
+            ? html`<span class="tool-run-failed tone-${TOOL_STATUS.failed.tone}"
                 >${toolRunFailed(run.failed)}</span
               >`
             : nothing

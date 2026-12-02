@@ -4,7 +4,7 @@ import { Deferred, Effect, Fiber, Schema, Stream, Context } from 'effect';
 import { expect } from 'vitest';
 import type { BashRequest } from '@texra-ai/worldline/schemas';
 import { defineTool } from '@texra-ai/worldline/plugins';
-import { humanGrant } from '@agent/runtime/runApprovalQueue';
+import { humanGrant } from '@agent/runtime/runGrants';
 
 // Local imports
 import type { SessionServices } from '@agent/runtime/rootLaunch';

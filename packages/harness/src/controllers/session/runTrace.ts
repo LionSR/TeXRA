@@ -39,7 +39,7 @@ interface RunTraceSink extends Pick<
   'publish' | 'lost' | 'closure'
 > {
   /** Drop the transient text a committed row closes: a stream's final text
-   *  or a card's terminal result its own, a phase move that rests or ends
+   *  or a card's terminal result its own, a phase change that rests or ends
    *  the run, and its removal, every chunk of the run. */
   readonly committed: (row: SessionRow) => Effect.Effect<void>;
 }

@@ -50,9 +50,9 @@ export const InPublisherJob = Context.Reference<boolean>(
 );
 
 /** A row that is not part of any run's state, or a run's end, which nothing
- *  continues from until the next open folds it: any job may append it as
+ *  continues from until the next open applies it: any job may append it as
  *  is, with the blobs it stores. */
-export type UnfoldedDraft = WithBlobs<
+export type NonStateDraft = WithBlobs<
   Exclude<
     SessionRowDraft,
     { type: Exclude<RunStateRowType, 'run.end' | 'run.stop'> }
@@ -62,7 +62,7 @@ export type UnfoldedDraft = WithBlobs<
 /** Rows another owner decides inside a job, appended with the job's own
  *  batch so both commit or neither. */
 export type Alongside = Effect.Effect<
-  readonly UnfoldedDraft[],
+  readonly NonStateDraft[],
   never,
   Scope.Scope
 >;
@@ -72,7 +72,7 @@ export type Alongside = Effect.Effect<
  *  state goes through `runStateAppend` instead, which only the run's cell
  *  (`RunCell.append`) and the session's requests hold. */
 export type Append = (
-  events: readonly UnfoldedDraft[],
+  events: readonly NonStateDraft[],
 ) => Effect.Effect<
   readonly SessionRow[],
   DatabaseAggregateClosed | DatabaseWriteFailed
@@ -94,7 +94,7 @@ export class SessionEvents extends Context.Service<
      *  with the last commit it made
      *  (`through`, null for a job that appended nothing): reads of committed
      *  rows and the appends that depend on them, committed together or not
-     *  at all, with no other write between them. An append refusal is one of two typed
+     *  at all, with no other write between them. An append rejection is one of two typed
      *  failures: `DatabaseAggregateClosed`, a target the process does not
      *  hold open, and `DatabaseWriteFailed`, the batch rolled back for any
      *  other reason; a job that lets one through writes nothing, and a
@@ -114,7 +114,7 @@ export class SessionEvents extends Context.Service<
      *  never retried: the job hears it, `failed` hears the job's own
      *  failure (a run's trace keeps either for the run's end, the session
      *  log's `lost`), and the publisher logs it. A job given after the
-     *  plane closed goes nowhere, and says so. */
+     *  publisher closed goes nowhere, and says so. */
     readonly detach: (
       job: (
         append: Append,
@@ -140,7 +140,7 @@ export class SessionEvents extends Context.Service<
     readonly close: Effect.Effect<void>;
     /** The ids of the streams this publisher committed open on one aggregate
      *  and nothing has closed since, in first-appearance order: each until
-     *  its `stream.end` or a phase move that pauses or ends its run. What a
+     *  its `stream.end` or a phase change that pauses or ends its run. What a
      *  run's wait or end closes. It counts every job that has returned. */
     readonly openWork: (aggregateId: RunId) => readonly string[];
     /** The last commit this publisher published; the store's commit when

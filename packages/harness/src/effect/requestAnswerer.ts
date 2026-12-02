@@ -100,7 +100,7 @@ export const followPendingRequests = Effect.fn('followPendingRequests')(
     select: (view: SessionView) => readonly P[],
     program: (request: P) => Effect.Effect<void, never, R>,
   ): Effect.fn.Return<void, never, R | Scope.Scope> {
-    // Keyed by run and request, as the fold keys a pending request.
+    // Keyed by run and request, as the session view keys a pending request.
     const keyOf = (request: PendingRequest): string =>
       `${request.runId}\0${request.requestId}`;
     const fibers = yield* FiberMap.make<string>();

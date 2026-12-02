@@ -34,7 +34,10 @@ describe('rootedFileSystem confinement', () => {
       ) => Effect.Effect<unknown, unknown>,
     ]
   > = [
-    ['an escaped `..` glob segment', (view) => view.glob('\\.\\./outside/**')],
+    [
+      'an escaping glob root',
+      (view) => view.glob('**', { root: '../outside' }),
+    ],
     [
       'a `../`-prefixed temp name',
       (view) => view.makeTempFile({ prefix: '../escape-' }),

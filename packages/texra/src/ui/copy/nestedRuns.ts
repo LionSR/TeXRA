@@ -12,7 +12,7 @@
  * Enter focuses an agent, Esc returns to the prompt.
  *
  * Hosts import these strings instead of paraphrasing run-tree or agent list
- * vocabulary. Wire identifiers (`childRunId`, `parentRun`, …) stay
+ * vocabulary. Wire identifiers (`childRunId`, `parentId`, …) stay
  * internal and never reach the screen; a raw run id appears only in
  * "Copy diagnostics" output, which is for bug reports.
  */

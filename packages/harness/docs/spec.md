@@ -232,20 +232,20 @@ listed as retired, each with what its rows fed
 (`shared/schemas/rowVersions.ts#RETIRED_ROW_KINDS`): a `display` row is skipped
 on read, logged once, and its run still resumes; an `execution` row makes its
 run an earlier build's (`DatabaseRowEarlier`), failing only that run's reads
-(`controllers/session/rowCodec.ts#rowRefusal`).
+(`controllers/session/rowCodec.ts#rowRejection`).
 
 A kind changes with no upcaster: its version is bumped when an older build's
 row would read wrong (`shared/schemas/rowVersions.ts#ROW_KINDS`), and a stored
 row reads at its kind's version only
-(`controllers/session/rowCodec.ts#rowRefusal`). A plugin's fact kind versions
+(`controllers/session/rowCodec.ts#rowRejection`). A plugin's fact kind versions
 its own `value` the same way (`tools/plugins.ts#FactKind`,
-`controllers/session/rowCodec.ts#factKindOf`). A row is then classified by the
+`controllers/session/rowCodec.ts#decodeRow`). A row is then classified by the
 reader (`controllers/session/rowCodec.ts#decodeRow`):
 
 - **above the kind's current**: `DatabaseStoreNewer`
-  (`controllers/session/rowCodec.ts#rowRefusal`)
+  (`controllers/session/rowCodec.ts#rowRejection`)
 - **below the kind's current**: `DatabaseRowEarlier`, the run listed as an
-  earlier build's (`controllers/session/rowCodec.ts#rowRefusal`)
+  earlier build's (`controllers/session/rowCodec.ts#rowRejection`)
 - **readable, payload fails parse**: `DatabaseRowCorrupt`, naming its commit
   (`controllers/session/rowCodec.ts#decodeRow`)
 - **a plugin kind this build lacks**: read as written, its value not
@@ -254,7 +254,7 @@ reader (`controllers/session/rowCodec.ts#decodeRow`):
   (`controllers/session/rowCodec.ts#unavailableFactReason`,
   `agent/storage/continuation.ts#'pluginUnavailable'`); a kind its plugin
   retired (`tools/plugins.ts#retiredFactKinds`) is an earlier build's
-  (`DatabaseRowEarlier`) instead (`controllers/session/rowCodec.ts#factKindOf`)
+  (`DatabaseRowEarlier`) instead (`controllers/session/rowCodec.ts#decodeRow`)
 
 A read of one run's whole history MUST fail on any row of the aggregate that
 does not decode; a read of its records fails on any undecodable row among the
@@ -279,7 +279,7 @@ unavailable and passes the gate
 `controllers/session/rowCodec.ts#storeGate`). A run whose rows do not decode
 cannot be opened or resumed: a resume of it, and a message to it, is refused as
 `earlierBuild` for an earlier build's row and as `unusableCheckpoint` for a
-corrupt one, never as a read to retry (`shared/session/runHistory.ts#runReadRefusal`,
+corrupt one, never as a read to retry (`shared/session/runHistory.ts#unusableRowsReason`,
 `agent/storage/continuation.ts#deriveContinuation`,
 `agent/runtime/resumeRun.ts#refusalFor`).
 
@@ -490,7 +490,7 @@ helper call, which records no row (W1).
 **W3.** A call's `tool.intent` MUST commit after its PreToolUse hooks and its
 guard, and before its body (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`,
 `agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for a
-command's approval (`agent/runtime/loop/toolGuard.ts#askCommandApproval`). The
+command's approval (`agent/runtime/loop/toolGuard.ts#commandApproval`). The
 intent names the card the attempt opens, and a display read shows the row as
 that card's `tool.start`, so every call's card opens as its body starts and no
 card row commits beside the intent
@@ -807,7 +807,7 @@ again and takes the decision from the row when it asks the same thing
 A write to a closed aggregate gets a `RunHistoryRefused` from the
 run's next append, with nothing written
 (`agent/runtime/makeRunHistory.ts#notOwner`,
-`shared/session/runHistory.ts#runRefusal`). A tool call that meets a storage
+`shared/session/runHistory.ts#runWriteError`). A tool call that meets a storage
 refusal fails the dispatch instead of settling
 (`agent/runtime/loop/toolUseDispatch.ts#readCause`). A request on a
 run a launch here holds that would need the run stopped first is refused as
@@ -852,7 +852,7 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
   one batch, through the asker's cell, so no surface lists it pending
   (`agent/runtime/requests.ts#openRequest`); a grant turned on answers every
   open request it covers in the grant's own transaction
-  (`agent/runtime/runApprovalQueue.ts#approvalsUnder`).
+  (`agent/runtime/runGrants.ts#approvalsUnder`).
 - Who answers a request is decided once, as it opens, and stored as its
   `answeredBy`: a person when a `PreToolUse` hook asked or the request asks
   about no operation (a question or a retry), else the grant

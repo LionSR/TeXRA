@@ -38,6 +38,7 @@ const CLI_HOMEBREW_FORMULA = 'texra';
 const NPM_REGISTRY = 'https://registry.npmjs.org';
 const REGISTRY_TIMEOUT_MS = 2500;
 const HOMEBREW_COMMAND_TIMEOUT_MS = 10000;
+const CHANNEL = 'updateCheck';
 
 /** Package manager the running binary was installed with. */
 type InstallMethod = 'npm' | 'pnpm' | 'yarn' | 'bun' | 'brew';
@@ -225,7 +226,7 @@ function runCliUpdate(
     Effect.catch((error: PlatformError) =>
       Effect.logWarning(
         `The self-update command could not run: ${error.reason._tag}`,
-      ).pipe(Effect.as(false)),
+      ).pipe(withLogChannel(CHANNEL), Effect.as(false)),
     ),
   );
 }
@@ -314,7 +315,7 @@ export function notifyCliUpdate(
           yield* Effect.ignore(found.recordChecked, {
             log: 'Warn',
             message: 'The update check time was not saved',
-          }).pipe(withLogChannel('updateCheck'));
+          }).pipe(withLogChannel(CHANNEL));
           return found.latest
             ? { version: found.latest, confirmed }
             : undefined;
@@ -323,7 +324,7 @@ export function notifyCliUpdate(
       Effect.catchCause((cause) =>
         Cause.hasDies(cause)
           ? logFailure(
-              'updateCheck',
+              CHANNEL,
               'The update check failed unexpectedly',
             )(cause).pipe(Effect.as(undefined))
           : Effect.undefined,

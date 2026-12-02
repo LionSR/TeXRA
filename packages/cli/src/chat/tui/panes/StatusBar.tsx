@@ -115,7 +115,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   // The Ctrl-C stop/exit hint derives from a signal, never from impure
   // session closures: memoized renders cache a closure's result on the
   // closure's identity, which froze the hint at its boot-time value for the
-  // whole run (#8273).
+  // whole run.
   const canStop = useSignal(canStopRootRunSignal);
   const displayRun = runViewOf(view, activeRunId);
   // The run's cumulative usage: the same figure the subagent rows and the

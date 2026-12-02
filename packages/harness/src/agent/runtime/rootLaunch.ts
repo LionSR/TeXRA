@@ -25,7 +25,7 @@ import {
   type RunHistory,
   type SessionLog,
 } from '@shared/session/runHistory';
-import { humanGrant, inheritedGrants } from './runApprovalQueue';
+import { humanGrant, inheritedGrants } from './runGrants';
 import { prepareAgentDefinition } from './AgentLaunchContext';
 import {
   type AgentRunError,
@@ -33,7 +33,7 @@ import {
   type ExecuteAgentOptions,
 } from './executeAgent';
 import { servableHelperModel } from './helperModelName';
-import { type LaunchRefusal, RunRegistry } from './runRegistry';
+import { type LaunchRejection, RunRegistry } from './runRegistry';
 import type { SecretsFailed } from '@texra-ai/llm';
 import type { SessionHandleInit } from './SessionHandle';
 import type { Interactions } from './HostInteractions';
@@ -115,7 +115,7 @@ export const rootRun = Effect.fn('rootRun')(function* (
   launch: RootLaunch,
 ): Effect.fn.Return<
   CommitOrdinal,
-  SecretsFailed | AgentRunError | LaunchRefusal,
+  SecretsFailed | AgentRunError | LaunchRejection,
   SessionServices
 > {
   const runs = yield* RunRegistry;

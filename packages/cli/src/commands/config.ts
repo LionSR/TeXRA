@@ -28,7 +28,7 @@ const configShow = {
     const settings = Object.fromEntries(
       yield* Effect.forEach(cliRows, (entry) =>
         Effect.map(Settings.get(roots, entry), (value) => [
-          `${catalog.namespace}.${entry.key}`,
+          catalog.storedKey(entry.key),
           value,
         ]),
       ),

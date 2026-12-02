@@ -30,18 +30,18 @@ import {
   type RunState,
 } from './runState';
 import type { Alongside, Append } from './sessionEvents';
-import type { ApprovalsWithPermission } from './sessionApprovals';
+import type { SessionApprovals } from './sessionApprovals';
 import type { SessionLogShape } from './sessionLog';
 import type { SessionViewAccessShape } from './sessionViewAccess';
 
 /**
- * A refusal the run history itself decided. Database failures are kept OUT of
+ * A rejection the run history itself decided. Database failures are kept OUT of
  * this type: reporting a disk error as a refused run is the silent-
  * degradation defect in a different costume, so `open` and `load` keep
  * them in their error channel beside it.
  *
  * `reason` says why the run's stored rows cannot be used, the one thing a
- * reader asks of a refusal ({@link runReadRefusal}); a refused write that
+ * reader asks of a rejection ({@link unusableRowsReason}); a refused write that
  * says nothing about the stored rows has none, and its `detail` words it.
  * From where each comes:
  * - no reason: from `RunCell.append`. Either the session's log refused a
@@ -61,7 +61,7 @@ import type { SessionViewAccessShape } from './sessionViewAccess';
  *   the history replays was recorded on another protocol than the run's
  *   binding speaks now, so no request could replay it.
  * A violated `RunCell.append` precondition is a caller defect
- * (`Effect.die`), not a refusal: the loop must not handle it.
+ * (`Effect.die`), not a rejection: the loop must not handle it.
  */
 export class RunHistoryRefused extends Schema.TaggedError<RunHistoryRefused>()(
   'RunHistoryRefused',
@@ -86,19 +86,19 @@ export class RunHistoryRefused extends Schema.TaggedError<RunHistoryRefused>()(
 
 /** A write the store refused: the disk, the run history, or a closed
  *  aggregate. */
-type StorageRefusal =
+type StorageWriteError =
   | DatabaseWriteFailed
   | RunHistoryRefused
   | DatabaseAggregateClosed;
 
 /**
- * The store's refusal anywhere in `cause`, failure or defect. A refused write
+ * The store's rejection anywhere in `cause`, failure or defect. A refused write
  * ends the run whatever failed beside it, so a caller that turns the rest of
  * a cause into a result must look past the first reason `Cause.squash` picks.
  */
-export function findStorageRefusal(
+export function findStorageWriteError(
   cause: Cause.Cause<unknown>,
-): StorageRefusal | undefined {
+): StorageWriteError | undefined {
   for (const reason of cause.reasons) {
     if (Cause.isInterruptReason(reason)) continue;
     const error = Cause.isFailReason(reason) ? reason.error : reason.defect;
@@ -113,22 +113,22 @@ export function findStorageRefusal(
 }
 
 /**
- * `refusal` as run `runId` ends with it: a closed aggregate is the run
- * history's refusal of the write; a disk or history refusal is itself.
+ * `error` as run `runId` ends with it: a closed aggregate is the run
+ * history's rejection of the write; a disk or history error is itself.
  */
-export function runRefusal(
+export function runWriteError(
   runId: RunId,
-  refusal: DatabaseAggregateClosed,
+  error: DatabaseAggregateClosed,
 ): RunHistoryRefused;
-export function runRefusal(
+export function runWriteError(
   runId: RunId,
-  refusal: StorageRefusal,
+  error: StorageWriteError,
 ): DatabaseWriteFailed | RunHistoryRefused;
-export function runRefusal(
+export function runWriteError(
   runId: RunId,
-  refusal: StorageRefusal,
+  error: StorageWriteError,
 ): DatabaseWriteFailed | RunHistoryRefused {
-  if (!(refusal instanceof DatabaseAggregateClosed)) return refusal;
+  if (!(error instanceof DatabaseAggregateClosed)) return error;
   const detail = 'the run aggregate is closed';
   return new RunHistoryRefused({ runId, detail });
 }
@@ -150,7 +150,7 @@ export const runStateAppend = (
  * their turns were recorded on a protocol the run's binding no longer
  * speaks). None of the three heals by trying again.
  */
-export const runReadRefusal = (
+export const unusableRowsReason = (
   error: unknown,
 ): 'earlierBuild' | 'damaged' | 'unusable' | undefined => {
   for (const cause of causeChain(error)) {
@@ -176,7 +176,7 @@ export type CellError =
  * returns. A request's decision (`request.decided`) is the other writer's:
  * the session's requests append it, and the cell's `refresh` takes it in.
  * One exception to the rest: a run whose stored rows cannot be used
- * ({@link runReadRefusal}) opens no cell, so `endIn`
+ * ({@link unusableRowsReason}) opens no cell, so `endIn`
  * (`agent/storage/runLifecycle.ts`) appends its `run.end` and closing rows
  * straight to the ending transaction, without the cancellations of its open
  * requests a cell would add.
@@ -301,10 +301,9 @@ export class RunHistory extends Context.Service<
 
 /** The session's approvals: approval policy, prompt lanes and each run's
  *  grants. */
-export class Approvals extends Context.Service<
-  Approvals,
-  ApprovalsWithPermission
->()('@texra-ai/worldline/session/Approvals') {}
+export class Approvals extends Context.Service<Approvals, SessionApprovals>()(
+  '@texra-ai/worldline/session/Approvals',
+) {}
 
 /** The session log: the session's doors to its store, on its one publisher,
  *  which the run history commits through. */

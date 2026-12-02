@@ -1,9 +1,9 @@
 /**
- * The per-tool section builders behind {@link dispatchSections}: a flat list
- * of independent matchers that turn a normalized tool call into the
- * structured sections a host paints. Split out of `toolRowModel.ts`, which
- * keeps the section type definitions, the header preview, output suppression,
- * and the fold itself — the dispatch table is the only boundary between them.
+ * The per-tool section builders behind {@link dispatchSections}: a flat list of
+ * independent matchers that turn a normalized tool call into the structured
+ * sections a host paints. Split out of `toolRowModel.ts`, which keeps the
+ * section type definitions, the header preview, output suppression, and the
+ * projection itself — the dispatch table is the only boundary between them.
  */
 import {
   Array as Arr,
