@@ -484,10 +484,10 @@ Platform configuration provider interface.
 ```ts
 interface ConfigProvider {
   /**
-   * Resolution order an implementation must honor: stored workspace value,
-   * stored global value, then the setting catalog's own default
-   * (`catalog.defaultOf`) for a config-file row; any other key reads as
-   * `undefined` when absent.
+   * The stored value of the first scope that answers for `key` under the
+   * provider's scope rule (the project file, the user's file for the
+   * workspace for a `local` row, the global file); `undefined` when none
+   * stores it. A row's default is its schema's, which `Settings` applies.
    *
    * It is synchronous because some readers cannot wait for an Effect: a
    * tool's `prompt` callback, the approval `policy` callback, the VS Code status bar's paint, the host
@@ -498,8 +498,9 @@ interface ConfigProvider {
    * process's edit is seen without a watcher.
    *
    * It casts: the value it returns is whatever the store holds. A reader
-   * that needs the value checked reads through `Settings.get`, which
-   * safe-parses the stored value against the row's schema; a hand-edited
+   * that needs the value checked, or the default of an absent one, reads
+   * through `Settings.get`, which safe-parses the stored value against the
+   * row's schema; a hand-edited
    * `"false"` in a boolean row is a truthy string here and silently means
    * the opposite.
    * Nothing may cache what either read returns: a setting the user changes
@@ -2006,7 +2007,7 @@ type SessionPluginLayer = Layer.Layer<never, never, PluginHold>;
 Every read and write of a setting; see the module comment.
 
 ```ts
-const Settings: Readonly<{ readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly inspect: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<StoredSetting<A>, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: ConfigTarget | undefined) => Effect<void, Error | ConfigWriteFailed, never>; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: ConfigTarget | undefined) => Effect<void, Error | ConfigWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; }>
+const Settings: Readonly<{ readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; }>
 ```
 
 ## SettingsStores
@@ -2109,20 +2110,6 @@ The session's own storage root (under the process's storage directory).
 class StorageFs extends Context.Service<StorageFs, RootedFileSystem>()(
   '@texra-ai/worldline/platform/StorageFs',
 )
-```
-
-## StoredSetting
-
-A stored value classified against its row's schema. `value` is always
-schema-parsed: the stored value when it validates, the row's default when
-the key is absent. A present value that no longer validates is `invalid`
-and carries only the parse failure, never a substitute value, so a caller
-that must not read corruption as the default cannot pick one up by accident.
-
-```ts
-type StoredSetting<T = unknown> =
-  | { readonly kind: 'value'; readonly value: T }
-  | { readonly kind: 'invalid'; readonly cause: string };
 ```
 
 ## StreamHandle
