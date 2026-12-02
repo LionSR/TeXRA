@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports - utils
-import { withLogChannel } from '@texra-ai/worldline/plugins';
+import { logFailure } from '@texra-ai/worldline/plugins';
 import { workspaceRelativePath } from '@texra-ai/worldline/node';
 import {
   reportingFailure,
@@ -85,10 +85,10 @@ const getActiveLatexEditor = Effect.fn('activeFileGuards.getActiveLatexEditor')(
         editor.document.save(),
       ).pipe(
         Effect.catch((error) =>
-          Effect.logWarning(
+          logFailure(
+            CHANNEL,
             'Saving the active document failed',
-            error.cause,
-          ).pipe(withLogChannel(CHANNEL), Effect.as(false)),
+          )(error.cause).pipe(Effect.as(false)),
         ),
       );
       if (!saved) {
@@ -150,7 +150,7 @@ export function runGuardedLatexCommand<R = never>(
     // operation are reported alike, as the squashed cause. An interrupt is
     // not one of them: an extension-host reload or deactivation while a guarded LaTeX
     // command runs is a cancellation, and re-raising it keeps a spurious
-    // "Failed to ..." toast off the screen (#12841).
+    // "Failed to ..." toast off the screen.
     reportingFailure((error) => showLoggedErrorMessage(errorMessage, error)),
   );
 }

@@ -72,7 +72,7 @@ import {
 } from './state/cliState';
 import {
   appendLocalNotice,
-  appendLocalRequestRefusal,
+  appendLocalRequestRejection,
 } from './state/transcript';
 import {
   currentView,
@@ -191,11 +191,11 @@ export function App(props: AppProps): React.JSX.Element {
   // The active run's transcript holds a script's calls: Ctrl-O shows them.
   const scriptAvailable =
     activeRun?.transcript.rows.some(isScriptCall) ?? false;
-  // Kill, skip and retry; a refusal (a finished call) reads into the transcript.
+  // Kill, skip and retry; a rejection (a finished call) reads into the transcript.
   const request = (req: RuntimeCommand): void => {
     chat.fork(
       Effect.catch(requests.request(req), (error) =>
-        Effect.sync(() => appendLocalRequestRefusal(error)),
+        Effect.sync(() => appendLocalRequestRejection(error)),
       ),
     );
   };

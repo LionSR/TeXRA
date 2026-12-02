@@ -7,20 +7,20 @@
  * The vocabulary is declared once, as Effect Schema, in
  * the session event schema (the trace cases are spliced in there). Every case below is that
  * declaration minus the aggregate qualification: the aggregate is the run,
- * and `runEventDraft` adds it back at publication. The one arm the session
+ * and `runEventDraft` adds it back at publication. The one case the session
  * layer does not carry is the transient `stream.chunk` (never a session row;
  * text travels through the session graph). The terminal `run.end` row is
- * not a trace arm: the storage finalizer writes it once, and the in-memory
+ * not a trace case: the storage finalizer writes it once, and the in-memory
  * `ResultEvent` below is that row named by its run.
  *
- * Display text rides a log arm (`trace.info(text, { messageType, data })`)
+ * Display text rides a log case (`trace.info(text, { messageType, data })`)
  * with a core message type; a plugin's own facts are `plugin.fact` rows
  * (`ToolResult.facts`), never a log payload.
  */
 import type { RunId, SessionRowDraft, TRACE_ROW_TYPES } from '@shared/schemas';
 
-/** One session arm as the trace carries it, distributive over `T`: an
- *  {@link AgentEvent} arm, or the `run.end` a {@link ResultEvent} names. A
+/** One session case as the trace carries it, distributive over `T`: an
+ *  {@link AgentEvent} case, or the `run.end` a {@link ResultEvent} names. A
  *  row the run's state is applied from is never one: the trace is the
  *  display door, and those rows commit through the run's cell
  *  (`runEventDraft`, typed to an unfolded draft, refuses any other). */
@@ -41,7 +41,7 @@ export type ResultEvent = TraceRow<'run.end'> & { readonly runId: RunId };
 /**
  * Chunk appended to an open stream. Transient: `runEventDraft` returns null
  * for it and the session graph carries the text instead, so it has no
- * session arm to derive from.
+ * session case to derive from.
  */
 export interface StreamChunkEvent {
   readonly type: 'stream.chunk';

@@ -60,8 +60,7 @@ export const reasoningEffortOverrides = Effect.fn('reasoningEffortOverrides')(
       // dropping the entry silently.
       yield* Effect.logWarning(
         `Stored reasoning level ${JSON.stringify(value)} for model ${model} is not one of llm-zoo's efforts; using the model's default.`,
-        parsed.failure,
-      );
+      ).pipe(Effect.annotateLogs({ data: parsed.failure }));
     }
     return overrides;
   },

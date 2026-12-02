@@ -5,7 +5,7 @@
  * - `DatabaseOpenFailed`: the session does not open.
  * - `DatabaseReadFailed`: the call that read fails. A run whose own row is
  *   `DatabaseRowCorrupt` or `DatabaseRowEarlier` is unreadable, never resumed.
- * - `DatabaseWriteFailed`: nothing written; a run ends (`findStorageRefusal`).
+ * - `DatabaseWriteFailed`: nothing written; a run ends (`findStorageWriteError`).
  * - `DatabaseStoreNewer`, the cause of any of these: the store is refused whole.
  * - `DatabaseAggregateClosed`, never wrapped: a batch named a closed
  *   aggregate; nothing written.
@@ -108,7 +108,7 @@ export interface SessionStoreMovedAside {
   readonly aside: string;
 }
 
-/** The store gate's refusal (`storeGate`): the store holds a kind or version
+/** The store gate's rejection (`storeGate`): the store holds a kind or version
  *  this build does not read, so it is refused whole. */
 export class DatabaseStoreNewer extends Schema.TaggedError<DatabaseStoreNewer>()(
   'DatabaseStoreNewer',

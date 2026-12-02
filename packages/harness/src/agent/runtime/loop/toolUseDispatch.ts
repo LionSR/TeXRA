@@ -485,7 +485,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
             ),
           ),
         );
-      if (failed.kind === 'refused') return yield* failed.refusal;
+      if (failed.kind === 'refused') return yield* failed.rejection;
       const message = failureText(
         fact.toolName,
         failed.kind === 'error' ? failed.error : failed.defect,

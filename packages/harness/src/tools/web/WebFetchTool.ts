@@ -126,11 +126,11 @@ function assertPublicLiteral(url: URL) {
 }
 
 /**
- * The resolver's refusal, which reaches the request as the cause of the cause
+ * The resolver's rejection, which reaches the request as the cause of the cause
  * of a transport failure, as a permanent `ToolError` instead of a transient
  * failure the retry would repeat.
  */
-function refusalOf(
+function resolverRejectionOf(
   error: HttpClientError.HttpClientError,
 ): HttpClientError.HttpClientError | ToolError {
   const { reason } = error;
@@ -145,7 +145,7 @@ function refusalOf(
  * GET `start`, following redirects by hand so every hop's host is checked
  * ({@link publicOnlyLookup}, {@link assertPublicLiteral}): the fetch runs with
  * `redirect: 'manual'`, and a redirect to a private address is the same
- * refusal as asking for it.
+ * rejection as asking for it.
  */
 const getPublic = Effect.fn('WebFetchTool.getPublic')(function* (
   start: string,
@@ -163,7 +163,7 @@ const getPublic = Effect.fn('WebFetchTool.getPublic')(function* (
       Effect.provideService(FetchHttpClient.RequestInit, {
         redirect: 'manual',
       }),
-      Effect.mapError(refusalOf),
+      Effect.mapError(resolverRejectionOf),
     );
     if (response.status < 300) return response;
     const { location } = response.headers;

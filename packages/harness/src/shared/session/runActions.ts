@@ -17,24 +17,23 @@ import { isInterrupted, type RunView } from './sessionView';
 const inspectActions = (): RunAction[] => ['openRunStorage', 'export', 'copy'];
 
 /**
- * The one rule for which actions a run's state licenses, applied by the fold
- * into `RunView.actions`. One whose rows this build cannot read (`stranded`:
- * damaged, or an earlier build's) never becomes readable,
- * so it offers delete beside inspection, the one way to clear it. A run
- * this process holds (working, waiting, or spawned and not started yet) can
- * be stopped, an idle one too (stopping is how a person ends a conversation
- * that waits for its next message); an agent's run takes approval grants, and a conversation (not
- * a program) its compaction, unless it is still starting (no loop
- * step and no finished point yet). Nothing that rewrites or
- * removes a run's files or history is offered while it is live. Any run this
- * process can act on can be renamed, and a conversation whose first turn has
- * ended forked (at its latest finished point, before any turn it is in now). After, a
- * run can be deleted; a plain
- * agent's conversation run again from the launch form. Resume is offered
- * where it is the way to continue: on any loop-driven run that was
- * interrupted, and on a background script that did not complete. A finished
- * conversation continues through its composer. Whether a resume can
- * proceed is `deriveContinuation`'s.
+ * The one rule for which actions a run's state licenses, applied by the session
+ * view into `RunView.actions`. One whose rows this build cannot read
+ * (`stranded`: damaged, or an earlier build's) never becomes readable, so it
+ * offers delete beside inspection, the one way to clear it. A run this process
+ * holds (working, waiting, or spawned and not started yet) can be stopped, an
+ * idle one too (stopping is how a person ends a conversation that waits for its
+ * next message); an agent's run takes approval grants, and a conversation (not
+ * a program) its compaction, unless it is still starting (no loop step and no
+ * finished point yet). Nothing that rewrites or removes a run's files or
+ * history is offered while it is live. Any run this process can act on can be
+ * renamed, and a conversation whose first turn has ended forked (at its latest
+ * finished point, before any turn it is in now). After, a run can be deleted; a
+ * plain agent's conversation run again from the launch form. Resume is offered
+ * where it is the way to continue: on any loop-driven run that was interrupted,
+ * and on a background script that did not complete. A finished conversation
+ * continues through its composer. Whether a resume can proceed is
+ * `deriveContinuation`'s.
  */
 export function runActions(
   run: Pick<

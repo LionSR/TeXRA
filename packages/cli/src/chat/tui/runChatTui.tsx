@@ -96,7 +96,7 @@ import {
 import { discoverTerminalCapabilities } from './state/terminalCapabilities';
 import {
   appendLocalNotice,
-  appendLocalRequestRefusal,
+  appendLocalRequestRejection,
   paintedRunIds,
 } from './state/transcript';
 import { openRegisteredCliSlashForm } from './commands/slashForms';
@@ -312,7 +312,7 @@ export async function runChat(
           .request({ kind: 'policy.set', change })
           .pipe(
             Effect.catch((error) =>
-              Effect.sync(() => appendLocalRequestRefusal(error, run.id)),
+              Effect.sync(() => appendLocalRequestRejection(error, run.id)),
             ),
           ),
       { discard: true },

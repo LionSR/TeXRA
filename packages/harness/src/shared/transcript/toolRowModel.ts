@@ -1,5 +1,5 @@
 /**
- * The one fold from a tool card to everything a host paints
+ * The one projection from a tool card to everything a host paints
  * for a tool row: header label, header preview, the structured sections that
  * describe the call, its output and error, and the measurements a host needs
  * to elide any of them.
@@ -238,7 +238,7 @@ function headerSummaryText(summary: string): string {
  * command (the input preview), else its summary; a `script` by its title, and
  * by nothing when it has none; every other tool reports its own summary first
  * and falls back to the input preview while it is still in flight. An
- * `executions` call names its child runs by label: the session fold passes
+ * `executions` call names its child runs by label: the session view passes
  * its runs as `runLabels`, so the label lands in the row once, for every host.
  */
 function toolHeaderPreview(
@@ -361,7 +361,7 @@ function toolTimeoutMs(toolName: string, input: unknown): number | undefined {
 }
 
 // ---------------------------------------------------------------------------
-// Fold
+// Projection
 // ---------------------------------------------------------------------------
 
 export function toolRowModel(

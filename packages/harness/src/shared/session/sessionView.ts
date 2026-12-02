@@ -351,7 +351,7 @@ export const SessionViewSchema = Schema.Struct({
   }),
   requests: Schema.Array(PendingRequestSchema),
 });
-/** One published level of the session's fold: an immutable value. */
+/** One published level of the session's view: an immutable value. */
 export type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
 /** A request a run waits on a person for, as `SessionView` lists it:
  *  which run asks, the request's id, and its payload (`payload.kind` is

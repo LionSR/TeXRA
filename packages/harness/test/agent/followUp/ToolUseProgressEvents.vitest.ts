@@ -1,11 +1,16 @@
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Effect, Layer, Context } from 'effect';
+import { Effect, Layer, Context, ScopedRef } from 'effect';
 import { assert, describe, expect } from 'vitest';
 import { ModelError } from '@texra-ai/llm';
 
 // Local imports
+import { UsageLog } from '@texra-ai/worldline/host';
 import { MESSAGE_TYPES, RUN_OUTCOME } from '@texra-ai/worldline/schemas';
+import { modelInvokerLayer } from '@agent/runtime/ModelInvoker';
+import { makeRetryGate, RouteRetries } from '@agent/runtime/ModelRetryGate';
+import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
+import { AgentRun } from '@agent/runtime/run/AgentRun';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import type { AgentEvent } from '@shared/session/agentEvent';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
@@ -23,6 +28,7 @@ import {
   type ScriptedAttempt,
 } from '@test/support/scriptedRunLayers';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
+import { autoDecideRequests } from '@test/agent/progressTestUtils';
 
 // ---------------------------------------------------------------------------
 // The loop harness: the run's own services over a real session run history, with
@@ -35,12 +41,16 @@ interface LoopInit extends Omit<ScriptedRunInit, 'model'> {
   readonly script: readonly ScriptedAttempt[];
 }
 
-/** Run one scripted tool-use run to completion, with what it asked for. */
-const runScript = Effect.fn('test.runScript')(function* (init: LoopInit) {
+/** Run one scripted tool-use run to completion, with what it asked for,
+ *  under `invoker` (the production invoker over the run's own binding). */
+const runScript = Effect.fn('test.runScript')(function* (
+  init: LoopInit,
+  invoker: typeof scriptedInvokerLayer = scriptedInvokerLayer,
+) {
   const { model, attempts } = scriptedModel(init.script);
   const result = yield* Effect.flatMap(openToolUse(), runToolUse).pipe(
     Effect.provide(
-      scriptedInvokerLayer.pipe(
+      invoker.pipe(
         Layer.provideMerge(
           nativeToolTestLayer({
             run: { runId: init.runId, session: init.session, toolPolicy: {} },
@@ -203,6 +213,89 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             { type: 'context.edit', payload: { trigger: 'overflow' } },
           ]);
         }),
+      );
+
+      // Failure mode: a person's retry rebound the run inside the turn (a
+      // personal key drops the route's window), and the overflow that
+      // followed was compacted against the window the turn started on,
+      // while its summary went out on the new binding.
+      it.effect(
+        'compacts an overflow on the binding a retry put in force',
+        () =>
+          Effect.gen(function* () {
+            const session = yield* quietSession();
+            const runId = yield* startedRun(session);
+            yield* autoDecideRequests(session, () => ({ action: 'retry' }));
+            const events: AgentEvent[] = [];
+            // Every rebind is the retry's, onto a window half the size.
+            const rebinding = modelInvokerLayer().pipe(
+              Layer.provideMerge(
+                Layer.mergeAll(
+                  UsageLog.disabled,
+                  Layer.sync(RouteRetries, makeRetryGate),
+                  Layer.effect(
+                    ModelAccess,
+                    Effect.gen(function* () {
+                      const run = yield* AgentRun;
+                      return {
+                        bind: () =>
+                          Effect.map(ScopedRef.get(run.model), (bound) => ({
+                            ...bound,
+                            config: { ...bound.config, contextWindow: 100_000 },
+                          })),
+                        switchRejection: () =>
+                          Effect.die(new Error('The run switches no model.')),
+                      };
+                    }),
+                  ),
+                ),
+              ),
+            );
+            const { result } = yield* runScript(
+              {
+                runId,
+                session,
+                logger: new TraceEmitter((event) => events.push(event)),
+                bound: { automaticRetries: 0 },
+                tools: {
+                  probe: {
+                    definition: { name: 'probe' },
+                    call: () =>
+                      Effect.succeed({
+                        status: 'executed' as const,
+                        output: 'done',
+                      }),
+                  },
+                },
+                script: [
+                  toolCallTurn([{ id: 'call-1', name: 'probe' }], 'Checking.'),
+                  new ModelError({
+                    kind: 'transport',
+                    message: 'The connection was reset.',
+                  }),
+                  new ModelError({
+                    kind: 'context-overflow',
+                    message:
+                      "Input is 150000 tokens, which exceeds the model's context window of 100000 tokens.",
+                  }),
+                  textTurn('The user asked for a check; the probe ran.'),
+                  textTurn('The check passed.'),
+                ],
+              },
+              rebinding,
+            );
+            expect(result).toMatchObject({
+              outcome: RUN_OUTCOME.COMPLETED,
+              output: { response: 'The check passed.' },
+            });
+            expect(
+              events.filter(
+                (event) =>
+                  event.type === 'log' &&
+                  event.message.startsWith('Compacting conversation ('),
+              ),
+            ).toMatchObject([{ data: { contextWindow: 100_000 } }]);
+          }),
       );
 
       // Failure modes of a threshold summary: it summarized the summary an

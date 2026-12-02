@@ -1,7 +1,7 @@
 /**
  * The run-history rows in the loop's terms. A stored `model.message` or
  * `context.edit` carries the storage-owned turn and history shapes
- * (`storedTurn.ts`); the loop authors, and the run fold reads, the same rows
+ * (`storedTurn.ts`); the loop authors, and the run state reads, the same rows
  * with the `@texra-ai/llm` values it works in. `RunHistory` converts between
  * the two, so nothing above it sees a
  * stored turn and nothing below it sees a package type.
@@ -20,10 +20,10 @@ import type {
 } from '@texra-ai/llm';
 
 /**
- * One entry of the history the fold holds: the stored user, tool and system
- * messages, whose media parts are blob addresses, and the assistant message
- * in the package's terms. The invocation resolves the addresses into the
- * package's input parts right before the provider call
+ * One entry of the history the run state holds: the stored user, tool and
+ * system messages, whose media parts are blob addresses, and the assistant
+ * message in the package's terms. The invocation resolves the addresses into
+ * the package's input parts right before the provider call
  * (`agent/runtime/providerMessages.ts`).
  */
 export type HistoryMessage =
@@ -78,5 +78,5 @@ type LiveRow<Row> = Row extends { readonly type: 'model.message' }
     ? Replace<Row, { readonly payload: ContextEditPayload }>
     : Row;
 
-/** A committed row as the run fold reads it. */
+/** A committed row as the run state reads it. */
 export type RunHistoryRow = Live<SessionRow>;

@@ -154,8 +154,7 @@ export class SessionViewService extends Context.Service<
           Effect.tapDefect((defect) =>
             Effect.logError(
               'Session view update died; the view no longer advances',
-              defect,
-            ),
+            ).pipe(Effect.annotateLogs({ data: defect })),
           ),
         ),
       );

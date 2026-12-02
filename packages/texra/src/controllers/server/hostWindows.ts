@@ -52,7 +52,7 @@ import {
   type HostAttachFrame,
   type Notice,
 } from './hostCalls';
-import { logFailure } from '@texra-ai/worldline/plugins';
+import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import { linkOver, type Linked, type ServiceLink } from './client';
 import type { WindowClient } from './windowHost';
@@ -214,7 +214,7 @@ export const makeWindowTable = () => {
           )
             yield* Effect.logWarning(
               `No TeXRA window of ${window.project} is attached: its tasks run without diagnostics, inline criticism or PDF opening until one attaches.`,
-            );
+            ).pipe(withLogChannel(CHANNEL));
         }),
     );
 
@@ -277,7 +277,7 @@ export const makeWindowTable = () => {
         ? window.reply(message)
         : Effect.logWarning(
             `A TeXRA window answered a host call after its attachment ${attachment} ended`,
-          );
+          ).pipe(withLogChannel(CHANNEL));
     });
   const focus = (attachment: string) =>
     Effect.map(Clock.currentTimeMillis, (now) => {

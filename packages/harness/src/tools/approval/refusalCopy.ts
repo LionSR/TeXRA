@@ -8,7 +8,7 @@ import { errorResult } from '@tools/core/result';
 
 /**
  * The one wording of a declined request, over the union's three refusal
- * arms: what the summary says about `subject` (a command, a plan, a
+ * cases: what the summary says about `subject` (a command, a plan, a
  * delegation), the detail that names why, and the feedback a person left for
  * the agent, which only a `reject` carries.
  */

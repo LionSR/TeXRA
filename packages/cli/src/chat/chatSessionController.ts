@@ -43,7 +43,7 @@ import { taskNotFoundText } from '@cli/runtime/history';
 import { resumeRun } from '@texra/controllers/session/runActionPolicy';
 import { createHostRunActions } from '@texra/controllers/session/hostRunActions';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
-import type { RequestRefusal } from '@texra/controllers/session/hostCallFailure';
+import type { RequestRejection } from '@texra/controllers/session/hostCallFailure';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { selectChatModel } from './tui/commands/handlers/slashContext';
 import type { ScopeRunner } from './scopeRunner';
@@ -68,7 +68,7 @@ import { chatOf } from '@texra/shared/session/surface';
 import {
   appendLocalErrorTranscript,
   appendLocalNotice,
-  appendLocalRequestRefusal,
+  appendLocalRequestRejection,
   appendLocalUserTranscript,
   clearLocalTranscript,
   moveLocalTranscriptToRun,
@@ -86,7 +86,7 @@ import {
 } from './tui/input/draftAttachments';
 import type { ModelConnection } from './tui/modelConnection';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
-import { isRequestRefusal } from '@texra/controllers/session/hostCallFailure';
+import { isRequestRejection } from '@texra/controllers/session/hostCallFailure';
 
 // ---------------------------------------------------------------------------
 // Controller
@@ -129,9 +129,9 @@ export interface ChatSessionController {
 
   /** Resume a task beside the chat (a program run, `/resume all`'s
    *  interrupted ones): it joins the agent list, and the chat keeps its own
-   *  conversation. A failed launch is shown here; a refusal is the
+   *  conversation. A failed launch is shown here; a rejection is the
    *  caller's to word. */
-  resumeTask(id: RunId): Effect.Effect<void, RequestRefusal, ProcessServices>;
+  resumeTask(id: RunId): Effect.Effect<void, RequestRejection, ProcessServices>;
 
   /** Stop the root run as the user: its remote background work is
    *  cancelled with it. */
@@ -232,7 +232,7 @@ export function createChatSessionController(
   // The view the chat's runs appear in: the service's, or this session's.
   const viewChanges: Stream.Stream<SessionView> = runSession.view.changes;
   /** Issue one request to the session's runtime and read its Effect result
-   *  as the response: the refusal text, or undefined on success. */
+   *  as the response: the rejection text, or undefined on success. */
   const request = (req: RuntimeCommand): Effect.Effect<string | undefined> =>
     requests.request(req).pipe(
       Effect.match({
@@ -477,8 +477,8 @@ export function createChatSessionController(
           // resume is: an exit interrupts a resume still on its way.
           yield* Effect.forkIn(
             resumeTask(id).pipe(
-              Effect.catch((refusal) =>
-                Effect.sync(() => appendLocalRequestRefusal(refusal, id)),
+              Effect.catch((rejection) =>
+                Effect.sync(() => appendLocalRequestRejection(rejection, id)),
               ),
             ),
             untilShutdown.scope,
@@ -495,21 +495,21 @@ export function createChatSessionController(
           return;
         }
 
-        // A refusal is the resume's answer, not a failure: the chat says
+        // A rejection is the resume's answer, not a failure: the chat says
         // it in the session's words and exits as a usage error.
         const run = yield* resumeRun(runSession, id).pipe(
-          Effect.catchIf(isRequestRefusal, (refusal) =>
-            Effect.succeed(refusal),
+          Effect.catchIf(isRequestRejection, (rejection) =>
+            Effect.succeed(rejection),
           ),
         );
-        if (isRequestRefusal(run)) {
-          appendLocalRequestRefusal(run);
+        if (isRequestRejection(run)) {
+          appendLocalRequestRejection(run);
           yield* endWithout(CliExitCode.Usage);
           return;
         }
-        // Adopting the resumed stream is the mutation a refusal must not
+        // Adopting the resumed stream is the mutation a rejection must not
         // cost: it runs only once the session accepted the run, so a
-        // refusal reaches the chat the user is looking at instead of a
+        // rejection reaches the chat the user is looking at instead of a
         // cleared transcript switched onto a dead stream. The run resumed
         // is the one asked for, or the parent that owns it.
         const adoptedConfig =
@@ -726,7 +726,7 @@ export function createChatSessionController(
               }),
               onSuccess: (value) => ({ kind: 'sent' as const, value }),
             }),
-            // `match` recovers only the typed refusal; a defect is read the
+            // `match` recovers only the typed rejection; a defect is read the
             // way `SessionBridge` answers `Internal`: logged and worded.
             Effect.catchCause(
               Effect.fnUntraced(function* (cause) {

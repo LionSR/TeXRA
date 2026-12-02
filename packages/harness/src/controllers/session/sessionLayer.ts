@@ -138,7 +138,7 @@ const sessionGraphLayer = (key: SessionKey) => {
  * One session per root, held by the map until `close` releases it or the
  * runtime goes. Opens borrow (released at once) and the idle lifetime is
  * infinite, so the application, never a reader's detachment, ends a session.
- * Entries are `Layer.fresh`, else roots share one fold.
+ * Entries are `Layer.fresh`, else roots share one session view.
  */
 class SessionMap extends Context.Service<
   SessionMap,

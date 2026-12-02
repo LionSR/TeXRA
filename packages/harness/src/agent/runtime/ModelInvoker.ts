@@ -291,7 +291,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             case 'interrupted':
               return yield* Effect.interrupt;
             case 'refused':
-              return yield* failed.refusal;
+              return yield* failed.rejection;
             case 'defect':
               return yield* Effect.die(failed.defect);
             case 'error':
@@ -331,7 +331,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           dispatchFact(call, registry),
         );
         // The completed turn, committed once before any local tool runs; it
-        // closes the invocation and retires its failure in the fold.
+        // closes the invocation and retires its failure in the run state.
         const next = yield* cell.append([
           {
             type: 'model.message',
@@ -696,7 +696,7 @@ export const modelInvokerLayer = (): Layer.Layer<
                 case 'interrupted':
                   return Effect.interrupt;
                 case 'refused':
-                  return Effect.fail(failed.refusal);
+                  return Effect.fail(failed.rejection);
                 case 'defect':
                   return Effect.die(failed.defect);
                 case 'error':

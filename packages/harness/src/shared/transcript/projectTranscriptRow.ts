@@ -1,7 +1,8 @@
 /**
- * The transcript row builders: what each thing a run says looks like as the
- * row every host paints. The transcript fold decides which builder an event reaches and supplies the row envelope; these
- * turn typed, already-decoded values into rows and never parse.
+ * The transcript row builders: what each thing a run says looks like as the row
+ * every host paints. The transcript projection decides which builder an event
+ * reaches and supplies the row envelope; these turn typed, already-decoded
+ * values into rows and never parse.
  *
  * Membership for a decoded `log` payload is a single allowlist: every message
  * type either produces a row or is explicitly decided against in
@@ -164,8 +165,8 @@ const MAX_TOKENS_REDUCED_DISPLAY_THRESHOLD = 32_768;
 // ---------------------------------------------------------------------------
 
 /** What a tool row says of its call beyond its payload, as the transcript
- *  fold holds it: from the card's `tool.start`, a script's call's section and
- *  attempt; from the run, a cut by its end. */
+ *  projection holds it: from the card's `tool.start`, a script's call's section
+ *  and attempt; from the run, a cut by its end. */
 export type ToolCallFacts = Pick<
   ToolRow,
   'section' | 'attempt' | 'cutByRunEnd'
@@ -204,7 +205,7 @@ export function toolRow(
 // Log payload rows
 // ---------------------------------------------------------------------------
 
-/** The decoded `log` payloads the fold routes here: every one but the
+/** The decoded `log` payloads the projection routes here: every one but the
  *  streaming text payloads, which it keeps open. */
 export type LogRowPayload = Exclude<
   LogPayload,
@@ -315,7 +316,7 @@ export function logPayloadRow(
 
     // ── No row ──────────────────────────────────────────────────────────
     // A compaction lifecycle row is not a row of its own: the correlated
-    // block the fold projects from several of them is, via
+    // block the projection builds from several of them is, via
     // `compactionActivityRow`.
     case MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY:
       return undefined;

@@ -110,7 +110,9 @@ interface Realm {
   /** Evaluate the script and run it to its first wait. */
   readonly begin: () => StepReportWire;
   /** Deliver one result and run the realm to its next wait. */
-  readonly settle: (message: typeof ResultMessageSchema.Type) => StepReportWire;
+  readonly deliver: (
+    message: typeof ResultMessageSchema.Type,
+  ) => StepReportWire;
 }
 
 const openRealm = Effect.fn('worker.openRealm')(function* (
@@ -241,8 +243,8 @@ const openRealm = Effect.fn('worker.openRealm')(function* (
     Effect.sync(() => context.getProp(bridge, 'start')),
     (handle) => Effect.sync(() => handle.dispose()),
   );
-  const settle = yield* Effect.acquireRelease(
-    Effect.sync(() => context.getProp(bridge, 'settle')),
+  const deliver = yield* Effect.acquireRelease(
+    Effect.sync(() => context.getProp(bridge, 'deliver')),
     (handle) => Effect.sync(() => handle.dispose()),
   );
 
@@ -317,7 +319,7 @@ const openRealm = Effect.fn('worker.openRealm')(function* (
         }
         callBridge(start, body.value);
       }),
-    settle: (message) =>
+    deliver: (message) =>
       step(() => {
         // A failure crosses as `{ name, message }` JSON; a value with no
         // JSON text resolves as undefined.
@@ -325,7 +327,7 @@ const openRealm = Effect.fn('worker.openRealm')(function* (
           ? message.json
           : JSON.stringify({ name: message.name, message: message.message });
         callBridge(
-          settle,
+          deliver,
           context.newNumber(message.seq),
           message.ok ? context.true : context.false,
           payload === undefined
@@ -372,7 +374,7 @@ const program = Effect.gen(function* () {
     runner.run((_port, raw) => {
       const message = Schema.decodeUnknownResult(ResultMessageSchema)(raw);
       return Result.isSuccess(message)
-        ? runner.send(0, realm.settle(message.success))
+        ? runner.send(0, realm.deliver(message.success))
         : Deferred.fail(
             fatal,
             new SandboxWorkerFailed({

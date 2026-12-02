@@ -216,6 +216,14 @@ const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
     return UNPROBED_ROUTE_EFFORTS;
   }
   if (!result.success) {
+    yield* Effect.logWarning(
+      'Codex reasoning-level probe did not succeed; caching the unprobed levels',
+    ).pipe(
+      Effect.annotateLogs({
+        data: { binaryPath, slug, end: result.end, stderr: result.stderr },
+      }),
+      withLogChannel(CHANNEL),
+    );
     codexRouteEffortsByKey.set(key, UNPROBED_ROUTE_EFFORTS);
     return UNPROBED_ROUTE_EFFORTS;
   }

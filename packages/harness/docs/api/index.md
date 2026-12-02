@@ -186,7 +186,7 @@ const HISTORY_TABLES: Readonly<{ runs: readonly ["id", "parent_id", "parent_call
 
 The host's presentation surface for a session: what a host
 can show or do on the runtime's behalf. It answers nothing. Every request a
-run makes of a person is a `request.opened` row the fold lists and a
+run makes of a person is a `request.opened` row the session view lists and a
 `request.decide` command a surface sends, so
 there is no queue behind this port and no method returns a decision.
 
@@ -854,7 +854,7 @@ type StartInput = typeof StartRequestSchema.Type & {
 
 Chunk appended to an open stream. Transient: `runEventDraft` returns null
 for it and the session graph carries the text instead, so it has no
-session arm to derive from.
+session case to derive from.
 
 ```ts
 interface StreamChunkEvent {

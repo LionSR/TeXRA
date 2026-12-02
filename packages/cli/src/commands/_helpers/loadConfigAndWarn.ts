@@ -25,7 +25,8 @@ export const loadConfigAndWarn = Effect.fn('loadConfigAndWarn')(function* (
   const context = yield* buildCliContext({
     globalArgs,
   });
-  // Degradation reaches stderr even under `--quiet` (#11080).
+  // Degradation reaches stderr even under `--quiet`: a config file or entry
+  // that cannot apply changes what the run does, and the user can act on it.
   const printed = isQuiet(context)
     ? context.configDegradations
     : [...context.configDegradations, ...context.configWarnings];

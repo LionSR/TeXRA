@@ -56,7 +56,7 @@ import type {
   HostInteractions,
   RuntimePresentationEventPayloads,
 } from '@texra-ai/worldline';
-import { isRequestRefusal } from '@texra/controllers/session/hostCallFailure';
+import { isRequestRejection } from '@texra/controllers/session/hostCallFailure';
 import type { ScopeRunner } from '../../scopeRunner';
 
 /**
@@ -149,7 +149,7 @@ export function createTuiHostInteractions(
               Effect.sync(() => {
                 reopenRequest(requestId);
                 appendLocalNotice(
-                  isRequestRefusal(error)
+                  isRequestRejection(error)
                     ? requestErrorText(error)
                     : toErrorMessage(error),
                   runId,

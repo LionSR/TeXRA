@@ -17,7 +17,7 @@ const StreamingTextDataSchema = Schema.StructWithRest(
 
 /**
  * The payload contract of a durable `log` row, one per `messageType`. The
- * transcript fold decodes a row's `data` here exactly once; a payload its
+ * transcript projection decodes a row's `data` here exactly once; a payload its
  * schema rejects becomes a visible error row, never a cast.
  */
 const LOG_PAYLOAD_SCHEMAS = {

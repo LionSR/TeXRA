@@ -3,8 +3,8 @@
  * request shows (`RequestPayload`, the payload of `request.opened`), who
  * answers it (`AnsweredBy`, beside the payload on that row) and how a
  * surface answers it (`RequestDecision`, the decision of
- * `request.decided`); pending is the fold, opened without decided. Every
- * kind of request is answered with an arm of the decision union, so the
+ * `request.decided`); pending is a request opened and not yet decided. Every
+ * kind of request is answered with a case of the decision union, so the
  * frontend action vocabulary, the runtime's reading, and the recovery
  * bindings (a model retry's `failed` row) read one word. The kinds are a
  * closed set the harness declares, each with the answers it takes
@@ -12,7 +12,7 @@
  * opened it, and one decision answers it and lets that one waiting call go
  * on.
  *
- * The three refusal arms are the three provenances a declined request can
+ * The three declining cases are the three provenances a declined request can
  * have, each carrying the fact that names it: `reject` is a person declining
  * (with optional feedback for the agent), `deny` is a policy or a headless
  * host with no person to ask (`reason`), and `cancel` is an automatic close
@@ -98,7 +98,7 @@ export const RequestDecisionSchema = Schema.Union([
 ]);
 export type RequestDecision = typeof RequestDecisionSchema.Type;
 
-/** The arms that decline a request, whatever the provenance. */
+/** The cases that decline a request, whatever the provenance. */
 export type RefusalDecision = Extract<
   RequestDecision,
   { action: 'reject' | 'deny' | 'cancel' }
@@ -138,14 +138,14 @@ export type RequestPayload = typeof RequestPayloadSchema.Type;
  * off it, so a spelling that drifts fails to compile.
  */
 export type RequestKind = RequestPayload['kind'];
-/** The actions that answer a request, as against the three refusals any
+/** The actions that answer a request, as against the three declines any
  *  request takes. */
 type AnswerAction = Exclude<
   RequestDecision['action'],
   RefusalDecision['action']
 >;
 
-/** The actions each kind takes besides the three refusals. */
+/** The actions each kind takes besides the three declines. */
 const REQUEST_ANSWERS = {
   toolEdit: ['approve'],
   bash: ['approve'],
@@ -157,7 +157,7 @@ const REQUEST_ANSWERS = {
 } as const satisfies Record<RequestKind, readonly AnswerAction[]>;
 
 /** The decisions a request of kind `K` takes: its own actions and the three
- *  refusals, an approval carrying only its own kind's edit. */
+ *  declines, an approval carrying only its own kind's edit. */
 export type DecisionOf<K extends RequestKind> =
   | Exclude<
       Extract<RequestDecision, { action: (typeof REQUEST_ANSWERS)[K][number] }>,

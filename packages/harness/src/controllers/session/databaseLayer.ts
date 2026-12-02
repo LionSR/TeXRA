@@ -177,9 +177,9 @@ const DISPLAY_READ_TYPES = JSON.stringify([
 const TAIL_READ_TYPES = JSON.stringify([...LISTED_KINDS, ...PRICED_ROW_TYPES]);
 /**
  * The one display union: the `event` rows of the types bound first and an
- * optional further arm, narrowed by `where` over the union's columns
+ * optional further case, narrowed by `where` over the union's columns
  * (`"commit"`, `kind`, `logicalId`, `seq`), which SQLite pushes into each
- * arm, so a range binds once.
+ * case, so a range binds once.
  */
 const displayUnion = (where: string, order: string, extra?: string) =>
   `SELECT * FROM (

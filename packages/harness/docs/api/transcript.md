@@ -853,7 +853,7 @@ type TranscriptRow =
 
 ## TranscriptRowBase
 
-Fields every row carries, stamped by the transcript fold from the event
+Fields every row carries, stamped by the transcript projection from the event
 that wrote it. Optional keys are spread-omitted rather than set to
 `undefined`, so a row built from the same facts twice is structurally
 identical.
@@ -864,7 +864,7 @@ interface TranscriptRowBase {
    *  coordinates; stable across deltas. */
   readonly id: string;
   /** First-appearance order of the row within its run's transcript: the
-   *  fold's slot counter. A host-local row carries the position it was
+   *  projection's slot counter. A host-local row carries the position it was
    *  written after (0: before every row), which places it in the merge. */
   readonly seqNo: number;
   /** Order in which the source row became printable, when it has finished. */
@@ -879,8 +879,8 @@ interface TranscriptRowBase {
   /** Source vocabulary. Absent on the one row with no message type of its
    *  own, `compactionActivity` (a projection). */
   readonly messageType?: MessageType;
-  /** Present when a host synthesized this row rather than the fold building
-   *  it from an event: a local notice the run itself never recorded. Such a
+  /** Present when a host synthesized this row rather than the projection
+   *  building it from an event: a local notice the run itself never recorded. Such a
    *  row is immutable from birth, carries the host's own id, and takes its
    *  place in the order where the host merges it into the run's rows. */
   readonly origin?: 'local';
@@ -967,9 +967,9 @@ interface UserRow extends TranscriptRowBase {
   /** What a follow-up attached, by address, which "Fork from here" carries;
    *  empty when it attached nothing. */
   readonly media: readonly StoredMedia[];
-  /** The finished point "Fork from here" cuts at: the `seq` of the park the
+  /** The finished point "Fork from here" cuts at: the `seq` of the wait the
    *  run stood at before it took this message. Absent on the first message,
-   *  which no park precedes. */
+   *  which no wait precedes. */
   readonly forkAt?: number;
 }
 ```
@@ -977,10 +977,10 @@ interface UserRow extends TranscriptRowBase {
 ## viewDiagnosticsLayer
 
 The logger of a view's runtime, which builds no process diagnostics layer:
-each entry takes the log sink's write path, redacted unless a host marked
-the sink trusted, instead of Effect's default console logger. An entry
-keeps its level: fork-failure reports and fold defects show in DevTools
-as the errors they are.
+each entry takes the log sink's write path, redacted unless a host marked the
+sink trusted, instead of Effect's default console logger. An entry keeps its
+level: fork-failure reports and view update defects show in DevTools as the
+errors they are.
 
 ```ts
 const viewDiagnosticsLayer: Layer.Layer<never>

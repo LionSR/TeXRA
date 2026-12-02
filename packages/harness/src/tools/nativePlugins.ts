@@ -89,7 +89,7 @@ import { withLogChannel } from '@logger/effectLog';
 import { installedPluginId } from '@common/plugins/pluginTrust';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { shortPluginId, type ToolResult } from '@shared/schemas';
-import { findStorageRefusal } from '@shared/session/runHistory';
+import { findStorageWriteError } from '@shared/session/runHistory';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { Plugin } from '@tools/plugins';
 import * as plugins from '@tools/pluginSurface';
@@ -257,7 +257,7 @@ const contributions = (plugin: Plugin): readonly string[] => [
  * function. Kept from the definition: its contract, whether a repeat is
  * safe, the host capability it needs and the paths it writes, which only
  * narrow what it may do. However its call ends but by interruption or a
- * store refusal (an error result, a failure, a defect, a throw outside any
+ * store rejection (an error result, a failure, a defect, a throw outside any
  * effect, the deadline), it ends that call alone, with an error that names
  * the plugin.
  */
@@ -294,7 +294,7 @@ const hostRun = (
           const { cause } = exit;
           if (
             Exit.hasInterrupts(exit) ||
-            findStorageRefusal(cause) !== undefined
+            findStorageWriteError(cause) !== undefined
           )
             return yield* exit;
           const error = Result.getOrUndefined(Cause.findError(cause));

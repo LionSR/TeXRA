@@ -28,8 +28,8 @@ import {
 import { forkRun, resumeRun } from '@texra/controllers/session/runActionPolicy';
 import type { AgentConfig } from '@texra-ai/worldline/schemas';
 import {
-  isRequestRefusal,
-  type RequestRefusal,
+  isRequestRejection,
+  type RequestRejection,
 } from '@texra/controllers/session/hostCallFailure';
 
 const CHANNEL = 'HostRunActions';
@@ -70,16 +70,16 @@ export interface HostRunActions {
     config: AgentConfig,
     options?: RunValidatedOptions,
   ): Effect.Effect<Run, LaunchError | RunFailure, ProcessServices>;
-  resume(runId: RunId): Effect.Effect<void, RequestRefusal, ProcessServices>;
+  resume(runId: RunId): Effect.Effect<void, RequestRejection, ProcessServices>;
   /** The saved setup Run again… opens the launch form on. */
-  runAgain(runId: RunId): Effect.Effect<AgentConfig, RequestRefusal>;
+  runAgain(runId: RunId): Effect.Effect<AgentConfig, RequestRejection>;
   /** A new task holding the run's conversation up to `at` (its latest
    *  finished point when absent), continued here so it takes a message:
    *  the fork's id. */
   fork(
     runId: RunId,
     at: number | undefined,
-  ): Effect.Effect<RunId, RequestRefusal, ProcessServices>;
+  ): Effect.Effect<RunId, RequestRejection, ProcessServices>;
 }
 
 export function createHostRunActions(
@@ -118,7 +118,7 @@ export function createHostRunActions(
   /**
    * Every run this window starts, resumes or forks: a launch that fails
    * before its run opens has no row to show it, so it is logged and shown
-   * here, once, by the notice it carries; a request refusal (a resume the
+   * here, once, by the notice it carries; a request rejection (a resume the
    * run does not take) is the surface's to word, so it passes through. The
    * launched run is the window's (`launched`). The failure still fails the
    * action, which no caller presents again.
@@ -128,7 +128,7 @@ export function createHostRunActions(
   ): Effect.Effect<Run, E, ProcessServices> =>
     start.pipe(
       Effect.tapError((error) =>
-        isRequestRefusal(error)
+        isRequestRejection(error)
           ? Effect.void
           : logFailure(
               CHANNEL,

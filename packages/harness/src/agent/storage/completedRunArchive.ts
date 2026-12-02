@@ -24,8 +24,8 @@ import { DEBUG_MODE_SETTING } from '@shared/state/stateSettings';
  * A call's `tool-result` node, when it has a result: the text the model read
  * and the structured `value` the call recorded, if any, from its stored
  * result; for a card without one (an agent-CLI child's), what its tool
- * stated. Deliberate non-goal (#7508): image blocks inside a tool result are
- * not reconstructed here; attachment bytes never reach the transcript row.
+ * stated. Image blocks inside a tool result are deliberately not
+ * reconstructed here; attachment bytes never reach the transcript row.
  */
 function toolResultNodes(tool: ToolCallLog): ExportNode[] {
   const node = (text: string): ExportNode[] => [{ kind: 'tool-result', text }];
@@ -58,7 +58,7 @@ function conversationNodesForRow(
 ): ExportNode[] {
   switch (row.kind) {
     // ── Conversation content ────────────────────────────────────────────
-    // A user row may carry an attachment-kind list (#7508): media that was
+    // A user row may carry an attachment-kind list: media that was
     // sent to the model but only ever lived in the provider message. Each
     // kind becomes an attachment part (no bytes) after the text.
     case 'user':
@@ -107,10 +107,10 @@ function conversationNodesForRow(
 }
 
 /**
- * Read a completed run's conversation from the canonical transcript fold as
- * the typed nodes every conversation view (chat export, the ExecutionsTool
- * endpoint, the CLI history views) renders. Empty when the transcript holds
- * no conversation.
+ * Read a completed run's conversation from the canonical transcript projection
+ * as the typed nodes every conversation view (chat export, the ExecutionsTool
+ * endpoint, the CLI history views) renders. Empty when the transcript holds no
+ * conversation.
  */
 export const readCompletedRunConversation = Effect.fn(
   'readCompletedRunConversation',

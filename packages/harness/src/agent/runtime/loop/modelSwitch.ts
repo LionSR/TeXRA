@@ -18,11 +18,11 @@ import { configRow, consumedRows } from './rows';
 /** Apply the model switches the run's input queues (the latest wins): the
  *  `run.config` naming the new model and the requests' `followup.consumed`,
  *  committed inside the rebind, so the new binding goes into force only once
- *  its rows have. The newest `run.config` is the run's one model fact; the
- *  fold drops the old model's continuation with it. A switch the run cannot
- *  take (a model not registered, or one its routes cannot serve) is dropped
- *  and named in its trace: it may have been queued while no process held
- *  the run, so nothing checked it then. */
+ *  its rows have. The newest `run.config` is the run's one model fact; the run
+ *  state drops the old model's continuation with it. A switch the run cannot
+ *  take (a model not registered, or one its routes cannot serve) is dropped and
+ *  named in its trace: it may have been queued while no process held the run,
+ *  so nothing checked it then. */
 export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
   function* (
     cell: RunCell,
@@ -40,7 +40,7 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     const requests = consumedRows(run.runId, 'model');
     const dropped = requests(controls, { kind: 'dropped', reason: 'noop' });
     const state = yield* cell.current;
-    // The run's model is its newest `run.config`, the fold's; the binding
+    // The run's model is its newest `run.config`, the run state's; the binding
     // is the resource bound for it. A switch to that model changes nothing.
     if (state.modelId === model) return yield* cell.append(dropped);
     const consumed = requests(controls, { kind: 'applied' });

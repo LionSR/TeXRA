@@ -202,7 +202,7 @@ interface LatexdiffOptions {
    *  diff, never the calling fiber's. */
   readonly roots: WorkspaceRoots;
   /** Directory latexdiff runs in, named by the caller from the roots it
-   *  holds (#12421). */
+   *  holds. */
   readonly cwd: string | undefined;
   /** The file the diff is written to: the caller names it, so it can
    *  register the file's removal before the run starts. */

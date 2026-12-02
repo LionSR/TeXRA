@@ -19,7 +19,7 @@ import { runViewOf, sessionView } from './sessionView';
  * launch that ended without a run keeps the code the chat then exits with.
  * Held in a signal, not in `TuiSession` fields, so renders read it
  * reactively instead of calling impure session closures that memoized
- * renders would cache stale (#8273).
+ * renders would cache stale.
  */
 export interface RootLaunch {
   /** Done once the session holds the launch's run, with its id, or the

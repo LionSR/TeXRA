@@ -13,10 +13,9 @@
  * a compaction activity. The fork seed (`forkRun.ts`) is the one other
  * writer of a `context.edit`, as a run's first row.
  */
-import { Cause, Effect, Exit } from 'effect';
+import { Cause, Effect, Exit, ScopedRef } from 'effect';
 
 import { startCompactionActivity } from '@agent/trace/traceLogs';
-import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import { SessionRoots } from '@platform/rootedFs';
 import { Settings } from '@shared/config/settings';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
@@ -165,9 +164,9 @@ const completed = (
 };
 
 /**
- * Summarize the part of the history `rangeOf` names on `bound`, the binding
- * of the request it precedes, and land the summary on `cell`, on the
- * caller's fiber: messages `[from, to)` are replaced by it, a provider-side
+ * Summarize the part of the history `rangeOf` names on the run's binding
+ * now in force, the one its summary call goes out on, and land the summary
+ * on `cell`, on the caller's fiber: messages `[from, to)` are replaced by it, a provider-side
  * continuation over the old history is dropped with them, and a `/compact`'s
  * `answers` ride the edit. The state is unchanged when that part is too
  * short to summarize or the summary failed, each logged and shown as the
@@ -175,13 +174,13 @@ const completed = (
  */
 const compact = Effect.fn('compaction.compact')(function* (
   cell: RunCell,
-  bound: BoundModel,
   trigger: Trigger,
   answers: readonly RunHistoryDraft[],
   /** The tokens a threshold summary leaves as written. */
   tail = 0,
 ) {
-  const { runId, logger } = yield* AgentRun;
+  const { runId, logger, model } = yield* AgentRun;
+  const bound = yield* ScopedRef.get(model);
   const state = yield* cell.current;
   const { from, to } = rangeOf(state, trigger, tail);
   // A threshold summary's range leaves the tail out, and the threshold is
@@ -336,41 +335,37 @@ export const agentEditsAtBoundary = Effect.fn('compaction.agentEdits')(
 /**
  * The compaction a request boundary may need, no attempt open: one for the
  * `/compact`s waiting (`requests`, which the edit consumes), else one when
- * the history has reached the threshold share of `bound`'s window (none
+ * the history has reached the threshold share of the run's window (none
  * with the threshold off or the window unknown; the setting is read at each
  * check). The request waits for the summary and goes out over the state
  * this answers.
  */
 export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
   cell: RunCell,
-  bound: BoundModel,
   requests: readonly RunHistoryDraft[],
 ) {
-  if (requests.length > 0) return yield* compact(cell, bound, 'user', requests);
+  if (requests.length > 0) return yield* compact(cell, 'user', requests);
   const state = yield* cell.current;
   const percent = yield* Settings.get(
     yield* SessionRoots,
     MODEL_COMPACTION_THRESHOLD_SETTING,
   );
-  const { contextWindow } = bound.config;
+  const { contextWindow } = (yield* ScopedRef.get((yield* AgentRun).model))
+    .config;
   const threshold =
     contextWindow > 0 ? Math.floor((percent / 100) * contextWindow) : 0;
   if (threshold === 0 || contextTokens(state) <= threshold) return state;
-  return yield* compact(
-    cell,
-    bound,
-    'context-limit',
-    [],
-    TAIL_SHARE * threshold,
-  );
+  return yield* compact(cell, 'context-limit', [], TAIL_SHARE * threshold);
 });
 
 /**
- * After a request the window could not hold: compact once per turn and
- * answer with the state to send again, or null (the turn fails).
+ * After a request the window could not hold: compact once per turn, on the
+ * binding now in force (a person's retry inside the turn may have rebound
+ * the run), and answer with the state to send again, or null (the turn
+ * fails).
  */
 export const compactAfterOverflow = Effect.fn('compaction.afterOverflow')(
-  function* (cell: RunCell, bound: BoundModel) {
+  function* (cell: RunCell) {
     const state = yield* cell.current;
     const error = state.invocation?.current.failed?.error;
     if (
@@ -379,7 +374,7 @@ export const compactAfterOverflow = Effect.fn('compaction.afterOverflow')(
       error.kind !== 'context-overflow'
     )
       return null;
-    const compacted = yield* compact(cell, bound, 'overflow', []);
+    const compacted = yield* compact(cell, 'overflow', []);
     // Its edit is what marks the turn compacted: none landed without it.
     return compacted.overflowCompacted ? compacted : null;
   },

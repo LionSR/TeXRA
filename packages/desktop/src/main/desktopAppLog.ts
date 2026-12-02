@@ -46,7 +46,7 @@ export function installDesktopAppLog(): void {
   // Core diagnostics reach the file as the structured entries they were
   // written as. Before this the desktop installed no sink at all, so every
   // core entry fell to the console fallback and reached the file stamped
-  // `info` with its real level buried in the message text (#12134).
+  // `info` with its real level buried in the message text.
   setLogSink({ write: appendDesktopLogEntry });
   appendDesktopLogLine('info', '--- TeXRA desktop session started ---');
   installConsoleMirror();

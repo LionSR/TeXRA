@@ -129,7 +129,7 @@ export class StateWriteFailed extends Schema.TaggedError<StateWriteFailed>()(
   {
     key: Schema.String,
     message: Schema.String,
-    cause: Schema.Defect(),
+    cause: Schema.optional(Schema.Defect()),
   },
 ) {}
 

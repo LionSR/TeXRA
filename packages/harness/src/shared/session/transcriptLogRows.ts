@@ -82,8 +82,8 @@ export function recordLogRow(
       });
       return;
     case MESSAGE_TYPES.USER_MESSAGE: {
-      // The first message a park was followed by is where "Fork from here"
-      // cuts; the rest of a batch taken at that park share its cut, so only
+      // The first message a wait was followed by is where "Fork from here"
+      // cuts; the rest of a batch taken at that wait share its cut, so only
       // the first offers it, and the first message of all cuts before
       // nothing.
       const forkAt = d.ix.seenUserMessage ? d.ix.lastWait : null;

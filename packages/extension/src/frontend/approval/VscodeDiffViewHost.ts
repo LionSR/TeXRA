@@ -8,16 +8,16 @@ import {
 import type { HostFailed } from '@texra/hosts/uiHosts';
 
 import { firstEventOrTimeout } from '../vscode/vscodeEvents';
-import { type RequestRefusal } from '@texra/controllers/session/hostCallFailure';
+import { type RequestRejection } from '@texra/controllers/session/hostCallFailure';
 
 /** How long a reveal waits for the diff's proposed side to become visible. */
 const REVEAL_TIMEOUT_MS = 1500;
 
 /**
  * The failure of a `vscode.*` call this host lifted through `fromHost`: the
- * host's own refusal, tagged with the capability that raised it.
+ * host's own rejection, tagged with the capability that raised it.
  */
-type EditorCallFailed = HostFailed | RequestRefusal;
+type EditorCallFailed = HostFailed | RequestRejection;
 
 /**
  * The file URI a tab input surfaces, or null when the tab shows no single

@@ -7,8 +7,8 @@
  * `error(msg, { data: buildErrorLogData(...), messageType })` blocks so
  * call sites stay 1 line.
  *
- * The transcript fold renders `level=error` with `messageType: ERROR` as an
- * error row.
+ * The transcript projection renders `level=error` with `messageType: ERROR` as
+ * an error row.
  */
 // Third-party imports
 import { Effect } from 'effect';

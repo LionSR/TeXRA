@@ -183,8 +183,10 @@ export const readModelSettings = Effect.fn('readModelSettings')(function* (
                   ? Effect.fail(failure)
                   : Effect.logWarning(
                       'Failed to read Kimi Code API key status; treating it as unavailable.',
-                      failure.cause,
-                    ).pipe(Effect.as(false)),
+                    ).pipe(
+                      Effect.annotateLogs({ data: failure.cause }),
+                      Effect.as(false),
+                    ),
               ),
             ),
             // Stored in thousands of tokens; this is its only reader.

@@ -22,7 +22,7 @@ import {
 import { currentView, runViewOf } from '@cli/chat/tui/state/sessionView';
 import {
   appendLocalNotice,
-  appendLocalRequestRefusal,
+  appendLocalRequestRejection,
 } from '@cli/chat/tui/state/transcript';
 import { selectChatModel, type SlashCommandContext } from './slashContext';
 
@@ -116,7 +116,7 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
     .pipe(
       Effect.match({
         onFailure: (error) => {
-          appendLocalRequestRefusal(error, runId);
+          appendLocalRequestRejection(error, runId);
           return false;
         },
         onSuccess: () => true,

@@ -66,7 +66,7 @@ export function createProjectRail(deps: {
      * other than the one on screen, in this project or another. That is the
      * dead-end case: the request card lives on the pending run's own view
      * (one home for the decision), so a collapsed, non-viewed rail leaves
-     * nothing to click (#11511 — per-call workflow review cards land on a
+     * nothing to click (per-call workflow review cards land on a
      * child run, not the one the user is watching). The preference belongs
      * to the shown project's surface.
      */
