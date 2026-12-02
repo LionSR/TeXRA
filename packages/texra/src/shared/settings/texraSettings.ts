@@ -185,11 +185,16 @@ export const USAGE_LOGGING_SENDS = `TeXRA sends anonymous usage metadata (${[
   ', ',
 )}) with a random install ID and no account. It never sends prompts, document content, file paths or error text.`;
 
-/** The usage-telemetry opt-in. */
+/**
+ * The usage-telemetry opt-in. A stored value that is not a boolean (a
+ * hand-typed `"false"`) reads as off: consent is never assumed from a value
+ * that does not parse.
+ */
 export const TELEMETRY_ENABLED_SETTING = Object.freeze({
   key: 'telemetry.enabled',
   slot: 'config',
   schema: decodingDefault(Schema.Boolean, true),
+  invalidValue: false,
   title: 'Share usage telemetry',
   description: `${USAGE_LOGGING_SENDS} Turning this off stops all reporting.`,
   category: 'privacy',
