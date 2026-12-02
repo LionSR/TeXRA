@@ -24,7 +24,7 @@ import { terminalCapabilities } from '@cli/chat/tui/state/terminalCapabilities';
 import {
   appendLocalErrorTranscript,
   appendLocalNotice,
-  appendLocalRequestRefusal,
+  appendLocalRequestRejection,
 } from '@cli/chat/tui/state/transcript';
 import { forkRun } from '@texra/controllers/session/runActionPolicy';
 import { requestErrorText } from '@ui/copy/requestErrors';
@@ -95,7 +95,7 @@ export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
 );
 
 /** `/compact`: one runtime request on the chat's session; the outcome or
- *  refusal becomes a notice. */
+ *  rejection becomes a notice. */
 function requestCliSessionCompaction(runSession: Session): Effect.Effect<void> {
   return Effect.suspend(() => {
     const runId = selectedRunIdSignal.get();
@@ -105,7 +105,7 @@ function requestCliSessionCompaction(runSession: Session): Effect.Effect<void> {
     }
     return runSession.request({ kind: 'run.compact', runId }).pipe(
       Effect.match({
-        onFailure: (error) => appendLocalRequestRefusal(error, runId),
+        onFailure: (error) => appendLocalRequestRejection(error, runId),
         onSuccess: () => {
           appendLocalNotice(
             'Context compaction requested. The agent will process it on the next model call.',
@@ -155,11 +155,11 @@ export function resumeInterruptedTasks(
       tasks,
       (task) =>
         resumeTask(task.id).pipe(
-          Effect.catch((refusal) =>
+          Effect.catch((rejection) =>
             Effect.sync(() => {
-              if (refusal._tag === 'Cancelled') return;
+              if (rejection._tag === 'Cancelled') return;
               appendLocalErrorTranscript(
-                `Could not resume ${task.title}: ${requestErrorText(refusal)}`,
+                `Could not resume ${task.title}: ${requestErrorText(rejection)}`,
                 task.id,
               );
             }),
@@ -191,7 +191,7 @@ function renameCliTask(
       .request({ kind: 'run.rename', runId, title: trimmed })
       .pipe(
         Effect.match({
-          onFailure: (error) => appendLocalRequestRefusal(error, runId),
+          onFailure: (error) => appendLocalRequestRejection(error, runId),
           onSuccess: () => setTransientNotice(`Renamed to ${trimmed}.`),
         }),
       );
@@ -216,7 +216,7 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
     // it stands now.
     const forked = yield* Effect.result(forkRun(context.runSession, runId));
     if (Result.isFailure(forked)) {
-      appendLocalRequestRefusal(forked.failure, runId);
+      appendLocalRequestRejection(forked.failure, runId);
       return;
     }
     const fork = forked.success;

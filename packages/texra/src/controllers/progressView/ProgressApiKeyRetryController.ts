@@ -14,8 +14,8 @@ import type { ProcessServices } from '@texra-ai/worldline/host';
 import { Rejected, Unavailable } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import {
-  isRequestRefusal,
-  type RequestRefusal,
+  isRequestRejection,
+  type RequestRejection,
 } from '@texra/controllers/session/hostCallFailure';
 
 /**
@@ -98,7 +98,7 @@ export class ProgressApiKeyRetryController {
     // 'personal'` off its own run history and declines the exhausted route for
     // itself when it rebinds. No preference of the user's is rewritten, so
     // two runs falling back at once cannot undo each other's choice. A
-    // refused decision leaves the retry pending, and fails with the refusal.
+    // refused decision leaves the retry pending, and fails with the rejection.
     yield* this.deps.session
       .request({
         kind: 'request.decide',
@@ -108,8 +108,8 @@ export class ProgressApiKeyRetryController {
       })
       .pipe(
         Effect.asVoid,
-        Effect.mapError((error): RequestRefusal =>
-          isRequestRefusal(error)
+        Effect.mapError((error): RequestRejection =>
+          isRequestRejection(error)
             ? error
             : new Unavailable({
                 runId,

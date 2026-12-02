@@ -201,7 +201,7 @@ export function conversationRows(
 
 /** A refused runtime request, worded into the run it named. The user's own
  *  cancellation is not a failure and writes nothing. */
-export function appendLocalRequestRefusal(
+export function appendLocalRequestRejection(
   error: RequestError,
   runId?: RunId,
 ): void {

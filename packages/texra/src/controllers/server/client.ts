@@ -96,7 +96,7 @@ export const environmentApiKeys = (): Readonly<Record<string, string>> =>
  * run resumes with if the message wakes it. An answer of another kind (a
  * service from another build) is `Rejected`, and so is the service's own
  * bridge error (a request it could not parse, a handler that died), worded
- * for the user; a runtime refusal arrives as its class.
+ * for the user; a runtime rejection arrives as its class.
  */
 export const requestOnService = <R extends RuntimeCommand>(
   client: ServiceClient,
@@ -547,7 +547,7 @@ export const stopRunningService: Effect.Effect<
   return target.pid === undefined ? {} : { pid: target.pid };
 });
 
-/** The refusal of a running service of a newer build that speaks another
+/** The rejection of a running service of a newer build that speaks another
  *  protocol. */
 const newerService = (info: ServiceInfo) =>
   new ServiceUnavailable({
@@ -707,7 +707,7 @@ const ensureService = Effect.fn('server.ensureService')(function* (
       reason: `TeXRA service did not respond within ${START_TIMEOUT} (log: ${log}).`,
       failure: { kind: 'startFailed' },
     });
-    const lastRefusal = yield* Ref.make(notYetUp);
+    const lastFailure = yield* Ref.make(notYetUp);
     const probed = probe.pipe(
       Effect.retry({ while: (error) => error.failure.kind === 'unanswered' }),
       Effect.flatMap((answer) =>
@@ -715,7 +715,7 @@ const ensureService = Effect.fn('server.ensureService')(function* (
           ? Effect.succeed(answer)
           : Effect.fail(notYetUp),
       ),
-      Effect.tapError((refusal) => Ref.set(lastRefusal, refusal)),
+      Effect.tapError((failure) => Ref.set(lastFailure, failure)),
       Effect.catchIf(
         (error) =>
           error.failure.kind !== 'incompatible' &&
@@ -729,13 +729,13 @@ const ensureService = Effect.fn('server.ensureService')(function* (
       Stream.runHead,
       Effect.flatMap(
         Option.match({
-          onNone: () => Effect.flatMap(Ref.get(lastRefusal), Effect.fail),
+          onNone: () => Effect.flatMap(Ref.get(lastFailure), Effect.fail),
           onSome: Effect.succeed,
         }),
       ),
       Effect.timeoutOrElse({
         duration: START_TIMEOUT,
-        orElse: () => Effect.flatMap(Ref.get(lastRefusal), Effect.fail),
+        orElse: () => Effect.flatMap(Ref.get(lastFailure), Effect.fail),
       }),
       // The started process ending abnormally fails the start at once.
       Effect.raceFirst(
@@ -803,15 +803,15 @@ export interface ServiceLink<Client = ServiceClient> {
   readonly state: Followed<Linked<Client>>;
   /** The client of `state`, null while it holds none. */
   readonly client: Followed<Client | null>;
-  /** Whether a window was told of the refusal the link is away for: once
+  /** Whether a window was told of the rejection the link is away for: once
    *  per link, however many projects' windows attached through it. */
-  readonly refusalTold: Ref.Ref<boolean>;
+  readonly rejectionTold: Ref.Ref<boolean>;
 }
 
 /** A link over the one value its holder sets; its readers only follow it. */
 export const linkOver = <Client>(
   state: SubscriptionRef.SubscriptionRef<Linked<Client>>,
-  refusalTold: Ref.Ref<boolean>,
+  rejectionTold: Ref.Ref<boolean>,
 ): ServiceLink<Client> => ({
   state: {
     get: SubscriptionRef.get(state),
@@ -824,7 +824,7 @@ export const linkOver = <Client>(
       Stream.changes,
     ),
   },
-  refusalTold,
+  rejectionTold,
 });
 
 /** The service's client through `link` now; a link that holds none fails
@@ -851,7 +851,7 @@ export const linkOutage = (
 
 /** Each reason `link` is away for good ({@link Linked}'s `lasting`): what
  *  ends a wait on the link, and what a window says once as an error. */
-export const linkRefusals = (
+export const linkRejections = (
   link: ServiceLink<unknown>,
 ): Stream.Stream<string> =>
   link.state.changes.pipe(
@@ -938,7 +938,7 @@ export const linkService = Effect.fn('server.linkService')(function* (
   });
   const awayFor = (away: string, lasting = false) =>
     SubscriptionRef.set(state, { client: null, away, lasting });
-  const refusalTold = yield* Ref.make(false);
+  const rejectionTold = yield* Ref.make(false);
   yield* Effect.addFinalizer(() =>
     Effect.suspend(() => Scope.close(current.scope, Exit.void)),
   );
@@ -999,8 +999,8 @@ export const linkService = Effect.fn('server.linkService')(function* (
     reached = null;
     current = next;
     // Reached: whatever kept it away no longer holds, so a host that
-    // attaches later is not told it, and a later refusal is told.
-    yield* Ref.set(refusalTold, false);
+    // attaches later is not told it, and a later rejection is told.
+    yield* Ref.set(rejectionTold, false);
     yield* SubscriptionRef.set(state, { client: next.connection.client });
     yield* Deferred.await(next.lost);
     yield* awayFor(SERVICE_OFFLINE);
@@ -1026,5 +1026,5 @@ export const linkService = Effect.fn('server.linkService')(function* (
       }),
     ),
   );
-  return linkOver(state, refusalTold);
+  return linkOver(state, rejectionTold);
 });

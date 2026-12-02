@@ -88,7 +88,7 @@ type CliConfigExecuteResult =
     };
 
 /** How a headless run enters its session: `texra resume`'s resume of the
- *  persisted run (a refusal is the caller's usage exit), or a fresh start
+ *  persisted run (a rejection is the caller's usage exit), or a fresh start
  *  with the approval it rides (`launchApproval`). Either is one cycle
  *  long: neither is `interactive`. */
 function launchOn(
@@ -290,7 +290,7 @@ export const executeCliConfig: (
 
     let runResult: CliRunResult | undefined;
     let primaryRunFailure: { readonly error: unknown } | undefined;
-    let refusal: CliUsageError | undefined;
+    let rejection: CliUsageError | undefined;
     const exit = yield* Fiber.await(launched);
     // An interrupts-only exit after a shutdown is the process's own
     // interruption of the wait (exit 130): the run has no end.
@@ -309,7 +309,7 @@ export const executeCliConfig: (
       // resolves to a non-zero exit code here; anything else is unexpected
       // and keeps propagating to the crash handler.
       if (err instanceof CliUsageError) {
-        refusal = err; // a refused resume: the caller's usage exit
+        rejection = err; // a refused resume: the caller's usage exit
       } else {
         // A launch that failed before its run opened is the caller's to
         // present (the session presents none), as every host presents one
@@ -349,7 +349,7 @@ export const executeCliConfig: (
             ),
           );
         // A failed run's end reaches the host through the session's
-        // presenter, which `settled` waits for: the presentation host stays
+        // presenter, which `drained` waits for: the presentation host stays
         // attached until it has.
         yield* session.drained;
       }),
@@ -370,7 +370,7 @@ export const executeCliConfig: (
       );
     }
     if (primaryRunFailure) return yield* Effect.die(primaryRunFailure.error);
-    if (refusal) return yield* refusal;
+    if (rejection) return yield* rejection;
     if (runResult === undefined) {
       return {
         ok: false as const,

@@ -7,7 +7,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   appendLocalNotice,
-  appendLocalRequestRefusal,
+  appendLocalRequestRejection,
 } from '@cli/chat/tui/state/transcript';
 import { setTransientNotice } from '@cli/chat/tui/state/cliState';
 import type { SessionRequests } from '@cli/chat/tui/state/approvalQueue';
@@ -56,7 +56,7 @@ export function revokeCliRunGrant(
     })
     .pipe(
       Effect.match({
-        onFailure: (error) => appendLocalRequestRefusal(error, runId),
+        onFailure: (error) => appendLocalRequestRejection(error, runId),
         onSuccess: () =>
           appendLocalNotice(`Auto-approving ${RUN_GRANT_NOUN[bypass]}: off`),
       }),

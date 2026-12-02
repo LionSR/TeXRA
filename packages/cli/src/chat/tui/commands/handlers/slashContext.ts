@@ -15,7 +15,7 @@ import type {
 } from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import type { Effect } from 'effect';
-import type { RequestRefusal } from '@texra/controllers/session/hostCallFailure';
+import type { RequestRejection } from '@texra/controllers/session/hostCallFailure';
 import type { ScopeRunner } from '../../../scopeRunner';
 import type { BuiltinSlashCommands } from '../registerBuiltins';
 
@@ -57,10 +57,10 @@ export interface SlashCommandContext {
     id: RunId,
   ) => Effect.Effect<void, Error, ProcessServices>;
   /** Resume a task beside the chat (`/resume all`): it joins the agent
-   *  list; a refusal is the caller's to word. */
+   *  list; a rejection is the caller's to word. */
   readonly resumeTask: (
     id: RunId,
-  ) => Effect.Effect<void, RequestRefusal, ProcessServices>;
+  ) => Effect.Effect<void, RequestRejection, ProcessServices>;
   /** Activate a skill, by name, for the next message (`/skills`). */
   readonly activateSkill: (name: string) => void;
   /** Why `/model` cannot switch the running root to a model, if it cannot. */
