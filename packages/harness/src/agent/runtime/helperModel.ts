@@ -79,9 +79,9 @@ export const helperCall = Effect.fn('helperCall')(
       RouteUnavailable.of,
     );
     if (modelId === undefined)
-      return yield* RouteUnavailable.of(
-        new Error('No helper model is configured, and no run model to use.'),
-      );
+      return yield* new RouteUnavailable({
+        message: 'No helper model is configured, and no run model to use.',
+      });
     // One-shot deterministic text: the whole output budget, never sampled.
     // Its bind decides whether it can serve now, as a run's does.
     const bound = yield* access.bind({

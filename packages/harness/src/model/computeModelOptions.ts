@@ -422,11 +422,7 @@ export function setModelEnabled(input: {
   const curated = input.stores.config.catalog.curatedModels;
   // Refusals are typed failures, never throws, so a UI can surface them.
   const refuse = (message: string) =>
-    new StateWriteFailed({
-      key: MODEL_SELECTION_KEY.key,
-      message,
-      cause: new Error(message),
-    });
+    new StateWriteFailed({ key: MODEL_SELECTION_KEY.key, message });
   if (input.enabled && isUnservedModelId(input.model)) {
     return Effect.fail(
       refuse(
