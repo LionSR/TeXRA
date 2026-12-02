@@ -244,7 +244,6 @@ export const INLINE_CRITICISM_SETTING = Object.freeze({
   surfaces: Object.freeze({ settingsView: 'latex' }),
 } as const satisfies TexraSettingRow<boolean>);
 
-/** TeXRA's rows no TeXRA UI shows, in catalog order. */
 /** The audio tools' SoX binary, when automatic detection should not decide. */
 export const SOX_PATH_SETTING = Object.freeze({
   key: 'audio.soxPath',
@@ -254,6 +253,7 @@ export const SOX_PATH_SETTING = Object.freeze({
   description: 'Path to the SoX executable. Overrides automatic detection.',
 } as const satisfies SettingRow<string>);
 
+/** TeXRA's rows no TeXRA UI shows, in catalog order. */
 const TEXRA_UNSHOWN_ROWS: readonly SettingRow[] = [
   SOX_PATH_SETTING,
   CLI_MODEL_SETTING,
