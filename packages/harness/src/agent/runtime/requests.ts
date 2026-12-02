@@ -307,17 +307,15 @@ function answerFor(
 }
 
 /** Whether a step's approval-gated tools are withheld, read live from its
- *  session's policy, its grants and its host, and the policy read (which a
- *  denial names). A fresh run's opening reads its uncommitted `run.start`. */
+ *  session's policy, its grants and its host. A fresh run's opening reads
+ *  its uncommitted `run.start`. */
 export const liveToolGates = Effect.fn('liveToolGates')(function* ({
   runId,
   entry,
 }: Pick<AgentRunShape, 'runId'> & {
   readonly entry: Pick<AgentRunShape['entry'], 'fresh'>;
 }): Effect.fn.Return<
-  Pick<StepToolInputs, 'approvalPromptsUnavailable'> & {
-    readonly policy: ApprovalPolicy;
-  },
+  Pick<StepToolInputs, 'approvalPromptsUnavailable'>,
   never,
   SessionViewAccess | Approvals | Interactions
 > {
@@ -332,7 +330,6 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
   return {
     approvalPromptsUnavailable:
       typeof decideExecutable(owners, runId, policy, bypassed) === 'object',
-    policy,
   };
 });
 
