@@ -29,10 +29,30 @@ a single constant at their one producer, each duplicating the enclosing log
   (`shared/runs/compactionActivityProjection.ts`) reads
   `state`/`operationId`/`freed`/`replaced`, never `activity`.
 
-All three live inside a `log` row's `data` (persisted and in `trace.json`), but
-a `Schema.Struct` drops undeclared keys on decode, so rows written by `main`
-today still read and no row version changes. The one visible change is the
-dropped "Details" line on the max-tokens-reduced card. This is the whole
+All three live inside a `log` row's `data` (persisted and in `trace.json`). A
+`Schema.Struct` drops undeclared keys on decode, so a row written by `main`
+today still reads under the narrowed schema (the removed keys dropped, harmless
+because they are dead). The one visible change is the dropped "Details" line on
+the max-tokens-reduced card.
+
+**The `log` row version is deliberately not bumped — a decision for the owner.**
+The removed fields change the persisted `log` payload shape, which normally
+bumps the kind's version (`rowVersions.ts`; the `log` kind's own history bumped
+v2/v3 for dropped log messages). Codex's review flagged this. But bumping
+`ROW_KINDS.log` to 4 makes every existing session read-only: `EARLIER_RUNS`
+(`rowCodec.ts`) flags any run holding a `log` row below the current version as
+`DatabaseRowEarlier`, and almost every run has log rows, so on upgrade this
+build would refuse to resume all of `main`'s in-flight sessions — a
+disproportionate, certain regression for removing three dead fields. Weighed
+against that, the only cost of not bumping is the downgrade direction (the
+released build reading this build's new rows would reject them as payload
+errors), which pre-1.0 is unsupported. The removal is therefore landed
+forward-compatible with no bump, and the bump commit is reverted
+(`Revert "fix: bump the log row version ..."`). If the owner would rather not
+accept the downgrade footgun, drop the field-removal commit entirely; if they
+would rather bump and accept the one-time read-only of existing sessions,
+re-apply the revert. Either way it is a format decision this run should not make
+silently. This is the whole
 "special-case field" theme on the event schemas: ~15 other candidates were
 checked and disqualified (real union discriminators, or genuinely branched —
 `autoApproveAll`, `credentials`, `endTurn`, `missingApiKey`, `reason`, `task`,
