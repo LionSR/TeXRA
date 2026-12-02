@@ -34,6 +34,7 @@ import {
   TEXRA_TAGLINE,
   WELCOME_TITLE,
 } from '@ui/copy/onboarding';
+import { statusGlyph } from '@ui/copy/runStatus';
 import { TEXRA_MARK_COLORS, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
@@ -41,6 +42,7 @@ import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import type { IconName } from '@ui/wa/iconNames';
+import { statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 import {
@@ -65,6 +67,7 @@ export class WelcomePage extends TexraElement {
   static override styles = [
     TexraElement.styles,
     welcomeBandStyles,
+    statusMarkStyles,
     css`
       :host {
         display: block;
@@ -121,7 +124,6 @@ export class WelcomePage extends TexraElement {
         gap: var(--wa-space-2xs);
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-medium);
-        color: var(--color-success);
       }
 
       .quiet {
@@ -315,7 +317,9 @@ export class WelcomePage extends TexraElement {
           lead: waIcon('cube'),
           name: model.label,
           detail: access,
-          end: html`<span class="ready">${waIcon('check')} Ready</span>`,
+          end: html`<span class="ready status-mark tone-success"
+            >${waIcon(statusGlyph({ tone: 'success' }))} Ready</span
+          >`,
         })
       : renderRow({
           lead: waIcon('triangle-exclamation'),

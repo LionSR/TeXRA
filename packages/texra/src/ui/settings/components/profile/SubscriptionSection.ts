@@ -35,7 +35,8 @@ import {
   renderSettingsSectionHeading,
   renderSettingsToggleRow,
 } from '@ui/wa/settingsSection';
-import { renderStatusBadge } from '@ui/wa/statusIcons';
+import { statusGlyph } from '@ui/copy/runStatus';
+import { renderStatusBadge, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - settings view components
@@ -65,6 +66,7 @@ interface SubscriptionSectionProvider {
 export class SubscriptionSection extends TexraSignalElement {
   static override styles = [
     TexraSignalElement.styles,
+    statusMarkStyles,
     css`
       :host {
         display: block;
@@ -140,7 +142,7 @@ export class SubscriptionSection extends TexraSignalElement {
               <span class="settings-row-label" aria-live="polite">
                 ${
                   signedIn
-                    ? html`${waIcon('circle-check')}
+                    ? html`${waIcon(statusGlyph({ tone: 'success' }), { className: 'status-mark tone-success' })}
                         <bdi dir="auto"
                           >${ACCOUNT_OUTCOME.signedInAs(
                             copy.label,

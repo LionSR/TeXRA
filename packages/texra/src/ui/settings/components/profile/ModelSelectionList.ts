@@ -23,7 +23,7 @@ import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMe
 import { EXPENSIVE_MODEL_HINT } from '@texra/shared/model/modelPicker';
 import { factDot } from '@ui/wa/factDot';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-import { renderKeyStatusIcon, statusCheckIconStyles } from '@ui/wa/statusIcons';
+import { renderKeyStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
 import {
   renderDisclosureToggle,
@@ -56,7 +56,7 @@ function availabilityOf({ availability, usageRoute }: ModelSelectionItem) {
 export class ModelSelectionList extends TexraSignalElement {
   static override styles = [
     TexraSignalElement.styles,
-    statusCheckIconStyles,
+    statusMarkStyles,
     modelSelectionListStyles,
   ];
 
