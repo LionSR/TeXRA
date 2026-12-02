@@ -49,6 +49,7 @@ const SYSTEM_ERROR_TAGS: Readonly<
   ENOTDIR: 'BadResource',
   ELOOP: 'BadResource',
   EBUSY: 'Busy',
+  ENOTEMPTY: 'DirectoryNotEmpty',
 };
 
 function systemErrorFrom(

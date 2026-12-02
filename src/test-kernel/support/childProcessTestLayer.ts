@@ -105,9 +105,14 @@ export function scriptedSpawnerLayer(
         : typeof code === 'object'
           ? Effect.fail(code)
           : Effect.succeed(ExitCode(code ?? 0));
+      const exitCode = hang ? Effect.never : exited;
       return makeHandle({
         pid: ProcessId(calls.length),
-        exitCode: hang ? Effect.never : exited,
+        exitCode,
+        exitStatus: Effect.map(exitCode, (code) => ({
+          _tag: 'Exited',
+          code,
+        })),
         isRunning: Effect.succeed(hang),
         kill: () => Effect.void,
         stdin: Sink.drain,

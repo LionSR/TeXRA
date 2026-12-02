@@ -252,9 +252,9 @@ export function rootedFileSystem(
         target,
       ),
     // `FileSystem.make` derives `glob` from this listing, `stat` and
-    // `readLink`, so a glob walks only confined paths: a pattern that leaves
-    // the root (through `..` or an absolute path) fails with `BadArgument`
-    // when the walk reaches it.
+    // `readLink`, so a glob walks only confined paths: `PathFilter` rejects
+    // `..` segments up front, and an absolute pattern or out-of-root `root`
+    // fails with `BadArgument` when the walk reaches this listing.
     readDirectoryEntries: on('readDirectoryEntries', fs.readDirectoryEntries),
     readFile: on('readFile', fs.readFile),
     readLink: on('readLink', fs.readLink),
