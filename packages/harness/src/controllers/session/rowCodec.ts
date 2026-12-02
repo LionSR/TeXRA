@@ -50,7 +50,7 @@ import {
   DatabaseStoreNewer,
 } from '@shared/session/database';
 import type { DraftBlob, WithBlobs } from '@shared/session/historyTurns';
-import type { FactKind, FactKinds } from '@tools/plugins';
+import type { FactKinds } from '@tools/plugins';
 import { blobAddress, sha256Hex } from '@utils/core/idHash';
 
 /** One selected store row, its columns by name, decoded where it is read. */
@@ -384,50 +384,25 @@ export function decodeRow(
   if (!Result.isSuccess(parsed)) return corrupt(parsed.failure);
   const event = parsed.success;
   if (event.type !== 'plugin.fact') return Result.succeed(event);
-  const factKind = factKindOf(event, row.commit, factKinds);
-  if (Result.isFailure(factKind)) return Result.fail(factKind.failure);
-  if (factKind.success === undefined)
+  // A plugin fact against its kind: read as written when this build lacks
+  // the kind, refused at another version, and a kind its plugin retired is
+  // an earlier build's (`earlierFactRuns` finds those by the same rule).
+  const type = pluginKind(event.plugin, event.kind);
+  const factKind = factKinds[factName(event)];
+  if (factKind === undefined)
     return Result.succeed({
       ...event,
       unavailable: unavailableFactReason(event),
     });
-  const checked = Schema.decodeUnknownResult(factKind.success.schema)(
-    event.value,
-  );
-  if (Result.isFailure(checked))
-    return corrupt(checked.failure, pluginKind(event.plugin, event.kind));
+  if (factKind !== 'retired' && event.version > factKind.version)
+    return Result.fail(
+      new DatabaseStoreNewer({ type, version: event.version }),
+    );
+  if (factKind === 'retired' || event.version < factKind.version)
+    return Result.fail(new DatabaseRowEarlier({ commit: row.commit, type }));
+  const checked = Schema.decodeUnknownResult(factKind.schema)(event.value);
+  if (Result.isFailure(checked)) return corrupt(checked.failure, type);
   return Result.succeed(event);
-}
-
-/**
- * A stored plugin fact's header (its row's top-level `plugin`, `kind` and
- * `version`) against its fact kind: the fact kind; none when this build
- * lacks it (the row reads unavailable); or a newer or an earlier build's
- * version, a kind its plugin retired being an earlier build's
- * ({@link earlierFactRuns} finds a store's earlier ones by the same rule).
- */
-function factKindOf(
-  fact: {
-    readonly plugin: string;
-    readonly kind: string;
-    readonly version: number;
-  },
-  commit: number,
-  factKinds: FactKinds,
-): Result.Result<
-  FactKind | undefined,
-  DatabaseStoreNewer | DatabaseRowEarlier
-> {
-  const type = pluginKind(fact.plugin, fact.kind);
-  const factKind = factKinds[factName(fact)];
-  if (factKind === 'retired')
-    return Result.fail(new DatabaseRowEarlier({ commit, type }));
-  if (factKind === undefined) return Result.succeed(undefined);
-  if (fact.version > factKind.version)
-    return Result.fail(new DatabaseStoreNewer({ type, version: fact.version }));
-  if (fact.version < factKind.version)
-    return Result.fail(new DatabaseRowEarlier({ commit, type }));
-  return Result.succeed(factKind);
 }
 
 /** The `stored_kind` entry a plugin value is recorded under: each fact kind
@@ -452,7 +427,7 @@ export const UPSERT_KINDS = `INSERT INTO stored_kind (type, version)
   SET version = max(stored_kind.version, excluded.version)`;
 
 /** The highest `stored_kind` version this build reads: `Infinity` for a
- *  plugin kind it lacks or retired (`factKindOf` reads its rows), 0 for a
+ *  plugin kind it lacks or retired (`decodeRow` reads its rows), 0 for a
  *  core one. */
 function readableVersion(type: string, factKinds: FactKinds): number {
   if (type === CURRENT_VALUE_KIND) return CURRENT_VALUE_VERSION;

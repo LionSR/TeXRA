@@ -239,7 +239,7 @@ row would read wrong (`shared/schemas/rowVersions.ts#ROW_KINDS`), and a stored
 row reads at its kind's version only
 (`controllers/session/rowCodec.ts#rowRejection`). A plugin's fact kind versions
 its own `value` the same way (`tools/plugins.ts#FactKind`,
-`controllers/session/rowCodec.ts#factKindOf`). A row is then classified by the
+`controllers/session/rowCodec.ts#decodeRow`). A row is then classified by the
 reader (`controllers/session/rowCodec.ts#decodeRow`):
 
 - **above the kind's current**: `DatabaseStoreNewer`
@@ -254,7 +254,7 @@ reader (`controllers/session/rowCodec.ts#decodeRow`):
   (`controllers/session/rowCodec.ts#unavailableFactReason`,
   `agent/storage/continuation.ts#'pluginUnavailable'`); a kind its plugin
   retired (`tools/plugins.ts#retiredFactKinds`) is an earlier build's
-  (`DatabaseRowEarlier`) instead (`controllers/session/rowCodec.ts#factKindOf`)
+  (`DatabaseRowEarlier`) instead (`controllers/session/rowCodec.ts#decodeRow`)
 
 A read of one run's whole history MUST fail on any row of the aggregate that
 does not decode; a read of its records fails on any undecodable row among the
