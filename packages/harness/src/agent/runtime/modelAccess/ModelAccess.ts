@@ -45,7 +45,7 @@ export interface BoundModel extends Binding {
   /** The backend its `run.config` records. */
   readonly backend: ModelBackend;
   /** The subscription routes the run had declined when this binding was
-   *  decided; its `run.config` records them, and the fold unions them with
+   *  decided; its `run.config` records them, and the run state unions them with
    *  every route a retry declines after. */
   readonly declinedRoutes: readonly DeclinableUsageRoute[];
   /** The route decision this binding carries out, or the validation model. */

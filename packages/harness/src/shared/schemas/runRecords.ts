@@ -27,15 +27,15 @@ export const RunRecordFieldsSchema = Schema.Union([
 /**
  * The canonical run configuration (`RunRecordFieldsSchema`, the `run.config`
  * row's field): a real `AgentConfig` for agent runs, the honest minimal
- * record for everything else. The union keeps the strict non-agent arm
- * first: the agent arm's decoding defaults would fabricate an agent config
+ * record for everything else. The union keeps the strict non-agent case
+ * first: the agent case's decoding defaults would fabricate an agent config
  * out of any object.
  */
 export type RunRecord = typeof RunRecordFieldsSchema.Type;
 
-/** The key only an agent config carries (the strict non-agent arm cannot). Typed
- *  so a rename on either arm fails to compile instead of silently matching
- *  none. */
+/** The key only an agent config carries (the strict non-agent case
+ *  cannot). Typed so a rename on either case fails to compile instead of
+ *  silently matching none. */
 const AGENT_RECORD_KEY: Exclude<
   keyof AgentConfig,
   keyof typeof NonAgentRunRecordSchema.Type

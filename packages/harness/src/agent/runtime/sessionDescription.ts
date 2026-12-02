@@ -103,7 +103,7 @@ const DESCRIPTION_DEADLINE = '20 seconds';
  * answered, so no run is described twice.
  * Uses the configured helper model, else the run's own, for a one-shot,
  * non-streaming call.
- * On success, commits the run's `run.description` row, which the meta fold
+ * On success, commits the run's `run.description` row, which the session view
  * and every renderer read, with the request's priced usage, which the run's
  * spend counts. An answer that makes no label has no row to carry its
  * spend, and the warning says so.

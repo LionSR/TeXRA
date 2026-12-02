@@ -2,7 +2,7 @@
  * The one display model for the /executions surface: the listing lines, the
  * /executions/{id} summary line sets, and the sub-paths a run serves.
  *
- * Every fact comes off the session fold's `RunView`. The fold already decides
+ * Every fact comes off the session view's `RunView`. The view already decides
  * what a run is, what it is called, what may be said about its status and who
  * its parent is, so nothing here reads a
  * durable row or re-derives liveness from a missing in-process handle.
@@ -38,7 +38,7 @@ export function runDisplayCategory(run: RunView): RunDisplayCategory {
 }
 
 /**
- * The runs the fold lists under `runId`, in its own child ordering. A
+ * The runs the session view lists under `runId`, in its own child ordering. A
  * detached or deleted child has already left `childIds`, so there is no
  * second parentage rule here.
  */
@@ -50,12 +50,12 @@ export function childRunViews(view: SessionView, runId: RunId): RunView[] {
 }
 
 /**
- * What may be said about a run's status, in the fold's own words: the durable
- * phase, plus the clause naming the fact that forbids a terminal reading —
- * interrupted (nobody owns it and nothing recorded how it ended), held by
- * another process, or unreadable. "No handle in this process" is never
- * on its own a reason to call a run finished, and the fold is what knows the
- * difference.
+ * What may be said about a run's status, in the session view's own words: the
+ * durable phase, plus the clause naming the fact that forbids a terminal
+ * reading — interrupted (nobody owns it and nothing recorded how it ended),
+ * held by another process, or unreadable. "No handle in this process" is never
+ * on its own a reason to call a run finished, and the session view is what
+ * knows the difference.
  */
 export function formatRunStatus(run: RunView): string {
   const word = run.outcome ?? run.position;
@@ -63,8 +63,8 @@ export function formatRunStatus(run: RunView): string {
   return notice === null ? word : `${word}: ${notice}`;
 }
 
-/** The fold's notice on `run` (`RunView.statusNotice`) as the model reads
- *  it; null when there is none. Hosts word it through the app's copy. */
+/** The session view's notice on `run` (`RunView.statusNotice`) as the
+ *  model reads it; null when there is none. Hosts word it through the app's copy. */
 export function describeRunNotice(run: RunView): string | null {
   const notice = run.statusNotice;
   if (
@@ -108,7 +108,7 @@ export function formatChildLine(child: RunView): string {
 // ============================================================================
 
 /** The head of the /executions/{id} summary: one line set for every run,
- *  running or finished, because one fold answers for both. */
+ *  running or finished, because one view answers for both. */
 export function buildSummaryLines(run: RunView): string[] {
   const lines = [
     `Run ID: ${run.id}`,

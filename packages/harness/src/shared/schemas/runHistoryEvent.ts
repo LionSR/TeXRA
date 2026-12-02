@@ -1,7 +1,7 @@
 /**
- * Payloads for the run-history arms of `SessionRowDraftSchema`. Shapes
- * only: the arms themselves live in `sessionEvent.ts`, which is the single vocabulary
- * the publisher and both folds switch over.
+ * Payloads for the run-history cases of `SessionRowDraftSchema`. Shapes only:
+ * the cases themselves live in `sessionEvent.ts`, which is the single
+ * vocabulary the publisher, the run state and the session view switch over.
  *
  * Every case nests its payload under one key rather than spreading
  * `.fields` into `durable()`. `durable` builds a plain `Schema.Struct`, and
@@ -99,9 +99,9 @@ export const RunPositionPayloadSchema = Schema.Struct({
 
 /* ---------------------------------------------------------- model.message */
 
-/** Per-call dispatch facts, stamped at append time so the fold and the resume
- *  rule stay data-only and need no tool registry. One entry per local-call
- *  part of the response, in content order. */
+/** Per-call dispatch facts, stamped at append time so the run state and the
+ *  resume rule stay data-only and need no tool registry. One entry per
+ *  local-call part of the response, in content order. */
 const DispatchFactsSchema = Schema.Struct({
   callId: CallIdSchema,
   toolName: Schema.NonEmptyString,
@@ -175,7 +175,7 @@ export const ModelMessagePayloadSchema = Schema.Union([
      * package's observation: token counts only, with no runtime price and
      * none of the runtime's own accounting metrics. The run's cost is a
      * runtime fact, so the row carries the `NormalizedUsage` the handler
-     * produced for this invocation and the fold sums it into
+     * produced for this invocation and the run state sums it into
      * `RunState.usage`. `null` only when the provider reported no usage.
      * The rows are the only carrier.
      */
@@ -192,7 +192,7 @@ export const ModelMessagePayloadSchema = Schema.Union([
    * Canonical messages appended to history, verbatim. When
    * `sourceResponse` is set the row carries ONLY the result group
    * (and any accompanying user message). The assistant message is derived
-   * by the fold from the pending response's own row, so the paid turn is
+   * by the run state from the pending response's own row, so the paid turn is
    * stored once on an aggregate that never rewrites and never deletes, and
    * no partial group or independently appended pending assistant enters
    * provider history. `input` is what the appended messages change about

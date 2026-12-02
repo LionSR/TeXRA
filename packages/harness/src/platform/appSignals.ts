@@ -18,12 +18,8 @@ import { Context, Effect, Layer, PubSub, type Scope, Stream } from 'effect';
  *   one holds up neither the publisher nor another subscriber.
  * - A subscriber that throws is logged at `warn` by its own delivery fiber
  *   and keeps its subscription: one broken listener never truncates a
- *   delivery. This is the one contract the `PubSub` conversion changed — the
- *   `EventEmitter` this replaces ran every listener on the emitter's stack
- *   and then rethrew the first listener's error into `emit`, so a settings
- *   view that failed to repaint could fail the tool call that wrote the
- *   file. Nothing depended on that throw; every caller emitted as a
- *   statement.
+ *   delivery, and a settings view that fails to repaint cannot fail the
+ *   tool call that wrote the file.
  * - A subscriber is live once its forked fiber has reached the `subscribe`
  *   below, which is a later scheduler turn than the `runFork` at the host's
  *   run edge: `runFork` schedules the fiber and returns, it does not run it.

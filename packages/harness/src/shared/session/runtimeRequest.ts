@@ -5,12 +5,12 @@
  * Effect's own result is the response and no message exists; the envelope
  * and response a bridge posts arrive with that bridge.
  *
- * Arm tags are `group.action` throughout, so two groups cannot claim one
- * tag. Every run-scoped arm names a bare `runId`: a `RunId` names one run
+ * Case tags are `group.action` throughout, so two groups cannot claim one
+ * tag. Every run-scoped case names a bare `runId`: a `RunId` names one run
  * for its whole life, so a request that waits while its run is
  * deleted can only miss, never land on a different run.
- * The union carries the arms the runtime answers today; a lane that routes
- * another retained command adds its arm with its handler. A start is not a
+ * The union carries the cases the runtime answers today; a lane that routes
+ * another retained command adds its case with its handler. A start is not a
  * request: it is `StartRequestSchema`, beside it.
  */
 import { Schema, Struct } from 'effect';
@@ -34,7 +34,7 @@ import {
 
 const runScoped = { runId: RunIdSchema };
 
-/** Every command a surface issues to its session's runtime, one arm per
+/** Every command a surface issues to its session's runtime, one case per
  *  `group.action` tag. */
 export const RuntimeCommandSchema = Schema.Union([
   Schema.Struct({

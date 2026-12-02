@@ -114,7 +114,7 @@ export class SessionEvents extends Context.Service<
      *  never retried: the job hears it, `failed` hears the job's own
      *  failure (a run's trace keeps either for the run's end, the session
      *  log's `lost`), and the publisher logs it. A job given after the
-     *  plane closed goes nowhere, and says so. */
+     *  publisher closed goes nowhere, and says so. */
     readonly detach: (
       job: (
         append: Append,
@@ -140,7 +140,7 @@ export class SessionEvents extends Context.Service<
     readonly close: Effect.Effect<void>;
     /** The ids of the streams this publisher committed open on one aggregate
      *  and nothing has closed since, in first-appearance order: each until
-     *  its `stream.end` or a phase move that pauses or ends its run. What a
+     *  its `stream.end` or a phase change that pauses or ends its run. What a
      *  run's wait or end closes. It counts every job that has returned. */
     readonly openWork: (aggregateId: RunId) => readonly string[];
     /** The last commit this publisher published; the store's commit when

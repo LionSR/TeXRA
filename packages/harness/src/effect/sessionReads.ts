@@ -1,6 +1,6 @@
 /**
  * What a {@link LocalSession} reads over its owner's handle, in the public
- * vocabulary: its view (levels, a fold reader's inputs, a cold fold, the
+ * vocabulary: its view (levels, a view reader's inputs, a cold read, the
  * display rows), one run's committed records, the runs this process holds,
  * the user's run listing and its deletion, and the notices it presents. No
  * row type the run history keeps private and no store facet leaves here.

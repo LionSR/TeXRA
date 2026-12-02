@@ -58,9 +58,9 @@ export const SESSION_CLOSE_DEADLINE_MS = 5_000;
 const KEPT_BATCHES = 1024;
 
 /** What the publisher keeps per aggregate: its open streams, so closing
- *  them at a park, an end or a host exit reads no rows. They close at a
- *  phase move that rests or ends the run. An earlier process's streams are
- *  not here: they close at that same move. A stage is no work of the
+ *  them at a wait, an end or a host exit reads no rows. They close at a
+ *  phase change that rests or ends the run. An earlier process's streams are
+ *  not here: they close at that same change. A stage is no work of the
  *  publisher's: one left open closes on the run's outcome when the view's
  *  transcript applies its `run.end`. */
 type OpenWorkByAggregate = Map<RunId, Set<string>>;

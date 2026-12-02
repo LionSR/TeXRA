@@ -3,10 +3,11 @@
  * The other view inputs, which never carry a seq, are in
  * `sessionViewInput.ts`.
  *
- * Every durable arm rides one envelope: the aggregate it belongs to, its
- * per-aggregate `seq`, the store-local `commit` cursor and the publish
- * clock; its durable identity is its aggregate's `uid` and its `seq`. The arms mirror the trace (`AgentEvent`) shapes field for field
- * where the fold reads them, so a publisher translates by naming fields.
+ * Every durable case rides one envelope: the aggregate it belongs to, its
+ * per-aggregate `seq`, the store-local `commit` cursor and the publish clock;
+ * its durable identity is its aggregate's `uid` and its `seq`. The cases mirror
+ * the trace (`AgentEvent`) shapes field for field where the session view reads
+ * them, so a publisher translates by naming fields.
  *
  * One run owns one aggregate, `('run', runId)`:
  * display rows and the run's private records land on the same aggregate, and
@@ -66,7 +67,7 @@ export const CommitOrdinalSchema = NonNegativeIntSchema;
 export type CommitOrdinal = typeof CommitOrdinalSchema.Type;
 
 /**
- * The envelope every durable arm rides, in the event table's own columns.
+ * The envelope every durable case rides, in the event table's own columns.
  * Every row's aggregate is its run. `at` is the publish clock,
  * informational only; ordering is `seq` within an aggregate and `commit`
  * across them.
@@ -97,7 +98,8 @@ type TranscriptFields = Schema.Struct.Fields & {
 type RunAggregateField = {
   readonly aggregateId: typeof RunIdSchema;
 };
-/** A transcript arm (`traceEvent.ts`) as a durable row on its run's aggregate. */
+/** A transcript case (`traceEvent.ts`) as a durable row on its run's
+ *  aggregate. */
 interface OnRunAggregate extends Struct.Lambda {
   <F extends TranscriptFields>(
     schema: Schema.Struct<F>,
@@ -121,7 +123,7 @@ const onRunAggregate = Struct.lambda<OnRunAggregate>((schema) =>
  * launching run; `uid` is that run's incarnation, stamped by the database
  * inside the child's creation transaction so a logical id a retry reuses
  * can never redirect the child to a later incarnation of its parent. Any other spelling of the edge is `parent !== null`, computed from
- * the fold or the handle.
+ * the session view or the handle.
  */
 const RunParentSchema = Schema.Struct({
   id: RunIdSchema,
@@ -164,7 +166,7 @@ export const SpendCapUsdSchema = PositiveFiniteSchema;
  * it, and its working directory is its `run.config`'s. `identity` and
  * `takesFollowUps` are explicit on every run: the
  * launcher knows them for an agent, a process, and a script alike,
- * and the fold reads them verbatim and derives nothing. The
+ * and the session view reads them verbatim and derives nothing. The
  * initial approval-policy snapshot rides here rather than as its own event:
  * under the latest-of-type rule a run never edited would
  * otherwise have no policy entry, and on the payload it is atomic with the
@@ -212,10 +214,10 @@ const RunRemovedDraftSchema = RunRemovedEventSchema.mapFields(
 const PluginFactDraftSchema = durable('plugin.fact', ToolFactSchema.fields);
 
 /**
- * The durable arms every renderer folds. This is the one declaration of the
+ * The durable cases every renderer reads. This is the one declaration of the
  * run vocabulary: the trace's `AgentEvent` (`shared/session/agentEvent.ts`) is
- * derived from these arms, minus the aggregate qualification. Session-scoped
- * arms carry the session facts with the payload flattened. `run.removed` is
+ * derived from these cases, minus the aggregate qualification. Session-scoped
+ * cases carry the session facts with the payload flattened. `run.removed` is
  * the deletion marker: the last row of its aggregate, final.
  */
 const DisplayRowDraftSchema = Schema.Union([
@@ -285,15 +287,15 @@ const DisplayRowDraftSchema = Schema.Union([
   }),
   durable('approval.policy', { snapshot: ApprovalGrantsSchema }),
   /**
-   * The loop's position: `at`, and its coordinates. The one run-history
-   * row renderers read: the fold derives the live phase from it (`waiting`
+   * The loop's position: `at`, and its coordinates. The one run-history row
+   * renderers read: the session view derives the live phase from it (`waiting`
    * waits the run, any other position is running) and `RunView.position`
    * carries its coordinates; its five siblings below are run-history-private.
    */
   durable('run.position', { payload: RunPositionPayloadSchema }),
   ...TraceRowFieldsSchema.mapMembers(Tuple.map(onRunAggregate)).members,
 ]);
-/** Every display arm: the lifecycle pair (`run.start`, `run.removed`) and
+/** Every display case: the lifecycle pair (`run.start`, `run.removed`) and
  *  the rows between them. */
 const DisplaySessionEventDraftSchema = Schema.Union([
   RunStartDraftSchema,

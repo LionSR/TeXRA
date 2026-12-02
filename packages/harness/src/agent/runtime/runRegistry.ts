@@ -570,7 +570,7 @@ export class SessionRunRegistry implements RunsShape {
     );
     // A fork that only schedules its fiber would leave the id free until
     // that step runs; this registry is wrong on such a runtime, so it says
-    // so rather than admit a second launch.
+    // so rather than accept a second launch.
     if (held === undefined) {
       fiber.interruptUnsafe();
       throw new Error(`Run ${runId}: its fiber did not start as it forked`);

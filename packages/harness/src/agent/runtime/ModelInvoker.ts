@@ -331,7 +331,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           dispatchFact(call, registry),
         );
         // The completed turn, committed once before any local tool runs; it
-        // closes the invocation and retires its failure in the fold.
+        // closes the invocation and retires its failure in the run state.
         const next = yield* cell.append([
           {
             type: 'model.message',

@@ -111,7 +111,7 @@ export const unavailableFactReason = (fact: {
  *  (each `ValueFamily`). */
 export const CURRENT_VALUE_VERSION = 1;
 
-/** Every arm of `SessionRowDraftSchema`: a new arm without an entry, its
+/** Every case of `SessionRowDraftSchema`: a new case without an entry, its
  *  version and its listing class, does not compile. */
 export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
   Object.freeze({
@@ -172,8 +172,8 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
   });
 
 /**
- * The listing type the fold keys `latest` by, from the kind's listing class,
- * or null for a kind the listing leaves out. `plugin.fact` holds several
+ * The listing type the session view keys `latest` by, from the kind's listing
+ * class, or null for a kind the listing leaves out. `plugin.fact` holds several
  * kinds on one type, so it is read grouped by kind as well (`listingKeyOf`,
  * `Database`).
  */

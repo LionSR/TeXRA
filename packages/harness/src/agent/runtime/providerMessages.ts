@@ -172,7 +172,7 @@ export function storedDraft(
   );
 }
 
-/** A history entry as the fold holds it: the stored user, tool and system
+/** A history entry as the run state holds it: the stored user, tool and system
  *  messages (media by address), the assistant message in the package's. */
 const HistoryMessageSchema = Schema.Union([
   AssistantMessageSchema,
@@ -238,7 +238,7 @@ function liveRow(row: SessionRow): RunHistoryRow {
   return { ...row, payload: livePayload(row.payload) };
 }
 
-/** Committed rows as the run fold reads them, or the row whose turn this
+/** Committed rows as the run state reads them, or the row whose turn this
  *  build of the package cannot read. */
 export function runHistoryRows(
   rows: readonly SessionRow[],

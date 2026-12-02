@@ -55,10 +55,10 @@ export const ToolCallStatusSchema = Schema.Enum(TOOL_CALL_STATUS);
 export type ToolCallStatus = typeof ToolCallStatusSchema.Type;
 
 /**
- * A card a tool states itself instead of one the fold derives from its tool
- * name: what a plugin reporting an external agent's work (a patch, a thread,
- * a turn) shows. Plain data in the generic section kinds every renderer
- * already paints, so the fold stays plugin-agnostic.
+ * A card a tool states itself instead of one the projection derives from its
+ * tool name: what a plugin reporting an external agent's work (a patch, a
+ * thread, a turn) shows. Plain data in the generic section kinds every renderer
+ * already paints, so the projection stays plugin-agnostic.
  */
 export const ToolCardSchema = Schema.Struct({
   /** The row header, in place of the tool's display name. */

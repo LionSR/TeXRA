@@ -40,13 +40,12 @@ export type ToolProbeError = ToolProbeFailed | SecretsFailed;
 
 /**
  * The process services a plugin's availability callbacks read: provider
- * credentials, the HTTP client a localhost probe requests through, the
- * spawner every probe runs its child processes on, and the filesystem the
- * CLI binary probes look in. All four are `ProcessServices` arms, so every
- * caller of the availability surface already holds them. A plugin's probe
- * may also read its own process services (`definePlugin`), which it is
- * served while its layer is up; what its host passes it (an editor's
- * extensions) it closes over.
+ * credentials, the HTTP client a localhost probe requests through, the spawner
+ * every probe runs its child processes on, and the filesystem the CLI binary
+ * probes look in. All four are members of `ProcessServices`, so every caller of
+ * the availability surface already holds them. A plugin's probe may also read
+ * its own process services (`definePlugin`), which it is served while its layer
+ * is up; what its host passes it (an editor's extensions) it closes over.
  */
 export type ToolProbeServices =
   | Secrets
