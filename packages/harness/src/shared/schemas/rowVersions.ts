@@ -141,9 +141,7 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'run.position': Object.freeze({ ...V1, listing: 'own' }),
     // v2: no `fileList` message; a script delivery's files are paths.
     // v3: no `toolUse` message; a tool card is its call's rows.
-    // v4: the context-management and compaction events drop the constant
-    // field that restated their log messageType.
-    log: Object.freeze({ version: 4, listing: 'none' }),
+    log: Object.freeze({ version: 3, listing: 'none' }),
     'tool.start': Object.freeze({ ...V1, listing: 'none' }),
     'tool.end': Object.freeze({ ...V1, listing: 'none' }),
     usage: Object.freeze({ ...V1, listing: 'none' }),
