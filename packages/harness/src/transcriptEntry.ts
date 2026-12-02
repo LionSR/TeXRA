@@ -107,7 +107,6 @@ export type {
   ToolFileNamespace,
   ToolFileSection,
   ToolIdentifierSection,
-  ToolOutputSuppression,
   ToolRowModel,
   ToolRowOutput,
   ToolRowStatus,

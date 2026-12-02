@@ -147,28 +147,19 @@ export type ToolSection =
 // Model
 // ---------------------------------------------------------------------------
 
-/** Why the generic output block withholds the output a call has. */
-export type ToolOutputSuppression =
-  | 'duplicate-of-header'
-  | 'duplicate-of-error'
-  | 'rendered-by-sections'
-  | 'replaced-by-diff'
-  | 'file-link'
-  | 'trivial-write';
-
 /**
- * A call's output as the generic output block carries it: shown, absent, or
- * withheld because the row already says it (`reason`). A withheld output
- * keeps its untruncated text, which a full transcript may print.
+ * A call's output as the generic output block carries it: shown; absent;
+ * withheld, because the row says it only in another form (the header cut to
+ * its width, a file link, an edit's diff), keeping its untruncated text for a
+ * full transcript to print; or repeated, because the row already paints that
+ * text in full elsewhere (its error, the sections that hold it, the bare
+ * `written` its file link implies).
  */
 export type ToolRowOutput =
   | { readonly kind: 'shown'; readonly text: TranscriptText }
   | { readonly kind: 'empty' }
-  | {
-      readonly kind: 'withheld';
-      readonly reason: ToolOutputSuppression;
-      readonly text: TranscriptText;
-    };
+  | { readonly kind: 'withheld'; readonly text: TranscriptText }
+  | { readonly kind: 'repeated' };
 
 /**
  * How a tool row's call stands: its call's own status, or `interrupted` for
@@ -273,26 +264,20 @@ function toolHeaderPreview(
 // ---------------------------------------------------------------------------
 
 /**
- * Tool output is SHOWN, unless there is none (`empty`). It is withheld from
+ * Tool output is SHOWN, unless there is none (`empty`). It is kept out of
  * the generic output block only when that block would repeat something the
- * row already says:
+ * row already says. The row paints it in full elsewhere (`repeated`) when
+ * it is exactly the error text, when the matched section builder's sections
+ * hold it (MCP structured/`Result:` sections, a script's return, a child
+ * run's answer), or when a `write`-kind call's whole output is `written`.
+ * The row says it in another form (`withheld`) when it is exactly the header
+ * preview, when an applied edit's diff says what the confirmation would, or
+ * when a `read`-kind call's file link is the content.
  *
- *  - `duplicate-of-header`  — the output is exactly the header preview.
- *  - `duplicate-of-error`   — the output is exactly the error text.
- *  - `rendered-by-sections` — the matched section builder's sections hold
- *                             its text: MCP structured/`Result:` sections,
- *                             a script's return, a child run's answer.
- *  - `replaced-by-diff`     — an applied edit, whose diff says what the
- *                             confirmation would; the text is not painted.
- *  - `file-link`            — a `read`-kind call, whose file link IS the
- *                             content.
- *  - `trivial-write`        — a `write`-kind call whose whole output is
- *                             `written`.
- *
- * The last two are keyed on the link the section builder actually built, not
- * on the tool kind: a `read`/`write` call whose input carries no path builds
- * no link, and suppressing its output would drop the result with nothing shown
- * in its place.
+ * The file-link cases are keyed on the link the section builder actually
+ * built, not on the tool kind: a `read`/`write` call whose input carries no
+ * path builds no link, and suppressing its output would drop the result with
+ * nothing shown in its place.
  *
  * MCP output is shown, through the structured sections. The CLI's former
  * "hide unless bash or MCP" allowlist is gone: terminal economy is a paint-
@@ -307,22 +292,20 @@ function rowOutput(
 ): ToolRowOutput {
   if (!outputText) return { kind: 'empty' };
   const text = transcriptText(outputText);
-  const withheld = (reason: ToolOutputSuppression): ToolRowOutput => ({
-    kind: 'withheld',
-    reason,
-    text,
-  });
+  const withheld: ToolRowOutput = { kind: 'withheld', text };
+  const repeated: ToolRowOutput = { kind: 'repeated' };
   const collapsed = collapseWhitespace(outputText);
   if (collapsed && collapsed === collapseWhitespace(headerPreview)) {
-    return withheld('duplicate-of-header');
+    return withheld;
   }
   if (collapsed && collapsed === collapseWhitespace(errorText)) {
-    return withheld('duplicate-of-error');
+    return repeated;
   }
-  if (carriesOutput) return withheld(carriesOutput);
-  if (fileLinkKind === 'read') return withheld('file-link');
+  if (carriesOutput === 'rendered-by-sections') return repeated;
+  if (carriesOutput === 'replaced-by-diff') return withheld;
+  if (fileLinkKind === 'read') return withheld;
   if (fileLinkKind === 'write' && outputText.trim() === TRIVIAL_WRITE_OUTPUT) {
-    return withheld('trivial-write');
+    return repeated;
   }
   return { kind: 'shown', text };
 }

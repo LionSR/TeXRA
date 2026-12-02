@@ -364,25 +364,10 @@ function buildStyledLines(
       )
     : [];
   const compactOutput: ToolDisplayLine[] = [];
-  // The full transcript prints what the card withheld, unless the card
-  // already painted that exact text in full (the full transcript does not
-  // elide): the error block, or sections that hold it (`rendered-by-sections`:
-  // an MCP call's result, a script's return, a child run's answer without
-  // the delivery envelope). Everything else still hides it: a `file-link`
-  // card shows a link, a `duplicate-of-header` card paints the header cut
-  // to its width, and an edit's diff is the proposed change from the input,
-  // while its output is the confirmation plus any user adjustments. A
-  // `trivial-write` output is the word the card's file link already implies.
-  const cardPaintsOutput =
-    output.kind === 'withheld' &&
-    (output.reason === 'duplicate-of-error' ||
-      output.reason === 'trivial-write' ||
-      output.reason === 'rendered-by-sections');
-  if (
-    options.showFullOutput &&
-    output.kind === 'withheld' &&
-    !cardPaintsOutput
-  ) {
+  // The full transcript prints what the card withheld: the card says it
+  // only in another form (a file link, the header cut to its width, an
+  // edit's diff of its input), and the full transcript does not elide.
+  if (options.showFullOutput && output.kind === 'withheld') {
     compactOutput.push(row([{ text: 'Full output:' }]));
     for (const line of elidedTextLines(output.text, false)) {
       compactOutput.push(row([{ text: line }]));
