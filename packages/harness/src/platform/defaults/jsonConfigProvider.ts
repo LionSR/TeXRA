@@ -86,15 +86,11 @@ export class JsonConfigProvider implements ConfigProvider {
       row?.configTarget === 'local'
         ? [this.localStore, this.globalStore]
         : [this.globalStore];
-    const stored = [
+    // cast: the caller names the value type of the key it reads.
+    return [
       ...(projectValueIgnored(row, projectValue) ? [] : [projectValue]),
       ...layers.map((store) => store.get(storedKey)),
-    ].find(Predicate.isNotUndefined);
-    // An absent key reads as its default only when a config file owns it.
-    const absent =
-      row?.slot === 'config' ? this.catalog.defaultOf(key) : undefined;
-    // cast: the caller names the value type of the key it reads.
-    return (stored === undefined ? absent : stored) as T;
+    ].find(Predicate.isNotUndefined) as T;
   }
 
   update<T>(

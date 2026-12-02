@@ -517,9 +517,8 @@ export interface SettingsCatalog {
   /**
    * A fresh copy of what the row under `key` reads as while it is absent (its
    * schema's default, or the app's), or `undefined` for a key no row owns.
-   * Parsed defaults are memoized because this is on the read path of every
-   * absent setting; object values are cloned so a caller cannot mutate the
-   * catalog's own default.
+   * Parsed defaults are memoized, and object values are cloned so a caller
+   * cannot mutate the catalog's own default.
    */
   readonly defaultOf: (key: string) => unknown;
   /** The models every user starts with enabled, in picker order; a person's

@@ -27,10 +27,10 @@ class MemoryConfigStore implements ConfigStore {
 
 /**
  * In-memory {@link ConfigProvider} for process-local hosts (the default Node
- * platform, tests). Settings resolve exactly as they do for a file-backed
- * host — workspace shadows global, then the core-schema default, then the
- * caller's fallback — because it is the same provider over in-memory stores,
- * not a second implementation of the same rule.
+ * platform, tests). A key resolves exactly as it does for a file-backed
+ * host (the project value, where the scope rule takes it, shadows the
+ * global one) because it is the same provider over in-memory stores, not a
+ * second implementation of the same rule.
  */
 export class MemoryConfigProvider extends JsonConfigProvider {
   constructor(catalog: SettingsCatalog) {

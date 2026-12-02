@@ -71,10 +71,10 @@ export class ConfigWriteFailed extends Schema.TaggedError<ConfigWriteFailed>()(
  */
 export interface ConfigProvider {
   /**
-   * Resolution order an implementation must honor: stored workspace value,
-   * stored global value, then the setting catalog's own default
-   * (`catalog.defaultOf`) for a config-file row; any other key reads as
-   * `undefined` when absent.
+   * The stored value of the first scope that answers for `key` under the
+   * provider's scope rule (the project file, the user's file for the
+   * workspace for a `local` row, the global file); `undefined` when none
+   * stores it. A row's default is its schema's, which `Settings` applies.
    *
    * It is synchronous because some readers cannot wait for an Effect: a
    * tool's `prompt` callback, the approval `policy` callback, the VS Code status bar's paint, the host
@@ -85,8 +85,9 @@ export interface ConfigProvider {
    * process's edit is seen without a watcher.
    *
    * It casts: the value it returns is whatever the store holds. A reader
-   * that needs the value checked reads through `Settings.get`, which
-   * safe-parses the stored value against the row's schema; a hand-edited
+   * that needs the value checked, or the default of an absent one, reads
+   * through `Settings.get`, which safe-parses the stored value against the
+   * row's schema; a hand-edited
    * `"false"` in a boolean row is a truthy string here and silently means
    * the opposite.
    * Nothing may cache what either read returns: a setting the user changes

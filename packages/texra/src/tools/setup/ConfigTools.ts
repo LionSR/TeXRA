@@ -18,6 +18,7 @@ import {
   ToolError,
   defineTool,
   Settings,
+  type ConfigProvider,
 } from '@texra-ai/worldline/plugins';
 import {
   MAX_IMAGE_DIMENSION_SETTING,
@@ -59,6 +60,20 @@ const UPDATABLE_KEYS = ROWS.map(keyOf);
 
 const ALLOWLIST_TEXT = UPDATABLE_KEYS.map((key) => `- \`${key}\``).join('\n');
 
+/**
+ * A key's value as the workspace holds it: the stored value of the scope
+ * that answers, or the default of an absent config-file row. Not
+ * `Settings.get`: the key may name no catalog row, and a malformed value is
+ * shown rather than replaced by its default, so the setup agent sees what
+ * the workspace holds.
+ */
+function shownValue(config: ConfigProvider, key: string): unknown {
+  const stored = config.get(key);
+  return stored === undefined && config.catalog.byKey(key)?.slot === 'config'
+    ? config.catalog.defaultOf(key)
+    : stored;
+}
+
 const ReadConfigInputSchema = Schema.Struct({
   key: Schema.String.check(Schema.isMinLength(1))
     .check(Schema.isPattern(/^texra\./))
@@ -81,12 +96,9 @@ Accepts any key starting with \`texra.\`. Returns the current resolved value (wo
   schema: ReadConfigInputSchema,
   execute: Effect.fn('ConfigTools.execute')(function* (input: ReadConfigInput) {
     const { config } = (yield* ToolContext).env.roots;
-    // The stored value as is, not Settings.get: the key may name no catalog
-    // row, and a malformed value is shown rather than replaced by its
-    // default, so the setup agent sees what the workspace holds.
     const key = input.key.slice(`${config.catalog.namespace}.`.length);
-    const value = config.get(key);
-    const json = JSON.stringify(value, null, 2) ?? 'undefined';
+    const json =
+      JSON.stringify(shownValue(config, key), null, 2) ?? 'undefined';
     const description = config.catalog.byKey(key)?.description;
     return executed(
       `${input.key}:\n${json}${description ? `\n\n${description}` : ''}`,
@@ -132,7 +144,7 @@ const updateConfig = Effect.fn('UpdateConfigTool.execute')(function* (
     ),
   );
 
-  const previous = roots.config.get(row.key);
+  const previous = shownValue(roots.config, row.key);
   const target = input.target === 'workspace' ? 'workspace' : 'global';
   yield* Settings.set(roots, row, value, target);
 
