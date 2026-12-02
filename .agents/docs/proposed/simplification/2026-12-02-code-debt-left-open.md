@@ -116,3 +116,99 @@ Accepted exceptions under §15 of
   `packages/harness/src/controllers/session/rowReader.ts:230`): a payload
   whose header does not decode is not an earlier build's fact, and the
   read that meets its row reports it as damaged with its cause.
+
+## Effect rules
+
+The sweep read production code (`packages/*/src`, the UI frontends excepted)
+for the Effect rules in root `AGENTS.md` that no linter enforces: the thunk
+form of `Effect.try` / `Effect.tryPromise`, a `catch` that passes its cause
+through or returns an untagged `Error`, a plain `new Error(...)` failure,
+`yield* Effect.fail(x)` over a yieldable `x`, a whole `Effect.context` re-provided,
+a hand-provided default where a `Context.Reference` belongs, and a log line
+off its module's channel or with its payload as a message part.
+
+The thunk form, a pass-through `catch` (one deliberate exception, below) and
+`yield* Effect.fail` over a yieldable error have no instance left: every
+`Effect.try` / `Effect.tryPromise` takes `{ try, catch }`, every `catch` builds
+a tagged error, and the three `yield* Effect.fail(x)` sites yield a generic
+`E` the compiler cannot treat as yieldable. The sweep fixed seven log sites
+off their module's channel, eleven payloads passed as message parts (a
+non-`Cause` value there is `JSON.stringify`'d into the line, so an `Error`
+read as `{}`), and two `Error`s built only to carry a message. What it left:
+
+### `UsageLog` as a `Context.Reference`
+
+`UsageLog` (`packages/harness/src/shared/usageLog.ts:50`) has a sensible
+default, `UsageLog.disabled` (`:63`), which `processLayer` provides by hand
+when the host passes none (`packages/harness/src/controllers/session/sessionLayer.ts:339`)
+and the test kernel provides by name (`src/test-kernel/support/testKernel.ts:267`,
+`src/test-kernel/support/scriptedRunLayers.ts:238`). As a `Context.Reference`
+the static and the default argument go, and `UsageLog` leaves six requirement
+unions (`packages/harness/src/platform/processRuntime.ts:103`,
+`packages/harness/src/agent/runtime/sessionDescription.ts:124`,
+`packages/harness/src/agent/runtime/ModelInvoker.ts:192`,
+`packages/harness/src/agent/runtime/helperModel.ts:70`,
+`packages/harness/src/agent/runtime/run/modelCall.ts:57`, the test kernel's
+list).
+
+Why it needs a decision: a reference's identifier is `never`, so the host's
+usage layer (`packages/texra/src/telemetry/UsageLogService.ts:373`) and the
+`usageLog` option of `processLayer` become `Layer.Layer<never, …>`, and the
+option would take any layer without complaint. That loosens a public type
+(`@texra-ai/worldline/host` exports `UsageLog`). Proposed: convert, and keep
+the option typed by a branded layer alias, or keep the service and accept the
+hand-provided default as the one place an embedder's "no reporting" is said.
+
+### Sign-in and subscription code (recorded, not edited)
+
+- `packages/texra/src/controllers/modelAccess/subscriptionProviders.ts:108`:
+  `deviceCodeDetail` logs a failed copy without its module's `CHANNEL`
+  (`subscriptionProviders`). Fix: `.pipe(withLogChannel(CHANNEL), Effect.as(false))`.
+- `packages/cli/src/runtime/models/subscriptionLogin.ts:122`:
+  `signOutCliSubscription` widens the provider's tagged sign-out failure to
+  `Error` with `Effect.mapError(ensureError)`, which no caller needs:
+  `ensureError` returns an `Error` subclass unchanged. Fix: drop the
+  `mapError` and let the tagged error reach the command's boundary.
+- `packages/harness/src/agent/runtime/modelAccess/planQuotas.ts:248`: a
+  `new Error('The answer named no usage window.')` built only to carry a
+  message into `failed(...)`. Fix with the quota failure's own message field,
+  if `failed` grows one.
+
+### Checked and left
+
+- `packages/llm/src/api/transport.ts:215`: `rejoin`'s
+  `catch: (cause) => cause` is deliberate and documented: the raw rejection
+  is compared by identity with the primary failure's cause and otherwise
+  raised as a defect, so it must not be wrapped.
+- `packages/harness/src/controllers/session/sessionOwners.ts:225` and `:249`:
+  the session captures `Effect.context<RunServices>()` whole and provides it
+  to the run forks. A `Context.pick` there would drop the references the
+  process provided above it (minimum log level, tracer, loggers), which every
+  run must keep. Every other capture in the harness already picks.
+- `packages/cli/src/runtime/headless/executeCli.ts:390` and
+  `packages/texra/src/controllers/session/hostSnapshotSource.ts:293`: a cause
+  or defect squashed to `ensureError(...)` to fit a port declared
+  `Effect<…, Error>`. Changing either changes which failures are caught where,
+  and the port types are the hosts' contract.
+- `packages/harness/src/common/parsing/safeParseJson.ts:15` and
+  `packages/harness/src/common/parsing/safeParseYaml.ts:16`
+  (`Result<unknown, Error>`), and the sync
+  `Result.try({ catch: ensureError })` in
+  `packages/harness/src/agent/followUp/Inbox.ts:272` and
+  `packages/cli/src/commands/_helpers/cliCommand.ts:336`: sync `Result`
+  values read for their message at the call, not an Effect failure channel.
+- `packages/harness/src/controllers/session/databaseLayer.ts:242` and
+  `packages/harness/src/agent/codeSandbox/codeSandbox.ts:250`: `new Error(...)`
+  as the `cause` of `DatabaseOpenFailed` and `SandboxUnavailable`, whose
+  message is derived from that cause by design.
+- `packages/harness/src/utils/system/execUtils.ts:398` (`executeCommand`),
+  `packages/extension/src/frontend/ui/errorHandlingUtils.ts`,
+  `packages/extension/src/frontend/latex/openBuild.ts:103`,
+  `packages/extension/src/frontend/editor/activeFileGuards.ts:126` and
+  `packages/texra/src/utils/files/pastedImageUtils.ts:55`: log on the
+  caller's channel, as each one's documentation says.
+- `packages/harness/src/tools/pluginCatalog.ts:132`: the switch-read failure
+  logs with no channel; the module names none of its own (`mcp` is the
+  revision key's). Choosing one is a naming decision, not a fix.
+- `packages/harness/src/platform/defaults/fileSecrets.ts:74`, `:207`, `:214`:
+  credential code, read only; its callers run under `withLogChannel('secrets')`.
