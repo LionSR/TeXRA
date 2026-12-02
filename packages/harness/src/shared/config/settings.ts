@@ -253,14 +253,10 @@ function writeSlot(
   value: unknown,
   stores: SettingsStores,
   target: ConfigTarget | undefined,
-): Effect.Effect<void, ConfigWriteFailed | Error> {
+): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed> {
   const slot = entry.slot;
   if (slot === 'config') {
-    return stores.config.update(
-      entry.key,
-      value,
-      target ?? entry.configTarget ?? 'workspace',
-    );
+    return stores.config.update(entry.key, value, target ?? entry.configTarget);
   }
   return stores[slot].update(entry.key, value);
 }
@@ -337,22 +333,22 @@ function defaultOf<A>(catalog: SettingsCatalog, row: SettingRow<A>): A {
  * validates.
  *
  * A value the row's schema rejects is a defect of the program, not a member
- * of the `ConfigWriteFailed | Error` channel: it is thrown, so it will not
+ * of the store-failure channel: it is thrown, so it will not
  * arrive as a catchable failure. Callers pass a value they already know is
  * valid; user input is validated upstream (a settings-UI write is decoded
  * by the app before it reaches here).
  *
  * A config-slot row is written to `target` when given (the one caller that
  * keeps a value in whichever scope already holds it: the "prefer my
- * subscription" switches), else the row's `configTarget`, else
- * `'workspace'`. State slots ignore `target`.
+ * subscription" switches), else the row's `configTarget`, else the
+ * provider's own default, the workspace. State slots ignore `target`.
  */
 function set<A>(
   stores: SettingsStores,
   row: SettingRow<A>,
   value: A,
   target?: ConfigTarget,
-): Effect.Effect<void, ConfigWriteFailed | Error> {
+): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed> {
   const entry = entryOf(stores.config.catalog, row);
   // The store holds the row's encoded form. A value the schema refuses is
   // thrown rather than constructed as a typed failure: it is a defect of
@@ -371,7 +367,7 @@ function reset(
   stores: SettingsStores,
   row: SettingRow,
   target?: ConfigTarget,
-): Effect.Effect<void, ConfigWriteFailed | Error> {
+): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed> {
   return writeSlot(
     entryOf(stores.config.catalog, row),
     undefined,
