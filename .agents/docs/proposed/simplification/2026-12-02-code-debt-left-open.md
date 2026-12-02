@@ -286,3 +286,50 @@ does not have (`settled` for `LocalSession.drained`, `parentRun` for
   file.
 - `RFC 6749 §5.1` (`packages/llm/src/oauth/chatgpt/chatgptProvider.ts`) cites
   an external standard, not a planning document.
+
+## Recorded leftovers
+
+Scope: the free items of
+`2026-12-01-evening-design-left-open.md`, `2026-12-01-layers-left-open.md`
+and `2026-11-30-evening-design-left-open.md` in harness and app core code.
+Landed with this note: the earlier-build plugin-fact scan is one SQL query
+(`earlierFactRuns`, `packages/harness/src/controllers/session/rowCodec.ts`)
+and `decodeRow` reads a fact's kind itself; the compaction reads the run's
+binding now in force, so an overflow after a person's retry is measured on
+the binding its summary goes out on; and a stored blob that cannot be read
+says why instead of reading as missing.
+
+Open:
+
+1. **The opening's two fresh paths still end alike** (item 5 of "The run
+   loop and the model call" in the 2026-12-01 evening note). One tail over
+   the lead rows and the handed-down calls puts the fork's branch inside
+   the opening's interruptible preparation
+   (`packages/harness/src/agent/runtime/loop/runLoop.ts`, `openToolUse`):
+   a stop pending while a fork opens would then cut its opening and refuse
+   its launch, as it does a conversation's, where today it lands after the
+   fork's rows commit. Keeping the fork outside that region makes the
+   merged tail branch on the seed twice (its lead rows and its
+   preparation), which removes no element. Needs the call on whether a
+   fork's opening may be cut like a conversation's; then the tail is one.
+
+Checked again and left, each for the reason its note gives, which still
+holds on this branch:
+
+- `consume` and `tryAttempt` both normalizing a failed stream's cause
+  (`ModelInvoker.ts`): the retry gate's `recordExit` still squashes the
+  attempt's raw cause between the two.
+- The context-management event's constant `details`: deleting it removes
+  a line from the card on every host.
+- `withinTime` at the three awaited waits: moving it into the wait stops
+  counting `self()`'s fork-seed read against the call's `timeoutMs`.
+- A background child's receipt approval, the program tool's `describe`
+  and `pluginAgent` reading every plugin's agents: each changes what the
+  model reads.
+- The aggregate `kind` column and `bareStart`
+  (`packages/harness/src/controllers/session/`): a stored format change,
+  and a pass over the view's run construction, respectively.
+- `HostInteractions.dispose`: its other half is in the terminal UI's state
+  (`packages/cli/src/chat/tui/state/subscribeApprovals.ts`).
+- The llm items (`turnCost`'s plan flag, `ProviderRegion`, `SessionToken`,
+  `DEFAULT_EFFORT`): public `@texra-ai/llm` surface.
