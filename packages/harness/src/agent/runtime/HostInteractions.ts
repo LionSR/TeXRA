@@ -65,7 +65,6 @@ export interface HostInteractions {
    * and when it withholds approval-gated tools from a run.
    */
   readonly approvalPromptsUnavailable?: boolean;
-  dispose?(): void;
 }
 
 /** A host that presents: one with `emit`. A host without it (a headless
@@ -196,7 +195,7 @@ export class Interactions extends Context.Service<
   SessionInteractions
 >()('@texra-ai/worldline/session/Interactions') {
   /**
-   * A session's interactions, for the session's scope, whose close disposes
+   * A session's interactions, for the session's scope, whose close detaches
    * the attached host. `unanswered` says whether, while no host is attached,
    * nobody can answer an approval prompt.
    */
@@ -209,9 +208,8 @@ export class Interactions extends Context.Service<
     );
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
-        const attached = yield* SubscriptionRef.getAndSet(host, Option.none());
+        yield* SubscriptionRef.set(host, Option.none());
         yield* Queue.shutdown(notices);
-        Option.getOrUndefined(attached)?.dispose?.();
       }),
     );
     const attachedNow = () =>
@@ -249,8 +247,7 @@ export class Interactions extends Context.Service<
  * Attach `attached` as the session's host for the caller's scope, once the
  * notices queued while no host presented are replayed to it. A session has
  * one host at a time: attaching a second while one is attached is a defect.
- * A closed session disposes the host at once; one detached by its scope is
- * disposed then.
+ * A closed session takes no host.
  */
 export const attachInteractions = (
   interactions: SessionInteractions,
@@ -258,10 +255,7 @@ export const attachInteractions = (
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.acquireRelease(
     Effect.gen(function* () {
-      if (interactions.notices.state._tag === 'Done') {
-        attached.dispose?.();
-        return;
-      }
+      if (interactions.notices.state._tag === 'Done') return;
       const took = yield* SubscriptionRef.modify(interactions.host, (current) =>
         Option.isSome(current)
           ? [false, current]
@@ -286,14 +280,10 @@ export const attachInteractions = (
       );
     }),
     () =>
-      SubscriptionRef.modify(interactions.host, (current) =>
+      SubscriptionRef.update(interactions.host, (current) =>
         Option.isSome(current) && current.value === attached
-          ? [true, Option.none()]
-          : [false, current],
-      ).pipe(
-        Effect.flatMap((held) =>
-          held ? Effect.sync(() => attached.dispose?.()) : Effect.void,
-        ),
+          ? Option.none()
+          : current,
       ),
   ).pipe(Effect.asVoid);
 

@@ -64,6 +64,8 @@ own host type. About 15 lines.
 Held back: the type is exported from the package's main entry, and
 `src/test-kernel/agent/runtime/SessionHandle.vitest.ts` uses the host's
 dispose as its hook into a closing session.
+Landed 2026-12-02, as item 1 of "Host ports" in
+`2026-12-01-layers-left-open.md` records.
 
 ## 3. The Goal and Multi-Agent cards' `configNotes` never render
 
