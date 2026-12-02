@@ -358,11 +358,10 @@ export const openToolUse = Effect.fn('toolUse.open')(
     };
     const bound = yield* ScopedRef.get(run.model);
     // The state its first step opens on: what the opening batch records.
-    const { backend, declinedRoutes } = bound;
-    const binding = { backend, declinedRoutes };
+    const { modelId, backend, declinedRoutes } = bound;
     const opening: RunState = {
       ...(yield* cell.current),
-      ...{ modelId: bound.modelId, ...binding },
+      ...{ modelId, backend, declinedRoutes },
     };
     // A fork is born on the history it was cut from, its turn ready.
     const seed = run.entry.fresh?.seed;
@@ -370,7 +369,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
       echo();
       const born = [
         ...seed.rows,
-        configRow(runId, run.config, bound.modelId, binding),
+        configRow(runId, run.config, bound),
         positionRow(runId, opening, 'turn.ready'),
       ];
       const state = yield* run.entry.enter((alongside) =>
@@ -452,7 +451,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
     const rows = [
       appendRow(runId, [{ role: 'user', content }], { input }),
       ...offered,
-      configRow(runId, run.config, bound.modelId, binding),
+      configRow(runId, run.config, bound),
       positionRow(runId, opening, 'turn.ready'),
       ...handed,
     ];

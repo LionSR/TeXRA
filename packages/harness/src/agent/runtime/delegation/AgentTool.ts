@@ -35,6 +35,7 @@ import {
   SKIPPED_RESULT_NAME,
 } from '@shared/schemas';
 import { attemptRequests, callRequestId } from '@shared/session/inFlight';
+import { childOf } from '@shared/session/runFacts';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
 import { defineTool, type DefinedTool } from '@tools/core/definition';
@@ -61,7 +62,6 @@ import {
 } from './agentChild';
 import { selectAvailableDelegationModel } from './delegationAvailability';
 import {
-  childOf,
   executeSubagentInBand,
   startChildRun,
   type ChildRunEnd,

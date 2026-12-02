@@ -539,12 +539,7 @@ export const modelInvokerLayer = (): Layer.Layer<
                     ),
                   ),
                 );
-              yield* cell.append([
-                configRow(runId, run.config, renewed.modelId, {
-                  backend: renewed.backend,
-                  declinedRoutes: renewed.declinedRoutes,
-                }),
-              ]);
+              yield* cell.append([configRow(runId, run.config, renewed)]);
               return renewed;
             }).pipe(Effect.interruptible),
           );

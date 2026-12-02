@@ -267,6 +267,20 @@ export interface RegisterRunOptions {
   };
 }
 
+/** The parent edge of a child `call` launches: the calling run, and the
+ *  call and its card, which await the child or send it to the background. */
+export const childOf = (
+  call: {
+    readonly run: { readonly runId: RunId };
+    readonly callId: string;
+    readonly logId: string;
+  },
+  awaited: boolean,
+): NonNullable<RegisterRunOptions['parent']> => ({
+  id: call.run.runId,
+  call: { callId: call.callId, card: call.logId, awaited },
+});
+
 /** The row that titles `runId`: the model's summary, a child's label, or
  *  the user's rename, each cut to the length a run list shows. */
 export const descriptionRow = (

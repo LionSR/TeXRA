@@ -90,7 +90,7 @@ interface TuiHostInteractions extends HostInteractions {
 /**
  * Where the chat shows a notice: as a transcript row, where the person is
  * reading. Ink owns the terminal while the chat runs, so nothing here writes
- * stdout or stderr. A file the session asks to open has no terminal view.
+ * stdout or stderr.
  */
 export const presentInTranscript: PresentationEventHandlers<RuntimePresentationEventPayloads> =
   Object.freeze({
@@ -100,7 +100,6 @@ export const presentInTranscript: PresentationEventHandlers<RuntimePresentationE
       appendLocalNotice(
         `${message}${formatInstructionActionHint(instructionActions(key))}`,
       ),
-    openFile: () => undefined,
   });
 
 /** Create the TUI's presentation host. */

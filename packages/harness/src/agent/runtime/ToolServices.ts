@@ -16,6 +16,7 @@ import {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
+import { childOf } from '@shared/session/runFacts';
 import type { ToolAvailability } from '@tools/toolAvailabilityService';
 import type { ToolRegistry } from '@tools/toolTable';
 
@@ -125,7 +126,11 @@ export const childRuns = (
     Effect.provide(effect, session);
   return {
     launchProcess: (launch) =>
-      inSession(launchProcessChild({ runId, logId: call.logId }, launch)),
+      ToolContext.use(({ callId }) =>
+        inSession(
+          launchProcessChild(childOf({ ...call, callId }, false), launch),
+        ),
+      ),
     inbox: (id) => Effect.succeed(runInbox(id, session)),
     records: (id) => ({
       exists: inSession(getRunRecords(id).exists()),

@@ -17,7 +17,8 @@ import {
   agentChildRunId,
   earlierChild,
 } from '@agent/runtime/delegation/agentChild';
-import { childOf, startChildRun } from '@agent/runtime/delegation/childLaunch';
+import { startChildRun } from '@agent/runtime/delegation/childLaunch';
+import { childOf } from '@shared/session/runFacts';
 import type { ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,

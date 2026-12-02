@@ -74,10 +74,7 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
         });
         switched = yield* cell.append([
           ...consumed,
-          configRow(run.runId, run.config, next.modelId, {
-            backend: next.backend,
-            declinedRoutes: next.declinedRoutes,
-          }),
+          configRow(run.runId, run.config, next),
         ]);
         return next;
       }).pipe(Effect.interruptible),

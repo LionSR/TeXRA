@@ -100,22 +100,22 @@ export function appendRow(
 }
 
 /**
- * The run's `run.config` on `model` and `binding`: the configuration the run
- * was launched (or resumed) with, and what the loop bound, written when the
- * run first binds and at a model switch, in the batch that puts the binding
- * in force.
+ * The run's `run.config` on `bound`: the configuration the run was launched
+ * (or resumed) with, on the model and binding the loop bound, written when
+ * the run first binds, at a model switch and at a retry's rebind, in the
+ * batch that puts the binding in force.
  */
 export function configRow(
   runId: RunId,
   config: RunRecord,
-  model: string,
-  binding: RunBinding,
+  bound: { readonly modelId: string } & RunBinding,
 ): RunHistoryDraft {
+  const { modelId, backend, declinedRoutes } = bound;
   return {
     type: 'run.config',
     aggregateId: runId,
-    config: { ...config, model },
-    binding,
+    config: { ...config, model: modelId },
+    binding: { backend, declinedRoutes },
   };
 }
 

@@ -297,6 +297,7 @@ or deleting it would copy its body to every caller.
   (`packages/harness/src/agent/runtime/AgentLaunchContext.ts:41`) takes a
   parameter object with one field at all six call sites. This is a data-shape
   cut (pass `config`), not a forwarder.
+  Landed 2026-12-02: it takes the `config`; three call sites remained.
 
 ## App facts in the harness
 
@@ -336,6 +337,7 @@ landed three more:
   object passes through `Object.freeze`, so no excess-property check runs),
   but the event no longer exists. The sweep stayed out of the TUI. Fix:
   delete the line and the comment's last sentence above it.
+  Landed 2026-12-02: both are gone.
 - **Claude Code's tool names in the shared transcript.**
   `isEditLikeToolName` (`packages/harness/src/shared/tools/toolKind.ts:58`)
   knows the names a delegated Claude Code reports (`edit`, `multiedit`) and
