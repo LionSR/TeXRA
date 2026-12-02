@@ -1,5 +1,6 @@
 import { Effect } from 'effect';
 
+import { operationPermission } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { ToolContext } from '@tools/core/ToolTypes';
 import {
@@ -7,7 +8,7 @@ import {
   type RefusalDecision,
   type ToolEditRequest,
 } from '@shared/schemas';
-import { Approvals, SessionLog } from '@shared/session/runHistory';
+import { SessionLog } from '@shared/session/runHistory';
 import {
   buildDiffHunks,
   countLineChanges,
@@ -91,15 +92,14 @@ export const requestToolEditApproval = (
     Effect.fn('requestToolEditApproval')(function* (call: RunToolCall) {
       const { run, requests, hook } = call;
       const { runId } = run;
-      const approvals = yield* Approvals;
-      const answer = approvals.permission(runId, 'toolEdit', hook);
-      if (answer !== 'ask' && answer !== 'allow') return answer;
+      const answer = yield* operationPermission(runId, 'toolEdit', hook);
+      if (answer !== 'present' && answer !== 'allow') return answer;
 
       const { originalContent, proposedContent, path, sourceTool } = request;
       let reviewed = yield* reviewEdit(originalContent, proposedContent);
       let lineChanges = countLineChanges(reviewed.hunks);
       let appliedContent = proposedContent;
-      if (answer === 'ask') {
+      if (answer === 'present') {
         const text = JSON.stringify(reviewed);
         const address = blobAddress(text);
         const permission: ToolEditRequest = {

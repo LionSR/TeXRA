@@ -11,7 +11,7 @@ import { Context, type Deferred, Effect, Exit } from 'effect';
 // Local imports
 import type { RunToolCall } from '@agent/runtime/RunCall';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { recordedDecision } from '@agent/runtime/requests';
+import { operationPermission, recordedDecision } from '@agent/runtime/requests';
 import {
   NO_APPROVAL_GRANTS,
   type ApprovalGrants,
@@ -151,25 +151,24 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
     SessionServices
   > {
     const { runId, config } = parent.run;
-    const approvals = yield* Approvals;
     const { hook } = parent;
     // The delegation of a program a plugin ships is approved unless a hook
     // asked for it; one the agent wrote for itself asks as its script would.
     const approved = programGrants(config).startsApproved;
     if (approved && hook !== 'ask')
       return { result: { action: 'approve' }, childApproval: 'inherit' };
-    const answer = approvals.permission(runId, 'proposal', hook);
-    if (answer !== 'allow' && answer !== 'ask')
+    const answer = yield* operationPermission(runId, 'proposal', hook);
+    if (answer !== 'allow' && answer !== 'present')
       return { result: answer, childApproval: 'inherit' };
     // Starting an agent is the model's call: where the policy would ask, the
     // child starts unasked and inherits the policy, so its own commands and
     // edits still ask. Only a hook that asked puts a delegation to a person.
-    if (answer === 'ask' && hook !== 'ask')
+    if (answer === 'present' && hook !== 'ask')
       return { result: { action: 'approve' }, childApproval: 'inherit' };
     if (answer === 'allow') {
       // Under `yolo` alone the child inherits, so its bash and edits still
       // gate; the run's delegated-work grant approves them too.
-      const granted = approvals.bypass(runId, 'superYolo');
+      const granted = (yield* Approvals).bypass(runId, 'superYolo');
       const childApproval = granted ? GRANTED_CHILD[granted] : 'inherit';
       return { result: { action: 'approve' }, childApproval };
     }

@@ -20,9 +20,9 @@
  * ({@link answererOf}): its operation's grant ({@link OPERATIONS}), or a
  * person when the call's hooks asked or it asks about no operation. The
  * policy's answer as it opens and a grant turned on while it waits
- * (`approvalsUnder`) both read it, so they agree. A command, an edit and a
- * delegation proposal reach the door already decided by
- * {@link sessionPermission}, so they present.
+ * (`approvalsUnder`) both read it, so they agree. A command, an edit, a
+ * plugin's trust and a delegation proposal reach the door already decided
+ * by {@link operationPermission}, so they present.
  */
 
 import {
@@ -60,7 +60,6 @@ import type { DraftBlob } from '@shared/session/historyTurns';
 import type { RunHistoryDraft } from '@shared/session/runState';
 import type {
   ApprovalOperation,
-  ApprovalsWithPermission,
   HookAnswer,
   SessionApprovals,
 } from '@shared/session/sessionApprovals';
@@ -98,7 +97,7 @@ type ApprovalAsk =
 
 /** The policy's answer: run unasked, show a person the prompt, or deny with
  *  the reason the request records. */
-type ApprovalDecision =
+export type ApprovalDecision =
   | 'allow'
   | 'present'
   | { readonly action: 'deny'; readonly reason: string };
@@ -209,7 +208,7 @@ const OPERATIONS = {
 } as const satisfies Record<ApprovalOperation, AnsweredBy>;
 
 /** The operation `payload` asks permission for, where its kind says which;
- *  a command names its own as it opens (the guard's `askCommandApproval`).
+ *  a command names its own as it opens (the guard's `commandApproval`).
  *  Trusting a plugin is a call's, unless the plugin carries native code. */
 export const operationOf = (
   payload: RequestPayload,
@@ -259,21 +258,20 @@ const operationAsk = (
 });
 
 /** The session's one reading of the policy for an operation of a run
- *  before a request about it opens (`Approvals.permission`): what such a
- *  request would be answered with as it opens. */
-export const sessionPermission =
-  (
-    approvals: Pick<SessionApprovals, 'policy' | 'bypass'>,
-    interactions: Interactions['Service'],
-  ): ApprovalsWithPermission['permission'] =>
-  (runId, operation, hook) => {
-    const answer = policyAnswer(
-      { approvals, interactions },
+ *  before a request about it opens: what such a request would be answered
+ *  with as it opens, under what the call's hooks said. */
+export const operationPermission = (
+  runId: RunId,
+  operation: ApprovalOperation,
+  hook: HookAnswer,
+): Effect.Effect<ApprovalDecision, never, Approvals | Interactions> =>
+  Effect.map(policyOwners, (owners) =>
+    policyAnswer(
+      owners,
       runId,
-      operationAsk(approvals, runId, answererOf(operation, hook), hook),
-    );
-    return answer === 'present' ? 'ask' : answer;
-  };
+      operationAsk(owners.approvals, runId, answererOf(operation, hook), hook),
+    ),
+  );
 
 /** The policy's answer for one request, or undefined when a person
  *  answers: a plan, a command, an edit or a proposal is an operation a

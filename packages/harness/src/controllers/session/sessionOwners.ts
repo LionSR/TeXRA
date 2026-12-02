@@ -44,7 +44,7 @@ import {
   HistoryQueryStore,
 } from '@agent/runtime/historyQuery/HistoryQuery';
 import { sessionApprovals } from '@agent/runtime/runApprovalQueue';
-import { SessionRequests, sessionPermission } from '@agent/runtime/requests';
+import { SessionRequests } from '@agent/runtime/requests';
 import { ProjectTools } from '@agent/runtime/loop/step';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';
 import {
@@ -185,15 +185,11 @@ export const sessionOwnersLayer = (
         ),
         Effect.forkIn(consumers),
       );
-      // The approvals, with the one reading of the policy over the host.
       const approvals = yield* sessionApprovals.pipe(Effect.provide(project));
       const withPolicy = project.pipe(
         Context.add(Inbox, inbox),
         Context.add(Interactions, interactions),
-        Context.add(Approvals, {
-          ...approvals,
-          permission: sessionPermission(approvals, interactions),
-        }),
+        Context.add(Approvals, approvals),
       );
       // The requests, over the store's removal door: a committed removal's
       // local half (the inbox forgets its runs) and its collection follow

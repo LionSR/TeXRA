@@ -490,7 +490,7 @@ helper call, which records no row (W1).
 **W3.** A call's `tool.intent` MUST commit after its PreToolUse hooks and its
 guard, and before its body (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`,
 `agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for a
-command's approval (`agent/runtime/loop/toolGuard.ts#askCommandApproval`). The
+command's approval (`agent/runtime/loop/toolGuard.ts#commandApproval`). The
 intent names the card the attempt opens, and a display read shows the row as
 that card's `tool.start`, so every call's card opens as its body starts and no
 card row commits beside the intent
