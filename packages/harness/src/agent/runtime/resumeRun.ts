@@ -206,10 +206,10 @@ const joinOpening = (
       // A run this resume cannot read is refused, and the read's failure
       // is logged rather than read as an ordinary refusal.
       Effect.catch((error) =>
-        Effect.logWarning(
+        logFailure(
+          CHANNEL,
           `Could not read run ${runId} to join its opening; the resume is refused.`,
-          error,
-        ).pipe(Effect.as(REFUSED)),
+        )(error).pipe(Effect.as(REFUSED)),
       ),
     ),
   );

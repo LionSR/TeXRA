@@ -10,7 +10,7 @@ import { cancelWakeRows, Inbox } from '@agent/followUp/Inbox';
 import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
 import { consumedRows } from '@agent/runtime/loop/rows';
 import { AgentError } from '@common/errors/agentErrors';
-import { logFailure } from '@logger/effectLog';
+import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import {
@@ -397,7 +397,7 @@ const endIn = Effect.fn('endIn')(function* (
     yield* append(beside);
   }
   return endOf(end);
-});
+}, withLogChannel(RUN_LIFECYCLE_CHANNEL));
 
 /**
  * The one transaction of a run's end ({@link endIn}), run by the fiber

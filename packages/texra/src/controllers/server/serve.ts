@@ -429,7 +429,7 @@ export const serve = Effect.fn('server.serve')(function* (
   yield* Effect.addFinalizer(() => release);
   yield* Effect.logInfo(
     `TeXRA service ${BUILD_VERSION} listening on ${socket}`,
-  );
+  ).pipe(withLogChannel(CHANNEL));
 
   // The facts the lifetime follows, as they change: the service's own and
   // its projects' load.
@@ -480,7 +480,9 @@ export const serve = Effect.fn('server.serve')(function* (
     Deferred.await(options.shutdown).pipe(Effect.andThen(end('stopped'))),
   );
   const exit = yield* Deferred.await(ended);
-  yield* Effect.logInfo(`TeXRA service exiting: ${exit}`);
+  yield* Effect.logInfo(`TeXRA service exiting: ${exit}`).pipe(
+    withLogChannel(CHANNEL),
+  );
   yield* leave('end');
   // Every task stopped and finished while the clients are still connected,
   // so they see each task's last rows.
@@ -494,7 +496,7 @@ export const serve = Effect.fn('server.serve')(function* (
     Effect.catch(() =>
       Effect.logInfo(
         `A watch stream was still open ${WATCH_END_DEADLINE} after the tasks stopped; closing the socket.`,
-      ),
+      ).pipe(withLogChannel(CHANNEL)),
     ),
   );
   // Each project's roots, and with them the last hold on its store.
