@@ -512,6 +512,9 @@ export interface SettingsCatalog {
   readonly rows: readonly SettingRow[];
   /** Look up any row, config-file-backed or state-backed, by its key. */
   readonly byKey: (key: string) => SettingRow | undefined;
+  /** A key as the stores keep it and a config file spells it:
+   *  `<namespace>.<key>`. */
+  readonly storedKey: (key: string) => string;
   /** Look up a row by its stored key, as a store lists it. */
   readonly byStoredKey: (storedKey: string) => SettingRow | undefined;
   /**
@@ -571,14 +574,16 @@ export function settingsCatalog(options: {
     byKey.set(row.key, row);
   }
   const defaults = new Map<string, unknown>();
+  const prefix = `${options.namespace}.`;
   return {
     namespace: options.namespace,
     curatedModels: Object.freeze([...(options.curatedModels ?? [])]),
     rows,
     byKey: (key) => byKey.get(key),
+    storedKey: (key) => `${prefix}${key}`,
     byStoredKey: (storedKey) =>
-      storedKey.startsWith(`${options.namespace}.`)
-        ? byKey.get(storedKey.slice(options.namespace.length + 1))
+      storedKey.startsWith(prefix)
+        ? byKey.get(storedKey.slice(prefix.length))
         : undefined,
     defaultOf: (key) => {
       const entry = byKey.get(key);

@@ -74,12 +74,8 @@ export class JsonConfigProvider implements ConfigProvider {
     this.catalog = catalog;
   }
 
-  private storedKey(key: string): string {
-    return `${this.catalog.namespace}.${key}`;
-  }
-
   get<T>(key: string): T {
-    const storedKey = this.storedKey(key);
+    const storedKey = this.catalog.storedKey(key);
     const row = this.catalog.byKey(key);
     const projectValue = this.workspaceStore.get(storedKey);
     const layers =
@@ -103,7 +99,7 @@ export class JsonConfigProvider implements ConfigProvider {
       local: this.localStore,
       workspace: this.workspaceStore,
     }[target];
-    const storedKey = this.storedKey(key);
+    const storedKey = this.catalog.storedKey(key);
     // A store treats `undefined` as a delete.
     return store.set(storedKey, value).pipe(
       Effect.mapError(
@@ -119,7 +115,7 @@ export class JsonConfigProvider implements ConfigProvider {
   }
 
   inspect<T = unknown>(key: string): ConfigInspection<T> {
-    const storedKey = this.storedKey(key);
+    const storedKey = this.catalog.storedKey(key);
     const inspection: ConfigInspection = {
       globalValue: this.globalStore.get(storedKey),
       workspaceValue: this.workspaceStore.get(storedKey),
