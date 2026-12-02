@@ -120,12 +120,6 @@ a launcher approval snapshot. What it found and did not land:
    declares its own `dispose`, and the TUI suite closes the host it
    attached. Left because the TUI declaration is in `packages/cli/src/chat/tui`,
    outside this part's charter.
-   Landed 2026-12-02: the member and its three calls are gone, `SessionHost`
-   extends `HostInteractions`, `TuiHostInteractions` declares its own
-   `dispose`, and the TUI suite closes the host it attached. The
-   `SessionHandle` case that used the host's disposal as its hook into a
-   closing session went with it: nothing outside the session runs in that
-   unwind now.
 2. **The desktop's `runs` verbs are both no-ops.** `GuiWindowHost.runs`
    (`revealProgress`, `showRunView`) does something only on the extension;
    the desktop answers both with `Effect.void`

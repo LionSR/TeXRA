@@ -6,15 +6,23 @@ import { layer } from '@effect/vitest';
 import { Effect, Context } from 'effect';
 import { expect } from 'vitest';
 
-import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
+import { Sessions } from '@texra-ai/worldline';
+import {
+  APPROVAL_POLICY_SETTING,
+  generateRunId,
+} from '@texra-ai/worldline/schemas';
 import {
   JsonConfigProvider,
   JsonStore,
   nodeFileServices,
 } from '@texra-ai/worldline/node';
+import { RunRegistry } from '@agent/runtime/runRegistry';
+import type { SessionServices } from '@agent/runtime/rootLaunch';
+import { SessionRoots } from '@platform/rootedFs';
 import { Approvals } from '@shared/session/runHistory';
 import {
   FakeHost,
+  isolatedTestSession,
   SessionGraph,
   sessionHandleOf,
   TestSession,
@@ -69,6 +77,33 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           );
           expect(Context.get(after, Approvals).policy()).toBe('ask');
         }).pipe(Effect.provide(nodeFileServices)),
+    );
+
+    it.effect('refuses run work once disposal has begun', () =>
+      Effect.gen(function* () {
+        let refusal: string | undefined;
+        // The handle's owners unwind after the session's runs: run work
+        // reaching the registry from inside that unwind (the attached host's
+        // disposal) is already refused.
+        const session: Context.Context<SessionServices> =
+          yield* isolatedTestSession({
+            dispose: () => {
+              refusal = Effect.runSyncWith(session)(
+                Context.get(session, RunRegistry)
+                  .start(generateRunId(), {
+                    open: Effect.void,
+                    run: () => Effect.never,
+                    end: (_, exit) => exit,
+                  })
+                  .pipe(Effect.flip, Effect.orDie),
+              ).message;
+            },
+          });
+        yield* (yield* Sessions).close(Context.get(session, SessionRoots));
+        expect(refusal).toBe(
+          'Cannot register run work after session disposal.',
+        );
+      }),
     );
   },
 );

@@ -81,11 +81,10 @@ interface TuiApprovalStores {
   readonly chat: ScopeRunner;
 }
 
-/** The TUI's presentation host, the host commands it performs for the
- *  chat's decisions while it is attached, and the close of its attachment. */
+/** The TUI's presentation host, and the host commands it performs for the
+ *  chat's decisions while it is attached. */
 interface TuiHostInteractions extends HostInteractions {
   readonly performHost: (command: HostCommand) => void;
-  readonly dispose: () => void;
 }
 
 /**
