@@ -263,7 +263,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
     true,
   ),
   [MOONSHOT_REGION_SETTING.key]: providerToggle({
-    provider: 'moonshot',
+    provider: MOONSHOT_REGION_SETTING.provider,
     warning:
       'A platform.moonshot.cn key does not work with the international endpoint, and vice versa.',
     link: {
@@ -271,15 +271,17 @@ export const HARNESS_ROW_SURFACES: Readonly<
       label: 'International console',
     },
   }),
-  [DASHSCOPE_REGION_SETTING.key]: providerToggle({ provider: 'dashscope' }),
+  [DASHSCOPE_REGION_SETTING.key]: providerToggle({
+    provider: DASHSCOPE_REGION_SETTING.provider,
+  }),
   [MINIMAX_REGION_SETTING.key]: providerToggle({
-    provider: 'minimax',
+    provider: MINIMAX_REGION_SETTING.provider,
     warning:
       'International keys do not work with the China endpoint, and vice versa. Coding Plan keys are also region-specific.',
     link: { url: KEY_PAGES.minimax.international, label: 'Get API key' },
   }),
   [GLM_REGION_SETTING.key]: providerToggle({
-    provider: 'glm',
+    provider: GLM_REGION_SETTING.provider,
     link: { url: KEY_PAGES.glm.china, label: 'BigModel console' },
   }),
   [GLM_CODING_PLAN_SETTING.key]: providerToggle(
