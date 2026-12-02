@@ -17,7 +17,7 @@ import {
   noLaterTurn,
   type RunToolCall,
 } from '@agent/runtime/RunCall';
-import { goalGrant } from '@agent/runtime/runApprovalQueue';
+import { goalGrant } from '@agent/runtime/runGrants';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { withLogChannel } from '@logger/effectLog';
 import {

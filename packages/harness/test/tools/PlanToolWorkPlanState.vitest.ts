@@ -9,7 +9,7 @@ import {
   type RequestDecision,
   type RunId,
 } from '@texra-ai/worldline/schemas';
-import { humanGrant } from '@agent/runtime/runApprovalQueue';
+import { humanGrant } from '@agent/runtime/runGrants';
 
 // Local imports
 import { Inbox } from '@agent/followUp/Inbox';

@@ -852,7 +852,7 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
   one batch, through the asker's cell, so no surface lists it pending
   (`agent/runtime/requests.ts#openRequest`); a grant turned on answers every
   open request it covers in the grant's own transaction
-  (`agent/runtime/runApprovalQueue.ts#approvalsUnder`).
+  (`agent/runtime/runGrants.ts#approvalsUnder`).
 - Who answers a request is decided once, as it opens, and stored as its
   `answeredBy`: a person when a `PreToolUse` hook asked or the request asks
   about no operation (a question or a retry), else the grant

@@ -12,7 +12,7 @@ import {
   goalGrant,
   humanGrant,
   inheritedGrants,
-} from '@agent/runtime/runApprovalQueue';
+} from '@agent/runtime/runGrants';
 
 // Local imports
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';

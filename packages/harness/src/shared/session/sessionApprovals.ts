@@ -1,7 +1,7 @@
 /**
  * The shape of a session's approvals: a run's grants and the policy its
  * requests are decided under. Built by `sessionApprovals`
- * (`runApprovalQueue.ts`); its tag is `Approvals`
+ * (`runGrants.ts`); its tag is `Approvals`
  * (`shared/session/runHistory.ts`). The one reading of the policy for an
  * operation is `operationPermission` (`agent/runtime/requests.ts`).
  */

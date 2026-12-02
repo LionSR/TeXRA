@@ -68,7 +68,7 @@ import type { ToolStep } from '@tools/sessionTools';
 
 import { HostCapabilities, type StepToolInputs } from './agentToolResolution';
 import { Interactions } from './HostInteractions';
-import { runPolicy } from './runApprovalQueue';
+import { runPolicy } from './runGrants';
 import type { AgentRunShape } from './run/AgentRun';
 import type { SessionRequestsShape } from './SessionHandle';
 

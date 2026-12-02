@@ -43,7 +43,7 @@ import {
   HistoryQuery,
   HistoryQueryStore,
 } from '@agent/runtime/historyQuery/HistoryQuery';
-import { sessionApprovals } from '@agent/runtime/runApprovalQueue';
+import { sessionApprovals } from '@agent/runtime/runGrants';
 import { SessionRequests } from '@agent/runtime/requests';
 import { ProjectTools } from '@agent/runtime/loop/step';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';

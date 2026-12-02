@@ -99,7 +99,7 @@ file, so `npm run gate:docs` fails when one moves.
   [`childDelivery`](childDelivery.ts) (what a child's end delivers, typed)
   and [`deliveryEnvelope`](deliveryEnvelope.ts) (the one renderer of a
   delivery's XML envelope).
-- **Control**: [`runApprovalQueue`](runApprovalQueue.ts) (a run's grants);
+- **Control**: [`runGrants`](runGrants.ts) (a run's grants);
   [`requests`](requests.ts) (a run's questions to a person: opened through
   its cell with the policy's answer, decided once, cancelled with the run's
   end).

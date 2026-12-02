@@ -25,7 +25,7 @@ import {
   type RunHistory,
   type SessionLog,
 } from '@shared/session/runHistory';
-import { humanGrant, inheritedGrants } from './runApprovalQueue';
+import { humanGrant, inheritedGrants } from './runGrants';
 import { prepareAgentDefinition } from './AgentLaunchContext';
 import {
   type AgentRunError,

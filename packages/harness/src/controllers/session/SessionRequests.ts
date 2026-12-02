@@ -9,7 +9,7 @@ import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { resumeOwner } from '@agent/runtime/resumeRun';
 import { Inbox } from '@agent/followUp/Inbox';
 import { decideRequest } from '@agent/runtime/requests';
-import { humanGrant } from '@agent/runtime/runApprovalQueue';
+import { humanGrant } from '@agent/runtime/runGrants';
 import { forkRun } from '@agent/runtime/forkRun';
 import { attachedMedia } from '@agent/runtime/run/mediaInput';
 import { RunRegistry } from '@agent/runtime/runRegistry';
