@@ -212,3 +212,77 @@ hand-provided default as the one place an embedder's "no reporting" is said.
   revision key's). Choosing one is a naming decision, not a fix.
 - `packages/harness/src/platform/defaults/fileSecrets.ts:74`, `:207`, `:214`:
   credential code, read only; its callers run under `withLogChannel('secrets')`.
+
+## Names and comments
+
+The sweep renamed the internal identifiers that still used the root guide's
+avoided words (`UnfoldedDraft`, the launch, storage and request "refusal"
+names, the sandbox realm's `settle`, three `settled` locals), replaced the
+noun "fold", "arm", "park", "phase move", "plane" and "admission" in
+comments with the reader each one means, dropped issue numbers that stood
+beside a stated reason, and fixed two comments that named a member the code
+does not have (`settled` for `LocalSession.drained`, `parentRun` for
+`parentId`). What it did not do, and why:
+
+### Needs a public-API decision
+
+- **The "refusal" family behind public names.** `RefusalDecision`
+  (`packages/harness/src/shared/schemas/request.ts`, in
+  `config/api-reports/harness.plugins.api.md`), `ResumeRefusalSchema` and
+  `runActionRefusal` (`harness.schemas.api.md`) name TeXRA's own rejection.
+  Their internal companions were left with them so one concept keeps one
+  word: `ResumeRefusal`, `describeRefusal`, `checkpointRefusal`,
+  `refusalFor`, `ResumeRefusalAnswer` (`packages/harness/src/agent/runtime/resumeRun.ts`,
+  `packages/harness/src/agent/storage/continuation.ts`, `packages/harness/src/shared/schemas/followUp.ts`) and
+  `refusalCopy` / `refusalResult` (`packages/harness/src/tools/approval/refusalCopy.ts`). One SDK
+  0.x commit could rename the three public names (`DeclineDecision`,
+  `ResumeRejectionSchema`, `runActionRejection`) and the companions with
+  them.
+- **The `*Refused` tagged errors** (`LaunchRefused`, `ResumeRefused`,
+  `RunHistoryRefused`, `ToolsRefused`, `PluginsRefused`,
+  `HistoryQueryRefused`) and **`RunAdmissionClosed`** are `_tag`s, which the
+  rule keeps; renaming them is a format change for any host that matches on
+  the tag. The verb "refused" is not on the table, so the tags read
+  correctly; only `RunAdmissionClosed` carries an avoided word.
+- **`'orphan-settlement'`**, the `reason` literal of
+  `RunHistoryInconsistent` (`packages/harness/src/shared/session/runState.ts`), is printed in the
+  public API reference (`packages/harness/docs/api/plugins.md`) and in
+  `packages/harness/docs/spec.md`. Nothing branches on it; renaming it to
+  `orphan-result` is an SDK-visible change.
+- **`desktop:settlePrompt`** (`packages/desktop/src/shared/desktopPromptMessages.ts`)
+  is an IPC channel id; both ends ship together, but the rule keeps channel
+  spellings.
+
+### Left for an owner pass
+
+- **"refusal" in comments.** About 400 comment lines across the packages
+  still say "refusal" for TeXRA's own rejection or a person's denial (the
+  llm package's model refusals are correct). Only the comments in files whose
+  identifiers this sweep renamed were changed; the rest need a per-site read
+  (`rejection` for TeXRA's own, `denial` for a person's), as the 2026-11-15
+  names report (LC-3) already said.
+- **"fold" as a verb** ("the view folds a row", "folds them into") is left:
+  the table bans the noun and "folded", and the verb is ordinary programming
+  English. `RowRead.fold` (`packages/harness/src/shared/session/runRowReads.ts`) is a reducer
+  field and keeps its name.
+
+### Checked and left
+
+- `paper` identifiers: none left for the user's working unit; the remaining
+  uses are scholarly documents, sample files and CLI example plugin names.
+- "grammar" for the syntax of skill, program and fact names
+  (`packages/harness/src/shared/schemas/skillName.ts`, `packages/harness/src/common/plugins/pluginPrograms.ts`,
+  `packages/harness/src/shared/schemas/identifiers.ts`) and for syntax highlighters is the ordinary
+  sense, not "handlers".
+- UI "fold" (`StageList.renderFold`, `packages/texra/src/ui/progress/turnLayout.ts`, `packages/texra/src/ui/progress/components/UserMessage.ts`'s
+  collapsed message) means a collapsed group on screen, and CSS "seam" in
+  `packages/texra/src/ui/progress/components/RunTabsContainer.styles.ts` and `packages/texra/src/ui/styles/litStyles.ts` is a visual border.
+- `PlanTool`'s `armed` goal and the terminal "re-arm" comments are the
+  ordinary verb.
+- Backticked identifiers, `{@link}` targets and file names in comments were
+  checked against the source tree; apart from the two fixed above, every one
+  that names nothing in the tree names an external API (Effect, the OpenAI
+  and Codex SDKs, LaTeX Workshop, markdown-it, Electron) or a user-workspace
+  file.
+- `RFC 6749 §5.1` (`packages/llm/src/oauth/chatgpt/chatgptProvider.ts`) cites
+  an external standard, not a planning document.
