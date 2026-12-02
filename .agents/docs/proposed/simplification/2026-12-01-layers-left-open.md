@@ -303,6 +303,7 @@ or deleting it would copy its body to every caller.
   (`packages/harness/src/agent/runtime/AgentLaunchContext.ts:41`) takes a
   parameter object with one field at all six call sites. This is a data-shape
   cut (pass `config`), not a forwarder.
+  Landed 2026-12-02: it takes the `config`; three call sites remained.
 
 ## App facts in the harness
 

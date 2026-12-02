@@ -79,7 +79,7 @@ export const startChildRun = Effect.fn('startChildRun')(function* (
   AgentRunError | LaunchRefusal,
   AgentRunServices
 > {
-  const definition = yield* prepareAgentDefinition({ config });
+  const definition = yield* prepareAgentDefinition(config);
   const { opened } = yield* (yield* RunRegistry).start(
     runId,
     executeAgent(

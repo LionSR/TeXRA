@@ -260,7 +260,7 @@ export const openResume = Effect.fn('resumeRun.open')(function* (
     edge !== undefined && (yield* getRunRecords(edge).exists())
       ? edge
       : undefined;
-  const definition = yield* prepareAgentDefinition({ config });
+  const definition = yield* prepareAgentDefinition(config);
   return {
     definition,
     options: {

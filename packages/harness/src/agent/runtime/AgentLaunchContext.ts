@@ -39,8 +39,7 @@ const validateModelExists = Effect.fn('AgentLaunchContext.validateModelExists')(
  * and its model, each refused before any run is registered.
  */
 export const prepareAgentDefinition = Effect.fn('prepareAgentDefinition')(
-  function* (input: { config: AgentConfig }) {
-    const { config } = input;
+  function* (config: AgentConfig) {
     // A declared tool nothing could serve is a configuration error: the run
     // is refused (a plugin switched off withholds its tools at the step).
     const table = yield* ToolRegistry;

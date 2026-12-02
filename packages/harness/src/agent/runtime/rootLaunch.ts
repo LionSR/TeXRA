@@ -159,7 +159,7 @@ export const rootRun = Effect.fn('rootRun')(function* (
                 )) ?? launch.config.model,
             }
           : launch.config;
-        const definition = yield* prepareAgentDefinition({ config });
+        const definition = yield* prepareAgentDefinition(config);
         return {
           definition,
           options: {
