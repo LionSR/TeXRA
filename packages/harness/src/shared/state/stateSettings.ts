@@ -47,16 +47,15 @@ export type SettingStore =
   | 'globalState';
 
 /**
- * One stored key: where it lives and what its stored value decodes to. A
- * key that is not a setting (a stored record, a flag) is one of these beside
- * its owner, read with `Settings.state`; a setting row is one with copy.
+ * One stored key and what its stored value decodes to. A key that is not a
+ * setting (a stored record, a flag) is one of these beside its owner, read
+ * with `Settings.state` from the store its owner holds; a setting row is one
+ * with a slot and copy.
  */
 export interface StateKey<A = unknown> {
   /** The key, relative to its catalog's namespace (`memory.enabled`), which
    *  the stores add (`<namespace>.memory.enabled`). */
   readonly key: string;
-  /** Where the value is stored, the same on every host. */
-  readonly slot: SettingStore;
   /**
    * The schema, carrying validation, any bounds, and the decoding default
    * applied when the key is absent: decoding `undefined` yields that
@@ -67,6 +66,8 @@ export interface StateKey<A = unknown> {
 
 /** One setting, whose schema decodes its stored value to an `A`. */
 export interface SettingRow<A = unknown> extends StateKey<A> {
+  /** Where the value is stored, the same on every host. */
+  readonly slot: SettingStore;
   /** Value to use after warning about an invalid stored setting, when an absent default could grant more access. */
   readonly invalidValue?: A;
   /** Short sentence-case label every settings UI shows for the row. */
@@ -511,14 +512,16 @@ export interface SettingsCatalog {
   readonly rows: readonly SettingRow[];
   /** Look up any row, config-file-backed or state-backed, by its key. */
   readonly byKey: (key: string) => SettingRow | undefined;
+  /** A key as the stores keep it and a config file spells it:
+   *  `<namespace>.<key>`. */
+  readonly storedKey: (key: string) => string;
   /** Look up a row by its stored key, as a store lists it. */
   readonly byStoredKey: (storedKey: string) => SettingRow | undefined;
   /**
    * A fresh copy of what the row under `key` reads as while it is absent (its
    * schema's default, or the app's), or `undefined` for a key no row owns.
-   * Parsed defaults are memoized because this is on the read path of every
-   * absent setting; object values are cloned so a caller cannot mutate the
-   * catalog's own default.
+   * Parsed defaults are memoized, and object values are cloned so a caller
+   * cannot mutate the catalog's own default.
    */
   readonly defaultOf: (key: string) => unknown;
   /** The models every user starts with enabled, in picker order; a person's
@@ -571,14 +574,16 @@ export function settingsCatalog(options: {
     byKey.set(row.key, row);
   }
   const defaults = new Map<string, unknown>();
+  const prefix = `${options.namespace}.`;
   return {
     namespace: options.namespace,
     curatedModels: Object.freeze([...(options.curatedModels ?? [])]),
     rows,
     byKey: (key) => byKey.get(key),
+    storedKey: (key) => `${prefix}${key}`,
     byStoredKey: (storedKey) =>
-      storedKey.startsWith(`${options.namespace}.`)
-        ? byKey.get(storedKey.slice(options.namespace.length + 1))
+      storedKey.startsWith(prefix)
+        ? byKey.get(storedKey.slice(prefix.length))
         : undefined,
     defaultOf: (key) => {
       const entry = byKey.get(key);

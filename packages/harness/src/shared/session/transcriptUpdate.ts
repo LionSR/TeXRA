@@ -44,7 +44,6 @@ import {
   write,
   type TranscriptUpdate,
   type RowState,
-  type TranscriptContext,
   type TranscriptWork,
 } from './transcriptState';
 import { standingAfter, type RunStanding } from './runRowReads';
@@ -161,7 +160,7 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       write(d, {
         kind: 'tool',
         base: {
-          ...open(d, event.logId, MESSAGE_TYPES.TOOL_USE, false),
+          ...open(d, event.logId, false),
           ...(event.stageId !== undefined && { stageId: event.stageId }),
         },
         log,
@@ -206,14 +205,13 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
 
     case 'stream.start': {
       if (ix.closed) return;
-      const messageType = event.kind;
-      if (messageType === MESSAGE_TYPES.MODEL_RESPONSE) {
+      if (event.kind === MESSAGE_TYPES.MODEL_RESPONSE) {
         ix.pendingModelResponseId = event.id;
       }
       write(d, {
         kind: 'text',
-        base: open(d, event.id, messageType, false),
-        rowKind: STREAMING_TEXT_ROW_KIND[messageType],
+        base: open(d, event.id, false),
+        rowKind: STREAMING_TEXT_ROW_KIND[event.kind],
         text: '',
         running: true,
       });
@@ -246,7 +244,7 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       }
       write(d, {
         kind: 'text',
-        base: open(d, d.stampId, MESSAGE_TYPES.MODEL_RESPONSE, true),
+        base: open(d, d.stampId, true),
         rowKind: 'assistant',
         text: event.text,
         running: false,
@@ -320,12 +318,10 @@ export function applyTranscriptEvent(
   transcript: TranscriptView,
   work: TranscriptWork,
   event: SessionRow,
-  ctx: TranscriptContext,
 ): TranscriptView {
   const d: TranscriptUpdate = {
     ...work,
     next: { ...transcript },
-    ctx,
     at: event.at,
     stampId: JSON.stringify([event.aggregateId, event.seq]),
     written: [],
@@ -380,6 +376,7 @@ export function buildRunTranscript(
   const work: TranscriptWork = {
     ix: emptyTranscriptIndexes(),
     owned: new WeakSet(),
+    debug,
     interrupted: false,
   };
   let transcript = emptyTranscript();
@@ -388,9 +385,8 @@ export function buildRunTranscript(
   if (start.type !== 'run.start' || start.seq !== 1) {
     throw new Error('A transcript read must begin with its creation row.');
   }
-  const ctx: TranscriptContext = { debug };
   for (const event of events) {
-    transcript = applyTranscriptEvent(transcript, work, event, ctx);
+    transcript = applyTranscriptEvent(transcript, work, event);
   }
   return transcript;
 }

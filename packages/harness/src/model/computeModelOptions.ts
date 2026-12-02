@@ -285,7 +285,6 @@ type ModelSelection = typeof ModelSelectionSchema.Type;
  *  rather than by a decoding default, so a corrupt record is reported. */
 export const MODEL_SELECTION_KEY = {
   key: 'modelSelection',
-  slot: 'globalState',
   schema: ModelSelectionSchema,
 } as const satisfies StateKey<ModelSelection>;
 

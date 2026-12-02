@@ -144,7 +144,7 @@ const COMMAND_SECTION_MEMBERS = [CLI_CHAT_SETTING, CLI_RUN_SETTING].map(
  */
 function commandSectionWarnings(store: JsonStore): string[] {
   return COMMAND_SECTION_MEMBERS.flatMap(([row, members]) => {
-    const key = `${TEXRA_SETTINGS.catalog.namespace}.${row.key}`;
+    const key = TEXRA_SETTINGS.catalog.storedKey(row.key);
     const value = store.get(key);
     if (
       !Predicate.isObject(value) ||

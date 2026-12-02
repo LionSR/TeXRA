@@ -143,15 +143,6 @@ interface ContextManagementRow extends TranscriptRowBase {
 }
 ```
 
-## CUT_BY_RUN_END_NOTE
-
-What a call the run's end cut short ({@link ToolRow.cutByRunEnd}) reads
-as, to the model reading the run, an export and the tool's card alike.
-
-```ts
-const CUT_BY_RUN_END_NOTE: "The task ended before this tool completed."
-```
-
 ## dispatchedChildren
 
 The runs `run` launched that are not a script's calls: what its dispatch
@@ -663,20 +654,6 @@ interface ToolIdentifierSection extends ToolSectionBase {
 }
 ```
 
-## ToolOutputSuppression
-
-Why the generic output block withholds the output a call has.
-
-```ts
-type ToolOutputSuppression =
-  | 'duplicate-of-header'
-  | 'duplicate-of-error'
-  | 'rendered-by-sections'
-  | 'replaced-by-diff'
-  | 'file-link'
-  | 'trivial-write';
-```
-
 ## ToolRow
 
 ```ts
@@ -692,9 +669,9 @@ interface ToolRow extends TranscriptRowBase {
   /** The call's attempt, from the second on (its card's `tool.start`). */
   readonly attempt?: number;
   /** The run waited or ended while the call was open: the call never
-   *  finished, so nothing records how it ended, and the row reads failed.
-   *  A result that lands once the run runs again replaces it. The row
-   *  holds no text for it; every reader says {@link CUT_BY_RUN_END_NOTE}. */
+   *  finished, so nothing records how it ended, and the row reads failed
+   *  with {@link CUT_BY_RUN_END_NOTE} as its model's error. A result that
+   *  lands once the run runs again replaces it. */
   readonly cutByRunEnd?: true;
 }
 ```
@@ -717,7 +694,8 @@ interface ToolRowModel {
   readonly isEdit: boolean;
   readonly sections: readonly ToolSection[];
   readonly output: ToolRowOutput;
-  /** Untruncated error text. Named `preview` because hosts cut it. */
+  /** Untruncated error text, or the note of a call the run's end cut
+   *  short (`ToolRow.cutByRunEnd`). Named `preview` because hosts cut it. */
   readonly errorPreview?: TranscriptText;
   /** The instruction a user typed when rejecting or redirecting the call:
    *  present exactly when the card reads as the user's feedback. */
@@ -736,19 +714,19 @@ interface ToolRowModel {
 
 ## ToolRowOutput
 
-A call's output as the generic output block carries it: shown, absent, or
-withheld because the row already says it (`reason`). A withheld output
-keeps its untruncated text, which a full transcript may print.
+A call's output as the generic output block carries it: shown; absent;
+withheld, because the row says it only in another form (the header cut to
+its width, a file link, an edit's diff), keeping its untruncated text for a
+full transcript to print; or repeated, because the row already paints that
+text in full elsewhere (its error, the sections that hold it, the bare
+`written` its file link implies).
 
 ```ts
 type ToolRowOutput =
   | { readonly kind: 'shown'; readonly text: TranscriptText }
   | { readonly kind: 'empty' }
-  | {
-      readonly kind: 'withheld';
-      readonly reason: ToolOutputSuppression;
-      readonly text: TranscriptText;
-    };
+  | { readonly kind: 'withheld'; readonly text: TranscriptText }
+  | { readonly kind: 'repeated' };
 ```
 
 ## ToolRowStatus
@@ -876,9 +854,6 @@ interface TranscriptRowBase {
   /** The stage the row belongs to (`Stage.id`), from its event's
    *  `stageId`. */
   readonly stageId?: string;
-  /** Source vocabulary. Absent on the one row with no message type of its
-   *  own, `compactionActivity` (a projection). */
-  readonly messageType?: MessageType;
   /** Present when a host synthesized this row rather than the projection
    *  building it from an event: a local notice the run itself never recorded. Such a
    *  row is immutable from birth, carries the host's own id, and takes its
@@ -923,14 +898,9 @@ One text-bearing field of a transcript row.
 
 ```ts
 interface TranscriptText {
-  /** Lines in the untruncated text; a trailing newline is not a line. */
-  readonly lineCount: number;
   /** The complete text, as the producer wrote it; a model or log text
    *  without the zero-width characters and blank lines it led with. */
   readonly full: string;
-  /** Whitespace-collapsed single line — still untruncated. For one-line
-   *  density paints and for equality tests between two texts. */
-  readonly oneLine: string;
 }
 ```
 

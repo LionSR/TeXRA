@@ -41,7 +41,6 @@ export const mcpPluginId = (server: string): string => `mcp:${server}`;
  *  stores it: 32 random bytes, hex. */
 const MCP_REVISION_KEY = {
   key: 'mcp.revisionKey',
-  slot: 'globalState',
   schema: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
 } as const satisfies StateKey<string>;
 

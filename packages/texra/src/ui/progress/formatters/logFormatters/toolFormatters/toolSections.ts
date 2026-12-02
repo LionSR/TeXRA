@@ -14,7 +14,7 @@
 import { absurd } from 'effect';
 import { html, nothing, type TemplateResult } from 'lit';
 
-import { getBasename } from '@texra-ai/worldline/schemas';
+import { getBasename, splitContentLines } from '@texra-ai/worldline/schemas';
 import {
   buildToolUseSection,
   wrapInPre,
@@ -155,14 +155,15 @@ function renderToolSection(
 ): TemplateResult {
   switch (section.kind) {
     case 'text':
-      // The model measured the untruncated text; this surface turns a long
+      // The model carries the untruncated text; this surface turns a long
       // one (an MCP `Result:`, a multi-paragraph instruction) into a scroll
       // box rather than letting it push the rest of the card off screen.
       return buildToolUseSection(
         section.label,
         wrapInPre(
           section.text.full,
-          section.text.lineCount > TEXT_SECTION_SCROLL_LINES
+          splitContentLines(section.text.full).length >
+            TEXT_SECTION_SCROLL_LINES
             ? 'tool-output-full'
             : '',
         ),

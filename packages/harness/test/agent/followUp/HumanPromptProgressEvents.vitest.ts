@@ -6,7 +6,7 @@ import { expect } from 'vitest';
 // Local imports
 import type { RunId } from '@texra-ai/worldline/schemas';
 import { requestToolEditApproval } from '@texra-ai/worldline/plugins';
-import { humanGrant } from '@agent/runtime/runApprovalQueue';
+import { humanGrant } from '@agent/runtime/runGrants';
 import {
   attachInteractions,
   Interactions,

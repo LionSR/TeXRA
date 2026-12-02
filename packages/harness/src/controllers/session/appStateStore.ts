@@ -50,20 +50,21 @@ export const WORKSPACE_STORES: ValueFamily<{ readonly root: string }> =
 /**
  * A settings store over one family of a root's current values, captured from
  * an owned handle; the store neither opens nor closes it. `app-state` is
- * keyed by `<namespace>.<key>`; `repo-state` by the repository root and that
- * key, so every checkout of one repository reads one value.
+ * keyed by the catalog's stored key (`<namespace>.<key>`); `repo-state` by
+ * the repository root and that key, so every checkout of one repository
+ * reads one value.
  */
 function appStateStoreFromDatabase(
   storage: string,
   values: CurrentValues,
-  namespace: string,
+  catalog: SettingsCatalog,
   repoRoot?: string,
 ): AppStateStore {
   const family = repoRoot === undefined ? APP_STATE : REPO_STATE;
   const rowKey = (key: string) =>
     repoRoot === undefined
-      ? `${namespace}.${key}`
-      : JSON.stringify([repoRoot, `${namespace}.${key}`]);
+      ? catalog.storedKey(key)
+      : JSON.stringify([repoRoot, catalog.storedKey(key)]);
   const refused = (key: string, cause: unknown) =>
     new StateWriteFailed({
       key,
@@ -134,7 +135,7 @@ const openProjectStateStore = Effect.fn('appStateStore.openProjectStateStore')(
   function* (
     projects: ProjectDatabases['Service'],
     values: CurrentValues,
-    namespace: string,
+    catalog: SettingsCatalog,
     storage: string,
     workspaceRoot: string | undefined,
   ) {
@@ -157,7 +158,7 @@ const openProjectStateStore = Effect.fn('appStateStore.openProjectStateStore')(
           ),
         );
     }
-    return appStateStoreFromDatabase(storage, database.values, namespace);
+    return appStateStoreFromDatabase(storage, database.values, catalog);
   },
 );
 
@@ -174,7 +175,7 @@ const openProjectStateStore = Effect.fn('appStateStore.openProjectStateStore')(
 const openRepoStateStore = Effect.fn('appStateStore.openRepoStateStore')(
   function* (
     values: CurrentValues,
-    namespace: string,
+    catalog: SettingsCatalog,
     storage: string,
     workspaceRoot: string | undefined,
   ) {
@@ -182,7 +183,7 @@ const openRepoStateStore = Effect.fn('appStateStore.openRepoStateStore')(
       appStateStoreFromDatabase(
         storage,
         values,
-        namespace,
+        catalog,
         normalizeFilePath(repoRoot),
       );
     if (workspaceRoot === undefined) return store(storage);
@@ -208,9 +209,9 @@ const globalValuesLayer = Layer.effect(
 );
 
 /** `GlobalValues` and `StateStores`, over the process's databases. */
-export const processStoresLayer = ({
-  namespace,
-}: SettingsCatalog): Layer.Layer<
+export const processStoresLayer = (
+  catalog: SettingsCatalog,
+): Layer.Layer<
   GlobalValues | StateStores,
   never,
   GlobalDatabase | ProjectDatabases | ChildProcessSpawner
@@ -225,9 +226,9 @@ export const processStoresLayer = ({
         const spawner = yield* ChildProcessSpawner;
         return {
           project: (storage, root) =>
-            openProjectStateStore(projects, values, namespace, storage, root),
+            openProjectStateStore(projects, values, catalog, storage, root),
           repo: (storage, root) =>
-            openRepoStateStore(values, namespace, storage, root).pipe(
+            openRepoStateStore(values, catalog, storage, root).pipe(
               Effect.provideService(ChildProcessSpawner, spawner),
             ),
         };
@@ -236,14 +237,14 @@ export const processStoresLayer = ({
   );
 
 /** The process's application state, in the global root's current values at
- *  `globalStorage` under the catalog's namespace: what every host keeps. */
+ *  `globalStorage` under the catalog's stored keys: what every host keeps. */
 export const globalAppStateLayer = (
   globalStorage: string,
-  { namespace }: SettingsCatalog,
+  catalog: SettingsCatalog,
 ): Layer.Layer<AppState, never, GlobalDatabase> =>
   Layer.effect(
     AppState,
     Effect.map(GlobalDatabase, (database) =>
-      appStateStoreFromDatabase(globalStorage, database.values, namespace),
+      appStateStoreFromDatabase(globalStorage, database.values, catalog),
     ),
   );

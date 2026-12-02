@@ -29,10 +29,9 @@ import {
   type PluginReview,
 } from '@common/plugins/pluginTrust';
 import { commandApproval } from '@agent/runtime/loop/toolGuard';
-import { operationOf } from '@agent/runtime/requests';
+import { operationOf, operationPermission } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { refusalCopy } from '@tools/approval/refusalCopy';
-import { Approvals } from '@shared/session/runHistory';
 import { shortPluginId, ToolError, type RequestPayload } from '@shared/schemas';
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault } from '@tools/core/inputSchema';
@@ -132,7 +131,7 @@ const listingLine = (plugin: PluginListing, table: ToolTable): string => {
 /**
  * Whether the person trusts `review`'s plugin as it is now, asked as
  * itself: the session's policy first, as for any call
- * (`Approvals.permission`), and then the person, asked once. A refusal is
+ * (`operationPermission`), and then the person, asked once. A refusal is
  * the call's failure, with its reason. Trusting native code is a person's
  * own answer, whatever the policy and grants (`operationOf`); where no
  * person can be asked, the call fails and says who can enable it.
@@ -156,14 +155,16 @@ const trusted = Effect.fn('plugin_manager.trusted')(function* (
     },
   };
   const operation = operationOf(payload) ?? 'call';
-  const answer = (yield* Approvals).permission(runId, operation, call.hook);
+  const answer = yield* operationPermission(runId, operation, call.hook);
   if (answer === 'allow') return true;
-  if (operation === 'trust' && answer !== 'ask')
+  if (operation === 'trust' && answer !== 'present')
     return yield* new ToolError(
       `Trusting the native module of ${review.name} takes the user's own answer, and this run cannot ask them: ${answer.reason.replace(/\.$/, '')}. The user must enable ${review.name} themselves, outside this run.`,
     );
   const decision =
-    answer === 'ask' ? (yield* call.requests.open(payload)).decision : answer;
+    answer === 'present'
+      ? (yield* call.requests.open(payload)).decision
+      : answer;
   if (decision.action === 'approve') return true;
   const copy = refusalCopy('Plugin change', decision);
   return yield* new ToolError(

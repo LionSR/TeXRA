@@ -1,8 +1,9 @@
 /**
- * The shape of a session's approvals: a run's grants and the one reading
- * of the policy. Built by `sessionApprovals` (`runApprovalQueue.ts`) and
- * `sessionPermission` (`agent/runtime/requests.ts`); its tag is `Approvals`
- * (`shared/session/runHistory.ts`).
+ * The shape of a session's approvals: a run's grants and the policy its
+ * requests are decided under. Built by `sessionApprovals`
+ * (`runGrants.ts`); its tag is `Approvals`
+ * (`shared/session/runHistory.ts`). The one reading of the policy for an
+ * operation is `operationPermission` (`agent/runtime/requests.ts`).
  */
 
 import type {
@@ -95,13 +96,3 @@ export interface SessionApprovals {
    */
   policy(runId?: RunId): ApprovalPolicy;
 }
-
-/** The session's approvals, with the one reading of the policy
- *  (`sessionPermission`). */
-export type ApprovalsWithPermission = SessionApprovals & {
-  readonly permission: (
-    runId: RunId,
-    operation: ApprovalOperation,
-    hook: HookAnswer,
-  ) => 'allow' | 'ask' | { readonly action: 'deny'; readonly reason: string };
-};

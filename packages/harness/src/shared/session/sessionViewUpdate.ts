@@ -22,7 +22,6 @@
 
 import { Equal, type Types } from 'effect';
 import {
-  MESSAGE_TYPES,
   programOf,
   listingKeyOf,
   isTranscriptEvent,
@@ -62,7 +61,6 @@ import {
   clearLiveText,
   finishOpenCompactions,
   repaintOpenCards,
-  transcriptActivity,
 } from './transcriptReads';
 import {
   emptyTranscript,
@@ -298,12 +296,19 @@ function runWork(u: Update, runId: RunId): RunWork {
   return work;
 }
 
-/** The run's transcript working state, with the arrays this call owns. A
- *  card can be open only while the run's rows say it is running, so a turn
- *  that is over with one open is a run nobody holds: interrupted. */
+/** The run's transcript working state, with the arrays this call owns and
+ *  what its rows read of the view. A card can be open only while the run's
+ *  rows say it is running, so a turn that is over with one open is a run
+ *  nobody holds: interrupted. */
 function transcriptWork(u: Update, runId: RunId): TranscriptWork {
   const work = runWork(u, runId);
-  return { ix: work.transcript, owned: u.owned, interrupted: work.turnOver };
+  return {
+    ix: work.transcript,
+    owned: u.owned,
+    debug: u.view.debug,
+    runLabels: u.view.runs,
+    interrupted: work.turnOver,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -490,7 +495,7 @@ function withAggregates(u: Update, run: RunView): RunView {
   // the transcript's boundary; one whose holder went away has written no
   // such row, so its open cards read as interrupted until a holder returns.
   const tWork = transcriptWork(u, next.id);
-  const cards = repaintOpenCards(next.transcript, tWork, u.view.runs);
+  const cards = repaintOpenCards(next.transcript, tWork);
   const transcript = turnOver ? finishOpenCompactions(cards, tWork) : cards;
   return withTranscriptFacts(
     u,
@@ -561,11 +566,7 @@ function operationalLatestLine(
       if (line) return line;
       continue;
     }
-    if (
-      row.kind === 'error' ||
-      ((row.kind === 'assistant' || row.kind === 'log') &&
-        row.messageType === MESSAGE_TYPES.DEFAULT)
-    ) {
+    if (row.kind === 'error' || row.kind === 'log') {
       const line = nonEmpty(rowHeadline(row));
       if (line) return line;
     }
@@ -583,11 +584,8 @@ function latestConversationLine(
     const headline = rowHeadline(row);
     if (headline.trim().length === 0) continue;
     if (row.kind === 'user') return headline;
-    const response =
-      (row.kind === 'assistant' || row.kind === 'log') &&
-      row.messageType === MESSAGE_TYPES.MODEL_RESPONSE;
     if (
-      response &&
+      row.kind === 'assistant' &&
       (index < finalRows || isFinalRow(row, index < rows.length - 1))
     ) {
       return headline;
@@ -623,20 +621,26 @@ function advanceFinalRows(
 }
 
 /** The transcript-derived fields of a run, after its rows moved or its turn
- *  started or ended: `finalRows`, `toolCalls`, `thinkingActive`,
- *  `compactingActive` and `latestLine`. Once the turn is over nothing streams
- *  or compacts. */
+ *  started or ended: `finalRows`, `toolCalls`, `thinkingActive` (its newest
+ *  thinking row streams), `compactingActive` and `latestLine`. Once the turn
+ *  is over nothing streams or compacts. */
 function withTranscriptFacts(u: Update, run: RunView): RunView {
   const { transcript } = run;
-  const { turnOver } = runWork(u, run.id);
+  const work = runWork(u, run.id);
+  const { turnOver } = work;
   const finalRows = advanceFinalRows(
     transcript.rows,
     transcript.finalRows,
     turnOver,
   );
-  const activity = transcriptActivity(transcript, transcriptWork(u, run.id).ix);
-  const thinkingActive = !turnOver && activity.thinkingActive;
-  const compactingActive = !turnOver && activity.compactingActive;
+  const thinking = transcript.rows.findLast((row) => row.kind === 'thinking');
+  const thinkingActive =
+    !turnOver && thinking?.kind === 'thinking' && thinking.streaming;
+  const compactingActive =
+    !turnOver &&
+    work.transcript.compactionState.blocks.some(
+      (block) => block.status === 'running',
+    );
   const latestLine =
     latestConversationLine(transcript.rows, finalRows) ??
     operationalLatestLine(transcript.rows) ??
@@ -661,7 +665,6 @@ function applyTextChunk(u: Update, chunk: TextChunk): boolean {
     run.transcript,
     transcriptWork(u, run.id),
     chunk,
-    u.view.runs,
   );
   if (applied.outcome === 'repainted')
     setRun(u, { ...run, transcript: applied.transcript });
@@ -938,10 +941,6 @@ function applyTranscriptRow(u: Update, event: DisplayRow): boolean {
     run.transcript,
     transcriptWork(u, run.id),
     event,
-    {
-      debug: u.view.debug,
-      runLabels: u.view.runs,
-    },
   );
   u.view.transcriptSeq = writable(u, u.view.transcriptSeq).set(
     event.aggregateId,

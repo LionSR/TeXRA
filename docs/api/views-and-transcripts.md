@@ -34,7 +34,7 @@ function formatRow(row: TranscriptRow): string {
       return `[tool:${row.toolUse.toolName}] status=${row.log.status} headline="${headline}" sections=[${sections}]`;
     }
     case 'error':
-      return `[error] ${row.summary.oneLine}`;
+      return `[error] ${row.summary.full}`;
     default:
       return `[${row.kind}] ${headline}`;
   }

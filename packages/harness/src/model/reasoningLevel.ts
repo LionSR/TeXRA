@@ -31,7 +31,6 @@ import { type AppSignals, emitAppSignal } from '@platform/appSignals';
  */
 export const REASONING_LEVELS_KEY = {
   key: 'reasoningLevels',
-  slot: 'globalState',
   schema: decodingDefault(Schema.Record(Schema.String, Schema.Unknown), {}),
 } as const satisfies StateKey<Readonly<Record<string, unknown>>>;
 

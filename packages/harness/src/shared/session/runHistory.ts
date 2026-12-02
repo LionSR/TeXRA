@@ -30,7 +30,7 @@ import {
   type RunState,
 } from './runState';
 import type { Alongside, Append } from './sessionEvents';
-import type { ApprovalsWithPermission } from './sessionApprovals';
+import type { SessionApprovals } from './sessionApprovals';
 import type { SessionLogShape } from './sessionLog';
 import type { SessionViewAccessShape } from './sessionViewAccess';
 
@@ -301,10 +301,9 @@ export class RunHistory extends Context.Service<
 
 /** The session's approvals: approval policy, prompt lanes and each run's
  *  grants. */
-export class Approvals extends Context.Service<
-  Approvals,
-  ApprovalsWithPermission
->()('@texra-ai/worldline/session/Approvals') {}
+export class Approvals extends Context.Service<Approvals, SessionApprovals>()(
+  '@texra-ai/worldline/session/Approvals',
+) {}
 
 /** The session log: the session's doors to its store, on its one publisher,
  *  which the run history commits through. */

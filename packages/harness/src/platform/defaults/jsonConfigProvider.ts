@@ -74,27 +74,19 @@ export class JsonConfigProvider implements ConfigProvider {
     this.catalog = catalog;
   }
 
-  private storedKey(key: string): string {
-    return `${this.catalog.namespace}.${key}`;
-  }
-
   get<T>(key: string): T {
-    const storedKey = this.storedKey(key);
+    const storedKey = this.catalog.storedKey(key);
     const row = this.catalog.byKey(key);
     const projectValue = this.workspaceStore.get(storedKey);
     const layers =
       row?.configTarget === 'local'
         ? [this.localStore, this.globalStore]
         : [this.globalStore];
-    const stored = [
+    // cast: the caller names the value type of the key it reads.
+    return [
       ...(projectValueIgnored(row, projectValue) ? [] : [projectValue]),
       ...layers.map((store) => store.get(storedKey)),
-    ].find(Predicate.isNotUndefined);
-    // An absent key reads as its default only when a config file owns it.
-    const absent =
-      row?.slot === 'config' ? this.catalog.defaultOf(key) : undefined;
-    // cast: the caller names the value type of the key it reads.
-    return (stored === undefined ? absent : stored) as T;
+    ].find(Predicate.isNotUndefined) as T;
   }
 
   update<T>(
@@ -107,7 +99,7 @@ export class JsonConfigProvider implements ConfigProvider {
       local: this.localStore,
       workspace: this.workspaceStore,
     }[target];
-    const storedKey = this.storedKey(key);
+    const storedKey = this.catalog.storedKey(key);
     // A store treats `undefined` as a delete.
     return store.set(storedKey, value).pipe(
       Effect.mapError(
@@ -123,7 +115,7 @@ export class JsonConfigProvider implements ConfigProvider {
   }
 
   inspect<T = unknown>(key: string): ConfigInspection<T> {
-    const storedKey = this.storedKey(key);
+    const storedKey = this.catalog.storedKey(key);
     const inspection: ConfigInspection = {
       globalValue: this.globalStore.get(storedKey),
       workspaceValue: this.workspaceStore.get(storedKey),

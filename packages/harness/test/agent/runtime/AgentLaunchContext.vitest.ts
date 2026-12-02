@@ -6,7 +6,7 @@ import {
   AgentConfigSchema,
   runBypasses,
 } from '@texra-ai/worldline/schemas';
-import { goalGrant, humanGrant } from '@agent/runtime/runApprovalQueue';
+import { goalGrant, humanGrant } from '@agent/runtime/runGrants';
 
 import { activationRows, registerRun } from '@agent/storage/runLifecycle';
 import {

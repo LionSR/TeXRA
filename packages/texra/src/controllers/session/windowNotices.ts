@@ -66,7 +66,6 @@ const SilencedSchema = decodingDefault(Schema.Boolean, false);
 const silencedFlag = (key: string) =>
   ({
     key: `instruction.${key}`,
-    slot: 'globalState',
     schema: SilencedSchema,
   }) as const satisfies StateKey<boolean>;
 

@@ -21,6 +21,7 @@ import { HttpClient, HttpClientError, HttpClientRequest } from 'effect/http';
 import { UsageLog, UsageRecordSchema } from '@texra-ai/worldline/host';
 import {
   randomizedExponentialBackoff,
+  Settings,
   withLogChannel,
   type AppState,
   type ConfigProvider,
@@ -194,13 +195,9 @@ const isTelemetryEnabledBySetting = Effect.fnUntraced(function* (
   if (yield* telemetryOptOutEnvVar(env)) return false;
 
   // Which scope answers is the config store's rule (`projectValueIgnored`):
-  // a project file may opt out but never opt in. The config files are
-  // hand-edited raw JSON, so a mistyped `"false"` must not read as consent.
-  const value = config.get<unknown>(TELEMETRY_ENABLED_SETTING.key);
-  if (typeof value === 'boolean') return value;
-  return yield* Effect.logWarning(
-    `Ignoring non-boolean ${TELEMETRY_ENABLED_SETTING.key} (got ${typeof value}); treating usage logging as disabled`,
-  ).pipe(withLogChannel(CHANNEL), Effect.as(false));
+  // a project file may opt out but never opt in. A value that is not a
+  // boolean reads as off by the row's own `invalidValue`.
+  return Settings.getConfig(config, TELEMETRY_ENABLED_SETTING);
 });
 
 /** Why usage logging is off, or `null` when it is on. */
