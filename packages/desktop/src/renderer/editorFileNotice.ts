@@ -8,6 +8,7 @@ import { getBasename, extractErrorMessage } from '@texra-ai/worldline/schemas';
 import '@awesome.me/webawesome/dist/components/callout/callout.js';
 import { html, nothing, render, type TemplateResult } from 'lit';
 
+import { statusGlyph } from '@ui/copy/runStatus';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import type { IconName } from '@ui/wa/iconNames';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -27,7 +28,7 @@ export function renderNoticeCallout(
   buttons: unknown = nothing,
 ): TemplateResult {
   return html`<wa-callout variant="danger" size="s" role="alert">
-    ${waIcon('circle-exclamation', { slot: 'icon' })}
+    ${waIcon(statusGlyph({ tone: 'danger' }), { slot: 'icon' })}
     <span class="desktop-editor-notice-text">${message}</span>
     ${buttons}
   </wa-callout>`;

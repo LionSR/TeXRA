@@ -40,6 +40,11 @@ lands.
    2026-11-28 run gave the "Failed to render" entry,
    `progress/formatters/index.ts`, the warning tone's glyph to match its
    warning colours.)
+   Landed 2026-12-02: every ready, set or installed mark is the success
+   tone's glyph (`statusGlyph`) in the tone's colour, through
+   `statusMarkStyles` (`wa/statusIcons.ts`); a missing LaTeX dependency is
+   the danger tone's. `--color-status-ok`, `--color-status-error`, the
+   testing bridge tokens and `statusCheckIconStyles` are gone.
 7. **Closed.** `toneVariant` (`wa/waVariant.ts`) maps a `RunTone` to a
    badge or tag variant; the approval badge reads the waiting status's
    glyph and name.

@@ -41,6 +41,11 @@ Each entry changes something a user sees unless it says otherwise.
    green. `--color-status-ok` is the editor's test colour on purpose, so
    which mark and which green stay is a design call (entry 6 of the
    2026-11-25 note).
+   Landed 2026-12-02: every ready, set or installed mark is the success
+   tone's glyph (`statusGlyph`) in the tone's colour, through
+   `statusMarkStyles` (`wa/statusIcons.ts`); a missing LaTeX dependency is
+   the danger tone's. `--color-status-ok`, `--color-status-error`, the
+   testing bridge tokens and `statusCheckIconStyles` are gone.
 6. **A tag without an icon has no helper.** Four settings files write
    `<wa-tag size="s">` themselves (`SubscriptionSection.ts`, `PluginCard.ts`,
    `LaTeXTab.ts`, `SkillsTab.ts`, the last with no variant);

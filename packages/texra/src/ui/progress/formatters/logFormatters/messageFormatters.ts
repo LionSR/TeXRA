@@ -24,6 +24,7 @@ import {
   messageSenderLabel,
 } from '@ui/copy/messageSender';
 import { errorRowText } from '@ui/copy/modelAccess';
+import { statusGlyph } from '@ui/copy/runStatus';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import type { IconName } from '@ui/wa/iconNames';
@@ -177,7 +178,7 @@ export function formatErrorTemplate(row: ErrorRow): TemplateResult {
   // prettier-ignore
   const copyButton = buildCopyButton('Copy error details', rawContent);
   // prettier-ignore
-  const summaryTemplate = html`<div slot="summary" class="details-summary message-header"><span class="message-label">${waIcon('circle-exclamation', { className: 'icon' })}${labelSpan}</span>${messageTimestamp(timestamp)}${copyButton}</div>`;
+  const summaryTemplate = html`<div slot="summary" class="details-summary message-header"><span class="message-label">${waIcon(statusGlyph({ tone: 'danger' }), { className: 'icon' })}${labelSpan}</span>${messageTimestamp(timestamp)}${copyButton}</div>`;
   // prettier-ignore
   return html`<wa-details appearance="plain" icon-placement="end" class="banner-details banner-details--error tone-danger message-disclosure">${summaryTemplate}${contentTemplate}</wa-details>`;
 }

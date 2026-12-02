@@ -9,6 +9,7 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 import { credentialOriginLabel } from '@ui/copy/credentials';
 import { statusGlyph, type StatusLook } from '@ui/copy/runStatus';
 import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMessages';
+import { toneStyles } from '@ui/styles/toneStyles';
 import { waSpinner } from '@ui/wa/spinner';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
@@ -66,13 +67,13 @@ interface SetStatusIconOptions<Status extends string, Success extends Status> {
   /** A tag's label for every other status: total, so a new status is a
    *  compile error here instead of a check. */
   readonly fallbacks: Readonly<Record<Exclude<Status, Success>, string>>;
-  /** Tooltip text for the green check rendered for `success`. */
+  /** Tooltip text for the success mark rendered for `success`. */
   readonly title: string;
 }
 
 /**
- * Render a green-check wa-icon for the `success` status, or a labeled wa-tag
- * using the status's fallback otherwise.
+ * Render the success tone's mark for the `success` status, or a labeled
+ * wa-tag using the status's fallback otherwise.
  */
 export function renderSetStatusIcon<
   Status extends string,
@@ -86,8 +87,8 @@ export function renderSetStatusIcon<
   if (status === success) {
     // `label` exposes the check's meaning to assistive technology; `title`
     // alone is a hover-only tooltip on an otherwise aria-hidden icon.
-    return waIcon('check', {
-      className: 'status-check-icon',
+    return waIcon(statusGlyph({ tone: 'success' }), {
+      className: 'status-mark tone-success',
       label: title,
       title,
     });
@@ -97,10 +98,14 @@ export function renderSetStatusIcon<
   return renderStatusBadge({ label });
 }
 
-export const statusCheckIconStyles: CSSResult = css`
-  .status-check-icon {
-    color: var(--wa-color-success-fill-loud);
-    font-size: 1em;
+/** An element classed `status-mark tone-<tone>` paints its text and glyph
+ *  in that tone's colour: the one colour a status shows in a settings row,
+ *  a plugin card or the welcome page. */
+export const statusMarkStyles: CSSResult = css`
+  ${toneStyles}
+
+  .status-mark {
+    color: var(--tone-color);
   }
 `;
 

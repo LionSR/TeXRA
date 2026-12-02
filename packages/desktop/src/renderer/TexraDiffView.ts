@@ -8,6 +8,7 @@ import { loadMonaco, type MonacoModule } from '@ui/monaco/monacoLoader';
 import { commonViewStyles, designTokens } from '@ui/styles';
 
 // Local imports - shared Web Awesome helpers
+import { statusGlyph } from '@ui/copy/runStatus';
 import { renderEmptyState } from '@ui/wa/emptyState';
 import { renderLoadingState } from '@ui/wa/loadingState';
 import { applyMonacoTheme } from './monacoTheme';
@@ -116,7 +117,7 @@ export class TexraDiffView extends LitElement {
   override render(): TemplateResult {
     if (this.errorMessage) {
       return renderEmptyState({
-        icon: 'circle-exclamation',
+        icon: statusGlyph({ tone: 'danger' }),
         title: 'Failed to load diff editor',
         body: this.errorMessage,
         headingTag: 'h3',

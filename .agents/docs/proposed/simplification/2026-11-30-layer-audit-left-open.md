@@ -101,6 +101,8 @@ What follows is left open, in the order worth taking.
 - **The desktop builds "(waiting on you)" twice**
   (`packages/desktop/src/renderer/main.ts`,
   `packages/desktop/src/renderer/desktopShell.ts`).
+  Landed 2026-12-02: both buttons are `revealButton` (since 2026-11-30),
+  whose badge now takes the waiting status's tone from `runStatusLook`.
 - **The extension tests for LaTeX files with a `**/*.tex` glob**
   (`packages/extension/src/frontend/setup.ts`), a new site for item 8 of
   the 2026-11-29 responsibility note.

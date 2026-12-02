@@ -35,6 +35,7 @@ import {
 // Local imports - shared webview toolkit
 import { settingsBannerStyles } from '@ui/styles';
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
+import { statusGlyph, type StatusLook } from '@ui/copy/runStatus';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderLoadingState } from '@ui/wa/loadingState';
@@ -43,7 +44,7 @@ import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
 import {
   renderSetStatusIcon,
   renderStatusBadge,
-  statusCheckIconStyles,
+  statusMarkStyles,
 } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 // Registers <copy-button>, the one Copy every view draws.
@@ -135,7 +136,7 @@ export class LaTeXTab extends TexraSignalElement {
   static override styles = [
     TexraSignalElement.styles,
     settingsBannerStyles,
-    statusCheckIconStyles,
+    statusMarkStyles,
     latexTabStyles,
   ];
 
@@ -190,6 +191,7 @@ export class LaTeXTab extends TexraSignalElement {
     const advice = workshop || installed ? null : this.adviceFor(key);
     const guideText = advice?.guide;
     const detectedPaths = installed ? this.getDetectedPaths(dep) : [];
+    const look: StatusLook = { tone: installed ? 'success' : 'danger' };
     // The command shows once its package manager is installed.
     const installCmd = this.settings.platformManagerInstalled
       ? (advice?.command ?? null)
@@ -219,8 +221,8 @@ export class LaTeXTab extends TexraSignalElement {
     return html`
       <div class="dependency-card">
         <div class="dependency-row">
-          ${waIcon(installed ? 'check' : 'circle-exclamation', {
-            className: `dependency-icon ${installed ? 'installed' : 'missing'}`,
+          ${waIcon(statusGlyph(look), {
+            className: `dependency-icon status-mark tone-${look.tone}`,
           })}
           <div class="dependency-info">
             <div class="dependency-name">${name}</div>

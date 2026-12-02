@@ -30,12 +30,6 @@ export const designTokens: CSSResult = css`
     --color-added: var(--wa-color-chart-green);
     --color-removed: var(--wa-color-chart-red);
 
-    /* Status indicators (dependency installed/missing, tool available/missing).
-       Distinct from --color-success/--color-error: these use the editor
-       "testing" palette so green/salmon status icons match the host theme. */
-    --color-status-ok: var(--wa-color-testing-passed);
-    --color-status-error: var(--wa-color-testing-failed);
-
     /* Diff foreground colors (added/removed/modified lines in tool diffs). */
     --color-diff-added: var(--wa-color-git-added);
     --color-diff-removed: var(--wa-color-git-deleted);
