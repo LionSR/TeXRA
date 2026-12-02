@@ -1174,8 +1174,8 @@ const LaunchNoticeSchema: Struct<{ readonly event: Literal<"requestShowInstructi
 
 ## listingTypeOf
 
-The listing type the fold keys `latest` by, from the kind's listing class,
-or null for a kind the listing leaves out. `plugin.fact` holds several
+The listing type the session view keys `latest` by, from the kind's listing
+class, or null for a kind the listing leaves out. `plugin.fact` holds several
 kinds on one type, so it is read grouped by kind as well (`listingKeyOf`,
 `Database`).
 
@@ -1643,7 +1643,7 @@ function providerRegionSetting(
 
 A runtime value as a host or an embedder holds it: read-only all the
 way down, every map, array, and record included. The value itself is not copied
-(the fold publishes immutable levels); the type is what keeps a write
+(the session view publishes immutable levels); the type is what keeps a write
 from reaching it. A primitive stays itself, so a branded id (a `RunId`)
 is still that id.
 
@@ -2016,8 +2016,8 @@ const RunPositionSchema: Literals<readonly ["ready", "running", "waiting"]>
 
 The canonical run configuration (`RunRecordFieldsSchema`, the `run.config`
 row's field): a real `AgentConfig` for agent runs, the honest minimal
-record for everything else. The union keeps the strict non-agent arm
-first: the agent arm's decoding defaults would fabricate an agent config
+record for everything else. The union keeps the strict non-agent case
+first: the agent case's decoding defaults would fabricate an agent config
 out of any object.
 
 ```ts
@@ -2079,7 +2079,7 @@ type RuntimeCommand = typeof RuntimeCommandSchema.Type;
 
 ## RuntimeCommandSchema
 
-Every command a surface issues to its session's runtime, one arm per
+Every command a surface issues to its session's runtime, one case per
 `group.action` tag.
 
 ```ts
@@ -2184,7 +2184,7 @@ type SessionTitleState = 'idle' | 'running' | 'approval';
 
 ## SessionView
 
-One published level of the session's fold: an immutable value.
+One published level of the session's view: an immutable value.
 
 ```ts
 type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
@@ -2600,8 +2600,8 @@ const TraceMissingSchema: Literals<readonly ["no_record", "no_rows"]>
 
 ## TraceRow
 
-One session arm as the trace carries it, distributive over `T`: an
-{@link AgentEvent} arm, or the `run.end` a {@link ResultEvent} names. A
+One session case as the trace carries it, distributive over `T`: an
+{@link AgentEvent} case, or the `run.end` a {@link ResultEvent} names. A
 row the run's state is applied from is never one: the trace is the
 display door, and those rows commit through the run's cell
 (`runEventDraft`, typed to an unfolded draft, refuses any other).
