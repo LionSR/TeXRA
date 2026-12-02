@@ -26,7 +26,6 @@ export type PluginEnv = Pick<SettingsStores, 'globalState'> & {
 /** The install record's key; its value is every installed plugin. */
 export const INSTALLED_PLUGINS_KEY = Object.freeze({
   key: 'plugins.installed',
-  slot: 'globalState',
   schema: Schema.Array(InstalledPluginSchema),
 } as const satisfies StateKey<readonly InstalledPlugin[]>);
 

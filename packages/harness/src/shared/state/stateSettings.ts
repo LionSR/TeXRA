@@ -47,16 +47,15 @@ export type SettingStore =
   | 'globalState';
 
 /**
- * One stored key: where it lives and what its stored value decodes to. A
- * key that is not a setting (a stored record, a flag) is one of these beside
- * its owner, read with `Settings.state`; a setting row is one with copy.
+ * One stored key and what its stored value decodes to. A key that is not a
+ * setting (a stored record, a flag) is one of these beside its owner, read
+ * with `Settings.state` from the store its owner holds; a setting row is one
+ * with a slot and copy.
  */
 export interface StateKey<A = unknown> {
   /** The key, relative to its catalog's namespace (`memory.enabled`), which
    *  the stores add (`<namespace>.memory.enabled`). */
   readonly key: string;
-  /** Where the value is stored, the same on every host. */
-  readonly slot: SettingStore;
   /**
    * The schema, carrying validation, any bounds, and the decoding default
    * applied when the key is absent: decoding `undefined` yields that
@@ -67,6 +66,8 @@ export interface StateKey<A = unknown> {
 
 /** One setting, whose schema decodes its stored value to an `A`. */
 export interface SettingRow<A = unknown> extends StateKey<A> {
+  /** Where the value is stored, the same on every host. */
+  readonly slot: SettingStore;
   /** Value to use after warning about an invalid stored setting, when an absent default could grant more access. */
   readonly invalidValue?: A;
   /** Short sentence-case label every settings UI shows for the row. */

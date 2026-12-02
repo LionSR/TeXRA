@@ -9,7 +9,6 @@ import type { StateKey } from '@texra-ai/worldline/schemas';
  *  resets it. */
 const INSTALL_ID_KEY = {
   key: 'telemetry.installId',
-  slot: 'globalState',
   schema: Schema.String.check(
     Schema.isPattern(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,

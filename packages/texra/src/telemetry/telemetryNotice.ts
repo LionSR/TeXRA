@@ -24,7 +24,6 @@ import {
 /** Set once the first-run telemetry notice has been shown on this machine. */
 const NOTICE_SHOWN_KEY = {
   key: 'telemetry.noticeShown',
-  slot: 'globalState',
   schema: decodingDefault(Schema.Boolean, false),
 } as const satisfies StateKey<boolean>;
 
