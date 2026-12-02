@@ -73,15 +73,17 @@ the attachment, so even the TUI loses nothing.
 
 The 2026-12-01 layers note left this "because the TUI declaration is outside
 this part's charter." That is not the real blocker. The blocker is the test
-support: the direct `attachInteractions` callers are three suites
+support: the direct `attachInteractions` callers are four suites
 (`TuiApprovalRetry.vitest.ts`, `support/testKernel.ts` `isolatedTestSession`,
-`support/storeFaults.ts`), and the hosts they attach carry a `dispose` that
-does real cleanup — `createTuiHostInteractions`'s `dispose: attached.close`
-(closes the pending-request follower and the own-key switches) and the trace
-recorder's `dispose: () => trace.close()`
-(`support/sessionTestUtils.ts`). Removing the attach-release `dispose` call
-means every suite that attaches such a host must close it itself, and the
-trace recorder is used widely. So the cut is behavior-preserving in production
+`support/storeFaults.ts`, and `HumanPromptProgressEvents.vitest.ts`). The first
+three attach hosts that carry a `dispose` doing real cleanup —
+`createTuiHostInteractions`'s `dispose: attached.close` (closes the
+pending-request follower and the own-key switches) and the trace recorder's
+`dispose: () => trace.close()` (`support/sessionTestUtils.ts`) — while the
+fourth attaches a recording host with no `dispose` (`createRecordingHost`,
+`agent/progressTestUtils.ts`), so it is unaffected. Removing the attach-release
+`dispose` call means every suite that attaches a disposable host must close it
+itself, and the trace recorder is used widely. So the cut is behavior-preserving in production
 but a broad change to the test support's lifetime handling — it needs a pass
 over those helpers (make each attach register its own dispose finalizer, as
 production already does) and a full `npm test`, not a scoped sweep. Deferred
