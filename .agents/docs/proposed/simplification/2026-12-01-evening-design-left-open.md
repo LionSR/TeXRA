@@ -70,6 +70,10 @@ Open, in the order worth taking:
    the binding (`modelId`, `backend`, `declinedRoutes`) would state it once.
    Left because the fork is a child run, which another part of this sweep
    owns.
+   Landed 2026-12-02: `configRow` takes the bound model (`modelId` with the
+   `RunBinding`) and spells the row's model and binding once; the opening,
+   the model switch and the rebind pass what they bound, and the fork names
+   its source's model beside the cut's binding.
 5. **The opening's two fresh paths end alike.** A fork's opening
    (`runLoop.ts:368`) and a conversation's or script's (`:459`) each build
    their rows as what leads, then the `run.config` and `turn.ready`, then

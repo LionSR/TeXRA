@@ -240,7 +240,8 @@ export const forkRun = Effect.fn('forkRun')(function* (
     // registration built it for a source that never bound.
     state.backend === null
       ? config
-      : configRow(runId, record, record.model, {
+      : configRow(runId, record, {
+          modelId: record.model,
           backend: state.backend,
           declinedRoutes: state.declinedRoutes,
         }),
