@@ -564,7 +564,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         const compacts = consumedRows(runId, 'compact');
         const requests = compacts(input.controls, { kind: 'applied' });
         const before = state.commit;
-        state = yield* compactAtBoundary(cell, bound, requests);
+        state = yield* compactAtBoundary(cell, requests);
         // An edit dropped the context updates: a new step renders them.
         if (state.offeredContext === null) {
           step = yield* stepFor(run, state, false);
