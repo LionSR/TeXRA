@@ -111,9 +111,9 @@ Accepted exceptions under §15 of
   log covers the item types that are tools
   (`packages/texra/src/tools/agentCli/codex.ts:169`, whose item table is
   total over the SDK's union).
-- **The earlier-build scan's fact header**
-  (`Result.getOrUndefined(decodeFactHeader(...))`,
-  `packages/harness/src/controllers/session/rowReader.ts:230`): a payload
+- **The earlier-build scan's fact header** (the `json_valid`/`json_type`
+  `CASE` guard in `earlierFactRuns`,
+  `packages/harness/src/controllers/session/rowCodec.ts`): a payload
   whose header does not decode is not an earlier build's fact, and the
   read that meets its row reports it as damaged with its cause.
 
