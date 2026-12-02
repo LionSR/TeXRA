@@ -13,7 +13,7 @@
  * a compaction activity. The fork seed (`forkRun.ts`) is the one other
  * writer of a `context.edit`, as a run's first row.
  */
-import { Cause, Effect, Exit } from 'effect';
+import { Cause, Effect, Exit, ScopedRef } from 'effect';
 
 import { startCompactionActivity } from '@agent/trace/traceLogs';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
@@ -366,11 +366,13 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
 });
 
 /**
- * After a request the window could not hold: compact once per turn and
- * answer with the state to send again, or null (the turn fails).
+ * After a request the window could not hold: compact once per turn, on the
+ * binding now in force (a person's retry inside the turn may have rebound
+ * the run, and the summary goes out on that binding), and answer with the
+ * state to send again, or null (the turn fails).
  */
 export const compactAfterOverflow = Effect.fn('compaction.afterOverflow')(
-  function* (cell: RunCell, bound: BoundModel) {
+  function* (cell: RunCell) {
     const state = yield* cell.current;
     const error = state.invocation?.current.failed?.error;
     if (
@@ -379,6 +381,7 @@ export const compactAfterOverflow = Effect.fn('compaction.afterOverflow')(
       error.kind !== 'context-overflow'
     )
       return null;
+    const bound = yield* ScopedRef.get((yield* AgentRun).model);
     const compacted = yield* compact(cell, bound, 'overflow', []);
     // Its edit is what marks the turn compacted: none landed without it.
     return compacted.overflowCompacted ? compacted : null;

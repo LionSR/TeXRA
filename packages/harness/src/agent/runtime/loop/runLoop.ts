@@ -594,7 +594,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       if (outcome.kind === 'cancelled')
         return { state, outcome: RUN_OUTCOME.CANCELLED } as const;
       if (outcome.kind !== 'failed') continue;
-      const compacted = yield* compactAfterOverflow(cell, bound);
+      const compacted = yield* compactAfterOverflow(cell);
       if (compacted === null)
         return { state, outcome: RUN_OUTCOME.FAILED } as const;
       state = compacted;

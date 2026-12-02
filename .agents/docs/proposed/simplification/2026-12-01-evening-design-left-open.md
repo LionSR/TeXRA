@@ -42,6 +42,10 @@ Open, in the order worth taking:
    itself and takes only the cell. It changes the output limit of a summary
    made after a personal-key retry that then overflowed, so it is a
    behavior change to take on its own.
+   Landed 2026-12-02: `compactAfterOverflow` reads `run.model` and takes
+   only the cell; a regression test in
+   `packages/harness/test/agent/followUp/ToolUseProgressEvents.vitest.ts`
+   rebinds through a person's retry before the overflow.
 2. **`consume` normalizes a failed stream's cause, and `tryAttempt` does it
    again.** `consume` reads its stream's exit with `readCause` and re-raises
    each kind (`ModelInvoker.ts:285`, `:289`), and `tryAttempt` reads the
