@@ -26,7 +26,6 @@ const ITEM_ICONS: Readonly<Record<StatItem['key'], IconName>> = {
   maxTokens: 'arrow-down',
   utilization: 'chart-pie',
   contextWindow: 'window-maximize',
-  details: 'circle-info',
 };
 
 /**
