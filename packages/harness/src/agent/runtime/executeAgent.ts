@@ -33,7 +33,7 @@ import {
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { RunRows } from '@shared/session/runRowsShape';
 import { SessionLog } from '@shared/session/runHistory';
-import type { UnfoldedDraft } from '@shared/session/sessionEvents';
+import type { NonStateDraft } from '@shared/session/sessionEvents';
 import { parseWorkingDirectory } from '@tools/pathResolution';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
@@ -155,7 +155,7 @@ const enterRun = Effect.fn('enterRun')(function* (
   const enter: RunLaunch['entry']['enter'] = (commit) => {
     // How many held events the batch took, counted as its job reads them.
     let carried = 0;
-    const alongside = Effect.sync((): readonly UnfoldedDraft[] => {
+    const alongside = Effect.sync((): readonly NonStateDraft[] => {
       const events = held ?? [];
       carried = events.findIndex((e) => e.type.startsWith('stream.'));
       if (carried < 0) carried = events.length;

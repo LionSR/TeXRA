@@ -1,7 +1,7 @@
 /**
  * The row codec: the one module that knows a stored shape. It turns a validated draft
  * into the column tuple `Database` inserts, and a selected column tuple back
- * into a typed event or a typed refusal, so nothing above it sees a `version`, a
+ * into a typed event or a typed rejection, so nothing above it sees a `version`, a
  * `data` text, an integer aggregate id or the `blob` table, and nothing
  * below it reads a payload field.
  *
@@ -119,7 +119,11 @@ const hasKind = (type: string): type is SessionRowDraft['type'] =>
 
 /** Why this build refuses a row (an earlier build's, a newer build's, or
  *  damaged), `retired` for a display row it skips, or null for one it reads. */
-function rowRefusal({ commit, type, version: stored }: typeof RowSchema.Type) {
+function rowRejection({
+  commit,
+  type,
+  version: stored,
+}: typeof RowSchema.Type) {
   const retired = RETIRED_ROW_KINDS.get(type);
   if (retired === 'display') return 'retired' as const;
   if (retired === 'execution') return new DatabaseRowEarlier({ commit, type });
@@ -316,7 +320,7 @@ export function decodeRow(
     return Result.fail(
       new DatabaseRowEarlier({ commit: row.commit, type: row.type }),
     );
-  const refused = rowRefusal(row);
+  const refused = rowRejection(row);
   if (refused === 'retired') return Result.succeed(undefined);
   if (refused !== null) return Result.fail(refused);
   let data: Record<string, Schema.Json>;

@@ -291,7 +291,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             case 'interrupted':
               return yield* Effect.interrupt;
             case 'refused':
-              return yield* failed.refusal;
+              return yield* failed.rejection;
             case 'defect':
               return yield* Effect.die(failed.defect);
             case 'error':
@@ -696,7 +696,7 @@ export const modelInvokerLayer = (): Layer.Layer<
                 case 'interrupted':
                   return Effect.interrupt;
                 case 'refused':
-                  return Effect.fail(failed.refusal);
+                  return Effect.fail(failed.rejection);
                 case 'defect':
                   return Effect.die(failed.defect);
                 case 'error':

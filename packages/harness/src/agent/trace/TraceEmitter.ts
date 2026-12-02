@@ -29,7 +29,7 @@ import {
   type ToolUseLog,
 } from '@shared/schemas';
 import type { LogOptions } from '@shared/schemas/logPayload';
-import type { UnfoldedDraft } from '@shared/session/sessionEvents';
+import type { NonStateDraft } from '@shared/session/sessionEvents';
 import type { AgentEvent } from '@shared/session/agentEvent';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { truncateSummary } from '@utils/text/stringUtils';
@@ -277,7 +277,7 @@ class StreamHandleImpl implements StreamHandle {
 export function runEventDraft(
   runId: RunId,
   event: AgentEvent,
-): UnfoldedDraft | null {
+): NonStateDraft | null {
   if (event.type === 'stream.chunk') return null;
   return { ...event, aggregateId: runId };
 }

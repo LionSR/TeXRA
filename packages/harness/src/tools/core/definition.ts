@@ -10,7 +10,7 @@ import {
   type ToolDefinition,
   type ToolResult,
 } from '@shared/schemas';
-import { findStorageRefusal } from '@shared/session/runHistory';
+import { findStorageWriteError } from '@shared/session/runHistory';
 import { executed, type ToolAnswer } from '@tools/core/result';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
@@ -70,7 +70,7 @@ export type DefineToolOptions<
 /**
  * Define a tool: validate the model's input against `schema`, run `execute`,
  * and turn ordinary failures into `{ status: 'error' }` feedback.
- * Interruption, run history refusals and database write failures propagate.
+ * Interruption, run history rejections and database write failures propagate.
  *
  * A tool whose `execute` succeeds with a `ToolResult` carrying a `value`
  * hands a script that value in place of `{ output, summary }`; `returns`
@@ -118,7 +118,7 @@ export function defineTool<
           ),
           Effect.catchCause((cause) => {
             if (Cause.hasInterrupts(cause)) return Effect.failCause(cause);
-            if (findStorageRefusal(cause)) return Effect.failCause(cause);
+            if (findStorageWriteError(cause)) return Effect.failCause(cause);
             const error = Cause.squash(cause);
             if (error instanceof Schema.SchemaError) {
               return Effect.succeed<ToolResult>({

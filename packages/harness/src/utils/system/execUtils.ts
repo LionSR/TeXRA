@@ -317,7 +317,7 @@ const awaitOutcome = Effect.fnUntraced(function* (
   );
   // A shell exits only after its lifeline is released, and that waits for
   // both streams to close: until then a background job may still write.
-  const settled = Effect.all([Fiber.join(outFiber), Fiber.join(errFiber)], {
+  const finished = Effect.all([Fiber.join(outFiber), Fiber.join(errFiber)], {
     concurrency: 'unbounded',
   }).pipe(
     Effect.andThen(releaseLifeline(handle)),
@@ -348,13 +348,13 @@ const awaitOutcome = Effect.fnUntraced(function* (
   );
   const timeout = options.timeout ?? 0;
   return yield* timeout > 0
-    ? settled.pipe(
+    ? finished.pipe(
         Effect.timeoutOrElse({
           duration: Duration.millis(timeout),
           orElse: () => Effect.succeed<Outcome>({ _tag: 'TimedOut' }),
         }),
       )
-    : settled;
+    : finished;
 });
 
 /** Spawn the command in the caller's scope and read how it ended. */

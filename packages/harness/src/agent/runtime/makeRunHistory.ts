@@ -25,7 +25,7 @@ import {
   type RunHistory,
   RunHistoryRefused,
   type RunOpening,
-  runRefusal,
+  runWriteError,
   runStateAppend,
 } from '@shared/session/runHistory';
 import {
@@ -93,7 +93,7 @@ function contractViolation(
 /**
  * Every place a `ModelOrigin` binding reaches a durable run history row. The
  * assertion reads these typed positions, never a recursive shape sniff, so an
- * `endpoint` key in tool output or a message body stays data, not a refusal.
+ * `endpoint` key in tool output or a message body stays data, not a rejection.
  */
 function rowOrigins(row: RunHistoryDraft): readonly ModelOrigin[] {
   if (row.type !== 'model.message') return [];
@@ -124,7 +124,7 @@ function rowOrigins(row: RunHistoryDraft): readonly ModelOrigin[] {
  * Every `deployment.endpoint` reaching a run history row carries no userinfo,
  * query string or fragment (`EndpointSchema`'s rule, restated loudly where
  * a row becomes permanent); a non-URL is refused the same way. Returns what
- * the refusal may say: scheme, host and path, and the names of the parts
+ * the rejection may say: scheme, host and path, and the names of the parts
  * that violated it, never the endpoint the check keeps out of durable state.
  */
 function unsafeEndpoint(origin: ModelOrigin): string | null {
@@ -144,7 +144,7 @@ function unsafeEndpoint(origin: ModelOrigin): string | null {
 /**
  * The prepared-history rules over `history` from message `from` on: they
  * are between neighbours, so a suffix starting on a checked message, never
- * on a tool group, re-checks every pair past it; a refusal's detail is still
+ * on a tool group, re-checks every pair past it; a rejection's detail is still
  * the whole parse's, whose indices name the whole history.
  */
 const unprepared = (
@@ -162,7 +162,7 @@ const unprepared = (
   });
 };
 
-/** A closed aggregate's refusal, worded by `runRefusal`; any other rollback
+/** A closed aggregate's rejection, worded by `runWriteError`; any other rollback
  *  stays the write failure it is. */
 const notOwner =
   (runId: RunId) =>
@@ -175,12 +175,12 @@ const notOwner =
   > =>
     Effect.mapError(effect, (failure) =>
       failure instanceof DatabaseAggregateClosed
-        ? runRefusal(runId, failure)
-        : // cast: the instanceof test above ruled the refusal out.
+        ? runWriteError(runId, failure)
+        : // cast: the instanceof test above ruled the rejection out.
           (failure as Exclude<E, DatabaseAggregateClosed>),
     );
 
-/** The refusal of rows that cannot be applied. */
+/** The rejection of rows that cannot be applied. */
 const inconsistent = (runId: RunId, cause: RunHistoryInconsistent) =>
   new RunHistoryRefused({
     reason: 'inconsistent',
@@ -207,8 +207,8 @@ const loaded = Effect.fn('RunHistory.loaded')(function* (
   // with no run history row in it.
   if (state === null) return null;
   if (prepared && state.messages.length > 0) {
-    const refusal = unprepared(run, state.messages);
-    if (refusal !== null) return yield* refusal;
+    const rejection = unprepared(run, state.messages);
+    if (rejection !== null) return yield* rejection;
   }
   return state;
 });
@@ -286,8 +286,8 @@ const commit = Effect.fn('RunCell.commit')(function* (
           : edit.payload.cause === 'fork'
             ? 0
             : Math.min(edit.payload.range.from, held);
-      const refusal = unprepared(run, after.messages, kept);
-      if (refusal !== null) return yield* refusal;
+      const rejection = unprepared(run, after.messages, kept);
+      if (rejection !== null) return yield* rejection;
     }
     return after;
   }, Effect.scoped);

@@ -29,7 +29,7 @@ import {
 import {
   SessionEvents,
   type SessionEventsShape,
-  type UnfoldedDraft,
+  type NonStateDraft,
 } from '@shared/session/sessionEvents';
 import { foldRunRows, RUN_ROW_READS } from '@shared/session/runRowReads';
 import { RUN_STATE_ROW_TYPES } from '@shared/session/runState';
@@ -193,7 +193,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
     const log: SessionLogShape = {
       transact: <A, E>(
         work:
-          | readonly UnfoldedDraft[]
+          | readonly NonStateDraft[]
           | ((tx: SessionTransaction) => Effect.Effect<A, E>),
       ) => {
         if (typeof work === 'function') return transact(work);

@@ -108,7 +108,7 @@ interface RunToolContext {
  * The caller is inside this tool call, so nothing it is sent is taken before
  * the wait sees it, whoever sent it; a change landing after `initial` (the
  * view `runIds` were chosen on) still wakes it, since the stream's first
- * element is the view as it stands, and `settled` is asked of every view.
+ * element is the view as it stands, and `done` is asked of every view.
  * The view stream ends with the session, which ends the wait too, and a
  * failed view update fails the wait at once instead of at the deadline.
  */
@@ -118,7 +118,7 @@ const awaitStatusChange = Effect.fn('ExecutionsTool.awaitStatusChange')(
     initial: SessionView,
     timeoutSeconds: number,
     runIds: readonly RunId[],
-    settled: (view: SessionView) => boolean,
+    done: (view: SessionView) => boolean,
   ) {
     const phase = (view: SessionView, id: RunId) => {
       const run = view.runs.get(id);
@@ -137,7 +137,7 @@ const awaitStatusChange = Effect.fn('ExecutionsTool.awaitStatusChange')(
         (view) =>
           runIds.some((id, index) => phase(view, id) !== started[index]) ||
           followUps(view).some(({ followUpId }) => !held.has(followUpId)) ||
-          settled(view),
+          done(view),
       ),
       Stream.runHead,
       Effect.timeoutOption(Duration.seconds(timeoutSeconds)),

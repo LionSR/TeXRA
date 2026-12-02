@@ -76,15 +76,15 @@ function summarizeProposal(proposal: AgentProposal): string {
 }
 
 /** A declined proposal, as the call's result. */
-function proposalRefusalResult(
-  refusal: RefusalDecision,
+function declinedProposalResult(
+  decision: RefusalDecision,
   proposal: AgentProposal,
 ): Extract<ToolResult, { status: 'error' }> {
   const { label: agentName } = proposal;
   const echo = summarizeProposal(proposal);
-  switch (refusal.action) {
+  switch (decision.action) {
     case 'cancel': {
-      const cause = refusal.cause?.trim();
+      const cause = decision.cause?.trim();
       const detail = cause ? `\n${cause}` : '';
       return errorResult(
         `Delegation approval for '${agentName}' was cancelled.\nYour delegation was: ${echo}${detail}`,
@@ -92,7 +92,7 @@ function proposalRefusalResult(
       );
     }
     case 'deny': {
-      const reason = refusal.reason.trim();
+      const reason = decision.reason.trim();
       const detail = reason ? `\n${reason}` : '';
       return errorResult(
         `Delegation to '${agentName}' was denied.\nYour delegation was: ${echo}${detail}`,
@@ -100,7 +100,7 @@ function proposalRefusalResult(
       );
     }
     case 'reject': {
-      const feedback = refusal.feedback?.trim();
+      const feedback = decision.feedback?.trim();
       const feedbackLine = feedback ? `\nUser feedback: ${feedback}` : '';
       return errorResult(
         `Delegation to '${agentName}' was rejected.\nYour delegation was: ${echo}${feedbackLine}`,
@@ -251,7 +251,7 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
 
   const { result } = decision;
   if (result.action !== 'approve')
-    return proposalRefusalResult(result, proposal);
+    return declinedProposalResult(result, proposal);
 
   // Route an approved model override through the same availability gate the
   // initial delegation uses (selectAvailableDelegationModel), so an unavailable

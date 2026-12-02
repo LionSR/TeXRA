@@ -141,11 +141,11 @@ const unreportedCall = (
   if (results.length !== pending.calls.length)
     return `${results.length} results for ${pending.calls.length} calls`;
   for (const [ordinal, { callId }] of pending.calls.entries()) {
-    const settled = callResultOf(pending, callId)?.result.status;
+    const recorded = callResultOf(pending, callId)?.result.status;
     const reported = results[ordinal];
-    const expected = settled === 'executed' ? 'success' : 'error';
+    const expected = recorded === 'executed' ? 'success' : 'error';
     if (
-      settled === undefined ||
+      recorded === undefined ||
       reported?.callOrdinal !== ordinal ||
       reported.status !== expected
     )

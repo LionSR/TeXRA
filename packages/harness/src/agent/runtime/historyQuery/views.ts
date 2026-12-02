@@ -112,7 +112,7 @@ export const HISTORY_SCHEMA_SQL = [
  *  with its comments and quoted text blanked so neither can hide structure.
  *  An `EXPLAIN` of anything else is refused: SQLite applies some pragmas
  *  (`query_only` among them) when a statement is prepared, explained or not. */
-export function statementRefusal(sql: string): string | null {
+export function statementRejection(sql: string): string | null {
   const shape = sql.replaceAll(
     /--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*'?|"(?:[^"]|"")*"?|`[^`]*`?|\[[^\]]*\]?/g,
     ' ',

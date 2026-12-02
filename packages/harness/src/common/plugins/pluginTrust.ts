@@ -93,7 +93,7 @@ const envKeyOf = (stores: Pick<SettingsStores, 'globalState'>) =>
   );
 
 /** Why a plugin with LSP servers is refused. */
-const codeRefusal = (name: string, plugin: ResolvedPlugin) =>
+const codeRejection = (name: string, plugin: ResolvedPlugin) =>
   `Plugin ${name} ships ${plugin.code.join(', ')}, which this build does not run yet, so it cannot be enabled.`;
 
 /** A hook's event, matcher and command, as the prompt and a listing show it. */
@@ -232,7 +232,7 @@ const readRecorded = Effect.fn('pluginTrust.readRecorded')(function* (
   );
   const plugin = yield* rereadPlugin(record);
   if (plugin.code.length > 0)
-    return yield* new PluginError({ message: codeRefusal(name, plugin) });
+    return yield* new PluginError({ message: codeRejection(name, plugin) });
   const { key, runs } = yield* trustKey(record, plugin, yield* envKeyOf(env));
   return { record, plugin, key, runs };
 });
@@ -444,7 +444,7 @@ export const readInstalledPluginLoad: (
         }
         const { plugin, key } = read.success;
         if (plugin.code.length > 0) {
-          return withhold(codeRefusal(record.name, plugin));
+          return withhold(codeRejection(record.name, plugin));
         }
         if (!trusts(record, key)) {
           let change = 'what it ships or runs changed since you trusted it';

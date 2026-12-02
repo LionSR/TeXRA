@@ -232,20 +232,20 @@ listed as retired, each with what its rows fed
 (`shared/schemas/rowVersions.ts#RETIRED_ROW_KINDS`): a `display` row is skipped
 on read, logged once, and its run still resumes; an `execution` row makes its
 run an earlier build's (`DatabaseRowEarlier`), failing only that run's reads
-(`controllers/session/rowCodec.ts#rowRefusal`).
+(`controllers/session/rowCodec.ts#rowRejection`).
 
 A kind changes with no upcaster: its version is bumped when an older build's
 row would read wrong (`shared/schemas/rowVersions.ts#ROW_KINDS`), and a stored
 row reads at its kind's version only
-(`controllers/session/rowCodec.ts#rowRefusal`). A plugin's fact kind versions
+(`controllers/session/rowCodec.ts#rowRejection`). A plugin's fact kind versions
 its own `value` the same way (`tools/plugins.ts#FactKind`,
 `controllers/session/rowCodec.ts#factKindOf`). A row is then classified by the
 reader (`controllers/session/rowCodec.ts#decodeRow`):
 
 - **above the kind's current**: `DatabaseStoreNewer`
-  (`controllers/session/rowCodec.ts#rowRefusal`)
+  (`controllers/session/rowCodec.ts#rowRejection`)
 - **below the kind's current**: `DatabaseRowEarlier`, the run listed as an
-  earlier build's (`controllers/session/rowCodec.ts#rowRefusal`)
+  earlier build's (`controllers/session/rowCodec.ts#rowRejection`)
 - **readable, payload fails parse**: `DatabaseRowCorrupt`, naming its commit
   (`controllers/session/rowCodec.ts#decodeRow`)
 - **a plugin kind this build lacks**: read as written, its value not
@@ -279,7 +279,7 @@ unavailable and passes the gate
 `controllers/session/rowCodec.ts#storeGate`). A run whose rows do not decode
 cannot be opened or resumed: a resume of it, and a message to it, is refused as
 `earlierBuild` for an earlier build's row and as `unusableCheckpoint` for a
-corrupt one, never as a read to retry (`shared/session/runHistory.ts#runReadRefusal`,
+corrupt one, never as a read to retry (`shared/session/runHistory.ts#unusableRowsReason`,
 `agent/storage/continuation.ts#deriveContinuation`,
 `agent/runtime/resumeRun.ts#refusalFor`).
 
@@ -807,7 +807,7 @@ again and takes the decision from the row when it asks the same thing
 A write to a closed aggregate gets a `RunHistoryRefused` from the
 run's next append, with nothing written
 (`agent/runtime/makeRunHistory.ts#notOwner`,
-`shared/session/runHistory.ts#runRefusal`). A tool call that meets a storage
+`shared/session/runHistory.ts#runWriteError`). A tool call that meets a storage
 refusal fails the dispatch instead of settling
 (`agent/runtime/loop/toolUseDispatch.ts#readCause`). A request on a
 run a launch here holds that would need the run stopped first is refused as

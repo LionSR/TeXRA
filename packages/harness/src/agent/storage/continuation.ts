@@ -3,7 +3,7 @@ import { Effect, Schema } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
 import { programOf, type ResumeRefusal, type RunId } from '@shared/schemas';
 import { continuesFromRows } from '@shared/session/runActions';
-import { runReadRefusal, SessionLog } from '@shared/session/runHistory';
+import { unusableRowsReason, SessionLog } from '@shared/session/runHistory';
 import type { RunRows } from '@shared/session/runRowsShape';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
@@ -41,7 +41,7 @@ export const deriveContinuation = Effect.fn('deriveContinuation')(function* (
 ): Effect.fn.Return<ContinuationDecision, never, SessionLog> {
   const read = yield* (yield* SessionLog).facts(runId).pipe(Effect.result);
   if (read._tag === 'Failure') {
-    const refused = runReadRefusal(read.failure);
+    const refused = unusableRowsReason(read.failure);
     const message = toErrorMessage(read.failure);
     // An earlier build's row: this build cannot open the run, and says so.
     if (refused === 'earlierBuild')
