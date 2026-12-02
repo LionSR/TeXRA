@@ -61,7 +61,6 @@ import {
   clearLiveText,
   finishOpenCompactions,
   repaintOpenCards,
-  transcriptActivity,
 } from './transcriptReads';
 import {
   emptyTranscript,
@@ -622,20 +621,26 @@ function advanceFinalRows(
 }
 
 /** The transcript-derived fields of a run, after its rows moved or its turn
- *  started or ended: `finalRows`, `toolCalls`, `thinkingActive`,
- *  `compactingActive` and `latestLine`. Once the turn is over nothing streams
- *  or compacts. */
+ *  started or ended: `finalRows`, `toolCalls`, `thinkingActive` (its newest
+ *  thinking row streams), `compactingActive` and `latestLine`. Once the turn
+ *  is over nothing streams or compacts. */
 function withTranscriptFacts(u: Update, run: RunView): RunView {
   const { transcript } = run;
-  const { turnOver } = runWork(u, run.id);
+  const work = runWork(u, run.id);
+  const { turnOver } = work;
   const finalRows = advanceFinalRows(
     transcript.rows,
     transcript.finalRows,
     turnOver,
   );
-  const activity = transcriptActivity(transcript, transcriptWork(u, run.id).ix);
-  const thinkingActive = !turnOver && activity.thinkingActive;
-  const compactingActive = !turnOver && activity.compactingActive;
+  const thinking = transcript.rows.findLast((row) => row.kind === 'thinking');
+  const thinkingActive =
+    !turnOver && thinking?.kind === 'thinking' && thinking.streaming;
+  const compactingActive =
+    !turnOver &&
+    work.transcript.compactionState.blocks.some(
+      (block) => block.status === 'running',
+    );
   const latestLine =
     latestConversationLine(transcript.rows, finalRows) ??
     operationalLatestLine(transcript.rows) ??

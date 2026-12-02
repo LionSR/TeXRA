@@ -90,8 +90,6 @@ export interface TranscriptIndexes {
    *  this entry; the entry goes when the row finalizes or the run ends, and
    *  with the whole state when the run is removed or unsubscribed. */
   readonly live: Map<string, string>;
-  /** The newest thinking row, for `thinkingActive`. */
-  thinkingRowId: string | undefined;
   /** The `seq` of the run's newest wait (a `run.position` at `waiting`):
    *  the point a user message that follows forks at. */
   lastWait: number | null;
@@ -116,7 +114,6 @@ export function emptyTranscriptIndexes(): TranscriptIndexes {
     pendingModelResponseId: undefined,
     closed: false,
     live: new Map(),
-    thinkingRowId: undefined,
     lastWait: null,
     seenUserMessage: false,
   };
@@ -180,15 +177,6 @@ export function writableArray<K extends keyof DraftArrays>(
   );
   if (copy !== current) Object.assign(transcript, { [key]: copy });
   return copy;
-}
-
-export function rowById(
-  transcript: TranscriptView,
-  ix: TranscriptIndexes,
-  id: string,
-): TranscriptRow | undefined {
-  const at = ix.rowIndex.get(id);
-  return at === undefined ? undefined : transcript.rows[at];
 }
 
 /** The one writer of `rows`: in place by id, else inserted in `seqNo` order. */
@@ -334,14 +322,5 @@ export function paint(d: TranscriptUpdate, slot: RowState): void {
   }
   const row = slotRow(slot, takesLive ? ix.live.get(id) : undefined, d);
   if (row) upsertRow(d, next, row);
-  const at = ix.rowIndex.get(id);
-  const current = at === undefined ? undefined : next.rows[at];
-  if (at !== undefined && current?.kind === 'thinking') {
-    const newest = ix.thinkingRowId;
-    const newestAt = newest === undefined ? undefined : ix.rowIndex.get(newest);
-    if (newest === undefined || (newestAt !== undefined && newestAt <= at)) {
-      ix.thinkingRowId = id;
-    }
-  }
   if (!takesLive) ix.live.delete(id);
 }

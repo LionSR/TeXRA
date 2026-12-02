@@ -1,12 +1,11 @@
 /**
  * Reads and live inputs over a run's transcript working state: live text
- * chunks, finishing open compactions, and the activity flags.
+ * chunks, repainting open cards, and finishing open compactions.
  */
 import { type TextChunk } from '@shared/schemas';
 import { finalizeCompactionActivities } from '@shared/runs/compactionActivityProjection';
 
 import {
-  rowById,
   slotRow,
   takesLiveText,
   upsertCompactionRows,
@@ -105,25 +104,4 @@ export function finishOpenCompactions(
   const next: TranscriptDraft = { ...transcript };
   upsertCompactionRows(work, next, changed);
   return next;
-}
-
-/** Whether the newest thinking row is streaming and a compaction runs. */
-export function transcriptActivity(
-  transcript: TranscriptView,
-  ix: TranscriptIndexes,
-): {
-  thinkingActive: boolean;
-  compactingActive: boolean;
-} {
-  const { thinkingRowId, compactionState } = ix;
-  const lastThinking =
-    thinkingRowId === undefined
-      ? undefined
-      : rowById(transcript, ix, thinkingRowId);
-  return {
-    thinkingActive: lastThinking?.kind === 'thinking' && lastThinking.streaming,
-    compactingActive: compactionState.blocks.some(
-      (block) => block.status === 'running',
-    ),
-  };
 }
