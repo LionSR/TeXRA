@@ -29,7 +29,6 @@ import {
   SOX_PATH_SETTING,
   TIKZ_INPUT_DIRECTORY_SETTING,
 } from '@texra/shared/settings/texraSettings';
-import { settingSchemaWithoutDefault } from '@texra/shared/settingsView/settingRows';
 
 /**
  * The rows `update_config` may write, by the key the model names
@@ -133,9 +132,10 @@ const updateConfig = Effect.fn('UpdateConfigTool.execute')(function* (
   const row = UPDATABLE_ROWS.get(input.key);
   if (row === undefined)
     return yield* new ToolError(`${input.key} is not on the allowlist.`);
-  const value = yield* Schema.decodeUnknownEffect(
-    settingSchemaWithoutDefault(row),
-  )(input.value).pipe(
+  // The value as given, without the row's decoding default to stand in.
+  const value = yield* Schema.decodeUnknownEffect(Schema.toType(row.schema))(
+    input.value,
+  ).pipe(
     Effect.mapError(
       (error) =>
         new ToolError(
