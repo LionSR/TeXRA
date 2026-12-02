@@ -169,11 +169,11 @@ export interface SettingsStores {
  * A stored value classified against its row's schema. `value` is always
  * schema-parsed: the stored value when it validates, the row's default when
  * the key is absent. A present value that no longer validates is `invalid`
- * and carries only the parse failure, never a substitute value, so a caller
- * that must not read corruption as the default cannot pick one up by accident.
+ * and carries only the parse failure; what it reads as is the row's
+ * `invalidValue`, else its default.
  */
-export type StoredSetting<T = unknown> =
-  | { readonly kind: 'value'; readonly value: T }
+type StoredSetting =
+  | { readonly kind: 'value'; readonly value: unknown }
   | { readonly kind: 'invalid'; readonly cause: string };
 
 /** The row `catalog` holds under `row`'s key, which carries any app default;
@@ -226,22 +226,6 @@ const valueOrDefault = (
         Effect.map(() => valueAfterInvalid(row)),
       );
 
-function inspectEntry(
-  entry: SettingRow,
-  stores: SettingsStores,
-): Effect.Effect<StoredSetting, StateReadFailed> {
-  return Effect.suspend(() => {
-    const slot = entry.slot;
-    return slot === 'config'
-      ? Effect.sync(() =>
-          classifyStored(entry.schema, stores.config.get<unknown>(entry.key)),
-        )
-      : Effect.map(stores[slot].get(entry.key), (raw) =>
-          classifyStored(entry.schema, raw),
-        );
-  });
-}
-
 /**
  * Persist a value to an entry's slot. The only slot-specific detail is that
  * `config` writes carry a target while state stores do not, so the dispatch
@@ -271,27 +255,15 @@ function get<A>(
   row: SettingRow<A>,
 ): Effect.Effect<A, StateReadFailed> {
   const entry = entryOf(stores.config.catalog, row);
+  const slot = entry.slot;
+  const stored: Effect.Effect<unknown, StateReadFailed> =
+    slot === 'config'
+      ? Effect.sync(() => stores.config.get<unknown>(entry.key))
+      : Effect.suspend(() => stores[slot].get(entry.key));
   // cast: the catalog's row under this key has `row`'s schema, which parsed it.
-  return Effect.flatMap(inspectEntry(entry, stores), (stored) =>
-    valueOrDefault(entry, stored),
+  return Effect.flatMap(stored, (raw) =>
+    valueOrDefault(entry, classifyStored(entry.schema, raw)),
   ) as Effect.Effect<A, StateReadFailed>;
-}
-
-/**
- * {@link get} without the snap to the default: a present value that fails
- * the row's schema comes back as `invalid` with its cause. For a permission
- * gate whose absent default is permissive, where corruption of a deliberate
- * denial must deny rather than re-permit.
- */
-function inspect<A>(
-  stores: SettingsStores,
-  row: SettingRow<A>,
-): Effect.Effect<StoredSetting<A>, StateReadFailed> {
-  // cast: the catalog's row under this key has `row`'s schema, which parsed it.
-  return inspectEntry(
-    entryOf(stores.config.catalog, row),
-    stores,
-  ) as Effect.Effect<StoredSetting<A>, StateReadFailed>;
 }
 
 /**
@@ -397,7 +369,6 @@ function state<A>(
 /** Every read and write of a setting; see the module comment. */
 export const Settings = Object.freeze({
   get,
-  inspect,
   getConfig,
   defaultOf,
   set,

@@ -123,7 +123,6 @@ export {
   type ConfigProvider,
   type SettingsStores,
   type StateStore,
-  type StoredSetting,
 } from '@shared/config/settings';
 export { Secrets, type PlatformSecrets } from '@platform/secrets';
 export {
