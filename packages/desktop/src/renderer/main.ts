@@ -405,7 +405,7 @@ function shellWorkspaceToolbarTemplate(): TemplateResult {
   // badge (RunTabs.ts). Collapsing it removes that cue entirely, so a
   // call held at the approval gate — often on a workflow's child run, not
   // the one on screen, or in a project not shown — can stall with zero
-  // visible affordance (#11511). Surface the same signal on the toggle that
+  // visible affordance. Surface the same signal on the toggle that
   // reopens the rail.
   const hasPendingApproval = projects.some(
     (project) => attentionOf(project.view).requests.length > 0,

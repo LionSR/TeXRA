@@ -336,7 +336,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     );
     // Only a non-first workspace folder can be added or removed here: VS
     // Code restarts the extension host for a first-folder change, so the
-    // storage root never moves under a live window (#11432).
+    // storage root never moves under a live window.
     const foldersChanged = eventStream(
       vscode.workspace.onDidChangeWorkspaceFolders,
     );
@@ -616,7 +616,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
   )({ self: this }, function* (config: AgentConfig) {
     if (this.visibleSurface() !== undefined) return;
     // A failed reveal is a diagnostic, not non-delivery: fall through to the
-    // visibility re-check and the toast (#10554).
+    // visibility re-check and the toast.
     yield* this.showProgressView().pipe(
       Effect.ignore({
         log: 'Warn',

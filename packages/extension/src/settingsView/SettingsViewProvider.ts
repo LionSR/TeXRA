@@ -55,7 +55,7 @@ interface SettingsPanel {
   readonly listeners: vscode.Disposable[];
   /** Opens when the panel's frontend posts `WEBVIEW_READY`. Until then a
    *  message posted to it is dropped, since its document may not have
-   *  loaded or mounted a listener yet (#12495), and a tab asked for waits. */
+   *  loaded or mounted a listener yet, and a tab asked for waits. */
   readonly ready: Latch.Latch;
 }
 

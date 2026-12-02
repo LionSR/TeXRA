@@ -150,7 +150,7 @@ export function runGuardedLatexCommand<R = never>(
     // operation are reported alike, as the squashed cause. An interrupt is
     // not one of them: an extension-host reload or deactivation while a guarded LaTeX
     // command runs is a cancellation, and re-raising it keeps a spurious
-    // "Failed to ..." toast off the screen (#12841).
+    // "Failed to ..." toast off the screen.
     reportingFailure((error) => showLoggedErrorMessage(errorMessage, error)),
   );
 }
