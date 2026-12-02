@@ -237,8 +237,10 @@ const decideVerdicts = Effect.fn('decideVerdicts')(function* (
                 Effect.catchTag('SecretsFailed', (failure) =>
                   Effect.logWarning(
                     `Failed to read ${providerDisplayName(provider)} API key status.`,
-                    failure.cause,
-                  ).pipe(Effect.as<KeyStatus>('unreadable')),
+                  ).pipe(
+                    Effect.annotateLogs({ data: failure.cause }),
+                    Effect.as<KeyStatus>('unreadable'),
+                  ),
                 ),
               ),
             )

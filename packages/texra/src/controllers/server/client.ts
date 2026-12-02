@@ -670,8 +670,7 @@ const ensureService = Effect.fn('server.ensureService')(function* (
           Effect.catch((error) =>
             Effect.logWarning(
               'Could not read the task count from the previous service',
-              error,
-            ).pipe(Effect.as(null)),
+            ).pipe(Effect.annotateLogs({ data: error }), Effect.as(null)),
           ),
         ),
       ).pipe(Stream.changes, Stream.runForEach(report));

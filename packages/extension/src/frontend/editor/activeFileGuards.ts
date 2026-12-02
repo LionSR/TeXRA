@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports - utils
-import { withLogChannel } from '@texra-ai/worldline/plugins';
+import { logFailure } from '@texra-ai/worldline/plugins';
 import { workspaceRelativePath } from '@texra-ai/worldline/node';
 import {
   reportingFailure,
@@ -85,10 +85,10 @@ const getActiveLatexEditor = Effect.fn('activeFileGuards.getActiveLatexEditor')(
         editor.document.save(),
       ).pipe(
         Effect.catch((error) =>
-          Effect.logWarning(
+          logFailure(
+            CHANNEL,
             'Saving the active document failed',
-            error.cause,
-          ).pipe(withLogChannel(CHANNEL), Effect.as(false)),
+          )(error.cause).pipe(Effect.as(false)),
         ),
       );
       if (!saved) {

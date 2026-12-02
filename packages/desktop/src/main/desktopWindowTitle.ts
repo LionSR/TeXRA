@@ -70,8 +70,7 @@ export const installDesktopWindowTitle = Effect.fn('installDesktopWindowTitle')(
       Effect.catchDefect((defect) =>
         Effect.logWarning(
           'The window title stopped following its session',
-          defect,
-        ),
+        ).pipe(Effect.annotateLogs({ data: defect })),
       ),
       Effect.forkScoped({ startImmediately: true }),
     );
