@@ -194,3 +194,92 @@ already paints it (`ToolOutputSuppression` gone).
 - **`SessionViewService` and `SessionViewAccess`.** Refused before
   (`.agents/docs/refuted-candidates.json`); nothing in this sweep changes
   the reason.
+
+## Configuration and settings
+
+The theme the sweep fixed: a setting fact with two owners. A state key's
+slot nobody read, the telemetry row's fail-closed reading kept in its
+reader, the absent default applied by the config provider and again by
+`Settings`, a write channel widened to `Error`, a read-without-default
+(`Settings.inspect`) superseded by the row's `invalidValue`, ten endpoint
+keys spelled beside the rows that own them, the stored-key spelling built
+in seven places, and a region toggle's provider spelled twice. What is left:
+
+### 1. `ConfigProvider.inspect` serves one reader, which restates a scope rule
+
+`ConfigProvider.inspect` (`packages/harness/src/shared/config/settings.ts:111`,
+`packages/harness/src/platform/defaults/jsonConfigProvider.ts:117`) returns
+VS Code's inspection shape, `globalValue` and `workspaceValue`, and its one
+reader, the "prefer my subscription" write
+(`packages/harness/src/model/subscriptionAccess.ts:57`), reads only
+`workspaceValue` to decide its write target: a project that stores the
+preference keeps it, everyone else writes the user file. That is a scope rule
+for where a write lands, decided outside the config provider, and
+`globalValue` is read only by two tests
+(`src/test-kernel/tools/setup/ConfigTools.vitest.ts:46`,
+`packages/harness/test/auth/CodexPreference.vitest.ts`).
+
+Proposed: the rule becomes the provider's (a write target "wherever the key
+is stored now, else the row's"), and `inspect` and `ConfigInspection` leave
+the port and the schemas entry. Held back: the write is subscription
+code, outside this sweep's charter, and the port is public
+(`ConfigInspection` is exported from `@texra-ai/worldline/schemas`).
+
+### 2. The sign-in provider still restates the old write channel
+
+`SubscriptionProvider.setPreferSubscription`
+(`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts:200`)
+declares `ConfigWriteFailed | Error`, the union `Settings.set` declared
+before this sweep named its two store failures
+(`ConfigWriteFailed | StateWriteFailed`). It still compiles, since the wider
+type accepts the narrower one. Proposed: name the two there, then the
+sign-in's own union (item 3 of the 2026-11-30 evening note). Held back:
+sign-in code, and the file is in open PR #15345.
+
+### 3. `texra init` spells two stored keys and writes the file itself
+
+Unchanged since the 2026-11-26 responsibility note (item 4):
+`InitConfigShape` (`packages/cli/src/runtime/platform/initConfig.ts:22`)
+spells `'texra.model'` and `'texra.outputFormat'`, and `writeInitConfig`
+replaces the whole project file. The keys could now come from
+`catalog.storedKey`, but the shape is the `init-config` JSON result's
+`config` field, typed by those literals, and writing through `Settings.set`
+would merge into an existing file rather than replace it under `--force`, a
+behavior change for the CLI.
+
+### 4. A settings-view placement names a snapshot that is never sent
+
+`SettingSurfaces.settingsView` (`packages/texra/src/shared/settings/settingSurfaces.ts:75`)
+names the snapshot rebroadcast after a write, but `profile` and `models`
+(`packages/texra/src/shared/settingsView/settingsViewMessages.ts:87`) are no
+derived snapshot: no `UPDATE_SETTINGS_SNAPSHOT` carries them, and for those
+rows the value only says "this view may write it" (and gives the webview's
+acknowledgement counter a key that never moves). Proposed: a placement says
+whether the view writes the row and, apart from that, which derived snapshot
+carries it. Held back: the reader that keys on it is the webview's number row
+(`packages/texra/src/ui/settings/components/shared/stateSettingRows.ts`).
+
+### Checked and left
+
+- `invalidatesModelOptions` on the coding-plan rows (2026-11-30 data
+  structures note, item 2) and the `'ignored'` write result (2026-11-30 data
+  shapes note, item 4) are unchanged and still wait on the CLI `/config`
+  form, a UI file.
+- `projectApprovalPolicy` and `effectiveApprovalPolicy`
+  (`packages/cli/src/runtime/platform/cliContext.ts:526`, `:533`) forward to
+  `Settings.getConfig` and to `??`; two of their callers are in the chat TUI.
+- `booleanWithDefault` (`packages/harness/src/shared/state/providerSettings.ts`)
+  has sixteen callers in the harness's rows beside ten spelled-out
+  `decodingDefault(Schema.Boolean, …)` in the app's; one spelling either way
+  is churn without a deleted element.
+- `Settings.get` and `Settings.getConfig` share their decode
+  (`classifyStored`) and differ only in where the invalid-value warning goes
+  (the fiber's logger against the sink, for readers with no fiber); merging
+  them would move those warnings.
+- `Settings.defaultOf` and `catalog.defaultOf`: the first is the typed read a
+  row's handle gives, the second the untyped one a generic UI iterating rows
+  uses. Both have consumers.
+- `ConfigStore.set` declares `Error` because `JsonStore.set` does; naming its
+  failure is the JSON store's change, not the provider's.
+- The approval policy's `invalidValue` (`ask`) differs from its default
+  (`yolo`), so it is not a restated default.
