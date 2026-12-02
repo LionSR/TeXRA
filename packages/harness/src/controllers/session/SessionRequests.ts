@@ -9,12 +9,7 @@ import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { resumeOwner } from '@agent/runtime/resumeRun';
 import { Inbox } from '@agent/followUp/Inbox';
 import { decideRequest } from '@agent/runtime/requests';
-import {
-  narrows,
-  policyEdit,
-  setPolicy,
-  writeRejection,
-} from '@agent/runtime/runApprovalQueue';
+import { humanGrant } from '@agent/runtime/runApprovalQueue';
 import { forkRun } from '@agent/runtime/forkRun';
 import { attachedMedia } from '@agent/runtime/run/mediaInput';
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -22,6 +17,10 @@ import type { SessionRequestsShape } from '@agent/runtime/SessionHandle';
 import { sessionServices } from '@agent/runtime/ToolServices';
 import { GlobalValues } from '@platform/processRuntime';
 import { SessionRoots } from '@platform/rootedFs';
+import {
+  APPROVAL_BYPASS_KINDS,
+  type ApprovalGrants,
+} from '@shared/approvalBypassKind';
 import {
   answerMismatch,
   describeRefusal,
@@ -83,6 +82,51 @@ interface SessionRequestsInit {
   readonly sessionLog: SessionLog['Service'];
   readonly view: SessionViewAccess['Service'];
 }
+
+/** How a session write the request made fails it: an `Unavailable` that
+ *  says what was not written (`unwritten`) and why, a closed run's included. */
+const writeRejection =
+  (runId: RunId, unwritten: string) =>
+  (cause: Error): RequestError =>
+    new Unavailable({ runId, reason: `${unwritten}: ${cause.message}` });
+
+type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
+
+/** Whether `change` only narrows a run (a bypass off, a lower limit): open
+ *  on any run, live or not, where a widening needs a working run's `grant`. */
+const narrows = (change: PolicyChange): boolean =>
+  change.field === 'limit' || !change.enabled;
+
+/** The edit a policy change makes to a run's grants: a limit only lowers;
+ *  the delegated-work grant covers the command and edit grants too. */
+const policyEdit = (
+  change: PolicyChange,
+): ((grants: ApprovalGrants) => ApprovalGrants) =>
+  change.field === 'limit'
+    ? (grants) => ({ ...grants, limit: change.limit })
+    : humanGrant(
+        change.bypass === 'superYolo' ? APPROVAL_BYPASS_KINDS : [change.bypass],
+        change.enabled,
+      );
+
+/**
+ * Apply a grant change (a bypass, or a lower limit) once its `approval.policy`
+ * row is durable. Turning a bypass on approves what else waits behind it in
+ * the grant's own transaction (`approvalsUnder`).
+ */
+const setPolicy = (
+  change: PolicyChange,
+  /** A request of the run the grant leaves to its own decision
+   *  (`SessionApprovals.change`). */
+  except?: string,
+): Effect.Effect<void, RequestError, Approvals> =>
+  Approvals.use((approvals) =>
+    approvals.change(change.runId, policyEdit(change), except),
+  ).pipe(
+    Effect.mapError(
+      writeRejection(change.runId, 'The approval change could not be saved'),
+    ),
+  );
 
 /** The run action a request performs, where the run's `actions` gates it. */
 const GATED_ACTIONS: Partial<Record<RuntimeCommand['kind'], RunAction>> = {
@@ -177,109 +221,78 @@ const pendingOf = (
   );
 
 /**
- * Decide a pending request. One a fiber here waits on is one checked
- * transaction (`decideRequest`, with its grant). One of a run no fiber here
- * drives is answered by resuming that run: the registry holds the answer, and the run's
- * activation commits it behind its `run.activate`, so the call that asked
- * starts again and reads it. A resume that is refused rejects the decision
- * with the resume's reason, as it does a message.
+ * Decide a pending request, refused before its grant when the request does
+ * not take the answer. One a fiber here waits on is one checked
+ * transaction: `decideRequest`, or with a grant `Approvals.decideUnder`,
+ * where the grant lands whatever the request's state, so a request the run
+ * opens once it reads the decision is approved as it opens. One of a run no
+ * fiber here drives is answered by resuming that run: the registry holds
+ * the answer, and the run's activation commits it behind its
+ * `run.activate`, so the call that asked starts again and reads it. A
+ * resume that is refused rejects the decision with the resume's reason, as
+ * it does a message.
  */
-const decideSurfaceRequest = (
+const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
   deps: SessionRequestsInit,
   req: Extract<RuntimeCommand, { kind: 'request.decide' }>,
   runs: RunRegistry['Service'],
-): Effect.Effect<Outcome, RequestError, GlobalValues | SessionServices> => {
-  const { runId, requestId, decision } = req;
-  const unavailable = (reason: string) => new Unavailable({ runId, reason });
-  const rejected = writeRejection(runId, 'The decision could not be recorded');
-  const answer = Effect.fn('answer')(function* <R>(
-    write: Effect.Effect<boolean, RequestError, R>,
-  ) {
-    const pending = yield* pendingOf(deps, runId, requestId);
-    if (pending === undefined) return yield* notPending(runId);
-    // The call that asked waits on the request here: the transaction
-    // decides it.
-    if (runs.get(runId) !== undefined) {
-      if (!(yield* write)) return yield* notPending(runId);
-      return done;
-    }
-    // Nobody waits on the request: its run resumes for the answer, itself
-    // or through the parent whose open call owns it. The grant lands now
-    // and answers the run's other open requests it covers, but not this
-    // one, whose decision is the person's and commits after the activation.
-    if (req.grant != null)
-      yield* setPolicy(
-        { field: 'bypass', runId, bypass: req.grant, enabled: true },
-        Effect.void,
-        requestId,
-      );
-    runs.holdAnswer(runId, requestId, decision);
-    const resumed = yield* resumeOwner(runId).pipe(
-      Effect.mapError(rejected),
-      Effect.onError(() =>
-        Effect.sync(() => runs.dropAnswer(runId, requestId)),
-      ),
-    );
-    if ('failed' in resumed) {
-      runs.dropAnswer(runId, requestId);
-      return yield* unavailable(describeRefusal(resumed.failed));
-    }
-    // Where a fiber drives the run by now, its opening has committed its
-    // activation, which took the answer for a request still open. Where none
-    // does, its parent resumed and its open call starts the run again: that
-    // activation takes the answer.
-    yield* runs.opened(runId) ?? Effect.void;
-    if (runs.get(runId) === undefined || !runs.dropAnswer(runId, requestId))
-      return done;
-    // A fiber drove the run before this resume, or the request was decided
-    // meanwhile: the transaction decides, as for any held run.
-    if (!(yield* write)) return yield* notPending(runId);
-    return done;
-  });
-  // An answer the request does not take is refused before its grant.
-  return Effect.flatMap(pendingOf(deps, runId, requestId), (pending) => {
-    const reason = pending && answerMismatch(pending, decision, req.grant);
-    if (reason) return Effect.fail(new Rejected({ reason }));
-    return answer(decisionWrite(req));
-  });
-};
-
-/**
- * The write that decides `req`: did it land? With a `grant`, the decision
- * and the grant are one transaction (`Approvals.decideUnder`): the grant
- * lands whatever the request's state, so a request the run opens once it
- * reads the decision is approved as it opens.
- */
-const decisionWrite = (
-  req: Extract<RuntimeCommand, { kind: 'request.decide' }>,
-): Effect.Effect<boolean, RequestError, SessionLog | Approvals> => {
+): Effect.fn.Return<Outcome, RequestError, GlobalValues | SessionServices> {
   const { runId, requestId, decision, grant } = req;
-  const write: Effect.Effect<
+  const pending = yield* pendingOf(deps, runId, requestId);
+  if (pending === undefined) return yield* notPending(runId);
+  const reason = answerMismatch(pending, decision, grant);
+  if (reason) return yield* new Rejected({ reason });
+  const rejected = writeRejection(runId, 'The decision could not be recorded');
+  const change: PolicyChange | null =
+    grant == null
+      ? null
+      : { field: 'bypass', runId, bypass: grant, enabled: true };
+  const decided: Effect.Effect<
     boolean,
     DatabaseReadFailed | LogWriteError,
     SessionLog | Approvals
   > =
-    grant == null
+    change === null
       ? decideRequest(runId, requestId, decision)
       : Approvals.use((approvals) =>
-          approvals.decideUnder(
-            runId,
-            requestId,
-            decision,
-            policyEdit({
-              field: 'bypass',
-              runId,
-              bypass: grant,
-              enabled: true,
-            }),
-          ),
+          approvals.decideUnder(runId, requestId, decision, policyEdit(change)),
         );
-  return write.pipe(
-    Effect.mapError(
-      writeRejection(runId, 'The decision could not be recorded'),
-    ),
+  const write = Effect.mapError(decided, rejected);
+  // The call that asked waits on the request here: the transaction
+  // decides it.
+  if (runs.get(runId) !== undefined) {
+    if (!(yield* write)) return yield* notPending(runId);
+    return done;
+  }
+  // Nobody waits on the request: its run resumes for the answer, itself
+  // or through the parent whose open call owns it. The grant lands now
+  // and answers the run's other open requests it covers, but not this
+  // one, whose decision is the person's and commits after the activation.
+  if (change !== null) yield* setPolicy(change, requestId);
+  runs.holdAnswer(runId, requestId, decision);
+  const resumed = yield* resumeOwner(runId).pipe(
+    Effect.mapError(rejected),
+    Effect.onError(() => Effect.sync(() => runs.dropAnswer(runId, requestId))),
   );
-};
+  if ('failed' in resumed) {
+    runs.dropAnswer(runId, requestId);
+    return yield* new Unavailable({
+      runId,
+      reason: describeRefusal(resumed.failed),
+    });
+  }
+  // Where a fiber drives the run by now, its opening has committed its
+  // activation, which took the answer for a request still open. Where none
+  // does, its parent resumed and its open call starts the run again: that
+  // activation takes the answer.
+  yield* runs.opened(runId) ?? Effect.void;
+  if (runs.get(runId) === undefined || !runs.dropAnswer(runId, requestId))
+    return done;
+  // A fiber drove the run before this resume, or the request was decided
+  // meanwhile: the transaction decides, as for any held run.
+  if (!(yield* write)) return yield* notPending(runId);
+  return done;
+});
 
 /** Queued on the run's input, answered once the input holds it. A
  *  `/compact` needs the run's live loop. A model switch is queued for any
@@ -359,7 +372,7 @@ const handle = (
             : Effect.succeed({ kind: 'preview', preview: null }),
       );
     case 'policy.set':
-      return setPolicy(req.change, Effect.succeed(done));
+      return Effect.as(setPolicy(req.change), done);
   }
 };
 
