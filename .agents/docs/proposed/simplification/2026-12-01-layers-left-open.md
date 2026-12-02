@@ -342,6 +342,7 @@ landed three more:
   object passes through `Object.freeze`, so no excess-property check runs),
   but the event no longer exists. The sweep stayed out of the TUI. Fix:
   delete the line and the comment's last sentence above it.
+  Landed 2026-12-02: both are gone.
 - **Claude Code's tool names in the shared transcript.**
   `isEditLikeToolName` (`packages/harness/src/shared/tools/toolKind.ts:58`)
   knows the names a delegated Claude Code reports (`edit`, `multiedit`) and
