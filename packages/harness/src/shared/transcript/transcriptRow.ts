@@ -239,53 +239,21 @@ export type TranscriptRowKind = TranscriptRow['kind'];
 // ---------------------------------------------------------------------------
 
 /**
- * Kinds whose content is complete the moment the row appears. A tool call or a
- * script stage is deliberately absent: it does reach a typed terminal state,
- * but only in a position the producer chose, so it finishes through
- * {@link isFinalRow} rather than on its own.
- */
-const IMMEDIATELY_FINAL_ROW_KINDS = new Set<TranscriptRowKind>([
-  'user',
-  'error',
-  'contextManagement',
-  'progressStatus',
-]);
-
-/**
- * Whether a row's content is fixed the moment it appears, independent of
- * anything around it — the recorder assigned it a durable result order,
- * the host synthesized it so no producer is still writing to it, a compaction
- * block reached a terminal state, or the kind is complete on arrival.
- *
- * This is the position-independent half of {@link isFinalRow}, which a host
- * with an append-only surface asks about a row it holds no position for.
- */
-function isSelfFinalRow(row: TranscriptRow): boolean {
-  if (row.kind === 'compactionActivity')
-    return isCompactionActivityFinal(row.block);
-  return (
-    row.finalSeqNo !== undefined ||
-    row.origin === 'local' ||
-    IMMEDIATELY_FINAL_ROW_KINDS.has(row.kind)
-  );
-}
-
-/**
  * Whether a row's content can no longer change, so it is safe to print once
- * into append-only scrollback.
- *
- * Opens with {@link isSelfFinalRow}: a row that is finished independent of
- * position is finished full stop, without consulting `hasLaterRow` or the
- * kind-specific terminal-state tests below. That containment
- * (`isFinalRow` ⊇ `isSelfFinalRow`) is load-bearing — the promotion loop
- * relies on it to treat both halves as one predicate.
+ * into append-only scrollback: a compaction block once it reached a terminal
+ * state; any other row once the recorder gave it a result order or a host
+ * synthesized it, else by its kind. A user message, an error, a web search,
+ * a context or status note and a log line are complete the moment they
+ * appear; a tool call finishes on its terminal status.
  *
  * `hasLaterRow` is the one positional fact the projector cannot answer: a
  * streaming text block is frozen when the producer has moved on to something
  * else. Hosts with no append-only surface may pass `true`.
  */
 export function isFinalRow(row: TranscriptRow, hasLaterRow: boolean): boolean {
-  if (isSelfFinalRow(row)) return true;
+  if (row.kind === 'compactionActivity')
+    return isCompactionActivityFinal(row.block);
+  if (row.finalSeqNo !== undefined || row.origin === 'local') return true;
   switch (row.kind) {
     case 'assistant':
       return hasLaterRow;
@@ -296,8 +264,6 @@ export function isFinalRow(row: TranscriptRow, hasLaterRow: boolean): boolean {
         row.model.status === TOOL_CALL_STATUS.COMPLETED ||
         row.model.status === TOOL_CALL_STATUS.FAILED
       );
-    case 'compactionActivity':
-      return isCompactionActivityFinal(row.block);
     case 'webSearch':
     case 'user':
     case 'error':
