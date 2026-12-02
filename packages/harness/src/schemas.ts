@@ -248,6 +248,7 @@ export {
   GLM_REGION_SETTING,
   MINIMAX_REGION_SETTING,
   MOONSHOT_REGION_SETTING,
+  PROVIDER_ENDPOINT_SETTINGS,
   providerEndpointSetting,
   providerRegionSetting,
 } from '@shared/state/providerSettings';

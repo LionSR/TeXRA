@@ -38,6 +38,7 @@ import {
   MINIMAX_REGION_SETTING,
   MOONSHOT_REGION_SETTING,
   OPENAI_FAST_TIER_SETTING,
+  PROVIDER_ENDPOINT_SETTINGS,
   WEBSOCKET_OPENAI_SETTING,
   CHATGPT_PREFER_SUBSCRIPTION_SETTING,
   DEBUG_MODE_SETTING,
@@ -134,10 +135,17 @@ const SKILLS_FORM: Surfaces = Object.freeze({
   openForm: 'skills',
   surfaces: Object.freeze({ settingsView: 'skills', cliConfig: true }),
 });
-const PROVIDER_ENDPOINT: Placement = Object.freeze({
-  category: 'model',
-  surfaces: Object.freeze({ settingsView: 'profile', cliConfig: true }),
-});
+/** Every backend's custom-endpoint row: on the profile page and in `/config`. */
+const ENDPOINT_PLACEMENTS = Object.fromEntries(
+  PROVIDER_ENDPOINT_SETTINGS.map((row) => [
+    row.key,
+    Object.freeze({
+      category: 'model',
+      surfaces: Object.freeze({ settingsView: 'profile', cliConfig: true }),
+    }),
+  ]),
+  // cast: one entry per endpoint row, under that row's key.
+) as Record<(typeof PROVIDER_ENDPOINT_SETTINGS)[number]['key'], Placement>;
 
 /** A provider toggle on the profile page, in `/config` and in the Models tab. */
 function providerToggle(
@@ -245,16 +253,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
     description:
       'Use a persistent WebSocket connection for lower-latency tool-use loops. Requires direct OpenAI API (not compatible with custom endpoints).',
   }),
-  'endpoint.openai.openai-responses': PROVIDER_ENDPOINT,
-  'endpoint.anthropic.anthropic-messages': PROVIDER_ENDPOINT,
-  'endpoint.google.google-interactions': PROVIDER_ENDPOINT,
-  'endpoint.xai.openai-responses': PROVIDER_ENDPOINT,
-  'endpoint.deepseek.openai-responses': PROVIDER_ENDPOINT,
-  'endpoint.moonshot.openai-responses': PROVIDER_ENDPOINT,
-  'endpoint.dashscope.openai-responses': PROVIDER_ENDPOINT,
-  'endpoint.minimax.openai-responses': PROVIDER_ENDPOINT,
-  'endpoint.glm.openai-responses': PROVIDER_ENDPOINT,
-  'endpoint.meta.openai-responses': PROVIDER_ENDPOINT,
+  ...ENDPOINT_PLACEMENTS,
   [HELPER_MODEL_SETTING.key]: Object.freeze({
     category: 'model',
     surfaces: Object.freeze({ settingsView: 'models' }),
