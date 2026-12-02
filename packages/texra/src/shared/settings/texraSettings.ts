@@ -355,11 +355,6 @@ export const TEXRA_SETTINGS = Object.freeze({
   cliRows: Object.freeze(
     placedRows.filter((row) => row.surfaces.cliConfig === true),
   ),
-  /** Look up a row the CLI `/config` panel lists, and so may write. */
-  cliByKey: (key: string): TexraSettingRow | undefined => {
-    const row = placedByKey.get(key);
-    return row?.surfaces.cliConfig === true ? row : undefined;
-  },
   /**
    * The Models tab's controls for one provider, in catalog order, each with
    * its row, whose title and description a control without its own shows.
