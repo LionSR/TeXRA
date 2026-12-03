@@ -450,7 +450,6 @@ export async function runChat(
   const chatController: ChatSessionController = createChatSessionController({
     session,
     runSession,
-    served: runsElsewhere,
     commandName: context.commandName,
     chat,
     untilShutdown,

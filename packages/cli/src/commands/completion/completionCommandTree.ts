@@ -84,7 +84,8 @@ export function completionFlagTokens(flag: CompletionFlag): string[] {
   return [`--${flag.name}`, ...flag.aliases.map((alias) => `-${alias}`)];
 }
 
-const GLOBAL_COMPLETION_FLAGS = CLI_GLOBAL_FLAG_DESCRIPTORS.flatMap(completionFlags);
+const GLOBAL_COMPLETION_FLAGS =
+  CLI_GLOBAL_FLAG_DESCRIPTORS.flatMap(completionFlags);
 
 /** Every command of the tree, root first, each with the global flags. */
 export function collectCommands(

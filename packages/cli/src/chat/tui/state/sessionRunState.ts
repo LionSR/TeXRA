@@ -83,10 +83,11 @@ export const canStopRootRun = computed((): boolean => {
  * live from it and the session view.
  */
 export class TuiSession {
-  private readonly runsElsewhere: boolean;
+  /** Its runs run in the background service, whose view also holds other
+   *  terminals' conversations, so leaving the chat never ends one. */
+  readonly runsElsewhere: boolean;
 
-  /** A new session starts with no launch. `runsElsewhere`: its runs run in
-   *  the background service, so leaving the chat never ends one. */
+  /** A new session starts with no launch. */
   constructor(runsElsewhere = false) {
     this.runsElsewhere = runsElsewhere;
     rootLaunch.set(undefined);

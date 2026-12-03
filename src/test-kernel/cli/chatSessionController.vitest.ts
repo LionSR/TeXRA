@@ -148,11 +148,10 @@ const openChat = (
       Effect.acquireRelease(Scope.make(), (made) =>
         Scope.close(made, Exit.void),
       );
-    const tui = new TuiSession();
+    const tui = new TuiSession(options.served ?? false);
     const ctrl = createChatSessionController({
       session: tui,
       runSession: session,
-      served: options.served ?? false,
       commandName: 'chat',
       chat: scopeRunner(runtime, yield* scope()),
       untilShutdown: scopeRunner(runtime, yield* scope()),
