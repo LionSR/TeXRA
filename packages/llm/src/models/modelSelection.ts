@@ -34,7 +34,9 @@ export function modelConfig(id: string): ModelConfig | undefined {
 /**
  * The model reference a stored model string names, without its effort or
  * mode: what availability, enablement and per-model settings are keyed by.
+ * A string that names no registered model is returned as written, so it
+ * still matches a row stored under it.
  */
-export function modelRefOf(id: string): string | undefined {
-  return selectModel(id)?.config.ref;
+export function modelRefOf(id: string): string {
+  return selectModel(id)?.config.ref ?? id;
 }
