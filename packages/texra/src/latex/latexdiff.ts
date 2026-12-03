@@ -22,6 +22,7 @@ import type { FileLocation } from '@texra-ai/worldline/schemas';
 import { runTool } from '@texra/utils/system/toolChecks';
 
 // Local file imports
+import { stripLatexComments } from './latexParsingUtils';
 import {
   LATEXDIFF_CHANGES_ONLY_SETTING,
   LATEXDIFF_MATH_MARKUP_SETTING,
@@ -388,10 +389,11 @@ function restoreFlattenedBibliography(
   content: string,
   editedContent: string,
 ): string {
-  // First \bibliography directive on a non-comment line.
-  const bibliography = editedContent.match(
-    /^(?![^\S\r\n]*%).*?(\\bibliography\s*\{[^}]+\})/m,
-  )?.[1];
+  // The first \bibliography the edited document reads, not one it has
+  // commented out.
+  const bibliography = stripLatexComments(editedContent).match(
+    /\\bibliography\s*\{[^}]+\}/,
+  )?.[0];
   if (!bibliography) {
     return sanitizeFlattenedBibliographyMacroPreamble(content);
   }

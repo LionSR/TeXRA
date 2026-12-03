@@ -23,18 +23,22 @@ const COMMENT_PATTERN =
   /(?<=(?<!\\)(?:\\\\)*)(?:(\\(?:url|nolinkurl|path|href)\s*\{[^{}\n]*\})|(?<=(?<!\\)(?:\\\\)*\\[A-Za-z@]+)%.*|%.*(?:\n[ \t]*(?=\S))?)/g;
 
 /**
- * The text of the LaTeX file at `absolutePath` with each comment removed, so
- * nothing commented out reads as a figure, input, bibliography or picture the
- * document uses, and what remains compiles as the file does.
+ * `content` with each LaTeX comment removed, so nothing commented out reads
+ * as a figure, input, bibliography or picture the document uses, and what
+ * remains compiles as the source does.
  */
+export function stripLatexComments(content: string): string {
+  return content.replaceAll(
+    COMMENT_PATTERN,
+    (_match, url: string | undefined) => url ?? '',
+  );
+}
+
+/** The text of the LaTeX file at `absolutePath` without its comments. */
 export const readUncommentedLatex = Effect.fn('latex.readUncommentedLatex')(
   function* (absolutePath: string) {
     const fs = yield* FileSystem.FileSystem;
-    const content = yield* readNormalizedFile(fs, absolutePath);
-    return content.replaceAll(
-      COMMENT_PATTERN,
-      (_match, url: string | undefined) => url ?? '',
-    );
+    return stripLatexComments(yield* readNormalizedFile(fs, absolutePath));
   },
 );
 
