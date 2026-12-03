@@ -11,10 +11,7 @@ import {
   type LogLevel,
 } from 'effect';
 
-import {
-  DatabaseOpenFailed,
-  type SkillSourceOptions,
-} from '@texra-ai/worldline';
+import { DatabaseOpenFailed } from '@texra-ai/worldline';
 import { Settings, type ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   meansAbsent,
@@ -89,7 +86,7 @@ export interface CliContext {
   /** The config problems `--quiet` does not hide; see `CliStartupConfig`. */
   readonly configDegradations: readonly string[];
   readonly envModel?: string;
-  readonly skillSourceOptions: SkillSourceOptions;
+  readonly skillSourcePaths: readonly string[];
 }
 
 /** Whether `--quiet` silenced this invocation's notes and warnings: its
@@ -500,9 +497,7 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
       configWarnings,
       configDegradations: degradations,
       envModel,
-      skillSourceOptions: {
-        additionalPaths: init.globalArgs.skillSourcePaths ?? [],
-      },
+      skillSourcePaths: init.globalArgs.skillSourcePaths ?? [],
     };
   },
 );

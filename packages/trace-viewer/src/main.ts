@@ -53,7 +53,7 @@ function renderLoadError(err: unknown): void {
  *  loop stands, and the row's own turn. */
 function positionLabel(position: TracePosition): string {
   const { at, turn } = position.payload;
-  const where = turn == null ? undefined : formatLoopPositionLabel(turn);
+  const where = formatLoopPositionLabel(turn);
   return `${at}${where ? ` (${where})` : ''}`;
 }
 

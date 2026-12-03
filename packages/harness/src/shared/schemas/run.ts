@@ -33,14 +33,6 @@ export const RunPositionSchema = Schema.Literals([
 /** Where a run stands while it lasts ({@link RunPositionSchema}). */
 export type RunPosition = typeof RunPositionSchema.Type;
 
-/** The worktree a run works in. */
-export const WorktreeInfoSchema = Schema.Struct({
-  /** Absolute path of the worktree the agent is operating in. */
-  workingDirectory: Schema.String,
-});
-/** The worktree a run works in. */
-export type WorktreeInfo = typeof WorktreeInfoSchema.Type;
-
 /**
  * The actions a host can offer on a run. The session view computes each run's
  * set from its state ({@link runActions}); every host renders from that set and

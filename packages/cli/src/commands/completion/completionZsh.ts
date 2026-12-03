@@ -7,22 +7,18 @@ import {
   POSITIONAL_COMPLETION_SOURCES,
   allCompletionSources,
   commandKey,
-  completionFlagVariants,
+  completionFlagTokens,
   completionSourceListing,
   type CompletionCommand,
   type CompletionFlag,
-  type CompletionFlagVariant,
 } from './completionCommandTree';
 
 /** Words of the script; the command tree's names hold no NUL to fail on. */
 const shellWords = (words: readonly string[]): string =>
   words.map((word) => Result.getOrThrow(CommandLine.quote(word))).join(' ');
 
-function zshFlagValueSuffix(
-  flag: CompletionFlag,
-  variant: CompletionFlagVariant,
-): string {
-  const { value } = variant;
+function zshFlagValueSuffix(flag: CompletionFlag): string {
+  const { value } = flag;
   if (value.kind === 'choice') return `: :(${value.values.join(' ')})`;
   if (value.kind === 'none') return '';
   const dynamicSource = DYNAMIC_VALUE_FLAG_SOURCES[flag.name];
@@ -56,14 +52,10 @@ function dynamicSourceFunctions(): string {
 }
 
 function zshFlagSpec(flag: CompletionFlag): string[] {
-  return completionFlagVariants(flag).flatMap((variant) => {
-    const names = [
-      `--${variant.name}`,
-      ...variant.aliases.map((alias) => `-${alias}`),
-    ];
-    const suffix = zshFlagValueSuffix(flag, variant);
-    return names.map((name) => `${name}[${variant.description}]${suffix}`);
-  });
+  const suffix = zshFlagValueSuffix(flag);
+  return completionFlagTokens(flag).map(
+    (name) => `${name}[${flag.description}]${suffix}`,
+  );
 }
 
 export function zshCompletion(commands: readonly CompletionCommand[]): string {

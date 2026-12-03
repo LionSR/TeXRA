@@ -28,7 +28,7 @@ const testSkillRoots = (paths: readonly string[], resourcesPath: string) =>
     resourcesPath,
     projectDataDirName: undefined,
     pluginIds: [],
-    options: { additionalPaths: paths },
+    additionalPaths: paths,
   });
 
 async function createTempRoot(): Promise<string> {

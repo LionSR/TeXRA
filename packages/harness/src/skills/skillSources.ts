@@ -4,20 +4,11 @@ import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 
 import type { SkillSource, SkillSourceTier } from './loadSkills';
 
-/** A process's own skill roots beside the ones it discovers. */
-export interface SkillSourceOptions {
-  /** Custom skill roots, which take precedence over project, user and
-   *  bundled skills; a relative path resolves from the workspace, else the
-   *  home directory. */
-  readonly additionalPaths?: readonly string[];
-}
-
 /**
  * A process's skill sources (`ProcessLayerOptions.skills`,
  * `Composition.skills`): its bundled resources tree, under which each of its
  * tool plugins ships its bundled skills (`plugins/<id>/skills`), the folder
- * it keeps in each project, and its process-wide source options (the CLI's
- * flags). Discovery reads custom roots, project skills, user skills (the
+ * it keeps in each project, and its extra skill roots (the CLI's flags). Discovery reads custom roots, project skills, user skills (the
  * storage root's `skills/`) and the bundled ones in that precedence. A
  * process given none discovers no skills at all.
  */
@@ -30,7 +21,10 @@ export interface HostSkillOptions {
    * other agent tools' folders hold.
    */
   readonly projectDataDirName?: string;
-  readonly skillSourceOptions?: SkillSourceOptions;
+  /** Custom skill roots, which take precedence over project, user and
+   *  bundled skills; a relative path resolves from the workspace, else the
+   *  home directory. None when absent. */
+  readonly additionalPaths?: readonly string[];
 }
 
 /**
@@ -53,7 +47,8 @@ export interface SkillSourceCall {
   readonly projectDataDirName: string | undefined;
   /** The process's tool plugins, each of which may ship bundled skills. */
   readonly pluginIds: readonly string[];
-  readonly options: SkillSourceOptions;
+  /** The custom roots, relative ones resolved from the workspace. */
+  readonly additionalPaths: readonly string[];
   /** The session's workspace; none for a session without one, which has
    *  no project skills (its home is not a project). */
   readonly cwd: string | undefined;
@@ -103,7 +98,7 @@ export function skillTiers(call: SkillSourceCall): SkillSourceTier[] {
   const tiers: SkillSourceTier[] = [
     {
       // A relative path with no workspace resolves from the home directory.
-      sources: (call.options.additionalPaths ?? []).map((candidate) => ({
+      sources: call.additionalPaths.map((candidate) => ({
         scope: 'custom',
         path: path.resolve(cwd ?? home, candidate),
         label: 'custom',

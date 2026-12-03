@@ -1,4 +1,4 @@
-import { getBasename, type WorktreeInfo } from '@texra-ai/worldline/schemas';
+import { getBasename } from '@texra-ai/worldline/schemas';
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
@@ -40,12 +40,11 @@ export class WorktreeChip extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) info!: WorktreeInfo;
+  /** The directory the run's tool calls run in, as its view states it. */
+  @property() path = '';
 
   override render(): TemplateResult | typeof nothing {
-    if (!this.info) return nothing;
-    const path = this.info.workingDirectory.trim();
-    const folder = getBasename(path) || path;
+    const folder = getBasename(this.path) || this.path;
     if (!folder) return nothing;
     return html`<span id="worktree-branch" class="branch">
         ${waIcon('code-branch')}

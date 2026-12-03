@@ -26,7 +26,6 @@ import {
   RunPositionSchema,
   StageSchema,
   TokenUsageStatsSchema,
-  WorktreeInfoSchema,
   type RunId,
   FactNameSchema,
   NonNegativeIntSchema,
@@ -90,7 +89,7 @@ const RunViewSchema = Schema.Struct({
   facts: Schema.Record(FactNameSchema, Schema.Json),
   /** The directory its tool calls run in, from `run.config`; null before
    *  its config, or when it names none. */
-  worktree: Schema.NullOr(WorktreeInfoSchema),
+  workingDirectory: Schema.NullOr(Schema.String),
   /** Where its loop stands (`standingAfter`): `ready` before its first
    *  activation and after an end, `running` inside a turn, `waiting`
    *  between turns. */

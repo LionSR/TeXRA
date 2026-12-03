@@ -75,6 +75,10 @@ Held back: the CLI's `/config` form
 path first (the form's values are the row schemas' encoded types or `null`)
 is the real change; then the result is two kinds and the guard goes.
 
+Landed 2026-12-03: the message's `value` is required and the write takes a
+`StateSettingValue` from each producer, the `/config` form included; the
+result is applied or failed.
+
 ## 5. `DesktopWindows.reopen` has one outside caller that could call `focus`
 
 `packages/desktop/src/main/desktopWindows.ts`: the `activate` handler in

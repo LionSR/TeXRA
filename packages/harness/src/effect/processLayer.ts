@@ -282,7 +282,7 @@ function sessionsLayer(
               resourcesPath: options.skills.resourcesPath,
               projectDataDirName: options.skills.projectDataDirName,
               pluginIds: options.plugins.map(({ id }) => id),
-              options: options.skills.skillSourceOptions ?? {},
+              additionalPaths: options.skills.additionalPaths ?? [],
             }),
       ),
     );

@@ -167,9 +167,6 @@ interface ChatSessionControllerInit {
    *  launched and resumed, its requests land and its view is read there,
    *  and the chat's host attaches to it. */
   readonly runSession: Session;
-  /** The chat is a client of the background service, whose view also holds
-   *  other terminals' conversations. */
-  readonly served: boolean;
 
   /** How the user invoked this CLI, for the resume command a notice names. */
   readonly commandName: string;
@@ -219,7 +216,6 @@ export function createChatSessionController(
   const {
     session,
     runSession,
-    served,
     chat,
     untilShutdown,
     cwd,
@@ -611,7 +607,7 @@ export function createChatSessionController(
     });
   // A chat of the service adopts only the runs it launches or resumes: the
   // service's view also holds other terminals' conversations.
-  if (!served) {
+  if (!session.runsElsewhere) {
     chat.fork(
       Stream.runForEach(
         Stream.zipWithPrevious(viewChanges),
@@ -747,7 +743,7 @@ export function createChatSessionController(
         // of the service sees no resumes of its own, so it takes the root
         // up here; this session's chat takes it up as the view shows it.
         if (
-          served &&
+          session.runsElsewhere &&
           continuing &&
           (!wasHeld || outcome.value.status === 'queued')
         )

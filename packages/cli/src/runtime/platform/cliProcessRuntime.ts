@@ -41,7 +41,7 @@ type CliRuntimeContext = Pick<
   | 'cwd'
   | 'minimumLogLevel'
   | 'resourcesPath'
-  | 'skillSourceOptions'
+  | 'skillSourcePaths'
   | 'storageRoot'
 >;
 
@@ -60,7 +60,7 @@ export function cliProcessLayer(
     name: 'cli',
     storageRoot: context.storageRoot,
     resourcesPath: context.resourcesPath,
-    skillSourceOptions: context.skillSourceOptions,
+    skillSourcePaths: context.skillSourcePaths,
     workspace,
     usageLog: { version: readCliVersion(), editorType: 'cli' },
     minimumLogLevel: context.minimumLogLevel,

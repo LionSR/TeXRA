@@ -39,7 +39,7 @@ import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 
 import { texraPlugins } from '@texra/tools/registry';
 import { ProjectTasks } from '@texra/controllers/server/projectTasks';
-import type { Sessions, SkillSourceOptions } from '@texra-ai/worldline';
+import type { Sessions } from '@texra-ai/worldline';
 import type { ClientIdentity } from '@texra-ai/llm/node';
 
 /**
@@ -85,8 +85,8 @@ interface TexraProcessHost extends Omit<
   /** The packaged resources root the bundled plugins' resources are read
    *  from. */
   readonly resourcesPath: string;
-  /** The flags every skill read uses (the CLI's `--source`). */
-  readonly skillSourceOptions?: SkillSourceOptions;
+  /** The custom skill roots every skill read uses (the CLI's `--source`). */
+  readonly skillSourcePaths?: readonly string[];
   /** What the usage log stamps on each entry; the runtime's disposal
    *  drains the log's queue. The host's own telemetry switch is
    *  `HostTelemetrySwitch`, provided by the host that has one. */
@@ -110,7 +110,7 @@ export type TexraProcessServices =
 export const texraProcessLayer = ({
   storageRoot,
   resourcesPath,
-  skillSourceOptions,
+  skillSourcePaths,
   usageLog,
   minimumLogLevel,
   workspace,
@@ -126,7 +126,7 @@ export const texraProcessLayer = ({
       resourcesPath,
       // A project's skills sit beside its `.texra/config.json`.
       projectDataDirName: TEXRA_STORAGE_DIR_NAME,
-      skillSourceOptions,
+      additionalPaths: skillSourcePaths,
     },
     // One credential store every host shares, announcing each key it writes.
     secrets: Secrets.announcing(

@@ -26,6 +26,7 @@ import { commitProviderKey } from '@texra/controllers/settingsView/providerKeyAc
 import { SettingsRequestFailed } from '@texra/controllers/settingsView/settingsHostBindings';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import { applyStateSettingUpdate } from '@texra/controllers/settingsView/stateSettingWrite';
+import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewMessages';
 import {
   settingEnumChoices,
   settingEnumOptions,
@@ -67,7 +68,7 @@ type SettingEditKind =
   | 'readonly';
 
 type SettingInputResult =
-  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: true; readonly value: string | number }
   | { readonly ok: false; readonly message: string };
 
 /**
@@ -129,7 +130,7 @@ function validateSettingInput(
   if (!coerced.ok) return coerced;
 
   const parsed = Schema.decodeUnknownResult(entry.schema)(coerced.value);
-  if (Result.isSuccess(parsed)) return { ok: true, value: parsed.success };
+  if (Result.isSuccess(parsed)) return coerced;
 
   return { ok: false, message: parsed.failure.message };
 }
@@ -182,7 +183,7 @@ interface SettingsBrowserProps {
    *  optimistic value back on the same runner the surface holds. */
   readonly apply: (
     entry: TexraSettingRow,
-    value: unknown,
+    value: StateSettingValue,
   ) => Effect.Effect<void, Error, ProcessServices>;
   /** The API keys row's status line, and the form it opens. */
   readonly apiKeysSummary: string;
@@ -244,7 +245,7 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
     });
   };
 
-  const commit = (entry: TexraSettingRow, value: unknown): void =>
+  const commit = (entry: TexraSettingRow, value: StateSettingValue): void =>
     runWrite(entry, value, () => props.apply(entry, value));
 
   // Clearing a text field resets the setting (deletes the key) so its default
@@ -442,13 +443,12 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
   // (delete the key so the schema default reappears).
   const applyUpdate = Effect.fn('applyUpdate')(function* (
     entry: TexraSettingRow,
-    value: unknown,
+    value: StateSettingValue,
   ): Effect.fn.Return<void, SettingsRequestFailed, AppSignals | Secrets> {
     const result = yield* applyStateSettingUpdate(entry, value, roots);
     // The browser rolls its optimistic value back on a failure and reports
     // it, so a refused write must fail rather than read as applied.
     if (result.kind === 'failed') return yield* result.error;
-    if (result.kind === 'ignored') return;
     settings.reload();
   });
 

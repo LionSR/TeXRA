@@ -232,8 +232,7 @@ type HostPresentation = Effect.Effect<void, Error> | void;
 A process's skill sources (`ProcessLayerOptions.skills`,
 `Composition.skills`): its bundled resources tree, under which each of its
 tool plugins ships its bundled skills (`plugins/<id>/skills`), the folder
-it keeps in each project, and its process-wide source options (the CLI's
-flags). Discovery reads custom roots, project skills, user skills (the
+it keeps in each project, and its extra skill roots (the CLI's flags). Discovery reads custom roots, project skills, user skills (the
 storage root's `skills/`) and the bundled ones in that precedence. A
 process given none discovers no skills at all.
 
@@ -247,7 +246,10 @@ interface HostSkillOptions {
    * other agent tools' folders hold.
    */
   readonly projectDataDirName?: string;
-  readonly skillSourceOptions?: SkillSourceOptions;
+  /** Custom skill roots, which take precedence over project, user and
+   *  bundled skills; a relative path resolves from the workspace, else the
+   *  home directory. None when absent. */
+  readonly additionalPaths?: readonly string[];
 }
 ```
 
@@ -831,19 +833,6 @@ class Sessions extends Context.Service<
     >;
   }
 >()('@texra-ai/worldline/Sessions')
-```
-
-## SkillSourceOptions
-
-A process's own skill roots beside the ones it discovers.
-
-```ts
-interface SkillSourceOptions {
-  /** Custom skill roots, which take precedence over project, user and
-   *  bundled skills; a relative path resolves from the workspace, else the
-   *  home directory. */
-  readonly additionalPaths?: readonly string[];
-}
 ```
 
 ## StartInput

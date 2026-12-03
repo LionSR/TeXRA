@@ -29,6 +29,10 @@ directory outside the project root, which the app holds.
 Held back: the change is in the UI files, and whether the chip should name
 any directory other than the project is the owner's call. About 30 lines.
 
+Landed 2026-12-03, the shape only: `RunView.workingDirectory`, with
+`WorktreeInfoSchema` gone. The chip still shows for every run
+(`2026-12-03-data-shapes-left-open.md` item 1).
+
 ### 2. `ToolSectionFile.from` has no producer
 
 `packages/harness/src/shared/transcript/toolRowModel.ts`: a `fileList`

@@ -7,7 +7,6 @@ import {
   allCompletionSources,
   commandKey,
   completionFlagTokens,
-  completionFlagVariants,
   completionSourceListing,
   dynamicValueFlags,
   type CompletionCommand,
@@ -45,13 +44,10 @@ function fixedFlagValueCases(commands: readonly CompletionCommand[]): string {
   const cases = new Map<string, string[]>();
   for (const command of commands) {
     for (const flag of command.flags) {
-      for (const variant of completionFlagVariants(flag)) {
-        if (variant.value.kind !== 'choice') continue;
-        const { values } = variant.value;
-        cases.set(`--${variant.name}`, [...values]);
-        for (const alias of variant.aliases) {
-          cases.set(`-${alias}`, [...values]);
-        }
+      if (flag.value.kind !== 'choice') continue;
+      const { values } = flag.value;
+      for (const token of completionFlagTokens(flag)) {
+        cases.set(token, [...values]);
       }
     }
   }

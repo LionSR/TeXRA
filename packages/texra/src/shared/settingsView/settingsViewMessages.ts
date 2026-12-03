@@ -470,7 +470,7 @@ export type StateSettingValue = typeof StateSettingValueSchema.Type;
 const UpdateStateSettingMessageSchema = Schema.Struct({
   command: Schema.Literal(SETTINGS_VIEW_COMMANDS.UPDATE_STATE_SETTING),
   key: Schema.NonEmptyString,
-  value: Schema.optional(StateSettingValueSchema),
+  value: StateSettingValueSchema,
 });
 
 /** One skill, or one skill source, switched on or off. The host applies it

@@ -15,7 +15,7 @@ import {
 import { LATEX_FORMATTER_SETTING } from '@texra/shared/settings/texraSettings';
 
 describe('applyStateSettingUpdate', () => {
-  it.effect('uses null as an explicit reset and omission as a no-op', () =>
+  it.effect('uses null as an explicit reset', () =>
     Effect.gen(function* () {
       const fake = makeFakeSettingsStores();
       const roots = { ...fake.stores, workspace: '/workspace' };
@@ -35,16 +35,6 @@ describe('applyStateSettingUpdate', () => {
       expect(
         yield* fake.workspaceState.get(LATEX_FORMATTER_SETTING.key),
       ).toBeUndefined();
-
-      // A value-less message is a no-op: the catalog schemas carry a decoding
-      // default, so parsing `undefined` would silently write a default.
-      expect(
-        yield* applyStateSettingUpdate(
-          LATEX_FORMATTER_SETTING,
-          undefined,
-          roots,
-        ),
-      ).toEqual({ kind: 'ignored' });
     }).pipe(
       Effect.provide(AppSignals.layer),
       Effect.provideService(Secrets, new FakeSecrets()),

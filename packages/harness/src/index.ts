@@ -52,10 +52,7 @@ export type { ProjectView } from './controllers/session/readSessionView.js';
 export type { AgentPlatform } from '@platform/agentPlatform';
 export type { Composition } from './effect/sessions.js';
 // Where a composition's skills come from.
-export type {
-  HostSkillOptions,
-  SkillSourceOptions,
-} from '@skills/skillSources';
+export type { HostSkillOptions } from '@skills/skillSources';
 // What closing the process's sessions reports (`Sessions.close`).
 export type { SessionCloseReport } from '@shared/schemas';
 export type { WorkspaceRoots } from '@platform/workspaceRoots';

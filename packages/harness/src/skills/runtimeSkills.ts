@@ -29,11 +29,7 @@ import {
   type SourcedSkill,
 } from './loadSkills';
 
-import {
-  skillTiers,
-  type SkillSourceCall,
-  type SkillSourceOptions,
-} from './skillSources';
+import { skillTiers, type SkillSourceCall } from './skillSources';
 import {
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
@@ -61,7 +57,7 @@ export interface SkillCatalogEntry {
 export const HostSkillSources = Context.Reference<
   | Pick<
       SkillSourceCall,
-      'resourcesPath' | 'projectDataDirName' | 'pluginIds' | 'options'
+      'resourcesPath' | 'projectDataDirName' | 'pluginIds' | 'additionalPaths'
     >
   | undefined
 >('@texra-ai/worldline/HostSkillSources', { defaultValue: () => undefined });
@@ -88,15 +84,15 @@ export type SkillRoots = SettingsStores & {
  * Discover the host's skill sources for one workspace, with the
  * installed plugins that load (`plugins`, as the caller read them): the
  * enabled ones the user trusts as they are. Why each other enabled plugin
- * loads nothing is a discovery issue, so every listing names it. `options`
- * replaces the host's options for one call: the CLI's `skills list`
- * flags.
+ * loads nothing is a discovery issue, so every listing names it.
+ * `additionalPaths` replaces the host's custom roots for one call: the
+ * CLI's `skills list` flags.
  */
 const discoverRuntimeSkills = Effect.fn('discoverRuntimeSkills')(function* (
   roots: Pick<SkillRoots, 'workspace' | 'storageRoot'>,
   plugins: InstalledPluginLoad,
   disabled: DisabledSkills,
-  options?: SkillSourceOptions,
+  additionalPaths?: readonly string[],
 ) {
   const host = yield* HostSkillSources;
   // An unresolvable home directory is logged by `homeDirectory`; the
@@ -107,7 +103,7 @@ const discoverRuntimeSkills = Effect.fn('discoverRuntimeSkills')(function* (
       ? []
       : skillTiers({
           ...host,
-          options: options ?? host.options,
+          additionalPaths: additionalPaths ?? host.additionalPaths,
           cwd: roots.workspace,
           home,
           storageRoot: roots.storageRoot,
@@ -206,10 +202,10 @@ function loadEnabledRuntimeSkills(
   roots: Pick<SkillRoots, 'workspace' | 'storageRoot'>,
   plugins: InstalledPluginLoad,
   disabled: DisabledSkills,
-  options?: SkillSourceOptions,
+  additionalPaths?: readonly string[],
 ) {
   return Effect.map(
-    discoverRuntimeSkills(roots, plugins, disabled, options),
+    discoverRuntimeSkills(roots, plugins, disabled, additionalPaths),
     (result): DiscoverSkillSourcesResult => ({
       skills: result.skills.filter(
         (entry) => !isSkillDisabled(entry, disabled),
@@ -252,19 +248,19 @@ export const Skills = Object.freeze({
   }),
   /**
    * The skills agents are offered: every enabled one, in precedence order,
-   * with each discovery issue in full. `options` replaces the host's source
-   * options for one read (the CLI's `skills list` flags).
+   * with each discovery issue in full. `additionalPaths` replaces the
+   * host's custom roots for one read (the CLI's `skills list` flags).
    */
   enabled: Effect.fn('Skills.enabled')(function* (
     roots: SkillRoots,
-    options?: SkillSourceOptions,
+    additionalPaths?: readonly string[],
   ) {
     const disabled = yield* readDisabledSkills(roots);
     const result = yield* loadEnabledRuntimeSkills(
       roots,
       yield* readInstalledPluginLoad(roots),
       disabled,
-      options,
+      additionalPaths,
     );
     return {
       skills: result.skills.map((entry) => skillDisplayItem(entry, disabled)),
