@@ -50,7 +50,7 @@ export interface CliContext {
   readonly mode: CliMode;
   readonly outputFormat: CliOutputFormat;
   /** The policy this invocation's launches decide privileged actions
-   *  under ({@link effectiveApprovalPolicy}); what the CLI's headless guards
+   *  under: the one it asked for, else the project's. What the CLI's headless guards
    *  and resume hints read. */
   readonly approvalPolicy: ApprovalPolicy;
   /** The policy this invocation asked for itself (`--approval-policy`,
@@ -459,10 +459,9 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
         parseApprovalPolicy,
         configWarnings,
       ));
-    const approvalPolicy = effectiveApprovalPolicy(
-      requestedApprovalPolicy,
-      projectApprovalPolicy(config),
-    );
+    const approvalPolicy =
+      requestedApprovalPolicy ??
+      Settings.getConfig(config, APPROVAL_POLICY_SETTING);
     const outputFormat: CliOutputFormat =
       init.globalArgs.outputFormat ??
       (yield* pickEnv(
@@ -514,20 +513,4 @@ export function launchApproval(
   requested: ApprovalPolicy | undefined,
 ): LaunchApproval | undefined {
   return requested === 'yolo' ? 'autoApprove' : requested;
-}
-
-/** The project's persisted approval policy, as the session reads it at each
- *  decision. */
-export function projectApprovalPolicy(config: ConfigProvider): ApprovalPolicy {
-  return Settings.getConfig(config, APPROVAL_POLICY_SETTING);
-}
-
-/** The policy a launch decides privileged actions under: the one this
- *  invocation asked for, which its launch carries (`launchApproval`), else
- *  the project's. */
-export function effectiveApprovalPolicy(
-  requested: ApprovalPolicy | undefined,
-  configured: ApprovalPolicy,
-): ApprovalPolicy {
-  return requested ?? configured;
 }

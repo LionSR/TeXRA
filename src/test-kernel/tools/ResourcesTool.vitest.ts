@@ -65,12 +65,9 @@ const instant = (shown: string | undefined): number | undefined =>
 const stubFetch = (async (input: string | URL | Request) => {
   const url = typeof input === 'string' ? input : input.toString();
   return url.endsWith('/usages')
-    ? new Response(
-        JSON.stringify({
-          usage: { limit: 100, remaining: 30, resetTime: KIMI_RESET },
-        }),
-        { headers: { 'Content-Type': 'application/json' } },
-      )
+    ? Response.json({
+        usage: { limit: 100, remaining: 30, resetTime: KIMI_RESET },
+      })
     : new Response('not stubbed', { status: 404 });
 }) as typeof globalThis.fetch;
 

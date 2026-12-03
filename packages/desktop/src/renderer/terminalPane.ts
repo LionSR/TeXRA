@@ -13,6 +13,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import { render } from 'lit';
 
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { resolveXtermTheme, xtermStyles } from '@ui/wa/xtermTheme';
 
@@ -157,7 +158,7 @@ export function createTerminalPane(
     session.shell = { state: 'exited' };
     render(
       renderLabeledActionButton({
-        icon: 'rotate-right',
+        icon: ACTION_ICON.retry,
         text: 'Restart',
         kind: 'secondary',
         onClick: () => restart(sessionId, session),

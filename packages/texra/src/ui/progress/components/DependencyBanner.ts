@@ -3,6 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 
 import { formatWordList } from '@texra-ai/worldline/schemas';
 import type { MissingTool } from '@texra/shared/session/hostSnapshot';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { bannerStyles } from '@ui/styles';
 import { focusRingStyles } from '@ui/styles/controlStyles';
@@ -96,7 +97,7 @@ export class DependencyBanner extends TexraElement {
           }
           ${renderLabeledActionButton({
             id: 'dependencyRecheckButton',
-            icon: 'arrows-rotate',
+            icon: ACTION_ICON.refresh,
             text: 'Check again',
             onClick: () =>
               this.dispatchEvent(
@@ -105,7 +106,7 @@ export class DependencyBanner extends TexraElement {
           })}
           ${renderIconActionButton({
             id: 'dependencyDismissButton',
-            icon: 'xmark',
+            icon: ACTION_ICON.dismiss,
             label: 'Hide for now',
             tooltip: 'Hide for now',
             onClick: () =>

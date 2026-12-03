@@ -73,20 +73,12 @@ function formatCliKeyedSubscriptionPreference(
   return joinFacts([preferenceOn ? 'On' : 'Off', detail]);
 }
 
-/** Read one plan from the canonical status map. */
-export function cliCodingPlanStatus(
-  status: ModelAccessStatus,
-  plan: CodingPlanSubscription,
-): ModelAccessStatus['codingPlans'][CodingPlanSubscription['usageRoute']] {
-  return status.codingPlans[plan.usageRoute];
-}
-
 /** Format any catalogued coding-plan preference. */
 export function formatCliCodingPlanPreference(
   status: ModelAccessStatus,
   plan: CodingPlanSubscription,
 ): string {
-  const state = cliCodingPlanStatus(status, plan);
+  const state = status.codingPlans[plan.usageRoute];
   return formatCliKeyedSubscriptionPreference(state.preferred, state.keySet);
 }
 
@@ -117,7 +109,7 @@ export function buildCliModelAccessItems(
     };
   }) satisfies CliModelAccessItem[];
   const codingPlanItems = CODING_PLAN_SUBSCRIPTIONS.map((plan) => {
-    const planStatus = status ? cliCodingPlanStatus(status, plan) : undefined;
+    const planStatus = status?.codingPlans[plan.usageRoute];
     return {
       value: {
         provider: plan.usageRoute,

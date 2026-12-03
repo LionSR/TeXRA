@@ -20,6 +20,10 @@ import {
   type WorkbenchKind,
 } from '../shared/desktopShellState';
 import {
+  DESKTOP_LOCAL_COMMANDS,
+  desktopCommandIcon,
+} from '../shared/desktopCommandSurface';
+import {
   DESKTOP_WORKSPACE_COMMANDS,
   type DesktopWorkspaceRequest,
 } from '../shared/desktopWorkspaceMessages';
@@ -254,7 +258,7 @@ export function createProjectWorkbench(options: {
     host.append(
       createPathToolbar(target, {
         text: 'Save',
-        icon: 'floppy-disk',
+        icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SAVE_FILE),
         onClick: () => void editor.save(),
       }),
     );

@@ -28,8 +28,7 @@ import type {
   SettingsSectionName,
   SettingsTabPanelName,
 } from '@texra/shared/settingsView/settingsTarget';
-import { createTrackedSignalRegistry } from '@texra/shared/signals';
-import type { Signal } from '@lit-labs/signals';
+import { signal, type Signal } from '@lit-labs/signals';
 
 // ---------------------------------------------------------------------------
 // Reset registry — populated by `trackedSignal` as each signal below is
@@ -38,9 +37,19 @@ import type { Signal } from '@lit-labs/signals';
 // which replays every registered default.
 // ---------------------------------------------------------------------------
 
-const registry = createTrackedSignalRegistry();
-const { trackedSignal } = registry;
-export const resetSettingsState = registry.resetAll;
+const resetCallbacks: Array<() => void> = [];
+
+/** A writable signal whose default is a factory, so every reset, like every
+ *  fresh mount, builds its own value instead of sharing one object. */
+function trackedSignal<T>(initialValue: () => T): Signal.State<T> {
+  const s = signal(initialValue());
+  resetCallbacks.push(() => s.set(initialValue()));
+  return s;
+}
+
+export function resetSettingsState(): void {
+  for (const reset of resetCallbacks) reset();
+}
 
 // ---------------------------------------------------------------------------
 // Catalog-backed signals

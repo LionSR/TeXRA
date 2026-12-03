@@ -601,16 +601,16 @@ describe('Anthropic message threads', () => {
       { apiKey: 'selected-key', fetch: fetchModel },
     );
   const rejected = (status: number, code: string) =>
-    new Response(
-      JSON.stringify({
+    Response.json(
+      {
         type: 'error',
         error: {
           type: 'invalid_request_error',
           message: code,
           details: { error_code: code },
         },
-      }),
-      { status, headers: { 'content-type': 'application/json' } },
+      },
+      { status },
     );
   const sent = (call: number) => {
     const init = fetchModel.mock.calls[call][1];

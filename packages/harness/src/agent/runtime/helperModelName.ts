@@ -34,9 +34,7 @@ export const getHelperModelName = Effect.fn('getHelperModelName')(function* (
   );
   if (configured === undefined || configured === fallback) return fallback;
   const enabled = yield* getEnabledModels(stores);
-  return enabled.includes(modelRefOf(configured) ?? configured)
-    ? configured
-    : fallback;
+  return enabled.includes(modelRefOf(configured)) ? configured : fallback;
 });
 
 /**

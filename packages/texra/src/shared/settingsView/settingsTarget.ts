@@ -63,6 +63,20 @@ export type SettingsTarget =
       [P in SettingsTabPanelName]: `${P}/${SettingsSectionName<P>}`;
     }[SettingsTabPanelName];
 
+/** The page a target names, and its section when it names one. */
+export function settingsTargetParts(target: SettingsTarget): {
+  readonly page: SettingsTabPanelName;
+  readonly section?: SettingsSectionName;
+} {
+  // cast: a target is a page or its `page/section` pair, and no name holds
+  // a slash.
+  const [page, section] = target.split('/') as [
+    SettingsTabPanelName,
+    SettingsSectionName?,
+  ];
+  return { page, section };
+}
+
 export const SettingsTargetSchema = Schema.Literals(
   // `flatMap` over the page table yields `string[]`; every element is a page
   // or one of its `page/section` pairs, which is exactly `SettingsTarget`.

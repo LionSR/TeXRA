@@ -151,6 +151,6 @@ describe('agent package sessions', () => {
             Exit.isFailure(exit) && Cause.squash(exit.cause),
           ).toMatchObject({ message: 'fold died' });
         }
-      }).pipe(Effect.scoped),
+      }),
   );
 });

@@ -87,13 +87,15 @@ supervise each step. Every surface serves one of these:
     background, avoiding two overlapping hover fills.
   - `.is-link` is prose weight, underlined.
 - **One icon per action.** The same action shows the same icon on every
-  host: refresh or check again `arrows-rotate`; retry, restart or update
-  `rotate-right`; reset to a default `arrow-rotate-left`; export
-  `file-export`; open outside TeXRA `arrow-up-right-from-square`; dismiss
-  or remove from a list `xmark`; delete what is stored `trash`; stop
-  `circle-stop`; an error or failure notice `circle-exclamation`, a warning
-  `triangle-exclamation` (`TONE_GLYPH`, `copy/runStatus.ts`). A log level's icon
-  and word come from `copy/logLevels.ts`, a run status's from
+  host, and a button reads it from `ACTION_ICON` (`copy/actionIcons.ts`):
+  add, copy, delete what is stored, dismiss or remove from a list, export,
+  more, open outside TeXRA (a web page, a folder in the file manager),
+  refresh, rename, reset to a default, retry or restart, search, settings,
+  stop. Going to something inside TeXRA never draws the open-outside icon.
+  A desktop button that runs a command reads `desktopCommandIcon`, as the
+  palette does. An error or failure notice is `circle-exclamation`, a
+  warning `triangle-exclamation` (`TONE_GLYPH`, `copy/runStatus.ts`). A log
+  level's icon and word come from `copy/logLevels.ts`, a run status's from
   `copy/runStatus.ts`.
 - **Status badges.** A badge or tag that shows a status takes its variant
   from the status's tone (`toneVariant`, `wa/waVariant.ts`) and its glyph

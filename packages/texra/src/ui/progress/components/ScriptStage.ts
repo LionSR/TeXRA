@@ -20,6 +20,7 @@ import { repeat } from 'lit/directives/repeat.js';
 
 // Local imports - shared contracts
 import type { Surface } from '@texra/shared/session/surface';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TALK_TO_AGENT } from '@ui/copy/nestedRuns';
 import { requestErrorText } from '@ui/copy/requestErrors';
@@ -206,7 +207,7 @@ export class ScriptStage extends LitElement {
     if (!call.stoppable || childId === undefined) return nothing;
     const menu = actionMenu([
       {
-        icon: 'circle-stop',
+        icon: ACTION_ICON.stop,
         label: 'Stop this agent',
         activate: () => this.stop(childId),
       },
@@ -217,7 +218,7 @@ export class ScriptStage extends LitElement {
       @click=${(event: Event) => event.stopPropagation()}
       @wa-select=${menu.onSelect}
       >${renderIconActionButton({
-        icon: 'ellipsis',
+        icon: ACTION_ICON.more,
         slot: 'trigger',
         label: 'More',
       })}${menu.items}</wa-dropdown

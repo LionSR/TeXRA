@@ -36,6 +36,7 @@ import { html, nothing, render, type TemplateResult } from 'lit';
 
 import { ensureError } from '@texra-ai/worldline/schemas';
 import type { Theme } from '@texra/shared/ipc';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { loadMonaco, type MonacoModule } from '@ui/monaco/monacoLoader';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { renderEmptyState } from '@ui/wa/emptyState';
@@ -341,7 +342,7 @@ export function createEditorPane(
         <span class="overline">Files</span>
         ${renderIconActionButton({
           id: 'editor-tree-refresh',
-          icon: 'arrows-rotate',
+          icon: ACTION_ICON.refresh,
           label: 'Refresh file list',
           tooltip: 'Refresh file list',
           className: 'desktop-editor-tree-refresh',

@@ -13,10 +13,7 @@ import {
   type SettingsViewInboundMessageSchema,
   type SettingsViewOutboundMessage,
 } from '@texra/shared/settingsView/settingsViewMessages';
-import {
-  SETTINGS_PAGE_SECTIONS,
-  SETTINGS_TAB_ORDER,
-} from '@texra/shared/settingsView/settingsTarget';
+import { settingsTargetParts } from '@texra/shared/settingsView/settingsTarget';
 
 import {
   applySettingsSnapshot,
@@ -43,15 +40,7 @@ const decodeOutbound = Schema.decodeUnknownResult(
 function apply(message: SettingsViewOutboundMessage): void {
   switch (message.command) {
     case SETTINGS_VIEW_COMMANDS.SET_TAB: {
-      // The schema admits only `page` or a `page/section` pair it declares.
-      const { tab } = message;
-      const page = SETTINGS_TAB_ORDER.find(
-        (name) => tab === name || tab.startsWith(`${name}/`),
-      );
-      if (!page) throw new Error(`Unknown settings tab "${tab}"`);
-      const section = SETTINGS_PAGE_SECTIONS[page].find(
-        (name: string) => tab === `${page}/${name}`,
-      );
+      const { page, section } = settingsTargetParts(message.tab);
       selectSettingsPage(page, section);
       return;
     }

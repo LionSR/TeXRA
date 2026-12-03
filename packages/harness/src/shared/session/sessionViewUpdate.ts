@@ -74,6 +74,7 @@ import {
   emptySessionView,
   isInterrupted,
   isLive,
+  isWorking,
   requireRun,
   emptyRollup,
   rollupOf,
@@ -481,9 +482,7 @@ function withAggregates(u: Update, run: RunView): RunView {
     approval,
     actions: runActions({ ...run, holder }, unreadable !== undefined),
     runStartedAt:
-      holder === 'here' && run.position === 'running' && !waiting
-        ? work.turnStartedAt
-        : null,
+      isWorking({ ...run, holder }) && !waiting ? work.turnStartedAt : null,
     rollup: rollupOf(children),
     treeUsage,
     statusNotice,

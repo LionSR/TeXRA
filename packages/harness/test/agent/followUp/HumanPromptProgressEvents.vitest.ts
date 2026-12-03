@@ -19,7 +19,7 @@ import { startedRun } from '@test/support/scriptedRunLayers';
 import {
   FakeHost,
   SessionGraph,
-  sessionHandleOf,
+  testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
 
@@ -62,7 +62,7 @@ layer(
   { excludeTestServices: true },
 )('human prompt progress events', (it) => {
   it.effect('keeps bash and edit session bypasses independent', () =>
-    Effect.flatMap(Effect.flatMap(TestSession, sessionHandleOf), (session) =>
+    Effect.flatMap(testSessionHandle, (session) =>
       Effect.gen(function* () {
         const explicit = createRecordingHost();
         const runId = yield* startedRun(session);

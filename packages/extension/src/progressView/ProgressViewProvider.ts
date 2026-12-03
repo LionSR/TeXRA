@@ -38,6 +38,7 @@ import type { HostFailed } from '@texra/hosts/uiHosts';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
 import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
+import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import {
   PdfOpenFailed,
   type EditorCapabilities,
@@ -66,13 +67,15 @@ import type {
 const CHANNEL = 'ProgressViewProvider';
 
 /** The toast that names a run when its progress view cannot be revealed:
- *  the run's agent, model and files. */
+ *  the run's agent, its first file when it has one, and its model as every
+ *  other surface names a selection. */
 function launchNotice(config: AgentConfig): string {
-  const primaryInput = config.inputFiles[0];
-  const inputName = primaryInput
-    ? path.basename(primaryInput)
-    : 'selected input';
-  return `"${config.label}" is processing ${inputName} with ${config.model}.`;
+  const input = config.inputFiles.at(0);
+  const work =
+    input === undefined
+      ? 'is running'
+      : `is processing ${path.basename(input)}`;
+  return `"${config.label}" ${work} on ${modelSelectionLabel(config.model)}.`;
 }
 
 /** Focus the sidebar view. */

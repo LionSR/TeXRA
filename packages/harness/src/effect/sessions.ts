@@ -98,7 +98,7 @@ export interface OpenOptions {
  * session cannot ask: its policy denies every request and offers no
  * approval-gated tool.
  */
-export interface SessionHost extends Omit<HostInteractions, 'dispose'> {
+export interface SessionHost extends HostInteractions {
   /** Answers each request a run of the session waits on. */
   readonly approve?: ApprovalHandler;
 }

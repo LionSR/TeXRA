@@ -131,6 +131,13 @@ export const SIGN_IN_PROMPT = Object.freeze({
     'Could not open a browser callback — sign in with a one-time code instead.',
 });
 
+/** The signed-in account as a settings row names it: the outcome sentence
+ *  without its period. */
+export const ACCOUNT_ROW_LABEL = (
+  providerDisplayName: string,
+  accountLabel: string,
+): string => `Signed in with ${providerDisplayName} as ${accountLabel}`;
+
 /**
  * Sign-in / sign-out outcome sentences that read the same for any account,
  * parameterized by the provider's display name.
@@ -142,7 +149,7 @@ export const SIGN_IN_PROMPT = Object.freeze({
  */
 export const ACCOUNT_OUTCOME = Object.freeze({
   signedInAs: (providerDisplayName: string, accountLabel: string): string =>
-    `Signed in with ${providerDisplayName} as ${accountLabel}.`,
+    `${ACCOUNT_ROW_LABEL(providerDisplayName, accountLabel)}.`,
   /** A plan's switch turned off (`planName`: the switch's own name, "ChatGPT
    *  subscription", "Kimi Code subscription"), by a sign-out or by hand. */
   planDisabled: (planName: string, modelFamily: string): string =>

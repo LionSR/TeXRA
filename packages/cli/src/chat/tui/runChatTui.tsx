@@ -33,11 +33,7 @@ import {
   SESSION_CLOSE_DEADLINE_MS,
   Settings,
 } from '@texra-ai/worldline/plugins';
-import {
-  effectiveApprovalPolicy,
-  projectApprovalPolicy,
-  type CliContext,
-} from '@cli/runtime/platform/cliContext';
+import { type CliContext } from '@cli/runtime/platform/cliContext';
 import { linkedClient, linkOutage } from '@texra/controllers/server/client';
 
 import { resolveChatDefaults } from '@cli/runtime/models/launchDefaults';
@@ -211,10 +207,9 @@ export async function runChat(
         model: modelSelection.model,
         modelSource: defaults.modelSource,
         cwd: context.cwd,
-        approvalPolicy: effectiveApprovalPolicy(
-          context.requestedApprovalPolicy,
-          projectApprovalPolicy(services.roots.config),
-        ),
+        approvalPolicy:
+          context.requestedApprovalPolicy ??
+          Settings.getConfig(services.roots.config, APPROVAL_POLICY_SETTING),
         version: context.version,
       });
       if (modelSelection.notice) startupNotices.push(modelSelection.notice);
@@ -271,10 +266,8 @@ export async function runChat(
   // then each `/approval`.
   let chatPolicy = context.requestedApprovalPolicy;
   const getApprovalPolicy = (): ApprovalPolicy =>
-    effectiveApprovalPolicy(
-      chatPolicy,
-      projectApprovalPolicy(services.roots.config),
-    );
+    chatPolicy ??
+    Settings.getConfig(services.roots.config, APPROVAL_POLICY_SETTING);
   // `/approval` sets this chat's launch policy only, here or in the
   // service; the project's policy changes through `/config` or the settings
   // view. The chat's latest run takes the change on its own `approval.policy`
@@ -364,7 +357,7 @@ export async function runChat(
       Settings.get(services.roots, APPROVAL_POLICY_SETTING).pipe(
         Effect.map((policy) => {
           patchSessionMeta({
-            approvalPolicy: effectiveApprovalPolicy(chatPolicy, policy),
+            approvalPolicy: chatPolicy ?? policy,
           });
           appendLocalNotice(APPROVAL_POLICY_LINE.project(policy));
         }),

@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { afterAll, beforeAll, beforeEach } from 'vitest';
+import { afterAll, beforeAll, beforeEach, vi } from 'vitest';
 
 /**
  * Minimal ResizeObserver stub: jsdom doesn't implement it, and Web Awesome
@@ -12,34 +12,6 @@ class ResizeObserverStub {
   unobserve(): void {}
   disconnect(): void {}
 }
-
-const domGlobalKeys = [
-  'window',
-  'document',
-  'Document',
-  'customElements',
-  'Element',
-  'HTMLElement',
-  'HTMLInputElement',
-  'HTMLTextAreaElement',
-  'HTMLSlotElement',
-  'HTMLDialogElement',
-  'CustomEvent',
-  'Event',
-  'KeyboardEvent',
-  'MouseEvent',
-  'ShadowRoot',
-  'DocumentFragment',
-  'Node',
-  'CSSStyleSheet',
-  'AbortController',
-  'AbortSignal',
-  'getComputedStyle',
-  'requestAnimationFrame',
-  'cancelAnimationFrame',
-  'ResizeObserver',
-  'MutationObserver',
-] as const;
 
 const DEFAULT_VALIDITY = {
   badInput: false,
@@ -89,11 +61,6 @@ export function useLitComponentTestDom(
   importComponents?: () => Promise<unknown>,
 ): void {
   let dom: JSDOM;
-  const previousGlobals = new Map<
-    (typeof domGlobalKeys)[number],
-    { hadValue: boolean; value: unknown }
-  >();
-
   beforeAll(async () => {
     dom = new JSDOM('<!doctype html><html><body></body></html>', {
       url: 'https://texra.local',
@@ -144,19 +111,10 @@ export function useLitComponentTestDom(
       // Web Awesome's wa-details (used by the "Followup"/panel-collapsible
       // wrapper) constructs one in firstUpdated().
       MutationObserver: dom.window.MutationObserver,
-    } satisfies Record<(typeof domGlobalKeys)[number], unknown>;
+    };
 
-    for (const key of domGlobalKeys) {
-      previousGlobals.set(key, {
-        hadValue: Object.hasOwn(globalThis, key),
-        value: Reflect.get(globalThis, key),
-      });
-      Object.defineProperty(globalThis, key, {
-        configurable: true,
-        writable: true,
-        value: replacements[key],
-      });
-    }
+    for (const [key, value] of Object.entries(replacements))
+      vi.stubGlobal(key, value);
 
     installAttachInternalsFallback(dom.window);
 
@@ -169,18 +127,7 @@ export function useLitComponentTestDom(
 
   afterAll(() => {
     dom.window.close();
-    for (const key of domGlobalKeys) {
-      const previous = previousGlobals.get(key);
-      if (previous?.hadValue) {
-        Object.defineProperty(globalThis, key, {
-          configurable: true,
-          writable: true,
-          value: previous.value,
-        });
-      } else {
-        Reflect.deleteProperty(globalThis, key);
-      }
-    }
+    vi.unstubAllGlobals();
   });
 }
 

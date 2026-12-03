@@ -40,7 +40,7 @@ import {
 import {
   FakeHost,
   SessionGraph,
-  sessionHandleOf,
+  testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
 import { BashTool } from '@tools/bash';
@@ -119,8 +119,6 @@ function launchBackgroundBash(
 }
 
 /** The test's session over the host's roots, as the harness holds it. */
-const sessionHandle = Effect.flatMap(TestSession, sessionHandleOf);
-
 // Live clock: the background runs settle on real turns.
 layer(
   SessionGraph.with({
@@ -153,7 +151,7 @@ layer(
           // whether a wait would skip the run.
           answer = { stdout: 'done\n' };
 
-          const session = yield* sessionHandle;
+          const session = yield* testSessionHandle;
           const parentId = yield* publishTestRunStart(session);
           let skippedAtResumeTime: boolean | undefined;
           // cast: '' names no run until the launch reports its id.
@@ -226,7 +224,7 @@ layer(
       () =>
         Effect.gen(function* () {
           answer = 'hang';
-          const session = yield* sessionHandle;
+          const session = yield* testSessionHandle;
           const parentId = yield* publishTestRunStart(session);
 
           const runId = launchedRunId(

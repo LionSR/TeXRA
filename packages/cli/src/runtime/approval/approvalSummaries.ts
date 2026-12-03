@@ -1,7 +1,6 @@
 import { Equivalence } from 'effect';
 
 import {
-  getModelLabel,
   getProposalFileGroups,
   type AgentProposalRequest,
   type BashRequest,
@@ -13,6 +12,7 @@ import {
   formatClippedList,
   formatHunkLines,
 } from '@texra-ai/worldline/schemas';
+import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import { hiddenRowsText } from '@cli/tui/overflowText';
 import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
@@ -160,7 +160,7 @@ function agentProposalApprovalSummary(
       ...definedAgentLines(proposal, promptLines),
       scriptRequestFirstAgentLine(
         proposal.label,
-        getModelLabel(proposal.model),
+        modelSelectionLabel(proposal.model),
         proposal.instruction,
       ),
       ...(script.calls.length > 0
@@ -174,7 +174,7 @@ function agentProposalApprovalSummary(
     ].join('\n');
   return [
     `${REQUEST_ASK.proposal(proposal.task)} ${proposal.label} (${agentProposalLabel(proposal)})`,
-    `Model: ${getModelLabel(proposal.model)}`,
+    `Model: ${modelSelectionLabel(proposal.model)}`,
     ...definedAgentLines(proposal, promptLines),
     ...(workingDirectory
       ? [`${WORKING_DIRECTORY_LABEL}: ${workingDirectory}`]

@@ -30,5 +30,5 @@ it.effect('fails naming the origin when VS Code declines to open a link', () =>
     // The origin only: a sign-in link's path or query can carry a code.
     expect(error.message).toContain('https://texra.ai');
     expect(error.message).not.toContain('/guide/custom-agents');
-  }).pipe(Effect.scoped),
+  }),
 );

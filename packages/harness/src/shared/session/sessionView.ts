@@ -265,6 +265,20 @@ export const isInterrupted = (
 ): boolean =>
   run.holder === 'none' && run.outcome === null && run.position !== 'waiting';
 
+/**
+ * A run's status in one word, as a model reads it wherever it is told of a
+ * run (the run listing, the `runs` table of the history query): `ended`
+ * (its `outcome` says how), `interrupted`, `created` for a run that has not
+ * started working, or its position.
+ */
+export const runStatusWord = (
+  run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
+): 'ended' | 'interrupted' | 'created' | 'running' | 'waiting' => {
+  if (run.outcome !== null) return 'ended';
+  if (isInterrupted(run)) return 'interrupted';
+  return run.position === 'ready' ? 'created' : run.position;
+};
+
 /** Whether the run is working a turn in this process right now (a pending
  *  approval or question is still the turn's). */
 export const isWorking = (run: Pick<RunView, 'holder' | 'position'>): boolean =>

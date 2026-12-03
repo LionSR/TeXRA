@@ -97,7 +97,7 @@ type ApprovalAsk =
 
 /** The policy's answer: run unasked, show a person the prompt, or deny with
  *  the reason the request records. */
-export type ApprovalDecision =
+type ApprovalDecision =
   | 'allow'
   | 'present'
   | { readonly action: 'deny'; readonly reason: string };

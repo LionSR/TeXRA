@@ -96,15 +96,18 @@ export interface EditorRegistry extends EditorHostShape {
   readonly of: (storage: string) => ReadonlySet<string>;
 }
 
+/** The members of a host-capability record it offers: the keys whose value
+ *  the host left defined. One owner for "which members are offered", read by
+ *  the editor registry and the setup plugin's `serves`. */
+export const offeredMembers = <R extends object>(record: R): string[] =>
+  Object.entries(record).flatMap(([member, value]) =>
+    value === undefined ? [] : [member],
+  );
+
 /** The registry over `at`, whose offered members are its capabilities. */
 export const editorRegistry = (
   at: (storage: string) => EditorCapabilities,
 ): EditorRegistry => ({
   at,
-  of: (storage) =>
-    new Set(
-      Object.entries(at(storage)).flatMap(([member, value]) =>
-        value === undefined ? [] : [member],
-      ),
-    ),
+  of: (storage) => new Set(offeredMembers(at(storage))),
 });
