@@ -72,28 +72,27 @@ export function createCliRuntimeHost(context: CliContext): CliRuntimeHost {
    * a renderer there (`shouldRenderRunProgress`), and where a test context
    * does, `preserve()` no-ops behind its own `ansi && liveLine` guard.
    */
-  const handlers: PresentationEventHandlers<RuntimePresentationEventPayloads> =
-    {
-      requestShowError: (payload) => {
-        runProgress?.preserve();
-        present('error', shownFailureText(payload));
-        return true;
-      },
-      requestShowInstruction: (payload) => {
-        // An actionable instruction (e.g. missing API key), not routine
-        // progress noise. The action hint is a text-mode affordance; NDJSON
-        // carries the actions as fields instead.
-        runProgress?.preserve();
-        const actions = instructionActions(payload.key);
-        const hint = ndjson ? '' : formatInstructionActionHint(actions);
-        // A notice with nothing to offer carries no `actions` field, as before.
-        present('info', `${payload.message}${hint}`, {
-          key: payload.key,
-          ...(actions.length > 0 ? { actions } : {}),
-        });
-        return true;
-      },
-    };
+  const handlers: PresentationEventHandlers = {
+    requestShowError: (payload) => {
+      runProgress?.preserve();
+      present('error', shownFailureText(payload));
+      return true;
+    },
+    requestShowInstruction: (payload) => {
+      // An actionable instruction (e.g. missing API key), not routine
+      // progress noise. The action hint is a text-mode affordance; NDJSON
+      // carries the actions as fields instead.
+      runProgress?.preserve();
+      const actions = instructionActions(payload.key);
+      const hint = ndjson ? '' : formatInstructionActionHint(actions);
+      // A notice with nothing to offer carries no `actions` field, as before.
+      present('info', `${payload.message}${hint}`, {
+        key: payload.key,
+        ...(actions.length > 0 ? { actions } : {}),
+      });
+      return true;
+    },
+  };
 
   return {
     attachRunProgressRenderer: (session, runId) =>

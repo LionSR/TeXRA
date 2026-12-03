@@ -49,16 +49,15 @@ export type HostPresentation = Effect.Effect<void, Error> | void;
  * that event's own payload. A host builds this as an object literal and
  * dispatches with `handlers[event](payload)` from a generic
  * `emit<K extends RuntimePresentationEvent>`: the mapped type correlates the
- * handler to the key, so no per-event `payload as Payloads['x']` cast is
- * needed, and omitting a key is a compile error rather than a dropped event.
+ * handler to the key, so no per-event payload cast is needed, and omitting
+ * a key is a compile error rather than a dropped event.
  * `Result` is what the host's own dispatch answers with — {@link
  * HostPresentation} for a host behind `HostInteractions.emit`.
  */
-export type PresentationEventHandlers<
-  Payloads = RuntimePresentationEventPayloads,
-  Result = unknown,
-> = {
-  [K in keyof Payloads]: (payload: Payloads[K]) => Result;
+export type PresentationEventHandlers<Result = unknown> = {
+  [K in keyof RuntimePresentationEventPayloads]: (
+    payload: RuntimePresentationEventPayloads[K],
+  ) => Result;
 };
 
 /**
