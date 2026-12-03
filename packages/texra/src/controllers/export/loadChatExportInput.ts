@@ -73,7 +73,7 @@ export const loadChatExportInput = Effect.fn('loadChatExportInput')(function* (
     _tag: 'ready',
     input: {
       timestamp: run ? run.launchedAt : yield* Clock.currentTimeMillis,
-      description: run?.description ?? undefined,
+      description: run?.description ?? null,
       config,
       nodes: conversation,
     },

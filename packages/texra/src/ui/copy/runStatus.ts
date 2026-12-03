@@ -26,7 +26,7 @@ import type { IconName } from '@ui/wa/iconNames';
 
 /** Compact position label: `t2` for a run's second turn. */
 export function formatLoopPositionLabel(
-  turn: number | null | undefined,
+  turn: number | null,
 ): string | undefined {
   return turn == null ? undefined : `t${turn}`;
 }

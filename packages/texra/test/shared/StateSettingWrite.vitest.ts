@@ -35,7 +35,6 @@ describe('applyStateSettingUpdate', () => {
       expect(
         yield* fake.workspaceState.get(LATEX_FORMATTER_SETTING.key),
       ).toBeUndefined();
-
     }).pipe(
       Effect.provide(AppSignals.layer),
       Effect.provideService(Secrets, new FakeSecrets()),

@@ -23,7 +23,8 @@ export type ExportConfig = Pick<
 export interface ChatExportInput {
   /** When the run started, in epoch milliseconds. */
   readonly timestamp: number;
-  readonly description?: string;
+  /** The run's description, null when it has none. */
+  readonly description: string | null;
   readonly config: ExportConfig;
   readonly nodes: readonly ExportNode[];
 }
@@ -34,9 +35,10 @@ export interface ChatExportInput {
 
 export interface DocumentMeta {
   date: string;
-  agent?: string;
-  model?: string;
-  description?: string;
-  instruction?: string;
+  agent: string;
+  model: string;
+  description: string | null;
+  /** Trimmed; empty when the run was given none. */
+  instruction: string;
   files: Array<{ label: string; value: string }>;
 }

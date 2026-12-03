@@ -53,8 +53,8 @@ function collectFiles(
 ): Array<{ label: string; value: string }> {
   const files: Array<{ label: string; value: string }> = [];
 
-  const addFiles = (label: string, values: readonly string[] | undefined) => {
-    if (values?.length) files.push({ label, value: values.join(', ') });
+  const addFiles = (label: string, values: readonly string[]) => {
+    if (values.length) files.push({ label, value: values.join(', ') });
   };
 
   addFiles('Input files', config.inputFiles);
@@ -70,7 +70,7 @@ function extractMeta(input: ChatExportInput): DocumentMeta {
     agent: input.config.label,
     model: input.config.model,
     description: input.description,
-    instruction: input.config.instruction?.trim() || undefined,
+    instruction: input.config.instruction.trim(),
     files: collectFiles(input.config),
   };
 }

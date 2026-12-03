@@ -323,8 +323,7 @@ export const sessionOwnersLayer = (
             // the run's working directory when it has one and to the project
             // otherwise, absolute outside both.
             const base =
-              view.run(event.aggregateId)?.workingDirectory ??
-              roots.workspace;
+              view.run(event.aggregateId)?.workingDirectory ?? roots.workspace;
             const absolutePaths = (event.result.edits ?? []).flatMap(
               ({ path: edited }) =>
                 path.isAbsolute(edited)
