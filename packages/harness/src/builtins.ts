@@ -11,7 +11,7 @@
  * - **Every built-in**: [`harnessBuiltins`](#harnessbuiltins), each with no
  *   app options.
  * - **One by one**: [`codemode`](#codemode), [`fileOps`](#fileops), [`goal`](#goal), [`memoryWorkflow`](#memoryworkflow),
- *   [`multiAgent`](#multiagent) (the `agent` and `program` tools), and
+ *   [`multiAgent`](#multiagent) (the `agent`, `program` and `task` tools), and
  *   [`web`](#web).
  *
  * A plugin or tool of your own is written with
