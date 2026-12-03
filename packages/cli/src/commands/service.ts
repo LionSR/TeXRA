@@ -3,7 +3,7 @@ import { Command, Flag } from 'effect/cli';
 
 import { formatResultCount } from '@texra-ai/worldline/schemas';
 import { setLogSink } from '@texra-ai/worldline/node';
-import { entryLine } from '@texra-ai/worldline/schemas';
+import { entryDetail, entryLine } from '@texra-ai/worldline/schemas';
 import { holdSignals } from '@cli/runtime/platform/processSignals';
 import {
   SERVICE_SUBCOMMAND,
@@ -37,20 +37,12 @@ function installServiceLogSink(): void {
   setLogSink(
     {
       write(entry) {
-        const data = entry.annotations.data;
         writeTextStderr(
           [
             `${entry.timestamp} ${String(entry.level)} ${entryLine(entry)}`,
             // The cause and payload a warning carries are what makes a
             // service log answerable after the fact.
-            ...(entry.cause === undefined
-              ? []
-              : [`  cause: ${String(entry.cause)}`]),
-            ...(data === undefined
-              ? []
-              : [
-                  `  data: ${typeof data === 'string' ? data : JSON.stringify(data)}`,
-                ]),
+            ...entryDetail(entry).map((line) => `  ${line}`),
           ].join('\n'),
         );
       },
