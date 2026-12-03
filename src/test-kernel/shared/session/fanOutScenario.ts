@@ -416,7 +416,7 @@ export function buildScenario({ proposal = false } = {}) {
   const events = log.events.map(tail);
   return {
     log,
-    /** The replay a subscriber of every transcript folds. */
+    /** The replay a subscriber of every transcript applies. */
     events: [
       subscribe(ROOT, CHILD, GRANDCHILD, PROCESS),
       ...events,

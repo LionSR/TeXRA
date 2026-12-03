@@ -36,7 +36,7 @@ export const seedRunRecord = (
 
 /** The run's history as a run that edited `paths` leaves it: one
  *  handed-down call whose executed result records the edits, the facts
- *  `readWorkspaceFiles` folds. */
+ *  `readWorkspaceFiles` reads back. */
 export const seedEditedFiles = (
   session: Context.Context<SessionServices>,
   runId: RunId,
