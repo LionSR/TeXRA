@@ -72,11 +72,13 @@ export interface ToolSectionBase {
   readonly label: string;
 }
 
+/** A section of plain text. */
 export interface ToolTextSection extends ToolSectionBase {
   readonly kind: 'text';
   readonly text: TranscriptText;
 }
 
+/** A section of code or a serialized payload, with its language. */
 export interface ToolCodeSection extends ToolSectionBase {
   readonly kind: 'code';
   readonly text: TranscriptText;
@@ -92,6 +94,7 @@ export interface ToolIdentifierSection extends ToolSectionBase {
   readonly note?: string;
 }
 
+/** A section naming one file, optionally a line range of it. */
 export interface ToolFileSection extends ToolSectionBase {
   readonly kind: 'file';
   readonly path: string;
@@ -100,11 +103,14 @@ export interface ToolFileSection extends ToolSectionBase {
   readonly namespace: ToolFileNamespace;
 }
 
+/** A section of files in labeled groups (a proposal's input, context and
+ *  media files). */
 export interface ToolFileGroupsSection extends ToolSectionBase {
   readonly kind: 'fileGroups';
   readonly groups: readonly ProposalFileGroup[];
 }
 
+/** A section listing files, each with its note and line changes. */
 export interface ToolFileListSection extends ToolSectionBase {
   readonly kind: 'fileList';
   readonly files: readonly ToolSectionFile[];
@@ -132,6 +138,7 @@ export interface ToolStatusSection extends ToolSectionBase {
   readonly status: ToolCallStatus;
 }
 
+/** One section of a tool row's body, by its `kind`. */
 export type ToolSection =
   | ToolTextSection
   | ToolCodeSection
@@ -169,6 +176,8 @@ export type ToolRowOutput =
  */
 export type ToolRowStatus = ToolCallStatus | 'interrupted';
 
+/** What a host paints for one tool call: its header, its sections, its
+ *  output and its status. */
 export interface ToolRowModel {
   /** Tool name as a user reads it (`MCP fs/read`, `Multi-agent workflow`). */
   readonly headerLabel: string;

@@ -76,7 +76,10 @@ class JsonRpcFrameError extends Schema.TaggedError<JsonRpcFrameError>()(
   { message: Schema.String },
 ) {}
 
+/** A JSON-RPC peer over LSP framing (`connectJsonRpcProcess`). */
 export interface JsonRpcConnection {
+  /** Send a request and wait for its answer; fails with the peer's error
+   *  or once the connection has closed. */
   readonly request: (
     method: string,
     params?: unknown,

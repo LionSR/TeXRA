@@ -12,6 +12,8 @@ export const PlanSchema = Schema.Struct({
       'The plan document: what to achieve, the approach, and a verifiable stopping condition',
   }),
 });
+/** A plan: one objective document, what to achieve, the approach and a
+ *  verifiable stopping condition. */
 export type Plan = typeof PlanSchema.Type;
 
 /** The goal plugin's row kind: the run's approved plan, a fact of the

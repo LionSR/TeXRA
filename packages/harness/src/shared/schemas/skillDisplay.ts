@@ -17,6 +17,7 @@ export const SkillDisplayItemSchema = Schema.Struct({
   locked: Schema.Boolean,
 });
 
+/** One discovered skill as a settings display lists it. */
 export type SkillDisplayItem = typeof SkillDisplayItemSchema.Type;
 
 /** Discovery problem safe to carry to settings UIs. */
@@ -25,4 +26,5 @@ export const SkillDisplayIssueSchema = Schema.Struct({
   path: Schema.optional(Schema.String),
 });
 
+/** A discovery problem as a settings display shows it. */
 export type SkillDisplayIssue = typeof SkillDisplayIssueSchema.Type;

@@ -99,6 +99,8 @@ export type MessageSender =
   | { readonly kind: 'notification'; readonly source: string }
   | { readonly kind: 'self' };
 
+/** A message the run took: the person's own, or one a run or a
+ *  notification sent it. */
 export interface UserRow extends TranscriptRowBase {
   readonly kind: 'user';
   /** Who sent it; absent on the person's own message. Every host draws a
@@ -144,6 +146,7 @@ export interface ErrorRowDetail {
   readonly value: string;
 }
 
+/** A failure the run recorded, with its detail lines. */
 export interface ErrorRow extends TranscriptRowBase {
   readonly kind: 'error';
   /** The failure headline. */
@@ -157,6 +160,7 @@ export interface ErrorRow extends TranscriptRowBase {
   readonly failure?: ModelFailure;
 }
 
+/** One tool call's card. */
 export interface ToolRow extends TranscriptRowBase {
   readonly kind: 'tool';
   /** What a host paints for the call, live output included. */
@@ -193,6 +197,7 @@ export interface StatItem {
   readonly value: string;
 }
 
+/** A note on the context window: its label and its numbers. */
 export interface ContextManagementRow extends TranscriptRowBase {
   readonly kind: 'contextManagement';
   readonly label: string;
@@ -205,6 +210,7 @@ export interface ProgressStatusRow extends TranscriptRowBase {
   readonly summary: TranscriptText;
 }
 
+/** One compaction of the run's context, from its start to its outcome. */
 export interface CompactionActivityRow extends TranscriptRowBase {
   readonly kind: 'compactionActivity';
   readonly block: CompactionActivityBlock;
@@ -217,6 +223,7 @@ export interface LogRow extends TranscriptRowBase {
   readonly text: TranscriptText;
 }
 
+/** One row of a run's transcript, by its `kind`. */
 export type TranscriptRow =
   | StreamingTextRow
   | UserRow
@@ -228,6 +235,7 @@ export type TranscriptRow =
   | CompactionActivityRow
   | LogRow;
 
+/** The `kind` of a {@link TranscriptRow}. */
 export type TranscriptRowKind = TranscriptRow['kind'];
 
 // ---------------------------------------------------------------------------

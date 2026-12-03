@@ -50,8 +50,10 @@ export const CompactionActivityDataSchema = Schema.Union([
   }),
 ]);
 
+/** One step of a compaction: started, or how it ended. */
 export type CompactionActivityData =
   (typeof CompactionActivityDataSchema)['Type'];
+/** How a compaction ended: every state but `started`. */
 export type CompactionActivityOutcome = Exclude<
   CompactionActivityData['state'],
   'started'
@@ -63,4 +65,6 @@ export const ContextStateDataSchema = Schema.Struct({
   utilizationPercent: NonNegativeFiniteSchema,
 });
 
+/** How full the context window is: the input tokens, the window, and
+ *  their ratio as a percentage. */
 export type ContextStateData = typeof ContextStateDataSchema.Type;

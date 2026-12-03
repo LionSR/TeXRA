@@ -41,6 +41,7 @@ export const FollowUpSenderSchema = Schema.Union([
    *  the run of its own intent and never becomes its instruction. */
   Schema.Struct({ kind: Schema.Literal('self'), due: Schema.Int }),
 ]);
+/** Who sent a run a follow-up message. */
 export type FollowUpSender = typeof FollowUpSenderSchema.Type;
 
 /**
@@ -137,6 +138,8 @@ const FollowUpContentSchema = Schema.Union([
     from: FollowUpSenderSchema,
   }),
 ]);
+/** One follow-up: a message, a child run's delivery, or a control of the
+ *  run's own (a `/compact`, a model switch). */
 export type FollowUpContent = typeof FollowUpContentSchema.Type;
 /** A follow-up a turn reads: a message or a child's delivery. */
 export type FollowUpMessageContent = Exclude<

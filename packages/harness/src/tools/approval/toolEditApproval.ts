@@ -8,7 +8,8 @@ import {
   type RefusalDecision,
   type ToolEditRequest,
 } from '@shared/schemas';
-import { SessionLog } from '@shared/session/runHistory';
+import type { DatabaseAggregateClosed } from '@shared/session/database';
+import { type CellError, SessionLog } from '@shared/session/runHistory';
 import {
   buildDiffHunks,
   countLineChanges,
@@ -87,7 +88,11 @@ const reviewEdit = Effect.fnUntraced(function* (
  */
 export const requestToolEditApproval = (
   request: ToolEditProposal,
-): Effect.Effect<ToolEditApprovalResult, Error, ToolContext> =>
+): Effect.Effect<
+  ToolEditApprovalResult,
+  DatabaseAggregateClosed | CellError,
+  ToolContext
+> =>
   inRunSession(
     Effect.fn('requestToolEditApproval')(function* (call: RunToolCall) {
       const { run, requests, hook } = call;

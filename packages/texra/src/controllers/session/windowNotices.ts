@@ -10,10 +10,7 @@
 import { Effect, Schema } from 'effect';
 
 // Local imports
-import type {
-  HostPresentation,
-  RuntimePresentationEventPayloads,
-} from '@texra-ai/worldline';
+import type { HostPresentation } from '@texra-ai/worldline';
 import type { PresentationEventHandlers } from '@texra-ai/worldline/host';
 import {
   Settings,
@@ -107,10 +104,7 @@ const ACTION_RUN: Record<
  */
 export function windowNotices(
   host: WindowNoticeHost,
-): PresentationEventHandlers<
-  RuntimePresentationEventPayloads,
-  HostPresentation
-> {
+): PresentationEventHandlers<HostPresentation> {
   const requestShowError = (
     failure: RequestShowErrorPayload,
   ): Effect.Effect<void, Error> =>

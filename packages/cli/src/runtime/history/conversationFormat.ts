@@ -53,13 +53,9 @@ function toConversationPreviewMessage(
   index: number,
   scope: ConversationScope,
 ): CliHistoryConversationMessage {
+  // Only the full transcript marks tool calls.
   const { role, content } = formatConversationMessage(message, {
-    // The CLI truncates once at the whole-message level below and hides
-    // provider reasoning and tool inputs from history output; only the full
-    // transcript marks tool calls.
-    includeToolUseMarkers: scope === 'transcript',
-    includeToolUseInput: false,
-    hideProviderReasoning: true,
+    markToolCalls: scope === 'transcript',
   });
   // Only the preview caps each message's length.
   const truncated =

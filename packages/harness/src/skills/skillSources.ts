@@ -4,7 +4,11 @@ import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 
 import type { SkillSource, SkillSourceTier } from './loadSkills';
 
+/** A process's own skill roots beside the ones it discovers. */
 export interface SkillSourceOptions {
+  /** Custom skill roots, which take precedence over project, user and
+   *  bundled skills; a relative path resolves from the workspace, else the
+   *  home directory. */
   readonly additionalPaths?: readonly string[];
 }
 

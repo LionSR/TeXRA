@@ -244,14 +244,15 @@ const reviewOf = Effect.fn('pluginTrust.reviewOf')(function* ({
   key,
   runs,
 }: Effect.Success<ReturnType<typeof readRecorded>>) {
-  return {
+  const review: PluginReview = {
     name: record.name,
     version: key.version,
     digest: key.digest,
     path: record.path,
     lines: yield* reviewLines(record, plugin, runs),
     native: plugin.native,
-  } satisfies PluginReview;
+  };
+  return review;
 });
 
 /**

@@ -10,6 +10,7 @@
 
 import { normalizeToolName } from './toolDisplayName';
 
+/** The display treatment a tool's name selects. */
 export type ToolDisplayKind = 'edit' | 'read' | 'write' | 'bash' | 'script';
 
 /**

@@ -53,6 +53,7 @@ export interface ProposalFileFields {
   readonly mediaFiles?: readonly string[];
 }
 
+/** One labeled list of a proposal's files. */
 export interface ProposalFileGroup {
   label: string;
   files: readonly string[];
@@ -60,6 +61,8 @@ export interface ProposalFileGroup {
   clickable: boolean;
 }
 
+/** A proposal's input, context and media files as the labeled groups
+ *  every surface lists. */
 export function getProposalFileGroups(
   data: ProposalFileFields,
 ): ProposalFileGroup[] {

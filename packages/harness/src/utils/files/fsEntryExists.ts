@@ -2,7 +2,7 @@
 import { Effect, FileSystem, PlatformError, Predicate, Schedule } from 'effect';
 
 /** Check if an error represents "a parent path component is a file, not a directory". */
-export function isNotADirectoryError(err: unknown): boolean {
+function isNotADirectoryError(err: unknown): boolean {
   return Predicate.hasProperty(err, 'code') && err.code === 'ENOTDIR';
 }
 

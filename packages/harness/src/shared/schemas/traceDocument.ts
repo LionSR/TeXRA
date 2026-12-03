@@ -21,6 +21,7 @@ export const TraceDocumentSchema = Schema.Struct({
   events: Schema.Array(DisplayRowSchema),
 });
 
+/** A run's exported trace ({@link TraceDocumentSchema}). */
 export type TraceDocument = Readonly<typeof TraceDocumentSchema.Type>;
 
 /** Why a run has no trace to export: the store holds no record for it
@@ -38,6 +39,7 @@ export const AssembleTraceResultSchema = Schema.Union([
   Schema.Struct({ status: TraceMissingSchema }),
 ]);
 
+/** What a run's trace export answers ({@link AssembleTraceResultSchema}). */
 export type AssembleTraceResult = typeof AssembleTraceResultSchema.Type;
 
 /**
