@@ -261,8 +261,8 @@ importers:
   packages/desktop:
     dependencies:
       dockview:
-        specifier: 8.10.0
-        version: 8.10.0
+        specifier: 8.11.0
+        version: 8.11.0
       node-pty:
         specifier: ^1.1.0
         version: 1.1.0
@@ -2649,11 +2649,11 @@ packages:
   dmg-builder@26.18.0:
     resolution: {integrity: sha512-ozCGC54wi2C1RkS2v69y9lQxvoQ1Coh+iT8CmWiyY8y1ZuOKVvuNson2Hd+HEOs9+EZNNsOBbzKgQZ4SNqWd0w==}
 
-  dockview-core@8.10.0:
-    resolution: {integrity: sha512-11MpSwPbeCDkdHoq5dwG9cdy9Hr0chQ0idsJlUw5CuN0npOUk1MI0Mlt0dRMYHjgE34lmDUbEtRJGimscnveZA==}
+  dockview-core@8.11.0:
+    resolution: {integrity: sha512-vBmaVcSHOvZedJxY8I8xS8ADZQ0t7XPfhBOef0dmBy2emYPa3YhTWhqCnI5JKjs5bA6cRv08U+VTaJCDD9sKzg==}
 
-  dockview@8.10.0:
-    resolution: {integrity: sha512-V0uy9ynvIIgLJHqcQ1RXS1NH8CDiYEtg7fT+UT3wD8732b1GDzUdxsKUXFdZEz6H/mE0G+IOKY5JUxgCUjAADQ==}
+  dockview@8.11.0:
+    resolution: {integrity: sha512-p4fF6a55voItpo7q3tNO2ucmkt16Dl+c8m+YpOG6AqtZRezJko2i1Bf+vrQ0wTgjxT/MJWvQlPe2VgXr3zoJbQ==}
 
   dompurify@3.4.17:
     resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
@@ -6493,11 +6493,11 @@ snapshots:
       - electron-builder-squirrel-windows
       - supports-color
 
-  dockview-core@8.10.0: {}
+  dockview-core@8.11.0: {}
 
-  dockview@8.10.0:
+  dockview@8.11.0:
     dependencies:
-      dockview-core: 8.10.0
+      dockview-core: 8.11.0
 
   dompurify@3.4.17:
     optionalDependencies:

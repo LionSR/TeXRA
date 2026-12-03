@@ -46,7 +46,7 @@
     "yaml": "catalog:"
   },
   "dependencies": {
-    "dockview": "8.10.0",
+    "dockview": "8.11.0",
     "node-pty": "^1.1.0"
   }
 }
