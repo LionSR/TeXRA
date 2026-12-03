@@ -127,24 +127,12 @@ interface ConfiguredHook {
 }
 ```
 
-## ConversationFormatOptions
-
-```ts
-interface ConversationFormatOptions {
-  /** Truncate user/assistant text at this many chars. Omit for no limit. */
-  readonly textLimit?: number;
-  /** Truncate tool-call, tool-result, and thinking text at this many chars. Omit for no limit. */
-  readonly toolBlockLimit?: number;
-  /** Render a `[tool_use: ...]` marker for tool calls. Defaults to `true`. */
-  readonly includeToolUseMarkers?: boolean;
-  /** Include the call's input/args in the tool_use marker (`name(json)` vs bare `name`). Defaults to `true`. */
-  readonly includeToolUseInput?: boolean;
-  /** Replace thinking text with a fixed marker. Defaults to `false`. */
-  readonly hideProviderReasoning?: boolean;
-}
-```
-
 ## decideRunModel
+
+A run's model from its candidates: the highest-precedence one decides
+alone, and when `isRunnable` refuses it, the access-list default replaces
+it, with a notice or silently, unless a person named it. `null` when no
+candidate names a model.
 
 ```ts
 function decideRunModel(
@@ -209,12 +197,15 @@ const followPendingRequests: <P extends PendingRequest, R>(view: { readonly chan
 
 ## formatConversationMessage
 
-Render one conversation node as the role and text conversation views show.
+Render one conversation node as the role and text a person reading a
+host's history sees: every text whole, provider reasoning hidden, tool
+results shown, and a tool call by its name when `markToolCalls`, else as
+nothing.
 
 ```ts
 function formatConversationMessage(
   node: ExportNode,
-  options: ConversationFormatOptions = {},
+  options: { readonly markToolCalls: boolean },
 ): { role: 'user' | 'assistant'; content: string }
 ```
 
@@ -287,11 +278,16 @@ interface HelperPrompt {
 
 ## HookEvent
 
+A hook event the harness runs ({@link SUPPORTED_HOOK_EVENTS}).
+
 ```ts
 type HookEvent = typeof HookEventSchema.Type;
 ```
 
 ## InstalledPlugin
+
+One installed plugin's record: where it came from, whether it is
+enabled, and the trust a person last gave it.
 
 ```ts
 type InstalledPlugin = typeof InstalledPluginSchema.Type;
@@ -307,7 +303,7 @@ session's `WorkspaceRoots` is one), so a host acts on the record its
 process opened.
 
 ```ts
-const InstalledPlugins: Readonly<{ readonly origin: (input: string, cwd: string, ref: string | undefined) => Result<PluginOrigin, PluginRequestError>; readonly install: (origin: PluginOrigin, only: readonly string[], env: PluginEnv) => Effect<{ readonly name: string; readonly skills: readonly string[]; readonly source: string; readonly path: string; readonly enabled: boolean; readonly description?: string | undefined; readonly commit?: string | undefined; readonly version?: string | undefined; readonly ref?: string | undefined; readonly trust?: { readonly version: string | null; readonly digest: string; } | undefined; }[], PluginError | PluginRequestError, FileSystem | ChildProcessSpawner>; readonly update: (names: readonly string[], env: PluginEnv) => Effect<PluginUpdate[], PluginError | PluginRequestError, FileSystem | ChildProcessSpawner>; readonly remove: (name: string, env: PluginEnv) => Effect<{ name: string; path: string; local: boolean; leftover: boolean; }, PluginError | PluginRequestError, FileSystem>; readonly list: (env: PluginEnv) => Effect<PluginListing[], PluginError, FileSystem>; readonly enable: <E, R>(name: string, env: PluginEnv, confirm: (review: PluginReview) => Effect<boolean, E, R>) => Effect<"enabled" | "declined", PluginError | PluginRequestError | E, FileSystem | R>; readonly review: (name: string, env: PluginEnv) => Effect<{ review: { name: string; version: string | null; digest: string; path: string; lines: string[]; native: NativeEntry | null; }; trusted: boolean; enabled: boolean; }, PluginError | PluginRequestError, FileSystem>; readonly disable: (name: string, env: PluginEnv) => Effect<undefined, PluginError | PluginRequestError, never>; readonly loaded: (env: Pick<PluginEnv, "globalState">) => Effect<{ readonly name: string; readonly skills: readonly string[]; readonly source: string; readonly path: string; readonly enabled: boolean; readonly description?: string | undefined; readonly commit?: string | undefined; readonly version?: string | undefined; readonly ref?: string | undefined; readonly trust?: { readonly version: string | null; readonly digest: string; } | undefined; }[], never, FileSystem>; readonly describeHook: (hook: ConfiguredHook) => Effect<string, never, never>; readonly describeNative: (provides: readonly string[]) => string; }>
+const InstalledPlugins: Readonly<{ readonly origin: (input: string, cwd: string, ref: string | undefined) => Result<PluginOrigin, PluginRequestError>; readonly install: (origin: PluginOrigin, only: readonly string[], env: PluginEnv) => Effect<{ readonly name: string; readonly skills: readonly string[]; readonly source: string; readonly path: string; readonly enabled: boolean; readonly description?: string | undefined; readonly commit?: string | undefined; readonly version?: string | undefined; readonly ref?: string | undefined; readonly trust?: { readonly version: string | null; readonly digest: string; } | undefined; }[], PluginError | PluginRequestError, FileSystem | ChildProcessSpawner>; readonly update: (names: readonly string[], env: PluginEnv) => Effect<PluginUpdate[], PluginError | PluginRequestError, FileSystem | ChildProcessSpawner>; readonly remove: (name: string, env: PluginEnv) => Effect<{ name: string; path: string; local: boolean; leftover: boolean; }, PluginError | PluginRequestError, FileSystem>; readonly list: (env: PluginEnv) => Effect<PluginListing[], PluginError, FileSystem>; readonly enable: <E, R>(name: string, env: PluginEnv, confirm: (review: PluginReview) => Effect<boolean, E, R>) => Effect<"enabled" | "declined", PluginError | PluginRequestError | E, FileSystem | R>; readonly review: (name: string, env: PluginEnv) => Effect<{ review: PluginReview; trusted: boolean; enabled: boolean; }, PluginError | PluginRequestError, FileSystem>; readonly disable: (name: string, env: PluginEnv) => Effect<undefined, PluginError | PluginRequestError, never>; readonly loaded: (env: Pick<PluginEnv, "globalState">) => Effect<{ readonly name: string; readonly skills: readonly string[]; readonly source: string; readonly path: string; readonly enabled: boolean; readonly description?: string | undefined; readonly commit?: string | undefined; readonly version?: string | undefined; readonly ref?: string | undefined; readonly trust?: { readonly version: string | null; readonly digest: string; } | undefined; }[], never, FileSystem>; readonly describeHook: (hook: ConfiguredHook) => Effect<string, never, never>; readonly describeNative: (provides: readonly string[]) => string; }>
 ```
 
 ## listRunGeneratedFiles
@@ -455,6 +451,9 @@ function onAppSignal<K extends AppSignal>(
 ```
 
 ## OtherProjects
+
+How a run starts a task in another project: a host that holds several
+projects provides it; by default a start fails with a `ToolError`.
 
 ```ts
 const OtherProjects: Reference<StartInProject>
@@ -696,16 +695,15 @@ One handler per {@link RuntimePresentationEventPayloads} key, each typed to
 that event's own payload. A host builds this as an object literal and
 dispatches with `handlers[event](payload)` from a generic
 `emit<K extends RuntimePresentationEvent>`: the mapped type correlates the
-handler to the key, so no per-event `payload as Payloads['x']` cast is
-needed, and omitting a key is a compile error rather than a dropped event.
+handler to the key, so no per-event payload cast is needed, and omitting
+a key is a compile error rather than a dropped event.
 `Result` is what the host's own dispatch answers with — {@link * HostPresentation} for a host behind `HostInteractions.emit`.
 
 ```ts
-type PresentationEventHandlers<
-  Payloads = RuntimePresentationEventPayloads,
-  Result = unknown,
-> = {
-  [K in keyof Payloads]: (payload: Payloads[K]) => Result;
+type PresentationEventHandlers<Result = unknown> = {
+  [K in keyof RuntimePresentationEventPayloads]: (
+    payload: RuntimePresentationEventPayloads[K],
+  ) => Result;
 };
 ```
 
@@ -971,7 +969,7 @@ const readModelOptions: (stores: SettingsStores, models?: readonly string[] | un
 The orphaned stores and aside copies under `storageRoot`.
 
 ```ts
-const readStorageInventory: (storageRoot: string) => Effect<{ orphans: { readonly directory: string; readonly bytes: number; readonly why: string; }[]; asides: { readonly path: string; readonly bytes: number; }[]; skipped: { readonly path: string; readonly message: string; }[]; }, DatabaseReadFailed | PlatformError, FileSystem | GlobalValues | AppNamespace>
+const readStorageInventory: (storageRoot: string) => Effect<StorageInventory, DatabaseReadFailed | PlatformError, FileSystem | GlobalValues | AppNamespace>
 ```
 
 ## redactDiagnostics
@@ -992,6 +990,9 @@ function redactDiagnostics(
 ```
 
 ## redactSecrets
+
+`text` with secret assignments, secret-named JSON fields, bearer
+tokens and provider key shapes replaced by `[redacted]`.
 
 ```ts
 function redactSecrets(text: string): string
@@ -1085,6 +1086,8 @@ class RouteUnavailable extends Schema.TaggedError<RouteUnavailable>()(
 
 ## RunGeneratedFile
 
+One file or directory a run wrote into its storage directory.
+
 ```ts
 interface RunGeneratedFile {
   /** Path relative to the run storage directory, POSIX-separated. */
@@ -1095,6 +1098,8 @@ interface RunGeneratedFile {
 ```
 
 ## RunModelCandidate
+
+One place a run's model may come from; an empty `model` is skipped.
 
 ```ts
 interface RunModelCandidate {
@@ -1133,6 +1138,8 @@ type RunModelDecision = Data.TaggedEnum<{
 ```
 
 ## RunModelDecisionReason
+
+Where a candidate model came from, which decides its precedence.
 
 ```ts
 type RunModelDecisionReason = keyof typeof RUN_MODEL_REASONS;
@@ -1258,11 +1265,17 @@ type SkillIssueCode = 'source_error' | 'read_error';
 
 ## SkillIssueSeverity
 
+`error`: a skill or a source that could not be read or loaded;
+`warning`: one loaded or skipped with something worth fixing.
+
 ```ts
 type SkillIssueSeverity = 'error' | 'warning';
 ```
 
 ## SkillLoadIssue
+
+A problem skill discovery found: its message, and the skill or path
+it concerns when it names one.
 
 ```ts
 interface SkillLoadIssue {
@@ -1365,6 +1378,10 @@ const SubscriptionPreference: Readonly<{ get: (provider: "chatgpt" | "grok", sto
 
 ## ToolAvailability
 
+The process's probes of each plugin's external tools, per workspace
+root: their last results, a refresh, and a hold that keeps a root's
+results for the caller's scope.
+
 ```ts
 class ToolAvailability extends Context.Service<
   ToolAvailability,
@@ -1430,6 +1447,8 @@ class UsageLog extends Context.Service<
 ```
 
 ## UsageRecord
+
+One model call's usage as the harness reports it ({@link UsageRecordSchema}).
 
 ```ts
 type UsageRecord = typeof UsageRecordSchema.Type;
