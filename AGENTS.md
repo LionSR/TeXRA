@@ -238,7 +238,7 @@ Hosts and the app start a run with `session.start(...)` and continue a
 stored one with `session.resume(runId, ...)` on the `LocalSession`
 (`packages/harness/src/effect/sessions.ts`); everything else goes through
 `session.request`. Inside the harness, `session.start` mints the `runId` and
-its `rootRun` requires the composition root's `SessionOwner`; call
+runs `rootRun` (the `task` tool starts a root run the same way); call
 `executeAgent` only when you already own the `runId`. Run-loop rules, write
 points, and the event and card channels: `packages/harness/AGENTS.md`.
 

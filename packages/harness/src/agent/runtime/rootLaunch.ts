@@ -62,12 +62,11 @@ export type SessionServices =
 
 /** The process's session owner: one session per workspace storage root,
  *  served by `processLayer` over the `LayerMap` that owns every session's
- *  lifetime. Every opener (the hosts' default sessions, the desktop's
- *  projects, the service's tasks, the SDK's `Sessions`) reaches it from
- *  context. The session `open` returns (its services, as a context) is
- *  borrowed access with no disposal obligation: `close` is how a session
- *  ends, and the process layer's own release closes whatever is still
- *  open. */
+ *  lifetime. Hosts and embedders open sessions through `Sessions`, which
+ *  reads this owner; only `Sessions` and the test kernel read it directly.
+ *  The session `open` returns (its services, as a context) is borrowed
+ *  access with no disposal obligation: `close` is how a session ends, and
+ *  the process layer's own release closes whatever is still open. */
 export class SessionOwner extends Context.Service<
   SessionOwner,
   {
