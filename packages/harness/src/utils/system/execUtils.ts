@@ -123,12 +123,12 @@ export interface ExecuteCommandBaseOptions {
    * has no folder, and it fails the run the same way the ambient miss did.
    */
   readonly cwd: string | undefined;
-  /** Called with stdout chunks as they arrive, enabling live output streaming. */
-  readonly onStdout?: (chunk: string) => void;
-  /** Called with stderr chunks as they arrive, enabling live error streaming. */
-  readonly onStderr?: (chunk: string) => void;
-  /** Set to false to retain no output in memory (use with onStdout/onStderr). */
-  readonly buffer?: boolean;
+  /**
+   * Called with each decoded chunk of either stream as it arrives. A caller
+   * that streams the output keeps what it needs itself: the result's
+   * `stdout` and `stderr` then retain nothing, and `maxBuffer` stops nothing.
+   */
+  readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
   /** Maximum decoded characters retained per output stream before the command is stopped. */
   readonly maxBuffer?: number;
   /** Skip wrapper logging (pre-platform CLI callers whose sink is the console). */
@@ -228,12 +228,14 @@ function drain(
   captured: Captured,
   options: ExecuteCommandBaseOptions,
 ): Effect.Effect<void, OutputLimitExceeded | PlatformError> {
-  const onChunk = name === 'stdout' ? options.onStdout : options.onStderr;
+  const { onOutput } = options;
   const limit = options.maxBuffer ?? DEFAULT_MAX_BUFFER;
   const emit = (text: string): Effect.Effect<void, OutputLimitExceeded> => {
     if (text === '') return Effect.void;
-    onChunk?.(text);
-    if (options.buffer === false) return Effect.void;
+    if (onOutput !== undefined) {
+      onOutput(name, text);
+      return Effect.void;
+    }
     const room = limit - captured[name].length;
     captured[name] += text.slice(0, Math.max(room, 0));
     return text.length > room
