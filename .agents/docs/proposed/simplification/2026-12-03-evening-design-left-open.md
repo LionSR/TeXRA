@@ -232,3 +232,94 @@ Checked and left:
   and `programsNow`, `packages/harness/src/agent/runtime/programRun.ts:139`):
   the step lists from the installed plugins its step pinned, `programsNow`
   from a fresh read; one table would change which read a listing follows.
+
+## MCP and third-party tools
+
+The part over `packages/harness/src/tools/mcp/`, the third-party gate
+(`packages/harness/src/tools/thirdPartyTool.ts`), the native loader's
+`hostRun` (`packages/harness/src/tools/nativePlugins.ts`) and the catalog
+modules where they hold MCP servers (`liveTools.ts`, `sessionTools.ts`,
+`pluginCatalog.ts`) gave these facts one owner on the branch that adds this
+section: what the host imposes on a tool it did not write, the approval
+command and the call deadline, applied by one wrapper (`thirdPartyTool`)
+instead of two helpers each source paired by hand; a held server's catalog
+entries, built once by the server pool from the plugin it holds and answered
+as the `HeldPlugins` a run reads, instead of re-made by a step and reshaped
+by the session catalog; the session's server pool, carried by the process
+catalog as one effect instead of the spawner and loader that only built it;
+and the third-party deadline, which the `plugin_manager` description now
+reads instead of restating. Items 1 to 4 of the 2026-11-28 evening note's
+"Plugin system" were re-read on this commit and stand as written.
+
+1. **An installed plugin's server name can break the tool-name grammar.**
+   `mcpServersOf` (`packages/harness/src/common/plugins/pluginManifest.ts:399`)
+   names each server `plugin_<plugin>_<server>` and validates only the two
+   parts: the plugin name against `ServerNameSchema`
+   (`packages/harness/src/common/plugins/mcpServers.ts:95`, at most 32
+   characters) and the server's own name against the same schema. The
+   joined name is checked against nothing, and two of its shapes are misread
+   by the one parser, `mcpServerOfToolName`
+   (`packages/harness/src/shared/tools/toolDisplayName.ts:25`):
+   - a server named `_x` (allowed: no `__`, no trailing `_`) gives
+     `plugin_p__x`, so its tool `mcp__plugin_p__x__echo` parses as server
+     `plugin_p`;
+   - the joined name can reach 72 characters, and `mcpToolName`
+     (`packages/harness/src/tools/mcp/mcpServer.ts:101`) cuts a name past 64
+     to 51 characters plus a hash, which for a server part longer than about
+     45 characters drops the `__` after it, so the tool parses as no MCP
+     tool at all.
+
+   Either way a plugin agent's `mcp__<server>__*` and an exact declaration
+   miss the tool (`expandDeclared`,
+   `packages/harness/src/agent/runtime/agentToolResolution.ts`), and the
+   transcript labels it by its raw name. Proposal: check the joined name
+   against the grammar where it is built (refuse a server whose joined name
+   contains `__` or is longer than leaves room for a tool name), so a plugin
+   that would be misread is refused with its reason at install. Needs a
+   decision: it refuses plugins that load today, and the shorter limit
+   changes which names are accepted.
+
+2. **A native tool's output is not capped before it is stored.** An MCP
+   tool's result text goes through `capToolResultText` before it becomes the
+   call's result (`resultText`, `packages/harness/src/tools/mcp/mcpServer.ts:147`),
+   as that function's comment asks of a tool whose output comes from outside
+   the process; a native plugin's tool result passes `hostRun` unchanged and
+   is stored whole, capped only as the model reads it. How a third-party
+   tool's output is shaped is then decided per source. Proposal: apply the
+   cap to every result in `thirdPartyTool`, and drop it from `resultText`.
+   It changes the stored result of a native tool that returns more than
+   200,000 characters, so it waits for the owner's word.
+
+### Checked and left
+
+- **The MCP tool-name build beside its parser.** `mcpToolName` hashes with
+  `truncatedHexId` (`node:crypto`, `packages/harness/src/utils/core/idHash.ts`),
+  and `toolDisplayName.ts` is browser-safe, so the build cannot join the
+  parse there; the 2026-12-01 layers note already gave the parse one owner.
+- **`pluginAgents` testing `MCP_TOOL_PREFIX` instead of
+  `mcpServerOfToolName`**
+  (`packages/harness/src/agent/runtime/delegation/pluginAgents.ts:92`). The
+  two differ for `mcp__x` with no tool part: kept today and refused loudly at
+  launch, it would be mapped as a Claude tool name and dropped.
+- **The server's revision and its trust digest hashing a server twice**
+  (`mcpPlugin`, `packages/harness/src/tools/mcp/mcpConfig.ts:160`;
+  `pluginDigest`, `packages/harness/src/common/plugins/pluginDigest.ts:296`).
+  They are two identities over different fields (the trust digest adds the
+  external files, the revision the env names and `cwd`), and both byte
+  sequences are recorded: one per offered tool, one per trusted plugin.
+- **`InstalledPluginLoad.envKey` optional**
+  (`packages/harness/src/common/plugins/pluginTrust.ts:403`), read by the
+  catalog behind an `undefined` test (`packages/harness/src/tools/pluginCatalog.ts:96`)
+  that only holds when no plugin loads. Moving the server revisions onto
+  `LoadablePlugin` would move `mcpPlugin` into `common/` and touch its seven
+  readers for one branch.
+- **The failed-start set, the server lifecycle and the client.** The pool's
+  `RcMap` with its failed-start map and the `effect/ai` `McpClient` are
+  refused or adopted in `.agents/docs/refuted-candidates.json`
+  (`MCP-failed-start-rcmap-lookup`, `EFF-ADOPT-mcp-client`); the start's own
+  scope in `acquireMcpServer` is what lets a failed start answer a value and
+  stop its process.
+- **One wording for a configured and an installed server's failed start.**
+  The run's resolution appends "its tools are not offered" to a configured
+  server's failure; a step reports an installed one's as read. Making them
+  one changes transcript text.
