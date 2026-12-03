@@ -60,10 +60,10 @@ const createStandalone = Effect.fn('tikzPictures.createStandalone')(function* (
   yield* fs.writeFileString(texLocation.absolutePath, standaloneContent);
   yield* Effect.logDebug(
     `Created standalone LaTeX file: ${texLocation.absolutePath}`,
-  ).pipe(withLogChannel(CHANNEL));
+  );
 
   return texLocation;
-});
+}, withLogChannel(CHANNEL));
 
 /**
  * Extract TikZ pictures with their labels from a LaTeX file
@@ -98,14 +98,12 @@ export const extractTikzPictures = Effect.fn('tikzPictures.extract')(function* (
 
     if (tikzMatches.length > 0) {
       labeledTikzPictures.push([label, tikzMatches]);
-      yield* Effect.logDebug(`Found TikZ picture with label: ${label}`).pipe(
-        withLogChannel(CHANNEL),
-      );
+      yield* Effect.logDebug(`Found TikZ picture with label: ${label}`);
     }
   }
 
   return labeledTikzPictures;
-});
+}, withLogChannel(CHANNEL));
 
 /**
  * Compile the TikZ pictures {@link extractTikzPictures} found in a LaTeX file
@@ -155,6 +153,9 @@ export const compileTikzPictures = Effect.fn('tikzPictures.compile')(function* (
       const compiled = yield* compileLatex2Pdf(texLocation, stores, {
         compiler: 'pdflatex',
       });
+      // These two logs are channeled inline rather than via an `Effect.fn`
+      // aspect: `compileLatex2Pdf` above logs without a channel so it takes
+      // the caller's, and an aspect here would re-channel its lines.
       if (!compiled.ok) {
         yield* Effect.logWarning(
           `Failed to compile TikZ picture ${texLocation.absolutePath}:\n${compiled.logTail}`,

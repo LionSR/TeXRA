@@ -427,14 +427,14 @@ export const usageLogLayer = (
           if (dropped > 0) {
             yield* Effect.logDebug(
               `Usage logging is disabled; dropped ${formatResultCount(dropped, 'entry')} without sending`,
-            ).pipe(withLogChannel(CHANNEL));
+            );
           }
           if (kept.length === 0) return;
           const pending = { ...batch, entries: kept };
 
           yield* Effect.logDebug(
             `Flushing ${pending.entries.length} entries (batch: ${pending.batchId})`,
-          ).pipe(withLogChannel(CHANNEL));
+          );
 
           // The install ID is created only here, after every opt-out has passed.
           const response = yield* readOrCreateInstallId().pipe(
@@ -469,14 +469,14 @@ export const usageLogLayer = (
                   error: response.error,
                 },
               }),
-              withLogChannel(CHANNEL),
             );
             return;
           }
           yield* Effect.logDebug(
             `Batch ${pending.batchId} sent successfully (${response.accepted} entries)`,
-          ).pipe(withLogChannel(CHANNEL));
+          );
         },
+        withLogChannel(CHANNEL),
       );
 
       /** Send every batch that is due, one after another. An undelivered

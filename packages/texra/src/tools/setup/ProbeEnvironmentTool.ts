@@ -186,6 +186,19 @@ const readHostInfo = Effect.map(
   }),
 );
 
+/**
+ * The fallback for a probe whose failure is not its negative answer: log the
+ * cause at warn and report `value`, so advice built on it never mistakes an
+ * unanswered check for a "no".
+ */
+const probeFallback =
+  <const V>(label: string, value: V) =>
+  (failure: { readonly message: string }) =>
+    Effect.logWarning(`${label}: ${failure.message}`).pipe(
+      withLogChannel(CHANNEL),
+      Effect.as(value),
+    );
+
 const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   input: ProbeInput,
 ) {
@@ -252,28 +265,28 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
       hasUsableSetupCredential(roots).pipe(
         // A check that cannot be answered is not "no credential"; advice
         // built on it would send a configured user to sign in again.
-        Effect.catch((failure) =>
-          Effect.logWarning(
-            `Setup credential check failed: ${failure.message}`,
-          ).pipe(withLogChannel(CHANNEL), Effect.as('unknown' as const)),
+        Effect.catch(
+          probeFallback('Setup credential check failed', 'unknown' as const),
         ),
       ),
       getChatGptSubscriptionStatus(roots).pipe(
         // A probe that fails is not the fact "signed out"; setup advice built
         // on it would tell a signed-in user to sign in.
-        Effect.catch((failure) =>
-          Effect.logWarning(
-            `ChatGPT subscription probe failed: ${failure.message}`,
-          ).pipe(withLogChannel(CHANNEL), Effect.as('unknown' as const)),
+        Effect.catch(
+          probeFallback(
+            'ChatGPT subscription probe failed',
+            'unknown' as const,
+          ),
         ),
       ),
       secrets.listStoredKeys().pipe(
         // An unreadable store is not an empty one: the report names it
         // unavailable rather than listing no stored secrets.
-        Effect.catch((failure) =>
-          Effect.logWarning(
-            `Credential store listing failed; reporting it unavailable: ${failure.message}`,
-          ).pipe(withLogChannel(CHANNEL), Effect.as('unavailable' as const)),
+        Effect.catch(
+          probeFallback(
+            'Credential store listing failed; reporting it unavailable',
+            'unavailable' as const,
+          ),
         ),
       ),
     ],
