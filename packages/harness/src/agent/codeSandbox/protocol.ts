@@ -54,15 +54,19 @@ const IssuedOpSchema = Schema.Struct({
   section: Schema.NullOr(Schema.String),
 });
 
+/** What a script's throw carries, as the worker reads it off the realm and
+ *  the host reports it. */
+export const ThrownFields = {
+  name: Schema.String,
+  message: Schema.String,
+  stack: Schema.optional(Schema.String),
+};
+
 const ScriptEndSchema = Schema.Union([
   Schema.TaggedStruct('Returned', {
     value: Schema.optional(JsonText),
   }),
-  Schema.TaggedStruct('Threw', {
-    name: Schema.String,
-    message: Schema.String,
-    stack: Schema.optional(Schema.String),
-  }),
+  Schema.TaggedStruct('Threw', ThrownFields),
   Schema.TaggedStruct('SyntaxError', {
     message: Schema.String,
   }),

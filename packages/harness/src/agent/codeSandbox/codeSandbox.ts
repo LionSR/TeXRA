@@ -32,6 +32,7 @@ import {
   type ScriptEnd,
   type ResultMessage,
   StepReportSchema,
+  ThrownFields,
   type WorkerInput,
 } from './protocol';
 
@@ -44,11 +45,10 @@ class ScriptSyntaxError extends Schema.TaggedError<ScriptSyntaxError>()(
 ) {}
 
 /** The script threw, or awaits a promise nothing will finish. */
-class ScriptFault extends Schema.TaggedError<ScriptFault>()('ScriptFault', {
-  name: Schema.String,
-  message: Schema.String,
-  stack: Schema.optional(Schema.String),
-}) {}
+class ScriptFault extends Schema.TaggedError<ScriptFault>()(
+  'ScriptFault',
+  ThrownFields,
+) {}
 
 /** The script ran out of CPU, heap or time; `message` names which limit. */
 class ScriptLimitExceeded extends Schema.TaggedError<ScriptLimitExceeded>()(
