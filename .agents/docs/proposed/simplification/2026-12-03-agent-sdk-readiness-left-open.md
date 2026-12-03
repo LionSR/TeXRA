@@ -56,10 +56,13 @@ default to file-local; a new export needs a consumer in the same PR."
   (`packages/harness/src/agent/runtime/requests.ts`): a `type` alias
   (`'allow' | 'present' | { action: 'deny'; reason: string }`) read only inside
   its own module — the return type of the same file's `decideApproval`,
-  `policyAnswer`, `decideExecutable` and the `deny` helper. Introduced by the
-  request-decisions-per-kind refactor (#15352). `decideApproval` itself stays
-  exported (a test consumer, `packages/harness/test/agent/ApprovalPolicy.vitest.ts`),
-  and its `.d.ts` references `ApprovalDecision` locally within `requests.ts`, so
+  `policyAnswer`, `decideExecutable`, the `deny` helper and the exported
+  `operationPermission` (`requests.ts:267`). Introduced by the
+  request-decisions-per-kind refactor (#15352). `decideApproval` and
+  `operationPermission` themselves stay exported (a test consumer,
+  `packages/harness/test/agent/ApprovalPolicy.vitest.ts`, and four internal
+  callers that infer the type without naming it),
+  and each `.d.ts` references `ApprovalDecision` locally within `requests.ts`, so
   the unexport emits as a local `declare type` with no cross-module name — no
   `TS4023`. Not on any public entry and not in `config/api-reports/`.
 
