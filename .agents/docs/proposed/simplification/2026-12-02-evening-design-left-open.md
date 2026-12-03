@@ -176,6 +176,9 @@ already paints it (`ToolOutputSuppression` gone).
    input and reasoning hidden, markers by scope). `includeToolUseInput` and
    `hideProviderReasoning` always flip together. Proposed: one option that
    says whom the text is for, beside the limits. A `./host` public change.
+   Landed 2026-12-03: the reader is a file-local union, the endpoint's
+   limits are constants, and `formatConversationMessage` takes
+   `{ markToolCalls }`.
 
 ### Checked and left
 
