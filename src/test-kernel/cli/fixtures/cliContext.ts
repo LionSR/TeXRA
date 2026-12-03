@@ -36,7 +36,7 @@ const BASE_CLI_CONTEXT = {
   config: new MemoryConfigProvider(TEXRA_SETTINGS.catalog),
   configWarnings: [],
   configDegradations: [],
-  skillSourceOptions: {},
+  skillSourcePaths: [],
 } satisfies CliContext;
 
 /** Creates a complete post-normalization CLI context for tests. */

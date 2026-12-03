@@ -18,13 +18,11 @@ import type { CliContext } from '../runtime/platform/cliContext';
 
 const listSkills = Effect.fn('listSkills')(function* (
   context: CliContext,
-  options: {
-    readonly additionalPaths: readonly string[];
-  },
+  additionalPaths: readonly string[],
 ) {
   const services = yield* cliPlatform;
   const roots = services.roots;
-  const result = yield* Skills.enabled(roots, options);
+  const result = yield* Skills.enabled(roots, additionalPaths);
   const exitCode = result.issues.some((issue) => issue.code === 'source_error')
     ? CliExitCode.Usage
     : CliExitCode.Success;
@@ -68,8 +66,7 @@ const listSkills = Effect.fn('listSkills')(function* (
 const skillsListCommand = cliCommand('list', {
   description: 'List available skills',
   config: { ...SKILL_SOURCES_CONFIG },
-  run: (context, input) =>
-    listSkills(context, { additionalPaths: input.skillSources }),
+  run: (context, input) => listSkills(context, input.skillSources),
 });
 
 export const skillsCommand = Command.make('skills').pipe(

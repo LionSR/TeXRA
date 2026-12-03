@@ -113,7 +113,7 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
                 resourcesPath: resources,
                 projectDataDirName: undefined,
                 pluginIds: [],
-                options: {},
+                additionalPaths: [],
               }),
             ),
           );
@@ -230,7 +230,7 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
             resourcesPath: resources,
             projectDataDirName: undefined,
             pluginIds: [],
-            options: {},
+            additionalPaths: [],
           }),
         );
         expect(catalog.map(({ name }) => name)).toEqual(['load-paper']);

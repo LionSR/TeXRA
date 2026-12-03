@@ -30,7 +30,7 @@ export function formatInterruptedResumeHint(
     approvalPolicy: context.approvalPolicy,
     outputFormat: subject === 'program' ? context.outputFormat : undefined,
     print: subject === 'program' && context.mode === 'headless',
-    skillSourcePaths: context.skillSourceOptions.additionalPaths,
+    skillSourcePaths: context.skillSourcePaths,
   });
   return `${TASK_ACTIONS.resumeHint} ${resumeCommand}`;
 }
