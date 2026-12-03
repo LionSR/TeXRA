@@ -91,7 +91,7 @@ Run state is represented by three fields on `RunView`, computed by the reducer: 
 
 In-process callers read `session.view.current()` and `session.view.changes`. Across an IPC boundary (VS Code webviews, Electron renderers), the host streams `session.view.watch(subscriptions, { cursor, debug })` (`Stream<readonly SessionViewInput[]>`) and the renderer feeds those batches into [`RemoteSessionView`](./harness/transcript#remotesessionview) via [`SessionInputs`](./harness/transcript#sessioninputs). Each input is one member of [`SessionViewInputSchema`](./harness/transcript#sessionviewinputschema):
 
-- **[`EventInputSchema`](./harness/transcript#eventinputschema)** and **[`CommitOrdinalSchema`](./harness/transcript#commitordinalschema)**: ordered batches of [`DisplayRow`](./harness/schemas#displayrow)s in `commit` order.
+- **`event`** inputs and **[`CommitOrdinalSchema`](./harness/transcript#commitordinalschema)**: ordered batches of [`DisplayRow`](./harness/schemas#displayrow)s in `commit` order.
 - **`chunk`** inputs: transient streaming deltas for active assistant, thinking, and tool rows.
 - **`local`**, **`replay.complete`** and **`drained`** inputs: the runs the host process holds ([`LocalRuntimeState`](./harness/schemas#localruntimestate)), and pruning of deleted runs.
 - **`subscriptions`** inputs ([`TranscriptSubscriptionSchema`](./harness/transcript#transcriptsubscriptionschema)): the `{ id, fromSeq }` set controlling which runs have their `TranscriptView` materialized.

@@ -18,7 +18,7 @@ import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
  * The read that delivered a durable row: the cold listing, one
  * aggregate's history, or the tail. Only a tail row advances `cursor`.
  */
-export const EventInputSchema = Schema.TaggedStruct('event', {
+const EventInputSchema = Schema.TaggedStruct('event', {
   read: Schema.Literals(['listing', 'aggregate', 'all']),
   event: DisplayRowSchema,
 });
