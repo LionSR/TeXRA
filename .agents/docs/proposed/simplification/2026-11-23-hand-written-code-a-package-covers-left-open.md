@@ -574,3 +574,105 @@ Items 2, 5, 11 and 12 are unchanged.
 - **`formatRelativeTime` at a quarter or year boundary, the export file's
   UTC date and the 4000-unit cut in the terminal's input history.** Each is
   under ten lines and arguably what the code means.
+
+## The 2026-12-03 run
+
+Three read-only sweeps (the harness and llm; the app and the GUI hosts; the
+CLI, scripts, `supabase/functions/` and test support), reading function
+bodies in what changed since 2026-11-30 and in the larger files again. The
+code added since then is refactoring and holds nothing hand-written. What
+turned up comes from the **effect** 4.2.0 bump of 2026-12-02
+([npm](https://www.npmjs.com/package/effect), published 2026-12-02), whose
+new modules cover two packages the harness installed, and from four faults
+in hand-written code. npm's download counts could not be read
+(`api.npmjs.org` is outside the session's network policy).
+
+Landed:
+
+- **The gitignore matcher reads its rules with `IgnoreFile.gitignore` and
+  `PathFilter`** (new in effect 4.2, marked experimental and unstable), and
+  the **ignore** package ([npm](https://www.npmjs.com/package/ignore)) left
+  the harness, which had one use of it. Compared over 53 paths against 26
+  rules in two layered files, the two agree except on case: `ignore` matched
+  without regard to case, and Effect matches as git does with
+  `core.ignorecase` off. On macOS and Windows, where git sets it on, a rule
+  `dist/` no longer hides `Dist/`.
+- **The glob tool applied the workspace's rules from the wrong directory.**
+  It tested a path relative to the call's working directory, so for a child
+  working in `pkg/` the rule `/dist` hid `pkg/dist` and `pkg/build/` hid
+  nothing. `GitignoreMatcher.ignores` takes an absolute path and relates it
+  to the workspace root the matcher was built for; the type is on the plugin
+  surface.
+- **YAML in the harness is Effect's `Yaml`** (`effect/encoding`; `stringify`
+  is new in 4.2, the module is marked unstable), and the **yaml** package
+  ([npm](https://www.npmjs.com/package/yaml)) left the harness; the desktop
+  build script keeps its own. `safeParseYaml` was `Yaml.parse` under another
+  name and is deleted. The two parsers gave the same value for the
+  frontmatter of the 26 skill and agent files in this checkout and for 14
+  written cases (block and folded scalars, flow lists, anchors, quoting,
+  numbers, CRLF line ends), and both refused the same three; the wording of
+  a parse error differs. A transcript payload is written without folding a
+  long string at 80 columns, and a string that reads as a YAML 1.1 boolean
+  or date is quoted.
+- **A prime in a fragment latexdiff cut out became a literal `1`**
+  (`DIF_MATH_FRAGMENTS`, `packages/texra/src/latex/latexdiff.ts`): `$$` in a
+  replacement string is a dollar sign, so `\DIFdel{'_0)}` was rewritten to
+  `\DIFdel{$1_0$}`.
+- **The diff restored a commented-out `\bibliography`** when one followed
+  text on its line. The edited source is read through the comment stripper
+  of `latexParsingUtils.ts`, now a function of the text.
+- **The status line of `texra run` wrapped and left a row behind at every
+  repaint** when the run's description was long: only a child's description
+  was fitted to the width. The whole line is cut with `cli-truncate`, as the
+  rest of the terminal's text is, and the run's description loses line
+  breaks and control sequences.
+- **The GLM limit sort compared two entries without a reset time as each
+  less than the other** (`classifyGlmLimits`,
+  `packages/llm/src/providers/planUsage.ts`), which reversed them. It is
+  `Arr.sort` over `Order.mapInput`.
+- **Paste chips are expanded and renumbered by a `replaceAll` callback**
+  (`packages/cli/src/chat/tui/input/draftAttachments.ts`) in place of two
+  loops that spliced by offset from the end.
+
+### Open after 2026-12-03
+
+Items 2, 5, 11 and 12 are unchanged.
+
+13. **The glob tool on `FileSystem.glob`** (new in effect 4.2:
+    `glob(input: PathFilter.Input, { root })`). `packages/harness/src/tools/glob.ts`
+    builds a walker from the **glob** package, checks its compiled
+    alternatives with `globEscape`
+    (`packages/harness/src/utils/files/rootedFileSystem.ts`, 35 lines) and
+    filters ignored paths after the walk, so `node_modules` is listed and
+    then dropped. `PathFilter.restrict(PathFilter.select(pattern), rules)`
+    would skip ignored directories during the walk, delete `globEscape` and
+    take `glob` out of the published SDK (the app keeps its own). It changes
+    what a model's pattern means: Effect's globs have no extglobs and match
+    case on every platform, where `glob` ignores case on macOS and Windows;
+    a `..` segment makes the effect die, so a check before the call stays;
+    and the rules for following links differ. Needs a yes, and the tool's
+    outputs compared on a real project.
+
+### Checked and declined on 2026-12-03
+
+- **`String.hasNonWhitespace` (effect 4.2)** for about twelve
+  `.trim() !== ''` tests: no shorter at any site.
+- **`HttpClient.retryAfterAtMost`** for llm's `retryAfterMsOf`: it reads an
+  SDK's `Headers`, not an `HttpClient` response.
+- **`Completions.generate`, `TerminalCapabilities` and `Prompt.Confirm`
+  (`effect/cli`)**: static completion scripts only; one colour verdict where
+  the CLI decides per stream, read before any runtime exists; a prompt that
+  draws its own interface.
+- **Ink 8's `useAnimation` for `useLiveNowMs`.** Its frames count from each
+  subscriber's start, and the status bar, the confirm card and the subagent
+  list share one clock in phase.
+- **`onTestFinished` for `useTempDirs`.** About sixty call sites to save ten
+  lines, and it cannot be called from `beforeEach`.
+- **The TikZ picture suffix past the 26th picture of one figure**
+  (`String.fromCharCode(97 + index)`,
+  `packages/texra/src/latex/tikzPictures.ts`): it runs into `{`. No figure
+  has that many.
+- **A zip library for the `unzip` spawn in `scripts/verify-vsix-contents.mjs`,
+  `re-actors/alls-green` for the three workflow gates, an edit-distance
+  package for `editDistance.ts`**: none is a root dependency, and each
+  replaces under fifteen lines.
