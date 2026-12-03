@@ -309,7 +309,7 @@ const DIF_MATH_FRAGMENTS: readonly {
   // Numeric subscripts: `_1|`, `_0)`.
   { match: '_(\\d+)[\\)\\|]?', replacement: '$_$1$' },
   // Primes: `'_0)`, `''_t`.
-  { match: "('+)_([a-zA-Z\\d]+)[\\)\\|]?", replacement: '$$1_$2$' },
+  { match: "('+)_([a-zA-Z\\d]+)[\\)\\|]?", replacement: '$$$1_$2$' },
   // Braced subscripts with arithmetic: `_{t-1})`.
   { match: '_\\{([a-zA-Z][+-]?\\d*)\\}[\\)\\|]?', replacement: '$_{$1}$' },
   // Simple subscripts with arithmetic: `_t|`, `_k-1)`.
