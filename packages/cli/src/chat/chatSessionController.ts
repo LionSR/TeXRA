@@ -294,9 +294,7 @@ export function createChatSessionController(
   chat.sync(
     Effect.gen(function* () {
       const attached = yield* Scope.fork(chat.scope);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(interactions.dispose),
-      );
+      yield* Effect.addFinalizer(() => Effect.sync(interactions.dispose));
       yield* runSession
         .attach(interactions)
         .pipe(Scope.provide(attached), Effect.forkScoped);
