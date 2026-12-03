@@ -32,6 +32,7 @@ import '@ui/progress/components/PlanUsageMeters';
 import {
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandEntry,
+  desktopCommandIcon,
 } from '../shared/desktopCommandSurface';
 import type { Shell } from './shell';
 
@@ -257,7 +258,7 @@ export function shellSidebarTemplate(
         })}
         ${renderLabeledActionButton({
           id: 'shellNewTask',
-          icon: 'plus',
+          icon: desktopCommandIcon('texra.showMainView'),
           text: desktopCommandEntry('texra.showMainView').title,
           kind: 'ghost',
           className: 'shell-sidebar-action is-row',
@@ -283,7 +284,9 @@ export function shellSidebarTemplate(
           ${
             model.projects.length === 0
               ? html`${sidebarAction({
-                  icon: 'folder-open',
+                  icon: desktopCommandIcon(
+                    DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
+                  ),
                   label: 'Open a project',
                   onClick: callbacks.onOpenFolder,
                 })}

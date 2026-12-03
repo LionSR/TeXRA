@@ -21,6 +21,7 @@ import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import {
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandEntry,
+  desktopCommandIcon,
 } from '../shared/desktopCommandSurface';
 import {
   DESKTOP_LOG_COMMANDS,
@@ -251,7 +252,7 @@ export function createLogsPane(): LogsPaneController {
               postToMain({ command: DESKTOP_LOG_COMMANDS.EXPORT_LOG }),
             )}
             ${action(
-              'folder-open',
+              desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER),
               desktopCommandEntry(DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER).title,
               () =>
                 postToMain({ command: DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER }),
