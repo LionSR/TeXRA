@@ -17,6 +17,7 @@ import {
   type PendingRequest,
   type RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
+import type { DecisionOf } from '@texra-ai/worldline/plugins';
 
 import type { HostCommand } from './hostRequest';
 
@@ -59,7 +60,9 @@ const APPROVE = Object.freeze({ action: 'approve' });
  * and `n` are `@ui/copy/requestCards`'; what a key sends is this table's. The `a` run grant of a kind
  * with a bypass is {@link APPROVE_SESSION_ACTION}, and a key the request
  * itself must allow (a retry's move onto the user's own key) is checked by
- * the surface and again by {@link approvalDecisionDelivery}.
+ * the surface and again by {@link approvalDecisionDelivery}. Each key sends
+ * a decision its kind takes (`DecisionOf`), so an answer the harness would
+ * reject fails to compile here.
  */
 export const REQUEST_ACTIONS = Object.freeze({
   bash: Object.freeze({ y: APPROVE, n: 'reject' }),
@@ -83,7 +86,7 @@ export const REQUEST_ACTIONS = Object.freeze({
 }) satisfies {
   readonly [K in RequestPayload['kind']]: {
     readonly n: RequestDecline;
-    readonly [key: string]: SurfaceDecision | RequestDecline;
+    readonly [key: string]: DecisionOf<K> | RequestDecline;
   };
 };
 
