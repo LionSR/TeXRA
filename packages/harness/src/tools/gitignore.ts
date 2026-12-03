@@ -2,11 +2,10 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, FileSystem, Predicate } from 'effect';
-import ignore from 'ignore';
+import { Effect, FileSystem, IgnoreFile, PathFilter, Predicate } from 'effect';
 
 // Local imports - utils
-import { toPosixPath } from '@utils/core/pathCore';
+import { relativeWithin } from '@utils/core/pathCore';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { homeDirectory } from '@utils/system/platformPaths';
 
@@ -15,10 +14,13 @@ type GitignoreSource = {
   content: string;
 };
 
-/** A workspace's ignore policy: whether a workspace-relative path is
- *  ignored, and the policy files it was read from. */
+/** A workspace's ignore policy: whether the file or directory at an
+ *  absolute path is ignored, and the policy files it was read from. The
+ *  matcher holds the workspace root its rules are written against, so a
+ *  caller working in a subdirectory cannot test a path from the wrong base.
+ *  Nothing outside the workspace is ignored. */
 export type GitignoreMatcher = {
-  ignores: (relativePath: string) => boolean;
+  ignores: (absolutePath: string) => boolean;
   ignoreFiles: string[];
 };
 
@@ -79,25 +81,25 @@ export const getGitignoreMatcher = Effect.fn('getGitignoreMatcher')(function* (
     return EMPTY_GITIGNORE_MATCHER;
   }
 
-  const ig = ignore();
-  for (const source of sources) {
-    ig.add(source.content);
-  }
+  // Later files take precedence, as git reads them.
+  const filter = sources
+    .map((source) => IgnoreFile.gitignore(source.content))
+    .reduce((rules, next) => PathFilter.concat(rules, next));
 
   return {
-    ignores: (relativePath: string): boolean => {
-      if (!relativePath || relativePath === '.') {
+    ignores: (absolutePath: string): boolean => {
+      const relativePath = relativeWithin(workspaceRoot, absolutePath);
+      if (!relativePath) {
         return false;
       }
-      const normalized = toPosixPath(relativePath);
-      // Try plain path first; also try with trailing slash so that
-      // directory-only rules (e.g. "dist/") match bare directory names
-      // ("dist").
-      // Known deviation from strict git spec: a *file* named "dist" would
-      // also be ignored by a "dist/" rule, because we cannot distinguish
-      // files from directories without a stat call. The old parser had the
-      // same behaviour (it expanded "dist/" → ["dist", "dist/**"]).
-      return ig.ignores(normalized) || ig.ignores(normalized + '/');
+      // Asked as a file and as a directory, so a directory-only rule
+      // (`dist/`) hides the directory itself. A file named `dist` is hidden
+      // with it, where git would list it: telling the two apart takes a
+      // stat of every match.
+      return (
+        PathFilter.excludes(filter, relativePath) ||
+        PathFilter.excludes(filter, relativePath, { directory: true })
+      );
     },
     ignoreFiles: sources.map((source) => source.absolutePath),
   };

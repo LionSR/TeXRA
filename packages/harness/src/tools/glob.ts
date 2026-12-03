@@ -109,10 +109,7 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
     );
 
     const relativePath = resolved.relative;
-    if (
-      relativePath === '.' ||
-      (!nodePath.isAbsolute(relativePath) && gitignore.ignores(relativePath))
-    ) {
+    if (relativePath === '.' || gitignore.ignores(resolved.absolute)) {
       return null;
     }
 

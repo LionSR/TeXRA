@@ -86,7 +86,6 @@
     "diff": "catalog:",
     "glob": "catalog:",
     "http-status-codes": "catalog:",
-    "ignore": "catalog:",
     "image-size": "catalog:",
     "ipaddr.js": "catalog:",
     "is-wsl": "catalog:",
