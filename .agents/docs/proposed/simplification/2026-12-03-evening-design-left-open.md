@@ -130,3 +130,105 @@ Checked and left:
 - `readSessionView` and `SessionViewAccess.read` both apply one replay to
   a fresh updater; the access reads through `SessionInputs` because
   `shared/` may not import the controllers' `readReplay`.
+
+## The script sandbox
+
+Scope: the code sandbox (`packages/harness/src/agent/codeSandbox/`: the
+QuickJS realm's `bridge.js`, `worker.ts`, the host's `codeSandbox.ts`), the
+`script` tool and its door (`packages/harness/src/tools/codemode/`,
+`ScriptDoor` in `packages/harness/src/agent/runtime/RunCall.ts`, `scriptDoor`
+in `packages/harness/src/agent/runtime/loop/toolUseDispatch.ts`), script
+deliveries (`packages/harness/src/agent/runtime/scriptRun.ts`) and the
+program file readers where they feed the sandbox. Read against `main` at
+`a7e0e91`, after the consolidation audit's one throw shape (#15356).
+
+The problem behind what landed: facts about one script call were decided in
+more places than own them. These landed in the PR that adds this note:
+
+- The code sandbox serves its own Node worker platform: its spawner starts a
+  Node worker thread, so `CodeSandbox.layer` asking for a `WorkerPlatform`
+  only made every provider supply the one that works (`codeSandboxLayer`
+  and two suites' provisions are gone).
+- The script door opens on its script once (`RunCallShape.scriptCalls` takes
+  the script's source and title), each catalog entry carries the positional
+  field of a script global (no `globals` list beside the catalog), and
+  `call(op, answer?)` is its one method (`answer` is gone).
+- A script's host functions (`searchTools`, `describeTool`) are one table in
+  the script tool and answer through the result's `value`, so the guest's
+  answer has one rule and the stringify-then-parse round trip of the
+  search list is gone. Stored rows: such a call's `tool.result` holds
+  `value`, not `output`.
+- A background script's end delivery reads its rows, the view and the clock
+  once (`scriptRunSummary`, which read them again per summary, is gone).
+- `ScriptCall` is the stored background record's type less its `kind`.
+- A script that ends without its value is one sandbox error, `ScriptFailed`,
+  whose message is the text the tool wrote (frames included); the three
+  kinds the tool only worded are gone.
+
+Open, in the order worth taking:
+
+1. **A host function's call is a `script.call` row with a card id no card
+   uses, and its readers tell it apart by its name.** `answerScriptCall`
+   mints a `logId` for every call it records, a host function's included
+   (`packages/harness/src/agent/runtime/loop/toolUseDispatch.ts:727`), though
+   that call opens no card; `scriptRunCalls` then drops such calls by the
+   `name()` spelling the realm gives them
+   (`packages/harness/src/agent/runtime/scriptRun.ts:80`, from
+   `packages/harness/src/agent/codeSandbox/bridge.js:66`). Proposed: the
+   `script.call` payload records a host function's call with no `logId` (a
+   nullable field) and `scriptRunCalls` drops the calls without one, so the
+   `name()` spelling is read only where the realm writes it and the script
+   tool reads it (`packages/harness/src/tools/codemode/ScriptTool.ts:138`,
+   `:228`). It changes the `script.call` row's shape, so it needs the row
+   version bump `packages/harness/AGENTS.md` "Storage format" describes.
+2. **The `builtIn:` specifier is spelled at each site that names a listed
+   module.** The step's module table writes `builtIn:<name>` for every
+   plugin's `scriptModules` (`packages/harness/src/tools/sessionTools.ts:384`),
+   a listed program's generated script imports `builtIn:<name>`
+   (`packages/harness/src/agent/runtime/programRun.ts:45`), and
+   `describeTool` falls back to it for a bare name
+   (`packages/harness/src/tools/codemode/ScriptTool.ts:122`); the goal
+   strategy setting checks the same prefix by pattern
+   (`packages/harness/src/shared/state/stateSettings.ts:171`). Proposed: one
+   exported specifier builder beside `Plugin.scriptModules`
+   (`packages/harness/src/tools/plugins.ts`), read by the three code sites.
+   Left because it adds an export to delete three template literals, and
+   `sessionTools.ts` and `programRun.ts` sit outside tonight's area.
+3. **A run offered `program` without `script` is told the programs by two
+   app plugins** (2026-12-01 note, "The agent runtime", item 1): unchanged.
+   It needs the plugins' `prompt` sections removed, which this part stays
+   out of.
+4. **Two readings of where a script's call stands.** The delivery and the
+   `executions` tool read a four-value status from rows
+   (`statusOf`, `packages/harness/src/agent/runtime/scriptRun.ts:46`), the
+   transcript a nine-value one from cards
+   (`statusOf`, `packages/harness/src/shared/transcript/scriptStage.ts:161`),
+   item NM10 (a) of `.agents/docs/proposed/architecture/2026-11-07-red-flags-round-3-plan.md`.
+   The transcript row model changed yesterday and was out of scope.
+
+Checked and left:
+
+- **The realm's failures cross as JSON text.** The worker turns a failed
+  call into `{ name, message }` JSON that the bridge parses
+  (`packages/harness/src/agent/codeSandbox/worker.ts:325`,
+  `packages/harness/src/agent/codeSandbox/bridge.js:130`), and a script's
+  throw comes back the same way (`bridge.js:84`, `worker.ts:213`). The
+  bridge states that only JSON text crosses the realm boundary, and the
+  realm cannot import a schema: the worker decodes what crosses once, with
+  `ThrownFields`. Passing two strings instead would save one parse per
+  failure and break the stated rule.
+- **The worker's fatal `Deferred`.** `WorkerRunner.run` drops its handler's
+  failure (`Effect<void, WorkerError, R>`), so the race with a `Deferred` is
+  how a malformed host message ends the worker.
+- **`ScriptRequest`'s optional `globals`, `modules`, `onLog`,
+  `onDelivered` and `cpuBudgetMs`.** The script tool sets the first four;
+  two suites omit them, and `cpuBudgetMs` was refused on 2026-11-30 (the
+  suite reaches the budget error without a 30-second loop).
+- **The log tail kept by both the worker and the tool.** The worker bounds
+  what one step sends across the thread; the tool keeps the tail across
+  steps, and a wall-clock timeout ends the script without a last report,
+  so the host needs its own.
+- **The two program listings** (the step's, `packages/harness/src/agent/runtime/loop/step.ts:324`,
+  and `programsNow`, `packages/harness/src/agent/runtime/programRun.ts:139`):
+  the step lists from the installed plugins its step pinned, `programsNow`
+  from a fresh read; one table would change which read a listing follows.
