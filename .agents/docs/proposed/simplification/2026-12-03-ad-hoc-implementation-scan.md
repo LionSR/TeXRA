@@ -27,8 +27,9 @@ effect it wraps, and annotations nest, so the canonical form
 (`packages/harness/src/logger/effectLog.ts`, and sibling files
 `arxivProcessor.ts`, `latexindentpt.ts`, `texfmt.ts`, `texcount.ts`) names it
 **once** as an `Effect.fn(…, withLogChannel(CHANNEL))` aspect and lets inner
-logs inherit it. Five functions instead threaded it through every individual
-log statement. Converted to the aspect form (behavior-preserving: every log
+logs inherit it. Nine functions across five modules instead threaded it
+through every individual log statement. Converted to the aspect form (the five
+bullets below group them by module; behavior-preserving: every log
 kept the same channel, and each function's logs all run within its own
 generator body, so the aspect covers exactly what the inline wrappers did):
 
