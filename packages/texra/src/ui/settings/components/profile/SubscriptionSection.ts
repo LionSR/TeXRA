@@ -28,7 +28,10 @@ import {
 } from '@texra/shared/model/subscriptionAuthStatus';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { postToHost } from '@ui/settings/messageDispatcher';
-import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
+import {
+  ACCOUNT_ROW_LABEL,
+  SUBSCRIPTION_AUTH_COPY,
+} from '@ui/copy/accountAuth';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import {
@@ -144,10 +147,7 @@ export class SubscriptionSection extends TexraSignalElement {
                   signedIn
                     ? html`${waIcon(statusGlyph({ tone: 'success' }), { className: 'status-mark tone-success' })}
                         <bdi dir="auto"
-                          >${ACCOUNT_OUTCOME.signedInAs(
-                            copy.label,
-                            account,
-                          ).replace(/\.$/, '')}</bdi
+                          >${ACCOUNT_ROW_LABEL(copy.label, account)}</bdi
                         >`
                     : 'Account'
                 }
