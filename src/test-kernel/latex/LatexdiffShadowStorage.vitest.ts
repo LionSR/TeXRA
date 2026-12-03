@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { it } from '@effect/vitest';
@@ -90,6 +90,62 @@ describe('latexdiff shadow output', () => {
       expect(error.message).toContain('Failed to run');
       expect(error.message).not.toContain('sk-abcdefghijklmnop1234');
       expect(error.message).not.toContain('tok.en-123');
+    }).pipe(Effect.provide(nodePlatformLayer)),
+  );
+
+  // The cleanup wrote `$1_0$` for a cut-out `'_0)` (`$$` in a replacement
+  // string is a dollar sign), and restored a `\bibliography` the edited
+  // document had commented out after text on its line.
+  it.effect('keeps primes and restores the bibliography in use', () =>
+    Effect.gen(function* () {
+      const tempDir = yield* Effect.promise(() =>
+        makeTempDir('texra-latexdiff-cleanup-', tempDirs),
+      );
+      const sourceDir = path.join(tempDir, 'workspace');
+      const document = (body: string) =>
+        `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
+      yield* Effect.promise(async () => {
+        await mkdir(sourceDir, { recursive: true });
+        await writeFile(path.join(sourceDir, 'base.tex'), document('old'));
+        await writeFile(
+          path.join(sourceDir, 'revised.tex'),
+          document('See refs. % \\bibliography{old}\n\\bibliography{refs}'),
+        );
+      });
+      const { roots } = Context.get(
+        yield* Layer.build(
+          FakeHost.layer(
+            {
+              app: TEXRA_APP,
+              workspaceRoot: sourceDir,
+              storageRoot: path.join(tempDir, 'storage'),
+            },
+            {
+              globalState: new MemoryStateStore(),
+              workspaceState: new MemoryStateStore(),
+            },
+          ),
+        ),
+        FakeHost,
+      );
+      const tool = scriptedSpawnerLayer(() => ({
+        stdout: document(
+          "\\DIFdel{'_0)}%DIFDELCMD\n\\begin{thebibliography}{9}\n\\bibitem{a} A.\n\\end{thebibliography}",
+        ),
+        exitCode: 0,
+      }));
+      const outputPath = path.join(tempDir, 'diff', 'revised_diff.tex');
+
+      yield* latexdiff(
+        { kind: 'external', absolutePath: path.join(sourceDir, 'base.tex') },
+        { kind: 'external', absolutePath: path.join(sourceDir, 'revised.tex') },
+        { roots, cwd: roots.workspace, outputPath },
+      ).pipe(Effect.provide(tool.layer));
+
+      const diff = yield* Effect.promise(() => readFile(outputPath, 'utf8'));
+      expect(diff).toContain("\\DIFdel{$'_0$}%DIFDELCMD");
+      expect(diff).toContain('\\bibliography{refs}');
+      expect(diff).not.toContain('\\bibliography{old}');
     }).pipe(Effect.provide(nodePlatformLayer)),
   );
 
