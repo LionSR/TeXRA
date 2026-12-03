@@ -17,7 +17,8 @@ export const ACTION_ICON = Object.freeze({
   export: 'file-export',
   /** Open an overflow menu of further actions. */
   more: 'ellipsis',
-  /** Open something outside TeXRA: a web page, a file's own app. */
+  /** Open something outside TeXRA: a web page, a file's own app, a folder
+   *  in the system's file manager. */
   openExternal: 'arrow-up-right-from-square',
   /** Read the current state again. */
   refresh: 'arrows-rotate',

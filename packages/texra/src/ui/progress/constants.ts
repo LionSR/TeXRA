@@ -47,7 +47,7 @@ const hostAction =
 
 const OPEN_RUN_STORAGE_ACTION: RunMenuAction = Object.freeze({
   action: 'openRunStorage',
-  icon: 'folder-open',
+  icon: ACTION_ICON.openExternal,
   label: TASK_ACTIONS.openFolder,
   activate: hostAction('openRunStorage'),
 });
