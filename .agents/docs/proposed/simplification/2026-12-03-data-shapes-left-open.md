@@ -8,10 +8,12 @@ notes: the setting write's `'ignored'` result
 (`2026-11-30-data-shapes-left-open.md` item 4), `RunView.worktree`
 (`2026-11-30-data-structures-left-open.md` item 1) and the
 `SkillSourceOptions` bag (`2026-11-28-data-shapes-left-open.md` item 2).
-Two read-only scans covered the app, llm and the four hosts; they found
-seven shapes worth a change, of which five landed. The findings below were
-checked against their producers and readers and held back, each for the
-reason given.
+Two read-only scans covered the app, llm and the four hosts; they
+returned seven candidates, of which four landed (the export metadata, the
+loop label, the negated completion flag and the chat controller's `served`)
+and three are refused below. With the three open items that makes seven
+landed. The findings below were checked against their producers and readers
+and held back, each for the reason given.
 
 ## 1. The run chip still says "Worktree" for the project folder
 
