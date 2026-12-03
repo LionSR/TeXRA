@@ -46,9 +46,9 @@ function traceDocument(
   };
 }
 
-describe('traceFrame replays the document through the one fold', () => {
+describe('traceFrame replays the document through the one view update', () => {
   it('reports no durable outcome when the document carries no run.end', () => {
-    // No terminal fact: an exported trace with no producer folds as an
+    // No terminal fact: an exported trace with no producer reads as an
     // interrupted run, never as a finished one.
     expect(foldTrace(traceDocument(runStart(AGGREGATE)))?.outcome).toBeNull();
   });

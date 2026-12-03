@@ -155,7 +155,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             yield* review;
           const window = yield* openWindow(true);
           const result = yield* requestEdit;
-          // Listed by the fold and staged from the request's own content.
+          // Listed by the view and staged from the request's own content.
           yield* Effect.tryPromise(() =>
             vi.waitFor(() => expect(window.staged).toHaveLength(1), 10_000),
           );

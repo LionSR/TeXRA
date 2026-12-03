@@ -1,7 +1,7 @@
 /**
  * Seed a run's record rows as production commits them: `run.config` through
  * registration (`runLifecycle`), the workspace files a run edited through
- * its settled calls. Suites that start
+ * its finished calls. Suites that start
  * from a stored run commit the row directly instead.
  */
 import { randomUUID } from 'node:crypto';
@@ -35,8 +35,8 @@ export const seedRunRecord = (
   ).pipe(Effect.asVoid);
 
 /** The run's history as a run that edited `paths` leaves it: one
- *  handed-down call whose executed settlement records the edits, the facts
- *  `readWorkspaceFiles` folds. */
+ *  handed-down call whose executed result records the edits, the facts
+ *  `readWorkspaceFiles` reads back. */
 export const seedEditedFiles = (
   session: Context.Context<SessionServices>,
   runId: RunId,

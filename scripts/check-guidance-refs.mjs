@@ -13,7 +13,7 @@
 //
 // Scope note: it checks that backticked repo paths and local Markdown link
 // destinations resolve (the latter relative to their guidance file), and that a
-// backticked event-type literal names a real arm of the run vocabulary. It
+// backticked event-type literal names a real case of the run vocabulary. It
 // cannot check that the surrounding claim is still true — that still needs a
 // human.
 //
@@ -153,7 +153,7 @@ const BUILD_OUTPUT =
 const EVENT_VOCABULARY_SOURCES = [
   'packages/harness/src/shared/schemas/sessionEvent.ts',
   'packages/harness/src/shared/schemas/traceEvent.ts',
-  // `stream.chunk` is transient, so it has no session arm and is declared only
+  // `stream.chunk` is transient, so it has no session case and is declared only
   // on the trace union.
   'packages/harness/src/shared/session/agentEvent.ts',
 ];
@@ -172,8 +172,8 @@ const POSITION_VOCABULARY_SOURCES = [
 
 /**
  * Every event-type literal the vocabulary declares: the first argument of the
- * `durable(...)` / `trace(...)` arm builders, plus the `type: '...'` literals
- * of the hand-written trace arms, plus the positions and phases a run stands
+ * `durable(...)` / `trace(...)` case builders, plus the `type: '...'` literals
+ * of the hand-written trace cases, plus the positions and phases a run stands
  * at.
  */
 function readEventTypes() {
@@ -214,7 +214,7 @@ function readEventTypes() {
 const EVENT_TYPES = readEventTypes();
 // The namespaces the vocabulary owns (`run`, `tool`, `process`, ...). A
 // backticked dotted token under one of them is read as a citation of a row and
-// must name a real arm; anything else (`docs/`-prefixed paths, camelCase
+// must name a real case; anything else (`docs/`-prefixed paths, camelCase
 // members) is left alone. Prose that names a retired row on purpose uses the
 // same `<!-- guidance-refs-ignore -->` block marker as a dead path.
 const EVENT_NAMESPACES = new Set(
@@ -238,8 +238,9 @@ const EVENT_TYPE_SHAPE = /^[a-z][a-z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/u;
 // A bare filename whose stem is a namespace (`run.ts`, `context.ts`, `flow.md`)
 // has the same shape as a citation, and reporting it as an unknown event type
 // is a wrong message about a token that is really a path or prose (#12900). No
-// arm of the vocabulary ends in a source extension, and a token that IS a
-// declared arm is admitted before the test runs, so the filter cannot hide one.
+// case of the vocabulary ends in a source extension, and a token that IS a
+// declared case is accepted before the test runs, so the filter cannot hide
+// one.
 const FILE_EXTENSION =
   /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|md|json|ya?ml|css|html|sh|xml|tex|bib)$/iu;
 

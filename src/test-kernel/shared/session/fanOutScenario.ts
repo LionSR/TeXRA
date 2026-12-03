@@ -69,7 +69,7 @@ const ROOT_POLICY: ApprovalGrants = {
   goal: [],
 };
 
-/** A durable arm without its envelope: what a publisher builds before the
+/** A durable row case without its envelope: what a publisher builds before the
  *  aggregate, seq, commit and clock are stamped on. */
 type DisplaySessionEventBody = DisplayRow extends infer E
   ? E extends unknown
@@ -298,7 +298,7 @@ export function buildScenario({ proposal = false } = {}) {
     outcome: 'completed',
     output: emptyRunEndOutput(),
   });
-  // The tool's result lands the way the recorder settles it: the outcome
+  // The tool's result lands the way the recorder finishes it: the outcome
   // merged over the stored row, so the row keeps its id, seqNo, and
   // timestamp under a later commit.
   log.emit(CHILD, T.grandchildDone + 1, {
@@ -416,7 +416,7 @@ export function buildScenario({ proposal = false } = {}) {
   const events = log.events.map(tail);
   return {
     log,
-    /** The replay a subscriber of every transcript folds. */
+    /** The replay a subscriber of every transcript applies. */
     events: [
       subscribe(ROOT, CHILD, GRANDCHILD, PROCESS),
       ...events,

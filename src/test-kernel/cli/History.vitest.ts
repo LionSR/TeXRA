@@ -110,7 +110,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             Effect.gen(function* () {
               // The record states the outcome the run ended on (null for
               // none) beside whether a resume continues it. A document task
-              // that ended is settled; one that has not, resumes.
+              // that ended is finished; one that has not, resumes.
               const session = yield* Effect.flatMap(
                 TestSession,
                 sessionHandleOf,
@@ -159,7 +159,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               const outsidePath = path.join(root, 'outside.md');
               yield* Effect.promise(() => mkdir(workspace));
               yield* Effect.promise(() => writeFile(outsidePath, 'outside'));
-              // A stored tool-use run whose settled calls edited these
+              // A stored tool-use run whose finished calls edited these
               // paths.
               yield* publishRunFacts(session, decodeRunId('a1a1a1'), {
                 record: Schema.decodeUnknownSync(AgentConfigSchema)({

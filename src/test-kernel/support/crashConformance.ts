@@ -34,7 +34,8 @@
  *   when a crash falls between its request and the boundary that applies
  *   it), what each executed call returned, its owned
  *   children and their answers, its fork;
- * - invariant I2: a call settled before the crash settles again, or any call twice;
+ * - invariant I2: a call finished before the crash finishes again, or any call
+ *   twice;
  * - invariant I4: a command runs before its approval, or an unfinished one again
  *   without a person's retry;
  * - a command's side effect (the line it appends) happens during the resume
@@ -245,7 +246,7 @@ function outcome(rows: readonly Row[], root: string) {
     // what its first attempt would have. A `context` call answers from the
     // view, which holds what a crash cut off and the model asked again, so
     // what it applied is compared (`edits`), not what it read.
-    settled: [
+    returned: [
       ...new Set(
         rows
           .filter(
@@ -526,7 +527,7 @@ function violations(
 ): string[] {
   const key = (row: Row) =>
     `${row.run}/${String(payload(row).responseId)}/${String(payload(row).callId)}`;
-  const settledBefore = new Set(
+  const finishedBefore = new Set(
     prefix.filter((row) => row.type === 'tool.result').map(key),
   );
   const results = final.filter((row) => row.type === 'tool.result');
@@ -623,13 +624,13 @@ function violations(
     ),
   );
   const got = outcome(final, root);
-  // A command or an edit whose body the prefix started and never settled is
-  // not run again: it settles as outcome unknown, and the model decides.
-  // What the conversation settled from there on is then the model's choice,
+  // A command or an edit whose body the prefix started and never finished is
+  // not run again: it finishes as outcome unknown, and the model decides.
+  // What the conversation returned from there on is then the model's choice,
   // not the clean pass's, so those fields are not compared. The exception
   // is a body whose own request still stands (opened in the prefix and
   // undecided there): its attempt re-enters that request and finishes.
-  const isSettled = (callId: unknown) =>
+  const isFinished = (callId: unknown) =>
     prefix.some(
       (row) => row.type === 'tool.result' && payload(row).callId === callId,
     );
@@ -647,7 +648,7 @@ function violations(
     (row) =>
       row.type === 'tool.intent' &&
       isEffectful(payload(row).callId) &&
-      !isSettled(payload(row).callId) &&
+      !isFinished(payload(row).callId) &&
       !standing(row),
   );
   const unknownOutcomes = cutShort.filter(
@@ -661,7 +662,7 @@ function violations(
       ),
   );
   const modelDecides = new Set(
-    cutShort.length > 0 ? ['settled', 'children', 'childAnswers'] : [],
+    cutShort.length > 0 ? ['returned', 'children', 'childAnswers'] : [],
   );
   // Every run's committed answers, each finalized once.
   const unfinalized = [...new Set(final.map((row) => row.run))].filter(
@@ -681,13 +682,13 @@ function violations(
     ),
     unknownOutcomes.length === 0
       ? null
-      : 'an interrupted command did not settle as outcome unknown',
-    resumed.some((row) => settledBefore.has(key(row)))
-      ? 'a call settled before the crash settled again'
+      : 'an interrupted command did not finish as outcome unknown',
+    resumed.some((row) => finishedBefore.has(key(row)))
+      ? 'a call finished before the crash finished again'
       : null,
     new Set(results.map(key)).size === results.length
       ? null
-      : 'a call settled twice',
+      : 'a call finished twice',
     JSON.stringify(effects.toSorted()) === JSON.stringify(commands)
       ? null
       : `the resume's effects ${JSON.stringify(effects)} are not its commands ${JSON.stringify(commands)}`,
@@ -946,8 +947,8 @@ export function crashConformanceSuite(
                   ),
                 ).toEqual([]);
                 // The two calls, the edit, the script and its three calls, and
-                // the trimming script, each settled.
-                expect(expected.settled).toHaveLength(8);
+                // the trimming script, each finished.
+                expect(expected.returned).toHaveLength(8);
                 expect(
                   [
                     'tool.intent',
@@ -988,11 +989,11 @@ export function crashConformanceSuite(
         /**
          * Checks invariant I6: a child's result is never lost or read twice across a crash: a
          * background child's turn, a background script's and a background
-         * command's last turn each settle in the batch that ends them, and that
+         * command's last turn each finish in the batch that ends them, and that
          * batch's transaction queues the result on the parent's input, so no
-         * crash point falls between a child's settlement and its delivery.
-         * Every crash point after the first settlement resumes the parent until
-         * it has read each result its children settled, once. The background
+         * crash point falls between a child's result and its delivery.
+         * Every crash point after the first result resumes the parent until
+         * it has read each result its children delivered, once. The background
          * script awaits an `agent()` child of its own: a resume never launches
          * that child again for its call (I5).
          *
@@ -1024,7 +1025,7 @@ export function crashConformanceSuite(
                 /** The results the children delivered, by follow-up id
                  *  (`${child}:${activation}`, a child's end delivers once per
                  *  lifecycle). */
-                const settled = (rows: readonly Row[]) => {
+                const delivered = (rows: readonly Row[]) => {
                   const kids = children(rows);
                   return [
                     ...new Set(
@@ -1047,12 +1048,12 @@ export function crashConformanceSuite(
                           row.type === 'run.end' &&
                           json(row).outcome !== 'cancelled',
                       ).length !==
-                      settled(rows).filter((id) => id.startsWith(`${child}:`))
+                      delivered(rows).filter((id) => id.startsWith(`${child}:`))
                         .length,
                   );
                 const allRead = (rows: readonly Row[]) => {
                   const consumed = new Set(ids(rows, 'followup.consumed'));
-                  return settled(rows).every((id) => consumed.has(id));
+                  return delivered(rows).every((id) => consumed.has(id));
                 };
                 /** The root's children a cut at `n` left unfinished: no end
                  *  in the rows up to `n`. */
@@ -1081,7 +1082,7 @@ export function crashConformanceSuite(
                 /** Every result read, every held child ended, every child the
                  *  cut left unfinished finished after it, and every child the
                  *  resume launched (a command it re-ran after its outcome was
-                 *  unknown) settled. */
+                 *  unknown) finished. */
                 const quiet = (rows: readonly Row[], n: number) =>
                   allRead(rows) &&
                   cutShort(rows, n).every((child) =>
@@ -1110,13 +1111,13 @@ export function crashConformanceSuite(
                   () =>
                     until(
                       roots.storage,
-                      (rows) => settled(rows).length === 3 && allRead(rows),
+                      (rows) => delivered(rows).length === 3 && allRead(rows),
                     ),
                 );
                 const cleanRows = rowsOf(roots.storage);
                 // The child's turn, the script and the command each reported, and
                 // the script's own `agent()` child ran under it.
-                expect(settled(cleanRows)).toHaveLength(3);
+                expect(delivered(cleanRows)).toHaveLength(3);
                 expect(
                   cleanRows.filter(
                     (row) =>
@@ -1128,7 +1129,7 @@ export function crashConformanceSuite(
 
                 const first = Math.min(
                   ...cleanRows
-                    .filter((row) => settled([row]).length > 0)
+                    .filter((row) => delivered([row]).length > 0)
                     .map((row) => row.commit),
                 );
                 const broken: string[] = [];
@@ -1155,13 +1156,13 @@ export function crashConformanceSuite(
                     ...(refused === null ? [] : [refused]),
                     apart(prefix).length === 0
                       ? null
-                      : 'a child settled a turn in another transaction than its delivery',
+                      : 'a child finished a turn in another transaction than its delivery',
                     new Set(calls).size === calls.length
                       ? null
                       : 'a child launched again for its call',
                     allRead(final)
                       ? null
-                      : 'a settled child result was never read',
+                      : 'a delivered child result was never read',
                     cutShort(prefix, n).every((child) =>
                       finished(final, child, n),
                     )

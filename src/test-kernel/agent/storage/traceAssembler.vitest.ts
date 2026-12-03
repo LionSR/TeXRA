@@ -53,7 +53,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             workingDirectory: '/workspace',
           }),
         );
-        // The terminal fact is `run.end`; the view's outcome is folded from it.
+        // The terminal fact is `run.end`; the view's outcome comes from it.
         yield* Context.get(session, SessionLog).transact([
           {
             type: 'run.end',

@@ -33,14 +33,14 @@ type RecordedProgressEvent = {
   payload: unknown;
 };
 
-/** A request a run opened, as the fold and every surface read it. */
+/** A request a run opened, as the session view and every surface read it. */
 type OpenedRequest = Extract<DisplayRow, { type: 'request.opened' }>;
 
 type SessionEventReader = Context.Context<SessionLog>;
 
 /**
  * Read the committed prefix using its drain coordinate, including private rows
- * that advance the cursor without appearing on the display plane. The upper
+ * that advance the cursor without appearing among the display rows. The upper
  * bound is the commit the log holds when the read runs; a store that fails
  * the read fails the test.
  */

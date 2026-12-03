@@ -7,7 +7,7 @@
  *
  * - {@link sessionStoreFaults} arms faults on the `Database` the block's
  *   process holds for a persistent session's root, the instance its
- *   sessions borrow from `ProjectDatabases` (which has no other test seam):
+ *   sessions borrow from `ProjectDatabases` (which has no other test hook):
  *   the next call of a named operation fails as the store fails
  *   (`DatabaseWriteFailed` or `DatabaseReadFailed`, nothing written), or
  *   waits, before it starts, until the case releases or fails it.

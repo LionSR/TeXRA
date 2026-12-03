@@ -65,12 +65,12 @@ const VALUE_FAMILIES = [
 ];
 
 const VERSIONED: readonly Versioned[] = [
-  ...SessionRowDraftSchema.members.map((arm) => {
-    const kind = ROW_KINDS[arm.fields.type.literal];
+  ...SessionRowDraftSchema.members.map((member) => {
+    const kind = ROW_KINDS[member.fields.type.literal];
     return {
-      name: arm.fields.type.literal,
+      name: member.fields.type.literal,
       version: kind.version,
-      schema: arm,
+      schema: member,
     };
   }),
   // A `context.blob` stores its value as JSON, so the recorded request it

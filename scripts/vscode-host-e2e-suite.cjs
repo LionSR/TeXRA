@@ -13,7 +13,7 @@ const dataRoot = path.join(os.homedir(), '.texra');
 
 /**
  * One step of the suite, said as it starts and bounded: a step that never
- * settles fails with its name instead of holding the job until CI cancels
+ * finishes fails with its name instead of holding the job until CI cancels
  * it with no output (#13761 to #13868 hung that way).
  */
 async function step(label, program, ms = 90_000) {
@@ -125,7 +125,7 @@ async function checks({ serviceAnnouncements }, serviceLog) {
     'the service reports the extension version it was started from',
   );
   // No provider key in this home: the task ends at once, but in the service.
-  // The command settles when the task ends; the suite waits only for the
+  // The command finishes when the task ends; the suite waits only for the
   // service to start it.
   // The command's argument is the launch configuration itself: a run names
   // its own label, and a configuration without one is rejected before it

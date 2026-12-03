@@ -71,6 +71,8 @@ Open, in the order worth taking:
    take (`DecisionOf<K>`). Tightening its `satisfies` to `DecisionOf<K>`
    per key would make a drift a compile error. It touches the module
    every surface's request card reads, outside this sweep's area.
+   Landed 2026-12-03: each kind's keys are checked against its
+   `DecisionOf<K>` in the table's `satisfies`.
 5. **Still open from 2026-12-01:** a background child's receipt says
    `user-approved` for a delegation nobody was asked about
    (`packages/harness/src/agent/runtime/delegation/AgentTool.ts:519`).
