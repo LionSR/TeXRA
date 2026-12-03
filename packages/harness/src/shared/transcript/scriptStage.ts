@@ -54,6 +54,7 @@ const CHILD_TOOLS: ReadonlySet<string> = new Set([
   SELF_TOOL_NAME,
 ]);
 
+/** Where one of a script's calls stands, as its row shows it. */
 export type ScriptCallStatus =
   | 'queued'
   | 'running'
@@ -65,6 +66,7 @@ export type ScriptCallStatus =
   | 'failed'
   | 'not run';
 
+/** One call a script issued, as a stage lists it. */
 export interface ScriptCallView {
   /** The card's id (`logId`). */
   readonly id: string;
@@ -73,7 +75,8 @@ export interface ScriptCallView {
   readonly label: string;
   readonly status: ScriptCallStatus;
   readonly section: string | null;
-  /** `drafter · gpt-5 · retried · a.md · 1m 12s · $0.31` */
+  /** The row's facts in order, as `drafter · retried · a.md · 1m 12s ·
+   *  $0.31` reads. */
   readonly facts: readonly string[];
   /** What the row says first: its error, a note, or a run's request. */
   readonly detail?:
@@ -102,6 +105,7 @@ export interface ScriptCallView {
   readonly summary?: string;
 }
 
+/** The calls a script issued under one `section()` title. */
 export interface ScriptSectionView {
   /** The guest's `section()` title; null before its first. */
   readonly title: string | null;
@@ -109,6 +113,7 @@ export interface ScriptSectionView {
   readonly calls: readonly ScriptCallView[];
 }
 
+/** A script's stage: its calls, by section, and what they add up to. */
 export interface ScriptStageView {
   /** The stage's id; its calls' cards carry it as their `stageId`. */
   readonly id: string;

@@ -16,6 +16,7 @@ import type { FinishedToolResult } from './toolResult';
 
 /** Coarse media-attachment classification: `image` vs everything else. */
 export const MediaAttachmentKindSchema = Schema.Literals(['image', 'document']);
+/** An attachment's media kind: `image` or `document`. */
 export type MediaAttachmentKind = typeof MediaAttachmentKindSchema.Type;
 
 /**
@@ -52,6 +53,7 @@ export const TOOL_CALL_STATUS = {
   FAILED: 'failed',
 } as const;
 export const ToolCallStatusSchema = Schema.Enum(TOOL_CALL_STATUS);
+/** Where a tool call stands: in progress, completed or failed. */
 export type ToolCallStatus = typeof ToolCallStatusSchema.Type;
 
 /**
@@ -129,6 +131,7 @@ const ToolUseLogSchema = Schema.Struct({
   status: Schema.optional(ToolCallStatusSchema),
   card: Schema.optional(ToolCardSchema),
 });
+/** A tool call's card as its rows state it. */
 export type ToolUseLog = typeof ToolUseLogSchema.Type;
 
 /**

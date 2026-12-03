@@ -43,6 +43,7 @@ export const UsageRecordSchema = Schema.Struct({
   reasoningTokens: Schema.optional(Count),
 });
 
+/** One model call's usage as the harness reports it ({@link UsageRecordSchema}). */
 export type UsageRecord = typeof UsageRecordSchema.Type;
 
 /** The process-owned producer; the app supplies its scoped sender

@@ -109,7 +109,9 @@ function execResult(stdout: string, stderr: string, end: ExecEnd): ExecResult {
   };
 }
 
+/** How {@link executeCommand} runs one command. */
 export interface ExecuteCommandBaseOptions {
+  /** Variables set over the process's own environment for this command. */
   readonly env?: Record<string, string>;
   /** Milliseconds; undefined or `<= 0` sets no deadline. */
   readonly timeout?: number;

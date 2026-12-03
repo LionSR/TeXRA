@@ -7,6 +7,8 @@ import type {
   TranscriptSubscription,
 } from '@shared/schemas';
 
+/** The session view's inputs, in reader order, for the runs a reader
+ *  subscribes to. */
 export class SessionInputs extends Context.Service<
   SessionInputs,
   {

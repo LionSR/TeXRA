@@ -18,6 +18,7 @@ export interface RuntimePresentationEventPayloads {
   requestShowError: RequestShowErrorPayload;
 }
 
+/** The name of a notice the runtime asks a host to show. */
 export type RuntimePresentationEvent = keyof RuntimePresentationEventPayloads;
 
 /** Every event name, as {@link HostPresentationFailed} records it. */
@@ -26,6 +27,7 @@ const RuntimePresentationEventSchema = Schema.Literals([
   'requestShowError',
 ] as const satisfies readonly RuntimePresentationEvent[]);
 
+/** How a notice is shown beyond its payload (`Notices.emit`). */
 export interface AgentRuntimeEmitOptions {
   /**
    * Shown through `requestShowError` on the same host when presenting this
