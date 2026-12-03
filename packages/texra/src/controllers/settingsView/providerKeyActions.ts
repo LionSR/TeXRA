@@ -20,7 +20,6 @@ import {
   type StateReadFailed,
 } from '@texra-ai/worldline/plugins';
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
-import { storeCredential } from '@texra/common/secrets/storeCredential';
 import type { Dialogs, HostFailed } from '@texra/hosts/uiHosts';
 import { getProviderDisplayName } from '@texra/model/providerPresentation';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
@@ -165,6 +164,27 @@ export const removeProviderKey = (
     }),
   );
 
+const PROVIDER_PLACEHOLDER_PATTERNS: readonly RegExp[] = [
+  /^(sk-?)?(x{3,}|\*{3,}|\.{3,}|<.*>|your[- _]?(?:api[- _]?)?key)/i,
+  /^(?:api[- _]?)?key[- _]?here$/i,
+  /^placeholder$/i,
+  /^example$/i,
+];
+
+/** Reject common masked/example values before they enter the secret store. */
+function looksLikeCredentialPlaceholder(value: string): boolean {
+  if (value.length < 8) return true;
+  return PROVIDER_PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+/** A value refused before it reaches the secret store: empty, or a masked
+ *  or example value. The message is the sentence the user reads. */
+class CredentialRejected extends Schema.TaggedError<CredentialRejected>()(
+  'CredentialRejected',
+  { message: Schema.String },
+) {}
+
+/** Validate, trim and store a provider's key, the same way for every host. */
 const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
   function* (
     dialogs: Dialogs,
@@ -173,11 +193,15 @@ const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
     apiKey: string,
   ) {
     const displayName = yield* getProviderDisplayName(stores, provider);
-    yield* storeCredential(yield* Secrets, {
-      secretName: yield* secretNameFor(provider),
-      value: apiKey,
-      label: displayName,
-    });
+    const subject = `${displayName} API key`;
+    const normalized = apiKey.trim();
+    if (!normalized)
+      return yield* new CredentialRejected({ message: `${subject} is empty.` });
+    if (looksLikeCredentialPlaceholder(normalized))
+      return yield* new CredentialRejected({
+        message: `This looks like a placeholder rather than a ${subject}. Enter the key issued by the provider.`,
+      });
+    yield* (yield* Secrets).set(yield* secretNameFor(provider), normalized);
     yield* dialogs.notify('info', `${displayName} API key has been set`);
   },
 );
