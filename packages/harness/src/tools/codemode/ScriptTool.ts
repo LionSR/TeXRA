@@ -7,8 +7,7 @@
  * back what they already finished. This tool names no other tool and writes
  * no row.
  */
-import * as NodeWorker from '@effect/platform-node/NodeWorker';
-import { Duration, Effect, Layer, Predicate, Result, Schema } from 'effect';
+import { Duration, Effect, Predicate, Result, Schema } from 'effect';
 
 import {
   CodeSandbox,
@@ -405,8 +404,3 @@ export const ScriptTool = defineTool({
   schema: ScriptInputSchema,
   execute: runScript,
 });
-
-/** The code sandbox a session's scripts run in: a worker per script. */
-export const codeSandboxLayer = CodeSandbox.layer.pipe(
-  Layer.provide(NodeWorker.layerPlatform),
-);

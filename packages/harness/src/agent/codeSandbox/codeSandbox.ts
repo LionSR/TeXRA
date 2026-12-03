@@ -4,6 +4,7 @@
 
 import { Worker as WorkerThread } from 'node:worker_threads';
 
+import * as NodeWorker from '@effect/platform-node/NodeWorker';
 import quickJsWasm from '@jitl/quickjs-wasmfile-release-sync/wasm';
 import codeSandboxWorkerSource from 'virtual:code-sandbox-worker';
 import {
@@ -351,10 +352,9 @@ export class CodeSandbox extends Context.Service<
     ) => Effect.Effect<ScriptResult, ScriptError | E, R>;
   }
 >()('@texra-ai/worldline/agent/CodeSandbox') {
-  /** Needs the host's worker platform (`NodeWorker.layerPlatform`). */
-  static readonly layer: Layer.Layer<
-    CodeSandbox,
-    never,
-    Worker.WorkerPlatform
-  > = Layer.effect(CodeSandbox)(make);
+  /** A worker per script, on Node's worker platform: the spawner above
+   *  starts a Node worker thread, so no other platform could serve it. */
+  static readonly layer: Layer.Layer<CodeSandbox> = Layer.effect(CodeSandbox)(
+    make,
+  ).pipe(Layer.provide(NodeWorker.layerPlatform));
 }
