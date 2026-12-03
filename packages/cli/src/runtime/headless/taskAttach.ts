@@ -16,6 +16,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { Effect, LogLevel, Option, Predicate, Stream } from 'effect';
 
 import { type RunOutcome } from '@texra-ai/worldline/schemas';
+import { printableFinalRows } from '@cli/chat/tui/panes/transcriptEntries';
 import { fullTranscriptEntryLayout } from '@cli/chat/tui/panes/transcriptEntryLayout';
 import type { EventsFrame } from '@texra/shared/session/sessionFrames';
 import type { TaskSummary } from '@texra/controllers/server/protocol';
@@ -72,11 +73,10 @@ export const attachTask = Effect.fn('attachTask')(function* (
   const printFinal = (run: RunView): void => {
     if (output.format !== 'text') return;
     const { rows, finalRows } = run.transcript;
-    for (; printed < finalRows; printed += 1) {
-      const { lines } = fullTranscriptEntryLayout(
-        rows[printed],
-        output.columns,
-      );
+    const printable = printableFinalRows(rows, printed, finalRows, false);
+    printed = printable.through;
+    for (const row of printable.rows) {
+      const { lines } = fullTranscriptEntryLayout(row, output.columns);
       const text = lines.join('\n');
       writeTextStdout(
         `${output.color ? text : stripVTControlCharacters(text)}\n`,
