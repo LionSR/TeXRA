@@ -18,7 +18,9 @@ type GitignoreSource = {
  *  absolute path is ignored, and the policy files it was read from. The
  *  matcher holds the workspace root its rules are written against, so a
  *  caller working in a subdirectory cannot test a path from the wrong base.
- *  Nothing outside the workspace is ignored. */
+ *  Nothing outside the workspace is ignored. Rules match case on every
+ *  platform, as git does with `core.ignorecase` off: on macOS and Windows,
+ *  where git turns it on, `dist/` hides `dist` here and not `Dist`. */
 export type GitignoreMatcher = {
   ignores: (absolutePath: string) => boolean;
   ignoreFiles: string[];
