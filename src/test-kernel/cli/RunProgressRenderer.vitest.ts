@@ -29,12 +29,12 @@ import {
 
 /** Let the session's fibers catch up with what was just published: a few
  *  turns of the event loop cover the stream pipeline. */
-async function settle(): Promise<void> {
+async function catchUp(): Promise<void> {
   for (let turn = 0; turn < 6; turn += 1) {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 }
-/** A run on a real session: its `run.start`, the config the fold reads the
+/** A run on a real session: its `run.start`, the config the view reads the
  *  inputs from, and the RUNNING transition. */
 const publishRun = (
   session: Context.Context<SessionServices>,
@@ -185,8 +185,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               Effect.gen(function* () {
                 const session = yield* TestSession;
                 const handle = yield* sessionHandleOf(session);
-                // The child list is the fold's: the parent's `childIds` and
-                // the child's own row, derived beside the line that folded
+                // The child list is the view's: the parent's `childIds` and
+                // the child's own row, derived beside the line that applied
                 // them. Both runs land in one batch, so the projection's
                 // first sight of the parent already holds its child.
                 yield* attachCliSessionProgressProjection(session);
@@ -198,7 +198,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                   }),
                 ]);
                 yield* holdTestRun(handle, childRunId);
-                yield* Effect.promise(() => settle());
+                yield* Effect.promise(() => catchUp());
               }).pipe(Effect.scoped),
             );
 
@@ -211,7 +211,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 kind: 'progress',
                 event: 'run.children',
                 // The row carries the child's run id and identity under
-                // their own names; `ready` is the fold's phase before the
+                // their own names; `ready` is the view's phase before the
                 // activation lands.
                 payload: {
                   runId: parentId,

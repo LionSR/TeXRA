@@ -1,5 +1,5 @@
 /**
- * The TUI's approval Surface over the fold: which request the modal shows,
+ * The TUI's approval Surface over the view: which request the modal shows,
  * in what order, and how the status bar's attention list reads.
  */
 import { layer } from '@effect/vitest';

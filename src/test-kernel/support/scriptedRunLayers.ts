@@ -2,7 +2,7 @@
  * The loop harness the run-loop suites share: the run's own services over a
  * real session run history, with the model faked at its edge. A scripted
  * `Model` answers each attempt; the production `ModelInvoker` above it writes
- * the rows, so the fold, the resume rules and dispatch run against the
+ * the rows, so the run state, the resume rules and dispatch run against the
  * durable facts a live turn leaves behind.
  */
 import { randomUUID } from 'node:crypto';

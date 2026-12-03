@@ -2,12 +2,12 @@
  * The session graph's durable boundary: replay framing and the live-owner
  * waiting rule.
  *
- * Framing: the log a graph is built over is history under the plane's
- * anchor. The fold publishes nothing before the replay marker, so the first
+ * Framing: the log a graph is built over is history under the event log's
+ * anchor. The view publishes nothing before the replay marker, so the first
  * state a mounting reader sees already holds the listing, the aggregate
  * history, and the local snapshot; the tail then publishes every commit in
  * order. The waiting rule: a pending request on a run a launch here holds
- * folds to `waiting`; the same log with no launch folds to `interrupted`.
+ * reads as `waiting`; the same log with no launch reads as `interrupted`.
  */
 // Node imports
 import { spawn } from 'node:child_process';
@@ -145,10 +145,10 @@ const OLDER = Schema.decodeUnknownSync(RunIdSchema)('ab12ce');
 const NEWER = Schema.decodeUnknownSync(RunIdSchema)('ef56ab');
 const CHILD = Schema.decodeUnknownSync(RunIdSchema)('ab12cf');
 
-/** Wait on the fold's level until it holds a view `ready` accepts: the ref
+/** Wait on the session view until it holds a view `ready` accepts: the ref
  *  replays its current value on subscribe, so a view already there ends the
- *  wait at once and a later one ends it when the fold publishes it. */
-const settle = (
+ *  wait at once and a later one ends it when the view publishes it. */
+const viewReaches = (
   view: SubscriptionRef.SubscriptionRef<SessionView>,
   ready: (view: SessionView) => boolean,
 ) =>
@@ -182,7 +182,7 @@ const rowCorrupt = (type: string, commit: number | string) => ({
 
 const runStartRow = runStart(RUN);
 
-/** The loop blocked on the request below: the phase the fold reads. */
+/** The loop blocked on the request below: the phase the session view reads. */
 const waiting: SessionRowDraft = {
   type: 'run.position',
   aggregateId: RUN,
@@ -205,9 +205,8 @@ const requested: SessionRowDraft = {
 };
 
 /** The graph under test, as `sessionLayer` composes it without the runtime
- *  bits: the log seeded with `history` before the plane reads its anchor
- *  (the pre-cutover importer's position), the plane, the fold, and the
- *  three local sources. */
+ *  bits: the log seeded with `history` before the event log reads its
+ *  anchor, the event log, the session view, and the three local sources. */
 const graph = (
   history: readonly SessionRowDraft[],
   store: Layer.Layer<
@@ -287,8 +286,8 @@ describe('session events and view', () => {
         ),
       );
       // The marker is out before the tail rows below are published, so
-      // they reach the fold as the tail and not as part of its cold read.
-      yield* settle(view.ref, (v) => v.runs.has(RUN));
+      // they reach the view as the tail and not as part of its cold read.
+      yield* viewReaches(view.ref, (v) => v.runs.has(RUN));
       yield* events.transact((append) =>
         runStateAppend(append)([
           {
@@ -324,7 +323,7 @@ describe('session events and view', () => {
   it.effect('keeps the fork point of a run read cold in a later turn', () =>
     Effect.gen(function* () {
       const view = yield* SessionViewService;
-      yield* settle(view.ref, (v) => v.runs.has(RUN));
+      yield* viewReaches(view.ref, (v) => v.runs.has(RUN));
       const run = (yield* SubscriptionRef.get(view.ref)).runs.get(RUN);
       expect(run).toMatchObject({ position: 'running', forkPoint: 2 });
     }).pipe(
@@ -361,7 +360,7 @@ describe('session events and view', () => {
       });
       expect(rows.at(-1)).not.toHaveProperty('usage.provider');
       const view = yield* SessionViewService;
-      yield* settle(view.ref, (v) => v.runs.has(RUN));
+      yield* viewReaches(view.ref, (v) => v.runs.has(RUN));
       expect(
         (yield* SubscriptionRef.get(view.ref)).runs.get(RUN)?.usage.cost,
       ).toBe(0.5);
@@ -414,7 +413,7 @@ describe('session events and view', () => {
         const events = yield* SessionEvents;
         const view = yield* SessionViewService;
         // The view is following before the jobs, so it falls behind too.
-        yield* settle(view.ref, (v) => v.runs.has(RUN));
+        yield* viewReaches(view.ref, (v) => v.runs.has(RUN));
         const position = (turn: number) => (append: Append) =>
           runStateAppend(append)([
             {
@@ -452,7 +451,7 @@ describe('session events and view', () => {
         expect(yield* Fiber.join(tail)).toEqual(
           Array.from({ length: jobs + 1 }, (_, index) => start + index),
         );
-        yield* settle(view.ref, (v) => v.cursor >= start + jobs);
+        yield* viewReaches(view.ref, (v) => v.cursor >= start + jobs);
       }).pipe(Effect.provide(graph([runStartRow]))),
   );
 
@@ -730,7 +729,7 @@ describe('the session event table and its one publisher', () => {
         // delete its one way out of the list.
         yield* Effect.gen(function* () {
           const view = yield* SessionViewService;
-          yield* settle(
+          yield* viewReaches(
             view.ref,
             (v) =>
               v.runs.has(OLDER) &&
@@ -1015,8 +1014,8 @@ describe('the session event table and its one publisher', () => {
         ))._tag,
       ).toBe('DatabaseAggregateClosed');
       expect(yield* first.currentCommit).toBe(5);
-      const tombstone = committed.at(-1);
-      assert(tombstone?.type === 'run.removed', 'no tombstone');
+      const removal = committed.at(-1);
+      assert(removal?.type === 'run.removed', 'no deletion marker');
       // What removing a run directory raises when the directory refuses it.
       const cleanupError = PlatformError.systemError({
         _tag: 'PermissionDenied',
@@ -1024,17 +1023,17 @@ describe('the session event table and its one publisher', () => {
         method: 'remove',
         description: 'The generated directory is not writable.',
       });
-      // A failed cleanup keeps the tombstone for the next pass.
+      // A failed cleanup keeps the deletion marker for the next pass.
       expect(
         yield* Effect.flip(
-          first.deletions.collect(tombstone, () => Effect.fail(cleanupError)),
+          first.deletions.collect(removal, () => Effect.fail(cleanupError)),
         ),
       ).toBe(cleanupError);
       expect((yield* first.readAggregate(root, 0, ROW_TYPES)).at(-1)).toEqual(
-        tombstone,
+        removal,
       );
       const unrelated = runStart(NEWER);
-      yield* first.deletions.collect(tombstone, (ids) =>
+      yield* first.deletions.collect(removal, (ids) =>
         Effect.gen(function* () {
           expect(ids).toEqual([RUN, CHILD]);
           // Cleanup runs outside the database write permit: unrelated
@@ -1045,7 +1044,7 @@ describe('the session event table and its one publisher', () => {
       expect(yield* first.aggregateState([root, CHILD])).toEqual([]);
       // Collecting it again, as the open's pass would, is a no-op.
       const again = vi.fn(() => Effect.void);
-      yield* first.deletions.collect(tombstone, again);
+      yield* first.deletions.collect(removal, again);
       expect(again).not.toHaveBeenCalled();
       expect((yield* stored).map((event) => event.aggregateId)).toEqual([
         olderStart.aggregateId,

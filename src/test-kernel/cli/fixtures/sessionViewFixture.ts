@@ -1,11 +1,11 @@
 /**
  * The TUI's one session state under test: a `SessionView` the production
- * fold builds from a few rows, seeded straight into the signal the Ink
+ * updater builds from a few rows, seeded straight into the signal the Ink
  * components read (`sessionView()`), so a suite asserts what the surface
- * renders from the fold's own output.
+ * renders from the updater's own output.
  * The runtime bridge is bound over an empty level on the block's session
  * graph (`boundTestSessionView`); `seedView` writes the signal directly,
- * which is what a folded change would do.
+ * which is what an applied change would do.
  */
 import { Effect, Layer, Schema, SubscriptionRef } from 'effect';
 import {
@@ -52,10 +52,10 @@ interface FixtureRun {
 }
 
 /**
- * The view the fold states for `runs`, given parents first, and the requests
+ * The view the updater states for `runs`, given parents first, and the requests
  * they opened: each run's start, activation, config and first turn, and its
  * requests, applied through the production updater, so every derived field
- * (order, rollups, approval, actions) is the fold's own.
+ * (order, rollups, approval, actions) is the updater's own.
  */
 export function viewWith(
   runs: readonly FixtureRun[],

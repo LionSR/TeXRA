@@ -97,7 +97,7 @@ export const holdTestRun = (
 
 /**
  * The follow-ups a run's rows still queue, as every view lists them: the
- * session's publications settled, then one cold read of the fold.
+ * session's publications drained, then one cold read of the session view.
  */
 export const queuedFollowUps = (
   session: Context.Context<SessionServices>,

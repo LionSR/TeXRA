@@ -14,7 +14,7 @@
 // prerequisite and stay open, because a proposal can rest on landed work. Two
 // markers fail:
 //
-//   1. Its status line names a settled lifecycle — "implemented", "landed",
+//   1. Its status line names a finished lifecycle — "implemented", "landed",
 //      "superseded", "rejected" and friends. The note belongs in the matching
 //      directory.
 //   2. It has a "Landed" section and no section that says anything is still

@@ -91,7 +91,7 @@ function flushAsyncWork(): Promise<void> {
   );
 }
 
-// Live clock: the IPC's programs settle on real event-loop turns.
+// Live clock: the IPC's programs finish on real event-loop turns.
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'desktop settings IPC',
   (it) => {

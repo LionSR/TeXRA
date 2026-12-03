@@ -7,7 +7,7 @@
  * the session's stored rows, and the chat's exit code.
  *
  * Failure modes:
- * - a Ctrl-C while a resumed run rehydrates is lost, and the run keeps going;
+ * - a Ctrl-C while a resumed run loads is lost, and the run keeps going;
  * - a run whose end is lost exits as a success because the chat was leaving;
  * - a message typed around a stop is dropped, reordered, or starts a second
  *   root beside the stopped one;
@@ -177,7 +177,7 @@ describe('createChatSessionController', { timeout: REAL_RUN_TIMEOUT }, () => {
       buildPerTest: true,
     })((it) => {
       it.effect(
-        'stops the resumed run for a Ctrl-C issued while its run is still rehydrating',
+        'stops the resumed run for a Ctrl-C issued while its run is still loading',
         () =>
           Effect.gen(function* () {
             const { session, tui, ctrl } = yield* openChat();

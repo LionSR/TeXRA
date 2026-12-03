@@ -150,7 +150,7 @@ describe('session Surface ownership', () => {
     );
   });
 
-  it('retains the complete draft on rejected admission and clears only an unchanged accepted draft', async () => {
+  it('retains the complete draft when the send is rejected and clears only an unchanged accepted draft', async () => {
     view.set(viewOf(buildScenario().events));
     const image = { fileName: 'figure.png', media: '/pasted/figure.png' };
     surfaces.act(KEY, {
