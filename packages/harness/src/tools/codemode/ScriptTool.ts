@@ -61,10 +61,6 @@ const ScriptInputSchema = Schema.Struct({
 });
 type ScriptInput = typeof ScriptInputSchema.Type;
 
-/** The script's own host functions, which read the pinned catalog: their
- *  ops are named `<global>()`, which no tool name can be. */
-const SEARCH_TOOLS = 'searchTools';
-const DESCRIBE_TOOL = 'describeTool';
 const DEFAULT_SEARCH_LIMIT = 8;
 const MAX_SEARCH_LIMIT = 50;
 
@@ -86,15 +82,27 @@ const SearchArgsSchema = Schema.Tuple([
 ]);
 const DescribeArgsSchema = Schema.Tuple([Schema.NonEmptyString]);
 
-/** What one host-function op answers, as a finished call. */
-const answerOf = (
-  op: ScriptOp,
-  { catalog, modules }: Pick<ScriptDoor, 'catalog' | 'modules'>,
-): ToolResultPayload['result'] => {
-  const failed = (error: string) => ({ status: 'error' as const, error });
-  if (op.name === `${SEARCH_TOOLS}()`) {
-    const args = Schema.decodeUnknownResult(SearchArgsSchema)(op.input);
-    if (!Result.isSuccess(args)) return failed(args.failure.message);
+/** A host function's answer to its argument list, as a finished call whose
+ *  `value` is what the guest's `await` gets. */
+type HostFunction = (
+  args: unknown,
+  door: Pick<ScriptDoor, 'catalog' | 'modules'>,
+) => ToolResultPayload['result'];
+
+const hostFailure = (error: string) => ({
+  status: 'error' as const,
+  error,
+});
+
+/**
+ * The script's own host functions, by name, which read the pinned catalog
+ * and modules and run no tool: `name(...args)` issues an op named
+ * `name()`, which no tool name can be.
+ */
+const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
+  searchTools: (input, { catalog }) => {
+    const args = Schema.decodeUnknownResult(SearchArgsSchema)(input);
+    if (!Result.isSuccess(args)) return hostFailure(args.failure.message);
     const [query, options] = args.success;
     const found = searchTools(
       catalog,
@@ -103,26 +111,34 @@ const answerOf = (
     );
     return {
       status: 'executed',
-      output: JSON.stringify(found),
+      value: found,
       summary: `${found.length} tools for "${query}"`,
     };
-  }
-  const args = Schema.decodeUnknownResult(DescribeArgsSchema)(op.input);
-  if (!Result.isSuccess(args)) return failed(args.failure.message);
-  const [name] = args.success;
-  // A tool's declaration, or the source of a module the script may import
-  // (a program's included), by its specifier or its bare name.
-  const declaration =
-    describeTool(catalog, name) ??
-    modules[name] ??
-    modules[`builtIn:${name}`] ??
-    null;
-  return declaration === null
-    ? failed(
-        `No tool or module named "${name}" is offered to this script; searchTools(query) finds the tools that are.`,
-      )
-    : { status: 'executed', output: declaration, summary: name };
-};
+  },
+  describeTool: (input, { catalog, modules }) => {
+    const args = Schema.decodeUnknownResult(DescribeArgsSchema)(input);
+    if (!Result.isSuccess(args)) return hostFailure(args.failure.message);
+    const [name] = args.success;
+    // A tool's declaration, or the source of a module the script may import
+    // (a program's included), by its specifier or its bare name.
+    const specifier = [name, `builtIn:${name}`].find((key) =>
+      Object.hasOwn(modules, key),
+    );
+    const declaration =
+      describeTool(catalog, name) ??
+      (specifier === undefined ? null : modules[specifier]);
+    return declaration === null
+      ? hostFailure(
+          `No tool or module named "${name}" is offered to this script; searchTools(query) finds the tools that are.`,
+        )
+      : { status: 'executed', value: declaration, summary: name };
+  },
+});
+
+/** The host function an op calls, by the op's name. */
+const hostFunctionOf = new Map(
+  Object.entries(HOST_FUNCTIONS).map(([name, answer]) => [`${name}()`, answer]),
+);
 
 /** A call's result ended the turn: the script ends with it. */
 class EndedTurn extends Schema.TaggedError<EndedTurn>()('EndedTurn', {
@@ -131,27 +147,17 @@ class EndedTurn extends Schema.TaggedError<EndedTurn>()('EndedTurn', {
   result: FinishedToolResultSchema.members[0],
 }) {}
 
-/** What the guest's `await` gets from a finished call: `{ output, summary }`
- *  of a tool, the list `searchTools` found, the text `describeTool` wrote. */
+/** What the guest's `await` gets from a finished call: its `value` (a host
+ *  function's answer, a tool whose answer is data), else `{ output,
+ *  summary }`; a failure rejects it. */
 const guestAnswerOf = (
   result: ToolResultPayload['result'],
-  op?: ScriptOp,
 ): Effect.Effect<ScriptOpResult, EndedTurn> => {
   if (result.status === 'error')
     return Effect.succeed({
       _tag: 'Failure',
       name: result.name ?? 'ToolFailed',
       message: result.error,
-    });
-  if (op !== undefined)
-    return Effect.succeed({
-      _tag: 'Value',
-      value:
-        op.name === `${SEARCH_TOOLS}()`
-          ? Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))(
-              result.output ?? '[]',
-            )
-          : result.output,
     });
   if (result.endTurn === true) return Effect.fail(new EndedTurn({ result }));
   return Effect.succeed({
@@ -204,8 +210,8 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
   // The files its calls attached, in the order their results committed:
   // they reach the model on the script's own result.
   const files: ToolFileAttachment[] = [];
-  const issue = (op: ScriptOp) =>
-    Effect.flatMap(scriptCalls.call(op), (finished) => {
+  const issue = (op: ScriptOp, answer?: () => ToolResultPayload['result']) =>
+    Effect.flatMap(scriptCalls.call(op, answer), (finished) => {
       for (const attached of finished.attachments)
         if (attached.content.kind === 'stored')
           files.push({
@@ -231,8 +237,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       source: input.code,
       tools: scriptCalls.catalog.map(({ definition }) => definition.name),
       globals: [
-        SEARCH_TOOLS,
-        DESCRIBE_TOOL,
+        ...Object.keys(HOST_FUNCTIONS),
         ...[...globals.values()].map(({ tool }) => tool),
       ],
       modules: scriptCalls.modules,
@@ -255,12 +260,11 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
             input: { ...rest, [global.positional]: first },
           });
         }
-        return op.name.endsWith('()')
-          ? Effect.flatMap(
-              scriptCalls.call(op, () => answerOf(op, scriptCalls)),
-              ({ result }) => guestAnswerOf(result, op),
-            )
-          : issue(op);
+        const host = hostFunctionOf.get(op.name);
+        return issue(
+          op,
+          host === undefined ? undefined : () => host(op.input, scriptCalls),
+        );
       },
       onLog: (lines, dropped) =>
         Effect.sync(() => {
