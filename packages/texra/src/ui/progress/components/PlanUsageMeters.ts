@@ -16,6 +16,7 @@ import '@awesome.me/webawesome/dist/components/popover/popover.js';
 
 // Local imports
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import {
   currentUsageWindows,
   formatSubscriptionUsageReset,
@@ -208,7 +209,7 @@ export class PlanUsageMeters extends TexraElement {
             <span class="title">Subscription usage</span>
             ${renderIconActionButton({
               id: 'plan-usage-refresh',
-              icon: 'arrows-rotate',
+              icon: ACTION_ICON.refresh,
               label: 'Check usage again',
               tooltip: 'Check usage again',
               onClick: () => this.refresh(true),

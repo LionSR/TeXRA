@@ -1,5 +1,6 @@
 import { html, nothing, render } from 'lit';
 
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { actionMenu } from '@ui/wa/actionMenu';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -140,7 +141,7 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
           @click=${(event: Event) => event.stopPropagation()}
         >
           ${renderIconActionButton({
-            icon: 'xmark',
+            icon: ACTION_ICON.dismiss,
             label: `Close ${tab.title}`,
             kind: 'ghost',
             className: 'is-compact',

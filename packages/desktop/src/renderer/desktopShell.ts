@@ -19,6 +19,7 @@ import {
   type ProjectDisplay,
 } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
 import { runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
 import {
@@ -144,18 +145,18 @@ function projectSection(
   const hasTasks = project.view.order.length > 0;
   const menu = actionMenu([
     {
-      icon: 'plus',
+      icon: ACTION_ICON.add,
       label: 'New task',
       activate: () => callbacks.onProjectAction(key, 'new-task'),
     },
     {
-      icon: 'pencil',
+      icon: ACTION_ICON.rename,
       label: 'Rename project…',
       focusesOwn: true,
       activate: () => callbacks.onProjectAction(key, 'rename'),
     },
     {
-      icon: 'xmark',
+      icon: ACTION_ICON.dismiss,
       label: 'Close project',
       activate: () => callbacks.onProjectAction(key, 'close'),
     },
@@ -211,7 +212,7 @@ function projectSection(
       >
         ${renderIconActionButton({
           id: `${idBase}-menu`,
-          icon: 'ellipsis',
+          icon: ACTION_ICON.more,
           slot: 'trigger',
           label: `Actions for ${name}`,
           tooltip: `Actions for ${name}`,
@@ -247,7 +248,7 @@ export function shellSidebarTemplate(
       <nav class="shell-sidebar-primary" aria-label="Quick actions">
         ${renderLabeledActionButton({
           id: 'shellCommands',
-          icon: 'magnifying-glass',
+          icon: ACTION_ICON.search,
           text: 'Search',
           title: model.commandsTitle,
           kind: 'ghost',
@@ -272,7 +273,7 @@ export function shellSidebarTemplate(
             <span class="overline">Projects</span>
             ${renderIconActionButton({
               id: 'shellProjectAdd',
-              icon: 'plus',
+              icon: ACTION_ICON.add,
               label: OPEN_FOLDER_TITLE,
               tooltip: OPEN_FOLDER_TITLE,
               className: 'shell-project-add',
@@ -303,7 +304,7 @@ export function shellSidebarTemplate(
       <footer class="shell-sidebar-footer">
         ${renderIconActionButton({
           id: 'shellSettings',
-          icon: 'gear',
+          icon: ACTION_ICON.settings,
           label: 'Settings',
           tooltip: 'Settings',
           onClick: callbacks.onOpenSettings,

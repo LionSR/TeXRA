@@ -1,4 +1,5 @@
 import { render, type TemplateResult } from 'lit';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import type WaDialog from '@awesome.me/webawesome/dist/components/dialog/dialog.js';
 
@@ -64,7 +65,7 @@ export function createOverlayDialog(
     titleEl,
     renderElement(
       renderIconActionButton({
-        icon: 'xmark',
+        icon: ACTION_ICON.dismiss,
         label: options.closeLabel,
         size: 's',
         className: `${prefix}-close focus-ring-inset`,

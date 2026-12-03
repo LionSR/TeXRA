@@ -8,6 +8,7 @@ import {
   type CommandId,
   type SettingsTabCommandId,
 } from '@texra/shared/commands/catalog';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
 import { SETTINGS_NAV_ENTRIES } from '@ui/settings/settingsNav';
 import { texraGuideUrl } from '@ui/copy/guide';
@@ -154,7 +155,7 @@ const DESKTOP_COMMAND_ICONS = {
   'texra.showMainView': 'pencil',
   [DESKTOP_LOCAL_COMMANDS.SHOW_LOGS]: 'file-lines',
   [DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER]: 'folder',
-  'texra.showDashboard': 'gear',
+  'texra.showDashboard': ACTION_ICON.settings,
   [DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR]: 'terminal',
   [DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL]: 'folder-tree',
   [DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS]: 'book',

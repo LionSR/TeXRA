@@ -1,0 +1,32 @@
+import type { IconName } from '@ui/wa/iconNames';
+
+/**
+ * The icon each recurring action shows, on every host. A button for one of
+ * these actions reads its icon here, so the same action never draws two
+ * icons. An action with a single home names its own icon; a status's glyph
+ * is `statusGlyph` (`copy/runStatus.ts`), a log level's `copy/logLevels.ts`.
+ */
+export const ACTION_ICON = Object.freeze({
+  /** Start something new or add to a list: a task, a plugin, a file. */
+  add: 'plus',
+  copy: 'copy',
+  /** Delete what is stored: a task, a key, an installed plugin. */
+  delete: 'trash',
+  /** Close a surface, dismiss a notice or remove an entry from a list. */
+  dismiss: 'xmark',
+  export: 'file-export',
+  /** Open an overflow menu of further actions. */
+  more: 'ellipsis',
+  /** Open something outside TeXRA: a web page, a file's own app. */
+  openExternal: 'arrow-up-right-from-square',
+  /** Read the current state again. */
+  refresh: 'arrows-rotate',
+  rename: 'pencil',
+  /** Put a value back to its default. */
+  reset: 'arrow-rotate-left',
+  /** Do it again: retry a failed call, restart a process, update a plugin. */
+  retry: 'rotate-right',
+  search: 'magnifying-glass',
+  settings: 'gear',
+  stop: 'circle-stop',
+} as const satisfies Record<string, IconName>);

@@ -6,6 +6,8 @@ import { html, type TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 
+import { ACTION_ICON } from '@ui/copy/actionIcons';
+
 import { waIcon } from './webAwesomeIcons';
 
 interface FilterField {
@@ -31,6 +33,6 @@ export function renderFilterField(field: FilterField): TemplateResult {
       if (event.currentTarget instanceof WaInput)
         field.onInput(event.currentTarget.value ?? '');
     }}
-    >${waIcon('magnifying-glass', { slot: 'start' })}</wa-input
+    >${waIcon(ACTION_ICON.search, { slot: 'start' })}</wa-input
   >`;
 }
