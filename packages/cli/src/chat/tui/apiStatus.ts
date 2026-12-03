@@ -22,7 +22,6 @@ import { OWN_API_KEYS } from '@ui/copy/modelAccess';
 import {
   formatCliCodingPlanPreference,
   formatCliSubscriptionPreference,
-  cliCodingPlanStatus,
 } from '@cli/runtime/models/modelAccessRoute';
 import {
   readModelAccessStatus,
@@ -106,7 +105,7 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
   const codingPlanUsageEntries = yield* Effect.forEach(
     CODING_PLAN_SUBSCRIPTIONS,
     (plan) => {
-      const status = cliCodingPlanStatus(access, plan);
+      const status = access.codingPlans[plan.usageRoute];
       return Effect.map(
         status.keySet
           ? subscriptionUsage(stores, plan.usageRoute)
@@ -140,7 +139,7 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
   }
 
   for (const plan of CODING_PLAN_SUBSCRIPTIONS) {
-    const status = cliCodingPlanStatus(access, plan);
+    const status = access.codingPlans[plan.usageRoute];
     const line = formatModelPreferenceLine(
       plan.displayName,
       status.preferred,
