@@ -17,9 +17,6 @@ These landed in the PR that adds this note:
 - one declaration of a script throw's `name`, `message` and `stack`
   (`ThrownFields`, `packages/harness/src/agent/codeSandbox/protocol.ts`) for
   the wire's `Threw` end, the worker's decode and the host's `ScriptFault`
-- `entryDetail` in the `texra service` log sink
-  (`packages/cli/src/commands/service.ts`), as the extension's and the
-  desktop's sinks use it
 - `testSessionHandle` (`src/test-kernel/support/testKernel.ts`) for the ten
   suites that wrote `Effect.flatMap(TestSession, sessionHandleOf)`: item 4
   of the 2026-11-29 note
@@ -67,6 +64,14 @@ Items 1, 2, 3, 5 and 6 of the 2026-11-30 note are unchanged.
 
 ## Checked and declined
 
+- **`entryDetail` in the `texra service` log sink**
+  (`packages/cli/src/commands/service.ts`), as the extension's and the
+  desktop's sinks use it. That sink is installed as trusted, so its
+  entries are not redacted, and its output is kept in `run/serve.log`:
+  printing every annotation there would write more unredacted fields to
+  disk than the cause and `data` it prints today. Whether a sink whose
+  output is a file should be trusted at all is a separate question for
+  the owner.
 - **A shared "is this a web address" helper** for
   `packages/desktop/src/renderer/main.ts`,
   `packages/desktop/src/main/desktopWindow.ts` and
