@@ -207,8 +207,11 @@ const executeCommand: (command: string | string[], options: ExecuteCommandBaseOp
 
 ## ExecuteCommandBaseOptions
 
+How {@link executeCommand} runs one command.
+
 ```ts
 interface ExecuteCommandBaseOptions {
+  /** Variables set over the process's own environment for this command. */
   readonly env?: Record<string, string>;
   /** Milliseconds; undefined or `<= 0` sets no deadline. */
   readonly timeout?: number;
@@ -222,12 +225,12 @@ interface ExecuteCommandBaseOptions {
    * has no folder, and it fails the run the same way the ambient miss did.
    */
   readonly cwd: string | undefined;
-  /** Called with stdout chunks as they arrive, enabling live output streaming. */
-  readonly onStdout?: (chunk: string) => void;
-  /** Called with stderr chunks as they arrive, enabling live error streaming. */
-  readonly onStderr?: (chunk: string) => void;
-  /** Set to false to retain no output in memory (use with onStdout/onStderr). */
-  readonly buffer?: boolean;
+  /**
+   * Called with each decoded chunk of either stream as it arrives. A caller
+   * that streams the output keeps what it needs itself: the result's
+   * `stdout` and `stderr` then retain nothing, and `maxBuffer` stops nothing.
+   */
+  readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
   /** Maximum decoded characters retained per output stream before the command is stopped. */
   readonly maxBuffer?: number;
   /** Skip wrapper logging (pre-platform CLI callers whose sink is the console). */
@@ -265,20 +268,6 @@ it (`credentialChanged`, `Secrets.announcing`), as
 
 ```ts
 class FileSecrets implements PlatformSecrets
-```
-
-## getPathSegments
-
-Get path segments as an array.
-Only converts backslashes — does NOT resolve '..' so callers can detect
-traversal attempts (e.g. AcceptRunFilesTool's `includes('..')` guard).
-It also trims its input, so a caller that must keep a leading or trailing
-space in a name (hidden-file and excluded-directory checks, published
-artifact paths) cannot route through it; those call sites split on their
-own, and each handles `..` its own way on purpose.
-
-```ts
-function getPathSegments(input: string): string[]
 ```
 
 ## GlobalDatabase
@@ -339,6 +328,9 @@ const inheritedEnv: (keep?: "openai" | "anthropic" | "google" | "xai" | "deepsee
 
 ## INPUT_HISTORY_LIMIT
 
+The most input-history records the global store keeps: an append past
+it removes the oldest.
+
 ```ts
 const INPUT_HISTORY_LIMIT: 1000
 ```
@@ -361,14 +353,6 @@ of `.git` are not: nothing there can be checked out or written to.
 function isGitRepository(
   cwd: string | undefined,
 ): Effect.Effect<boolean, never, ChildProcessSpawner>
-```
-
-## isNotADirectoryError
-
-Check if an error represents "a parent path component is a file, not a directory".
-
-```ts
-function isNotADirectoryError(err: unknown): boolean
 ```
 
 ## isPathWithin
@@ -402,6 +386,9 @@ class JsonConfigProvider implements ConfigProvider
 ```
 
 ## JsonConfigProviderOptions
+
+The three files a {@link JsonConfigProvider} reads and writes, and the
+catalog their keys resolve against.
 
 ```ts
 interface JsonConfigProviderOptions {
@@ -488,6 +475,9 @@ type LogEntry = Omit<
 
 ## LogSink
 
+Where a host's log entries go (`setLogSink`): one entry at a time, and
+an optional release when another sink replaces it.
+
 ```ts
 interface LogSink {
   write(entry: LogEntry): void;
@@ -565,6 +555,10 @@ interface NodePlatformOptions {
 ```
 
 ## nodePlatformServices
+
+Node's filesystem, path and child-process services, the spawner
+supervised so a child that outlives its teardown budget is killed and
+reported.
 
 ```ts
 const nodePlatformServices: Layer.Layer<

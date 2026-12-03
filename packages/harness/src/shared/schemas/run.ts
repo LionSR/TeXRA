@@ -15,7 +15,9 @@ export const RUN_OUTCOME = {
   FAILED: 'failed',
 } as const;
 
+/** How a run ended: completed, cancelled or failed. */
 export const RunOutcomeSchema = Schema.Enum(RUN_OUTCOME);
+/** How a run ended ({@link RunOutcomeSchema}). */
 export type RunOutcome = typeof RunOutcomeSchema.Type;
 
 /**
@@ -28,6 +30,7 @@ export const RunPositionSchema = Schema.Literals([
   'running',
   'waiting',
 ]);
+/** Where a run stands while it lasts ({@link RunPositionSchema}). */
 export type RunPosition = typeof RunPositionSchema.Type;
 
 /**
@@ -58,4 +61,5 @@ const RUN_ACTIONS = [
   'copy',
 ] as const;
 export const RunActionSchema = Schema.Literals(RUN_ACTIONS);
+/** Something a person may do to a run, which its view lists. */
 export type RunAction = typeof RunActionSchema.Type;

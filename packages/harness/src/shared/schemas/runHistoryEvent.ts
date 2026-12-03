@@ -115,6 +115,7 @@ const DispatchFactsSchema = Schema.Struct({
    *  resumed call's too. */
   logId: Schema.NonEmptyString,
 });
+/** How one tool call of a response is dispatched ({@link DispatchFactsSchema}). */
 export type DispatchFacts = typeof DispatchFactsSchema.Type;
 
 export const ModelMessagePayloadSchema = Schema.Union([

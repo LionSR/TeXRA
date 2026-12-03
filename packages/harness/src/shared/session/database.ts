@@ -34,7 +34,11 @@ export const InputHistoryRecordSchema = Schema.Struct({
   at: Schema.Number,
   value: Schema.String,
 });
+/** One line a person sent, and when, as the global store's input history
+ *  keeps it. */
 export type InputHistoryRecord = typeof InputHistoryRecordSchema.Type;
+/** The most input-history records the global store keeps: an append past
+ *  it removes the oldest. */
 export const INPUT_HISTORY_LIMIT = 1000;
 
 /** The current existence of an aggregate, independent of its rows' writers. */

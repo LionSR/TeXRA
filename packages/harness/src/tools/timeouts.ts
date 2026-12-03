@@ -83,7 +83,11 @@ export const scopedClient = Effect.map(
   HttpClient.withScope,
 );
 
-/** {@link scopedClient} where a non-2xx status fails with a `StatusCodeError`. */
+/**
+ * The process client for one attempt under {@link withRequestTimeout}, where
+ * a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
+ * its requests.
+ */
 export const scopedOkClient = Effect.map(
   scopedClient,
   HttpClient.filterStatusOk,

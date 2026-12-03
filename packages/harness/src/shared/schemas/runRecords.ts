@@ -236,6 +236,8 @@ export const RunEndSchema = Schema.Struct({
   usage: Schema.optional(TokenUsageStatsSchema),
   output: RunEndOutputSchema,
 });
+/** How a run's activation ended: its outcome, its classified error, its
+ *  usage and its output ({@link RunEndSchema}). */
 export type RunEnd = typeof RunEndSchema.Type;
 
 /**
@@ -256,6 +258,8 @@ export const ProcessExitSchema = Schema.Struct({
   code: Schema.NullOr(Schema.Int),
   timedOut: Schema.Boolean,
 });
+/** How a process child ended: its exit code, null without one, and
+ *  whether it timed out. */
 export type ProcessExit = typeof ProcessExitSchema.Type;
 
 /** How a command's `end` is recorded: only an exit has a code. */

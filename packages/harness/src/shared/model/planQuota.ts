@@ -6,10 +6,12 @@
  */
 import { Schema } from 'effect';
 
+/** Why a plan's quota endpoint answered no usage windows. */
 export const PlanQuotaFailureSchema = Schema.Literals([
   'missing_credentials',
   'invalid_credentials',
   'request_failed',
   'malformed_response',
 ]);
+/** Why a plan's quota endpoint answered no usage windows. */
 export type PlanQuotaFailure = typeof PlanQuotaFailureSchema.Type;

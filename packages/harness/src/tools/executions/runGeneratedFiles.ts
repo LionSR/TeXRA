@@ -31,6 +31,7 @@ const CHANNEL = 'runGeneratedFiles';
 /** Scan depth: the run root plus one level of generated subdirectories. */
 const RUN_FILE_SCAN_DEPTH = 2;
 
+/** One file or directory a run wrote into its storage directory. */
 export interface RunGeneratedFile {
   /** Path relative to the run storage directory, POSIX-separated. */
   readonly path: string;

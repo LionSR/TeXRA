@@ -5,7 +5,7 @@
  */
 import * as nodePath from 'node:path';
 
-import { Effect, FileSystem } from 'effect';
+import { Effect, FileSystem, type PlatformError } from 'effect';
 
 import { WorkspaceFs } from '@platform/rootedFs';
 import { ToolError } from '@shared/schemas';
@@ -50,7 +50,11 @@ export const writeApprovedContent = Effect.fn('writeApprovedContent')(
      *  exist, which is not the same as an empty file. */
     original: string | null,
     finalContent: string,
-  ): Effect.fn.Return<string, Error, FileSystem.FileSystem | WorkspaceFs> {
+  ): Effect.fn.Return<
+    string,
+    ApprovedEditConflictError | PlatformError.PlatformError,
+    FileSystem.FileSystem | WorkspaceFs
+  > {
     const workspace = nodePath.isAbsolute(path)
       ? undefined
       : yield* WorkspaceFs;

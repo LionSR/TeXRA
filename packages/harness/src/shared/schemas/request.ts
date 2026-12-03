@@ -96,6 +96,7 @@ export const RequestDecisionSchema = Schema.Union([
     cause: Schema.optional(Schema.String),
   }),
 ]);
+/** A person's or a host's answer to a request a run waits on. */
 export type RequestDecision = typeof RequestDecisionSchema.Type;
 
 /** The cases that decline a request, whatever the provenance. */

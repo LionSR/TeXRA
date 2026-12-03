@@ -21,7 +21,9 @@ export interface HostSkillOptions {
    * other agent tools' folders hold.
    */
   readonly projectDataDirName?: string;
-  /** Custom skill roots read before every other source; none when absent. */
+  /** Custom skill roots, which take precedence over project, user and
+   *  bundled skills; a relative path resolves from the workspace, else the
+   *  home directory. None when absent. */
   readonly additionalPaths?: readonly string[];
 }
 

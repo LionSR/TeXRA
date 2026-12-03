@@ -146,7 +146,8 @@ export const readStorageInventory = Effect.fn('readStorageInventory')(
         ),
       );
     }
-    return { orphans, asides, skipped } satisfies StorageInventory;
+    const inventory: StorageInventory = { orphans, asides, skipped };
+    return inventory;
   },
 );
 

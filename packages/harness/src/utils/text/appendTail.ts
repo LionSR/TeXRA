@@ -1,8 +1,6 @@
-// Append `chunk` to `current` and keep at most `maxChars` UTF-16 code units,
-// truncating at the head. Like appendHead, the cap is enforced on `current`
-// itself, so an oversized starting value is trimmed even when `chunk` is
-// empty.
-
+/** Append `chunk` to `current` and keep at most `maxChars` UTF-16 code
+ *  units, truncating at the head. The cap holds on `current` itself, so an
+ *  oversized starting value is trimmed even when `chunk` is empty. */
 export function appendTail(
   current: string,
   chunk: string,

@@ -42,10 +42,7 @@ export {
   activationView,
   type ActivationViewSource,
 } from './effect/runHandle.js';
-export {
-  formatConversationMessage,
-  type ConversationFormatOptions,
-} from '@shared/transcript/conversationFormat';
+export { formatConversationMessage } from '@shared/transcript/conversationFormat';
 // The process the hosts compose: one `processLayer` for every host.
 export type { ProcessLayerOptions } from './effect/processLayer.js';
 export type { ProcessServicesOptions } from '@controllers/session/sessionLayer';

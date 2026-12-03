@@ -20,6 +20,7 @@ export const HARNESS_INSTRUCTION_KEY = {
   MODEL_NOT_RECOGNIZED: 'modelNotRecognized',
 } as const;
 
+/** The key of an instruction notice the harness raises. */
 export type HarnessInstructionKey =
   (typeof HARNESS_INSTRUCTION_KEY)[keyof typeof HARNESS_INSTRUCTION_KEY];
 

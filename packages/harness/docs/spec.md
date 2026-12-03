@@ -205,7 +205,7 @@ A trace row emitted on its own reaches the publisher through
 closing rows commit inside the run's own batches instead
 (`agent/runtime/loop/runLoop.ts#log.closure`), and a call's card is no row of
 its own: a display read shows the call's `tool.intent` and `tool.result` as it
-(`controllers/session/rowReader.ts#callCard`). `SessionLog.settled` returns
+(`controllers/session/rowReader.ts#callCard`). `SessionLog.drained` returns
 once the terminal-result presenter has run over the view's rows past every
 commit made so far
 (`controllers/session/sessionStore.ts#drained`).
@@ -393,8 +393,11 @@ also read by `applyRunRows`.
   binding. A chat run's configuration holds its own system text, declared
   tools and display label, so a resume consults no agent
   directory (there is none).
-- `run.stop` (folded: yes): A stop asked of the run, and why: `user`, or
-  `released` by the call that awaited it.
+- `run.stop` (folded: yes): A stop asked of the run, and why: `user`,
+  `released` by the call that awaited it, or `cap`, the spend cap the run or a
+  run above it was started with, reached
+  (`shared/schemas/runRecords.ts#RunStopReasonSchema`,
+  `agent/runtime/spendCap.ts#'cap'`).
 - `run.end` (folded: yes): The terminal fact: outcome, classified error,
   output. The run state checks a stop and an end against an existing run and
   changes nothing: nothing continues from either until the next open.
@@ -525,8 +528,8 @@ MUST carry an outcome, and every other position MUST NOT carry one
 is its `run.end` alone, committed in one transaction with the requests it
 leaves open cancelled and its unread input dropped
 (`agent/storage/runLifecycle.ts#endIn`); a stop commits a `run.stop` row
-naming its reason first (`user`, or `released` by the call that awaited
-it), and for a run no fiber here drives, the `run.end`
+naming its reason first (`user`, `released` by the call that awaited
+it, or `cap`), and for a run no fiber here drives, the `run.end`
 in the same batch (`agent/storage/runLifecycle.ts#stopRun`). A process that
 exits stops nothing: a session's close interrupts its runs' fibers and MUST
 NOT write a stop or an end for a run nobody stopped, so the run is left as
@@ -825,6 +828,7 @@ takes besides the three refusals (`shared/schemas/request.ts#REQUEST_ANSWERS`):
 | -------------- | --------------------------------------- | ----------------------------- |
 | `toolEdit`     | approval of a file edit                 | `approve`                     |
 | `bash`         | approval of a command                   | `approve`                     |
+| `pluginTrust`  | trust of a plugin, or enabling it again | `approve`                     |
 | `retry`        | whether to retry a failed model attempt | `retry`                       |
 | `proposal`     | approval of a proposed agent run        | `approve`                     |
 | `planApproval` | approval of a plan                      | `approve`, `approve_and_goal` |
@@ -856,7 +860,8 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
 - Who answers a request is decided once, as it opens, and stored as its
   `answeredBy`: a person when a `PreToolUse` hook asked or the request asks
   about no operation (a question or a retry), else the grant
-  its operation takes (`agent/runtime/requests.ts#answererOf`, `#OPERATIONS`).
+  its operation takes, a person alone for trusting a plugin that carries
+  native code (`agent/runtime/requests.ts#answererOf`, `#OPERATIONS`).
   The policy's answer at open and a grant turned on while it waits both read
   it, so a grant answers a waiting request exactly when it would have approved
   it at open.
@@ -1025,10 +1030,14 @@ its title.
   work on several projects
   (`.agents/docs/implemented/architecture/2026-10-02-durable-harness.md`,
   "Considered and dropped").
-- **No third-party code in process.** Third-party plugins are data, MCP servers
-  and out-of-process hooks
+- **No untrusted third-party code in process.** Third-party plugins are data,
+  MCP servers and out-of-process hooks
   (`.agents/docs/implemented/architecture/2026-10-02-durable-harness.md`, "Owner
-  rulings", item 1).
+  rulings", item 1). The one exception is an installed plugin's native entry,
+  `harness.mjs`, which a person trusts at its digest before it is imported, and
+  whose tools run under the gate and deadline an MCP server's tool has
+  (`common/plugins/nativeEntry.ts#NATIVE_ENTRY_FILE`,
+  `tools/nativePlugins.ts#hostRun`).
 - **No second storage backend or dialect.** There is one SQLite store on purpose
   (`.agents/docs/implemented/architecture/2026-10-02-durable-harness.md`,
   "Considered and dropped").
@@ -1047,8 +1056,8 @@ its title.
 ## 12. Open questions
 
 1. `packages/harness/AGENTS.md` says `tool.intent` commits after a call's hooks,
-   guard and approval. The guard asks only for tools with a declared command
-   guard or `requiresApproval: true`, or when a `PreToolUse` hook asks; a tool
+   guard and approval. The guard asks only for tools with a declared
+   `command` or `requiresApproval: true`, or when a `PreToolUse` hook asks; a tool
    whose body opens its own request, such as a file edit's review
    (`tools/approval/toolEditApproval.ts#requestToolEditApproval`), asks after
    its intent committed (`agent/runtime/loop/toolGuard.ts#guardedToolCall`).

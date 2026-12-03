@@ -106,7 +106,9 @@ type.
 - `ConversationFormatOptions`
   (`packages/harness/src/shared/transcript/conversationFormat.ts`): two
   pairs of its five options always travel together, but it is a documented
-  host export with two callers that differ.
+  host export with two callers that differ. Landed 2026-12-03 all the
+  same: each caller is one reader (the endpoint's model, a host's person),
+  and the host export keeps `markToolCalls` alone.
 - `ModelAccessPreferenceOutcome`'s `'enabled' | 'disabled'`
   (`packages/texra/src/controllers/modelAccess/modelAccessPreference.ts`)
   equals the caller's argument, but the CLI switches on the literal.
