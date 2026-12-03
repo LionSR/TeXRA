@@ -655,6 +655,84 @@ Stays, with its reason:
   `subscribeAppSignal` subscribes before the caller reads the state; both
   live in `platform/appSignals.ts`, which #15216 edits.
 
+### Re-check (2026-12-03, at `7c2a341`)
+
+Measured as the 2026-11-26 re-check was, over the nine entries: the files
+outside a name's own package's `src/` that import it, and the public exports
+that name it in their declaration (an `Effect.fn` constant's written
+`Return<…>` and a service constant's type arguments included, so
+`helperCall` names `NormalizedUsage` and the `ToolCatalog` constant names
+`ToolCatalogShape`) or in the resolved type the docgen report prints. A name
+is live when a file imports it or a live name names it; the rest are free.
+No file imports an entry through a namespace, a dynamic `import()` or a
+`vi.mock`. The counts before differ from the last run's after because the
+PRs merged since added, moved and removed names.
+
+| Entry                | Names     | Imported by nobody | Free  |
+| -------------------- | --------- | ------------------ | ----- |
+| root                 | 45        | 13                 | 0     |
+| `./schemas`          | 285 → 282 | 45 → 42            | 3 → 0 |
+| `./transcript`       | 70 → 68   | 21 → 19            | 2 → 0 |
+| `./plugins`          | 137 → 136 | 56 → 55            | 3 → 2 |
+| `./builtins`         | 8 → 7     | 1 → 0              | 1 → 0 |
+| `./host`             | 95        | 29                 | 0     |
+| `./node`             | 62 → 60   | 5 → 3              | 2 → 0 |
+| `@texra-ai/llm`      | 103 → 102 | 10 → 9             | 1 → 0 |
+| `@texra-ai/llm/node` | 26        | 7                  | 0     |
+
+The two free names left are `NativeEntryModule` and `NativePluginHost`,
+which stay (below).
+
+Landed, one commit per entry, no name renamed and nothing re-exported:
+
+- `./schemas`: `MessageType`, deleted with the schema it was derived from
+  (nothing read either); `NonNegativeFiniteSchema` and
+  `PositiveFiniteSchema`, which the harness's own schemas keep importing from
+  their module.
+- `./transcript`: `EventInputSchema`, file-local in `sessionViewInput.ts`
+  (its one reader is `SessionViewInputSchema`'s union), and `isMcpToolName`,
+  read only by the harness's tool rows. The entry's summary and the views
+  guide (`docs/api/views-and-transcripts.md`) no longer link them.
+- `./plugins`: `scopedClient`, read only by the built-in web fetcher;
+  `scopedOkClient`, which the app's plugins use, stays.
+- `./builtins`: `AGENT_TOOL_NAME`, read only by the harness's delegation and
+  transcript code; the plugins guide names the `agent` tool without it.
+- `./node`: `getPathSegments`, which the storage layout and the path checks
+  keep importing from `pathCore.ts`, and `isNotADirectoryError`, file-local
+  in `fsEntryExists.ts` beside `meansAbsent`, its one reader.
+- `@texra-ai/llm`: `DEFAULT_EFFORT`, file-local in `reasoningChoice.ts`. Its
+  last outside importer was the agent CLI's effort setting, which #15268
+  deleted.
+
+#15230 closed unmerged, so the Codex and Claude Code plugins stay, and eight
+of the nine names the last run left for it keep one importer each in
+`packages/texra/src/tools/agentCli/`: `causeChain`, `formatWallTime`,
+`previewLabel` and `McpToolOutput` (`./schemas`), `buildMcpToolName`
+(`./transcript`), `noLaterTurn` (`./plugins`), `isStrictlyWithin`
+(`./node`) and `codexBackendModelId` (`@texra-ai/llm`). The ninth,
+`DEFAULT_EFFORT`, landed above.
+
+The signature rule holds with no move: no export of the root, `./node`,
+`./schemas` or `./transcript` names a type only `./host` exports, and on
+`./plugins` only `ChildRunsShape` and `PluginToolServices` (naming
+`RunServices`) and `ProcessTurn` (naming `PlatformServices`) do.
+
+Stays, with its reason, each reason re-read at `7c2a341`:
+
+- `NativeEntryModule` and `NativePluginHost` (`./plugins`), free: a
+  third-party `harness.mjs` is written against them.
+- `DEFAULT_MODEL_CAPABILITIES` (`@texra-ai/llm`): only tests import it (a
+  harness suite, an llm suite and `src/test-kernel/`), and it is part of the
+  llm-zoo catalog the entry re-exports.
+- `PlanQuotaFailure` (`./schemas`): imported by nobody, named by `./host`'s
+  `PlanQuota`; its schema, beside it, is imported by the app's browser-safe
+  `subscriptionUsage.ts`.
+- `RunServices` and `PlatformServices` (`./host`), `RouteUnavailable`
+  (`./host`), `SubscriptionCoordinator` and `ChatgptSession`
+  (`@texra-ai/llm/node`), `onAppSignal` and `subscribeAppSignal` (`./host`):
+  the reasons the 2026-11-26 list gives still hold, each name named by a
+  live export or imported by one host or app file.
+
 ### Sequencing with work in flight
 
 On 2026-10-21 the owner set this order:
