@@ -408,9 +408,6 @@ importers:
       write-file-atomic:
         specifier: 'catalog:'
         version: 8.0.0
-      yaml:
-        specifier: 'catalog:'
-        version: 2.9.1
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'

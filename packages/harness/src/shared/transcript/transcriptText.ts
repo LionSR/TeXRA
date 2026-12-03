@@ -7,7 +7,8 @@
  * on every host. Nothing here knows about terminal columns — width is
  * applied by the painter, never by the model.
  */
-import yaml from 'yaml';
+import { Result } from 'effect';
+import { Yaml } from 'effect/encoding';
 
 import { splitContentLines } from '@utils/text/stringUtils';
 
@@ -91,17 +92,16 @@ export function stringifyPayload(value: unknown): PayloadText {
   if (typeof value === 'string') {
     return { text: transcriptText(value), language: 'plaintext' };
   }
-  let serialized: string;
-  try {
-    serialized = yaml.stringify(value);
-  } catch {
-    // Transcript payloads are untyped external data, and YAML may reject cyclic
-    // or custom values. Only serialization is caught, so plain-text display
-    // fallback cannot mask failures in transcript measurement or state handling.
-    return { text: transcriptText(String(value)), language: 'plaintext' };
-  }
-  return {
-    text: transcriptText(serialized.trimEnd()),
-    language: 'yaml',
-  };
+  // Transcript payloads are untyped external data, and YAML rejects a cyclic
+  // value or one that is not data; such a value is shown as plain text.
+  return Result.match(Yaml.stringify(value), {
+    onSuccess: (serialized): PayloadText => ({
+      text: transcriptText(serialized.trimEnd()),
+      language: 'yaml',
+    }),
+    onFailure: (): PayloadText => ({
+      text: transcriptText(String(value)),
+      language: 'plaintext',
+    }),
+  });
 }

@@ -98,8 +98,7 @@
     "turndown-plugin-gfm": "catalog:",
     "undici": "catalog:",
     "which": "catalog:",
-    "write-file-atomic": "catalog:",
-    "yaml": "catalog:"
+    "write-file-atomic": "catalog:"
   },
   "peerDependencies": {
     "@effect/platform-node": "catalog:peers",

@@ -114,6 +114,8 @@ landed in the PR that adds this note:
   (`its output is not valid JSON (…)`); a `SchemaError` reads differently.
   `safeParseYaml` stays with the `yaml` dependency, since
   `effect/encoding` `Yaml` parses only and the package is still needed.
+  (Effect 4.2 added `Yaml.stringify`; the wrapper and the dependency were
+  deleted on 2026-12-03.)
 - **`readJsonFile` (`pluginManifest.ts`) onto `Schema.fromJsonString`.**
   Its two failures say different things (`is not valid JSON`,
   `does not match the expected shape`), which one decode would merge.

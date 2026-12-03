@@ -3,10 +3,10 @@ import * as path from 'node:path';
 
 // Third-party imports
 import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
+import { Yaml } from 'effect/encoding';
 
 // Local imports - common
 import { splitFrontmatterFence } from '@common/parsing/frontmatterFence';
-import { safeParseYaml } from '@common/parsing/safeParseYaml';
 import { SKILL_FILE_NAME, SkillNameSchema } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { collapseWhitespace } from '@utils/text/stringUtils';
@@ -85,7 +85,7 @@ function extractFrontmatter(
     );
   }
 
-  const parsed = safeParseYaml(split.frontmatterText);
+  const parsed = Yaml.parse(split.frontmatterText);
   if (Result.isFailure(parsed)) {
     return Result.fail(
       new SkillFrontmatterError({
@@ -230,7 +230,7 @@ export function loadCommandFile(
     Effect.map((content): LoadedSkill => {
       const split = splitFrontmatterFence(content);
       const parsed =
-        split.kind === 'ok' ? safeParseYaml(split.frontmatterText) : undefined;
+        split.kind === 'ok' ? Yaml.parse(split.frontmatterText) : undefined;
       const frontmatter =
         parsed !== undefined &&
         Result.isSuccess(parsed) &&

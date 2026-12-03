@@ -10,6 +10,7 @@ import * as path from 'node:path';
 
 // Third-party imports
 import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
+import { Yaml } from 'effect/encoding';
 
 // Local imports - common
 import { AgentError } from '@common/errors/agentErrors';
@@ -22,7 +23,6 @@ import {
   CLAUDE_COUNTERPART_TOOLS,
   harnessToolOfClaudeTool,
 } from '@common/plugins/hookConfig';
-import { safeParseYaml } from '@common/parsing/safeParseYaml';
 import { withLogChannel } from '@logger/effectLog';
 import type { SettingsStores } from '@shared/config/settings';
 import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
@@ -72,7 +72,7 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
       message: `${file} must start with YAML frontmatter (---).`,
     });
   const parsed = Result.flatMap(
-    safeParseYaml(split.frontmatterText),
+    Yaml.parse(split.frontmatterText),
     Schema.decodeUnknownResult(SubagentFrontmatterSchema),
   );
   if (Result.isFailure(parsed))
