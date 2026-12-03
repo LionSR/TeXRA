@@ -13,7 +13,7 @@ import type { ITool } from '@tools/core/ToolTypes';
 import { errorResult } from '@tools/core/result';
 
 /** How long a third-party tool's call may run. */
-const THIRD_PARTY_CALL_TIMEOUT = Duration.seconds(60);
+export const THIRD_PARTY_CALL_TIMEOUT = Duration.seconds(60);
 
 /**
  * `tool` as the host runs it, `what` naming it. Each call is a command
