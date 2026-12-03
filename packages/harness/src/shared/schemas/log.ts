@@ -23,7 +23,7 @@ export const MESSAGE_TYPES = {
   DEFAULT: 'default',
 } as const;
 
-export const MessageTypeSchema = Schema.Enum(MESSAGE_TYPES);
+const MessageTypeSchema = Schema.Enum(MESSAGE_TYPES);
 
 export type MessageType = typeof MessageTypeSchema.Type;
 

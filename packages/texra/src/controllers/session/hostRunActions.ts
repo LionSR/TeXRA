@@ -43,7 +43,7 @@ type RunValidatedOptions = Pick<
   'helperModel' | 'approval' | 'runId' | 'continues'
 >;
 
-export interface HostRunActionPorts {
+interface HostRunActionPorts {
   /** Where a failure before a run opens is presented. */
   readonly present: Notices;
   /** Where this window's run actions land: its own session, or the

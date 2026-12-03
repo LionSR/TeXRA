@@ -196,7 +196,7 @@ const childRunEnd = Effect.fn('childRunEnd')(function* (
 
 /** What a fresh child's `run.start` carries beyond its identity and its
  *  parent edge, as its launching call decided it. */
-export type ChildRegistration = Pick<
+type ChildRegistration = Pick<
   RegisterRunOptions,
   'grants' | 'maxCostUsd' | 'seed'
 >;

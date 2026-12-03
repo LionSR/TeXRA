@@ -116,7 +116,7 @@ export const McpToolOutputSchema = Schema.Struct({
 /** The output an MCP tool call reports (`McpToolOutputSchema`). */
 export type McpToolOutput = typeof McpToolOutputSchema.Type;
 
-export const ToolUseLogSchema = Schema.Struct({
+const ToolUseLogSchema = Schema.Struct({
   toolName: Schema.String,
   input: Schema.optional(Schema.Unknown),
   output: Schema.optional(Schema.Unknown),

@@ -55,7 +55,7 @@ type WireSurfaceAction =
   | Extract<SurfaceAction, { kind: 'reportError' }>;
 
 /** One open session: its two levels as signals. */
-export interface WebviewSession {
+interface WebviewSession {
   readonly key: string;
   readonly view$: StreamSignal<SessionView>;
   /** Null until the host's first snapshot arrives. */
