@@ -24,18 +24,15 @@ async function page(
 
 describe('pageStdout', () => {
   let stdout = '';
-  let stdoutSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     stdout = '';
-    stdoutSpy = spyOnStreamWrite(process.stdout, (chunk) => {
+    spyOnStreamWrite(process.stdout, (chunk) => {
       stdout += chunk;
     });
   });
 
-  afterEach(() => {
-    stdoutSpy.mockRestore();
-  });
+  afterEach(() => vi.restoreAllMocks());
 
   it('is a strict no-op pager when stdout is not a TTY (headless parity)', async () => {
     // The sacred rule: piped / non-TTY output must be byte-identical to a

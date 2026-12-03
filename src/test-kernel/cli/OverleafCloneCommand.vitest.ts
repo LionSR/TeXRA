@@ -97,8 +97,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     let workspaceRoot: string;
     let stdout: string;
     let stderr: string;
-    let stdoutSpy: ReturnType<typeof vi.spyOn>;
-    let stderrSpy: ReturnType<typeof vi.spyOn>;
     let scripted: ReturnType<typeof scriptedSpawnerLayer>;
 
     /**
@@ -124,10 +122,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       workspaceRoot = await makeTempDir('texra-clone-', tempDirs);
       stdout = '';
       stderr = '';
-      stdoutSpy = spyOnStreamWrite(process.stdout, (text) => {
+      spyOnStreamWrite(process.stdout, (text) => {
         stdout += text;
       });
-      stderrSpy = spyOnStreamWrite(process.stderr, (text) => {
+      spyOnStreamWrite(process.stderr, (text) => {
         stderr += text;
       });
       for (const mock of Object.values(mocks)) mock.mockReset();
@@ -151,10 +149,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       mocks.setSecret.mockReturnValue(Effect.void);
     });
 
-    afterEach(async () => {
-      stdoutSpy.mockRestore();
-      stderrSpy.mockRestore();
-    });
+    afterEach(() => vi.restoreAllMocks());
 
     it.effect(
       'clones into --cwd with a stored token and emits structured output',
