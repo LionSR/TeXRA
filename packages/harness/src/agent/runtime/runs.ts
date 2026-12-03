@@ -35,9 +35,8 @@ export interface LiveRun {
 
 /**
  * The part of the run registry a tool or a read is handed: stop a run, and
- * read what this process holds of them. A root starts through `session.start`
- * (`rootRun`, which requires the composition root's `SessionOwner`, given
- * to no tool); a run resumes through `resumeRun`.
+ * read what this process holds of them. A root starts through `rootRun`
+ * (`session.start`, or the `task` tool); a run resumes through `resumeRun`.
  */
 export interface RunsShape {
   /** Stop a run for `reason`: its `run.stop` row commits, then the fiber

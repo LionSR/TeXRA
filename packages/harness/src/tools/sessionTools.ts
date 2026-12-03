@@ -28,7 +28,7 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
@@ -47,12 +47,7 @@ import {
   type NativePlugin,
   type ToolTable,
 } from '@tools/toolTable';
-import {
-  projectServers,
-  type InstalledToolReader,
-  type PluginLoader,
-  type ProjectServers,
-} from '@tools/mcp/mcpConfig';
+import type { InstalledToolReader, ProjectServers } from '@tools/mcp/mcpConfig';
 
 /** What one step pinned: its tools and the plugins they come from. */
 export interface ToolStep {
@@ -103,12 +98,7 @@ export interface SessionTools {
    *  launch takes its `ToolRegistry` here, as its parent's step read the
    *  installed plugins in the step that launched it. */
   readonly published: Effect.Effect<ToolTable>;
-  /** At a run's start (a root run first evicts failed starts): hold the
-   *  configured MCP servers `declared` names, with the project variables. */
-  readonly hold: (
-    declared: readonly string[],
-    root: boolean,
-  ) => Effect.Effect<HeldPlugins, never, Scope.Scope>;
+  readonly hold: ProjectServers['hold'];
 }
 
 /** The installed plugins as one read found them, with the table the
@@ -145,8 +135,12 @@ export interface ProcessCatalog {
     reason: string,
   ) => Effect.Effect<void>;
   readonly processLayers: RcMap.RcMap<LayerKey, PluginContext>;
-  readonly spawner: ChildProcessSpawner['Service'];
-  readonly loader: PluginLoader;
+  /** A new server pool for a session's project, in the caller's scope. */
+  readonly servers: Effect.Effect<
+    ProjectServers,
+    never,
+    Scope.Scope | SubscriptionAccounts
+  >;
 }
 
 /** The key a plugin's layers are kept under, with the plugin they are
@@ -355,14 +349,7 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     ),
     ...loads.map(
       ({ id, held }) =>
-        [
-          id,
-          new Map(
-            held.flatMap(({ tools, revision }) => [
-              ...entriesOf(id, tools.values(), revision),
-            ]),
-          ),
-        ] as const,
+        [id, new Map(held.flatMap(({ entries }) => [...entries]))] as const,
     ),
     ...[
       ...Map.groupBy(
@@ -445,22 +432,13 @@ export const sessionTools = Effect.fnUntraced(function* (
     heldKeys(shared, ({ sessionLayer }) => sessionLayer),
     (key) => RcMap.get(layers, key),
   );
-  const servers = yield* projectServers(shared.spawner, shared.loader);
+  const servers = yield* shared.servers;
   const resources = { layers, holdServer: servers.holdServer };
   return {
     pin: <E>(off: Effect.Effect<ReadonlySet<string>, E>, held?: HeldPlugins) =>
       pinStep(shared, resources, off, held),
     table: Effect.map(shared.read, ({ table }) => table),
     published: SubscriptionRef.get(shared.live),
-    hold: (declared, root) =>
-      Effect.map(servers.hold(declared, root), ({ warnings, held }) => ({
-        warnings,
-        loaded: new Map(held.map(({ id, failure }) => [id, failure])),
-        entries: new Map(
-          held.flatMap(({ id, tools, revision }) => [
-            ...entriesOf(id, tools.values(), revision),
-          ]),
-        ),
-      })),
+    hold: servers.hold,
   } satisfies SessionTools;
 });

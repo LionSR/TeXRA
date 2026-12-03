@@ -6,7 +6,6 @@
 // "finishes" a proof by declaring an axiom. Lean then reports no error and
 // no `sorry`, and the check called the file clean.
 
-import * as NodeWorker from '@effect/platform-node/NodeWorker';
 import { layer } from '@effect/vitest';
 import { Effect, Layer } from 'effect';
 import { expect } from 'vitest';
@@ -35,13 +34,9 @@ private axiom cheat : 1 + 1 = 2
 theorem two : 1 + 1 = 2 := cheat
 `;
 
-layer(
-  Layer.merge(
-    SessionGraph.hosted,
-    CodeSandbox.layer.pipe(Layer.provide(NodeWorker.layerPlatform)),
-  ),
-  { excludeTestServices: true },
-)('the prove program', (it) => {
+layer(Layer.merge(SessionGraph.hosted, CodeSandbox.layer), {
+  excludeTestServices: true,
+})('the prove program', (it) => {
   it.effect('a child that adds an axiom leaves the file unproved', () =>
     Effect.gen(function* () {
       let source = STATED;

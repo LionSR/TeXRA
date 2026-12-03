@@ -6,6 +6,7 @@
  */
 
 // Local imports
+import { CodeSandbox } from '@agent/codeSandbox/codeSandbox';
 import { AgentTool } from '@agent/runtime/delegation/AgentTool';
 import { ProgramTool } from '@agent/runtime/delegation/ProgramTool';
 import { TaskTool } from '@agent/runtime/delegation/TaskTool';
@@ -13,7 +14,7 @@ import { GOAL_PLAN_KIND, GOAL_RETIRED_FACT_KINDS } from '@shared/schemas';
 import type { CanonicalToolDisplayName } from '@shared/tools/toolKind';
 import { BashTool } from '@tools/bash';
 import { ContextTool } from '@tools/codemode/ContextTool';
-import { codeSandboxLayer, ScriptTool } from '@tools/codemode/ScriptTool';
+import { ScriptTool } from '@tools/codemode/ScriptTool';
 import { SelfTool } from '@tools/codemode/SelfTool';
 import { EditFileTool } from '@tools/EditTool';
 import { ExecutionsTool } from '@tools/ExecutionsTool';
@@ -127,7 +128,7 @@ export const codemode = definePlugin({
   id: 'codemode',
   tools: [...SCRIPT_TOOLS, ContextTool],
   injectedWhen: { script: true, context: true },
-  sessionLayer: codeSandboxLayer,
+  sessionLayer: CodeSandbox.layer,
 });
 
 /** Every built-in, with no app options. */

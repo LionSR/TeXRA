@@ -108,52 +108,6 @@ function deliveredFiles(
   return [...paths];
 }
 
-/**
- * The summary line of a script run, applied from its rows: the tally of its
- * calls, what the runs under it spent, how long it has run, the files its
- * agent calls wrote, and the cause when it failed.
- */
-const scriptRunSummary = Effect.fn('scriptRun.summary')(function* (
-  runId: RunId,
-  name: string,
-  outcome: ScriptDeliverySummary['outcome'],
-  errorCause: string | null,
-  /** When this launch or resume of the run started: what the duration
-   *  counts from, never an idle gap. */
-  startedAt: number,
-) {
-  const { calls } = yield* scriptRunCalls(runId);
-  const view = yield* (yield* SessionViewAccess).read([]);
-  const now = yield* Clock.currentTimeMillis;
-  const counts = { ok: 0, failed: 0, cancelled: 0, skipped: 0 };
-  for (const call of calls) {
-    switch (call.status) {
-      case 'completed':
-        counts.ok += 1;
-        break;
-      case 'unfinished':
-        counts.cancelled += 1;
-        break;
-      case 'failed':
-      case 'skipped':
-        counts[call.status] += 1;
-        break;
-      default:
-        call.status satisfies never;
-    }
-  }
-  return {
-    name,
-    outcome,
-    sectionCount: new Set(calls.flatMap(({ section }) => section ?? [])).size,
-    tally: counts,
-    costUsd: view.runs.get(runId)?.treeUsage.cost ?? 0,
-    durationMs: Math.max(0, Math.round(now - startedAt)),
-    files: deliveredFiles(calls),
-    errorCause,
-  } satisfies ScriptDeliverySummary;
-});
-
 const resumeHint = (runId: RunId): string =>
   `Nothing continues it on its own. Resuming run ${runId} hands its finished calls back from its rows and runs the rest.`;
 
@@ -180,38 +134,63 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   DatabaseReadFailed,
   SessionLog | SessionViewAccess
 > {
+  if (outcome === RUN_OUTCOME.CANCELLED && stopReason !== 'user') return null;
+  const { script, calls } = yield* scriptRunCalls(runId);
+  const view = yield* (yield* SessionViewAccess).read([]);
+  const now = yield* Clock.currentTimeMillis;
+  // A call with no result is counted cancelled.
+  const tally = { ok: 0, failed: 0, cancelled: 0, skipped: 0 };
+  for (const call of calls) {
+    switch (call.status) {
+      case 'completed':
+        tally.ok += 1;
+        break;
+      case 'unfinished':
+        tally.cancelled += 1;
+        break;
+      case 'failed':
+      case 'skipped':
+        tally[call.status] += 1;
+        break;
+      default:
+        call.status satisfies never;
+    }
+  }
+  // The summary line, applied from its rows: the tally of its calls, what
+  // the runs under it spent, how long this launch or resume has run (never
+  // an idle gap), the files its agent calls wrote, and the cause when it
+  // failed.
+  const summary = (
+    ended: ScriptDeliverySummary['outcome'],
+    errorCause: string | null,
+  ): ScriptDeliverySummary => ({
+    name: title,
+    outcome: ended,
+    sectionCount: new Set(calls.flatMap(({ section }) => section ?? [])).size,
+    tally,
+    costUsd: view.runs.get(runId)?.treeUsage.cost ?? 0,
+    durationMs: Math.max(0, Math.round(now - startedAt)),
+    files: deliveredFiles(calls),
+    errorCause,
+  });
   const delivery = {
     family: DELIVERY_FAMILY.script,
     runId,
     attributes: [{ name: 'title', value: title }],
   };
   if (outcome === RUN_OUTCOME.CANCELLED) {
-    if (stopReason !== 'user') return null;
-    const summary = yield* scriptRunSummary(
-      runId,
-      title,
-      'stopped',
-      null,
-      startedAt,
-    );
+    const stopped = summary('stopped', null);
     return {
       ...delivery,
-      summary,
-      message: `The script '${title}' was stopped after ${summary.tally.ok} of ${tallyTotal(summary.tally)} calls. ${resumeHint(runId)}`,
+      summary: stopped,
+      message: `The script '${title}' was stopped after ${stopped.tally.ok} of ${tallyTotal(stopped.tally)} calls. ${resumeHint(runId)}`,
     };
   }
-  const { script } = yield* scriptRunCalls(runId);
   if (outcome === RUN_OUTCOME.COMPLETED && script?.result.status === 'executed')
     return {
       ...delivery,
       response: script.result.output ?? '',
-      summary: yield* scriptRunSummary(
-        runId,
-        title,
-        'completed',
-        null,
-        startedAt,
-      ),
+      summary: summary('completed', null),
     };
   const cause =
     script?.result.status === 'error'
@@ -219,7 +198,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
       : (failure ?? 'The script ended without a result.');
   return {
     ...delivery,
-    summary: yield* scriptRunSummary(runId, title, 'failed', cause, startedAt),
+    summary: summary('failed', cause),
     message: failure === null ? cause : `${cause}\n${resumeHint(runId)}`,
   };
 });

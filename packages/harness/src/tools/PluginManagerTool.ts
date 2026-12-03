@@ -15,7 +15,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, Result, Schema } from 'effect';
+import { Duration, Effect, Result, Schema } from 'effect';
 
 // Local imports
 import { InstalledPlugins } from '@common/plugins/installedPlugins';
@@ -36,6 +36,7 @@ import { shortPluginId, ToolError, type RequestPayload } from '@shared/schemas';
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault } from '@tools/core/inputSchema';
 import { nativeRevision } from '@tools/nativePlugins';
+import { THIRD_PARTY_CALL_TIMEOUT } from '@tools/thirdPartyTool';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { formatResultCount } from '@utils/text/stringUtils';
 
@@ -305,7 +306,7 @@ export const PluginManagerTool = defineTool({
   // Enabling, disabling and removing ask the person in the body, with what
   // the plugin carries; a listing and an install ask nothing.
   requiresApproval: 'inBody',
-  description: `Manage the plugins you load: list them, install one, and enable, disable or remove one. A plugin is a folder that can carry skills, agents, programs, MCP servers, hooks, and a native module: \`${NATIVE_ENTRY_FILE}\` at its root, which runs inside this process and adds tools, services and a section of your instructions. Each call of a native module's tool asks under the approval policy, as an MCP server's tool does, whatever the tool declares, and is stopped after 60 seconds; a call that fails ends alone, its error naming the plugin.
+  description: `Manage the plugins you load: list them, install one, and enable, disable or remove one. A plugin is a folder that can carry skills, agents, programs, MCP servers, hooks, and a native module: \`${NATIVE_ENTRY_FILE}\` at its root, which runs inside this process and adds tools, services and a section of your instructions. Each call of a native module's tool asks under the approval policy, as an MCP server's tool does, whatever the tool declares, and is stopped after ${Duration.toSeconds(THIRD_PARTY_CALL_TIMEOUT)} seconds; a call that fails ends alone, its error naming the plugin.
 
 Commands:
 - \`list\` (the default) answers every installed plugin: whether it is enabled, whether it is trusted as it is now, and what it carries.

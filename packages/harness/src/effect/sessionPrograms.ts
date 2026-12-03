@@ -90,7 +90,7 @@ const inputRefused = (cause: Schema.SchemaError): LaunchRefused =>
  * The refusal the package states from the caller's own input, before
  * anything of the process is touched: on a session nobody answers, a tool
  * that requires approval cannot run whatever the agent turns out to be.
- * {@link acceptInput} states it in its own order, before the agent scan.
+ * {@link acceptInput} states it first, before the input's schema.
  */
 function acceptTools(
   tools: readonly ITool[],

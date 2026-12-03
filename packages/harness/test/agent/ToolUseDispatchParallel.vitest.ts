@@ -202,6 +202,44 @@ return { columns: page.columns, count: page.rows.length,
         }),
       );
 
+      // Failure mode: describeTool looks a name up on the module table with
+      // plain indexing, so `toString` reaches Object.prototype's function
+      // instead of the "no such tool or module" failure.
+      it.effect('answers describeTool for an inherited name as unknown', () =>
+        Effect.gen(function* () {
+          const { session, runId } = yield* openRun;
+          yield* runLoop(
+            session,
+            runId,
+            // cast: the built-ins' services are the dispatch's.
+            { script: ScriptTool as unknown as StepTool },
+            [
+              {
+                id: 'describe-script',
+                name: 'script',
+                input: {
+                  code: `try {
+  return { found: await describeTool('toString') };
+} catch (error) {
+  return { name: error.name, message: error.message };
+}`,
+                },
+              },
+            ],
+          );
+          const results = yield* committedResults(session, runId);
+          expect(
+            results.find(({ callId }) => callId === 'describe-script')?.result,
+          ).toMatchObject({
+            status: 'executed',
+            value: {
+              name: 'ToolFailed',
+              message: expect.stringContaining('No tool or module named'),
+            },
+          });
+        }),
+      );
+
       // Failure mode: the guest ends (here it throws) while a call it issued is
       // still running. The sandbox interrupts that call, and nothing wrote its
       // result, so its intent and card stayed open forever and a resumed parent

@@ -63,7 +63,11 @@ import {
   type PluginLayerServices,
   type ToolTable,
 } from '@tools/toolTable';
-import type { InstalledToolReader, PluginLoader } from '@tools/mcp/mcpConfig';
+import {
+  projectServers,
+  type InstalledToolReader,
+  type PluginLoader,
+} from '@tools/mcp/mcpConfig';
 import { readDisabledTools, setToolEnabled } from '@shared/state/disabledTools';
 
 /** The owner's catalog's identifier: what the process's owner requires. */
@@ -286,8 +290,10 @@ export const toolCatalogLayer = (
         read,
         layerFailed: loader.reject,
         processLayers,
-        spawner: Context.get(process, ChildProcessSpawner),
-        loader: servers,
+        servers: projectServers(
+          Context.get(process, ChildProcessSpawner),
+          servers,
+        ),
       };
       yield* follow(
         heldKeys(shared, ({ processLayer }) => processLayer),

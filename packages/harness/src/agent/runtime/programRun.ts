@@ -56,13 +56,12 @@ return await program(${JSON.stringify(args)}, ${JSON.stringify({
   })});`;
 
 /** The `script` call a run opened on `script` makes, and the tools its run
- *  offers that call. */
-export interface ScriptCall {
-  readonly code: string;
-  readonly title: string;
-  readonly tools: readonly string[];
-  readonly timeoutMs?: number;
-}
+ *  offers that call: what a background script records, and what a
+ *  program's run generates. */
+export type ScriptCall = Omit<
+  Extract<AgentConfig['script'], { kind: 'background' }>,
+  'kind'
+>;
 
 /** A run names a program no plugin offers: an earlier build's run, one of
  *  a plugin this process does not load, or one read from a file that is

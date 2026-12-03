@@ -11,8 +11,8 @@
  * an earlier revision does not start, and its failure names both. Each
  * listed tool becomes a runtime tool named `mcp__<server>__<tool>` whose
  * JSON Schema passes through as its parameters. Every call is
- * approval-gated through the loop's one guard (the session's bash approval),
- * is never parallel-safe, is replay-safe only when its server marks it
+ * approval-gated through the loop's one guard (the session's approval
+ * policy, never the shell's grant), is never parallel-safe, is replay-safe only when its server marks it
  * read-only or idempotent (any other interrupted call finishes as outcome
  * unknown on resume, and the model decides), and is bounded by the
  * third-party deadline (`@tools/thirdPartyTool`) and an output cap. An
@@ -49,16 +49,21 @@ import { withLogChannel } from '@logger/effectLog';
 import type { ToolResult } from '@shared/schemas';
 import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
 import { errorResult, executed } from '@tools/core/result';
-import { thirdPartyCommand, withinDeadline } from '@tools/thirdPartyTool';
+import { thirdPartyTool } from '@tools/thirdPartyTool';
 import { environment, ProjectEnvironment } from '@utils/system/nodeWorkspace';
 import { envNameKey, withCommandDirs } from '@utils/system/platformPaths';
 import { truncatedHexId } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { appendTail } from '@utils/text/appendTail';
 
-import type { LoadedPluginTools } from './mcpConfig';
-
 const CHANNEL = 'mcp';
+
+/** What a server answers once up: its tools, or why none. */
+export interface LoadedPluginTools {
+  readonly tools: ReadonlyMap<string, ITool<Error, PluginToolServices>>;
+  /** Why the server offers no tools (it failed to start). */
+  readonly failure?: string;
+}
 
 /** The revision the client speaks. A server answering another one fails
  *  the start; the official TypeScript SDK answers it from 1.25 on. */
@@ -148,50 +153,47 @@ function mcpTool(
   client: McpClient.McpClient,
   listed: McpSchema.Tool,
 ): ITool<Error, PluginToolServices> {
-  const name = mcpToolName(server, listed.name);
-  const describe = (input: unknown) =>
-    `mcp ${server} ${listed.name} ${JSON.stringify(input)}`;
-  return {
-    definition: {
-      name,
-      description:
-        listed.description ??
-        `The "${listed.name}" tool of the MCP server "${server}".`,
-      parameters: listed.inputSchema,
-    },
-    // A server tool re-runs after an interruption only when its server calls
-    // it read-only or idempotent: a repeat changes nothing either way.
-    replay:
-      listed.annotations?.readOnlyHint === true ||
-      listed.annotations?.idempotentHint === true
-        ? 'safe'
-        : 'unsafe',
-    // The call as the approval prompt shows it; the loop asks the session's
-    // one approval authority before the body runs.
-    command: thirdPartyCommand(describe),
-    call: (rawInput) => {
-      if (!Schema.is(McpArgumentsSchema)(rawInput))
-        return Effect.succeed(
-          errorResult('Invalid input: the arguments must be a JSON object.'),
-        );
-      return client.callTool({ tool: listed, arguments: rawInput }).pipe(
-        Effect.map((result): ToolResult => {
-          const text = resultText(result);
-          return result.isError === true
-            ? errorResult(text || `${listed.name} failed.`)
-            : executed(text, `${server}: ${listed.name}`);
-        }),
-        (request) => withinDeadline(request, `MCP tool ${listed.name}`),
-        Effect.catch((error) =>
-          Effect.succeed(
-            errorResult(
-              `MCP server "${server}" failed ${listed.name}: ${clientMessage(error)}`,
+  return thirdPartyTool(
+    `MCP tool ${listed.name}`,
+    (input) => `mcp ${server} ${listed.name} ${JSON.stringify(input)}`,
+    {
+      definition: {
+        name: mcpToolName(server, listed.name),
+        description:
+          listed.description ??
+          `The "${listed.name}" tool of the MCP server "${server}".`,
+        parameters: listed.inputSchema,
+      },
+      // A server tool re-runs after an interruption only when its server
+      // calls it read-only or idempotent: a repeat changes nothing either way.
+      replay:
+        listed.annotations?.readOnlyHint === true ||
+        listed.annotations?.idempotentHint === true
+          ? 'safe'
+          : 'unsafe',
+      call: (rawInput) => {
+        if (!Schema.is(McpArgumentsSchema)(rawInput))
+          return Effect.succeed(
+            errorResult('Invalid input: the arguments must be a JSON object.'),
+          );
+        return client.callTool({ tool: listed, arguments: rawInput }).pipe(
+          Effect.map((result): ToolResult => {
+            const text = resultText(result);
+            return result.isError === true
+              ? errorResult(text || `${listed.name} failed.`)
+              : executed(text, `${server}: ${listed.name}`);
+          }),
+          Effect.catch((error) =>
+            Effect.succeed(
+              errorResult(
+                `MCP server "${server}" failed ${listed.name}: ${clientMessage(error)}`,
+              ),
             ),
           ),
-        ),
-      );
+        );
+      },
     },
-  };
+  );
 }
 
 /**

@@ -19,8 +19,7 @@
 //    another given module does not resolve.
 
 import { it } from '@effect/vitest';
-import * as NodeWorker from '@effect/platform-node/NodeWorker';
-import { Deferred, Effect, Layer } from 'effect';
+import { Deferred, Effect } from 'effect';
 import { expect } from 'vitest';
 
 import {
@@ -29,9 +28,7 @@ import {
   type ScriptOpResult,
 } from '@agent/codeSandbox/codeSandbox';
 
-const SandboxLayer = CodeSandbox.layer.pipe(
-  Layer.provide(NodeWorker.layerPlatform),
-);
+const SandboxLayer = CodeSandbox.layer;
 
 const ORDER_SCRIPT = `
 const left = tools.echo({ v: 'a' }).then((r) => tools.echo({ v: r.v + '1' }));
@@ -149,7 +146,7 @@ it.layer(SandboxLayer, { excludeTestServices: true })('CodeSandbox', (it) => {
         })
         .pipe(Effect.flip);
       expect(error).toMatchObject({
-        _tag: 'ScriptLimitExceeded',
+        _tag: 'ScriptFailed',
         message: expect.stringContaining('200ms CPU budget'),
       });
     }),

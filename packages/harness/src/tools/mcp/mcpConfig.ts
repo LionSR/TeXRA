@@ -38,8 +38,6 @@ import {
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import {
   envDigest,
   mcpPluginId,
@@ -51,8 +49,13 @@ import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 import { sha256 } from '@utils/core/idHash';
+import {
+  entriesOf,
+  type HeldPlugins,
+  type ToolEntry,
+} from '@tools/catalogEntries';
 
-import { acquireMcpServer } from './mcpServer';
+import { acquireMcpServer, type LoadedPluginTools } from './mcpServer';
 
 const McpConfigFileSchema = Schema.Struct({
   mcpServers: Schema.Record(Schema.String, Schema.Unknown),
@@ -80,13 +83,6 @@ export const readMcpConfig: (
     Effect.succeed({ servers: [], warnings: [error.message] }),
   ),
 );
-
-/** What a server answers once up: its tools, or why none. */
-export interface LoadedPluginTools {
-  readonly tools: ReadonlyMap<string, ITool<Error, PluginToolServices>>;
-  /** Why the server offers no tools (it failed to start). */
-  readonly failure?: string;
-}
 
 /**
  * One MCP server as a plugin: its tools are known only once it is up, so a
@@ -208,7 +204,8 @@ export const mcpPluginLoader =
 export interface ProjectServers {
   /** A server of `plugin` (of the installed plugin with trust digest `load`, if
    *  any) with the caller's project variables, for the caller's scope: its
-   *  tools under its recorded revision, or why it has none. */
+   *  tools as entries under the plugin's id and recorded revision, or why
+   *  it has none. */
   readonly holdServer: (
     plugin: McpServerPlugin,
     load?: string,
@@ -218,19 +215,14 @@ export interface ProjectServers {
   readonly hold: (
     declared: readonly string[],
     root: boolean,
-  ) => Effect.Effect<
-    {
-      readonly warnings: readonly string[];
-      readonly held: readonly (HeldServer & { readonly id: string })[];
-    },
-    never,
-    Scope.Scope
-  >;
+  ) => Effect.Effect<HeldPlugins, never, Scope.Scope>;
 }
 
-/** A held server's tools and the revision rows record, or why it has none. */
-interface HeldServer extends LoadedPluginTools {
-  readonly revision: string;
+/** A held server's tools as catalog entries, or why it has none. */
+interface HeldServer {
+  readonly entries: ReadonlyMap<string, ToolEntry>;
+  /** Why the server offers no tools (it failed to start). */
+  readonly failure?: string;
 }
 
 /** One MCP server process, equal by its plugin's id and revision, the
@@ -309,7 +301,10 @@ export const projectServers = Effect.fnUntraced(function* (
       const key = new ServerKey(plugin, yield* ProjectEnvironment, load);
       const { tools, failure } = yield* RcMap.get(servers, key);
       if (failure !== undefined) failed.set(key.id, key);
-      return { failure, tools, revision: plugin.revision };
+      return {
+        failure,
+        entries: entriesOf(plugin.id, tools.values(), plugin.revision),
+      };
     });
   const hold: ProjectServers['hold'] = Effect.fn('ToolCatalog.hold')(
     function* (declared, root) {
@@ -318,13 +313,17 @@ export const projectServers = Effect.fnUntraced(function* (
       const held = yield* Effect.forEach(
         read.plugins,
         (plugin) =>
-          Effect.map(holdServer(plugin), (server) => ({
-            id: plugin.id,
-            ...server,
-          })),
+          Effect.map(
+            holdServer(plugin),
+            (server) => [plugin.id, server] as const,
+          ),
         { concurrency: 'unbounded' },
       );
-      return { warnings: read.warnings, held };
+      return {
+        warnings: read.warnings,
+        loaded: new Map(held.map(([id, { failure }]) => [id, failure])),
+        entries: new Map(held.flatMap(([, { entries }]) => [...entries])),
+      };
     },
   );
   return { holdServer, hold } satisfies ProjectServers;

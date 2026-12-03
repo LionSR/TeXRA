@@ -138,6 +138,10 @@ export class SessionEvents extends Context.Service<
      *  to wait for, every job having finished in its own call. Idempotent;
      *  the publisher's scope closes it too. */
     readonly close: Effect.Effect<void>;
+    /** Whether the session events have closed, by {@link close} or the
+     *  publisher's scope: the one record of the session's doors being shut,
+     *  which its trace sink and its view's subscriptions read. */
+    readonly closed: () => boolean;
     /** The ids of the streams this publisher committed open on one aggregate
      *  and nothing has closed since, in first-appearance order: each until
      *  its `stream.end` or a phase change that pauses or ends its run. What a

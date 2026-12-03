@@ -51,40 +51,32 @@ export interface ScriptSource {
  */
 export interface ScriptDoor {
   /** The tools the guest may call, as the step that offered the script
-   *  pinned them: its offered tools, less `script`, each with its plugin. */
+   *  pinned them: its offered tools, less `script`, each with its plugin
+   *  and, for a tool that is also a script global, the field the global
+   *  takes first (`ITool.scriptGlobal`). */
   readonly catalog: readonly {
     readonly definition: ToolDefinition;
     readonly plugin: string;
-  }[];
-  /** The tools of the catalog that are also script globals, taking their
-   *  `positional` field first (`ITool.scriptGlobal`). */
-  readonly globals: readonly {
-    readonly tool: string;
-    readonly positional: string;
+    readonly positional?: string;
   }[];
   /** The modules the guest may import, source by specifier, as the step
    *  that offered the script pinned them. */
   readonly modules: Readonly<Record<string, string>>;
-  /** Finishes one issued call, at its `tool.result` commit: its result and
-   *  the attachment bytes that commit captured. */
+  /**
+   * Finishes one issued call, at its `tool.result` commit: its result and
+   * the attachment bytes that commit captured. With `answer`, the call is
+   * one of the script's own host functions (`searchTools`, `describeTool`),
+   * which `answer` finishes reading nothing but {@link catalog} and
+   * {@link modules}: it is recorded as a call with no card or tool, so a
+   * resume hands the recorded answer back as it hands back a tool's.
+   */
   readonly call: (
     op: ScriptOp,
-    script: ScriptSource,
+    answer?: () => ToolResultPayload['result'],
   ) => Effect.Effect<
     Pick<ToolResultPayload, 'result' | 'attachments'>,
     ScriptDiverged | InvokeError
   >;
-  /**
-   * Finishes one call of the script's own host functions (`searchTools`,
-   * `describeTool`) with `answer`, which reads nothing but {@link catalog}.
-   * It is recorded as a call with no card or tool, so a resume hands the
-   * recorded answer back as it hands back a tool's.
-   */
-  readonly answer: (
-    op: ScriptOp,
-    source: ScriptSource,
-    answer: () => ToolResultPayload['result'],
-  ) => Effect.Effect<ToolResultPayload['result'], ScriptDiverged | InvokeError>;
   /** The sandbox delivered `seq`'s result to the guest. */
   readonly delivered: (seq: number) => Effect.Effect<void>;
 }
@@ -141,16 +133,21 @@ export interface RunCallShape {
   readonly state: Effect.Effect<RunState>;
   /** The script that issued this call; null for a call a response issued. */
   readonly script: ScriptScope | null;
-  /** For a `script` call, the door its guest calls the run's tools through,
-   *  built in the scope that yields it, which owns the calls the guest
-   *  issues: an end of it other than an interrupt finishes each still without
-   *  a result as skipped, before the script's own result commits; an
-   *  interrupt leaves the rows for the resume. Null for any other call. */
-  readonly scriptCalls: Effect.Effect<
-    ScriptDoor,
-    never,
-    PluginToolServices | SessionServices
-  > | null;
+  /** For a `script` call, the door its guest calls the run's tools
+   *  through, opened on the script the call runs and built in the scope
+   *  that yields it, which owns the calls the guest issues: an end of it
+   *  other than an interrupt finishes each still without a result as
+   *  skipped, before the script's own result commits; an interrupt leaves
+   *  the rows for the resume. Null for any other call. */
+  readonly scriptCalls:
+    | ((
+        script: ScriptSource,
+      ) => Effect.Effect<
+        ScriptDoor,
+        never,
+        PluginToolServices | SessionServices
+      >)
+    | null;
   /** What the call's `PreToolUse` hooks said, for the review its body
    *  opens (an edit, a plan, a delegation proposal); absent: no answer. */
   readonly hook?: 'allow' | 'ask';
