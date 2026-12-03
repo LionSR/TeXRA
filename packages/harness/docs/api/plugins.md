@@ -699,6 +699,9 @@ function defineTool<
 
 ## DefineToolOptions
 
+What `defineTool` builds a tool from: its name and description, the
+schema of its input, and the `execute` that answers a decoded call.
+
 ```ts
 type DefineToolOptions<
   T,
@@ -1065,8 +1068,12 @@ interface ITool<E = Error, R = never> {
 
 ## JsonRpcConnection
 
+A JSON-RPC peer over LSP framing (`connectJsonRpcProcess`).
+
 ```ts
 interface JsonRpcConnection {
+  /** Send a request and wait for its answer; fails with the peer's error
+   *  or once the connection has closed. */
   readonly request: (
     method: string,
     params?: unknown,
@@ -1668,6 +1675,9 @@ type PromptSection = (ctx: {
 
 ## randomizedExponentialBackoff
 
+Retry `n` (1-based) waits `base * 2^(n-1)`, scaled by a uniform factor
+in [1, 2): the window the HTTP retries are tuned to.
+
 ```ts
 function randomizedExponentialBackoff(base: Duration.Input)
 ```
@@ -1705,7 +1715,7 @@ edit grant turned on meanwhile. An approve applies the file as the
 person left it: the approval's tool edit, else the proposal.
 
 ```ts
-const requestToolEditApproval: (request: ToolEditProposal) => Effect<ToolEditApprovalResult, Error, ToolContext>
+const requestToolEditApproval: (request: ToolEditProposal) => Effect<ToolEditApprovalResult, DatabaseAggregateClosed | CellError, ToolContext>
 ```
 
 ## resolveToolPath
@@ -1842,6 +1852,9 @@ const runEntryUnder: (storageRoot: string, runId: string & Brand<"RunId">, relat
 
 ## RunHistoryInconsistent
 
+A run's stored rows break the order or shape its history keeps; the
+`reason` says how and `commit` where, when a row names one.
+
 ```ts
 class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>()(
   'RunHistoryInconsistent',
@@ -1940,19 +1953,11 @@ type RunStorageEntry =
   | { readonly kind: 'invalid'; readonly reason: string };
 ```
 
-## scopedClient
-
-The process client for one attempt under {@link withRequestTimeout}: the
-attempt's scope aborts its requests. Every tool request takes its client
-from here or {@link scopedOkClient}.
-
-```ts
-const scopedClient: Effect<With<HttpClientError, Scope>, never, HttpClient>
-```
-
 ## scopedOkClient
 
-{@link scopedClient} where a non-2xx status fails with a `StatusCodeError`.
+The process client for one attempt under {@link withRequestTimeout}, where
+a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
+its requests.
 
 ```ts
 const scopedOkClient: Effect<With<HttpClientError, Scope>, never, HttpClient>
@@ -2501,6 +2506,8 @@ class ToolRegistry extends Context.Service<ToolRegistry, ToolTable>()(
 ```
 
 ## ToolResult
+
+A tool call's answer as the model reads it ({@link ToolResultSchema}).
 
 ```ts
 type ToolResult = typeof ToolResultSchema.Type;

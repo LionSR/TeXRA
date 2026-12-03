@@ -208,7 +208,7 @@ Decide thinking, effort and mode for one request, over the controls the
 model has on `options.route`.
 
 - The effort is the selection's, else the user's saved level, else
-  {@link DEFAULT_EFFORT}.
+  `medium`.
 - `none` turns thinking off; it is refused on a model that cannot stop
   thinking, as is thinking on a model that never thinks, because on/off
   changes the kind of answer, not its amount.
@@ -325,14 +325,6 @@ function decideModelRoute(
   config: ModelConfig,
   facts: RouteFacts,
 ): ModelRoute
-```
-
-## DEFAULT_EFFORT
-
-The effort used when neither the caller nor the user names one.
-
-```ts
-const DEFAULT_EFFORT: ReasoningEffort.MEDIUM
 ```
 
 ## DEFAULT_MODEL_CAPABILITIES

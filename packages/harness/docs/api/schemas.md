@@ -50,6 +50,9 @@ const ACTIVATED_SKILLS_MAX: 20
 
 ## ActiveSkillSourceScope
 
+Where a skill was found: bundled, the user's, the project's, another
+agent tool's folder, or a custom root.
+
 ```ts
 type ActiveSkillSourceScope =
   (typeof ActiveSkillSourceScopeSchema)['Type'];
@@ -75,6 +78,9 @@ const AGENT_SKILLS_ENABLED_SETTING: { readonly key: "skills.enabled"; readonly s
 
 ## AgentConfig
 
+What a run is: its system text, its tools, its model and its label,
+recorded on its `run.config` so a resume reads nothing else.
+
 ```ts
 type AgentConfig = typeof AgentConfigSchema.Type;
 ```
@@ -97,6 +103,8 @@ const AgentConfigSchema: Struct<{ readonly inputFiles: withDecodingDefault<$Arra
 ```
 
 ## AgentProposalRequest
+
+A request to approve an agent the run proposes to start.
 
 ```ts
 type AgentProposalRequest = (typeof AgentProposalRequestSchema)['Type'];
@@ -132,6 +140,10 @@ type AnsweredBy = typeof AnsweredBySchema.Type;
 
 ## appendTail
 
+Append `chunk` to `current` and keep at most `maxChars` UTF-16 code
+units, truncating at the head. The cap holds on `current` itself, so an
+oversized starting value is trimmed even when `chunk` is empty.
+
 ```ts
 function appendTail(
   current: string,
@@ -142,11 +154,17 @@ function appendTail(
 
 ## APPROVAL_BYPASS_KINDS
 
+The kinds of approval a run can stand granted: shell commands, tool
+edits, and everything (`superYolo`).
+
 ```ts
 const APPROVAL_BYPASS_KINDS: readonly ["bash", "toolEdit", "superYolo"]
 ```
 
 ## APPROVAL_POLICIES
+
+The project's approval policies: `ask` asks a person before a gated
+operation, `yolo` approves it.
 
 ```ts
 const APPROVAL_POLICIES: readonly ["ask", "yolo"]
@@ -183,11 +201,15 @@ type ApprovalBypasser = 'goal' | 'human';
 
 ## ApprovalBypassKind
 
+One of {@link APPROVAL_BYPASS_KINDS}.
+
 ```ts
 type ApprovalBypassKind = (typeof APPROVAL_BYPASS_KINDS)[number];
 ```
 
 ## ApprovalGrants
+
+A run's own approval grants ({@link ApprovalGrantsSchema}).
 
 ```ts
 type ApprovalGrants = typeof ApprovalGrantsSchema.Type;
@@ -209,17 +231,23 @@ interface ApprovalGrantSource {
 
 ## ApprovalPolicy
 
+One of {@link APPROVAL_POLICIES}.
+
 ```ts
 type ApprovalPolicy = typeof ApprovalPolicySchema.Type;
 ```
 
 ## ApprovalPolicySchema
 
+One of {@link APPROVAL_POLICIES}, as stored.
+
 ```ts
 const ApprovalPolicySchema: Literals<readonly ["ask", "yolo"]>
 ```
 
 ## AssembleTraceResult
+
+What a run's trace export answers ({@link AssembleTraceResultSchema}).
 
 ```ts
 type AssembleTraceResult = typeof AssembleTraceResultSchema.Type;
@@ -264,6 +292,8 @@ function attentionOf<View extends SessionView>(
 ```
 
 ## BashRequest
+
+A request to approve one shell command.
 
 ```ts
 type BashRequest = typeof BashRequestSchema.Type;
@@ -335,12 +365,16 @@ function collapseWhitespace(text: string): string
 
 ## CompactionActivityData
 
+One step of a compaction: started, or how it ended.
+
 ```ts
 type CompactionActivityData =
   (typeof CompactionActivityDataSchema)['Type'];
 ```
 
 ## CompactionActivityOutcome
+
+How a compaction ended: every state but `started`.
 
 ```ts
 type CompactionActivityOutcome = Exclude<
@@ -372,6 +406,9 @@ type ConfigTarget = 'global' | 'workspace' | 'local';
 ```
 
 ## ContextStateData
+
+How full the context window is: the input tokens, the window, and
+their ratio as a percentage.
 
 ```ts
 type ContextStateData = typeof ContextStateDataSchema.Type;
@@ -509,11 +546,15 @@ const DISABLED_SKILLS_SETTING: { readonly key: "skills.disabled"; readonly slot:
 
 ## DispatchFacts
 
+How one tool call of a response is dispatched ({@link DispatchFactsSchema}).
+
 ```ts
 type DispatchFacts = typeof DispatchFactsSchema.Type;
 ```
 
 ## DisplayRow
+
+A displayable row as read ({@link DisplayRowSchema}).
 
 ```ts
 type DisplayRow = typeof DisplayRowSchema.Type;
@@ -567,6 +608,8 @@ function escapeText(s: string): string
 ```
 
 ## ExportNode
+
+One node of a run's conversation as an export reads it.
 
 ```ts
 type ExportNode = typeof ExportNodeSchema.Type;
@@ -627,6 +670,8 @@ const FileFieldsSchema: Struct<{ readonly inputFiles: withDecodingDefault<$Array
 
 ## FileLocation
 
+Where a file is: in the workspace, in a run's storage, or outside both.
+
 ```ts
 type FileLocation = typeof FileLocationSchema.Type;
 ```
@@ -677,6 +722,9 @@ type FinishedToolResult = typeof FinishedToolResultSchema.Type;
 
 ## FollowUpContent
 
+One follow-up: a message, a child run's delivery, or a control of the
+run's own (a `/compact`, a model switch).
+
 ```ts
 type FollowUpContent = typeof FollowUpContentSchema.Type;
 ```
@@ -693,6 +741,8 @@ type FollowUpControl = Extract<
 ```
 
 ## FollowUpSender
+
+Who sent a run a follow-up message.
 
 ```ts
 type FollowUpSender = typeof FollowUpSenderSchema.Type;
@@ -890,6 +940,9 @@ function getModelLabel(model: string): string
 
 ## getProposalFileGroups
 
+A proposal's input, context and media files as the labeled groups
+every surface lists.
+
 ```ts
 function getProposalFileGroups(
   data: ProposalFileFields,
@@ -991,6 +1044,8 @@ const HARNESS_INSTRUCTION_KEY: { readonly MISSING_API_KEY: "missingApiKey"; read
 
 ## HarnessInstructionKey
 
+The key of an instruction notice the harness raises.
+
 ```ts
 type HarnessInstructionKey =
   (typeof HARNESS_INSTRUCTION_KEY)[keyof typeof HARNESS_INSTRUCTION_KEY];
@@ -1028,6 +1083,9 @@ const HELPER_MODEL_SETTING: { readonly key: "helperModel"; readonly slot: "globa
 ```
 
 ## InputHistoryRecord
+
+One line a person sent, and when, as the global store's input history
+keeps it.
 
 ```ts
 type InputHistoryRecord = typeof InputHistoryRecordSchema.Type;
@@ -1156,6 +1214,8 @@ const KIMI_CODE_PREFER_SETTING: { readonly key: "kimiCode.prefer"; readonly slot
 
 ## LaunchApproval
 
+What a launch asks of its run's approvals ({@link LaunchApprovalSchema}).
+
 ```ts
 type LaunchApproval = typeof LaunchApprovalSchema.Type;
 ```
@@ -1187,17 +1247,23 @@ function listingTypeOf(
 
 ## LocalRuntimeState
 
+The runs this process drives, as a view input states them.
+
 ```ts
 type LocalRuntimeState = typeof LocalRuntimeStateSchema.Type;
 ```
 
 ## LogLevel
 
+A log row's level.
+
 ```ts
 type LogLevel = typeof LogLevelSchema.Type;
 ```
 
 ## LogMessageType
+
+A message type a `log` row carries ({@link LogMessageTypeSchema}).
 
 ```ts
 type LogMessageType = typeof LogMessageTypeSchema.Type;
@@ -1219,6 +1285,8 @@ type McpToolOutput = typeof McpToolOutputSchema.Type;
 
 ## MediaAttachmentKind
 
+An attachment's media kind: `image` or `document`.
+
 ```ts
 type MediaAttachmentKind = typeof MediaAttachmentKindSchema.Type;
 ```
@@ -1234,14 +1302,10 @@ const MEMORY_ENABLED_SETTING: { readonly key: "memory.enabled"; readonly slot: "
 
 ## MESSAGE_TYPES
 
+What a trace row's message is, which decides how a transcript shows it.
+
 ```ts
 const MESSAGE_TYPES: { readonly THINKING: "thinking"; readonly TOOL_USE: "toolUse"; readonly WEB_SEARCH: "webSearch"; readonly MODEL_RESPONSE: "modelResponse"; readonly USER_MESSAGE: "userMessage"; readonly PROGRESS_STATUS: "progressStatus"; readonly CONTEXT_COMPACTION_ACTIVITY: "contextCompactionActivity"; readonly ERROR: "error"; readonly CONTEXT_MANAGEMENT: "contextManagement"; readonly DEFAULT: "default"; }
-```
-
-## MessageType
-
-```ts
-type MessageType = typeof MessageTypeSchema.Type;
 ```
 
 ## MINIMAX_REGION_SETTING
@@ -1358,16 +1422,6 @@ takes, in the order a summary lists them.
 const NESTED_NOUNS: Readonly<{ readonly agent: "agent"; readonly process: "command"; readonly script: "script"; }>
 ```
 
-## NonNegativeFiniteSchema
-
-A finite number that is zero or more: a USD cost, a utilization ratio, a
-response time in milliseconds. `Finite` refuses NaN and Infinity, which such
-a quantity never is; `Schema.Number` would accept them.
-
-```ts
-const NonNegativeFiniteSchema: Finite
-```
-
 ## NonNegativeIntSchema
 
 A whole number that is zero or more: a count, a size, an offset.
@@ -1422,6 +1476,9 @@ const OutcomeSchema: Union<readonly [Struct<{ readonly kind: Literal<"done">; }>
 
 ## parseApprovalPolicy
 
+A typed-in policy, trimmed and lowercased, or `undefined` when it is
+neither `ask` nor `yolo`.
+
 ```ts
 function parseApprovalPolicy(input: string): ApprovalPolicy | undefined
 ```
@@ -1438,11 +1495,16 @@ type PendingRequest = SessionView['requests'][number];
 
 ## Plan
 
+A plan: one objective document, what to achieve, the approach and a
+verifiable stopping condition.
+
 ```ts
 type Plan = typeof PlanSchema.Type;
 ```
 
 ## PlanApprovalRequest
+
+A request to approve the plan a run proposes.
 
 ```ts
 type PlanApprovalRequest = (typeof PlanApprovalRequestSchema)['Type'];
@@ -1460,11 +1522,15 @@ function planOf(run: {
 
 ## PlanQuotaFailure
 
+Why a plan's quota endpoint answered no usage windows.
+
 ```ts
 type PlanQuotaFailure = typeof PlanQuotaFailureSchema.Type;
 ```
 
 ## PlanQuotaFailureSchema
+
+Why a plan's quota endpoint answered no usage windows.
 
 ```ts
 const PlanQuotaFailureSchema: Literals<readonly ["missing_credentials", "invalid_credentials", "request_failed", "malformed_response"]>
@@ -1482,6 +1548,8 @@ function planSummaryLine(objective: string): string
 
 ## PluginTrustRequest
 
+A request to trust an installed plugin, native code included.
+
 ```ts
 type PluginTrustRequest = typeof PluginTrustRequestSchema.Type;
 ```
@@ -1496,14 +1564,6 @@ function pluralize(
   singular: string,
   plural?: string,
 ): string
-```
-
-## PositiveFiniteSchema
-
-A finite number greater than zero: a spend cap, a positive time budget.
-
-```ts
-const PositiveFiniteSchema: Finite
 ```
 
 ## PositiveIntSchema
@@ -1527,6 +1587,9 @@ function previewLabel(text: string): string
 ```
 
 ## ProcessExit
+
+How a process child ended: its exit code, null without one, and
+whether it timed out.
 
 ```ts
 type ProcessExit = typeof ProcessExitSchema.Type;
@@ -1609,6 +1672,8 @@ interface ProposalFileFields {
 ```
 
 ## ProposalFileGroup
+
+One labeled list of a proposal's files.
 
 ```ts
 interface ProposalFileGroup {
@@ -1739,6 +1804,8 @@ function replayInputs(read: {
 
 ## RequestDecision
 
+A person's or a host's answer to a request a run waits on.
+
 ```ts
 type RequestDecision = typeof RequestDecisionSchema.Type;
 ```
@@ -1850,6 +1917,8 @@ const ResumeRefusalSchema: Union<readonly [Struct<{ readonly kind: Literal<"fini
 
 ## RetryRequest
 
+A request to retry a failed model call, or to cancel it.
+
 ```ts
 type RetryRequest = typeof RetryRequestSchema.Type;
 ```
@@ -1885,6 +1954,8 @@ const RUN_OUTCOME: { readonly COMPLETED: "completed"; readonly CANCELLED: "cance
 ```
 
 ## RunAction
+
+Something a person may do to a run, which its view lists.
 
 ```ts
 type RunAction = typeof RunActionSchema.Type;
@@ -1953,11 +2024,16 @@ const RunEndSchema: Struct<{ readonly outcome: Enum<{ readonly COMPLETED: "compl
 
 ## RunId
 
+A run's id ({@link RunIdSchema}).
+
 ```ts
 type RunId = typeof RunIdSchema.Type;
 ```
 
 ## RunIdentity
+
+What kind of thing a run is: an agent, a process or a background
+script ({@link RunIdentitySchema}).
 
 ```ts
 type RunIdentity = typeof RunIdentitySchema.Type;
@@ -1994,17 +2070,23 @@ const runNoun: (run: { readonly parentId: string | null; readonly identity: { re
 
 ## RunOutcome
 
+How a run ended ({@link RunOutcomeSchema}).
+
 ```ts
 type RunOutcome = typeof RunOutcomeSchema.Type;
 ```
 
 ## RunOutcomeSchema
 
+How a run ended: completed, cancelled or failed.
+
 ```ts
 const RunOutcomeSchema: Enum<{ readonly COMPLETED: "completed"; readonly CANCELLED: "cancelled"; readonly FAILED: "failed"; }>
 ```
 
 ## RunPosition
+
+Where a run stands while it lasts ({@link RunPositionSchema}).
 
 ```ts
 type RunPosition = typeof RunPositionSchema.Type;
@@ -2072,6 +2154,8 @@ interface RunStanding {
 
 ## RunStorageFileLocation
 
+A file under a run's storage directory.
+
 ```ts
 type RunStorageFileLocation =
   (typeof RunStorageFileLocationSchema)['Type'];
@@ -2126,6 +2210,9 @@ const SAVE_MODEL_IO_SETTING: { readonly key: "debug.saveModelIO"; readonly slot:
 
 ## ScriptDeliverySummary
 
+What a finished script reports: its calls' tally, cost, duration,
+files written and failure.
+
 ```ts
 type ScriptDeliverySummary = typeof ScriptDeliverySummarySchema.Type;
 ```
@@ -2153,6 +2240,8 @@ function sessionActivity(view: SessionView): SessionTitleState
 ```
 
 ## SessionRow
+
+Any row of the session's event table, with its envelope.
 
 ```ts
 type SessionRow = typeof SessionRowSchema.Type;
@@ -2338,6 +2427,8 @@ const shortPluginId: (id: string) => string
 
 ## SkillDisplayIssue
 
+A discovery problem as a settings display shows it.
+
 ```ts
 type SkillDisplayIssue = typeof SkillDisplayIssueSchema.Type;
 ```
@@ -2351,6 +2442,8 @@ const SkillDisplayIssueSchema: Struct<{ readonly message: String; readonly path:
 ```
 
 ## SkillDisplayItem
+
+One discovered skill as a settings display lists it.
 
 ```ts
 type SkillDisplayItem = typeof SkillDisplayItemSchema.Type;
@@ -2386,6 +2479,8 @@ function splitContentLines(text: string): string[]
 ```
 
 ## Stage
+
+A script's stage as the view holds it: its card, and how it closed.
 
 ```ts
 type Stage = typeof StageSchema.Type;
@@ -2444,6 +2539,8 @@ const StoredMediaSchema: Struct<{ readonly mimeType: NonEmptyString; readonly di
 ```
 
 ## StreamKind
+
+What a stream carries: a model's thinking or its answer.
 
 ```ts
 type StreamKind = typeof StreamKindSchema.Type;
@@ -2504,6 +2601,8 @@ function toErrorMessage(err: unknown): string
 
 ## TokenUsageStats
 
+A model call's token counts and cost, or a run's sum of them.
+
 ```ts
 type TokenUsageStats = typeof TokenUsageStatsSchema.Type;
 ```
@@ -2523,6 +2622,8 @@ type ToolCallLog = ToolUseLog & {
 ```
 
 ## ToolCallStatus
+
+Where a tool call stands: in progress, completed or failed.
 
 ```ts
 type ToolCallStatus = typeof ToolCallStatusSchema.Type;
@@ -2569,17 +2670,23 @@ type ToolEditContent = typeof ToolEditContentSchema.Type;
 
 ## ToolEditRequest
 
+A request to approve a tool's edit of one file.
+
 ```ts
 type ToolEditRequest = typeof ToolEditRequestSchema.Type;
 ```
 
 ## ToolUseLog
 
+A tool call's card as its rows state it.
+
 ```ts
 type ToolUseLog = typeof ToolUseLogSchema.Type;
 ```
 
 ## TraceDocument
+
+A run's exported trace ({@link TraceDocumentSchema}).
 
 ```ts
 type TraceDocument = Readonly<typeof TraceDocumentSchema.Type>;
@@ -2712,11 +2819,16 @@ function usedUpPlanOf(failure: ModelFailure): UsedUpPlan | undefined
 
 ## UserQuestionAnswers
 
+A person's answers, by question ({@link UserQuestionAnswersSchema}).
+
 ```ts
 type UserQuestionAnswers = typeof UserQuestionAnswersSchema.Type;
 ```
 
 ## UserQuestionAnswersSchema
+
+A person's answers, by question: one option or free text, or several
+for a multi-select question.
 
 ```ts
 const UserQuestionAnswersSchema: $Record<String, Union<readonly [String, $Array<String>]>>
@@ -2724,11 +2836,15 @@ const UserQuestionAnswersSchema: $Record<String, Union<readonly [String, $Array<
 
 ## UserQuestionPrompt
 
+One question a run asks, with its options.
+
 ```ts
 type UserQuestionPrompt = typeof UserQuestionPromptSchema.Type;
 ```
 
 ## UserQuestionRequest
+
+The questions a run asks a person, one to three.
 
 ```ts
 type UserQuestionRequest = (typeof UserQuestionRequestSchema)['Type'];
@@ -2743,6 +2859,8 @@ const WEBSOCKET_OPENAI_SETTING: { readonly key: "websocket.openai"; readonly slo
 ```
 
 ## WorktreeInfo
+
+The worktree a run works in.
 
 ```ts
 type WorktreeInfo = typeof WorktreeInfoSchema.Type;
