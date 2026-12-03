@@ -56,9 +56,14 @@ import { truncatedHexId } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { appendTail } from '@utils/text/appendTail';
 
-import type { LoadedPluginTools } from './mcpConfig';
-
 const CHANNEL = 'mcp';
+
+/** What a server answers once up: its tools, or why none. */
+export interface LoadedPluginTools {
+  readonly tools: ReadonlyMap<string, ITool<Error, PluginToolServices>>;
+  /** Why the server offers no tools (it failed to start). */
+  readonly failure?: string;
+}
 
 /** The revision the client speaks. A server answering another one fails
  *  the start; the official TypeScript SDK answers it from 1.25 on. */
