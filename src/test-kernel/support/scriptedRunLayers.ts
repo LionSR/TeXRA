@@ -36,10 +36,16 @@ import {
 import { routePolicies } from '@agent/runtime/modelAccess/failureInfo';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
+import { RunHistory } from '@shared/session/runHistory';
+import type { RunState } from '@shared/session/runState';
 import { AgentConfigSchema, type RunId } from '@shared/schemas';
 import { MODEL_RETRY_MAX_ATTEMPTS_SETTING } from '@texra-ai/worldline/schemas';
 import { generateRunId } from '@shared/schemas';
-import { noStep, testRunTools } from '@test/support/nativeToolTestLayer';
+import {
+  nativeToolTestLayer,
+  noStep,
+  testRunTools,
+} from '@test/support/nativeToolTestLayer';
 import { buildTestModelConfig } from '@test/support/modelConfigTestUtils';
 import { noopTrace } from '@test/support/noopTrace';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
@@ -394,6 +400,32 @@ export function agentRunTestLayer(init: ScriptedRunInit) {
     }),
   ).pipe(Layer.provideMerge(Layer.succeedContext(init.session)));
 }
+
+/**
+ * What the tool-use loop runs over: the invoker, the run's tools and its own
+ * services, on the session's run history.
+ */
+export const toolUseLoopLayer = (
+  init: ScriptedRunInit,
+  invoker: typeof scriptedInvokerLayer = scriptedInvokerLayer,
+) =>
+  invoker.pipe(
+    Layer.provideMerge(
+      nativeToolTestLayer({
+        run: { runId: init.runId, session: init.session, toolPolicy: {} },
+      }),
+    ),
+    Layer.provideMerge(agentRunTestLayer(init)),
+    Layer.provideMerge(
+      Layer.succeed(RunHistory)(Context.get(init.session, RunHistory)),
+    ),
+  );
+
+/** The calls of a run state's pending response that have finished. */
+export const finishedCallIds = (state: RunState | null | undefined): string[] =>
+  Object.entries(state?.pendingResponse?.records ?? {}).flatMap(([id, call]) =>
+    call.status.kind === 'finished' ? [id] : [],
+  );
 
 /** A run id whose start is already on the session's log; with
  *  `parentId`, a child of that run, whose start goes first. */

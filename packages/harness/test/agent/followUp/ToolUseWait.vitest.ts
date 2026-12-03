@@ -17,13 +17,11 @@ import { Inbox } from '@agent/followUp/Inbox';
 import { SessionRoots } from '@platform/rootedFs';
 import { RunHistory, SessionLog } from '@shared/session/runHistory';
 import { type RunState } from '@shared/session/runState';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import {
-  agentRunTestLayer,
-  scriptedInvokerLayer,
   scriptedModel,
   startedRun,
   textTurn,
+  toolUseLoopLayer,
   type ScriptedModel,
   type ScriptedRunInit,
   type ScriptedAttempt,
@@ -46,19 +44,7 @@ interface LoopInit extends Omit<ScriptedRunInit, 'model'> {
 
 function loopProgram(init: LoopInit, model: ScriptedModel['model']) {
   return Effect.flatMap(openToolUse(), runToolUse).pipe(
-    Effect.provide(
-      scriptedInvokerLayer.pipe(
-        Layer.provideMerge(
-          nativeToolTestLayer({
-            run: { runId: init.runId, session: init.session, toolPolicy: {} },
-          }),
-        ),
-        Layer.provideMerge(agentRunTestLayer({ ...init, model })),
-        Layer.provideMerge(
-          Layer.succeed(RunHistory)(Context.get(init.session, RunHistory)),
-        ),
-      ),
-    ),
+    Effect.provide(toolUseLoopLayer({ ...init, model })),
   );
 }
 
