@@ -11,7 +11,7 @@ import {
   Cause,
   Effect,
   Exit,
-  type ManagedRuntime,
+  ManagedRuntime,
   Result,
   Schema,
   Scope,
@@ -26,7 +26,11 @@ import {
   type RunId,
   type RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
-import type { TranscriptInterest } from '@texra-ai/worldline/transcript';
+import {
+  viewDiagnosticsLayer,
+  withForkFailureReporting,
+  type TranscriptInterest,
+} from '@texra-ai/worldline/transcript';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
@@ -40,10 +44,7 @@ import {
 } from '@texra/shared/session/sessionFrames';
 import type { SurfaceAction } from '@texra/shared/session/surface';
 import { toSignal, type StreamSignal } from '@texra/shared/signals';
-import {
-  installWebviewRuntime,
-  remoteSessionView,
-} from '@texra/shared/session/webviewSessionLayer';
+import { remoteSessionView } from '@texra/shared/session/webviewSessionLayer';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import type { SessionView } from '@texra-ai/worldline/schemas';
 import { Invalid, type BridgeError } from '@texra/shared/session/bridgeErrors';
@@ -125,7 +126,12 @@ const unanswered = (cause: unknown) =>
 export function installWebviewTransport(
   post: (message: SessionWire) => void,
 ): WebviewTransport {
-  const runtime = installWebviewRuntime();
+  // This webview's one Effect runtime, disposed on the shutdown path its
+  // entry drives. Fork failures are reported as in the process runtime, and
+  // the logger is the harness's view logger (the redacting sink).
+  const runtime = withForkFailureReporting(
+    ManagedRuntime.make(viewDiagnosticsLayer),
+  );
   /** This page's name on the channel: a reloaded page is a new client. */
   const self = crypto.randomUUID();
   const sessions = new Map<string, OpenSession>();
