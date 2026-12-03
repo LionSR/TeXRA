@@ -186,9 +186,7 @@ const requestApproval = Effect.fn('PlanTool.requestApproval')(function* (
 ) {
   const requestId = call.requests.nextId();
 
-  yield* Effect.logInfo('Requesting approval for plan objective').pipe(
-    withLogChannel(CHANNEL),
-  );
+  yield* Effect.logInfo('Requesting approval for plan objective');
 
   const { decision: result } = yield* call.requests.open({
     kind: 'planApproval',
@@ -198,9 +196,7 @@ const requestApproval = Effect.fn('PlanTool.requestApproval')(function* (
   });
 
   if (result.action === 'approve') {
-    yield* Effect.logInfo('Plan approved by user').pipe(
-      withLogChannel(CHANNEL),
-    );
+    yield* Effect.logInfo('Plan approved by user');
     return {
       ...executed(
         'Plan approved by the user. Work toward the objective.',
@@ -211,9 +207,7 @@ const requestApproval = Effect.fn('PlanTool.requestApproval')(function* (
   }
 
   if (result.action === 'approve_and_goal') {
-    yield* Effect.logInfo('Plan approved by user with goal mode').pipe(
-      withLogChannel(CHANNEL),
-    );
+    yield* Effect.logInfo('Plan approved by user with goal mode');
     const goal = yield* runPlanAsGoal(
       call,
       plan,
@@ -238,7 +232,6 @@ const requestApproval = Effect.fn('PlanTool.requestApproval')(function* (
     const trimmed = detail?.trim();
     return Effect.logInfo(`Plan approval ${outcome}`).pipe(
       Effect.annotateLogs(trimmed ? { data: trimmed } : {}),
-      withLogChannel(CHANNEL),
       Effect.as(
         errorResult(
           trimmed
@@ -263,7 +256,6 @@ const requestApproval = Effect.fn('PlanTool.requestApproval')(function* (
 
       yield* Effect.logInfo('Plan rejected by user').pipe(
         Effect.annotateLogs({ data: feedback }),
-        withLogChannel(CHANNEL),
       );
 
       return errorResult(
@@ -275,7 +267,7 @@ const requestApproval = Effect.fn('PlanTool.requestApproval')(function* (
       );
     }
   }
-});
+}, withLogChannel(CHANNEL));
 
 const executeUpdate = Effect.fn('PlanTool.executeUpdate')(function* (
   call: RunToolCall,

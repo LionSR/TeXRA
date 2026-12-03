@@ -60,10 +60,10 @@ const createStandalone = Effect.fn('tikzPictures.createStandalone')(function* (
   yield* fs.writeFileString(texLocation.absolutePath, standaloneContent);
   yield* Effect.logDebug(
     `Created standalone LaTeX file: ${texLocation.absolutePath}`,
-  ).pipe(withLogChannel(CHANNEL));
+  );
 
   return texLocation;
-});
+}, withLogChannel(CHANNEL));
 
 /**
  * Extract TikZ pictures with their labels from a LaTeX file
@@ -98,14 +98,12 @@ export const extractTikzPictures = Effect.fn('tikzPictures.extract')(function* (
 
     if (tikzMatches.length > 0) {
       labeledTikzPictures.push([label, tikzMatches]);
-      yield* Effect.logDebug(`Found TikZ picture with label: ${label}`).pipe(
-        withLogChannel(CHANNEL),
-      );
+      yield* Effect.logDebug(`Found TikZ picture with label: ${label}`);
     }
   }
 
   return labeledTikzPictures;
-});
+}, withLogChannel(CHANNEL));
 
 /**
  * Compile the TikZ pictures {@link extractTikzPictures} found in a LaTeX file
@@ -165,14 +163,11 @@ export const compileTikzPictures = Effect.fn('tikzPictures.compile')(function* (
               logTail: compiled.logTail,
             },
           }),
-          withLogChannel(CHANNEL),
         );
         return Result.failVoid;
       }
-      yield* Effect.logDebug(`Successfully compiled: ${compiled.pdfPath}`).pipe(
-        withLogChannel(CHANNEL),
-      );
+      yield* Effect.logDebug(`Successfully compiled: ${compiled.pdfPath}`);
       return Result.succeed(pathToLocationIn(workspaceRoot, compiled.pdfPath));
     }),
   );
-});
+}, withLogChannel(CHANNEL));

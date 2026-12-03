@@ -66,25 +66,19 @@ export const indentLatexFilesInDirectory = Effect.fn(
 > {
   yield* Effect.logDebug(
     `Starting LaTeX indentation process for directory: ${directory}`,
-  ).pipe(withLogChannel(CHANNEL));
+  );
 
   if (!formatter) {
-    yield* Effect.logDebug(
-      'LaTeX formatter disabled; skipping indentation',
-    ).pipe(withLogChannel(CHANNEL));
+    yield* Effect.logDebug('LaTeX formatter disabled; skipping indentation');
     return { status: 'disabled' };
   }
   const { id, configPath: config, run: runFormatter } = formatter;
-  yield* Effect.logDebug(`Formatter: ${id}, Config: ${config}`).pipe(
-    withLogChannel(CHANNEL),
-  );
+  yield* Effect.logDebug(`Formatter: ${id}, Config: ${config}`);
   const progress = yield* LatexProgress;
 
   const fs = yield* FileSystem.FileSystem;
   if (config && (yield* entryTypeIn(fs, config)) === undefined) {
-    yield* Effect.logError(`Formatter config file not found at ${config}`).pipe(
-      withLogChannel(CHANNEL),
-    );
+    yield* Effect.logError(`Formatter config file not found at ${config}`);
     return { status: 'missing-config', configPath: config };
   }
 
@@ -92,21 +86,15 @@ export const indentLatexFilesInDirectory = Effect.fn(
     fullPath: string,
   ) {
     progress(`Indenting ${path.basename(fullPath)}...`, 0);
-    yield* Effect.logDebug(`Processing file: ${fullPath}`).pipe(
-      withLogChannel(CHANNEL),
-    );
+    yield* Effect.logDebug(`Processing file: ${fullPath}`);
 
     // A failed run is `false`. A missing formatter fails the walk with its
     // `ToolMissing`, once, rather than once per file.
     if (yield* runFormatter(fullPath, workspaceRoot, config)) {
-      yield* Effect.logInfo(`Successfully formatted: ${fullPath}`).pipe(
-        withLogChannel(CHANNEL),
-      );
+      yield* Effect.logInfo(`Successfully formatted: ${fullPath}`);
       return Result.succeed(fullPath);
     }
-    yield* Effect.logError(`Failed to format ${fullPath}`).pipe(
-      withLogChannel(CHANNEL),
-    );
+    yield* Effect.logError(`Failed to format ${fullPath}`);
     return Result.fail(fullPath);
   });
 
@@ -125,7 +113,6 @@ export const indentLatexFilesInDirectory = Effect.fn(
       return Effect.logInfo(
         `${indented.length} LaTeX files have been formatted in ${directory}`,
       ).pipe(
-        withLogChannel(CHANNEL),
         Effect.as<IndentLatexResult>({
           status: 'formatted',
           count: indented.length,
@@ -137,9 +124,8 @@ export const indentLatexFilesInDirectory = Effect.fn(
       Effect.logError(
         `Error during indentation process: ${toErrorMessage(err)}`,
       ).pipe(
-        withLogChannel(CHANNEL),
         Effect.as({ status: 'error', error: err } satisfies IndentLatexResult),
       ),
     ),
   );
-});
+}, withLogChannel(CHANNEL));
