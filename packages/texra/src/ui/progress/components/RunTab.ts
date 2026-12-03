@@ -86,9 +86,8 @@ function rowStatus(run: RunView): StatusLook & {
 
 function buildTooltip(run: RunView, nowMs: number): string {
   const modelDisplay = run.identity.kind === 'agent' ? run.modelLabel : null;
-  const worktree = run.worktree;
-  const worktreeDisplay = worktree
-    ? `Worktree: ${getBasename(worktree.workingDirectory)}`
+  const worktreeDisplay = run.workingDirectory
+    ? `Worktree: ${getBasename(run.workingDirectory)}`
     : undefined;
   const mainLine = joinFacts([
     run.label,
@@ -335,8 +334,10 @@ export class RunTab extends LitElement {
                   : nothing
               }
               ${
-                run.worktree
-                  ? html`<worktree-chip .info=${run.worktree}></worktree-chip>`
+                run.workingDirectory
+                  ? html`<worktree-chip
+                      .path=${run.workingDirectory}
+                    ></worktree-chip>`
                   : nothing
               }
               <wa-relative-time

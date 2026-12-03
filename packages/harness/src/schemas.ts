@@ -391,7 +391,6 @@ export {
   UserQuestionAnswersSchema,
   type UserQuestionRequest,
   type UserQuestionPrompt,
-  type WorktreeInfo,
   ToolDependencyStatusSchema,
   type ToolDependencyStatus,
   // The run grant a request offers: the one that answers it, which every
