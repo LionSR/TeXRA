@@ -56,11 +56,11 @@ const IssuedOpSchema = Schema.Struct({
 
 /** What a script's throw carries, as the worker reads it off the realm and
  *  the host reports it. */
-export const ThrownFields = {
+export const ThrownFields = Object.freeze({
   name: Schema.String,
   message: Schema.String,
   stack: Schema.optional(Schema.String),
-};
+});
 
 const ScriptEndSchema = Schema.Union([
   Schema.TaggedStruct('Returned', {
