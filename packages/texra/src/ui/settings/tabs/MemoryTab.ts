@@ -7,6 +7,7 @@ import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import type { MemoryFolderScope } from '@texra/shared/settingsView/memoryViewMessages';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import { TexraSignalElement } from '@ui/litBase';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 
 import { renderStateSettingToggleRow } from '../components/shared/stateSettingRows';
@@ -15,7 +16,7 @@ import { MEMORY_ENABLED_SETTING } from '@texra-ai/worldline/schemas';
 /** A button that opens one memory folder in the system's file manager. */
 const openFolderButton = (folder: MemoryFolderScope, text: string) =>
   renderLabeledActionButton({
-    icon: 'folder-open',
+    icon: ACTION_ICON.openExternal,
     text,
     kind: 'secondary',
     onClick: () =>

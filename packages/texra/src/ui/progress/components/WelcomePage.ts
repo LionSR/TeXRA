@@ -20,6 +20,7 @@ import type {
   HostSnapshot,
   SetupModel,
 } from '@texra/shared/session/hostSnapshot';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { modelAvailabilityLabel, OWN_API_KEYS } from '@ui/copy/modelAccess';
 import {
@@ -264,7 +265,7 @@ export class WelcomePage extends TexraElement {
       ${
         ready
           ? renderRow({
-              lead: waIcon('plus'),
+              lead: waIcon(ACTION_ICON.add),
               name: 'Add more models',
               end: renderLabeledActionButton({
                 id: 'welcomeAddModelsButton',
@@ -380,7 +381,7 @@ export class WelcomePage extends TexraElement {
       </p>`;
     }
     return renderRow({
-      lead: waIcon('magnifying-glass'),
+      lead: waIcon(ACTION_ICON.search),
       name: 'Bring in your projects',
       detail: `TeXRA can read your ${sources} session history to find the folders you worked in.`,
       end: renderLabeledActionButton({

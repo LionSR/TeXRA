@@ -47,6 +47,7 @@ import { type Shell } from './shell';
 import {
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandEntry,
+  desktopCommandIcon,
   dispatchDesktopCommand,
   type DesktopCommandActions,
 } from '../shared/desktopCommandSurface';
@@ -361,7 +362,9 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
         </ul>
         <div class="desktop-empty-workspace-actions">
           ${renderLabeledActionButton({
-            icon: 'folder-open',
+            icon: desktopCommandIcon(
+              DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
+            ),
             text: desktopCommandEntry(
               DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
             ).title,

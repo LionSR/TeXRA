@@ -12,6 +12,7 @@ import { customElement, property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { designTokens } from '@ui/styles';
 import { dropTargetStyles } from '@ui/styles/commonViewStyles';
@@ -96,7 +97,7 @@ export class LaunchAttachments extends LitElement {
                       >${getBasename(file)}</span
                     >${renderIconActionButton({
                       id: `launch-attachment-remove-${index}`,
-                      icon: 'xmark',
+                      icon: ACTION_ICON.dismiss,
                       label: `Remove ${getBasename(file)}`,
                       size: 's',
                       onClick: () => this.detach(file),

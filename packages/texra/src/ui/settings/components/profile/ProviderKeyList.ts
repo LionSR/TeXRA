@@ -8,6 +8,7 @@ import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import type {
   ProviderKeyStatus,
@@ -73,7 +74,7 @@ export class ProviderKeyList extends TexraElement {
       entry.status === 'secret'
         ? renderIconActionButton({
             id: `provider-key-remove-${provider}`,
-            icon: 'trash',
+            icon: ACTION_ICON.delete,
             label: `Remove ${displayName} API key`,
             tooltip: 'Remove key',
             onClick: () =>
@@ -99,7 +100,7 @@ export class ProviderKeyList extends TexraElement {
         })}
         ${renderIconActionButton({
           id: `provider-key-get-${provider}`,
-          icon: 'arrow-up-right-from-square',
+          icon: ACTION_ICON.openExternal,
           label: `Open ${displayName} API key page`,
           tooltip: 'Get API key from provider',
           onClick: () =>

@@ -10,6 +10,7 @@ import {
   truncateSummary,
 } from '@texra-ai/worldline/schemas';
 import { postToMain } from './messageRoutes';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { LOG_LEVEL_LOOK, type LogLevelLook } from '@ui/copy/logLevels';
 import type { IconName } from '@ui/wa/iconNames';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -20,6 +21,7 @@ import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import {
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandEntry,
+  desktopCommandIcon,
 } from '../shared/desktopCommandSurface';
 import {
   DESKTOP_LOG_COMMANDS,
@@ -242,15 +244,15 @@ export function createLogsPane(): LogsPaneController {
             <p class="truncate">${state.meta}</p>
           </div>
           <div class="desktop-log-viewer-actions">
-            ${action('arrows-rotate', 'Refresh', requestSnapshot)}
-            ${action('copy', 'Copy', () =>
+            ${action(ACTION_ICON.refresh, 'Refresh', requestSnapshot)}
+            ${action(ACTION_ICON.copy, 'Copy', () =>
               postToMain({ command: DESKTOP_LOG_COMMANDS.COPY_LOG }),
             )}
-            ${action('file-export', 'Export', () =>
+            ${action(ACTION_ICON.export, 'Export', () =>
               postToMain({ command: DESKTOP_LOG_COMMANDS.EXPORT_LOG }),
             )}
             ${action(
-              'folder-open',
+              desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER),
               desktopCommandEntry(DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER).title,
               () =>
                 postToMain({ command: DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER }),

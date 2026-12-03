@@ -13,6 +13,7 @@ import '@awesome.me/webawesome/dist/components/option/option.js';
 import '@awesome.me/webawesome/dist/components/select/select.js';
 
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages';
 import {
@@ -62,7 +63,7 @@ export class PluginsTab extends TexraSignalElement {
     return html`
       <div slot="actions" class="catalog-toolbar-actions">
         ${renderLabeledActionButton({
-          icon: 'plus',
+          icon: ACTION_ICON.add,
           text: PLUGINS_PAGE.add,
           kind: 'primary',
           onClick: () =>
@@ -142,7 +143,7 @@ export class PluginsTab extends TexraSignalElement {
               }),
           })}
           ${renderLabeledActionButton({
-            icon: 'arrows-rotate',
+            icon: ACTION_ICON.refresh,
             text: PLUGINS_PAGE.recheck,
             kind: 'secondary',
             onClick: () =>

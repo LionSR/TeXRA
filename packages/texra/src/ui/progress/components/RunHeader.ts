@@ -11,6 +11,7 @@ import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
 import { runBypasses } from '@texra-ai/worldline/schemas';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
@@ -312,7 +313,7 @@ export class RunHeader extends TexraElement {
           canStop
             ? renderIconActionButton({
                 id: ELEMENT_IDS.STOP_STREAM_BTN,
-                icon: 'circle-stop',
+                icon: ACTION_ICON.stop,
                 label: 'Stop',
                 tooltip: 'Stop',
                 onClick: () =>
@@ -346,7 +347,7 @@ export class RunHeader extends TexraElement {
       ...(run.actions.includes('rename')
         ? [
             {
-              icon: 'pencil',
+              icon: ACTION_ICON.rename,
               label: TASK_ACTIONS.rename,
               focusesOwn: true,
               activate: () => this.startRename(),
@@ -379,7 +380,7 @@ export class RunHeader extends TexraElement {
       ...(run.actions.includes('delete')
         ? [
             {
-              icon: 'trash',
+              icon: ACTION_ICON.delete,
               label: TASK_ACTIONS.delete(run),
               variant: 'danger',
               dividerBefore: true,
@@ -397,7 +398,7 @@ export class RunHeader extends TexraElement {
     const menu = actionMenu(items);
     const more = renderIconActionButtonParts({
       id: ELEMENT_IDS.HEADER_MORE_BTN,
-      icon: 'ellipsis',
+      icon: ACTION_ICON.more,
       slot: 'trigger',
       label: 'Task actions',
       tooltip: 'Task actions',

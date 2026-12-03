@@ -27,6 +27,7 @@ import {
   REASONING_LEVEL_LABELS,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
@@ -360,7 +361,7 @@ export class ModelPicker extends TexraElement {
       >
         <div class="popover-panel">
           <label class="search popover-panel-head">
-            ${waIcon('magnifying-glass')}
+            ${waIcon(ACTION_ICON.search)}
             <input
               type="text"
               placeholder="Search models"

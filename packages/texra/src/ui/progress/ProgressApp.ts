@@ -36,6 +36,7 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@ui/wa/spinner';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import { shownRun, type Surface } from '@texra/shared/session/surface';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
   FILE_SELECT_CONFIGS,
@@ -165,7 +166,7 @@ export class ProgressApp extends LitElement {
         <div>${requestErrorText(error)}</div>
         ${renderIconActionButton({
           id: 'dismiss-request-notice',
-          icon: 'xmark',
+          icon: ACTION_ICON.dismiss,
           label: 'Dismiss message',
           tooltip: 'Dismiss message',
           onClick: () => {
@@ -198,7 +199,7 @@ export class ProgressApp extends LitElement {
     const newTaskTitle = commandCatalogById['texra.showMainView'].title;
     const newTask = renderIconActionButtonParts({
       id: 'shell-new-task',
-      icon: 'plus',
+      icon: ACTION_ICON.add,
       label: newTaskTitle,
       tooltip: newTaskTitle,
       slot: 'end',
@@ -206,7 +207,7 @@ export class ProgressApp extends LitElement {
     });
     const settings = renderIconActionButtonParts({
       id: 'shell-settings',
-      icon: 'gear',
+      icon: ACTION_ICON.settings,
       label: 'Settings',
       tooltip: 'Settings',
       slot: 'end',
@@ -252,7 +253,7 @@ export class ProgressApp extends LitElement {
     const menu = actionMenu(items);
     const more = renderIconActionButtonParts({
       id: 'shell-more',
-      icon: 'ellipsis',
+      icon: ACTION_ICON.more,
       slot: 'trigger',
       label: 'More',
       tooltip: 'More',
