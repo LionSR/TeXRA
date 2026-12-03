@@ -64,6 +64,7 @@ const SeqSchema = PositiveIntSchema;
  *  first commit", the cursor an empty view starts from. Local: no row
  *  stores one. */
 export const CommitOrdinalSchema = NonNegativeIntSchema;
+/** A position in the session's commit order ({@link CommitOrdinalSchema}). */
 export type CommitOrdinal = typeof CommitOrdinalSchema.Type;
 
 /**
@@ -345,6 +346,8 @@ export const SessionRowDraftSchema = Schema.Union([
 ]);
 /** Every member of a draft union with the envelope columns added. */
 const withEnvelope = Tuple.map(Schema.fieldsAssign(envelope));
+/** A displayable row as read from the store: a display case with its
+ *  envelope columns. */
 export const DisplayRowSchema = Schema.Union([
   RunStartEventSchema.mapFields(Struct.assign(envelope)),
   RunRemovedEventSchema.mapFields(Struct.assign(envelope)),
@@ -355,12 +358,14 @@ export const DisplayRowSchema = Schema.Union([
   ),
   ...DisplayRowDraftSchema.mapMembers(withEnvelope).members,
 ]);
+/** A displayable row as read ({@link DisplayRowSchema}). */
 export type DisplayRow = typeof DisplayRowSchema.Type;
 export const SessionRowSchema = Schema.Union([
   ...DisplayRowSchema.members,
   ...RunRecordEventDraftSchema.mapMembers(withEnvelope).members,
   ...RunHistoryEventDraftSchema.mapMembers(withEnvelope).members,
 ]);
+/** Any row of the session's event table, with its envelope. */
 export type SessionRow = typeof SessionRowSchema.Type;
 
 /**

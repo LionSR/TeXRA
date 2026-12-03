@@ -17,4 +17,5 @@ export const StageSchema = Schema.Struct({
   ),
 });
 
+/** A script's stage as the view holds it: its card, and how it closed. */
 export type Stage = typeof StageSchema.Type;

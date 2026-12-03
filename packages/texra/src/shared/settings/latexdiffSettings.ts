@@ -24,9 +24,8 @@ export const LATEXDIFF_TIMEOUT_SETTING = Object.freeze({
   title: 'latexdiff timeout',
   description:
     'Maximum time (in milliseconds) to allow a single latexdiff invocation to run.',
-  category: 'latexdiff',
   slot: 'workspaceState',
-  surfaces: Object.freeze({ cliConfig: true }),
+  surfaces: Object.freeze({ cliConfig: 'latexdiff' }),
 } as const satisfies TexraSettingRow<number>);
 
 export const LATEXDIFF_MATH_MARKUP_SETTING = Object.freeze({
@@ -34,7 +33,6 @@ export const LATEXDIFF_MATH_MARKUP_SETTING = Object.freeze({
   schema: decodingDefault(MathMarkupSchema, 'coarse'),
   title: 'Math markup in diffs',
   description: 'How latexdiff marks up changes inside math environments.',
-  category: 'latexdiff',
   slot: 'workspaceState',
   choices: Object.freeze({
     off: Object.freeze({ description: 'No markup.' }),
@@ -53,7 +51,6 @@ export const LATEXDIFF_CHANGES_ONLY_SETTING = Object.freeze({
   title: 'Only changed pages in diff PDFs',
   description:
     'Compile diff PDFs with only the pages that contain edits, instead of the full document.',
-  category: 'latexdiff',
   slot: 'workspaceState',
   surfaces: Object.freeze({ settingsView: 'latex' }),
 } as const satisfies TexraSettingRow<boolean>);

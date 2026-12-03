@@ -36,7 +36,7 @@ import {
 } from '@tools/core/inputSchema';
 import { realPathIfPresent } from '@utils/files/fsEntryExists';
 import { formatError } from '@utils/errors/errorMessage';
-import { escapesRoot } from '@utils/core/pathCore';
+import { relativeWithin } from '@utils/core/pathCore';
 
 /**
  * The `working_directory` check: the path is an existing directory. It runs
@@ -185,13 +185,9 @@ export const resolveInvocationFileList = Effect.fn('resolveInvocationFileList')(
           const relative =
             storageRoot === undefined
               ? undefined
-              : path.relative(storageRoot, canonicalPath);
+              : relativeWithin(storageRoot, canonicalPath);
           const storagePath =
-            relative !== undefined &&
-            !escapesRoot(relative) &&
-            !path.isAbsolute(relative)
-              ? path.join(storage, relative)
-              : undefined;
+            relative === undefined ? undefined : path.join(storage, relative);
           if (
             storagePath !== undefined &&
             runStorageLocationUnder(storage, storagePath) === undefined

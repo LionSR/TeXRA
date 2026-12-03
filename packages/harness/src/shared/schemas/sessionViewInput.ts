@@ -18,7 +18,7 @@ import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
  * The read that delivered a durable row: the cold listing, one
  * aggregate's history, or the tail. Only a tail row advances `cursor`.
  */
-export const EventInputSchema = Schema.TaggedStruct('event', {
+const EventInputSchema = Schema.TaggedStruct('event', {
   read: Schema.Literals(['listing', 'aggregate', 'all']),
   event: DisplayRowSchema,
 });
@@ -71,6 +71,7 @@ export type UnreadableRun = typeof UnreadableRunSchema.Type;
 const LocalRuntimeStateSchema = Schema.Struct({
   runsHere: Schema.Array(RunIdSchema),
 });
+/** The runs this process drives, as a view input states them. */
 export type LocalRuntimeState = typeof LocalRuntimeStateSchema.Type;
 
 /**
@@ -83,6 +84,8 @@ export const TranscriptSubscriptionSchema = Schema.Struct({
   id: RunIdSchema,
   fromSeq: NonNegativeIntSchema,
 });
+/** A run whose transcript the view holds, and the seq its history is read
+ *  from ({@link TranscriptSubscriptionSchema}). */
 export type TranscriptSubscription =
   (typeof TranscriptSubscriptionSchema)['Type'];
 
@@ -121,6 +124,7 @@ export const SessionViewInputSchema = Schema.Union([
     existence: ExistenceReconciliationSchema,
   }),
 ]);
+/** One input of the session view ({@link SessionViewInputSchema}). */
 export type SessionViewInput = typeof SessionViewInputSchema.Type;
 
 /**

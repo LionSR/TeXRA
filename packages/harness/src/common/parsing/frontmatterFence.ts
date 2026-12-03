@@ -1,21 +1,33 @@
+// Third-party imports
+import type { Result } from 'effect';
+import { Yaml } from 'effect/encoding';
+
 // Matches a line that is exactly `---`, tolerant of a trailing `\r` so a
 // CRLF-edited file still fences correctly. `$` in multiline mode also
 // matches end-of-string, so a fence line need not be newline-terminated.
 const FENCE_LINE_RE = () => /^---\r?(?:\n|$)/gm;
 
-type FrontmatterFenceSplit =
-  | { kind: 'ok'; frontmatterText: string; body: string }
+/** A markdown file read as frontmatter and body, or which fence it lacks. */
+type FrontmatterFile =
+  | {
+      kind: 'ok';
+      /** The block's YAML value, or why it does not parse. */
+      frontmatter: Result.Result<unknown, Error>;
+      /** The text after the block, trimmed. */
+      body: string;
+    }
   | { kind: 'no-opening-fence' }
   | { kind: 'no-closing-fence' };
 
 /**
- * Split a `---`-delimited frontmatter block off the front of file content.
- * Both delimiters must be `---` on their own line. Only fence-line matching
- * and the returned `frontmatterText` are line-ending-normalized; `body` is a
- * raw substring of the original content, so its bytes (including any CRLF)
- * round-trip unchanged for callers that write it back to disk.
+ * Read a markdown file that opens with a `---`-delimited YAML frontmatter
+ * block (a skill, a plugin's command or agent): the block parsed and the body
+ * trimmed. Both delimiters must be `---` on their own line, and a leading
+ * byte order mark is not part of the opening one. What a missing fence, a
+ * block that does not parse or an empty body means is the caller's.
  */
-export function splitFrontmatterFence(content: string): FrontmatterFenceSplit {
+export function readFrontmatter(file: string): FrontmatterFile {
+  const content = file.replace(/^﻿/, '');
   const fenceLineRe = FENCE_LINE_RE();
   const opening = fenceLineRe.exec(content);
   if (!opening || opening.index !== 0) {
@@ -30,9 +42,9 @@ export function splitFrontmatterFence(content: string): FrontmatterFenceSplit {
 
   return {
     kind: 'ok',
-    frontmatterText: content
-      .slice(opening[0].length, closing.index)
-      .replaceAll('\r\n', '\n'),
-    body: content.slice(closing.index + closing[0].length),
+    frontmatter: Yaml.parse(
+      content.slice(opening[0].length, closing.index).replaceAll('\r\n', '\n'),
+    ),
+    body: content.slice(closing.index + closing[0].length).trim(),
   };
 }

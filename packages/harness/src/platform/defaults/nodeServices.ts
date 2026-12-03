@@ -327,6 +327,9 @@ const supervisedSpawner = Layer.effect(
   }),
 );
 
+/** Node's filesystem, path and child-process services, the spawner
+ *  supervised so a child that outlives its teardown budget is killed and
+ *  reported. */
 export const nodePlatformServices: Layer.Layer<
   FileSystem.FileSystem | Path.Path | ChildProcessSpawner
 > = supervisedSpawner.pipe(

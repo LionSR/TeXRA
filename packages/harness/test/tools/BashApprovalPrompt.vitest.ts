@@ -55,44 +55,42 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     it.effect(
       'a command grant turned on answers the open request it covers',
       () =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            yield* setTestApprovalPolicy('ask');
-            const session = yield* isolatedTestSession();
-            const runId = yield* publishTestRunStart(session);
-            yield* Context.get(session, SessionLog).drained;
-            const requests = yield* watchBashRequests(session);
+        Effect.gen(function* () {
+          yield* setTestApprovalPolicy('ask');
+          const session = yield* isolatedTestSession();
+          const runId = yield* publishTestRunStart(session);
+          yield* Context.get(session, SessionLog).drained;
+          const requests = yield* watchBashRequests(session);
 
-            const request = (command: string) =>
-              guardedToolCall(commandTool, { command }).pipe(
-                Effect.provide(
-                  nativeToolTestLayer({
-                    run: { runId, session, toolPolicy: {} },
-                  }),
-                ),
-              );
-
-            const first = yield* Effect.forkScoped(request('echo first'));
-            yield* requests.firstOpened;
-            expect(requests.opened.map(({ command }) => command)).toEqual([
-              'echo first',
-            ]);
-
-            // The grant's transaction decides the open request; the next
-            // command runs under the grant without asking.
-            yield* Context.get(session, Approvals).change(
-              runId,
-              humanGrant(['bash'], true),
+          const request = (command: string) =>
+            guardedToolCall(commandTool, { command }).pipe(
+              Effect.provide(
+                nativeToolTestLayer({
+                  run: { runId, session, toolPolicy: {} },
+                }),
+              ),
             );
-            expect(yield* Fiber.join(first)).toMatchObject({
-              status: 'executed',
-            });
-            expect(yield* request('echo second')).toMatchObject({
-              status: 'executed',
-            });
-            expect(requests.opened).toHaveLength(1);
-          }),
-        ),
+
+          const first = yield* Effect.forkScoped(request('echo first'));
+          yield* requests.firstOpened;
+          expect(requests.opened.map(({ command }) => command)).toEqual([
+            'echo first',
+          ]);
+
+          // The grant's transaction decides the open request; the next
+          // command runs under the grant without asking.
+          yield* Context.get(session, Approvals).change(
+            runId,
+            humanGrant(['bash'], true),
+          );
+          expect(yield* Fiber.join(first)).toMatchObject({
+            status: 'executed',
+          });
+          expect(yield* request('echo second')).toMatchObject({
+            status: 'executed',
+          });
+          expect(requests.opened).toHaveLength(1);
+        }),
     );
 
     // The grant that approves a request as it opens answers it while it
@@ -101,33 +99,31 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     it.effect(
       'the delegated-work grant turned on answers a waiting call of a tool with no command grant',
       () =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            yield* setTestApprovalPolicy('ask');
-            const session = yield* isolatedTestSession();
-            const runId = yield* publishTestRunStart(session);
-            yield* Context.get(session, SessionLog).drained;
-            const requests = yield* watchBashRequests(session);
+        Effect.gen(function* () {
+          yield* setTestApprovalPolicy('ask');
+          const session = yield* isolatedTestSession();
+          const runId = yield* publishTestRunStart(session);
+          yield* Context.get(session, SessionLog).drained;
+          const requests = yield* watchBashRequests(session);
 
-            const call = yield* Effect.forkScoped(
-              guardedToolCall(callTool, { command: 'echo other' }).pipe(
-                Effect.provide(
-                  nativeToolTestLayer({
-                    run: { runId, session, toolPolicy: {} },
-                  }),
-                ),
+          const call = yield* Effect.forkScoped(
+            guardedToolCall(callTool, { command: 'echo other' }).pipe(
+              Effect.provide(
+                nativeToolTestLayer({
+                  run: { runId, session, toolPolicy: {} },
+                }),
               ),
-            );
-            yield* requests.firstOpened;
-            yield* Context.get(session, Approvals).change(
-              runId,
-              humanGrant(['superYolo'], true),
-            );
-            expect(yield* Fiber.join(call)).toMatchObject({
-              status: 'executed',
-            });
-          }),
-        ),
+            ),
+          );
+          yield* requests.firstOpened;
+          yield* Context.get(session, Approvals).change(
+            runId,
+            humanGrant(['superYolo'], true),
+          );
+          expect(yield* Fiber.join(call)).toMatchObject({
+            status: 'executed',
+          });
+        }),
     );
   },
 );

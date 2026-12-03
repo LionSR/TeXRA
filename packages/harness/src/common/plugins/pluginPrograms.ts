@@ -26,9 +26,10 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, FileSystem, Result } from 'effect';
+import { Effect, FileSystem, Result, Schema } from 'effect';
 
 // Local imports
+import { SkillNameSchema } from '@shared/schemas';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { collapseWhitespace, formatWordList } from '@utils/text/stringUtils';
 
@@ -38,7 +39,7 @@ export const PROGRAMS_DIRECTORY = 'programs';
 
 /** A program's own name, the part after the colon: the grammar of a
  *  plugin's name and of a skill's. */
-const PROGRAM_NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+const isProgramName = Schema.is(SkillNameSchema);
 
 /** The longest description a program may declare: it is listed to the model
  *  at every step that may start the program. */
@@ -306,9 +307,9 @@ export const readPrograms = Effect.fn('readPrograms')(function* ({
       Effect.gen(function* () {
         const refused = (reason: string) => Effect.fail(refusal(entry, reason));
         const base = entry.slice(0, -'.js'.length);
-        if (!PROGRAM_NAME.test(base))
+        if (!isProgramName(base))
           return yield* refused(
-            'its name must be lowercase letters, digits and hyphens',
+            'its name must be lowercase letters, digits and single hyphens, at most 64 characters',
           );
         const declared = yield* readDeclaredFile(path.join(root, entry), USES);
         if (declared === null) return yield* refused('it is no longer there');

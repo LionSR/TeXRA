@@ -2,35 +2,34 @@ import { formatResultCount } from '@texra-ai/worldline/schemas';
 import { Schema } from 'effect';
 import type { SelectItem } from '@cli/tui/ui/Select';
 import {
-  SettingCategorySchema,
-  type SettingCategory,
+  CliConfigGroupSchema,
+  type CliConfigGroup,
   type TexraSettingRow,
 } from '@texra/shared/settings/settingSurfaces';
 
-/** Whether a picked value names a settings group, not a linked form. */
-export const isSettingCategory = Schema.is(SettingCategorySchema);
+/** Whether a picked value names a `/config` group, not a linked form. */
+export const isConfigGroup = Schema.is(CliConfigGroupSchema);
 
-const CONFIG_CATEGORY_LABELS: Readonly<Record<SettingCategory, string>> = {
+const CONFIG_CATEGORY_LABELS: Readonly<Record<CliConfigGroup, string>> = {
   git: 'Git',
   // What a task's agents may do, and the external coding agents' options.
   agents: 'Tasks and agents',
   model: 'Models and providers',
-  latex: 'LaTeX',
   latexdiff: 'latexdiff',
   tools: 'Tools',
-  privacy: 'Privacy',
 };
 
-export function configCategoryLabel(category: SettingCategory): string {
+export function configCategoryLabel(category: CliConfigGroup): string {
   return CONFIG_CATEGORY_LABELS[category];
 }
 
 export function buildConfigCategoryItems(
   entries: readonly TexraSettingRow[],
 ): Array<SelectItem<string>> {
-  const counts = new Map<SettingCategory, number>();
-  for (const entry of entries) {
-    counts.set(entry.category, (counts.get(entry.category) ?? 0) + 1);
+  const counts = new Map<CliConfigGroup, number>();
+  for (const { surfaces } of entries) {
+    const group = surfaces.cliConfig;
+    if (group !== undefined) counts.set(group, (counts.get(group) ?? 0) + 1);
   }
   return Array.from(counts, ([category, count]) => ({
     value: category,

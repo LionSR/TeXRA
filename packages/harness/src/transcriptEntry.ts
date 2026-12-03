@@ -12,9 +12,8 @@
  * - **Cross-process view synchronization**: [`RemoteSessionView`](#remotesessionview)
  *   and [`SessionInputs`](#sessioninputs) keep a renderer's `SessionView` in
  *   sync across an IPC or message transport using ordered event batches
- *   ([`CommitOrdinalSchema`](#commitordinalschema),
- *   [`EventInputSchema`](#eventinputschema)), the other inputs a transport
- *   serves ([`SessionViewInputSchema`](#sessionviewinputschema)), and
+ *   ([`CommitOrdinalSchema`](#commitordinalschema)), the other inputs a
+ *   transport serves ([`SessionViewInputSchema`](#sessionviewinputschema)), and
  *   transcript subscriptions
  *   ([`TranscriptSubscriptionSchema`](#transcriptsubscriptionschema)).
  * - **Transcript row union**: [`TranscriptRow`](#transcriptrow) (with shared
@@ -52,7 +51,6 @@ export { SessionInputs } from '@shared/session/sessionInputs';
 export {
   CommitOrdinalSchema,
   DisplayRowSchema,
-  EventInputSchema,
   SessionViewInputSchema,
   TranscriptSubscriptionSchema,
   type CommitOrdinal,
@@ -119,7 +117,6 @@ export type {
 export type { ToolDisplayKind } from '@shared/tools/toolKind';
 export {
   buildMcpToolName,
-  isMcpToolName,
   normalizeToolName,
 } from '@shared/tools/toolDisplayName';
 // A script's stages and calls, and the children a dispatch card lists.

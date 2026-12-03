@@ -53,6 +53,7 @@ export const TokenUsageStatsSchema = Schema.Struct({
   usagePlan: Schema.optional(Schema.String),
 });
 
+/** A model call's token counts and cost, or a run's sum of them. */
 export type TokenUsageStats = typeof TokenUsageStatsSchema.Type;
 
 /** A usage total under construction: every counter present and writable. */

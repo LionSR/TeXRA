@@ -3,6 +3,7 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 
 // Local imports
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { GETTING_STARTED_ACTION_PRESENTATION } from '@ui/copy/onboarding';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import {
@@ -161,7 +162,7 @@ export function renderProjectStarter(starter: {
         dismiss === undefined
           ? undefined
           : renderIconActionButton({
-              icon: 'xmark',
+              icon: ACTION_ICON.dismiss,
               label: 'Dismiss getting started for this session',
               title: 'Dismiss for this session',
               onClick: dismiss,

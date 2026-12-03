@@ -138,8 +138,6 @@ export const ModelErrorFieldsSchema = Schema.Struct({
   quota: Schema.optional(
     Schema.Struct({
       plan: Schema.NullOr(PlanRouteSchema),
-      /** The plan's tier as the provider names it (ChatGPT's `pro`). */
-      planType: Schema.optional(Schema.String),
       resetsInMs: Schema.optional(CountSchema),
     }),
   ),

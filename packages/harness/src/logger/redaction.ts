@@ -31,6 +31,8 @@ export function formatFatalErrorDetail(error: unknown): string {
   return redactSecrets(detail);
 }
 
+/** `text` with secret assignments, secret-named JSON fields, bearer
+ *  tokens and provider key shapes replaced by `[redacted]`. */
 export function redactSecrets(text: string): string {
   return text
     .replaceAll(

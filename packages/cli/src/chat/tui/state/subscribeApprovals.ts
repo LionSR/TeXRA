@@ -51,11 +51,7 @@ import {
   appendLocalNotice,
   reportRequestDefect,
 } from './transcript';
-import type {
-  Session,
-  HostInteractions,
-  RuntimePresentationEventPayloads,
-} from '@texra-ai/worldline';
+import type { Session, HostInteractions } from '@texra-ai/worldline';
 import { isRequestRejection } from '@texra/controllers/session/hostCallFailure';
 import type { ScopeRunner } from '../../scopeRunner';
 
@@ -85,6 +81,9 @@ interface TuiApprovalStores {
  *  chat's decisions while it is attached. */
 interface TuiHostInteractions extends HostInteractions {
   readonly performHost: (command: HostCommand) => void;
+  /** Close what the host runs for its attachment: the pending-request
+   *  follower and the own-key switches in flight. */
+  readonly dispose: () => void;
 }
 
 /**
@@ -92,15 +91,14 @@ interface TuiHostInteractions extends HostInteractions {
  * reading. Ink owns the terminal while the chat runs, so nothing here writes
  * stdout or stderr.
  */
-export const presentInTranscript: PresentationEventHandlers<RuntimePresentationEventPayloads> =
-  Object.freeze({
-    requestShowError: (payload) =>
-      appendLocalErrorTranscript(shownFailureText(payload)),
-    requestShowInstruction: ({ key, message }) =>
-      appendLocalNotice(
-        `${message}${formatInstructionActionHint(instructionActions(key))}`,
-      ),
-  });
+export const presentInTranscript: PresentationEventHandlers = Object.freeze({
+  requestShowError: (payload) =>
+    appendLocalErrorTranscript(shownFailureText(payload)),
+  requestShowInstruction: ({ key, message }) =>
+    appendLocalNotice(
+      `${message}${formatInstructionActionHint(instructionActions(key))}`,
+    ),
+});
 
 /** Create the TUI's presentation host. */
 export function createTuiHostInteractions(

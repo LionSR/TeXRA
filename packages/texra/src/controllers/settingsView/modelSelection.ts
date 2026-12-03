@@ -23,8 +23,8 @@ import type {
 import {
   isExpensiveModel,
   isFastFirstResponseModel,
-} from '@texra/shared/model/modelPicker';
-import { modelOptionsFrom } from '@texra/model/modelOptions';
+  modelOptionsFrom,
+} from '@texra/model/modelOptions';
 import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
 
 import { SettingsRequestFailed } from './settingsHostBindings';

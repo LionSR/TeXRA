@@ -24,6 +24,8 @@ export interface ConfigStore {
   set(key: string, value: unknown): Effect.Effect<void, Error>;
 }
 
+/** The three files a {@link JsonConfigProvider} reads and writes, and the
+ *  catalog their keys resolve against. */
 export interface JsonConfigProviderOptions {
   workspace: ConfigStore;
   global: ConfigStore;

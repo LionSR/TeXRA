@@ -92,6 +92,9 @@ export const compileForDisplay = Effect.fn('latexPreview.compileForDisplay')(
       ),
     );
     if (built.ok) return built.pdfPath;
+    // Channel this log only, not the aspect: `compileLatex2Pdf` above logs
+    // without a channel so it takes the caller's, and an aspect here would
+    // re-channel its lines to `latexPreview`.
     yield* Effect.logError(
       `LaTeX build failed for ${sourcePath}:\n${built.logTail}`,
     ).pipe(withLogChannel(CHANNEL));
@@ -162,14 +165,14 @@ const deleteWithAuxFiles = Effect.fn('latexPreview.deleteWithAuxFiles')(
           `Failed to list the build files of ${filePath}`,
         )(error).pipe(Effect.as(new Set<string>())),
       ),
-      withLogChannel(CHANNEL),
     );
     yield* removeBestEffort(
       yield* FileSystem.FileSystem,
       [filePath, ...auxFiles],
       'temp file',
-    ).pipe(withLogChannel(CHANNEL));
+    );
   },
+  withLogChannel(CHANNEL),
 );
 
 /** Remove `filePath` and its LaTeX auxiliary files when the entry's files
@@ -226,14 +229,11 @@ const readFileWithFallback = Effect.fn('latexPreview.readFileWithFallback')(
           ? Effect.succeed(fallback)
           : Effect.logWarning(
               `Failed to read ${filePath}; previewing held content (saved hand edits may be missing): ${toErrorMessage(error)}`,
-            ).pipe(
-              withLogChannel(CHANNEL),
-              Effect.annotateLogs({ data: error }),
-              Effect.as(fallback),
-            ),
+            ).pipe(Effect.annotateLogs({ data: error }), Effect.as(fallback)),
       ),
     );
   },
+  withLogChannel(CHANNEL),
 );
 
 /**

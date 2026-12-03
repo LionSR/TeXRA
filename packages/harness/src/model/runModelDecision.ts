@@ -17,8 +17,10 @@ const RUN_MODEL_REASONS = {
   { readonly rank: number; readonly fallback: 'reject' | 'notice' | 'silent' }
 >;
 
+/** Where a candidate model came from, which decides its precedence. */
 export type RunModelDecisionReason = keyof typeof RUN_MODEL_REASONS;
 
+/** One place a run's model may come from; an empty `model` is skipped. */
 export interface RunModelCandidate {
   readonly model?: string | null;
   readonly reason: RunModelDecisionReason;
@@ -63,6 +65,12 @@ function normalizeCandidate(
   return model ? { ...candidate, model } : null;
 }
 
+/**
+ * A run's model from its candidates: the highest-precedence one decides
+ * alone, and when `isRunnable` refuses it, the access-list default replaces
+ * it, with a notice or silently, unless a person named it. `null` when no
+ * candidate names a model.
+ */
 export function decideRunModel(
   candidates: readonly RunModelCandidate[],
   isRunnable: (model: string) => boolean = () => true,

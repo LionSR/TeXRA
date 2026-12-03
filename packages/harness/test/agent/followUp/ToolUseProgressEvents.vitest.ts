@@ -16,14 +16,13 @@ import type { AgentEvent } from '@shared/session/agentEvent';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import { RunHistory, SessionLog } from '@shared/session/runHistory';
 import { ContextTool } from '@tools/codemode/ContextTool';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import {
-  agentRunTestLayer,
   scriptedInvokerLayer,
   scriptedModel,
   startedRun,
   textTurn,
   toolCallTurn,
+  toolUseLoopLayer,
   type ScriptedRunInit,
   type ScriptedAttempt,
 } from '@test/support/scriptedRunLayers';
@@ -50,19 +49,7 @@ const runScript = Effect.fn('test.runScript')(function* (
   const { model, attempts } = scriptedModel(init.script);
   const result = yield* Effect.flatMap(openToolUse(), runToolUse).pipe(
     Effect.provide(
-      invoker.pipe(
-        Layer.provideMerge(
-          nativeToolTestLayer({
-            run: { runId: init.runId, session: init.session, toolPolicy: {} },
-          }),
-        ),
-        Layer.provideMerge(
-          agentRunTestLayer({ stopAfterCycle: true, ...init, model }),
-        ),
-        Layer.provideMerge(
-          Layer.succeed(RunHistory)(Context.get(init.session, RunHistory)),
-        ),
-      ),
+      toolUseLoopLayer({ stopAfterCycle: true, ...init, model }, invoker),
     ),
   );
   const state = yield* Context.get(init.session, RunHistory)
@@ -89,31 +76,19 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const events: AgentEvent[] = [];
             yield* openToolUse().pipe(
               Effect.provide(
-                scriptedInvokerLayer.pipe(
-                  Layer.provideMerge(
-                    nativeToolTestLayer({
-                      run: { runId, session, toolPolicy: {} },
-                    }),
-                  ),
-                  Layer.provideMerge(
-                    agentRunTestLayer({
-                      runId,
-                      session,
-                      model: scriptedModel([]).model,
-                      logger: new TraceEmitter((event) => events.push(event)),
-                      mediaFiles: ['figure.png'],
-                      scriptCall: {
-                        code: 'return 1;',
-                        title: 'draft',
-                        tools: [],
-                        kind: 'background',
-                      },
-                    }),
-                  ),
-                  Layer.provideMerge(
-                    Layer.succeed(RunHistory)(Context.get(session, RunHistory)),
-                  ),
-                ),
+                toolUseLoopLayer({
+                  runId,
+                  session,
+                  model: scriptedModel([]).model,
+                  logger: new TraceEmitter((event) => events.push(event)),
+                  mediaFiles: ['figure.png'],
+                  scriptCall: {
+                    code: 'return 1;',
+                    title: 'draft',
+                    tools: [],
+                    kind: 'background',
+                  },
+                }),
               ),
             );
             expect(

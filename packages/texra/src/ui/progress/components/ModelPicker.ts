@@ -16,7 +16,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import '@awesome.me/webawesome/dist/components/popover/popover.js';
 
 // Local imports
-import { selectModel, type ReasoningEffort } from '@texra-ai/llm';
+import { modelRefOf, selectModel, type ReasoningEffort } from '@texra-ai/llm';
 import {
   getModelLabel,
   isModelOptionAvailable,
@@ -25,9 +25,9 @@ import {
   effectiveReasoningLevel,
   modelChoiceWithEffort,
   REASONING_LEVEL_LABELS,
-  modelRefOf,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
@@ -361,7 +361,7 @@ export class ModelPicker extends TexraElement {
       >
         <div class="popover-panel">
           <label class="search popover-panel-head">
-            ${waIcon('magnifying-glass')}
+            ${waIcon(ACTION_ICON.search)}
             <input
               type="text"
               placeholder="Search models"

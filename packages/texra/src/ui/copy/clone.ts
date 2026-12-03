@@ -5,13 +5,13 @@
  * type, the editor offers buttons.
  */
 import type { OverleafCloneOutcome } from '@latex/overleafClone';
-import {
-  OVERLEAF_GIT_TOKEN_URL,
-  OVERLEAF_TOKEN_DOCS_URL,
-  type OverleafRemote,
-} from '@latex/overleafProject';
+import type { OverleafRemote } from '@latex/overleafProject';
 import { installAdvice } from '@texra/shared/constants/latexToolchain';
 import type { OsPlatform } from '@texra/shared/osPlatform';
+
+const OVERLEAF_GIT_TOKEN_URL = 'https://www.overleaf.com/user/settings';
+const OVERLEAF_TOKEN_DOCS_URL =
+  'https://docs.overleaf.com/integrations-and-add-ons/git-integration-and-github-synchronization/git-integration/git-integration-authentication-tokens';
 
 /** The service a clone talks to, as its outcome lines name it. */
 export function cloneProviderLabel(

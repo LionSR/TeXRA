@@ -20,6 +20,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 
 // Local imports
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
   runNoticeText,
@@ -193,7 +194,7 @@ export class RunTab extends LitElement {
     const menuItems: ActionMenuItem[] = [];
     if (run.actions.includes('rename')) {
       menuItems.push({
-        icon: 'pencil',
+        icon: ACTION_ICON.rename,
         label: TASK_ACTIONS.rename,
         focusesOwn: true,
         activate: () => this.startRename(),
@@ -201,7 +202,7 @@ export class RunTab extends LitElement {
     }
     if (this.removable) {
       menuItems.push({
-        icon: 'trash',
+        icon: ACTION_ICON.delete,
         label: TASK_ACTIONS.delete(run),
         variant: 'danger',
         activate: () =>
@@ -216,7 +217,7 @@ export class RunTab extends LitElement {
     const menu = actionMenu(menuItems);
     const actions = renderIconActionButtonParts({
       id: 'run-tab-actions',
-      icon: 'ellipsis',
+      icon: ACTION_ICON.more,
       slot: 'trigger',
       label: `Actions for ${noun} ${runTitle}`,
       tooltip: `${Str.capitalize(noun)} actions`,

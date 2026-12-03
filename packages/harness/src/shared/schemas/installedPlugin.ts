@@ -59,6 +59,8 @@ export const InstalledPluginSchema = Schema.Struct({
    *  one write changes both, and removing the plugin removes its trust. */
   trust: Schema.optional(PluginTrustSchema),
 });
+/** One installed plugin's record: where it came from, whether it is
+ *  enabled, and the trust a person last gave it. */
 export type InstalledPlugin = typeof InstalledPluginSchema.Type;
 
 /**

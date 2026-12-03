@@ -3,10 +3,9 @@ import * as path from 'node:path';
 
 // Third-party imports
 import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
-import { Yaml } from 'effect/encoding';
 
 // Local imports - common
-import { splitFrontmatterFence } from '@common/parsing/frontmatterFence';
+import { readFrontmatter } from '@common/parsing/frontmatterFence';
 import { SKILL_FILE_NAME, SkillNameSchema } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { collapseWhitespace } from '@utils/text/stringUtils';
@@ -60,44 +59,45 @@ class SkillFrontmatterError extends Schema.TaggedError<SkillFrontmatterError>()(
 function extractFrontmatter(
   content: string,
 ): Result.Result<ExtractedFrontmatter, SkillFrontmatterError> {
-  const split = splitFrontmatterFence(content);
-  if (split.kind === 'no-opening-fence') {
+  const read = readFrontmatter(content);
+  if (read.kind === 'no-opening-fence') {
     return Result.fail(
       new SkillFrontmatterError({
         message: 'SKILL.md must start with YAML frontmatter',
       }),
     );
   }
-  if (split.kind === 'no-closing-fence') {
+  if (read.kind === 'no-closing-fence') {
     return Result.fail(
       new SkillFrontmatterError({
         message: 'SKILL.md frontmatter is missing a closing delimiter',
       }),
     );
   }
-
-  const body = split.body.trim();
-  if (!body) {
+  if (!read.body) {
     return Result.fail(
       new SkillFrontmatterError({
         message: 'SKILL.md body must be non-empty',
       }),
     );
   }
-
-  const parsed = Yaml.parse(split.frontmatterText);
-  if (Result.isFailure(parsed)) {
+  if (Result.isFailure(read.frontmatter)) {
     return Result.fail(
       new SkillFrontmatterError({
-        message: `Invalid SKILL.md frontmatter: ${parsed.failure.message}`,
-        cause: parsed.failure,
+        message: `Invalid SKILL.md frontmatter: ${read.frontmatter.failure.message}`,
+        cause: read.frontmatter.failure,
       }),
     );
   }
 
-  return Result.succeed({ frontmatter: parsed.success, body });
+  return Result.succeed({
+    frontmatter: read.frontmatter.success,
+    body: read.body,
+  });
 }
 
+/** `error`: a skill or a source that could not be read or loaded;
+ *  `warning`: one loaded or skipped with something worth fixing. */
 export type SkillIssueSeverity = 'error' | 'warning';
 
 /**
@@ -109,6 +109,8 @@ export type SkillIssueSeverity = 'error' | 'warning';
  */
 export type SkillIssueCode = 'source_error' | 'read_error';
 
+/** A problem skill discovery found: its message, and the skill or path
+ *  it concerns when it names one. */
 export interface SkillLoadIssue {
   severity: SkillIssueSeverity;
   code?: SkillIssueCode;
@@ -228,16 +230,15 @@ export function loadCommandFile(
   const directoryName = path.basename(file, '.md');
   return FileSystem.FileSystem.use((fs) => fs.readFileString(file)).pipe(
     Effect.map((content): LoadedSkill => {
-      const split = splitFrontmatterFence(content);
-      const parsed =
-        split.kind === 'ok' ? Yaml.parse(split.frontmatterText) : undefined;
+      const read = readFrontmatter(content);
+      const parsed = read.kind === 'ok' ? read.frontmatter : undefined;
       const frontmatter =
         parsed !== undefined &&
         Result.isSuccess(parsed) &&
         Predicate.isObject(parsed.success)
           ? parsed.success
           : {};
-      const body = (split.kind === 'ok' ? split.body : content).trim();
+      const body = read.kind === 'ok' ? read.body : content.trim();
       const nameResult = normalizeSkillName(undefined, directoryName, file);
       if (!nameResult.name) return { errors: nameResult.errors };
       if (!body)

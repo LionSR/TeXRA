@@ -56,19 +56,12 @@ import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import { linkOver, type Linked, type ServiceLink } from './client';
 import type { WindowClient } from './windowHost';
-import type {
-  Session,
-  SessionHost,
-  RuntimePresentationEventPayloads,
-} from '@texra-ai/worldline';
+import type { Session, SessionHost } from '@texra-ai/worldline';
 
 /** Each runtime notice as the window call that carries it. */
 const CHANNEL = 'service';
 
-const NOTICE_OF: PresentationEventHandlers<
-  RuntimePresentationEventPayloads,
-  Notice
-> = {
+const NOTICE_OF: PresentationEventHandlers<Notice> = {
   requestShowInstruction: (payload) => ({
     event: 'requestShowInstruction',
     payload,

@@ -7,9 +7,9 @@ import { ModelError } from '@texra-ai/llm';
 import { RouteUnavailable } from '@texra-ai/worldline/host';
 import { classifyAgentError } from '@agent/runtime/agentErrorClassification';
 import { DatabaseWriteFailed } from '@shared/session/database';
+import { errnoError } from '@test/support/fsTestUtils';
 
-const diskFull: NodeJS.ErrnoException = new Error('write failed');
-diskFull.code = 'ENOSPC';
+const diskFull = errnoError('ENOSPC', 'write failed');
 
 /** SQLite's own full disk (`SQLITE_FULL`) as the store's write raises it: a
  *  store capped at its current size takes one more page, and the driver's

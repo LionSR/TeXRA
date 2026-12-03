@@ -1,7 +1,11 @@
 import { Result, Schema, SchemaGetter } from 'effect';
 
+/** The project's approval policies: `ask` asks a person before a gated
+ *  operation, `yolo` approves it. */
 export const APPROVAL_POLICIES = Object.freeze(['ask', 'yolo'] as const);
+/** One of {@link APPROVAL_POLICIES}, as stored. */
 export const ApprovalPolicySchema = Schema.Literals(APPROVAL_POLICIES);
+/** One of {@link APPROVAL_POLICIES}. */
 export type ApprovalPolicy = typeof ApprovalPolicySchema.Type;
 /**
  * The tolerant input form of {@link ApprovalPolicySchema}: the one place
@@ -23,6 +27,8 @@ const ApprovalPolicyInputSchema = Schema.String.pipe(
 /** What a project that set no policy runs under: its agents' commands and
  *  edits run without asking. A person narrows it to `ask`. */
 export const APPROVAL_POLICY_DEFAULT: ApprovalPolicy = 'yolo';
+/** A typed-in policy, trimmed and lowercased, or `undefined` when it is
+ *  neither `ask` nor `yolo`. */
 export function parseApprovalPolicy(input: string): ApprovalPolicy | undefined {
   const parsed = Schema.decodeUnknownResult(ApprovalPolicyInputSchema)(input);
   return Result.getOrUndefined(parsed);

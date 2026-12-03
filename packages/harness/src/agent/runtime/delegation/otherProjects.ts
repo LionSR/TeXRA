@@ -17,6 +17,8 @@ export type StartInProject = (
   start: typeof StartRequestSchema.Type,
 ) => Effect.Effect<RunId, Error>;
 
+/** How a run starts a task in another project: a host that holds several
+ *  projects provides it; by default a start fails with a `ToolError`. */
 export const OtherProjects = Context.Reference<StartInProject>(
   '@texra-ai/worldline/session/OtherProjects',
   {

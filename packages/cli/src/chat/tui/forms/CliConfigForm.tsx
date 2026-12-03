@@ -31,7 +31,7 @@ import {
   settingEnumOptions,
 } from '@texra/shared/settingsView/settingRows';
 import type {
-  SettingCategory,
+  CliConfigGroup,
   TexraSettingRow,
 } from '@texra/shared/settings/settingSurfaces';
 import type { ProcessServices } from '@texra-ai/worldline/host';
@@ -39,7 +39,7 @@ import type { ProcessServices } from '@texra-ai/worldline/host';
 import {
   buildConfigCategoryItems,
   configCategoryLabel,
-  isSettingCategory,
+  isConfigGroup,
 } from './configCategories';
 import { renderAsyncListFormTransient } from './_shared/FormFrame';
 import { ListForm } from './_shared/ListForm';
@@ -199,17 +199,17 @@ type ConfigFormMode =
   | { readonly kind: 'categories' }
   | { readonly kind: 'api-keys' }
   | { readonly kind: 'skills' }
-  | { readonly kind: 'list'; readonly category: SettingCategory }
+  | { readonly kind: 'list'; readonly category: CliConfigGroup }
   | {
       readonly kind: 'enum';
       readonly entry: TexraSettingRow;
-      readonly category: SettingCategory;
+      readonly category: CliConfigGroup;
     }
   | {
       readonly kind: 'text';
       readonly entry: TexraSettingRow;
       readonly isNumber: boolean;
-      readonly category: SettingCategory;
+      readonly category: CliConfigGroup;
     };
 
 function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
@@ -348,7 +348,7 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
             setMode({ kind: 'api-keys' });
             return;
           }
-          if (isSettingCategory(category)) setMode({ kind: 'list', category });
+          if (isConfigGroup(category)) setMode({ kind: 'list', category });
         }}
         onCancel={props.onClose}
       />
@@ -357,7 +357,7 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
 
   const { category } = mode;
   const categoryEntries = TEXRA_SETTINGS.cliRows.filter(
-    (entry) => entry.category === category,
+    (entry) => entry.surfaces.cliConfig === category,
   );
   // `mode.category` always comes from `buildConfigCategoryItems`, so a
   // selected category always has at least one entry — no empty-list guard

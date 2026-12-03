@@ -29,7 +29,7 @@ import { seedEditedFiles, seedRunRecord } from '@test/support/runRecordSeeds';
 import {
   FakeHost,
   SessionGraph,
-  sessionHandleOf,
+  testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
 
@@ -111,10 +111,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               // The record states the outcome the run ended on (null for
               // none) beside whether a resume continues it. A document task
               // that ended is finished; one that has not, resumes.
-              const session = yield* Effect.flatMap(
-                TestSession,
-                sessionHandleOf,
-              );
+              const session = yield* testSessionHandle;
               const outcomes = [
                 ['b1b1b1', RUN_OUTCOME.CANCELLED],
                 ['b2b2b2', RUN_OUTCOME.FAILED],
@@ -148,10 +145,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           'does not surface missing files or persisted paths outside the workspace',
           () =>
             Effect.gen(function* () {
-              const session = yield* Effect.flatMap(
-                TestSession,
-                sessionHandleOf,
-              );
+              const session = yield* testSessionHandle;
               const root = yield* Effect.promise(() =>
                 makeTempDir('texra-history-root-', tempDirs),
               );

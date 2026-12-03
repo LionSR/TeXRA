@@ -7,6 +7,7 @@ import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
 import { html, nothing, render } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
 import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { isCommitEnter } from '@ui/wa/keyActivation';
@@ -184,7 +185,7 @@ export function createDesktopCommandPalette({
     render(
       html`
         <div class="desktop-command-palette-search">
-          ${waIcon('magnifying-glass', {
+          ${waIcon(ACTION_ICON.search, {
             className: 'desktop-command-palette-search-icon',
           })}
           <wa-input

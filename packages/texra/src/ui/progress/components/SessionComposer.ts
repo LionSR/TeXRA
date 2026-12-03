@@ -32,6 +32,7 @@ import {
   type FollowUpDraft,
   type Surface,
 } from '@texra/shared/session/surface';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
   clipboardImageFiles,
@@ -572,7 +573,7 @@ export class SessionComposer extends TexraElement {
             })}
             ${renderIconActionButton({
               id: 'composer-record',
-              icon: this.recording ? 'circle-stop' : 'microphone',
+              icon: this.recording ? ACTION_ICON.stop : 'microphone',
               label: this.recording ? 'Stop recording' : 'Dictate',
               tooltip: this.recording ? 'Stop recording' : 'Dictate',
               className: this.recording ? 'recording' : '',

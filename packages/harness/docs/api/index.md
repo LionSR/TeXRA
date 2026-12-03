@@ -74,6 +74,8 @@ interface AgentPlatform {
 
 ## AgentRuntimeEmitOptions
 
+How a notice is shown beyond its payload (`Notices.emit`).
+
 ```ts
 interface AgentRuntimeEmitOptions {
   /**
@@ -210,7 +212,6 @@ interface HostInteractions {
    * and when it withholds approval-gated tools from a run.
    */
   readonly approvalPromptsUnavailable?: boolean;
-  dispose?(): void;
 }
 ```
 
@@ -565,6 +566,9 @@ interface RunDeletion {
 
 ## RunEnd
 
+How a run's activation ended: its outcome, its classified error, its
+usage and its output ({@link RunEndSchema}).
+
 ```ts
 type RunEnd = typeof RunEndSchema.Type;
 ```
@@ -623,6 +627,8 @@ interface RunRecords {
 ```
 
 ## RuntimePresentationEvent
+
+The name of a notice the runtime asks a host to show.
 
 ```ts
 type RuntimePresentationEvent = keyof RuntimePresentationEventPayloads;
@@ -755,7 +761,7 @@ session cannot ask: its policy denies every request and offers no
 approval-gated tool.
 
 ```ts
-interface SessionHost extends Omit<HostInteractions, 'dispose'> {
+interface SessionHost extends HostInteractions {
   /** Answers each request a run of the session waits on. */
   readonly approve?: ApprovalHandler;
 }
@@ -829,8 +835,13 @@ class Sessions extends Context.Service<
 
 ## SkillSourceOptions
 
+A process's own skill roots beside the ones it discovers.
+
 ```ts
 interface SkillSourceOptions {
+  /** Custom skill roots, which take precedence over project, user and
+   *  bundled skills; a relative path resolves from the workspace, else the
+   *  home directory. */
   readonly additionalPaths?: readonly string[];
 }
 ```

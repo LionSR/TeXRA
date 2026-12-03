@@ -1,4 +1,5 @@
 import type { HostCommand } from '@texra/shared/session/hostRequest';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { formatTaskDiagnostics } from '@ui/copy/taskDiagnostics';
@@ -46,14 +47,14 @@ const hostAction =
 
 const OPEN_RUN_STORAGE_ACTION: RunMenuAction = Object.freeze({
   action: 'openRunStorage',
-  icon: 'folder-open',
+  icon: ACTION_ICON.openExternal,
   label: TASK_ACTIONS.openFolder,
   activate: hostAction('openRunStorage'),
 });
 
 const EXPORT_TRANSCRIPT_ACTION: RunMenuAction = Object.freeze({
   action: 'export',
-  icon: 'file-export',
+  icon: ACTION_ICON.export,
   label: 'Export conversation…',
   activate: hostAction('exportTranscript'),
 });
@@ -62,7 +63,7 @@ const EXPORT_TRANSCRIPT_ACTION: RunMenuAction = Object.freeze({
  *  A clipboard write the header makes itself, with no round trip. */
 const COPY_DIAGNOSTICS_ACTION: RunMenuAction = Object.freeze<RunMenuAction>({
   action: 'copy',
-  icon: 'copy',
+  icon: ACTION_ICON.copy,
   label: TASK_ACTIONS.copyDiagnostics,
   activate: (run, target) => target.copy(formatTaskDiagnostics(run)),
 });

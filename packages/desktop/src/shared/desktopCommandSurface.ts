@@ -1,5 +1,8 @@
 import { Schema } from 'effect';
-import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
+import {
+  settingsTargetParts,
+  type SettingsTarget,
+} from '@texra/shared/settingsView/settingsTarget';
 import {
   COMMAND_CATEGORY,
   commandCatalogById,
@@ -8,6 +11,7 @@ import {
   type CommandId,
   type SettingsTabCommandId,
 } from '@texra/shared/commands/catalog';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
 import { SETTINGS_NAV_ENTRIES } from '@ui/settings/settingsNav';
 import { texraGuideUrl } from '@ui/copy/guide';
@@ -151,10 +155,10 @@ const DESKTOP_COMMAND_ICONS = {
   [DESKTOP_LOCAL_COMMANDS.SAVE_FILE]: 'floppy-disk',
   [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: 'folder-open',
   [DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT]: 'folder',
-  'texra.showMainView': 'pencil',
+  'texra.showMainView': ACTION_ICON.add,
   [DESKTOP_LOCAL_COMMANDS.SHOW_LOGS]: 'file-lines',
-  [DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER]: 'folder',
-  'texra.showDashboard': 'gear',
+  [DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER]: ACTION_ICON.openExternal,
+  'texra.showDashboard': ACTION_ICON.settings,
   [DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR]: 'terminal',
   [DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL]: 'folder-tree',
   [DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS]: 'book',
@@ -172,9 +176,10 @@ const settingsPageIcons = new Map<string, IconName>(
   SETTINGS_NAV_ENTRIES.map(({ panel, icon }) => [panel, icon]),
 );
 
-function commandIcon(id: DesktopCommandId): IconName {
+/** Command `id`'s icon, on the palette and on every button that runs it. */
+export function desktopCommandIcon(id: DesktopCommandId): IconName {
   if (!isSettingsCommand(id)) return DESKTOP_COMMAND_ICONS[id];
-  const page = settingsTabByCommand[id].split('/')[0] ?? '';
+  const { page } = settingsTargetParts(settingsTabByCommand[id]);
   const icon = SETTINGS_SECTION_ICONS[id] ?? settingsPageIcons.get(page);
   if (!icon) throw new Error(`No settings page icon for ${id}`);
   return icon;
@@ -219,7 +224,7 @@ export function paletteEntries(platform: OsPlatform): DesktopPaletteEntry[] {
       id,
       label: entry.shortTitle ?? entry.title,
       category: entry.category,
-      icon: commandIcon(id),
+      icon: desktopCommandIcon(id),
       ...(accelerator && { accelerator }),
     };
   });

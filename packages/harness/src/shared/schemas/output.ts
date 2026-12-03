@@ -27,8 +27,10 @@ export const FileLocationSchema = Schema.Union([
   ExternalFileLocationSchema,
 ]);
 
+/** A file under a run's storage directory. */
 export type RunStorageFileLocation =
   (typeof RunStorageFileLocationSchema)['Type'];
+/** Where a file is: in the workspace, in a run's storage, or outside both. */
 export type FileLocation = typeof FileLocationSchema.Type;
 
 // ============================================================================

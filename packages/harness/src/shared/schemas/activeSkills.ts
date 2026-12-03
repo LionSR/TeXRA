@@ -23,5 +23,7 @@ export const ActiveSkillSourceScopeSchema = Schema.Literals([
   'custom',
 ]);
 
+/** Where a skill was found: bundled, the user's, the project's, another
+ *  agent tool's folder, or a custom root. */
 export type ActiveSkillSourceScope =
   (typeof ActiveSkillSourceScopeSchema)['Type'];

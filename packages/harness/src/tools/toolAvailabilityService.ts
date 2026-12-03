@@ -30,6 +30,9 @@ export type AvailabilityResults = ReadonlyMap<
   readonly ExternalToolCheckResult[]
 >;
 
+/** The process's probes of each plugin's external tools, per workspace
+ *  root: their last results, a refresh, and a hold that keeps a root's
+ *  results for the caller's scope. */
 export class ToolAvailability extends Context.Service<
   ToolAvailability,
   {

@@ -1,4 +1,4 @@
-import { afterAll, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   HOST_BRIDGE_API_KEY,
   type HostBridgeApi,
@@ -18,7 +18,6 @@ useLitComponentTestDom(async () => {
   } satisfies HostBridgeApi);
   await import('@ui/settings/components/plugins/PluginCard');
 });
-afterAll(() => vi.unstubAllGlobals());
 
 it('offers a trust review only for a changed plugin the host can read and enable', async () => {
   const installed = {

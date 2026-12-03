@@ -8,6 +8,7 @@ import { filePathOfFileUrl } from '@texra-ai/worldline/schemas';
 
 import type { WorkbenchTab } from '../shared/desktopShellState';
 import { createPathToolbar, renderNoticeCallout } from './editorFileNotice';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 
 interface PdfView {
   readonly element: HTMLElement;
@@ -69,7 +70,7 @@ export function createPdfPane(options: {
     const path = filePathOfFileUrl(tab.target ?? '') ?? '';
     const footer = createPathToolbar(path, {
       text: 'Open externally',
-      icon: 'arrow-up-right-from-square',
+      icon: ACTION_ICON.openExternal,
       onClick: () => options.openExternally(path),
     });
     element.append(notice, frame, footer);

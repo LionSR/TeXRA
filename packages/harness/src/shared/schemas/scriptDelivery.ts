@@ -30,4 +30,6 @@ export const ScriptDeliverySummarySchema = Schema.Struct({
   errorCause: Schema.NullOr(Schema.String),
 });
 
+/** What a finished script reports: its calls' tally, cost, duration,
+ *  files written and failure. */
 export type ScriptDeliverySummary = typeof ScriptDeliverySummarySchema.Type;

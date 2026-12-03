@@ -11,6 +11,7 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 // Local imports - shared schemas
 import type { RetryRequest } from '@texra-ai/worldline/schemas';
 import { REQUEST_ACTIONS } from '@texra/shared/session/surfaceDecision';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { modelFailureText } from '@ui/copy/modelAccess';
 import { REQUEST_ASK, RETRY_OWN_KEY_LABEL } from '@ui/copy/requestCards';
 import type { IconName } from '@ui/wa/iconNames';
@@ -27,7 +28,7 @@ export class RetryRequestPanel extends BaseRequestPanel<'retry'> {
   static override styles = [BaseRequestPanel.styles, retryRequestPanelStyles];
 
   protected override get primaryIcon(): IconName {
-    return 'rotate-right';
+    return ACTION_ICON.retry;
   }
 
   protected override renderAsk(): string {

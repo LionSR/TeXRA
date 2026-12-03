@@ -19,6 +19,7 @@ import { customElement, property } from 'lit/decorators.js';
 
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import type { PluginActionMessage } from '@texra/shared/settingsView/pluginMessages';
 import type {
@@ -220,7 +221,7 @@ export class PluginCard extends TexraElement {
         });
       case 'url':
         return renderLabeledActionButton({
-          icon: 'arrow-up-right-from-square',
+          icon: ACTION_ICON.openExternal,
           text: PLUGINS_PAGE.openInstallPage,
           kind: auxiliaryKind,
           onClick: () =>
@@ -297,13 +298,13 @@ export class PluginCard extends TexraElement {
             : nothing
         }
         ${renderLabeledActionButton({
-          icon: 'rotate-right',
+          icon: ACTION_ICON.retry,
           text: PLUGINS_PAGE.update,
           kind: 'secondary',
           onClick: () => this.pluginAction('update'),
         })}
         ${renderLabeledActionButton({
-          icon: 'trash',
+          icon: ACTION_ICON.delete,
           text: PLUGINS_PAGE.remove,
           kind: 'secondary',
           onClick: () => this.pluginAction('remove'),

@@ -9,6 +9,7 @@ import { customElement, property } from 'lit/decorators.js';
 
 // Local imports - shared webview
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import {
   type LatexSettingsStatus,
@@ -380,7 +381,7 @@ export class LaTeXTab extends TexraSignalElement {
           ${
             isSet
               ? renderLabeledActionButton({
-                  icon: 'arrow-rotate-left',
+                  icon: ACTION_ICON.reset,
                   text: 'Reset',
                   kind: 'secondary',
                   title: 'Reset this setting to default',

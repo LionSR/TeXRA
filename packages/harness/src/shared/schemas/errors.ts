@@ -1,5 +1,5 @@
 import { getReasonPhrase } from 'http-status-codes';
-import { Result, Schema, String as Str, Struct } from 'effect';
+import { Result, Schema, Struct } from 'effect';
 import {
   ModelErrorFieldsSchema,
   PLAN_ROUTES,
@@ -66,11 +66,10 @@ export type ModelFailure = typeof ModelFailureSchema.Type;
 /** A used-up plan as llm's verdict names it. */
 export type UsedUpPlan = {
   readonly plan: DeclinableUsageRoute;
-  readonly planType?: string | undefined;
   readonly resetsInMs?: number | undefined;
 };
 
-/** The plan a failure says ran out, with its tier and reset; none for the
+/** The plan a failure says ran out, with its reset; none for the
  *  account's own credit or any other failure. */
 export function usedUpPlanOf(failure: ModelFailure): UsedUpPlan | undefined {
   if (failure.source !== 'model') return undefined;
@@ -101,12 +100,11 @@ export function usageLimitMessage(
   used: UsedUpPlan,
   names: { readonly plan: string; readonly fallback: string },
 ): string {
-  const tier = used.planType ? ` (${Str.capitalize(used.planType)} plan)` : '';
   const reset =
     used.resetsInMs === undefined
       ? ''
       : ` Resets in ${formatResetDuration(used.resetsInMs)}.`;
-  return `${names.plan} usage limit reached${tier}.${reset} Switch to ${names.fallback} to keep working, or wait until the limit resets.`;
+  return `${names.plan} usage limit reached.${reset} Switch to ${names.fallback} to keep working, or wait until the limit resets.`;
 }
 
 /**

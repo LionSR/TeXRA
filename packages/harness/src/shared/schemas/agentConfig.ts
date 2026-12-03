@@ -83,6 +83,8 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
   }),
 );
 
+/** What a run is: its system text, its tools, its model and its label,
+ *  recorded on its `run.config` so a resume reads nothing else. */
 export type AgentConfig = typeof AgentConfigSchema.Type;
 
 /** Partial agent configuration accepted before launch-time normalization. */

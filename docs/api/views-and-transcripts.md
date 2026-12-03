@@ -21,7 +21,7 @@ import {
 } from '@texra-ai/worldline/transcript';
 
 function formatRow(row: TranscriptRow): string {
-  const headline = rowHeadline(row) ?? row.kind;
+  const headline = rowHeadline(row);
   switch (row.kind) {
     case 'user':
     case 'assistant':
@@ -31,7 +31,7 @@ function formatRow(row: TranscriptRow): string {
     }
     case 'tool': {
       const sections = row.model.sections.map((s) => s.kind).join(',');
-      return `[tool:${row.toolUse.toolName}] status=${row.log.status} headline="${headline}" sections=[${sections}]`;
+      return `[tool:${row.log.toolName}] status=${row.log.status} headline="${headline}" sections=[${sections}]`;
     }
     case 'error':
       return `[error] ${row.summary.full}`;
@@ -55,7 +55,8 @@ const inspectRun = Effect.gen(function* () {
   yield* session.drained;
 
   const view = session.view.current();
-  const runView = view.runs.get(run.runId)!;
+  const runView = view.runs.get(run.runId);
+  if (!runView) return;
   console.log(
     sessionActivity(view),
     attentionOf(view).requests.length,
@@ -83,16 +84,17 @@ Run state is represented by three fields on `RunView`, computed by the reducer: 
 ### Pure view queries (`@texra-ai/worldline/schemas`)
 
 - **[`sessionActivity(view)`](./harness/schemas#sessionactivity)**: returns `'approval' | 'running' | 'idle'` for window titles and status indicators.
-- **[`attentionOf(view, previous?)`](./harness/schemas#attentionof)**: returns the pending [`PendingRequest`](./harness/schemas#pendingrequest)s (`requests`) and, since `previous`, newly arrived requests (`arrived`) and runs that ended (`finished`).
-- **[`acceptsFollowUp(runView)`](./harness/schemas#acceptsfollowup)**: returns whether a composer should allow `followUp.send` on `runView` (true for active/waiting runs and stopped top-level interactive runs that can resume from history).
+- **[`attentionOf(view, previous?)`](./harness/schemas#attentionof)**: returns the pending [`PendingRequest`](./harness/schemas#pendingrequest)s (`requests`) and, since `previous`, newly arrived requests (`arrived`) and runs whose turn finished, waiting for the next message or at their outcome (`finished`).
+- **[`acceptsFollowUp(runView)`](./harness/schemas#acceptsfollowup)**: returns whether a composer should allow `followUp.send` on `runView`: true for a run this process holds that is running or waiting, and for a stopped agent run (not a program) with saved steps, which a resume continues from its history; false for a run launched taking no follow-ups or one this build cannot read.
 - **[`descendantRuns(view, rootRunId, { includeRoot })`](./harness/schemas#descendantruns)** and **[`rollupOf(children)`](./harness/schemas#rollupof)**: walk a parent run's child tree.
 
 ## Cross-process synchronization (`RemoteSessionView`)
 
 In-process callers read `session.view.current()` and `session.view.changes`. Across an IPC boundary (VS Code webviews, Electron renderers), the host streams `session.view.watch(subscriptions, { cursor, debug })` (`Stream<readonly SessionViewInput[]>`) and the renderer feeds those batches into [`RemoteSessionView`](./harness/transcript#remotesessionview) via [`SessionInputs`](./harness/transcript#sessioninputs). Each input is one member of [`SessionViewInputSchema`](./harness/transcript#sessionviewinputschema):
 
-- **[`EventInputSchema`](./harness/transcript#eventinputschema)** and **[`CommitOrdinalSchema`](./harness/transcript#commitordinalschema)**: ordered batches of [`DisplayRow`](./harness/schemas#displayrow)s in `commit` order.
+- **`event`** inputs: one [`DisplayRow`](./harness/schemas#displayrow) each, in `commit` order ([`CommitOrdinalSchema`](./harness/transcript#commitordinalschema)).
 - **`chunk`** inputs: transient streaming deltas for active assistant, thinking, and tool rows.
+- **`debug`** inputs: the verbosity the view's rows are read at.
 - **`local`**, **`replay.complete`** and **`drained`** inputs: the runs the host process holds ([`LocalRuntimeState`](./harness/schemas#localruntimestate)), and pruning of deleted runs.
 - **`subscriptions`** inputs ([`TranscriptSubscriptionSchema`](./harness/transcript#transcriptsubscriptionschema)): the `{ id, fromSeq }` set controlling which runs have their `TranscriptView` materialized.
 
@@ -102,13 +104,12 @@ A subscribed [`TranscriptView`](./harness/schemas#transcriptview) (`RunView.tran
 
 | `TranscriptRow['kind']`      | Interface                                                                                               | Payload fields                                                                                                                         |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `'user'`                     | [`UserRow`](./harness/transcript#userrow)                                                               | `text` (`TranscriptText`), `scriptSummary`, `attachments`, `media`, `forkAt`                                                           |
-| `'assistant'` · `'thinking'` | [`StreamingTextRow`](./harness/transcript#streamingtextrow)                                             | `text` (`TranscriptText`), `streaming` (`boolean`), `pendingEmbeddedFollowup`                                                          |
-| `'tool'`                     | [`ToolRow`](./harness/transcript#toolrow)                                                               | `toolUse` (`NormalizedToolUse`), `model` (`ToolRowModel`), `log` (`ToolUseLog`), `section`, `attempt`                                  |
+| `'user'`                     | [`UserRow`](./harness/transcript#userrow)                                                               | `text` (`TranscriptText`), `sender`, `scriptSummary`, `attachments`, `media`, `forkAt`                                                 |
+| `'assistant'` · `'thinking'` | [`StreamingTextRow`](./harness/transcript#streamingtextrow)                                             | `text` (`TranscriptText`), `streaming` (`boolean`), `cut` (`ResponseCut`)                                                              |
+| `'tool'`                     | [`ToolRow`](./harness/transcript#toolrow)                                                               | `model` (`ToolRowModel`), `log` (`ToolCallLog`: the call's `toolName`, `status` and result), `section`, `attempt`, `cutByRunEnd`       |
 | `'compactionActivity'`       | [`CompactionActivityRow`](./harness/transcript#compactionactivityrow)                                   | `block` (correlated compaction status: `running`, `completed`, `failed`, `cancelled`, `skipped`, `interrupted`; tokens freed), `label` |
-| `'contextManagement'`        | [`ContextManagementRow`](./harness/transcript#contextmanagementrow)                                     | `data` (`ContextManagementData`), `label`, `items` for context edits and forks                                                         |
+| `'contextManagement'`        | [`ContextManagementRow`](./harness/transcript#contextmanagementrow)                                     | `label`, `items` (`StatItem[]`) for context edits and forks                                                                            |
 | `'webSearch'`                | [`WebSearchRow`](./harness/transcript#websearchrow)                                                     | `query`                                                                                                                                |
-| `'fileList'`                 | [`FileListRow`](./harness/transcript#filelistrow)                                                       | `files` (`readonly FileListEntry[]`), `summary`, `media` (`readonly LoadedMediaRef[]`)                                                 |
 | `'error'`                    | [`ErrorRow`](./harness/transcript#errorrow)                                                             | `summary` (`TranscriptText`), `details` (`readonly ErrorRowDetail[]`), `failure`                                                       |
 | `'log'` · `'progressStatus'` | [`LogRow`](./harness/transcript#logrow) · [`ProgressStatusRow`](./harness/transcript#progressstatusrow) | Diagnostic log lines and transient progress rows                                                                                       |
 
@@ -124,4 +125,4 @@ Each [`ToolRow`](./harness/transcript#toolrow) pre-computes a [`ToolRowModel`](.
 
 ### Static trace export (`TraceDocument`)
 
-`session.records(runId).readTrace` exports a run into a self-contained [`TraceDocument`](./harness/schemas#tracedocument) (validated by [`TraceDocumentSchema`](./harness/schemas#tracedocumentschema) and inspected with [`readTraceFacts`](./harness/schemas#readtracefacts) in `@texra-ai/worldline/schemas`) for offline viewing in `packages/trace-viewer`.
+`session.records(runId).readTrace` exports a run into a self-contained [`TraceDocument`](./harness/schemas#tracedocument), answered as `{ status: 'ok', trace, record }` when the run has one (validated by [`TraceDocumentSchema`](./harness/schemas#tracedocumentschema) and inspected with [`readTraceFacts`](./harness/schemas#readtracefacts) in `@texra-ai/worldline/schemas`) for offline viewing in `packages/trace-viewer`.

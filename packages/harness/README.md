@@ -201,8 +201,6 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
   session open via the same marker.
 - Before deleting, the collector resolves the storage root and `executions/`
   (refusing symlinks pointing outside; resolve-then-check).
-- `run.files` copies a stopped run's directory into the project or removes it
-  without deleting the run.
 
 </details>
 
@@ -242,9 +240,9 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
 
 ## Current limits
 
-- **No handler under `ask` denies requests** and fails launches with
-  `requiresApproval` tools (`ToolsRefused`); questions and post-retry prompts
-  deny under any policy when unanswered.
+- **No handler under `ask` denies requests**; questions and post-retry
+  prompts deny under any policy when unanswered. A session no host answers
+  refuses a launch whose `runTools` require approval (`ToolsRefused`).
 - **Single-cycle by default** unless `interactive: true`.
 - **0.x store compatibility:** Row schemas are not frozen before 1.0 (S1–S3).
 

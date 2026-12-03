@@ -9,7 +9,7 @@ import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   isolatedTestSession,
   SessionGraph,
-  sessionHandleOf,
+  testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
 
@@ -47,9 +47,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
             parentRun,
             { text: 'continue', from: { kind: 'user' as const } },
             {},
-          ).pipe(
-            Effect.provide(yield* Effect.flatMap(TestSession, sessionHandleOf)),
-          ),
+          ).pipe(Effect.provide(yield* testSessionHandle)),
         ).toEqual({
           status: 'failed',
           message: 'This run has finished. Start a new agent task to continue.',

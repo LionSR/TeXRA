@@ -11,6 +11,7 @@ import { customElement, property } from 'lit/decorators.js';
 import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
 import type { SubscriptionAuthStatuses } from '@texra/shared/model/subscriptionAuthStatus';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import { TexraElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -58,7 +59,7 @@ export class SubscriptionsTab extends TexraElement {
             'Use a ChatGPT or Grok plan instead of an API key. Usage refreshes when this page opens.',
           icon: 'gem',
           actions: renderLabeledActionButton({
-            icon: 'arrows-rotate',
+            icon: ACTION_ICON.refresh,
             text: 'Refresh usage',
             kind: 'secondary',
             onClick: () =>

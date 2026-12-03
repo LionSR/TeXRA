@@ -10,12 +10,15 @@ import { Schema } from 'effect';
 
 import type { RunId } from './schemas/identifiers';
 
+/** The kinds of approval a run can stand granted: shell commands, tool
+ *  edits, and everything (`superYolo`). */
 export const APPROVAL_BYPASS_KINDS = Object.freeze([
   'bash',
   'toolEdit',
   'superYolo',
 ] as const);
 
+/** One of {@link APPROVAL_BYPASS_KINDS}. */
 export type ApprovalBypassKind = (typeof APPROVAL_BYPASS_KINDS)[number];
 
 /** The policy a launch can narrow a run to: Ask, the one below Auto-approve. */
@@ -26,6 +29,7 @@ export type ApprovalPolicyLimit = typeof ApprovalPolicyLimitSchema.Type;
  *  with every bypass on, recorded on the run, never on the project), or
  *  Ask, which it narrows the run to. Absent, the run follows the project's. */
 export const LaunchApprovalSchema = Schema.Literals(['autoApprove', 'ask']);
+/** What a launch asks of its run's approvals ({@link LaunchApprovalSchema}). */
 export type LaunchApproval = typeof LaunchApprovalSchema.Type;
 
 /** A run's own value for one kind: a human's `on` or `off`, or `parent`,
@@ -55,6 +59,7 @@ export const ApprovalGrantsSchema = Schema.Struct({
    *  for this run only, never widened (`policyLimit`). */
   limit: Schema.optional(ApprovalPolicyLimitSchema),
 });
+/** A run's own approval grants ({@link ApprovalGrantsSchema}). */
 export type ApprovalGrants = typeof ApprovalGrantsSchema.Type;
 
 /** `source` holding a run it has not applied yet with the parent edge and

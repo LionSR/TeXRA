@@ -71,6 +71,8 @@ export const LOG_CHANNEL = 'channel';
  * so an always-attached payload cannot flood a host surface. */
 const MAX_ANNOTATION_LENGTH = 2_000;
 
+/** Where a host's log entries go (`setLogSink`): one entry at a time, and
+ *  an optional release when another sink replaces it. */
 export interface LogSink {
   write(entry: LogEntry): void;
   dispose?(): void;

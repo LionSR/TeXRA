@@ -12,6 +12,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
 import type { SurfaceAction } from '@texra/shared/session/surface';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { SortableController } from '@ui/litControllers/SortableController';
 import {
@@ -173,7 +174,7 @@ export class FileSelectGroup extends LitElement {
               }
               ${renderIconActionButton({
                 id: `file-select-remove-${index}`,
-                icon: 'xmark',
+                icon: ACTION_ICON.dismiss,
                 label: `Remove ${file}`,
                 tooltip: `Remove: ${file}`,
                 className: 'remove-button',
@@ -248,7 +249,7 @@ export class FileSelectGroup extends LitElement {
             })}
             ${renderIconActionButton({
               id: `select${typeLabel}FilesButton`,
-              icon: 'plus',
+              icon: ACTION_ICON.add,
               label: config.selectListLabel,
               tooltip: config.selectListLabel,
               onClick: this.handleSelectMultipleFiles,

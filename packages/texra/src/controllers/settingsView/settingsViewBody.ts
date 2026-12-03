@@ -57,6 +57,7 @@ import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAc
 import {
   hostStatePage,
   settingsPresentation,
+  type HostEffect,
   type SettingsHostBindings,
   type SettingsInput,
   type SettingsInputCounts,
@@ -91,7 +92,6 @@ import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 
-type HostEffect<A = void> = Effect.Effect<A, Error, ProcessServices>;
 type SettingsHandlers = SettingsViewInboundHandlerRegistry<
   ProcessServices | StorageFs
 >;

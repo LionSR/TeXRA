@@ -33,7 +33,7 @@ import {
 } from '@test/support/sessionTestUtils';
 import {
   SessionGraph,
-  sessionHandleOf,
+  testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
 
@@ -57,7 +57,7 @@ afterEach(() => {
 
 /** A run of the file's session, with its launch context. */
 const lifecycleFixture = (agent = 'test-agent') =>
-  Effect.flatMap(Effect.flatMap(TestSession, sessionHandleOf), (session) => {
+  Effect.flatMap(testSessionHandle, (session) => {
     const runId = generateRunId();
     const ctx = testLaunch(runId, {
       config: Schema.decodeUnknownSync(AgentConfigSchema)({

@@ -30,6 +30,7 @@ export const ToolEditRequestSchema = RequestBaseSchema.mapFields(
     content: Sha256Schema,
   }),
 );
+/** A request to approve a tool's edit of one file. */
 export type ToolEditRequest = typeof ToolEditRequestSchema.Type;
 
 /** One unified-diff hunk: the line ranges it spans on each side, and its
@@ -98,6 +99,7 @@ export const BashRequestSchema = RequestBaseSchema.mapFields(
     cwd: Schema.optional(Schema.String),
   }),
 );
+/** A request to approve one shell command. */
 export type BashRequest = typeof BashRequestSchema.Type;
 
 /**
@@ -124,6 +126,7 @@ export const PluginTrustRequestSchema = RequestBaseSchema.mapFields(
     review: Schema.Array(Schema.String),
   }),
 );
+/** A request to trust an installed plugin, native code included. */
 export type PluginTrustRequest = typeof PluginTrustRequestSchema.Type;
 
 /**
@@ -171,6 +174,7 @@ export const RetryRequestSchema = Schema.Struct({
   /** Null when the failure offers no credential move. */
   credentialSwitch: Schema.NullOr(CredentialSwitchSchema),
 });
+/** A request to retry a failed model call, or to cancel it. */
 export type RetryRequest = typeof RetryRequestSchema.Type;
 
 /**
@@ -191,6 +195,7 @@ export type AgentProposal = typeof AgentProposalSchema.Type;
 export const AgentProposalRequestSchema = AgentProposalSchema.mapFields(
   Struct.assign({ requestId: Schema.String, runId: RunIdSchema }),
 );
+/** A request to approve an agent the run proposes to start. */
 export type AgentProposalRequest = (typeof AgentProposalRequestSchema)['Type'];
 
 // ============================================================================
@@ -213,12 +218,16 @@ const UserQuestionPromptSchema = Schema.Struct({
   multiSelect: Schema.Boolean,
   allowFreeText: Schema.Boolean,
 });
+/** One question a run asks, with its options. */
 export type UserQuestionPrompt = typeof UserQuestionPromptSchema.Type;
 
+/** A person's answers, by question: one option or free text, or several
+ *  for a multi-select question. */
 export const UserQuestionAnswersSchema = Schema.Record(
   Schema.String,
   Schema.Union([Schema.String, Schema.Array(Schema.String)]),
 );
+/** A person's answers, by question ({@link UserQuestionAnswersSchema}). */
 export type UserQuestionAnswers = typeof UserQuestionAnswersSchema.Type;
 
 export const UserQuestionRequestSchema = RequestBaseSchema.mapFields(
@@ -229,6 +238,7 @@ export const UserQuestionRequestSchema = RequestBaseSchema.mapFields(
     context: Schema.optional(Schema.String),
   }),
 );
+/** The questions a run asks a person, one to three. */
 export type UserQuestionRequest = (typeof UserQuestionRequestSchema)['Type'];
 
 // ============================================================================
@@ -240,4 +250,5 @@ export const PlanApprovalRequestSchema = Schema.Struct({
   runId: RunIdSchema,
   plan: PlanSchema,
 });
+/** A request to approve the plan a run proposes. */
 export type PlanApprovalRequest = (typeof PlanApprovalRequestSchema)['Type'];

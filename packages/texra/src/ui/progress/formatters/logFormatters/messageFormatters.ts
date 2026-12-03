@@ -93,7 +93,7 @@ function formatReceivedMessageTemplate(
   const open =
     sender.kind === 'run' && sender.inSession
       ? renderIconActionButton({
-          icon: 'arrow-up-right-from-square',
+          icon: 'arrow-right',
           label: `Open ${from}`,
           title: `Open ${from}`,
           onClick: (event) => {

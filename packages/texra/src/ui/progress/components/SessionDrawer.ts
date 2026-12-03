@@ -19,6 +19,7 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { overlaySurfaceStyles } from '@ui/styles/overlaySurfaceStyles';
 import { TexraElement } from '@ui/litBase';
@@ -108,7 +109,7 @@ export class SessionDrawer extends TexraElement {
           <span class="overlay-title">${this.host.project.name}</span>
           ${renderIconActionButton({
             id: 'drawer-close',
-            icon: 'xmark',
+            icon: ACTION_ICON.dismiss,
             label: 'Close',
             tooltip: 'Close',
             onClick: () => {

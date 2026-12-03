@@ -13,6 +13,7 @@ import { LitElement, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
 // Local imports
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
 import {
   renderIconActionButton,
@@ -86,7 +87,11 @@ export class CopyButton extends LitElement {
           text: copied ? 'Copied' : 'Copy',
           label: title,
         })
-      : renderIconActionButton({ ...shared, icon: 'copy', label: title });
+      : renderIconActionButton({
+          ...shared,
+          icon: ACTION_ICON.copy,
+          label: title,
+        });
   }
 }
 

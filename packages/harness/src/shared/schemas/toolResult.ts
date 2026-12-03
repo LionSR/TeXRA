@@ -195,10 +195,13 @@ export const EXECUTIONS_TOOL_NAME = 'executions';
 /** The `name` of the error result of a child call the user stopped: the
  *  script's rejection carries it, and the script stage reads it. */
 export const SKIPPED_RESULT_NAME = 'Skipped';
+
+/** A tool call's answer: executed, with its output, or an error. */
 export const ToolResultSchema = Schema.Union([
   ExecutedToolResultSchema,
   ErrorToolResultSchema,
 ]);
+/** A tool call's answer as the model reads it ({@link ToolResultSchema}). */
 export type ToolResult = typeof ToolResultSchema.Type;
 
 /**

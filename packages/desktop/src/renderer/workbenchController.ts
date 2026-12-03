@@ -8,6 +8,7 @@ import {
 } from 'dockview';
 import { html, nothing, render } from 'lit';
 
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderEmptyState } from '@ui/wa/emptyState';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 
@@ -326,7 +327,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
                     target
                       ? renderLabeledActionButton({
                           text: 'Close pane',
-                          icon: 'xmark',
+                          icon: ACTION_ICON.dismiss,
                           kind: 'ghost',
                           onClick: () => {
                             if (target.panels.length === 0)

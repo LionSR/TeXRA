@@ -44,7 +44,12 @@ import {
   type InlineCommentProvider,
 } from './comment/InlineCommentTool';
 import { DiagnosticsTool } from './DiagnosticsTool';
-import { EditorHost, editorRegistry, type EditorRegistry } from './editorHost';
+import {
+  EditorHost,
+  editorRegistry,
+  offeredMembers,
+  type EditorRegistry,
+} from './editorHost';
 import { lean4 } from './lean/plugin';
 import { OpenPdfTool } from './OpenPdfTool';
 /**
@@ -222,9 +227,7 @@ const setup = (
         Layer.succeed(SetupHost)(host),
         Layer.succeed(EditorIntegration)(editor),
         serves(() => [
-          ...Object.entries(platform).flatMap(([member, value]) =>
-            value === undefined ? [] : [member],
-          ),
+          ...offeredMembers(platform),
           ...(editor ? [EDITOR_EXTENSIONS_CAPABILITY] : []),
         ]),
       ),

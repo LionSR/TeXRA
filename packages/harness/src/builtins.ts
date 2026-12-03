@@ -11,8 +11,7 @@
  * - **Every built-in**: [`harnessBuiltins`](#harnessbuiltins), each with no
  *   app options.
  * - **One by one**: [`codemode`](#codemode), [`fileOps`](#fileops), [`goal`](#goal), [`memoryWorkflow`](#memoryworkflow),
- *   [`multiAgent`](#multiagent) (the `agent` tool,
- *   [`AGENT_TOOL_NAME`](#agent_tool_name), and the `program` tool), and
+ *   [`multiAgent`](#multiagent) (the `agent`, `program` and `task` tools), and
  *   [`web`](#web).
  *
  * A plugin or tool of your own is written with
@@ -27,7 +26,3 @@ export {
   multiAgent,
   web,
 } from '@tools/builtinPlugins';
-/** The name of the `multiAgent` plugin's tool, which starts a child of the
- *  calling run on the system text and tools the call gives it, or on an
- *  installed plugin's agent: a run whose tools name it can delegate. */
-export { AGENT_TOOL_NAME } from '@shared/schemas';

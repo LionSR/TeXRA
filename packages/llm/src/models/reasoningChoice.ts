@@ -20,7 +20,7 @@ import {
 import type { ModelRoute } from './modelRoute.js';
 
 /** The effort used when neither the caller nor the user names one. */
-export const DEFAULT_EFFORT = ReasoningEffort.MEDIUM;
+const DEFAULT_EFFORT = ReasoningEffort.MEDIUM;
 
 /**
  * The reasoning controls `config` has on `route`; without a route, the
@@ -138,7 +138,7 @@ export interface ChooseReasoningOptions {
  * model has on `options.route`.
  *
  * - The effort is the selection's, else the user's saved level, else
- *   {@link DEFAULT_EFFORT}.
+ *   `medium`.
  * - `none` turns thinking off; it is refused on a model that cannot stop
  *   thinking, as is thinking on a model that never thinks, because on/off
  *   changes the kind of answer, not its amount.
