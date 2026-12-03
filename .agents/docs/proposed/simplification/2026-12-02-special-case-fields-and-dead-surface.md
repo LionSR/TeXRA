@@ -30,7 +30,7 @@ lone constant at its one producer, duplicating the enclosing log `messageType`:
 **What this run tried, and why it pulled back to a display-only change.** The
 first pass removed all three fields and their producers. But these fields live
 inside a `log` row's `data` (persisted and in `trace.json`), and `action`/
-`activity` are *required*, so removing them narrows the payload shape. Codex
+`activity` are _required_, so removing them narrows the payload shape. Codex
 flagged that this needs a `log` row-version bump; bumping `ROW_KINDS.log`,
 however, makes `EARLIER_RUNS` (`rowCodec.ts`) read every existing run (all have
 log rows below the new version) as `DatabaseRowEarlier` — every in-flight
