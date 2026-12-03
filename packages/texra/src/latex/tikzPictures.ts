@@ -153,6 +153,9 @@ export const compileTikzPictures = Effect.fn('tikzPictures.compile')(function* (
       const compiled = yield* compileLatex2Pdf(texLocation, stores, {
         compiler: 'pdflatex',
       });
+      // These two logs are channeled inline rather than via an `Effect.fn`
+      // aspect: `compileLatex2Pdf` above logs without a channel so it takes
+      // the caller's, and an aspect here would re-channel its lines.
       if (!compiled.ok) {
         yield* Effect.logWarning(
           `Failed to compile TikZ picture ${texLocation.absolutePath}:\n${compiled.logTail}`,
@@ -163,11 +166,14 @@ export const compileTikzPictures = Effect.fn('tikzPictures.compile')(function* (
               logTail: compiled.logTail,
             },
           }),
+          withLogChannel(CHANNEL),
         );
         return Result.failVoid;
       }
-      yield* Effect.logDebug(`Successfully compiled: ${compiled.pdfPath}`);
+      yield* Effect.logDebug(`Successfully compiled: ${compiled.pdfPath}`).pipe(
+        withLogChannel(CHANNEL),
+      );
       return Result.succeed(pathToLocationIn(workspaceRoot, compiled.pdfPath));
     }),
   );
-}, withLogChannel(CHANNEL));
+});

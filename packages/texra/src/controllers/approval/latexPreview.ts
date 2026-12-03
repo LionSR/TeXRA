@@ -92,14 +92,16 @@ export const compileForDisplay = Effect.fn('latexPreview.compileForDisplay')(
       ),
     );
     if (built.ok) return built.pdfPath;
+    // Channel this log only, not the aspect: `compileLatex2Pdf` above logs
+    // without a channel so it takes the caller's, and an aspect here would
+    // re-channel its lines to `latexPreview`.
     yield* Effect.logError(
       `LaTeX build failed for ${sourcePath}:\n${built.logTail}`,
-    );
+    ).pipe(withLogChannel(CHANNEL));
     return yield* new DisplayCompileFailed({
       message: `LaTeX build failed for ${sourcePath}. See the LaTeX log in ${outputDirectory} for details.`,
     });
   },
-  withLogChannel(CHANNEL),
 );
 
 /** Interface for entries that support LaTeX preview operations */

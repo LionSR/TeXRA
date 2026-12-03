@@ -27,24 +27,37 @@ effect it wraps, and annotations nest, so the canonical form
 (`packages/harness/src/logger/effectLog.ts`, and sibling files
 `arxivProcessor.ts`, `latexindentpt.ts`, `texfmt.ts`, `texcount.ts`) names it
 **once** as an `Effect.fn(…, withLogChannel(CHANNEL))` aspect and lets inner
-logs inherit it. Nine functions across five modules instead threaded it
-through every individual log statement. Converted to the aspect form (the five
-bullets below group them by module; behavior-preserving: every log
-kept the same channel, and each function's logs all run within its own
-generator body, so the aspect covers exactly what the inline wrappers did):
+logs inherit it. The conversion is behavior-preserving only when a function
+has no nested callee that logs without its own channel — such a callee's
+lines, previously on the ambient channel, would otherwise be re-attributed to
+the aspect. Seven functions across five modules met that bar and were
+converted (every log kept the same channel):
 
 - `indentLatexFilesInDirectory` (`packages/texra/src/latex/formatter/indentDirectory.ts`)
-  — nine inline attachments, incl. the nested `formatFile`.
-- `createStandalone`, `extractTikzPictures`, `compileTikzPictures`
-  (`packages/texra/src/latex/tikzPictures.ts`).
-- `compileForDisplay`, `deleteWithAuxFiles`, `readFileWithFallback`
-  (`packages/texra/src/controllers/approval/latexPreview.ts`).
+  — nine inline attachments, incl. the nested `formatFile`; `runLatexIndent` /
+  `runTexFmt` set their own channels, which nest and win.
+- `createStandalone`, `extractTikzPictures`
+  (`packages/texra/src/latex/tikzPictures.ts`) — no logging callees.
+- `deleteWithAuxFiles`, `readFileWithFallback`
+  (`packages/texra/src/controllers/approval/latexPreview.ts`) —
+  `removeBestEffort` was already inline-wrapped with the same channel; the
+  reader has no nested logs.
 - `PlanTool.requestApproval` (`packages/harness/src/tools/plan/PlanTool.ts`)
-  — five inline attachments, one inside a local closure called in-body.
+  — five inline attachments, one inside a local closure called in-body; its
+  callees emit no logs or carry their own channel.
 - `UsageLogService.sendNextBatch`
   (`packages/texra/src/telemetry/UsageLogService.ts`) — four inline
   attachments. (`log` and `backgroundFlush` in the same file already use the
   aspect form.)
+
+Left inline (the `compileLatex2Pdf` callee rule above): `compileForDisplay`
+(`latexPreview.ts`) and `compileTikzPictures` (`tikzPictures.ts`) both call
+`compileLatex2Pdf` (`packages/texra/src/latex/texTools.ts`), which logs
+without a channel and is documented to take the caller's. An outer aspect
+would re-channel those lines (the fig command's `FigCommands` for the TikZ
+path, the ambient channel for the preview path), so these two keep their
+channels on the direct log statements only — flagged in review on the first
+revision of this PR and reverted.
 
 ### 2. One owner for a capability record's offered members
 
