@@ -51,6 +51,9 @@ and `HostSkillOptions` is a host port; an embedder may pass the bag. Needs
 the owner's word, and should not be taken if a second skill-source option
 is planned.
 
+Landed 2026-12-03: `HostSkillOptions.additionalPaths` and a required
+`SkillSourceCall.additionalPaths`; the exported bag type is gone.
+
 ## 3. `ExecuteCommandBaseOptions.buffer` restates "this caller streams"
 
 `packages/harness/src/utils/system/execUtils.ts`: the only value written is
