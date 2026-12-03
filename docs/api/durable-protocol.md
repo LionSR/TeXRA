@@ -1,12 +1,12 @@
 # Durable Protocol & Recovery
 
-A run's state in [`@texra-ai/worldline`](./harness/) is the reduction of the append-only rows committed to its session database (`texra.project-v1.db`). If a process exits or crashes mid-run, the next process that opens the storage root lists the run as interrupted, and `session.resume(runId)` continues it from its last write point.
+A run's state in [`@texra-ai/worldline`](./harness/) is the reduction of the append-only rows committed to its session database (`<namespace>.project-v1.db`: `harness.project-v1.db` by default, `texra.project-v1.db` in TeXRA). If a process exits or crashes mid-run, the next process that opens the storage root lists the run as interrupted, and `session.resume(runId)` continues it from its last write point.
 
 ## Approvals, commands, and resume in code
 
 ### Attaching an approval handler and resuming interrupted runs
 
-Attach a [`SessionHost`](./harness/#sessionhost) with [`session.attach({ approve })`](./harness/#session) to answer pending requests (`bash`, `toolEdit`, `proposal`, `planApproval`, `retry`, `userQuestion`, or a plugin's), and call [`session.resume(runId)`](./harness/#session) to continue an interrupted run (see [`04-approvals-and-requests.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts) and [`05-durable-resume-and-fork.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts)):
+Attach a [`SessionHost`](./harness/#sessionhost) with [`session.attach({ approve })`](./harness/#session) to answer pending requests (`bash`, `toolEdit`, `pluginTrust`, `proposal`, `planApproval`, `retry`, `userQuestion`: a closed set; a plugin opens none of its own), and call [`session.resume(runId)`](./harness/#session) to continue an interrupted run (see [`04-approvals-and-requests.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts) and [`05-durable-resume-and-fork.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts)):
 
 ```ts
 import { Effect } from 'effect';
@@ -53,7 +53,7 @@ Host commands go through [`session.request(runtimeCommand)`](./harness/#session)
 
 ```ts
 const manageRun = Effect.gen(function* () {
-  // Send a follow-up message to a waiting or stopped interactive run:
+  // Send a follow-up message to a waiting or stopped run:
   yield* session.request({
     kind: 'followUp.send',
     runId: run.runId,
@@ -87,21 +87,21 @@ const manageRun = Effect.gen(function* () {
 
 ## Storage model and single-process locking
 
-When opened with `{ persistent: true }`, a [`Session`](./harness/#session) opens `texra.project-v1.db` under `roots.storage`; without `persistent: true`, it runs the same SQLite schema in memory.
+When opened with `{ persistent: true }`, a [`Session`](./harness/#session) opens `<namespace>.project-v1.db` under `roots.storage`; without `persistent: true`, it runs the same SQLite schema in memory.
 
 Every durable event is a row in the `event` table with two sequence numbers:
 
 - **`commit`**: monotonic integer ordering rows across the store.
-- **`seq`**: dense `1..N` integer ordering rows within one aggregate—either a run (`run:<runId>`) or a plugin state stream (`plugin:<id>:<key>`).
+- **`seq`**: dense `1..N` integer ordering rows within one aggregate: a run, keyed by its run id. A plugin's durable state is a `plugin.fact` row on a run.
 
-Repeated immutable values (the system prompt, offered tool schemas, and the resolved agent config) are stored once by SHA-256 digest as `context.blob` rows.
+Repeated model-facing values (a system text, an offered tool's declaration, the agent a request ran as, and a request's recorded context) are stored once per run by SHA-256 digest as `context.blob` rows, and any payload string of 4096 characters or more once per store as a compressed blob.
 
 Each project store is locked exclusively by the process that opened it for the lifetime of its SQLite connection:
 
-- Opening a locked store from a second process fails immediately ("Another TeXRA process holds this project; close it there first.") rather than waiting.
+- Opening a locked store from a second process fails immediately ("Another process already has this project open; close it there first.") rather than waiting.
 - Writing to a closed aggregate (such as a deleted run) fails with [`DatabaseAggregateClosed`](./harness/schemas#databaseaggregateclosed) without writing any rows, and the run stops.
 - When a process terminates unexpectedly, its SQLite lock is released. The next session that opens the store marks unfinished runs with no active owner as interrupted in [`SessionView`](./harness/schemas#sessionview), allowing `session.resume(runId)` to continue them.
-- `sessions.close(roots)` stops active runs within `SESSION_CLOSE_DEADLINE_MS` and commits their terminal `cancelled` rows before closing the database.
+- `sessions.close(roots)` interrupts the session's runs and waits up to `SESSION_CLOSE_DEADLINE_MS` for them, writing nothing for them: each is left as its rows stand and reads as interrupted, resumable, at the next open, as after a crash. Runs still live past the deadline are reported in `abandoned`.
 
 ## Write points (`W1`–`W7`)
 
@@ -116,7 +116,7 @@ after each one (section 9):
 | **W2 — Model response**             | `model.message` (`response`)                                       | Reuses the committed response; the model is not called again for it.                                                                                                                                                                                                                                                                                    |
 | **W3 — Tool intent**                | `tool.intent`, after pre-call hooks and the guard, before the body | A call waiting on an unanswered request restarts and re-issues its request. Any other in-flight call re-runs only if both its committed declaration and current declaration specify `replay: 'safe'` and its stored arguments still validate; otherwise it settles with an unknown outcome.                                                             |
 | **W4 — Tool result**                | `tool.result`, before the delivery that continues the loop         | Reuses the result; the tool is not run again.                                                                                                                                                                                                                                                                                                           |
-| **W5 — Position**                   | `run.position` at every wait and every halt                        | Continues from the recorded position. At a halt (`run.end`), a one-shot or program run remains finished (`resume` returns `finished`), whereas an interactive conversation continues in a new activation.                                                                                                                                               |
+| **W5 — Position**                   | `run.position` at every wait and every halt                        | Continues from the recorded position. At a halt (`run.end`), a program's run remains finished (`resume` returns `finished`), whereas any other loop-driven run continues in a new activation.                                                                                                                                                           |
 | **W6 — Failed attempt**             | `model.message` (`failed`), naming the next action                 | Follows the recorded action: sends the next attempt (`retry`, `unchain`, or an unanswered `ask`, where resuming counts as user approval to continue) or terminates the call (`stop`).                                                                                                                                                                   |
 | **W7 — Request opened and decided** | `request.opened`, then one `request.decided`                       | On reactivation, any open request left behind by the previous process is cancelled, and the waiting call or turn asks again under a new ID (except a `retry` request, which proceeds directly). If a user answers an open request while no process owns the run, the answer resumes the run, commits the decision, and delivers it to the waiting call. |
 
@@ -129,7 +129,7 @@ after each one (section 9):
 ### Owned child runs and `context.edit`
 
 - **Owned children**: when a parent run calls `agent` and awaits the child, the child's `runId` is derived deterministically from `(parentRunId, responseId, callId, attempt)` and `run.start.parent.call.callId` names the owning call. On recovery, the parent's open `agent` call reattaches to that child (reading its result if finished, or resuming it under the same `runId`). Calling `session.resume(childRunId)` on an owned child resumes the parent and sets [`run.redirectedFrom`](./harness/#run).
-- **Context edits (`context.edit`) and forks (`run.fork`)**: compaction and forking both write `context.edit` rows that replace a message slice `[from, to)` against a recorded `base` edit. `run.fork` creates a new run whose `run.start.provenance` is `{ kind: 'fork', from, at }` seeded with a `context.edit` snapshot at `at`.
+- **Context edits (`context.edit`) and forks (`run.fork`)**: compaction and forking both write `context.edit` rows that replace a message slice `[from, to)` against a recorded `base` edit. `run.fork` creates a new run whose `run.start.provenance` is `{ from, at }` (the source run's `id` and `uid`, and the cut's `seq`), seeded with a `context.edit` snapshot at `at`.
 
 ## Crash-conformance invariants (`I1`–`I9`)
 
@@ -142,18 +142,18 @@ after each one (section 9):
 | **I3** | **At most one response per model invocation**: recovery never appends a second `response` row to an invocation that already committed one.                                                                                                                                    |
 | **I4** | **Approval and uncertain side effects**: an approval-gated call never runs before its approval commits, and an interrupted `replay: 'unsafe'` call never re-runs unprompted.                                                                                                  |
 | **I5** | **Owned child reattachment**: a completed owned child delivers its result to its parent call on recovery and is not re-launched without an explicit user retry; every child receives a terminal row.                                                                          |
-| **I6** | **At-most-once child delivery**: a child's result reaches its parent at most once; if the parent cannot receive the result, it remains recorded in the child's run report.                                                                                                    |
+| **I6** | **At-most-once child delivery**: a child's result reaches each run it works for at most once; a result a recipient cannot take remains recorded in the child's run report.                                                                                                    |
 | **I7** | **Context edit and fork preservation**: committed compactions and forks recover with the exact message history they committed.                                                                                                                                                |
 | **I8** | **Atomic stop**: a stopped run's halt and `run.end` commit together, so recovery never mistakes an acknowledged stop for an interrupted run. If a process exits without an explicit stop, neither row is written and its runs appear as interrupted, matching crash recovery. |
 | **I9** | **Durable policy revocation**: revoking an approval bypass is acknowledged only after the `approval.policy` row commits to SQLite.                                                                                                                                            |
 
 ## Storage failure outcomes (`S1`–`S6`)
 
-| ID     | Failure class                                                                                      | Behavior                                                                                                                                                                                                                                                                     |
-| ------ | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **S1** | [`DatabaseOpenFailed`](./harness/#databaseopenfailed)                                              | Session open fails with the underlying cause (stores written by incompatible earlier or newer builds fail without modification); corrupted databases are moved to `texra.project-v1.db.corrupt-<ms>` ([`SessionStoreMovedAside`](./harness/schemas#sessionstoremovedaside)). |
-| **S2** | `DatabaseStoreNewer`                                                                               | Store written by a newer schema version is rejected whole without partial reads or writes.                                                                                                                                                                                   |
-| **S3** | [`DatabaseReadFailed`](./harness/#databasereadfailed) (`DatabaseRowCorrupt`, `DatabaseRowEarlier`) | A run with an undecodable or pre-1.0 row is marked unreadable in listings and refused on resume without blocking other runs in the store.                                                                                                                                    |
-| **S4** | [`DatabaseWriteFailed`](./harness/#databasewritefailed)                                            | Transaction rolls back completely and the active run terminates with a typed failure.                                                                                                                                                                                        |
-| **S5** | [`DatabaseAggregateClosed`](./harness/schemas#databaseaggregateclosed)                             | No rows are written, and a run whose aggregate has been closed stops without retrying. A project store locked by another process cannot be opened.                                                                                                                           |
-| **S6** | `RunChanged`                                                                                       | A deletion targeting a run lifetime that has already restarted writes nothing and reports that the run changed. A row that violates store invariants (such as a duplicate `run.start`) fails the writing fiber as a defect.                                                  |
+| ID     | Failure class                                                                                      | Behavior                                                                                                                                                                                                                                                        |
+| ------ | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **S1** | [`DatabaseOpenFailed`](./harness/#databaseopenfailed)                                              | Session open fails with the underlying cause (stores written by incompatible earlier or newer builds fail without modification); corrupted databases are moved to `<file>.corrupt-<ms>` ([`SessionStoreMovedAside`](./harness/schemas#sessionstoremovedaside)). |
+| **S2** | `DatabaseStoreNewer`                                                                               | Store written by a newer schema version is rejected whole without partial reads or writes.                                                                                                                                                                      |
+| **S3** | [`DatabaseReadFailed`](./harness/#databasereadfailed) (`DatabaseRowCorrupt`, `DatabaseRowEarlier`) | A run with an undecodable row or an earlier build's row is marked unreadable in listings and refused on resume without blocking other runs in the store.                                                                                                        |
+| **S4** | [`DatabaseWriteFailed`](./harness/#databasewritefailed)                                            | Transaction rolls back completely and the active run terminates with a typed failure.                                                                                                                                                                           |
+| **S5** | [`DatabaseAggregateClosed`](./harness/schemas#databaseaggregateclosed)                             | No rows are written, and a run whose aggregate has been closed stops without retrying. A project store locked by another process cannot be opened.                                                                                                              |
+| **S6** | `RunChanged`                                                                                       | A deletion targeting a run lifetime that has already restarted writes nothing and reports that the run changed. A row that violates store invariants (such as a duplicate `run.start`) fails the writing fiber as a defect.                                     |

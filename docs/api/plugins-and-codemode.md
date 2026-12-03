@@ -1,19 +1,19 @@
 # Plugins, Tools & Codemode
 
-File operations, shell execution, web search, memory, goal loops, multi-agent delegation, and QuickJS orchestration are implemented as plugins in [`@texra-ai/worldline/builtins`](./harness/builtins); custom plugins are built with [`@texra-ai/worldline/plugins`](./harness/plugins).
+File operations, shell execution, web search, run history, goal loops, multi-agent delegation, and QuickJS orchestration are implemented as plugins in [`@texra-ai/worldline/builtins`](./harness/builtins); custom plugins are built with [`@texra-ai/worldline/plugins`](./harness/plugins).
 
 ## Built-in plugins (`harnessBuiltins`)
 
 Pass [`harnessBuiltins`](./harness/builtins#harnessbuiltins) (or a subset) plus your own plugins to `Sessions.layer({ platform, plugins, client })`:
 
-| Export                                                | Plugin ID           | Contributions                                                                                                                           |
-| ----------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| [`codemode`](./harness/builtins#codemode)             | `'codemode'`        | `script` (sandboxed QuickJS execution) and `self()` (running the current agent for another round), plus `searchTools` / `describeTool`. |
-| [`fileOps(options?)`](./harness/builtins#fileops)     | `'file-ops'`        | `read_file`, `edit_file`, `write_file` (configurable with `WriteFilter`), `glob`, `grep`, and `bash`.                                   |
-| [`multiAgent`](./harness/builtins#multiagent)         | `'multi-agent'`     | `agent` for launching awaited or background specialist child runs.                                                                      |
-| [`web`](./harness/builtins#web)                       | `'web'`             | Local `web_search` and `web_fetch` tools.                                                                                               |
-| [`memoryWorkflow`](./harness/builtins#memoryworkflow) | `'memory-workflow'` | Persistent `memory` tool ([`MemoryStore`](./harness/plugins#memorystore)), `executions` history tool, and memory prompt section.        |
-| [`goal`](./harness/builtins#goal)                     | `'goal'`            | `plan` tool and goal execution program over `codemode`.                                                                                 |
+| Export                                                | Plugin ID           | Contributions                                                                                                                                                                                                                       |
+| ----------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`codemode`](./harness/builtins#codemode)             | `'codemode'`        | `script` (sandboxed QuickJS execution), `self()` (a script's call that runs the current agent again as a child), and `context` (reads and edits the run's own model view); a script also has `searchTools` / `describeTool`.        |
+| [`fileOps`](./harness/builtins#fileops)               | `'file-ops'`        | `read_file`, `edit_file`, `write_file`, `glob`, `grep`, and `bash`.                                                                                                                                                                 |
+| [`multiAgent`](./harness/builtins#multiagent)         | `'multi-agent'`     | `agent` for awaited or background child runs, `program` for a registered program, and `task` for a new top-level run.                                                                                                               |
+| [`web`](./harness/builtins#web)                       | `'web'`             | Local `web_search` and `web_fetch` tools.                                                                                                                                                                                           |
+| [`memoryWorkflow`](./harness/builtins#memoryworkflow) | `'memory-workflow'` | `executions` (past and running runs), `wake` (continue this run at a later time), `plugin_manager`, and `resources` (time, models, quotas, spend). An agent's memory is no tool: its notes are files its file tools read and write. |
+| [`goal`](./harness/builtins#goal)                     | `'goal'`            | `plan` tool and the default goal strategy, the script module `builtIn:goal` (requires `codemode`).                                                                                                                                  |
 
 ## Writing custom tools (`defineTool`)
 
@@ -59,13 +59,13 @@ export const countEquationsTool = defineTool({
 
 - **Optional parameters (`nullishWithDefault`)**: OpenAI-compatible structured output APIs require optional tool fields to accept `null` as well as `undefined`. Use [`nullishWithDefault(schema, fallback, description)`](./harness/plugins#nullishwithdefault) or `Schema.optional(Schema.NullOr(S))`.
 - **`lane`**:
-  - `'parallel'`: side-effect-free and approval-free; calls in the same turn or script batch run concurrently and identical duplicate calls collapse onto one execution.
+  - `'parallel'`: side-effect-free and approval-free; contiguous calls of one response or one script run concurrently within the parallel window.
   - `'barrier'` (default): waits for earlier calls in the batch to finish and blocks subsequent calls until it finishes.
-  - `'own'`: used inside `script` by tools that manage their own concurrency budget (`agent`).
+  - `'own'`: in a script, its calls neither wait for earlier calls nor block later ones, and the tool bounds how many of its own calls run at once (`agent`); a response's call of it is a barrier.
 - **`replay`**:
   - `'safe'`: read-only or idempotent tools that recovery re-executes automatically if the process crashed after `tool.intent` and before `tool.result`.
   - `'unsafe'` (default): side-effecting tools that recovery never re-runs automatically after an unclean crash.
-- **`guard` and `requiresApproval`**: declaring `guard: { writes, command }` or `requiresApproval: true` checks writable workspace paths and prompts for human approval before `tool.intent` commits and before `execute` runs. A tool that creates its own interactive request inside `execute` (such as a diff review or user question) declares `requiresApproval: 'inBody'`.
+- **`command` and `requiresApproval`**: declaring `command: { text }` (the command the approval prompt shows, from the decoded input; `grant: 'bash'` lets the run's command grant answer it) or `requiresApproval: true` asks for approval before `tool.intent` commits and before `execute` runs. A tool that creates its own interactive request inside `execute` (such as a diff review or user question) declares `requiresApproval: 'inBody'`.
 
 Pass run-scoped tools directly to `session.start({ runTools: [countEquationsTool], ... })` (and pass the same `runTools` array to `session.resume`), or register them process-wide in a plugin with [`definePlugin`](./harness/plugins#defineplugin).
 
@@ -89,7 +89,7 @@ A [`PluginDefinition`](./harness/plugins#plugindefinition) can declare:
 - **`injectedWhen`**: maps tool names to a boolean setting row (or `true`) to inject those tools into every tool-using agent while the plugin is enabled.
 - **`processLayer` and `sessionLayer`**: lazy Effect `Layer`s ([`ProcessPluginLayer`](./harness/plugins#processpluginlayer), [`SessionPluginLayer`](./harness/plugins#sessionpluginlayer)) kept active while the plugin is enabled or pinned by an in-flight step. Background work that outlives a step retains the session layer using [`PluginHold`](./harness/plugins#pluginhold).
 - **`prompt`**: [`PromptSection`](./harness/plugins#promptsection) appended to the system prompt while active.
-- **`factKinds`**: [`FactKind`](./harness/plugins#factkind) schemas and fork policy for versioned `plugin.fact` rows committed by the plugin (latest values appear on `RunView.facts`; `fork: 'copy'` copies a run's row into forked runs).
+- **`factKinds`** and **`retiredFactKinds`**: [`FactKind`](./harness/plugins#factkind) schemas and fork policy for versioned `plugin.fact` rows committed by the plugin (latest values appear on `RunView.facts`; `fork: 'copy'` copies a run's row into forked runs), and the kinds it wrote before a build deleted them, whose stored rows read as an earlier build's.
 - **`scriptModules`** and **`requires`**: script module sources a `script` imports as `builtIn:<name>`, and the ids of the plugins this one depends on.
 - **`programs`**: `scriptModules` that can be invoked by name ([`Program`](./harness/plugins#program)): each runs with `script.kind: 'program'`, importing the module and invoking its default export with the launch arguments, instruction, and files.
 
@@ -99,7 +99,7 @@ An availability `check(inputs)` returns `{ available, statusLabel?, statusDetail
 
 Inside `execute`, yield services from [`@texra-ai/worldline/plugins`](./harness/plugins):
 
-- **[`ToolContext`](./harness/plugins#toolcontext)** (`requireRun`, `callerRun`): the calling run's identity, workspace roots (`env.roots`), working directory, and `CallRequests`.
+- **[`ToolContext`](./harness/plugins#toolcontext)**: the call's id (`callId`), its environment (`env`: workspace roots `roots`, `workingDirectory`, and the calling run as `run`), its requests (`requests`, `CallRequests`), and `emit` for transient output on the call's card.
 - **[`ChildRuns`](./harness/plugins#childruns)**: launch an external process as a child run (`ChildRuns.launchProcess`) and reach a run of the session by id.
 - **[`resolveToolPath`](./harness/plugins#resolvetoolpath)**: resolve a path against the call's workspace root and reject parent-traversal escapes.
 - **[`requestToolEditApproval`](./harness/plugins#requesttooleditapproval)** and **[`approvedWriteConflict`](./harness/plugins#approvedwriteconflict)**: open a `toolEdit` diff-approval request, await the user's decision (including manual edits in the diff view), and detect three-way write conflicts.
