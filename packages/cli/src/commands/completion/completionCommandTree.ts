@@ -23,7 +23,6 @@ export interface CompletionFlag {
   readonly aliases: readonly string[];
   readonly description: string;
   readonly value: CompletionFlagValue;
-  readonly negatedName?: string;
 }
 
 /** What follows a flag: nothing, one of a fixed set, a path, or any text. */
@@ -31,8 +30,6 @@ type CompletionFlagValue =
   | { readonly kind: 'none' }
   | { readonly kind: 'choice'; readonly values: readonly string[] }
   | { readonly kind: 'file' | 'directory' | 'value' };
-
-export type CompletionFlagVariant = Omit<CompletionFlag, 'negatedName'>;
 
 /**
  * Flags whose value is a path, keyed by flag name: the shells complete
@@ -60,44 +57,34 @@ function completionFlagValue(
   return { kind: PATH_VALUE_FLAGS[flag.name] ?? 'value' };
 }
 
-function completionFlag(flag: Completions.FlagDescriptor): CompletionFlag {
-  const negation =
-    flag.type._tag === 'Boolean' && typeof flag.negation === 'string'
-      ? flag.negation
-      : undefined;
-  return {
+/** A flag as the shells complete it, followed by its `--no-` form when it
+ *  is a switch that has one: a flag of its own, with no aliases. */
+function completionFlags(flag: Completions.FlagDescriptor): CompletionFlag[] {
+  const description = flag.description ?? '';
+  const named: CompletionFlag = {
     name: flag.name,
     aliases: flag.aliases,
-    description: flag.description ?? '',
+    description,
     value: completionFlagValue(flag),
-    ...(negation === undefined ? {} : { negatedName: negation }),
   };
-}
-
-export function completionFlagVariants(
-  flag: CompletionFlag,
-): CompletionFlagVariant[] {
-  const { negatedName, ...variant } = flag;
-  if (negatedName === undefined) return [variant];
-  return [
-    variant,
-    {
-      name: negatedName,
-      aliases: [],
-      description: flag.description,
-      value: { kind: 'none' },
-    },
-  ];
+  return flag.type._tag === 'Boolean' && typeof flag.negation === 'string'
+    ? [
+        named,
+        {
+          name: flag.negation,
+          aliases: [],
+          description,
+          value: { kind: 'none' },
+        },
+      ]
+    : [named];
 }
 
 export function completionFlagTokens(flag: CompletionFlag): string[] {
-  return completionFlagVariants(flag).flatMap((variant) => [
-    `--${variant.name}`,
-    ...variant.aliases.map((alias) => `-${alias}`),
-  ]);
+  return [`--${flag.name}`, ...flag.aliases.map((alias) => `-${alias}`)];
 }
 
-const GLOBAL_COMPLETION_FLAGS = CLI_GLOBAL_FLAG_DESCRIPTORS.map(completionFlag);
+const GLOBAL_COMPLETION_FLAGS = CLI_GLOBAL_FLAG_DESCRIPTORS.flatMap(completionFlags);
 
 /** Every command of the tree, root first, each with the global flags. */
 export function collectCommands(
@@ -112,7 +99,7 @@ export function collectCommands(
       description: descriptor.description ?? '',
       subcommands: descriptor.subcommands.map((child) => child.name),
       flags: [
-        ...descriptor.flags.map(completionFlag),
+        ...descriptor.flags.flatMap(completionFlags),
         ...GLOBAL_COMPLETION_FLAGS,
       ],
     },

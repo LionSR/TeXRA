@@ -1,7 +1,6 @@
 import {
   CLI_COMPLETION_SHELLS,
   POSITIONAL_COMPLETION_SOURCES,
-  completionFlagVariants,
   dynamicValueFlags,
   type CompletionCommand,
   type CompletionSource,
@@ -81,18 +80,16 @@ export function fishCompletion(commands: readonly CompletionCommand[]): string {
   for (const command of commands) {
     const condition = fishCondition(command.path);
     for (const flag of command.flags) {
-      for (const variant of completionFlagVariants(flag)) {
-        const base = [condition, `-l '${fishEscape(variant.name)}'`];
-        for (const alias of variant.aliases) {
-          base.push(`-s '${fishEscape(alias)}'`);
-        }
-        if (variant.value.kind !== 'none') base.push('-r');
-        if (variant.value.kind === 'choice') {
-          base.push(`-a '${fishEscape(variant.value.values.join(' '))}'`);
-        }
-        base.push(...fishDescription(variant.description));
-        lines.push(fishCompleteLine(base));
+      const base = [condition, `-l '${fishEscape(flag.name)}'`];
+      for (const alias of flag.aliases) {
+        base.push(`-s '${fishEscape(alias)}'`);
       }
+      if (flag.value.kind !== 'none') base.push('-r');
+      if (flag.value.kind === 'choice') {
+        base.push(`-a '${fishEscape(flag.value.values.join(' '))}'`);
+      }
+      base.push(...fishDescription(flag.description));
+      lines.push(fishCompleteLine(base));
     }
     for (const subcommand of command.subcommands) {
       if (command.path.length === 0) continue;
