@@ -12,6 +12,7 @@ import {
   Effect,
   Number as Num,
   Option,
+  Order,
   Predicate,
   Redacted,
   Result,
@@ -407,12 +408,12 @@ function classifyGlmLimits(values: readonly unknown[]): {
     else unclassified.push(entry);
   }
 
-  unclassified.sort((left, right) => {
-    if (left.resetAt === undefined) return -1;
-    if (right.resetAt === undefined) return 1;
-    return left.resetAt - right.resetAt;
-  });
-  for (const entry of unclassified) {
+  // Soonest reset first; entries that state none lead, in the reply's order.
+  const byReset = Order.mapInput(
+    Order.Number,
+    (entry: GlmLimitEntry) => entry.resetAt ?? -Infinity,
+  );
+  for (const entry of Arr.sort(unclassified, byReset)) {
     if (!fiveHour) fiveHour = entry;
     else if (!weekly) weekly = entry;
   }

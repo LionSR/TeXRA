@@ -22,6 +22,7 @@ import type { FileLocation } from '@texra-ai/worldline/schemas';
 import { runTool } from '@texra/utils/system/toolChecks';
 
 // Local file imports
+import { stripLatexComments } from './latexParsingUtils';
 import {
   LATEXDIFF_CHANGES_ONLY_SETTING,
   LATEXDIFF_MATH_MARKUP_SETTING,
@@ -308,7 +309,7 @@ const DIF_MATH_FRAGMENTS: readonly {
   // Numeric subscripts: `_1|`, `_0)`.
   { match: '_(\\d+)[\\)\\|]?', replacement: '$_$1$' },
   // Primes: `'_0)`, `''_t`.
-  { match: "('+)_([a-zA-Z\\d]+)[\\)\\|]?", replacement: '$$1_$2$' },
+  { match: "('+)_([a-zA-Z\\d]+)[\\)\\|]?", replacement: '$$$1_$2$' },
   // Braced subscripts with arithmetic: `_{t-1})`.
   { match: '_\\{([a-zA-Z][+-]?\\d*)\\}[\\)\\|]?', replacement: '$_{$1}$' },
   // Simple subscripts with arithmetic: `_t|`, `_k-1)`.
@@ -388,10 +389,11 @@ function restoreFlattenedBibliography(
   content: string,
   editedContent: string,
 ): string {
-  // First \bibliography directive on a non-comment line.
-  const bibliography = editedContent.match(
-    /^(?![^\S\r\n]*%).*?(\\bibliography\s*\{[^}]+\})/m,
-  )?.[1];
+  // The first \bibliography the edited document reads, not one it has
+  // commented out.
+  const bibliography = stripLatexComments(editedContent).match(
+    /\\bibliography\s*\{[^}]+\}/,
+  )?.[0];
   if (!bibliography) {
     return sanitizeFlattenedBibliographyMacroPreamble(content);
   }

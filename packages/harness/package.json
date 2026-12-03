@@ -86,7 +86,6 @@
     "diff": "catalog:",
     "glob": "catalog:",
     "http-status-codes": "catalog:",
-    "ignore": "catalog:",
     "image-size": "catalog:",
     "ipaddr.js": "catalog:",
     "is-wsl": "catalog:",
@@ -99,8 +98,7 @@
     "turndown-plugin-gfm": "catalog:",
     "undici": "catalog:",
     "which": "catalog:",
-    "write-file-atomic": "catalog:",
-    "yaml": "catalog:"
+    "write-file-atomic": "catalog:"
   },
   "peerDependencies": {
     "@effect/platform-node": "catalog:peers",

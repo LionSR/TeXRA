@@ -1,8 +1,6 @@
 // Third-party imports
 import type { Result } from 'effect';
-
-// Local imports
-import { safeParseYaml } from '@common/parsing/safeParseYaml';
+import { Yaml } from 'effect/encoding';
 
 // Matches a line that is exactly `---`, tolerant of a trailing `\r` so a
 // CRLF-edited file still fences correctly. `$` in multiline mode also
@@ -44,7 +42,7 @@ export function readFrontmatter(file: string): FrontmatterFile {
 
   return {
     kind: 'ok',
-    frontmatter: safeParseYaml(
+    frontmatter: Yaml.parse(
       content.slice(opening[0].length, closing.index).replaceAll('\r\n', '\n'),
     ),
     body: content.slice(closing.index + closing[0].length).trim(),

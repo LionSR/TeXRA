@@ -45,9 +45,6 @@ catalogs:
     http-status-codes:
       specifier: ^2.3.0
       version: 2.3.0
-    ignore:
-      specifier: ^7.0.17
-      version: 7.0.17
     image-size:
       specifier: ^2.2.0
       version: 2.2.0
@@ -372,9 +369,6 @@ importers:
       http-status-codes:
         specifier: 'catalog:'
         version: 2.3.0
-      ignore:
-        specifier: 'catalog:'
-        version: 7.0.17
       image-size:
         specifier: 'catalog:'
         version: 2.2.0
@@ -414,9 +408,6 @@ importers:
       write-file-atomic:
         specifier: 'catalog:'
         version: 8.0.0
-      yaml:
-        specifier: 'catalog:'
-        version: 2.9.1
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
@@ -3063,10 +3054,6 @@ packages:
   iconv-lite@0.7.3:
     resolution: {integrity: sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==}
     engines: {node: '>=0.10.0'}
-
-  ignore@7.0.17:
-    resolution: {integrity: sha512-0c3zcBRlWmcKhcIQWckzkYncJRv5HHB8O32wO/FcWL8DDXWDJgiEF6SX9ThbTv5h/eZ+xJK+VvDjjQ+cQJhp3Q==}
-    engines: {node: '>= 4'}
 
   image-size@2.2.0:
     resolution: {integrity: sha512-93QTtmEv0UD26RTJfmxQvWzhlauWO1TizNPjCumqzlACXYmI7TlwRWWT2+M4at7kZwnj+WkMOW9XKI76eX0dWw==}
@@ -7011,8 +6998,6 @@ snapshots:
   iconv-lite@0.7.3:
     dependencies:
       safer-buffer: 2.1.2
-
-  ignore@7.0.17: {}
 
   image-size@2.2.0: {}
 

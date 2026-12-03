@@ -162,20 +162,16 @@ export function withSkill(draft: InputDraft, skill: string): InputDraft {
 }
 
 /**
- * The draft text with text chips expanded back to their content
- * (reverse-offset splice so earlier replacements don't shift later match
- * indices, and any chip-like text *inside* pasted content is never
- * re-matched). Image chips are left in place: the image bytes ride along as
+ * The draft text with text chips expanded back to their content. One pass
+ * over the input, so chip-like text *inside* pasted content is never
+ * matched. Image chips are left in place: the image bytes ride along as
  * media files (see {@link resolveImages}).
  */
 export function expandText(draft: InputDraft, input = draft.text): string {
-  let out = input;
-  for (const match of matchChips(input).toReversed()) {
-    const entry = draft.attachments.get(match.id);
-    if (entry?.kind !== 'text') continue;
-    out = out.slice(0, match.start) + entry.content + out.slice(match.end);
-  }
-  return out;
+  return input.replaceAll(CHIP_RE, (chip, id: string) => {
+    const entry = draft.attachments.get(Number(id));
+    return entry?.kind === 'text' ? entry.content : chip;
+  });
 }
 
 /**
@@ -234,15 +230,12 @@ export function restoreDraft(
     next = added.draft;
     renumbered.set(match.id, added.id);
   }
-  let text = returned.text;
-  for (const match of matchChips(returned.text).toReversed()) {
-    const id = renumbered.get(match.id);
-    if (id === undefined) continue;
-    const chip = text
-      .slice(match.start, match.end)
-      .replace(`#${match.id}`, `#${id}`);
-    text = text.slice(0, match.start) + chip + text.slice(match.end);
-  }
+  const text = returned.text.replaceAll(CHIP_RE, (chip, id: string) => {
+    const renumberedId = renumbered.get(Number(id));
+    return renumberedId === undefined
+      ? chip
+      : chip.replace(`#${id}`, `#${renumberedId}`);
+  });
   return {
     ...next,
     text: current.text.length > 0 ? `${current.text}\n${text}` : text,

@@ -21,6 +21,7 @@ import {
   type RunView,
   type RunId,
   type RunStanding,
+  collapseWhitespace,
   formatClippedList,
   formatCompactDuration,
   pluralize,
@@ -229,16 +230,24 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
     const { line, state } = this.formatLine(now);
     if (!line) return;
     if (this.ansi) {
-      if (line === this.lastLine) return;
-      this.write(`${CLEAR_LINE}${line}`);
+      // The live line stays on one row: `CLEAR_LINE` erases only the row the
+      // cursor is on, so a line that wrapped would leave its first row
+      // behind at every repaint. One column is kept free, since a terminal
+      // wraps a row filled to its last column.
+      const columns = normalizeTerminalColumns(this.getColumns());
+      const fitted =
+        columns == null ? line : truncateSummaryToWidth(line, columns - 1);
+      if (fitted === this.lastLine) return;
+      this.write(`${CLEAR_LINE}${fitted}`);
       this.liveLine = true;
+      this.lastLine = fitted;
     } else {
       // Off a TTY every line is permanent, so one is written per change of
       // state; the elapsed clock alone ticking over is not a change.
       if (state === this.lastLine) return;
       this.write(`${line}\n`);
+      this.lastLine = state;
     }
-    this.lastLine = this.ansi ? line : state;
     this.lastRenderAt = now;
   }
 
@@ -321,7 +330,12 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
 function livePhaseText(root: RunView): string | undefined {
   if (root.outcome === null && root.position === 'ready') return undefined;
   if (root.outcome === null && root.position === 'running') {
-    return root.description || runStatus(root).word;
+    // A description is a model's or a person's text: a line break or a
+    // control sequence in it would move the cursor off the status row.
+    const description = collapseWhitespace(
+      safeTerminalText(root.description ?? ''),
+    );
+    return description || runStatus(root).word;
   }
   return runStatus(root).word;
 }

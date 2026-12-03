@@ -190,9 +190,9 @@ hand-provided default as the one place an embedder's "no reporting" is said.
   or defect squashed to `ensureError(...)` to fit a port declared
   `Effect<…, Error>`. Changing either changes which failures are caught where,
   and the port types are the hosts' contract.
-- `packages/harness/src/common/parsing/safeParseJson.ts:15` and
-  `packages/harness/src/common/parsing/safeParseYaml.ts:16`
-  (`Result<unknown, Error>`), and the sync
+- `packages/harness/src/common/parsing/safeParseJson.ts:15`
+  (`Result<unknown, Error>`; `safeParseYaml` beside it was deleted on
+  2026-12-03 for Effect's `Yaml.parse`), and the sync
   `Result.try({ catch: ensureError })` in
   `packages/harness/src/agent/followUp/Inbox.ts:272` and
   `packages/cli/src/commands/_helpers/cliCommand.ts:336`: sync `Result`
