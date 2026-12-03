@@ -50,7 +50,7 @@ import { storedRows } from '@test/support/storeFaults';
 import {
   FakeHost,
   SessionGraph,
-  sessionHandleOf,
+  testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
 import {
@@ -61,14 +61,12 @@ import { bashApprovalRequest } from '../agent/progressTestUtils';
 
 /** The file's session as the harness holds it: its requests, interactions,
  *  log and view. */
-const sessionHandle = Effect.flatMap(TestSession, sessionHandleOf);
-
 /**
  * Close whatever the test did not answer: a request left open outlives its
  * test on the file's session, so the next one would read it at the head.
  */
 const cancelOpenRequests = Effect.gen(function* () {
-  const session = yield* sessionHandle;
+  const session = yield* testSessionHandle;
   for (const request of SubscriptionRef.getUnsafe(
     Context.get(session, SessionViewAccess).ref,
   ).requests) {
@@ -103,7 +101,7 @@ const tui = Effect.gen(function* () {
   );
   const cliContext = createTuiCliContext();
   yield* setTestApprovalPolicy(cliContext.approvalPolicy);
-  const session = yield* sessionHandle;
+  const session = yield* testSessionHandle;
   yield* Effect.addFinalizer(() => cancelOpenRequests);
   const interactions = createTuiHostInteractions({
     requests: yield* TestSession,
@@ -135,7 +133,7 @@ function ensureRun(runId: RunId) {
     if (root === undefined) rootRunId.set(runId);
     if (started.has(runId)) return;
     started.add(runId);
-    const session = yield* sessionHandle;
+    const session = yield* testSessionHandle;
     yield* publishTestRunStart(session, runId, { parent: root ?? null });
     yield* Context.get(session, SessionLog).drained.pipe(Effect.orDie);
     yield* holdTestRun(session, runId);
@@ -148,7 +146,7 @@ function ensureRun(runId: RunId) {
 function openRequest(runId: RunId, payload: RequestPayload) {
   return Effect.gen(function* () {
     yield* ensureRun(runId);
-    const session = yield* sessionHandle;
+    const session = yield* testSessionHandle;
     const log = Context.get(session, SessionLog);
     const asker = {
       runId,
@@ -233,7 +231,7 @@ const untilApproval = (kind: string, data: { readonly runId: RunId }) =>
  *  their data decoded. */
 const storedOf = (runId: RunId, type: string) =>
   Effect.gen(function* () {
-    const session = yield* sessionHandle;
+    const session = yield* testSessionHandle;
     yield* Context.get(session, SessionLog).drained.pipe(Effect.orDie);
     const { roots } = yield* FakeHost;
     return storedRows(roots.storage)
@@ -245,7 +243,7 @@ const storedOf = (runId: RunId, type: string) =>
  *  entry binds it. */
 const boundSessionView = Layer.effectDiscard(
   Effect.gen(function* () {
-    const view = Context.get(yield* sessionHandle, SessionViewAccess);
+    const view = Context.get(yield* testSessionHandle, SessionViewAccess);
     const unbind = bindSessionView(yield* SessionGraph.runtime, {
       current: () => SubscriptionRef.getUnsafe(view.ref),
       changes: view.changes,

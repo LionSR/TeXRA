@@ -389,6 +389,9 @@ export const sessionHandleOf = (
     }),
   );
 
+/** The handle of the block's session (`TestSession`). */
+export const testSessionHandle = Effect.flatMap(TestSession, sessionHandleOf);
+
 /** The sessions `isolatedTestSession` opened in this worker, across every
  *  file it runs: each names its storage root by its number, so no two of
  *  them share one. */
