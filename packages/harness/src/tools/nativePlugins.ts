@@ -93,7 +93,7 @@ import { findStorageWriteError } from '@shared/session/runHistory';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { Plugin } from '@tools/plugins';
 import * as plugins from '@tools/pluginSurface';
-import { thirdPartyCommand, withinDeadline } from '@tools/thirdPartyTool';
+import { thirdPartyTool } from '@tools/thirdPartyTool';
 import type { NativePlugin } from '@tools/toolTable';
 import { sha256Hex } from '@utils/core/idHash';
 import { ensureError } from '@utils/errors/errorMessage';
@@ -271,16 +271,14 @@ const hostRun = (
     status: 'error',
     error: `${what} failed: ${message}`,
   });
-  return {
-    definition,
-    ...(replay !== undefined && { replay }),
-    ...(hostCapability !== undefined && { hostCapability }),
-    command: thirdPartyCommand(
-      (input: unknown) =>
-        `plugin ${name} ${definition.name} ${JSON.stringify(input)}`,
-    ),
-    call: (input) =>
-      withinDeadline(
+  return thirdPartyTool(
+    what,
+    (input) => `plugin ${name} ${definition.name} ${JSON.stringify(input)}`,
+    {
+      definition,
+      ...(replay !== undefined && { replay }),
+      ...(hostCapability !== undefined && { hostCapability }),
+      call: (input) =>
         Effect.gen(function* () {
           const exit = yield* Effect.exit(
             Effect.suspend(() => tool.call(input)),
@@ -308,9 +306,8 @@ const hostRun = (
           );
           return failed(error?.message ?? message);
         }),
-        what,
-      ),
-  };
+    },
+  );
 };
 
 /** `value` as the plugin `source`'s native entry may return it, or why
