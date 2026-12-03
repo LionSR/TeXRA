@@ -39,17 +39,12 @@ import DETERMINISM from './determinism.js?raw';
 import {
   ResultMessageSchema,
   type StepReportWire,
+  ThrownFields,
   type WorkerInput,
   WorkerInputSchema,
 } from './protocol';
 
 type ScriptEndWire = NonNullable<StepReportWire['end']>;
-
-const ThrownSchema = Schema.Struct({
-  name: Schema.String,
-  message: Schema.String,
-  stack: Schema.optional(Schema.String),
-});
 
 /** The worker cannot run its script: QuickJS did not start, or the host
  *  sent a message that fails its decode. */
@@ -92,7 +87,9 @@ function withLocation(
  * an `Error` carrying its text.
  */
 function endFromThrown(thrown: unknown): ScriptEndWire {
-  const parsed = Schema.decodeUnknownResult(ThrownSchema)(thrown);
+  const parsed = Schema.decodeUnknownResult(Schema.Struct(ThrownFields))(
+    thrown,
+  );
   const error = Result.isSuccess(parsed)
     ? parsed.success
     : { name: 'Error', message: String(thrown) };

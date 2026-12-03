@@ -138,6 +138,6 @@ layer(SessionGraph.hosted)('WebFetchTool', (it) => {
       );
 
       expect(JSON.stringify(result)).toContain('served by the project proxy');
-    }).pipe(Effect.scoped),
+    }),
   );
 });

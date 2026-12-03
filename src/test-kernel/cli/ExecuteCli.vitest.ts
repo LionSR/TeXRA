@@ -36,7 +36,7 @@ import {
 import {
   FakeHost,
   SessionGraph,
-  sessionHandleOf,
+  testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
 
@@ -106,7 +106,7 @@ describe('executeCliConfig', { timeout: REAL_RUN_TIMEOUT }, () => {
             yield* headless({ approvalPolicy: 'ask' }),
           );
           assert(run.ok, 'the run ended');
-          const handle = yield* sessionHandleOf(yield* TestSession);
+          const handle = yield* testSessionHandle;
           const state = yield* Context.get(handle, RunHistory).load(
             run.result.runId,
           );

@@ -35,7 +35,7 @@ import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
   SessionGraph,
-  sessionHandleOf,
+  testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
 import { ExecutionsTool } from '@tools/ExecutionsTool';
@@ -149,8 +149,6 @@ function readOutput(
 }
 
 /** The test's session over the host's roots, as the harness holds it. */
-const sessionHandle = Effect.flatMap(TestSession, sessionHandleOf);
-
 /** A fresh host per test, and a session over its roots whose requests a
  *  person answers from the view. */
 const perTest = Layer.provideMerge(
@@ -177,7 +175,7 @@ layer(
       'returns a running background command output so far, with stderr marked',
       () =>
         Effect.gen(function* () {
-          const session = yield* sessionHandle;
+          const session = yield* testSessionHandle;
           const run = yield* launchBackgroundRun(
             session,
             [
@@ -211,7 +209,7 @@ layer(
       'kills a child whose launch is in flight before its program runs',
       () =>
         Effect.gen(function* () {
-          const session = yield* sessionHandle;
+          const session = yield* testSessionHandle;
           yield* publishTestRunStart(session, PARENT_RUN_ID);
           const childId = yield* publishTestRunStart(session, undefined, {
             parent: PARENT_RUN_ID,

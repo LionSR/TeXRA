@@ -44,7 +44,6 @@ describe('buildBytesAttachment oversized-image handling', () => {
           (model) => ({ env: { run: { model } } }) as ToolContextShape,
         ),
       ),
-      Effect.scoped,
     ),
   );
 });

@@ -19,17 +19,15 @@ import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunHistory, SessionLog } from '@shared/session/runHistory';
-import type { RunState } from '@shared/session/runState';
 import {
-  agentRunTestLayer,
-  scriptedInvokerLayer,
+  finishedCallIds,
   scriptedModel,
   startedRun,
   textTurn,
   toolCallTurn,
+  toolUseLoopLayer,
 } from '@test/support/scriptedRunLayers';
 import { outputOf } from '@test/support/toolResultFields';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import {
   FakeHost,
@@ -41,12 +39,6 @@ import { ExecutionsTool } from '@tools/ExecutionsTool';
 
 import { recordSessionEvents } from '@test/agent/progressTestUtils';
 import type { ITool, ToolResult } from '@texra-ai/worldline/plugins';
-
-/** The calls a folded state holds settled. */
-const settledIds = (state: RunState | null | undefined): string[] =>
-  Object.entries(state?.pendingResponse?.records ?? {}).flatMap(([id, call]) =>
-    call.status.kind === 'finished' ? [id] : [],
-  );
 
 /** A tool as the step's registry holds it. */
 type StepTool = ITool<Error, PluginToolServices>;
@@ -99,22 +91,13 @@ const runLoop = (
 ) =>
   Effect.flatMap(openToolUse(), runToolUse).pipe(
     Effect.provide(
-      scriptedInvokerLayer.pipe(
-        Layer.provideMerge(
-          nativeToolTestLayer({ run: { runId, session, toolPolicy: {} } }),
-        ),
-        Layer.provideMerge(
-          agentRunTestLayer({
-            runId,
-            session,
-            tools,
-            model: scriptedModel([toolCallTurn(calls), textTurn('done')]).model,
-            stopAfterCycle: true,
-          }),
-        ),
-        Layer.provideMerge(
-          Layer.succeed(RunHistory)(Context.get(session, RunHistory)),
-        ),
+      toolUseLoopLayer({
+        runId,
+        session,
+        tools,
+        model: scriptedModel([toolCallTurn(calls), textTurn('done')]).model,
+        stopAfterCycle: true,
+      }).pipe(
         // The invoker's debug-object sink writes through the process
         // `FileSystem`.
         Layer.provideMerge(nodePlatformLayer),
@@ -380,7 +363,7 @@ return { columns: page.columns, count: page.rows.length,
           yield* Fiber.interrupt(loop);
 
           const folded = yield* Context.get(session, RunHistory).load(runId);
-          expect(settledIds(folded)).toEqual(['c1']);
+          expect(finishedCallIds(folded)).toEqual(['c1']);
           // No delivery ran: the edit and the call are folded from the
           // settlement itself. The interrupted barrier's call is not counted,
           // because it never settled.

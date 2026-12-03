@@ -25,7 +25,7 @@ import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
   SessionGraph,
-  sessionHandleOf,
+  testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
 import { ExecutionsTool } from '@tools/ExecutionsTool';
@@ -33,11 +33,9 @@ import { ExecutionsTool } from '@tools/ExecutionsTool';
 const tempDirs = useTempDirs();
 
 /** The test's session over the host's roots, as the harness holds it. */
-const sessionHandle = Effect.flatMap(TestSession, sessionHandleOf);
-
 /** A tool call under the test session's `tool-test` run. */
 const toolTestCall = Layer.unwrap(
-  Effect.map(sessionHandle, (session) =>
+  Effect.map(testSessionHandle, (session) =>
     nativeToolTestLayer({
       // cast: a fixture run id; no stored run is read under it.
       run: { session, runId: generateRunId(), toolPolicy: {} },
@@ -72,7 +70,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
       it.effect('refuses unrecorded workspace file reads', () =>
         Effect.gen(function* () {
-          const session = yield* sessionHandle;
+          const session = yield* testSessionHandle;
           yield* withTempDirEffect('texra-exec-files-', (workspace) =>
             Effect.gen(function* () {
               yield* Effect.promise(() =>
@@ -107,7 +105,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
       it.effect("lists a program run's recorded workspace files", () =>
         Effect.gen(function* () {
-          const session = yield* sessionHandle;
+          const session = yield* testSessionHandle;
           yield* withTempDirEffect('texra-exec-files-', (workspace) =>
             Effect.gen(function* () {
               yield* Effect.promise(() =>

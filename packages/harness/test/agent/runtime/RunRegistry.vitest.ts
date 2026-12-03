@@ -23,13 +23,11 @@ import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
   SessionGraph,
-  sessionHandleOf,
+  testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
 
 /** The file's default session: the block's session over the process roots. */
-const defaultSession = Effect.flatMap(TestSession, sessionHandleOf);
-
 const CONFIG = Schema.decodeUnknownSync(AgentConfigSchema)({
   label: 'chat',
   model: 'deepseek/deepseek-v4-flash',
@@ -72,7 +70,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
       () =>
         Effect.gen(function* () {
           const registry = createRegistry(
-            yield* defaultSession,
+            yield* testSessionHandle,
             yield* testRunFork,
           );
           yield* Effect.addFinalizer(() =>
@@ -118,7 +116,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
       'stops the children of a run that is stopped while it opens',
       () =>
         Effect.gen(function* () {
-          const session = yield* defaultSession;
+          const session = yield* testSessionHandle;
           const runs = Context.get(session, RunRegistry);
           // A parent with rows and a background child running under it, as
           // when a child's delivery resumes a parent that had ended.
@@ -156,7 +154,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
       "refuses a child under a stopped parent from the stop's row on (issue #12442)",
       () =>
         Effect.gen(function* () {
-          const session = yield* defaultSession;
+          const session = yield* testSessionHandle;
           const runs = Context.get(session, RunRegistry);
           const rootRunId = yield* publishTestRunStart(session);
           const root = yield* Effect.forkChild(

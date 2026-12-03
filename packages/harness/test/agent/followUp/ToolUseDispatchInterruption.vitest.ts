@@ -2,21 +2,19 @@
 import { join } from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Deferred, Effect, Fiber, Layer, Queue, Context } from 'effect';
+import { Deferred, Effect, Fiber, Queue, Context } from 'effect';
 import { assert, expect, vi } from 'vitest';
 
 // Local imports
 import { generateRunId } from '@texra-ai/worldline/schemas';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import { RunHistory } from '@shared/session/runHistory';
-import type { RunState } from '@shared/session/runState';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import {
-  agentRunTestLayer,
-  scriptedInvokerLayer,
+  finishedCallIds,
   scriptedModel,
   textTurn,
   toolCallTurn,
+  toolUseLoopLayer,
   type ScriptedRunInit,
 } from '@test/support/scriptedRunLayers';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
@@ -48,30 +46,11 @@ interface HarnessInit extends Omit<ScriptedRunInit, 'model'> {
   readonly model?: Model;
 }
 
-/** The calls a folded state holds settled. */
-const settledIds = (state: RunState | null | undefined): string[] =>
-  Object.entries(state?.pendingResponse?.records ?? {}).flatMap(([id, call]) =>
-    call.status.kind === 'finished' ? [id] : [],
-  );
-
-function loopLayer(init: HarnessInit) {
-  return scriptedInvokerLayer.pipe(
-    Layer.provideMerge(
-      nativeToolTestLayer({
-        run: { runId: init.runId, session: init.session, toolPolicy: {} },
-      }),
-    ),
-    Layer.provideMerge(
-      agentRunTestLayer({
-        ...init,
-        model: init.model ?? scriptedModel(init.turns).model,
-      }),
-    ),
-    Layer.provideMerge(
-      Layer.succeed(RunHistory)(Context.get(init.session, RunHistory)),
-    ),
-  );
-}
+const loopLayer = (init: HarnessInit) =>
+  toolUseLoopLayer({
+    ...init,
+    model: init.model ?? scriptedModel(init.turns).model,
+  });
 
 /** A barrier tool whose call never settles, so a stop catches it in flight. */
 function blockingTool(name: string) {
@@ -172,7 +151,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           expect(interrupted?.messages.map((message) => message.role)).toEqual([
             'user',
           ]);
-          expect(settledIds(interrupted)).toEqual(['call-a']);
+          expect(finishedCallIds(interrupted)).toEqual(['call-a']);
 
           const resumed = yield* Effect.flatMap(openToolUse(), runToolUse).pipe(
             Effect.provide(

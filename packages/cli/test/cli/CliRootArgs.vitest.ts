@@ -17,10 +17,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     // writers AND console.* so nothing leaks to the real terminal.
     let stdout = '';
     let stderr = '';
-    let stdoutSpy: ReturnType<typeof vi.spyOn>;
-    let stderrSpy: ReturnType<typeof vi.spyOn>;
-    let consoleLogSpy: ReturnType<typeof vi.spyOn>;
-    let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
     const tempDirs = useTempDirs();
     let platformStorageRoot = '';
 
@@ -28,30 +24,21 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       platformStorageRoot = await makeTempDir('texra-cli-root-', tempDirs);
       stdout = '';
       stderr = '';
-      stdoutSpy = spyOnStreamWrite(process.stdout, (chunk) => {
+      spyOnStreamWrite(process.stdout, (chunk) => {
         stdout += chunk;
       });
-      stderrSpy = spyOnStreamWrite(process.stderr, (chunk) => {
+      spyOnStreamWrite(process.stderr, (chunk) => {
         stderr += chunk;
       });
-      consoleLogSpy = vi
-        .spyOn(console, 'log')
-        .mockImplementation((...args: unknown[]) => {
-          stdout += `${args.join(' ')}\n`;
-        });
-      consoleErrorSpy = vi
-        .spyOn(console, 'error')
-        .mockImplementation((...args: unknown[]) => {
-          stderr += `${args.join(' ')}\n`;
-        });
+      vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+        stdout += `${args.join(' ')}\n`;
+      });
+      vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+        stderr += `${args.join(' ')}\n`;
+      });
     });
 
-    afterEach(() => {
-      stdoutSpy.mockRestore();
-      stderrSpy.mockRestore();
-      consoleLogSpy.mockRestore();
-      consoleErrorSpy.mockRestore();
-    });
+    afterEach(() => vi.restoreAllMocks());
 
     // A host over the test's temp storage, and the process session over its
     // roots' own store, as the CLI's entry would open it.

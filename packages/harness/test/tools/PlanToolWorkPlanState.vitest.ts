@@ -81,37 +81,33 @@ layer(perTest, { buildPerTest: true, excludeTestServices: true })(
     it.effect(
       'keeps a later plan gated after delegated work approval is granted',
       () =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            const runId = generateRunId();
-            const { session, awaitPlanRequest } = yield* planSession(runId);
+        Effect.gen(function* () {
+          const runId = generateRunId();
+          const { session, awaitPlanRequest } = yield* planSession(runId);
 
-            yield* Effect.addFinalizer(() =>
-              Effect.sync(() => Context.get(session, Inbox).forget(runId)),
-            );
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => Context.get(session, Inbox).forget(runId)),
+          );
 
-            yield* Context.get(session, Approvals).change(
-              runId,
-              humanGrant(APPROVAL_BYPASS_KINDS, true),
-            );
+          yield* Context.get(session, Approvals).change(
+            runId,
+            humanGrant(APPROVAL_BYPASS_KINDS, true),
+          );
 
-            const resultFiber = yield* Effect.forkScoped(
-              PlanTool.call(followUpPlan).pipe(
-                Effect.provide(
-                  nativeToolTestLayer({
-                    run: { runId, session, toolPolicy: {} },
-                  }),
-                ),
+          const resultFiber = yield* Effect.forkScoped(
+            PlanTool.call(followUpPlan).pipe(
+              Effect.provide(
+                nativeToolTestLayer({
+                  run: { runId, session, toolPolicy: {} },
+                }),
               ),
-            );
+            ),
+          );
 
-            const { decide } = yield* Effect.tryPromise(() =>
-              awaitPlanRequest(),
-            );
-            yield* decide({ action: 'approve' });
-            expect((yield* Fiber.join(resultFiber)).status).toBe('executed');
-          }),
-        ),
+          const { decide } = yield* Effect.tryPromise(() => awaitPlanRequest());
+          yield* decide({ action: 'approve' });
+          expect((yield* Fiber.join(resultFiber)).status).toBe('executed');
+        }),
     );
   },
 );
