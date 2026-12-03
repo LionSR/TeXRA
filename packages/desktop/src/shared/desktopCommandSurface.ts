@@ -1,5 +1,8 @@
 import { Schema } from 'effect';
-import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
+import {
+  settingsTargetParts,
+  type SettingsTarget,
+} from '@texra/shared/settingsView/settingsTarget';
 import {
   COMMAND_CATEGORY,
   commandCatalogById,
@@ -174,7 +177,7 @@ const settingsPageIcons = new Map<string, IconName>(
 
 function commandIcon(id: DesktopCommandId): IconName {
   if (!isSettingsCommand(id)) return DESKTOP_COMMAND_ICONS[id];
-  const page = settingsTabByCommand[id].split('/')[0] ?? '';
+  const { page } = settingsTargetParts(settingsTabByCommand[id]);
   const icon = SETTINGS_SECTION_ICONS[id] ?? settingsPageIcons.get(page);
   if (!icon) throw new Error(`No settings page icon for ${id}`);
   return icon;
