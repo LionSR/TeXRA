@@ -13,9 +13,6 @@ import {
 } from '@texra-ai/llm';
 import {
   EXPENSIVE_MODEL_HINT,
-  FAST_FIRST_RESPONSE_HINT,
-  isExpensiveModel,
-  isFastFirstResponseModel,
   REASONING_LEVEL_LABELS,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
@@ -38,6 +35,50 @@ function formatCost(
 ): string | undefined {
   if (inputPrice === undefined || outputPrice === undefined) return undefined;
   return `${formatCostUsd(inputPrice)}/${formatCostUsd(outputPrice)}`;
+}
+
+/**
+ * Price-based "fast first response" hint: models strictly under $1/M input
+ * are small, fast, cheap variants that make a reasonable first try. Pricing
+ * is the one source of truth, which avoids the substring-match foot-guns of
+ * earlier name-based versions (matching `gemini*`, `minimax*` by accident).
+ * Capable mid-range models (Sonnet at $3/M) are deliberately not "fast" in
+ * this latency sense.
+ */
+const FAST_FIRST_RESPONSE_PRICE_CEILING = 1;
+
+/** Hint prepended to a fast model's picker tooltip. */
+const FAST_FIRST_RESPONSE_HINT = 'Fast first response — good for quick replies';
+
+/**
+ * Whether a model's input price qualifies it as a fast first-try pick.
+ * Undefined prices (unpriced, local, custom) are not fast.
+ */
+export function isFastFirstResponseModel(
+  inputPrice: number | undefined,
+): boolean {
+  return (
+    inputPrice !== undefined && inputPrice < FAST_FIRST_RESPONSE_PRICE_CEILING
+  );
+}
+
+/**
+ * Models whose API pricing is high enough that the picker warns about it.
+ *
+ * The test is the output price, not the name: a model's name does not say
+ * whether it is a Pro tier. Pro-tier models price output at $80+ per 1M, and
+ * every other model is cheaper, so $80 separates the two.
+ */
+const EXPENSIVE_OUTPUT_PRICE_FLOOR = 80;
+
+/**
+ * Whether API use of a model is expensive enough to warn about. Undefined
+ * prices (unpriced, local, custom) are not expensive.
+ */
+export function isExpensiveModel(outputPrice: number | undefined): boolean {
+  return (
+    outputPrice !== undefined && outputPrice >= EXPENSIVE_OUTPUT_PRICE_FLOOR
+  );
 }
 
 /** The model tooltip: the registry's hint behind a pricing hint, if any. */
