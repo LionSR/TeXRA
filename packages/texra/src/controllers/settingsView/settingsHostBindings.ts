@@ -22,7 +22,8 @@ import type {
 } from '@texra/shared/settingsView/settingsViewMessages';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 
-type HostEffect<A = void> = Effect.Effect<A, Error, ProcessServices>;
+/** A host binding's program: it may fail, over the process's services. */
+export type HostEffect<A = void> = Effect.Effect<A, Error, ProcessServices>;
 
 export const SETTINGS_LOG_CHANNEL = 'SettingsView';
 

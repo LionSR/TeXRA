@@ -93,9 +93,8 @@ export function formatToolUseTemplate(
     );
   }
 
-  // The shell exit status a failed call reported. Only meaningful on failure:
-  // a successful command's `exit 0` says nothing the status icon does not.
-  if (model.status === 'failed' && model.exitCode !== undefined) {
+  // The shell exit status a failed call reported.
+  if (model.exitCode !== undefined) {
     // prettier-ignore
     sections.push(html`<div class="tool-use-section tool-exit-code" dir="ltr">exit ${model.exitCode}</div>`);
   }

@@ -207,6 +207,8 @@ export interface ToolRowModel {
    *  absent once it finished or was interrupted, and on a call with no
    *  limit. */
   readonly timeoutMs?: number;
+  /** The exit status a failed call reported. A successful call's says
+   *  nothing its status does not, so it carries none. */
   readonly exitCode?: number;
 }
 
@@ -450,6 +452,8 @@ export function toolRowModel(
       (kind === 'bash' || isMcpToolName(toolName)),
     status,
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-    ...(log.exitCode !== undefined ? { exitCode: log.exitCode } : {}),
+    ...(status === 'failed' && log.exitCode !== undefined
+      ? { exitCode: log.exitCode }
+      : {}),
   };
 }

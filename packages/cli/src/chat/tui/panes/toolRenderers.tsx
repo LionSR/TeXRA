@@ -347,7 +347,7 @@ function buildStyledLines(
 
   const outputRows =
     output.kind === 'shown' ? cornerRows(elidedLines(output.text, elide)) : [];
-  const exitCode = failed ? model.exitCode : undefined;
+  const { exitCode } = model;
   const errorRows = cornerRows(toolErrorLines(toolRow, elide), COLOR_ERROR);
   // An open call of an interrupted run says so in words: the dot's colour
   // alone does not survive a copy out of scrollback.

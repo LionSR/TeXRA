@@ -74,9 +74,8 @@ export function foregroundSurfaceKind({
 }
 
 /**
- * Whether the pending request shows on the selected stream: a stream-less
- * request everywhere, a stream's own request on that stream and on every
- * ancestor. A descendant's decision is taken from the parent the user is on,
+ * Whether the pending request shows on the selected stream: a stream's own
+ * request on that stream and on every ancestor. A descendant's decision is taken from the parent the user is on,
  * so presenting one never moves the selection (the session view's
  * `approval: 'descendant'`); a request outside the selected subtree
  * waits behind the status bar's count and the session list's marker until
@@ -92,9 +91,8 @@ export function approvalVisibleForSelection({
   readonly view: SessionView;
 }): boolean {
   if (!pending) return false;
-  // A stream-less request carries an empty run id.
-  const runId = pending.payload.data.runId || undefined;
-  if (runId === undefined || runId === selectedRunId) return true;
+  const { runId } = pending.payload.data;
+  if (runId === selectedRunId) return true;
   const asking = view.runs.get(runId);
   return (
     asking?.ancestors.some((ancestor) => ancestor.id === selectedRunId) ?? false

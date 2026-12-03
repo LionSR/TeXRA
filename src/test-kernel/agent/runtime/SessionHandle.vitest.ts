@@ -17,7 +17,6 @@ import {
   nodeFileServices,
 } from '@texra-ai/worldline/node';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { SessionRoots } from '@platform/rootedFs';
 import { Approvals } from '@shared/session/runHistory';
 import {
@@ -79,28 +78,18 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         }).pipe(Effect.provide(nodeFileServices)),
     );
 
-    it.effect('refuses run work once disposal has begun', () =>
+    it.effect('refuses run work once the session has closed', () =>
       Effect.gen(function* () {
-        let refusal: string | undefined;
-        // The handle's owners unwind after the session's runs: run work
-        // reaching the registry from inside that unwind (the attached host's
-        // disposal) is already refused.
-        const session: Context.Context<SessionServices> =
-          yield* isolatedTestSession({
-            dispose: () => {
-              refusal = Effect.runSyncWith(session)(
-                Context.get(session, RunRegistry)
-                  .start(generateRunId(), {
-                    open: Effect.void,
-                    run: () => Effect.never,
-                    end: (_, exit) => exit,
-                  })
-                  .pipe(Effect.flip, Effect.orDie),
-              ).message;
-            },
-          });
+        const session = yield* isolatedTestSession();
         yield* (yield* Sessions).close(Context.get(session, SessionRoots));
-        expect(refusal).toBe(
+        const refusal = yield* Context.get(session, RunRegistry)
+          .start(generateRunId(), {
+            open: Effect.void,
+            run: () => Effect.never,
+            end: (_, exit) => exit,
+          })
+          .pipe(Effect.flip);
+        expect(refusal.message).toBe(
           'Cannot register run work after session disposal.',
         );
       }),

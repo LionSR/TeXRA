@@ -61,6 +61,10 @@ persisted `kind`/`type`/`source` discriminators).
 
 ## Open: `HostInteractions.dispose` has no production caller
 
+Landed 2026-12-03: the member and its three calls are gone, `SessionHost`
+extends `HostInteractions`, and the one suite that attached a host with real
+cleanup (`TuiApprovalRetry.vitest.ts`) closes it itself.
+
 Re-verified against `main`. `session.attach` takes a `SessionHost`
 (`Omit<HostInteractions, 'dispose'>`) and attaches `overlay(host)`
 (`effect/requestAnswerer.ts`), which copies only `emit` and

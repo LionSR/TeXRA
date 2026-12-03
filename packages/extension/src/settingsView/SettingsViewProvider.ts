@@ -1,14 +1,10 @@
 import * as vscode from 'vscode';
 import { Effect, Latch, Predicate } from 'effect';
 
-import { hasExtension } from '@texra-ai/worldline/schemas';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import {
-  executeVscodeCommand,
-  safeExecuteCommand,
-} from '@frontend/system/commandUtils';
+import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { signInWithSubscription } from '@frontend/auth/subscriptionSignIn';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
 import type { HostFailed } from '@texra/hosts/uiHosts';
@@ -102,13 +98,8 @@ export class SettingsViewProvider {
             }),
           dialogs: vscodeUi,
           externalOpener: vscodeOpener,
-          // Markdown opens in preview mode, the read-only rendered view.
           openPath: (filePath) =>
-            hasExtension(filePath, '.md')
-              ? safeExecuteCommand('markdown.showPreview', [
-                  vscode.Uri.file(filePath),
-                ]).pipe(Effect.asVoid)
-              : showDocument(() => vscode.workspace.openTextDocument(filePath)),
+            showDocument(() => vscode.workspace.openTextDocument(filePath)),
           revealPath: (filePath) =>
             executeVscodeCommand('revealFileInOS', vscode.Uri.file(filePath)),
           signInSubscription: (providerId) =>
