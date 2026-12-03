@@ -210,7 +210,6 @@ interface HostInteractions {
    * and when it withholds approval-gated tools from a run.
    */
   readonly approvalPromptsUnavailable?: boolean;
-  dispose?(): void;
 }
 ```
 
@@ -755,7 +754,7 @@ session cannot ask: its policy denies every request and offers no
 approval-gated tool.
 
 ```ts
-interface SessionHost extends Omit<HostInteractions, 'dispose'> {
+interface SessionHost extends HostInteractions {
   /** Answers each request a run of the session waits on. */
   readonly approve?: ApprovalHandler;
 }

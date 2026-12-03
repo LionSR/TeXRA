@@ -110,6 +110,7 @@ const tui = Effect.gen(function* () {
     settings: roots,
     chat: scopeRunner(yield* SessionGraph.runtime, yield* Effect.scope),
   });
+  yield* Effect.addFinalizer(() => Effect.sync(interactions.dispose));
   yield* attachInteractions(Context.get(session, Interactions), interactions);
   return interactions;
 });

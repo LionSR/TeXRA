@@ -85,6 +85,9 @@ interface TuiApprovalStores {
  *  chat's decisions while it is attached. */
 interface TuiHostInteractions extends HostInteractions {
   readonly performHost: (command: HostCommand) => void;
+  /** Close what the host runs for its attachment: the pending-request
+   *  follower and the own-key switches in flight. */
+  readonly dispose: () => void;
 }
 
 /**
