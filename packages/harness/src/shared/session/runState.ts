@@ -67,6 +67,8 @@ type RunHistoryDraftType =
   | 'followup.consumed'
   | UnreadRowType;
 
+/** A run's stored rows break the order or shape its history keeps; the
+ *  `reason` says how and `commit` where, when a row names one. */
 export class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>()(
   'RunHistoryInconsistent',
   {

@@ -8,6 +8,8 @@ import {
   type TraceRowFields,
 } from '@shared/schemas';
 
+/** Where a compaction stands: running, its outcome, or interrupted when
+ *  its run stopped before one. */
 export type CompactionActivityStatus =
   | 'running'
   | CompactionActivityOutcome

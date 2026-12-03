@@ -25,6 +25,8 @@ export const RunIdentitySchema = Schema.Union([
   }),
 ]);
 
+/** What kind of thing a run is: an agent, a process or a background
+ *  script ({@link RunIdentitySchema}). */
 export type RunIdentity = typeof RunIdentitySchema.Type;
 
 /** Whether an identity denotes a native agent rather than an external CLI. */

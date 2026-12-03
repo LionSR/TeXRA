@@ -18,6 +18,7 @@ export const SUPPORTED_HOOK_EVENTS = Object.freeze([
   'SubagentStop',
 ] as const);
 const HookEventSchema = Schema.Literals(SUPPORTED_HOOK_EVENTS);
+/** A hook event the harness runs ({@link SUPPORTED_HOOK_EVENTS}). */
 export type HookEvent = typeof HookEventSchema.Type;
 
 /** How a hook invocation ended: `blocked` is exit code 2, `failed` any other

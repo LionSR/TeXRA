@@ -155,7 +155,6 @@ export type {
 } from './models/modelRoute.js';
 export {
   chooseReasoning,
-  DEFAULT_EFFORT,
   nearestEffort,
   ReasoningChoiceError,
   reasoningOnRoute,

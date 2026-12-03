@@ -48,13 +48,8 @@ export {
   relativeToRoot,
 } from '@utils/system/nodeWorkspace';
 export { workspaceRelativePath } from '@utils/files/workspaceFS';
-// Path containment under this platform's path rules, and a path's
-// segments.
-export {
-  getPathSegments,
-  isPathWithin,
-  isStrictlyWithin,
-} from '@utils/core/pathCore';
+// Path containment under this platform's path rules.
+export { isPathWithin, isStrictlyWithin } from '@utils/core/pathCore';
 export {
   resolveGlobalStoragePath,
   resolveWorkspaceStoragePath,
@@ -117,7 +112,6 @@ export {
 export {
   meansAbsent,
   entryTypeIn,
-  isNotADirectoryError,
   listedEntryGone,
   pathExists,
   statIfPresent,

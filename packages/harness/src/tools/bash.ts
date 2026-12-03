@@ -230,11 +230,9 @@ function backgroundBashTurn(params: {
       cwd: params.cwd,
       env: params.env,
       timeout: params.timeoutMs,
-      buffer: false,
       // A stop interrupts this call: its release signals the shell's whole
       // process group, so no backgrounded job or piped child is left.
-      onStdout: (chunk) => record('stdout', chunk),
-      onStderr: (chunk) => record('stderr', chunk),
+      onOutput: record,
     }).pipe(Effect.ensuring(Effect.sync(recordTails)));
     const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;
     // The output rows were committed as the chunks arrived, so the run's
@@ -292,17 +290,12 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
   const result = yield* executeCommand(command, {
     cwd,
     env: yield* gitAuthorEnv(toolCall.env.roots),
-    buffer: false,
     timeout: timeoutMs,
     // The string command form gets shell teardown: interruption and
     // timeout signal the whole process group so piped children and
     // backgrounded jobs are torn down.
-    onStdout: (chunk) => {
-      stdout.append(chunk);
-      toolCall.emit(chunk);
-    },
-    onStderr: (chunk) => {
-      stderr.append(chunk);
+    onOutput: (stream, chunk) => {
+      (stream === 'stdout' ? stdout : stderr).append(chunk);
       toolCall.emit(chunk);
     },
   });

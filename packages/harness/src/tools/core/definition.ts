@@ -31,6 +31,8 @@ export type DefinedTool<T, R = never, Name extends string = string> = Omit<
   readonly command?: ToolCommand<T>;
 };
 
+/** What `defineTool` builds a tool from: its name and description, the
+ *  schema of its input, and the `execute` that answers a decoded call. */
 export type DefineToolOptions<
   T,
   R = never,

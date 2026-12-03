@@ -96,6 +96,8 @@ function extractFrontmatter(
   });
 }
 
+/** `error`: a skill or a source that could not be read or loaded;
+ *  `warning`: one loaded or skipped with something worth fixing. */
 export type SkillIssueSeverity = 'error' | 'warning';
 
 /**
@@ -107,6 +109,8 @@ export type SkillIssueSeverity = 'error' | 'warning';
  */
 export type SkillIssueCode = 'source_error' | 'read_error';
 
+/** A problem skill discovery found: its message, and the skill or path
+ *  it concerns when it names one. */
 export interface SkillLoadIssue {
   severity: SkillIssueSeverity;
   code?: SkillIssueCode;

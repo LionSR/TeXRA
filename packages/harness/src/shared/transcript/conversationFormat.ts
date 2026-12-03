@@ -17,18 +17,20 @@ import type { ExportNode } from '@shared/schemas';
 
 const HIDDEN_PROVIDER_REASONING_MARKER = '[provider reasoning hidden]';
 
-export interface ConversationFormatOptions {
-  /** Truncate user/assistant text at this many chars. Omit for no limit. */
-  readonly textLimit?: number;
-  /** Truncate tool-call, tool-result, and thinking text at this many chars. Omit for no limit. */
-  readonly toolBlockLimit?: number;
-  /** Render a `[tool_use: ...]` marker for tool calls. Defaults to `true`. */
-  readonly includeToolUseMarkers?: boolean;
-  /** Include the call's input/args in the tool_use marker (`name(json)` vs bare `name`). Defaults to `true`. */
-  readonly includeToolUseInput?: boolean;
-  /** Replace thinking text with a fixed marker. Defaults to `false`. */
-  readonly hideProviderReasoning?: boolean;
-}
+/** The `/executions/{id}/conversation` endpoint's cut of user and assistant
+ *  text, and of tool-call, tool-result and thinking text. */
+const PAGE_TEXT_LIMIT = 500;
+const PAGE_TOOL_BLOCK_LIMIT = 100;
+
+/**
+ * Whom the text is for. The model paging a run through the executions
+ * endpoint reads tool inputs and reasoning, cut to the page's limits; a
+ * person reading a host's history reads every text whole, provider
+ * reasoning hidden, and a tool call at most by its name.
+ */
+type Reader =
+  | { readonly kind: 'model' }
+  | { readonly kind: 'person'; readonly markToolCalls: boolean };
 
 /** `JSON.stringify` returns `undefined` for undefined/symbol/function values; fall back to `''` so truncation never sees a non-string. */
 export function stringifyConversationValue(value: unknown): string {
@@ -44,57 +46,48 @@ export function stringifyConversationValue(value: unknown): string {
 // `truncateWithEllipsis`'s Unicode `…` + grapheme-aware cut — this output
 // feeds plain-text conversation views (the ExecutionsTool endpoint, the CLI
 // transcript) that must stay pure ASCII.
-function truncate(str: string, maxLen: number | undefined): string {
-  if (maxLen === undefined || str.length <= maxLen) return str;
+function truncate(str: string, maxLen: number): string {
+  if (str.length <= maxLen) return str;
   return `${str.slice(0, Math.max(maxLen - 3, 0))}...`;
 }
 
-function toolUseMarker(
-  name: string,
-  input: unknown,
-  options: ConversationFormatOptions,
-): string {
-  if (options.includeToolUseMarkers === false) return '';
-  if (options.includeToolUseInput === false) return `[tool_use: ${name}]`;
+function toolUseMarker(name: string, input: unknown, reader: Reader): string {
+  if (reader.kind === 'person')
+    return reader.markToolCalls ? `[tool_use: ${name}]` : '';
   const inputJson = truncate(
     typeof input === 'string' ? input : stringifyConversationValue(input),
-    options.toolBlockLimit,
+    PAGE_TOOL_BLOCK_LIMIT,
   );
   return `[tool_use: ${name}(${inputJson})]`;
 }
 
-function toolResultMarker(
-  text: string,
-  options: ConversationFormatOptions,
-): string {
-  return `[tool_result: ${truncate(text, options.toolBlockLimit)}]`;
-}
-
-function formatNodeContent(
-  node: ExportNode,
-  options: ConversationFormatOptions,
-): string {
+function formatNodeContent(node: ExportNode, reader: Reader): string {
+  const forModel = reader.kind === 'model';
+  const text = (raw: string) =>
+    forModel ? truncate(raw, PAGE_TEXT_LIMIT) : raw;
+  const block = (raw: string) =>
+    forModel ? truncate(raw, PAGE_TOOL_BLOCK_LIMIT) : raw;
   switch (node.kind) {
     case 'user-message':
       return node.parts
         .map((part) =>
           part.type === 'text'
-            ? truncate(part.text, options.textLimit)
+            ? text(part.text)
             : `[${part.attachmentType} attachment]`,
         )
         .join('\n');
     case 'assistant-text':
-      return truncate(node.text, options.textLimit);
+      return text(node.text);
     case 'thinking':
-      return options.hideProviderReasoning
-        ? HIDDEN_PROVIDER_REASONING_MARKER
-        : `[thinking: ${truncate(node.text, options.toolBlockLimit)}]`;
+      return forModel
+        ? `[thinking: ${block(node.text)}]`
+        : HIDDEN_PROVIDER_REASONING_MARKER;
     case 'tool-call':
-      return toolUseMarker(node.name, node.input, options);
+      return toolUseMarker(node.name, node.input, reader);
     case 'tool-result':
-      return toolResultMarker(node.text, options);
+      return `[tool_result: ${block(node.text)}]`;
     case 'web-search':
-      return toolUseMarker('web_search', { query: node.query }, options);
+      return toolUseMarker('web_search', { query: node.query }, reader);
     default:
       return absurd(node);
   }
@@ -110,22 +103,28 @@ const NODE_ROLE = {
   'web-search': 'assistant',
 } as const satisfies Record<ExportNode['kind'], 'user' | 'assistant'>;
 
-/** Render one conversation node as the role and text conversation views show. */
-export function formatConversationMessage(
+function formatMessage(
   node: ExportNode,
-  options: ConversationFormatOptions = {},
+  reader: Reader,
 ): { role: 'user' | 'assistant'; content: string } {
   return {
     role: NODE_ROLE[node.kind],
-    content: formatNodeContent(node, options).trim(),
+    content: formatNodeContent(node, reader).trim(),
   };
 }
 
-/** The truncation the `/executions/{id}/conversation` endpoint applies. */
-const CONVERSATION_PAGE_FORMAT_OPTIONS: ConversationFormatOptions = {
-  textLimit: 500,
-  toolBlockLimit: 100,
-};
+/**
+ * Render one conversation node as the role and text a person reading a
+ * host's history sees: every text whole, provider reasoning hidden, tool
+ * results shown, and a tool call by its name when `markToolCalls`, else as
+ * nothing.
+ */
+export function formatConversationMessage(
+  node: ExportNode,
+  options: { readonly markToolCalls: boolean },
+): { role: 'user' | 'assistant'; content: string } {
+  return formatMessage(node, { kind: 'person', ...options });
+}
 
 /**
  * Render one page of a stored conversation as numbered <message> blocks:
@@ -141,10 +140,7 @@ export function formatConversation(
   const page = conversation.slice(start, start + limit);
   const end = start + page.length;
   const messages = page.map((msg, i) => {
-    const { role, content } = formatConversationMessage(
-      msg,
-      CONVERSATION_PAGE_FORMAT_OPTIONS,
-    );
+    const { role, content } = formatMessage(msg, { kind: 'model' });
     return `<message index="${start + i + 1}" role="${role}">\n${content}\n</message>`;
   });
 

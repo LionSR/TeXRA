@@ -31,6 +31,7 @@ export function paintsNothing(text: string): boolean {
   return text.replaceAll(ZERO_WIDTH, '').trim() === '';
 }
 
+/** `raw` as a row's text; an empty string is the one shared empty text. */
 export function transcriptText(raw: string): TranscriptText {
   return raw ? { full: raw } : EMPTY_TRANSCRIPT_TEXT;
 }

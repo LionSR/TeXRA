@@ -13,6 +13,8 @@
  */
 import { Duration, Effect, Random, Schedule } from 'effect';
 
+/** Retry `n` (1-based) waits `base * 2^(n-1)`, scaled by a uniform factor
+ *  in [1, 2): the window the HTTP retries are tuned to. */
 export function randomizedExponentialBackoff(base: Duration.Input) {
   return Schedule.exponential(base).pipe(
     Schedule.modifyDelay(({ duration }) =>
