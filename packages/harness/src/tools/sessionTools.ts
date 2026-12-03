@@ -28,7 +28,7 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
@@ -47,12 +47,7 @@ import {
   type NativePlugin,
   type ToolTable,
 } from '@tools/toolTable';
-import {
-  projectServers,
-  type InstalledToolReader,
-  type PluginLoader,
-  type ProjectServers,
-} from '@tools/mcp/mcpConfig';
+import type { InstalledToolReader, ProjectServers } from '@tools/mcp/mcpConfig';
 
 /** What one step pinned: its tools and the plugins they come from. */
 export interface ToolStep {
@@ -140,8 +135,12 @@ export interface ProcessCatalog {
     reason: string,
   ) => Effect.Effect<void>;
   readonly processLayers: RcMap.RcMap<LayerKey, PluginContext>;
-  readonly spawner: ChildProcessSpawner['Service'];
-  readonly loader: PluginLoader;
+  /** A new server pool for a session's project, in the caller's scope. */
+  readonly servers: Effect.Effect<
+    ProjectServers,
+    never,
+    Scope.Scope | SubscriptionAccounts
+  >;
 }
 
 /** The key a plugin's layers are kept under, with the plugin they are
@@ -433,7 +432,7 @@ export const sessionTools = Effect.fnUntraced(function* (
     heldKeys(shared, ({ sessionLayer }) => sessionLayer),
     (key) => RcMap.get(layers, key),
   );
-  const servers = yield* projectServers(shared.spawner, shared.loader);
+  const servers = yield* shared.servers;
   const resources = { layers, holdServer: servers.holdServer };
   return {
     pin: <E>(off: Effect.Effect<ReadonlySet<string>, E>, held?: HeldPlugins) =>
