@@ -401,6 +401,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             logger,
             `Token count (${budget.inputTokens}) + max output tokens (${budget.limit}) exceeds context window (${contextWindow}). Reducing to ${maxOutputTokens}.`,
             {
+              action: 'max_tokens_reduced',
               contextWindow,
               utilizationBefore: roundedUtilizationPercent(
                 budget.inputTokens,
@@ -408,6 +409,7 @@ export const modelInvokerLayer = (): Layer.Layer<
               ),
               originalMaxTokens: budget.limit,
               reducedMaxTokens: budget.maxOutputTokens,
+              details: 'tooluse',
             },
           );
         // The request an attempt accepts: the applied history with its media

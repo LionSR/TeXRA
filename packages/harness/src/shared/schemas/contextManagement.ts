@@ -11,8 +11,10 @@ import {
  * ceiling lowered to fit what the context window leaves.
  */
 export const ContextManagementDataSchema = Schema.Struct({
+  action: Schema.Literal('max_tokens_reduced'),
   contextWindow: PositiveIntSchema,
   utilizationBefore: NonNegativeFiniteSchema,
+  details: Schema.optional(Schema.String),
   originalMaxTokens: PositiveIntSchema,
   reducedMaxTokens: PositiveIntSchema,
 });
@@ -20,6 +22,7 @@ export const ContextManagementDataSchema = Schema.Struct({
 export type ContextManagementData = typeof ContextManagementDataSchema.Type;
 
 const CompactionActivityFields = {
+  activity: Schema.Literal('context_compaction'),
   operationId: Schema.NonEmptyString,
 };
 

@@ -98,7 +98,7 @@ type CompactionActivityEnd =
   | { readonly state: Exclude<CompactionActivityOutcome, 'completed'> }
   | Omit<
       Extract<CompactionActivityData, { state: 'completed' }>,
-      'operationId'
+      'activity' | 'operationId'
     >;
 
 interface CompactionActivityOperation {
@@ -118,6 +118,7 @@ export function startCompactionActivity(
     trace.info(COMPACTION_ACTIVITY_LOG_TEXT[end.state], {
       messageType: MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY,
       data: {
+        activity: 'context_compaction',
         operationId,
         ...end,
       } satisfies CompactionActivityData,
@@ -177,9 +178,9 @@ export function logUserMessage(
 
 /**
  * Emit a context-management event. Its one producer, the output-budget clamp
- * in `ModelInvoker`, builds `text` from token counts and its own label, never
- * from provider or tool text, so no secret can reach this row; keep it that
- * way.
+ * in `ModelInvoker`, builds `text` and `data.details` from token counts and
+ * its own label, never from provider or tool text, so no secret can reach
+ * this row; keep it that way.
  */
 export function logContextManagementEvent(
   trace: AgentTrace,

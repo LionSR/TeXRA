@@ -13,51 +13,51 @@ across its producers), one re-verifying the behavior-preserving leftovers the
 near-exhaustion; what follows is what this run found, what it landed, and why
 the rest waits.
 
-## Landed with this note
+## The finding, and what landed
 
-**Context-management events state only what varies.** Three event fields were
-a single constant at their one producer, each duplicating the enclosing log
-`messageType`:
+**Context-management events carry three single-constant fields.** Each is a
+lone constant at its one producer, duplicating the enclosing log `messageType`:
 
 - `action: 'max_tokens_reduced'` on `ContextManagementDataSchema`
-  (`shared/schemas/contextManagement.ts`), never read by anyone — the renderer
-  reads the token fields and nothing branches on `action`. Pure dead.
-- `details: 'tooluse'` on the same struct (evening note item 3), read only to
-  render a "Details: tooluse" transcript line.
+  (`shared/schemas/contextManagement.ts`), never read by anyone. Pure dead.
+- `details: 'tooluse'` on the same struct, read only to render a
+  "Details: tooluse" transcript line.
 - `activity: 'context_compaction'` on `CompactionActivityDataSchema`, the
   constant its one producer (`agent/trace/traceLogs.ts`) writes; the projection
   (`shared/runs/compactionActivityProjection.ts`) reads
   `state`/`operationId`/`freed`/`replaced`, never `activity`.
 
-All three live inside a `log` row's `data` (persisted and in `trace.json`). A
-`Schema.Struct` drops undeclared keys on decode, so a row written by `main`
-today still reads under the narrowed schema (the removed keys dropped, harmless
-because they are dead). The one visible change is the dropped "Details" line on
-the max-tokens-reduced card.
+**What this run tried, and why it pulled back to a display-only change.** The
+first pass removed all three fields and their producers. But these fields live
+inside a `log` row's `data` (persisted and in `trace.json`), and `action`/
+`activity` are *required*, so removing them narrows the payload shape. Codex
+flagged that this needs a `log` row-version bump; bumping `ROW_KINDS.log`,
+however, makes `EARLIER_RUNS` (`rowCodec.ts`) read every existing run (all have
+log rows below the new version) as `DatabaseRowEarlier` — every in-flight
+session goes read-only on upgrade. Not bumping instead breaks the downgrade
+direction (the released build rejects the narrowed rows). Neither is worth it
+for removing three constants.
 
-**The `log` row version is deliberately not bumped — a decision for the owner.**
-The removed fields change the persisted `log` payload shape, which normally
-bumps the kind's version (`rowVersions.ts`; the `log` kind's own history bumped
-v2/v3 for dropped log messages). Codex's review flagged this. But bumping
-`ROW_KINDS.log` to 4 makes every existing session read-only: `EARLIER_RUNS`
-(`rowCodec.ts`) flags any run holding a `log` row below the current version as
-`DatabaseRowEarlier`, and almost every run has log rows, so on upgrade this
-build would refuse to resume all of `main`'s in-flight sessions — a
-disproportionate, certain regression for removing three dead fields. Weighed
-against that, the only cost of not bumping is the downgrade direction (the
-released build reading this build's new rows would reject them as payload
-errors), which pre-1.0 is unsupported. The removal is therefore landed
-forward-compatible with no bump, and the bump commit is reverted
-(`Revert "fix: bump the log row version ..."`). If the owner would rather not
-accept the downgrade footgun, drop the field-removal commit entirely; if they
-would rather bump and accept the one-time read-only of existing sessions,
-re-apply the revert. Either way it is a format decision this run should not make
-silently. This is the whole
-"special-case field" theme on the event schemas: ~15 other candidates were
-checked and disqualified (real union discriminators, or genuinely branched —
-`autoApproveAll`, `credentials`, `endTurn`, `missingApiKey`, `reason`, `task`,
-`offeredTools.sent`, and the many persisted `kind`/`type`/`source`
-discriminators).
+On review (`#15346`), the resolution is the **smaller, zero-risk change**: keep
+the v3 `log` payload exactly as `main` writes it — the schema fields and both
+emitters stay — and remove only what a person sees. The transcript projection
+no longer renders the constant "Details: tooluse" line, and `StatItem['key']`
+and `ITEM_ICONS` drop the now-unused `details` key. The persisted payload is
+byte-identical to `main`, so existing runs stay resumable and both builds read
+the same logs; no row version changes. The one visible change is the dropped
+"Details" line on the max-tokens-reduced card.
+
+**Still open (schema-level, needs the format call the run would not make):**
+the three constant fields remain in the payload — `action`/`activity` dead,
+`details` now written but no longer read. Removing them is the "special case
+written as data" cut, but it is a persisted-`log`-format change gated on the
+bump-vs-downgrade tradeoff above; take it with a `log` version bump (and accept
+the one-time read-only of existing sessions) when the format is deliberately
+broken, e.g. alongside the next unavoidable row-version change. ~15 other
+single-literal event fields were checked and disqualified as real union
+discriminators or genuinely branched (`autoApproveAll`, `credentials`,
+`endTurn`, `missingApiKey`, `reason`, `task`, `offeredTools.sent`, and the many
+persisted `kind`/`type`/`source` discriminators).
 
 ## Open: `HostInteractions.dispose` has no production caller
 

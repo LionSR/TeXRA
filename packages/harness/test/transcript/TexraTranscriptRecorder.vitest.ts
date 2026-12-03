@@ -22,7 +22,7 @@ describe('createTestRunTrace undecodable compaction payload', () => {
       level: 'info',
       message: 'Compacting context',
       messageType: MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY,
-      data: { state: 'started' },
+      data: { activity: 'context_compaction', state: 'started' },
     });
 
     expect(rows()).toMatchObject([

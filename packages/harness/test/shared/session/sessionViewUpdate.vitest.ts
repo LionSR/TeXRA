@@ -154,6 +154,7 @@ describe('session view update', () => {
       message: '',
       messageType: MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY,
       data: {
+        activity: 'context_compaction',
         operationId: 'op-1',
         state: 'started',
       },
