@@ -774,7 +774,7 @@ type ModelErrorFields = typeof ModelErrorFieldsSchema.Type & {
 A model failure's fields as data: what {@link ModelError} carries.
 
 ```ts
-const ModelErrorFieldsSchema: Struct<{ readonly kind: Literals<readonly ["invalid-request", "authentication", "context-overflow", "continuation-gone", "transport", "provider-rejection"]>; readonly message: String; readonly partialText: optional<String>; readonly usage: optional<Struct<{ readonly inputTokens: NullOr<Int>; readonly outputTokens: NullOr<Int>; readonly totalTokens: NullOr<Int>; readonly cachedInputTokens: NullOr<Int>; readonly cacheWriteTokens: NullOr<Int>; readonly reasoningTokens: NullOr<Int>; readonly toolUsePromptTokens: NullOr<Int>; readonly providerUsage: optional<Union<readonly [Struct<{ readonly kind: Literal<"xai">; readonly costInUsdTicks: NullOr<Int>; }>, Struct<{ readonly kind: Literal<"anthropic">; readonly uncachedInputTokens: NullOr<Int>; readonly cacheCreation5mTokens: NullOr<Int>; readonly cacheCreation1hTokens: NullOr<Int>; }>, Struct<{ readonly kind: Literal<"openai">; readonly cacheWrite30mTokens: Int; readonly cacheWrite12hTokens: Int; }>]>>; }>>; readonly requestId: optional<String>; readonly responseId: optional<String>; readonly model: optional<String>; readonly status: optional<Int>; readonly retryable: Boolean; readonly scope: optional<Literals<readonly ["model", "route"]>>; readonly retryAfterMs: optional<Int>; readonly quota: optional<Struct<{ readonly plan: NullOr<Literals<("chatgpt-subscription" | "xai-subscription" | "kimi-code-subscription" | "glm-coding-plan-subscription")[]>>; readonly planType: optional<String>; readonly resetsInMs: optional<Int>; }>>; readonly operation: optional<Struct<{ readonly origin: Struct<{ readonly deployment: Struct<{ readonly endpoint: String; readonly credentialScope: NonEmptyString; }>; readonly requestedModel: NonEmptyString; readonly codecVersion: Int; readonly protocol: Literals<readonly ["openai-responses", "google-interactions"]>; }>; readonly providerResponseId: NonEmptyString; }>>; }>
+const ModelErrorFieldsSchema: Struct<{ readonly kind: Literals<readonly ["invalid-request", "authentication", "context-overflow", "continuation-gone", "transport", "provider-rejection"]>; readonly message: String; readonly partialText: optional<String>; readonly usage: optional<Struct<{ readonly inputTokens: NullOr<Int>; readonly outputTokens: NullOr<Int>; readonly totalTokens: NullOr<Int>; readonly cachedInputTokens: NullOr<Int>; readonly cacheWriteTokens: NullOr<Int>; readonly reasoningTokens: NullOr<Int>; readonly toolUsePromptTokens: NullOr<Int>; readonly providerUsage: optional<Union<readonly [Struct<{ readonly kind: Literal<"xai">; readonly costInUsdTicks: NullOr<Int>; }>, Struct<{ readonly kind: Literal<"anthropic">; readonly uncachedInputTokens: NullOr<Int>; readonly cacheCreation5mTokens: NullOr<Int>; readonly cacheCreation1hTokens: NullOr<Int>; }>, Struct<{ readonly kind: Literal<"openai">; readonly cacheWrite30mTokens: Int; readonly cacheWrite12hTokens: Int; }>]>>; }>>; readonly requestId: optional<String>; readonly responseId: optional<String>; readonly model: optional<String>; readonly status: optional<Int>; readonly retryable: Boolean; readonly scope: optional<Literals<readonly ["model", "route"]>>; readonly retryAfterMs: optional<Int>; readonly quota: optional<Struct<{ readonly plan: NullOr<Literals<("chatgpt-subscription" | "xai-subscription" | "kimi-code-subscription" | "glm-coding-plan-subscription")[]>>; readonly resetsInMs: optional<Int>; }>>; readonly operation: optional<Struct<{ readonly origin: Struct<{ readonly deployment: Struct<{ readonly endpoint: String; readonly credentialScope: NonEmptyString; }>; readonly requestedModel: NonEmptyString; readonly codecVersion: Int; readonly protocol: Literals<readonly ["openai-responses", "google-interactions"]>; }>; readonly providerResponseId: NonEmptyString; }>>; }>
 ```
 
 ## ModelOrigin
@@ -840,9 +840,11 @@ type ModelRef = `${ModelProvider}/${string}`;
 
 The model reference a stored model string names, without its effort or
 mode: what availability, enablement and per-model settings are keyed by.
+A string that names no registered model is returned as written, so it
+still matches a row stored under it.
 
 ```ts
-function modelRefOf(id: string): string | undefined
+function modelRefOf(id: string): string
 ```
 
 ## ModelRoute
