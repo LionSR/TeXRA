@@ -437,7 +437,7 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
   // A saved effort or mode on an enabled model stays (Run again… fills the
   // run's own), and so does a proposal's model while the form is open on it:
   // the asking run's model access decides it, not the picker.
-  const ref = modelRefOf(launch.model) ?? launch.model;
+  const ref = modelRefOf(launch.model);
   const current = host.modelOptions.find(
     (option) => option.value === launch.model || option.value === ref,
   );

@@ -17,12 +17,11 @@ import {
   readInstalledPluginLoad,
   type LoadablePlugin,
 } from '@common/plugins/pluginTrust';
-import { splitFrontmatterFence } from '@common/parsing/frontmatterFence';
+import { readFrontmatter } from '@common/parsing/frontmatterFence';
 import {
   CLAUDE_COUNTERPART_TOOLS,
   harnessToolOfClaudeTool,
 } from '@common/plugins/hookConfig';
-import { safeParseYaml } from '@common/parsing/safeParseYaml';
 import { withLogChannel } from '@logger/effectLog';
 import type { SettingsStores } from '@shared/config/settings';
 import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
@@ -65,21 +64,20 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
       (error) => new AgentError({ message: error.message, cause: error }),
     ),
   );
-  // The read keeps a byte order mark, which is not part of the fence line.
-  const split = splitFrontmatterFence(content.replace(/^\uFEFF/, ''));
-  if (split.kind !== 'ok')
+  const read = readFrontmatter(content);
+  if (read.kind !== 'ok')
     return yield* new AgentError({
       message: `${file} must start with YAML frontmatter (---).`,
     });
   const parsed = Result.flatMap(
-    safeParseYaml(split.frontmatterText),
+    read.frontmatter,
     Schema.decodeUnknownResult(SubagentFrontmatterSchema),
   );
   if (Result.isFailure(parsed))
     return yield* new AgentError({
       message: `${file}: ${toErrorMessage(parsed.failure)}`,
     });
-  const systemPrompt = split.body.trim();
+  const systemPrompt = read.body;
   if (!systemPrompt)
     return yield* new AgentError({ message: `${file} has no system prompt.` });
   const declared =

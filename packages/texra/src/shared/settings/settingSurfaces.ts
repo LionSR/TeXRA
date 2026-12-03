@@ -65,6 +65,17 @@ interface ModelsTabSurface {
   readonly link?: { readonly url: string; readonly label: string };
 }
 
+/** The groups the CLI `/config` panel lists its rows under; it labels each
+ *  (`configCategories.ts`). */
+export const CliConfigGroupSchema = Schema.Literals([
+  'git',
+  'agents',
+  'model',
+  'latexdiff',
+  'tools',
+]);
+export type CliConfigGroup = typeof CliConfigGroupSchema.Type;
+
 /** The TeXRA UIs that render a row. */
 interface SettingSurfaces {
   /**
@@ -73,31 +84,15 @@ interface SettingSurfaces {
    * through the generic `UPDATE_STATE_SETTING` boundary.
    */
   readonly settingsView?: SettingsViewSnapshot;
-  /** Listed as an editable row in the CLI `/config` panel. */
-  readonly cliConfig?: true;
+  /** Listed as an editable row in the CLI `/config` panel, under this group. */
+  readonly cliConfig?: CliConfigGroup;
   /** Shown as a per-provider toggle in the Models tab. */
   readonly model?: ModelsTabSurface;
 }
 
-/**
- * The groups TeXRA's settings UIs sort a placed row under; the CLI `/config`
- * panel labels each (`configCategories.ts`).
- */
-export const SettingCategorySchema = Schema.Literals([
-  'git',
-  'agents',
-  'model',
-  'latex',
-  'latexdiff',
-  'tools',
-  'privacy',
-]);
-export type SettingCategory = typeof SettingCategorySchema.Type;
-
-/** Where and how TeXRA shows a row: its group, the UIs that render it, and
- *  what a write entails. */
+/** Where and how TeXRA shows a row: the UIs that render it, and what a
+ *  write entails. */
 interface Placement {
-  readonly category: SettingCategory;
   readonly surfaces: SettingSurfaces;
   /** Writing the row changes which models are available or how they route,
    *  so the settings write handlers have hosts recompute their cached model
@@ -120,30 +115,20 @@ export type SettingsViewRow = TexraSettingRow & {
   };
 };
 
-type Surfaces = Pick<Placement, 'surfaces' | 'openForm'>;
-
-const AGENTS_AND_CLI: Surfaces = Object.freeze({
-  surfaces: Object.freeze({ settingsView: 'agents', cliConfig: true }),
-});
-const APPROVAL_AND_CLI: Surfaces = Object.freeze({
-  surfaces: Object.freeze({ settingsView: 'approval', cliConfig: true }),
-});
-const GIT_AUTHOR_AND_CLI: Surfaces = Object.freeze({
-  surfaces: Object.freeze({ settingsView: 'git-author', cliConfig: true }),
-});
-const SKILLS_FORM: Surfaces = Object.freeze({
+/** A row on one settings-view snapshot and in one `/config` group. */
+const shown = (
+  settingsView: SettingsViewSnapshot,
+  cliConfig: CliConfigGroup,
+): Placement =>
+  Object.freeze({ surfaces: Object.freeze({ settingsView, cliConfig }) });
+/** One of the rows the `/config` skills form edits as a list. */
+const SKILLS_FORM: Placement = Object.freeze({
+  ...shown('skills', 'tools'),
   openForm: 'skills',
-  surfaces: Object.freeze({ settingsView: 'skills', cliConfig: true }),
 });
 /** Every backend's custom-endpoint row: on the profile page and in `/config`. */
 const ENDPOINT_PLACEMENTS = Object.fromEntries(
-  PROVIDER_ENDPOINT_SETTINGS.map((row) => [
-    row.key,
-    Object.freeze({
-      category: 'model',
-      surfaces: Object.freeze({ settingsView: 'profile', cliConfig: true }),
-    }),
-  ]),
+  PROVIDER_ENDPOINT_SETTINGS.map((row) => [row.key, shown('profile', 'model')]),
   // cast: one entry per endpoint row, under that row's key.
 ) as Record<(typeof PROVIDER_ENDPOINT_SETTINGS)[number]['key'], Placement>;
 
@@ -153,11 +138,10 @@ function providerToggle(
   invalidatesModelOptions?: true,
 ): Placement {
   return Object.freeze({
-    category: 'model',
     ...(invalidatesModelOptions && { invalidatesModelOptions }),
     surfaces: Object.freeze({
       settingsView: 'profile',
-      cliConfig: true,
+      cliConfig: 'model',
       model: Object.freeze({
         ...model,
         ...(model.link && { link: Object.freeze({ ...model.link }) }),
@@ -175,40 +159,26 @@ export const HARNESS_ROW_SURFACES: Readonly<
   Record<HarnessRowKey, Placement | null>
 > = Object.freeze({
   // --- Config-file-backed rows ---------------------------------------------
-  [CHILD_RUN_CONCURRENCY_BUDGET_SETTING.key]: Object.freeze({
-    category: 'agents',
-    ...AGENTS_AND_CLI,
-  }),
-  [GOAL_MAX_COST_SETTING.key]: Object.freeze({
-    category: 'tools',
-    ...APPROVAL_AND_CLI,
-  }),
+  [CHILD_RUN_CONCURRENCY_BUDGET_SETTING.key]: shown('agents', 'agents'),
+  [GOAL_MAX_COST_SETTING.key]: shown('approval', 'tools'),
   // Set in the global `config.json`, as the cap it checks is.
   [GOAL_STRATEGY_SETTING.key]: null,
   [GOOGLE_INTERACTIONS_SERVER_STATE_SETTING.key]: Object.freeze({
-    category: 'model',
     surfaces: Object.freeze({
       settingsView: 'profile',
       model: Object.freeze({ provider: 'google' }),
     }),
   }),
   [OPENAI_FAST_TIER_SETTING.key]: providerToggle({ provider: 'openai' }),
-  [MODEL_COMPACTION_THRESHOLD_SETTING.key]: Object.freeze({
-    category: 'model',
-    ...AGENTS_AND_CLI,
-  }),
-  [MODEL_RETRY_MAX_ATTEMPTS_SETTING.key]: Object.freeze({
-    category: 'model',
-    ...AGENTS_AND_CLI,
-  }),
+  [MODEL_COMPACTION_THRESHOLD_SETTING.key]: shown('agents', 'model'),
+  [MODEL_RETRY_MAX_ATTEMPTS_SETTING.key]: shown('agents', 'model'),
   // The subscription switches have their own controls on the Models page.
   [CHATGPT_PREFER_SUBSCRIPTION_SETTING.key]: null,
   [XAI_PREFER_SUBSCRIPTION_SETTING.key]: null,
   // The `agents` snapshot controls rebroadcast routing, not tab placement; the
   // Subscriptions control reuses it because no subscriptions snapshot exists.
   [CHATGPT_CODEX_CONTEXT_WINDOW_SETTING.key]: Object.freeze({
-    category: 'model',
-    ...AGENTS_AND_CLI,
+    ...shown('agents', 'model'),
     invalidatesModelOptions: true,
   }),
   // Written by the setup assistant's `update_config`, read by their tools.
@@ -216,33 +186,17 @@ export const HARNESS_ROW_SURFACES: Readonly<
   // Debugging switches, set in `config.json`.
   [DEBUG_MODE_SETTING.key]: null,
   [SAVE_MODEL_IO_SETTING.key]: null,
-  [AGENT_SKILLS_ENABLED_SETTING.key]: Object.freeze({
-    category: 'tools',
-    surfaces: Object.freeze({ settingsView: 'skills', cliConfig: true }),
-  }),
-  [APPROVAL_POLICY_SETTING.key]: Object.freeze({
-    category: 'tools',
-    ...APPROVAL_AND_CLI,
-  }),
+  [AGENT_SKILLS_ENABLED_SETTING.key]: shown('skills', 'tools'),
+  [APPROVAL_POLICY_SETTING.key]: shown('approval', 'tools'),
 
   // --- Git ------------------------------------------------------------------
-  [GIT_MARK_COMMITS_SETTING.key]: Object.freeze({
-    category: 'git',
-    ...GIT_AUTHOR_AND_CLI,
-  }),
-  [GIT_AUTHOR_NAME_SETTING.key]: Object.freeze({
-    category: 'git',
-    ...GIT_AUTHOR_AND_CLI,
-  }),
-  [GIT_AUTHOR_EMAIL_SETTING.key]: Object.freeze({
-    category: 'git',
-    ...GIT_AUTHOR_AND_CLI,
-  }),
+  [GIT_MARK_COMMITS_SETTING.key]: shown('git-author', 'git'),
+  [GIT_AUTHOR_NAME_SETTING.key]: shown('git-author', 'git'),
+  [GIT_AUTHOR_EMAIL_SETTING.key]: shown('git-author', 'git'),
 
   // --- Memory and code mode --------------------------------------------------
   // Memory has no `/config` row.
   [MEMORY_ENABLED_SETTING.key]: Object.freeze({
-    category: 'tools',
     surfaces: Object.freeze({ settingsView: 'memory' }),
   }),
 
@@ -255,7 +209,6 @@ export const HARNESS_ROW_SURFACES: Readonly<
   }),
   ...ENDPOINT_PLACEMENTS,
   [HELPER_MODEL_SETTING.key]: Object.freeze({
-    category: 'model',
     surfaces: Object.freeze({ settingsView: 'models' }),
   }),
   [KIMI_CODE_PREFER_SETTING.key]: providerToggle(
@@ -293,12 +246,6 @@ export const HARNESS_ROW_SURFACES: Readonly<
   ),
 
   // --- Skills and tool paths ---------------------------------------------------
-  [DISABLED_SKILLS_SETTING.key]: Object.freeze({
-    category: 'tools',
-    ...SKILLS_FORM,
-  }),
-  [DISABLED_SKILL_SOURCES_SETTING.key]: Object.freeze({
-    category: 'tools',
-    ...SKILLS_FORM,
-  }),
+  [DISABLED_SKILLS_SETTING.key]: SKILLS_FORM,
+  [DISABLED_SKILL_SOURCES_SETTING.key]: SKILLS_FORM,
 });

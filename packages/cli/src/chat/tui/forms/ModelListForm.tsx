@@ -9,12 +9,11 @@ import { Box, Text, useInput } from 'ink';
 import { Effect, Number as Num } from 'effect';
 import { useState } from 'react';
 
-import type { ReasoningEffort } from '@texra-ai/llm';
+import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
 import { loadModelOptions } from '@texra/model/setupCredentialAccess';
 import {
   effectiveReasoningLevel,
   REASONING_LEVEL_LABELS,
-  modelRefOf,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';

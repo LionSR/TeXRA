@@ -16,7 +16,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import '@awesome.me/webawesome/dist/components/popover/popover.js';
 
 // Local imports
-import { selectModel, type ReasoningEffort } from '@texra-ai/llm';
+import { modelRefOf, selectModel, type ReasoningEffort } from '@texra-ai/llm';
 import {
   getModelLabel,
   isModelOptionAvailable,
@@ -25,7 +25,6 @@ import {
   effectiveReasoningLevel,
   modelChoiceWithEffort,
   REASONING_LEVEL_LABELS,
-  modelRefOf,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { TexraElement } from '@ui/litBase';

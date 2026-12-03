@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 
-import type { ReasoningEffort } from '@texra-ai/llm';
+import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
 import {
   type ProcessServices,
   setReasoningLevel,
@@ -11,7 +11,6 @@ import { loadModelOptions } from '@texra/model/setupCredentialAccess';
 import {
   modelChoiceWithEffort,
   REASONING_LEVEL_LABELS,
-  modelRefOf,
 } from '@texra/shared/model/modelPicker';
 import {
   rootRunId,

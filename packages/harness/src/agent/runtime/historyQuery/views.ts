@@ -10,7 +10,7 @@
 // Local imports
 import { runIdentityName } from '@shared/schemas';
 import {
-  isInterrupted,
+  runStatusWord,
   type RunView,
   type SessionView,
 } from '@shared/session/sessionView';
@@ -259,13 +259,6 @@ export type HistoryWrite = {
   };
 }[keyof HistoryParams];
 
-/** A run's status as `runs.status` words it. */
-function runStatus(run: RunView): string {
-  if (run.outcome !== null) return 'ended';
-  if (run.position === 'ready') return 'created';
-  return isInterrupted(run) ? 'interrupted' : run.position;
-}
-
 /** What a store was last fed of one run: its view and the `seq` of the last
  *  of its rows read, or why none could be read. */
 export type FedRun =
@@ -300,7 +293,7 @@ export const replaceRuns = (
       model: cutText(run.model),
       description: cutText(run.description),
       started_at: new Date(run.launchedAt).toISOString(),
-      status: cutText(runStatus(run)),
+      status: cutText(runStatusWord(run)),
       outcome: cutText(run.outcome),
       cost: run.usage.cost,
       input_tokens: run.usage.inputTokens,

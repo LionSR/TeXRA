@@ -185,13 +185,13 @@ export const selectAvailableDelegationModel = Effect.fn(
   readonly settings: SettingsStores;
 }) {
   // Availability belongs to the model; an `@effort` suffix does not change it.
-  const refOf = (model: string) => modelRefOf(model) ?? model;
   const enabled = yield* readModelOptions(input.settings);
   const parent = input.parentModel.trim() || undefined;
   const parentOptions =
-    parent === undefined || enabled.some(({ model }) => model === refOf(parent))
+    parent === undefined ||
+    enabled.some(({ model }) => model === modelRefOf(parent))
       ? []
-      : yield* readModelOptions(input.settings, [refOf(parent)]);
+      : yield* readModelOptions(input.settings, [modelRefOf(parent)]);
   const availableModels = [
     ...new Set(
       availableModelNames([...enabled, ...parentOptions])
@@ -209,7 +209,7 @@ export const selectAvailableDelegationModel = Effect.fn(
       { model: input.parentModel, reason: 'parent-run' },
       { model: availableModels[0], reason: 'access-list-default' },
     ],
-    (model) => availableModels.includes(refOf(model)),
+    (model) => availableModels.includes(modelRefOf(model)),
   );
   if (!decision) {
     return yield* new ToolError(NO_DELEGATION_MODELS_MESSAGE);

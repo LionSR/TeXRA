@@ -1,7 +1,6 @@
 import { Box, Text, useWindowSize } from 'ink';
 
 import {
-  getModelLabel,
   getProposalFileGroups,
   type AgentProposalRequest,
   type ApprovalBypassKind,
@@ -14,6 +13,7 @@ import {
   agentProposalLabel,
   formatAgentProposalFileGroup,
 } from '@cli/runtime/approval/approvalSummaries';
+import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
 import {
   CHILD_AGENT_COPY,
@@ -129,7 +129,7 @@ function agentProposalMetadataLines({
           {
             text: scriptRequestFirstAgentLine(
               payload.label,
-              getModelLabel(payload.model),
+              modelSelectionLabel(payload.model),
               payload.instruction,
             ),
           },
@@ -157,7 +157,7 @@ function agentProposalMetadataLines({
     {
       segments: [
         { text: 'Model: ', bold: true },
-        { text: getModelLabel(payload.model) },
+        { text: modelSelectionLabel(payload.model) },
         { text: FACT_SEPARATOR },
         { text: 'Kind: ', bold: true },
         { text: agentProposalLabel(payload) },

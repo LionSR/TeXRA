@@ -197,7 +197,6 @@ export const TELEMETRY_ENABLED_SETTING = Object.freeze({
   invalidValue: false,
   title: 'Share usage telemetry',
   description: `${USAGE_LOGGING_SENDS} Turning this off stops all reporting.`,
-  category: 'privacy',
   configTarget: 'global',
   projectMayOptOut: true,
   surfaces: Object.freeze({ settingsView: 'telemetry' }),
@@ -215,7 +214,6 @@ export const LATEX_FORMATTER_SETTING = Object.freeze({
   schema: decodingDefault(LatexFormatterSchema, 'latexindent'),
   title: 'LaTeX formatter',
   description: 'Which formatter to run when formatting LaTeX source.',
-  category: 'latex',
   slot: 'workspaceState',
   choices: Object.freeze({
     latexindent: Object.freeze({ description: 'Needs Perl.' }),
@@ -239,7 +237,6 @@ export const INLINE_CRITICISM_SETTING = Object.freeze({
   title: 'Show criticism as editor diagnostics',
   description:
     'Highlight \\criticize annotations in revised LaTeX files as editor diagnostics.',
-  category: 'latex',
   slot: 'globalState',
   surfaces: Object.freeze({ settingsView: 'latex' }),
 } as const satisfies TexraSettingRow<boolean>);
@@ -351,9 +348,9 @@ export const TEXRA_SETTINGS = Object.freeze({
     placedRows.filter(
       (row): row is SettingsViewRow => row.surfaces.settingsView === snapshot,
     ),
-  /** The `/config` panel's rows: `surfaces.cliConfig` is the one predicate. */
+  /** The `/config` panel's rows: the ones `surfaces.cliConfig` groups. */
   cliRows: Object.freeze(
-    placedRows.filter((row) => row.surfaces.cliConfig === true),
+    placedRows.filter((row) => row.surfaces.cliConfig !== undefined),
   ),
   /**
    * The Models tab's controls for one provider, in catalog order, each with
