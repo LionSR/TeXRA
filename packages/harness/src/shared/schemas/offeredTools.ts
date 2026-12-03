@@ -90,8 +90,8 @@ export type PromptSections = typeof PromptSectionsSchema.Type;
 
 /**
  * One piece of model-facing content: a tool declaration, a system text,
- * the agent a request ran as (its label, system text, tools and
- * temperature) or a request's recorded context. Stored once
+ * the agent a request ran as (its label, system text and tools) or a
+ * request's recorded context. Stored once
  * per run, before the first row that names its digest, and removed only
  * with the run.
  */
