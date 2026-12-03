@@ -48,7 +48,8 @@ row version, `SCHEMA_VERSION`, stored or wire shape changed.
   declaration keeps naming it; the export is the honest surface.
 - **`safeParseJson` and `safeParseYaml`** (`common/parsing/`): thin
   `Result.try` wrappers, but each has several callers and names the
-  `unknown` result once.
+  `unknown` result once. (`safeParseYaml` was deleted on 2026-12-03 for
+  Effect's `Yaml.parse`, which returns the same `Result`.)
 - **Containment checks written by hand in scripts**
   (`scripts/verify-desktop.mjs`, `scripts/check-guidance-refs.mjs`,
   `scripts/vscode-host-e2e-suite.cjs`,
