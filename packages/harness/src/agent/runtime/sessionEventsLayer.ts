@@ -291,6 +291,7 @@ export const sessionEventsLayer = Layer.effect(
       close: Effect.sync(() => {
         closed = true;
       }),
+      closed: () => closed,
       openWork,
       head: () => head,
       subscribe: PubSub.subscribe(committed),

@@ -48,13 +48,12 @@ interface RunTraceSink extends Pick<
 interface RunTraceInit {
   /** The root, named in what the sink logs. */
   readonly storage: string;
-  readonly events: Pick<SessionEventsShape, 'detach' | 'openWork'>;
+  /** The session's publisher: past its close, a row writes nothing. */
+  readonly events: Pick<SessionEventsShape, 'detach' | 'openWork' | 'closed'>;
   /** The transient text the session's view folds beside its rows. */
   readonly text: SubscriptionRef.SubscriptionRef<InflightText>;
   /** Run one update of the transient text now, from synchronous code. */
   readonly run: (update: Effect.Effect<void>) => unknown;
-  /** Whether the session's doors are shut. */
-  readonly closed: () => boolean;
 }
 
 /** Build a session's {@link RunTraceSink}. */
@@ -63,7 +62,6 @@ export function makeRunTrace({
   events,
   text,
   run,
-  closed,
 }: RunTraceInit): RunTraceSink {
   /** Each run's first refused row, until its end takes it. */
   const lost = new Map<RunId, Error>();
@@ -74,7 +72,7 @@ export function makeRunTrace({
   /** A row after the doors shut writes nothing, and the first says so: what
    *  still publishes then is a run that outlived its session's close. */
   const refusedAfterClose = (): boolean => {
-    if (!closed()) return false;
+    if (!events.closed()) return false;
     if (!reportedLateWrite) {
       reportedLateWrite = true;
       writeLogLine(
