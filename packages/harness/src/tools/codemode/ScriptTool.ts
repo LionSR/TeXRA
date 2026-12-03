@@ -180,12 +180,12 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
         input.title ?? 'Script',
       ),
     );
-  const scriptCalls = yield* inRunSession(({ scriptCalls: issued }) =>
-    issued === null
+  const scriptCalls = yield* inRunSession(({ scriptCalls: open }) =>
+    open === null
       ? Effect.fail(
           new ToolError('A script runs only as a call of an agent run.'),
         )
-      : issued,
+      : open({ source: input.code, title: input.title ?? null }),
   );
   const sandbox = yield* CodeSandbox;
   // The last `RUN_LOG_MAX_LINES` lines the guest logged, for the result.
@@ -201,12 +201,11 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
         ];
   const failed = (lines: readonly string[]) =>
     Effect.fail(new ToolError([...lines, ...logTail()].join('\n')));
-  const script = { source: input.code, title: input.title ?? null };
   // The files its calls attached, in the order their results committed:
   // they reach the model on the script's own result.
   const files: ToolFileAttachment[] = [];
   const issue = (op: ScriptOp) =>
-    Effect.flatMap(scriptCalls.call(op, script), (finished) => {
+    Effect.flatMap(scriptCalls.call(op), (finished) => {
       for (const attached of finished.attachments)
         if (attached.content.kind === 'stored')
           files.push({
@@ -220,8 +219,12 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       return guestAnswerOf(finished.result);
     });
   // The tools that are also globals, by the op name a global issues.
-  const globals = new Map(
-    scriptCalls.globals.map((global) => [`${global.tool}()`, global]),
+  const globals = new Map<string, { tool: string; positional: string }>(
+    scriptCalls.catalog.flatMap(({ definition: { name }, positional }) =>
+      positional === undefined
+        ? []
+        : [[`${name}()`, { tool: name, positional }]],
+    ),
   );
   const outcome = yield* sandbox
     .run({
@@ -230,7 +233,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       globals: [
         SEARCH_TOOLS,
         DESCRIBE_TOOL,
-        ...scriptCalls.globals.map(({ tool }) => tool),
+        ...[...globals.values()].map(({ tool }) => tool),
       ],
       modules: scriptCalls.modules,
       timeout: Duration.millis(input.timeoutMs ?? DEFAULT_TIMEOUT_MS),
@@ -254,8 +257,8 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
         }
         return op.name.endsWith('()')
           ? Effect.flatMap(
-              scriptCalls.answer(op, script, () => answerOf(op, scriptCalls)),
-              (result) => guestAnswerOf(result, op),
+              scriptCalls.call(op, () => answerOf(op, scriptCalls)),
+              ({ result }) => guestAnswerOf(result, op),
             )
           : issue(op);
       },

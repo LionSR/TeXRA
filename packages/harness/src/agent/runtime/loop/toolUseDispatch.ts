@@ -566,11 +566,12 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
  * is handed back what its rows finished, in commit order, before any call
  * runs again; a call at a recorded `seq` that differs is a divergence. Built
  * in the call body's scope, which owns the calls the guest issues and ends
- * them (`RunCallShape.scriptCalls`).
+ * them (`RunCallShape.scriptCalls`). `source` is the program the call runs.
  */
 const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
   dispatch: Dispatch,
   script: DispatchFacts,
+  source: ScriptSource,
 ) {
   const { run, cell, step, responseId, session } = dispatch;
   // What its rows finished reaches the guest in commit order, first: each waits
@@ -682,7 +683,7 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
       sharedValues = Context.add(sharedValues, key, made);
       return make.pipe(Effect.onExit((exit) => Deferred.done(made, exit)));
     });
-  const scopeOf = (source: ScriptSource): ScriptScope => ({
+  const scope: ScriptScope = {
     ...source,
     callId: script.callId,
     calls: Effect.map(cell.current, (state) =>
@@ -692,14 +693,13 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
         .map(({ toolName, input }) => ({ toolName, input })),
     ),
     shared,
-  });
+  };
 
   /** Finishes `op`: from its rows when they finished it; else by `answer`,
    *  one of the script's host functions, recorded with no card; else by
    *  running its tool through the per-call program. */
   const answerScriptCall = Effect.fn('toolUse.scriptCall')(function* (
     op: ScriptOp,
-    source: ScriptSource,
     answer?: () => ToolResultPayload['result'],
   ) {
     const callId = scriptCallId(script.callId, op.seq);
@@ -744,7 +744,7 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
       yield* inLane(
         op.seq,
         tool?.lane ?? 'barrier',
-        finishCall(call, { script: scopeOf(source), scriptCalls: null }),
+        finishCall(call, { script: scope, scriptCalls: null }),
       );
     const finished = finishedCall(dispatch, yield* cell.current, callId);
     if (finished === null)
@@ -753,45 +753,29 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
       );
     return { result: finished.result, attachments: finished.attachments };
   });
-  /** Finishes `op` on its own fiber of the door's map; an await the
-   *  sandbox stops stops it. */
-  const call = (
-    op: ScriptOp,
-    source: ScriptSource,
-    answer?: () => ToolResultPayload['result'],
-  ) =>
-    Effect.suspend(() => {
-      const fiber = fork(
-        scriptCallId(script.callId, op.seq),
-        answerScriptCall(op, source, answer),
-      );
-      return Effect.onInterrupt(Fiber.join(fiber), () =>
-        Fiber.interrupt(fiber),
-      );
-    });
   return {
     catalog: step.definitions
       .filter(({ name }) => name !== script.toolName)
-      .map((definition) => ({
-        definition,
-        plugin: dispatch.pluginOf.get(definition.name) ?? 'run',
-      })),
-    globals: step.definitions.flatMap(({ name }) => {
-      const global =
-        name === script.toolName
-          ? undefined
-          : step.registry.get(name)?.scriptGlobal;
-      return global === undefined
-        ? []
-        : [{ tool: name, positional: global.positional }];
-    }),
+      .map((definition) => {
+        const global = step.registry.get(definition.name)?.scriptGlobal;
+        return {
+          definition,
+          plugin: dispatch.pluginOf.get(definition.name) ?? 'run',
+          ...(global !== undefined && { positional: global.positional }),
+        };
+      }),
     modules: step.modules,
-    call,
-    answer: (
-      op: ScriptOp,
-      source: ScriptSource,
-      answer: () => ToolResultPayload['result'],
-    ) => Effect.map(call(op, source, answer), ({ result }) => result),
+    // On its own fiber of the door's map; an await the sandbox stops stops it.
+    call: (op: ScriptOp, answer?: () => ToolResultPayload['result']) =>
+      Effect.suspend(() => {
+        const fiber = fork(
+          scriptCallId(script.callId, op.seq),
+          answerScriptCall(op, answer),
+        );
+        return Effect.onInterrupt(Fiber.join(fiber), () =>
+          Fiber.interrupt(fiber),
+        );
+      }),
     delivered: (seq: number): Effect.Effect<void> =>
       Effect.asVoid(Deferred.succeed(slot(handed, seq), undefined)),
   } satisfies ScriptDoor;
@@ -934,7 +918,10 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   const finish = (fact: DispatchFacts, ended: boolean) =>
     finishCall(
       { dispatch, fact, input: inputOf.get(fact.callId), stage: null },
-      { script: null, scriptCalls: scriptDoor(dispatch, fact) },
+      {
+        script: null,
+        scriptCalls: (source) => scriptDoor(dispatch, fact, source),
+      },
       ended,
     );
   // Each group in turn, its calls together under the window. A group after
