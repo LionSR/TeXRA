@@ -866,12 +866,15 @@ const getGitignoreMatcher: (workspaceRoot: string | undefined) => Effect<Gitigno
 
 ## GitignoreMatcher
 
-A workspace's ignore policy: whether a workspace-relative path is
-ignored, and the policy files it was read from.
+A workspace's ignore policy: whether the file or directory at an
+absolute path is ignored, and the policy files it was read from. The
+matcher holds the workspace root its rules are written against, so a
+caller working in a subdirectory cannot test a path from the wrong base.
+Nothing outside the workspace is ignored.
 
 ```ts
 type GitignoreMatcher = {
-  ignores: (relativePath: string) => boolean;
+  ignores: (absolutePath: string) => boolean;
   ignoreFiles: string[];
 };
 ```
