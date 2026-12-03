@@ -4,9 +4,9 @@
 // The write announces what it changed for the rest of the process (a row
 // that re-routes models, the approval policy); a host owns only its own
 // feedback. `applyStateSettingUpdate` owns the subtle boundary rules once:
-//   - a value-less message is a no-op (the catalog schemas carry a decoding
-//     default, so parsing `undefined` would silently write a default),
-//   - null explicitly resets a setting while an omitted value remains a no-op,
+//   - null explicitly resets a setting; every other value is decoded by
+//     its row's schema, and the type has no absent value, which a row's
+//     decoding default would silently turn into a written default,
 //   - a workspace-target config write needs an open workspace folder,
 //   - a coding plan's switch is a model-access preference, written by its
 //     one operation, which turns it on only when the plan's key is set.
@@ -36,6 +36,7 @@ import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 
 import { SettingsRequestFailed } from '@texra/controllers/settingsView/settingsHostBindings';
 import type { TexraSettingRow } from '@texra/shared/settings/settingSurfaces';
+import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewMessages';
 
 /** A row the write path accepts: any catalog row, with TeXRA's write
  *  effect when it has one. */
@@ -49,7 +50,6 @@ export type WritableRow = SettingRow &
  * key) or an `alert` (the value was invalid or the write failed).
  */
 export type StateSettingUpdateResult =
-  | { readonly kind: 'ignored' }
   | { readonly kind: 'applied' }
   | {
       readonly kind: 'failed';
@@ -90,10 +90,9 @@ const writeFailed = (entry: WritableRow, error: unknown) =>
  */
 export function applyStateSettingUpdate(
   entry: WritableRow,
-  value: unknown,
+  value: StateSettingValue,
   roots: SettingsStores & { readonly workspace: string | undefined },
 ): Effect.Effect<StateSettingUpdateResult, never, AppSignals | Secrets> {
-  if (value === undefined) return Effect.succeed({ kind: 'ignored' });
   const parsed =
     value === null ? null : Schema.decodeUnknownResult(entry.schema)(value);
   if (parsed && !Result.isSuccess(parsed)) {

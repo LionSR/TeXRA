@@ -84,6 +84,7 @@ import {
   DERIVED_SETTINGS_SNAPSHOTS,
   type SettingsViewInboundMessage,
   SettingsViewInboundMessageSchema,
+  type StateSettingValue,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import { ACCOUNT_OUTCOME } from '@ui/copy/accountAuth';
 import { getProviderKeyUrl } from '@texra/model/providerPresentation';
@@ -244,7 +245,6 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       entry: WritableRow,
       result: StateSettingUpdateResult,
     ) {
-      if (result.kind === 'ignored') return;
       if (result.kind === 'failed')
         yield* result.shownAs === 'notice'
           ? notice(result.error.message)
@@ -260,7 +260,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       }
     });
 
-    const updateStateSetting = (key: string, value: unknown) => {
+    const updateStateSetting = (key: string, value: StateSettingValue) => {
       // The webview names the key: only a row this view renders is written.
       const entry = TEXRA_SETTINGS.settingsViewByKey(key);
       return entry === undefined
