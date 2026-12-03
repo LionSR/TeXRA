@@ -160,8 +160,9 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'context.edit': Object.freeze({ version: 2, listing: 'none' }),
     'tool.intent': Object.freeze({ ...V1, listing: 'none' }),
     'script.call': Object.freeze({ ...V1, listing: 'none' }),
-    // v3: no `duplicate` disposition.
-    'tool.result': Object.freeze({ version: 3, listing: 'none' }),
+    // v3: no `duplicate` disposition. v4: a script's host function
+    // (`searchTools()`, `describeTool()`) answers in `value`, not `output`.
+    'tool.result': Object.freeze({ version: 4, listing: 'none' }),
     'tools.offered': Object.freeze({ ...V1, listing: 'none' }),
     // The recorded request a blob holds is part of this kind's shape, its
     // controls as each protocol prepares them: a resumed background turn is
