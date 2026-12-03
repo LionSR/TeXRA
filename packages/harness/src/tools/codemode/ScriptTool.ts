@@ -39,8 +39,6 @@ import { declarationOf, globalDeclarationOf } from './declarations';
 import { describeTool, searchTools } from './discovery';
 
 const DEFAULT_TIMEOUT_MS = 60 * 60 * 1000;
-/** How many guest stack frames a script failure keeps. */
-const FAULT_FRAMES = 3;
 
 const ScriptInputSchema = Schema.Struct({
   code: Schema.NonEmptyString.annotate({
@@ -205,8 +203,6 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
           `Log (last ${tail.length} lines${tailOmitted > 0 ? `, ${tailOmitted} earlier omitted` : ''}):`,
           ...tail,
         ];
-  const failed = (lines: readonly string[]) =>
-    Effect.fail(new ToolError([...lines, ...logTail()].join('\n')));
   // The files its calls attached, in the order their results committed:
   // they reach the model on the script's own result.
   const files: ToolFileAttachment[] = [];
@@ -281,30 +277,9 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       Effect.catchTag('EndedTurn', (ended) => Effect.succeed(ended)),
       // A script that ends in failure still returns its log tail: the lines
       // before the failure are most of what explains it.
-      Effect.catchTags({
-        ScriptFault: (fault) =>
-          failed([
-            [
-              `The script threw ${fault.name}: ${fault.message}`,
-              // The guest's own frames, in the script or in a module it
-              // imported: the realm's bridge and natives locate nothing.
-              ...(fault.stack ?? '')
-                .split('\n')
-                .map((line) => line.trim())
-                .filter(
-                  (line) =>
-                    line.startsWith('at ') &&
-                    ['script.js', ...Object.keys(scriptCalls.modules)].some(
-                      (file) => line.includes(file),
-                    ),
-                )
-                .slice(0, FAULT_FRAMES),
-            ].join('\n    '),
-          ]),
-        ScriptSyntaxError: (error) =>
-          failed([`The script does not parse: ${error.message}`]),
-        ScriptLimitExceeded: (error) => failed([error.message]),
-      }),
+      Effect.catchTag('ScriptFailed', (error) =>
+        Effect.fail(new ToolError([error.message, ...logTail()].join('\n'))),
+      ),
     );
   if (outcome._tag === 'EndedTurn') return outcome.result;
   const { value } = outcome.result;

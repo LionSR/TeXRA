@@ -146,7 +146,7 @@ it.layer(SandboxLayer, { excludeTestServices: true })('CodeSandbox', (it) => {
         })
         .pipe(Effect.flip);
       expect(error).toMatchObject({
-        _tag: 'ScriptLimitExceeded',
+        _tag: 'ScriptFailed',
         message: expect.stringContaining('200ms CPU budget'),
       });
     }),

@@ -33,31 +33,17 @@ import {
   type ScriptEnd,
   type ResultMessage,
   StepReportSchema,
-  ThrownFields,
   type WorkerInput,
 } from './protocol';
 
-/** The script does not parse. */
-class ScriptSyntaxError extends Schema.TaggedError<ScriptSyntaxError>()(
-  'ScriptSyntaxError',
-  {
-    message: Schema.String,
-  },
-) {}
-
-/** The script threw, or awaits a promise nothing will finish. */
-class ScriptFault extends Schema.TaggedError<ScriptFault>()(
-  'ScriptFault',
-  ThrownFields,
-) {}
-
-/** The script ran out of CPU, heap or time; `message` names which limit. */
-class ScriptLimitExceeded extends Schema.TaggedError<ScriptLimitExceeded>()(
-  'ScriptLimitExceeded',
-  {
-    message: Schema.String,
-  },
-) {}
+/**
+ * The script ended without its value: it does not parse, it threw, it
+ * awaits a promise nothing will finish, or it ran out of CPU, heap or time.
+ * `message` says which, in the words the script's author reads.
+ */
+class ScriptFailed extends Schema.TaggedError<ScriptFailed>()('ScriptFailed', {
+  message: Schema.String,
+}) {}
 
 /** The worker could not start, died, or sent a message that fails its decode. */
 class SandboxUnavailable extends Schema.TaggedError<SandboxUnavailable>()(
@@ -71,11 +57,7 @@ class SandboxUnavailable extends Schema.TaggedError<SandboxUnavailable>()(
   }
 }
 
-type ScriptError =
-  | ScriptSyntaxError
-  | ScriptFault
-  | ScriptLimitExceeded
-  | SandboxUnavailable;
+type ScriptError = ScriptFailed | SandboxUnavailable;
 
 /** One call the guest issued, numbered in issue order from 0, as its step
  *  report decodes it. */
@@ -141,32 +123,59 @@ interface ScriptResult {
   readonly value: unknown;
 }
 
+/** How many guest stack frames a script's throw keeps. */
+const FAULT_FRAMES = 3;
+
+/** A throw out of the script, with the guest's own frames: those in the
+ *  script (the worker evaluates it as `script.js`) or in a module it
+ *  imported, by its specifier; the realm's bridge and natives locate
+ *  nothing. */
+const thrown = (
+  name: string,
+  message: string,
+  stack: string | undefined,
+  modules: readonly string[],
+): ScriptFailed =>
+  new ScriptFailed({
+    message: [
+      `The script threw ${name}: ${message}`,
+      ...(stack ?? '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(
+          (line) =>
+            line.startsWith('at ') &&
+            ['script.js', ...modules].some((file) => line.includes(file)),
+        )
+        .slice(0, FAULT_FRAMES),
+    ].join('\n    '),
+  });
+
 const endToResult = (
   end: ScriptEnd,
   cpuBudgetMs: number,
+  modules: readonly string[],
 ): Effect.Effect<ScriptResult, ScriptError> => {
   switch (end._tag) {
     case 'Returned':
       return Effect.succeed({ value: end.value });
     case 'Threw':
+      return Effect.fail(thrown(end.name, end.message, end.stack, modules));
+    case 'SyntaxError':
       return Effect.fail(
-        new ScriptFault({
-          name: end.name,
-          message: end.message,
-          ...(end.stack === undefined ? {} : { stack: end.stack }),
+        new ScriptFailed({
+          message: `The script does not parse: ${end.message}`,
         }),
       );
-    case 'SyntaxError':
-      return Effect.fail(new ScriptSyntaxError({ message: end.message }));
     case 'CpuExhausted':
       return Effect.fail(
-        new ScriptLimitExceeded({
+        new ScriptFailed({
           message: `The script used its ${Duration.format(Duration.millis(cpuBudgetMs))} CPU budget; look for a loop that never awaits.`,
         }),
       );
     case 'MemoryExhausted':
       return Effect.fail(
-        new ScriptLimitExceeded({
+        new ScriptFailed({
           message: `The script exceeded its ${ByteSize.format(ByteSize.bytes(QUICKJS_MEMORY_LIMIT_BYTES), { system: 'binary' })} heap.`,
         }),
       );
@@ -303,14 +312,19 @@ const make = Effect.gen(function* () {
             ),
           );
         }
-        if (report.end) return yield* endToResult(report.end, cpuBudgetMs);
-        if (open === 0) {
-          return yield* new ScriptFault({
-            name: 'ScriptStalled',
-            message:
-              'The script awaits a promise that no tool call will resolve.',
-          });
-        }
+        if (report.end)
+          return yield* endToResult(
+            report.end,
+            cpuBudgetMs,
+            Object.keys(workerData.modules),
+          );
+        if (open === 0)
+          return yield* thrown(
+            'ScriptStalled',
+            'The script awaits a promise that no tool call will resolve.',
+            undefined,
+            [],
+          );
         const next = yield* Queue.take(results);
         open -= 1;
         yield* worker
@@ -326,7 +340,7 @@ const make = Effect.gen(function* () {
         duration: timeout,
         orElse: () =>
           Effect.fail(
-            new ScriptLimitExceeded({
+            new ScriptFailed({
               message: `The script did not finish within ${Duration.format(timeout)}.`,
             }),
           ),
