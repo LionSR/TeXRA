@@ -558,14 +558,19 @@ const SECTION_BUILDERS: readonly {
   { match: (ctx) => isMcpToolName(ctx.toolName), build: buildMcpSections },
 ];
 
+/** How a matched builder's sections stand for the call's output:
+ *  `rendered-by-sections` when they hold its text, `replaced-by-diff` when
+ *  an applied edit's diff says what its confirmation would, and the file
+ *  link the builder built (`read-link`, `write-link`) otherwise. */
+export type SectionsOutput =
+  | 'rendered-by-sections'
+  | 'replaced-by-diff'
+  | 'read-link'
+  | 'write-link';
+
 export function dispatchSections(ctx: SectionContext): {
   sections: ToolSection[];
-  /** How the matched builder's sections stand for the call's output:
-   *  `rendered-by-sections` when they hold its text, `replaced-by-diff`
-   *  when an applied edit's diff says what its confirmation would. */
-  carriesOutput?: 'rendered-by-sections' | 'replaced-by-diff';
-  /** The file link the matched builder actually built, if any. */
-  fileLinkKind?: 'read' | 'write';
+  output?: SectionsOutput;
 } {
   for (const { match, build, fileLinkKind } of SECTION_BUILDERS) {
     if (!match(ctx)) continue;
@@ -585,15 +590,12 @@ export function dispatchSections(ctx: SectionContext): {
     // no diff shows, and a host may paint no diff for it at all.
     const diffStandsIn =
       !ctx.failed && sections.some((section) => section.kind === 'diff');
-    return {
-      sections,
-      ...(holdsOutput
-        ? { carriesOutput: 'rendered-by-sections' as const }
-        : diffStandsIn
-          ? { carriesOutput: 'replaced-by-diff' as const }
-          : {}),
-      ...(fileLinkKind ? { fileLinkKind } : {}),
-    };
+    const output: SectionsOutput | undefined = holdsOutput
+      ? 'rendered-by-sections'
+      : diffStandsIn
+        ? 'replaced-by-diff'
+        : fileLinkKind && `${fileLinkKind}-link`;
+    return { sections, ...(output && { output }) };
   }
   return { sections: buildDefaultSections(ctx) };
 }
