@@ -2,9 +2,8 @@ import { Box, Text, useStderr, useWindowSize } from 'ink';
 import { Effect, Exit, Stream, type Duration } from 'effect';
 import { useCallback, useEffect, useState } from 'react';
 
-import { type KeyPlanRoute, selectModel } from '@texra-ai/llm';
+import type { KeyPlanRoute } from '@texra-ai/llm';
 import {
-  getModelLabel,
   isEmptyUsage,
   joinFacts,
   toErrorMessage,
@@ -17,10 +16,7 @@ import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
 import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { loadModelOptions } from '@texra/model/setupCredentialAccess';
-import {
-  effectiveReasoningLevel,
-  REASONING_LEVEL_LABELS,
-} from '@texra/shared/model/modelPicker';
+import { modelChipFacts } from '@texra/shared/model/modelPicker';
 
 import {
   transientNotice as transientNoticeSignal,
@@ -128,23 +124,14 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const accessModel =
     displayRun?.queuedModel ?? displayRun?.model ?? sessionMeta.model;
 
-  // Which subscription, if any, would serve the selected stream's model on its
-  // next request, plus its effective reasoning level for the status bar chip.
-  // The completed usage snapshot supersedes the prospective route in display.
-  // A probe failure is reported once per run of failures.
+  // The host's row for the selected stream's model: which subscription, if
+  // any, would serve its next request, and the name and reasoning levels the
+  // status bar chip reads. The completed usage snapshot supersedes the
+  // prospective route in display. A probe failure is reported once per run
+  // of failures.
   const readRoute = useCallback(
     (model: string) =>
-      loadModelOptions(roots, [model]).pipe(
-        Effect.map(([option]) => {
-          const effort = effectiveReasoningLevel(model, option?.efforts);
-          return {
-            usageRoute: option?.usageRoute,
-            modelLabel: option?.label ?? getModelLabel(model),
-            effortLabel:
-              effort === undefined ? undefined : REASONING_LEVEL_LABELS[effort],
-          };
-        }),
-      ),
+      loadModelOptions(roots, [model]).pipe(Effect.map(([option]) => option)),
     [roots],
   );
   const routeRead = useFollowedRead(
@@ -164,22 +151,11 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       ? routeRead.value
       : undefined;
   const prospectiveRoute = probed?.usageRoute;
-  const proMode = accessModel
-    ? selectModel(accessModel)?.request.mode === 'pro'
-    : false;
-  const modelChip = accessModel
-    ? {
-        label: joinFacts([
-          probed?.modelLabel ?? getModelLabel(accessModel),
-          probed?.effortLabel,
-          proMode && 'Pro',
-        ]),
-        compact:
-          probed?.effortLabel ??
-          probed?.modelLabel ??
-          getModelLabel(accessModel),
-      }
-    : undefined;
+  const chip = accessModel ? modelChipFacts(accessModel, probed) : undefined;
+  const modelChip = chip && {
+    label: joinFacts([chip.label, chip.effort, chip.pro && 'Pro']),
+    compact: chip.effort ?? chip.label,
+  };
   const subscriptionProbeFailed =
     routeRead !== undefined &&
     Exit.isFailure(routeRead) &&

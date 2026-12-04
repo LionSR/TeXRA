@@ -5,6 +5,7 @@
  */
 import { nearestEffort, ReasoningEffort, selectModel } from '@texra-ai/llm';
 import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
+import type { ModelOptionData } from '@texra/shared/pickerOptions';
 
 /**
  * Display labels for llm-zoo's reasoning efforts, written low → high. The key type keeps the record
@@ -41,6 +42,29 @@ export function effectiveReasoningLevel(
   const named = selectModel(selected)?.request.effort;
   if (named === undefined) return efforts?.sent;
   return efforts === undefined ? named : nearestEffort(efforts.levels, named);
+}
+
+/**
+ * What a model chip says of `selected`: its name, the reasoning level it runs
+ * at and whether it runs in pro mode. `row` is the host's row for the model;
+ * a model the host does not list, or has not listed yet, is named as itself
+ * at the level it names. Shared by the desktop/VS Code picker and the CLI
+ * TUI's status bar.
+ */
+export function modelChipFacts(
+  selected: string,
+  row: Pick<ModelOptionData, 'label' | 'efforts'> | undefined,
+): {
+  readonly label: string;
+  readonly effort: string | undefined;
+  readonly pro: boolean;
+} {
+  const level = effectiveReasoningLevel(selected, row?.efforts);
+  return {
+    label: row?.label ?? getModelLabel(selected),
+    effort: level === undefined ? undefined : REASONING_LEVEL_LABELS[level],
+    pro: selectModel(selected)?.request.mode === 'pro',
+  };
 }
 
 /**

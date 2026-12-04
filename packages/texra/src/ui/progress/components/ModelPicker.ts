@@ -16,13 +16,14 @@ import { repeat } from 'lit/directives/repeat.js';
 import '@awesome.me/webawesome/dist/components/popover/popover.js';
 
 // Local imports
-import { modelRefOf, selectModel, type ReasoningEffort } from '@texra-ai/llm';
+import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
 import {
   getModelLabel,
   isModelOptionAvailable,
 } from '@texra-ai/worldline/schemas';
 import {
   effectiveReasoningLevel,
+  modelChipFacts,
   modelChoiceWithEffort,
   REASONING_LEVEL_LABELS,
 } from '@texra/shared/model/modelPicker';
@@ -331,16 +332,15 @@ export class ModelPicker extends TexraElement {
     const { current, choices } = modelChoices(this.selected, this.options);
     const shown = this.filtered(choices);
     const sent = effectiveReasoningLevel(this.selected, current.row?.efforts);
-    // A selection in pro mode runs differently, so the chip says so.
-    const pro = selectModel(this.selected)?.request.mode === 'pro';
+    const chip = modelChipFacts(this.selected, current.row);
     return html`
       ${renderLabeledActionButton({
         id: 'composer-model',
         kind: 'ghost',
         className: 'chip-trigger is-compact',
         // prettier-ignore
-        text: html`<span class="chip-label">${current.label}${sent === undefined ? nothing : html` <span class="chip-effort">${REASONING_LEVEL_LABELS[sent]}</span>`}${pro ? html` <span class="chip-effort">Pro</span>` : nothing}</span>`,
-        label: `Model: ${current.label}`,
+        text: html`<span class="chip-label">${chip.label}${chip.effort === undefined ? nothing : html` <span class="chip-effort">${chip.effort}</span>`}${chip.pro ? html` <span class="chip-effort">Pro</span>` : nothing}</span>`,
+        label: `Model: ${chip.label}`,
         tooltip: 'Model',
         caret: true,
       })}
