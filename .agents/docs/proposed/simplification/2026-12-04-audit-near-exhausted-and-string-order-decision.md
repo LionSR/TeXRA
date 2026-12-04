@@ -60,33 +60,34 @@ The `localeCompare` listing sites (model- and person-facing):
   files by path
 - `packages/harness/src/tools/executions/runGeneratedFiles.ts:64` — generated
   files by path
-  (the three above write the identical
-  `files.toSorted((a, b) => a.path.localeCompare(b.path))`)
+  (the three above write the identical comparator
+  `(a, b) => a.path.localeCompare(b.path)`; `history.ts` sorts
+  `[...files.values()]`, the other two a `files` array)
 - `packages/harness/src/skills/loadSkills.ts:118` — skill names
 - `packages/harness/src/skills/loadSkills.ts:332` — zip entry names
 - `packages/harness/src/shared/schemas/runRecords.ts:334` — normalized file
   paths, inside a Schema decode transform
 - `packages/harness/src/shared/runs/runOrdering.ts:9` — run-id string tiebreak
   after a numeric `createdAt`
-- `packages/harness/src/tools/glob.ts:134` — glob results, mtime desc then path
+- `packages/harness/src/tools/glob.ts:138` — glob results, mtime desc then path
   (a model-facing listing)
 - `packages/texra/src/common/files/workspaceFileListing.ts:130` —
   `listWorkspaceFiles`, the canonical discovery helper the first three sites
   effectively re-implement
-- `packages/texra/src/controllers/settingsView/modelSelection.ts:171` — models,
+- `packages/texra/src/controllers/settingsView/modelSelection.ts:174` — models,
   leading-first then name
 - `packages/texra/src/tools/lean/leanServerInfo.ts:45` — lean servers by root
-- `packages/cli/src/runtime/models/enabledModels.ts:60` — models, enabled-first
+- `packages/cli/src/runtime/models/enabledModels.ts:62` — models, enabled-first
   then label
 
 The "ordinary listing" `Order.String` sites that are the same conceptual case
-decided the other way: `slashRegistry.ts:120`,
-`agent/runtime/loop/hooks.ts:292`, `agent/runtime/loop/step.ts:445`,
+decided the other way: `slashRegistry.ts:122`,
+`agent/runtime/loop/hooks.ts:292`, `agent/runtime/loop/step.ts:446`,
 `tools/toolTable.ts:325`.
 
 **Must stay code-unit regardless (not part of the inconsistency):** the three
 digest sites whose bytes are a stable hash input —
-`packages/llm/src/api/continuation.ts:26` (`sortedJson`),
+`packages/llm/src/api/continuation.ts:27` (`sortedJson`),
 `packages/harness/src/common/plugins/pluginDigest.ts:138` (plugin trust
 digest), `packages/texra/src/controllers/server/protocol.ts:435` (protocol
 digest). Flipping any of these would change a hash and is a correctness bug.

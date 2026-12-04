@@ -1,8 +1,8 @@
-// Helpers for `texra init`: turn collected answers into a canonical
-// `.texra/config.json`, write it through the FileSystem service, and keep the
-// workspace config directory out of version control. The interactive wizard
-// (init/runInitWizard) and the command (commands/init) build on these; keeping
-// the logic here makes it unit-testable without a TTY.
+// Helpers for `texra init`: write the canonical `.texra/config.json` through
+// the FileSystem service, and keep the workspace config directory out of
+// version control. The interactive wizard (init/runInitWizard) and the command
+// (commands/init) build on these; keeping the logic here makes it
+// unit-testable without a TTY.
 
 import path from 'node:path';
 
