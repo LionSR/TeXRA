@@ -56,6 +56,9 @@ is decided in the layer that owns it, and a module sits beside its readers.
    subscribe at different points (`appSignalStream` against
    `subscribeAppSignal`), so only the key test could be shared, about ten
    lines.
+   Checked 2026-12-04 and left: the key test is already one function,
+   `routedApiKeyProvider`, and the snapshot also follows its complement
+   (`2026-12-04-ownership-left-open.md`).
 4. **`SettingsApp` knows the desktop's push prefix**
    (`packages/texra/src/ui/settings/SettingsApp.ts`: a `desktop:` test).
    Dropping every command outside its own schema would forget the prefix

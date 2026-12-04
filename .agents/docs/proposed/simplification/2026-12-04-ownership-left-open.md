@@ -82,3 +82,112 @@ Checked and left:
 - **A colon in a plugin's name** cannot happen: the manifest's name is a
   skill name (`pluginManifest.ts:531`), so splitting a qualified name at
   its first colon is exact.
+
+## App, llm and host decisions
+
+Scope: `packages/texra/src` outside `ui/`, `packages/llm/src`, and the
+composition code of the three hosts (runtime, platform, commands, the
+desktop main process), on `main` at `33b4198`. Session composition, the
+plugin-qualified names, the saved-steps predicate and the codecs' image
+types belong to the other two workers of the sweep.
+
+### Landed
+
+In the session-composition PR of the same run:
+
+- The host snapshot keeps the credential answer once: `setup.ready`
+  (`packages/texra/src/controllers/session/hostSnapshotSource.ts`), where a
+  separate `credential` input repeated it.
+- The host snapshot source takes the window's `roots` once, where it took
+  `root` (`roots.workspace`) and `stores` (`roots`) from its one caller.
+
+### Open
+
+1. **`texra config` decides "a terminal" by its own two checks**
+   (`packages/cli/src/commands/config.ts`), where `chat`, `setup`, `init`,
+   `resume` and bare `texra` read `interactiveTerminalFailure`
+   (`packages/cli/src/runtime/terminal/terminalRequirements.ts`). They
+   disagree: on a TTY with `TERM=dumb` the bare command routes to the view,
+   which refuses with a usage error (exit 2), where its own comment says it
+   prints the configuration. The fix reads the shared predicate in both
+   branches, with one regression test (bare `config` on a TTY with
+   `TERM=dumb` exits 0). Written and verified on 2026-12-04 but left for the
+   UI-and-CLI sweep, which owns `packages/cli/src/commands/`.
+
+2. **A desktop project stores two values derived from its roots.**
+   `DesktopProjectFacts` (`packages/desktop/src/main/desktopProjects.ts:49`)
+   holds `key` (`roots.storage`) and `display`
+   (`projectDisplayOf(roots.storage, roots.workspace)`, line 244) beside
+   `roots`; `display.key` is a third copy of the storage root, and the
+   window's snapshot derives the same record again
+   (`packages/texra/src/controllers/session/openGuiWindow.ts:273`). Main
+   reads `display` only for its name (`desktopHostRequests.ts:46`,
+   `desktopAttention.ts:156`, `desktopWindowTitle.ts:25`). Dropping it trades
+   one field for three calls of a pure function, and `key` is the map key of
+   some twenty reads, so neither is worth a commit alone.
+3. **The enable-a-model catalog is built twice.** The Models tab lists
+   `enableableModels()` filtered to `MODEL_SELECTION_SOURCES` and grouped by
+   provider (`packages/texra/src/controllers/settingsView/modelSelection.ts:110`);
+   `texra models enabled` and the terminal's `/models` list every
+   `enableableModels()` row, enabled first, then by label
+   (`packages/cli/src/runtime/models/enabledModels.ts:48`). One list changes
+   the CLI's output (rows outside the tab's sources drop out), and `texra
+   models enabled` is tab-separated output scripts read.
+4. **`texra models enabled` reads the selection twice**
+   (`packages/cli/src/commands/models.ts:126`): `listCliEnabledModelCatalog`
+   reads it for the rows' `enabled` flags, and the command reads it again
+   for the JSON `enabled` list in stored order. Returning both from one read
+   changes `listCliEnabledModelCatalog`'s shape for its other caller, the
+   `/models` form.
+5. **The `texra doctor` telemetry hint names the global config file by a
+   literal path** (`packages/cli/src/runtime/doctor.ts:271`,
+   `~/.texra/v1/global-storage/config.json`), where
+   `resolveGlobalStoragePath` (`packages/harness/src/platform/defaults/workspaceStorage.ts:69`)
+   owns the layout. Reading it there prints the expanded storage root in
+   place of `~`, a change in what the user sees.
+
+### Checked and left
+
+- **`ApprovalGrants.limit` as a boolean** (item 1 of
+  `2026-11-27-ownership-left-open.md`): unchanged. It is still
+  `Schema.optional(ApprovalPolicyLimitSchema)`, a field of stored grants
+  rows, so a boolean takes a row version and buys only the name.
+- **"A change to what routes a model"** (item 3 of
+  `2026-12-03-layer-audit-left-open.md`): the predicate is already one
+  function, `routedApiKeyProvider` (`packages/llm/src/providers/apiProviders.ts:67`),
+  read by the terminal (`packages/cli/src/chat/tui/modelConnection.ts`), the
+  host snapshot and the settings view. What repeats is the merge of two
+  signals, and the two sites subscribe differently on purpose: the snapshot
+  subscribes before its first read (`subscribeAppSignal`) and also follows
+  the complement (a non-key secret reloads only the credential). A shared
+  stream would serve one of them.
+- **Both GUI hosts ordering "show a run's file"** (item 5 of
+  `2026-11-30-responsibility-audit-left-open.md`): the extension opens a
+  TeX file in its editor, builds a workspace file through LaTeX Workshop and
+  shows a missing file as a notice; the desktop fails a missing file as
+  `HostFailed` and shows the PDF in its workbench
+  (`packages/extension/src/frontend/latex/openBuild.ts`,
+  `packages/desktop/src/main/desktopPreviewHost.ts`). The shared part is an
+  existence check and `isLatexFile`; a program over four host steps would
+  add a port bigger than what it shares.
+- Items 1, 2 and 4 of the 2026-11-30 note are outside this scope (the
+  harness and the terminal UI).
+- **The three hosts' `texraProcessLayer` calls**: each passes only what it
+  decides (its name, log floor, usage-log stamp, resources path); the
+  storage root, credential store, command directories and plugins are the
+  app's.
+- **The CLI's update check and the desktop's** share
+  `runDailyUpdateCheck` (`packages/texra/src/utils/system/updateCheck.ts`);
+  what differs (npm or a GitHub release, a printed hint or a dialog) is the
+  host's.
+- **The extension's PATH extension** (`packages/extension/src/frontend/setup.ts`)
+  is for other extensions' child processes, which the process's
+  `CommandDirs` does not reach; the desktop's login-shell read is for a
+  Dock launch. Neither is a second copy of the other.
+- **The use-own-key retry**: every host binds the one
+  `ProgressApiKeyRetryController` and supplies only its prompt.
+- **`packages/llm/src`**: the per-plan and per-protocol tables are each
+  keyed and compile-checked once (`PLAN_QUOTA_SOURCES`, `PLAN_LIMITS`,
+  `PROTOCOL_API_NAMES`, `EVIDENCE_PROTOCOL`); the two literal sets the
+  fact-spread check pairs (`message.ts` image detail and `turn.ts` effort
+  levels) are different vocabularies.
