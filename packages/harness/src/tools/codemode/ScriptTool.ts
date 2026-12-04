@@ -30,6 +30,7 @@ import {
   SCRIPT_TOOL_NAME,
   scriptModuleSpecifier,
 } from '@shared/schemas';
+import { scriptTitle } from '@shared/tools/toolInputPreview';
 import { executed } from '@tools/core/result';
 import { WAKE_TOOL_NAME } from '@tools/WakeTool';
 
@@ -173,6 +174,7 @@ const shown = (value: unknown): string =>
 
 const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
   const { emit, env } = yield* ToolContext;
+  const title = scriptTitle(input);
   // A one-shot run has no later turn for a follow-up to reach.
   if (input.run_in_background === true && !noLaterTurn(env.run))
     return yield* inRunSession((call) =>
@@ -182,7 +184,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
           code: input.code,
           ...(input.timeoutMs != null && { timeoutMs: input.timeoutMs }),
         },
-        input.title ?? 'Script',
+        title ?? 'Script',
       ),
     );
   const scriptCalls = yield* inRunSession(({ scriptCalls: open }) =>
@@ -190,7 +192,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       ? Effect.fail(
           new ToolError('A script runs only as a call of an agent run.'),
         )
-      : open({ source: input.code, title: input.title ?? null }),
+      : open({ source: input.code, title: title ?? null }),
   );
   const sandbox = yield* CodeSandbox;
   // The last `RUN_LOG_MAX_LINES` lines the guest logged, for the result.
@@ -296,9 +298,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
   return {
     ...executed(
       [...foreground, SCRIPT_RETURNED_HEADING, shown(value), ...log].join('\n'),
-      input.title == null
-        ? 'Script finished'
-        : `Script finished: ${input.title}`,
+      title === undefined ? 'Script finished' : `Script finished: ${title}`,
     ),
     ...(files.length > 0 && { files }),
     // Its return as data: what a script's run ends with (a program's
