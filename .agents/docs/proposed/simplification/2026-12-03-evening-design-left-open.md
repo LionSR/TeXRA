@@ -13,68 +13,60 @@ public `Session`/`LocalSession` and the programs behind them
 publisher (`SessionEvents`), and the app's session opens
 (`packages/texra/src/controllers/session/openProjectSession.ts`). The
 problem it looked for is a session fact with two owners. Two files the
-fixes below need, `sessionOwners.ts` and `processLayer.ts`, were changed
-by an open PR (#15358) and were left alone, so most of what was found is
-recorded here rather than landed.
+fixes below needed, `sessionOwners.ts` and `processLayer.ts`, were changed
+by an open PR (#15358) and were left alone that evening; the 2026-12-04
+morning sweeps landed the four findings that waited on them: the
+consolidation audit (#15367) took the open options and the view's reads,
+the ownership sweep the other two.
 
 Landed:
 
 - Whether the session's publisher has closed has one owner,
   `SessionEvents.closed`. The store kept a second flag (`doorsShut`), set
   right after the publisher's, and handed it to the trace sink as a third
-  input (`RunTraceInit.closed`); the store now forwards the publisher's,
-  and the trace reads it from the publisher it already held. The store's
-  `close` no longer claims to drain anything.
+  input (`RunTraceInit.closed`); the trace reads it from the publisher it
+  already held. On 2026-12-04 the store's forwarding `close` and `closed`
+  went too: the owners program closes the publisher and reads its flag
+  where it is.
 - Four statements that named the internal `SessionOwner` as what hosts
   open sessions through, and what a root launch requires, now name
   `Sessions` (root and harness `AGENTS.md`, `agent/runtime/runs.ts`,
   `agent/runtime/rootLaunch.ts`).
+- 2026-12-04: `SessionOwner` is gone. `sessionLayer.ts` serves the session
+  map itself (`SessionMap`) and the programs over it (`openSession`,
+  `listSessions`, `closeSession`, `closeAllSessions`); `makeSessions`
+  (`packages/harness/src/effect/sessionPrograms.ts`) builds `Sessions` on
+  them and owns the shutdown finalizer, and the test kernel finds a
+  session's context with `listSessions`. `ownerProcessLayer` is
+  `processServicesLayer`.
+- 2026-12-04 (#15367): `SessionHandleInit` is `OpenOptions` plus the roots, read in
+  the public words (`persistent`, `answeredFromView`); `OpenOptions` moved
+  beside it to `packages/harness/src/agent/runtime/SessionHandle.ts`, with
+  the same public name and shape.
+- 2026-12-04: the session's owners read its roots from the graph: the
+  store and the deletion collector take `SessionWorkspace` (the collector
+  also `Database`), the view access `SessionWorkspace` and
+  `SessionEvents.closed`, and a run's fork `SessionRoots`;
+  `RunRegistryInit.roots` and the hand-passed parameters are gone.
+- 2026-12-04 (#15367): `SessionViewAccessShape.ref` is `current: () => SessionView`;
+  every reader calls it, and no reader holds the update fiber's ref.
 
 Open, in the order worth taking:
 
-1. **One interface, two services: `SessionOwner` and `Sessions`.**
-   `SessionOwner` (`packages/harness/src/agent/runtime/rootLaunch.ts:71`)
-   has `open`, `list`, `close` and `closeAll`; `Sessions`
-   (`packages/harness/src/effect/processLayer.ts:112`) has the same four
-   plus `projects`, and `makeSessions`
-   (`packages/harness/src/effect/sessionPrograms.ts:233`) only forwards
-   them: `close` is `owner.close(roots.storage)`, `closeAll` is
-   `owner.closeAll`, `list` and `open` map the owner's context through
-   `sessionOf`. The owner's `open`, `close` and `closeAll` have exactly
-   one caller, `makeSessions` (grep `owner.open|owner.close`); the test
-   kernel reads only `owner.list`, to find a session's internal context
-   (`sessionHandleOf`, `src/test-kernel/support/testKernel.ts:376`).
-   Proposed: the session map's owner layer
-   (`sessionOwnerLayer`, `sessionLayer.ts:414`) builds `Sessions` itself,
-   and `SessionOwner` shrinks to the one internal read the kernel and
-   `Sessions.projects` need (the open sessions' contexts), or goes, with
-   the kernel finding a context through the same map. It deletes the
-   forwarding half of `makeSessions` and three owner members. Needs
-   `processLayer.ts`, which #15358 changes.
-2. **What an open asks for is stated twice, in two vocabularies.** The
-   public `OpenOptions` (`persistent`, `answeredFromView`,
-   `packages/harness/src/effect/sessions.ts:77`) is translated by negation
-   into the internal `SessionHandleInit` (`ephemeral`,
-   `approvalPromptsUnavailable`,
-   `packages/harness/src/agent/runtime/SessionHandle.ts:28`) at its one
-   producer (`sessionPrograms.ts:251-252`); its readers are
-   `sessionLayer.ts:115,183` and `sessionOwners.ts:179`. Proposed:
-   `SessionHandleInit` is `{ roots } & OpenOptions`, read in the public
-   words, and the translation goes. Needs `sessionOwners.ts`.
-3. **The session's roots are handed to its owners by hand, beside the
-   graph that holds them.** The session graph provides the opener's
-   `WorkspaceRoots` as `SessionWorkspace` (`sessionLayer.ts:133`), and the
-   owners program adds the same value as `SessionRoots`
-   (`sessionOwners.ts:167`), then passes `roots.storage` again to
-   `makeSessionStore` (`:137`), `deletionCollector` (`:140`) and
-   `makeSessionViewAccess` (`:142`, which reads its other inputs from that
-   same graph), and `roots` to `SessionRunRegistry`
-   (`:262`), whose one read of it is the workspace's environment for a
-   run's fork (`runRegistry.ts:672`), which the context it forks on
-   (`services`, holding `SessionRoots`) already carries. Proposed: each
-   of those reads `SessionWorkspace` or `SessionRoots` where it runs, and
-   `RunRegistryInit.roots` goes. Needs `sessionOwners.ts`.
-4. **"The store was moved aside" is said by each host, with an option for
+1. **A session's requests take its log and view by hand, beside the
+   context they run on.** `SessionRequestsInit.sessionLog` and `.view`
+   (`packages/harness/src/controllers/session/SessionRequests.ts:82-83`)
+   are the session's own `SessionLog` and `SessionViewAccess`, passed in by
+   `sessionOwners.ts:198`; every request runs on the session's context
+   (its `R` is `SessionServices`, and `handle` is provided
+   `sessionServices`), which holds both. Seven reads go through `deps`
+   (`:153`, `:174`, `:197`, `:217`, `:313`, `:361`, `:463`), and
+   `deleteAcceptedRun` (`deletionCleanup.ts:199`, `:210`) takes the view
+   the same way. Proposed: the helpers read the two services from context
+   (the synchronous `noLongerOpen` takes the run's noun from its caller),
+   and the two fields go. Left for size: it threads through every helper
+   of the file.
+2. **"The store was moved aside" is said by each host, with an option for
    it.** `LocalSession.storeMovedAside` is read and worded in four places:
    the GUI windows (`openProjectSession.ts:141`, a warning), the
    background service (`packages/texra/src/controllers/server/serve.ts:231`,
@@ -92,16 +84,6 @@ Open, in the order worth taking:
    becomes an instruction notice; a headless CLI command prints it through
    its presentation host, as an NDJSON record in NDJSON mode; a command
    that attaches no host never shows it).
-5. **The session view hands every reader a writable ref.**
-   `SessionViewAccessShape.ref`
-   (`packages/harness/src/shared/session/sessionViewAccess.ts:20`) is the
-   update fiber's `SubscriptionRef`, documented as written only by that
-   fiber; every reader takes `SubscriptionRef.getUnsafe(ref)` or `get`
-   (eleven sites, among them `runGrants.ts:206`, `requests.ts:323`,
-   `sessionReads.ts:186`, `runHandle.ts:156`, `sessionPrograms.ts:147`).
-   Proposed: the shape carries `current: () => SessionView` beside
-   `changes`, and `ref` leaves it. It touches the approval modules, which
-   changed yesterday.
 
 Checked and left:
 
@@ -110,12 +92,12 @@ Checked and left:
   references the process provides above them (log level, tracer, loggers)
   are why, and nothing changed.
 - `SessionRunRegistry`'s `'open' | 'closing' | 'disposed'`
-  (`runRegistry.ts:223`): the two closed states differ only in the
+  (`runRegistry.ts:221`): the two closed states differ only in the
   refusal's message, but a suite pins the disposal wording
   (`src/test-kernel/agent/runtime/SessionHandle.vitest.ts:93`) and the
   close is still two moments (the close's interrupt, then the scope's
   release); not worth a message change.
-- `rootLanes` (`sessionLayer.ts:170`), a module-level map: refused as a
+- `rootLanes` (`sessionLayer.ts:172`), a module-level map: refused as a
   reference (`M7-file-lanes-as-references`); two layers opening one root
   must meet on one lane.
 - `heldRun` (`packages/harness/src/effect/sessionReads.ts:108`) and the
