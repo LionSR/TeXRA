@@ -110,6 +110,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           // In a bracket class `@(` is two characters a name may start with.
           const bracketed = yield* GlobTool.call({ pattern: '**/[@(v]*.tex' });
           expect(outputOf(bracketed)).toContain('vanished.tex');
+          // A class between `@` and `(` keeps them apart.
+          const apart = yield* GlobTool.call({
+            pattern: '**/file@[a](test)*.tex',
+          });
+          expect(apart.status).toBe('executed');
         }),
       ),
     );
