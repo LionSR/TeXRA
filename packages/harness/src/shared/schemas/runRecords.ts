@@ -9,6 +9,7 @@ import { RunIdSchema } from './identifiers';
 import { ModelFailureSchema, modelFailureMessage } from './errors';
 import { RunOutcomeSchema } from './run';
 import { RunIdentitySchema } from './runIdentity';
+import { splitQualifiedName } from './skillName';
 import { TokenUsageStatsSchema } from './usage';
 
 const NonAgentRunRecordSchema = Schema.Struct({
@@ -126,8 +127,9 @@ export type ProgramOrigin = 'listed' | 'installed' | 'own';
  * withheld from it.
  */
 export const programOrigin = (name: string): ProgramOrigin => {
-  if (name.startsWith(`${OWN_PROGRAM_PREFIX}:`)) return 'own';
-  return name.includes(':') ? 'installed' : 'listed';
+  const qualified = splitQualifiedName(name);
+  if (qualified === undefined) return 'listed';
+  return qualified.plugin === OWN_PROGRAM_PREFIX ? 'own' : 'installed';
 };
 
 /** What a program's launch grants its run ({@link programGrants}). */

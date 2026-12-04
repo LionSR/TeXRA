@@ -29,7 +29,7 @@ import * as path from 'node:path';
 import { Effect, FileSystem, Result, Schema } from 'effect';
 
 // Local imports
-import { SkillNameSchema } from '@shared/schemas';
+import { qualifiedName, SkillNameSchema } from '@shared/schemas';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { collapseWhitespace, formatWordList } from '@utils/text/stringUtils';
 
@@ -316,7 +316,7 @@ export const readPrograms = Effect.fn('readPrograms')(function* ({
         if (Result.isFailure(declared)) return yield* refused(declared.failure);
         const { description, names, source } = declared.success;
         return {
-          name: `${prefix}:${base}`,
+          name: qualifiedName(prefix, base),
           description,
           tools: names,
           source,
