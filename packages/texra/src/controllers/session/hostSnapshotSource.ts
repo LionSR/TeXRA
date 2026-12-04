@@ -42,10 +42,10 @@ import {
   logFailure,
   type AppSignals,
   type Secrets,
-  type SettingsStores,
   AppState,
 } from '@texra-ai/worldline/plugins';
 import { ensureError } from '@texra-ai/worldline/schemas';
+import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { isPathWithin } from '@texra-ai/worldline/node';
 import { routedApiKeyProvider } from '@texra-ai/llm';
 import type { HttpClient } from 'effect/http';
@@ -94,19 +94,16 @@ type DismissibleBanner = Extract<
 interface HostSnapshotSourceOptions {
   project: ProjectDisplay;
   tools: HostSnapshot['tools'];
-  /** The project folder the launcher's input files
-   *  are read from and whose `.env` the credential check reads; `undefined`
-   *  for a session with no folder open, which is never a repository. */
-  root: string | undefined;
   /**
-   * The owning session's three setting slots: its workspace-scoped agent
-   * list state, its configuration, and the process global state. The model
-   * catalog's availability read resolves the routing switches and the two
-   * "prefer my subscription" preferences against these, so a host with several
-   * open projects in one process answers for the project this source belongs
-   * to.
+   * The owning session's roots. Its project folder (`workspace`) is where
+   * the launcher's input files are read from and whose `.env` the
+   * credential check reads; `undefined` for a session with no folder open,
+   * which is never a repository. Its setting slots answer the model
+   * catalog's availability read (the routing switches and the two "prefer
+   * my subscription" preferences), so a host with several open projects in
+   * one process answers for the project this source belongs to.
    */
-  stores: SettingsStores;
+  roots: WorkspaceRoots;
   /** The launcher's root picker; empty where a session has exactly one. */
   workspaceRoots(): HostSnapshot['workspaceRoots'];
   /** Whether this host shows the setup notices: the lost-credential banner,
@@ -237,7 +234,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     | Path.Path
     | ChildProcessSpawner
   > {
-    const { stores } = options;
+    const { roots } = options;
+    const root = roots.workspace;
     const appState = yield* AppState;
     const inputs = yield* SubscriptionRef.make<Inputs>({
       loaded: false,
@@ -289,12 +287,12 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     // producer keeps the field's last value and says why.
     const underProjectEnv = <A, E, R>(read: Effect.Effect<A, E, R>) =>
       read.pipe(
-        Effect.provide(workspaceEnvironmentLayer(options.root)),
+        Effect.provide(workspaceEnvironmentLayer(root)),
         Effect.catchDefect((defect) => Effect.fail(ensureError(defect))),
       );
     const loadModels = yield* producer(
       'the models',
-      Effect.flatMap(loadModelOptions(stores), (modelOptions) =>
+      Effect.flatMap(loadModelOptions(roots), (modelOptions) =>
         write({ modelOptions }),
       ).pipe(underProjectEnv),
     );
@@ -312,7 +310,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         const planUsage = yield* Effect.forEach(
           plans,
           (plan) =>
-            Effect.map(quotas.read(plan, stores), (quota) =>
+            Effect.map(quotas.read(plan, roots), (quota) =>
               planUsageOf(plan, quota),
             ),
           { concurrency: 'unbounded' },
@@ -329,7 +327,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     );
     const loadFiles = yield* producer(
       'the project files',
-      Effect.flatMap(workspaceInputFiles(options.root), (inputFiles) =>
+      Effect.flatMap(workspaceInputFiles(root), (inputFiles) =>
         write({ inputFiles }),
       ),
     );
@@ -347,14 +345,14 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const loadCredential = yield* producer(
       'the provider credentials',
       Effect.gen(function* () {
-        const models = yield* readSetupModels(stores);
+        const models = yield* readSetupModels(roots);
         const launchModel = yield* setupLaunchModelOf(models);
         // A provider with no key is one of the page's ways to add a model,
         // not a row.
         const shown = yield* Effect.forEach(
           models.filter(({ option }) => option.availability !== 'missing-key'),
           ({ provider, option }) =>
-            Effect.map(getProviderDisplayName(stores, provider), (label) => ({
+            Effect.map(getProviderDisplayName(roots, provider), (label) => ({
               provider,
               label,
               availability: option.availability,
@@ -464,7 +462,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     // A write TeXRA made inside the project (an accepted edit, a service
     // task's file) can add a file the launcher lists, on every host alike;
     // a host may also follow edits made outside TeXRA (`refreshFiles`).
-    const root = options.root;
     const writtenInProject = ({
       absolutePaths,
     }: {
@@ -589,7 +586,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           foundProjects: {
             status: 'read',
             // The window's own folder is already open.
-            projects: projects.filter(({ path }) => path !== options.root),
+            projects: projects.filter(({ path }) => path !== root),
           },
         });
       }).pipe(findProjectsLane.withPermit),
