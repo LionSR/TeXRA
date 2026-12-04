@@ -652,6 +652,7 @@ Items 2, 5, 11 and 12 are unchanged.
     a `..` segment makes the effect die, so a check before the call stays;
     and the rules for following links differ. Needs a yes, and the tool's
     outputs compared on a real project.
+    - Taken on 2026-12-04: see that run below.
 
 ### Checked and declined on 2026-12-03
 
@@ -676,3 +677,69 @@ Items 2, 5, 11 and 12 are unchanged.
   `re-actors/alls-green` for the three workflow gates, an edit-distance
   package for `editDistance.ts`**: none is a root dependency, and each
   replaces under fifteen lines.
+
+## The 2026-12-04 run
+
+One read-only sweep over what changed since 2026-12-02 and over every
+source file with a character loop, an index cursor, a built regular
+expression or a hand-written comparator. It found no package swap, the
+ninth run to find none above ten lines; it found one fault. The run's work
+is item 13. npm's download counts could not be read (`api.npmjs.org` is
+outside the session's network policy).
+
+Landed:
+
+- **Item 13, the glob tool on `FileSystem.glob`**
+  ([effect](https://www.npmjs.com/package/effect) 4.2.0, published
+  2026-12-02), and the **glob** package
+  ([npm](https://www.npmjs.com/package/glob), 15.0.0) left the harness; the
+  app keeps its own for `hasMagic` and the synchronous lookup of install
+  directories. `GitignoreMatcher.select` returns the filter and root the
+  walk takes: inside the workspace the pattern is an include rule scoped to
+  the search directory, restricted by the ignore rules and rooted at the
+  workspace, so an ignored directory is never entered. `globEscape` is
+  deleted: `PathFilter.include` refuses an absolute pattern and a `..`
+  segment in any brace alternative, escaped or not, and a wildcard only
+  meets names a directory listing returns. `GitignoreMatcher.ignores`, whose
+  one caller was the post-walk filter, is gone with its file-or-directory
+  double test: the walk knows each entry's type, so `dist/` no longer hides
+  a file named `dist`.
+  - Compared with the old walker over this checkout, 30 patterns from the
+    root and from three subdirectories (`**`, `**/*.{ts,tsx}`, `**/`,
+    `**/.*`, bracket classes, escapes, `./` and `//` forms, ignored
+    targets), and over a directory of links (a link to a directory named
+    literally, by `*` and under `**`; a link to a file; a broken link): the
+    same paths in every case. `**` over the checkout took 51 ms against
+    592 ms.
+  - What changed: extended groups (`@(a|b)`, `!(a)`, `+(a)`, and `*(…|…)` /
+    `?(…|…)`) are answered with an error that says to write braces, where
+    Effect would read them as text and find nothing; `report*(1).pdf` is now
+    a wildcard before a parenthesis. Wildcards match case on every platform,
+    where `glob` ignored it on macOS and Windows.
+- **A plugin placeholder was replaced through a replacement pattern.**
+  `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PROJECT_DIR}` and
+  `${CLAUDE_PLUGIN_DATA}` were substituted with `replaceAll(name, path)`,
+  which reads `$$`, `$&`, `` $` `` and `$'` in the path: a hook of a project
+  in `/work/cost$$` ran `/work/cost$/run.sh`. The three sites
+  (`expand` and the shell-form pin in `pluginHooks.ts`, `expandRoot` in
+  `pluginManifest.ts`) pass a function, as `fileEditFlow.ts` does.
+- **A folded turn's edits are split from the rest in one pass**
+  (`packages/texra/src/ui/progress/turnLayout.ts`), where each entry was
+  looked up in the list of edits at every render.
+
+### Open after 2026-12-04
+
+Items 2, 5, 11 and 12 are unchanged. Nine runs have read this theme; what
+is left waits on a decision (2, 12) or a real terminal (5, 11).
+
+### Checked and declined on 2026-12-04
+
+- **`FileSystem.glob` for the app's two uses of `glob`**
+  (`packages/texra/src/controllers/session/taskFiles.ts`,
+  `packages/texra/src/platform/defaults/commandDirs.ts`). The first needs
+  `hasMagic` and `windowsPathsNoEscape`, declined on 2026-11-15; the second
+  runs synchronously while the process layer is built.
+- **A function replacement for the scrubbed URL in `uiHosts.ts` and the
+  restored `\bibliography` in `latexdiff.ts`.** The first inserts a URL
+  origin, which holds no `$`; the second inserts a `\bibliography{…}`
+  command read from the source, whose names hold none in practice.

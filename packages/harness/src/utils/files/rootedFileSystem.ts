@@ -21,8 +21,6 @@ import { Effect, FileSystem, Path, PlatformError, Stream } from 'effect';
 import { isPathWithin } from '@utils/core/pathCore';
 import { readDirectoryTyped, writeFileAtomic } from './fsDurability';
 
-import type { Glob, GlobOptions } from 'glob';
-
 const MODULE = 'RootedFileSystem';
 
 /**
@@ -94,42 +92,6 @@ function resolverFor(root: string | undefined, path: Path.Path) {
           )
         : Effect.succeed(resolved);
     });
-}
-
-type CompiledGlobSegment = Glob<GlobOptions>['patterns'][number];
-
-/**
- * The first compiled alternative of a glob that can leave its `cwd`, or
- * `undefined` when none can. The rule is the engine's own: take the
- * alternatives minimatch compiled for the walker — brace expansion,
- * escapes, bracket classes, extglobs and separators all resolved — and
- * reject one that is absolute, or that has a segment whose matcher accepts
- * the literal `..`. Nothing is recognised by spelling, so `\.\./x`,
- * `[.][.]/x`, `{a,../b}` and `@(..|a)` all fall to the same check.
- */
-export function globEscape(
-  patterns: Glob<GlobOptions>['patterns'],
-): string | undefined {
-  for (const alternative of patterns) {
-    if (alternative.isAbsolute()) return alternative.globString();
-    for (
-      let segment: CompiledGlobSegment | null = alternative;
-      segment !== null;
-      segment = segment.rest()
-    ) {
-      // A literal segment is a string, `**` is a symbol that never matches
-      // `..`, and a segment with magic is the matcher the walker tests
-      // directory entries with.
-      const matcher = segment.pattern();
-      if (
-        matcher === '..' ||
-        (typeof matcher === 'object' && matcher.test('..'))
-      ) {
-        return alternative.globString();
-      }
-    }
-  }
-  return undefined;
 }
 
 /**

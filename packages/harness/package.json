@@ -84,7 +84,6 @@
   },
   "dependencies": {
     "diff": "catalog:",
-    "glob": "catalog:",
     "http-status-codes": "catalog:",
     "image-size": "catalog:",
     "ipaddr.js": "catalog:",
