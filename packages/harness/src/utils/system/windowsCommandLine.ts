@@ -4,6 +4,8 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 
 import which from 'which';
 
+import { isPathName } from '@utils/system/platformPaths';
+
 // cross-spawn's cmd.exe escaping: quote each argument (doubling the
 // backslashes that precede a quote or the closing quote), then caret-escape
 // the cmd metacharacters; a `.cmd`/`.bat` shim re-parses its line, so twice.
@@ -33,8 +35,8 @@ export function toWindowsCommand(
   // On the PATH the child is handed (`Path` on Windows), extended already.
   const resolved = which.sync(argv0, {
     nothrow: true,
-    path: Object.entries(options.env ?? {}).find(
-      ([key]) => key.toLowerCase() === 'path',
+    path: Object.entries(options.env ?? {}).find(([key]) =>
+      isPathName(key),
     )?.[1],
     pathExt: process.env.PATHEXT,
   });

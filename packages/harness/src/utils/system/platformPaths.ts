@@ -33,6 +33,12 @@ export const IS_WINDOWS = process.platform === 'win32';
 export const envNameKey = (name: string): string =>
   IS_WINDOWS ? name.toUpperCase() : name;
 
+/** Whether `name` names the PATH variable, in any casing on every
+ *  platform: {@link withExtendedPath} collapses every spelling into one key,
+ *  so a spelling this missed would still reach the child's PATH. */
+export const isPathName = (name: string): boolean =>
+  name.toLowerCase() === 'path';
+
 /**
  * The directories an app adds to the PATH a command runs and resolves on:
  * the package-manager and tool installs a GUI-launched process may lack.
@@ -113,7 +119,7 @@ export function withExtendedPath<T extends NodeJS.ProcessEnv>(
   // would leave the other beside it — the very state this exists to prevent.
   // The value taken is the last one merged, which is the override the caller
   // meant; it is written under the first spelling, which is the platform's.
-  const keys = Object.keys(env).filter((name) => name.toLowerCase() === 'path');
+  const keys = Object.keys(env).filter(isPathName);
   const key = keys[0] ?? 'PATH';
   const extended = {
     ...env,
