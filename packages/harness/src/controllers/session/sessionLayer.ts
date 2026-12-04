@@ -132,7 +132,7 @@ const sessionGraphLayer = (key: SessionKey) => {
         TranscriptSubscriptions.layer,
       ),
     ),
-    Layer.provide(Layer.succeed(SessionWorkspace)(key.open.roots)),
+    Layer.provideMerge(Layer.succeed(SessionWorkspace)(key.open.roots)),
   );
 };
 

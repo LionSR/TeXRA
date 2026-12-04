@@ -69,6 +69,7 @@ import {
   SessionViewAccess,
 } from '@shared/session/runHistory';
 import type { SessionEvents } from '@shared/session/sessionEvents';
+import type { SessionWorkspace } from '@shared/session/sessionWorkspace';
 import { ToolCatalogOwner } from '@tools/liveTools';
 import { ToolAvailability } from '@tools/toolAvailabilityService';
 import { ToolRegistry } from '@tools/toolTable';
@@ -119,6 +120,7 @@ export const sessionOwnersLayer = (
   DatabaseReadFailed,
   | Database
   | SessionEvents
+  | SessionWorkspace
   | SessionInputs
   | SessionViewService
   | LocalRuntimeSource
@@ -134,12 +136,9 @@ export const sessionOwnersLayer = (
       // finishes while the tails and the view live.
       const consumers = yield* Scope.fork(yield* Scope.Scope);
       // The store: the session's one publisher, and its doors past the log.
-      const store = yield* makeSessionStore(roots.storage);
-      const deletions = yield* deletionCollector(
-        yield* Database,
-        roots.storage,
-      );
-      const view = yield* makeSessionViewAccess(roots.storage, store.closed);
+      const store = yield* makeSessionStore();
+      const deletions = yield* deletionCollector();
+      const view = yield* makeSessionViewAccess();
       // The publisher closes after the runs' fibers published their last
       // rows.
       yield* Effect.addFinalizer(() => store.close);
@@ -259,7 +258,6 @@ export const sessionOwnersLayer = (
         // and the fork runs it before this fiber goes on.
         runsHere: (runIds) =>
           void fork(SubscriptionRef.set(local, { runsHere: [...runIds] })),
-        roots,
         inSession: (effect) => Effect.provide(effect, services),
         fork: forkRun,
         background: (effect) => void fork(effect),

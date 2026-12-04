@@ -32,6 +32,7 @@ import {
 
 import type { RunId, TranscriptSubscription } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
+import { SessionEvents } from '@shared/session/sessionEvents';
 import { SessionInputs } from '@shared/session/sessionInputs';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
 import type { SessionView } from '@shared/session/sessionView';
@@ -230,19 +231,23 @@ export class RemoteSessionView extends Context.Service<
  * current view, the replay it is built from, the transcript subscriptions
  * that decide which transcripts it holds, and the local runtime state it
  * applies beside the rows.
- * `closed` is the session's: once its doors shut, a subscription or a mark
- * writes nothing.
+ * Once the session's publisher has closed (`SessionEvents.closed`), a
+ * subscription or a mark writes nothing.
  */
 export const makeSessionViewAccess = Effect.fn(
   'SessionView.makeSessionViewAccess',
-)(function* (
-  storage: string,
-  closed: () => boolean,
-): Effect.fn.Return<
+)(function* (): Effect.fn.Return<
   SessionViewAccessShape,
   DatabaseReadFailed,
-  Scope.Scope | SessionViewService | SessionInputs | TranscriptSubscriptions
+  | Scope.Scope
+  | SessionViewService
+  | SessionInputs
+  | TranscriptSubscriptions
+  | SessionWorkspace
+  | SessionEvents
 > {
+  const { storage } = yield* SessionWorkspace;
+  const { closed } = yield* SessionEvents;
   const { ref, changes } = yield* SessionViewService;
   const inputs = yield* SessionInputs;
   const subscriptions = yield* TranscriptSubscriptions;
