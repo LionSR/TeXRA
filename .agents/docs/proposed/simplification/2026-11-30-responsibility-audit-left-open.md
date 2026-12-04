@@ -79,6 +79,8 @@ The PR that adds this note lands seven findings, one commit each:
    `packages/desktop/src/main/desktopPreviewHost.ts`). The extension builds
    a workspace file through LaTeX Workshop instead, so a shared program
    needs that as a host step, not an option.
+   Checked 2026-12-04 and left: the shared part is an existence check and
+   `isLatexFile` (`2026-12-04-ownership-left-open.md`).
 6. Items 2, 4, 5 and 6 of the 2026-11-29 note are unchanged, and so is its
    item 9. On item 5, the session bridge logs only a defect, so the
    extension's `runHandler` repeats the defect line and is the only log of a

@@ -30,7 +30,12 @@ import {
   WireUsageSchema,
 } from './googleInteractionsWire.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
-import { originOf, sameModelOrigin } from '../protocol.js';
+import {
+  originOf,
+  sameModelOrigin,
+  takesImageInput,
+  type ModelOrigin,
+} from '../protocol.js';
 import {
   ModelError,
   remoteOperation,
@@ -48,7 +53,6 @@ import {
   wireFail as fail,
 } from './transport.js';
 import type { InputPart, Part, PartEvent } from './parts.js';
-import type { ModelOrigin } from '../protocol.js';
 
 const GOOGLE_PREFIX_DOMAIN = 'texra-google-interactions-prefix-v1';
 
@@ -68,6 +72,12 @@ const lowerInputPart = Effect.fn('llm.google.lowerInputPart')(function* (
   const data = { data: part.base64, mime_type: part.mimeType };
   switch (part.kind) {
     case 'image': {
+      if (!takesImageInput('google-interactions', { ...part, mimeType }))
+        return yield* new ModelError({
+          kind: 'invalid-request',
+          message:
+            'Google takes PNG, JPEG, WEBP, GIF, HEIC, HEIF, BMP and TIFF images; this image attachment is none of those.',
+        });
       const resolution =
         part.detail === 'ultra-high' ? 'ultra_high' : part.detail;
       return {

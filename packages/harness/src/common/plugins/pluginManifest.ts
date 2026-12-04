@@ -108,6 +108,12 @@ const PluginManifestSchema = Schema.Struct({
 });
 type PluginManifest = typeof PluginManifestSchema.Type;
 
+/** The name the plugin `plugin`'s MCP server `server` runs under, so its
+ *  tools read `mcp__plugin_<plugin>_<server>__<tool>` and never meet a
+ *  server of the user's own config or of another plugin. */
+export const pluginServerName = (plugin: string, server: string): string =>
+  `plugin_${plugin}_${server}`;
+
 export const PLUGIN_MANIFEST_FILES = Object.freeze([
   path.join('.claude-plugin', 'plugin.json'),
   path.join('.codex-plugin', 'plugin.json'),
@@ -396,7 +402,7 @@ const mcpServersOf = Effect.fn('mcpServersOf')(function* (
     const parsed = parseMcpServers(where, map);
     warnings.push(...parsed.warnings);
     for (const server of parsed.servers) {
-      const serverName = `plugin_${name}_${server.name}`;
+      const serverName = pluginServerName(name, server.name);
       if (servers.has(serverName))
         return yield* failPlugin(
           `Plugin ${name} declares ${serverName} twice.`,

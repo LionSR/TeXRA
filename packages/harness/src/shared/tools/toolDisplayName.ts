@@ -17,28 +17,45 @@ import { AGENT_TOOL_NAME } from '@shared/schemas';
 const TOOL_LABEL = new Map<string, string>([[AGENT_TOOL_NAME, 'Agent']]);
 
 const MCP_PREFIX = 'mcp:';
+/** What separates the parts of a harness MCP tool's name, which no server
+ *  name contains: `mcp__<server>__<tool>`. */
+export const MCP_NAME_SEPARATOR = '__';
 /** Every harness MCP tool's name starts with this, then `<server>__<tool>`. */
-export const MCP_TOOL_PREFIX = 'mcp__';
+export const MCP_TOOL_PREFIX = `mcp${MCP_NAME_SEPARATOR}`;
+
+/** Whether a declared MCP name is a server's wildcard, `mcp__<server>__*`:
+ *  every tool the server lists. */
+export const isMcpServerWildcard = (name: string): boolean =>
+  name.endsWith(`${MCP_NAME_SEPARATOR}*`);
+
+/** The server and tool of a harness MCP tool's name (or of a
+ *  `mcp__<server>__*` wildcard), split at the first separator after the
+ *  prefix, or `undefined` for any other tool name. */
+function splitMcpToolName(
+  name: string,
+): { readonly server: string; readonly tool: string } | undefined {
+  if (!name.startsWith(MCP_TOOL_PREFIX)) return undefined;
+  const separator = name.indexOf(MCP_NAME_SEPARATOR, MCP_TOOL_PREFIX.length);
+  return separator > MCP_TOOL_PREFIX.length
+    ? {
+        server: name.slice(MCP_TOOL_PREFIX.length, separator),
+        tool: name.slice(separator + MCP_NAME_SEPARATOR.length),
+      }
+    : undefined;
+}
 
 /** The server an MCP tool name (or `mcp__<server>__*` wildcard) names, or
  *  `undefined` for any other tool name. */
-export function mcpServerOfToolName(name: string): string | undefined {
-  if (!name.startsWith(MCP_TOOL_PREFIX)) return undefined;
-  const separator = name.indexOf('__', MCP_TOOL_PREFIX.length);
-  return separator > MCP_TOOL_PREFIX.length
-    ? name.slice(MCP_TOOL_PREFIX.length, separator)
-    : undefined;
-}
+export const mcpServerOfToolName = (name: string): string | undefined =>
+  splitMcpToolName(name)?.server;
 
 /** The `<server>/<tool>` an MCP tool's name carries, in either shape (the
  *  harness's under a sub-agent's `claude:` prefix too), or null for any
  *  other tool. */
 function mcpServerTool(toolName: string): string | null {
   if (toolName.startsWith(MCP_PREFIX)) return toolName.slice(MCP_PREFIX.length);
-  const name = toolName.slice(toolName.lastIndexOf(':') + 1);
-  const server = mcpServerOfToolName(name);
-  if (server === undefined) return null;
-  return `${server}/${name.slice(MCP_TOOL_PREFIX.length + server.length + 2)}`;
+  const split = splitMcpToolName(toolName.slice(toolName.lastIndexOf(':') + 1));
+  return split === undefined ? null : `${split.server}/${split.tool}`;
 }
 
 /** True for an MCP tool call: the harness's `mcp__<server>__<tool>` or an

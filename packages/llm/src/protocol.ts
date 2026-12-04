@@ -1,5 +1,6 @@
 // Third-party imports
-import { Schema, Struct } from 'effect';
+import { Result, Schema, Struct } from 'effect';
+import { Base64 } from 'effect/encoding';
 
 /** A whole number that is one or more: a version, a limit, a count that
  *  cannot be zero. */
@@ -92,34 +93,109 @@ export const ImageMimeTypeSchema = Schema.Literals([
   'image/gif',
 ]);
 
+/** What a wire protocol takes as an input image. */
+interface ImageInput {
+  /** Its MIME types, lowercased. */
+  readonly types: readonly string[];
+  /** A GIF only as a still image: one frame. */
+  readonly stillGif: boolean;
+}
+
 /**
- * The image MIME types each wire protocol takes as input. Every protocol has
- * a row, so a new one does not compile without its types.
+ * The images each wire protocol takes as input. Every protocol has a row, so
+ * a new one does not compile without its types.
  */
-const INPUT_IMAGE_MIME_TYPES: Readonly<
-  Record<typeof TurnProtocolSchema.Type, readonly string[]>
+const IMAGE_INPUT: Readonly<
+  Record<typeof TurnProtocolSchema.Type, ImageInput>
 > = Object.freeze({
-  'anthropic-messages': ImageMimeTypeSchema.literals,
-  'openai-responses': ImageMimeTypeSchema.literals,
-  // The types the pinned `@google/genai` typings name for image content.
-  'google-interactions': Object.freeze([
-    ...ImageMimeTypeSchema.literals,
-    'image/heic',
-    'image/heif',
-    'image/bmp',
-    'image/tiff',
-  ]),
+  'anthropic-messages': {
+    types: ImageMimeTypeSchema.literals,
+    stillGif: false,
+  },
+  'openai-responses': { types: ImageMimeTypeSchema.literals, stillGif: true },
+  'google-interactions': {
+    // The types the pinned `@google/genai` typings name for image content.
+    types: Object.freeze([
+      ...ImageMimeTypeSchema.literals,
+      'image/heic',
+      'image/heif',
+      'image/bmp',
+      'image/tiff',
+    ]),
+    stillGif: false,
+  },
 });
 
 /**
- * Whether `protocol` takes an image of this MIME type as input. A caller
- * asks before it offers a file as an image part: any other type fails the
- * turn as `invalid-request`.
+ * How many image frames a GIF holds, by walking its blocks, or `null` when
+ * the bytes are not a well-formed GIF. Only the structure is read: the
+ * header, the optional colour tables, then extension and image blocks and
+ * their data sub-blocks up to the trailer.
+ */
+function gifFrameCount(bytes: Uint8Array): number | null {
+  const header = String.fromCharCode(...bytes.subarray(0, 6));
+  const screenFlags = bytes.at(10);
+  const gif = header === 'GIF87a' || header === 'GIF89a';
+  if (bytes.length < 13 || screenFlags === undefined || !gif) return null;
+  const tableSize = (flags: number): number =>
+    flags & 0x80 ? 3 * 2 ** ((flags & 0x07) + 1) : 0;
+  let offset = 13 + tableSize(screenFlags);
+  const skipSubBlocks = (): boolean => {
+    for (;;) {
+      const size = bytes.at(offset);
+      if (size === undefined) return false;
+      offset += 1;
+      if (size === 0) return true;
+      offset += size;
+    }
+  };
+  let frames = 0;
+  for (;;) {
+    const block = bytes.at(offset);
+    if (block === undefined) return null;
+    if (block === 0x3b) return frames;
+    if (block === 0x21) {
+      offset += 2;
+      if (!skipSubBlocks()) return null;
+    } else if (block === 0x2c) {
+      const imageFlags = bytes.at(offset + 9);
+      if (imageFlags === undefined) return null;
+      frames += 1;
+      offset += 10 + tableSize(imageFlags) + 1;
+      if (!skipSubBlocks()) return null;
+    } else {
+      return null;
+    }
+  }
+}
+
+/**
+ * Whether `protocol` takes images of this MIME type at all: what a caller
+ * asks before it has the bytes, to decide whether to read or keep a file as
+ * an image. The bytes still decide ({@link takesImageInput}).
+ */
+export const takesImageType = (
+  protocol: typeof TurnProtocolSchema.Type,
+  mimeType: string,
+): boolean => IMAGE_INPUT[protocol].types.includes(mimeType.toLowerCase());
+
+/**
+ * Whether `protocol` takes `image` as input: its MIME type, and on a
+ * protocol that takes a GIF only still, a GIF of one frame. A caller asks
+ * before it offers the bytes as an image part, and each codec refuses any
+ * other image as `invalid-request` before the request leaves.
  */
 export const takesImageInput = (
   protocol: typeof TurnProtocolSchema.Type,
-  mimeType: string,
-): boolean => INPUT_IMAGE_MIME_TYPES[protocol].includes(mimeType.toLowerCase());
+  image: { readonly mimeType: string; readonly base64: string },
+): boolean =>
+  takesImageType(protocol, image.mimeType) &&
+  (!IMAGE_INPUT[protocol].stillGif ||
+    image.mimeType.toLowerCase() !== 'image/gif' ||
+    Result.match(Base64.decode(image.base64), {
+      onFailure: () => false,
+      onSuccess: (bytes) => gifFrameCount(bytes) === 1,
+    }));
 
 /** Selected binding, distinct from an optional returned model version. */
 export const ModelOriginSchema = BindingSchema.mapFields(

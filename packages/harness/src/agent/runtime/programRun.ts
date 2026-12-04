@@ -19,6 +19,7 @@ import {
   backgroundScriptOf,
   programOf,
   programOrigin,
+  scriptModuleSpecifier,
   type AgentConfig,
   type ProgramOrigin,
 } from '@shared/schemas';
@@ -42,7 +43,7 @@ const programScript = (
   `const { default: program } = await import(${JSON.stringify(
     (
       {
-        listed: `builtIn:${name}`,
+        listed: scriptModuleSpecifier(name),
         installed: name,
         own: name,
       } satisfies Record<ProgramOrigin, string>

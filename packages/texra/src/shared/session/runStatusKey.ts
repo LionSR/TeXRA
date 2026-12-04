@@ -6,6 +6,7 @@
 import { Schema } from 'effect';
 
 import {
+  hasSavedSteps,
   isInterrupted,
   isPlainAgentIdentity,
   RunOutcomeSchema,
@@ -51,7 +52,7 @@ export function runStatusKey(run: RunStatusFacts): RunStatusKey {
     run.turn === null &&
     isPlainAgentIdentity(run.identity)
   )
-    return run.forkPoint === null ? 'starting' : 'resuming';
+    return hasSavedSteps(run) ? 'resuming' : 'starting';
   return run.position;
 }
 

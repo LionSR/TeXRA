@@ -24,6 +24,7 @@ import {
 } from '@common/plugins/hookConfig';
 import { withLogChannel } from '@logger/effectLog';
 import type { SettingsStores } from '@shared/config/settings';
+import { qualifiedName, splitQualifiedName } from '@shared/schemas';
 import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
@@ -102,7 +103,10 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
       message: `${file} names only tools this build does not have (${declared.join(', ')}).`,
     });
   const entry: PluginAgent = {
-    name: `${plugin}:${parsed.success.name ?? path.basename(file, '.md')}`,
+    name: qualifiedName(
+      plugin,
+      parsed.success.name ?? path.basename(file, '.md'),
+    ),
     description: parsed.success.description,
     system: systemPrompt,
     ...(declared === undefined || declared.length === 0
@@ -172,14 +176,15 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
   name: string,
   stores: Pick<SettingsStores, 'globalState'>,
 ) {
-  if (!name.includes(':'))
+  const qualified = splitQualifiedName(name);
+  if (qualified === undefined)
     return yield* new AgentError({
       message: `'${name}' is not an installed plugin's agent (those are named <plugin>:<name>). Write the child with \`system\` and \`tools\` instead.`,
     });
   // A plugin agent runs only while its plugin loads: one read of the
   // install records answers both whether it does and what its agents are.
   const load = yield* readInstalledPluginLoad(stores);
-  const plugin = name.slice(0, name.indexOf(':'));
+  const { plugin } = qualified;
   if (!load.loadable.some(({ record }) => record.name === plugin)) {
     const withheld = load.withheld.find((held) => held.plugin === plugin);
     return yield* new AgentError({
@@ -192,7 +197,7 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
   const entry = entries.find((agent) => agent.name === name);
   if (entry === undefined) {
     const issue = issues.find(({ path: file }) =>
-      file.endsWith(`${name.slice(name.indexOf(':') + 1)}.md`),
+      file.endsWith(`${qualified.name}.md`),
     );
     return yield* new AgentError({
       message: `Unknown agent '${name}'${issue ? ` (${issue.message})` : ''}. Available: ${entries.map((agent) => agent.name).join(', ') || 'none'}`,

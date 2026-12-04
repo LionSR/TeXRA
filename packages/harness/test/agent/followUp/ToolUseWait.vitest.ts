@@ -316,7 +316,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       it.effect('is an image part only where the protocol takes its type', () =>
         Effect.sync(() => {
           const sentTo = (protocol: typeof TurnProtocolSchema.Type) =>
-            storedMediaPart('image/bmp', 'digest', {
+            storedMediaPart('image/bmp', 'digest', '', {
               config: {
                 capabilities: {
                   supportsVision: true,

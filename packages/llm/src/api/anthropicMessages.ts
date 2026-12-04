@@ -7,15 +7,7 @@ import Anthropic, {
   APIConnectionError,
   toFile,
 } from '@anthropic-ai/sdk';
-import {
-  DateTime,
-  Effect,
-  Record,
-  Result,
-  Schema,
-  type Scope,
-  Stream,
-} from 'effect';
+import { DateTime, Effect, Record, Schema, type Scope, Stream } from 'effect';
 
 // Local imports - canonical model contract
 import {
@@ -28,7 +20,12 @@ import {
 import { assembleTurn } from './assembleTurn.js';
 import { boundTurn, resolveTurn } from './turnInput.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
-import { ImageMimeTypeSchema, originOf, sameModelOrigin } from '../protocol.js';
+import {
+  ImageMimeTypeSchema,
+  originOf,
+  sameModelOrigin,
+  takesImageInput,
+} from '../protocol.js';
 import { ModelError, sdkHttpFailure, sdkModelError } from '../errors.js';
 import {
   decodeStreamEvent,
@@ -73,11 +70,16 @@ const inputPart = Effect.fn('llm.anthropic.inputPart')(function* (
 ) {
   if (part.kind === 'text') return { type: 'text', text: part.text } as const;
   if (part.kind === 'image' && part.detail === undefined) {
-    const mime = Schema.decodeUnknownResult(ImageMimeTypeSchema)(part.mimeType);
-    if (Result.isSuccess(mime))
+    // The row's types are `ImageMimeTypeSchema`'s, so a taken image's type
+    // narrows to the SDK's.
+    const mediaType = part.mimeType.toLowerCase();
+    if (
+      takesImageInput('anthropic-messages', part) &&
+      Schema.is(ImageMimeTypeSchema)(mediaType)
+    )
       return {
         type: 'image',
-        source: { type: 'base64', media_type: mime.success, data: part.base64 },
+        source: { type: 'base64', media_type: mediaType, data: part.base64 },
       } as const;
   }
   if (part.kind === 'document' && part.mimeType === 'application/pdf') {

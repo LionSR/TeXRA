@@ -5,7 +5,11 @@ import * as path from 'node:path';
 import { Effect, FileSystem } from 'effect';
 
 // Local imports - common
-import { SKILL_FILE_NAME, type ActiveSkillSourceScope } from '@shared/schemas';
+import {
+  qualifiedName,
+  SKILL_FILE_NAME,
+  type ActiveSkillSourceScope,
+} from '@shared/schemas';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 
 // Local imports - skill parsing
@@ -310,7 +314,7 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
                   ...entry,
                   skill: {
                     ...entry.skill,
-                    name: `${plugin.name}:${entry.skill.name}`,
+                    name: qualifiedName(plugin.name, entry.skill.name),
                   },
                 })),
               };
