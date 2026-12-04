@@ -9,7 +9,10 @@ import {
   previousRowsText,
   selectVisibleInlineOverflowText,
 } from '@cli/tui/overflowText';
-import { BorderedPanel } from '@cli/tui/ui/BorderedPanel';
+import {
+  BorderedPanel,
+  borderedPanelChromeRows,
+} from '@cli/tui/ui/BorderedPanel';
 import { KeyHints, type KeyHint, NAVIGATE_HINT } from '@cli/tui/ui/KeyHints';
 import { Select, selectHotkeyRangeLabel } from '@cli/tui/ui/Select';
 import { COLOR_SUCCESS } from '@cli/tui/ui/colors';
@@ -42,8 +45,11 @@ interface UserQuestionPromptLine {
 }
 
 const COMPACT_USER_QUESTION_MAX_ROWS = 10;
-const COMPACT_USER_QUESTION_CHROME_ROWS = 4;
-const FULL_USER_QUESTION_CHROME_ROWS = 7;
+/** The blank row a spacious card draws above the prompt and above the
+ *  controls. */
+const SECTION_MARGIN_ROWS = 1;
+/** Rows a spacious card keeps for the prompt beside its controls. */
+const MIN_PROMPT_ROWS = 2;
 
 type UserQuestionOption = UserQuestionPrompt['options'][number];
 
@@ -86,6 +92,15 @@ function isCompactUserQuestionRows(availableRows: number): boolean {
   return availableRows <= COMPACT_USER_QUESTION_MAX_ROWS;
 }
 
+/** Rows the card draws besides the prompt and the controls: the panel's
+ *  border, one-row title and key-hint footer, which a compact card draws
+ *  with no margins. */
+function userQuestionChromeRows(availableRows: number): number {
+  return isCompactUserQuestionRows(availableRows)
+    ? borderedPanelChromeRows(1, 0) + 1
+    : borderedPanelChromeRows(1) + 1 + 2 * SECTION_MARGIN_ROWS;
+}
+
 function userQuestionChoiceRowsBudget({
   availableRows,
   optionCount,
@@ -94,14 +109,13 @@ function userQuestionChoiceRowsBudget({
   readonly optionCount: number;
 }): number {
   if (optionCount <= 0) return 0;
-  const compact = isCompactUserQuestionRows(availableRows);
-  const chromeRows = compact
-    ? COMPACT_USER_QUESTION_CHROME_ROWS
-    : FULL_USER_QUESTION_CHROME_ROWS;
-  const answerRows = Math.max(0, availableRows - chromeRows);
-  const maxRows = compact
+  const answerRows = Math.max(
+    0,
+    availableRows - userQuestionChromeRows(availableRows),
+  );
+  const maxRows = isCompactUserQuestionRows(availableRows)
     ? Math.min(1, answerRows)
-    : Math.max(0, answerRows - 2);
+    : Math.max(0, answerRows - MIN_PROMPT_ROWS);
   return Math.min(optionCount, maxRows);
 }
 
@@ -114,14 +128,21 @@ function userQuestionFreeTextOptionRowsBudget({
 }): number {
   if (optionCount <= 0) return 0;
   if (isCompactUserQuestionRows(availableRows)) return 0;
-  return Num.clamp(availableRows - FULL_USER_QUESTION_CHROME_ROWS - 4, {
-    minimum: 0,
-    maximum: optionCount,
-  });
+  // Each option shown takes its own row, beside the rows the controls take
+  // once any is shown and the prompt's minimum.
+  return Num.clamp(
+    availableRows -
+      userQuestionChromeRows(availableRows) -
+      MIN_PROMPT_ROWS -
+      (userQuestionFreeTextControlRows(1) - 1),
+    { minimum: 0, maximum: optionCount },
+  );
 }
 
+/** The free-text controls: the options shown, a blank row under them, and
+ *  the one-row input. */
 function userQuestionFreeTextControlRows(optionRows: number): number {
-  return optionRows + 1 + (optionRows > 0 ? 1 : 0);
+  return optionRows + (optionRows > 0 ? 1 : 0) + 1;
 }
 
 function userQuestionPromptRowsBudget({
@@ -131,10 +152,10 @@ function userQuestionPromptRowsBudget({
   readonly availableRows: number;
   readonly controlRows: number;
 }): number {
-  const chromeRows = isCompactUserQuestionRows(availableRows)
-    ? COMPACT_USER_QUESTION_CHROME_ROWS
-    : FULL_USER_QUESTION_CHROME_ROWS;
-  return Math.max(0, availableRows - chromeRows - controlRows);
+  return Math.max(
+    0,
+    availableRows - userQuestionChromeRows(availableRows) - controlRows,
+  );
 }
 
 function userQuestionFreeTextSuggestionLine({
@@ -273,9 +294,9 @@ function QuestionShell(props: QuestionShellProps): React.JSX.Element {
       // call run?) says so, and no heading claims the agent asked.
       title={props.question.header ?? 'Question'}
       footer={<KeyHints hints={props.hints} />}
-      footerMarginTop={compact ? 0 : 1}
+      footerMarginTop={compact ? 0 : undefined}
     >
-      <Box marginTop={compact ? 0 : 1} flexDirection="column">
+      <Box marginTop={compact ? 0 : SECTION_MARGIN_ROWS} flexDirection="column">
         {promptLines.map((line, lineIndex) => (
           <Text
             key={lineIndex}
@@ -285,7 +306,7 @@ function QuestionShell(props: QuestionShellProps): React.JSX.Element {
           </Text>
         ))}
       </Box>
-      <Box marginTop={compact ? 0 : 1} flexDirection="column">
+      <Box marginTop={compact ? 0 : SECTION_MARGIN_ROWS} flexDirection="column">
         {props.children}
       </Box>
     </BorderedPanel>

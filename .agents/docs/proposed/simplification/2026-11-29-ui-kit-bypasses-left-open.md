@@ -52,6 +52,12 @@ colour literal outside `packages/cli/src/tui/ui/`.
    are still hand sums over a `BorderedPanel`; each also counts margins and
    rows its own body draws, so each wants an Ink render check before it
    reads `borderedPanelChromeRows`.
+   **Closed on 2026-12-04.** The question card reads
+   `borderedPanelChromeRows` (which now takes the footer's margin) and names
+   its own section margins and the prompt's two kept rows; an Ink render at
+   widths 30 to 120 and heights 6 to 40 is unchanged. The plan card's
+   notice rows went with the approval cards' (entry 10 of the 2026-11-27
+   note).
 5. **Closed on 2026-11-30.** `renderSettingsChoiceRow`
    (`wa/settingsSection.ts`) is the segmented settings row: the approval
    policy, the desktop theme and the two LaTeX choices (math markup,
