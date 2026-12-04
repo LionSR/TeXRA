@@ -49,6 +49,7 @@ export {
 // the session is, where each run stands, what `acceptsFollowUp` reads.
 export {
   acceptsFollowUp,
+  hasSavedSteps,
   isInterrupted,
   isLive,
   isUnreadable,

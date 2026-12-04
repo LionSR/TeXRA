@@ -9,7 +9,7 @@ import {
   type RunAction,
 } from '@shared/schemas';
 
-import { isInterrupted, type RunView } from './sessionView';
+import { hasSavedSteps, isInterrupted, type RunView } from './sessionView';
 
 /** Opening the run's folder, exporting its conversation, copying its
  *  diagnostics: what any run offers, a fresh list per run so no two views
@@ -52,8 +52,7 @@ export function runActions(
   if (run.holder === 'here') {
     const agent = run.identity.kind === 'agent';
     // Nothing to compact while its first activation has taken no loop step.
-    const starting = run.turn === null && run.forkPoint === null;
-    const compact = agent && !run.program && !starting;
+    const compact = agent && !run.program && hasSavedSteps(run);
     return [
       'stop',
       ...(agent ? (['grant'] as const) : []),
