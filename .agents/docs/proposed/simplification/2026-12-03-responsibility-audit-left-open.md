@@ -61,6 +61,11 @@ The PR that adds this note lands nine findings, one commit each:
    reachable difference is a multi-frame GIF on the Responses protocol: the
    table offers it and the codec fails the turn. Reading the table in the
    codecs makes Google refuse types outside its row.
+   **Landed 2026-12-04**: the table owns the types and the still-GIF rule
+   (`takesImageType`, `takesImageInput` with the bytes); the three codecs
+   and `storedMediaPart` read it, and a multi-frame GIF on Responses is a
+   skipped attachment. What remains:
+   `2026-12-04-ownership-left-open.md`.
 4. **`<plugin>:<name>` is built in three places and split in four**
    (`packages/harness/src/common/plugins/pluginPrograms.ts`,
    `packages/harness/src/skills/loadSkills.ts`,
@@ -68,11 +73,14 @@ The PR that adds this note lands nine findings, one commit each:
    `packages/harness/src/shared/schemas/runRecords.ts`). Only
    `QualifiedSkillNameSchema` rejects a second colon. Each builder is one
    template literal, so this is worth doing only with the split.
+   **Landed 2026-12-04**: `qualifiedName` and `splitQualifiedName`
+   (`packages/harness/src/shared/schemas/skillName.ts`).
 5. **"The run has saved steps" is spelled at three sites**:
    `run.turn !== null || run.forkPoint !== null` in
    `packages/harness/src/shared/session/runActions.ts`, `acceptsFollowUp`
    (`packages/harness/src/shared/session/sessionView.ts`) and
    `packages/texra/src/shared/session/runStatusKey.ts`.
+   **Landed 2026-12-04**: `hasSavedSteps` (`sessionView.ts`).
 6. Items 1, 2, 4 and 5 of the 2026-11-30 note are unchanged.
 
 ## Checked and declined
