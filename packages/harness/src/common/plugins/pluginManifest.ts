@@ -352,9 +352,10 @@ const markdownFiles = Effect.fn('markdownFiles')(function* (
   return [...new Set(found.flat())];
 });
 
-/** Replace `${CLAUDE_PLUGIN_ROOT}` with the plugin directory. */
+/** Replace `${CLAUDE_PLUGIN_ROOT}` with the plugin directory as written: a
+ *  `$$` or `$&` in the path is not a replacement pattern. */
 const expandRoot = (dir: string, value: string) =>
-  value.replaceAll('${CLAUDE_PLUGIN_ROOT}', dir);
+  value.replaceAll('${CLAUDE_PLUGIN_ROOT}', () => dir);
 
 /**
  * The stdio MCP servers a plugin declares, inline in its manifest or in the
