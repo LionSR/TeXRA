@@ -70,7 +70,7 @@ export class DependencyBanner extends TexraElement {
             ? part.value
             : html`<button
                 type="button"
-                class="clickable-link focus-ring"
+                class="clickable-link"
                 aria-label=${`Open the ${part.value} install guide`}
                 @click=${() => this.install()}
               >
