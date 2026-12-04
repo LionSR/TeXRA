@@ -19,6 +19,7 @@ import { Context, Effect, Schema, type Scope } from 'effect';
 // Each runtime value comes from the module that defines it.
 import type { ProjectView } from '@controllers/session/readSessionView';
 import {
+  builtSessions,
   closeAllSessions,
   closeSession,
   listSessions,
@@ -260,7 +261,7 @@ export const makeSessions = Effect.fn('makeSessions')(function* (
       Effect.map(withMap(openSession({ ...options, roots })), sessionOf),
     close: (roots: WorkspaceRoots) => withMap(closeSession(roots.storage)),
     closeAll,
-    list: Effect.map(withMap(listSessions), (sessions) =>
+    list: Effect.map(withMap(builtSessions), (sessions) =>
       sessions.map(sessionOf),
     ),
     projects: Effect.flatMap(withMap(listSessions), (sessions) => {

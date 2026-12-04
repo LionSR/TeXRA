@@ -8,6 +8,7 @@
  */
 import {
   Context,
+  Deferred,
   Duration,
   Effect,
   Equal,
@@ -219,6 +220,25 @@ export const listSessions = Effect.gen(function* () {
         }),
       ),
     { concurrency: 'unbounded' },
+  );
+  return entries.flatMap(Option.toArray);
+});
+
+/** Every session the map holds built now, read without waiting: an entry
+ *  still building is left out, so no reader waits on a store being opened
+ *  (`Sessions.list`). */
+export const builtSessions = Effect.gen(function* () {
+  const sessions = yield* SessionMap;
+  const { state } = sessions.rcMap;
+  if (state._tag === 'Closed') return [];
+  const built = [...state.map].flatMap(([key, entry]) =>
+    Deferred.isDoneUnsafe(entry.deferred) ? [key] : [],
+  );
+  // Each entry is done: retaining it answers at once.
+  const entries = yield* Effect.forEach(built, (key) =>
+    sessions
+      .contextEffectOption(key)
+      .pipe(Effect.scoped, Effect.catch(unopenedEntry(key))),
   );
   return entries.flatMap(Option.toArray);
 });

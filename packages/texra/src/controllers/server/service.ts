@@ -12,8 +12,8 @@ import { randomUUID } from 'node:crypto';
 import {
   Array as Arr,
   Cause,
+  type Context,
   Effect,
-  Iterable,
   Number as Num,
   Result,
   Schema,
@@ -74,8 +74,6 @@ export interface ServiceProjects {
   readonly open: (
     workspace: string,
   ) => Effect.Effect<LocalSession, Error, Scope.Scope>;
-  /** The sessions open now, by storage root. */
-  readonly opened: Effect.Effect<ReadonlyMap<string, LocalSession>>;
   /** The load the projects carry now, as it changes. */
   readonly load: SubscriptionRef.SubscriptionRef<ServiceLoad>;
 }
@@ -110,15 +108,16 @@ export const runsAtWork = (session: LocalSession): number => {
   );
 };
 
-/** The tasks the service runs now, across its open projects: every run
- *  its registries hold live, or with `atWork` only those at work
+/** The tasks the service runs now, across the sessions its process holds
+ *  open (`Sessions.list`, which waits on none still opening): every run
+ *  their registries hold live, or with `atWork` only those at work
  *  ({@link runsAtWork}). */
 export const runningTasks = Effect.fn('server.runningTasks')(function* (
-  projects: ServiceProjects,
-  atWork = false,
+  sessions: Context.Service.Shape<typeof Sessions>,
+  atWork: boolean,
 ): Effect.fn.Return<number> {
   return Num.sumAll(
-    Iterable.map((yield* projects.opened).values(), (session) =>
+    (yield* sessions.list).map((session) =>
       atWork ? runsAtWork(session) : session.held().length,
     ),
   );
@@ -258,7 +257,7 @@ export const serviceHandlers = (
             socket: control.socket,
             startedAt: control.startedAt,
             clients: yield* control.clients,
-            running: yield* runningTasks(projects, draining),
+            running: yield* runningTasks(sessions, draining),
             draining,
           } satisfies ServiceInfo;
         }),
