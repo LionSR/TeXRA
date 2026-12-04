@@ -49,10 +49,11 @@ import { ensureError } from '@texra-ai/worldline/schemas';
 import { isPathWithin } from '@texra-ai/worldline/node';
 import { routedApiKeyProvider } from '@texra-ai/llm';
 import type { HttpClient } from 'effect/http';
-import type {
-  HostSnapshot,
-  MissingTool,
-  ProjectDisplay,
+import {
+  emptyHostSnapshot,
+  type HostSnapshot,
+  type MissingTool,
+  type ProjectDisplay,
 } from '@texra/shared/session/hostSnapshot';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { planUsageOf } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
@@ -134,10 +135,10 @@ interface Inputs {
   readonly service: HostSnapshot['banners']['service'];
   /** A dismissal lasts the session. */
   readonly dismissed: ReadonlySet<DismissibleBanner>;
-  /** Whether a usable credential exists; undefined until a check answers. */
-  readonly credential: boolean | undefined;
-  /** The welcome page's models, from the read that answers `credential`. */
-  readonly setup: HostSnapshot['setup'];
+  /** The welcome page's models and whether a run can start on one of
+   *  them (`ready`, whether a usable credential exists); undefined until a
+   *  check answers. */
+  readonly setup: HostSnapshot['setup'] | undefined;
   readonly foundProjects: HostSnapshot['foundProjects'];
   /** The user's onboarding flags; undefined until a read answers, which is
    *  not "never skipped, no run yet". */
@@ -248,8 +249,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       recording: null,
       service: null,
       dismissed: new Set(),
-      credential: undefined,
-      setup: { models: [], ready: false, chatGptSignIn: true },
+      setup: undefined,
       foundProjects: options.opensProjects ? { status: 'idle' } : null,
       flags: undefined,
     });
@@ -363,12 +363,10 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               }),
             })),
         );
-        const ready = launchModel !== null;
         yield* write({
-          credential: ready,
           setup: {
             models: shown,
-            ready,
+            ready: launchModel !== null,
             chatGptSignIn: !models.some(
               ({ option }) => option.usageRoute === 'chatgpt-subscription',
             ),
@@ -484,7 +482,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     // Configuring a credential clears a previous "Skip for now", so a user
     // who later loses every credential sees the picker again.
     yield* SubscriptionRef.changes(inputs).pipe(
-      Stream.map((s) => s.flags?.declined === true && s.credential === true),
+      Stream.map((s) => s.flags?.declined === true && s.setup?.ready === true),
       Stream.changes,
       Stream.filter(Boolean),
       Stream.runForEach(() =>
@@ -497,6 +495,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       Effect.forkScoped,
     );
 
+    /** The welcome page's band before the first check answers. */
+    const uncheckedSetup = emptyHostSnapshot(options.project).setup;
     const snapshotOf = (s: Inputs): HostSnapshot => ({
       project: options.project,
       tools: options.tools,
@@ -509,7 +509,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         // has finished; before that the welcome page is the prompt.
         apiKey:
           options.setupNotices &&
-          s.credential === false &&
+          s.setup?.ready === false &&
           s.flags?.firstRunDone === true,
         dependency:
           s.missingTools.length > 0 && !s.dismissed.has('dependency')
@@ -524,13 +524,13 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       // An unanswered check or flag read is not "no credential" or "not
       // done": until both answer, the funnel stays out of the way.
       onboarding:
-        s.credential === undefined || s.flags === undefined
+        s.setup === undefined || s.flags === undefined
           ? 'done'
           : deriveOnboardingFunnelState({
-              hasCredential: s.credential,
+              hasCredential: s.setup.ready,
               ...s.flags,
             }),
-      setup: s.setup,
+      setup: s.setup ?? uncheckedSetup,
       foundProjects: s.foundProjects,
     });
 
@@ -552,8 +552,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         Stream.map(snapshotOf),
       ),
       credentialUsable: SubscriptionRef.changes(inputs).pipe(
-        Stream.map((s) => s.credential),
-        Stream.filter((credential) => credential !== undefined),
+        Stream.map((s) => s.setup?.ready),
+        Stream.filter((ready) => ready !== undefined),
         Stream.changes,
       ),
       refreshFiles: loadFiles,
