@@ -145,8 +145,6 @@ const trusted = Effect.fn('plugin_manager.trusted')(function* (
   const payload: Extract<RequestPayload, { kind: 'pluginTrust' }> = {
     kind: 'pluginTrust',
     data: {
-      requestId: call.requests.nextId(),
-      runId,
       plugin: review.name,
       ...(review.version !== null && { version: review.version }),
       digest: review.digest,

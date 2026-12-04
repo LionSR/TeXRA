@@ -182,17 +182,14 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
 const requestApproval = Effect.fn('PlanTool.requestApproval')(function* (
   call: RunToolCall,
   plan: Plan,
-  runId: RunId,
 ) {
-  const requestId = call.requests.nextId();
-
   yield* Effect.logInfo('Requesting approval for plan objective');
 
   const { decision: result } = yield* call.requests.open({
     kind: 'planApproval',
     // The tool is offered only while the goal plugin is on, so the user can
     // always run an approved plan as a goal.
-    data: { requestId, runId, plan },
+    data: { plan },
   });
 
   if (result.action === 'approve') {
@@ -278,7 +275,7 @@ const executeUpdate = Effect.fn('PlanTool.executeUpdate')(function* (
   // Every update is a (re-)proposal: with no step statuses to record,
   // the only reason to call update is a new or changed objective, and
   // that decision belongs to the user.
-  return yield* requestApproval(call, plan, call.run.runId);
+  return yield* requestApproval(call, plan);
 });
 
 export const PlanTool = defineTool({

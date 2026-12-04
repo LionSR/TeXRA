@@ -108,11 +108,9 @@ export const requestToolEditApproval = (
         const text = JSON.stringify(reviewed);
         const address = blobAddress(text);
         const permission: ToolEditRequest = {
-          requestId: requests.nextId(),
           path,
           relativePath: workspaceRelativePath(call.env.roots.workspace, path),
           sourceTool,
-          runId,
           addedLines: lineChanges.added,
           removedLines: lineChanges.removed,
           content: address,

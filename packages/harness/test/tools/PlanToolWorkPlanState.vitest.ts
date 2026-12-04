@@ -61,7 +61,7 @@ const planSession = Effect.fn('planSession')(function* (runId: RunId) {
     if (opened.payload.kind !== 'planApproval') {
       throw new Error(`Expected a plan request, not ${opened.payload.kind}.`);
     }
-    const { requestId } = opened.payload.data;
+    const { requestId } = opened;
     return {
       decide: (decision: RequestDecision) =>
         decideRequest(session, { runId, requestId }, decision),

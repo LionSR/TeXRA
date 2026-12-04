@@ -65,7 +65,7 @@ function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
     case 'toolEdit':
       return `Edit file: ${payload.data.relativePath}`;
     case 'retry':
-      return `Retry: ${payload.data.operation}`;
+      return 'Retry: Model request';
     case 'proposal':
       return 'Approve proposed agent';
     case 'planApproval':

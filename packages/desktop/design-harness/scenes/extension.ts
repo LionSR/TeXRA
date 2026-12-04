@@ -793,8 +793,6 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
       payload: {
         kind: 'proposal',
         data: {
-          requestId: 'req-task',
-          runId: CHILD,
           task: true,
           label: 'annotate',
           system: '',

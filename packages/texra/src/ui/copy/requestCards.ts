@@ -95,9 +95,7 @@ export const REQUEST_ASK = Object.freeze({
   /** The words before the proposed agent: an agent launched on a task
    *  runs it; any other is delegated one. */
   proposal: (task: boolean): string => (task ? 'Run' : 'Delegate a task to'),
-  /** A failed model call the user may retry, naming the model when known. */
-  retry: (model: string | undefined): string =>
-    model
-      ? `The request to ${getModelLabel(model)} failed`
-      : 'The model request failed',
+  /** A failed model call the user may retry, naming its model. */
+  retry: (model: string): string =>
+    `The request to ${getModelLabel(model)} failed`,
 });

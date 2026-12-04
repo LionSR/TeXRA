@@ -544,8 +544,8 @@ export function createSessionSurfaces(options: {
       }
       runtimeRequestFor(entry, {
         kind: 'request.decide',
-        runId: data.runId,
-        requestId: data.requestId,
+        runId: edited.runId,
+        requestId: edited.requestId,
         decision: proposalApproval(data, { ...launch, instruction }),
       });
       return;

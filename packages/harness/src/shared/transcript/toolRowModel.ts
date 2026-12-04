@@ -41,6 +41,7 @@ import { collapseWhitespace } from '@utils/text/stringUtils';
 
 import {
   dispatchSections,
+  type SectionsOutput,
   inputFilePath,
   outputLineChanges,
 } from './toolRowSections';
@@ -298,8 +299,7 @@ function rowOutput(
   outputText: string,
   errorText: string,
   headerPreview: string,
-  carriesOutput: 'rendered-by-sections' | 'replaced-by-diff' | undefined,
-  fileLinkKind: 'read' | 'write' | undefined,
+  sections: SectionsOutput | undefined,
 ): ToolRowOutput {
   if (!outputText) return { kind: 'empty' };
   const text = transcriptText(outputText);
@@ -312,12 +312,11 @@ function rowOutput(
   if (collapsed && collapsed === collapseWhitespace(errorText)) {
     return repeated;
   }
-  if (carriesOutput === 'rendered-by-sections') return repeated;
-  if (carriesOutput === 'replaced-by-diff') return withheld;
-  if (fileLinkKind === 'read') return withheld;
-  if (fileLinkKind === 'write' && outputText.trim() === TRIVIAL_WRITE_OUTPUT) {
+  if (sections === 'rendered-by-sections') return repeated;
+  if (sections === 'replaced-by-diff' || sections === 'read-link')
+    return withheld;
+  if (sections === 'write-link' && outputText.trim() === TRIVIAL_WRITE_OUTPUT)
     return repeated;
-  }
   return { kind: 'shown', text };
 }
 
@@ -377,7 +376,7 @@ export function toolRowModel(
   // line changes the call's output edits report; any other call's sections
   // are derived from its name and input.
   const lineChanges = card ? outputLineChanges(output.parsed) : undefined;
-  const { sections, carriesOutput, fileLinkKind } = card
+  const { sections, output: sectionsOutput } = card
     ? {
         sections: card.sections.map((section): ToolSection => {
           if (section.kind === 'text')
@@ -391,8 +390,7 @@ export function toolRowModel(
             }),
           };
         }),
-        carriesOutput: undefined,
-        fileLinkKind: undefined,
+        output: undefined,
       }
     : dispatchSections({
         toolName,
@@ -415,8 +413,7 @@ export function toolRowModel(
     output.text,
     texts.errorText,
     echoPreview,
-    carriesOutput,
-    fileLinkKind,
+    sectionsOutput,
   );
   // A user-feedback row shows the instruction, not the tool's error text: the
   // "error" is the user's own rejection.

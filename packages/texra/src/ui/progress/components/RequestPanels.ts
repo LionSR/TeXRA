@@ -91,6 +91,8 @@ export class RequestPanels extends LitElement {
       return staticHtml`<${tag}
         data-request-panel
         .permission=${permission}
+        .runId=${request.runId}
+        .requestId=${request.requestId}
         .answeredBy=${request.answeredBy}
         .surface=${this.surface}
         .run=${this.run}

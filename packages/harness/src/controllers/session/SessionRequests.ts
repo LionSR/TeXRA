@@ -407,7 +407,7 @@ export function sessionRequests(
               ),
               Effect.map((text) => ({
                 text,
-                displayText: req.displayText ?? req.text,
+                displayText: req.text,
               })),
             );
       const prepare = Effect.all([
@@ -421,7 +421,6 @@ export function sessionRequests(
         req.runId,
         {
           text: req.text,
-          ...(req.displayText == null ? {} : { displayText: req.displayText }),
           from: { kind: 'user' },
         },
         {

@@ -377,17 +377,14 @@ function buildDiffHunks(oldText: string, newText: string): DiffHunks
 
 ## CallRequests
 
-The requests one tool call raises, opened through its run's loop. Each
-carries an id its attempt derives. A request still open when its run
+The requests one tool call raises, opened through its run's loop, each
+under an id its attempt derives. A request still open when its run
 stops is cancelled, and the resumed call asks again under a new id. One a
 person answers while no process holds the run resumes the run, and the
 call takes that answer when it asks the same thing again.
 
 ```ts
 interface CallRequests {
-  /** The id the call's next request opens under: the attempt's next
-   *  derived id. A request is staged under this id before it opens. */
-  readonly nextId: () => string;
   /** Open the request and wait for its decision. The returned payload is
    *  the request as it opened.
    *  `blobs` are the strings the payload names by address, stored with its
@@ -396,12 +393,15 @@ interface CallRequests {
    *  tool's call (`'call'`, which only the delegated-work grant answers).
    *  An edit, a plan, a proposal or a plugin's trust asks about its own
    *  kind (`operationOf`); with the call's hooks, the operation decides who
-   *  answers the request, and a request about none is a person's. */
+   *  answers the request, and a request about none is a person's.
+   *  `requestId` is the id a script's calls share for the one request they
+   *  ask together; every other request opens under the attempt's next. */
   readonly open: <P extends RequestPayload>(
     payload: P,
     opening?: {
       readonly blobs?: readonly DraftBlob[];
       readonly operation?: 'bash' | 'call';
+      readonly requestId?: string;
     },
   ) => Effect.Effect<
     {

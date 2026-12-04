@@ -256,8 +256,6 @@ export function buildScenario({ proposal = false } = {}) {
     payload: {
       kind: 'bash',
       data: {
-        requestId: 'req-1',
-        runId: CHILD,
         command: 'ls',
       },
     },
@@ -349,8 +347,6 @@ export function buildScenario({ proposal = false } = {}) {
       payload: {
         kind: 'proposal',
         data: {
-          requestId: 'req-plan',
-          runId: ROOT,
           task: true,
           label: 'review',
           system: '',
@@ -486,8 +482,6 @@ export function withWaitingGrandchild(): SessionView {
     payload: {
       kind: 'bash',
       data: {
-        requestId: 'req-lint',
-        runId: GRANDCHILD,
         command: 'latexmk -pdf appendixB.tex',
       },
     },

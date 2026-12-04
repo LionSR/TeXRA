@@ -196,9 +196,7 @@ const requested: SessionRowDraft = {
   payload: {
     kind: 'bash',
     data: {
-      requestId: 'req-1',
       command: 'lake build',
-      runId: RUN,
     },
   },
   answeredBy: 'bash',

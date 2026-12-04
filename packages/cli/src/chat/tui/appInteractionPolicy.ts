@@ -91,7 +91,7 @@ export function approvalVisibleForSelection({
   readonly view: SessionView;
 }): boolean {
   if (!pending) return false;
-  const { runId } = pending.payload.data;
+  const { runId } = pending;
   if (runId === selectedRunId) return true;
   const asking = view.runs.get(runId);
   return (

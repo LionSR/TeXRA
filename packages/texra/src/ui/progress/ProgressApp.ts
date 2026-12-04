@@ -322,7 +322,7 @@ export class ProgressApp extends LitElement {
           text: `Back to ${asking}`,
           onClick: () =>
             this.dispatchEvent(
-              SessionUiEvents.surface({ kind: 'select', runId: data.runId }),
+              SessionUiEvents.surface({ kind: 'select', runId: edited.runId }),
             ),
         })}
       </div>

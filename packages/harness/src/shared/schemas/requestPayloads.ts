@@ -1,7 +1,7 @@
 import { Effect, Schema, Struct } from 'effect';
 
 import { ModelFailureSchema } from './errors';
-import { RunIdSchema, Sha256Schema } from './identifiers';
+import { Sha256Schema } from './identifiers';
 import { PlanSchema } from './plan';
 import { MODEL_PROVIDERS } from './runInput';
 import {
@@ -11,25 +11,20 @@ import {
 import { DeclinableUsageRouteSchema } from './usage';
 import { NonNegativeIntSchema } from './nonNegativeInt';
 
-/** The fields the bash, tool edit and question requests share. */
-const RequestBaseSchema = Schema.Struct({
-  requestId: Schema.String,
-  runId: RunIdSchema,
-});
+// A request's payload is what it asks. Which run asks and under which id
+// are its row's (`request.opened`) and the view's pending request's.
 
-export const ToolEditRequestSchema = RequestBaseSchema.mapFields(
-  Struct.assign({
-    path: Schema.String,
-    relativePath: Schema.String,
-    sourceTool: Schema.String,
-    addedLines: NonNegativeIntSchema,
-    removedLines: NonNegativeIntSchema,
-    /** The address of the proposal's content (`ToolEditContent`: the
-     *  original and proposed text with their diff) in the session's blob
-     *  store, stored with the request's row; `request.preview` reads it. */
-    content: Sha256Schema,
-  }),
-);
+export const ToolEditRequestSchema = Schema.Struct({
+  path: Schema.String,
+  relativePath: Schema.String,
+  sourceTool: Schema.String,
+  addedLines: NonNegativeIntSchema,
+  removedLines: NonNegativeIntSchema,
+  /** The address of the proposal's content (`ToolEditContent`: the
+   *  original and proposed text with their diff) in the session's blob
+   *  store, stored with the request's row; `request.preview` reads it. */
+  content: Sha256Schema,
+});
 /** A request to approve a tool's edit of one file. */
 export type ToolEditRequest = typeof ToolEditRequestSchema.Type;
 
@@ -93,12 +88,10 @@ export const readToolEditContent = (
     )(held(address)),
   );
 
-export const BashRequestSchema = RequestBaseSchema.mapFields(
-  Struct.assign({
-    command: Schema.String,
-    cwd: Schema.optional(Schema.String),
-  }),
-);
+export const BashRequestSchema = Schema.Struct({
+  command: Schema.String,
+  cwd: Schema.optional(Schema.String),
+});
 /** A request to approve one shell command. */
 export type BashRequest = typeof BashRequestSchema.Type;
 
@@ -110,22 +103,20 @@ export type BashRequest = typeof BashRequestSchema.Type;
  * hooks, the files outside it they run); the other fields are what a
  * surface shows first.
  */
-export const PluginTrustRequestSchema = RequestBaseSchema.mapFields(
-  Struct.assign({
-    /** The installed plugin's name. */
-    plugin: Schema.String,
-    version: Schema.optional(Schema.String),
-    /** The digest trusting it records: every file it ships and what its
-     *  servers and hooks run. */
-    digest: Sha256Schema,
-    /** Its folder. */
-    path: Schema.String,
-    /** Whether it carries native code: only a person's own answer trusts
-     *  it. */
-    native: Schema.Boolean,
-    review: Schema.Array(Schema.String),
-  }),
-);
+export const PluginTrustRequestSchema = Schema.Struct({
+  /** The installed plugin's name. */
+  plugin: Schema.String,
+  version: Schema.optional(Schema.String),
+  /** The digest trusting it records: every file it ships and what its
+   *  servers and hooks run. */
+  digest: Sha256Schema,
+  /** Its folder. */
+  path: Schema.String,
+  /** Whether it carries native code: only a person's own answer trusts
+   *  it. */
+  native: Schema.Boolean,
+  review: Schema.Array(Schema.String),
+});
 /** A request to trust an installed plugin, native code included. */
 export type PluginTrustRequest = typeof PluginTrustRequestSchema.Type;
 
@@ -165,10 +156,7 @@ export const CredentialSwitchSchema = Schema.Union([
 export type CredentialSwitch = typeof CredentialSwitchSchema.Type;
 
 export const RetryRequestSchema = Schema.Struct({
-  requestId: Schema.String,
-  runId: RunIdSchema,
-  operation: Schema.String,
-  model: Schema.optional(Schema.String),
+  model: Schema.String,
   /** The failure as the run recorded it: its verdict, which a host words. */
   failure: ModelFailureSchema,
   /** Null when the failure offers no credential move. */
@@ -182,7 +170,7 @@ export type RetryRequest = typeof RetryRequestSchema.Type;
  * program (`task`), the files it works over and its arguments (`options`).
  * A chat delegation has no files but its media and no arguments.
  */
-export const AgentProposalSchema = BaseProposalFieldsSchema.mapFields(
+export const AgentProposalRequestSchema = BaseProposalFieldsSchema.mapFields(
   Struct.assign(TaskProposalFieldsSchema.fields),
 ).mapFields(
   Struct.assign({
@@ -190,13 +178,8 @@ export const AgentProposalSchema = BaseProposalFieldsSchema.mapFields(
     task: Schema.Boolean,
   }),
 );
-export type AgentProposal = typeof AgentProposalSchema.Type;
-
-export const AgentProposalRequestSchema = AgentProposalSchema.mapFields(
-  Struct.assign({ requestId: Schema.String, runId: RunIdSchema }),
-);
 /** A request to approve an agent the run proposes to start. */
-export type AgentProposalRequest = (typeof AgentProposalRequestSchema)['Type'];
+export type AgentProposalRequest = typeof AgentProposalRequestSchema.Type;
 
 // ============================================================================
 // User Question
@@ -230,14 +213,12 @@ export const UserQuestionAnswersSchema = Schema.Record(
 /** A person's answers, by question ({@link UserQuestionAnswersSchema}). */
 export type UserQuestionAnswers = typeof UserQuestionAnswersSchema.Type;
 
-export const UserQuestionRequestSchema = RequestBaseSchema.mapFields(
-  Struct.assign({
-    questions: Schema.Array(UserQuestionPromptSchema)
-      .check(Schema.isMinLength(1))
-      .check(Schema.isMaxLength(3)),
-    context: Schema.optional(Schema.String),
-  }),
-);
+export const UserQuestionRequestSchema = Schema.Struct({
+  questions: Schema.Array(UserQuestionPromptSchema)
+    .check(Schema.isMinLength(1))
+    .check(Schema.isMaxLength(3)),
+  context: Schema.optional(Schema.String),
+});
 /** The questions a run asks a person, one to three. */
 export type UserQuestionRequest = (typeof UserQuestionRequestSchema)['Type'];
 
@@ -246,8 +227,6 @@ export type UserQuestionRequest = (typeof UserQuestionRequestSchema)['Type'];
 // ============================================================================
 
 export const PlanApprovalRequestSchema = Schema.Struct({
-  requestId: Schema.String,
-  runId: RunIdSchema,
   plan: PlanSchema,
 });
 /** A request to approve the plan a run proposes. */

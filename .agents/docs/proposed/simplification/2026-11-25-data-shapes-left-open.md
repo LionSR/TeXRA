@@ -54,6 +54,14 @@ Held back: it needs a decision. A tool opens a request through
 payload is how it names the request it will wait on; the new signature is a
 public API change. About twenty files, four of them in the open PRs.
 
+Landed 2026-12-04: a payload holds only what is asked. `openRequest` takes
+the id beside the payload, a call's `requests.open` mints it (`nextId` is
+gone; a script's shared request names its own in the opening), and every
+surface reads the run and the id from the pending request. A retry's
+payload also drops its constant `operation` and requires `model`. No row
+version changed: an earlier build's row decodes with its extra keys
+ignored.
+
 ## 2. `context.edit` is three cases written as nullable fields and a filter
 
 `ContextEditPayloadSchema`

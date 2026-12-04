@@ -18,7 +18,7 @@ import {
 } from '@shared/approvalBypassKind';
 import { programGrants } from '@shared/schemas';
 import type {
-  AgentProposal,
+  AgentProposalRequest,
   DecisionOf,
   ProposalEdit,
   RefusalDecision,
@@ -64,7 +64,7 @@ export function delegatedChildGrants(
 }
 
 /** Build a concise summary of proposal parameters for rejection echo. */
-function summarizeProposal(proposal: AgentProposal): string {
+function summarizeProposal(proposal: AgentProposalRequest): string {
   const parts = [`Agent: ${proposal.label}`, `Model: ${proposal.model}`];
   if (proposal.inputFiles[0]) {
     parts.push(`File: ${proposal.inputFiles[0]}`);
@@ -78,7 +78,7 @@ function summarizeProposal(proposal: AgentProposal): string {
 /** A declined proposal, as the call's result. */
 function declinedProposalResult(
   decision: RefusalDecision,
-  proposal: AgentProposal,
+  proposal: AgentProposalRequest,
 ): Extract<ToolResult, { status: 'error' }> {
   const { label: agentName } = proposal;
   const echo = summarizeProposal(proposal);
@@ -142,7 +142,7 @@ const GRANTED_CHILD = {
  *  request: the calls of one script share one request (`agent`). */
 const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
   function* (
-    proposal: AgentProposal,
+    proposal: AgentProposalRequest,
     parent: RunToolCall,
     ask?: Effect.Effect<RequestDecision, ProposalRequestError, SessionServices>,
   ): Effect.fn.Return<
@@ -182,7 +182,7 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
     const { requests } = parent;
     const { decision: result } = yield* requests.open({
       kind: 'proposal',
-      data: { requestId: requests.nextId(), runId, ...proposal },
+      data: proposal,
     });
     return { result, childApproval: 'inherit' };
   },
@@ -191,9 +191,9 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
 /** The fields an approval changed from the proposal, other than its
  *  model: the instruction and the file lists. */
 function formEdits(
-  proposal: AgentProposal,
+  proposal: AgentProposalRequest,
   edit: ProposalEdit,
-): Partial<AgentProposal> {
+): Partial<AgentProposalRequest> {
   const changed = (
     edited: readonly string[] | null | undefined,
     proposed: readonly string[],
@@ -220,7 +220,7 @@ function formEdits(
 /** How an approved delegation launches: the proposal with the model the
  *  approval finished on, and how it was approved. */
 interface ApprovedDelegation {
-  readonly proposal: AgentProposal;
+  readonly proposal: AgentProposalRequest;
   /** How the child's own grants record the approval: `inherit` is a
    *  person's approval, any other an approval bypass. */
   readonly childApproval: DelegatedChildApproval;
@@ -235,7 +235,7 @@ interface ApprovedDelegation {
  */
 export const decideDelegation = Effect.fn('decideDelegation')(function* (
   parent: RunToolCall,
-  proposal: AgentProposal,
+  proposal: AgentProposalRequest,
   ask?: Effect.Effect<RequestDecision, ProposalRequestError, SessionServices>,
 ) {
   const decision = yield* requestDelegationProposal(proposal, parent, ask);

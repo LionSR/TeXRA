@@ -156,7 +156,7 @@ function errorRow(
 // ---------------------------------------------------------------------------
 
 /**
- * A `max_tokens_reduced` event whose adjusted ceiling is still this high is a
+ * A reduced output ceiling whose adjusted ceiling is still this high is a
  * minor housekeeping detail, not something to interrupt a reader with.
  */
 const MAX_TOKENS_REDUCED_DISPLAY_THRESHOLD = 32_768;
