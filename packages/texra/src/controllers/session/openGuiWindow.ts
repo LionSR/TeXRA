@@ -277,8 +277,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       ),
       terminalOutput: plugins.flatMap((plugin) => plugin.terminalOutput ?? []),
     },
-    root: roots.workspace,
-    stores: roots,
+    roots,
     opensProjects: host.projects !== undefined,
     // A host with no getting-started page has setup surfaces of its own.
     setupNotices: host.gettingStarted !== undefined,
