@@ -10,7 +10,7 @@
  */
 
 // Third-party imports
-import { Effect, Result, Schema, SubscriptionRef } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 
 // Local imports
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
@@ -101,7 +101,7 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
     );
   // A root launched to run once ends with its process, and a task started
   // under it, by the root or by a run it started, would be cut off there.
-  const { runs } = SubscriptionRef.getUnsafe((yield* SessionViewAccess).ref);
+  const { runs } = (yield* SessionViewAccess).current();
   const root = runs.get(runs.get(run.runId)?.ancestors[0]?.id ?? run.runId);
   if (root?.takesFollowUps === false)
     return errorResult(

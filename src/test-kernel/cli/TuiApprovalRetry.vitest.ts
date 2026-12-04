@@ -5,7 +5,7 @@
 // `request.decided`.
 
 import { layer } from '@effect/vitest';
-import { Context, Effect, Fiber, Layer, Schema, SubscriptionRef } from 'effect';
+import { Context, Effect, Fiber, Layer, Schema } from 'effect';
 import { expect, vi } from 'vitest';
 import { apiKeySecretName } from '@texra-ai/llm';
 
@@ -67,9 +67,8 @@ import { bashApprovalRequest } from '../agent/progressTestUtils';
  */
 const cancelOpenRequests = Effect.gen(function* () {
   const session = yield* testSessionHandle;
-  for (const request of SubscriptionRef.getUnsafe(
-    Context.get(session, SessionViewAccess).ref,
-  ).requests) {
+  for (const request of Context.get(session, SessionViewAccess).current()
+    .requests) {
     yield* (yield* TestSession)
       .request({
         kind: 'request.decide',
@@ -245,10 +244,7 @@ const storedOf = (runId: RunId, type: string) =>
 const boundSessionView = Layer.effectDiscard(
   Effect.gen(function* () {
     const view = Context.get(yield* testSessionHandle, SessionViewAccess);
-    const unbind = bindSessionView(yield* SessionGraph.runtime, {
-      current: () => SubscriptionRef.getUnsafe(view.ref),
-      changes: view.changes,
-    });
+    const unbind = bindSessionView(yield* SessionGraph.runtime, view);
     yield* Effect.addFinalizer(() => Effect.sync(unbind));
   }),
 );

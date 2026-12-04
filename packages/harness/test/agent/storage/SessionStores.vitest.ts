@@ -1,6 +1,6 @@
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Effect, SubscriptionRef, Context, Schema } from 'effect';
+import { Effect, Context, Schema } from 'effect';
 import { expect } from 'vitest';
 
 // Local imports
@@ -53,9 +53,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ]);
             yield* Context.get(session, SessionLog).drained;
             expect(
-              SubscriptionRef.getUnsafe(
-                Context.get(session, SessionViewAccess).ref,
-              ).requests,
+              Context.get(session, SessionViewAccess).current().requests,
             ).toHaveLength(1);
             const before = Context.get(session, SessionLog).now();
             yield* publishTestRows(session, [
@@ -66,9 +64,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ]);
             yield* Context.get(session, SessionLog).drained;
             expect(
-              SubscriptionRef.getUnsafe(
-                Context.get(session, SessionViewAccess).ref,
-              ).requests,
+              Context.get(session, SessionViewAccess).current().requests,
             ).toEqual([]);
             expect(
               Context.get(session, SessionViewAccess).run(child)?.parentId,

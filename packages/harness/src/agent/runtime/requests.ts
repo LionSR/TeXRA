@@ -25,14 +25,7 @@
  * by {@link operationPermission}, so they present.
  */
 
-import {
-  Context,
-  Effect,
-  Option,
-  Scope,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Context, Effect, Option, Scope, Stream } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import {
@@ -320,7 +313,7 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
   SessionViewAccess | Approvals | Interactions
 > {
   const owners = yield* policyOwners;
-  const view = yield* SubscriptionRef.get((yield* SessionViewAccess).ref);
+  const view = (yield* SessionViewAccess).current();
   const start = entry.fresh?.registration.start ?? null;
   const parent = start?.parent?.id ?? null;
   const source =

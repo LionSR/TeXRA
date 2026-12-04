@@ -10,7 +10,7 @@
  */
 
 // Third-party imports
-import { Effect, Predicate, SubscriptionRef } from 'effect';
+import { Effect, Predicate } from 'effect';
 
 // Local imports
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
@@ -58,7 +58,7 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
   }
 
   // Unread input is the live view's: the listing tier carries no follow-ups.
-  const live = SubscriptionRef.getUnsafe(access.ref).runs;
+  const live = access.current().runs;
   const asking = view.runs.get(caller);
   const relationTo = (run: RunView): string | undefined => {
     if (run.id === caller) return '(you)';

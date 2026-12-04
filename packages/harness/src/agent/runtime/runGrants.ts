@@ -10,7 +10,7 @@
  * a parent reaches every descendant without a row of theirs. One value per
  * session, served as its `Approvals`.
  */
-import { Array as Arr, Effect, SubscriptionRef } from 'effect';
+import { Array as Arr, Effect } from 'effect';
 import { SessionRoots } from '@platform/rootedFs';
 import {
   ancestry,
@@ -200,10 +200,9 @@ export const sessionApprovals: Effect.Effect<
   never,
   SessionViewAccess | SessionLog | SessionRoots
 > = Effect.gen(function* () {
-  const { ref } = yield* SessionViewAccess;
+  const { current: view } = yield* SessionViewAccess;
   const log = yield* SessionLog;
   const roots = yield* SessionRoots;
-  const view = () => SubscriptionRef.getUnsafe(ref);
   const bypass: SessionApprovals['bypass'] = (runId, kind) =>
     resolveBypass(view(), runId, kind);
   return {

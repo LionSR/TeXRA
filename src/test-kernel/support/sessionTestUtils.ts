@@ -1,11 +1,4 @@
-import {
-  Effect,
-  Context,
-  Fiber,
-  type Scope,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Effect, Context, Fiber, type Scope, Stream } from 'effect';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -87,9 +80,7 @@ export const holdTestRun = (
         .pipe(Effect.orDie),
       ({ fiber }) => Fiber.interrupt(fiber),
     );
-    yield* SubscriptionRef.changes(
-      Context.get(session, SessionViewAccess).ref,
-    ).pipe(
+    yield* Context.get(session, SessionViewAccess).changes.pipe(
       Stream.takeUntil((view) => view.runs.get(runId)?.holder === 'here'),
       Stream.runDrain,
     );
