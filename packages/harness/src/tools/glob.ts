@@ -2,15 +2,7 @@
 import * as nodePath from 'node:path';
 
 // Third-party imports
-import {
-  Effect,
-  FileSystem,
-  Option,
-  Predicate,
-  Schema,
-  type Scope,
-} from 'effect';
-import { Glob } from 'glob';
+import { Effect, FileSystem, Option, Predicate, Schema } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local imports
@@ -20,7 +12,6 @@ import { getGitignoreMatcher } from '@tools/gitignore';
 import { executed } from '@tools/core/result';
 import { toPosixPath } from '@utils/core/pathCore';
 import { listedEntryGone } from '@utils/files/fsEntryExists';
-import { globEscape } from '@utils/files/rootedFileSystem';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { formatResultCount } from '@utils/text/stringUtils';
 
@@ -30,7 +21,8 @@ import { optionalInput } from './core/inputSchema';
 
 const GlobInputSchema = Schema.Struct({
   pattern: Schema.NonEmptyString.annotate({
-    description: 'Glob pattern to match, such as "**/*.md" or "src/**/*.ts".',
+    description:
+      'Glob pattern to match, such as "**/*.md" or "src/**/*.{ts,tsx}". Letter case must match.',
   }),
   path: optionalInput(
     Schema.String,
@@ -45,60 +37,52 @@ interface GlobMatchInfo {
   mtime: number;
 }
 
+/** An extglob group (`@(a|b)`, `!(a)`, `+(a)`, `*(a|b)`, `?(a|b)`). A `*(`
+ *  or `?(` without an alternative is a wildcard before a parenthesis in a
+ *  file name, such as `report*(1).pdf`. */
+const EXTGLOB = /[@!+]\(|[*?]\([^)/]*\|/;
+
 const runGlob = Effect.fn('GlobTool.execute')(function* (
   input: GlobInput,
-): Effect.fn.Return<
-  ToolResult,
-  Error,
-  ToolContext | Scope.Scope | FileSystem.FileSystem
-> {
+): Effect.fn.Return<ToolResult, Error, ToolContext | FileSystem.FileSystem> {
   const call = (yield* ToolContext).env;
-  // Aborted when the call's scope closes: an interrupted call stops the walk
-  // it abandons.
-  const signal = yield* Effect.abortSignal;
+  const fs = yield* FileSystem.FileSystem;
   const path = yield* resolveToolPath(call, input.path ?? undefined);
   const { display } = path;
   const gitignore = yield* getGitignoreMatcher(call.roots.workspace);
 
-  const patternError = (err: unknown) =>
-    new ToolError(
-      `Glob pattern error: ${toErrorMessage(err)}. ` +
-        `Check syntax: use ** for recursive, * for single level. Example: "**/*.md"`,
-    );
-  const walker = yield* Effect.try({
-    try: () =>
-      new Glob(input.pattern, {
-        cwd: path.absolute,
-        dot: true,
-        nodir: false,
-        absolute: false,
-        signal,
-        follow: false,
-      }),
-    catch: patternError,
-  });
-  // Refused before the walk: an absolute or `..` alternative would walk
-  // outside the search directory (the whole disk, for `/**`).
-  const escaping = globEscape(walker.patterns);
-  if (escaping !== undefined) {
+  // Refused, not matched: these would be read as literal text and find
+  // nothing.
+  if (EXTGLOB.test(input.pattern)) {
     return yield* new ToolError(
-      `Glob pattern must stay under the search directory: "${escaping}". ` +
-        `Put an outside base in "path" instead (for example path ".." with pattern "**/*.md"); that path is still checked against the allowed roots.`,
+      `Glob pattern uses an extended group, which is not supported: "${input.pattern}". ` +
+        `Write alternatives with braces, such as "**/*.{json,yaml}" or "{src,test}/**/*.ts".`,
     );
   }
-  const matches = yield* Effect.tryPromise({
-    try: () => walker.walk(),
-    catch: patternError,
+  // Refused before the walk: an absolute or `..` pattern, in any brace
+  // alternative, would walk outside the search directory (the whole disk,
+  // for `/**`).
+  const selection = yield* Effect.try({
+    try: () => gitignore.select(path.absolute, input.pattern),
+    catch: () =>
+      new ToolError(
+        `Glob pattern must stay under the search directory: "${input.pattern}". ` +
+          `Put an outside base in "path" instead (for example path ".." with pattern "**/*.md"); that path is still checked against the allowed roots.`,
+      ),
   });
+  // Interrupted with the call, so an abandoned walk stops.
+  const matches = yield* fs
+    .glob(selection.filter, { root: selection.root })
+    .pipe(
+      Effect.mapError(
+        (err) => new ToolError(`Glob failed under ${display}: ${err.message}`),
+      ),
+    );
 
-  const fs = yield* FileSystem.FileSystem;
   const statMatch = Effect.fn('GlobTool.statMatch')(function* (match: string) {
     const resolved = yield* resolveToolPath(
       call,
-      // posix.join, not path.join: the base and the match are both
-      // POSIX-normalized, and path.join would reintroduce backslashes
-      // on Windows. `|| '.'` keeps an empty base a relative join.
-      nodePath.posix.join(path.relative || '.', match),
+      nodePath.join(selection.root, match),
     ).pipe(
       Effect.mapError(
         (err) =>
@@ -109,10 +93,6 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
     );
 
     const relativePath = resolved.relative;
-    if (relativePath === '.' || gitignore.ignores(resolved.absolute)) {
-      return null;
-    }
-
     return yield* fs.stat(resolved.absolute).pipe(
       Effect.map((stat): GlobMatchInfo | null => ({
         relativePath,
