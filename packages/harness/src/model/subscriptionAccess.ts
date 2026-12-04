@@ -11,6 +11,7 @@ import {
   type ConfigTarget,
   type ConfigWriteFailed,
   type SettingsStores,
+  type StateWriteFailed,
 } from '@shared/config/settings';
 import type { SubscriptionAuthProvider } from '@shared/model/subscriptionAuth';
 import {
@@ -47,7 +48,7 @@ function setPreferSubscription(
   provider: SubscriptionAuthProvider,
   stores: SettingsStores,
   enabled: boolean,
-): Effect.Effect<void, ConfigWriteFailed | Error> {
+): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed> {
   const row = PREFER_SUBSCRIPTION[provider];
   // The scope that currently controls the value: a project that already
   // names the preference keeps owning it, everyone else writes the user

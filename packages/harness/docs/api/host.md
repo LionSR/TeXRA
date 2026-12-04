@@ -1373,7 +1373,7 @@ Each subscription's "prefer my subscription" switch: its read (`get`) and
 its write in the scope that controls it (`set`).
 
 ```ts
-const SubscriptionPreference: Readonly<{ get: (provider: "chatgpt" | "grok", stores: SettingsStores) => boolean; set: (provider: "chatgpt" | "grok", stores: SettingsStores, enabled: boolean) => Effect<void, Error | ConfigWriteFailed, never>; }>
+const SubscriptionPreference: Readonly<{ get: (provider: "chatgpt" | "grok", stores: SettingsStores) => boolean; set: (provider: "chatgpt" | "grok", stores: SettingsStores, enabled: boolean) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; }>
 ```
 
 ## ToolAvailability
