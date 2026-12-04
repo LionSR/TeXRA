@@ -77,7 +77,7 @@ import {
   EventsFrameSchema,
   SubscribeSchema,
 } from '@texra/shared/session/sessionFrames';
-import { BridgeErrorSchema } from '@texra/shared/session/bridgeErrors';
+import { Internal } from '@texra/shared/session/bridgeErrors';
 import { ExpectedFileSchema } from '@texra/common/files/projectFileWrite';
 import {
   HostCapabilitySchema,
@@ -270,7 +270,10 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('task.request', {
     payload: { workspace, request: RuntimeCommandSchema },
     success: OutcomeSchema,
-    error: BridgeErrorSchema,
+    /** The runtime's own errors, and `Internal` for a handler that died. A
+     *  request that does not decode never reaches the handler: `rpc`
+     *  answers it with a defect. */
+    error: RequestErrorSchema.mapMembers((members) => [...members, Internal]),
   }),
   Rpc.make('task.start', {
     /** The start as the window's `session.start` took it, less the window's
