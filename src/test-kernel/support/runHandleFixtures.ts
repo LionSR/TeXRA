@@ -20,10 +20,10 @@ export const testRunFork: Effect.Effect<
 > = Effect.map(
   FiberSet.makeRuntime<RunServices>(),
   // A test registry stands for no session, so what it starts reads none of
-  // a session's services.
+  // a session's services but the roots its caller provides.
   (fork): RunRegistryInit['fork'] =>
     (_runId, effect) =>
-      // cast: nothing the runtime starts asks for a session service.
+      // cast: nothing the runtime starts asks for another session service.
       fork(effect as Effect.Effect<never, never, RunServices>),
 );
 

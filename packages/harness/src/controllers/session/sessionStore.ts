@@ -40,6 +40,7 @@ import type {
 
 import { makeRunTrace } from './runTrace';
 import { SessionViewService } from '@shared/session/sessionViewService';
+import { SessionWorkspace } from '@shared/session/sessionWorkspace';
 import { TextChunkSource } from './sessionInputsLayer';
 
 /** What the session layer composes a session from, beside the handle. The
@@ -84,14 +85,10 @@ const reach = (
     ),
   );
 
-/**
- * Build one root's {@link SessionStore} in the session's scope. `storage`
- * names the root in what it logs.
- */
+/** Build the session's {@link SessionStore} in its scope, over the root's
+ *  graph. */
 export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
-  function* (
-    storage: string,
-  ): Effect.fn.Return<
+  function* (): Effect.fn.Return<
     SessionStore,
     never,
     | Scope.Scope
@@ -99,7 +96,9 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
     | Database
     | SessionViewService
     | TextChunkSource
+    | SessionWorkspace
   > {
+    const { storage } = yield* SessionWorkspace;
     const events = yield* SessionEvents;
     const database = yield* Database;
     const view = yield* SessionViewService;

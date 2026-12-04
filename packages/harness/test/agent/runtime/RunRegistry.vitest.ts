@@ -44,11 +44,19 @@ function createRegistry(
   fork: RunRegistryInit['fork'],
 ): SessionRunRegistry {
   return new SessionRunRegistry({
-    roots: Context.get(session, SessionRoots),
     log: Context.get(session, SessionLog),
     runsHere: () => {},
     inSession: (effect) => testRunInSession(Effect.provide(effect, session)),
-    fork,
+    // A launch's environment reads the session's roots.
+    fork: (runId, effect) =>
+      fork(
+        runId,
+        Effect.provideService(
+          effect,
+          SessionRoots,
+          Context.get(session, SessionRoots),
+        ),
+      ),
     background: () => {},
     wake: () => {},
     wakeTimer: () => {},

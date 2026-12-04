@@ -552,7 +552,7 @@ describe('the session event table and its one publisher', () => {
 
   const substrate = (storage: string) =>
     databaseLayer('persistent').pipe(
-      Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),
+      Layer.provideMerge(Layer.succeed(SessionWorkspace)({ storage })),
       Layer.provide(storePluginsLayer),
       Layer.provide(nodePlatformLayer),
       Layer.fresh,
@@ -907,7 +907,7 @@ describe('the session event table and its one publisher', () => {
               aggregateId: run,
             },
           ]);
-          yield* (yield* deletionCollector(db, storage)).pending;
+          yield* (yield* deletionCollector()).pending;
         });
       const opened = Layer.merge(substrate(storage), nodePlatformLayer);
       return Effect.gen(function* () {
@@ -1057,7 +1057,7 @@ describe('the session event table and its one publisher', () => {
       yield* first.appendAll([
         { type: 'run.removed', aggregateId: unrelated.aggregateId },
       ]);
-      yield* (yield* deletionCollector(first, storage)).pending;
+      yield* (yield* deletionCollector()).pending;
       expect(existsSync(join(outside, 'keep.tex'))).toBe(true);
       expect(
         yield* first.aggregateState([unrelated.aggregateId]),
@@ -1073,7 +1073,7 @@ describe('the session event table and its one publisher', () => {
         writeFileSync(accepted, 'accepted workspace output');
         symlinkSync(accepted, join(generated, 'reference.tex'));
       });
-      yield* (yield* deletionCollector(first, storage)).pending;
+      yield* (yield* deletionCollector()).pending;
       expect(existsSync(generated)).toBe(false);
       expect(existsSync(sibling)).toBe(true);
       expect(existsSync(accepted)).toBe(true);
