@@ -48,16 +48,21 @@ export const updateCliModelAccess = Effect.fn(
         message: ACCOUNT_OUTCOME.planDisabled(subscriptionLabel, modelFamily),
       };
     }
-    // Signing in turns the preference on.
-    const account =
-      outcome === 'needs-sign-in'
-        ? yield* signInCliSubscription(
-            stores,
-            provider,
-            context == null ? 'auto' : resolveLoginTransport(context, 'auto'),
-            options,
-          )
-        : yield* getStatus();
+    // Signing in turns the preference on, and reads as every sign-in does.
+    if (outcome === 'needs-sign-in') {
+      const account = yield* signInCliSubscription(
+        stores,
+        provider,
+        context == null ? 'auto' : resolveLoginTransport(context, 'auto'),
+        options,
+      );
+      return {
+        message: SUBSCRIPTION_AUTH_COPY[provider].signedInEnabled(
+          account.label,
+        ),
+      };
+    }
+    const account = yield* getStatus();
     return {
       message: `${subscriptionLabel} enabled for ${modelFamily} (${account.label}).`,
     };
