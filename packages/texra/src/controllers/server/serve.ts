@@ -58,7 +58,6 @@ import {
   GlobalValues,
   StateStores,
 } from '@texra-ai/worldline/plugins';
-import { ensureError } from '@texra-ai/worldline/schemas';
 import {
   openGlobalConfig,
   openLocalSession,
@@ -265,7 +264,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     return session;
   });
   const projects: RcMap.RcMap<string, LocalSession, Error> = yield* RcMap.make({
-    lookup: (root: string) => lookup(root).pipe(Effect.mapError(ensureError)),
+    lookup,
     idleTimeToLive: idleAfter,
   });
   return {
