@@ -36,11 +36,10 @@ import {
   REAL_RUN_TIMEOUT,
   storedRows,
   untilStored,
+  VALIDATION_MODEL_ID,
   validationHost,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
-
-const MODEL = 'openai/gpt-5.6-sol';
 
 const decodeRunId = Schema.decodeUnknownSync(
   Schema.Struct({ runId: RunIdSchema }),
@@ -126,7 +125,7 @@ describe('texra resume', { timeout: REAL_RUN_TIMEOUT }, () => {
               const ran = first.runFork(
                 runHeadlessAgent(context, {
                   target: 'chat',
-                  model: MODEL,
+                  model: VALIDATION_MODEL_ID,
                   inputFiles: [],
                   contextFiles: [],
                   instruction: 'GOLDEN-PARK',
@@ -193,7 +192,7 @@ describe('texra resume', { timeout: REAL_RUN_TIMEOUT }, () => {
                 chat: {
                   initialResume: {
                     id: runId,
-                    config: { label: 'assistant', model: MODEL },
+                    config: { label: 'assistant', model: VALIDATION_MODEL_ID },
                   },
                 },
               });
@@ -216,7 +215,7 @@ describe('texra resume', { timeout: REAL_RUN_TIMEOUT }, () => {
                   '--cwd',
                   workspace,
                   '--model',
-                  MODEL,
+                  VALIDATION_MODEL_ID,
                   '--output-format',
                   'json',
                 ]),

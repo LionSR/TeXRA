@@ -12,15 +12,7 @@
 import * as nodePath from 'node:path';
 
 // Third-party imports
-import {
-  Duration,
-  Effect,
-  FileSystem,
-  Schema,
-  Stream,
-  SubscriptionRef,
-  ByteSize,
-} from 'effect';
+import { Duration, Effect, FileSystem, Schema, Stream, ByteSize } from 'effect';
 
 // Local imports
 import { getRunRecords } from '@agent/storage/runOwnership';
@@ -426,7 +418,7 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
 ) {
   const { runs } = context;
   const candidates = ids?.length ? ids : runs.get().map((r) => r.runId);
-  const initial = SubscriptionRef.getUnsafe((yield* SessionViewAccess).ref);
+  const initial = (yield* SessionViewAccess).current();
   const pendingIds = [...new Set(candidates)].filter(
     (id) => !waitOver(runs, initial, id),
   );

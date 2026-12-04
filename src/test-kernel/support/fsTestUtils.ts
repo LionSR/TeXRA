@@ -13,6 +13,7 @@ import * as NodePath from '@effect/platform-node/NodePath';
 import { Effect, type FileSystem, Layer, type Path } from 'effect';
 
 // Local imports
+import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
 import {
   GlobalStorageFs,
   globalStorageFsLayer,
@@ -115,15 +116,18 @@ export function errnoError(
   return Object.assign(new Error(message), { code });
 }
 
-/** The process's `GlobalValues` over a global database layer, as
+/** The process's `GlobalValues` over the global database of `storage`, as
  *  `processLayer` serves them, for a suite that opens a real global root. */
-export const globalValuesOver = <E, R>(
-  database: Layer.Layer<GlobalDatabase, E, R>,
-): Layer.Layer<GlobalValues | GlobalDatabase, E, R> =>
+export const globalValuesOver = (
+  storage: string,
+): Layer.Layer<GlobalValues | GlobalDatabase> =>
   Layer.provideMerge(
     Layer.effect(
       GlobalValues,
       Effect.map(GlobalDatabase, (opened) => opened.values),
     ),
-    database,
+    globalDatabaseLayer(storage).pipe(
+      Layer.provide(nodePlatformLayer),
+      Layer.orDie,
+    ),
   );

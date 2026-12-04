@@ -243,17 +243,7 @@ export class LaTeXTab extends TexraSignalElement {
           installCmd
             ? html`
                 <div class="dependency-install-actions">
-                  <copy-button
-                    .text=${installCmd}
-                    .label=${COPY_INSTALL_COMMAND}
-                  ></copy-button>
-                  ${renderLabeledActionButton({
-                    icon: 'terminal',
-                    text: PLUGINS_PAGE.installInTerminal,
-                    title: `Run: ${installCmd}`,
-                    kind: 'secondary',
-                    onClick: () => this.handleRunInTerminal(installCmd),
-                  })}
+                  ${this.renderInstallActions(installCmd, `Run: ${installCmd}`)}
                 </div>
               `
             : nothing
@@ -305,6 +295,23 @@ export class LaTeXTab extends TexraSignalElement {
     return nothing;
   }
 
+  /** Copy an install command, or run it in a terminal. */
+  private renderInstallActions(command: string, title: string): TemplateResult {
+    return html`
+      <copy-button
+        .text=${command}
+        .label=${COPY_INSTALL_COMMAND}
+      ></copy-button>
+      ${renderLabeledActionButton({
+        icon: 'terminal',
+        text: PLUGINS_PAGE.installInTerminal,
+        kind: 'secondary',
+        title,
+        onClick: () => this.handleRunInTerminal(command),
+      })}
+    `;
+  }
+
   /** Render a package-manager prerequisite hint banner. */
   private renderPmHint(
     title: string,
@@ -320,17 +327,10 @@ export class LaTeXTab extends TexraSignalElement {
       description,
       actions: html`
         <code class="install-command-text" dir="ltr">${installCommand}</code>
-        <copy-button
-          .text=${installCommand}
-          .label=${COPY_INSTALL_COMMAND}
-        ></copy-button>
-        ${renderLabeledActionButton({
-          icon: 'terminal',
-          text: PLUGINS_PAGE.installInTerminal,
-          kind: 'secondary',
-          title: `Run ${pmName} installer in a terminal`,
-          onClick: () => this.handleRunInTerminal(installCommand),
-        })}
+        ${this.renderInstallActions(
+          installCommand,
+          `Run ${pmName} installer in a terminal`,
+        )}
       `,
     });
   }

@@ -9,7 +9,7 @@
 
 // Third-party imports
 import { callKey } from '@shared/session/runFacts';
-import { Array as Arr, Effect, Option, Schema, SubscriptionRef } from 'effect';
+import { Array as Arr, Effect, Option, Schema } from 'effect';
 
 // Local imports
 import {
@@ -120,7 +120,7 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
   // A plan call, by the response its result names (`RunFacts.calls`).
   const issued = (yield* (yield* RunHistory).load(runId))?.calls ?? {};
   const { results } = yield* (yield* SessionLog).runRows(runId, 'results');
-  const { runs } = SubscriptionRef.getUnsafe((yield* SessionViewAccess).ref);
+  const { runs } = (yield* SessionViewAccess).current();
   const live = yield* RunRegistry;
   // A goal that ended still holds the conversation while work it started
   // (a round's background agent) runs on.

@@ -91,28 +91,22 @@ function currentModulePath(): string {
   );
 }
 
-function buildUpdateCommand(method: InstallMethod): {
-  command: string;
-  args: readonly string[];
-} {
+/** The self-update as one unquoted shell line: run in the foreground and
+ *  printed as the hint. */
+function updateCommandLine(method: InstallMethod): string {
   const target = `${CLI_PACKAGE_NAME}@latest`;
   switch (method) {
     case 'pnpm':
     case 'bun':
-      return { command: method, args: ['add', '-g', target] };
+      return `${method} add -g ${target}`;
     case 'yarn':
-      return { command: 'yarn', args: ['global', 'add', target] };
+      return `yarn global add ${target}`;
     case 'brew':
       // Brew prompts are gated on the locally-known formula version, then the
-      // tap is refreshed immediately before upgrade. Run via the shell chain
-      // (both `runCliUpdate` and the printed hint treat the result as a shell
-      // command).
-      return {
-        command: 'brew',
-        args: ['update', '&&', 'brew', 'upgrade', CLI_HOMEBREW_FORMULA],
-      };
+      // tap is refreshed immediately before upgrade.
+      return `brew update && brew upgrade ${CLI_HOMEBREW_FORMULA}`;
     case 'npm':
-      return { command: 'npm', args: ['install', '-g', target] };
+      return `npm install -g ${target}`;
   }
 }
 
@@ -215,13 +209,11 @@ const fetchLatestHomebrewFormulaVersion = Effect.fn(
 });
 
 function runCliUpdate(
-  method: InstallMethod,
+  commandLine: string,
 ): Effect.Effect<boolean, never, ChildProcessSpawner> {
-  const { command, args } = buildUpdateCommand(method);
   // On the terminal: the package manager may print an interactive prompt or
   // password request, which executeCommand's buffered output cannot forward.
-  // One unquoted shell line, which the brew case relies on for its `&&` chain.
-  return runForegroundCommand([command, ...args].join(' ')).pipe(
+  return runForegroundCommand(commandLine).pipe(
     Effect.map((code) => code === 0),
     Effect.catch((error: PlatformError) =>
       Effect.logWarning(
@@ -269,8 +261,7 @@ export function notifyCliUpdate(
   const method = detectInstallMethod();
   if (!method) return Effect.undefined;
 
-  const { command, args } = buildUpdateCommand(method);
-  const updateCmd = [command, ...args].join(' ');
+  const updateCmd = updateCommandLine(method);
   const style = createCliStyle(context.stderrColorEnabled);
   return Effect.gen(function* () {
     // The opt-out is the user's, so a project's `.env` must not shadow it.
@@ -340,7 +331,7 @@ export function notifyCliUpdate(
     }
 
     writeTextStderr(style.muted(`Updating via ${method}…`));
-    const update = yield* Effect.exit(runCliUpdate(method));
+    const update = yield* Effect.exit(runCliUpdate(updateCmd));
     if (Exit.isFailure(update)) {
       // Ctrl-C on the installer interrupts the foreground command: the
       // command ends with the interrupt's code, as it does with the success

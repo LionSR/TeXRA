@@ -247,7 +247,7 @@ export const makeSessionViewAccess = Effect.fn(
   const inputs = yield* SessionInputs;
   const subscriptions = yield* TranscriptSubscriptions;
   return {
-    ref,
+    current: () => SubscriptionRef.getUnsafe(ref),
     changes,
     run: (runId) => SubscriptionRef.getUnsafe(ref).runs.get(runId),
     read: (runIds) =>

@@ -8,7 +8,6 @@ import {
   FiberSet,
   type FileSystem,
   type Path,
-  SubscriptionRef,
   Context,
   Schema,
 } from 'effect';
@@ -127,8 +126,7 @@ const review = Effect.gen(function* () {
     });
   }
   const pendingRequestId = () =>
-    SubscriptionRef.getUnsafe(Context.get(session, SessionViewAccess).ref)
-      .requests[0].requestId;
+    Context.get(session, SessionViewAccess).current().requests[0].requestId;
   return {
     onRuntime,
     openWindow,

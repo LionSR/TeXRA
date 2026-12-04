@@ -15,7 +15,7 @@
  * `resume` hand the run to its registry and give back a view of the
  * activation they opened (`runHandle.ts`).
  */
-import { Context, Effect, Schema, SubscriptionRef } from 'effect';
+import { Context, Effect, Schema } from 'effect';
 
 // Each runtime value comes from the module that defines it.
 import type { ProjectView } from '@controllers/session/readSessionView';
@@ -32,6 +32,7 @@ import {
   RunRegistry,
   RunStopped,
 } from '@agent/runtime/runRegistry';
+import type { OpenOptions } from '@agent/runtime/SessionHandle';
 import type { ITool } from '@tools/core/ToolTypes';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { asksApproval } from '@agent/runtime/agentToolResolution';
@@ -61,13 +62,7 @@ import { attachHost } from './requestAnswerer.js';
 import { runView } from './runHandle.js';
 import { sessionReads } from './sessionReads.js';
 import type { Sessions } from './processLayer.js';
-import type {
-  OpenOptions,
-  ResumeInput,
-  Run,
-  LocalSession,
-  StartInput,
-} from './sessions.js';
+import type { ResumeInput, Run, LocalSession, StartInput } from './sessions.js';
 
 /** A failure of the launch path, as the run's own. */
 const runFailure = (cause: unknown): RunFailure =>
@@ -143,9 +138,7 @@ const start = Effect.fn('start')(function* (
   // still opens, its activation refuses (`RunLive`).
   if (
     input.runId !== undefined &&
-    (SubscriptionRef.getUnsafe(
-      Context.get(session, SessionViewAccess).ref,
-    ).runs.has(runId) ||
+    (Context.get(session, SessionViewAccess).current().runs.has(runId) ||
       Context.get(session, RunRegistry).get(runId) !== undefined)
   )
     return yield* new LaunchRefused({
@@ -241,18 +234,8 @@ export function makeSessions(
     // refusal. Until a host that can prompt attaches, nobody here can
     // answer: the session's policy denies every request its runs raise and
     // offers them no approval-gated tool.
-    open: (
-      roots: WorkspaceRoots,
-      { persistent, answeredFromView }: OpenOptions = {},
-    ) =>
-      Effect.map(
-        owner.open({
-          roots,
-          approvalPromptsUnavailable: answeredFromView !== true,
-          ephemeral: persistent !== true,
-        }),
-        sessionOf,
-      ),
+    open: (roots: WorkspaceRoots, options?: OpenOptions) =>
+      Effect.map(owner.open({ roots, ...options }), sessionOf),
     close: (roots: WorkspaceRoots) => owner.close(roots.storage),
     closeAll: owner.closeAll,
     list: Effect.map(owner.list, (sessions) => sessions.map(sessionOf)),
@@ -262,14 +245,11 @@ export function makeSessions(
           (session) =>
             [
               Context.get(session, SessionRoots).storage,
-              Context.get(session, SessionViewAccess).ref,
+              Context.get(session, SessionViewAccess).current,
             ] as const,
         ),
       );
-      return projects((storage) => {
-        const ref = held.get(storage);
-        return ref === undefined ? undefined : SubscriptionRef.getUnsafe(ref);
-      });
+      return projects((storage) => held.get(storage)?.());
     }),
   };
 }

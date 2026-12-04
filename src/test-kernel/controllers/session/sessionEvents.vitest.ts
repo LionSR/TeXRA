@@ -571,20 +571,23 @@ describe('the session event table and its one publisher', () => {
     return db;
   };
 
+  /** Run `sql` on the store file of `storage`, on a connection of its own. */
+  const execOn = (storage: string, sql: string): void => {
+    const raw = reader(storage);
+    try {
+      raw.exec(sql);
+    } finally {
+      raw.close();
+    }
+  };
+
   /** A store holding one run row, then re-stamped as another build's. */
   const storeOfFormat = (storage: string, format: number) =>
     Database.pipe(
       Effect.flatMap((database) => database.appendAll([runStartRow])),
       Effect.provide(substrate(storage)),
       Effect.andThen(
-        Effect.sync(() => {
-          const connection = reader(storage);
-          try {
-            connection.exec(`PRAGMA user_version = ${format}`);
-          } finally {
-            connection.close();
-          }
-        }),
+        Effect.sync(() => execOn(storage, `PRAGMA user_version = ${format}`)),
       ),
     );
 
@@ -659,16 +662,12 @@ describe('the session event table and its one publisher', () => {
     () => {
       const storage = workspace();
       const corrupt = (commit: number) =>
-        Effect.sync(() => {
-          const raw = reader(storage);
-          try {
-            raw.exec(
-              `UPDATE event SET data = '{}' WHERE "commit" = ${commit};`,
-            );
-          } finally {
-            raw.close();
-          }
-        });
+        Effect.sync(() =>
+          execOn(
+            storage,
+            `UPDATE event SET data = '{}' WHERE "commit" = ${commit};`,
+          ),
+        );
       return Effect.gen(function* () {
         // Any undecodable row of a run damages it, not only its start. The
         // store is held while open, so the row is damaged between opens.
@@ -681,14 +680,9 @@ describe('the session event table and its one publisher', () => {
         ).pipe(Effect.provide(substrate(storage)));
         // A record's fact that no one row states is read from the row that
         // set it: that row broken since fails the record's read.
-        yield* Effect.sync(() => {
-          const raw = reader(storage);
-          try {
-            raw.exec(`UPDATE event SET data = '{' WHERE "commit" = 4;`);
-          } finally {
-            raw.close();
-          }
-        });
+        yield* Effect.sync(() =>
+          execOn(storage, `UPDATE event SET data = '{' WHERE "commit" = 4;`),
+        );
         expect(
           yield* Effect.flip(
             Effect.flatMap(Database, (db) =>
@@ -708,15 +702,13 @@ describe('the session event table and its one publisher', () => {
         // A listing built at open over that row (a store that held none
         // yet) lists it as the run's unread row, so the record's read fails
         // on it, never answers without it.
-        yield* Effect.sync(() => {
-          const raw = reader(storage);
-          try {
-            raw.exec(`DELETE FROM listing_entry;
-              DELETE FROM projection_state WHERE name = 'listing';`);
-          } finally {
-            raw.close();
-          }
-        });
+        yield* Effect.sync(() =>
+          execOn(
+            storage,
+            `DELETE FROM listing_entry;
+              DELETE FROM projection_state WHERE name = 'listing';`,
+          ),
+        );
         expect(
           yield* Effect.flip(
             Effect.flatMap(Database, (db) =>
@@ -955,14 +947,9 @@ describe('the session event table and its one publisher', () => {
           expect(yield* count('event_blob')).toBe(1);
         }).pipe(Effect.provide(opened));
         // The store is held while open: the blob is damaged between opens.
-        yield* Effect.sync(() => {
-          const raw = reader(storage);
-          try {
-            raw.exec("UPDATE blob SET value = X'28b52ffd0000'");
-          } finally {
-            raw.close();
-          }
-        });
+        yield* Effect.sync(() =>
+          execOn(storage, "UPDATE blob SET value = X'28b52ffd0000'"),
+        );
         yield* Effect.gen(function* () {
           const fresh = yield* Database;
           expect(

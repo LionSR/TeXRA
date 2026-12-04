@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { layer } from '@effect/vitest';
-import { Effect, Fiber, Stream, SubscriptionRef, Context } from 'effect';
+import { Effect, Fiber, Stream, Context } from 'effect';
 import { TestClock } from 'effect/testing';
 import { expect } from 'vitest';
 
@@ -114,21 +114,17 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       withSession((session) =>
         Effect.gen(function* () {
           yield* Context.get(session, SessionLog).drained.pipe(Effect.orDie);
-          const before = SubscriptionRef.getUnsafe(
-            Context.get(session, SessionViewAccess).ref,
-          );
+          const before = Context.get(session, SessionViewAccess).current();
           yield* publishTestRunStart(session);
           yield* Context.get(session, SessionLog).drained.pipe(Effect.orDie);
           // A view whose current snapshot predates the run, and whose next
           // one has applied it.
           const lagging = {
             ...Context.get(session, SessionViewAccess),
-            ref: yield* SubscriptionRef.make(before),
+            current: () => before,
             changes: Stream.make(
               before,
-              SubscriptionRef.getUnsafe(
-                Context.get(session, SessionViewAccess).ref,
-              ),
+              Context.get(session, SessionViewAccess).current(),
             ),
           };
           const history = yield* HistoryQueryStore.make.pipe(

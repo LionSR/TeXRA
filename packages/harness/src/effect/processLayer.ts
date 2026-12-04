@@ -17,6 +17,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import type { RunServices } from '@agent/runtime/ToolServices';
 import { SessionOwner } from '@agent/runtime/rootLaunch';
+import type { OpenOptions } from '@agent/runtime/SessionHandle';
 import { LabelsRootRuns } from '@agent/runtime/sessionDescription';
 import { globalAppStateLayer } from '@controllers/session/appStateStore';
 import {
@@ -55,7 +56,7 @@ import { AppNamespace } from '@utils/system/appNamespace';
 
 import { PluginsRefused } from './errors.js';
 import { makeSessions } from './sessionPrograms.js';
-import type { Composition, LocalSession, OpenOptions } from './sessions.js';
+import type { Composition, LocalSession } from './sessions.js';
 
 /**
  * The process services a composition root runs on, the public name every

@@ -35,10 +35,10 @@ import { freshRunState } from '@shared/session/runState';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { nativeToolTestLayer, noStep } from '@test/support/nativeToolTestLayer';
 import { noopTrace } from '@test/support/noopTrace';
+import { testBinding } from '@test/support/modelConfigTestUtils';
 import {
   scriptedModel,
   testAgentRun,
-  testBinding,
   textTurn,
 } from '@test/support/scriptedRunLayers';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';

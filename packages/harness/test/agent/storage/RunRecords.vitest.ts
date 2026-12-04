@@ -1,4 +1,4 @@
-import { Effect, Schema, SubscriptionRef, Context } from 'effect';
+import { Effect, Schema, Context } from 'effect';
 import { layer } from '@effect/vitest';
 import { expect } from 'vitest';
 
@@ -76,9 +76,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 'run.config',
               ]);
               expect(
-                SubscriptionRef.getUnsafe(
-                  Context.get(session, SessionViewAccess).ref,
-                ).cursor,
+                Context.get(session, SessionViewAccess).current().cursor,
               ).toBe(Context.get(session, SessionLog).now());
             }),
           ),
