@@ -84,12 +84,14 @@ The conclusion (it must stay exported) still holds, for a different reason this
 run verified empirically: unexporting it and running `pnpm --filter
 @texra-ai/worldline typecheck` fails with
 `executeAgent.ts(270,7): error TS4023: Exported variable 'openAgent' has or is
-using name 'ToolUseOpening' ... but cannot be named.` The blocker is
-`openAgent` in `executeAgent.ts`, an exported variable whose inferred type flows
-through `openToolUse()` (which returns `ToolUseOpening` and is consumed
-cross-module by `executeAgent` and the suites). A thirteenth run should not
-re-chase this: it is blocked, and the blocker is `openAgent`, not
-`RUN_ROW_READS`.
+using name 'ToolUseOpening' ... but cannot be named.` The blocker is the export
+chain in `executeAgent.ts`, not `RUN_ROW_READS`. `openAgent` (line 270) is a
+module-local `const`, not itself exported; TypeScript labels it "Exported
+variable" because its type is reachable from the exported `executeAgent`
+(line 384) through the `OpenedAgent` alias (line 312). `openToolUse`
+(`runLoop.ts`) is exported and annotates its return as `ToolUseOpening`, so it is
+flagged too. Either way the interface is named by the exported surface and must
+stay exported. A thirteenth run should not re-chase this.
 
 ## Still open on the SDK-surface list (owner-gated or out of theme)
 
