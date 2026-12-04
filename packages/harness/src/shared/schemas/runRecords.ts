@@ -269,15 +269,11 @@ export const processExit = (end: ExecEnd): ProcessExit => ({
 });
 
 /**
- * One run's result as `readResult` answers it: its terminal fact, the
- * terminal fields absent while the run has not ended, and a process run's
- * exit once its command exited.
+ * One run's result as `readResult` answers it: its terminal result, with a
+ * process run's exit. A run that has not ended has no result.
  */
 export const RunResultSchema = RunEndSchema.mapFields(
-  Struct.assign({
-    outcome: Schema.optional(RunOutcomeSchema),
-    exit: Schema.optional(ProcessExitSchema),
-  }),
+  Struct.assign({ exit: Schema.optional(ProcessExitSchema) }),
 );
 /** One run's result as `readResult` answers it. */
 export type RunResult = typeof RunResultSchema.Type;
