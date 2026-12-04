@@ -47,7 +47,7 @@ import { capToolResultText } from '@tools/core/toolResultText';
 import type { McpServerConfig } from '@common/plugins/mcpServers';
 import { withLogChannel } from '@logger/effectLog';
 import type { ToolResult } from '@shared/schemas';
-import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
+import { joinMcpToolName } from '@shared/tools/toolDisplayName';
 import { errorResult, executed } from '@tools/core/result';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
 import { environment, ProjectEnvironment } from '@utils/system/nodeWorkspace';
@@ -99,7 +99,7 @@ const McpArgumentsSchema = Schema.Record(Schema.String, Schema.Unknown);
  * tools never collapse into one name.
  */
 function mcpToolName(server: string, tool: string): string {
-  const joined = `${MCP_TOOL_PREFIX}${server}__${tool}`;
+  const joined = joinMcpToolName(server, tool);
   const normalized = joined.replaceAll(INVALID_NAME_CHARS, '_');
   if (normalized === joined && normalized.length <= MAX_TOOL_NAME_LENGTH)
     return normalized;
