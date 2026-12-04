@@ -846,8 +846,9 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
 
 ### 8.3 Protocol
 
-- A request's id is part of its payload
-  (`agent/runtime/requests.ts#const { requestId } = payload.data`). A tool call's
+- A request's id is its row's, named beside the payload where it opens
+  (`agent/runtime/requests.ts#openRequest`); the payload holds only what is
+  asked. A tool call's
   request id is derived from the response, call, attempt and ordinal, so a
   call's requests are found from its rows
   (`shared/session/inFlight.ts#callRequestId`). A request cancelled by a stop
