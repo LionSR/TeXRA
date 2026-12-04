@@ -11,23 +11,27 @@ import { Effect, FileSystem, PlatformError } from 'effect';
 import { meansAbsent, writeFileAtomic } from '@texra-ai/worldline/node';
 import { TEXRA_STORAGE_DIR_NAME } from '@texra/platform/defaults/nodeStorage';
 import type { CliOutputFormat } from '@texra/shared/cliOutputFormat';
+import {
+  CLI_MODEL_SETTING,
+  CLI_OUTPUT_FORMAT_SETTING,
+  TEXRA_SETTINGS,
+} from '@texra/shared/settings/texraSettings';
 
 export interface InitAnswers {
   readonly model: string;
   readonly outputFormat: CliOutputFormat;
 }
 
-/** Canonical config shape written by `texra init` (a subset of CliConfigValues). */
-export interface InitConfigShape {
-  readonly 'texra.model': string;
-  readonly 'texra.outputFormat': CliOutputFormat;
-}
+/** The config `texra init` writes: each answer under the key its setting
+ *  row is stored at. */
+type InitConfig = Readonly<Record<string, string>>;
 
-/** Map wizard answers to the canonical config object. */
-export function buildInitConfig(answers: InitAnswers): InitConfigShape {
+/** Map wizard answers to the config object. */
+export function buildInitConfig(answers: InitAnswers): InitConfig {
+  const { storedKey } = TEXRA_SETTINGS.catalog;
   return {
-    'texra.model': answers.model,
-    'texra.outputFormat': answers.outputFormat,
+    [storedKey(CLI_MODEL_SETTING.key)]: answers.model,
+    [storedKey(CLI_OUTPUT_FORMAT_SETTING.key)]: answers.outputFormat,
   };
 }
 
@@ -51,7 +55,7 @@ function writeInitFileAtomic(
 
 export function writeInitConfig(
   filePath: string,
-  config: InitConfigShape,
+  config: InitConfig,
 ): Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem> {
   return FileSystem.FileSystem.use((fs) =>
     fs.makeDirectory(path.dirname(filePath), { recursive: true }),

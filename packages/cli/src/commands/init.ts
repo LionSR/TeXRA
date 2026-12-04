@@ -11,7 +11,6 @@ import {
   writeInitConfig,
   type GitignoreOutcome,
   type InitAnswers,
-  type InitConfigShape,
 } from '../runtime/platform/initConfig';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { writeTextStderr } from '../runtime/platform/logSinks';
@@ -28,8 +27,8 @@ import { cliResult, emitCliResult } from '../runtime/platform/output';
 interface InitSummary {
   readonly path: string;
   readonly model: string;
-  readonly outputFormat: InitConfigShape['texra.outputFormat'];
-  readonly config: InitConfigShape;
+  readonly outputFormat: InitAnswers['outputFormat'];
+  readonly config: Readonly<Record<string, string>>;
   readonly gitignore?: GitignoreOutcome;
   readonly warning?: {
     readonly model: string;
@@ -85,15 +84,16 @@ function initTextSummary(summary: InitSummary): string {
 
 function emitInitSummary(
   filePath: string,
-  config: InitConfigShape,
+  answers: InitAnswers,
+  config: Readonly<Record<string, string>>,
   models: readonly ModelOptionData[],
   gitignore: GitignoreOutcome | undefined,
 ) {
-  const warning = initWarning(config['texra.model'], models);
+  const warning = initWarning(answers.model, models);
   const summary: InitSummary = {
     path: filePath,
-    model: config['texra.model'],
-    outputFormat: config['texra.outputFormat'],
+    model: answers.model,
+    outputFormat: answers.outputFormat,
     config,
     gitignore,
     warning,
@@ -166,7 +166,7 @@ const runInit = Effect.fn('runInit')(function* (
     ? yield* ensureTexraGitignored(context.cwd)
     : undefined;
 
-  yield* emitInitSummary(filePath, config, models, gitignoreOutcome);
+  yield* emitInitSummary(filePath, answers, config, models, gitignoreOutcome);
 });
 
 export const initCommand = cliCommand('init', {
