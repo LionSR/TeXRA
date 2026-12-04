@@ -23,11 +23,6 @@ export const MCP_NAME_SEPARATOR = '__';
 /** Every harness MCP tool's name starts with this, then `<server>__<tool>`. */
 export const MCP_TOOL_PREFIX = `mcp${MCP_NAME_SEPARATOR}`;
 
-/** The harness's name for the tool `tool` of the MCP server `server`, as
- *  listed: `mcp__<server>__<tool>`. */
-export const joinMcpToolName = (server: string, tool: string): string =>
-  `${MCP_TOOL_PREFIX}${server}${MCP_NAME_SEPARATOR}${tool}`;
-
 /** Whether a declared MCP name is a server's wildcard, `mcp__<server>__*`:
  *  every tool the server lists. */
 export const isMcpServerWildcard = (name: string): boolean =>
