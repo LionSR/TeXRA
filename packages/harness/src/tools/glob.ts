@@ -41,6 +41,8 @@ interface GlobMatchInfo {
  *  or `?(` without an alternative is a wildcard before a parenthesis in a
  *  file name, such as `report*(1).pdf`. */
 const EXTGLOB = /[@!+]\(|[*?]\([^)/]*\|/;
+/** An escaped character or a bracket class, where a `(` is only itself. */
+const LITERAL_TEXT = /\\.|\[[^\]/]+\]/g;
 
 const runGlob = Effect.fn('GlobTool.execute')(function* (
   input: GlobInput,
@@ -53,7 +55,7 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
 
   // Refused, not matched: these would be read as literal text and find
   // nothing.
-  if (EXTGLOB.test(input.pattern)) {
+  if (EXTGLOB.test(input.pattern.replaceAll(LITERAL_TEXT, ''))) {
     return yield* new ToolError(
       `Glob pattern uses an extended group, which is not supported: "${input.pattern}". ` +
         `Write alternatives with braces, such as "**/*.{json,yaml}" or "{src,test}/**/*.ts".`,
