@@ -42,10 +42,10 @@ Landed:
 - The service counts its tasks over `Sessions.list`, and its own map of
   the sessions it opened (`ServiceProjects.opened`) is gone. `Sessions.list`
   now reads the session map's built entries (`builtSessions`,
-  `packages/harness/src/controllers/session/sessionLayer.ts`) and waits on
-  no session still opening, so a project's open cannot hold the hello
-  past the client's deadline; `closeAll` and `projects` keep
-  `listSessions`, which waits.
+  `packages/harness/src/controllers/session/sessionLayer.ts`) and, like the
+  service's map before it, waits on no session still opening, so the
+  hello keeps its timing; the gain is one registry instead of two.
+  `closeAll` and `projects` keep `listSessions`, which waits.
 - A session view names no session key: `SessionView.key` was read only by
   the updater rebuilding its own empty view, and with it the key
   parameters of `emptySessionView`, `makeSessionViewUpdater`,

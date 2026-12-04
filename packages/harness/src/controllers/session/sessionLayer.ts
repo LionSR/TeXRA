@@ -83,7 +83,7 @@ import { SessionWorkspace } from '@shared/session/sessionWorkspace';
 const CHANNEL = 'sessionLayer';
 
 /**
- * Which session an entry is: its storage root (`SessionView.key`), with what
+ * Which session an entry is: its storage root, with what
  * the opener supplied for building it. Equal and hashed by the root alone:
  * two opens of one root resolve one session, over what the first supplied,
  * and nothing store-bound is injected past that.

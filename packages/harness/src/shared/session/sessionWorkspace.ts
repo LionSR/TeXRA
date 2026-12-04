@@ -1,14 +1,13 @@
 /**
  * The workspace a session graph works on: the storage root of
  * `@platform/workspaceRoots`, provided per session by `sessionLayer.ts` from
- * the session's own roots and per remote view by `RemoteSessionView.layer` from
- * the session key on the wire. `SessionView.key` is `storage`, the same value
- * that keys both layer maps, so no case of the session view's update carries a
- * session key. Effect code reads roots from context, which is why the process
- * ever had an async-local carrier to retire: Effect's scheduler drains many
- * fibers' continuations in one turn, so ambient state bleeds across fibers. The
- * storage root is the one fact every graph has; the config provider rides along
- * for the process reader's replay-time transcript-verbosity input. A webview
+ * the session's own roots. A session view needs no root: neither the view nor
+ * its update carries a session key. Effect code reads roots from context,
+ * which is why the process ever had an async-local carrier to retire:
+ * Effect's scheduler drains many fibers' continuations in one turn, so
+ * ambient state bleeds across fibers. The storage root is the one fact every
+ * graph has; the config provider rides along for the process reader's
+ * replay-time transcript-verbosity input. A webview
  * has no config provider; the process reader carries that input through the
  * replay wire.
  */

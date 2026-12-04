@@ -47,8 +47,8 @@ import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 interface DesktopProjectFacts {
-  /** The session key: the storage root the session view's `SessionView.key`
-   *  carries, and the project's name on every renderer message. */
+  /** The session key: the project's storage root (`roots.storage`), and
+   *  the project's name on every renderer message. */
   readonly key: string;
   /** What the rail, notifications, and the window title print for it,
    *  derived from its storage and workspace roots as the window's snapshot
