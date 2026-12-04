@@ -70,27 +70,6 @@ export type ApprovalHandler = (
   request: PendingRequest,
 ) => Effect.Effect<RequestDecision, Error>;
 
-/** How a root's session is opened. A later open of the same root gets the
- *  session already there, and must ask for the same store: one that
- *  differs fails with `SessionOptionsConflict`. What `answeredFromView`
- *  says is read only by the open that builds the session. */
-export interface OpenOptions {
-  /** Keep the session's history in the root's SQLite store (under
-   *  `roots.storage`, the store every host keeps), so a later process
-   *  reopens it and resumes its runs. Absent, the store is in memory and
-   *  ends with the session. */
-  readonly persistent?: boolean;
-  /**
-   * True when a person is present to answer the runs' requests from the
-   * view (`request.decide`), as in an editor window. Absent or false,
-   * nobody can answer until a host with an `approve` handler attaches
-   * ({@link Session.attach}), so every request is denied. A session
-   * resumes nothing at open either way: a run a closed or crashed process
-   * left unfinished is listed as interrupted and continues on a resume.
-   */
-  readonly answeredFromView?: boolean;
-}
-
 /**
  * A host attached to a session ({@link Session.attach}): the presentation
  * surface it serves, and the answer it gives the runs' requests. With no

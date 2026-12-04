@@ -176,7 +176,7 @@ export const sessionOwnersLayer = (
       );
       // The session's presentation host, disposed after the runs.
       const interactions = yield* Interactions.make(
-        open.approvalPromptsUnavailable,
+        open.answeredFromView !== true,
       );
       // A feed of the store that stopped is told to the person, once.
       yield* store.feedStopped.pipe(
