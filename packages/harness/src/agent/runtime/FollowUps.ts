@@ -143,6 +143,15 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     const parts: (InputPart | StoredInputPart)[] = [];
     const kinds: (readonly MediaAttachmentKind[])[] = [];
     const now = yield* Clock.currentTimeMillis;
+    // The batch's media bytes, held by address: read once, for the checks
+    // that ask them and the pages of a PDF.
+    const blobs = yield* log.blobs(
+      followUps.flatMap(({ content }) =>
+        'delivery' in content
+          ? []
+          : (content.media ?? []).map(({ digest }) => digest),
+      ),
+    );
     // A note the run wrote to itself is framed here as a delivery is.
     const notes = new Map(wakeNotes(followUps).map((note) => [note.id, note]));
     for (const { followUpId, content } of followUps) {
@@ -158,7 +167,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
       });
       const badges: MediaAttachmentKind[] = [];
       for (const { name, mimeType, digest } of content.media ?? []) {
-        const part = storedMediaPart(mimeType, digest, bound);
+        const part = storedMediaPart(mimeType, digest, blobs(digest), bound);
         if (part !== null) {
           parts.push(part);
           if (part.kind === 'image' || part.kind === 'document')
@@ -167,8 +176,9 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
           mimeType === 'application/pdf' &&
           bound.config.capabilities.supportsVision
         ) {
-          const base64 = (yield* log.blobs([digest]))(digest);
-          const pages = yield* Effect.result(storedPdfPages(name, base64));
+          const pages = yield* Effect.result(
+            storedPdfPages(name, blobs(digest)),
+          );
           if (Result.isSuccess(pages)) {
             parts.push(...pages.success);
             badges.push('document');

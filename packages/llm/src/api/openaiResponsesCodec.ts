@@ -1,6 +1,3 @@
-// Node imports
-import { Buffer } from 'node:buffer';
-
 // Third-party imports
 import { Effect, Result, Schema, Stream } from 'effect';
 import OpenAI from 'openai';
@@ -31,7 +28,7 @@ import {
 } from './openaiResponsesWire.js';
 import { assembleTurn, type AssemblyOptions } from './assembleTurn.js';
 import type { TurnEvent, TurnResult } from '../turn.js';
-import { ImageMimeTypeSchema } from '../protocol.js';
+import { takesImageInput } from '../protocol.js';
 import { type InputPart, type Part, type PartEvent } from './parts.js';
 
 type Append = Extract<PartEvent, { kind: 'append' }>;
@@ -206,49 +203,6 @@ const RESPONSES_IMAGE_DETAIL = {
 >;
 
 /**
- * How many image frames a GIF holds, by walking its blocks, or `null` when
- * the bytes are not a well-formed GIF. Only the structure is read: the
- * header, the optional colour tables, then extension and image blocks and
- * their data sub-blocks up to the trailer.
- */
-function gifFrameCount(bytes: Uint8Array): number | null {
-  const header = String.fromCharCode(...bytes.subarray(0, 6));
-  const screenFlags = bytes.at(10);
-  const gif = header === 'GIF87a' || header === 'GIF89a';
-  if (bytes.length < 13 || screenFlags === undefined || !gif) return null;
-  const tableSize = (flags: number): number =>
-    flags & 0x80 ? 3 * 2 ** ((flags & 0x07) + 1) : 0;
-  let offset = 13 + tableSize(screenFlags);
-  const skipSubBlocks = (): boolean => {
-    for (;;) {
-      const size = bytes.at(offset);
-      if (size === undefined) return false;
-      offset += 1;
-      if (size === 0) return true;
-      offset += size;
-    }
-  };
-  let frames = 0;
-  for (;;) {
-    const block = bytes.at(offset);
-    if (block === undefined) return null;
-    if (block === 0x3b) return frames;
-    if (block === 0x21) {
-      offset += 2;
-      if (!skipSubBlocks()) return null;
-    } else if (block === 0x2c) {
-      const imageFlags = bytes.at(offset + 9);
-      if (imageFlags === undefined) return null;
-      frames += 1;
-      offset += 10 + tableSize(imageFlags) + 1;
-      if (!skipSubBlocks()) return null;
-    } else {
-      return null;
-    }
-  }
-}
-
-/**
  * One canonical input part as Responses content. Inline bytes travel as a
  * data URL; a document this binding already uploaded travels as its live
  * file id. An image outside the formats Responses takes is refused here,
@@ -262,13 +216,7 @@ export const responsesContent = Effect.fn('llm.responses.content')(function* (
     case 'text':
       return { type: 'input_text', text: part.text };
     case 'image': {
-      // Lowercased, and a GIF must also be a single frame.
-      const mimeType = part.mimeType.toLowerCase();
-      if (
-        !Schema.is(ImageMimeTypeSchema)(mimeType) ||
-        (mimeType === 'image/gif' &&
-          gifFrameCount(Buffer.from(part.base64, 'base64')) !== 1)
-      )
+      if (!takesImageInput('openai-responses', part))
         return yield* new ModelError({
           kind: 'invalid-request',
           message:
@@ -282,7 +230,7 @@ export const responsesContent = Effect.fn('llm.responses.content')(function* (
           part.detail === undefined
             ? 'auto'
             : RESPONSES_IMAGE_DETAIL[part.detail],
-        image_url: `data:${mimeType};base64,${part.base64}`,
+        image_url: `data:${part.mimeType.toLowerCase()};base64,${part.base64}`,
       };
     }
     case 'document': {

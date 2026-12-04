@@ -43,6 +43,7 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import {
   IMAGE_LIMITS,
   takesImageInput,
+  takesImageType,
   TurnProtocolSchema,
   type InputPart,
 } from '@texra-ai/llm';
@@ -176,9 +177,11 @@ const partsForFile = Effect.fn('mediaInput.file')(function* (
     });
   }
   if (!capabilities.supportsVision) return skipped('images');
-  if (!takesImageInput(origin.protocol, mimeType))
+  if (!takesImageType(origin.protocol, mimeType))
     return skipped(`${mimeType} images`);
   const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
+  if (!takesImageInput(origin.protocol, { mimeType, base64 }))
+    return skipped(`this ${mimeType} image`);
   return { parts: [{ kind: 'image', mimeType, base64 }], kinds: ['image'] };
 });
 
@@ -245,20 +248,21 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
           return { media: entry, blob: { digest: entry.digest } };
         const path = pathToLocationIn(roots.workspace, entry).absolutePath;
         const mimeType = getMimeType(path);
+        const unsupported = new MediaConversionFailed({
+          message: `Unsupported media file: ${entry}`,
+        });
+        if (mimeType === null) return yield* unsupported;
+        const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
+        const digest = blobAddress(base64);
         if (
-          mimeType === null ||
           !TurnProtocolSchema.literals.some((protocol) =>
-            storedMediaPart(mimeType, '', {
+            storedMediaPart(mimeType, digest, base64, {
               config: { capabilities: EVERY_MEDIUM },
               origin: { protocol },
             }),
           )
         )
-          return yield* new MediaConversionFailed({
-            message: `Unsupported media file: ${entry}`,
-          });
-        const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
-        const digest = blobAddress(base64);
+          return yield* unsupported;
         return {
           media: { name: getBasename(path), mimeType, digest },
           blob: { digest, text: base64 },
@@ -282,15 +286,16 @@ const EVERY_MEDIUM: MediaModel['config']['capabilities'] = {
 };
 
 /**
- * Bytes the store holds under `digest` (a captured attachment), as the
- * history's part naming them, or null when the binding carries no such
- * attachment inline. Null is a degradation the model can't see, so the
+ * Bytes the store holds under `digest` (`base64`, a captured attachment),
+ * as the history's part naming them, or null when the binding carries no
+ * such attachment inline: an image is asked about with its bytes. Null is a degradation the model can't see, so the
  * caller names it in the transcript. An upload is no way around it: a file
  * id only ever stands in for bytes the binding already takes.
  */
 export function storedMediaPart(
   mimeType: string,
   digest: string,
+  base64: string,
   { config: { capabilities }, origin }: MediaModel,
 ): StoredMediaPart | null {
   if (mimeType === 'application/pdf') {
@@ -300,7 +305,7 @@ export function storedMediaPart(
   }
   if (isImageMimeType(mimeType)) {
     return capabilities.supportsVision &&
-      takesImageInput(origin.protocol, mimeType)
+      takesImageInput(origin.protocol, { mimeType, base64 })
       ? { kind: 'image', mimeType, digest }
       : null;
   }
