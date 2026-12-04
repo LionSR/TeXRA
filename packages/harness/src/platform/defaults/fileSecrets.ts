@@ -28,10 +28,7 @@ import { SecretsFailed, type SecretsOperation } from '@texra-ai/llm';
 import { withLogChannel } from '@logger/effectLog';
 import type { PlatformSecrets } from '@platform/secrets';
 import { nodeFileServices } from '@utils/files/fsDurability';
-import {
-  meansAbsent,
-  fileWatchRetrySchedule,
-} from '@utils/files/fsEntryExists';
+import { meansAbsent } from '@utils/files/fsEntryExists';
 import { IS_WINDOWS } from '@utils/system/platformPaths';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import {
@@ -45,6 +42,19 @@ const FILE_MODE = 0o600;
 /** This prefix cannot occur in an encoded key: a percent escape has two
  *  hexadecimal digits. */
 const STAGED_PREFIX = '%staged-';
+
+/**
+ * Restart schedule for an `fs.watch` stream: up to 5 retries, 1 s doubling,
+ * and only for `Unknown` platform errors (a missing or denied directory will
+ * not fix itself, so those end the stream).
+ */
+const fileWatchRetrySchedule = Schedule.exponential('1 second').pipe(
+  Schedule.upTo({ times: 5 }),
+  Schedule.while(
+    ({ input }: { readonly input: PlatformError.PlatformError }) =>
+      input.reason._tag === 'Unknown',
+  ),
+);
 
 /** One lane per key file, so this process's writes of one key keep their
  *  call order. */

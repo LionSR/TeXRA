@@ -15,10 +15,11 @@ import { Effect } from 'effect';
 
 // Local imports
 import {
-  buildErrorLogData,
+  failureIn,
   normalizeProviderError,
 } from '@common/errors/sdkError/providerErrorFormat';
 import { logFailure } from '@logger/effectLog';
+import { toErrorMessage } from '@utils/errors/errorMessage';
 import {
   MESSAGE_TYPES,
   type CompactionActivityData,
@@ -188,4 +189,21 @@ export function logContextManagementEvent(
   data: ContextManagementData,
 ): void {
   trace.info(text, { messageType: MESSAGE_TYPES.CONTEXT_MANAGEMENT, data });
+}
+
+/** What an error row carries: a model failure's verdict, else the error's
+ *  message, with where it happened. */
+function buildErrorLogData(err: unknown, context?: ErrorContext): ErrorLogData {
+  const found = failureIn(err);
+  const where = {
+    ...(context?.operation !== undefined && { operation: context.operation }),
+    ...(context?.model !== undefined && { model: context.model }),
+  };
+  if (found.kind === 'model') return { failure: found.failure, ...where };
+  const rawMessage = toErrorMessage(err);
+  return {
+    message: found.message,
+    ...(rawMessage !== found.message && { rawMessage }),
+    ...where,
+  };
 }

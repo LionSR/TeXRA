@@ -1,16 +1,11 @@
 import { ModelError } from '@texra-ai/llm';
 
 import {
-  type ErrorContext,
-  type ErrorLogData,
   type ModelFailure,
   modelFailureMessage,
   type ProviderError,
 } from '@shared/schemas';
-import {
-  extractErrorMessage,
-  toErrorMessage,
-} from '@utils/errors/errorMessage';
+import { extractErrorMessage } from '@utils/errors/errorMessage';
 
 import { AgentError, RouteUnavailable } from '../agentErrors';
 import { findInCauseChain, isDiskFullError } from '../errorPredicates';
@@ -88,24 +83,5 @@ export function normalizeProviderError(err: unknown): ProviderError {
     message: modelFailureMessage(found.failure),
     failure: found.failure,
     ...(vendor?.cause !== undefined && { rawErrorBody: vendor.cause }),
-  };
-}
-
-/** Builds consistent error data for logging with MESSAGE_TYPES.ERROR. */
-export function buildErrorLogData(
-  err: unknown,
-  context?: ErrorContext,
-): ErrorLogData {
-  const found = failureIn(err);
-  const where = {
-    ...(context?.operation !== undefined && { operation: context.operation }),
-    ...(context?.model !== undefined && { model: context.model }),
-  };
-  if (found.kind === 'model') return { failure: found.failure, ...where };
-  const rawMessage = toErrorMessage(err);
-  return {
-    message: found.message,
-    ...(rawMessage !== found.message && { rawMessage }),
-    ...where,
   };
 }

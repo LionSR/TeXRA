@@ -34,7 +34,6 @@ import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { RunRows } from '@shared/session/runRowsShape';
 import { SessionLog } from '@shared/session/runHistory';
 import type { NonStateDraft } from '@shared/session/sessionEvents';
-import { parseWorkingDirectory } from '@tools/pathResolution';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
@@ -53,7 +52,10 @@ import { agentRunLayer, type RunLaunch } from './run/AgentRun';
 import { LabelsRootRuns, withSessionDescription } from './sessionDescription';
 import { type AgentRunServices, type Launch, LaunchKeys } from './runRegistry';
 import type { RunReport } from './runReport';
-import type { PreparedAgentDefinition } from './AgentLaunchContext';
+import {
+  parseWorkingDirectory,
+  type PreparedAgentDefinition,
+} from './AgentLaunchContext';
 
 const CHANNEL = 'executeAgent';
 

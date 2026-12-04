@@ -709,7 +709,7 @@ function applyRunEvent(
     case 'run.config': {
       // A process has no model; any other run is on its newest config's.
       const { config } = event;
-      // Trimmed, as its tool calls resolve it (`parseWorkingDirectory`).
+      // Trimmed, as its launch reads it (`parseWorkingDirectory`).
       const workingDirectory = config.workingDirectory?.trim();
       const kept = config.model ?? run.model;
       const model = run.identity.kind === 'process' ? null : kept;
