@@ -1,9 +1,10 @@
 /**
- * {@link ownerProcessLayer}: the process services and the `SessionOwner` over
- * a `LayerMap` of sessions, one per storage root, each entry the root-scoped
- * graph and the session's owners over it, each served as its own service.
- * Two opens of a root return one session; an open borrows, `close` finishes
- * and releases, and the layer's release closes whatever is still open.
+ * {@link processServicesLayer}: the process services and the {@link SessionMap}
+ * of sessions, one per storage root, each entry the root-scoped graph and the
+ * session's owners over it, each served as its own service; and the programs
+ * over that map that `Sessions` (`sessionPrograms.ts`) opens, lists and
+ * closes sessions with. Two opens of a root return one session; an open
+ * borrows, a close finishes and releases.
  */
 import {
   Context,
@@ -25,7 +26,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { makeRetryGate, RouteRetries } from '@agent/runtime/ModelRetryGate';
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
-import { SessionOwner, type SessionServices } from '@agent/runtime/rootLaunch';
+import type { SessionServices } from '@agent/runtime/rootLaunch';
 import {
   SESSION_CLOSE_DEADLINE_MS,
   sessionEventsLayer,
@@ -139,9 +140,10 @@ const sessionGraphLayer = (key: SessionKey) => {
  * One session per root, held by the map until `close` releases it or the
  * runtime goes. Opens borrow (released at once) and the idle lifetime is
  * infinite, so the application, never a reader's detachment, ends a session.
- * Entries are `Layer.fresh`, else roots share one session view.
+ * Entries are `Layer.fresh`, else roots share one session view. Only
+ * `Sessions` and the test kernel read it, through the programs below.
  */
-class SessionMap extends Context.Service<
+export class SessionMap extends Context.Service<
   SessionMap,
   LayerMap.LayerMap<
     SessionKey,
@@ -170,10 +172,14 @@ class SessionMap extends Context.Service<
  *  meanwhile took that entry, then held a session the close shut under it. */
 const rootLanes = new Map<string, PerKeyLane>();
 
-/** The session of `open`'s root: built now, or the one already open. A
- *  build that fails leaves no entry behind (the map would otherwise answer
- *  every later open of the root with the cached failure). */
-const openSession = (open: SessionHandleInit) =>
+/** The session of `open`'s root: built now, or the one already open, which
+ *  `open` is read only to build: a later opener of the same root gets the
+ *  session the first one built, and one asking for the other store is
+ *  refused. A build that fails leaves no entry behind (the map would
+ *  otherwise answer every later open of the root with the cached failure).
+ *  The session returned (its services, as a context) is borrowed access
+ *  with no disposal obligation: a close is how a session ends. */
+export const openSession = (open: SessionHandleInit) =>
   Effect.gen(function* () {
     const sessions = yield* SessionMap;
     const key = new SessionKey(open);
@@ -193,7 +199,7 @@ const openSession = (open: SessionHandleInit) =>
 
 /** Every session the map holds, entries still building waited for at once
  *  within the close budget; one released, or opening past it, is skipped. */
-const listSessions = Effect.gen(function* () {
+export const listSessions = Effect.gen(function* () {
   const sessions = yield* SessionMap;
   const entries = yield* Effect.forEach(
     yield* RcMap.keys(sessions.rcMap),
@@ -229,7 +235,7 @@ const unopenedEntry =
 
 /** The session held for `root`, if the map holds one: an entry still building
  *  is waited for, never skipped, which is what lets a close issued right after
- *  an open find the session (`SessionOwner.open`). Builds nothing. */
+ *  an open find the session ({@link openSession}). Builds nothing. */
 const heldSession = Effect.fn('heldSession')(function* (root: string) {
   const sessions = yield* SessionMap;
   const keys = yield* RcMap.keys(sessions.rcMap);
@@ -245,15 +251,17 @@ const heldSession = Effect.fn('heldSession')(function* (root: string) {
 });
 
 /**
- * Close the session of one root, the one way a session ends: refuse new
- * runs; interrupt every run and wait for its fiber to exit within its
- * budget ({@link SESSION_CLOSE_DEADLINE_MS}); release the entry, whose
+ * Close the session of one root, the one way a session ends, and never
+ * another root's: refuse new runs; interrupt every run and wait for its
+ * fiber to exit within its budget ({@link SESSION_CLOSE_DEADLINE_MS});
+ * release the entry, whose
  * finalizers flush and unwind. A close writes no stop and no end: each run
  * is left as its rows stand and reads as interrupted, resumable, at the
  * next open, as after a crash. One still live past the budget is reported
  * abandoned. Uninterruptible: the budget is its one cancellation, and
- * every step after it still runs. */
-const closeSession = (root: string) =>
+ * every step after it still runs. A root with no open session reports
+ * nothing abandoned. */
+export const closeSession = (root: string) =>
   Effect.gen(function* () {
     const sessions = yield* SessionMap;
     const held = yield* heldSession(root);
@@ -323,14 +331,14 @@ export type NodeServices =
   | Path.Path
   | ChildProcessSpawner;
 
-/** The process services and the {@link SessionOwner} over the session map
- *  (one session per storage root), which the public `processLayer` serves
- *  its `Sessions` over, with the project stores and the process's identity
- *  that its cold reads take; `processLayer`'s type serves neither. The
- *  table is the one that composition validated. The filesystem, path and
- *  child-process spawner are whoever builds the layer's, served on to every
- *  session and run. */
-export function ownerProcessLayer(
+/** The process services and the {@link SessionMap} (one session per storage
+ *  root), which the public `processLayer` serves its `Sessions` over, with
+ *  the catalog's owner its shutdown drains and the project stores and the
+ *  process's identity that its cold reads take; `processLayer`'s type serves
+ *  none of them. The table is the one that composition validated. The
+ *  filesystem, path and child-process spawner are whoever builds the
+ *  layer's, served on to every session and run. */
+export function processServicesLayer(
   {
     storageRoot,
     settings,
@@ -343,7 +351,7 @@ export function ownerProcessLayer(
   }: Omit<ProcessServicesOptions, 'plugins'>,
   table: ToolTable,
 ): Layer.Layer<
-  RunServices | ToolCatalog | SessionOwner | ProjectDatabases,
+  RunServices | ToolCatalog | ToolCatalogOwner | SessionMap | ProjectDatabases,
   never,
   NodeServices
 > {
@@ -367,8 +375,7 @@ export function ownerProcessLayer(
     Layer.provideMerge(appState.pipe(Layer.orDie)),
     Layer.provideMerge(AppSignals.layer),
   );
-  return sessionOwnerLayer.pipe(
-    Layer.provideMerge(SessionMap.layer),
+  return SessionMap.layer.pipe(
     Layer.provideMerge(processStoresLayer(settings)),
     Layer.provideMerge(projectDatabaseLayer),
     // The usage log's own lifetime: its sender and ticker run with this
@@ -404,36 +411,17 @@ export function ownerProcessLayer(
 }
 
 /**
- * The owner over the map: each method runs on its caller's fiber with the
- * map provided. The shutdown (`closeAll`) drains the plugins first: what a
- * plugin's process-wide work took in (a GitHub poll round's delivery) lands
- * before the sessions close. One session's close drains nothing, because a
- * drain ends that work for every session of the process. Its release
- * closes what is still open before the map's own release unwinds the
- * entries.
+ * A process shutdown's close: drain what the plugins' pollers accepted (a
+ * GitHub poll round's delivery lands before the sessions close), then close
+ * every held session at once, each under its close budget. One session's
+ * close drains nothing, because a drain ends that work for every session of
+ * the process.
  */
-const sessionOwnerLayer = Layer.effect(
-  SessionOwner,
-  Effect.gen(function* () {
-    const map = yield* SessionMap;
-    const catalog = yield* ToolCatalogOwner;
-    const withMap = <A, E>(
-      effect: Effect.Effect<A, E, SessionMap>,
-    ): Effect.Effect<A, E> => Effect.provideService(effect, SessionMap, map);
-    const closeAll = Effect.gen(function* () {
-      yield* catalog.drain;
-      return yield* Effect.forEach(
-        yield* listSessions,
-        (session) => closeSession(Context.get(session, SessionRoots).storage),
-        { concurrency: 'unbounded' },
-      );
-    }).pipe(withMap);
-    yield* Effect.addFinalizer(() => Effect.asVoid(closeAll));
-    return {
-      open: (init) => withMap(openSession(init)),
-      list: withMap(listSessions),
-      close: (root) => withMap(closeSession(root)),
-      closeAll,
-    };
-  }),
-);
+export const closeAllSessions = Effect.gen(function* () {
+  yield* (yield* ToolCatalogOwner).drain;
+  return yield* Effect.forEach(
+    yield* listSessions,
+    (session) => closeSession(Context.get(session, SessionRoots).storage),
+    { concurrency: 'unbounded' },
+  );
+});

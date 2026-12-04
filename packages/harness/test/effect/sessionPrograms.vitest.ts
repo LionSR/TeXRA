@@ -35,7 +35,6 @@ import { generateRunId, type RunId } from '@texra-ai/worldline/schemas';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { GOLDEN_AGENTS } from '@cli/runtime/models/validationAgents';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import { SessionOwner, type SessionServices } from '@agent/runtime/rootLaunch';
 import {
   crashedCopy,
   persistentTestSession,
@@ -47,19 +46,7 @@ import {
   validationHost,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
-import { makeSessions } from '../../src/effect/sessionPrograms';
-
-/** `session` as the package hands it to an embedder (`Sessions.open`),
- *  launching under the block's session owner. */
-const packageSession = (session: Context.Context<SessionServices>) =>
-  Effect.gen(function* () {
-    const owner = yield* SessionOwner;
-    const sessions = makeSessions(
-      { ...owner, open: () => Effect.succeed(session) },
-      () => Effect.succeed([]),
-    );
-    return yield* sessions.open((yield* FakeHost).roots);
-  });
+import { sessionOf } from '../../src/effect/sessionPrograms';
 
 /** The stored data of a `run.end` row, as far as these cases read it. */
 const RunEndData = Schema.fromJsonString(
@@ -116,9 +103,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
             // the child's opening and first response committed, the call open.
             const { parent, child, storage } = yield* Effect.scoped(
               Effect.gen(function* () {
-                const sdk = yield* packageSession(
-                  yield* persistentTestSession(roots),
-                );
+                const sdk = sessionOf(yield* persistentTestSession(roots));
                 const faults = yield* sessionStoreFaults(roots.storage);
                 const run = yield* sdk.start({
                   ...GOLDEN_AGENTS.golden_parent,
@@ -161,7 +146,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
               ...storedRows(storage).map((row) => row.commit),
             );
 
-            const sdk = yield* packageSession(
+            const sdk = sessionOf(
               yield* persistentTestSession({ ...roots, storage }),
             );
             // The embedder's own listener on the child, attached first.
@@ -193,9 +178,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
         () =>
           Effect.gen(function* () {
             const { roots } = yield* FakeHost;
-            const sdk = yield* packageSession(
-              yield* persistentTestSession(roots),
-            );
+            const sdk = sessionOf(yield* persistentTestSession(roots));
             const faults = yield* sessionStoreFaults(roots.storage);
             const opening = yield* faults.holdNext('appendAll', 'run.start');
             const launch = yield* Effect.forkChild(
@@ -243,7 +226,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
           Effect.gen(function* () {
             const { roots } = yield* FakeHost;
             const session = yield* persistentTestSession(roots);
-            const sdk = yield* packageSession(session);
+            const sdk = sessionOf(session);
             const faults = yield* sessionStoreFaults(roots.storage);
             const opening = yield* faults.holdNext('appendAll', 'run.start');
             const launch = yield* Effect.forkChild(
@@ -294,9 +277,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
 
             // The session closes, and a reopen holds nothing of the run.
             yield* Sessions.use((sessions) => sessions.close(roots));
-            const reopened = yield* packageSession(
-              yield* persistentTestSession(roots),
-            );
+            const reopened = sessionOf(yield* persistentTestSession(roots));
             expect(reopened.held()).toStrictEqual([]);
             // The view fills in as the reopened session reads its store.
             const shown = yield* Stream.concat(
@@ -316,9 +297,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
       it.effect('refuses a launch whose stop came before it started', () =>
         Effect.gen(function* () {
           const { roots } = yield* FakeHost;
-          const sdk = yield* packageSession(
-            yield* persistentTestSession(roots),
-          );
+          const sdk = sessionOf(yield* persistentTestSession(roots));
           // A host mints the id, and a stop can reach the session before
           // the launch does: no rows exist yet, and none ever run.
           const runId = generateRunId();
@@ -344,9 +323,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
         () =>
           Effect.gen(function* () {
             const { roots } = yield* FakeHost;
-            const sdk = yield* packageSession(
-              yield* persistentTestSession(roots),
-            );
+            const sdk = sessionOf(yield* persistentTestSession(roots));
             const faults = yield* sessionStoreFaults(roots.storage);
             yield* faults.failNext('appendAll', 'run.end');
             // One run, so the refused end is its own.
@@ -367,9 +344,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
         () =>
           Effect.gen(function* () {
             const { roots } = yield* FakeHost;
-            const sdk = yield* packageSession(
-              yield* persistentTestSession(roots),
-            );
+            const sdk = sessionOf(yield* persistentTestSession(roots));
             const run = yield* sdk.start({
               ...GOLDEN_AGENTS.golden_parent,
               instruction: 'Read the notes, plan, delegate.',

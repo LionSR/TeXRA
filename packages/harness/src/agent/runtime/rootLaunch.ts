@@ -1,4 +1,4 @@
-import { Context, Effect } from 'effect';
+import { Effect } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
 import {
@@ -11,13 +11,7 @@ import {
   NO_APPROVAL_GRANTS,
   type ApprovalPolicyLimit,
 } from '@shared/approvalBypassKind';
-import type {
-  AgentConfig,
-  CommitOrdinal,
-  RunId,
-  SessionCloseReport,
-} from '@shared/schemas';
-import type { SessionOpenError } from '@shared/session/database';
+import type { AgentConfig, CommitOrdinal, RunId } from '@shared/schemas';
 import type { StartOptionsSchema } from '@shared/session/runtimeRequest';
 import {
   type Approvals,
@@ -35,7 +29,6 @@ import {
 import { servableHelperModel } from './helperModelName';
 import { type LaunchRejection, RunRegistry } from './runRegistry';
 import type { SecretsFailed } from '@texra-ai/llm';
-import type { SessionHandleInit } from './SessionHandle';
 import type { Interactions } from './HostInteractions';
 import type { ProjectTools } from './loop/step';
 import type { SessionRequests } from './requests';
@@ -59,35 +52,6 @@ export type SessionServices =
   | SessionRoots
   | WorkspaceFs
   | StorageFs;
-
-/** The process's session owner: one session per workspace storage root,
- *  served by `processLayer` over the `LayerMap` that owns every session's
- *  lifetime. Hosts and embedders open sessions through `Sessions`, which
- *  reads this owner; only `Sessions` and the test kernel read it directly.
- *  The session `open` returns (its services, as a context) is borrowed
- *  access with no disposal obligation: `close` is how a session ends, and
- *  the process layer's own release closes whatever is still open. */
-export class SessionOwner extends Context.Service<
-  SessionOwner,
-  {
-    /** The session of `init.roots`' storage root: the one already open
-     *  there, or built now over `init`, which is read only then: a later
-     *  opener of the same root gets the session the first one built. */
-    readonly open: (
-      init: SessionHandleInit,
-    ) => Effect.Effect<Context.Context<SessionServices>, SessionOpenError>;
-    /** Every session the owner holds, waiting within the close budget. */
-    readonly list: Effect.Effect<readonly Context.Context<SessionServices>[]>;
-    /** Close a storage root's session: refuse new runs, stop its own ones
-     *  and wait inside `SESSION_CLOSE_DEADLINE_MS`, report those still
-     *  live abandoned, flush, release. A root with no open session reports
-     *  `finished`. Never touches another root's session. */
-    readonly close: (root: string) => Effect.Effect<SessionCloseReport>;
-    /** A process shutdown's close: drain what the plugins' pollers accepted,
-     *  then close every held session at once, under one deadline. */
-    readonly closeAll: Effect.Effect<readonly SessionCloseReport[]>;
-  }
->()('@texra-ai/worldline/SessionOwner') {}
 
 /** A root launch as `session.start` hands it over: the configuration it
  *  resolved, the run id it minted, the start's options in its own words
