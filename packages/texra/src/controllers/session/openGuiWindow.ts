@@ -67,11 +67,7 @@ import {
   ProgressApiKeyRetryController,
 } from '@texra/controllers/progressView/ProgressApiKeyRetryController';
 import { linkOutage, type ServiceLink } from '@texra/controllers/server/client';
-import {
-  attachWindowHost,
-  type WindowClient,
-  type WindowHost,
-} from '@texra/controllers/server/windowHost';
+import type { WindowHost } from '@texra/controllers/server/windowHost';
 import { texraGuideUrl } from '@ui/copy/guide';
 import { HISTORY_SOURCES } from '@ui/copy/onboarding';
 import { pickLauncherFiles, type OpenFilesDialog } from './launcherFilePicker';
@@ -104,16 +100,25 @@ import {
 } from '@texra/controllers/session/hostCallFailure';
 
 /** A window's runs: its project's session, wherever its runs run (here,
- *  or in the background service), and the link the window attaches
- *  through (this process's windows, or the service's). */
+ *  or in the background service), and how the window offers its host to
+ *  them. */
 export interface GuiSession {
   readonly session: Session;
-  readonly link: ServiceLink<WindowClient>;
-  /** Where the runs run, decided once at open: in the service, or in this
-   *  process with why when the window has a folder the service would hold
-   *  (it was out of reach); null for a window with no folder, which the
-   *  service never holds. */
-  readonly where: 'service' | { readonly local: string | null };
+  /** Attach the window's host for the caller's scope, to the service or to
+   *  this process's windows, where the runs run; `focused` emits when the
+   *  window gains focus. Returns once the host is attached, or the link
+   *  refused it. */
+  readonly attachHost: (
+    window: WindowHost,
+    focused: Stream.Stream<void>,
+  ) => Effect.Effect<void, never, Scope.Scope>;
+  /** Where the runs run, decided once at open: in the service, through
+   *  its link, or in this process with why when the window has a folder
+   *  the service would hold (it was out of reach); null for a window with
+   *  no folder, which the service never holds. */
+  readonly where:
+    | { readonly service: ServiceLink }
+    | { readonly local: string | null };
   /** The write of a project file on a person's word (the editor's save, an
    *  accept), run where the runs run: one process reads, decides and writes
    *  a file, under one write lane. */
@@ -297,7 +302,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   // through this process's own windows, or in the service, whose runs ask
   // it for the same. Its own failures before a run opens, it presents
   // itself.
-  const workspace = roots.workspace ?? roots.storage;
   const signals = yield* AppSignals;
   const secrets = yield* Secrets;
   // A notice's buttons run the verbs the window's requests run. The session
@@ -327,18 +331,16 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       }),
   };
   const present = presenterOn(window);
-  yield* Effect.forkScoped(
-    attachWindowHost(runs.link, workspace, window, ports.focus.gained),
-  );
+  yield* Effect.forkScoped(runs.attachHost(window, ports.focus.gained));
   // The banner says where the window's tasks run when it is not where the
   // user expects: a folder's tasks running here, because the service was
   // out of reach at open; or, while a service window's link holds no
   // service, why (reaching it again, or refused by a newer TeXRA), so the
   // view never sits frozen without saying so.
   const { where } = runs;
-  if (where === 'service')
+  if ('service' in where)
     yield* Effect.forkScoped(
-      Stream.runForEach(linkOutage(runs.link), (reason) =>
+      Stream.runForEach(linkOutage(where.service), (reason) =>
         snapshot.setServiceBanner(
           reason === null ? null : { kind: 'offline', reason },
         ),

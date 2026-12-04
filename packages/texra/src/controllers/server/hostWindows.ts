@@ -4,7 +4,7 @@
  * file's diagnostics, an inline criticism, a PDF to open, a notice) is
  * answered by a window of that session's project. The service's windows
  * attach over its socket; a window of a session this process opened attaches
- * in-process, through `localLink`.
+ * in-process (`attachLocal`), its calls carried as values, never encoded.
  *
  * A call goes only to a window of the session's project: among those that
  * offer the capability, the one focused last. A call that waits for its
@@ -30,12 +30,15 @@ import {
   Layer,
   Queue,
   RcMap,
-  Ref,
   Schema,
   Stream,
-  SubscriptionRef,
 } from 'effect';
-import { RpcClient, type RpcClientError, type RpcMessage } from 'effect/rpc';
+import {
+  RpcClient,
+  RpcTest,
+  type RpcClientError,
+  type RpcMessage,
+} from 'effect/rpc';
 
 import {
   DiagnosticsReadFailed,
@@ -54,8 +57,7 @@ import {
 } from './hostCalls';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
-import { linkOver, type Linked, type ServiceLink } from './client';
-import type { WindowClient } from './windowHost';
+import { capabilitiesOf, windowHandlers, type WindowHost } from './windowHost';
 import type { Session, SessionHost } from '@texra-ai/worldline';
 
 const CHANNEL = 'service';
@@ -96,8 +98,9 @@ interface Window {
   readonly capabilities: ReadonlySet<HostCapability>;
   focusedAt: number;
   readonly calls: WindowCalls;
-  /** One reply of the window to its client here. */
-  readonly reply: (
+  /** One reply of a service window to its client here; a window of this
+   *  process answers its client directly and has none. */
+  readonly reply?: (
     message: RpcMessage.FromServerEncoded,
   ) => Effect.Effect<void>;
 }
@@ -265,9 +268,9 @@ export const makeWindowTable = () => {
   /** A window's reply to a call of its client here. */
   const answer = (attachment: string, message: RpcMessage.FromServerEncoded) =>
     Effect.suspend(() => {
-      const window = windows.get(attachment);
-      return window
-        ? window.reply(message)
+      const reply = windows.get(attachment)?.reply;
+      return reply
+        ? reply(message)
         : Effect.logWarning(
             `A TeXRA window answered a host call after its attachment ${attachment} ended`,
           ).pipe(withLogChannel(CHANNEL));
@@ -314,8 +317,33 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
     lookup: (session: Session) => session.attach(interactionsOf(session)),
   });
 
-  /** Attach a window of `session`'s project offering `capabilities`: its
-   *  id, then the calls for it, until the stream ends (the window went). */
+  /** List a window of `session`'s project, called through `calls`, for the
+   *  caller's scope. */
+  const list = Effect.fnUntraced(function* (
+    session: Session,
+    capabilities: readonly HostCapability[],
+    calls: WindowCalls,
+    reply?: Window['reply'],
+  ) {
+    const window: Window = {
+      id: randomUUID(),
+      key: session.roots.storage,
+      project: projectOf(session),
+      capabilities: new Set(capabilities),
+      focusedAt: yield* Clock.currentTimeMillis,
+      calls,
+      ...(reply !== undefined && { reply }),
+    };
+    yield* register(window);
+    // After the window is listed, so what the session queued while it
+    // had none reaches this one.
+    yield* RcMap.get(surfaces, Equal.byReferenceUnsafe(session));
+    return window.id;
+  });
+
+  /** Attach a service window of `session`'s project offering
+   *  `capabilities`: its id, then the calls for it, until the stream ends
+   *  (the window went). */
   const attach = (
     session: Session,
     capabilities: readonly HostCapability[],
@@ -331,24 +359,9 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
         const calls = yield* RpcClient.make(WindowRpcs).pipe(
           Effect.provideService(RpcClient.Protocol, protocol),
         );
-        const window: Window = {
-          id: randomUUID(),
-          key: session.roots.storage,
-          project: projectOf(session),
-          capabilities: new Set(capabilities),
-          focusedAt: yield* Clock.currentTimeMillis,
-          calls,
-          reply: receive,
-        };
-        yield* register(window);
-        // After the window is listed, so what the session queued while it
-        // had none reaches this one.
-        yield* RcMap.get(surfaces, Equal.byReferenceUnsafe(session));
+        const id = yield* list(session, capabilities, calls, receive);
         return Stream.concat(
-          Stream.succeed<HostAttachFrame>({
-            kind: 'attached',
-            attachment: window.id,
-          }),
+          Stream.succeed<HostAttachFrame>({ kind: 'attached', attachment: id }),
           Stream.fromQueue(frames),
         );
       }),
@@ -360,20 +373,28 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
     focus,
     /** A window's answer to one call. */
     answer,
-    /** The link a window of `session`, a session this process opened,
-     *  attaches through: always this process, never away. */
-    localLink: (session: Session): Effect.Effect<ServiceLink<WindowClient>> =>
-      Effect.zipWith(
-        SubscriptionRef.make<Linked<WindowClient>>({
-          client: {
-            'host.attach': ({ capabilities }) => attach(session, capabilities),
-            'host.answer': (input) => answer(input.attachment, input.message),
-            'host.focus': ({ attachment }) => focus(attachment),
-          },
-        }),
-        Ref.make(false),
-        linkOver,
-      ),
+    /**
+     * Attach `host`, a window of `session` (a session this process opened),
+     * for the caller's scope: its calls reach the window's handlers in this
+     * process as values, with no encoding (`RpcTest.makeClient` is
+     * `effect/rpc`'s client over a group's handlers with no transport).
+     * `focused` emits when the window gains focus, so the project's calls
+     * come here first.
+     */
+    attachLocal: Effect.fn('HostWindows.attachLocal')(function* (
+      session: Session,
+      host: WindowHost,
+      focused: Stream.Stream<void> = Stream.empty,
+    ) {
+      // Each call on its own fiber, as a service window's: a slow build
+      // never holds the next. Closed after the window is unlisted, so a
+      // call still waiting then ends as detached.
+      const calls = yield* RpcTest.makeClient(WindowRpcs).pipe(
+        Effect.provide(windowHandlers(host)),
+      );
+      const id = yield* list(session, capabilitiesOf(host), calls);
+      yield* Effect.forkScoped(Stream.runForEach(focused, () => focus(id)));
+    }),
   };
 });
 

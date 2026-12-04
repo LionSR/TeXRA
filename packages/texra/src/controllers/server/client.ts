@@ -761,8 +761,8 @@ interface Followed<A> {
  *  does not bring the service back, so whoever waits is told `away`
  *  instead (a newer service stays until it exits; a link that gave up
  *  starts no more). */
-export type Linked<Client> =
-  | { readonly client: Client }
+export type Linked =
+  | { readonly client: ServiceClient }
   | {
       readonly client: null;
       readonly away: string;
@@ -771,24 +771,21 @@ export type Linked<Client> =
 
 /** A window's lasting hold on the service: one value, set by the link's
  *  holder alone, which goes away while the service is and comes back as
- *  the link reaches it again. A window of a session its own process opened
- *  holds a link to that process (`HostWindows.localLink`), whose client is
- *  only what a window attaches through: a link to the service is one of
- *  those too. */
-export interface ServiceLink<Client = ServiceClient> {
-  readonly state: Followed<Linked<Client>>;
+ *  the link reaches it again. */
+export interface ServiceLink {
+  readonly state: Followed<Linked>;
   /** The client of `state`, null while it holds none. */
-  readonly client: Followed<Client | null>;
+  readonly client: Followed<ServiceClient | null>;
   /** Whether a window was told of the rejection the link is away for: once
    *  per link, however many projects' windows attached through it. */
   readonly rejectionTold: Ref.Ref<boolean>;
 }
 
 /** A link over the one value its holder sets; its readers only follow it. */
-export const linkOver = <Client>(
-  state: SubscriptionRef.SubscriptionRef<Linked<Client>>,
+export const linkOver = (
+  state: SubscriptionRef.SubscriptionRef<Linked>,
   rejectionTold: Ref.Ref<boolean>,
-): ServiceLink<Client> => ({
+): ServiceLink => ({
   state: {
     get: SubscriptionRef.get(state),
     changes: SubscriptionRef.changes(state),
@@ -806,9 +803,9 @@ export const linkOver = <Client>(
 /** The service's client through `link` now; a link that holds none fails
  *  with why. A reconnect needs nothing of the caller: its next call takes
  *  it. */
-export const linkedClient = <Client>(
-  link: ServiceLink<Client>,
-): Effect.Effect<Client, ServiceUnavailable> =>
+export const linkedClient = (
+  link: ServiceLink,
+): Effect.Effect<ServiceClient, ServiceUnavailable> =>
   Effect.flatMap(link.state.get, (state) =>
     'away' in state
       ? Effect.fail(new ServiceUnavailable({ reason: state.away }))
@@ -817,9 +814,7 @@ export const linkedClient = <Client>(
 
 /** Why `link` holds no service now, at each change; null while it holds
  *  one. What a window's banner says. */
-export const linkOutage = (
-  link: ServiceLink<unknown>,
-): Stream.Stream<string | null> =>
+export const linkOutage = (link: ServiceLink): Stream.Stream<string | null> =>
   link.state.changes.pipe(
     Stream.map((state) => ('away' in state ? state.away : null)),
     Stream.changes,
@@ -827,9 +822,7 @@ export const linkOutage = (
 
 /** Each reason `link` is away for good ({@link Linked}'s `lasting`): what
  *  ends a wait on the link, and what a window says once as an error. */
-export const linkRejections = (
-  link: ServiceLink<unknown>,
-): Stream.Stream<string> =>
+export const linkRejections = (link: ServiceLink): Stream.Stream<string> =>
   link.state.changes.pipe(
     Stream.map((state) =>
       'away' in state && state.lasting ? state.away : null,
@@ -909,7 +902,7 @@ export const linkService = Effect.fn('server.linkService')(function* (
   let current = yield* connect(start, policy.startsService, policy);
   // The connection the link has reached and not yet held: the first one.
   let reached: typeof current | null = current;
-  const state = yield* SubscriptionRef.make<Linked<ServiceClient>>({
+  const state = yield* SubscriptionRef.make<Linked>({
     client: current.connection.client,
   });
   const awayFor = (away: string, lasting = false) =>
