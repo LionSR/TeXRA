@@ -1,8 +1,9 @@
 /**
- * What opening a session supplies (`SessionHandleInit`) and the shape of
- * its requests (`SessionRequestsShape`, served as `SessionRequests`). A session is one per workspace storage root, built and held
- * by the process's session owner (`SessionOwner`, served by `processLayer`);
- * its layer serves each owner it built as its own service, which a
+ * What opening a session supplies (`OpenOptions`, `SessionHandleInit`) and
+ * the shape of its requests (`SessionRequestsShape`, served as
+ * `SessionRequests`). A session is one per workspace storage root, built
+ * and held by the process's session map (`SessionMap`, which `Sessions`
+ * reads); its layer serves each owner it built as its own service, which a
  * run-scoped caller reads from context, never through a module singleton.
  * It has no readiness gate: a restored session is usable the moment it
  * exists, and the view's `readOnly` and `group` rules decide how a run with

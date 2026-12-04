@@ -62,10 +62,11 @@ import {
   attachInteractions,
   Interactions,
 } from '@agent/runtime/HostInteractions';
-import { SessionOwner, type SessionServices } from '@agent/runtime/rootLaunch';
+import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RouteRetries } from '@agent/runtime/ModelRetryGate';
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import { validationModelLayer } from '@cli/runtime/models/validationModel';
+import { listSessions, SessionMap } from '@controllers/session/sessionLayer';
 import { withForkFailureReporting } from '@platform/processRuntime';
 import type { PlatformSecrets } from '@platform/secrets';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
@@ -189,8 +190,8 @@ const followedPorts = (current: Ref.Ref<HostRecord>) => {
  * `PlanQuotas`, the `ToolRegistry`
  * and `ToolAvailability`; the composition adds its `ToolCatalog`; and a
  * composition root opens its sessions through `Sessions`, with the internal
- * `SessionOwner` and the project stores (`ProjectDatabases`) beside it, which
- * the suites' root launches and store faults ask.
+ * `SessionMap` and the project stores (`ProjectDatabases`) beside it, which
+ * `sessionHandleOf` and the store faults ask.
  */
 const PROCESS_SERVICES = [
   FileSystem.FileSystem,
@@ -214,17 +215,13 @@ const PROCESS_SERVICES = [
   ToolAvailability,
   ToolCatalog,
   Sessions,
-  SessionOwner,
+  SessionMap,
 ] as const;
 
 /** What the kernel's process serves: a host's, and the internal services
- *  the suites read beside it (`SessionOwner` and the project stores), which
+ *  the suites read beside it (`SessionMap` and the project stores), which
  *  `processLayer`'s type omits. */
-type KernelProcess =
-  | ProcessServices
-  | Sessions
-  | SessionOwner
-  | ProjectDatabases;
+type KernelProcess = ProcessServices | Sessions | SessionMap | ProjectDatabases;
 
 /**
  * The process over the host's app (its settings and plugins) and `plugins`,
@@ -245,8 +242,8 @@ const composedProcess = ({
     FileSystem.FileSystem | Path.Path | ChildProcessSpawner
   >;
 } = {}) =>
-  // `processLayer` serves the internal `SessionOwner` beside `Sessions`
-  // (provideMerge); the suites' root launches and `sessionHandleOf` ask it.
+  // `processLayer` serves the internal `SessionMap` beside `Sessions`
+  // (provideMerge); `sessionHandleOf` asks it.
   // It serves the project stores and the process identity the same way;
   // the store faults borrow a project's store through them.
   // cast: the process layer provides these, which its type omits.
@@ -373,21 +370,16 @@ export class TestSession extends Context.Service<TestSession, LocalSession>()(
  */
 export const sessionHandleOf = (
   session: LocalSession,
-): Effect.Effect<Context.Context<SessionServices>, never, SessionOwner> =>
-  Effect.flatMap(SessionOwner, (owner) =>
-    Effect.flatMap(owner.list, (open) => {
-      const handle = open.find(
-        (candidate) =>
-          Context.get(candidate, SessionRoots).storage ===
-          session.roots.storage,
-      );
-      return handle === undefined
-        ? Effect.die(
-            new Error(`No session is open at ${session.roots.storage}.`),
-          )
-        : Effect.succeed(handle);
-    }),
-  );
+): Effect.Effect<Context.Context<SessionServices>, never, SessionMap> =>
+  Effect.flatMap(listSessions, (open) => {
+    const handle = open.find(
+      (candidate) =>
+        Context.get(candidate, SessionRoots).storage === session.roots.storage,
+    );
+    return handle === undefined
+      ? Effect.die(new Error(`No session is open at ${session.roots.storage}.`))
+      : Effect.succeed(handle);
+  });
 
 /** The handle of the block's session (`TestSession`). */
 export const testSessionHandle = Effect.flatMap(TestSession, sessionHandleOf);
@@ -412,7 +404,7 @@ export const isolatedTestSession = (
 ): Effect.Effect<
   Context.Context<SessionServices>,
   SessionOpenError,
-  Sessions | SessionOwner | FakeHost | Scope.Scope
+  Sessions | SessionMap | FakeHost | Scope.Scope
 > =>
   Effect.gen(function* () {
     isolatedSessions += 1;

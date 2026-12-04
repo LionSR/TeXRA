@@ -53,11 +53,7 @@ import {
   attachInteractions,
   Interactions,
 } from '@agent/runtime/HostInteractions';
-import {
-  rootRun,
-  type SessionOwner,
-  type SessionServices,
-} from '@agent/runtime/rootLaunch';
+import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
 import {
   VALIDATION_FLAG,
   VALIDATION_FLAG_CONTENT,
@@ -80,6 +76,7 @@ import {
 } from '@shared/session/database';
 
 import { generateRunId } from '@shared/schemas';
+import type { SessionMap } from '@controllers/session/sessionLayer';
 import type { TestApp } from './FakePlatform';
 import { createTempDirPlatform } from './tempDirPlatform';
 import { FakeHost, sessionHandleOf, TestSession } from './testKernel';
@@ -457,7 +454,7 @@ export const persistentTestSession = (
 ): Effect.Effect<
   Context.Context<SessionServices>,
   SessionOpenError,
-  Sessions | SessionOwner | FakeHost | Scope.Scope
+  Sessions | SessionMap | FakeHost | Scope.Scope
 > =>
   Effect.flatMap(
     TestSession.open(roots, { persistent: true, answeredFromView: true }),
@@ -567,7 +564,7 @@ export const ASSISTANT = Object.freeze({
 export const waitingRoot = (
   session: Context.Context<SessionServices>,
   instruction = 'Start here.',
-): Effect.Effect<RunId, Cause.TimeoutError, SessionOwner | Scope.Scope> =>
+): Effect.Effect<RunId, Cause.TimeoutError, Scope.Scope> =>
   Effect.gen(function* () {
     const { storage } = Context.get(session, SessionRoots);
     const runId = generateRunId();
@@ -605,7 +602,7 @@ export const waitingRunAfterCrash = (
 ): Effect.Effect<
   CrashedRun,
   Error,
-  Sessions | SessionOwner | FakeHost | Scope.Scope
+  Sessions | SessionMap | FakeHost | Scope.Scope
 > =>
   Effect.gen(function* () {
     const { roots } = yield* FakeHost;
