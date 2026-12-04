@@ -331,9 +331,9 @@ interface ProgressStatusRow extends TranscriptRowBase {
 A session's view built where its store is not: a webview, a renderer, a
 client of another process. The caller serves `SessionInputs` from its
 transport, in the order the store's reader produced them; the layer runs
-the same updater over them a session runs over its store, keyed by the
-session's storage root, and `subscribe` names the aggregates each of the
-caller's ports wants transcripts for (an empty set removes the port).
+the same updater over them a session runs over its store, and `subscribe`
+names the aggregates each of the caller's ports wants transcripts for (an
+empty set removes the port).
 
 ```ts
 class RemoteSessionView extends Context.Service<
