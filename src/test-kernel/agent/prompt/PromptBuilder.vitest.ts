@@ -1,11 +1,10 @@
 // Node imports
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import * as os from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Third-party imports
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, FileSystem } from 'effect';
 import { describe, expect } from 'vitest';
 
 // Local imports
@@ -18,10 +17,10 @@ describe('PromptBuilder', () => {
     "leaves the run's system text and the workspace's own facts as written",
     () =>
       Effect.gen(function* () {
-        const storageRoot = mkdtempSync(join(os.tmpdir(), 'texra-prompt-'));
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => rmSync(storageRoot, { recursive: true })),
-        );
+        const storageRoot =
+          yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+            prefix: 'texra-prompt-',
+          });
         // A system text may be a model's (an `agent` call's) and a folder
         // name is the project's: an expression in either must reach the
         // model as written, never run in this process. (No `*` in the folder
@@ -46,10 +45,10 @@ describe('PromptBuilder', () => {
     "carries the person's own AGENTS.md with the project's, the project's last",
     () =>
       Effect.gen(function* () {
-        const storageRoot = mkdtempSync(join(os.tmpdir(), 'texra-prompt-'));
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => rmSync(storageRoot, { recursive: true })),
-        );
+        const storageRoot =
+          yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+            prefix: 'texra-prompt-',
+          });
         const workspace = join(storageRoot, 'project');
         mkdirSync(workspace);
         writeFileSync(
