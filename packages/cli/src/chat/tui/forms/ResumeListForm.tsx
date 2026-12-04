@@ -62,14 +62,14 @@ export function ResumeListForm(props: ResumeListFormProps): React.JSX.Element {
           );
         })
       }
-      items={(entries) =>
-        entries.map((entry) => ({
+      list={(entries) => ({
+        items: entries.map((entry) => ({
           value: entry.id,
           label: resumeEntryLabel(entry),
           description: resumeEntryDescription(entry),
           disabled: entry.continuation.kind !== 'continues',
-        }))
-      }
+        })),
+      })}
       availableRows={props.availableRows}
       description="Choose a task to continue."
       emptyMessage={EMPTY_TASK_LIST.line}
