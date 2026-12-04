@@ -6,10 +6,7 @@ import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
 import { REQUEST_ASK, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 import { ConfirmCard } from './ConfirmCard';
-import {
-  ScrollableModalText,
-  scrollableModalTextRowsBudget,
-} from './ScrollableModalText';
+import { ScrollableModalText } from './ScrollableModalText';
 import type {
   ApprovalBypassKind,
   RequestPayload,
@@ -28,35 +25,34 @@ export function BashRequest(props: BashRequestProps): React.JSX.Element {
   const commandWidth = confirmCardContentWidth(columns);
   const cwd = props.payload.cwd?.trim();
   const cwdLine = cwd ? `${WORKING_DIRECTORY_LABEL}: ${cwd}` : undefined;
-  const maxCommandRows = scrollableModalTextRowsBudget({
-    availableRows: props.availableRows,
-    columns,
-    extraFixedRows: cwdLine ? 1 : 0,
-    title: REQUEST_ASK.command,
-  });
 
   return (
     <ConfirmCard
+      availableRows={props.availableRows}
       color={COLOR_WARNING}
       title={REQUEST_ASK.command}
       kind="bash"
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      {cwdLine && (
-        <Text dimColor wrap="truncate-end">
-          {cwdLine}
-        </Text>
+      {(bodyRows) => (
+        <>
+          {cwdLine && (
+            <Text dimColor wrap="truncate-end">
+              {cwdLine}
+            </Text>
+          )}
+          <ScrollableModalText
+            firstLinePrefix="$ "
+            continuationPrefix="  "
+            marginWhenSpacious={!cwdLine}
+            rows={bodyRows - (cwdLine ? 1 : 0)}
+            scrollHint="scroll command"
+            text={props.payload.command}
+            width={commandWidth}
+          />
+        </>
       )}
-      <ScrollableModalText
-        firstLinePrefix="$ "
-        continuationPrefix="  "
-        marginWhenSpacious={!cwdLine}
-        maxRows={maxCommandRows}
-        scrollHint="scroll command"
-        text={props.payload.command}
-        width={commandWidth}
-      />
     </ConfirmCard>
   );
 }

@@ -78,6 +78,18 @@ Each entry changes something a user sees unless it says otherwise.
     border, margins and footer. `borderedPanelChromeRows` or a measured box
     (as `ListForm` now does) is the owner. No visible change. (The
     2026-11-29 run moved `REVERSE_SEARCH_ROWS` and `SLASH_PALETTE_ROWS`.)
+    **Closed on 2026-12-04:** `ConfirmCard` takes the card's rows and hands
+    its body what its border, wrapped title, footer and open rejection note
+    leave (`children(bodyRows)`); each body subtracts only the rows it draws
+    itself (`ScrollableModalText` its margins or hint row, the diff its
+    summary, margins and hint, the plan its goal notice). The fixed-row
+    constants and `confirmCardContentRowsBudget` are gone. An Ink render of
+    every card at widths 30 to 120 and heights 6 to 40 found the old sums
+    wrong in four places, now fixed: an open note overflowed the bash,
+    plugin, retry and proposal cards; the edit card counted its summary as
+    one row where it wraps; its compact card subtracted a border it does not
+    draw; and a scrolling text body kept rows for both its margins and its
+    hint row though it draws only one.
 11. **Text truncated by hand before `<Text>`.** `PluginTrustRequest.tsx`,
     `BashRequest.tsx`, `PlanRequest.tsx` and `QueuedFollowUpsPanel.tsx`
     call `truncateToWidth` on a string they then paint;

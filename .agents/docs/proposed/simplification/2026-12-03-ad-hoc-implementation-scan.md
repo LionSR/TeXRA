@@ -116,7 +116,9 @@ its own channel. Do not convert them to an outer aspect:
   five approval modals' `useWindowSize` + `scrollableModalTextRowsBudget` +
   `ScrollableModalText` scaffolding — risks becoming a wide shallow wrapper
   with an `extraLines`/`extraFixedRows` options bag, so it needs a design call
-  before it is worth taking.
+  before it is worth taking. **Closed on 2026-12-04** without that wrapper:
+  `ConfirmCard` takes the card's rows and hands its body the rest, so
+  `scrollableModalTextRowsBudget` and its `extraFixedRows` are gone.
 - **Tool plugins**: already consolidated (`vendorPackages.ts`,
   `availabilityProbes.ts`, `agentCliShared.ts`, `diagnosticFormatting.ts`).
   The theory/lean4 identical `prompt` rule is recorded open

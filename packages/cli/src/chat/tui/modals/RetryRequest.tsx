@@ -11,10 +11,7 @@ import {
 import { modelFailureText } from '@ui/copy/modelAccess';
 import { REQUEST_ASK, RETRY_OWN_KEY_LABEL } from '@ui/copy/requestCards';
 import { ConfirmCard } from './ConfirmCard';
-import {
-  ScrollableModalText,
-  scrollableModalTextRowsBudget,
-} from './ScrollableModalText';
+import { ScrollableModalText } from './ScrollableModalText';
 import { type RetryTuiRequest } from '../state/approvalQueue';
 
 interface RetryRequestProps {
@@ -42,20 +39,16 @@ export function RetryRequest(props: RetryRequestProps): React.JSX.Element {
     : undefined;
 
   const contentWidth = confirmCardContentWidth(columns);
-  // A provider stack trace can be arbitrarily tall. Budget the body the same
-  // way the other approval cards do so the error scrolls instead of pushing
-  // retry/stop task past the live region's clip.
-  const maxSubjectRows = scrollableModalTextRowsBudget({
-    availableRows: props.availableRows,
-    columns,
-    extraFixedRows: guidanceText
-      ? wrappedRowCount(guidanceText, contentWidth)
-      : 0,
-    title,
-  });
+  // A provider stack trace can be arbitrarily tall: the error scrolls in the
+  // rows the guidance leaves instead of pushing retry/stop task past the
+  // live region's clip.
+  const guidanceRows = guidanceText
+    ? wrappedRowCount(guidanceText, contentWidth)
+    : 0;
 
   return (
     <ConfirmCard
+      availableRows={props.availableRows}
       color={COLOR_WARNING}
       title={title}
       kind="retry"
@@ -72,15 +65,19 @@ export function RetryRequest(props: RetryRequestProps): React.JSX.Element {
       }
       onDecide={props.onDecide}
     >
-      <ScrollableModalText
-        hiddenNoun={RETRY_REQUEST_HIDDEN_NOUN}
-        maxRows={maxSubjectRows}
-        scrollHint="scroll error"
-        text={errorText}
-        trimWrappedLeadingWhitespace
-        width={contentWidth}
-      />
-      {guidanceText ? <Text color={COLOR_HINT}>{guidanceText}</Text> : null}
+      {(bodyRows) => (
+        <>
+          <ScrollableModalText
+            hiddenNoun={RETRY_REQUEST_HIDDEN_NOUN}
+            rows={bodyRows - guidanceRows}
+            scrollHint="scroll error"
+            text={errorText}
+            trimWrappedLeadingWhitespace
+            width={contentWidth}
+          />
+          {guidanceText ? <Text color={COLOR_HINT}>{guidanceText}</Text> : null}
+        </>
+      )}
     </ConfirmCard>
   );
 }

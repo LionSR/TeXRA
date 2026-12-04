@@ -15,10 +15,14 @@ export const BORDERED_PANEL_CHROME_COLUMNS = 4;
 const BORDER_ROWS = 2;
 const FOOTER_MARGIN_ROWS = 1;
 
-/** Rows the border and a footer of `footerRows` rows (behind its default
- *  margin; no footer at 0) take, beside the panel's title and body. */
-export function borderedPanelChromeRows(footerRows: number): number {
-  return BORDER_ROWS + (footerRows > 0 ? FOOTER_MARGIN_ROWS + footerRows : 0);
+/** Rows the border and a footer of `footerRows` rows (behind its
+ *  `footerMarginTop`; no footer at 0) take, beside the panel's title and
+ *  body. */
+export function borderedPanelChromeRows(
+  footerRows: number,
+  footerMarginTop: number = FOOTER_MARGIN_ROWS,
+): number {
+  return BORDER_ROWS + (footerRows > 0 ? footerMarginTop + footerRows : 0);
 }
 
 interface BorderedPanelProps {

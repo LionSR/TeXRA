@@ -1,8 +1,8 @@
 // One scrollable text section shared by ConfirmCard approval bodies (bash
-// command, delegation prompt, plan objective). Owns wrapping, scroll state,
-// bounded slicing with overflow markers, and the scroll KeyHints footer;
-// callers own their chrome arithmetic via scrollableModalTextRowsBudget (or
-// their own budget for non-bordered layouts) and pass the result as maxRows.
+// command, delegation prompt, plan objective) and the readers. Owns wrapping,
+// scroll state, bounded slicing with overflow markers, the scroll KeyHints
+// footer, and the rows its margins and hint row take from the `rows` it is
+// given.
 
 import { useContext, useMemo } from 'react';
 import { Box, Text } from 'ink';
@@ -11,11 +11,11 @@ import { clampModalWidth, MIN_MODAL_CONTENT_WIDTH } from '@cli/tui/ui/theme';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { KeyHints, scrollKeyHints, type KeyHint } from '@cli/tui/ui/KeyHints';
 import { ConfirmCardFeedback } from './ConfirmCard';
-import { confirmCardContentRowsBudget } from './confirmCardRowsBudget';
 import {
   boundedScrollableLines,
   compactAwareMaxScrollOffset,
   COMPACT_SCROLLABLE_CONTENT_ROWS,
+  scrolledBodyLines,
   scrollPageRows,
   type ScrollableDisplayLine,
 } from '../render/scrollBounds';
@@ -23,32 +23,8 @@ import { useScrollableOffset } from '../state/useScrollableOffset';
 
 type ModalTextDisplayLine = ScrollableDisplayLine<'text'>;
 
-const SPACIOUS_FIXED_ROWS_EXCLUDING_TITLE = 7;
-const COMPACT_FIXED_ROWS_EXCLUDING_TITLE = 5;
-
-/** Rows budget for a text body inside a bordered ConfirmCard. */
-export function scrollableModalTextRowsBudget({
-  availableRows,
-  columns,
-  extraFixedRows = 0,
-  title,
-}: {
-  readonly availableRows: number;
-  readonly columns: number;
-  /** Modal-specific rows present in both layouts (metadata, feedback…). */
-  readonly extraFixedRows?: number;
-  readonly title: string;
-}): number {
-  return confirmCardContentRowsBudget({
-    availableRows,
-    columns,
-    title,
-    compactMaxRows: COMPACT_SCROLLABLE_CONTENT_ROWS,
-    spaciousFixedRows: SPACIOUS_FIXED_ROWS_EXCLUDING_TITLE,
-    compactFixedRows: COMPACT_FIXED_ROWS_EXCLUDING_TITLE,
-    extraFixedRows,
-  });
-}
+/** The blank row above and below a spacious body that does not scroll. */
+const SPACIOUS_MARGIN_ROWS = 1;
 
 /**
  * Wrap modal body text to display lines, preserving empty source lines.
@@ -106,11 +82,11 @@ interface ScrollableModalTextProps {
   readonly footerHints?: readonly KeyHint[];
   /** Qualifies single-row overflow markers (e.g. `prompt row`), in the singular. */
   readonly hiddenNoun?: string;
-  /** Rows granted to the text body — see scrollableModalTextRowsBudget. */
-  readonly maxRows: number;
+  /** Rows the text may take, its margins and scroll-hint row included. */
+  readonly rows: number;
   /** Override the shared modal floor for exceptionally narrow readers. */
   readonly minContentWidth?: number;
-  /** Suppress the spacious blank margin (e.g. a metadata row sits above). */
+  /** Suppress the spacious blank margins (e.g. a metadata row sits above). */
   readonly marginWhenSpacious?: boolean;
   /** Forwarded to {@link modalTextDisplayLines}: `text` is already wrapped to
    *  `width`, so skip the internal wrap pass. */
@@ -143,10 +119,10 @@ export function ScrollableModalText(
     footerHints,
     hiddenNoun,
     marginWhenSpacious,
-    maxRows,
     minContentWidth,
     preWrapped,
     resetKey,
+    rows,
     scrollHint,
     showScrollHints,
     startAtEnd,
@@ -175,12 +151,24 @@ export function ScrollableModalText(
       width,
     ],
   );
+  // A spacious body draws its blank margins only while it does not scroll and
+  // its hint row only while it does, so it keeps room for the larger of the
+  // two; a compact one keeps room for the hint row.
+  const hintRows = showScrollHints === false ? 0 : 1;
+  const maxRows = scrolledBodyLines({
+    compactRows: hintRows,
+    rows,
+    spaciousRows: Math.max(
+      marginWhenSpacious === false ? 0 : 2 * SPACIOUS_MARGIN_ROWS,
+      hintRows,
+    ),
+  });
   const maxScrollOffset = compactAwareMaxScrollOffset({
     maxDisplayLines: maxRows,
     totalLines: lines.length,
   });
   // Release ↑/↓ while the enclosing card's feedback input owns them.
-  const scrollActive = !useContext(ConfirmCardFeedback).mode;
+  const scrollActive = !useContext(ConfirmCardFeedback);
   const { scrollOffset, scrollable } = useScrollableOffset({
     active: scrollActive,
     initialOffset: startAtEnd ? maxScrollOffset : 0,
@@ -204,7 +192,9 @@ export function ScrollableModalText(
     <>
       <Box
         marginY={
-          scrollable || compactLayout || marginWhenSpacious === false ? 0 : 1
+          scrollable || compactLayout || marginWhenSpacious === false
+            ? 0
+            : SPACIOUS_MARGIN_ROWS
         }
         width={contentWidth}
         flexDirection="column"
