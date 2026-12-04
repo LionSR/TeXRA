@@ -16,7 +16,6 @@ import {
 } from '@texra-ai/worldline/schemas';
 import type { TaskSummary } from '@texra/controllers/server/protocol';
 import {
-  findTask,
   linkedClient,
   requestOnService,
   type ServiceClient,
@@ -52,21 +51,26 @@ const TASK_ID_ARG = Argument.String('id').pipe(
   ),
 );
 
-/** The task `id` names (`findTask`); naming none or several is a usage
+/** The task `id` names among every task the service holds: its full id,
+ *  or a prefix only one task has. Naming none or several is a usage
  *  error. */
 const taskNamed = (client: ServiceClient, id: string) =>
-  Effect.flatMap(findTask(client, id), (found) =>
-    'task' in found
-      ? Effect.succeed(found.task)
+  Effect.flatMap(client['tasks.list']({ all: true }), (tasks) => {
+    const exact = tasks.find((task) => task.runId === id);
+    const matches = exact
+      ? [exact]
+      : tasks.filter((task) => task.runId.startsWith(id));
+    return matches.length === 1
+      ? Effect.succeed(matches[0])
       : Effect.fail(
           new CliUsageError({
             message:
-              found.matches.length === 0
+              matches.length === 0
                 ? `Task not found: ${id}. Run \`texra tasks list\` to see tasks.`
-                : `${found.matches.length} tasks start with ${id}; give more of the ID.`,
+                : `${matches.length} tasks start with ${id}; give more of the ID.`,
           }),
-        ),
-  );
+        );
+  });
 
 /** The service's client, through the platform's link; a command that
  *  holds none fails with why. */
