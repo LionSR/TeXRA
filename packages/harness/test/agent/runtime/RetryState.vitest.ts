@@ -56,10 +56,12 @@ import {
   scriptedInvokerLayer,
   scriptedModel,
   startedRun,
-  testBinding,
   textTurn,
 } from '@test/support/scriptedRunLayers';
-import { buildTestModelConfig } from '@test/support/modelConfigTestUtils';
+import {
+  buildTestModelConfig,
+  testBinding,
+} from '@test/support/modelConfigTestUtils';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { noHttpClientLayer } from '@test/support/fetchTestUtils';
 import {
