@@ -106,6 +106,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
           expect(result.status).toBe('error');
           expect(errorOf(result)).toContain('Write alternatives with braces');
+
+          // In a bracket class `@(` is two characters a name may start with.
+          const bracketed = yield* GlobTool.call({ pattern: '**/[@(v]*.tex' });
+          expect(outputOf(bracketed)).toContain('vanished.tex');
         }),
       ),
     );
