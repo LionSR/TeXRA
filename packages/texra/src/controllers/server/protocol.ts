@@ -77,7 +77,7 @@ import {
   EventsFrameSchema,
   SubscribeSchema,
 } from '@texra/shared/session/sessionFrames';
-import { BridgeErrorSchema } from '@texra/shared/session/bridgeErrors';
+import { Internal } from '@texra/shared/session/bridgeErrors';
 import { ExpectedFileSchema } from '@texra/common/files/projectFileWrite';
 import {
   HostCapabilitySchema,
@@ -202,6 +202,11 @@ const StoredStatesSchema = Schema.Record(
 /** The project a call addresses: its folder, as the client spells it. */
 const workspace = Schema.String;
 
+/** A start as the window's `session.start` took it, less the window's own
+ *  tools, which a service cannot run: its case with a host's whole
+ *  configuration, which the service takes and resolves nothing for. */
+const ServiceStartSchema = StartRequestSchema.members[1];
+
 /**
  * `Session.records(runId)`, one procedure per member named `records.<member>`
  * (`records.readConfig`): what each answers with. A run the store does not
@@ -270,23 +275,23 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('task.request', {
     payload: { workspace, request: RuntimeCommandSchema },
     success: OutcomeSchema,
-    error: BridgeErrorSchema,
+    /** The runtime's own errors, and `Internal` for a handler that died. A
+     *  request that does not decode never reaches the handler: `rpc`
+     *  answers it with a defect. */
+    error: RequestErrorSchema.mapMembers((members) => [...members, Internal]),
   }),
   Rpc.make('task.start', {
-    /** The start as the window's `session.start` took it, less the window's
-     *  own tools, which a service cannot run: its case with a host's whole
-     *  configuration, which the service takes and resolves nothing for. */
-    payload: { workspace, start: StartRequestSchema.members[1] },
+    payload: { workspace, start: ServiceStartSchema },
     /** The run that started: the asked id, or the one the launch resolved. */
     success: TaskStarted,
     error: TaskStartFailed,
   }),
   Rpc.make('task.resume', {
-    /** `apiKeys`: as a start carries them (`StartInput.apiKeys`). */
+    /** `apiKeys`: as a start carries them. */
     payload: {
       workspace,
       runId: RunIdSchema,
-      apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+      apiKeys: ServiceStartSchema.fields.apiKeys,
     },
     /** The run that resumed: the asked one, or the parent that owns it. */
     success: TaskStarted,

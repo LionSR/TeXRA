@@ -130,6 +130,8 @@ export class Sessions extends Context.Service<
      *  accepted, then close every open session at once, under one
      *  deadline. */
     readonly closeAll: Effect.Effect<readonly SessionCloseReport[]>;
+    /** The sessions open now. One still opening is left out: the read
+     *  never waits on a store being opened. */
     readonly list: Effect.Effect<readonly LocalSession[]>;
     /**
      * Every project under the process's storage root, from the record a

@@ -46,7 +46,7 @@ import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import {
   Approvals,
   SessionLog,
-  type SessionViewAccess,
+  SessionViewAccess,
 } from '@shared/session/runHistory';
 import { runActionRefusal } from '@shared/session/runActions';
 import { descriptionRow } from '@shared/session/runFacts';
@@ -79,9 +79,11 @@ interface SessionRequestsInit {
   readonly log: SessionRequestLog;
   readonly plugins: ToolTable;
   readonly services: Context.Context<RequestServices | ChildProcessSpawner>;
-  readonly sessionLog: SessionLog['Service'];
-  readonly view: SessionViewAccess['Service'];
 }
+
+/** What the request names the run by (`runNoun`), from the session's view. */
+const nounOf = (runId: RunId) =>
+  SessionViewAccess.useSync((view) => runNoun(view.run(runId)));
 
 /** How a session write the request made fails it: an `Unavailable` that
  *  says what was not written (`unwritten`) and why, a closed run's included. */
@@ -141,16 +143,16 @@ const GATED_ACTIONS: Partial<Record<RuntimeCommand['kind'], RunAction>> = {
  *  the log can ask before the view has applied a row); a run the log does
  *  not hold is left to `accept`. */
 const requireRunAction = (
-  deps: SessionRequestsInit,
   req: RuntimeCommand,
-): Effect.Effect<void, RequestError> => {
+): Effect.Effect<void, RequestError, SessionViewAccess> => {
   let action = GATED_ACTIONS[req.kind];
   if (req.kind === 'policy.set' && narrows(req.change)) action = undefined;
   if (req.kind === 'request.decide' && req.grant != null) action = 'grant';
   if (action === undefined) return Effect.void;
   const gated = action;
   const runId = req.kind === 'policy.set' ? req.change.runId : req.runId;
-  return Effect.flatMap(deps.view.read([runId]), (view) => {
+  const read = SessionViewAccess.use((access) => access.read([runId]));
+  return Effect.flatMap(read, (view) => {
     const run = view.runs.get(runId);
     return run === undefined || run.actions.includes(gated)
       ? Effect.void
@@ -168,40 +170,34 @@ const storedState = (
     Effect.map((rows) => rows[0]),
   );
 
-const noLongerOpen = (deps: SessionRequestsInit, runId: RunId) =>
-  new Unavailable({
-    runId,
-    reason: `The ${runNoun(deps.view.run(runId))} is no longer open.`,
-  });
+const noLongerOpen = (runId: RunId) =>
+  Effect.flatMap(nounOf(runId), (noun) =>
+    Effect.fail(
+      new Unavailable({ runId, reason: `The ${noun} is no longer open.` }),
+    ),
+  );
 
 /** Accept on current sequence rows: the run exists and is open. */
 const accept = (
   deps: SessionRequestsInit,
   req: RuntimeCommand,
-): Effect.Effect<AggregateState, RequestError> => {
+): Effect.Effect<AggregateState, RequestError, SessionViewAccess> => {
   const runId = req.kind === 'policy.set' ? req.change.runId : req.runId;
-  return Effect.flatMap(
-    storedState(deps, runId),
-    (state): Effect.Effect<AggregateState, RequestError> =>
-      !state || state.closed
-        ? Effect.fail(noLongerOpen(deps, runId))
-        : Effect.succeed(state),
+  return Effect.flatMap(storedState(deps, runId), (state) =>
+    !state || state.closed ? noLongerOpen(runId) : Effect.succeed(state),
   );
 };
 
 /** The user's title: the run's `run.description` row. */
 const rename = (
-  deps: SessionRequestsInit,
   req: Extract<RuntimeCommand, { kind: 'run.rename' }>,
-): Effect.Effect<Outcome, RequestError> =>
-  deps.sessionLog
-    .transact([descriptionRow(req.runId, req.title, 'user')])
-    .pipe(
-      Effect.mapError(
-        writeRejection(req.runId, 'The title could not be saved'),
-      ),
-      Effect.as(done),
-    );
+): Effect.Effect<Outcome, RequestError, SessionLog> =>
+  SessionLog.use((log) =>
+    log.transact([descriptionRow(req.runId, req.title, 'user')]),
+  ).pipe(
+    Effect.mapError(writeRejection(req.runId, 'The title could not be saved')),
+    Effect.as(done),
+  );
 
 /**
  * The pending request `requestId` of run `runId`, read from the log. Not the
@@ -209,15 +205,13 @@ const rename = (
  * moment it is committed, before the service's view has applied it, and
  * preview or decide it at once.
  */
-const pendingOf = (
-  deps: SessionRequestsInit,
-  runId: RunId,
-  requestId: string,
-) =>
-  Effect.map(deps.view.read([runId]), (view) =>
-    view.requests.find(
-      (row) => row.runId === runId && row.requestId === requestId,
-    ),
+const pendingOf = (runId: RunId, requestId: string) =>
+  Effect.map(
+    SessionViewAccess.use((access) => access.read([runId])),
+    (view) =>
+      view.requests.find(
+        (row) => row.runId === runId && row.requestId === requestId,
+      ),
   );
 
 /**
@@ -233,12 +227,11 @@ const pendingOf = (
  * it does a message.
  */
 const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
-  deps: SessionRequestsInit,
   req: Extract<RuntimeCommand, { kind: 'request.decide' }>,
   runs: RunRegistry['Service'],
 ): Effect.fn.Return<Outcome, RequestError, GlobalValues | SessionServices> {
   const { runId, requestId, decision, grant } = req;
-  const pending = yield* pendingOf(deps, runId, requestId);
+  const pending = yield* pendingOf(runId, requestId);
   if (pending === undefined) return yield* notPending(runId);
   const reason = answerMismatch(pending, decision, grant);
   if (reason) return yield* new Rejected({ reason });
@@ -300,17 +293,16 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
  *  at its next resume; a run held here refuses a model it cannot take at
  *  once. */
 const viaInput = Effect.fn('SessionRequests.viaInput')(function* (
-  deps: SessionRequestsInit,
   req: Extract<RuntimeCommand, { kind: `run.${'compact' | 'model'}` }>,
   runs: RunRegistry['Service'],
-): Effect.fn.Return<Outcome, RequestError, Inbox> {
+): Effect.fn.Return<Outcome, RequestError, Inbox | SessionViewAccess> {
   const { runId } = req;
   const unavailable = (reason: string) => new Unavailable({ runId, reason });
   const failed = Effect.mapError((error: Error) => unavailable(error.message));
   const controls = runs.get(runId)?.controls;
   if (req.kind === 'run.compact' && controls === undefined)
     return yield* unavailable(
-      `This ${runNoun(deps.view.run(runId))} has no conversation to compact.`,
+      `This ${yield* nounOf(runId)} has no conversation to compact.`,
     );
   if (req.kind === 'run.model' && controls !== undefined) {
     const refused = yield* controls
@@ -338,12 +330,12 @@ const handle = (
 ): Effect.Effect<Outcome, RequestError, RequestServices | SessionServices> => {
   switch (req.kind) {
     case 'run.delete':
-      return deleteAcceptedRun(deps, req.runId, accepted, runs);
+      return deleteAcceptedRun(deps.log, req.runId, accepted, runs);
     case 'run.compact':
     case 'run.model':
-      return viaInput(deps, req, runs);
+      return viaInput(req, runs);
     case 'run.rename':
-      return rename(deps, req);
+      return rename(req);
     case 'run.fork':
       return forkRun({ id: req.runId, uid: accepted.uid }, req.at ?? null).pipe(
         Effect.provideService(ToolRegistry, deps.plugins),
@@ -351,16 +343,13 @@ const handle = (
         Effect.map((runId): Outcome => ({ kind: 'forked', runId })),
       );
     case 'request.decide':
-      return decideSurfaceRequest(deps, req, runs);
+      return decideSurfaceRequest(req, runs);
     case 'request.preview':
       return Effect.flatMap(
-        pendingOf(deps, req.runId, req.requestId),
-        (pending): Effect.Effect<Outcome> =>
+        Effect.all([pendingOf(req.runId, req.requestId), SessionLog]),
+        ([pending, log]): Effect.Effect<Outcome> =>
           pending?.payload.kind === 'toolEdit'
-            ? readToolEditContent(
-                deps.sessionLog.blobs,
-                pending.payload.data.content,
-              ).pipe(
+            ? readToolEditContent(log.blobs, pending.payload.data.content).pipe(
                 Effect.map(({ originalContent, ...content }) => ({
                   kind: 'preview',
                   preview: {
@@ -451,22 +440,25 @@ export function sessionRequests(
       // registry keeps the stop for its start.
       if (runs.get(req.runId) === undefined) {
         const state = yield* storedState(deps, req.runId);
-        if (state?.closed) return yield* noLongerOpen(deps, req.runId);
+        if (state?.closed) return yield* noLongerOpen(req.runId);
       }
       return yield* runs.stop(req.runId, req.reason).pipe(
         // An unread setting or a refused row: the run is still in flight.
-        Effect.mapError(
-          (error): RequestError =>
-            new Unavailable({
-              runId: req.runId,
-              reason: `The ${runNoun(deps.view.run(req.runId))} could not be stopped: ${toErrorMessage(error)}`,
-            }),
+        Effect.catch((error) =>
+          Effect.flatMap(nounOf(req.runId), (noun) =>
+            Effect.fail(
+              new Unavailable({
+                runId: req.runId,
+                reason: `The ${noun} could not be stopped: ${toErrorMessage(error)}`,
+              }),
+            ),
+          ),
         ),
         Effect.as(done),
         Effect.uninterruptible,
       );
     }
-    yield* requireRunAction(deps, req);
+    yield* requireRunAction(req);
     const accepted = yield* accept(deps, req);
     return yield* handle(deps, req, accepted, runs).pipe(
       Effect.provideContext(

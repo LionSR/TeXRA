@@ -145,7 +145,7 @@ layer(SessionGraph.hosted)('workspaceFile request', (it) => {
               return Effect.succeed(false);
             },
           } as unknown as ServiceClient;
-          const state = yield* SubscriptionRef.make<Linked<ServiceClient>>({
+          const state = yield* SubscriptionRef.make<Linked>({
             client,
           });
           const write = serviceFileWrite(

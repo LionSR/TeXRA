@@ -2,7 +2,8 @@
  * The CLI's binding of the service link (`linkService`,
  * `@texra/controllers/server/client`): the service is started from this
  * build's own entry, and what the link waits on or could not reach is said
- * on stderr. `texra serve` itself is `serve` (`@texra/controllers/server`).
+ * on stderr. `texra serve` itself is `serve`
+ * (`@texra/controllers/server/serve`).
  */
 import { Effect } from 'effect';
 

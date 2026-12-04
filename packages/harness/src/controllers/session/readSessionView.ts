@@ -96,7 +96,7 @@ export const readSessionView = Effect.fn('readSessionView')(function* (
       // A failed read fails the cold read; `projectViews` says so.
       at: yield* Effect.orDie(database.currentCommit),
     });
-    const updater = makeSessionViewUpdater(storage);
+    const updater = makeSessionViewUpdater();
     return Option.some(updater.apply(replay));
   });
   return yield* Effect.scoped(read).pipe(

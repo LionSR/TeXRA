@@ -58,7 +58,6 @@ import {
   GlobalValues,
   StateStores,
 } from '@texra-ai/worldline/plugins';
-import { ensureError } from '@texra-ai/worldline/schemas';
 import {
   openGlobalConfig,
   openLocalSession,
@@ -174,10 +173,8 @@ const openProjects = Effect.fn('server.openProjects')(function* (
       | StateStores
     >(),
   );
-  // The sessions open now, by storage root, and the load they carry (a
-  // project counts as open from its lookup's first read): what the task
-  // list reads and the service's lifetime follows.
-  const open = new Map<string, LocalSession>();
+  // The load the projects carry (a project counts as open from its
+  // lookup's first read): what the service's lifetime follows.
   const load = yield* SubscriptionRef.make<ServiceLoad>({
     open: 0,
     working: 0,
@@ -237,10 +234,6 @@ const openProjects = Effect.fn('server.openProjects')(function* (
         message,
       });
     }
-    yield* Effect.acquireRelease(
-      Effect.sync(() => open.set(session.roots.storage, session)),
-      () => Effect.sync(() => open.delete(session.roots.storage)),
-    );
     // A run at work holds the project through a lease of the project's
     // own (not one waiting for its next message, which the service's close
     // stops, resumable). The lease closes before the count drops, and the
@@ -265,7 +258,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     return session;
   });
   const projects: RcMap.RcMap<string, LocalSession, Error> = yield* RcMap.make({
-    lookup: (root: string) => lookup(root).pipe(Effect.mapError(ensureError)),
+    lookup,
     idleTimeToLive: idleAfter,
   });
   return {
@@ -278,7 +271,6 @@ const openProjects = Effect.fn('server.openProjects')(function* (
         Effect.provideContext(services),
       );
     },
-    opened: Effect.sync(() => new Map(open)),
     load,
   } satisfies ServiceProjects;
 });
@@ -306,6 +298,7 @@ export const serve = Effect.fn('server.serve')(function* (
       failure: { kind: 'none' },
     });
   const fs = yield* FileSystem.FileSystem;
+  const sessions = yield* Sessions;
   // In a scope of their own, which the exit below closes before the socket:
   // a client takes the socket's close to mean the service holds no project
   // store any more (`stopService`), and a store is held exclusively. A run
@@ -445,7 +438,7 @@ export const serve = Effect.fn('server.serve')(function* (
     facts.pipe(
       Stream.filterEffect(([now]) =>
         now.leaving === 'drain' && now.starting === 0
-          ? Effect.map(runningTasks(projects, true), (atWork) => atWork === 0)
+          ? Effect.map(runningTasks(sessions, true), (atWork) => atWork === 0)
           : Effect.succeed(false),
       ),
       Stream.runHead,
@@ -486,7 +479,7 @@ export const serve = Effect.fn('server.serve')(function* (
   yield* leave('end');
   // Every task stopped and finished while the clients are still connected,
   // so they see each task's last rows.
-  yield* (yield* Sessions).closeAll;
+  yield* sessions.closeAll;
   // The watch streams end with the sessions just closed, each having
   // carried its tasks' last rows; the socket closes once they have.
   yield* SubscriptionRef.changes(control.watching).pipe(

@@ -196,8 +196,6 @@ export const sessionOwnersLayer = (
       // from the rows it returns.
       const database = yield* Database;
       const requests = sessionRequests({
-        sessionLog: log,
-        view,
         log: {
           aggregateState: database.aggregateState,
           removeRun: (id, expectedStartCommit) =>

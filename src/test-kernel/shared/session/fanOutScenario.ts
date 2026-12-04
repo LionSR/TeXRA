@@ -161,15 +161,14 @@ export function local(state: Partial<LocalRuntimeState>): SessionViewInput {
   return { _tag: 'local', local: { runsHere: [], ...state } };
 }
 
-/** Session `key`'s view before any input. */
-export const emptyView = (key: string): SessionView =>
-  makeSessionViewUpdater(key).current();
+/** A session's view before any input. */
+export const emptyView = (): SessionView => makeSessionViewUpdater().current();
 
-/** `updater`'s view (by default a fresh one of session `paper`) after
+/** `updater`'s view (by default a fresh one) after
  *  `inputs`, each applied in its own call, as frames of one. */
 export function viewOf(
   inputs: readonly SessionViewInput[],
-  updater: SessionViewUpdater = makeSessionViewUpdater('paper'),
+  updater: SessionViewUpdater = makeSessionViewUpdater(),
 ): SessionView {
   for (const input of inputs) updater.apply(input);
   return updater.current();

@@ -350,7 +350,7 @@ function sceneDesktopOneProject(): TemplateResult {
 /** An empty project shows its launcher. Other projects stay collapsed, and
  *  the one with a pending request shows an amber badge on its toggle. */
 function sceneDesktopEmptyProject(): TemplateResult {
-  const co = project(CO, emptyView(CO.key));
+  const co = project(CO, emptyView());
   const projects = [
     co,
     project(CT, runningOnlyView()),

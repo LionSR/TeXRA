@@ -31,7 +31,7 @@ import {
   type OutcomeOf,
 } from '@shared/session/runtimeRequest';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
-import type { SessionViewAccess } from '@shared/session/runHistory';
+import { SessionViewAccess } from '@shared/session/runHistory';
 import { SessionWorkspace } from '@shared/session/sessionWorkspace';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { isPathWithin } from '@utils/core/pathCore';
@@ -183,31 +183,26 @@ type InactiveRunStep = Pick<RunRegistry['Service'], 'withInactiveRun'>;
  *  takes their rows and files with it). The removal's transaction refuses
  *  a run whose start is no longer the accepted one. */
 export const deleteAcceptedRun = (
-  deps: {
-    readonly log: Pick<SessionEventsShape, 'removeRun'>;
-    readonly view: SessionViewAccess['Service'];
-  },
+  log: Pick<SessionEventsShape, 'removeRun'>,
   runId: RunId,
   accepted: AggregateState,
   runs: InactiveRunStep,
-): Effect.Effect<OutcomeOf<'run.delete'>, RequestError> => {
+): Effect.Effect<OutcomeOf<'run.delete'>, RequestError, SessionViewAccess> => {
   const aggregateId = runId;
   return Effect.gen(function* () {
+    const view = yield* SessionViewAccess;
     if (accepted.startCommit === null) {
       return yield* new Unavailable({
         runId,
-        reason: `The ${runNoun(deps.view.run(runId))} has no recorded start.`,
+        reason: `The ${runNoun(view.run(runId))} has no recorded start.`,
       });
     }
     yield* runs
-      .withInactiveRun(
-        runId,
-        deps.log.removeRun(aggregateId, accepted.startCommit),
-      )
+      .withInactiveRun(runId, log.removeRun(aggregateId, accepted.startCommit))
       .pipe(
         Effect.mapError((error): RequestError => {
           if (error instanceof RunLive) return new RunActive({ runId });
-          const noun = runNoun(deps.view.run(runId));
+          const noun = runNoun(view.run(runId));
           return new Unavailable({
             runId,
             reason:

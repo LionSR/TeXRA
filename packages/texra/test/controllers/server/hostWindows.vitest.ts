@@ -22,7 +22,6 @@ import {
   HostWindows,
   makeWindowTable,
 } from '@texra/controllers/server/hostWindows';
-import { attachWindowHost } from '@texra/controllers/server/windowHost';
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
 
 it.effect(
@@ -65,24 +64,20 @@ it.effect(
             const received = yield* Deferred.make<void>();
             const ended = yield* Deferred.make<'interrupted' | 'answered'>();
             let calls = 0;
-            yield* attachWindowHost(
-              yield* hosts.localLink(session),
-              '/host-call-project',
-              {
-                readDiagnostics: () => {
-                  calls += 1;
-                  // The first call waits for its cancellation; a later one
-                  // answers at once.
-                  if (calls > 1) return Effect.succeed([]);
-                  return Deferred.succeed(received, undefined).pipe(
-                    Effect.andThen(Effect.never),
-                    Effect.onInterrupt(() =>
-                      Deferred.succeed(ended, 'interrupted'),
-                    ),
-                  );
-                },
+            yield* hosts.attachLocal(session, {
+              readDiagnostics: () => {
+                calls += 1;
+                // The first call waits for its cancellation; a later one
+                // answers at once.
+                if (calls > 1) return Effect.succeed([]);
+                return Deferred.succeed(received, undefined).pipe(
+                  Effect.andThen(Effect.never),
+                  Effect.onInterrupt(() =>
+                    Deferred.succeed(ended, 'interrupted'),
+                  ),
+                );
               },
-            );
+            });
             const read = table.editors.at(
               session.roots.storage,
             ).readDiagnostics;

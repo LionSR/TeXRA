@@ -41,7 +41,6 @@ import type {
   SubscribeTranscripts,
   TranscriptInterest,
 } from '@shared/session/sessionViewAccess';
-import { SessionWorkspace } from './sessionWorkspace';
 
 /**
  * The aggregates some surface holds a transcript subscription on: the union
@@ -121,10 +120,9 @@ export class SessionViewService extends Context.Service<
     Effect.gen(function* () {
       const inputs = yield* SessionInputs;
       const subscriptions = yield* TranscriptSubscriptions;
-      const roots = yield* SessionWorkspace;
       // Each replay begins with the process reader's sampled verbosity. The
       // transport carries that same policy to the webview's view.
-      const updater = makeSessionViewUpdater(roots.storage);
+      const updater = makeSessionViewUpdater();
       const ref = yield* SubscriptionRef.make(updater.current());
       const updating = yield* Effect.forkScoped(
         SubscriptionRef.changes(subscriptions.ref).pipe(
@@ -180,9 +178,9 @@ export class SessionViewService extends Context.Service<
  * A session's view built where its store is not: a webview, a renderer, a
  * client of another process. The caller serves `SessionInputs` from its
  * transport, in the order the store's reader produced them; the layer runs
- * the same updater over them a session runs over its store, keyed by the
- * session's storage root, and `subscribe` names the aggregates each of the
- * caller's ports wants transcripts for (an empty set removes the port).
+ * the same updater over them a session runs over its store, and `subscribe`
+ * names the aggregates each of the caller's ports wants transcripts for (an
+ * empty set removes the port).
  */
 export class RemoteSessionView extends Context.Service<
   RemoteSessionView,
@@ -197,12 +195,9 @@ export class RemoteSessionView extends Context.Service<
     readonly subscribe: SubscribeTranscripts;
   }
 >()('@texra-ai/worldline/session/RemoteSessionView') {
-  /** Fresh per call: two views never share an updater, even in one memo
-   *  map. */
-  static layer(
-    storage: string,
-  ): Layer.Layer<RemoteSessionView, never, SessionInputs> {
-    return Layer.fresh(
+  /** Fresh: two views never share an updater, even in one memo map. */
+  static readonly layer: Layer.Layer<RemoteSessionView, never, SessionInputs> =
+    Layer.fresh(
       Layer.effect(
         RemoteSessionView,
         Effect.gen(function* () {
@@ -218,12 +213,10 @@ export class RemoteSessionView extends Context.Service<
         Layer.provide(
           SessionViewService.layer.pipe(
             Layer.provideMerge(TranscriptSubscriptions.layer),
-            Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),
           ),
         ),
       ),
     );
-  }
 }
 
 /**
@@ -243,10 +236,8 @@ export const makeSessionViewAccess = Effect.fn(
   | SessionViewService
   | SessionInputs
   | TranscriptSubscriptions
-  | SessionWorkspace
   | SessionEvents
 > {
-  const { storage } = yield* SessionWorkspace;
   const { closed } = yield* SessionEvents;
   const { ref, changes } = yield* SessionViewService;
   const inputs = yield* SessionInputs;
@@ -272,9 +263,7 @@ export const makeSessionViewAccess = Effect.fn(
               onNone: () =>
                 Effect.die(new Error('Session input read produced no replay')),
               onSome: (replay) =>
-                Effect.sync(() =>
-                  makeSessionViewUpdater(storage).apply(replay),
-                ),
+                Effect.sync(() => makeSessionViewUpdater().apply(replay)),
             }),
           ),
         ),

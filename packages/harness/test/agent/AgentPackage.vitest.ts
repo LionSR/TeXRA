@@ -46,7 +46,7 @@ const RUN_ID = Schema.decodeUnknownSync(RunIdSchema)('ae0001');
 class FakeSession {
   readonly viewRef = Effect.runSync(
     SubscriptionRef.make<FakeSessionView>({
-      ...emptySessionView('package'),
+      ...emptySessionView(),
       runs: new Map(),
     }),
   );

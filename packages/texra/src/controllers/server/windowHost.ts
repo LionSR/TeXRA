@@ -1,45 +1,29 @@
 /**
  * A window's side of the host calls: what the window can do for its
- * project's tasks, offered when it attaches and answered call by call, to
- * the service or to its own process (`HostWindows.localLink`). Every host
- * (the extension, the desktop app, the terminal chat of a service session)
- * attaches through this one function with the capabilities it has.
+ * project's tasks, offered when it attaches and answered call by call. A
+ * window of the service (the extension, the desktop app, the terminal chat
+ * of a service session) attaches through {@link attachWindowHost}; a window
+ * of a session its own process opened serves the same handlers to that
+ * process's windows directly (`HostWindows.attachLocal`).
  */
 import { Cause, Deferred, Effect, Ref, type Scope, Stream } from 'effect';
-import { RpcServer, type RpcMessage } from 'effect/rpc';
+import { RpcServer } from 'effect/rpc';
 
 import type { HostInteractions } from '@texra-ai/worldline';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { EditorCapabilities } from '@texra/tools/editorHost';
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
-import { linkRejections, type ServiceLink } from './client';
+import { linkRejections, type ServiceClient, type ServiceLink } from './client';
 
 import {
   HostCallFailed,
   HostCapabilitySchema,
   WindowRpcs,
   type HostCapability,
-  type HostAttachFrame,
 } from './hostCalls';
 
 const CHANNEL = 'WindowHost';
-
-/** The procedures a window attaches through, of the service's client or
- *  of its own process's windows. */
-export interface WindowClient {
-  readonly 'host.attach': (input: {
-    readonly workspace: string;
-    readonly capabilities: readonly HostCapability[];
-  }) => Stream.Stream<HostAttachFrame, Error>;
-  readonly 'host.answer': (input: {
-    readonly attachment: string;
-    readonly message: RpcMessage.FromServerEncoded;
-  }) => Effect.Effect<void, Error>;
-  readonly 'host.focus': (input: {
-    readonly attachment: string;
-  }) => Effect.Effect<void, Error>;
-}
 
 /** What a window does for its project's tasks; a capability it leaves out
  *  is one it does not offer. */
@@ -53,7 +37,7 @@ export interface WindowHost
 
 /** The calls `host` can carry out: each it has the member for, the runtime's
  *  notices through `emit`. */
-const capabilitiesOf = (host: WindowHost): HostCapability[] =>
+export const capabilitiesOf = (host: WindowHost): HostCapability[] =>
   HostCapabilitySchema.literals.filter(
     (kind) => host[kind === 'notices' ? 'emit' : kind] !== undefined,
   );
@@ -102,7 +86,7 @@ const told = (
   );
 
 /** The calls `host` serves its project's tasks. */
-const windowHandlers = (host: WindowHost) =>
+export const windowHandlers = (host: WindowHost) =>
   WindowRpcs.toLayer({
     readDiagnostics: ({ path }) =>
       asked('readDiagnostics', host.readDiagnostics?.(path)),
@@ -130,17 +114,14 @@ const windowHandlers = (host: WindowHost) =>
 
 /**
  * Attach `host` through `link` as a window of `workspace`, for the scope's
- * life; returns once the service (or, for a link to this process, its own
- * windows) holds the attachment. `focused` emits when
+ * life; returns once the service holds the attachment. `focused` emits when
  * the window gains focus, so the project's calls come here first. When the
  * link loses the service, the attachment ends and the window waits: no call
  * reaches it, its session refuses with the link's offline reason, and it
  * attaches again to the service the link reaches next.
  */
-export const attachWindowHost = Effect.fn('server.attachWindowHost')(function* <
-  Client extends WindowClient,
->(
-  link: ServiceLink<Client>,
+export const attachWindowHost = Effect.fn('server.attachWindowHost')(function* (
+  link: ServiceLink,
   workspace: string,
   host: WindowHost,
   focused: Stream.Stream<void> = Stream.empty,
@@ -195,7 +176,7 @@ export const attachWindowHost = Effect.fn('server.attachWindowHost')(function* <
 /** One attachment to the service `client` reaches, until it ends; what it
  *  started ends with it. */
 function attachTo(
-  client: WindowClient,
+  client: ServiceClient,
   workspace: string,
   host: WindowHost,
   focused: Stream.Stream<void>,

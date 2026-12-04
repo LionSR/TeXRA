@@ -8,6 +8,7 @@
  */
 import {
   Context,
+  Deferred,
   Duration,
   Effect,
   Equal,
@@ -82,7 +83,7 @@ import { SessionWorkspace } from '@shared/session/sessionWorkspace';
 const CHANNEL = 'sessionLayer';
 
 /**
- * Which session an entry is: its storage root (`SessionView.key`), with what
+ * Which session an entry is: its storage root, with what
  * the opener supplied for building it. Equal and hashed by the root alone:
  * two opens of one root resolve one session, over what the first supplied,
  * and nothing store-bound is injected past that.
@@ -219,6 +220,25 @@ export const listSessions = Effect.gen(function* () {
         }),
       ),
     { concurrency: 'unbounded' },
+  );
+  return entries.flatMap(Option.toArray);
+});
+
+/** Every session the map holds built now, read without waiting: an entry
+ *  still building is left out, so no reader waits on a store being opened
+ *  (`Sessions.list`). */
+export const builtSessions = Effect.gen(function* () {
+  const sessions = yield* SessionMap;
+  const { state } = sessions.rcMap;
+  if (state._tag === 'Closed') return [];
+  const built = [...state.map].flatMap(([key, entry]) =>
+    Deferred.isDoneUnsafe(entry.deferred) ? [key] : [],
+  );
+  // Each entry is done: retaining it answers at once.
+  const entries = yield* Effect.forEach(built, (key) =>
+    sessions
+      .contextEffectOption(key)
+      .pipe(Effect.scoped, Effect.catch(unopenedEntry(key))),
   );
   return entries.flatMap(Option.toArray);
 });

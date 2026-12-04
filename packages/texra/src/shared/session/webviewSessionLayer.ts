@@ -15,9 +15,8 @@ import {
   SessionInputs,
 } from '@texra-ai/worldline/transcript';
 
-/** The view of the session `key` over `read`, for the caller's scope. */
+/** The view of a session over `read`, for the caller's scope. */
 export const remoteSessionView = (
-  key: string,
   read: Context.Service.Shape<typeof SessionInputs>['read'],
 ): Effect.Effect<
   Context.Service.Shape<typeof RemoteSessionView>,
@@ -25,7 +24,7 @@ export const remoteSessionView = (
   Scope.Scope
 > =>
   Layer.build(
-    RemoteSessionView.layer(key).pipe(
+    RemoteSessionView.layer.pipe(
       Layer.provide(Layer.succeed(SessionInputs)({ read })),
     ),
   ).pipe(Effect.map((context) => Context.get(context, RemoteSessionView)));

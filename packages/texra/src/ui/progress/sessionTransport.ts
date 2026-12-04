@@ -246,10 +246,9 @@ export function installWebviewTransport(
             Scope.provide(scope),
           );
           // The view lives under this scope, and holds the shell's set.
-          const view = yield* remoteSessionView(
-            key,
-            framesOf(key, client),
-          ).pipe(Scope.provide(scope));
+          const view = yield* remoteSessionView(framesOf(key, client)).pipe(
+            Scope.provide(scope),
+          );
           const shell = yield* view
             .subscribe([])
             .pipe(Effect.provideService(Scope.Scope, scope));

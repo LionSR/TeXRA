@@ -130,7 +130,7 @@ function surface(view: SessionView, ...actions: SurfaceAction[]): Surface {
   ];
   return [...base, ...actions].reduce(
     applySurfaceAction,
-    emptySurface(view.key),
+    emptySurface(PROJECT.key),
   );
 }
 
@@ -185,7 +185,7 @@ function firstRun(
   onboarding: HostSnapshot['onboarding'],
   missingTools: MissingTool[] = [LATEXINDENT],
 ): TemplateResult {
-  const view = emptyView(PROJECT.key);
+  const view = emptyView();
   return sidebar(
     view,
     surface(view, { kind: 'selectNew' }),
@@ -275,7 +275,7 @@ function desktopWelcome(
   onboarding: HostSnapshot['onboarding'],
   foundProjects: HostSnapshot['foundProjects'],
 ): TemplateResult {
-  const view = emptyView(PROJECT.key);
+  const view = emptyView();
   return html`<div class="h-ext h-ext-wide" id="frame">
     <progress-app
       .view=${view}
@@ -612,7 +612,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
     desktopWelcome('needs-credential', { status: 'idle' }),
   // A credential that worked stopped working: the banner, not the card.
   'ext-credential-lost': () => {
-    const view = emptyView(PROJECT.key);
+    const view = emptyView();
     const base = host();
     return sidebar(view, surface(view, { kind: 'selectNew' }), {
       ...base,

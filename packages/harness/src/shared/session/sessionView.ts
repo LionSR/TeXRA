@@ -34,9 +34,6 @@ import {
 import type { TranscriptRow } from '@shared/transcript/transcriptRow';
 import type { ReadonlyDeep } from './readonlyDeep';
 
-/** Which session (project) a view is of: the session's storage root. */
-const SessionKeySchema = Schema.NonEmptyString;
-
 /**
  * A run's transcript slice: what hosts paint, and nothing else. The updater
  * keeps the run's working state (row and group positions, the compaction
@@ -337,7 +334,6 @@ const PendingRequestSchema = Schema.Struct({
 
 /** One session's view at one moment: its runs and requests. */
 export const SessionViewSchema = Schema.Struct({
-  key: SessionKeySchema,
   runs: Schema.ReadonlyMap(RunIdSchema, RunViewSchema),
   /** Top-level ids, `runOrdering` rule. */
   order: Schema.Array(RunIdSchema),
@@ -446,13 +442,12 @@ export function sessionActivity(view: SessionView): SessionTitleState {
 }
 
 /**
- * The empty view an updater starts from: keyed by its session, its cursor at
- * zero, and its verbosity flag. A replay's `debug` input replaces it when the
- * verbosity changes.
+ * The empty view an updater starts from: its cursor at zero, and its
+ * verbosity flag. A replay's `debug` input replaces it when the verbosity
+ * changes.
  */
-export function emptySessionView(key: string, debug = false): SessionView {
+export function emptySessionView(debug = false): SessionView {
   return {
-    key,
     runs: new Map(),
     order: [],
     cursor: 0,

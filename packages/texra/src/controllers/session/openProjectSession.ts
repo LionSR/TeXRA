@@ -21,6 +21,7 @@ import {
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { recordFirstCompletedRun } from '@texra/controllers/onboarding/onboardingFunnel';
 import { HostWindows } from '@texra/controllers/server/hostWindows';
+import { attachWindowHost } from '@texra/controllers/server/windowHost';
 import {
   serviceFileWrite,
   serviceProjectState,
@@ -121,17 +122,21 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
   reached: Result.Result<ServiceLink, Error>,
   warn: Warn,
 ): Effect.fn.Return<GuiSession, Error, Scope.Scope | Sessions | HostWindows> {
-  if (roots.workspace !== undefined && Result.isSuccess(reached))
+  const { workspace } = roots;
+  if (workspace !== undefined && Result.isSuccess(reached)) {
+    const link = reached.success;
     return {
-      where: 'service',
-      link: reached.success,
-      session: yield* serviceSession(reached.success, roots.workspace, roots),
-      writeFile: serviceFileWrite(reached.success),
+      where: { service: link },
+      session: yield* serviceSession(link, workspace, roots),
+      attachHost: (window, focused) =>
+        attachWindowHost(link, workspace, window, focused),
+      writeFile: serviceFileWrite(link),
     };
+  }
   // A folder the service would hold runs here because it is out of reach;
   // a window with no folder always runs here.
   const local =
-    roots.workspace !== undefined && Result.isFailure(reached)
+    workspace !== undefined && Result.isFailure(reached)
       ? runsHereOnlyMessage('window', reached.failure.message)
       : null;
   if (local !== null)
@@ -140,10 +145,12 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
   // A damaged store moved aside at open is said once.
   if (session.storeMovedAside)
     yield* warn(sessionStoreMovedAsideMessage(session.storeMovedAside));
+  const hosts = yield* HostWindows;
   return {
     where: { local },
     session,
-    link: yield* (yield* HostWindows).localLink(session),
+    attachHost: (window, focused) =>
+      hosts.attachLocal(session, window, focused),
     writeFile: writeFileIfUnchanged,
   };
 });

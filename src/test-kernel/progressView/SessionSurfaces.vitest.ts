@@ -63,7 +63,7 @@ let root: EventTarget;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  view = signal(emptySessionView(KEY));
+  view = signal(emptySessionView());
   host = signal<HostSnapshot | null>(null);
   // The surface's storage is the renderer's SYNCHRONOUS `KeyValueStore`, so
   // the suite builds it the way a renderer does rather than handing it an
