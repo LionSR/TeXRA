@@ -40,11 +40,8 @@ import type { RequestDraft, Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import type { IconName } from '@ui/wa/iconNames';
 import { isSendChord } from '@ui/wa/keyActivation';
-import {
-  commonViewStyles,
-  designTokens,
-  requestPanelSharedStyles,
-} from '@ui/styles';
+import { commonViewStyles, designTokens } from '@ui/styles';
+import { requestCardStyles } from './BaseRequestPanel.styles';
 import {
   renderLabeledActionButton,
   renderLabeledActionButtonParts,
@@ -94,7 +91,7 @@ export abstract class BaseRequestPanel<
     designTokens,
     commonViewStyles,
     splitButtonTriggerStyles,
-    requestPanelSharedStyles,
+    requestCardStyles,
     requestCardHostStyles,
   ];
 

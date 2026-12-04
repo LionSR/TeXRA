@@ -35,7 +35,7 @@ import { popoverPanelStyles } from '@ui/styles/overlaySurfaceStyles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
-import { quotaBarStyles, renderQuotaBar } from '@ui/wa/quotaBar';
+import { quotaBarStyles, renderMeterBar } from '@ui/wa/quotaBar';
 
 @customElement('plan-usage-meters')
 export class PlanUsageMeters extends TexraElement {
@@ -141,7 +141,7 @@ export class PlanUsageMeters extends TexraElement {
     const tone = subscriptionQuotaTone(window);
     const toneClass = tone === undefined ? '' : `tone-${tone}`;
     return html`<span class="chip ${toneClass}">
-      ${planUsageName(usage)} ${renderQuotaBar(window)}
+      ${planUsageName(usage)} ${renderMeterBar(window.percentUsed, tone)}
       <span class="chip-percent">${Math.round(window.percentUsed)}%</span>
     </span>`;
   }
@@ -169,7 +169,7 @@ export class PlanUsageMeters extends TexraElement {
               const reset = formatSubscriptionUsageReset(window.resetAt, now);
               return html`<div class="window ${toneClass}">
                 <span>${subscriptionUsageWindowLabel(window)}</span>
-                ${renderQuotaBar(window, subscriptionUsageWindowLabel(window))}
+                ${renderMeterBar(window.percentUsed, tone, subscriptionUsageWindowLabel(window))}
                 <span class="window-used"
                   >${subscriptionQuotaUsed(window)}</span
                 >

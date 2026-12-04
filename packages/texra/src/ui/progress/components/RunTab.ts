@@ -42,7 +42,7 @@ import {
 import { actionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import type { WaSelectEvent } from '@awesome.me/webawesome/dist/events/events.js';
 import { inlineRenameField } from '@ui/wa/inlineRename';
-import { AGENT_DECORATORS, type RunDecorator } from '@ui/wa/icons';
+import type { IconName } from '@ui/wa/iconNames';
 
 // Side-effect imports - register WA components
 import '@awesome.me/webawesome/dist/components/button/button.js';
@@ -110,11 +110,24 @@ function buildTooltip(run: RunView, nowMs: number): string {
     .join('\n');
 }
 
-function runDecorator(run: RunView) {
+/** The icon a row leads with, and the word a screen reader hears for it. */
+interface RunDecorator {
+  readonly icon: IconName;
+  readonly label: string;
+}
+
+const RUN_DECORATORS = {
+  task: { icon: 'cube', label: 'Document task' },
+  chat: { icon: 'screwdriver-wrench', label: 'Chat' },
+  process: { icon: 'terminal', label: 'Command' },
+  script: { icon: 'code', label: 'Script' },
+} as const satisfies Record<string, RunDecorator>;
+
+/** A program's run is a document task; any other agent run is a chat. */
+function runDecorator(run: RunView): RunDecorator {
   const kind = run.identity.kind;
-  return kind === 'agent'
-    ? AGENT_DECORATORS.agentRuns[run.program ? 'task' : 'chat']
-    : AGENT_DECORATORS.streamKinds[kind];
+  if (kind !== 'agent') return RUN_DECORATORS[kind];
+  return RUN_DECORATORS[run.program ? 'task' : 'chat'];
 }
 
 /**
@@ -160,7 +173,7 @@ export class RunTab extends LitElement {
     void this.updateComplete.then(() => this.focus());
   }
 
-  private decorator: RunDecorator = AGENT_DECORATORS.agentRuns.chat;
+  private decorator: RunDecorator = RUN_DECORATORS.chat;
 
   /** Focus lands on the row's select button: `run-tabs` hands focus to a
    *  neighbour after deleting the focused row. */

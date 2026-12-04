@@ -10,6 +10,7 @@ import {
   formatSubscriptionUsageReset,
   formatSubscriptionUsageUpdated,
   planUsageName,
+  subscriptionQuotaTone,
   subscriptionQuotaUsed,
   subscriptionUsageUnavailable,
   subscriptionUsageWindowLabel,
@@ -17,7 +18,7 @@ import {
 import { TexraElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
-import { quotaBarStyles, renderQuotaBar } from '@ui/wa/quotaBar';
+import { quotaBarStyles, renderMeterBar } from '@ui/wa/quotaBar';
 
 @customElement('subscription-usage-row')
 export class SubscriptionUsageRow extends TexraElement {
@@ -150,7 +151,7 @@ export class SubscriptionUsageRow extends TexraElement {
                     ><bdi dir="auto">${label}</bdi>:
                     <bdi dir="auto">${percent}</bdi></span
                   >
-                  ${renderQuotaBar(window, `${planName} ${label} usage`)}
+                  ${renderMeterBar(window.percentUsed, subscriptionQuotaTone(window), `${planName} ${label} usage`)}
                   <span class="usage-reset"
                     ><bdi dir="auto">${reset ?? ''}</bdi></span
                   >
