@@ -23,7 +23,7 @@ function foldTrace(trace: TraceDocument) {
     aggregates: [{ id: AGGREGATE, fromSeq: 0 }],
   });
   // The frame is the reader's one batch, applied as the view takes it.
-  const view = makeSessionViewUpdater('trace').apply(frame.inputs);
+  const view = makeSessionViewUpdater().apply(frame.inputs);
   return view.runs.get(trace.runId);
 }
 

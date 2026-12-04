@@ -98,10 +98,10 @@ export interface SessionViewUpdater {
   ) => SessionView;
 }
 
-/** An updater over session `key`'s empty, quiet view; a `debug` input
- *  changes its transcript verbosity. */
-export function makeSessionViewUpdater(key: string): SessionViewUpdater {
-  let view = emptySessionView(key);
+/** An updater over an empty, quiet view; a `debug` input changes its
+ *  transcript verbosity. */
+export function makeSessionViewUpdater(): SessionViewUpdater {
+  let view = emptySessionView();
   let state = emptySessionState();
   return {
     current: () => view,
@@ -112,7 +112,7 @@ export function makeSessionViewUpdater(key: string): SessionViewUpdater {
         if (each._tag === 'debug') {
           // A new verbosity rebuilds the view from the replay that follows.
           if (next.debug === each.enabled) continue;
-          next = emptySessionView(next.key, each.enabled);
+          next = emptySessionView(each.enabled);
           state = emptySessionState();
           continue;
         }

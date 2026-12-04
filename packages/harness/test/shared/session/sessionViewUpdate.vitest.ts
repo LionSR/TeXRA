@@ -159,7 +159,7 @@ describe('session view update', () => {
         state: 'started',
       },
     });
-    const updater = makeSessionViewUpdater('paper');
+    const updater = makeSessionViewUpdater();
     const inputs = [subscribe(ROOT), ...log.events.map(tail), log.drained()];
     const held = runView(viewOf([...inputs, alive], updater), ROOT);
     expect(held.compactingActive).toBe(true);
@@ -198,7 +198,7 @@ describe('session view update', () => {
       const [row] = runView(view, ROOT).transcript.rows;
       return row?.kind === 'tool' ? row.model.status : undefined;
     };
-    const updater = makeSessionViewUpdater('paper');
+    const updater = makeSessionViewUpdater();
     const inputs = [subscribe(ROOT), ...log.events.map(tail), log.drained()];
     expect(statusOf(viewOf([...inputs, alive], updater))).toBe('in_progress');
     expect(statusOf(viewOf([nobody], updater))).toBe('interrupted');

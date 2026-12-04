@@ -29,7 +29,7 @@ import { local, Log, tail, viewOf } from '@test/shared/session/fanOutScenario';
 export const boundTestSessionView = Layer.effectDiscard(
   Effect.gen(function* () {
     const runtime = yield* SessionGraph.runtime;
-    const ref = yield* SubscriptionRef.make(emptySessionView('test'));
+    const ref = yield* SubscriptionRef.make(emptySessionView());
     const unbind = bindSessionView(runtime, {
       current: () => SubscriptionRef.getUnsafe(ref),
       changes: SubscriptionRef.changes(ref),
@@ -102,6 +102,6 @@ export function viewWith(
         runsHere: runs.flatMap((run) => (run.held === false ? [] : [run.id])),
       }),
     ],
-    makeSessionViewUpdater('test'),
+    makeSessionViewUpdater(),
   );
 }

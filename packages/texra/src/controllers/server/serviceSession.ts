@@ -267,16 +267,14 @@ const taskFailed = (prefix: string) => (error: TaskFailed) =>
   Effect.fail(runFailure(`${prefix}${error.message}`));
 
 /**
- * The session of `workspace` in the service, keyed by `roots.storage` (the
- * session's storage root, as this window spells it). The view it builds
- * lives for the caller's scope.
+ * The session of `workspace` in the service, over this window's `roots`.
+ * The view it builds lives for the caller's scope.
  */
 export const serviceSession = Effect.fn('serviceSession')(function* (
   link: ServiceLink,
   workspace: string,
   roots: WorkspaceRoots,
 ): Effect.fn.Return<Session, never, Scope.Scope> {
-  const key = roots.storage;
   /** The client, once the link has one; or why it is away for good (a
    *  newer TeXRA's service refused this window, or the service keeps
    *  failing to start), which no wait undoes. */
@@ -312,7 +310,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   // name, each reader's set held for its scope. A change of that set is a
   // new watch, from the cursor and history the view already holds; the
   // view interrupts the watch it replaces.
-  const view = yield* remoteSessionView(key, (aggregates, cursor, debug) =>
+  const view = yield* remoteSessionView((aggregates, cursor, debug) =>
     Stream.unwrap(
       Effect.map(link.client.get, (client) =>
         // Offline: the link's return asks again.
@@ -620,21 +618,19 @@ export function watchTask(
             reason: `The TeXRA service stopped sending task ${task.runId}: ${reason}`,
           }),
         );
-      const view = yield* remoteSessionView(
-        task.workspace,
-        (aggregates, cursor, debug) =>
-          client['task.watch']({
-            workspace: task.workspace,
-            subscribe: { debug, cursor, aggregates },
-          }).pipe(
-            Stream.tap((frame) => Effect.sync(() => onFrame(frame))),
-            readsOf,
-            // Each end is said through `ended`, which ends the levels below.
-            Stream.onEnd(endWith('the service closed the watch.')),
-            Stream.catch((error) =>
-              Stream.fromEffectDrain(endWith(error.message)),
-            ),
+      const view = yield* remoteSessionView((aggregates, cursor, debug) =>
+        client['task.watch']({
+          workspace: task.workspace,
+          subscribe: { debug, cursor, aggregates },
+        }).pipe(
+          Stream.tap((frame) => Effect.sync(() => onFrame(frame))),
+          readsOf,
+          // Each end is said through `ended`, which ends the levels below.
+          Stream.onEnd(endWith('the service closed the watch.')),
+          Stream.catch((error) =>
+            Stream.fromEffectDrain(endWith(error.message)),
           ),
+        ),
       );
       // Name the transcript: the view asks for it from where it stands.
       yield* view.subscribe([{ id: task.runId, fromSeq: 0 }]);

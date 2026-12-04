@@ -21,7 +21,6 @@ import { readsOf } from '@texra/shared/session/sessionFrames';
 const existence = { checkedAggregateIds: [], present: [], unreadable: [] };
 
 const view = (cursor: number): SessionView => ({
-  key: 'session',
   runs: new Map(),
   order: [],
   cursor,
