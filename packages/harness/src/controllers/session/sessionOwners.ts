@@ -5,7 +5,7 @@
  * presentation host, the approvals, the requests, the child-run budget,
  * the runs, whose fork captures every service built before them, and what
  * reads the session as it runs. Acquired in that order; the scope releases
- * them in reverse, so the runs go first and the store's doors last.
+ * them in reverse, so the runs go first and the publisher's doors last.
  */
 import {
   Cause,
@@ -68,7 +68,8 @@ import {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
-import type { SessionEvents } from '@shared/session/sessionEvents';
+import { SessionEvents } from '@shared/session/sessionEvents';
+import type { SessionWorkspace } from '@shared/session/sessionWorkspace';
 import { ToolCatalogOwner } from '@tools/liveTools';
 import { ToolAvailability } from '@tools/toolAvailabilityService';
 import { ToolRegistry } from '@tools/toolTable';
@@ -108,7 +109,7 @@ export const stopSessionRuns = (
  * The services of one root over its graph, one scoped program. The entry's
  * scope is the session's one lifetime (`closeSession` and disposal close
  * it): what is acquired later is released earlier, so the runs are
- * disposed before the inbox and the host, the store's publisher closes
+ * disposed before the inbox and the host, the session's publisher closes
  * after the runs' fibers published their last rows, and the readers of its
  * tails, acquired first, live until the end.
  */
@@ -119,6 +120,7 @@ export const sessionOwnersLayer = (
   DatabaseReadFailed,
   | Database
   | SessionEvents
+  | SessionWorkspace
   | SessionInputs
   | SessionViewService
   | LocalRuntimeSource
@@ -133,16 +135,14 @@ export const sessionOwnersLayer = (
       // The readers' scope, closed last so the teardown publishes and
       // finishes while the tails and the view live.
       const consumers = yield* Scope.fork(yield* Scope.Scope);
-      // The store: the session's one publisher, and its doors past the log.
-      const store = yield* makeSessionStore(roots.storage);
-      const deletions = yield* deletionCollector(
-        yield* Database,
-        roots.storage,
-      );
-      const view = yield* makeSessionViewAccess(roots.storage, store.closed);
+      // The session's one publisher, and the store: its doors past the log.
+      const events = yield* SessionEvents;
+      const store = yield* makeSessionStore();
+      const deletions = yield* deletionCollector();
+      const view = yield* makeSessionViewAccess();
       // The publisher closes after the runs' fibers published their last
       // rows.
-      yield* Effect.addFinalizer(() => store.close);
+      yield* Effect.addFinalizer(() => events.close);
       // The runs' fibers (one per run, under its id), their wake timers
       // (at most one per run, under its id) and the session's own,
       // interrupted after the services above them are disposed and before
@@ -259,7 +259,6 @@ export const sessionOwnersLayer = (
         // and the fork runs it before this fiber goes on.
         runsHere: (runIds) =>
           void fork(SubscriptionRef.set(local, { runsHere: [...runIds] })),
-        roots,
         inSession: (effect) => Effect.provide(effect, services),
         fork: forkRun,
         background: (effect) => void fork(effect),
@@ -335,7 +334,7 @@ export const sessionOwnersLayer = (
             if (absolutePaths.length > 0)
               yield* emitAppSignal('workspaceFilesWritten', { absolutePaths });
           }
-          if (store.closed()) return;
+          if (events.closed()) return;
           yield* presentTerminalResult(event).pipe(
             Effect.provide(session),
             Effect.catchCause((cause) =>

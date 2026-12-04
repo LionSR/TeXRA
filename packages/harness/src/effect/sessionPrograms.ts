@@ -1,13 +1,12 @@
 /**
  * The sessions of `@texra-ai/worldline` and the runs on them.
  *
- * `Sessions` is a projection of the process's `SessionOwner`: it opens,
- * lists and closes through that one owner, so a root
- * opened here is the same session every host opens (one session per
- * workspace storage root, never a second registry). A {@link Session} is a
- * value, not a tag — there are N of them, one per root — and a pure
- * function of the session's services the owner opened: it stores nothing
- * the owner already holds.
+ * `Sessions` opens, lists and closes through the process's one session map
+ * (`sessionLayer.ts`), so a root opened here is the same session every host
+ * opens (one session per workspace storage root, never a second registry).
+ * A {@link Session} is a value, not a tag — there are N of them, one per
+ * root — and a pure function of the session's services the map built: it
+ * stores nothing the map already holds.
  *
  * What a session is opened with is decided here: its store (memory, or the
  * root's SQLite store that every host keeps). Who answers its runs'
@@ -15,18 +14,21 @@
  * `resume` hand the run to its registry and give back a view of the
  * activation they opened (`runHandle.ts`).
  */
-import { Context, Effect, Schema } from 'effect';
+import { Context, Effect, Schema, type Scope } from 'effect';
 
 // Each runtime value comes from the module that defines it.
 import type { ProjectView } from '@controllers/session/readSessionView';
+import {
+  closeAllSessions,
+  closeSession,
+  listSessions,
+  openSession,
+  SessionMap,
+} from '@controllers/session/sessionLayer';
 import { resumeRun } from '@agent/runtime/resumeRun';
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@agent/runtime/requests';
-import {
-  rootRun,
-  SessionOwner,
-  type SessionServices,
-} from '@agent/runtime/rootLaunch';
+import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
 import {
   LaunchKeys,
   RunRegistry,
@@ -34,6 +36,7 @@ import {
 } from '@agent/runtime/runRegistry';
 import type { OpenOptions } from '@agent/runtime/SessionHandle';
 import type { ITool } from '@tools/core/ToolTypes';
+import { ToolCatalogOwner } from '@tools/liveTools';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { asksApproval } from '@agent/runtime/agentToolResolution';
 
@@ -207,9 +210,11 @@ function resume(
 }
 
 /** The session as this package works on it: a pure function of the
- *  session's services the owner opened, holding nothing the owner already
- *  holds. */
-function sessionOf(session: Context.Context<SessionServices>): LocalSession {
+ *  session's services the session map built, holding nothing the map
+ *  already holds. */
+export function sessionOf(
+  session: Context.Context<SessionServices>,
+): LocalSession {
   const requests = Context.get(session, SessionRequests);
   return {
     roots: Context.get(session, SessionRoots),
@@ -222,24 +227,43 @@ function sessionOf(session: Context.Context<SessionServices>): LocalSession {
   };
 }
 
-/** The package's sessions over the process's owner. */
-export function makeSessions(
-  owner: Context.Service.Shape<typeof SessionOwner>,
+/**
+ * The package's sessions over the process's session map, for the scope
+ * that builds them, whose release closes every session still open, the
+ * plugins drained first (`closeAllSessions`). `projects` reads the process's
+ * projects, each held session answering from its live view.
+ */
+export const makeSessions = Effect.fn('makeSessions')(function* (
   projects: (
     held: (storage: string) => SessionView | undefined,
   ) => Effect.Effect<readonly ProjectView[], DatabaseReadFailed>,
-): Context.Service.Shape<typeof Sessions> {
+): Effect.fn.Return<
+  Context.Service.Shape<typeof Sessions>,
+  never,
+  SessionMap | ToolCatalogOwner | Scope.Scope
+> {
+  const services = Context.pick(
+    SessionMap,
+    ToolCatalogOwner,
+  )(yield* Effect.context<SessionMap | ToolCatalogOwner>());
+  const withMap = <A, E>(
+    effect: Effect.Effect<A, E, SessionMap | ToolCatalogOwner>,
+  ): Effect.Effect<A, E> => Effect.provide(effect, services);
+  const closeAll = withMap(closeAllSessions);
+  yield* Effect.addFinalizer(() => Effect.asVoid(closeAll));
   return {
-    // An open asking for the other store than the session's is the owner's
-    // refusal. Until a host that can prompt attaches, nobody here can
-    // answer: the session's policy denies every request its runs raise and
-    // offers them no approval-gated tool.
-    open: (roots: WorkspaceRoots, options?: OpenOptions) =>
-      Effect.map(owner.open({ roots, ...options }), sessionOf),
-    close: (roots: WorkspaceRoots) => owner.close(roots.storage),
-    closeAll: owner.closeAll,
-    list: Effect.map(owner.list, (sessions) => sessions.map(sessionOf)),
-    projects: Effect.flatMap(owner.list, (sessions) => {
+    // An open asking for the other store than the session's is refused.
+    // Until a host that can prompt attaches, nobody here can answer: the
+    // session's policy denies every request its runs raise and offers them
+    // no approval-gated tool.
+    open: (roots: WorkspaceRoots, options: OpenOptions = {}) =>
+      Effect.map(withMap(openSession({ ...options, roots })), sessionOf),
+    close: (roots: WorkspaceRoots) => withMap(closeSession(roots.storage)),
+    closeAll,
+    list: Effect.map(withMap(listSessions), (sessions) =>
+      sessions.map(sessionOf),
+    ),
+    projects: Effect.flatMap(withMap(listSessions), (sessions) => {
       const held = new Map(
         sessions.map(
           (session) =>
@@ -252,4 +276,4 @@ export function makeSessions(
       return projects((storage) => held.get(storage)?.());
     }),
   };
-}
+});

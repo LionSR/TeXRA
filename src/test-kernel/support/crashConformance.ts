@@ -83,11 +83,7 @@ import { describe, expect } from 'vitest';
 
 import { Sessions } from '@texra-ai/worldline';
 import { resumeRun } from '@agent/runtime/resumeRun';
-import {
-  rootRun,
-  type SessionOwner,
-  type SessionServices,
-} from '@agent/runtime/rootLaunch';
+import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
 import { decideRequest, SessionRequests } from '@agent/runtime/requests';
 import { SessionRowSchema, type RunId } from '@shared/schemas';
 import {
@@ -717,7 +713,7 @@ const cleanPass = (
   roots: WorkspaceRoots,
   launch: (
     session: Context.Context<SessionServices>,
-  ) => Effect.Effect<unknown, unknown, SessionOwner>,
+  ) => Effect.Effect<unknown, unknown>,
   steps: (
     session: Context.Context<SessionServices>,
   ) => Effect.Effect<void, unknown, ProjectDatabases>,

@@ -32,7 +32,7 @@ import {
 
 import { type EndError, stopRun } from '@agent/storage/runLifecycle';
 import { logFailure } from '@logger/effectLog';
-import type { WorkspaceRoots } from '@platform/workspaceRoots';
+import { SessionRoots } from '@platform/rootedFs';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
 import type { RequestDecision, RunId, RunStopReason } from '@shared/schemas';
 import type { SessionLog } from '@shared/session/runHistory';
@@ -94,8 +94,6 @@ export interface RunRegistryInit {
   /** Tell the session's view which runs are driven here (`runsHere`),
    *  called with the whole set as a fiber is forked or exits. */
   readonly runsHere: (runIds: readonly RunId[]) => void;
-  /** The session's roots: the workspace a launch's environment reads. */
-  readonly roots: WorkspaceRoots;
   /** Run `effect` in the caller's fiber on the session's context, never
    *  the caller's: a stop's rows, a resume's join. A tool call's fiber
    *  would offer that call's run services. */
@@ -667,9 +665,11 @@ export class SessionRunRegistry implements RunsShape {
           Effect.flatMap((exit) => launch.end(value, exit)),
         );
       }),
-    ).pipe(
-      Effect.scoped,
-      Effect.provide(workspaceEnvironmentLayer(this.init.roots.workspace)),
+    ).pipe(Effect.scoped, (run) =>
+      // The environment a launch reads is its session's workspace's.
+      Effect.flatMap(SessionRoots, ({ workspace }) =>
+        Effect.provide(run, workspaceEnvironmentLayer(workspace)),
+      ),
     );
   }
 

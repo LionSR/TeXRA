@@ -40,6 +40,7 @@ import type {
 
 import { makeRunTrace } from './runTrace';
 import { SessionViewService } from '@shared/session/sessionViewService';
+import { SessionWorkspace } from '@shared/session/sessionWorkspace';
 import { TextChunkSource } from './sessionInputsLayer';
 
 /** What the session layer composes a session from, beside the handle. The
@@ -56,12 +57,6 @@ interface SessionStore {
    *  applied it, for the session's one presenter: `finished` waits until it
    *  has run over a commit, so the presenter never waits on `finished`. */
   readonly applied: Stream.Stream<DisplayRow>;
-  /** Shut the publisher's doors: from here on a trace row, a transcript
-   *  subscription and an interrupted request's cancellation write nothing;
-   *  the first late trace row says so. */
-  readonly close: SessionEventsShape['close'];
-  /** Whether the doors are shut: the publisher's own flag. */
-  readonly closed: SessionEventsShape['closed'];
   /** Completes, with what to tell the person, if a feed of committed rows
    *  (the presenter's, or the one that drops finished transient text)
    *  stopped: it could not read from the store a stretch it fell behind.
@@ -84,14 +79,10 @@ const reach = (
     ),
   );
 
-/**
- * Build one root's {@link SessionStore} in the session's scope. `storage`
- * names the root in what it logs.
- */
+/** Build the session's {@link SessionStore} in its scope, over the root's
+ *  graph. */
 export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
-  function* (
-    storage: string,
-  ): Effect.fn.Return<
+  function* (): Effect.fn.Return<
     SessionStore,
     never,
     | Scope.Scope
@@ -99,7 +90,9 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
     | Database
     | SessionViewService
     | TextChunkSource
+    | SessionWorkspace
   > {
+    const { storage } = yield* SessionWorkspace;
     const events = yield* SessionEvents;
     const database = yield* Database;
     const view = yield* SessionViewService;
@@ -237,8 +230,6 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
         ),
         Stream.ensuring(Deferred.succeed(presenterEnded, undefined)),
       ),
-      close: events.close,
-      closed: events.closed,
       feedStopped: Deferred.await(feedStopped),
     };
   },

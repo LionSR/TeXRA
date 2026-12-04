@@ -42,17 +42,18 @@ import {
   logFailure,
   type AppSignals,
   type Secrets,
-  type SettingsStores,
   AppState,
 } from '@texra-ai/worldline/plugins';
 import { ensureError } from '@texra-ai/worldline/schemas';
+import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { isPathWithin } from '@texra-ai/worldline/node';
 import { routedApiKeyProvider } from '@texra-ai/llm';
 import type { HttpClient } from 'effect/http';
-import type {
-  HostSnapshot,
-  MissingTool,
-  ProjectDisplay,
+import {
+  emptyHostSnapshot,
+  type HostSnapshot,
+  type MissingTool,
+  type ProjectDisplay,
 } from '@texra/shared/session/hostSnapshot';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { planUsageOf } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
@@ -93,19 +94,16 @@ type DismissibleBanner = Extract<
 interface HostSnapshotSourceOptions {
   project: ProjectDisplay;
   tools: HostSnapshot['tools'];
-  /** The project folder the launcher's input files
-   *  are read from and whose `.env` the credential check reads; `undefined`
-   *  for a session with no folder open, which is never a repository. */
-  root: string | undefined;
   /**
-   * The owning session's three setting slots: its workspace-scoped agent
-   * list state, its configuration, and the process global state. The model
-   * catalog's availability read resolves the routing switches and the two
-   * "prefer my subscription" preferences against these, so a host with several
-   * open projects in one process answers for the project this source belongs
-   * to.
+   * The owning session's roots. Its project folder (`workspace`) is where
+   * the launcher's input files are read from and whose `.env` the
+   * credential check reads; `undefined` for a session with no folder open,
+   * which is never a repository. Its setting slots answer the model
+   * catalog's availability read (the routing switches and the two "prefer
+   * my subscription" preferences), so a host with several open projects in
+   * one process answers for the project this source belongs to.
    */
-  stores: SettingsStores;
+  roots: WorkspaceRoots;
   /** The launcher's root picker; empty where a session has exactly one. */
   workspaceRoots(): HostSnapshot['workspaceRoots'];
   /** Whether this host shows the setup notices: the lost-credential banner,
@@ -134,10 +132,10 @@ interface Inputs {
   readonly service: HostSnapshot['banners']['service'];
   /** A dismissal lasts the session. */
   readonly dismissed: ReadonlySet<DismissibleBanner>;
-  /** Whether a usable credential exists; undefined until a check answers. */
-  readonly credential: boolean | undefined;
-  /** The welcome page's models, from the read that answers `credential`. */
-  readonly setup: HostSnapshot['setup'];
+  /** The welcome page's models and whether a run can start on one of
+   *  them (`ready`, whether a usable credential exists); undefined until a
+   *  check answers. */
+  readonly setup: HostSnapshot['setup'] | undefined;
   readonly foundProjects: HostSnapshot['foundProjects'];
   /** The user's onboarding flags; undefined until a read answers, which is
    *  not "never skipped, no run yet". */
@@ -236,7 +234,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     | Path.Path
     | ChildProcessSpawner
   > {
-    const { stores } = options;
+    const { roots } = options;
+    const root = roots.workspace;
     const appState = yield* AppState;
     const inputs = yield* SubscriptionRef.make<Inputs>({
       loaded: false,
@@ -248,8 +247,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       recording: null,
       service: null,
       dismissed: new Set(),
-      credential: undefined,
-      setup: { models: [], ready: false, chatGptSignIn: true },
+      setup: undefined,
       foundProjects: options.opensProjects ? { status: 'idle' } : null,
       flags: undefined,
     });
@@ -289,12 +287,12 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     // producer keeps the field's last value and says why.
     const underProjectEnv = <A, E, R>(read: Effect.Effect<A, E, R>) =>
       read.pipe(
-        Effect.provide(workspaceEnvironmentLayer(options.root)),
+        Effect.provide(workspaceEnvironmentLayer(root)),
         Effect.catchDefect((defect) => Effect.fail(ensureError(defect))),
       );
     const loadModels = yield* producer(
       'the models',
-      Effect.flatMap(loadModelOptions(stores), (modelOptions) =>
+      Effect.flatMap(loadModelOptions(roots), (modelOptions) =>
         write({ modelOptions }),
       ).pipe(underProjectEnv),
     );
@@ -312,7 +310,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         const planUsage = yield* Effect.forEach(
           plans,
           (plan) =>
-            Effect.map(quotas.read(plan, stores), (quota) =>
+            Effect.map(quotas.read(plan, roots), (quota) =>
               planUsageOf(plan, quota),
             ),
           { concurrency: 'unbounded' },
@@ -329,7 +327,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     );
     const loadFiles = yield* producer(
       'the project files',
-      Effect.flatMap(workspaceInputFiles(options.root), (inputFiles) =>
+      Effect.flatMap(workspaceInputFiles(root), (inputFiles) =>
         write({ inputFiles }),
       ),
     );
@@ -347,14 +345,14 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const loadCredential = yield* producer(
       'the provider credentials',
       Effect.gen(function* () {
-        const models = yield* readSetupModels(stores);
+        const models = yield* readSetupModels(roots);
         const launchModel = yield* setupLaunchModelOf(models);
         // A provider with no key is one of the page's ways to add a model,
         // not a row.
         const shown = yield* Effect.forEach(
           models.filter(({ option }) => option.availability !== 'missing-key'),
           ({ provider, option }) =>
-            Effect.map(getProviderDisplayName(stores, provider), (label) => ({
+            Effect.map(getProviderDisplayName(roots, provider), (label) => ({
               provider,
               label,
               availability: option.availability,
@@ -363,12 +361,10 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               }),
             })),
         );
-        const ready = launchModel !== null;
         yield* write({
-          credential: ready,
           setup: {
             models: shown,
-            ready,
+            ready: launchModel !== null,
             chatGptSignIn: !models.some(
               ({ option }) => option.usageRoute === 'chatgpt-subscription',
             ),
@@ -466,7 +462,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     // A write TeXRA made inside the project (an accepted edit, a service
     // task's file) can add a file the launcher lists, on every host alike;
     // a host may also follow edits made outside TeXRA (`refreshFiles`).
-    const root = options.root;
     const writtenInProject = ({
       absolutePaths,
     }: {
@@ -484,7 +479,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     // Configuring a credential clears a previous "Skip for now", so a user
     // who later loses every credential sees the picker again.
     yield* SubscriptionRef.changes(inputs).pipe(
-      Stream.map((s) => s.flags?.declined === true && s.credential === true),
+      Stream.map((s) => s.flags?.declined === true && s.setup?.ready === true),
       Stream.changes,
       Stream.filter(Boolean),
       Stream.runForEach(() =>
@@ -497,6 +492,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       Effect.forkScoped,
     );
 
+    /** The welcome page's band before the first check answers. */
+    const uncheckedSetup = emptyHostSnapshot(options.project).setup;
     const snapshotOf = (s: Inputs): HostSnapshot => ({
       project: options.project,
       tools: options.tools,
@@ -509,7 +506,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         // has finished; before that the welcome page is the prompt.
         apiKey:
           options.setupNotices &&
-          s.credential === false &&
+          s.setup?.ready === false &&
           s.flags?.firstRunDone === true,
         dependency:
           s.missingTools.length > 0 && !s.dismissed.has('dependency')
@@ -524,13 +521,13 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       // An unanswered check or flag read is not "no credential" or "not
       // done": until both answer, the funnel stays out of the way.
       onboarding:
-        s.credential === undefined || s.flags === undefined
+        s.setup === undefined || s.flags === undefined
           ? 'done'
           : deriveOnboardingFunnelState({
-              hasCredential: s.credential,
+              hasCredential: s.setup.ready,
               ...s.flags,
             }),
-      setup: s.setup,
+      setup: s.setup ?? uncheckedSetup,
       foundProjects: s.foundProjects,
     });
 
@@ -552,8 +549,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         Stream.map(snapshotOf),
       ),
       credentialUsable: SubscriptionRef.changes(inputs).pipe(
-        Stream.map((s) => s.credential),
-        Stream.filter((credential) => credential !== undefined),
+        Stream.map((s) => s.setup?.ready),
+        Stream.filter((ready) => ready !== undefined),
         Stream.changes,
       ),
       refreshFiles: loadFiles,
@@ -589,7 +586,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           foundProjects: {
             status: 'read',
             // The window's own folder is already open.
-            projects: projects.filter(({ path }) => path !== options.root),
+            projects: projects.filter(({ path }) => path !== root),
           },
         });
       }).pipe(findProjectsLane.withPermit),

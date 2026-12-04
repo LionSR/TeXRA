@@ -6,7 +6,6 @@
 import * as path from 'node:path';
 
 import {
-  type Context,
   Effect,
   Queue,
   FileSystem,
@@ -23,7 +22,7 @@ import {
   DatabaseAggregateClosed,
   RunChanged,
   type AggregateState,
-  type Database,
+  Database,
 } from '@shared/session/database';
 import {
   RunActive,
@@ -33,6 +32,7 @@ import {
 } from '@shared/session/runtimeRequest';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import type { SessionViewAccess } from '@shared/session/runHistory';
+import { SessionWorkspace } from '@shared/session/sessionWorkspace';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { isPathWithin } from '@utils/core/pathCore';
 
@@ -127,14 +127,13 @@ interface DeletionCollector {
  * of the records is logged.
  */
 export const deletionCollector = Effect.fn('deletionCleanup.deletionCollector')(
-  function* (
-    database: Pick<Context.Service.Shape<typeof Database>, 'deletions'>,
-    storage: string,
-  ): Effect.fn.Return<
+  function* (): Effect.fn.Return<
     DeletionCollector,
     never,
-    FileSystem.FileSystem | Scope.Scope
+    Database | SessionWorkspace | FileSystem.FileSystem | Scope.Scope
   > {
+    const database = yield* Database;
+    const { storage } = yield* SessionWorkspace;
     const fs = yield* FileSystem.FileSystem;
     const collect = (marker: RemovalMarker) =>
       database.deletions

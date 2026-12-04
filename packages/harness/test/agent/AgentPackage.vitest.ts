@@ -38,7 +38,7 @@ type FakeSessionView = Omit<RuntimeSessionView, 'runs'> & {
 const RUN_ID = Schema.decodeUnknownSync(RunIdSchema)('ae0001');
 
 /**
- * The runtime session the package opens, as the process's session owner
+ * The runtime session the package opens, as the process's session map
  * serves it: its run opens at commit 0, but its final view never folds, its
  * view's level stream ends as the fold does (`foldDeath`), and its log
  * settles only past the fold, so it dies with it.

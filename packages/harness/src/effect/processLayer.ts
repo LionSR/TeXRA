@@ -1,7 +1,7 @@
 /**
  * The process every host and embedder runs on: {@link processLayer}
  * composes the process services and the {@link Sessions} service over the
- * process's internal session owner, so a host and an embedder open a root's
+ * process's internal session map, so a host and an embedder open a root's
  * session the same way. `Sessions.layer` is an embedder's
  * composition of that process from its platform and plugins.
  */
@@ -16,7 +16,6 @@ import {
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import type { RunServices } from '@agent/runtime/ToolServices';
-import { SessionOwner } from '@agent/runtime/rootLaunch';
 import type { OpenOptions } from '@agent/runtime/SessionHandle';
 import { LabelsRootRuns } from '@agent/runtime/sessionDescription';
 import { globalAppStateLayer } from '@controllers/session/appStateStore';
@@ -26,7 +25,7 @@ import {
 } from '@controllers/session/readSessionView';
 import {
   type NodeServices,
-  ownerProcessLayer,
+  processServicesLayer,
   type ProcessServicesOptions,
 } from '@controllers/session/sessionLayer';
 import { installProcessHttpDispatcher } from '@platform/defaults/longRunningModelTransport';
@@ -109,7 +108,7 @@ export function withProcessServices<A, E, R = ProcessServices | Sessions>(
 }
 
 /** The process's sessions: one per workspace storage root, through its one
- *  `SessionOwner`. */
+ *  session map. */
 export class Sessions extends Context.Service<
   Sessions,
   {
@@ -266,14 +265,14 @@ function sessionsLayer(
           ToolRegistry,
           AppNamespace,
         )(yield* Effect.context<ProcessServices | ProjectDatabases>());
-        return makeSessions(yield* SessionOwner, (held) =>
+        return yield* makeSessions((held) =>
           projectViews(options.storageRoot, held).pipe(
             Effect.provideContext(stores),
           ),
         );
       }),
     ).pipe(
-      Layer.provideMerge(ownerProcessLayer({ ...options, appState }, table)),
+      Layer.provideMerge(processServicesLayer({ ...options, appState }, table)),
       // Beneath every session the process builds, so its runs' steps list
       // what the hosts' settings pages list.
       Layer.provideMerge(

@@ -45,7 +45,7 @@ import {
 const CHANNEL = 'sessionEvents';
 
 /** The budget one session close spends waiting for its runs to end before it
- *  reports the ones still live abandoned (`SessionOwner.close`). A hung run
+ *  reports the ones still live abandoned (`Sessions.close`). A hung run
  *  must not wedge desktop quit, eat the extension's ~5s deactivate budget, or
  *  stall a CLI SIGTERM indefinitely. The closes of a process's sessions start
  *  together, so they finish under one deadline for the process, not one each. */
