@@ -133,34 +133,15 @@ Landed:
   `{ log, view }` bag `deleteAcceptedRun` took are gone; `nounOf` is the
   one read of what a refusal names the run by. Item 1 of the 2026-12-03
   note's "Session composition".
+- The session key no view reader used is gone: `SessionView.key`,
+  `SessionKeySchema` and the key parameters of the updater, the empty
+  view, `RemoteSessionView.layer` and `remoteSessionView`. This was found
+  here and landed in the background service's section, because it needed
+  that worker's files.
 
 Open, in the order worth taking:
 
-1. **The session key is threaded into every view graph only to be copied
-   onto a field nothing reads.** `SessionView.key`
-   (`packages/harness/src/shared/session/sessionView.ts:340`) has one
-   reader, the updater rebuilding its own empty view on a verbosity change
-   (`sessionViewUpdate.ts:115`); a type check with the field removed fails
-   nowhere else in the root, test-kernel, CLI, desktop or trace-viewer
-   projects (one suite literal names it,
-   `packages/texra/test/controllers/session/SessionFramer.vitest.ts:24`).
-   To fill it, `makeSessionViewUpdater(key)` and `emptySessionView(key)`
-   take the key, `SessionViewService.layer` reads `SessionWorkspace` for
-   nothing else (`sessionViewService.ts:124`, `:127`),
-   `RemoteSessionView.layer(storage)` provides one for it (`:221`), the
-   view access reads `SessionWorkspace` for its cold read's updater alone
-   (`:249`, `:276`), and the app's `remoteSessionView(key, ...)`
-   (`packages/texra/src/shared/session/webviewSessionLayer.ts:19`) passes
-   it through from three callers. The service's `session.view` RPC carries
-   it (`packages/texra/src/controllers/server/protocol.ts:309`), and no
-   client reads it. Proposed: the field, `SessionKeySchema`, the key
-   parameters of the updater, the empty view, `RemoteSessionView.layer`
-   and `remoteSessionView`, and the view graphs' reads of
-   `SessionWorkspace` go, with about ten fixture arguments. Needs the
-   background service (`serviceSession.ts:315`, `:623`), the progress
-   view's transport (`packages/texra/src/ui/progress/sessionTransport.ts:249`)
-   and the public `RemoteSessionView.layer` signature (API report).
-2. **A gated request replays its run's whole history to read one list.**
+1. **A gated request replays its run's whole history to read one list.**
    `requireRunAction` and `pendingOf` each rebuild the view from the log
    for the run named (`SessionRequests.ts:154`, `:210`), transcript
    included, to read `actions` or `requests`; a decision with a grant does
