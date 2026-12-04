@@ -1,6 +1,17 @@
 import { css, type CSSResult } from 'lit';
 
 /**
+ * A focused field: its border takes the focus colour and the halo hugs it,
+ * with no outline ring. Interpolate it into the focus rule of anything that
+ * is a field without being a Web Awesome one (the composer card, the inline
+ * rename input).
+ */
+export const fieldFocusDeclarations: CSSResult = css`
+  border-color: var(--wa-color-focus);
+  box-shadow: var(--field-focus-halo);
+`;
+
+/**
  * Compact wa-input / wa-select sizing — stricter IDE-density form controls.
  * WA defaults to ~38px tall; the host's `--height-control` pulls that
  * down to editor-panel density in the extension and window density on desktop.
@@ -99,8 +110,7 @@ export const compactFormControlStyles: CSSResult = css`
   wa-input:focus-within::part(base),
   wa-select:focus-within::part(combobox),
   wa-textarea:focus-within::part(base) {
-    border-color: var(--wa-color-focus);
-    box-shadow: var(--field-focus-halo);
+    ${fieldFocusDeclarations}
   }
 
   wa-input:focus-visible,
