@@ -36,8 +36,8 @@ These landed in the PR that adds this note:
   callers did.
 - In the suites: `testBinding` in the host-free model fixtures, used by
   `pricing.vitest.ts` (item 1 of the 2026-12-03 note); `it.live` and a
-  scoped temp dir in `UtilsCore.vitest.ts` (item 3) and in
-  `PromptBuilder.vitest.ts`; `VALIDATION_MODEL_ID` and `validationConfig`
+  scoped temp dir in `UtilsCore.vitest.ts` (item 3), and a scoped temp dir
+  in `PromptBuilder.vitest.ts`; `VALIDATION_MODEL_ID` and `validationConfig`
   beside `validationHost` (item 4; eighteen inline sites, not a dozen);
   `globalValuesOver` taking the storage root; `execOn` for five raw
   rewrites of a store file in `sessionEvents.vitest.ts`.
