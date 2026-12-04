@@ -198,25 +198,25 @@ interface AsyncListFormControls<TData> {
   readonly update: (write: Effect.Effect<void, Error, ProcessServices>) => void;
 }
 
-/** The list props that are static before the data arrives: the frame's
- *  title and the close handler serve the loading and error frames too. */
-type AsyncListFormStaticProps<TValue> = Omit<
+/** What `list` may decide from the loaded data: every list prop except the
+ *  three the loading and error frames read before any data exists. */
+type LoadedListProps<TValue> = Omit<
   ListFormProps<TValue>,
-  'items' | 'onSelect'
+  'onSelect' | 'title' | 'onCancel' | 'emptyClosesOnEnter'
 >;
 
-interface AsyncListFormProps<
-  TData,
-  TValue,
-> extends AsyncListFormStaticProps<TValue> {
+interface AsyncListFormProps<TData, TValue> extends Omit<
+  ListFormProps<TValue>,
+  'items' | 'onSelect'
+> {
   readonly loadingLabel: string;
   readonly load: () => Effect.Effect<TData, Error, ProcessServices>;
   /** The list for what loaded: its rows, and any other list prop that
    *  depends on the data, which replaces the static one. */
   readonly list: (
     data: TData,
-  ) => Pick<ListFormProps<TValue>, 'items'> &
-    Partial<AsyncListFormStaticProps<TValue>>;
+  ) => Pick<LoadedListProps<TValue>, 'items'> &
+    Partial<LoadedListProps<TValue>>;
   readonly isEmpty?: (data: TData) => boolean;
   readonly onSelect: (
     value: TValue,
