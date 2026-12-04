@@ -6,7 +6,6 @@ import { workspaceTexraConfigPath } from '@texra/platform/defaults/nodeStorage';
 
 import { failUsage, type CliContext } from '../runtime/platform/cliContext';
 import {
-  buildInitConfig,
   ensureTexraGitignored,
   writeInitConfig,
   type GitignoreOutcome,
@@ -159,7 +158,10 @@ const runInit = Effect.fn('runInit')(function* (
     gitignore = opts.gitignore ?? false;
   }
 
-  const config = buildInitConfig(answers);
+  const config: InitConfigShape = {
+    'texra.model': answers.model,
+    'texra.outputFormat': answers.outputFormat,
+  };
   yield* writeInitConfig(filePath, config);
 
   const gitignoreOutcome: GitignoreOutcome | undefined = gitignore

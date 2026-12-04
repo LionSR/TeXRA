@@ -12,7 +12,6 @@ import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 
 import {
   createBegEndEnvironmentProbe,
-  createProbeMarkdownIt,
   type BegEndEnvironmentProbe,
 } from './begEndEnvironmentProbe';
 import { type MarkdownItInstance } from './createMarkdownRenderer';
@@ -123,9 +122,7 @@ export function createMarkdownProcessor(
     const mathProtection = config.protectLatexMath
       ? protectLatexMathSpansWithEnvironment(
           refProtected,
-          (environmentProbe ??= createBegEndEnvironmentProbe(
-            createProbeMarkdownIt(),
-          )),
+          (environmentProbe ??= createBegEndEnvironmentProbe()),
         )
       : { content: refProtected, restore: (value: string) => value };
     const mathProtected = mathProtection.content;
