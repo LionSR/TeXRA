@@ -1307,12 +1307,23 @@ function selectModel(id: string): SelectedModel | undefined
 
 ## takesImageInput
 
-Whether `protocol` takes an image of this MIME type as input. A caller
-asks before it offers a file as an image part: any other type fails the
-turn as `invalid-request`.
+Whether `protocol` takes `image` as input: its MIME type, and on a
+protocol that takes a GIF only still, a GIF of one frame. A caller asks
+before it offers the bytes as an image part, and each codec refuses any
+other image as `invalid-request` before the request leaves.
 
 ```ts
-const takesImageInput: (protocol: "google-interactions" | "openai-responses" | "anthropic-messages", mimeType: string) => boolean
+const takesImageInput: (protocol: "google-interactions" | "openai-responses" | "anthropic-messages", image: { readonly mimeType: string; readonly base64: string; }) => boolean
+```
+
+## takesImageType
+
+Whether `protocol` takes images of this MIME type at all: what a caller
+asks before it has the bytes, to decide whether to read or keep a file as
+an image. The bytes still decide ({@link takesImageInput}).
+
+```ts
+const takesImageType: (protocol: "google-interactions" | "openai-responses" | "anthropic-messages", mimeType: string) => boolean
 ```
 
 ## turnCost
