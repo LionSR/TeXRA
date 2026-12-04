@@ -18,7 +18,7 @@ catalog:
   diff: '^9.0.0'
   effect: '4.2.0'
   esbuild: '^0.28.2'
-  glob: '^14.0.6'
+  glob: '^15.0.0'
   http-status-codes: '^2.3.0'
   image-size: '^2.2.0'
   ipaddr.js: '^2.5.0'
