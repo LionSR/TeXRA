@@ -50,23 +50,14 @@ Landed:
   `RunRegistryInit.roots` and the hand-passed parameters are gone.
 - 2026-12-04 (#15367): `SessionViewAccessShape.ref` is `current: () => SessionView`;
   every reader calls it, and no reader holds the update fiber's ref.
+- 2026-12-04 evening: a session's requests read its log and view from the
+  context they run on; `SessionRequestsInit.sessionLog` and `.view`, the
+  seven `deps.` reads and `deleteAcceptedRun`'s `{ log, view }` bag are
+  gone (`.agents/docs/proposed/simplification/2026-12-04-evening-design-left-open.md`).
 
 Open, in the order worth taking:
 
-1. **A session's requests take its log and view by hand, beside the
-   context they run on.** `SessionRequestsInit.sessionLog` and `.view`
-   (`packages/harness/src/controllers/session/SessionRequests.ts:82-83`)
-   are the session's own `SessionLog` and `SessionViewAccess`, passed in by
-   `sessionOwners.ts:198`; every request runs on the session's context
-   (its `R` is `SessionServices`, and `handle` is provided
-   `sessionServices`), which holds both. Seven reads go through `deps`
-   (`:153`, `:174`, `:197`, `:217`, `:313`, `:361`, `:463`), and
-   `deleteAcceptedRun` (`deletionCleanup.ts:199`, `:210`) takes the view
-   the same way. Proposed: the helpers read the two services from context
-   (the synchronous `noLongerOpen` takes the run's noun from its caller),
-   and the two fields go. Left for size: it threads through every helper
-   of the file.
-2. **"The store was moved aside" is said by each host, with an option for
+1. **"The store was moved aside" is said by each host, with an option for
    it.** `LocalSession.storeMovedAside` is read and worded in four places:
    the GUI windows (`openProjectSession.ts:141`, a warning), the
    background service (`packages/texra/src/controllers/server/serve.ts:231`,

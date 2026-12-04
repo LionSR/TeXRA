@@ -108,3 +108,105 @@ Checked and left:
   and a reconnect. Each half reads facts the other does not (a retire, a
   drain's progress), and the reconnect path is pinned by
   `src/test-kernel/controllers/ServiceLinkRestart.vitest.ts`.
+
+## The session view and requests
+
+The part over the session view's projection
+(`packages/harness/src/shared/session/sessionViewUpdate.ts`, `sessionView.ts`),
+the session's requests
+(`packages/harness/src/controllers/session/SessionRequests.ts`,
+`deletionCleanup.ts`, `packages/harness/src/agent/runtime/requests.ts`), the
+run registry (`packages/harness/src/agent/runtime/runRegistry.ts`) and the
+SDK's readers of the view (`packages/harness/src/effect/sessionReads.ts`,
+`runHandle.ts`), read on `main` at `13fd0f4`, after the session-composition
+sweep (#15377). The problem it looked for is a session fact handed around
+by hand, or derived twice. The UI and the background service
+(`packages/texra/src/controllers/server/`) were another worker's tonight
+and were left alone, so the largest finding is recorded here.
+
+Landed:
+
+- A session's requests read its log and view from the context they run
+  on (`SessionRequestsShape.request` already requires `SessionServices`).
+  `SessionRequestsInit.sessionLog` and `.view`, the two lines of
+  `sessionOwners.ts` that passed them, the seven `deps.` reads and the
+  `{ log, view }` bag `deleteAcceptedRun` took are gone; `nounOf` is the
+  one read of what a refusal names the run by. Item 1 of the 2026-12-03
+  note's "Session composition".
+
+Open, in the order worth taking:
+
+1. **The session key is threaded into every view graph only to be copied
+   onto a field nothing reads.** `SessionView.key`
+   (`packages/harness/src/shared/session/sessionView.ts:340`) has one
+   reader, the updater rebuilding its own empty view on a verbosity change
+   (`sessionViewUpdate.ts:115`); a type check with the field removed fails
+   nowhere else in the root, test-kernel, CLI, desktop or trace-viewer
+   projects (one suite literal names it,
+   `packages/texra/test/controllers/session/SessionFramer.vitest.ts:24`).
+   To fill it, `makeSessionViewUpdater(key)` and `emptySessionView(key)`
+   take the key, `SessionViewService.layer` reads `SessionWorkspace` for
+   nothing else (`sessionViewService.ts:124`, `:127`),
+   `RemoteSessionView.layer(storage)` provides one for it (`:221`), the
+   view access reads `SessionWorkspace` for its cold read's updater alone
+   (`:249`, `:276`), and the app's `remoteSessionView(key, ...)`
+   (`packages/texra/src/shared/session/webviewSessionLayer.ts:19`) passes
+   it through from three callers. The service's `session.view` RPC carries
+   it (`packages/texra/src/controllers/server/protocol.ts:309`), and no
+   client reads it. Proposed: the field, `SessionKeySchema`, the key
+   parameters of the updater, the empty view, `RemoteSessionView.layer`
+   and `remoteSessionView`, and the view graphs' reads of
+   `SessionWorkspace` go, with about ten fixture arguments. Needs the
+   background service (`serviceSession.ts:315`, `:623`), the progress
+   view's transport (`packages/texra/src/ui/progress/sessionTransport.ts:249`)
+   and the public `RemoteSessionView.layer` signature (API report).
+2. **A gated request replays its run's whole history to read one list.**
+   `requireRunAction` and `pendingOf` each rebuild the view from the log
+   for the run named (`SessionRequests.ts:154`, `:210`), transcript
+   included, to read `actions` or `requests`; a decision with a grant does
+   both, two cold replays for one request. `Session.deleteRuns('all')`
+   (`packages/harness/src/effect/sessionReads.ts:131`) reads the listing
+   once and then sends one `run.delete` per run, each replaying the whole
+   listing again: N+1 listing replays for N runs. Proposed: one cold read
+   per request (and one for a whole `deleteRuns`), carried to the gate and
+   the handler. Not taken: whether a listing-only read (`read([])`) gives
+   the same `actions` as `read([runId])` is unproven (both apply the
+   newest `run.position` per `at`, but the turn a listing read leaves was
+   not checked), and carrying the read changes the handlers' signatures.
+
+Checked and left:
+
+- **The view's derived run facts against other readers.** `RunView.actions`
+  (`runActions`, applied once at `sessionViewUpdate.ts:483`) is checked
+  again at request time by the session (`requireRunAction`, for delete,
+  compact, rename and grant) and by the hosts (`requireAction`,
+  `packages/texra/src/controllers/session/hostRunActions.ts:93`, for
+  resume, Run again and fork): two gates over disjoint actions, both
+  reading the one rule. `runStatusWord`, `runStatusKey` and the execution
+  formatters read the view's `holder`, `outcome` and `position`; none
+  derives them again. Where a lifecycle row leaves a run has one owner,
+  `standingAfter`, read by the view and the transcript alike.
+- **Registry against view for "driven here".** The registry owns it
+  (`SessionRunRegistry.get`); the view's `holder` is derived from the
+  `runsHere` set the registry publishes, and the requests ask the
+  registry. One owner.
+- **The tool-call count and `isFinalRow`.** `finishedToolCalls`
+  (`sessionViewUpdate.ts:540`) and `isFinalRow`'s tool case
+  (`packages/harness/src/shared/transcript/transcriptRow.ts:266`) both name
+  the completed and failed statuses, but `isFinalRow` is also true for a
+  row with a result order or a host-made row, so one cannot read the
+  other without a proof that a tool row with a result order is always
+  terminal.
+- **`requireRun` and `emptyRollup`**, exported from `sessionView.ts` for
+  the updater alone: moving them is a move for tidiness
+  (`TRANSCRIPT-pure-reads-out-of-view-update`).
+- **`decideApproval`** (`requests.ts:111`), exported for
+  `packages/harness/test/agent/ApprovalPolicy.vitest.ts` alone: the suite
+  tests the policy table through it.
+- **`SessionRequestsInit.services` and `.plugins`**: process services and
+  the listed table captured at open; a request's caller (a host's runtime)
+  need not hold them, so they cannot come from the caller's context.
+- **`ActivationViewSource`** (`runHandle.ts:29`) restates the
+  `current`/`changes`/`subscribe` subset of the view access and of
+  `RemoteSessionView`; it is public (`host.ts`), and the background
+  service builds one from a remote view.
