@@ -101,6 +101,9 @@ export type {
   RunDeletion,
   RunRecords,
 } from './effect/sessionReads.js';
+// Why a held run would refuse to switch its running loop to a model
+// (`HeldRun.modelSwitchDisabledReason`).
+export { RouteUnavailable } from '@common/errors/agentErrors';
 
 // The tables `executions` `query` reads (a script's SQL over its session's
 // runs and calls) and their columns.

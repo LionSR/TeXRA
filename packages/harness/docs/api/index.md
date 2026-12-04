@@ -169,7 +169,7 @@ interface HeldRun {
    *  when it would not, or when no loop of it runs here. */
   readonly modelSwitchDisabledReason: (
     model: string,
-  ) => Effect.Effect<string | undefined, Error>;
+  ) => Effect.Effect<string | undefined, RouteUnavailable>;
 }
 ```
 
@@ -503,6 +503,27 @@ class ResumeRefused extends Schema.TaggedError<ResumeRefused>()(
     runId: Schema.String,
     reason: ResumeRefusalSchema,
     message: Schema.String,
+  },
+)
+```
+
+## RouteUnavailable
+
+No route can carry a model call now: its credential is missing or cannot
+be read, the subscription session needs a sign-in, or the model is unknown
+or unavailable. A failure of the
+harness's own model access, never a vendor's (that is llm's `ModelError`).
+A missing key is the one fact a host acts on (it offers the key
+setting); any other failure is read as its message, which for a
+subscription session is the session's own failure, recorded with its
+route and remedy (`session`) on the run's `route` failure.
+
+```ts
+class RouteUnavailable extends Schema.TaggedError<RouteUnavailable>()(
+  'RouteUnavailable',
+  {
+    ...RouteFailureFieldsSchema.fields,
+    cause: Schema.optional(Schema.Defect()),
   },
 )
 ```

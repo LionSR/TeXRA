@@ -17,6 +17,7 @@ import {
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@agent/runtime/requests';
 import { RunRegistry } from '@agent/runtime/runRegistry';
+import type { RouteUnavailable } from '@common/errors/agentErrors';
 import type { LiveRun, RunsShape } from '@agent/runtime/runs';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { deriveContinuation } from '@agent/storage/continuation';
@@ -91,7 +92,7 @@ export interface HeldRun {
    *  when it would not, or when no loop of it runs here. */
   readonly modelSwitchDisabledReason: (
     model: string,
-  ) => Effect.Effect<string | undefined, Error>;
+  ) => Effect.Effect<string | undefined, RouteUnavailable>;
 }
 
 /** What `Session.deleteRuns` did with the runs it was asked for. */

@@ -961,7 +961,7 @@ session's `roots`); provider keys and sign-ins come from the process
 {@link Secrets} service.
 
 ```ts
-const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], StateReadFailed | SecretsFailed | RouteUnavailable, Secrets | SubscriptionAccounts>
+const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], RouteUnavailable | SecretsFailed | StateReadFailed, Secrets | SubscriptionAccounts>
 ```
 
 ## readStorageInventory
