@@ -44,6 +44,7 @@ import {
 } from '@texra/shared/session/hostSnapshot';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
+import { imageChip } from '@texra/shared/utils/pastedImageName';
 import type { Dialogs, ExternalOpener } from '@texra/hosts/uiHosts';
 import type { TexraPlugin } from '@texra/tools/registry';
 import {
@@ -601,7 +602,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               media,
             }));
             const chips = images
-              .map(({ fileName }) => `[${fileName}]`)
+              .map(({ fileName }) => imageChip(fileName))
               .filter((chip) => !draft.includes(chip));
             bridge.surfaceAction({
               kind: 'draft',
