@@ -21,18 +21,12 @@ interface KeyHintsProps {
   readonly wrap?: boolean;
 }
 
-/** Plain-text projection of one hint. Must stay in sync with the component's
- *  rendered output below (`key action`) so width math and text-only surfaces
- *  (status-bar bindings, picker hint fitting) measure exactly what renders. */
-export function keyHintText(hint: KeyHint): string {
-  return `${hint.key} ${hint.action}`;
-}
-
-/** Plain-text projection of a whole hint strip, joined exactly as the
- *  component below renders it. Width math and row-budget math measure this
- *  rather than re-deriving the separator. */
+/** Plain-text projection of a hint strip, joined exactly as the component
+ *  below renders it (`key action` per hint). Width math and row-budget math
+ *  (the status bar's keys, a card's hint fitting) measure this instead of
+ *  deriving the separator again. */
 export function keyHintsText(hints: readonly KeyHint[]): string {
-  return joinFacts(hints.map(keyHintText));
+  return joinFacts(hints.map((hint) => `${hint.key} ${hint.action}`));
 }
 
 /** Esc abandons what the surface was doing. */

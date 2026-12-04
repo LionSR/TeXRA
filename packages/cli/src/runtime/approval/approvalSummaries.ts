@@ -225,7 +225,7 @@ export function buildAgentProposalApprovalContent(
 }
 
 export function formatRetryRequestMessage(payload: RetryRequest): string {
-  return `${REQUEST_ASK.retry(payload.model)} (${payload.operation}): ${modelFailureText(payload.failure)}`;
+  return `${REQUEST_ASK.retry(payload.model)}: ${modelFailureText(payload.failure)}`;
 }
 
 export function formatBashApprovalSummary(payload: BashRequest): string {

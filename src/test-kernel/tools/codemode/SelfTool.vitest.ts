@@ -25,14 +25,14 @@ import {
 import {
   persistentTestSession,
   REAL_RUN_TIMEOUT,
-  storedRows,
   type StoredRow,
+  storedRows,
   untilStored,
+  VALIDATION_MODEL_ID,
   validationHost,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 
-const MODEL = 'openai/gpt-5.6-sol';
 /** The model the script's second `self()` call names. */
 const NAMED_MODEL = 'openai/gpt-6.1-sol';
 
@@ -75,7 +75,7 @@ const limitsRun = Effect.gen(function* () {
       label: 'golden_limits',
       system: 'GOLDEN-LIMITS: one script, two self() children.',
       tools: ['script', 'executions'],
-      model: MODEL,
+      model: VALIDATION_MODEL_ID,
       instruction: 'Run the limits script.',
     }),
   }).pipe(Effect.provide(session));
@@ -120,7 +120,7 @@ describe("a script's self() children", { timeout: REAL_RUN_TIMEOUT }, () => {
             const { rows, root, named } = yield* limitsRun;
             expect(
               rowsOf(rows, root, 'run.config').map((row) => row.config?.model),
-            ).toStrictEqual([MODEL]);
+            ).toStrictEqual([VALIDATION_MODEL_ID]);
             const models = rowsOf(rows, named, 'run.config').map(
               (row) => row.config?.model,
             );

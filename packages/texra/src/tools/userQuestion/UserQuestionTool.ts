@@ -84,14 +84,7 @@ type AskUserQuestionInput = typeof AskUserQuestionInputSchema.Type;
 const askUserQuestion = Effect.fn('AskUserQuestionTool.execute')(function* (
   input: AskUserQuestionInput,
 ) {
-  const {
-    env: {
-      run: { runId },
-    },
-    requests,
-  } = yield* ToolContext;
-  const requestId = requests.nextId();
-
+  const { requests } = yield* ToolContext;
   yield* Effect.logInfo('User question requested').pipe(
     Effect.annotateLogs({
       data: input.questions[0]?.question.slice(0, 100) ?? '',
@@ -102,10 +95,8 @@ const askUserQuestion = Effect.fn('AskUserQuestionTool.execute')(function* (
   const { decision } = yield* requests.open({
     kind: 'userQuestion',
     data: {
-      requestId,
       questions: input.questions.map(storedQuestion),
       ...(input.context != null && { context: input.context }),
-      runId,
     },
   });
 

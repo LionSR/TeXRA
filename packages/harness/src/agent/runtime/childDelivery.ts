@@ -107,7 +107,7 @@ export const childEndReport = Effect.fn('childEndReport')(
       case RUN_OUTCOME.COMPLETED: {
         // A completed run's value is its reply and the files its tool
         // calls touched; a program's names the program.
-        const program = config === null ? null : programOf(config);
+        const program = programOf(config);
         const { output } = report;
         return {
           ...delivery,

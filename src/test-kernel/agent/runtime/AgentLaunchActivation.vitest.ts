@@ -15,23 +15,24 @@
  */
 
 import { layer } from '@effect/vitest';
-import { Context, Effect, Schema } from 'effect';
+import { Context, Effect } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { Sessions } from '@texra-ai/worldline';
 import { GOLDEN_AGENTS } from '@cli/runtime/models/validationAgents';
-import { AgentConfigSchema, generateRunId } from '@texra-ai/worldline/schemas';
+import { generateRunId } from '@texra-ai/worldline/schemas';
 import { startChildRun } from '@agent/runtime/delegation/childLaunch';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
 import {
   ASSISTANT,
-  waitingAfter,
   persistentTestSession,
+  REAL_RUN_TIMEOUT,
   sessionStoreFaults,
   storedRows,
   untilStored,
-  REAL_RUN_TIMEOUT,
+  validationConfig,
   validationHost,
+  waitingAfter,
 } from '@test/support/storeFaults';
 import {
   FakeHost,
@@ -73,9 +74,8 @@ const permissionsOf = (storage: string, runId: string) => {
 const ONE_COMMAND = GOLDEN_AGENTS.golden_effect;
 
 const config = (instruction: string) =>
-  Schema.decodeUnknownSync(AgentConfigSchema)({
+  validationConfig({
     ...ASSISTANT,
-    model: 'openai/gpt-5.6-sol',
     instruction,
   });
 
@@ -139,9 +139,8 @@ describe(
                 Effect.gen(function* () {
                   const runId = generateRunId();
                   yield* rootRun({
-                    config: Schema.decodeUnknownSync(AgentConfigSchema)({
+                    config: validationConfig({
                       ...ONE_COMMAND,
-                      model: 'openai/gpt-5.6-sol',
                       instruction: 'Run the command.',
                     }),
                     runId,

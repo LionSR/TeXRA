@@ -52,17 +52,14 @@ import { InstalledPlugins } from '@common/plugins/installedPlugins';
 import { resumeRun } from '@agent/runtime/resumeRun';
 import { SKIPPED_OUTCOME_UNKNOWN } from '@agent/runtime/run/tools';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
-import {
-  AgentConfigSchema,
-  generateRunId,
-  type RunId,
-} from '@texra-ai/worldline/schemas';
+import { generateRunId, type RunId } from '@texra-ai/worldline/schemas';
 import {
   answersOf,
   persistentTestSession,
   REAL_RUN_TIMEOUT,
   storedRows,
   untilStored,
+  validationConfig,
   validationHost,
   waitingAfter,
 } from '@test/support/storeFaults';
@@ -296,11 +293,10 @@ const start = Effect.fn('start')(function* (
   yield* rootRun({
     runId,
     interactive: true,
-    config: Schema.decodeUnknownSync(AgentConfigSchema)({
+    config: validationConfig({
       label: 'golden_native',
       system: 'GOLDEN-NATIVE: equip yourself with a plugin.',
       tools: ['read_file'],
-      model: 'openai/gpt-5.6-sol',
       instruction: `Install the plugin at ${dir}. ${task}`,
     }),
   }).pipe(Effect.provide(session), Effect.forkScoped);
@@ -561,10 +557,8 @@ describe(
                 yield* rootRun({
                   runId: program,
                   interactive: true,
-                  config: Schema.decodeUnknownSync(AgentConfigSchema)({
+                  config: validationConfig({
                     label: 'echo_program',
-
-                    model: 'openai/gpt-5.6-sol',
                     script: { kind: 'program', name: 'echo_program', args: {} },
                   }),
                 }).pipe(Effect.provide(session), Effect.forkScoped);

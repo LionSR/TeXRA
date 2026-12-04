@@ -8,32 +8,28 @@
  * - a launch whose opening is refused leaves a run.
  */
 import { layer } from '@effect/vitest';
-import { Effect, Fiber, Schema, Context } from 'effect';
+import { Effect, Fiber, Context } from 'effect';
 import { describe, expect } from 'vitest';
 
-import {
-  AgentConfigSchema,
-  generateRunId,
-  type RunId,
-} from '@texra-ai/worldline/schemas';
+import { generateRunId, type RunId } from '@texra-ai/worldline/schemas';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import {
   ASSISTANT,
-  waitingAfter,
   persistentTestSession,
+  REAL_RUN_TIMEOUT,
   sessionStoreFaults,
   storedRows,
   untilStored,
-  REAL_RUN_TIMEOUT,
+  validationConfig,
   validationHost,
+  waitingAfter,
 } from '@test/support/storeFaults';
 import { FakeHost } from '@test/support/testKernel';
 import { TEXRA_APP, texraHosted } from '@test/support/texraApp';
 
-const CONFIG = Schema.decodeUnknownSync(AgentConfigSchema)({
+const CONFIG = validationConfig({
   ...ASSISTANT,
-  model: 'openai/gpt-5.6-sol',
   instruction: 'One answer.',
 });
 

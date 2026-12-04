@@ -51,6 +51,7 @@ export { Sessions } from './effect/processLayer.js';
 export type { ProjectView } from './controllers/session/readSessionView.js';
 export type { AgentPlatform } from '@platform/agentPlatform';
 export type { Composition } from './effect/sessions.js';
+export type { OpenOptions } from '@agent/runtime/SessionHandle';
 // Where a composition's skills come from.
 export type { HostSkillOptions } from '@skills/skillSources';
 // What closing the process's sessions reports (`Sessions.close`).
@@ -62,7 +63,6 @@ export { ModelFetch } from '@platform/defaults/longRunningModelTransport';
 export type {
   ApprovalHandler,
   LocalSession,
-  OpenOptions,
   ResumeInput,
   Run,
   Session,
@@ -101,6 +101,9 @@ export type {
   RunDeletion,
   RunRecords,
 } from './effect/sessionReads.js';
+// Why a held run would refuse to switch its running loop to a model
+// (`HeldRun.modelSwitchDisabledReason`).
+export { RouteUnavailable } from '@common/errors/agentErrors';
 
 // The tables `executions` `query` reads (a script's SQL over its session's
 // runs and calls) and their columns.

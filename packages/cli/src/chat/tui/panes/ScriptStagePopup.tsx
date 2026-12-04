@@ -7,9 +7,9 @@
 // call's agent, which the script sees as `Skipped`.
 
 // Third-party imports
-import { Number as Num } from 'effect';
 import { joinFacts } from '@texra-ai/worldline/schemas';
 import { Box, Text, useInput, useWindowSize } from 'ink';
+import { clampListIndex } from '@ui/wa/listInteraction';
 
 // Local imports - TUI primitives
 import {
@@ -32,7 +32,7 @@ import {
 } from '@cli/tui/ui/Select';
 import { HOLLOW_DOT, REUSED, STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
-import { fillRows, safeTerminalText } from '@cli/runtime/terminal/terminalText';
+import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
 import {
   SCRIPT_CALL_STATUS_LABEL,
   scriptCallLook,
@@ -80,12 +80,9 @@ function CallRow({
   const paint = TONE_PAINT[look.tone];
   return (
     <Box flexDirection="row" height={1} minWidth={0} overflowY="hidden">
-      <Box flexShrink={0}>
+      <Box flexShrink={0} width={3} paddingLeft={1}>
         <Text aria-hidden color={paint.color}>
-          {fillRows(
-            ` ${(look.glyph && GLYPH_MARKER[look.glyph]) ?? paint.marker}`,
-            3,
-          )}
+          {(look.glyph && GLYPH_MARKER[look.glyph]) ?? paint.marker}
         </Text>
       </Box>
       <RowSegment flexShrink={0}>
@@ -218,10 +215,10 @@ export function ScriptStagePopup({
       return;
     }
     if ((key.leftArrow || key.rightArrow) && stages.length > 1) {
-      const next = Num.clamp(stageIndex + (key.rightArrow ? 1 : -1), {
-        minimum: 0,
-        maximum: stages.length - 1,
-      });
+      const next = clampListIndex(
+        stageIndex + (key.rightArrow ? 1 : -1),
+        stages.length,
+      );
       onViewChange({ stageId: stages[next]?.id, selectedId: undefined });
       return;
     }

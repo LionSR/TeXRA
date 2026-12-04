@@ -75,7 +75,6 @@ export const RuntimeCommandSchema = Schema.Union([
     kind: Schema.Literal('followUp.send'),
     ...runScoped,
     text: Schema.NonEmptyString,
-    displayText: Schema.optional(Schema.String),
     /** The skills the user activated for this message: the session puts
      *  their instructions before `text`, and the run records them. */
     skills: Schema.optional(ActivatedSkillsSchema),

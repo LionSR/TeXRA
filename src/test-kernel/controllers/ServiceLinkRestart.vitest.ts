@@ -6,8 +6,7 @@ import { RpcGroup, RpcSerialization, RpcServer } from 'effect/rpc';
 import { TestClock } from 'effect/testing';
 import { describe, expect } from 'vitest';
 
-import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
-import { globalValuesOver, nodePlatformLayer } from '@test/support/fsTestUtils';
+import { globalValuesOver } from '@test/support/fsTestUtils';
 import {
   linkService,
   probeRecordedService,
@@ -126,16 +125,7 @@ describe('linkService', () => {
           expect((yield* probeRecordedService)?.protocol).toBe(
             'other-protocol',
           );
-        }).pipe(
-          Effect.provide(
-            globalValuesOver(
-              globalDatabaseLayer(storageRoot).pipe(
-                Layer.provide(nodePlatformLayer),
-                Layer.orDie,
-              ),
-            ),
-          ),
-        );
+        }).pipe(Effect.provide(globalValuesOver(storageRoot)));
       }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
@@ -191,16 +181,7 @@ describe('linkService', () => {
             lasting: true,
           });
         });
-        yield* program.pipe(
-          Effect.provide(
-            globalValuesOver(
-              globalDatabaseLayer(storageRoot).pipe(
-                Layer.provide(nodePlatformLayer),
-                Layer.orDie,
-              ),
-            ),
-          ),
-        );
+        yield* program.pipe(Effect.provide(globalValuesOver(storageRoot)));
       }).pipe(Effect.provide(NodeFileSystem.layer)),
     60_000,
   );

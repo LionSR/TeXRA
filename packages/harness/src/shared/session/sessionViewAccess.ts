@@ -5,7 +5,7 @@
  */
 
 import type { RunId, TranscriptSubscription } from '@shared/schemas';
-import type { Context, Effect, Scope, Stream, SubscriptionRef } from 'effect';
+import type { Context, Effect, Scope, Stream } from 'effect';
 import type { SessionInputs } from './sessionInputs';
 import type { RunView, SessionView } from './sessionView';
 
@@ -15,11 +15,11 @@ import type { RunView, SessionView } from './sessionView';
  * holds, and the local state it keeps beside the rows.
  */
 export interface SessionViewAccessShape {
-  /** The current view, written only by the fiber that updates it.
-   *  Synchronous readers take `SubscriptionRef.getUnsafe(ref)`. */
-  readonly ref: SubscriptionRef.SubscriptionRef<SessionView>;
-  /** {@link ref} as a stream, ending when the updating fiber does (with its
-   *  defect if it died), so a reader waiting on a view never hangs. */
+  /** The current view, as the fiber that updates it last wrote it. */
+  readonly current: () => SessionView;
+  /** The current view, then every later one, ending when the updating fiber
+   *  does (with its defect if it died), so a reader waiting on a view never
+   *  hangs. */
   readonly changes: Stream.Stream<SessionView>;
   /** One run of the current view; its transcript tier is complete only
    *  while some port subscribes the run. */

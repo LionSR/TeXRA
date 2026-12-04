@@ -12,11 +12,7 @@ import {
   mountComponent,
   useLitComponentTestDom,
 } from '@test/progressView/litComponentTestUtils';
-import type {
-  BashRequest,
-  RunId,
-  RuntimeCommand,
-} from '@texra-ai/worldline/schemas';
+import type { RunId, RuntimeCommand } from '@texra-ai/worldline/schemas';
 
 // Every card shares one action row (BaseRequestPanel); the bash card is where
 // it guards the most, so these pin the row's keys here.
@@ -26,16 +22,13 @@ describe('bash-request-panel', () => {
   );
 
   it('rejects on one "n", sends an opened note with it, and never answers on Escape', async () => {
-    const permission: BashRequest = {
-      requestId: 'bash-request-1',
-      // cast: a fixture run id; the panel only echoes it in its answer.
-      runId: 'run-1' as RunId,
-      command: 'echo hi',
-    };
     const element = await mountComponent<BashRequestPanel>(
       'bash-request-panel',
       {
-        permission: { kind: 'bash', data: permission },
+        // cast: a fixture run id; the panel only echoes it in its answer.
+        runId: 'run-1' as RunId,
+        requestId: 'bash-request-1',
+        permission: { kind: 'bash', data: { command: 'echo hi' } },
         surface: emptySurface('session-1'),
       },
     );

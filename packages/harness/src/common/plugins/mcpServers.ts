@@ -17,6 +17,7 @@ import stableStringify from 'safe-stable-stringify';
 // Local imports - shared contracts
 import type { SettingsStores } from '@shared/config/settings';
 import type { StateKey } from '@shared/state/stateSettings';
+import { MCP_NAME_SEPARATOR } from '@shared/tools/toolDisplayName';
 
 /** One configured stdio server, as the MCP plugin spawns it. */
 export interface McpServerConfig {
@@ -96,8 +97,8 @@ export const ServerNameSchema = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9_-]{1,32}$/),
 )
   .check(
-    Schema.makeFilter((name) => !name.includes('__'), {
-      message: 'must not contain "__"',
+    Schema.makeFilter((name) => !name.includes(MCP_NAME_SEPARATOR), {
+      message: `must not contain "${MCP_NAME_SEPARATOR}"`,
     }),
   )
   .check(

@@ -44,6 +44,14 @@ const GENERIC_PREVIEW_INPUT_KEYS: readonly string[] = [
   'prompt',
 ];
 
+/** The title a script call gives itself; absent or empty, it has none. */
+export const scriptTitle = (input: {
+  readonly title?: unknown;
+}): string | undefined =>
+  typeof input.title === 'string' && input.title.length > 0
+    ? input.title
+    : undefined;
+
 /** Derive a one-line preview of `input` for the named tool. The name is
  *  normalized here (`claude:Bash` -> `bash`), so hosts pass whatever name the
  *  log carries. Falls back to a generic scan of the keys that name a call's
@@ -58,8 +66,7 @@ export function deriveToolInputPreview(
   if (name === EXECUTIONS_TOOL_NAME) return executionsInputPreview(input);
   // A script is named by its title; its source is the card's code section.
   // One with no title has no preview: its header is the tool's name alone.
-  if (toolDisplayKind(name) === 'script')
-    return typeof input.title === 'string' ? input.title : '';
+  if (toolDisplayKind(name) === 'script') return scriptTitle(input) ?? '';
   const key = TOOL_PREVIEW_INPUT_KEY[name];
   if (key) {
     const value = input[key];

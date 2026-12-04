@@ -2,7 +2,6 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { layer } from '@effect/vitest';
 import { Effect, FileSystem, PlatformError } from 'effect';
-import { Glob } from 'glob';
 
 import { expect, vi } from 'vitest';
 
@@ -84,25 +83,40 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         ),
     );
 
-    it.effect(
-      'rejects a pattern that leaves the search directory without walking',
-      () =>
-        withGlobWorkspace(() =>
-          Effect.gen(function* () {
-            const walk = vi.spyOn(Glob.prototype, 'walk');
+    it.effect('rejects a pattern that leaves the search directory', () =>
+      withGlobWorkspace(() =>
+        Effect.gen(function* () {
+          // An escaped or brace-expanded `..` is still a `..` segment.
+          for (const pattern of ['../*', '\\.\\./*', '{a,../b}/*', '/**']) {
+            const result = yield* GlobTool.call({ pattern });
 
-            // The extglob reaches `..` only through the compiled matcher.
-            for (const pattern of ['../*', '@(..|a)/*']) {
-              const result = yield* GlobTool.call({ pattern });
+            expect(result.status).toBe('error');
+            expect(errorOf(result)).toContain(
+              'must stay under the search directory',
+            );
+          }
+        }),
+      ),
+    );
 
-              expect(result.status).toBe('error');
-              expect(errorOf(result)).toContain(
-                'must stay under the search directory',
-              );
-            }
-            expect(walk).not.toHaveBeenCalled();
-          }),
-        ),
+    it.effect('rejects an extended group instead of matching nothing', () =>
+      withGlobWorkspace(() =>
+        Effect.gen(function* () {
+          const result = yield* GlobTool.call({ pattern: '*.@(tex|bib)' });
+
+          expect(result.status).toBe('error');
+          expect(errorOf(result)).toContain('Write alternatives with braces');
+
+          // In a bracket class `@(` is two characters a name may start with.
+          const bracketed = yield* GlobTool.call({ pattern: '**/[@(v]*.tex' });
+          expect(outputOf(bracketed)).toContain('vanished.tex');
+          // A class between `@` and `(` keeps them apart.
+          const apart = yield* GlobTool.call({
+            pattern: '**/file@[a](test)*.tex',
+          });
+          expect(apart.status).toBe('executed');
+        }),
+      ),
     );
 
     it.effect(

@@ -11,6 +11,7 @@ import {
 import { isWorking } from '@texra-ai/worldline/schemas';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { COLOR_BADGE_TEXT } from '@cli/tui/ui/colors';
+import { KeyHints } from '@cli/tui/ui/KeyHints';
 import { useLiveNowMsSince } from '@cli/tui/useLiveNowMs';
 import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
 import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
@@ -269,9 +270,13 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
         </Box>
       </Box>
       <Box paddingX={1}>
-        <Text dimColor wrap="truncate-end">
-          {display.bindings}
-        </Text>
+        {typeof display.bindings === 'string' ? (
+          <Text dimColor wrap="truncate-end">
+            {display.bindings}
+          </Text>
+        ) : (
+          <KeyHints hints={display.bindings} />
+        )}
       </Box>
     </Box>
   );

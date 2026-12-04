@@ -6,10 +6,7 @@ import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
 import { pluginTrustFacts, REQUEST_ASK } from '@ui/copy/requestCards';
 import { ConfirmCard } from './ConfirmCard';
-import {
-  ScrollableModalText,
-  scrollableModalTextRowsBudget,
-} from './ScrollableModalText';
+import { ScrollableModalText } from './ScrollableModalText';
 import type {
   ApprovalBypassKind,
   PluginTrustRequest as PluginTrustPayload,
@@ -35,35 +32,33 @@ export function PluginTrustRequest(
   const width = confirmCardContentWidth(columns);
   const facts = pluginTrustFacts(payload);
   const title = `${REQUEST_ASK.pluginTrust} ${facts.plugin}`;
-  const maxRows = scrollableModalTextRowsBudget({
-    availableRows: props.availableRows,
-    columns,
-    extraFixedRows: payload.native ? 2 : 1,
-    title,
-  });
   return (
     <ConfirmCard
+      availableRows={props.availableRows}
       color={COLOR_WARNING}
       title={title}
       kind="pluginTrust"
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      {payload.native && (
-        <Text color={COLOR_WARNING} wrap="truncate-end">
-          {REQUEST_ASK.nativeCode}
-        </Text>
+      {(bodyRows) => (
+        <>
+          {payload.native && (
+            <Text color={COLOR_WARNING} wrap="truncate-end">
+              {REQUEST_ASK.nativeCode}
+            </Text>
+          )}
+          <Text dimColor wrap="truncate-end">
+            {facts.location}
+          </Text>
+          <ScrollableModalText
+            rows={bodyRows - (payload.native ? 2 : 1)}
+            scrollHint="scroll review"
+            text={payload.review.join('\n')}
+            width={width}
+          />
+        </>
       )}
-      <Text dimColor wrap="truncate-end">
-        {facts.location}
-      </Text>
-      <ScrollableModalText
-        marginWhenSpacious
-        maxRows={maxRows}
-        scrollHint="scroll review"
-        text={payload.review.join('\n')}
-        width={width}
-      />
     </ConfirmCard>
   );
 }

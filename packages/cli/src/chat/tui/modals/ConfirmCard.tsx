@@ -1,21 +1,26 @@
 // Shared scaffolding for y/n approval modals — bordered frame, colored
-// title, padded body slot, key handling, and KeyHints footer.
+// title, padded body slot, key handling, and KeyHints footer. The card owns
+// the rows its own chrome takes and hands its body the rest.
 
 import { FACT_SEPARATOR } from '@texra-ai/worldline/schemas';
 import { createContext, useState } from 'react';
 import { Box, Text, useInput, useWindowSize } from 'ink';
 
+import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import {
   BORDERED_PANEL_CHROME_COLUMNS,
   BorderedPanel,
+  borderedPanelChromeRows,
 } from '@cli/tui/ui/BorderedPanel';
 import { KeyHints, keyHintSpans, type KeyHint } from '@cli/tui/ui/KeyHints';
+import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import {
   declineDecision,
   type SurfaceDecision,
 } from '@texra/shared/session/surfaceDecision';
 import {
+  confirmCardCompactChromeRows,
   confirmCardCompactHintLayout,
   confirmCardFeedbackHints,
   confirmCardKeyDecision,
@@ -25,26 +30,29 @@ import {
   type ConfirmCardHintOptions,
   type ConfirmCardKeyRow,
 } from './ConfirmCardState';
-import { confirmCardFeedbackRows } from './confirmCardRowsBudget';
 import { REJECTION_NOTE_PROMPT } from '@ui/copy/requestCards';
-import { PromptInput } from '../input/TextInput';
+import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
 
-/** Rejection-note prompt for every ConfirmCard-based approval modal. */
+const FEEDBACK_MARGIN_ROWS = 1;
 
-/** The enclosing card's rejection note: `mode` is true while its input owns
- *  the keyboard (a scrollable body releases ↑/↓), and `rows` is what it takes
- *  from the body's row budget. The card is the one owner of this state. */
-export const ConfirmCardFeedback = createContext({ mode: false, rows: 0 });
+/** True while the enclosing card's rejection note owns the keyboard, so a
+ *  scrollable body releases ↑/↓. The card is the one owner of this state. */
+export const ConfirmCardFeedback = createContext(false);
 
 interface ConfirmCardProps extends ConfirmCardHintOptions<ConfirmCardKeyRow> {
+  /** Rows granted to the whole card. */
+  readonly availableRows: number;
   readonly color: string;
   readonly title: string;
   readonly compact?: boolean;
-  readonly children: React.ReactNode;
+  /** The card's body, given the rows its title, border, key hints and open
+   *  rejection note leave. */
+  readonly children: (bodyRows: number) => React.ReactNode;
   readonly onDecide: (decision: SurfaceDecision) => void;
 }
 
 export function ConfirmCard({
+  availableRows,
   color,
   title,
   compact = false,
@@ -112,19 +120,18 @@ export function ConfirmCard({
   }
   const stackCompactHints = compactHintLayout?.stacked ?? false;
 
-  const feedbackState = {
-    mode: feedbackMode,
-    rows: feedbackMode
-      ? confirmCardFeedbackRows({
-          columns,
-          placeholder: REJECTION_NOTE_PROMPT,
-          value: feedback,
-        })
-      : 0,
-  };
-  // Compact cards swap the body out for the feedback input.
+  // A compact card is its title row (and a stacked hint row) over the body,
+  // which the rejection note replaces; a bordered one adds the border, the
+  // wrapped title, the footer and, while open, the note under the body.
+  const bodyRows = compact
+    ? availableRows -
+      confirmCardCompactChromeRows({ ...keyOptions, title, columns })
+    : availableRows -
+      borderedPanelChromeRows(1) -
+      wrappedRowCount(pulsedTitle, confirmCardContentWidth(columns)) -
+      (feedbackMode ? feedbackRows(columns, feedback) : 0);
   return (
-    <ConfirmCardFeedback value={feedbackState}>
+    <ConfirmCardFeedback value={feedbackMode}>
       {compact ? (
         <Box flexDirection="column">
           {stackCompactHints ? (
@@ -141,7 +148,7 @@ export function ConfirmCard({
               <Text dimColor>{keyHintSpans(hints)}</Text>
             </Text>
           )}
-          {feedbackMode ? feedbackInput(0) : children}
+          {feedbackMode ? feedbackInput(0) : children(bodyRows)}
         </Box>
       ) : (
         <BorderedPanel
@@ -150,10 +157,18 @@ export function ConfirmCard({
           title={pulsedTitle}
           footer={<KeyHints hints={hints} />}
         >
-          {children}
-          {feedbackMode ? feedbackInput(1) : null}
+          {children(bodyRows)}
+          {feedbackMode ? feedbackInput(FEEDBACK_MARGIN_ROWS) : null}
         </BorderedPanel>
       )}
     </ConfirmCardFeedback>
   );
+}
+
+/** Rows the open rejection note takes: its blank margin plus the wrapped
+ *  height of what it shows (the typed note, or the prompt while empty). */
+function feedbackRows(columns: number, value: string): number {
+  const text = value.length > 0 ? value : REJECTION_NOTE_PROMPT;
+  const width = columns - BORDERED_PANEL_CHROME_COLUMNS - PROMPT_PREFIX_COLUMNS;
+  return FEEDBACK_MARGIN_ROWS + wrappedRowCount(text, width);
 }

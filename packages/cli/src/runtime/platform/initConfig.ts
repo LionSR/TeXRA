@@ -1,8 +1,8 @@
-// Helpers for `texra init`: turn collected answers into a canonical
-// `.texra/config.json`, write it through the FileSystem service, and keep the
-// workspace config directory out of version control. The interactive wizard
-// (init/runInitWizard) and the command (commands/init) build on these; keeping
-// the logic here makes it unit-testable without a TTY.
+// Helpers for `texra init`: write the canonical `.texra/config.json` through
+// the FileSystem service, and keep the workspace config directory out of
+// version control. The interactive wizard (init/runInitWizard) and the command
+// (commands/init) build on these; keeping the logic here makes it
+// unit-testable without a TTY.
 
 import path from 'node:path';
 
@@ -11,11 +11,6 @@ import { Effect, FileSystem, PlatformError } from 'effect';
 import { meansAbsent, writeFileAtomic } from '@texra-ai/worldline/node';
 import { TEXRA_STORAGE_DIR_NAME } from '@texra/platform/defaults/nodeStorage';
 import type { CliOutputFormat } from '@texra/shared/cliOutputFormat';
-import {
-  CLI_MODEL_SETTING,
-  CLI_OUTPUT_FORMAT_SETTING,
-  TEXRA_SETTINGS,
-} from '@texra/shared/settings/texraSettings';
 
 export interface InitAnswers {
   readonly model: string;
@@ -24,16 +19,7 @@ export interface InitAnswers {
 
 /** The config `texra init` writes: each answer under the key its setting
  *  row is stored at. */
-type InitConfig = Readonly<Record<string, string>>;
-
-/** Map wizard answers to the config object. */
-export function buildInitConfig(answers: InitAnswers): InitConfig {
-  const { storedKey } = TEXRA_SETTINGS.catalog;
-  return {
-    [storedKey(CLI_MODEL_SETTING.key)]: answers.model,
-    [storedKey(CLI_OUTPUT_FORMAT_SETTING.key)]: answers.outputFormat,
-  };
-}
+export type InitConfig = Readonly<Record<string, string>>;
 
 /**
  * Probe for write permission before the atomic write stages its temp

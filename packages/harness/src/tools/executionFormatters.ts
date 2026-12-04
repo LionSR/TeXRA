@@ -11,6 +11,7 @@
 import { type RunId, type RunIdentity } from '@shared/schemas';
 import {
   isInterrupted,
+  isUnreadable,
   runStatusWord,
   type RunView,
   type SessionView,
@@ -68,11 +69,7 @@ export function formatRunStatus(run: RunView): string {
  *  model reads it; null when there is none. Hosts word it through the app's copy. */
 export function describeRunNotice(run: RunView): string | null {
   const notice = run.statusNotice;
-  if (
-    notice?.kind !== 'damaged' &&
-    notice?.kind !== 'earlierBuild' &&
-    isInterrupted(run)
-  )
+  if (!isUnreadable(run) && isInterrupted(run))
     return 'the process running it stopped before it finished; resume it to continue';
   switch (notice?.kind) {
     case undefined:

@@ -47,11 +47,14 @@ import { capToolResultText } from '@tools/core/toolResultText';
 import type { McpServerConfig } from '@common/plugins/mcpServers';
 import { withLogChannel } from '@logger/effectLog';
 import type { ToolResult } from '@shared/schemas';
-import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
+import {
+  MCP_NAME_SEPARATOR,
+  MCP_TOOL_PREFIX,
+} from '@shared/tools/toolDisplayName';
 import { errorResult, executed } from '@tools/core/result';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
 import { environment, ProjectEnvironment } from '@utils/system/nodeWorkspace';
-import { envNameKey, withCommandDirs } from '@utils/system/platformPaths';
+import { isPathName, withCommandDirs } from '@utils/system/platformPaths';
 import { truncatedHexId } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { appendTail } from '@utils/text/appendTail';
@@ -99,7 +102,7 @@ const McpArgumentsSchema = Schema.Record(Schema.String, Schema.Unknown);
  * tools never collapse into one name.
  */
 function mcpToolName(server: string, tool: string): string {
-  const joined = `${MCP_TOOL_PREFIX}${server}__${tool}`;
+  const joined = `${MCP_TOOL_PREFIX}${server}${MCP_NAME_SEPARATOR}${tool}`;
   const normalized = joined.replaceAll(INVALID_NAME_CHARS, '_');
   if (normalized === joined && normalized.length <= MAX_TOOL_NAME_LENGTH)
     return normalized;
@@ -107,7 +110,6 @@ function mcpToolName(server: string, tool: string): string {
   return `${normalized.slice(0, MAX_TOOL_NAME_LENGTH - NAME_HASH_LENGTH - 1)}_${suffix}`;
 }
 
-const isPathName = (name: string) => envNameKey(name) === 'PATH';
 /** The process's environment with the project's `.env` over it, minus
  *  credential-shaped names, plus the entry's, on the extended process PATH
  *  its command is pinned on (`externalFiles`), so the pinned binary runs. */

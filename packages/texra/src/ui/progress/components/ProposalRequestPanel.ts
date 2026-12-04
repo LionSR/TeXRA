@@ -88,7 +88,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
     this.dispatchEvent(
       SessionUiEvents.surface({
         kind: 'editProposal',
-        proposal: { runId: data.runId, requestId: data.requestId },
+        proposal: { runId: this.runId, requestId: this.requestId },
         patch: proposalLaunchPatch(data),
       }),
     );

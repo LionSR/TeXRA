@@ -39,7 +39,10 @@ import { statusGlyph } from '@ui/copy/runStatus';
 import { TEXRA_MARK_COLORS, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  pageTitleDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import type { IconName } from '@ui/wa/iconNames';
@@ -103,11 +106,7 @@ export class WelcomePage extends TexraElement {
 
       h1 {
         margin: 0 0 var(--wa-space-2xs);
-        font-size: var(--font-size-h1);
-        font-weight: var(--font-weight-semibold);
-        letter-spacing: var(--letter-spacing-tight);
-        line-height: var(--line-height-heading);
-        text-wrap: balance;
+        ${pageTitleDeclarations}
       }
 
       .tagline {

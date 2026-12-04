@@ -10,7 +10,7 @@
  */
 
 // Third-party imports
-import { Effect, Result, Schema, SubscriptionRef } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 
 // Local imports
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
@@ -18,11 +18,11 @@ import { rootRun } from '@agent/runtime/rootLaunch';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import {
   AgentConfigSchema,
-  AgentProposalSchema,
+  AgentProposalRequestSchema,
   generateRunId,
   runsScript,
   TASK_TOOL_NAME,
-  type AgentProposal,
+  type AgentProposalRequest,
   type RunId,
   SpendCapUsdSchema,
 } from '@shared/schemas';
@@ -101,7 +101,7 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
     );
   // A root launched to run once ends with its process, and a task started
   // under it, by the root or by a run it started, would be cut off there.
-  const { runs } = SubscriptionRef.getUnsafe((yield* SessionViewAccess).ref);
+  const { runs } = (yield* SessionViewAccess).current();
   const root = runs.get(runs.get(run.runId)?.ancestors[0]?.id ?? run.runId);
   if (root?.takesFollowUps === false)
     return errorResult(
@@ -111,22 +111,22 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
   const model = yield* childModel(call, input.model);
   if (typeof model !== 'string') return model;
   const { label, tools, toolScope, workingDirectory } = run.config;
-  const proposal: AgentProposal = Schema.decodeUnknownSync(AgentProposalSchema)(
-    {
-      label,
-      system: input.system ?? run.config.system,
-      tools,
-      model,
-      // A directory of this project means nothing in another.
-      ...(workingDirectory !== undefined &&
-        project === undefined && { workingDirectory }),
-      task: false,
-      instruction: input.prompt,
-      inputFiles: [],
-      contextFiles: [],
-      mediaFiles: [],
-    },
-  );
+  const proposal: AgentProposalRequest = Schema.decodeUnknownSync(
+    AgentProposalRequestSchema,
+  )({
+    label,
+    system: input.system ?? run.config.system,
+    tools,
+    model,
+    // A directory of this project means nothing in another.
+    ...(workingDirectory !== undefined &&
+      project === undefined && { workingDirectory }),
+    task: false,
+    instruction: input.prompt,
+    inputFiles: [],
+    contextFiles: [],
+    mediaFiles: [],
+  });
   const decided = yield* decideDelegation(call, proposal);
   if ('status' in decided) return decided;
 

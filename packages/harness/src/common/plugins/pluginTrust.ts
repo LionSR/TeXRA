@@ -51,6 +51,7 @@ import { hookShell, NO_SHELL } from './pluginHooks';
 import {
   countSkills,
   PluginError,
+  pluginServerName,
   readPlugin,
   type ResolvedPlugin,
 } from './pluginManifest';
@@ -104,8 +105,10 @@ export const describeHook = (hook: ConfiguredHook): Effect.Effect<string> =>
       `${hook.event}${hook.matcher ? ` [${hook.matcher}]` : ''}: runs \`${[hook.command, ...(hook.args ?? [])].join(' ')}\` (timeout ${hook.timeoutSeconds}s)${hook.args === undefined && hookShell(appDirs()) === null ? `; ${NO_SHELL}` : ''}`,
   );
 
-const describeServer = (server: McpServerConfig) =>
-  `${server.name.replace(/^plugin_[^_]+_/, '')}: runs \`${[server.command, ...server.args].join(' ')}\`${
+/** One of the plugin `plugin`'s servers, under the name its manifest
+ *  gives it. */
+const describeServer = (plugin: string, server: McpServerConfig) =>
+  `${server.name.slice(pluginServerName(plugin, '').length)}: runs \`${[server.command, ...server.args].join(' ')}\`${
     !Record.isEmptyRecord(server.env)
       ? ` with ${Object.keys(server.env).toSorted().join(', ')} set`
       : ''
@@ -152,7 +155,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
       'MCP servers (each runs as a process on this machine, its tools approved like shell commands):',
     );
     for (const { server, external: files } of runs.servers) {
-      lines.push(`  ${describeServer(server)}`);
+      lines.push(`  ${describeServer(plugin.name, server)}`);
       for (const external of files)
         lines.push(
           `    external ${external.role}: ${external.path} (trusted by its path, size and date, not its content)`,

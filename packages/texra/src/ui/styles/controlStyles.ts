@@ -20,7 +20,10 @@
 
 import { css, unsafeCSS, type CSSResult } from 'lit';
 
-import { compactFormControlStyles } from './selectStyles';
+import {
+  compactFormControlStyles,
+  fieldFocusDeclarations,
+} from './selectStyles';
 
 /**
  * The five selectors that share the button skins — declared once so the
@@ -556,8 +559,7 @@ export const formControlStyles: CSSResult = css`
 
   .inline-rename:focus {
     outline: none;
-    border-color: var(--wa-color-focus);
-    box-shadow: var(--field-focus-halo);
+    ${fieldFocusDeclarations}
   }
 
   wa-textarea::part(base) {

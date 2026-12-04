@@ -189,9 +189,11 @@ export function SlashPalette(
       }
     >
       {window.hiddenBefore > 0 ? (
-        <Text dimColor wrap="truncate-end">
-          {`  ${previousRowsText(window.hiddenBefore)}`}
-        </Text>
+        <Box paddingLeft={2}>
+          <Text dimColor wrap="truncate-end">
+            {previousRowsText(window.hiddenBefore)}
+          </Text>
+        </Box>
       ) : null}
       {visible.map((cmd, offset) => {
         const i = window.start + offset;
@@ -211,9 +213,11 @@ export function SlashPalette(
         );
       })}
       {window.hiddenAfter > 0 ? (
-        <Text dimColor wrap="truncate-end">
-          {`  ${moreRowsText(window.hiddenAfter)}`}
-        </Text>
+        <Box paddingLeft={2}>
+          <Text dimColor wrap="truncate-end">
+            {moreRowsText(window.hiddenAfter)}
+          </Text>
+        </Box>
       ) : null}
     </BorderedPanel>
   );

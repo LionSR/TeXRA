@@ -1,17 +1,20 @@
 // Node imports
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 
 // Third-party imports
 import { it } from '@effect/vitest';
-import { Effect, Stream } from 'effect';
+import { Effect, Result, Stream } from 'effect';
 import { afterEach, describe, expect, vi } from 'vitest';
 import {
   completedTurn,
   MODEL_CONFIGS,
   turnCost,
+  takesImageInput,
   type TurnRequest,
 } from '@texra-ai/llm';
 import { openaiResponsesModel } from '../../src/api/openaiResponses.js';
+import { responsesContent } from '../../src/api/openaiResponsesCodec.js';
 import type { OpenAIResponsesConfiguration } from '../../src/turn.js';
 
 const CONFIG: OpenAIResponsesConfiguration = {
@@ -136,6 +139,18 @@ function modelWith(fetch: typeof globalThis.fetch, configuration = CONFIG) {
     fetch,
   });
 }
+
+/** A 1x1 GIF of `frames` frames, as base64. */
+const gif = (frames: number): string =>
+  Buffer.from([
+    ...Buffer.from('GIF89a'),
+    ...[1, 0, 1, 0, 0, 0, 0],
+    ...Array.from({ length: frames }, () => [
+      ...[0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0],
+      ...[2, 2, 0x44, 0x01, 0],
+    ]).flat(),
+    0x3b,
+  ]).toString('base64');
 
 describe('native OpenAI Responses protocol', () => {
   afterEach(() => {
@@ -421,5 +436,24 @@ describe('native OpenAI Responses protocol', () => {
           retryable: true,
         });
       }),
+  );
+
+  // A multi-frame GIF: the protocol table, which the harness asks before it
+  // offers an image, took it, and the codec refused it, failing the turn.
+  it.effect('takes an image only where the codec sends it', () =>
+    Effect.gen(function* () {
+      for (const frames of [1, 2]) {
+        const image = { mimeType: 'image/gif', base64: gif(frames) };
+        const sent = yield* Effect.result(
+          responsesContent(
+            { kind: 'image', ...image },
+            { accepted: false, fileIdFor: () => null },
+          ),
+        );
+        expect(takesImageInput('openai-responses', image)).toBe(
+          Result.isSuccess(sent),
+        );
+      }
+    }),
   );
 });

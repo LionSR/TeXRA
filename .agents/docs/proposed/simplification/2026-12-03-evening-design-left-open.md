@@ -194,6 +194,11 @@ Open, in the order worth taking:
    (`packages/harness/src/tools/plugins.ts`), read by the three code sites.
    Left because it adds an export to delete three template literals, and
    `sessionTools.ts` and `programRun.ts` sit outside tonight's area.
+   **Landed 2026-12-04**: `scriptModuleSpecifier` and
+   `ScriptModuleSpecifierSchema` in
+   `packages/harness/src/shared/schemas/runRecords.ts`, not beside
+   `Plugin.scriptModules`: the settings row sits in a lower layer than
+   `tools/`.
 3. **A run offered `program` without `script` is told the programs by two
    app plugins** (2026-12-01 note, "The agent runtime", item 1): unchanged.
    It needs the plugins' `prompt` sections removed, which this part stays

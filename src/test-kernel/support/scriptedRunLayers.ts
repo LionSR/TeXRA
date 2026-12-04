@@ -29,24 +29,19 @@ import {
   type RunLaunch,
 } from '@agent/runtime/run/AgentRun';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
-import {
-  ModelAccess,
-  type BoundModel,
-} from '@agent/runtime/modelAccess/ModelAccess';
-import { routePolicies } from '@agent/runtime/modelAccess/failureInfo';
+import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { RunHistory } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
 import { AgentConfigSchema, type RunId } from '@shared/schemas';
-import { MODEL_RETRY_MAX_ATTEMPTS_SETTING } from '@texra-ai/worldline/schemas';
 import { generateRunId } from '@shared/schemas';
 import {
   nativeToolTestLayer,
   noStep,
   testRunTools,
 } from '@test/support/nativeToolTestLayer';
-import { buildTestModelConfig } from '@test/support/modelConfigTestUtils';
+import { TEST_ORIGIN, testBinding } from '@test/support/modelConfigTestUtils';
 import { noopTrace } from '@test/support/noopTrace';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 
@@ -54,20 +49,9 @@ import {
   ModelError,
   ResolvedTurnSchema,
   type Model,
-  type ModelOrigin,
   type TurnEvent,
   type TurnResult,
 } from '@texra-ai/llm';
-
-const TEST_ORIGIN = {
-  protocol: 'openai-responses',
-  codecVersion: 1,
-  requestedModel: 'test-model',
-  deployment: {
-    endpoint: 'https://api.example.test/v1',
-    credentialScope: 'deepseek',
-  },
-} as const satisfies ModelOrigin;
 
 /** What one attempt of a scripted model does: a finished turn, a failure the
  *  invoker judges as a provider's, or a stream that never ends. */
@@ -141,47 +125,6 @@ export function scriptedModel(
       ),
   };
   return { model, attempts: () => served };
-}
-
-/** A scenario's binding: any field of it, and whether its model reads images. */
-type TestBinding = Partial<BoundModel> & {
-  readonly supportsVision?: boolean;
-};
-
-/** `model` bound the way `bindModel` binds an API-key route. */
-export function testBinding(
-  model: Model,
-  { supportsVision = false, ...overrides }: TestBinding = {},
-): BoundModel {
-  const config = buildTestModelConfig({
-    contextWindow: 200_000,
-    capabilities: { supportsVision },
-  });
-  return {
-    modelId: 'test-model',
-    catalogEntry: config,
-    config,
-    backend: 'deepseek',
-    declinedRoutes: [],
-    model,
-    origin: TEST_ORIGIN,
-    route: {
-      kind: 'api-key',
-      endpoint: 'https://api.deepseek.com',
-      provider: 'deepseek',
-      plan: null,
-    },
-    forcedToolChoice: true,
-    billing: 'api-key',
-    maxOutputTokens: null,
-    serviceTier: null,
-    routes: routePolicies(['test-route'], 'test-model'),
-    automaticRetries: Schema.decodeUnknownSync(
-      MODEL_RETRY_MAX_ATTEMPTS_SETTING.schema,
-    )(undefined),
-    textOnly: false,
-    ...overrides,
-  };
 }
 
 type HttpContent = TurnResult['content'];
@@ -353,7 +296,7 @@ export interface ScriptedRunInit {
   readonly logger?: TraceEmitter;
   /** The model the run is bound to, with the binding's overrides. */
   readonly model: Model;
-  readonly bound?: TestBinding;
+  readonly bound?: Parameters<typeof testBinding>[1];
   /** A child run: its parent owns continuation across its turns. */
   readonly parentId?: RunId | null;
   /** Headless: the run stops after one turn instead of waiting for input. */

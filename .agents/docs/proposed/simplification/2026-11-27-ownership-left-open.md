@@ -27,6 +27,8 @@ already landed: `cliModelCandidates`
    adds a third launch choice, `policy` (follow the project's,
    `packages/texra/src/shared/session/surface.ts`). Spelling the launch's
    choice `yolo` would make a launch read as a policy it does not set.
+   Checked 2026-12-04, unchanged: still a stored field
+   (`2026-12-04-ownership-left-open.md`).
 2. **`setReasoningLevel` sits with the Models tab**
    (`packages/texra/src/controllers/settingsView/modelSelection.ts`), though
    since #15250 its one caller is the window body

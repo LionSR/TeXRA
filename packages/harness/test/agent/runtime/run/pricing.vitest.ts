@@ -5,14 +5,16 @@
  * rather than falling out of the turn's cost (#12316).
  */
 // Third-party imports
-import { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 
 // Local imports
-import { MODEL_RETRY_MAX_ATTEMPTS_SETTING } from '@texra-ai/worldline/schemas';
 import { priceTurnUsage, reportUsage } from '@agent/runtime/run/pricing';
-import { routePolicies } from '@agent/runtime/modelAccess/failureInfo';
-import { buildTestModelConfig } from '@test/support/modelConfigTestUtils';
+import {
+  buildTestModelConfig,
+  TEST_ORIGIN,
+  testBinding,
+} from '@test/support/modelConfigTestUtils';
 import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
 import type { BoundModel } from '@texra-ai/worldline/plugins';
 import type { UsageLog } from '@shared/usageLog';
@@ -55,38 +57,12 @@ const anthropicConfig = buildTestModelConfig({
   },
 });
 
-const boundAnthropic: BoundModel = {
-  modelId: 'test-model',
+const boundAnthropic = testBinding(unusedModel, {
   catalogEntry: anthropicConfig,
   config: anthropicConfig,
   backend: 'anthropic',
-  declinedRoutes: [],
-  model: unusedModel,
-  origin: {
-    protocol: 'anthropic-messages',
-    codecVersion: 1,
-    requestedModel: 'test-model',
-    deployment: {
-      endpoint: 'https://api.example.test/v1',
-      credentialScope: 'anthropic',
-    },
-  },
-  route: {
-    kind: 'api-key',
-    endpoint: 'https://api.example.test/v1',
-    provider: 'anthropic',
-    plan: null,
-  },
-  forcedToolChoice: true,
-  billing: 'api-key',
-  maxOutputTokens: null,
-  serviceTier: null,
-  routes: routePolicies(['test-route'], 'test-model'),
-  automaticRetries: Schema.decodeUnknownSync(
-    MODEL_RETRY_MAX_ATTEMPTS_SETTING.schema,
-  )(undefined),
-  textOnly: false,
-};
+  origin: { ...TEST_ORIGIN, protocol: 'anthropic-messages' },
+});
 
 function anthropicUsage({
   cacheWriteTokens,

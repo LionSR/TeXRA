@@ -103,6 +103,8 @@ supervise each step. Every surface serves one of these:
 - **File links.** A file path that opens its file is `buildFileLinkSpan`,
   and the view's delegated click reads it with `fileLinkTarget`
   (`progress/formatters/htmlBuilders.ts`).
+- **Page titles.** A page's one title is `pageTitleDeclarations`
+  (`styles/commonViewStyles.ts`; `.page-title` in the desktop's light DOM).
 - **Fact separators.** Facts on one line are joined by `joinFacts` when they
   are strings and by `factDot()` (`wa/factDot.ts`) when they are elements.
 - **Disclosure toggles.** A button that opens a section passes `expanded`
@@ -117,7 +119,10 @@ supervise each step. Every surface serves one of these:
   - The same height as a button on the host.
   - `--field-radius`.
   - One focus treatment: the border takes the focus color and
-    `--field-focus-halo` hugs it. There is never an offset outline ring.
+    `--field-focus-halo` hugs it. There is never an offset outline ring. A
+    field that is not a Web Awesome one (the composer card, the inline
+    rename input) interpolates `fieldFocusDeclarations`
+    (`styles/selectStyles.ts`).
 
   `.input-plain` is the only other skin. It is a search that owns a whole
   band (the command palette), with no box and no halo.

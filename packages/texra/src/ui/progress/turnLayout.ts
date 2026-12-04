@@ -156,10 +156,10 @@ export function turnLayout(
     layout.push(message);
     // A folded turn still shows what it changed: its edits stand after the
     // fold, each with its diff.
-    const edits = folds
-      ? work.filter((entry) => entry.kind === 'row' && isEdit(entry.row))
-      : [];
-    const behind = work.filter((entry) => !edits.includes(entry));
+    const standsAfterFold = (entry: (typeof work)[number]) =>
+      folds && entry.kind === 'row' && isEdit(entry.row);
+    const edits = work.filter(standsAfterFold);
+    const behind = work.filter((entry) => !standsAfterFold(entry));
     if (folds && isMessage(message) && behind.length > 0) {
       const closing = outcome.at(0) ?? work.at(-1);
       const finishedAt =

@@ -43,13 +43,11 @@ import {
   sessionStoreFaults,
   storedRows,
   untilStored,
+  VALIDATION_MODEL_ID,
   validationHost,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { makeSessions } from '../../src/effect/sessionPrograms';
-
-/** The model every case runs on: the validation model answers it. */
-const MODEL = 'openai/gpt-5.6-sol';
 
 /** `session` as the package hands it to an embedder (`Sessions.open`),
  *  launching under the block's session owner. */
@@ -125,7 +123,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
                 const run = yield* sdk.start({
                   ...GOLDEN_AGENTS.golden_parent,
                   instruction: 'Read the notes, plan, delegate.',
-                  model: MODEL,
+                  model: VALIDATION_MODEL_ID,
                   approval: 'autoApprove',
                 });
                 yield* untilStored(roots.storage, (rows) =>
@@ -204,7 +202,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
               sdk.start({
                 ...GOLDEN_AGENTS.golden_parent,
                 instruction: 'Read the notes, plan, delegate.',
-                model: MODEL,
+                model: VALIDATION_MODEL_ID,
               }),
             );
             yield* opening.reached;
@@ -252,7 +250,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
               sdk.start({
                 ...GOLDEN_AGENTS.golden_parent,
                 instruction: 'Read the notes, plan, delegate.',
-                model: MODEL,
+                model: VALIDATION_MODEL_ID,
               }),
             );
             yield* opening.reached;
@@ -329,7 +327,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
             sdk.start({
               ...GOLDEN_AGENTS.golden_parent,
               instruction: 'Read the notes, plan, delegate.',
-              model: MODEL,
+              model: VALIDATION_MODEL_ID,
               runId,
             }),
           );
@@ -355,7 +353,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
             const run = yield* sdk.start({
               ...GOLDEN_AGENTS.golden_child,
               instruction: 'Answer once.',
-              model: MODEL,
+              model: VALIDATION_MODEL_ID,
             });
             const failure = yield* Effect.flip(run.result);
             expect(failure.message).toContain(
@@ -375,7 +373,7 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
             const run = yield* sdk.start({
               ...GOLDEN_AGENTS.golden_parent,
               instruction: 'Read the notes, plan, delegate.',
-              model: MODEL,
+              model: VALIDATION_MODEL_ID,
               approval: 'autoApprove',
             });
             yield* Stream.runDrain(run.view);

@@ -5,18 +5,12 @@
  * the user's run listing and its deletion, and the notices it presents. No
  * row type the run history keeps private and no store facet leaves here.
  */
-import {
-  Array as Arr,
-  Context,
-  Effect,
-  Result,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Array as Arr, Context, Effect, Result, Stream } from 'effect';
 
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@agent/runtime/requests';
 import { RunRegistry } from '@agent/runtime/runRegistry';
+import type { RouteUnavailable } from '@common/errors/agentErrors';
 import type { LiveRun, RunsShape } from '@agent/runtime/runs';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { deriveContinuation } from '@agent/storage/continuation';
@@ -91,7 +85,7 @@ export interface HeldRun {
    *  when it would not, or when no loop of it runs here. */
   readonly modelSwitchDisabledReason: (
     model: string,
-  ) => Effect.Effect<string | undefined, Error>;
+  ) => Effect.Effect<string | undefined, RouteUnavailable>;
 }
 
 /** What `Session.deleteRuns` did with the runs it was asked for. */
@@ -183,7 +177,7 @@ export function sessionReads(
   return {
     storeMovedAside: log.movedAside,
     view: {
-      current: () => SubscriptionRef.getUnsafe(view.ref),
+      current: view.current,
       changes: view.changes,
       watch: (set, from) =>
         Stream.unwrap(

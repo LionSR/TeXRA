@@ -51,13 +51,14 @@ import { notices } from '@cli/chat/tui/state/transcript';
 import { untilSignal } from '@test/cli/fixtures/untilSignal';
 import {
   answerOf,
-  waitingRoot,
   REAL_RUN_TIMEOUT,
   sessionStoreFaults,
+  type StoredRow,
   storedRows,
   untilStored,
+  VALIDATION_MODEL_ID,
   validationHost,
-  type StoredRow,
+  waitingRoot,
 } from '@test/support/storeFaults';
 import {
   FakeHost,
@@ -67,9 +68,6 @@ import {
 } from '@test/support/testKernel';
 import { TEXRA_APP, texraHosted } from '@test/support/texraApp';
 import { entryAgent } from '@texra/agent/entryAgent';
-
-/** The validation host's model, which its stored key makes available. */
-const MODEL = 'openai/gpt-5.6-sol';
 
 /** The chat's view of `runId`. */
 const shown = (runId: RunId) => runViewOf(currentView(), runId);
@@ -140,7 +138,7 @@ const openChat = (
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         startChat();
-        patchSessionMeta({ chat: entryAgent(), model: MODEL });
+        patchSessionMeta({ chat: entryAgent(), model: VALIDATION_MODEL_ID });
       }),
       () => Effect.sync(() => startChat()),
     );

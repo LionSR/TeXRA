@@ -16,6 +16,29 @@ import {
  */
 export const COMPACT_SCROLLABLE_CONTENT_ROWS = 3;
 
+/**
+ * How many lines a scrolled card body shows in `rows`: `spaciousRows` are
+ * the rows its spacious layout draws besides its lines (blank margins, a
+ * hint row), `compactRows` its compact layout's. Spacious while that leaves
+ * more than the compact threshold, else one to three lines.
+ */
+export function scrolledBodyLines({
+  compactRows,
+  rows,
+  spaciousRows,
+}: {
+  readonly compactRows: number;
+  readonly rows: number;
+  readonly spaciousRows: number;
+}): number {
+  const spacious = rows - spaciousRows;
+  if (spacious > COMPACT_SCROLLABLE_CONTENT_ROWS) return spacious;
+  return Num.clamp(rows - compactRows, {
+    minimum: 1,
+    maximum: COMPACT_SCROLLABLE_CONTENT_ROWS,
+  });
+}
+
 interface ScrollBoundedRows<T> {
   readonly hiddenAfter: number;
   readonly hiddenBefore: number;

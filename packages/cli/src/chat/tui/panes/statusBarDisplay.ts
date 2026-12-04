@@ -9,13 +9,13 @@ import {
   formatCompactTokenCount,
   formatCostUsd,
   formatResultCount,
-  joinFacts,
 } from '@texra-ai/worldline/schemas';
 import { isWorking } from '@texra-ai/worldline/schemas';
 import {
-  keyHintText,
+  keyHintsText,
   LEFT_RIGHT_KEYS,
   UP_DOWN_KEYS,
+  type KeyHint,
 } from '@cli/tui/ui/KeyHints';
 import { STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
@@ -199,7 +199,9 @@ interface StatusBarShortcutsInput {
 
 interface StatusBarDisplay {
   readonly left: readonly StatusBarSegment[];
-  readonly bindings: string;
+  /** The row under the status: the keys in reach, or the one line that
+   *  replaces them (the command that resumes the task just left). */
+  readonly bindings: readonly KeyHint[] | string;
 }
 
 // Own API keys are the default route, so only a subscription earns a segment.
@@ -395,12 +397,27 @@ function fitStatusBarLeftSegments(
   return given.filter(Predicate.isNotNullish);
 }
 
-// Bindings use the shared KeyHints vocabulary (`key action`, joined as facts)
-// so the status bar and modal footers read as one system.
+// Bindings are the shared KeyHints vocabulary, so the status bar and modal
+// footers read as one system.
 // Every bindings row below is a widest-first `firstFittingCandidate` cascade.
 // The chat row names keys only; commands are one `/` away in the palette and
 // `/help`, so the bar never advertises individual slash commands.
-function statusBarBindingsText(
+function fittingKeyHints(
+  candidates: readonly (readonly (KeyHint | undefined)[] | false | undefined)[],
+  fallback: KeyHint,
+  maxColumns: number,
+): readonly KeyHint[] {
+  return firstFittingCandidate({
+    candidates: candidates.map(
+      (candidate) => candidate && candidate.filter(Predicate.isNotUndefined),
+    ),
+    fallback: [fallback],
+    maxColumns,
+    measure: (hints) => stringWidth(keyHintsText(hints)),
+  });
+}
+
+function statusBarKeyHints(
   {
     chatInputAvailable,
     holdAvailable,
@@ -409,97 +426,77 @@ function statusBarBindingsText(
     transcriptAvailable,
     scriptAvailable,
   }: StatusBarShortcutsInput,
-  ctrlCAction: CtrlCAction,
+  ctrlC: KeyHint,
   maxColumns: number,
-): string {
+): readonly KeyHint[] {
   const parentBack = parentNavigationAvailable
-    ? keyHintText({ key: 'Esc', action: AGENT_LIST.parentAction })
+    ? { key: 'Esc', action: AGENT_LIST.parentAction }
     : undefined;
   const childList = childNavigationAvailable
-    ? keyHintText({ key: 'Tab', action: AGENT_LIST.openAction })
+    ? { key: 'Tab', action: AGENT_LIST.openAction }
     : undefined;
   const fullOutput = transcriptAvailable
-    ? keyHintText({ key: 'Ctrl-T', action: 'transcript' })
+    ? { key: 'Ctrl-T', action: 'transcript' }
     : undefined;
   const script = scriptAvailable
-    ? keyHintText({ key: 'Ctrl-O', action: 'script' })
+    ? { key: 'Ctrl-O', action: 'script' }
     : undefined;
   const commands = chatInputAvailable
-    ? keyHintText({ key: '/', action: 'commands' })
+    ? { key: '/', action: 'commands' }
     : undefined;
-  const ctrlC = keyHintText({ key: 'Ctrl-C', action: ctrlCAction });
   const hold = holdAvailable
-    ? keyHintText({ key: 'Shift-Tab', action: 'send after turn' })
+    ? { key: 'Shift-Tab', action: 'send after turn' }
     : undefined;
-  return firstFittingCandidate({
-    candidates: [
-      hold &&
-        joinFacts([
-          parentBack,
-          childList,
-          fullOutput,
-          script,
-          hold,
-          commands,
-          ctrlC,
-        ]),
-      joinFacts([parentBack, childList, fullOutput, script, commands, ctrlC]),
-      joinFacts([parentBack, childList, fullOutput, script, ctrlC]),
-      joinFacts([parentBack, childList, fullOutput, ctrlC]),
-      joinFacts([parentBack, childList, ctrlC]),
-      parentBack && joinFacts([parentBack, ctrlC]),
+  return fittingKeyHints(
+    [
+      hold && [
+        parentBack,
+        childList,
+        fullOutput,
+        script,
+        hold,
+        commands,
+        ctrlC,
+      ],
+      [parentBack, childList, fullOutput, script, commands, ctrlC],
+      [parentBack, childList, fullOutput, script, ctrlC],
+      [parentBack, childList, fullOutput, ctrlC],
+      [parentBack, childList, ctrlC],
+      parentBack && [parentBack, ctrlC],
       // Past Ctrl-C's width, the one navigation key still beats it: Ctrl-C
       // works without being named, the way out of a child view does not.
-      parentBack,
-      childList,
+      parentBack && [parentBack],
+      childList && [childList],
     ],
-    fallback: ctrlC,
+    ctrlC,
     maxColumns,
-    measure: stringWidth,
-  });
+  );
 }
 
-function childListBindingsText(
+function childListKeyHints(
   { selectionKillable, selectionResumable }: StatusBarChildListInput,
-  ctrlCAction: CtrlCAction,
+  ctrlC: KeyHint,
   maxColumns: number,
-): string {
-  const ctrlCBinding = keyHintText({ key: 'Ctrl-C', action: ctrlCAction });
-  const enterBinding = keyHintText({
+): readonly KeyHint[] {
+  const enter = {
     key: 'Enter',
     action: selectionResumable ? 'resume' : 'focus',
-  });
-  const expandBinding = keyHintText({
-    key: LEFT_RIGHT_KEYS,
-    action: 'collapse/expand',
-  });
-  const killBinding = selectionKillable
-    ? keyHintText({ key: 'x', action: 'kill' })
-    : undefined;
-  const selectBinding = keyHintText({ key: UP_DOWN_KEYS, action: 'select' });
-  const inputBinding = keyHintText({ key: 'Tab/Esc', action: 'input' });
-  const escBinding = keyHintText({ key: 'Esc', action: 'input' });
-  return firstFittingCandidate({
-    candidates: [
-      joinFacts([
-        selectBinding,
-        enterBinding,
-        expandBinding,
-        killBinding,
-        inputBinding,
-        ctrlCBinding,
-      ]),
-      selectionKillable &&
-        joinFacts([selectBinding, killBinding, inputBinding, ctrlCBinding]),
-      joinFacts([enterBinding, inputBinding, ctrlCBinding]),
+  };
+  const expand = { key: LEFT_RIGHT_KEYS, action: 'collapse/expand' };
+  const kill = selectionKillable ? { key: 'x', action: 'kill' } : undefined;
+  const select = { key: UP_DOWN_KEYS, action: 'select' };
+  const input = { key: 'Tab/Esc', action: 'input' };
+  return fittingKeyHints(
+    [
+      [select, enter, expand, kill, input, ctrlC],
+      selectionKillable && [select, kill, input, ctrlC],
+      [enter, input, ctrlC],
       // The narrow row keeps the way back to input; Esc alone still fits.
-      joinFacts([enterBinding, escBinding, ctrlCBinding]),
-      ctrlCBinding,
+      [enter, { key: 'Esc', action: 'input' }, ctrlC],
     ],
-    fallback: ctrlCBinding,
+    ctrlC,
     maxColumns,
-    measure: stringWidth,
-  });
+  );
 }
 
 /**
@@ -518,7 +515,9 @@ export function ctrlCActionFor(
 // Which text occupies the bindings row is a priority order, not a single
 // condition: a resumable exit confirmation always wins, then an actual
 // foreground surface, then the child list, and only then normal chat shortcuts.
-function resolveStatusBarBindings(input: StatusBarChrome): string {
+function resolveStatusBarBindings(
+  input: StatusBarChrome,
+): StatusBarDisplay['bindings'] {
   if (
     input.transientNotice?.kind === 'exit' &&
     input.transientNotice.resumeId
@@ -531,16 +530,16 @@ function resolveStatusBarBindings(input: StatusBarChrome): string {
   }
 
   const maxColumns = statusBarInnerWidth(input.width);
-  const { ctrlCAction } = input;
+  const ctrlC = { key: 'Ctrl-C', action: input.ctrlCAction };
   if (input.foregroundInputActive) {
     // The surface above prints its own keys, Esc included; only Ctrl-C,
     // which works over every surface, is the bar's to name.
-    return keyHintText({ key: 'Ctrl-C', action: ctrlCAction });
+    return [ctrlC];
   }
   if (input.childList.focused) {
-    return childListBindingsText(input.childList, ctrlCAction, maxColumns);
+    return childListKeyHints(input.childList, ctrlC, maxColumns);
   }
-  return statusBarBindingsText(input.shortcuts, ctrlCAction, maxColumns);
+  return statusBarKeyHints(input.shortcuts, ctrlC, maxColumns);
 }
 
 /**

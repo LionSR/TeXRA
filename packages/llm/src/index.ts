@@ -50,6 +50,7 @@ export {
   PROTOCOL_API_NAMES,
   sameModelOrigin,
   takesImageInput,
+  takesImageType,
   TurnProtocolSchema,
 } from './protocol.js';
 export type { ModelOrigin, TurnUsage } from './protocol.js';

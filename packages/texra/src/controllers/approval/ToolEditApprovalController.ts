@@ -144,8 +144,10 @@ export const followToolEditPreviews = <R>(
     ),
   );
 
-/** A pending tool edit as a host stages it: its prompt and its content. */
-export type ToolEditPreviewRequest = ToolEditRequest & ToolEditContent;
+/** A pending tool edit as a host stages it: its id, its prompt and its
+ *  content. */
+export type ToolEditPreviewRequest = ToolEditRequest &
+  ToolEditContent & { readonly requestId: string };
 
 /** The host view of one staged request, live until its scope closes. */
 export interface ToolEditPreview {
@@ -326,8 +328,9 @@ export class ToolEditApprovalController {
       // that fails, as it can at window teardown.
       const files = yield* Scope.fork(scope);
       const preview = yield* Effect.acquireRelease(
-        host.stagePreview({ ...pending.payload.data, ...content }, (message) =>
-          this.tell('warning', message),
+        host.stagePreview(
+          { ...pending.payload.data, ...content, requestId },
+          (message) => this.tell('warning', message),
         ),
         (staged) =>
           this.unapplied(

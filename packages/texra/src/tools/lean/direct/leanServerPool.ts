@@ -195,7 +195,8 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
   /**
    * Run `use` on the file's server, held for the call and in the caller's
    * scope. The server ending under the call (a stop or a crash) and no
-   * server starting at all (with the setup advice) are `LeanUnavailable`.
+   * server starting at all (with the setup advice) are `LeanUnavailable`;
+   * a file whose folders cannot be read is `LeanFileUnreadable`.
    */
   const withServer = <A, E>(
     filePath: string,
@@ -206,6 +207,14 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
       const root = yield* requireRoot(filePath);
       return yield* Effect.scoped(Effect.flatMap(lease(root, owner), use));
     }).pipe(
+      // Reading the folders above the file for its project failed (e.g.
+      // ENOENT): the file is the problem, so a tool keeps its "could not
+      // open file" framing, as a failed read of the file itself does.
+      Effect.catchTag('PlatformError', (error) =>
+        Effect.fail(
+          new LeanFileUnreadable({ message: error.message, cause: error }),
+        ),
+      ),
       Effect.catchTag(SERVER_ENDED, (error) =>
         Effect.fail(
           new LeanUnavailable({
@@ -315,14 +324,6 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
 
   const fetchDiagnosticsForFile = (file: string) =>
     withServer(file, (server) => server.diagnostics(file)).pipe(
-      // Reading the folders above the file for its project failed (e.g.
-      // ENOENT): the file is the problem, so the tool keeps its "could not
-      // open file" framing, as a failed read of the file itself does.
-      Effect.catchTag('PlatformError', (error) =>
-        Effect.fail(
-          new LeanFileUnreadable({ message: error.message, cause: error }),
-        ),
-      ),
       Effect.tapError((error) =>
         Effect.logWarning(
           `fetchDiagnosticsForFile: no diagnostics for ${file}: ${error.message}`,
@@ -334,12 +335,6 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
   // Drop the cached open state and re-open with fresh contents.
   const restartFile = (filePath: string) =>
     withServer(filePath, (server) => server.restartFile(filePath)).pipe(
-      // As for diagnostics: the folders above the file could not be read.
-      Effect.catchTag('PlatformError', (error) =>
-        Effect.fail(
-          new LeanFileUnreadable({ message: error.message, cause: error }),
-        ),
-      ),
       Effect.withSpan('LeanServerPool.restartFile'),
     );
 

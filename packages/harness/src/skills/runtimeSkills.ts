@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import { Context, Effect, Schema } from 'effect';
 
 import {
@@ -283,10 +285,11 @@ function formatRuntimeSkillActivation(
   { skill, source }: SourcedSkill,
   namespace: string,
 ): string {
+  const directory = path.dirname(skill.path);
   const body = escapeText(
     skill.body.replaceAll(
       `\${${appEnvName(namespace, 'SKILL_DIR')}}`,
-      skill.baseDir,
+      directory,
     ),
   );
   return [
@@ -295,7 +298,7 @@ function formatRuntimeSkillActivation(
     `<skill name="${escapeAttr(skill.name)}">`,
     `<source>${escapeText(source.label)}</source>`,
     `<path>${escapeText(skill.path)}</path>`,
-    `<skill_directory>${escapeText(skill.baseDir)}</skill_directory>`,
+    `<skill_directory>${escapeText(directory)}</skill_directory>`,
     '<instructions>',
     body,
     '</instructions>',

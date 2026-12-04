@@ -14,6 +14,7 @@ import { Effect, Result } from 'effect';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
+  type PendingRequest,
   type RequestDecision,
   type RequestPayload,
   type RunId,
@@ -131,10 +132,10 @@ export const createHeadlessCliHostInteractions = Effect.fnUntraced(function* (
   const toolEditContent = Effect.fn('approvalAdapter.toolEditContent')(
     function* (
       runId: RunId,
-      payload: Extract<RequestPayload, { kind: 'toolEdit' }>,
+      requestId: string,
+      { data }: Extract<RequestPayload, { kind: 'toolEdit' }>,
     ) {
-      const { data } = payload;
-      const read = yield* readToolEditPreview(session, runId, data.requestId);
+      const read = yield* readToolEditPreview(session, runId, requestId);
       if (read.kind === 'preview')
         return buildToolEditApprovalContent({ ...data, ...read.content });
       return {
@@ -144,17 +145,18 @@ export const createHeadlessCliHostInteractions = Effect.fnUntraced(function* (
   );
 
   /** One request, answered by the prompt. */
-  const approve = Effect.fn('approvalAdapter.approve')(function* (
-    runId: RunId,
-    payload: RequestPayload,
-  ): Effect.fn.Return<RequestDecision, Error, CliInvocation> {
+  const approve = Effect.fn('approvalAdapter.approve')(function* ({
+    runId,
+    requestId,
+    payload,
+  }: PendingRequest): Effect.fn.Return<RequestDecision, Error, CliInvocation> {
     const ask = (content: CliApprovalContent) =>
       askApproval(payload.kind, content, hooks.prompting);
     switch (payload.kind) {
       case 'bash':
         return yield* ask({ summary: formatBashApprovalSummary(payload.data) });
       case 'toolEdit':
-        return yield* ask(yield* toolEditContent(runId, payload));
+        return yield* ask(yield* toolEditContent(runId, requestId, payload));
       case 'planApproval':
         return yield* ask({
           summary: `${REQUEST_ASK.plan}:\n${payload.data.plan.objective}`,
@@ -186,7 +188,7 @@ export const createHeadlessCliHostInteractions = Effect.fnUntraced(function* (
     ...(invocation.context.mode === 'interactive'
       ? {
           approve: (pending) =>
-            approve(pending.runId, pending.payload).pipe(
+            approve(pending).pipe(
               Effect.provideService(CliInvocation, invocation),
             ),
         }

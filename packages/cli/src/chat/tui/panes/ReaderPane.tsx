@@ -71,7 +71,7 @@ function ReaderPane({
           footerHints={layout.showFooter ? CLOSE_HINTS : undefined}
           hiddenNoun={hiddenNoun}
           marginWhenSpacious={false}
-          maxRows={layout.bodyRows}
+          rows={layout.bodyRows}
           minContentWidth={1}
           preWrapped={laidOut}
           resetKey={runId}

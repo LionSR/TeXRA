@@ -27,6 +27,7 @@ import {
   applyCompactionActivityEvent,
   finalizeCompactionActivities,
 } from '@shared/runs/compactionActivityProjection';
+import { scriptTitle } from '@shared/tools/toolInputPreview';
 
 import {
   recordLogRow,
@@ -65,10 +66,7 @@ function openCardStage(d: TranscriptUpdate, card: string): void {
     const input = Predicate.isObject(heading.log.input)
       ? heading.log.input
       : {};
-    const name =
-      typeof input.title === 'string' && input.title.length > 0
-        ? input.title
-        : 'Script';
+    const name = scriptTitle(input) ?? 'Script';
     const stage: Stage = {
       id: card,
       name,

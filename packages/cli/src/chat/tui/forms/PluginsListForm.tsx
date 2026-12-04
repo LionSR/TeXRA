@@ -125,8 +125,8 @@ export function PluginsListForm(
         )
       }
       isEmpty={(data) => data.rows.length === 0}
-      items={(data) =>
-        pending
+      list={(data) => ({
+        items: pending
           ? [
               { value: TRUST, label: PLUGINS_PAGE.trustAction },
               { value: DECLINE, label: PLUGINS_TUI.decline },
@@ -136,19 +136,19 @@ export function PluginsListForm(
               label: pluginRowName(row),
               description: rowDescription(row),
               disabled: !pluginRowSwitchable(row),
-            }))
-      }
+            })),
+        detail:
+          reviewLines ??
+          (data.mcpWarnings.length === 0 ? undefined : (
+            <ToneLine tone="warning" text={data.mcpWarnings.join(' ')} />
+          )),
+      })}
       emptyMessage={PLUGINS_PAGE.empty}
       availableRows={props.availableRows}
       description={pending ? undefined : PLUGINS_TUI.description}
-      detailFor={(data) => {
-        if (reviewLines) return reviewLines;
-        if (data.mcpWarnings.length === 0) return undefined;
-        return <ToneLine tone="warning" text={data.mcpWarnings.join(' ')} />;
-      }}
       // A trust question shows what it declares in every layout: the compact
       // one keeps the lines, not the list's warnings.
-      compactDetailFor={() => reviewLines}
+      compactDetail={reviewLines}
       action={pending ? PLUGINS_TUI.chooseAction : PLUGINS_TUI.switchAction}
       onSelect={(value, { data, update }) => {
         if (pending) {

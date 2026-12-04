@@ -67,6 +67,7 @@ import {
   type ToolResultPayload,
   scriptCallId,
 } from '@shared/schemas';
+import type { StoredBlobs } from '@shared/session/database';
 import type { DraftBlob } from '@shared/session/historyTurns';
 import { readCause } from '@agent/runtime/causeReading';
 import { SessionLog, type RunCell } from '@shared/session/runHistory';
@@ -198,7 +199,8 @@ const UPLOAD_DEADLINE = '5 seconds';
  *  model as its mention, which says why. */
 function resultContent(
   recorded: Pick<ToolCallResult, 'result' | 'attachments'>,
-  bound: Parameters<typeof storedMediaPart>[2],
+  bytes: StoredBlobs,
+  bound: Parameters<typeof storedMediaPart>[3],
 ): {
   readonly text: InputPart;
   readonly media: readonly {
@@ -214,7 +216,12 @@ function resultContent(
         mimeType,
         note: `its bytes were not captured (${content.reason})`,
       };
-    const part = storedMediaPart(mimeType, content.digest, bound);
+    const part = storedMediaPart(
+      mimeType,
+      content.digest,
+      bytes(content.digest),
+      bound,
+    );
     if (part === null)
       return { path, mimeType, note: `the model takes no ${mimeType} inline` };
     media.push({ path, part });
@@ -804,13 +811,25 @@ const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
   }
   const endTurn = deliveryEndsTurn(latestState, latestPending);
   const bound = yield* ScopedRef.get(run.model);
-  const media: { readonly path: string; readonly part: StoredMediaPart }[] = [];
-  const results = latestPending.calls.map((fact, ordinal) => {
+  const recordedResults = latestPending.calls.map((fact) => {
     const recorded = callResultOf(latestPending, fact.callId);
     if (recorded === null) {
       throw new Error(`Call ${fact.callId} has no result at delivery.`);
     }
-    const content = resultContent(recorded, bound);
+    return { fact, recorded };
+  });
+  // The captured attachments' bytes, held by address: read once, for the
+  // checks that ask them and the documents' uploads.
+  const bytes = yield* (yield* SessionLog).blobs(
+    recordedResults.flatMap(({ recorded }) =>
+      recorded.attachments.flatMap(({ content }) =>
+        content.kind === 'stored' ? [content.digest] : [],
+      ),
+    ),
+  );
+  const media: { readonly path: string; readonly part: StoredMediaPart }[] = [];
+  const results = recordedResults.map(({ fact, recorded }, ordinal) => {
+    const content = resultContent(recorded, bytes, bound);
     media.push(...content.media);
     return {
       callOrdinal: ordinal,
@@ -838,10 +857,6 @@ const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
   const uploadFile =
     documents.length === 0 ? undefined : bound.model.uploadFile;
   if (uploadFile !== undefined) {
-    // The documents' bytes, held by address: read once for the uploads.
-    const bytes = yield* (yield* SessionLog).blobs(
-      documents.map(({ part }) => part.digest),
-    );
     // Finished uploads leave the set; the aggregate deadline names the rest.
     const pendingUploads = new Set(documents.map(({ path }) => path));
     yield* Effect.forEach(

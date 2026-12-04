@@ -52,7 +52,10 @@ import type { ITool } from '@tools/core/ToolTypes';
 import { mcpPluginId } from '@common/plugins/mcpServers';
 import { isInstalledPluginId } from '@common/plugins/pluginTrust';
 import { SessionRoots } from '@platform/rootedFs';
-import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
+import {
+  isMcpServerWildcard,
+  mcpServerOfToolName,
+} from '@shared/tools/toolDisplayName';
 import {
   sameIdentity,
   type OfferedTool,
@@ -189,7 +192,8 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
         ? [toolName]
         : [],
     );
-    if (installed.length > 0) return name.endsWith('__*') ? installed : [name];
+    if (installed.length > 0)
+      return isMcpServerWildcard(name) ? installed : [name];
     if (!input.held.loaded.has(id)) {
       reportServer(
         server,
@@ -205,7 +209,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     const serverTools = [...enabled].flatMap(([toolName, e]) =>
       e.plugin === id ? [toolName] : [],
     );
-    if (name.endsWith('__*')) return serverTools;
+    if (isMcpServerWildcard(name)) return serverTools;
     if (!serverTools.includes(name))
       warnings.push(`MCP server "${server}" lists no tool named ${name}.`);
     return [name];

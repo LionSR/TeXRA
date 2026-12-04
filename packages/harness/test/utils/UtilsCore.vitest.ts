@@ -1,11 +1,9 @@
 // Node imports
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 // Third-party imports
 import { Effect, Fiber, FileSystem, Scheduler } from 'effect';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@effect/vitest';
 
 // Local imports - harness
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
@@ -31,25 +29,20 @@ describe('withPerKeyLane', () => {
 });
 
 describe('nodeFileServices', () => {
-  it('finishes a write its fiber is interrupted in', async () => {
-    const directory = mkdtempSync(path.join(tmpdir(), 'texra-write-'));
-    const target = path.join(directory, 'file.txt');
-    writeFileSync(target, 'before');
-    try {
-      const after = await Effect.runPromise(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const write = yield* Effect.forkChild(
-            fs.writeFileString(target, 'after'),
-            { startImmediately: true },
-          );
-          yield* Fiber.interrupt(write);
-          return yield* fs.readFileString(target);
-        }).pipe(Effect.provide(nodeFileServices)),
+  it.live('finishes a write its fiber is interrupted in', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const target = path.join(
+        yield* fs.makeTempDirectoryScoped({ prefix: 'texra-write-' }),
+        'file.txt',
       );
-      expect(after).toBe('after');
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
-  });
+      yield* fs.writeFileString(target, 'before');
+      const write = yield* Effect.forkChild(
+        fs.writeFileString(target, 'after'),
+        { startImmediately: true },
+      );
+      yield* Fiber.interrupt(write);
+      expect(yield* fs.readFileString(target)).toBe('after');
+    }).pipe(Effect.provide(nodeFileServices)),
+  );
 });

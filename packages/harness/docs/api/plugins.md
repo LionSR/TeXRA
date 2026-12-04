@@ -377,17 +377,14 @@ function buildDiffHunks(oldText: string, newText: string): DiffHunks
 
 ## CallRequests
 
-The requests one tool call raises, opened through its run's loop. Each
-carries an id its attempt derives. A request still open when its run
+The requests one tool call raises, opened through its run's loop, each
+under an id its attempt derives. A request still open when its run
 stops is cancelled, and the resumed call asks again under a new id. One a
 person answers while no process holds the run resumes the run, and the
 call takes that answer when it asks the same thing again.
 
 ```ts
 interface CallRequests {
-  /** The id the call's next request opens under: the attempt's next
-   *  derived id. A request is staged under this id before it opens. */
-  readonly nextId: () => string;
   /** Open the request and wait for its decision. The returned payload is
    *  the request as it opened.
    *  `blobs` are the strings the payload names by address, stored with its
@@ -396,12 +393,15 @@ interface CallRequests {
    *  tool's call (`'call'`, which only the delegated-work grant answers).
    *  An edit, a plan, a proposal or a plugin's trust asks about its own
    *  kind (`operationOf`); with the call's hooks, the operation decides who
-   *  answers the request, and a request about none is a person's. */
+   *  answers the request, and a request about none is a person's.
+   *  `requestId` is the id a script's calls share for the one request they
+   *  ask together; every other request opens under the attempt's next. */
   readonly open: <P extends RequestPayload>(
     payload: P,
     opening?: {
       readonly blobs?: readonly DraftBlob[];
       readonly operation?: 'bash' | 'call';
+      readonly requestId?: string;
     },
   ) => Effect.Effect<
     {
@@ -869,17 +869,27 @@ const getGitignoreMatcher: (workspaceRoot: string | undefined) => Effect<Gitigno
 
 ## GitignoreMatcher
 
-A workspace's ignore policy: whether the file or directory at an
-absolute path is ignored, and the policy files it was read from. The
+A workspace's ignore policy: how to list a pattern under a directory
+without what the policy hides, and the policy files it was read from. The
 matcher holds the workspace root its rules are written against, so a
-caller working in a subdirectory cannot test a path from the wrong base.
+caller working in a subdirectory cannot apply them from the wrong base.
 Nothing outside the workspace is ignored. Rules match case on every
 platform, as git does with `core.ignorecase` off: on macOS and Windows,
 where git turns it on, `dist/` hides `dist` here and not `Dist`.
 
 ```ts
 type GitignoreMatcher = {
-  ignores: (absolutePath: string) => boolean;
+  /**
+   * What `FileSystem.glob` takes to list `pattern` under the absolute
+   * `directory`: the filter and the root it is written against. Inside the
+   * workspace that root is the workspace, so the walk never enters a
+   * directory the policy hides. Wildcards match names that start with `.`.
+   * Throws for a pattern that is absolute or has a `..` segment.
+   */
+  select: (
+    directory: string,
+    pattern: string,
+  ) => { filter: PathFilter.PathFilter; root: string };
   ignoreFiles: string[];
 };
 ```

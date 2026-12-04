@@ -17,17 +17,14 @@ import { assert, describe, expect } from 'vitest';
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { rootRun } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import {
-  AgentConfigSchema,
-  generateRunId,
-  RunIdSchema,
-} from '@texra-ai/worldline/schemas';
+import { generateRunId, RunIdSchema } from '@texra-ai/worldline/schemas';
 import {
   answersOf,
   persistentTestSession,
   REAL_RUN_TIMEOUT,
   storedRows,
   untilStored,
+  validationConfig,
   validationHost,
   waitingAfter,
 } from '@test/support/storeFaults';
@@ -48,11 +45,10 @@ describe('a run that starts a task', { timeout: REAL_RUN_TIMEOUT }, () => {
           yield* rootRun({
             runId,
             interactive: true,
-            config: Schema.decodeUnknownSync(AgentConfigSchema)({
+            config: validationConfig({
               label: 'golden_task',
               system: 'GOLDEN-TASK: open tasks when asked.',
               tools: ['task'],
-              model: 'openai/gpt-5.6-sol',
               instruction: 'Open a task.',
             }),
           }).pipe(Effect.provide(session), Effect.forkScoped);

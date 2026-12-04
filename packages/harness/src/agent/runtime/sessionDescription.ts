@@ -22,6 +22,7 @@ import {
   type AgentConfig,
 } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
+import { escapeText } from '@shared/utils/xmlEscape';
 import type { UsageLog } from '@shared/usageLog';
 import { descriptionRow } from '@shared/session/runFacts';
 import { outcomeFromCause } from './causeReading';
@@ -57,7 +58,7 @@ const SYSTEM_PROMPT = `Generate a short session label from the run's name and th
  * Build a user prompt for session description generation.
  */
 function buildUserPrompt(label: string, instruction: string): string {
-  return `<agent>${label}</agent>\n<instruction>${instruction}</instruction>`;
+  return `<agent>${escapeText(label)}</agent>\n<instruction>${escapeText(instruction)}</instruction>`;
 }
 
 /**

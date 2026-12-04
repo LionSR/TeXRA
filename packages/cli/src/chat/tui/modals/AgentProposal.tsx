@@ -27,10 +27,7 @@ import {
 import { REQUEST_ASK, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 
 import { ConfirmCard } from './ConfirmCard';
-import {
-  ScrollableModalText,
-  scrollableModalTextRowsBudget,
-} from './ScrollableModalText';
+import { ScrollableModalText } from './ScrollableModalText';
 
 interface AgentProposalProps {
   readonly availableRows: number;
@@ -41,6 +38,8 @@ interface AgentProposalProps {
 }
 
 const FILE_LIMIT = 5;
+/** The blank row above the metadata block. */
+const METADATA_MARGIN_ROWS = 1;
 const AGENT_PROPOSAL_HIDDEN_NOUN = 'prompt row';
 
 interface MetadataSegment {
@@ -186,7 +185,7 @@ function metadataLinesRows(
   width: number,
 ): number {
   return (
-    1 +
+    METADATA_MARGIN_ROWS +
     lines.reduce(
       (rows, line) =>
         rows +
@@ -248,33 +247,32 @@ export function AgentProposal(props: AgentProposalProps): React.JSX.Element {
     payload: props.payload,
   });
   const metadataRows = metadataLinesRows(metadataLines, instructionWidth);
-  const maxInstructionRows = scrollableModalTextRowsBudget({
-    availableRows: props.availableRows,
-    columns,
-    extraFixedRows: metadataRows,
-    title,
-  });
 
   return (
     <ConfirmCard
+      availableRows={props.availableRows}
       color={COLOR_ACCENT}
       title={title}
       kind="proposal"
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      <Box marginTop={1} flexDirection="column">
-        {metadataLines.map((line, index) => (
-          <MetadataLineRow key={index} line={line} />
-        ))}
-      </Box>
-      <ScrollableModalText
-        hiddenNoun={script ? 'code row' : AGENT_PROPOSAL_HIDDEN_NOUN}
-        maxRows={maxInstructionRows}
-        scrollHint={script ? 'scroll code' : 'scroll prompt'}
-        text={proposalText(props.payload)}
-        width={instructionWidth}
-      />
+      {(bodyRows) => (
+        <>
+          <Box marginTop={METADATA_MARGIN_ROWS} flexDirection="column">
+            {metadataLines.map((line, index) => (
+              <MetadataLineRow key={index} line={line} />
+            ))}
+          </Box>
+          <ScrollableModalText
+            hiddenNoun={script ? 'code row' : AGENT_PROPOSAL_HIDDEN_NOUN}
+            rows={bodyRows - metadataRows}
+            scrollHint={script ? 'scroll code' : 'scroll prompt'}
+            text={proposalText(props.payload)}
+            width={instructionWidth}
+          />
+        </>
+      )}
     </ConfirmCard>
   );
 }

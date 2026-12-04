@@ -15,23 +15,20 @@
  * - a cancelled wake fires anyway.
  */
 import { layer } from '@effect/vitest';
-import { type Context, DateTime, Effect, Layer, Option, Schema } from 'effect';
+import { type Context, DateTime, Effect, Layer, Option } from 'effect';
 import { TestClock } from 'effect/testing';
 import { assert, describe, expect } from 'vitest';
 
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
-import {
-  AgentConfigSchema,
-  generateRunId,
-  type RunId,
-} from '@texra-ai/worldline/schemas';
+import { generateRunId, type RunId } from '@texra-ai/worldline/schemas';
 import {
   answersOf,
   persistentTestSession,
   REAL_RUN_TIMEOUT,
   storedRows,
   untilStored,
+  validationConfig,
   validationHost,
   waitingAfter,
 } from '@test/support/storeFaults';
@@ -61,11 +58,10 @@ const arrange = Effect.fn('arrange')(function* (
   yield* rootRun({
     runId,
     interactive: true,
-    config: Schema.decodeUnknownSync(AgentConfigSchema)({
+    config: validationConfig({
       label: 'golden_wake',
       system: 'GOLDEN-WAKE: arrange to be continued later.',
       tools: ['wake'],
-      model: 'openai/gpt-5.6-sol',
       instruction,
     }),
   }).pipe(Effect.provide(session), Effect.forkScoped);

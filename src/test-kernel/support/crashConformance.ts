@@ -89,11 +89,7 @@ import {
   type SessionServices,
 } from '@agent/runtime/rootLaunch';
 import { decideRequest, SessionRequests } from '@agent/runtime/requests';
-import {
-  AgentConfigSchema,
-  SessionRowSchema,
-  type RunId,
-} from '@shared/schemas';
+import { SessionRowSchema, type RunId } from '@shared/schemas';
 import {
   type DatabaseOpenFailed,
   type DatabaseReadFailed,
@@ -106,8 +102,9 @@ import {
   crashAt,
   persistentTestSession,
   readStoreSnapshot,
-  storedRows as rowsOf,
   type StoredRow as Row,
+  storedRows as rowsOf,
+  validationConfig,
   validationHost,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
@@ -901,9 +898,8 @@ export function crashConformanceSuite(
                   roots,
                   (session) =>
                     rootRun({
-                      config: Schema.decodeUnknownSync(AgentConfigSchema)({
+                      config: validationConfig({
                         ...GOLDEN_AGENTS.golden_crash,
-                        model: 'openai/gpt-5.6-sol',
                         instruction: 'Work through the crash task.',
                       }),
                       runId: root,
@@ -1100,9 +1096,8 @@ export function crashConformanceSuite(
                   roots,
                   (session) =>
                     rootRun({
-                      config: Schema.decodeUnknownSync(AgentConfigSchema)({
+                      config: validationConfig({
                         ...GOLDEN_AGENTS.golden_delivery,
-                        model: 'openai/gpt-5.6-sol',
                         instruction: 'Send the children off.',
                       }),
                       runId: root,

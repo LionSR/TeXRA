@@ -6,12 +6,17 @@ import { workspaceTexraConfigPath } from '@texra/platform/defaults/nodeStorage';
 
 import { failUsage, type CliContext } from '../runtime/platform/cliContext';
 import {
-  buildInitConfig,
   ensureTexraGitignored,
   writeInitConfig,
   type GitignoreOutcome,
   type InitAnswers,
+  type InitConfig,
 } from '../runtime/platform/initConfig';
+import {
+  CLI_MODEL_SETTING,
+  CLI_OUTPUT_FORMAT_SETTING,
+  TEXRA_SETTINGS,
+} from '@texra/shared/settings/texraSettings';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { writeTextStderr } from '../runtime/platform/logSinks';
 import { interactiveTerminalFailure } from '../runtime/terminal/terminalRequirements';
@@ -28,7 +33,7 @@ interface InitSummary {
   readonly path: string;
   readonly model: string;
   readonly outputFormat: InitAnswers['outputFormat'];
-  readonly config: Readonly<Record<string, string>>;
+  readonly config: InitConfig;
   readonly gitignore?: GitignoreOutcome;
   readonly warning?: {
     readonly model: string;
@@ -85,7 +90,7 @@ function initTextSummary(summary: InitSummary): string {
 function emitInitSummary(
   filePath: string,
   answers: InitAnswers,
-  config: Readonly<Record<string, string>>,
+  config: InitConfig,
   models: readonly ModelOptionData[],
   gitignore: GitignoreOutcome | undefined,
 ) {
@@ -159,7 +164,11 @@ const runInit = Effect.fn('runInit')(function* (
     gitignore = opts.gitignore ?? false;
   }
 
-  const config = buildInitConfig(answers);
+  const { storedKey } = TEXRA_SETTINGS.catalog;
+  const config: InitConfig = {
+    [storedKey(CLI_MODEL_SETTING.key)]: answers.model,
+    [storedKey(CLI_OUTPUT_FORMAT_SETTING.key)]: answers.outputFormat,
+  };
   yield* writeInitConfig(filePath, config);
 
   const gitignoreOutcome: GitignoreOutcome | undefined = gitignore

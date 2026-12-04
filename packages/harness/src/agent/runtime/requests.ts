@@ -25,14 +25,7 @@
  * by {@link operationPermission}, so they present.
  */
 
-import {
-  Context,
-  Effect,
-  Option,
-  Scope,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Context, Effect, Option, Scope, Stream } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import {
@@ -320,7 +313,7 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
   SessionViewAccess | Approvals | Interactions
 > {
   const owners = yield* policyOwners;
-  const view = yield* SubscriptionRef.get((yield* SessionViewAccess).ref);
+  const view = (yield* SessionViewAccess).current();
   const start = entry.fresh?.registration.start ?? null;
   const parent = start?.parent?.id ?? null;
   const source =
@@ -478,8 +471,8 @@ interface OpenedRequest<K extends RequestPayload['kind']> {
 }
 
 /**
- * Open `payload` on its run through the asker's cell: its
- * `request.opened`, naming who answers it ({@link answererOf}), the
+ * Open `payload` on its run through the asker's cell under `requestId`:
+ * its `request.opened`, naming who answers it ({@link answererOf}), the
  * asker's rows `beside` it, and the policy's own answer when the policy
  * answers it, in one batch, so no surface lists as pending a request the
  * policy answered. The one door every asker opens through; a person's
@@ -488,12 +481,12 @@ interface OpenedRequest<K extends RequestPayload['kind']> {
  */
 export const openRequest = <P extends RequestPayload, E>(
   cell: AskerCell<E>,
+  requestId: string,
   payload: P,
   opening: RequestOpening = {},
 ): Effect.Effect<OpenedRequest<P['kind']>, E, Approvals | Interactions> =>
   Effect.gen(function* () {
     const { runId } = cell;
-    const { requestId } = payload.data;
     const aggregateId = runId;
     const { hook } = opening;
     const answeredBy = answererOf(

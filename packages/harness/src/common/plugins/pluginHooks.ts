@@ -55,7 +55,11 @@ const expand = (value: string, places: Partial<HookPlaces>) =>
     const place = places[key];
     return place === undefined
       ? text
-      : text.replaceAll(`\${${name}}`, place).replaceAll(`$${name}`, place);
+      : // Written through a function: the value is a path, and a `$$` or
+        // `$&` in it is not a replacement pattern.
+        text
+          .replaceAll(`\${${name}}`, () => place)
+          .replaceAll(`$${name}`, () => place);
   }, value);
 
 /** The plugin data directory the harness keeps for `name`. */
@@ -165,7 +169,7 @@ export const pinHook = Effect.fn('pluginHooks.pin')(
           return yield* dynamic(
             `the word ${JSON.stringify(raw)} is expanded or interpreted by the shell`,
           );
-        words.push(marked.replaceAll('\0', root));
+        words.push(marked.replaceAll('\0', () => root));
       }
     } else {
       words = [hook.command, ...hook.args];

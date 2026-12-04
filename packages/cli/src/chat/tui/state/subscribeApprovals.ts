@@ -191,7 +191,11 @@ export function createTuiHostInteractions(
     followToolEditPreviews(stores.requests, ({ payload, requestId }, tui) =>
       Effect.acquireRelease(
         Effect.sync(() =>
-          stagePresentation({ kind: 'toolEdit', data: payload.data, tui }),
+          stagePresentation(requestId, {
+            kind: 'toolEdit',
+            data: payload.data,
+            tui,
+          }),
         ),
         () => dropPresentation(requestId),
       ),
@@ -226,7 +230,7 @@ export function announceForegroundApprovals(): () => void {
       new Set(attentionRequests.get().map((request) => request.requestId)),
       announced,
     );
-    const { requestId: id, runId } = pending.payload.data;
+    const { requestId: id, runId } = pending;
     if (announced.has(id)) return;
     announced.add(id);
     const run = runViewOf(currentView(), runId);

@@ -1,4 +1,4 @@
-import { Context, Effect, SubscriptionRef } from 'effect';
+import { Context, Effect } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
 import {
@@ -124,10 +124,7 @@ export const rootRun = Effect.fn('rootRun')(function* (
   // whose delegated work starts approved grants every bypass over them.
   const inherited =
     continues !== undefined && continues !== runId
-      ? inheritedGrants(
-          SubscriptionRef.getUnsafe((yield* SessionViewAccess).ref),
-          continues,
-        )
+      ? inheritedGrants((yield* SessionViewAccess).current(), continues)
       : NO_APPROVAL_GRANTS;
   const autoApprove = approval === 'autoApprove';
   const { limit: _previous, ...grants } = autoApprove

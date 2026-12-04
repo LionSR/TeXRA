@@ -23,7 +23,7 @@ import { assert, describe, expect } from 'vitest';
 
 import { Sessions } from '@texra-ai/worldline';
 import { AppSignals } from '@texra-ai/worldline/plugins';
-import { AgentConfigSchema, generateRunId } from '@texra-ai/worldline/schemas';
+import { generateRunId } from '@texra-ai/worldline/schemas';
 import { SessionRequests } from '@agent/runtime/requests';
 import { rootRun } from '@agent/runtime/rootLaunch';
 import { SessionViewAccess } from '@shared/session/runHistory';
@@ -33,6 +33,7 @@ import {
   sessionStoreFaults,
   storedRows,
   untilStored,
+  validationConfig,
   validationHost,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
@@ -61,11 +62,10 @@ describe('session store transactions', { timeout: REAL_RUN_TIMEOUT }, () => {
             assert(roots.workspace !== undefined, 'no test workspace');
             const release = join(roots.workspace, 'release');
             yield* rootRun({
-              config: Schema.decodeUnknownSync(AgentConfigSchema)({
+              config: validationConfig({
                 label: 'command_runner',
                 system: `GOLDEN-APPROVAL bash until [ -e ${release} ]; do sleep 0.05; done`,
                 tools: ['bash'],
-                model: 'openai/gpt-5.6-sol',
                 instruction: 'Run the command.',
               }),
               runId,
@@ -136,11 +136,10 @@ describe('session store transactions', { timeout: REAL_RUN_TIMEOUT }, () => {
             const session = yield* persistentTestSession(roots);
             const runId = generateRunId();
             yield* rootRun({
-              config: Schema.decodeUnknownSync(AgentConfigSchema)({
+              config: validationConfig({
                 label: 'chapter_writer',
                 system: `GOLDEN-APPROVAL write_file ${JSON.stringify({ path: 'nested.tex', content: 'Nested.\n' })}`,
                 tools: ['write_file'],
-                model: 'openai/gpt-5.6-sol',
                 instruction: 'Write the chapter.',
                 workingDirectory: chapters,
               }),

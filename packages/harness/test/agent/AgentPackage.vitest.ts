@@ -65,7 +65,7 @@ class FakeSession {
     ),
   };
   readonly view = {
-    ref: this.viewRef,
+    current: () => SubscriptionRef.getUnsafe(this.viewRef),
     changes: Stream.merge(
       SubscriptionRef.changes(this.viewRef),
       Stream.fromEffect(Effect.suspend(() => Deferred.await(this.foldDeath))),
@@ -118,7 +118,7 @@ const startedRun = (fake: FakeSession) =>
 const contextOf = (fake: FakeSession) =>
   // cast: the fake carries only what a run's view reads of each owner.
   Context.make(SessionLog, fake.log as never).pipe(
-    // cast: the fake view serves only the ref, changes and inputs a run reads.
+    // cast: the fake view serves only the current view, changes and inputs a run reads.
     Context.add(SessionViewAccess, fake.view as never),
     // cast: the fake registry serves only the `get` a run's view reads.
     Context.add(RunRegistry, fake.runs as never),

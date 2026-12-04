@@ -304,6 +304,12 @@ export const isUnreadable = (run: Pick<RunView, 'statusNotice'>): boolean =>
   run.statusNotice?.kind === 'damaged' ||
   run.statusNotice?.kind === 'earlierBuild';
 
+/** Whether the run has saved steps to continue from: a turn under way
+ *  (`turn`) or a finished one (`forkPoint`). A run whose first activation
+ *  has taken no loop step has none. */
+export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'forkPoint'>) =>
+  run.turn !== null || run.forkPoint !== null;
+
 /**
  * Whether a run takes a follow-up at all, the one rule every host reads (it
  * decides whether the composer shows). A run launched taking none
@@ -316,11 +322,7 @@ export const isUnreadable = (run: Pick<RunView, 'statusNotice'>): boolean =>
 export function acceptsFollowUp(run: RunView): boolean {
   if (!run.takesFollowUps || isUnreadable(run)) return false;
   if (run.holder === 'here' && run.position !== 'ready') return true;
-  return (
-    run.identity.kind === 'agent' &&
-    !run.program &&
-    (run.turn !== null || run.forkPoint !== null)
-  );
+  return run.identity.kind === 'agent' && !run.program && hasSavedSteps(run);
 }
 
 /** A pending request: which run asks, the payload the UI shows and who

@@ -11,10 +11,7 @@ import { PLAN_GOAL_COPY } from '@ui/copy/delegationApproval';
 import { REQUEST_ASK } from '@ui/copy/requestCards';
 
 import { ConfirmCard, ConfirmCardFeedback } from './ConfirmCard';
-import {
-  ScrollableModalText,
-  scrollableModalTextRowsBudget,
-} from './ScrollableModalText';
+import { ScrollableModalText } from './ScrollableModalText';
 import {
   confirmCardCompactChromeRows,
   type ConfirmCardKeyRow,
@@ -27,8 +24,9 @@ interface PlanRequestProps {
   readonly onDecide: (decision: SurfaceDecision) => void;
 }
 
-const COMPACT_PLAN_APPROVAL_MAX_ROWS = 7;
-const PLAN_APPROVAL_GOAL_NOTICE_ROWS = 2;
+const COMPACT_PLAN_APPROVAL_MAX_ROWS = 9;
+/** The blank row above the spacious card's goal notice. */
+const GOAL_NOTICE_MARGIN_ROWS = 1;
 const PLAN_APPROVAL_HIDDEN_NOUN = 'plan row';
 /** Run as goal: `r` auto-approves commands only; `a`, the card's key handlers'
  *  "approve broadly" key, also approves edits and agent work. Each has a
@@ -48,14 +46,6 @@ const PLAN_APPROVAL_GOAL_ACTIONS: readonly ConfirmCardKeyRow[] = [
   },
 ];
 
-function isCompactPlanApprovalRows(availableRows: number): boolean {
-  return (
-    availableRows > 0 &&
-    availableRows <=
-      COMPACT_PLAN_APPROVAL_MAX_ROWS + PLAN_APPROVAL_GOAL_NOTICE_ROWS
-  );
-}
-
 /** The run-as-goal notice on one row of the card's content width. */
 function PlanApprovalGoalNotice(props: {
   readonly width: number;
@@ -67,51 +57,28 @@ function PlanApprovalGoalNotice(props: {
   );
 }
 
-function planApprovalCompactBodyRowsBudget({
-  availableRows,
-  columns,
-}: {
-  readonly availableRows: number;
-  readonly columns: number;
-}): number {
-  const chromeRows = confirmCardCompactChromeRows({
-    kind: 'planApproval',
-    title: REQUEST_ASK.plan,
-    columns,
-    extraActions: PLAN_APPROVAL_GOAL_ACTIONS,
-  });
-  return Math.max(0, availableRows - chromeRows);
-}
-
-function isPlanApprovalGoalActionVisible({
-  compact,
-  visibleBodyRows,
-}: {
-  readonly compact: boolean;
-  readonly visibleBodyRows: number;
-}): boolean {
-  // Compact cards pin the notice above the body, so the action needs room
-  // for the notice row plus at least one plan row.
-  return !compact || visibleBodyRows > 1;
-}
-
 export function PlanRequest(props: PlanRequestProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const { availableRows, onDecide, payload } = props;
-  const compact = isCompactPlanApprovalRows(availableRows);
-  const compactBodyRows = compact
-    ? planApprovalCompactBodyRowsBudget({
-        availableRows,
+  const compact =
+    availableRows > 0 && availableRows <= COMPACT_PLAN_APPROVAL_MAX_ROWS;
+  // A compact card pins the notice above the plan, so the goal keys show
+  // only while the card, with them among its hints, keeps a row for the
+  // notice and one for the plan.
+  const goalActionVisible =
+    !compact ||
+    availableRows -
+      confirmCardCompactChromeRows({
+        kind: 'planApproval',
+        title: REQUEST_ASK.plan,
         columns,
-      })
-    : undefined;
-  const goalActionVisible = isPlanApprovalGoalActionVisible({
-    compact,
-    visibleBodyRows: compactBodyRows ?? 0,
-  });
+        extraActions: PLAN_APPROVAL_GOAL_ACTIONS,
+      }) >
+      1;
 
   return (
     <ConfirmCard
+      availableRows={availableRows}
       color={COLOR_INFO}
       compact={compact}
       title={REQUEST_ASK.plan}
@@ -119,49 +86,43 @@ export function PlanRequest(props: PlanRequestProps): React.JSX.Element {
       extraActions={goalActionVisible ? PLAN_APPROVAL_GOAL_ACTIONS : []}
       onDecide={onDecide}
     >
-      <PlanApprovalBody
-        availableRows={availableRows}
-        compact={compact}
-        compactBodyRows={compactBodyRows}
-        goalActionVisible={goalActionVisible}
-        objective={payload.plan.objective}
-      />
+      {(bodyRows) => (
+        <PlanApprovalBody
+          bodyRows={bodyRows}
+          compact={compact}
+          goalActionVisible={goalActionVisible}
+          objective={payload.plan.objective}
+        />
+      )}
     </ConfirmCard>
   );
 }
 
 function PlanApprovalBody({
-  availableRows,
+  bodyRows,
   compact,
-  compactBodyRows,
   goalActionVisible,
   objective,
 }: {
-  readonly availableRows: number;
+  readonly bodyRows: number;
   readonly compact: boolean;
-  readonly compactBodyRows: number | undefined;
   readonly goalActionVisible: boolean;
   readonly objective: string;
 }): React.JSX.Element {
   const { columns } = useWindowSize();
-  const feedback = useContext(ConfirmCardFeedback);
+  const feedbackMode = useContext(ConfirmCardFeedback);
   const contentWidth = compact
     ? clampModalWidth(columns)
     : confirmCardContentWidth(columns);
-  const goalNoticeVisible = goalActionVisible && !feedback.mode;
+  const goalNoticeVisible = goalActionVisible && !feedbackMode;
   // The notice is pinned outside the scroll region in both layouts so the
-  // `r run as goal` action can never outlive its scope notice; in the
-  // compact card it costs one body row.
-  const maxBodyRows = compact
-    ? Math.max(1, (compactBodyRows ?? 1) - (goalNoticeVisible ? 1 : 0))
-    : scrollableModalTextRowsBudget({
-        availableRows,
-        columns,
-        extraFixedRows:
-          (goalNoticeVisible ? PLAN_APPROVAL_GOAL_NOTICE_ROWS : 0) +
-          feedback.rows,
-        title: REQUEST_ASK.plan,
-      });
+  // `r run as goal` action can never outlive its scope notice; the compact
+  // card shows it above the plan with no margin, and its plan text has no
+  // margins or scroll hints.
+  let goalNoticeRows = 0;
+  if (goalNoticeVisible) {
+    goalNoticeRows = compact ? 1 : 1 + GOAL_NOTICE_MARGIN_ROWS;
+  }
 
   return (
     <>
@@ -171,7 +132,7 @@ function PlanApprovalBody({
       <ScrollableModalText
         hiddenNoun={PLAN_APPROVAL_HIDDEN_NOUN}
         marginWhenSpacious={!compact}
-        maxRows={maxBodyRows}
+        rows={bodyRows - goalNoticeRows}
         scrollHint="scroll plan"
         showScrollHints={!compact}
         text={objective}
@@ -179,7 +140,7 @@ function PlanApprovalBody({
         width={contentWidth}
       />
       {!compact && goalNoticeVisible && (
-        <Box flexDirection="column" marginTop={1}>
+        <Box flexDirection="column" marginTop={GOAL_NOTICE_MARGIN_ROWS}>
           <PlanApprovalGoalNotice width={contentWidth} />
         </Box>
       )}

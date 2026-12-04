@@ -6,7 +6,7 @@
  * (`sessionPrograms.ts`), so a reader that leaves, or a handle nobody reads,
  * changes nothing about the run.
  */
-import { Context, Effect, Equivalence, Stream, SubscriptionRef } from 'effect';
+import { Context, Effect, Equivalence, Stream } from 'effect';
 
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
@@ -151,15 +151,7 @@ export function runView(
     activation,
     ...(redirectedFrom !== undefined && { redirectedFrom }),
     result,
-    view: activationView(
-      {
-        current: () => SubscriptionRef.getUnsafe(view.ref),
-        changes: view.changes,
-        subscribe: view.subscribe,
-      },
-      runId,
-      activation,
-    ),
+    view: activationView(view, runId, activation),
     // Every reader replays this activation from the session's rows.
     events: replayTrace({ view, log }, runId, activation, result),
   };

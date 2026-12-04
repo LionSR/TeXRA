@@ -179,9 +179,8 @@ export function logUserMessage(
 
 /**
  * Emit a context-management event. Its one producer, the output-budget clamp
- * in `ModelInvoker`, builds `text` and `data.details` from token counts and
- * its own label, never from provider or tool text, so no secret can reach
- * this row; keep it that way.
+ * in `ModelInvoker`, builds `text` and `data` from token counts, never from
+ * provider or tool text, so no secret can reach this row; keep it that way.
  */
 export function logContextManagementEvent(
   trace: AgentTrace,

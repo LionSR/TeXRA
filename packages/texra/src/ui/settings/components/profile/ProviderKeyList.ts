@@ -171,16 +171,7 @@ export class ProviderKeyList extends TexraElement {
         : html`<span class="provider-setting-warning"
             >${warning ?? nothing}${
               link
-                ? html` ${renderLabeledActionButton({
-                    text: link.label,
-                    kind: 'link',
-                    className: 'provider-setting-link',
-                    onClick: () =>
-                      postToHost({
-                        command: SETTINGS_VIEW_COMMANDS.OPEN_EXTERNAL_URL,
-                        url: link.url,
-                      }),
-                  })}`
+                ? html` ${renderProviderLink(link.label, link.url)}`
                 : nothing
             }</span
           >`;
@@ -262,23 +253,24 @@ export class ProviderKeyList extends TexraElement {
   }
 }
 
+/** A text link out of the provider list, opened by the host. */
+function renderProviderLink(text: string, url: string): TemplateResult {
+  return renderLabeledActionButton({
+    text,
+    kind: 'link',
+    className: 'provider-setting-link',
+    onClick: () =>
+      postToHost({ command: SETTINGS_VIEW_COMMANDS.OPEN_EXTERNAL_URL, url }),
+  });
+}
+
 /** Under a provider row while it has no key or is expanded, for the providers
  *  whose consumer plans include monthly API credits (Claude Max or Team,
  *  ChatGPT Pro or Business): the credits are spent through the key this row
  *  sets. */
 function renderPlanCreditsHint(credits: PlanCredits): TemplateResult {
   return html`<p class="provider-row-hint">
-    ${credits.hint}
-    ${renderLabeledActionButton({
-      text: credits.docLabel,
-      kind: 'link',
-      className: 'provider-setting-link',
-      onClick: () =>
-        postToHost({
-          command: SETTINGS_VIEW_COMMANDS.OPEN_EXTERNAL_URL,
-          url: credits.docUrl,
-        }),
-    })}
+    ${credits.hint} ${renderProviderLink(credits.docLabel, credits.docUrl)}
   </p>`;
 }
 
