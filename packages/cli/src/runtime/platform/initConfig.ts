@@ -23,14 +23,6 @@ export interface InitConfigShape {
   readonly 'texra.outputFormat': CliOutputFormat;
 }
 
-/** Map wizard answers to the canonical config object. */
-export function buildInitConfig(answers: InitAnswers): InitConfigShape {
-  return {
-    'texra.model': answers.model,
-    'texra.outputFormat': answers.outputFormat,
-  };
-}
-
 /**
  * Probe for write permission before the atomic write stages its temp
  * file, so an unwritable target fails without leaving one behind. An absent

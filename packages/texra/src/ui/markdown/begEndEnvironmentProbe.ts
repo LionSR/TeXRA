@@ -8,10 +8,7 @@ import MarkdownIt, { type StateBlock } from 'markdown-it';
 // Local imports - utilities
 
 // Local imports - markdown pipeline
-import {
-  MARKDOWN_PARSER_OPTIONS,
-  type MarkdownItInstance,
-} from './createMarkdownRenderer';
+import { MARKDOWN_PARSER_OPTIONS } from './createMarkdownRenderer';
 import {
   DISPLAY_MATH_SPAN_PATTERNS,
   holdPlaceholder,
@@ -37,21 +34,6 @@ export interface BegEndEnvironmentProbe {
   ): readonly BegEndEnvironmentMatch[];
 }
 
-// A tiny markdown-it block probe that records exactly where texmath's
-// `beg_end` rule would open an environment. It is a faithful container/fence-
-// aware replacement for the source-level regex: it runs inside markdown-it's
-// block parser, so it inherits bMarks/tShift, container prefix stripping, lazy
-// list continuations, and fence consumption for free. It also installs the
-// same paragraph-interruption rule the webview's texmath plugin uses, which is
-// what lets `10. Formula:\n    \begin{align}` open an environment on the
-// indented continuation line. The probe returns true to consume a match (but
-// pushes no token), so the recorded match set follows texmath's parse exactly.
-export function createProbeMarkdownIt(): MarkdownItInstance {
-  const probe = new MarkdownIt({ ...MARKDOWN_PARSER_OPTIONS });
-  probe.linkify.set({ fuzzyLink: true, urlAuth: true });
-  return probe;
-}
-
 // Binary search over a non-decreasing `valueAt(index)`: the first index whose
 // value is strictly greater than `target` (== the count of entries <= target).
 function upperBoundIndex(
@@ -69,9 +51,18 @@ function upperBoundIndex(
   return low;
 }
 
-export function createBegEndEnvironmentProbe(
-  probe: MarkdownItInstance,
-): BegEndEnvironmentProbe {
+// A tiny markdown-it block probe that records exactly where texmath's
+// `beg_end` rule would open an environment: a faithful container/fence-aware
+// replacement for the source-level regex. It runs inside markdown-it's block
+// parser, so it inherits bMarks/tShift, container prefix stripping, lazy list
+// continuations, and fence consumption for free, and installs the same
+// paragraph-interruption rule the webview's texmath plugin uses (what lets
+// `10. Formula:\n    \begin{align}` open an environment on the indented
+// continuation line). The probe returns true to consume a match but pushes no
+// token, so the recorded match set follows texmath's parse exactly.
+export function createBegEndEnvironmentProbe(): BegEndEnvironmentProbe {
+  const probe = new MarkdownIt({ ...MARKDOWN_PARSER_OPTIONS });
+  probe.linkify.set({ fuzzyLink: true, urlAuth: true });
   let active = false;
   let matches: BegEndEnvironmentMatch[] = [];
   let closersByEnv = new Map<string, number[]>();
