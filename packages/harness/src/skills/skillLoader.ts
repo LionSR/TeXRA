@@ -24,9 +24,8 @@ export interface Skill {
   readonly description: string;
   /** Its instructions, trimmed and non-empty. */
   readonly body: string;
-  /** The directory its relative references resolve against. */
-  readonly baseDir: string;
-  /** Its file. */
+  /** Its file; its relative references resolve against the file's
+   *  directory. */
   readonly path: string;
 }
 
@@ -274,7 +273,6 @@ export function loadCommandFile(
           name: nameResult.name,
           description: descriptionResult.description,
           body,
-          baseDir: path.dirname(file),
           path: file,
         },
         errors,
@@ -335,7 +333,6 @@ export function loadSkillDirectory(
           name: nameResult.name,
           description: descriptionResult.description,
           body,
-          baseDir: skillDir,
           path: skillPath,
         },
         errors,
