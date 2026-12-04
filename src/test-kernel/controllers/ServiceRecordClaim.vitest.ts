@@ -1,11 +1,10 @@
 import { NodeFileSystem } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Deferred, Effect, FileSystem, Fiber, Layer } from 'effect';
+import { Deferred, Effect, FileSystem, Fiber } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { GlobalValues } from '@texra-ai/worldline/plugins';
-import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
-import { globalValuesOver, nodePlatformLayer } from '@test/support/fsTestUtils';
+import { globalValuesOver } from '@test/support/fsTestUtils';
 import {
   claimServiceRecord,
   readServiceRecord,
@@ -26,16 +25,7 @@ const withGlobalValues = <A, E>(program: Effect.Effect<A, E, GlobalValues>) =>
       const storage = yield* fs.makeTempDirectoryScoped({
         prefix: 'texra-service-claim-',
       });
-      return yield* program.pipe(
-        Effect.provide(
-          globalValuesOver(
-            globalDatabaseLayer(storage).pipe(
-              Layer.provide(nodePlatformLayer),
-              Layer.orDie,
-            ),
-          ),
-        ),
-      );
+      return yield* program.pipe(Effect.provide(globalValuesOver(storage)));
     }),
   ).pipe(Effect.provide(NodeFileSystem.layer));
 
