@@ -57,12 +57,6 @@ interface SessionStore {
    *  applied it, for the session's one presenter: `finished` waits until it
    *  has run over a commit, so the presenter never waits on `finished`. */
   readonly applied: Stream.Stream<DisplayRow>;
-  /** Shut the publisher's doors: from here on a trace row, a transcript
-   *  subscription and an interrupted request's cancellation write nothing;
-   *  the first late trace row says so. */
-  readonly close: SessionEventsShape['close'];
-  /** Whether the doors are shut: the publisher's own flag. */
-  readonly closed: SessionEventsShape['closed'];
   /** Completes, with what to tell the person, if a feed of committed rows
    *  (the presenter's, or the one that drops finished transient text)
    *  stopped: it could not read from the store a stretch it fell behind.
@@ -236,8 +230,6 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
         ),
         Stream.ensuring(Deferred.succeed(presenterEnded, undefined)),
       ),
-      close: events.close,
-      closed: events.closed,
       feedStopped: Deferred.await(feedStopped),
     };
   },
