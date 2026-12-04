@@ -796,7 +796,7 @@ class SessionOptionsConflict extends Schema.TaggedError<SessionOptionsConflict>(
 ## Sessions
 
 The process's sessions: one per workspace storage root, through its one
-`SessionOwner`.
+session map.
 
 ```ts
 class Sessions extends Context.Service<
