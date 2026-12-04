@@ -7,6 +7,7 @@ import { css, html, LitElement, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
 import { designTokens } from '@ui/styles';
+import { pageTitleDeclarations } from '@ui/styles/commonViewStyles';
 
 /** The hero card's layout, shared with the setup hero `<progress-app>`
  *  renders itself. */
@@ -30,11 +31,8 @@ export const heroStyles = css`
 
   .hero h1 {
     margin: var(--wa-space-3xs) 0 0;
+    ${pageTitleDeclarations}
     font-size: var(--hero-heading-size, var(--font-size-h1));
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: var(--letter-spacing-tight);
-    line-height: var(--line-height-heading);
-    text-wrap: balance;
   }
 
   .hero p {

@@ -347,7 +347,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
         <div class="shell-empty-icon icon-surface is-size-l">
           ${waIcon('folder-open')}
         </div>
-        <h1>Open a project to start</h1>
+        <h1 class="page-title">Open a project to start</h1>
         <p>${TEXRA_TAGLINE}</p>
         <ul class="desktop-empty-workspace-capabilities">
           <li>
@@ -644,7 +644,7 @@ function rerenderShell(): void {
         ? html`
             <main class="desktop-empty-workspace">
               <section class="desktop-empty-workspace-panel">
-                <h1>Starting TeXRA</h1>
+                <h1 class="page-title">Starting TeXRA</h1>
                 <p role="status">
                   ${
                     draining === null

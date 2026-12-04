@@ -2,6 +2,13 @@ import { Number as Num } from 'effect';
 import { useEffect, useRef, useState } from 'react';
 import { useInput } from 'ink';
 
+function clampOffset(offset: number, maxScrollOffset: number): number {
+  return Num.clamp(offset, {
+    minimum: 0,
+    maximum: Math.max(0, maxScrollOffset),
+  });
+}
+
 /**
  * Scroll offset for a bounded modal region (approval diffs, command previews,
  * delegation prompts). Keeps the offset within [0, maxScrollOffset] — also
@@ -30,34 +37,21 @@ export function useScrollableOffset({
   initialOffsetRef.current = initialOffset;
   maxScrollOffsetRef.current = maxScrollOffset;
   const [scrollOffset, setScrollOffset] = useState(() =>
-    Num.clamp(initialOffset, {
-      minimum: 0,
-      maximum: Math.max(0, maxScrollOffset),
-    }),
+    clampOffset(initialOffset, maxScrollOffset),
   );
   const scrollable = maxScrollOffset > 0;
 
   function scrollBy(delta: number): void {
-    setScrollOffset((current) =>
-      Num.clamp(current + delta, {
-        minimum: 0,
-        maximum: Math.max(0, maxScrollOffset),
-      }),
-    );
+    setScrollOffset((current) => clampOffset(current + delta, maxScrollOffset));
   }
 
   useEffect(() => {
-    setScrollOffset((current) =>
-      Num.clamp(current, { minimum: 0, maximum: Math.max(0, maxScrollOffset) }),
-    );
+    setScrollOffset((current) => clampOffset(current, maxScrollOffset));
   }, [maxScrollOffset]);
 
   useEffect(() => {
     setScrollOffset(
-      Num.clamp(initialOffsetRef.current, {
-        minimum: 0,
-        maximum: Math.max(0, maxScrollOffsetRef.current),
-      }),
+      clampOffset(initialOffsetRef.current, maxScrollOffsetRef.current),
     );
   }, [resetKey]);
 

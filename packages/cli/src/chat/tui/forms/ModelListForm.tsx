@@ -6,7 +6,7 @@
 
 import { signal } from '@lit-labs/signals';
 import { Box, Text, useInput } from 'ink';
-import { Effect, Number as Num } from 'effect';
+import { Effect } from 'effect';
 import { useState } from 'react';
 
 import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
@@ -16,6 +16,7 @@ import {
   REASONING_LEVEL_LABELS,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
+import { clampListIndex } from '@ui/wa/listInteraction';
 import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';
 import { LEFT_RIGHT_KEYS } from '@cli/tui/ui/KeyHints';
 import {
@@ -29,9 +30,7 @@ import type { CliModelPick } from '../commands/handlers/modelCommands';
 import { CHAT_KEY_RECOVERY } from '../commands/handlers/slashContext';
 import { useSignal } from '../state/useSignal';
 import { useChatProcess } from '../chatProcess';
-import { renderAsyncListFormTransient } from './_shared/FormFrame';
-import { ListForm } from './_shared/ListForm';
-import { useAsyncListForm } from './_shared/useAsyncListForm';
+import { AsyncListForm } from './_shared/ListForm';
 
 interface LoadedModelList {
   readonly models: readonly ModelOptionData[];
@@ -135,132 +134,124 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
   );
   const draftEfforts = useSignal(drafts);
 
-  const { data, loading, error } = useAsyncListForm<LoadedModelList>({
-    load: () =>
-      Effect.flatMap(loadModelOptions(roots), (models) =>
-        Effect.map(
-          modelSelectItemsForCli(models, props.getModelSwitchDisabledReason),
-          (items): LoadedModelList => ({ models, items }),
-        ),
-      ),
-    onClose: props.onClose,
-    isEmpty: (loaded) => loaded.items.length === 0,
-    closeEmptyOnEnter: true,
-  });
-
-  const transient = renderAsyncListFormTransient({
-    loading,
-    error,
-    title: '/model',
-    loadingLabel: 'Loading models…',
-  });
-  if (transient) return transient;
-  if (data === undefined) {
-    throw new Error('/model list finished loading without data.');
-  }
-
-  // Match Select's initial highlight: active model when present & enabled,
-  // otherwise the first enabled item.
-  const initialFocus =
-    data.items.find((item) => item.value === activeModelRef && !item.disabled)
-      ?.value ??
-    data.items.find((item) => !item.disabled)?.value ??
-    data.items[0]?.value;
-  const focusedModelId =
-    highlightedModel !== undefined &&
-    data.items.some((item) => item.value === highlightedModel)
-      ? highlightedModel
-      : initialFocus;
-
-  const focusedItem = data.items.find((item) => item.value === focusedModelId);
-  const focusedRow = data.models.find((row) => row.value === focusedModelId);
-  const focusedLevels = focusedRow?.efforts?.levels;
-  const focusedEffort =
-    focusedRow === undefined
-      ? undefined
-      : effectiveEffortForRow(
-          focusedRow,
-          props.currentModel,
-          activeModelRef,
-          draftEfforts,
-        );
-  const canAdjustFocused =
-    props.selectable &&
-    focusedLevels !== undefined &&
-    focusedItem !== undefined &&
-    !focusedItem.disabled;
-
-  const stepFocusedEffort = (direction: -1 | 1): void => {
-    if (!focusedRow || !focusedLevels) return;
-    const previous = drafts.get();
-    const level = previous[focusedRow.value] ?? focusedEffort;
-    const currentIndex = level === undefined ? 0 : focusedLevels.indexOf(level);
-    const startIndex = currentIndex >= 0 ? currentIndex : 0;
-    const nextIndex = Num.clamp(startIndex + direction, {
-      minimum: 0,
-      maximum: focusedLevels.length - 1,
-    });
-    const nextLevel = focusedLevels[nextIndex];
-    if (nextLevel === undefined || nextLevel === level) return;
-    drafts.set({ ...previous, [focusedRow.value]: nextLevel });
-  };
-
-  // A drafted level is the row's reasoning setting, so the list and the
-  // strip never disagree.
-  const items = data.items.map((item) => {
-    const draft = draftEfforts[item.value];
-    const row = data.models.find((model) => model.value === item.value);
-    if (draft === undefined || !row?.reasoning) return item;
-    return {
-      ...item,
-      description: cliModelItemDescription(
-        row,
-        item.disabledReason,
-        REASONING_LEVEL_LABELS[draft],
-      ),
-    };
-  });
-
   return (
-    <ListForm
+    <AsyncListForm<LoadedModelList, string>
       title="/model"
+      loadingLabel="Loading models…"
+      load={() =>
+        Effect.flatMap(loadModelOptions(roots), (models) =>
+          Effect.map(
+            modelSelectItemsForCli(models, props.getModelSwitchDisabledReason),
+            (items): LoadedModelList => ({ models, items }),
+          ),
+        )
+      }
+      isEmpty={(loaded) => loaded.items.length === 0}
+      list={(data) => {
+        // Match Select's initial highlight: active model when present & enabled,
+        // otherwise the first enabled item.
+        const initialFocus =
+          data.items.find(
+            (item) => item.value === activeModelRef && !item.disabled,
+          )?.value ??
+          data.items.find((item) => !item.disabled)?.value ??
+          data.items[0]?.value;
+        const focusedModelId =
+          highlightedModel !== undefined &&
+          data.items.some((item) => item.value === highlightedModel)
+            ? highlightedModel
+            : initialFocus;
+
+        const focusedItem = data.items.find(
+          (item) => item.value === focusedModelId,
+        );
+        const focusedRow = data.models.find(
+          (row) => row.value === focusedModelId,
+        );
+        const focusedLevels = focusedRow?.efforts?.levels;
+        const focusedEffort =
+          focusedRow === undefined
+            ? undefined
+            : effectiveEffortForRow(
+                focusedRow,
+                props.currentModel,
+                activeModelRef,
+                draftEfforts,
+              );
+        const canAdjustFocused =
+          props.selectable &&
+          focusedLevels !== undefined &&
+          focusedItem !== undefined &&
+          !focusedItem.disabled;
+
+        const stepFocusedEffort = (direction: -1 | 1): void => {
+          if (!focusedRow || !focusedLevels) return;
+          const previous = drafts.get();
+          const level = previous[focusedRow.value] ?? focusedEffort;
+          const currentIndex =
+            level === undefined ? 0 : focusedLevels.indexOf(level);
+          const startIndex = currentIndex >= 0 ? currentIndex : 0;
+          const nextIndex = clampListIndex(
+            startIndex + direction,
+            focusedLevels.length,
+          );
+          const nextLevel = focusedLevels[nextIndex];
+          if (nextLevel === undefined || nextLevel === level) return;
+          drafts.set({ ...previous, [focusedRow.value]: nextLevel });
+        };
+
+        // A drafted level is the row's reasoning setting, so the list and the
+        // strip never disagree.
+        const items = data.items.map((item) => {
+          const draft = draftEfforts[item.value];
+          const row = data.models.find((model) => model.value === item.value);
+          if (draft === undefined || !row?.reasoning) return item;
+          return {
+            ...item,
+            description: cliModelItemDescription(
+              row,
+              item.disabledReason,
+              REASONING_LEVEL_LABELS[draft],
+            ),
+          };
+        });
+
+        return {
+          items,
+          highlightedValue: focusedModelId,
+          footer:
+            focusedLevels === undefined ? null : (
+              <ReasoningEffortStrip
+                levels={focusedLevels}
+                activeLevel={focusedEffort}
+                canAdjust={canAdjustFocused}
+                onStep={stepFocusedEffort}
+              />
+            ),
+          compactDetail:
+            focusedLevels === undefined || focusedEffort === undefined ? (
+              <Text dimColor>Available models</Text>
+            ) : (
+              <ReasoningEffortStrip
+                levels={focusedLevels}
+                activeLevel={focusedEffort}
+                canAdjust={canAdjustFocused}
+                compact
+                onStep={stepFocusedEffort}
+              />
+            ),
+          extraHints: canAdjustFocused
+            ? [{ key: LEFT_RIGHT_KEYS, action: 'reasoning level' }]
+            : undefined,
+        };
+      }}
       availableRows={props.availableRows}
-      items={items}
       activeValue={activeModelRef}
-      highlightedValue={focusedModelId}
       onHighlightChange={setHighlightedModel}
       description={
         props.selectable
           ? 'Choose the model for future turns.'
           : 'Available models. Finish the active response before switching models.'
-      }
-      footer={
-        focusedLevels === undefined ? null : (
-          <ReasoningEffortStrip
-            levels={focusedLevels}
-            activeLevel={focusedEffort}
-            canAdjust={canAdjustFocused}
-            onStep={stepFocusedEffort}
-          />
-        )
-      }
-      compactDetail={
-        focusedLevels === undefined || focusedEffort === undefined ? (
-          <Text dimColor>Available models</Text>
-        ) : (
-          <ReasoningEffortStrip
-            levels={focusedLevels}
-            activeLevel={focusedEffort}
-            canAdjust={canAdjustFocused}
-            compact
-            onStep={stepFocusedEffort}
-          />
-        )
-      }
-      extraHints={
-        canAdjustFocused
-          ? [{ key: LEFT_RIGHT_KEYS, action: 'reasoning level' }]
-          : undefined
       }
       emptyClosesOnEnter
       emptyMessage={formatCliNoRunnableModelsMessage(CHAT_KEY_RECOVERY)}

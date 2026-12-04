@@ -198,16 +198,26 @@ interface AsyncListFormControls<TData> {
   readonly update: (write: Effect.Effect<void, Error, ProcessServices>) => void;
 }
 
+/** What `list` may decide from the loaded data: every list prop except the
+ *  three the loading and error frames read before any data exists. */
+type LoadedListProps<TValue> = Omit<
+  ListFormProps<TValue>,
+  'onSelect' | 'title' | 'onCancel' | 'emptyClosesOnEnter'
+>;
+
 interface AsyncListFormProps<TData, TValue> extends Omit<
   ListFormProps<TValue>,
-  'items' | 'onSelect' | 'detail' | 'compactDetail'
+  'items' | 'onSelect'
 > {
   readonly loadingLabel: string;
   readonly load: () => Effect.Effect<TData, Error, ProcessServices>;
-  readonly items: (data: TData) => ReadonlyArray<SelectItem<TValue>>;
+  /** The list for what loaded: its rows, and any other list prop that
+   *  depends on the data, which replaces the static one. */
+  readonly list: (
+    data: TData,
+  ) => Pick<LoadedListProps<TValue>, 'items'> &
+    Partial<LoadedListProps<TValue>>;
   readonly isEmpty?: (data: TData) => boolean;
-  readonly detailFor?: (data: TData) => ReactNode;
-  readonly compactDetailFor?: (data: TData) => ReactNode;
   readonly onSelect: (
     value: TValue,
     controls: AsyncListFormControls<TData>,
@@ -222,26 +232,13 @@ interface AsyncListFormProps<TData, TValue> extends Omit<
 export function AsyncListForm<TData, TValue>(
   props: AsyncListFormProps<TData, TValue>,
 ): React.JSX.Element {
-  const {
-    loadingLabel,
-    load,
-    items: itemsFor,
-    isEmpty,
-    detailFor,
-    compactDetailFor,
-    onSelect,
-    ...listProps
-  } = props;
+  const { loadingLabel, load, list, isEmpty, onSelect, ...listProps } = props;
   const { data, loading, error, update } = useAsyncListForm<TData>({
     load,
     onClose: listProps.onCancel,
-    isEmpty: isEmpty ?? ((loaded) => itemsFor(loaded).length === 0),
+    isEmpty: isEmpty ?? ((loaded) => list(loaded).items.length === 0),
     closeEmptyOnEnter: listProps.emptyClosesOnEnter,
   });
-  const items = data === undefined ? [] : itemsFor(data);
-  const select = (value: TValue): void => {
-    if (data !== undefined) onSelect(value, { data, update });
-  };
   const transient = renderAsyncListFormTransient({
     loading,
     error,
@@ -256,10 +253,8 @@ export function AsyncListForm<TData, TValue>(
   return (
     <ListForm
       {...listProps}
-      items={items}
-      detail={detailFor?.(data)}
-      compactDetail={compactDetailFor?.(data)}
-      onSelect={select}
+      {...list(data)}
+      onSelect={(value) => onSelect(value, { data, update })}
     />
   );
 }

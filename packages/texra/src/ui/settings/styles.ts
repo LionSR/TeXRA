@@ -2,7 +2,10 @@
 import { css, type CSSResult } from 'lit';
 
 // Local imports
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  pageTitleDeclarations,
+} from '@ui/styles/commonViewStyles';
 
 export const settingsViewStyles: CSSResult[] = [
   css`
@@ -145,9 +148,7 @@ export const settingsViewStyles: CSSResult[] = [
     .settings-page-header h1 {
       margin: 0;
       color: var(--wa-color-text-normal);
-      font-size: var(--font-size-h1);
-      font-weight: var(--font-weight-semibold);
-      line-height: var(--line-height-heading);
+      ${pageTitleDeclarations}
     }
 
     .settings-page-header p {

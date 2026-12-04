@@ -1,4 +1,4 @@
-import { Box, Text, useInput, useWindowSize } from 'ink';
+import { Box, Spacer, Text, useInput, useWindowSize } from 'ink';
 import { useMemo } from 'react';
 
 import {
@@ -171,9 +171,9 @@ function SessionRow({
       ) : null}
       {metadataText ? (
         <>
-          <Box flexGrow={1} />
-          <Box flexShrink={0}>
-            <Text dimColor>{`  ${metadataText}`}</Text>
+          <Spacer />
+          <Box flexShrink={0} marginLeft={2}>
+            <Text dimColor>{metadataText}</Text>
           </Box>
         </>
       ) : null}

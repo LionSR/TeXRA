@@ -59,36 +59,37 @@ export function SkillsSettingsForm(
           };
         })
       }
-      items={(data) => [
-        ...ActiveSkillSourceScopeSchema.literals.map((scope) => ({
-          value: { kind: 'source' as const, scope },
-          label: skillSourceToggleLabel(scope),
-          description: enabledLabel(!data.disabledScopes.includes(scope)),
-        })),
-        ...data.skills.map((skill) => ({
-          value: {
-            kind: 'skill' as const,
-            name: skill.name,
-            enabled: skill.enabled,
-          },
-          label: skill.name,
-          description: joinFacts([
-            skill.label,
-            enabledLabel(skill.enabled),
-            skill.description,
-          ]),
-          disabled: skill.locked,
-        })),
-      ]}
+      list={(data) => ({
+        items: [
+          ...ActiveSkillSourceScopeSchema.literals.map((scope) => ({
+            value: { kind: 'source' as const, scope },
+            label: skillSourceToggleLabel(scope),
+            description: enabledLabel(!data.disabledScopes.includes(scope)),
+          })),
+          ...data.skills.map((skill) => ({
+            value: {
+              kind: 'skill' as const,
+              name: skill.name,
+              enabled: skill.enabled,
+            },
+            label: skill.name,
+            description: joinFacts([
+              skill.label,
+              enabledLabel(skill.enabled),
+              skill.description,
+            ]),
+            disabled: skill.locked,
+          })),
+        ],
+        detail:
+          data.issueCount > 0 ? (
+            <Text dimColor>
+              {formatResultCount(data.issueCount, 'skill load issue')}
+            </Text>
+          ) : undefined,
+      })}
       availableRows={props.availableRows}
       description="Toggle skills for this project."
-      detailFor={(data) =>
-        data.issueCount > 0 ? (
-          <Text dimColor>
-            {formatResultCount(data.issueCount, 'skill load issue')}
-          </Text>
-        ) : undefined
-      }
       action="toggle"
       onSelect={(toggle, { data, update }) => {
         const write =

@@ -81,16 +81,16 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
           ),
         )
       }
-      items={(tasks) =>
-        tasks.map((entry) => ({
+      list={(tasks) => ({
+        items: tasks.map((entry) => ({
           value: entry.runId,
           label: `${entry.live ? '* ' : ''}${entry.label}`,
           description: joinFacts([
             runStatusLabel(entry.statusKey),
             entry.workspace,
           ]),
-        }))
-      }
+        })),
+      })}
       availableRows={props.availableRows}
       description="Every project's tasks; * runs in the service. Choose one to attach."
       emptyMessage={EMPTY_TASK_LIST.line}

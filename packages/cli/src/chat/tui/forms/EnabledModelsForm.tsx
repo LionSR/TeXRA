@@ -39,13 +39,13 @@ export function EnabledModelsForm(
       ])}
       loadingLabel="Loading models…"
       load={() => listCliEnabledModelCatalog(roots)}
-      items={(models) =>
-        models.map((model) => ({
+      list={(models) => ({
+        items: models.map((model) => ({
           value: model.id,
           label: model.label,
           description: formatEnabledModelDescription(model),
-        }))
-      }
+        })),
+      })}
       availableRows={props.availableRows}
       description="Enable models for /model pickers. Does not change API keys or subscriptions."
       action="toggle"

@@ -50,6 +50,26 @@ export const captionDeclarations: CSSResult = css`
   color: var(--color-text-secondary);
 `;
 
+/**
+ * A page's one title: the welcome page, a new task, a Settings page, the
+ * desktop's empty workspace. Interpolate it into the rule that places the
+ * heading; the desktop's light DOM uses {@link pageTitleStyles}.
+ */
+export const pageTitleDeclarations: CSSResult = css`
+  font-size: var(--font-size-h1);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-tight);
+  line-height: var(--line-height-heading);
+  text-wrap: balance;
+`;
+
+/** {@link pageTitleDeclarations} as a class, for the desktop's light DOM. */
+export const pageTitleStyles: CSSResult = css`
+  .page-title {
+    ${pageTitleDeclarations}
+  }
+`;
+
 /** {@link overlineDeclarations} as a class, for a tree that adopts sheets
  *  rather than composing rules (the desktop's light DOM). */
 export const overlineStyles: CSSResult = css`

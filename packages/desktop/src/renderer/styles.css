@@ -401,9 +401,6 @@ wa-input.desktop-command-palette-input {
 .desktop-empty-workspace-panel h1 {
   margin: 0 0 var(--wa-space-s);
   color: var(--wa-color-text-normal);
-  font-size: var(--font-size-h1);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-tight);
 }
 
 .desktop-empty-workspace-panel p {

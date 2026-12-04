@@ -44,6 +44,7 @@ import { generatePastedImageName } from '@texra/shared/utils/pastedImageName';
 import { TexraElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
+import { fieldFocusDeclarations } from '@ui/styles/selectStyles';
 import {
   renderIconActionButton,
   renderLabeledActionButton,
@@ -112,10 +113,8 @@ export class SessionComposer extends TexraElement {
           border-color var(--transition-fast),
           box-shadow var(--transition-fast);
       }
-      /* The shared field focus (selectStyles.ts), at card radius. */
       .composer:focus-within {
-        border-color: var(--wa-color-focus);
-        box-shadow: var(--field-focus-halo);
+        ${fieldFocusDeclarations}
       }
       /* Follow-ups keep a writing area above the same action row as launch.
          Controls never move into the text line or appear only on focus. */
