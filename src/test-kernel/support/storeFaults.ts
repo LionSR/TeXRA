@@ -372,6 +372,18 @@ const VALIDATION = {
   [VALIDATION_SCENARIOS.echo]: '1',
 };
 
+/** The model the validation host's stored key makes available. */
+export const VALIDATION_MODEL_ID = 'openai/gpt-5.6-sol';
+
+/** An agent's config on the validation host's model. */
+export const validationConfig = (
+  fields: Omit<typeof AgentConfigSchema.Encoded, 'model'>,
+) =>
+  Schema.decodeUnknownSync(AgentConfigSchema)({
+    ...fields,
+    model: VALIDATION_MODEL_ID,
+  });
+
 /**
  * The host a test runs on, as a layer built per test (`buildPerTest: true`)
  * inside a `SessionGraph` block: a temp-dir host whose model is the
@@ -560,9 +572,8 @@ export const waitingRoot = (
     const { storage } = Context.get(session, SessionRoots);
     const runId = generateRunId();
     yield* rootRun({
-      config: Schema.decodeUnknownSync(AgentConfigSchema)({
+      config: validationConfig({
         ...ASSISTANT,
-        model: 'openai/gpt-5.6-sol',
         instruction,
       }),
       runId,
@@ -628,11 +639,10 @@ export const approvalRunAfterCrash = (roots: WorkspaceRoots, command: string) =>
       const runId = generateRunId();
       const session = yield* persistentTestSession(roots);
       yield* rootRun({
-        config: Schema.decodeUnknownSync(AgentConfigSchema)({
+        config: validationConfig({
           label: 'command_runner',
           system: `GOLDEN-APPROVAL bash ${command}`,
           tools: ['bash'],
-          model: 'openai/gpt-5.6-sol',
           instruction: 'Run the command.',
         }),
         runId,

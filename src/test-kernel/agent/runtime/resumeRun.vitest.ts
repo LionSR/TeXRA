@@ -42,14 +42,15 @@ import {
 } from '@test/support/sessionTestUtils';
 import {
   answersOf,
+  approvalRunAfterCrash,
   persistentTestSession,
-  waitingRunAfterCrash,
+  REAL_RUN_TIMEOUT,
   sessionStoreFaults,
   storedRows,
   untilStored,
-  REAL_RUN_TIMEOUT,
+  VALIDATION_MODEL_ID,
   validationHost,
-  approvalRunAfterCrash,
+  waitingRunAfterCrash,
 } from '@test/support/storeFaults';
 import { FakeHost, TestSession } from '@test/support/testKernel';
 import { TEXRA_APP, texraHosted } from '@test/support/texraApp';
@@ -381,7 +382,7 @@ describe('a root launched to run once', { timeout: REAL_RUN_TIMEOUT }, () => {
                 const run = yield* session.start({
                   ...NOTES_AGENT,
                   instruction: 'Start the notes.',
-                  model: 'openai/gpt-5.6-sol',
+                  model: VALIDATION_MODEL_ID,
                 });
                 expect((yield* run.result).outcome).toBe('completed');
                 yield* sessions.close(roots);
@@ -417,7 +418,7 @@ describe('a root launched to run once', { timeout: REAL_RUN_TIMEOUT }, () => {
             const run = yield* session.start({
               ...NOTES_AGENT,
               instruction: 'Start the notes.',
-              model: 'openai/gpt-5.6-sol',
+              model: VALIDATION_MODEL_ID,
             });
             expect((yield* run.result).outcome).toBe('completed');
             // Sent once the end is read back, as a host resumes a run it saw

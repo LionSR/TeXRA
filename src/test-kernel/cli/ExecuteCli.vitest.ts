@@ -31,6 +31,7 @@ import {
   REAL_RUN_TIMEOUT,
   storedRows,
   untilStored,
+  VALIDATION_MODEL_ID,
   validationHost,
 } from '@test/support/storeFaults';
 import {
@@ -39,8 +40,6 @@ import {
   testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
-
-const MODEL = 'openai/gpt-5.6-sol';
 
 /** A stored `model.message` row's kind. */
 const decodePayloadKind = Schema.decodeUnknownSync(
@@ -100,7 +99,7 @@ describe('executeCliConfig', { timeout: REAL_RUN_TIMEOUT }, () => {
           const run = yield* runHeadless(
             {
               ...GOLDEN_AGENTS.golden_effect,
-              model: MODEL,
+              model: VALIDATION_MODEL_ID,
               instruction: 'Go.',
             },
             yield* headless({ approvalPolicy: 'ask' }),
@@ -126,7 +125,7 @@ describe('executeCliConfig', { timeout: REAL_RUN_TIMEOUT }, () => {
               runHeadless(
                 {
                   ...GOLDEN_AGENTS.golden_fork,
-                  model: MODEL,
+                  model: VALIDATION_MODEL_ID,
                   instruction: 'GOLDEN-PARK',
                 },
                 yield* headless(),

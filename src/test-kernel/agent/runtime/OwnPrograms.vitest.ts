@@ -23,7 +23,6 @@ import { assert, describe, expect } from 'vitest';
 import { decideRequest } from '@agent/runtime/requests';
 import { rootRun } from '@agent/runtime/rootLaunch';
 import {
-  AgentConfigSchema,
   generateRunId,
   RunIdSchema,
   type RunId,
@@ -31,9 +30,10 @@ import {
 import {
   persistentTestSession,
   REAL_RUN_TIMEOUT,
-  storedRows,
   type StoredRow,
+  storedRows,
   untilStored,
+  validationConfig,
   validationHost,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
@@ -99,11 +99,10 @@ describe(
                 const root: RunId = generateRunId();
                 yield* rootRun({
                   runId: root,
-                  config: Schema.decodeUnknownSync(AgentConfigSchema)({
+                  config: validationConfig({
                     label: 'golden_own',
                     system: 'GOLDEN-OWN: write a program, then start it.',
                     tools: ['write_file', 'script', 'program'],
-                    model: 'openai/gpt-5.6-sol',
                     instruction: 'Write yourself a program and start it.',
                   }),
                 }).pipe(Effect.provide(session));
