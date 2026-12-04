@@ -18,7 +18,9 @@ named types; about 140 public names gained the TSDoc they lacked.
 
 ### Open
 
-1. **`HeldRun.modelSwitchDisabledReason` fails only with
+1. **[LANDED 2026-12-04, see
+   [2026-12-04-agent-sdk-readiness-left-open.md](2026-12-04-agent-sdk-readiness-left-open.md).]
+   `HeldRun.modelSwitchDisabledReason` fails only with
    `RouteUnavailable`.** The root declares `Error`
    (`packages/harness/src/effect/sessionReads.ts:92`); its one
    implementation is `RunControls.modelSwitchDisabledReason`, typed
@@ -38,7 +40,9 @@ named types; about 140 public names gained the TSDoc they lacked.
    `Error`: it is the port the JSON and memory stores
    (`packages/harness/src/platform/defaults/memoryConfigProvider.ts:15`)
    implement.
-3. **`SubscriptionPreference.set` declares `ConfigWriteFailed | Error`.**
+3. **[LANDED 2026-12-04, see
+   [2026-12-04-agent-sdk-readiness-left-open.md](2026-12-04-agent-sdk-readiness-left-open.md).]
+   `SubscriptionPreference.set` declares `ConfigWriteFailed | Error`.**
    It returns `Settings.set`
    (`packages/harness/src/model/subscriptionAccess.ts:50`), which fails
    with `ConfigWriteFailed | StateWriteFailed`

@@ -961,7 +961,7 @@ session's `roots`); provider keys and sign-ins come from the process
 {@link Secrets} service.
 
 ```ts
-const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], StateReadFailed | SecretsFailed | RouteUnavailable, Secrets | SubscriptionAccounts>
+const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], RouteUnavailable | SecretsFailed | StateReadFailed, Secrets | SubscriptionAccounts>
 ```
 
 ## readStorageInventory
@@ -1373,7 +1373,7 @@ Each subscription's "prefer my subscription" switch: its read (`get`) and
 its write in the scope that controls it (`set`).
 
 ```ts
-const SubscriptionPreference: Readonly<{ get: (provider: "chatgpt" | "grok", stores: SettingsStores) => boolean; set: (provider: "chatgpt" | "grok", stores: SettingsStores, enabled: boolean) => Effect<void, Error | ConfigWriteFailed, never>; }>
+const SubscriptionPreference: Readonly<{ get: (provider: "chatgpt" | "grok", stores: SettingsStores) => boolean; set: (provider: "chatgpt" | "grok", stores: SettingsStores, enabled: boolean) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; }>
 ```
 
 ## ToolAvailability
