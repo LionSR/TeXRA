@@ -803,7 +803,7 @@ the run: the decide door resumes the run for that answer, and the activation
 commits its `request.decided` after its `run.activate`
 (`agent/runtime/loop/runLoop.ts#takeAnswers`), so the call that asked starts
 again and takes the decision from the row when it asks the same thing
-(`agent/runtime/loop/toolGuard.ts#askOf`).
+(`agent/runtime/loop/toolGuard.ts#callRequests`).
 
 ### 7.3 Refusals
 

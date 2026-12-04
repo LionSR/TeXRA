@@ -18,11 +18,11 @@ import { rootRun } from '@agent/runtime/rootLaunch';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import {
   AgentConfigSchema,
-  AgentProposalSchema,
+  AgentProposalRequestSchema,
   generateRunId,
   runsScript,
   TASK_TOOL_NAME,
-  type AgentProposal,
+  type AgentProposalRequest,
   type RunId,
   SpendCapUsdSchema,
 } from '@shared/schemas';
@@ -111,22 +111,22 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
   const model = yield* childModel(call, input.model);
   if (typeof model !== 'string') return model;
   const { label, tools, toolScope, workingDirectory } = run.config;
-  const proposal: AgentProposal = Schema.decodeUnknownSync(AgentProposalSchema)(
-    {
-      label,
-      system: input.system ?? run.config.system,
-      tools,
-      model,
-      // A directory of this project means nothing in another.
-      ...(workingDirectory !== undefined &&
-        project === undefined && { workingDirectory }),
-      task: false,
-      instruction: input.prompt,
-      inputFiles: [],
-      contextFiles: [],
-      mediaFiles: [],
-    },
-  );
+  const proposal: AgentProposalRequest = Schema.decodeUnknownSync(
+    AgentProposalRequestSchema,
+  )({
+    label,
+    system: input.system ?? run.config.system,
+    tools,
+    model,
+    // A directory of this project means nothing in another.
+    ...(workingDirectory !== undefined &&
+      project === undefined && { workingDirectory }),
+    task: false,
+    instruction: input.prompt,
+    inputFiles: [],
+    contextFiles: [],
+    mediaFiles: [],
+  });
   const decided = yield* decideDelegation(call, proposal);
   if ('status' in decided) return decided;
 

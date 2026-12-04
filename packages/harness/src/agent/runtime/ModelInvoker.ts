@@ -639,12 +639,10 @@ export const modelInvokerLayer = (): Layer.Layer<
         }
         yield* openRequest(
           { runId, append: (rows) => cell.append(rows) },
+          next.requestId,
           {
             kind: 'retry',
             data: {
-              requestId: next.requestId,
-              runId,
-              operation: 'Model request',
               model: bound.modelId,
               failure,
               credentialSwitch: credentialSwitch(

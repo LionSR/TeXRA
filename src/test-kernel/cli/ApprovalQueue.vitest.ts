@@ -28,11 +28,19 @@ const ROOT = Schema.decodeUnknownSync(RunIdSchema)('c0000a');
 const RUN_A = Schema.decodeUnknownSync(RunIdSchema)('a0000a');
 const RUN_B = Schema.decodeUnknownSync(RunIdSchema)('b0000b');
 
-function bashPayload(runId: RunId, requestId = `bash-${runId}`) {
+const BASH_PAYLOAD = {
+  kind: 'bash',
+  data: { command: 'echo ok' },
+} satisfies TuiRequest;
+
+/** A pending bash request of `runId`, as the view lists it. */
+function bashRequest(runId: RunId, requestId = `bash-${runId}`) {
   return {
-    kind: 'bash',
-    data: { requestId, runId, command: 'echo ok' },
-  } satisfies TuiRequest;
+    runId,
+    requestId,
+    payload: BASH_PAYLOAD,
+    answeredBy: 'bash' as const,
+  };
 }
 
 // The view is bound on a runtime over the session graph, as the chat entry
@@ -44,8 +52,6 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
   afterEach(() => startChat());
 
   it('isolates approval prompts, counts, and run lists to the current chat', () => {
-    const local = bashPayload(RUN_A);
-    const foreign = bashPayload(RUN_B);
     const view = viewWith(
       [
         { id: ROOT },
@@ -53,17 +59,10 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
         // Another chat's run, which nothing in this terminal holds.
         { id: RUN_B, held: false },
       ],
-      {
-        requests: [foreign, local].map((payload) => ({
-          runId: payload.data.runId,
-          requestId: payload.data.requestId,
-          payload,
-          answeredBy: 'bash' as const,
-        })),
-      },
+      { requests: [bashRequest(RUN_B), bashRequest(RUN_A)] },
     );
     seedView(view);
-    expect(currentApproval.get()?.payload).toEqual(local);
+    expect(currentApproval.get()?.runId).toBe(RUN_A);
     expect(attentionRequests.get().map((request) => request.runId)).toEqual([
       RUN_A,
     ]);
@@ -77,7 +76,7 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
       requests: view.requests,
     });
     seedView(detachedView);
-    expect(currentApproval.get()?.payload).toEqual(local);
+    expect(currentApproval.get()?.runId).toBe(RUN_A);
     expect(attentionRequests.get().map((request) => request.runId)).toEqual([
       RUN_A,
     ]);

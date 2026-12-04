@@ -92,12 +92,7 @@ export const commandApproval = Effect.fn('commandApproval')(function* (
       ? (yield* requests.open(
           {
             kind: 'bash',
-            data: {
-              requestId: requests.nextId(),
-              command: ask.command,
-              ...(cwd && { cwd }),
-              runId,
-            },
+            data: { command: ask.command, ...(cwd && { cwd }) },
           },
           { operation: ask.operation },
         )).decision
@@ -253,10 +248,6 @@ export const guardedToolCall = (
   );
 };
 
-/** What a request asks, whatever its id: its payload as its row stores it. */
-const askOf = (payload: RequestPayload): unknown =>
-  toJsonValue({ ...payload, data: { ...payload.data, requestId: '' } });
-
 /**
  * One tool call's requests (`CallRequests`), opened through its run's loop
  * under ids its attempt (`at` and `entered.attempt`) derives: each a fresh
@@ -289,14 +280,14 @@ export const callRequests = (call: {
   let opened = entered.raised;
   let answer = entered.answer;
   return {
-    nextId: () => callRequestId(at, opened + 1),
     open: (payload, opening) =>
       Effect.suspend(() => {
         const answered = answer?.request;
         if (
           answered != null &&
           answered.decided !== null &&
-          isDeepStrictEqual(askOf(answered.payload), askOf(payload))
+          // What each asks, as its row stores it.
+          isDeepStrictEqual(toJsonValue(answered.payload), toJsonValue(payload))
         ) {
           answer = null;
           return recordedDecision(payload, answered.decided.decision).pipe(
@@ -311,24 +302,28 @@ export const callRequests = (call: {
             })),
           );
         }
-        if (payload.data.requestId === callRequestId(at, opened + 1))
-          opened += 1;
+        // A script's shared request names its own id; every other takes
+        // the attempt's next.
+        if (opening?.requestId === undefined) opened += 1;
+        const requestId = opening?.requestId ?? callRequestId(at, opened);
         return Effect.gen(function* () {
           // The hook of the call the request opens in, read from its
           // fiber: `CallRequests` is public and requires nothing of its
           // caller.
           const call = yield* Effect.serviceOption(RunCall);
           const hook = Option.isSome(call) ? call.value.hook : undefined;
-          const { answer, from } = yield* openRequest(asker, payload, {
-            ...opening,
-            ...(hook && { hook }),
-          });
-          if (answer !== null) return answer;
-          const decision = yield* decisionOf(
-            runId,
-            payload.data.requestId,
-            from,
+          const { answer, from } = yield* openRequest(
+            asker,
+            requestId,
+            payload,
+            {
+              ...(opening?.blobs && { blobs: opening.blobs }),
+              ...(opening?.operation && { operation: opening.operation }),
+              ...(hook && { hook }),
+            },
           );
+          if (answer !== null) return answer;
+          const decision = yield* decisionOf(runId, requestId, from);
           return yield* recordedDecision(payload, decision);
         }).pipe(
           Effect.provide(session),

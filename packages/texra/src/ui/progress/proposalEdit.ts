@@ -5,6 +5,7 @@
  */
 import {
   type RequestDecision,
+  type RunId,
   type RunView,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
@@ -18,11 +19,17 @@ type AgentProposalRequest = Extract<
 >['data'];
 type LaunchPatch = Extract<SurfaceAction, { kind: 'launch' }>['patch'];
 
-/** The proposal the surface's form is open on, and the run asking. */
+/** The proposal the surface's form is open on: where it is pending, what
+ *  it proposes, and the run asking. */
 export function editedProposal(
   surface: Surface,
   view: SessionView,
-): { readonly data: AgentProposalRequest; readonly run?: RunView } | null {
+): {
+  readonly runId: RunId;
+  readonly requestId: string;
+  readonly data: AgentProposalRequest;
+  readonly run?: RunView;
+} | null {
   const editing = surface.shown;
   if (editing._tag !== 'Proposal') return null;
   const request = view.requests.find(
@@ -30,7 +37,12 @@ export function editedProposal(
       runId === editing.runId && requestId === editing.requestId,
   );
   if (request?.payload.kind !== 'proposal') return null;
-  return { data: request.payload.data, run: view.runs.get(editing.runId) };
+  return {
+    runId: editing.runId,
+    requestId: editing.requestId,
+    data: request.payload.data,
+    run: view.runs.get(editing.runId),
+  };
 }
 
 /** The launch form filled with what the proposal would launch. */

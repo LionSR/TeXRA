@@ -47,9 +47,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       payload: {
         kind: 'bash',
         data: {
-          requestId: 'req-1',
           command: 'ls',
-          runId: RUN,
         },
       },
       answeredBy: 'bash',

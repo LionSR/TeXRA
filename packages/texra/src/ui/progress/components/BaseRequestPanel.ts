@@ -57,6 +57,7 @@ import {
   offeredGrant,
   type AnsweredBy,
   type RequestPayload,
+  type RunId,
   type RunView,
   type RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
@@ -103,6 +104,11 @@ export abstract class BaseRequestPanel<
     { kind: K }
   >;
 
+  /** The asking run's id and the request's own, as the view's pending
+   *  request names them. */
+  @property({ attribute: false }) runId!: RunId;
+  @property({ attribute: false }) requestId!: string;
+
   /** Who answers the request, as it opened (`PendingRequest.answeredBy`):
    *  the grant the primary's ▾ menu offers, none for a person's. */
   @property({ attribute: false }) answeredBy: AnsweredBy = 'person';
@@ -116,10 +122,7 @@ export abstract class BaseRequestPanel<
 
   /** What is entered on this card and not yet sent. */
   protected get draft(): RequestDraft {
-    return (
-      this.surface.requestDrafts.get(this.permission.data.requestId) ??
-      EMPTY_DRAFT
-    );
+    return this.surface.requestDrafts.get(this.requestId) ?? EMPTY_DRAFT;
   }
 
   /** Store the card's draft; an empty one is none. */
@@ -127,7 +130,7 @@ export abstract class BaseRequestPanel<
     this.dispatchEvent(
       SessionUiEvents.surface({
         kind: 'requestDraft',
-        key: this.permission.data.requestId,
+        key: this.requestId,
         draft: Object.keys(draft).length === 0 ? null : draft,
       }),
     );
@@ -191,7 +194,12 @@ export abstract class BaseRequestPanel<
    *  (`applyRuntimeAnswer`), so a send that fails can be sent again. */
   protected emitAction(decision: SurfaceDecision): void {
     const delivery = approvalDecisionDelivery(
-      { payload: this.permission, answeredBy: this.answeredBy },
+      {
+        runId: this.runId,
+        requestId: this.requestId,
+        payload: this.permission,
+        answeredBy: this.answeredBy,
+      },
       decision,
     );
     if ('host' in delivery)

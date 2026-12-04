@@ -27,8 +27,8 @@ import {
   runEndErrorMessage,
   AgentConfigSchema,
   type AgentConfig,
-  AgentProposalSchema,
-  type AgentProposal,
+  AgentProposalRequestSchema,
+  type AgentProposalRequest,
   programGrants,
   RUN_OUTCOME,
   AGENT_TOOL_NAME,
@@ -145,7 +145,7 @@ type ChildFiles = {
 const scriptRequest = Effect.fn('AgentTool.scriptRequest')(function* (
   call: RunToolCall,
   script: ScriptScope,
-  proposal: AgentProposal,
+  proposal: AgentProposalRequest,
 ) {
   const { runId } = call.run;
   const shared = {
@@ -165,25 +165,26 @@ const scriptRequest = Effect.fn('AgentTool.scriptRequest')(function* (
   }
   const calls = yield* script.calls;
   return yield* call.requests
-    .open({
-      kind: 'proposal',
-      data: {
-        requestId: callRequestId(shared, raised + 1),
-        runId,
-        ...proposal,
-        script: {
-          title: script.title,
-          source: script.source,
-          calls: calls.map(({ toolName, input }) => ({
-            toolName,
-            // A tool the preview does not know shows its arguments.
-            preview:
-              deriveToolInputPreview(toolName, input) ||
-              truncateWithEllipsis(JSON.stringify(input) ?? '', 200),
-          })),
+    .open(
+      {
+        kind: 'proposal',
+        data: {
+          ...proposal,
+          script: {
+            title: script.title,
+            source: script.source,
+            calls: calls.map(({ toolName, input }) => ({
+              toolName,
+              // A tool the preview does not know shows its arguments.
+              preview:
+                deriveToolInputPreview(toolName, input) ||
+                truncateWithEllipsis(JSON.stringify(input) ?? '', 200),
+            })),
+          },
         },
       },
-    })
+      { requestId: callRequestId(shared, raised + 1) },
+    )
     .pipe(Effect.map(({ decision }) => decision));
 });
 
@@ -445,22 +446,22 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   if (typeof model !== 'string') return model;
   const workingDirectory =
     launch.working_directory ?? call.env.workingDirectory;
-  const proposal: AgentProposal = Schema.decodeUnknownSync(AgentProposalSchema)(
-    {
-      label: agent.name,
-      system: agent.system,
-      tools: agent.tools,
-      model,
-      ...(workingDirectory !== undefined && { workingDirectory }),
-      task: program !== null,
-      instruction: launch.prompt,
-      inputFiles: inputs.map(({ file }) => file),
-      contextFiles,
-      mediaFiles: media.map(({ file }) => file),
-      // The arguments, shown as the proposal's options.
-      ...(program !== null && { options: program.args }),
-    },
-  );
+  const proposal: AgentProposalRequest = Schema.decodeUnknownSync(
+    AgentProposalRequestSchema,
+  )({
+    label: agent.name,
+    system: agent.system,
+    tools: agent.tools,
+    model,
+    ...(workingDirectory !== undefined && { workingDirectory }),
+    task: program !== null,
+    instruction: launch.prompt,
+    inputFiles: inputs.map(({ file }) => file),
+    contextFiles,
+    mediaFiles: media.map(({ file }) => file),
+    // The arguments, shown as the proposal's options.
+    ...(program !== null && { options: program.args }),
+  });
 
   const decided = yield* decideDelegation(
     call,

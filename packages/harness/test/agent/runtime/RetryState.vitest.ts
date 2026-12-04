@@ -214,13 +214,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           // The request the run opened carries the retry payload every surface
           // answers from.
           expect(requests.opened).toHaveLength(1);
-          expect(requests.opened[0]?.payload).toMatchObject({
-            kind: 'retry',
-            data: expect.objectContaining({
-              runId,
-              operation: 'Model request',
-              model: 'test-model',
-            }),
+          expect(requests.opened[0]).toMatchObject({
+            aggregateId: runId,
+            payload: {
+              kind: 'retry',
+              data: expect.objectContaining({ model: 'test-model' }),
+            },
           });
           // The response the answer admitted closes the invocation: a resumed
           // run cannot spend the answer a second time.

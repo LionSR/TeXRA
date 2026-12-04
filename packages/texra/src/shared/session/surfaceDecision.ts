@@ -128,11 +128,10 @@ type ApprovalDelivery =
  * `request.decide`.
  */
 export function approvalDecisionDelivery(
-  request: Pick<PendingRequest, 'payload' | 'answeredBy'>,
+  request: PendingRequest,
   decision: SurfaceDecision,
 ): ApprovalDelivery {
-  const permission = request.payload;
-  const { runId, requestId } = permission.data;
+  const { runId, requestId, payload: permission } = request;
   const decide = (
     d: RequestDecision,
     grant?: ApprovalBypassKind,

@@ -67,6 +67,9 @@ export type RetryTuiRequest = Extract<TuiRequest, { kind: 'retry' }>;
 export type SessionRequests = Pick<Session, 'request'>;
 
 export interface PendingApproval {
+  /** The asking run and the request's id, as the view lists them. */
+  readonly runId: RunId;
+  readonly requestId: string;
   readonly payload: TuiRequest;
   /** The run grant the request offers (`offeredGrant`): the one that
    *  answers it, none when a person answers it. */
@@ -215,6 +218,8 @@ export const currentApproval = computed<PendingApproval | undefined>(() => {
   const first = candidates[0];
   if (!first) return undefined;
   return {
+    runId: first.request.runId,
+    requestId: first.request.requestId,
     payload: first.payload,
     grant: offeredGrant(
       first.request,
@@ -248,9 +253,12 @@ function markDecided(requestId: string): void {
  * Publish the presentation a host prepared for one listed request: the
  * payload the modal renders from here on, until the host drops it.
  */
-export function stagePresentation(payload: TuiRequest): void {
+export function stagePresentation(
+  requestId: string,
+  payload: TuiRequest,
+): void {
   stagedPresentations.set(
-    new Map(stagedPresentations.get()).set(payload.data.requestId, payload),
+    new Map(stagedPresentations.get()).set(requestId, payload),
   );
 }
 
@@ -327,10 +335,7 @@ function decideRequest(
 ): void {
   markDecided(request.requestId);
   const { runId } = request;
-  const delivery = approvalDecisionDelivery(
-    { payload, answeredBy: request.answeredBy },
-    decision,
-  );
+  const delivery = approvalDecisionDelivery({ ...request, payload }, decision);
   if ('runtime' in delivery)
     issue(requests, chat, runId, request.requestId, delivery.runtime);
   else performHost(delivery.host);

@@ -10,7 +10,6 @@ import {
 // Local imports
 import { defineTool } from '@texra-ai/worldline/plugins';
 import {
-  type BashRequest,
   type DisplayRow,
   type RequestDecision,
   type RunId,
@@ -194,17 +193,3 @@ export const commandTool = defineTool({
   command: { text: ({ command }) => command, grant: 'bash' },
   execute: ({ command }) => Effect.succeed(`ran ${command}`),
 });
-
-/** The bash permission payload a `request.opened` carries. */
-export function bashApprovalRequest(request: {
-  readonly command: string;
-  readonly cwd?: string;
-  readonly runId: RunId;
-}): BashRequest {
-  return {
-    requestId: `bash-${crypto.randomUUID()}`,
-    command: request.command,
-    ...(request.cwd ? { cwd: request.cwd } : {}),
-    runId: request.runId,
-  };
-}

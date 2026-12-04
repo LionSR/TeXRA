@@ -57,7 +57,6 @@ import {
   APPROVE_SESSION_ACTION,
   type SurfaceDecision,
 } from '@texra/shared/session/surfaceDecision';
-import { bashApprovalRequest } from '../agent/progressTestUtils';
 
 /** The file's session as the harness holds it: its requests, interactions,
  *  log and view. */
@@ -163,26 +162,21 @@ function openRequest(runId: RunId, payload: RequestPayload) {
       },
     };
     return yield* Effect.gen(function* () {
-      const { answer, from } = yield* openRunRequest(asker, payload, {
-        ...(payload.kind === 'bash' && { operation: 'bash' }),
-      });
-      return answer ?? (yield* decisionOf(runId, payload.data.requestId, from));
+      const requestId = `${payload.kind}-${crypto.randomUUID()}`;
+      const { answer, from } = yield* openRunRequest(
+        asker,
+        requestId,
+        payload,
+        { ...(payload.kind === 'bash' && { operation: 'bash' }) },
+      );
+      return answer ?? (yield* decisionOf(runId, requestId, from));
     }).pipe(Effect.provide(session));
   }).pipe(Effect.orDie);
 }
 
-function openRetry(permission: RetryRequest) {
-  return openRequest(permission.runId, {
-    kind: 'retry',
-    data: permission,
-  });
-}
-
-function chatGptSubscriptionRetry(label: string): RetryRequest {
+function chatGptSubscriptionRetry(): RetryRequest {
   return {
-    requestId: `retry-${label}`,
-    runId: runIdFor(label),
-    operation: 'model request',
+    model: 'openai/gpt-5.6-sol',
     failure: {
       source: 'model',
       kind: 'provider-rejection',
@@ -224,8 +218,8 @@ const PERSONAL_KEY_RETRY = {
 /** Done once the modal shows a `kind` request whose data matches `data`. */
 const untilApproval = (kind: string, data: { readonly runId: RunId }) =>
   untilSignal(() => {
-    const payload = currentApproval.get()?.payload;
-    return payload?.kind === kind && payload.data.runId === data.runId;
+    const pending = currentApproval.get();
+    return pending?.payload.kind === kind && pending.runId === data.runId;
   });
 
 /** The stored rows of `type` on `runId`, as the session's store holds them,
@@ -273,7 +267,7 @@ layer(
       const pending = yield* Effect.forkChild(
         openRequest(runId, {
           kind: 'bash',
-          data: bashApprovalRequest({ command: 'echo ok', runId }),
+          data: { command: 'echo ok' },
         }),
       );
 
@@ -304,7 +298,10 @@ layer(
         const { performHost } = yield* tui;
         const runId = runIdFor('s3');
         const pending = yield* Effect.forkChild(
-          openRetry(chatGptSubscriptionRetry('s3')),
+          openRequest(runId, {
+            kind: 'retry',
+            data: chatGptSubscriptionRetry(),
+          }),
         );
 
         yield* untilApproval('retry', { runId });

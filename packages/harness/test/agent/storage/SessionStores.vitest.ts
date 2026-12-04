@@ -33,8 +33,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 payload: {
                   kind: 'userQuestion',
                   data: {
-                    requestId: 'question:removed-parent',
-                    runId: parent,
                     questions: [
                       {
                         question: 'Which normalization should be used?',
