@@ -58,9 +58,9 @@ import { linkOver, type Linked, type ServiceLink } from './client';
 import type { WindowClient } from './windowHost';
 import type { Session, SessionHost } from '@texra-ai/worldline';
 
-/** Each runtime notice as the window call that carries it. */
 const CHANNEL = 'service';
 
+/** Each runtime notice as the window call that carries it. */
 const NOTICE_OF: PresentationEventHandlers<Notice> = {
   requestShowInstruction: (payload) => ({
     event: 'requestShowInstruction',

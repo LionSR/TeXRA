@@ -27,9 +27,9 @@ import { toErrorMessage } from '@texra-ai/worldline/schemas';
 
 import { TEXRA_SERVICE, type ServiceRecord } from './protocol';
 
-/** The longest Unix socket path every platform accepts (macOS: 104 bytes). */
 const CHANNEL = 'service';
 
+/** The longest Unix socket path every platform accepts (macOS: 104 bytes). */
 const MAX_UNIX_SOCKET_PATH = 100;
 
 /** The files of one storage root's service. */
