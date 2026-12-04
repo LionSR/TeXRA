@@ -248,21 +248,25 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
           return { media: entry, blob: { digest: entry.digest } };
         const path = pathToLocationIn(roots.workspace, entry).absolutePath;
         const mimeType = getMimeType(path);
-        const unsupported = new MediaConversionFailed({
-          message: `Unsupported media file: ${entry}`,
-        });
-        if (mimeType === null) return yield* unsupported;
-        const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
-        const digest = blobAddress(base64);
+        // What a stored attachment may be is decided by its type, before its
+        // bytes are read: some protocol takes it. Whether a turn's binding
+        // takes these bytes is asked when the turn is built.
         if (
-          !TurnProtocolSchema.literals.some((protocol) =>
-            storedMediaPart(mimeType, digest, base64, {
-              config: { capabilities: EVERY_MEDIUM },
-              origin: { protocol },
-            }),
+          mimeType === null ||
+          !(
+            mimeType === 'application/pdf' ||
+            mimeType.startsWith('audio/') ||
+            (isImageMimeType(mimeType) &&
+              TurnProtocolSchema.literals.some((protocol) =>
+                takesImageType(protocol, mimeType),
+              ))
           )
         )
-          return yield* unsupported;
+          return yield* new MediaConversionFailed({
+            message: `Unsupported media file: ${entry}`,
+          });
+        const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
+        const digest = blobAddress(base64);
         return {
           media: { name: getBasename(path), mimeType, digest },
           blob: { digest, text: base64 },
@@ -277,14 +281,6 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
   },
   Effect.mapError((error) => new Rejected({ reason: error.message })),
 );
-/** Every medium taken: with each protocol in turn, what a stored attachment
- *  may be. */
-const EVERY_MEDIUM: MediaModel['config']['capabilities'] = {
-  supportsVision: true,
-  supportsNativePdf: true,
-  supportsNativeAudio: true,
-};
-
 /**
  * Bytes the store holds under `digest` (`base64`, a captured attachment),
  * as the history's part naming them, or null when the binding carries no
