@@ -6,7 +6,7 @@
 
 import { signal } from '@lit-labs/signals';
 import { Box, Text, useInput } from 'ink';
-import { Effect, Number as Num } from 'effect';
+import { Effect } from 'effect';
 import { useState } from 'react';
 
 import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
@@ -16,6 +16,7 @@ import {
   REASONING_LEVEL_LABELS,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
+import { clampListIndex } from '@ui/wa/listInteraction';
 import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';
 import { LEFT_RIGHT_KEYS } from '@cli/tui/ui/KeyHints';
 import {
@@ -190,10 +191,10 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
           const currentIndex =
             level === undefined ? 0 : focusedLevels.indexOf(level);
           const startIndex = currentIndex >= 0 ? currentIndex : 0;
-          const nextIndex = Num.clamp(startIndex + direction, {
-            minimum: 0,
-            maximum: focusedLevels.length - 1,
-          });
+          const nextIndex = clampListIndex(
+            startIndex + direction,
+            focusedLevels.length,
+          );
           const nextLevel = focusedLevels[nextIndex];
           if (nextLevel === undefined || nextLevel === level) return;
           drafts.set({ ...previous, [focusedRow.value]: nextLevel });
