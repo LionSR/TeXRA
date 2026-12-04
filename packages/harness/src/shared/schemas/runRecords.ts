@@ -98,6 +98,21 @@ export const programOf = (
     ? config.script
     : null;
 
+const SCRIPT_MODULE_PREFIX = 'builtIn:';
+
+/** The specifier a script imports a listed plugin's script module `name`
+ *  by (`Plugin.scriptModules`), a listed program's included:
+ *  `builtIn:<name>`. A program read from a file is imported by its own
+ *  qualified name. */
+export const scriptModuleSpecifier = (name: string): string =>
+  `${SCRIPT_MODULE_PREFIX}${name}`;
+
+/** A {@link scriptModuleSpecifier} whose module name is letters, digits,
+ *  `_` and `-`. */
+export const ScriptModuleSpecifierSchema = Schema.String.check(
+  Schema.isPattern(new RegExp(`^${SCRIPT_MODULE_PREFIX}[A-Za-z0-9_-]+$`)),
+);
+
 /** What the name of a program an agent wrote for itself begins with,
  *  before the colon (`own:<name>`, a file in its memory). No installed
  *  plugin takes it for its name. */

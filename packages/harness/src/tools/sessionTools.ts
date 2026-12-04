@@ -32,6 +32,7 @@ import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
+import { scriptModuleSpecifier } from '@shared/schemas';
 import { ensureError } from '@utils/errors/errorMessage';
 import type { PluginContext } from '@platform/processRuntime';
 import {
@@ -368,7 +369,7 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     modules: Object.fromEntries([
       ...plugins.flatMap(({ scriptModules = {} }) =>
         Object.entries(scriptModules).map(([name, source]) => [
-          `builtIn:${name}`,
+          scriptModuleSpecifier(name),
           source,
         ]),
       ),

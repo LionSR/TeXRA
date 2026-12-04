@@ -28,6 +28,7 @@ import {
   type ToolFileAttachment,
   type ToolResultPayload,
   SCRIPT_TOOL_NAME,
+  scriptModuleSpecifier,
 } from '@shared/schemas';
 import { executed } from '@tools/core/result';
 import { WAKE_TOOL_NAME } from '@tools/WakeTool';
@@ -119,7 +120,7 @@ const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
     const [name] = args.success;
     // A tool's declaration, or the source of a module the script may import
     // (a program's included), by its specifier or its bare name.
-    const specifier = [name, `builtIn:${name}`].find((key) =>
+    const specifier = [name, scriptModuleSpecifier(name)].find((key) =>
       Object.hasOwn(modules, key),
     );
     const declaration =

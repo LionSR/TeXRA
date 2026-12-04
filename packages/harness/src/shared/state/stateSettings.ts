@@ -5,6 +5,8 @@ import {
   decodingDefault,
   ActiveSkillSourceScopeSchema,
   QualifiedSkillNameSchema,
+  scriptModuleSpecifier,
+  ScriptModuleSpecifierSchema,
 } from '@shared/schemas';
 
 // Local imports - shared constants & state keys
@@ -168,8 +170,8 @@ export const GOAL_STRATEGY_SETTING = {
   key: 'goal.strategy',
   slot: 'config',
   schema: decodingDefault(
-    Schema.String.check(Schema.isPattern(/^builtIn:[A-Za-z0-9_-]+$/)),
-    'builtIn:goal',
+    ScriptModuleSpecifierSchema,
+    scriptModuleSpecifier('goal'),
   ),
   configTarget: 'global',
   title: 'Goal strategy',
