@@ -116,12 +116,12 @@ interface RunDecorator {
   readonly label: string;
 }
 
-const RUN_DECORATORS = {
-  task: { icon: 'cube', label: 'Document task' },
-  chat: { icon: 'screwdriver-wrench', label: 'Chat' },
-  process: { icon: 'terminal', label: 'Command' },
-  script: { icon: 'code', label: 'Script' },
-} as const satisfies Record<string, RunDecorator>;
+const RUN_DECORATORS = Object.freeze({
+  task: Object.freeze({ icon: 'cube', label: 'Document task' }),
+  chat: Object.freeze({ icon: 'screwdriver-wrench', label: 'Chat' }),
+  process: Object.freeze({ icon: 'terminal', label: 'Command' }),
+  script: Object.freeze({ icon: 'code', label: 'Script' }),
+} as const satisfies Record<string, RunDecorator>);
 
 /** A program's run is a document task; any other agent run is a chat. */
 function runDecorator(run: RunView): RunDecorator {
