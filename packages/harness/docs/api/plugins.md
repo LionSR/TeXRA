@@ -419,6 +419,23 @@ interface CallRequests {
 }
 ```
 
+## cappedBackoff
+
+Cap an `inner` backoff `Schedule` at a ceiling: wait as `inner` says, but
+never longer than `cap` between attempts. `Schedule.min` takes the shorter
+of the two delays, so once `inner`'s delay grows past `cap` the fixed `cap`
+wins — the idiomatic way to ceiling an exponential schedule.
+
+The `inner` schedule carries the growth and any jitter; a caller that wants
+to stop retrying adds its own `Schedule.upTo(...)` at the use site.
+
+```ts
+function cappedBackoff<E = never, R = never>(
+  inner: Schedule.Schedule<Duration.Duration, unknown, E, R>,
+  cap: Duration.Input,
+): Schedule.Schedule<Duration.Duration, unknown, E, R>
+```
+
 ## CellError
 
 What a run cell's commits and re-reads fail with.

@@ -66,6 +66,7 @@ import {
   TexraRpcs,
   type ServiceInfo,
 } from './protocol';
+import { cappedBackoff } from '@texra-ai/worldline/plugins';
 import type { GlobalValues } from '@texra-ai/worldline/plugins';
 import type { SocketError } from 'effect/socket/Socket';
 
@@ -833,10 +834,10 @@ export const linkRejections = (link: ServiceLink): Stream.Stream<string> =>
 
 /** Between attempts to reach a service that went away: from half a second,
  *  growing, never more than ten seconds apart. */
-const RECONNECT = Schedule.min([
+const RECONNECT = cappedBackoff(
   Schedule.exponential('500 millis'),
-  Schedule.spaced('10 seconds'),
-]);
+  '10 seconds',
+);
 
 /** How many starts in a row may fail before the link gives up. */
 const FAILED_STARTS = 3;

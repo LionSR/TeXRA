@@ -17,6 +17,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 import { logFailure } from '@logger/effectLog';
+import { cappedBackoff } from '@utils/core/backoffSchedule';
 import type { CurrentValues } from '@shared/session/database';
 import type { ValueFamily, ValuesChange } from '@shared/session/valueFamily';
 import { UPSERT_KINDS, VALUE_KINDS, type SqlRow } from './rowCodec';
@@ -51,10 +52,10 @@ const requestedKeys = (keys: readonly string[]) =>
 /** A failed change read's backoff: 250 ms doubling, at most 30 s, eight
  *  times, so it ends after about a minute. */
 const READ_RETRIES = 8;
-const READ_RETRY = Schedule.min([
+const READ_RETRY = cappedBackoff(
   Schedule.exponential('250 millis'),
-  Schedule.spaced('30 seconds'),
-]).pipe(Schedule.upTo({ times: READ_RETRIES }));
+  '30 seconds',
+).pipe(Schedule.upTo({ times: READ_RETRIES }));
 
 /**
  * A read that tells whether something changed (this module's feed, and the

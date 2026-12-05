@@ -20,6 +20,7 @@ import { HttpClient, HttpClientError, HttpClientRequest } from 'effect/http';
 
 import { UsageLog, UsageRecordSchema } from '@texra-ai/worldline/host';
 import {
+  cappedBackoff,
   randomizedExponentialBackoff,
   Settings,
   withLogChannel,
@@ -510,10 +511,10 @@ export const usageLogLayer = (
 
       // Randomized, so installs that failed together during an outage do
       // not all retry at the same instants.
-      const backoff = Schedule.min([
+      const backoff = cappedBackoff(
         randomizedExponentialBackoff(FLUSH_INTERVAL),
-        Schedule.spaced(MAX_RETRY_DELAY),
-      ]);
+        MAX_RETRY_DELAY,
+      );
 
       /**
        * A flush nobody awaits: the periodic one and the batch-size trigger. An
