@@ -95,10 +95,14 @@ The only recurring idioms found were sub-threshold or coupling-costly:
 
 ### Inconsistent patterns / options / silent degradation — none
 
-`catch {}`: zero matches repo-wide (unchanged). `catchDecoding`: four sites, all
-over external/network/subprocess responses (`updateChecker.ts:165` brew stdout,
-`jwtDecode.ts:17`, `chatgptProvider.ts:141`, `xaiProvider.ts:117`), none over
-persisted data. Event-dropping `default: return`: zero matches. Ownership probes
+`catch {}`: zero matches in any package `src/` (the scouts' scope); two sites
+exist in CLI dev scripts (`packages/cli/scripts/validate-run.mjs:492`,
+uncommented, and `packages/cli/scripts/build-bundle.mjs:151`, inside a
+generated-script string literal) — neither shipped runtime code, but recorded
+here so a future audit re-checks them rather than trusting a "zero" claim.
+`catchDecoding`: four sites, all over external/network/subprocess responses
+(`updateChecker.ts:165` brew stdout, `jwtDecode.ts:17`, `chatgptProvider.ts:141`,
+`xaiProvider.ts:117`), none over persisted data. Event-dropping `default: return`: zero matches. Ownership probes
 (`reasoningChoice`, `modelSettings`, the model/route error owners,
 `defineSubscriptionProvider`, `RUN_MODEL_REASONS`) each resolved to a single
 documented owner. `HistoryQueryRefused.reason` looked like a message-not-kind
