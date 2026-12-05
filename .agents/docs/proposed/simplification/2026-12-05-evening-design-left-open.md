@@ -204,3 +204,118 @@ Checked and left:
   the current view has not applied yet is the generic one. Reading it from
   the request's read would change wording for a closed run, which the cold
   read no longer holds.
+
+## The model codecs
+
+The three wire codecs in `packages/llm/src/api/` (Anthropic Messages,
+Google Interactions, OpenAI Responses over HTTP and WebSocket), their
+shared assembly (`assembleTurn.ts`, `parts.ts`), the history every codec
+lowers (`replayableHistory`, `packages/llm/src/message.ts`), the protocol
+table (`packages/llm/src/protocol.ts`) and the turn types
+(`packages/llm/src/turn.ts`). The codecs already report in one part
+vocabulary that one assembly reads; the problems found were rules a
+codec restated beside that shared owner.
+
+Landed, one commit each:
+
+- `replayableHistory` refuses reasoning or provider evidence in content
+  another protocol (or no model) wrote; the three codecs' own copies of
+  that refusal, two type-dead evidence-kind tests and Google's repeat of
+  the schema's distinct-call-id check are gone. The same requests fail
+  with the same kind; the refusal's message is now one shared text.
+- The finish part is the one terminal mark: `finishes` (`parts.ts`)
+  replaces Anthropic's `stopped` flag and the Responses decoder's
+  `{ parts, terminal }` wrapper (`ResponseEventParts`).
+- A continuation finalizer returns the turn it anchors: Google's split
+  `googleContinuation` and its closure are one function, and the
+  Responses finalizer lost a `sameModelOrigin` guard no caller can fail.
+- One name per protocol configuration type: `ConfigurationOf` lives in
+  `turn.ts` alone; `configuration.ts`'s copy and the Responses vendor
+  rules' `ResponsesConfiguration` alias are gone.
+- The Responses usage micro-file (`openaiResponsesUsage.ts`) folded into
+  its wire file and codec, as the other two protocols keep theirs.
+- The codecs name `InputPart` and `Part` instead of `Parameters<typeof …>`
+  chains and a restated `TurnResult['content'][number]`.
+- `confirmCancelled`, a single-caller helper, is read where the
+  background cancel asks.
+
+Open:
+
+1. **Google lowers the whole covered prefix to count its steps, twice per
+   continued turn.** `invocationInput` lowers the prefix only to compare
+   its length with the anchor's `coveredSteps`
+   (`packages/llm/src/api/googleInteractions.ts:258`), and
+   `withContinuation` lowers the new prefix again to store that count
+   (`googleInteractions.ts:536`), re-parsing every past call's arguments
+   each time; `prepareTurn` and `streamTurn` each run the first. Responses
+   counts its prefix without lowering it (`coveredItemCount`,
+   `packages/llm/src/api/openaiResponsesLower.ts`). A Google step count
+   must reproduce the lowering's merging rule exactly (a context update
+   and a carried tool attachment join the adjacent `user_input` step), and
+   `coveredSteps` is stored in every Google continuation, so a count that
+   differs from today's lowering by one refuses every stored anchor. Take
+   it with a check that the counted and lowered lengths agree over the
+   suite's histories, as its own change.
+2. **The Anthropic codec narrows the taken image type twice.**
+   `takesImageInput` answers, then `Schema.is(ImageMimeTypeSchema)` only
+   types the literal for the SDK
+   (`packages/llm/src/api/anthropicMessages.ts:82`). Still open from
+   `2026-12-04-ownership-left-open.md`: a table typed per protocol would
+   be a generic over the table for one caller.
+3. **An image the history holds is not asked about again after a model
+   switch** (`providerMessages`,
+   `packages/harness/src/agent/runtime/providerMessages.ts:346`). Still
+   open: replacing a part there would no longer match its rows for the
+   recorded request check, so it is not a clean fix in this area.
+4. **A forced tool choice is accepted or refused in three places.**
+   `forcedToolChoice` answers the harness
+   (`packages/llm/src/api/configuration.ts:230`); Anthropic refuses by its
+   controls schema's `'auto'` literal (`packages/llm/src/turn.ts:153`, a
+   generic "resolves to no supported turn" message); Responses refuses at
+   lowering (`packages/llm/src/api/openaiResponsesRequest.ts:81`, the
+   `lower` step of `resolveTurn` and again at each stream), with a
+   message of its own.
+   One refusal in `resolveTurn` from the configuration's answer needs the
+   configuration passed to it; decide whether a stored turn's re-lowering
+   should keep its own check before moving it.
+5. **A missing total is derived on one protocol only.** Anthropic sums
+   input and output into `totalTokens`
+   (`packages/llm/src/api/anthropicMessages.ts:300`); Google and Responses
+   keep a missing total as `null` (`googleInteractions.ts:371`,
+   `openaiResponsesCodec.ts:124`). One rule would change what a Zhipu or
+   Google turn's usage decodes to, so it needs a decision first.
+6. **A harness suite reaches llm internals by relative path.**
+   `packages/harness/test/common/SdkErrorUtils.vitest.ts:8-10` imports
+   `openaiFailure`, `judgeFailure` and `ModelError` from
+   `../../../llm/src/...`; it tests llm's verdict, so it belongs in an llm
+   suite.
+
+Checked and left:
+
+- **`IMAGE_LIMITS`'s identical rows**: refused in
+  `2026-11-30-data-structures-left-open.md` (the per-protocol table waits
+  for each protocol's own numbers).
+- **Ending Google's stream at its finish part too**: Google reads to EOF
+  and fails on data after `interaction.completed`; taking until the
+  finish would drop that check and cancel the body instead of draining
+  it.
+- **The Responses decoder as one tagged union with `decodeStreamEvent`**:
+  the sequence check runs before the type today, and each family of
+  events fails with its own message; a union would reorder which failure
+  a malformed event reports and which are retryable.
+- **The Responses continuation check passes `continuation.origin` as its
+  own binding** (`openaiResponsesLower.ts:236`, with the real check at
+  `:242`): passing the binding's `originOf` instead would fingerprint a
+  configuration's deployment object as given, while the anchor was
+  fingerprinted from the decoded result origin, so an embedder's extra
+  deployment key would refuse its own anchors.
+- **The verdict's single-caller helpers** (`kindOf`, `scopeOf`,
+  `messageOf`, `notRetryable`, `packages/llm/src/api/verdict.ts`): named
+  decisions over one reply, beside quota code this sweep does not touch.
+- **`blockPart`, `deltaPart` and `threadRejection`**: single-caller, but
+  each is a whole decoding switch; inlining them only lengthens the wire
+  readers.
+- **The message-thread map and the upload digest memo**
+  (`anthropicThreads.ts`, `uploadCache.ts`): the thread map is taken by
+  prefix scan, not by key, and the memo is synchronous; neither is an
+  Effect `Cache`.
