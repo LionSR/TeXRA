@@ -213,7 +213,8 @@ const runEndOf = Effect.fn('runEndOf')(function* (
     outcome,
     ...(error !== undefined ? { error } : {}),
     ...(usage !== undefined ? { usage } : {}),
-    ...(exit !== null
+    // The facts hold the run's latest exit: only this activation's is its.
+    ...(exit !== null && during(exit.commit)
       ? { exit: { code: exit.code, timedOut: exit.timedOut } }
       : {}),
     output,
