@@ -189,6 +189,9 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
               arguments: yield* parseOutboundToolArguments(part.argumentsText),
             });
             break;
+          default:
+            // A new part kind fails to compile here, not drops silently.
+            part satisfies never;
         }
       }
     }
