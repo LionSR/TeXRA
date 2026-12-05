@@ -73,20 +73,30 @@ function defaultFormatLatexReference(refType: string, label: string): string {
   return `<span class="latex-ref clickable-link" data-label="${safeAttrLabel}" role="button" tabindex="0">\\${refType}{${safeTextLabel}}</span>`;
 }
 
-/** Sets each `\ref`-like command aside as the markup `format` gives it. */
+/** Sets each `\ref`-like command aside as the markup `format` gives it.
+ *  `restoreSource` puts the command itself back, for text a math engine
+ *  typesets: markup means nothing to it. */
 function protectLatexReferences(
   content: string,
   format: LatexReferenceFormatter,
-): { content: string; restore: (value: string) => string } {
+): {
+  content: string;
+  restore: (value: string) => string;
+  restoreSource: (value: string) => string;
+} {
   const formatted: string[] = [];
+  const sources: string[] = [];
   const tag = selectPlaceholderTag(content, 'LATEX-REF');
   return {
     content: content.replaceAll(
       /\\(ref|cref|eqref)\{([^}]+)\}/g,
-      (_match, refType: string, label: string) =>
-        holdPlaceholder(formatted, tag, format(refType, label)),
+      (match, refType: string, label: string) => {
+        sources.push(match);
+        return holdPlaceholder(formatted, tag, format(refType, label));
+      },
     ),
     restore: placeholderRestorer(tag, formatted),
+    restoreSource: placeholderRestorer(tag, sources),
   };
 }
 
@@ -117,8 +127,11 @@ export function createMarkdownProcessor(
     // Protect in widening order (refs → math spans → stray macros); restore in
     // reverse so a ref placeholder revealed inside a restored span is still
     // formatted. After span protection, only out-of-span macros remain to net.
-    const { content: refProtected, restore: restoreReferences } =
-      protectLatexReferences(source, format);
+    const {
+      content: refProtected,
+      restore: restoreReferences,
+      restoreSource: restoreLatexReferenceSources,
+    } = protectLatexReferences(source, format);
     const mathProtection = config.protectLatexMath
       ? protectLatexMathSpansWithEnvironment(
           refProtected,
@@ -141,6 +154,7 @@ export function createMarkdownProcessor(
 
     const rendered = config.renderer.render(formatted, {
       restoreProtectedLatex,
+      restoreLatexReferenceSources,
     });
     const result = restoreProtectedLatex(rendered);
 

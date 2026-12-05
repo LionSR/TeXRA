@@ -30,6 +30,14 @@ describe('renderMarkdownHtml security', () => {
     expect(doc.querySelector('img')).toBeNull();
   });
 
+  it('shows a reference inside math as its label', () => {
+    const doc = renderToDocument(String.raw`as in $a \eqref{eq:main}$`);
+    for (const mathml of doc.querySelectorAll('.katex-mathml')) mathml.remove();
+
+    expect(doc.body.textContent).toContain('(eq:main)');
+    expect(doc.body.textContent).not.toContain('LATEX');
+  });
+
   it('keeps a macro one message defines out of the next message', () => {
     renderToDocument(String.raw`$\gdef\leaked{LEAKED}\leaked$`);
     const next = renderToDocument(String.raw`$\leaked$`);
