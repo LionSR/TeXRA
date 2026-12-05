@@ -54,19 +54,17 @@ interface BindPlan {
 }
 
 /**
- * The reasoning `config` asks for on `plan`'s route, its substitution logged.
- * The model options decide it with the same inputs (`routeReasoningOf`), so
- * a picker shows what this sends.
+ * The reasoning `plan`'s config asks for on its route, its substitution
+ * logged. The model options decide it with the same inputs
+ * (`routeReasoningOf`), so a picker shows what this sends.
  */
-const reasoningOf = Effect.fn('binding.reasoning')(function* (
-  plan: BindPlan,
-  config: ModelConfig,
-) {
+const reasoningOf = Effect.fn('binding.reasoning')(function* (plan: BindPlan) {
+  const { requested } = plan;
   const choice = yield* Effect.fromResult(
     decideReasoning(
-      config,
+      requested,
       plan.ask,
-      plan.settings.reasoningLevels[config.ref],
+      plan.settings.reasoningLevels[requested.ref],
       plan.decision.route,
     ),
   ).pipe(Effect.mapError(RouteUnavailable.of));
@@ -132,7 +130,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
         message: `Model ${request.modelId} runs on the validation model, which this build does not carry.`,
       });
     }
-    yield* reasoningOf(plan, requested);
+    yield* reasoningOf(plan);
     return {
       ...commonOf(plan),
       ...canned.value.bind(requested),
@@ -164,7 +162,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   // What the credential is: a provider key (a key plan's included), or the
   // session plan it signs in to.
   const credentialKind = route.kind === 'session' ? route.plan : route.kind;
-  const reasoning = yield* reasoningOf(plan, requested);
+  const reasoning = yield* reasoningOf(plan);
   const bound = yield* bindWireModel({
     model: requested,
     route,
