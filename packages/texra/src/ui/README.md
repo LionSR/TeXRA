@@ -127,6 +127,13 @@ supervise each step. Every surface serves one of these:
   `.input-plain` is the only other skin. It is a search that owns a whole
   band (the command palette), with no box and no halo.
 
+- **Shown on hover.** A control drawn only while its row is pointed at or
+  focused rests at `opacity: var(--opacity-hover-reveal)`
+  (`styles/litStyles.ts`), which a screen with nothing to hover sets to
+  full. No component writes its own `@media (hover: none)`.
+- **A filter over a list.** Focus stays in the field; its keydown is
+  `handleFilterListKey` (`wa/keyActivation.ts`), and the field names the
+  active row with `aria-activedescendant`.
 - **Drop targets.** A file drop zone takes `.is-drag-active` from its
   `FileDropController` and the one skin in `dropTargetStyles`
   (`styles/commonViewStyles.ts`); it never paints its own drag outline.
