@@ -58,6 +58,7 @@ import type {
 import type { LeanServerInfo } from '../leanServerInfo';
 import {
   LeanFileUnreadable,
+  LeanStartError,
   LspRangeSchema,
   type FetchDiagnosticsResult,
 } from '../leanTypes';
@@ -113,15 +114,6 @@ class LeanSessionNotRunning extends Schema.TaggedError<LeanSessionNotRunning>()(
 ) {
   override readonly message = 'Lean session is not running';
 }
-
-/** The server could not be spawned or did not complete `initialize`. */
-export class LeanStartError extends Schema.TaggedError<LeanStartError>()(
-  'LeanStartError',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
 
 /** A call that opens a file and sends it only notifications. */
 type LeanFileError = LeanSessionNotRunning | LeanFileUnreadable;
