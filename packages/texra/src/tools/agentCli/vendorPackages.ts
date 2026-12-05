@@ -182,11 +182,12 @@ interface ResolveBinaryConfig {
     platformPkgDir: string,
   ): Effect.Effect<string | undefined, never, FileSystem.FileSystem>;
   /**
-   * Global npm-prefix package roots to resolve the platform package from,
-   * given the detected `npm prefix -g`. Each root is passed to Node module
-   * resolution; the first that resolves a platform package + binary wins.
+   * The package a global npm install puts under `npm prefix -g` (e.g.
+   * `@openai/codex`), whose directory the platform packages are resolved
+   * from: `<prefix>/lib/node_modules/<pkg>` on POSIX, `<prefix>/node_modules/<pkg>`
+   * on Windows.
    */
-  globalPrefixRoots(prefix: string): readonly string[];
+  readonly globalPackage: string;
   /** Command name for the PATH lookup (e.g. `claude`, `codex`). */
   readonly pathCommand: string;
 }
@@ -249,8 +250,12 @@ const resolveBinary = Effect.fn('vendorPackages.resolveBinary')(function* (
   });
   const prefix = prefixResult.success ? prefixResult.stdout : undefined;
   if (prefix) {
+    const packagePath = config.globalPackage.split('/');
     const found = yield* Effect.findFirstFilter(
-      config.globalPrefixRoots(prefix),
+      [
+        path.join(prefix, 'lib', 'node_modules', ...packagePath),
+        path.join(prefix, 'node_modules', ...packagePath),
+      ],
       (root) =>
         resolveBinaryFromBase(root, config).pipe(
           Effect.map(Result.fromNullishOr(() => undefined)),

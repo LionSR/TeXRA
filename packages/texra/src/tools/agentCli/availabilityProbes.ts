@@ -84,7 +84,6 @@ export const probeSdkBinaryStatus = Effect.fn('probeSdkBinaryStatus')(
     /** What the missing binary is called in the status line. */
     binaryLabel: string;
     install: InstallCommands;
-    classifyImportError?: (msg: string) => string | undefined;
   }): Effect.fn.Return<
     SdkBinaryStatus,
     ToolProbeFailed,
@@ -97,11 +96,9 @@ export const probeSdkBinaryStatus = Effect.fn('probeSdkBinaryStatus')(
         onSuccess: () => undefined,
         onFailure: (cause) => {
           const message = toErrorMessage(cause);
-          if (causeChain(cause).some(isModuleNotFoundError)) return message;
-          return (
-            config.classifyImportError?.(message) ??
-            `${config.importFailedLabel}: ${message}`
-          );
+          return causeChain(cause).some(isModuleNotFoundError)
+            ? message
+            : `${config.importFailedLabel}: ${message}`;
         },
       }),
     );

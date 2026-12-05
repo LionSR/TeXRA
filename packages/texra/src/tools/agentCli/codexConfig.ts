@@ -20,7 +20,6 @@ import {
   type ToolError,
   logFailure,
   withLogChannel,
-  type StateReadFailed,
   withPerKeyLane,
   type PerKeyLane,
 } from '@texra-ai/worldline/plugins';
@@ -90,11 +89,7 @@ export const codexRun = Effect.fn('codexConfig.codexRun')(function* (
     readonly model?: string | null;
     readonly effort?: AgentCliEffort | null;
   },
-): Effect.fn.Return<
-  CodexRun,
-  ToolError | StateReadFailed,
-  ChildProcessSpawner
-> {
+): Effect.fn.Return<CodexRun, ToolError, ChildProcessSpawner> {
   const selection = yield* selectAgentCliModel(
     input.model ?? CODEX_DEFAULT_MODEL,
     CODEX_MODEL_RULE,
@@ -127,14 +122,17 @@ export const codexRun = Effect.fn('codexConfig.codexRun')(function* (
 // ============================================================================
 
 /** The levels each binary and slug answered, kept for the process: a probe
- *  is a spawn of up to five seconds. */
+ *  is a spawn of up to five seconds. `lanes` holds one probe per key at a
+ *  time. */
 const CodexRouteEfforts = Context.Reference(
   '@texra-ai/texra/tools/CodexRouteEfforts',
   {
-    defaultValue: () => new Map<string, readonly ReasoningEffort[]>(),
+    defaultValue: () => ({
+      answered: new Map<string, readonly ReasoningEffort[]>(),
+      lanes: new Map<string, PerKeyLane>(),
+    }),
   },
 );
-const codexRouteEffortLanes = new Map<string, PerKeyLane>();
 
 /** Just the shape `catalogEfforts` depends on — a `models` array. Model
  *  entries stay `unknown` here and only the one for the asked slug is
@@ -187,8 +185,8 @@ const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
   slug: string,
   key: string,
 ): Effect.fn.Return<readonly ReasoningEffort[], never, ChildProcessSpawner> {
-  const codexRouteEffortsByKey = yield* CodexRouteEfforts;
-  const cached = codexRouteEffortsByKey.get(key);
+  const { answered } = yield* CodexRouteEfforts;
+  const cached = answered.get(key);
   if (cached != null) return cached;
 
   const result = yield* executeCommand(
@@ -224,7 +222,7 @@ const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
       }),
       withLogChannel(CHANNEL),
     );
-    codexRouteEffortsByKey.set(key, UNPROBED_ROUTE_EFFORTS);
+    answered.set(key, UNPROBED_ROUTE_EFFORTS);
     return UNPROBED_ROUTE_EFFORTS;
   }
   const efforts = catalogEfforts(result.stdout, slug);
@@ -235,7 +233,7 @@ const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
     )({ binaryPath, slug });
     return UNPROBED_ROUTE_EFFORTS;
   }
-  codexRouteEffortsByKey.set(key, efforts);
+  answered.set(key, efforts);
   return efforts;
 });
 
@@ -254,7 +252,8 @@ const codexRouteEfforts = Effect.fn('codexConfig.codexRouteEfforts')(function* (
 ): Effect.fn.Return<readonly ReasoningEffort[], never, ChildProcessSpawner> {
   if (!binaryPath) return UNPROBED_ROUTE_EFFORTS;
   const key = `${binaryPath}\0${slug}`;
+  const { lanes } = yield* CodexRouteEfforts;
   return yield* probeRouteEfforts(binaryPath, slug, key).pipe(
-    withPerKeyLane(codexRouteEffortLanes, key),
+    withPerKeyLane(lanes, key),
   );
 });

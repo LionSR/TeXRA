@@ -162,7 +162,6 @@ The exact error message is shown inline on the row, below its description. Read 
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `@openai/codex-sdk package not found`          | Reinstall TeXRA (in a source checkout, run `corepack pnpm install`), then **Re-check**.                                                 |
 | `Codex SDK loaded but native binary not found` | Run the install command the message names in the same environment as the extension host. On Windows, follow the **Windows** note above. |
-| `Platform not supported`                       | Codex provides native binaries for Linux, macOS, and Windows (`x64` / `arm64`). On other hosts, use WSL.                                |
 
 **`codex login` opens a terminal but nothing happens.** The button runs `codex login` in a fresh integrated terminal. Focus the terminal and press **Enter** if the browser didn't open, or paste the login URL manually.
 

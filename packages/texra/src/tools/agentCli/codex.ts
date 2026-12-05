@@ -10,33 +10,41 @@
  * The Codex CLI handles its own auth (~/.codex/auth.json from `codex login`,
  * OPENAI_API_KEY, config files).
  *
+ * The cards a turn opens for its commands, file changes, MCP calls, thread
+ * and the turn itself are built here, beside the stream that opens them.
+ *
  * Requires the Codex CLI binary, gated by the availability check in
  * codexPlugin.ts.
  */
 
 // Third-party imports
-import { Effect, Schema, Stream } from 'effect';
+import { Duration, Effect, Schema, Stream } from 'effect';
 
 // Local imports
 import { type WorkspaceRoots } from '@texra-ai/worldline';
 import {
   asToolError,
   ChildRuns,
+  defineTool,
+  optionalInput,
   ToolContext,
-} from '@texra-ai/worldline/plugins';
-import {
-  type TokenUsageStats,
-  type ToolUseLog,
-  type ToolCallStatus,
-  MESSAGE_TYPES,
-} from '@texra-ai/worldline/schemas';
-import {
   ToolError,
+  withLogChannel,
   type AgentTrace,
   type ToolCardHandle,
-  optionalInput,
 } from '@texra-ai/worldline/plugins';
-import { buildAgentWorkspaceOptions } from '@texra/tools/agentCli/agentWorkspaceOptions';
+import {
+  collapseWhitespace,
+  getBasename,
+  MESSAGE_TYPES,
+  previewLabel,
+  type McpToolOutput,
+  type TokenUsageStats,
+  type ToolCallStatus,
+  type ToolCard,
+  type ToolUseLog,
+} from '@texra-ai/worldline/schemas';
+import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 
 // Local file imports
 import { openCodexClient } from './codexImport';
@@ -45,28 +53,23 @@ import { CODEX_DEFAULT_MODEL, CODEX_MODELS, codexRun } from './codexConfig';
 import { CodexThreads } from './agentCliSessionStores';
 import {
   agentCliTool,
+  buildAgentWorkspaceOptions,
   StreamedToolCards,
   type AgentCliTurn,
 } from './agentCliShared';
-import {
-  CODEX_AGENT_NAME,
-  buildCodexCommandToolLog,
-  buildCodexFileChangeToolLog,
-  buildCodexMcpToolLog,
-  buildCodexThreadToolLog,
-  buildCodexTurnToolLog,
-  codexCallCard,
-} from './codexShared';
-import { defineTool, withLogChannel } from '@texra-ai/worldline/plugins';
 
 // Third-party type imports (import/order places these after local imports)
 import type {
+  CommandExecutionItem,
+  FileChangeItem,
+  McpToolCallItem,
   RunResult,
   SandboxMode,
   Thread,
   ThreadEvent,
   ThreadItem,
   ThreadOptions,
+  ThreadStartedEvent,
 } from '@openai/codex-sdk';
 
 // ============================================================================
@@ -94,13 +97,237 @@ const CodexInputSchema = Schema.Struct({
 
 type CodexInput = typeof CodexInputSchema.Type;
 
+// ============================================================================
+// Cards
+// ============================================================================
+
+/** The tool's name, and the agent and driving tool its runs carry. */
+const CODEX_AGENT_NAME = 'codex';
+
+/** The tool names of the cards a Codex turn reports beside its commands and
+ *  MCP calls: its file changes, its thread, and the turn itself. */
+const CODEX_FILE_CHANGE_TOOL = 'codex_patch';
+const CODEX_THREAD_TOOL = 'codex_thread';
+const CODEX_TURN_TOOL = 'codex_turn';
+
+/**
+ * The card of a `codex` call: its prompt, and a badge when it continues an
+ * existing thread.
+ */
+function codexCallCard(input: {
+  readonly prompt: string;
+  readonly thread_id?: string | null;
+}): ToolCard {
+  const badges = input.thread_id ? ['follow-up'] : [];
+  return {
+    title: CODEX_AGENT_NAME,
+    sections: [
+      ...(input.prompt
+        ? [{ kind: 'text' as const, label: 'Prompt:', text: input.prompt }]
+        : []),
+      ...(badges.length > 0
+        ? [{ kind: 'badges' as const, label: 'Mode:', badges }]
+        : []),
+    ],
+  };
+}
+
+type CodexFileChange = FileChangeItem['changes'][number];
+type CodexCommandToolLogOptions = Pick<
+  CommandExecutionItem,
+  'command' | 'aggregated_output' | 'exit_code' | 'status'
+>;
+/** The card status of a Codex item: live while it runs, then its outcome. */
+function codexCardStatus(inProgress: boolean, failed: boolean): ToolCallStatus {
+  if (inProgress) return 'in_progress';
+  return failed ? 'failed' : 'completed';
+}
+
+/** Normalize Codex command execution events for the native bash tool card. */
+function buildCodexCommandToolLog(
+  options: CodexCommandToolLogOptions,
+): ToolUseLog {
+  const isError =
+    options.status === 'failed' ||
+    (options.exit_code != null && options.exit_code !== 0);
+  const toolStatus = codexCardStatus(options.status === 'in_progress', isError);
+  const command = options.command.trim();
+  const exitInfo =
+    options.exit_code == null
+      ? options.status?.trim() || 'completed'
+      : `exit ${options.exit_code}`;
+  const output =
+    options.aggregated_output.trimEnd() ||
+    (toolStatus === 'in_progress' ? '' : `(${exitInfo})`);
+
+  return {
+    toolName: 'bash',
+    summary: previewLabel(collapseWhitespace(command || 'command')),
+    input: { command: options.command },
+    ...(output && { output }),
+    ...(options.exit_code != null && { exitCode: options.exit_code }),
+    ...(isError && { error: `Command failed (${exitInfo})` }),
+    status: toolStatus,
+  };
+}
+
+/**
+ * Normalize and summarize Codex file-change events for the native tool-use
+ * UI, at `status` (`in_progress` while the item runs). The builder owns the
+ * outcome, like the command and MCP builders: a failed patch stays `failed`
+ * even when the completed item asks for `completed`.
+ */
+function buildCodexFileChangeToolLog(
+  item: Pick<FileChangeItem, 'changes' | 'status'>,
+  status: ToolCallStatus,
+): ToolUseLog | null {
+  const dedupedChanges: CodexFileChange[] = [];
+  const seen = new Set<string>();
+
+  for (const change of item.changes) {
+    const filePath = change.path?.trim();
+    const kind = change.kind;
+    if (!filePath || !kind) continue;
+
+    const key = `${kind}\u0000${filePath}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    dedupedChanges.push({ path: filePath, kind });
+  }
+
+  if (dedupedChanges.length === 0) {
+    return null;
+  }
+
+  const patchFailed = item.status === 'failed';
+  const summary =
+    dedupedChanges.length === 1
+      ? `${patchFailed ? 'failed ' : ''}${dedupedChanges[0].kind} ${getBasename(dedupedChanges[0].path)}`
+      : `${dedupedChanges.length} file changes${patchFailed ? ' failed' : ''}`;
+
+  return {
+    toolName: CODEX_FILE_CHANGE_TOOL,
+    summary,
+    input: { changes: dedupedChanges, patchStatus: item.status },
+    card: {
+      title: 'Codex Files',
+      sections: [
+        ...(item.status
+          ? [{ kind: 'status' as const, label: 'Status:', status: item.status }]
+          : []),
+        {
+          kind: 'fileList',
+          label: 'Files:',
+          files: dedupedChanges.map(({ path, kind }) => ({ path, note: kind })),
+        },
+      ],
+    },
+    ...(patchFailed && { error: 'Patch apply failed' }),
+    status: patchFailed ? 'failed' : status,
+  };
+}
+
+function buildCodexMcpToolLog(item: McpToolCallItem): ToolUseLog {
+  const contentBlocks = item.result?.content ?? [];
+  const output: McpToolOutput = {
+    status: item.status,
+    ...(item.result?.structured_content !== undefined && {
+      structuredContent: item.result.structured_content,
+    }),
+    ...(contentBlocks.length > 0 && {
+      contentBlocks,
+    }),
+  };
+
+  return {
+    toolName: buildMcpToolName(item.server, item.tool),
+    input: item.arguments,
+    output,
+    ...(item.error && { error: item.error.message }),
+    status: codexCardStatus(item.status === 'in_progress', item.error != null),
+  };
+}
+
+function buildCodexThreadToolLog(event: ThreadStartedEvent): ToolUseLog {
+  return {
+    toolName: CODEX_THREAD_TOOL,
+    summary: 'Created',
+    input: { threadId: event.thread_id },
+    card: {
+      title: 'Codex Thread',
+      sections: [
+        { kind: 'identifier', label: 'Thread ID:', value: event.thread_id },
+      ],
+    },
+    status: 'completed',
+  };
+}
+
+/** Human-readable label for a Codex turn state. */
+function codexTurnSummary(state: ToolCallStatus): string {
+  switch (state) {
+    case 'in_progress':
+      return 'Running';
+    case 'failed':
+      return 'Failed';
+    case 'completed':
+      return 'Completed';
+  }
+}
+
+function buildCodexTurnToolLog({
+  state,
+  wallTimeMs,
+  error,
+}: {
+  state: ToolCallStatus;
+  wallTimeMs?: number;
+  error?: string;
+}): ToolUseLog {
+  const roundedMs =
+    wallTimeMs == null ? undefined : Math.max(0, Math.round(wallTimeMs));
+  return {
+    toolName: CODEX_TURN_TOOL,
+    summary: codexTurnSummary(state),
+    input: { state, ...(roundedMs != null && { wallTimeMs: roundedMs }) },
+    card: {
+      title: 'Codex Turn',
+      sections: [
+        { kind: 'status', label: 'State:', status: state },
+        ...(roundedMs
+          ? [
+              {
+                kind: 'text' as const,
+                label: 'Duration:',
+                // Whole seconds, at least 1s: the card's wall-time reading.
+                text: Duration.format(
+                  Duration.millis(
+                    Math.max(1000, Math.floor(roundedMs / 1000) * 1000),
+                  ),
+                ),
+              },
+            ]
+          : []),
+      ],
+    },
+    // A failed turn is a failed card so the progress view shows failure
+    // chrome; the error message is attached when the caller has one (turn.failed
+    // / stream error) but omitted for abort or an early stream end.
+    ...(state === 'failed' && error && { error }),
+    status: state,
+  };
+}
+
+// ============================================================================
+// Streamed turn
+// ============================================================================
+
 /**
  * Log a completed codex thread item that has no tool card, straight to the
  * child stream's logger. Every item type `buildCodexLiveToolLog` renders
  * (command_execution, mcp_tool_call, and a file_change carrying at
  * least one change) is already on screen by the time an item completes: the
- * `item.completed` handler calls this only when `publishCodexItemProgress`
- * reports that it rendered nothing.
+ * `item.completed` handler calls this only for an item it built no card for.
  */
 function logCodexItem(item: ThreadItem, logger: AgentTrace): void {
   switch (item.type) {
@@ -152,37 +379,13 @@ function buildCodexLiveToolLog(
   switch (item.type) {
     case 'command_execution':
       return buildCodexCommandToolLog(item);
-    case 'file_change': {
-      // The builder owns the outcome, like the command and MCP builders: a
-      // failed patch stays `failed` even though `item.completed` asks for
-      // `completed`. Only the live pass may hold it at `in_progress`.
-      const fileLog = buildCodexFileChangeToolLog(item);
-      return fileLog
-        ? {
-            ...fileLog,
-            status: fileLog.status === 'failed' ? 'failed' : status,
-          }
-        : null;
-    }
+    case 'file_change':
+      return buildCodexFileChangeToolLog(item, status);
     case 'mcp_tool_call':
       return buildCodexMcpToolLog(item);
     default:
       return null;
   }
-}
-
-function publishCodexItemProgress(params: {
-  item: ThreadItem;
-  status: ToolCallStatus;
-  cards: StreamedToolCards;
-}): boolean {
-  const { item, status, cards } = params;
-
-  const toolLog = buildCodexLiveToolLog(item, status);
-  if (!toolLog) return false;
-
-  cards.openOrUpdate(item.id, toolLog);
-  return true;
 }
 
 /** A Codex turn's spend in the one usage shape. The SDK reports no cost. */
@@ -263,13 +466,13 @@ function runStreamedTurn(
               if (completed) logger.info(`Codex ${item.type}`, { data: item });
               break;
             }
-            const wasRenderedAsProgress = publishCodexItemProgress({
+            const toolLog = buildCodexLiveToolLog(
               item,
-              status: completed ? 'completed' : 'in_progress',
-              cards: itemCards,
-            });
+              completed ? 'completed' : 'in_progress',
+            );
+            if (toolLog) itemCards.openOrUpdate(item.id, toolLog);
             if (!completed) break;
-            if (!wasRenderedAsProgress) logCodexItem(item, logger);
+            if (!toolLog) logCodexItem(item, logger);
             if (item.type === 'agent_message') responseParts.push(item.text);
             break;
           }

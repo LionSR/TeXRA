@@ -20,22 +20,39 @@
  */
 
 // Third-party imports
-import { Effect, Schema, type Scope, Stream } from 'effect';
+import {
+  Effect,
+  Number as Num,
+  Predicate,
+  Schema,
+  type Scope,
+  Stream,
+} from 'effect';
+
+// Local imports
+import {
+  isClaudeCodeModel,
+  type ModelConfig,
+  type ModelRef,
+} from '@texra-ai/llm';
 import {
   asToolError,
   ChildRuns,
-  ToolContext,
-} from '@texra-ai/worldline/plugins';
-
-// Local imports
-import { MESSAGE_TYPES, type ToolUseLog } from '@texra-ai/worldline/schemas';
-import {
-  ToolError,
-  type AgentTrace,
   defineTool,
   optionalInput,
+  ToolContext,
+  ToolError,
+  withLogChannel,
+  type AgentTrace,
 } from '@texra-ai/worldline/plugins';
-import { buildAgentWorkspaceOptions } from '@texra/tools/agentCli/agentWorkspaceOptions';
+import {
+  collapseWhitespace,
+  MESSAGE_TYPES,
+  previewLabel,
+  type TokenUsageStats,
+  type ToolCallStatus,
+  type ToolUseLog,
+} from '@texra-ai/worldline/schemas';
 
 // Local file imports
 import { ClaudeBackgroundTaskTracker } from './claudeAgentBackgroundTasks';
@@ -47,27 +64,127 @@ import { buildClaudeAgentEnv } from './claudeAgentConfig';
 import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   agentCliTool,
+  buildAgentWorkspaceOptions,
   StreamedToolCards,
   type AgentCliTurn,
 } from './agentCliShared';
-import { AgentCliEffortSchema } from './agentCliModel';
 import {
-  buildClaudeToolUseLog,
-  claudeResultUsage,
-  CLAUDE_AGENT_DEFAULT_MODEL,
-  CLAUDE_AGENT_MODELS,
-  CLAUDE_AGENT_NAME,
-  readClaudeCodeRun,
-} from './claudeAgentShared';
+  AgentCliEffortSchema,
+  agentCliReasoning,
+  listedAgentCliModels,
+  selectAgentCliModel,
+  type AgentCliEffort,
+  type AgentCliModelRule,
+} from './agentCliModel';
 
 // Third-party type imports (import/order places these after local imports)
 import type {
+  EffortLevel,
+  ModelUsage,
   Options as ClaudeAgentSdkOptions,
   PermissionMode,
   SDKAssistantMessage,
   SDKMessage,
+  SDKResultMessage,
   SDKUserMessage,
+  ThinkingConfig,
 } from '@anthropic-ai/claude-agent-sdk';
+
+// ============================================================================
+// Model and effort
+// ============================================================================
+
+/**
+ * Compile-time guard: the agent CLI effort vocabulary
+ * (`AgentCliEffortSchema`) and the SDK's `EffortLevel` union must stay
+ * synchronized in both directions. If the SDK
+ * adds or removes an effort level, this line produces a type error so
+ * `AgentCliEffortSchema` and the SDK type are reviewed together.
+ */
+type _AssertExact<T extends true> = T;
+type _IsExact<A, B> = [A] extends [B]
+  ? [B] extends [A]
+    ? true
+    : false
+  : false;
+
+type _EffortLevelsAligned = _AssertExact<
+  _IsExact<EffortLevel, `${AgentCliEffort}`>
+>;
+
+const CLAUDE_AGENT_NAME = 'claude_code';
+
+const CLAUDE_CODE_MODEL_RULE: AgentCliModelRule = {
+  cli: 'Claude Code',
+  eligible: isClaudeCodeModel,
+  requirement: 'a non-retired Anthropic model',
+};
+
+/** The current models the `claude_code` tool's `model` input lists. */
+const CLAUDE_AGENT_MODELS = listedAgentCliModels(CLAUDE_CODE_MODEL_RULE);
+
+/** The model a Claude Code call runs when it names none. */
+export const CLAUDE_AGENT_DEFAULT_MODEL: ModelRef =
+  'anthropic/claude-sonnet-5-5';
+
+/** What one Claude Code session runs: the SDK's model, effort and thinking. */
+interface ClaudeCodeRun {
+  /** The model's llm-zoo reference, the run's model label. */
+  readonly ref: string;
+  /** The API model ID the SDK takes. */
+  readonly model: string;
+  readonly effort: EffortLevel | undefined;
+  readonly thinking: ThinkingConfig | undefined;
+  /** Why the effort differs from the one asked for, for the run's log. */
+  readonly note: string | undefined;
+}
+
+/** Thinking off says so; a budget-sized model keeps Claude Code's default; otherwise adaptive. */
+function claudeCodeThinking(
+  thinking: boolean,
+  config: Pick<ModelConfig, 'reasoning'>,
+): ThinkingConfig | undefined {
+  if (!thinking) return { type: 'disabled' };
+  if (config.reasoning?.budget === true) return undefined;
+  return { type: 'adaptive' };
+}
+
+/**
+ * The run a Claude Code call asks for: its model string
+ * (`anthropic/<id>[@effort]`, else the default) and its own effort, through
+ * the reasoning policy; a snapped effort's note goes to the log. Adaptive
+ * thinking is sent when the model thinks on this request and sizes thinking
+ * adaptively; a budget-sized model (e.g. Haiku 4.5) rejects `adaptive`, so
+ * it keeps Claude Code's own default. A request with thinking off (`@none`)
+ * says so. Fails with a `ToolError` for a model Claude Code cannot run.
+ */
+const readClaudeCodeRun = Effect.fn('claudeAgent.readClaudeCodeRun')(
+  function* (input: {
+    readonly model?: string | null;
+    readonly effort?: AgentCliEffort | null;
+  }): Effect.fn.Return<ClaudeCodeRun, ToolError> {
+    const selection = yield* selectAgentCliModel(
+      input.model ?? CLAUDE_AGENT_DEFAULT_MODEL,
+      CLAUDE_CODE_MODEL_RULE,
+    );
+    const { config } = selection;
+    const resolved = yield* agentCliReasoning(
+      selection,
+      input.effort ?? undefined,
+    );
+    const { note } = resolved.choice;
+    if (note) {
+      yield* Effect.logInfo(note).pipe(withLogChannel(CLAUDE_AGENT_NAME));
+    }
+    return {
+      ref: config.ref,
+      model: config.id,
+      effort: resolved.effort,
+      thinking: claudeCodeThinking(resolved.choice.thinking, config),
+      note,
+    };
+  },
+);
 
 // ============================================================================
 // Schema
@@ -111,6 +228,147 @@ type ClaudePermissionMode = Extract<
 >;
 
 // ============================================================================
+// Cards and usage
+// ============================================================================
+
+/** The Claude counts in the one usage shape; zero cache counts are omitted. */
+function claudeUsageStats(
+  inputTokens: number,
+  outputTokens: number,
+  cachedInputTokens: number,
+  cacheWriteTokens: number,
+  cost: number,
+): TokenUsageStats {
+  return {
+    inputTokens,
+    outputTokens,
+    cost,
+    ...(cachedInputTokens > 0 && { cachedInputTokens }),
+    ...(cacheWriteTokens > 0 && { cacheWriteTokens }),
+  };
+}
+
+/**
+ * A turn's spend, read once from the SDK's result message: the authoritative
+ * per-model totals (main loop plus nested model calls), or the main-loop
+ * counts from a result that carries no per-model totals.
+ */
+export function claudeResultUsage(
+  result: Pick<SDKResultMessage, 'modelUsage' | 'usage'>,
+): TokenUsageStats | null {
+  if (result.modelUsage == null) {
+    const { usage } = result;
+    return usage
+      ? claudeUsageStats(
+          usage.input_tokens,
+          usage.output_tokens,
+          usage.cache_read_input_tokens,
+          usage.cache_creation_input_tokens,
+          0,
+        )
+      : null;
+  }
+  const models = Object.values(result.modelUsage);
+  if (models.length === 0) return null;
+
+  const sum = (pick: (model: ModelUsage) => number): number =>
+    Num.sumAll(models.map(pick));
+  return claudeUsageStats(
+    sum((model) => model.inputTokens),
+    sum((model) => model.outputTokens),
+    sum((model) => model.cacheReadInputTokens),
+    sum((model) => model.cacheCreationInputTokens),
+    sum((model) => model.costUSD),
+  );
+}
+
+/**
+ * Build a tool-use log entry for a Claude `tool_use` content block.
+ * Mirrors the rendering of Codex's command/file-change events while retaining
+ * Claude's concrete built-in tool name. The entry stores the input only as
+ * a record: every call, including a no-argument one, carries a JSON object
+ * per the tool-use protocol, so a non-object input is the SDK breaking that
+ * contract, which `violation` says for the caller to report rather than a
+ * cast that silently misrepresents the value as a record.
+ */
+function buildClaudeToolUseLog(params: {
+  toolName: string;
+  input: unknown;
+  status: ToolCallStatus;
+}): { readonly log: ToolUseLog; readonly violation?: string } {
+  const { toolName, input } = params;
+  const log: ToolUseLog = {
+    toolName: `claude:${toolName}`,
+    summary: previewLabel(
+      collapseWhitespace(describeToolInput(toolName, input)),
+    ),
+    input: Predicate.isObject(input) ? input : undefined,
+    status: params.status,
+  };
+  return input === undefined || Predicate.isObject(input)
+    ? { log }
+    : {
+        log,
+        violation: `Claude tool "${toolName}" sent a non-object input (${typeof input}); expected a JSON object per the tool-use protocol.`,
+      };
+}
+
+type ToolInput = { readonly [x: PropertyKey]: unknown };
+type ToolSummary = (input: ToolInput, toolName: string) => string | undefined;
+
+/** The input's string field `field` after `label` (the tool's name). */
+const fieldSummary =
+  (field: string, label?: string): ToolSummary =>
+  (input, toolName) => {
+    const value = input[field];
+    return typeof value === 'string'
+      ? `${label ?? toolName} ${value}`
+      : undefined;
+  };
+
+/** A summary line for each supported built-in tool, undefined when its
+ *  input lacks the field the line names. */
+const TOOL_SUMMARIES = new Map<string, ToolSummary>([
+  [
+    'Bash',
+    ({ command }) => (typeof command === 'string' ? command : undefined),
+  ],
+  ['Read', fieldSummary('file_path')],
+  ['Edit', fieldSummary('file_path')],
+  ['Write', fieldSummary('file_path')],
+  ['NotebookEdit', fieldSummary('file_path')],
+  ['Glob', fieldSummary('pattern')],
+  ['Grep', fieldSummary('pattern')],
+  ['WebFetch', fieldSummary('url')],
+  ['WebSearch', fieldSummary('query')],
+  ['Agent', fieldSummary('description')],
+  ['TaskCreate', fieldSummary('subject', 'Create task:')],
+  ['TaskGet', fieldSummary('taskId', 'Get task:')],
+  ['TaskList', () => 'List tasks'],
+  [
+    'TaskUpdate',
+    ({ subject, taskId, status }) => {
+      const task = [subject, taskId].find(
+        (value): value is string => typeof value === 'string',
+      );
+      if (!task) return undefined;
+      return typeof status === 'string'
+        ? `Update task: ${task} → ${status}`
+        : `Update task: ${task}`;
+    },
+  ],
+]);
+
+/**
+ * Produce a short summary line for the supported built-in tools. Falls back
+ * to the tool name when the input shape isn't recognized.
+ */
+function describeToolInput(toolName: string, input: unknown): string {
+  if (!Predicate.isObject(input)) return toolName;
+  return TOOL_SUMMARIES.get(toolName)?.(input, toolName) ?? toolName;
+}
+
+// ============================================================================
 // Streamed turn — drains the SDK's async generator into log entries and the
 // turn its follow-up delivers.
 // ============================================================================
@@ -142,8 +400,8 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   let usage: AgentCliTurn['usage'] = null;
   let sessionId: string | undefined;
   let totalCostUsd: number | undefined;
-  let isError = false;
-  let errorMessage: string | undefined;
+  /** Set when the provider reported the turn failed. */
+  let failure: string | undefined;
 
   const onMessage = (raw: SDKMessage): void => {
     if ('session_id' in raw && raw.session_id) sessionId = raw.session_id;
@@ -168,8 +426,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
           if (typeof raw.result === 'string' && raw.result.trim() !== '')
             responseParts.push(raw.result);
         } else {
-          isError = true;
-          errorMessage =
+          failure =
             raw.errors?.join('\n') || raw.subtype || 'Claude Code error';
         }
         break;
@@ -203,16 +460,8 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   );
 
   if (options.forkSession && (!sessionId || sessionId === options.resume)) {
-    isError = true;
-    errorMessage = [
-      errorMessage,
-      'Claude Code fork did not create a distinct session',
-    ]
-      .filter(
-        (part): part is string =>
-          typeof part === 'string' && part.trim() !== '',
-      )
-      .join('\n');
+    const forkFailure = 'Claude Code fork did not create a distinct session';
+    failure = failure?.trim() ? `${failure}\n${forkFailure}` : forkFailure;
   }
 
   return {
@@ -223,10 +472,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       totalCostUsd > 0 && {
         lines: [`<cost-usd>${totalCostUsd.toFixed(4)}</cost-usd>`],
       }),
-    ...(isError && {
-      failure:
-        errorMessage || 'Claude Code reported a failed turn without throwing.',
-    }),
+    ...(failure !== undefined && { failure }),
   };
 }, Effect.scoped);
 

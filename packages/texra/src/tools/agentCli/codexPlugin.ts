@@ -46,10 +46,6 @@ export const codex: TexraPlugin = texraPlugin({
             importSdk: importCodexClass,
             findBinary: findCodexBinaryPath,
             importFailedLabel: 'Codex SDK import failed',
-            classifyImportError: (msg) =>
-              msg.includes('Unsupported platform')
-                ? `Platform not supported: ${msg}`
-                : undefined,
             binaryLabel: 'Codex SDK loaded but native binary',
             install: CODEX_INSTALL,
           }),

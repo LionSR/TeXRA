@@ -101,18 +101,7 @@ export function findClaudeBinaryPath() {
     // The platform binary sits directly in the platform-package directory.
     binaryInPlatformPackage: (platformPkgDir) =>
       binaryIfPresent(path.join(platformPkgDir, CLAUDE_BINARY_NAME)),
-    // The npm global prefix hosts the `@anthropic-ai/claude-agent-sdk`
-    // package; the platform packages resolve relative to those roots.
-    globalPrefixRoots: (prefix) => [
-      path.join(
-        prefix,
-        'lib',
-        'node_modules',
-        '@anthropic-ai',
-        'claude-agent-sdk',
-      ),
-      path.join(prefix, 'node_modules', '@anthropic-ai', 'claude-agent-sdk'),
-    ],
+    globalPackage: '@anthropic-ai/claude-agent-sdk',
     pathCommand: 'claude',
   });
 }
