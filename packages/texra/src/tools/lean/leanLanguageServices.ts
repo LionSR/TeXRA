@@ -11,15 +11,18 @@ import type {
   LeanInspection,
   LeanInspectionReply,
   LeanProjectCommand,
+  LeanProjectCommandError,
+  LeanStartError,
   LeanUnavailable,
   FetchDiagnosticsResult,
 } from './leanTypes';
 
 /**
- * The pool's operations, each run once by the native tool dispatcher. Every
- * caller converts a failure into a `ToolError`, so a call whose cause no tool
- * reports declares `Error`; the file calls, whose cause the tool reports, fail
- * with the tags in `./leanTypes` (`LeanUnavailable`, `LeanFileUnreadable`).
+ * The pool's operations, each run once by the native tool dispatcher. Each
+ * fails with the tags in `./leanTypes`: the file calls with
+ * `LeanUnavailable` or `LeanFileUnreadable`, whose cause the tool reports,
+ * a project command with `LeanProjectCommandError` or the `LeanStartError`
+ * of a root it restarted or ran `lake` on.
  *
  * Every call requires the `Scope` the resources it starts stay held in: the
  * calling tool provides its run's scope, so a server the pool starts for a
@@ -60,7 +63,7 @@ interface LeanLanguageServicesShape {
   >;
   executeProjectCommand(
     command: LeanProjectCommand,
-  ): Effect.Effect<void, Error, Scope.Scope>;
+  ): Effect.Effect<void, LeanProjectCommandError | LeanStartError, Scope.Scope>;
 }
 
 /**

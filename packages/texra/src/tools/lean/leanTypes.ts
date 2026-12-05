@@ -143,6 +143,23 @@ export class LeanUnavailable extends Schema.TaggedError<LeanUnavailable>()(
   },
 ) {}
 
+/** A root's server could not be spawned or did not complete `initialize`. */
+export class LeanStartError extends Schema.TaggedError<LeanStartError>()(
+  'LeanStartError',
+  {
+    message: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
+
+/** A project command had no root to run on, or `lake` reported failure. */
+export class LeanProjectCommandError extends Schema.TaggedError<LeanProjectCommandError>()(
+  'LeanProjectCommandError',
+  {
+    message: Schema.String,
+  },
+) {}
+
 /** The file could not be read or opened. */
 export class LeanFileUnreadable extends Schema.TaggedError<LeanFileUnreadable>()(
   'LeanFileUnreadable',

@@ -21,6 +21,7 @@ import { LATEX_COMMANDS_CHANNEL as CHANNEL } from '../latexLogging';
 import { LatexProgress } from '../progress';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { LatexFormatter } from './texFormatter';
+import type { ToolMissing } from '@texra/utils/system/toolChecks';
 
 /** Every LaTeX file outside the directories bulk operations skip. */
 const TEX_SOURCES: FileFilterConfig = {
@@ -40,7 +41,7 @@ export type IndentLatexResult =
     }
   | { status: 'disabled' }
   | { status: 'missing-config'; configPath: string }
-  | { status: 'error'; error: unknown };
+  | { status: 'error'; error: PlatformError.PlatformError | ToolMissing };
 
 /**
  * Formats LaTeX files in a directory and its subdirectories

@@ -6,13 +6,10 @@
  * formatter stays pure.
  */
 
-import type {
-  ChatExportInput,
-  DocumentMeta,
-} from '@texra/controllers/export/schemas';
-
 import {
   ATTACHMENT_LABELS,
+  type ChatExportInput,
+  type DocumentMeta,
   EXPORT_TITLE,
   HEADER_FIELDS,
   renderDocument,

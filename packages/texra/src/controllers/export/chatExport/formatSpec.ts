@@ -1,6 +1,6 @@
 /**
- * Format specification and the shared render pipeline of the chat export,
- * which renders a conversation as Markdown (`./markdownSpec`) or LaTeX
+ * The chat export's input, its format specification and the shared render
+ * pipeline, which renders a conversation as Markdown (`./markdownSpec`) or LaTeX
  * (`./latexSpec`).
  *
  * A FormatSpec is a header template, a footer string, and a node-renderer
@@ -11,14 +11,47 @@
  */
 
 import type {
-  ChatExportInput,
-  DocumentMeta,
-  ExportConfig,
-} from '@texra/controllers/export/schemas';
-import type {
+  AgentConfig,
   ExportNode,
   MediaAttachmentKind,
 } from '@texra-ai/worldline/schemas';
+
+/** The fields of the run's config an export's header shows. */
+type ExportConfig = Pick<
+  AgentConfig,
+  | 'label'
+  | 'model'
+  | 'instruction'
+  | 'inputFiles'
+  | 'mediaFiles'
+  | 'contextFiles'
+>;
+
+/**
+ * A run's export input: its setup and its conversation's nodes, the
+ * harness's format-agnostic `ExportNode`, projected from transcript rows by
+ * `readCompletedRunConversation` (the HTML export assembles the trace
+ * instead).
+ */
+export interface ChatExportInput {
+  /** When the run started, in epoch milliseconds. */
+  readonly timestamp: number;
+  /** The run's description, null when it has none. */
+  readonly description: string | null;
+  readonly config: ExportConfig;
+  readonly nodes: readonly ExportNode[];
+}
+
+/** What a document's header shows. */
+export interface DocumentMeta {
+  date: string;
+  agent: string;
+  model: string;
+  description: string | null;
+  /** Trimmed; empty when the run was given none. */
+  instruction: string;
+  files: Array<{ label: string; value: string }>;
+}
 
 /** Compile-time guarantee: every node kind has a renderer. */
 export type NodeRenderers = {

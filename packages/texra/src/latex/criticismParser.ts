@@ -39,14 +39,6 @@ interface CriticismAnnotation {
 
 const INTEGER = /^\d+$/;
 
-/** Every complete `\criticize{…}{…}{…}` call in `source`, in order. */
-function criticizeCalls(source: string) {
-  const macro = '\\criticize';
-  return source.includes(macro)
-    ? findBraceBalancedMacroCalls(source, macro, 3)
-    : [];
-}
-
 function parseIntegerOrNaN(text: string): number {
   return INTEGER.test(text) ? Number.parseInt(text, 10) : NaN;
 }
@@ -81,7 +73,7 @@ export function parseCriticismAnnotations(
 ): CriticismAnnotation[] {
   const out: CriticismAnnotation[] = [];
   const cursor = new LineColCursor(source);
-  for (const call of criticizeCalls(source)) {
+  for (const call of findBraceBalancedMacroCalls(source, '\\criticize', 3)) {
     const [message, severityText, confidenceText] = call.args;
     const severity = parseIntegerOrNaN(severityText.trim());
     const confidence = parseIntegerOrNaN(confidenceText.trim());

@@ -126,6 +126,8 @@ Open, in the order worth taking:
    with Ghostscript installed. `WINDOWS_EXTENSIONLESS_PERL_TOOLS` and
    `TEXMF_SCRIPTS` in the same file are a property of five catalog entries
    too, but they differ by `texcount` for a reason nobody recorded.
+   Landed 2026-12-05: the resolver reads the catalog's `alternates`, in
+   the same order (`2026-12-05-app-left-open.md`); the Perl sets stay open.
 3. **latexdiff drops a preamble line that says "Here is".**
    `PREAMBLE_SKIP_MARKERS` (`packages/texra/src/latex/latexdiff.ts`) skips
    lines before `\documentclass` that contain `Here is` or `以下是`: the
