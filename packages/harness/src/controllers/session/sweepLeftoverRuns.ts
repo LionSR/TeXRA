@@ -17,12 +17,12 @@ const retained = logFailure(
 export const sweepLeftoverRuns = Effect.gen(function* () {
   const requests = yield* SessionRequests;
   // The listing as the store holds it at open: a run launched since is
-  // held here, which the closer leaves alone.
-  const { runs } = yield* (yield* SessionViewAccess).read([]);
-  for (const { id, identity, outcome } of runs.values()) {
+  // held here, which the closer leaves alone. Each deletion gates on it.
+  const listed = yield* (yield* SessionViewAccess).read([]);
+  for (const { id, identity, outcome } of listed.runs.values()) {
     if (identity.kind !== 'process' || outcome === null) continue;
     yield* requests
-      .request({ kind: 'run.delete', runId: id })
+      .request({ kind: 'run.delete', runId: id }, listed)
       .pipe(Effect.catch((error) => retained({ runId: id, error })));
   }
 });

@@ -124,14 +124,15 @@ const deleteRuns =
   (session: Context.Context<SessionServices>): LocalSession['deleteRuns'] =>
   (target) =>
     Effect.gen(function* () {
-      // The listing as the cold view folds it: each run it still holds.
-      const { runs } = yield* Context.get(session, SessionViewAccess).read([]);
-      const named = [...runs.keys()].filter(
+      // The listing read cold once: each run it still holds, and the view
+      // every one of their requests gates on.
+      const listed = yield* Context.get(session, SessionViewAccess).read([]);
+      const named = [...listed.runs.keys()].filter(
         (runId) => target === 'all' || runId === target,
       );
       const requests = Context.get(session, SessionRequests);
       const [deleted, refusals] = yield* Effect.partition(named, (runId) =>
-        requests.request({ kind: 'run.delete', runId }).pipe(
+        requests.request({ kind: 'run.delete', runId }, listed).pipe(
           Effect.provide(session),
           Effect.as(runId),
           Effect.mapError((error) => ({ runId, error })),
