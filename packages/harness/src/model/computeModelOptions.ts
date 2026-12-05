@@ -27,7 +27,7 @@ import {
 } from '@shared/schemas';
 import type { StateKey } from '@shared/state/stateSettings';
 
-import { readModelSettings, routeFactsFor } from './modelSettings';
+import { readModelSettings } from './modelSettings';
 import {
   REASONING_LEVELS_KEY,
   routeReasoningOf,
@@ -88,22 +88,10 @@ const UNAVAILABLE_REASON_BUILDERS: {
 type KeyStatus = boolean | 'unreadable';
 
 /**
- * The provider keys stage 0 already read (the Kimi Code key, a route fact),
- * which stage 2 does not read again.
+ * The provider keys the settings read already holds (the Kimi Code key, a
+ * route fact), which stage 2 does not read again.
  */
 type ProviderKeyStatuses = Partial<Record<ApiKeyProviderId, KeyStatus>>;
-
-/**
- * The host facts every model's route is decided over, resolved once before
- * any model is routed, with the provider keys stage 0 read among them. The
- * other providers' keys are read *after* routing, since that pass is how the
- * batch read learns which providers to consult.
- */
-interface ModelRouteContext {
-  reasoningLevels: Readonly<Record<string, ReasoningEffort>>;
-  facts: RouteFacts;
-  keyStatuses: ProviderKeyStatuses;
-}
 
 /** What stage 1 decided for one model, which stage 2 gives its verdict. */
 interface RoutedModel {
@@ -150,29 +138,13 @@ function routeVerdict({
 }
 
 /**
- * Stage 0: every host fact the routes are decided over, resolved once per
- * call. The Kimi Code key status is a route fact (`readModelSettings` reads it),
- * so it seeds the key statuses.
- */
-const buildAvailabilityContext = Effect.fn('buildAvailabilityContext')(
-  function* (stores: SettingsStores) {
-    const settings = yield* readModelSettings(stores);
-    return {
-      reasoningLevels: settings.reasoningLevels,
-      facts: routeFactsFor(settings, []),
-      keyStatuses: { kimiCode: settings.kimiCodeKey },
-    };
-  },
-);
-
-/**
  * Stage 1: decide every model's route once, and keep the decision, so
  * stages 2 and 3 finish these decisions rather than re-deciding over inputs that
  * may have moved while the key read was in flight.
  */
 function routeModels(
   models: readonly string[],
-  ctx: ModelRouteContext,
+  facts: RouteFacts,
 ): RoutedModels {
   const routed = new Map<string, RoutedModel>();
   for (const model of models) {
@@ -181,7 +153,7 @@ function routeModels(
     if (!selected) continue;
     const rawConfig = selected.config;
     const route = decideModelRoute(rawConfig, {
-      ...ctx.facts,
+      ...facts,
       mode: selected.request.mode,
     });
     routed.set(model, {
@@ -203,15 +175,15 @@ interface DecidedModel {
 /**
  * Stage 2 — each routed model's verdict. A route that bills a key reads that
  * provider's status once for every model that consults it, all providers in
- * one concurrent batch; a provider stage 0 already resolved is not read
- * again, so no model is charged a second read (or a second warning) for it.
+ * one concurrent batch; a provider the settings read already resolved is
+ * not read again, so no model is charged a second read (or a second warning) for it.
  * A failed read is that provider's `unreadable` status, never "no key"
  * (which would send a user with a working key to enter it again), and warns
  * once for the provider, never once per model that consults it.
  */
 const decideVerdicts = Effect.fn('decideVerdicts')(function* (
   routed: RoutedModels,
-  { keyStatuses }: ModelRouteContext,
+  keyStatuses: ProviderKeyStatuses,
 ) {
   const secrets = yield* Secrets;
   const reads = new Map<ApiKeyProviderId, Effect.Effect<KeyStatus>>();
@@ -511,7 +483,7 @@ export type ModelVerdict =
 function optionOf(
   model: string,
   decided: DecidedModel | undefined,
-  { reasoningLevels }: ModelRouteContext,
+  reasoningLevels: Readonly<Record<string, ReasoningEffort>>,
 ): ModelVerdict {
   if (!decided) {
     return {
@@ -520,10 +492,11 @@ function optionOf(
       unavailableReason: `Model "${model}" is not recognized.`,
     };
   }
-  const { decision } = decided;
+  const { decision, verdict } = decided;
   const { route, config } = decision;
-  const source = modelSource(route, config);
-  const { verdict } = decided;
+  // The source a row is grouped and worded under: the key its route bills.
+  const source =
+    route.kind === 'api-key' ? route.provider : resolveModelSource(config);
   // The plan the route pays through, when the verdict says it can run.
   const usageRoute: DeclinableUsageRoute | undefined =
     route.kind === 'session'
@@ -566,10 +539,11 @@ function optionOf(
 /**
  * Every visible model's option, in the order they are shown — the one read
  * behind every model picker, run-model check and prospective route. The
- * facts every model shares are read once, each model is routed once, then
- * one key status is read per provider the routes consult; each option is
- * finished purely over them, so the ~157-model settings pass costs no
- * per-model awaits. Each read fails with its own error: a settings or key
+ * settings every model shares are read once (the Kimi Code key status among
+ * them, a route fact), each model is routed once, then one key status is
+ * read per other provider the routes consult; each option is finished
+ * purely over them, so the settings pass over every enableable model costs
+ * no per-model awaits. Each read fails with its own error: a settings or key
  * read as itself, a subscription session as its route (`RouteUnavailable`,
  * with whether it needs a sign-in). `models`, when given, is honored
  * verbatim, one option each, in order. Nothing is cached here: the sign-in
@@ -581,19 +555,15 @@ export const readModelOptions = Effect.fn('readModelOptions')(function* (
   stores: SettingsStores,
   models?: readonly string[],
 ) {
-  const routeCtx = yield* buildAvailabilityContext(stores);
-  const visible = models ?? (yield* listedModels(stores, routeCtx));
-  const decided = yield* decideVerdicts(
-    routeModels(visible, routeCtx),
-    routeCtx,
+  const settings = yield* readModelSettings(stores);
+  const visible = models ?? (yield* listedModels(stores, settings.route));
+  const decided = yield* decideVerdicts(routeModels(visible, settings.route), {
+    kimiCode: settings.kimiCodeKey,
+  });
+  return visible.map((model) =>
+    optionOf(model, decided.get(model), settings.reasoningLevels),
   );
-  return visible.map((model) => optionOf(model, decided.get(model), routeCtx));
 });
-
-/** The source a row is grouped and worded under: the key its route bills. */
-function modelSource(route: ModelRoute, config: ModelConfig): string {
-  return route.kind === 'api-key' ? route.provider : resolveModelSource(config);
-}
 
 /**
  * The models every picker lists, the launcher's, the terminal's and a
@@ -604,7 +574,7 @@ function modelSource(route: ModelRoute, config: ModelConfig): string {
  */
 const listedModels = Effect.fnUntraced(function* (
   stores: SettingsStores,
-  { facts }: ModelRouteContext,
+  facts: RouteFacts,
 ) {
   const selection = yield* readSelection(stores);
   const models = new Set(
