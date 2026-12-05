@@ -14,7 +14,16 @@ import {
   formatResultCount,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
-import { runStatusLook, type StatusLook } from '@ui/copy/runStatus';
+import {
+  pluginTrustFacts,
+  proposalAsk,
+  REQUEST_ASK,
+} from '@ui/copy/requestCards';
+import {
+  runStatusLook,
+  sectionCountLabel,
+  type StatusLook,
+} from '@ui/copy/runStatus';
 
 export const SCRIPT_CALL_STATUS_LABEL = Object.freeze({
   queued: 'Queued',
@@ -58,22 +67,23 @@ function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
     return detail.kind === 'notRun'
       ? 'The task ended before this call started.'
       : 'Stopped with the task. Resume to continue.';
+  // The ask its card leads with, in the card's words.
   const { payload } = detail;
   switch (payload.kind) {
     case 'bash':
-      return `Run command: ${payload.data.command}`;
+      return `${REQUEST_ASK.command}: ${payload.data.command}`;
     case 'toolEdit':
-      return `Edit file: ${payload.data.relativePath}`;
+      return `${REQUEST_ASK.edit} ${payload.data.relativePath}`;
     case 'retry':
-      return 'Retry: Model request';
+      return REQUEST_ASK.retry(payload.data.model);
     case 'proposal':
-      return 'Approve proposed agent';
+      return proposalAsk(payload.data);
     case 'planApproval':
-      return 'Approve plan';
+      return REQUEST_ASK.plan;
     case 'userQuestion':
       return 'Answer question';
     case 'pluginTrust':
-      return `Trust plugin ${payload.data.plugin}`;
+      return `${REQUEST_ASK.pluginTrust} ${pluginTrustFacts(payload.data).plugin}`;
     default:
       return payload satisfies never;
   }
@@ -84,7 +94,7 @@ export function scriptCallSummary(call: ScriptCallView): string | undefined {
   return call.detail === undefined ? call.summary : detailText(call.detail);
 }
 
-/** A call's one line: `Running: drafter · gpt-5 — Run command: make`. */
+/** A call's one line: `Running: drafter · gpt-5 — Run a command: make`. */
 export function scriptCallLine(call: ScriptCallView): string {
   const detail = call.detail
     ? `${DETAIL_SEPARATOR}${detailText(call.detail)}`
@@ -92,12 +102,12 @@ export function scriptCallLine(call: ScriptCallView): string {
   return `${SCRIPT_CALL_STATUS_LABEL[call.status]}: ${joinFacts([call.label, ...call.facts])}${detail}`;
 }
 
-/** `3 agents · 1 needs you · $0.840`; a count or cost of zero is left out. */
+/** `3 agents · 1 waiting on you · $0.840`; a count or cost of zero is left
+ *  out. A call waiting on the user is counted in its status's word. */
 export function scriptStageSummary(stage: ScriptStageView): string {
   return joinFacts([
     stage.agents > 0 && formatResultCount(stage.agents, 'agent'),
-    stage.needsYou > 0 &&
-      (stage.needsYou === 1 ? '1 needs you' : `${stage.needsYou} need you`),
+    stage.needsYou > 0 && sectionCountLabel('waiting', `${stage.needsYou}`),
     stage.costUsd > 0 && formatCostUsd(stage.costUsd),
   ]);
 }

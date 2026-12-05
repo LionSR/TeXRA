@@ -12,9 +12,11 @@ import {
 import {
   getModelLabel,
   shortPluginId,
+  type AgentProposalRequest,
   type PluginTrustRequest,
   type RequestPayload,
 } from '@texra-ai/worldline/schemas';
+import { SCRIPT_REQUEST_COPY } from '@ui/copy/scriptRequest';
 
 /** The primary answer's word, by what it sends; a kind answered from a
  *  form (a question) submits it. */
@@ -54,7 +56,7 @@ export const pluginTrustFacts = (
 });
 
 /** The noun each request kind goes by where a row names what waits on the
- *  user: the terminal's child list and the script-stage call lines. */
+ *  user: the terminal's child list. */
 export const REQUEST_NOUN = Object.freeze({
   bash: 'bash',
   toolEdit: 'edit',
@@ -99,3 +101,12 @@ export const REQUEST_ASK = Object.freeze({
   retry: (model: string): string =>
     `The request to ${getModelLabel(model)} failed`,
 });
+
+/** A proposal's ask as plain text: a script's request names the script,
+ *  any other proposal the agent it starts (`Delegate a task to drafter`). */
+export const proposalAsk = (
+  proposal: Pick<AgentProposalRequest, 'script' | 'task' | 'label'>,
+): string =>
+  proposal.script
+    ? SCRIPT_REQUEST_COPY.title(proposal.script)
+    : `${REQUEST_ASK.proposal(proposal.task)} ${proposal.label}`;
