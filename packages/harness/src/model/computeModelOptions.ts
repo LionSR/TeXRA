@@ -440,8 +440,8 @@ export function setModelEnabled(input: {
 }
 
 /**
- * One visible model's verdict: whether it can run now, the route that decided
- * it, and what that route means for the next request. The registry does not
+ * One visible model's verdict: whether it can run now, and what the route
+ * that decided it means for the next request. The registry does not
  * describe an `unknown-model`. Each host words a row from it (the app's
  * `modelOptionsFrom`).
  */
@@ -463,7 +463,6 @@ export type ModelVerdict =
       readonly published: ModelConfig;
       /** The config it runs with on its route. */
       readonly config: ModelConfig;
-      readonly route: ModelRoute;
       /** The key its route bills, or the model's own source. */
       readonly source: string;
       /** The user's saved reasoning effort for it. */
@@ -518,7 +517,6 @@ function optionOf(
     ...(usageRoute === undefined ? {} : { usageRoute }),
     published: decision.rawConfig,
     config,
-    route,
     source,
     savedEffort,
     // The bind's own decision over the bind's inputs (`binding.ts`
