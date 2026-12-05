@@ -17,6 +17,10 @@ import type {
 import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
+import {
+  INSTRUCTION_ACTION,
+  INSTRUCTION_ACTION_BUTTON_LABELS,
+} from '@ui/copy/instructionActions';
 import { planCreditsHint, type PlanCredits } from '@ui/copy/modelAccess';
 import { TexraElement } from '@ui/litBase';
 import {
@@ -91,7 +95,8 @@ export class ProviderKeyList extends TexraElement {
           id: `provider-key-set-${provider}`,
           icon: 'key',
           label: PROVIDER_KEY_COPY.set(displayName),
-          tooltip: 'Set API key',
+          tooltip:
+            INSTRUCTION_ACTION_BUTTON_LABELS[INSTRUCTION_ACTION.SET_API_KEY],
           onClick: () =>
             postToHost({
               command: SETTINGS_VIEW_COMMANDS.SET_PROVIDER_KEY,

@@ -15,6 +15,10 @@ import { customElement, property } from 'lit/decorators.js';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
+  INSTRUCTION_ACTION,
+  INSTRUCTION_ACTION_BUTTON_LABELS,
+} from '@ui/copy/instructionActions';
+import {
   CREDENTIAL_LOST_NOTICE,
   ONBOARDING_CHOICE_CHATGPT,
 } from '@ui/copy/onboarding';
@@ -69,7 +73,9 @@ export class SessionBanners extends TexraElement {
           ${renderLabeledActionButton({
             id: 'apiKeyBannerButton',
             icon: 'key',
-            text: 'Set API key',
+            text: INSTRUCTION_ACTION_BUTTON_LABELS[
+              INSTRUCTION_ACTION.SET_API_KEY
+            ],
             onClick: () => this.send({ kind: 'apiKeyBanner', action: 'set' }),
           })}
           ${renderLabeledActionButton({
