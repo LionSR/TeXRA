@@ -13,7 +13,7 @@ import {
   CLI_CHEAP_START_MODEL,
   CURATED_MODELS,
 } from '@texra/model/curatedModels';
-import { CLAUDE_AGENT_DEFAULT_MODEL } from '@texra/tools/agentCli/claudeAgentShared';
+import { CLAUDE_AGENT_DEFAULT_MODEL } from '@texra/tools/agentCli/claudeAgent';
 import { CODEX_DEFAULT_MODEL } from '@texra/tools/agentCli/codexConfig';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import {

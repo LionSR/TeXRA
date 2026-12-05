@@ -24,7 +24,7 @@ import { ToolError } from '@texra-ai/worldline/plugins';
 
 /**
  * An effort level either agent CLI takes. A level the model lacks is snapped
- * to the nearest one it has. `claudeAgentShared.ts` guards this against the
+ * to the nearest one it has. `claudeAgent.ts` guards this against the
  * Claude SDK's `EffortLevel` and `codexConfig.ts` against the Codex SDK's
  * `ModelReasoningEffort`.
  */
