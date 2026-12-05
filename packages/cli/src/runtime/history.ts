@@ -10,9 +10,8 @@ import {
   type RunOutcome,
   serializeFilteredConfig,
   type AgentRunListingEntry,
-  type RunResult,
 } from '@texra-ai/worldline/schemas';
-import type { Session } from '@texra-ai/worldline';
+import type { RunEnd, Session } from '@texra-ai/worldline';
 import {
   listRunGeneratedFiles,
   type RunGeneratedFile,
@@ -79,7 +78,7 @@ interface CliHistoryDetails {
       })
     | null;
   readonly config: AgentConfig | null;
-  readonly result: RunResult | null;
+  readonly result: RunEnd | null;
   readonly report: string | null;
   /** The whole conversation when the caller asked for it, else a preview. */
   readonly conversation: CliHistoryConversation | null;
@@ -182,7 +181,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
       {
         config: records.readConfig,
         view: session.view.read([id]),
-        result: records.readResult,
+        result: records.readRunEnd,
         report: records.readReport,
         conversation: records.readConversation,
         workspaceFiles: records.readWorkspaceFiles,

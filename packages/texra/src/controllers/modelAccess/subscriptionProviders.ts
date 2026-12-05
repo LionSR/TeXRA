@@ -466,8 +466,7 @@ export function announceSignIn<E, R, R2>(
 
 /**
  * The subscription sign-in status as the settings views consume it: the
- * session status plus the current routing preference, tagged with the provider
- * it belongs to. One composer so the extension and desktop hosts post the
+ * session status plus the current routing preference. One composer so the extension and desktop hosts post the
  * identical payload (the wire shape is validated by
  * `SubscriptionAuthStatusSchema` at each host's boundary).
  */
@@ -481,7 +480,6 @@ export function subscriptionAuthStatus(
 > {
   const provider = subscriptionProvider(providerId);
   return Effect.map(provider.getStatus(), (status) => ({
-    provider: providerId,
     signedIn: status.signedIn,
     email: status.email,
     accountId: status.accountId,

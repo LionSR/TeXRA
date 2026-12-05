@@ -17,8 +17,6 @@ import {
   type ToolDisplayLine,
 } from './toolRenderers';
 
-const PATCH_PREVIEW_FALLBACK_WIDTH = 80;
-
 function PatchPreview({
   groups,
   maxRows,
@@ -26,15 +24,14 @@ function PatchPreview({
 }: {
   readonly groups: Extract<ToolDisplayLine, { kind: 'patch' }>['groups'];
   readonly maxRows?: number;
-  readonly width?: number;
+  readonly width: number;
 }): React.JSX.Element {
   // The diff sits under two nested `paddingLeft={2}` boxes; derive its width
   // from the real terminal so the full-row bands fill exactly the available
   // columns instead of padding to a fixed default and wrapping on narrow
   // terminals. `DiffView` floors this at its own minimum.
-  const baseWidth = width ?? PATCH_PREVIEW_FALLBACK_WIDTH;
-  const diffWidth = baseWidth - PATCH_PREVIEW_INDENT;
-  const labelWidth = baseWidth - 2;
+  const diffWidth = width - PATCH_PREVIEW_INDENT;
+  const labelWidth = width - 2;
   return (
     <Box
       flexDirection="column"
@@ -118,7 +115,7 @@ export const ToolUseRow = memo(function ToolUseRow({
 }: {
   readonly maxRows?: number;
   readonly toolRow: ToolRow;
-  readonly width?: number;
+  readonly width: number;
 }): React.JSX.Element {
   const lines = toolUseStyledLines(toolRow, { width });
   const viewport = toolDisplayViewport(lines, maxRows);

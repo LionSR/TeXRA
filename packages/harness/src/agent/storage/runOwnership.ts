@@ -23,7 +23,6 @@ import {
   sumUsageStats,
   RunWorkspaceFilesSchema,
   type RunEnd,
-  type RunResult,
   type SessionRow,
   type RunId,
   type AgentConfig,
@@ -124,10 +123,10 @@ export const owningCall = Effect.fn('owningCall')(function* (
 
 /**
  * The terminal result of the lifecycle the `lifecycles` rows end with: its
- * `run.end`'s outcome, error and output, and the usage its activation
- * spent: its `history` rows from its own `run.activate` on and its label's
- * request (a program's with its children's then); none with no end. An
- * unreadable history is logged and reads as no usage.
+ * `run.end`'s outcome, error and output, a process run's exit, and the
+ * usage its activation spent: its `history` rows from its own `run.activate`
+ * on and its label's request (a program's with its children's then); none
+ * with no end. An unreadable history is logged and reads as no usage.
  */
 const runEndOf = Effect.fn('runEndOf')(function* (
   runId: RunId,
@@ -209,10 +208,15 @@ const runEndOf = Effect.fn('runEndOf')(function* (
           own === undefined ? children : Iterable.prepend(children, own),
         );
   const { outcome, error, output } = end;
+  const { exit } = held;
   return {
     outcome,
     ...(error !== undefined ? { error } : {}),
     ...(usage !== undefined ? { usage } : {}),
+    // The facts hold the run's latest exit: only this activation's is its.
+    ...(exit !== null && during(exit.commit)
+      ? { exit: { code: exit.code, timedOut: exit.timedOut } }
+      : {}),
     output,
   } satisfies RunEnd;
 });
@@ -290,24 +294,5 @@ export function getRunRecords(runId: RunId) {
           history,
         );
       }),
-    /** The run's result: its terminal result ({@link runEndOf}) with a
-     *  process run's exit (its code, and whether it timed out); null while
-     *  the lifecycle it is in has not ended. */
-    readResult: Effect.fn('runRecords.readResult')(
-      function* (): Effect.fn.Return<
-        RunResult | null,
-        DatabaseReadFailed,
-        RecordServices
-      > {
-        const run = yield* whole;
-        if (run === null) return null;
-        const { held, lifecycles, history } = run;
-        const end = yield* runEndOf(runId, held, lifecycles, history);
-        if (end === null) return null;
-        if (held.exit === null) return end;
-        const { code, timedOut } = held.exit;
-        return { ...end, exit: { code, timedOut } };
-      },
-    ),
   };
 }

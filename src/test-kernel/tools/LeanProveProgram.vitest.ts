@@ -85,9 +85,9 @@ return await prove({}, { instruction: '', inputFiles: ['Basic.lean'], contextFil
       });
 
       expect(children).toBe(1);
-      expect(result.value).toContain('The work is not finished');
-      expect(result.value).toContain('cheat');
-      expect(result.value).not.toContain('given');
+      expect(result).toContain('The work is not finished');
+      expect(result).toContain('cheat');
+      expect(result).not.toContain('given');
     }),
   );
 });

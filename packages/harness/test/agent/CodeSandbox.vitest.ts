@@ -126,7 +126,9 @@ it.layer(SandboxLayer, { excludeTestServices: true })('CodeSandbox', (it) => {
         ]);
         for (const run of [failFirst, again, inIssueOrder]) {
           expect(run.result).toEqual({
-            value: { l: 'a1', r: 'b2', caught: 'ToolFailed: nope' },
+            l: 'a1',
+            r: 'b2',
+            caught: 'ToolFailed: nope',
           });
           expect(run.logs).toEqual(['caught ToolFailed: nope']);
         }
@@ -180,7 +182,7 @@ return { twice: await twice('x'), refused };`,
               return answer(op);
             }),
         });
-        expect(result.value).toEqual({
+        expect(result).toEqual({
           twice: 'xx',
           refused:
             'No module "builtIn:nope" is offered to this script; it may import "builtIn:echo", "builtIn:twice".',

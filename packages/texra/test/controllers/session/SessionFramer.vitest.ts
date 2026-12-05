@@ -36,7 +36,7 @@ it.effect(
     Effect.gen(function* () {
       const batch: SessionViewInput[] = [
         { _tag: 'debug', enabled: false },
-        { _tag: 'local', local: { runsHere: [] } },
+        { _tag: 'local', runsHere: [] },
         { _tag: 'drained', cursor: 7, existence },
       ];
       const chunks = yield* frameSubscription(

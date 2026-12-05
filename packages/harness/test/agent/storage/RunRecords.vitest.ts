@@ -111,7 +111,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ]);
             expect(yield* records.readReport()).toBe('retained report bytes');
             // The result is the terminal fact with the process's exit.
-            expect(yield* records.readResult()).toEqual({
+            expect(yield* records.readRunEnd()).toEqual({
               outcome: 'completed',
               output: { response: 'done', files: [] },
               exit: { code: 0, timedOut: false },
@@ -128,7 +128,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 records.readRunRecord(),
                 records.readReport(),
                 records.readWorkspaceFiles(),
-                records.readResult(),
+                records.readRunEnd(),
               ]),
             ).toEqual([false, null, null, [], null]);
           }),

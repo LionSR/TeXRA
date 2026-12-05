@@ -367,7 +367,7 @@ function interruptedTasksView(): SessionView {
     ...log.events.map(tail),
     log.drained(),
     // Nothing runs here: every unended run reads as interrupted.
-    local({ runsHere: [] }),
+    local([]),
   ]);
 }
 
@@ -446,7 +446,7 @@ function forkView(): SessionView {
     subscribe(FORK_SOURCE, FORK),
     ...log.events.map(tail),
     log.drained(),
-    local({ runsHere: ALL_RUNS }),
+    local(ALL_RUNS),
   ]);
 }
 
@@ -584,7 +584,7 @@ function conversationView(): SessionView {
     subscribe(TALK),
     ...log.events.map(tail),
     log.drained(),
-    local({ runsHere: [TALK] }),
+    local([TALK]),
   ]);
 }
 
@@ -711,18 +711,12 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   // Coming back to a finished session: the child has completed, so where
   // its composer stood the dock says so and offers the way forward.
   'ext-finished': () => {
-    const view = viewOf([
-      ...buildScenario().events,
-      local({ runsHere: ALL_RUNS }),
-    ]);
+    const view = viewOf([...buildScenario().events, local(ALL_RUNS)]);
     return sidebar(view, surface(view, { kind: 'select', runId: CHILD }));
   },
   // The same, on the finished workflow root: the board, then the dock.
   'ext-finished-workflow': () => {
-    const view = viewOf([
-      ...buildScenario().events,
-      local({ runsHere: ALL_RUNS }),
-    ]);
+    const view = viewOf([...buildScenario().events, local(ALL_RUNS)]);
     return sidebar(view, surface(view, { kind: 'select', runId: ROOT }));
   },
   // An interrupted child with the drawer shut: the dock's Resume.
@@ -812,7 +806,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
           !(input._tag === 'event' && input.event.type === 'request.opened'),
       ),
       ...log.events.map(tail),
-      local({ runsHere: ALL_RUNS }),
+      local(ALL_RUNS),
     ]);
     return sidebar(view, surface(view, { kind: 'select', runId: CHILD }));
   },
@@ -845,7 +839,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
         }),
       ),
     );
-    const view = viewOf([...events, ...priced, local({ runsHere: ALL_RUNS })]);
+    const view = viewOf([...events, ...priced, local(ALL_RUNS)]);
     return sidebar(view, surface(view, { kind: 'select', runId: ROOT }));
   },
   // The background process stream: its command strip over its raw output.

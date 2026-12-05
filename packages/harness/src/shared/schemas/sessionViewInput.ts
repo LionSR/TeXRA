@@ -6,7 +6,7 @@
  */
 import { Schema } from 'effect';
 
-import { RunIdSchema } from './identifiers';
+import { RunIdSchema, type RunId } from './identifiers';
 import {
   CommitOrdinalSchema,
   DisplayRowSchema,
@@ -64,17 +64,6 @@ const UnreadableRunSchema = Schema.Struct({
 export type UnreadableRun = typeof UnreadableRunSchema.Type;
 
 /**
- * What this process knows that the rows cannot say: the runs a launch here
- * holds (`runsHere`), written by the session's run registry. A run that
- * has not ended and is not among them is interrupted.
- */
-const LocalRuntimeStateSchema = Schema.Struct({
-  runsHere: Schema.Array(RunIdSchema),
-});
-/** The runs this process drives, as a view input states them. */
-export type LocalRuntimeState = typeof LocalRuntimeStateSchema.Type;
-
-/**
  * The aggregates whose transcripts the view holds, each with the seq its
  * history is read from. Every value of the set is a view input: an
  * aggregate entering it gets its `transcriptSeq` entry, one leaving it loses
@@ -108,9 +97,10 @@ export const SessionViewInputSchema = Schema.Union([
   EventInputSchema,
   TextChunkSchema,
   Schema.TaggedStruct('debug', { enabled: Schema.Boolean }),
-  Schema.TaggedStruct('local', {
-    local: LocalRuntimeStateSchema,
-  }),
+  /** What this process knows that the rows cannot say: the runs a launch
+   *  here holds, written by the session's run registry. A run that has not
+   *  ended and is not among them is interrupted. */
+  Schema.TaggedStruct('local', { runsHere: Schema.Array(RunIdSchema) }),
   Schema.TaggedStruct('subscriptions', {
     set: Schema.Array(TranscriptSubscriptionSchema),
   }),
@@ -137,7 +127,7 @@ export type SessionViewInput = typeof SessionViewInputSchema.Type;
  */
 export function replayInputs(read: {
   readonly debug: boolean;
-  readonly local: LocalRuntimeState;
+  readonly runsHere: readonly RunId[];
   readonly listing: readonly DisplayRow[];
   readonly subscriptions: readonly TranscriptSubscription[];
   readonly aggregateRows: readonly DisplayRow[];
@@ -148,7 +138,7 @@ export function replayInputs(read: {
 }): SessionViewInput[] {
   return [
     { _tag: 'debug', enabled: read.debug },
-    { _tag: 'local', local: read.local },
+    { _tag: 'local', runsHere: read.runsHere },
     ...read.listing.map((event) => ({
       _tag: 'event' as const,
       read: 'listing' as const,

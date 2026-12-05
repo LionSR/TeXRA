@@ -592,13 +592,14 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           return done;
         }
         case 'fork': {
-          const forked = yield* runActions.fork(request.runId, request.at);
-          const { draft } = request;
-          if (draft !== undefined) {
+          const { from } = request;
+          const forked = yield* runActions.fork(request.runId, from?.at);
+          if (from !== undefined) {
+            const { draft } = from;
             // The composer keeps an image while its text holds the image's
             // `[name]` chip, the attached file's name. A send from the CLI
             // names it `[Image #N]` instead, so a missing chip is added.
-            const images = (request.media ?? []).map((media) => ({
+            const images = from.media.map((media) => ({
               fileName: media.name,
               media,
             }));

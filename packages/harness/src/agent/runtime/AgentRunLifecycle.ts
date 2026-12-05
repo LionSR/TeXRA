@@ -206,9 +206,12 @@ export const endRun = Effect.fn('endRun')(function* <E>(
     // A root's failure is logged here; a child's is delivered to its
     // orchestrator, so a second wrapper error would blame the parent.
     if (parentId === null)
-      yield* logSdkError(ctx.logger, runEndErrorMessage(error), thrown, {
-        operation: `execute ${agentIdentifier}`,
-      });
+      yield* logSdkError(
+        ctx.logger,
+        runEndErrorMessage(error),
+        thrown,
+        `execute ${agentIdentifier}`,
+      );
   }
   // The run's failure rides its report, the error its delivery reports: a
   // run that died before returning one reports that, root or child; one

@@ -1,7 +1,7 @@
 // Third-party imports
 import { describe, expect } from 'vitest';
 import { it } from '@effect/vitest';
-import { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports - tools
 import { ToolContext, type ToolContextShape } from '@tools/core/ToolTypes';
@@ -58,7 +58,11 @@ describe('normalizeStructuredOutputSchema', () => {
 });
 
 describe('buildTerminalTool', () => {
-  const schema = Schema.Struct({ title: Schema.String, count: Schema.Number });
+  const schema = {
+    type: 'object',
+    properties: { title: { type: 'string' }, count: { type: 'number' } },
+    required: ['title', 'count'],
+  };
 
   it.effect('accepts only one structured result per run', () =>
     Effect.gen(function* () {

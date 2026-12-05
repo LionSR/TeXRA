@@ -71,9 +71,7 @@ export abstract class BaseRunContent extends LitElement {
           SessionUiEvents.host({
             kind: 'fork',
             runId: run.id,
-            at: event.detail.at,
-            draft: event.detail.draft,
-            media: [...event.detail.media],
+            from: event.detail,
           }),
         );
       }}

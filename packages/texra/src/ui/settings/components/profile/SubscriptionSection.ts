@@ -60,7 +60,7 @@ interface SubscriptionSectionProvider {
   /** The routing switch, whose title and description the switch shows. */
   readonly preference: SettingRow<boolean>;
   /** The provider the section's sign-in, sign-out and preference commands address. */
-  readonly providerId: SubscriptionAuthStatus['provider'];
+  readonly providerId: SubscriptionAuthProvider;
   /** Optional advanced input-budget control for this subscription route. */
   readonly contextWindowSetting?: typeof CHATGPT_CODEX_CONTEXT_WINDOW_SETTING;
 }

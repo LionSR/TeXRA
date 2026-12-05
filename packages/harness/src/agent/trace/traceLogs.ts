@@ -25,7 +25,6 @@ import {
   type CompactionActivityData,
   type CompactionActivityOutcome,
   type ContextManagementData,
-  type ErrorContext,
   type ErrorLogData,
   type FollowUpSender,
   type MediaAttachmentKind,
@@ -38,15 +37,16 @@ import type { AgentTrace } from './AgentTrace';
 
 // ─── Error / progress / internal ────────────────────────────────────────
 
-/** Serialize an error + context and emit it as a structured error log. */
+/** Emit an error as a structured error log, with the `operation` it
+ *  happened in. */
 export function logSdkError(
   trace: AgentTrace,
   message: string,
   err: unknown,
-  context?: ErrorContext,
+  operation: string,
 ): Effect.Effect<void> {
   return Effect.suspend(() => {
-    logErrorData(trace, message, buildErrorLogData(err, context));
+    logErrorData(trace, message, buildErrorLogData(err, operation));
     return logProviderBody(message, normalizeProviderError(err).rawErrorBody);
   });
 }
@@ -192,17 +192,13 @@ export function logContextManagementEvent(
 
 /** What an error row carries: a model failure's verdict, else the error's
  *  message, with where it happened. */
-function buildErrorLogData(err: unknown, context?: ErrorContext): ErrorLogData {
+function buildErrorLogData(err: unknown, operation: string): ErrorLogData {
   const found = failureIn(err);
-  const where = {
-    ...(context?.operation !== undefined && { operation: context.operation }),
-    ...(context?.model !== undefined && { model: context.model }),
-  };
-  if (found.kind === 'model') return { failure: found.failure, ...where };
+  if (found.kind === 'model') return { failure: found.failure, operation };
   const rawMessage = toErrorMessage(err);
   return {
     message: found.message,
     ...(rawMessage !== found.message && { rawMessage }),
-    ...where,
+    operation,
   };
 }

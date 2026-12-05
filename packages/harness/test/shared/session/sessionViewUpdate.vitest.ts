@@ -47,8 +47,8 @@ function runView(view: SessionView, id: RunId): RunView {
   return found;
 }
 
-const alive = local({ runsHere: ALL_RUNS });
-const nobody = local({ runsHere: [] });
+const alive = local(ALL_RUNS);
+const nobody = local([]);
 
 describe('session view update', () => {
   const scenario = buildScenario();

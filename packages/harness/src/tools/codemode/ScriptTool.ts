@@ -276,7 +276,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       onDelivered: scriptCalls.delivered,
     })
     .pipe(
-      Effect.map((result) => ({ _tag: 'Returned' as const, result })),
+      Effect.map((value) => ({ _tag: 'Returned' as const, value })),
       Effect.catchTag('EndedTurn', (ended) => Effect.succeed(ended)),
       // A script that ends in failure still returns its log tail: the lines
       // before the failure are most of what explains it.
@@ -285,7 +285,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       ),
     );
   if (outcome._tag === 'EndedTurn') return outcome.result;
-  const { value } = outcome.result;
+  const { value } = outcome;
   const returned = Schema.decodeUnknownResult(Schema.Json)(value);
   const log = logTail();
   const foreground =

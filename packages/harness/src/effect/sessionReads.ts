@@ -24,7 +24,6 @@ import { SessionRoots } from '@platform/rootedFs';
 import type {
   RunEnd,
   RunId,
-  RunResult,
   RunWorkspaceFile,
   TranscriptSubscription,
   AgentConfig,
@@ -52,12 +51,10 @@ export interface RunRecords {
   readonly readConfig: Effect.Effect<AgentConfig | null, Error>;
   /** The report its agent wrote, or null. */
   readonly readReport: Effect.Effect<string | null, Error>;
-  /** Its terminal fact (outcome, error, output, usage), or null while it
-   *  has not ended. */
+  /** Its terminal fact (outcome, error, output, usage, and a process run's
+   *  exit: its code, and whether it timed out), or null while it has not
+   *  ended. */
   readonly readRunEnd: Effect.Effect<RunEnd | null, Error>;
-  /** Its terminal fact with a process run's exit (its code, and whether
-   *  it timed out), or null while it has not ended. */
-  readonly readResult: Effect.Effect<RunResult | null, Error>;
   /** The workspace files its finished calls edited that are still there,
    *  under its working directory, by path. */
   readonly readWorkspaceFiles: Effect.Effect<
@@ -195,7 +192,6 @@ export function sessionReads(
         readConfig: read(stored.readConfig()),
         readReport: read(stored.readReport()),
         readRunEnd: read(stored.readRunEnd()),
-        readResult: read(stored.readResult()),
         readWorkspaceFiles: readRecordedWorkspaceFiles(runId).pipe(
           Effect.flatMap(([record, paths]) =>
             listRunWorkspaceFiles(record, paths),

@@ -48,7 +48,7 @@ function runningOnlyView(): SessionView {
       (input) =>
         !(input._tag === 'event' && input.event.type === 'request.opened'),
     ),
-    local({ runsHere: ALL_RUNS }),
+    local(ALL_RUNS),
   ]);
 }
 
@@ -110,7 +110,7 @@ function withConversation(): SessionView {
       'since it blocks the resubmission.',
   });
   const chat = log.events.slice(before).map(tail);
-  return viewOf([...scenario.pending, ...chat, local({ runsHere: ALL_RUNS })]);
+  return viewOf([...scenario.pending, ...chat, local(ALL_RUNS)]);
 }
 
 const display = (key: string, name: string): ProjectDisplay => ({

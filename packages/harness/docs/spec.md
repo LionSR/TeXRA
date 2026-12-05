@@ -766,7 +766,7 @@ with `DatabaseAggregateClosed`, and nothing written, once the aggregate is
 closed (`controllers/session/databaseLayer.ts#NEXT_SEQ`, `#refuseWriter`). Which
 runs this process drives is the session's run registry's one fact, published
 to the fold as `runsHere` (`agent/runtime/runRegistry.ts#runsHere`,
-`shared/schemas/sessionViewInput.ts#LocalRuntimeStateSchema`): a run that has
+`shared/schemas/sessionViewInput.ts#SessionViewInputSchema`): a run that has
 not ended and is not among them is interrupted
 (`shared/session/sessionViewUpdate.ts#withAggregates`).
 

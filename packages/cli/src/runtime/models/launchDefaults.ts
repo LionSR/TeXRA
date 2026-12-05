@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import {
   decideRunModel,
   type RunModelCandidate,
-  type RunModelDecisionReason,
+  type RunModelDecision,
 } from '@texra-ai/worldline/host';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 
@@ -101,11 +101,6 @@ export const selectCliRunModel = Effect.fn('selectCliRunModel')(function* (
   return resolution.model;
 });
 
-interface ChatDefaults {
-  readonly model: string;
-  readonly modelSource: RunModelDecisionReason;
-}
-
 interface ResolveChatDefaultsInit {
   /** The setting slots the `texra.chat` section is read from. */
   readonly stores: SettingsStores;
@@ -122,7 +117,7 @@ interface ResolveChatDefaultsInit {
  */
 export function resolveChatDefaults(
   init: ResolveChatDefaultsInit,
-): ChatDefaults {
+): RunModelDecision {
   const modelDecision = decideRunModel(
     cliModelCandidates(init.stores, 'chat', init.modelOverride, init.envModel),
   );
@@ -130,8 +125,5 @@ export function resolveChatDefaults(
   // runnable here, so the decision always names one.
   if (modelDecision === null)
     throw new Error('The chat model decision named no model');
-  return {
-    model: modelDecision.model,
-    modelSource: modelDecision.reason,
-  };
+  return modelDecision;
 }

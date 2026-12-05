@@ -256,7 +256,7 @@ export const sessionOwnersLayer = (
         // Set, never updated from a read: each call carries the whole set,
         // and the fork runs it before this fiber goes on.
         runsHere: (runIds) =>
-          void fork(SubscriptionRef.set(local, { runsHere: [...runIds] })),
+          void fork(SubscriptionRef.set(local, [...runIds])),
         inSession: (effect) => Effect.provide(effect, services),
         fork: forkRun,
         background: (effect) => void fork(effect),

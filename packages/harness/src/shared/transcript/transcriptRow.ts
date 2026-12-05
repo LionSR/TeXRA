@@ -127,7 +127,6 @@ export interface UserRow extends TranscriptRowBase {
 export const ERROR_DETAIL_KEYS = Object.freeze([
   'message',
   'operation',
-  'model',
   'provider',
   'statusCode',
   'statusText',

@@ -524,7 +524,7 @@ const showReport = Effect.fn('ExecutionsTool.showReport')(function* (
 const showResultMeta = Effect.fn('ExecutionsTool.showResultMeta')(function* (
   runId: RunId,
 ) {
-  const result = yield* getRunRecords(runId).readResult();
+  const result = yield* getRunRecords(runId).readRunEnd();
   if (!result) {
     return executed(
       `No structured result recorded for ${runId} yet. It is written when the run completes.`,
