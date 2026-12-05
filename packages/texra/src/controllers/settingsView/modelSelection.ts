@@ -4,7 +4,6 @@ import { Effect } from 'effect';
 // Local imports
 import {
   API_KEY_PROVIDER_IDS,
-  type ModelConfig,
   providerDisplayName,
   resolveModelSource,
 } from '@texra-ai/llm';
@@ -30,14 +29,6 @@ import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
 import { SettingsRequestFailed } from './settingsHostBindings';
 
 /**
- * The model sources the Models tab groups its rows under: llm's API-key
- * providers, every provider a user can hold a key for (the Kimi Code
- * subscription included), in that order. A model whose source is outside
- * them never renders as a row, so it is not listed.
- */
-const MODEL_SELECTION_SOURCES = new Set<string>(API_KEY_PROVIDER_IDS);
-
-/**
  * The Models tab's full selection payload as its outbound message. `stores`
  * are the three setting slots this tab answers for: `globalState` holds the
  * persisted picker state (enabled models, helper model, reasoning levels),
@@ -56,23 +47,15 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
   > {
     const enabledSet = new Set(yield* getEnabledModels(stores));
 
-    // Resolve availability (personal-key, subscription) once for the
-    // models this host shows, via the same shared computation the CLI picker
-    // uses (`readModelOptions`). Passing an explicit list keeps the picker's
-    // view authoritative and avoids re-deriving availability at render time.
-    const configs = new Map<string, ModelConfig>(
-      enableableModels()
-        // The Models tab groups rows by source, so a config whose resolved
-        // source is outside its sources can never render as a row.
-        // Listing it anyway would leak it, once enabled, into the helper
-        // choices, which do not group.
-        .filter((config) =>
-          MODEL_SELECTION_SOURCES.has(resolveModelSource(config)),
-        )
-        .map((config) => [config.ref, config]),
+    // Every model a person can switch on, the list `texra models enabled`
+    // prints too, each judged once by the computation every picker reads
+    // (`readModelOptions`). Each one's source is an API-key provider, so it
+    // lands in a provider group below; the catalogue test in
+    // `ComputeModelOptions.vitest.ts` fails an llm-zoo bump that breaks this.
+    const options = yield* readModelOptions(
+      stores,
+      enableableModels().map((config) => config.ref),
     );
-    const candidates = [...configs.keys()];
-    const options = yield* readModelOptions(stores, candidates);
     const rows = modelOptionsFrom(options);
 
     const unsorted: {
@@ -84,9 +67,9 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
     const leading = new Set<string>();
     for (const [index, decided] of options.entries()) {
       const option = rows[index];
+      if (!option || !('config' in decided)) continue;
       const name = decided.model;
-      const config = configs.get(name);
-      if (!config || !option || !('config' in decided)) continue;
+      const config = decided.published;
 
       const deprecated = config.deprecated ?? false;
       const item: ModelSelectionItem = {
