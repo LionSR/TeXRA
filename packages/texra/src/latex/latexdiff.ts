@@ -347,14 +347,12 @@ const DIF_MARKUP_FIXES: readonly [RegExp, string][] = [
   ],
   ...(['del', 'add'] as const).flatMap((kind) => {
     const marker = `%DIF${kind.toUpperCase()}CMD`;
-    return [
-      ...DIF_MATH_FRAGMENTS.filter(
-        ({ deletedOnly }) => kind === 'del' || !deletedOnly,
-      ).map(({ match, replacement }): [RegExp, string] => [
-        new RegExp(`\\\\DIF${kind}\\{${match}\\}${marker}`, 'gs'),
-        `\\DIF${kind}{${replacement}}${marker}`,
-      ]),
-    ];
+    return DIF_MATH_FRAGMENTS.filter(
+      ({ deletedOnly }) => kind === 'del' || !deletedOnly,
+    ).map(({ match, replacement }): [RegExp, string] => [
+      new RegExp(`\\\\DIF${kind}\\{${match}\\}${marker}`, 'gs'),
+      `\\DIF${kind}{${replacement}}${marker}`,
+    ]);
   }),
   ...(['del', 'add'] as const).map((kind): [RegExp, string] => [
     new RegExp(`\\\\DIF${kind}\\{\\\\~\\}%DIF${kind.toUpperCase()}CMD`, 'gs'),
