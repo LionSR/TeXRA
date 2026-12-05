@@ -30,7 +30,7 @@ five sites across two packages. The repo already has a backoff owner
 (`packages/harness/src/utils/core/backoffSchedule.ts`) that owns the other two
 backoff formulas (`randomizedExponentialBackoff`, `jitteredExponentialBackoffMs`),
 but this "cap via `Schedule.min` + `Schedule.spaced`" shape — a non-obvious idiom,
-since `min` takes the *shorter* of the two delays so the fixed `spaced(cap)` wins
+since `min` takes the _shorter_ of the two delays so the fixed `spaced(cap)` wins
 once the inner delay grows past it — was not among them, so it got copy-written.
 
 Added `cappedBackoff(inner, cap)` to that module (re-exported from the
