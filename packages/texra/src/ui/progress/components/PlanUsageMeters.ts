@@ -140,9 +140,16 @@ export class PlanUsageMeters extends TexraElement {
       return html`<span class="chip">${planUsageName(usage)}</span>`;
     const tone = subscriptionQuotaTone(window);
     const toneClass = tone === undefined ? '' : `tone-${tone}`;
+    // As `subscriptionQuotaUsed` words it: rounding never says 0% of a
+    // window that has started, or 100% of one not used up.
+    const { percentUsed } = window;
+    const percent =
+      percentUsed <= 0 || percentUsed >= 100
+        ? Math.round(percentUsed)
+        : Math.min(99, Math.max(1, Math.round(percentUsed)));
     return html`<span class="chip ${toneClass}">
       ${planUsageName(usage)} ${renderMeterBar(window.percentUsed, tone)}
-      <span class="chip-percent">${Math.round(window.percentUsed)}%</span>
+      <span class="chip-percent">${percent}%</span>
     </span>`;
   }
 
