@@ -26,7 +26,9 @@ export const TOOL_RESULT_TRUNCATION = Object.freeze({
 /**
  * The summary of an attachment set the model must read back itself: the list
  * of paths and MIME types, each with why it reaches the model as a mention
- * only when it does (`note`), plus the hint naming the tool that opens them.
+ * only when it does (`note`). It names no tool: which one opens a path is
+ * the offering step's fact, and a run without `read_file` was told to call
+ * it.
  */
 export function formatAttachmentSummary(
   attachments: readonly {
@@ -41,7 +43,7 @@ export function formatAttachmentSummary(
         `- ${file.path || 'attachment'} (${file.mimeType || 'application/octet-stream'})${file.note === undefined ? '' : `: ${file.note}`}`,
     )
     .join('\n');
-  return `Attachments available:\n${notes}\nUse the read_file tool to read them.`;
+  return `Attachments available:\n${notes}`;
 }
 
 /**
