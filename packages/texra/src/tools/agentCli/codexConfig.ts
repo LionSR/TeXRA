@@ -20,7 +20,6 @@ import {
   type ToolError,
   logFailure,
   withLogChannel,
-  type StateReadFailed,
   withPerKeyLane,
   type PerKeyLane,
 } from '@texra-ai/worldline/plugins';
@@ -90,11 +89,7 @@ export const codexRun = Effect.fn('codexConfig.codexRun')(function* (
     readonly model?: string | null;
     readonly effort?: AgentCliEffort | null;
   },
-): Effect.fn.Return<
-  CodexRun,
-  ToolError | StateReadFailed,
-  ChildProcessSpawner
-> {
+): Effect.fn.Return<CodexRun, ToolError, ChildProcessSpawner> {
   const selection = yield* selectAgentCliModel(
     input.model ?? CODEX_DEFAULT_MODEL,
     CODEX_MODEL_RULE,
