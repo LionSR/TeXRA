@@ -53,7 +53,9 @@ reproduced exactly with the inner schedule passed in (the five differ in base,
 ceiling and inner shape — plain `exponential` ×2, `exponential().pipe(jittered)`
 ×2, `randomizedExponentialBackoff` ×1). The per-site stop conditions
 (`Schedule.upTo(...)`) stay at the call sites; they are not part of the shared
-shape. Net ≈ 8–10 lines, and the backoff vocabulary is now whole in its owner.
+shape. Net +26 code LoC (mostly the new documented helper; the five call sites
+are net-flat apart from one import line each), and the backoff vocabulary is now
+whole in its owner — the win is one owner for the idiom, not raw LoC.
 
 ## Verified negatives (with the evidence, so the classes are not re-mined)
 
