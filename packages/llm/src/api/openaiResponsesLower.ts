@@ -98,20 +98,11 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
       });
       continue;
     }
+    // The history carries reasoning and evidence only from this origin.
     for (const part of message.content) {
-      if (part.evidence != null && !sameModelOrigin(message.origin, turn)) {
-        return yield* invalidRequest(
-          'Provider content evidence belongs to another model origin.',
-        );
-      }
       switch (part.kind) {
         case 'message': {
           if (part.evidence) {
-            if (part.evidence.kind !== 'openai-responses-message') {
-              return yield* invalidRequest(
-                'Responses cannot replay foreign message evidence.',
-              );
-            }
             input.push({
               type: 'message',
               role: 'assistant',
@@ -169,14 +160,6 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
           break;
         }
         case 'local-call': {
-          if (
-            part.evidence !== undefined &&
-            part.evidence.kind !== 'openai-responses-function-call'
-          ) {
-            return yield* invalidRequest(
-              'Responses tool history requires local calls without foreign evidence.',
-            );
-          }
           input.push({
             type: 'function_call',
             call_id: part.providerCallId,

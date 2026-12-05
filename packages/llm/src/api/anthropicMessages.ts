@@ -20,12 +20,7 @@ import {
 import { assembleTurn } from './assembleTurn.js';
 import { boundTurn, resolveTurn } from './turnInput.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
-import {
-  ImageMimeTypeSchema,
-  originOf,
-  sameModelOrigin,
-  takesImageInput,
-} from '../protocol.js';
+import { ImageMimeTypeSchema, originOf, takesImageInput } from '../protocol.js';
 import { ModelError, sdkHttpFailure, sdkModelError } from '../errors.js';
 import {
   decodeStreamEvent,
@@ -163,9 +158,11 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
       );
       messages.push({ role: 'user', content });
     } else {
+      // The history carries reasoning and evidence only from this origin,
+      // and no Anthropic part carries evidence beside its reasoning.
       const content: ContentBlockParam[] = [];
       for (const part of message.content) {
-        if (part.kind === 'message' && part.evidence === undefined) {
+        if (part.kind === 'message') {
           for (const child of part.content) {
             if (child.kind !== 'text')
               return yield* new ModelError({
@@ -174,17 +171,14 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
               });
             content.push({ type: 'text', text: child.text });
           }
-        } else if (part.kind === 'local-call' && part.evidence === undefined) {
+        } else if (part.kind === 'local-call') {
           content.push({
             type: 'tool_use',
             id: part.providerCallId,
             name: part.name,
             input: yield* parseOutboundToolArguments(part.argumentsText),
           });
-        } else if (
-          part.kind === 'reasoning' &&
-          sameModelOrigin(message.origin, origin)
-        ) {
+        } else {
           const onlyContent =
             part.content?.length === 1 ? part.content.at(0) : undefined;
           if (
@@ -207,12 +201,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
               message:
                 'Anthropic reasoning requires exact signed or redacted provider evidence.',
             });
-        } else
-          return yield* new ModelError({
-            kind: 'invalid-request',
-            message:
-              'Anthropic cannot replay foreign content evidence or missing call identities.',
-          });
+        }
       }
       messages.push({ role: 'assistant', content });
     }

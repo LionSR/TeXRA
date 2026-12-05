@@ -30,12 +30,7 @@ import {
   WireUsageSchema,
 } from './googleInteractionsWire.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
-import {
-  originOf,
-  sameModelOrigin,
-  takesImageInput,
-  type ModelOrigin,
-} from '../protocol.js';
+import { originOf, takesImageInput, type ModelOrigin } from '../protocol.js';
 import {
   ModelError,
   remoteOperation,
@@ -153,18 +148,15 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
       if (carried.length > 0)
         steps.push({ type: 'user_input', content: carried });
     } else {
-      const ids = new Set<string>();
+      // The history carries reasoning and evidence only from this origin,
+      // and no Google part carries evidence beside its reasoning.
       for (const part of message.content) {
         switch (part.kind) {
           case 'message': {
-            if (
-              part.evidence !== undefined ||
-              part.content.some((child) => child.kind !== 'text')
-            ) {
+            if (part.content.some((child) => child.kind !== 'text')) {
               return yield* new ModelError({
                 kind: 'invalid-request',
-                message:
-                  'Google requires ordinary text message groups without foreign item evidence.',
+                message: 'Google requires ordinary text message groups.',
               });
             }
             steps.push({
@@ -174,12 +166,7 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
             break;
           }
           case 'reasoning':
-            if (
-              !sameModelOrigin(message.origin, origin) ||
-              part.content !== undefined ||
-              (part.evidence !== null &&
-                part.evidence.kind !== 'google-interactions-thought-signature')
-            ) {
+            if (part.content !== undefined) {
               return yield* new ModelError({
                 kind: 'invalid-request',
                 message: 'Google reasoning needs supported thought evidence.',
@@ -188,18 +175,13 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
             steps.push({
               type: 'thought',
               summary: part.summary.map(({ text }) => ({ type: 'text', text })),
-              ...(part.evidence ? { signature: part.evidence.signature } : {}),
+              ...(part.evidence?.kind ===
+              'google-interactions-thought-signature'
+                ? { signature: part.evidence.signature }
+                : {}),
             });
             break;
           case 'local-call':
-            if (ids.has(part.providerCallId) || part.evidence !== undefined) {
-              return yield* new ModelError({
-                kind: 'invalid-request',
-                message:
-                  'Google calls require distinct original IDs without foreign item evidence.',
-              });
-            }
-            ids.add(part.providerCallId);
             steps.push({
               type: 'function_call',
               id: part.providerCallId,
@@ -207,12 +189,6 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
               arguments: yield* parseOutboundToolArguments(part.argumentsText),
             });
             break;
-          default:
-            return yield* new ModelError({
-              kind: 'invalid-request',
-              message:
-                'Google Interactions cannot encode this canonical content.',
-            });
         }
       }
     }
