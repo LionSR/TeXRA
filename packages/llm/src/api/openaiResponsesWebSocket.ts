@@ -253,7 +253,7 @@ const connect = Effect.fnUntraced(function* (
         }),
       );
       return responseEvents(chunks, origin, (result) =>
-        withResponsesContinuation(turn, result),
+        Effect.succeed(withResponsesContinuation(turn, result)),
       ).pipe(
         Stream.mapEffect(
           Effect.fnUntraced(function* (event) {

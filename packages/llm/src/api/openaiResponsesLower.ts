@@ -189,18 +189,10 @@ const RESPONSES_PREFIX_DOMAIN = 'texra-openai-responses-prefix-v1';
  * The completed turn with the stored anchor its next round chains on, if the
  * route stores and the turn ended chainable.
  */
-export const withResponsesContinuation = Effect.fn(
-  'llm.responses.continuation',
-)(function* (
+export function withResponsesContinuation(
   turn: Extract<ResolvedTurn, { protocol: 'openai-responses' }>,
   result: TurnResult,
-): Effect.fn.Return<TurnResult, ModelError> {
-  if (!sameModelOrigin(turn, result.requestedOrigin))
-    return yield* new ModelError({
-      kind: 'invalid-request',
-      message:
-        'Continuation requires the input the request sent and matching completed output.',
-    });
+): TurnResult {
   // HTTP stored-response chaining is separate from temporary background retrieval.
   // https://developers.openai.com/api/docs/guides/conversation-state
   const responseId = anchorResponseId(result);
@@ -223,7 +215,7 @@ export const withResponsesContinuation = Effect.fn(
     },
   };
   return { ...result, continuation };
-});
+}
 
 export const responseInput = Effect.fn('llm.responses.input')(function* (
   turn: Extract<ResolvedTurn, { protocol: 'openai-responses' }>,

@@ -516,14 +516,17 @@ function googleWire() {
     });
 }
 
-/** The stored anchor shared by foreground completion and background observation. */
-const googleContinuation = Effect.fn('llm.google.continuation')(function* (
+/**
+ * The completed turn with the stored anchor its next round chains on, if
+ * any: foreground completion and background observation alike.
+ */
+const withContinuation = Effect.fn('llm.google.continuation')(function* (
   turn: Extract<ResolvedTurn, { protocol: 'google-interactions' }>,
   result: TurnResult,
   origin: ModelOrigin,
 ) {
   const interactionId = anchorResponseId(result);
-  if (!turn.controls.store || interactionId === null) return undefined;
+  if (!turn.controls.store || interactionId === null) return result;
   const { prefix, ...covered } = anchoredPrefix(
     GOOGLE_PREFIX_DOMAIN,
     origin,
@@ -534,7 +537,7 @@ const googleContinuation = Effect.fn('llm.google.continuation')(function* (
   // With no step, or no output step, there is nothing to anchor on and the
   // next input joins the last user_input step; an anchor covers >0 steps.
   if (coveredSteps.length === 0 || coveredSteps.at(-1)?.type === 'user_input')
-    return undefined;
+    return result;
   const continuation: TurnResult['continuation'] = {
     origin: { ...origin, protocol: turn.protocol },
     ...covered,
@@ -543,7 +546,7 @@ const googleContinuation = Effect.fn('llm.google.continuation')(function* (
       coveredSteps: coveredSteps.length,
     },
   };
-  return continuation;
+  return { ...result, continuation };
 });
 
 /** Direct Gemini Interactions protocol; it owns neither history nor local tools. */
@@ -622,7 +625,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
             origin,
             provider: 'Google',
             allowMissingResponseId: !turn.controls.store,
-            finalize: (result) => withContinuation(turn, result),
+            finalize: (result) => withContinuation(turn, result, origin),
           },
         );
       }),
@@ -664,16 +667,6 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
       );
     },
   );
-  /** A completed turn with the anchor its next round chains on, if any. */
-  const withContinuation = (
-    turn: Extract<ResolvedTurn, { protocol: 'google-interactions' }>,
-    result: TurnResult,
-  ) =>
-    googleContinuation(turn, result, origin).pipe(
-      Effect.map((continuation) =>
-        continuation ? { ...result, continuation } : result,
-      ),
-    );
   const lifecycle = backgroundLifecycle({
     origin,
     submit: Effect.fnUntraced(function* (turn, learned) {
@@ -743,7 +736,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
         Effect.flatMap((raw) => snapshot(raw, operation)),
         Effect.map((interaction) => interaction.status),
       ),
-    finalize: withContinuation,
+    finalize: (turn, result) => withContinuation(turn, result, origin),
   });
   const background = backgroundCapable(config) ? lifecycle : undefined;
   return Object.freeze({
