@@ -152,7 +152,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 }
 /* A row's menu shows once the row is pointed at, focused or open. */
 .shell-project-item:not(:hover, :focus-within) .shell-project-menu {
-  opacity: 0;
+  opacity: var(--opacity-hover-reveal);
 }
 .shell-project-menu {
   display: block;

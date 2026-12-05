@@ -22,7 +22,7 @@ export const codeBlockStyles = css`
     position: absolute;
     inset-block-start: var(--wa-space-3xs);
     inset-inline-end: var(--wa-space-3xs);
-    opacity: 0;
+    opacity: var(--opacity-hover-reveal);
   }
 
   .code-block:is(:hover, :focus-within) .code-block-copy {

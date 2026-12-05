@@ -180,6 +180,9 @@ export const designTokens: CSSResult = css`
 
     /* Opacity levels */
     --opacity-full: 1;
+    /* Where a control shown on hover or focus rests. A screen with nothing
+       to hover (touch) always draws it: see the media query below. */
+    --opacity-hover-reveal: 0;
 
     /* Motion. One easing, two durations; only paint and compositing
        properties are transitioned: background-color, border-color, color,
@@ -244,6 +247,13 @@ export const designTokens: CSSResult = css`
   /* Honor the OS-level reduced-motion preference inside every shadow root
      that adopts the token sheet: collapse animations and transitions to a
      single imperceptible frame instead of removing end states. */
+  @media (hover: none) {
+    :root,
+    :host {
+      --opacity-hover-reveal: var(--opacity-full);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
