@@ -2510,7 +2510,7 @@ async function validateServiceSessionIdle() {
   );
   let log = '';
   // Also where a detached service logs, so removeScratch finds its socket.
-  const serveLog = path.join(storageRoot, 'run', 'serve.log');
+  const serveLog = serviceLogPath(storageRoot);
   service.stderr.on('data', (chunk) => {
     log += chunk;
     mkdirSync(path.dirname(serveLog), { recursive: true });
@@ -3310,7 +3310,7 @@ async function validateServiceSharedTask() {
       [a, b].every((t) => t.stdout.includes('User instruction:')),
     );
     const serveLog = readFileSync(
-      path.join(cwd, 'home', '.texra', 'run', 'serve.log'),
+      serviceLogPath(path.join(cwd, 'home', '.texra')),
       'utf8',
     );
     const loginPath =
