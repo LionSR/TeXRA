@@ -603,26 +603,17 @@ const make = (
 
 function toLeanDiagnostic(d: LspDiagnostic): GenericDiagnostic {
   return {
-    // LSP `DiagnosticSeverity` (Error=1) is the VS Code numeric severity
-    // (Error=0) that `GenericDiagnostic` uses, shifted by one: translate so
-    // Lean's diagnostics format as the LaTeX ones do. Default to Error if
-    // absent.
-    severity: lspSeverityToVsCode(d.severity ?? 1),
+    // LSP `DiagnosticSeverity` (Error=1, Warning=2, Information=3, Hint=4)
+    // is the VS Code numeric severity (Error=0 … Hint=3) that
+    // `GenericDiagnostic` uses, shifted by one: translate so Lean's
+    // diagnostics format as the LaTeX ones do. Default to Error if absent.
+    // No clamp above: an out-of-range value reads as an unknown severity
+    // downstream (SEVERITY_CONFIG's lookup), as it always has.
+    // cast: LSP severities are 1-4, so the shift lands in 0-3.
+    severity: Math.max(0, (d.severity ?? 1) - 1) as DiagnosticSeverity,
     message: d.message,
-    range: {
-      start: { line: d.range.start.line, character: d.range.start.character },
-      end: { line: d.range.end.line, character: d.range.end.character },
-    },
+    range: d.range,
   };
-}
-
-function lspSeverityToVsCode(severity: number): DiagnosticSeverity {
-  // VS Code: Error=0, Warning=1, Information=2, Hint=3
-  // LSP:     Error=1, Warning=2, Information=3, Hint=4
-  // No clamp: an out-of-range value reads as an unknown severity downstream
-  // (SEVERITY_CONFIG's lookup), as it always has.
-  // cast: LSP severities are 1-4, so the shift lands in 0-3.
-  return Math.max(0, severity - 1) as DiagnosticSeverity;
 }
 
 function pathToUri(absolute: string): string {
