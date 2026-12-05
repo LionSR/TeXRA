@@ -7,7 +7,7 @@
  * union, and the inbound (webview → backend) message union plus their
  * dispatchers.
  */
-import { Schema, Struct } from 'effect';
+import { Record, Schema, Struct } from 'effect';
 import {
   SUBSCRIPTION_AUTH_PROVIDERS,
   SkillDisplayIssueSchema,
@@ -313,13 +313,7 @@ export function probedToolPaths(
 export const DEFAULT_LATEX_SETTINGS_STATUS: LatexSettingsStatus = Object.freeze(
   {
     editor: null,
-    installed: Object.freeze({
-      compiler: false,
-      latexdiff: false,
-      latexindent: false,
-      texcount: false,
-      image: false,
-    }),
+    installed: Object.freeze(Record.map(LATEX_DEPENDENCIES, () => false)),
     platform: 'linux',
     paths: Object.freeze(probedToolPaths(() => null)),
     platformManagerInstalled: false,
