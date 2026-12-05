@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { overleafGitClone } from '@latex/overleafProject';
-import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
+import { useCapturedStdio } from '@test/cli/fixtures/streamWriteSpy';
 import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { SessionGraph } from '@test/support/testKernel';
@@ -95,8 +95,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
   (it) => {
     const tempDirs = useTempDirs();
     let workspaceRoot: string;
-    let stdout: string;
-    let stderr: string;
+    const written = useCapturedStdio();
     let scripted: ReturnType<typeof scriptedSpawnerLayer>;
 
     /**
@@ -120,14 +119,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
     beforeEach(async () => {
       workspaceRoot = await makeTempDir('texra-clone-', tempDirs);
-      stdout = '';
-      stderr = '';
-      spyOnStreamWrite(process.stdout, (text) => {
-        stdout += text;
-      });
-      spyOnStreamWrite(process.stderr, (text) => {
-        stderr += text;
-      });
       for (const mock of Object.values(mocks)) mock.mockReset();
       mocks.deleteSecret.mockReturnValue(Effect.void);
       spawn.gitVersion = { stdout: 'git version 2.50.0' };
@@ -170,13 +161,15 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
           expect(result.exitCode).toBe(CliExitCode.Success);
           yield* expectClonedInto(workspaceRoot);
-          expect(JSON.parse(stdout)).toEqual({
+          expect(JSON.parse(written.stdout)).toEqual({
             cloned: true,
             provider: 'overleaf',
             host: 'git.overleaf.com',
             destination: workspaceRoot,
           });
-          expect(`${stdout}${stderr}`).not.toContain('olp_secret');
+          expect(`${written.stdout}${written.stderr}`).not.toContain(
+            'olp_secret',
+          );
         }),
     );
 
@@ -195,7 +188,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
         expect(result.exitCode).toBe(CliExitCode.AgentError);
         expect(mocks.deleteSecret).toHaveBeenCalledWith('overleaf.gitToken');
-        expect(`${stdout}${stderr}`).not.toContain('olp_secret');
+        expect(`${written.stdout}${written.stderr}`).not.toContain(
+          'olp_secret',
+        );
       }),
     );
   },

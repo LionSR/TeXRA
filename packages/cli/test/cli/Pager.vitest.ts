@@ -1,8 +1,8 @@
 import { Effect } from 'effect';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { pageStdout } from '@cli/runtime/terminal/pager';
-import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
+import { useCapturedStdio } from '@test/cli/fixtures/streamWriteSpy';
 
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 import type * as ChildProcess from 'effect/process/ChildProcess';
@@ -23,21 +23,12 @@ async function page(
 }
 
 describe('pageStdout', () => {
-  let stdout = '';
-
-  beforeEach(() => {
-    stdout = '';
-    spyOnStreamWrite(process.stdout, (chunk) => {
-      stdout += chunk;
-    });
-  });
-
-  afterEach(() => vi.restoreAllMocks());
+  const written = useCapturedStdio();
 
   it('is a strict no-op pager when stdout is not a TTY (headless parity)', async () => {
     // The sacred rule: piped / non-TTY output must be byte-identical to a
     // direct write — never spawn a pager, never alter bytes.
     expect(await page('row1\nrow2', false)).toEqual([]);
-    expect(stdout).toBe('row1\nrow2\n');
+    expect(written.stdout).toBe('row1\nrow2\n');
   });
 });

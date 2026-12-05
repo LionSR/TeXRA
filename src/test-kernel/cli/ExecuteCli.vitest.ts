@@ -13,7 +13,7 @@
 // Third-party imports
 import { layer } from '@effect/vitest';
 import { Context, Effect, Exit, Fiber, Layer, Schema, Scope } from 'effect';
-import { afterEach, assert, beforeEach, describe, expect, vi } from 'vitest';
+import { assert, describe, expect } from 'vitest';
 
 // Local imports
 import type { AgentConfigPayload } from '@texra-ai/worldline/schemas';
@@ -26,7 +26,7 @@ import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { GOLDEN_AGENTS } from '@cli/runtime/models/validationAgents';
 import { executeCliConfig } from '@cli/runtime/headless/executeCli';
 import { createTestCliContext } from '@test/cli/fixtures/cliContext';
-import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
+import { useCapturedStdio } from '@test/cli/fixtures/streamWriteSpy';
 import {
   REAL_RUN_TIMEOUT,
   storedRows,
@@ -69,17 +69,7 @@ const runHeadless = (config: AgentConfigPayload, context: CliContext) =>
   });
 
 describe('executeCliConfig', { timeout: REAL_RUN_TIMEOUT }, () => {
-  let stderr = '';
-  beforeEach(() => {
-    stderr = '';
-    spyOnStreamWrite(process.stdout);
-    spyOnStreamWrite(process.stderr, (chunk) => {
-      stderr += chunk;
-    });
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  const written = useCapturedStdio();
 
   // Live clock: the run's model turns and the shutdown run in real time.
   layer(SessionGraph.hosted, { excludeTestServices: true })((it) => {
@@ -155,7 +145,7 @@ describe('executeCliConfig', { timeout: REAL_RUN_TIMEOUT }, () => {
                 .map((row) => row.type)
                 .filter((type) => type === 'run.stop' || type === 'run.end'),
             ).toEqual([]);
-            expect(stderr).toContain(`texra resume ${runId}`);
+            expect(written.stderr).toContain(`texra resume ${runId}`);
           }),
       );
     });

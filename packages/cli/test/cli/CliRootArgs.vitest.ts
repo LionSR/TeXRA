@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 
 import { runCli } from '@cli/commands/root';
-import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
+import { useCapturedStdio } from '@test/cli/fixtures/streamWriteSpy';
 import { createFakeHost } from '@test/support/fakeHost';
 import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { FakeHost, SessionGraph, TestSession } from '@test/support/testKernel';
@@ -15,26 +15,17 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     // Capture every byte the CLI writes: the CLI's presenter writes help to
     // process.stdout and a usage error to process.stderr. We stub both stream
     // writers AND console.* so nothing leaks to the real terminal.
-    let stdout = '';
-    let stderr = '';
+    const written = useCapturedStdio();
     const tempDirs = useTempDirs();
     let platformStorageRoot = '';
 
     beforeEach(async () => {
       platformStorageRoot = await makeTempDir('texra-cli-root-', tempDirs);
-      stdout = '';
-      stderr = '';
-      spyOnStreamWrite(process.stdout, (chunk) => {
-        stdout += chunk;
-      });
-      spyOnStreamWrite(process.stderr, (chunk) => {
-        stderr += chunk;
-      });
       vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
-        stdout += `${args.join(' ')}\n`;
+        written.stdout += `${args.join(' ')}\n`;
       });
       vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
-        stderr += `${args.join(' ')}\n`;
+        written.stderr += `${args.join(' ')}\n`;
       });
     });
 
@@ -65,10 +56,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 runCli(['run', '--output-format', 'json']),
               );
               expect(result.exitCode).toBe(2);
-              expect(stdout).toBe('');
+              expect(written.stdout).toBe('');
               // The help of the command named, then the error, both on stderr.
-              expect(stderr).toContain('texra run [flags] <target>');
-              expect(stderr).toMatch(
+              expect(written.stderr).toContain('texra run [flags] <target>');
+              expect(written.stderr).toMatch(
                 /ERROR\n {2}Missing required argument: target\n$/,
               );
             }),

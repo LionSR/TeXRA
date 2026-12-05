@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, vi } from 'vitest';
 
 import { runCli } from '@cli/commands/root';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
-import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
+import { useCapturedStdio } from '@test/cli/fixtures/streamWriteSpy';
 import { SessionGraph } from '@test/support/testKernel';
 import type { ProcessRuntime } from '@texra-ai/worldline/host';
 
@@ -102,9 +102,9 @@ afterEach(() => {
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'install-github-action command',
   (it) => {
+    // The command's own output stays off the terminal.
+    useCapturedStdio();
     beforeEach(() => {
-      spyOnStreamWrite(process.stdout);
-      spyOnStreamWrite(process.stderr);
       browserMocks.tryOpenBrowser.mockReset();
       browserMocks.tryOpenBrowser.mockImplementation(() =>
         Effect.succeed(true),

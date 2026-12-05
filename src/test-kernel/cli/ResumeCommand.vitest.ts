@@ -15,7 +15,7 @@ import * as path from 'node:path';
 
 import { layer } from '@effect/vitest';
 import { Effect, Fiber, Schedule, Schema } from 'effect';
-import { afterEach, assert, beforeEach, describe, expect, vi } from 'vitest';
+import { afterEach, assert, describe, expect, vi } from 'vitest';
 
 // Local imports
 import { setLogSink } from '@texra-ai/worldline/node';
@@ -29,7 +29,7 @@ import { makeCliProcessRuntime } from '@cli/runtime/platform/cliProcessRuntime';
 import { cliPlatform } from '@cli/runtime/platform/initPlatform';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { createTestCliContext } from '@test/cli/fixtures/cliContext';
-import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
+import { useCapturedStdio } from '@test/cli/fixtures/streamWriteSpy';
 import {
   crashAt,
   crashedCopy,
@@ -87,18 +87,7 @@ const cliProcess = Effect.gen(function* () {
 });
 
 describe('texra resume', { timeout: REAL_RUN_TIMEOUT }, () => {
-  let stdout = '';
-  let stderr = '';
-  beforeEach(() => {
-    stdout = '';
-    stderr = '';
-    spyOnStreamWrite(process.stdout, (chunk) => {
-      stdout += chunk;
-    });
-    spyOnStreamWrite(process.stderr, (chunk) => {
-      stderr += chunk;
-    });
-  });
+  const written = useCapturedStdio();
   afterEach(() => {
     vi.restoreAllMocks();
     // The CLI installs its own log sink: put it back.
@@ -221,13 +210,13 @@ describe('texra resume', { timeout: REAL_RUN_TIMEOUT }, () => {
                 ]),
               );
               expect(ran.exitCode).toBe(CliExitCode.Success);
-              const { runId } = decodeRunId(JSON.parse(stdout));
+              const { runId } = decodeRunId(JSON.parse(written.stdout));
 
               const resumed = yield* Effect.promise(() =>
                 runCli(['resume', runId, '--cwd', workspace]),
               );
               expect(resumed.exitCode).toBe(CliExitCode.Usage);
-              expect(stderr).toContain(`resume ${runId} --fork`);
+              expect(written.stderr).toContain(`resume ${runId} --fork`);
             }),
         );
       },
