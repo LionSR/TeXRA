@@ -118,11 +118,6 @@ interface ScriptRequest<E, R> {
   readonly cpuBudgetMs?: number;
 }
 
-interface ScriptResult {
-  /** What the script returned, decoded from JSON; undefined for no value. */
-  readonly value: unknown;
-}
-
 /** How many guest stack frames a script's throw keeps. */
 const FAULT_FRAMES = 3;
 
@@ -155,10 +150,10 @@ const endToResult = (
   end: ScriptEnd,
   cpuBudgetMs: number,
   modules: readonly string[],
-): Effect.Effect<ScriptResult, ScriptError> => {
+): Effect.Effect<unknown, ScriptError> => {
   switch (end._tag) {
     case 'Returned':
-      return Effect.succeed({ value: end.value });
+      return Effect.succeed(end.value);
     case 'Threw':
       return Effect.fail(thrown(end.name, end.message, end.stack, modules));
     case 'SyntaxError':
@@ -215,7 +210,7 @@ const make = Effect.gen(function* () {
 
   const run = <E, R>(
     request: ScriptRequest<E, R>,
-  ): Effect.Effect<ScriptResult, ScriptError | E, R> => {
+  ): Effect.Effect<unknown, ScriptError | E, R> => {
     const cpuBudgetMs = request.cpuBudgetMs ?? GUEST_CPU_BUDGET_MS;
     const timeout = Duration.fromInputUnsafe(request.timeout);
     return Effect.gen(function* () {
@@ -363,7 +358,7 @@ export class CodeSandbox extends Context.Service<
   {
     readonly run: <E, R>(
       request: ScriptRequest<E, R>,
-    ) => Effect.Effect<ScriptResult, ScriptError | E, R>;
+    ) => Effect.Effect<unknown, ScriptError | E, R>;
   }
 >()('@texra-ai/worldline/agent/CodeSandbox') {
   /** A worker per script, on Node's worker platform: the spawner above
