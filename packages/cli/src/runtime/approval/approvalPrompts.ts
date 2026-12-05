@@ -17,7 +17,7 @@ import {
   CliPromptFailed,
   writeTextStderr,
 } from '../platform/logSinks';
-import { safeTerminalText, visibleControlText } from '../terminal/terminalText';
+import { visibleControlText } from '../terminal/terminalText';
 
 const CHANNEL = 'cli.approval';
 
@@ -123,7 +123,7 @@ export const askApproval = Effect.fn('approvalPrompts.askApproval')(function* (
             // A rendering error closes the request through the prompt's
             // failure handler.
             return Effect.try({
-              try: () => writeTextStderr(safeTerminalText(details())),
+              try: () => writeTextStderr(visibleControlText(details())),
               catch: CliPromptFailed.from,
             }).pipe(Effect.as(true));
           },
