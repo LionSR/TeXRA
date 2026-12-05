@@ -326,11 +326,6 @@ export const DEFAULT_LATEX_SETTINGS_STATUS: LatexSettingsStatus = Object.freeze(
   },
 );
 
-/** Outbound: backend → frontend LaTeX settings status */
-const LatexStatusPageSchema = Schema.Struct({
-  settings: LatexSettingsStatusSchema,
-});
-
 // ============================================================
 // Outbound messages (extension host → settings webview)
 // ============================================================
@@ -348,7 +343,7 @@ const SettingsHostStateSchema = Schema.Struct({
   plugins: PluginsPageSchema,
   subscriptionAuth: SubscriptionAuthPageSchema,
   subscriptionUsage: SubscriptionUsagePageSchema,
-  latex: LatexStatusPageSchema,
+  latex: LatexSettingsStatusSchema,
 });
 export type SettingsHostState = typeof SettingsHostStateSchema.Type;
 /** One page of {@link SettingsHostState}. */

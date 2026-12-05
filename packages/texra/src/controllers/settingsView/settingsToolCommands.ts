@@ -87,10 +87,7 @@ export function settingsToolCommands(ports: {
     hostStatePage(
       'latex',
       ['latex'],
-      Effect.map(
-        Effect.suspend(() => detectLatexSettingsStatus(editor)),
-        (settings) => ({ settings }),
-      ),
+      Effect.suspend(() => detectLatexSettingsStatus(editor)),
     ),
   ];
 

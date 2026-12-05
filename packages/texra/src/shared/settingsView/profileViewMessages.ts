@@ -42,6 +42,4 @@ export type ProviderKeyStatus = typeof ProviderKeyStatusSchema.Type;
 // ============================================================
 
 /** The provider keys the profile lists. */
-export const ProfilePageSchema = Schema.Struct({
-  providerKeyStatuses: Schema.Array(ProviderKeyStatusSchema),
-});
+export const ProfilePageSchema = Schema.Array(ProviderKeyStatusSchema);

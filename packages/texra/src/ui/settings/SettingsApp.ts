@@ -141,7 +141,7 @@ export class SettingsApp extends TexraSignalElement {
    */
   private navEntries(): readonly SettingsNavEntry[] {
     const desktop = this.isDesktopHost;
-    const editor = hostState.get().latex?.settings.editor != null;
+    const editor = hostState.get().latex?.editor != null;
     return SETTINGS_NAV_ENTRIES.map((entry) => ({
       ...entry,
       sections: entry.sections.filter(
@@ -248,7 +248,7 @@ export class SettingsApp extends TexraSignalElement {
         return html`
           <models-tab
             .section=${section}
-            .providerKeyStatuses=${host.profile?.providerKeyStatuses}
+            .providerKeyStatuses=${host.profile}
             .modelSelection=${host.models}
             .usage=${host.subscriptionUsage}
           >
@@ -274,7 +274,7 @@ export class SettingsApp extends TexraSignalElement {
         return html`
           <latex-tab
             .section=${section}
-            .settings=${host.latex?.settings ?? DEFAULT_LATEX_SETTINGS_STATUS}
+            .settings=${host.latex ?? DEFAULT_LATEX_SETTINGS_STATUS}
             .loaded=${host.latex !== undefined}
           ></latex-tab>
         `;
