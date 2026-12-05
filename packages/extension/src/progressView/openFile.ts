@@ -11,7 +11,7 @@ const CHANNEL = 'openFileCommands';
 
 /**
  * Open `absolutePath` in the preview editor and put the cursor where `at`
- * says, for a line request and a label match alike.
+ * says.
  */
 function openInEditor(
   absolutePath: string,
