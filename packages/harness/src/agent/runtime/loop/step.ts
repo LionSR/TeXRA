@@ -46,19 +46,15 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import stableStringify from 'safe-stable-stringify';
 
 import {
+  MEMORY_FILE_TOOLS,
   memoryFolders,
   memorySection,
-  type MemoryFolder,
 } from '@agent/memory/memoryLayout';
 import {
   OWN_PROGRAMS_LISTED,
   readOwnPrograms,
 } from '@agent/memory/ownPrograms';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
-import {
-  ACCESSIBLE_EXTERNAL_DIRS_HEADING,
-  EXTERNAL_ROOT_TOOLS,
-} from '@agent/prompt/workspaceInfo';
 import { readDelegationTargets } from '@agent/runtime/delegation/delegationAvailability';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
@@ -149,13 +145,10 @@ export interface OpenStep {
   readonly warnings: readonly string[];
   /** The skills its system text lists. */
   readonly listed: readonly SkillCatalogEntry[];
-  /** Its memory folders and the section of its system text that shows
-   *  their indexes, or null for a step with no memory: memory is off, or
-   *  the step has no tool to read a note with. */
-  readonly memory: {
-    readonly folders: readonly MemoryFolder[];
-    readonly section: string;
-  } | null;
+  /** The section of its system text that names its memory folders and
+   *  shows their indexes, or null for a step with no memory: memory is off,
+   *  or the step has no tool to read a note with. */
+  readonly memory: string | null;
   /** The plugins whose sections its system text renders, by id. */
   readonly contributing: readonly Plugin[];
 }
@@ -398,26 +391,12 @@ const openStep = Effect.fn('Step.open')(function* (
     // listed to the next. A run that takes no injected
     // tool (a program, a text-only run) has none, as it had no memory
     // tool, and neither has a step with nothing to read a note with.
-    const remembers =
+    const memory =
       run.toolInputs.injectTools &&
-      EXTERNAL_ROOT_TOOLS.some((name) => tools.registry.has(name)) &&
-      (yield* Settings.get(roots, MEMORY_ENABLED_SETTING));
-    const folders = remembers ? memoryFolders(roots) : [];
-    // Include folder paths directly in the dynamic memory section only when
-    // the opening `<workspace_info>` did not already list them (e.g. memory
-    // started off and was turned on mid-run).
-    const includeMemoryPaths =
-      remembers &&
-      state.input.system !== undefined &&
-      !stored(state, state.input.system, Schema.String).includes(
-        ACCESSIBLE_EXTERNAL_DIRS_HEADING,
-      );
-    const memory = remembers
-      ? {
-          folders,
-          section: yield* memorySection(folders, includeMemoryPaths),
-        }
-      : null;
+      MEMORY_FILE_TOOLS.some((name) => tools.registry.has(name)) &&
+      (yield* Settings.get(roots, MEMORY_ENABLED_SETTING))
+        ? yield* memorySection(memoryFolders(roots))
+        : null;
     const modules = tools.registry.has(SCRIPT_TOOL_NAME) ? imported : {};
     return {
       tools: {
@@ -539,7 +518,6 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   waits: boolean,
   opening?: (
     offered: readonly string[],
-    memory: readonly MemoryFolder[],
   ) => Effect.Effect<string, E, FileSystem.FileSystem | ChildProcessSpawner>,
 ) {
   const open = yield* ScopedRef.get(run.steps);
@@ -556,15 +534,10 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   const delegation = yield* readDelegationTargets(tools, step.installed, roots);
   const offered = tools.definitions.map(({ name }) => name);
   const context = {
-    ...stepInstructions(
-      step.contributing,
-      step.listed,
-      step.memory?.section ?? null,
-      {
-        offered,
-        config: roots.config,
-      },
-    ),
+    ...stepInstructions(step.contributing, step.listed, step.memory, {
+      offered,
+      config: roots.config,
+    }),
     ...(delegation && { delegation }),
   };
   const base =
@@ -572,7 +545,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
       ? stored(state, state.input.system, Schema.String)
       : opening === undefined
         ? undefined
-        : yield* opening(offered, step.memory?.folders ?? []);
+        : yield* opening(offered);
   const { system, update } = systemTextAt(state, base, context);
   const modules = Record.map(tools.modules, sha256);
   const changed =

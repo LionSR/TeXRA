@@ -34,7 +34,6 @@ describe('PromptBuilder', () => {
           roots,
           textOnly: false,
           offered: ['bash'],
-          memory: [],
         });
         expect(system).toContain('Work in {{ 6 * 7 }}.');
         expect(system).toContain('Working directory: /work');
@@ -63,7 +62,6 @@ describe('PromptBuilder', () => {
           roots,
           textOnly: true,
           offered: [],
-          memory: [],
         });
         expect(system.indexOf('Use British spelling.')).toBeGreaterThan(-1);
         expect(system.indexOf('Label equations eq:.')).toBeGreaterThan(

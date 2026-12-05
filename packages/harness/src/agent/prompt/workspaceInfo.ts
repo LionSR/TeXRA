@@ -7,7 +7,6 @@ import { DateTime, Effect } from 'effect';
 
 // Local imports
 import { escapeTextStrict } from '@shared/utils/xmlEscape';
-import type { MemoryFolder } from '@agent/memory/memoryLayout';
 import {
   currentBranch,
   isGitRepository,
@@ -17,18 +16,6 @@ import { envVar } from '@utils/system/envFlags';
 import { IS_WINDOWS } from '@utils/system/platformPaths';
 import { runsInWsl } from '@utils/system/wslDetect';
 
-/** Heading introducing external directories (such as memory folders) in `<workspace_info>`. */
-export const ACCESSIBLE_EXTERNAL_DIRS_HEADING =
-  'Accessible external directories';
-
-/** The tools the external directories are listed for, as the list names them. */
-export const EXTERNAL_ROOT_TOOLS = Object.freeze([
-  'read_file',
-  'write_file',
-  'grep',
-  'glob',
-  'edit_file',
-] as const);
 interface GitInfo {
   branch: string | null;
   dirty: boolean;
@@ -93,16 +80,13 @@ const getGitInfo = Effect.fn(function* (workspaceRoot: string) {
  * @param wsPath - The run's workspace root, or undefined when no folder is open.
  * @param cwd - The directory the run's commands and relative paths start
  *   from, listed when it is not the workspace root.
- * @param offered - The tools the run offers, by name: the external
- *   directories are listed only for a run offered a tool that reads them,
- *   and the advice before a git command only for one offered `bash`.
- * @param memory - The run's memory folders, listed with those directories.
+ * @param offered - The tools the run offers, by name: the advice before a
+ *   git command is only for a run offered `bash`.
  */
 export const buildWorkspaceInfoBlock = Effect.fn(function* (
   wsPath: string | undefined,
   cwd: string,
   offered: readonly string[],
-  memory: readonly MemoryFolder[],
 ) {
   const platform = getPlatformLabel();
   const shell = yield* detectShell;
@@ -137,21 +121,5 @@ export const buildWorkspaceInfoBlock = Effect.fn(function* (
     );
   }
 
-  const externalRoots = EXTERNAL_ROOT_TOOLS.some((name) =>
-    offered.includes(name),
-  )
-    ? memory
-    : [];
-  if (externalRoots.length > 0) {
-    lines.push('');
-    lines.push(
-      `${ACCESSIBLE_EXTERNAL_DIRS_HEADING} (absolute paths; use ${EXTERNAL_ROOT_TOOLS.join(', ')}):`,
-    );
-    for (const folder of externalRoots) {
-      lines.push(
-        `  ${escapeTextStrict(folder.path)}: ${escapeTextStrict(`${folder.label}: notes on ${folder.holds}`)}`,
-      );
-    }
-  }
   return `\n<workspace_info>\n${lines.join('\n')}\n</workspace_info>`;
 });
