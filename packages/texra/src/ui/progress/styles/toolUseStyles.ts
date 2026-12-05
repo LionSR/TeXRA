@@ -168,17 +168,11 @@ export const toolUseStyles = css`
      focused or open. */
   wa-details.activity-row::part(icon) {
     font-size: var(--font-size-xs);
-    opacity: 0;
+    opacity: var(--opacity-hover-reveal);
   }
 
   wa-details.activity-row:is([open], :hover, :focus-within)::part(icon) {
     opacity: var(--opacity-full);
-  }
-
-  @media (hover: none) {
-    wa-details.activity-row::part(icon) {
-      opacity: var(--opacity-full);
-    }
   }
 
   wa-details.activity-row::part(content) {

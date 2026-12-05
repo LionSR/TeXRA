@@ -10,12 +10,8 @@ import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
 import { renderEmptyMessage } from '@ui/wa/emptyState';
-import { isCommitEnter } from '@ui/wa/keyActivation';
-import {
-  listMoveOfKey,
-  matchesQuery,
-  nextListIndex,
-} from '@ui/wa/listInteraction';
+import { handleFilterListKey } from '@ui/wa/keyActivation';
+import { matchesQuery } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { formatDesktopAccelerator } from '../shared/accelerators';
 import type { OsPlatform } from '@texra/shared/osPlatform';
@@ -158,20 +154,17 @@ export function createDesktopCommandPalette({
     );
   };
 
-  /** The filter keeps Home and End for its caret; the arrows move. */
-  const handleFilterKeydown = (event: KeyboardEvent): void => {
-    if (isCommitEnter(event)) {
-      event.preventDefault();
-      runEntry(visibleEntries[activeIndex]);
-      return;
-    }
-    const move = listMoveOfKey(event.key, 'vertical');
-    if (move !== 'next' && move !== 'previous') return;
-    event.preventDefault();
-    activeIndex = nextListIndex(move, activeIndex, visibleEntries.length);
-    renderTemplate();
-    scrollActiveItemIntoView();
-  };
+  const handleFilterKeydown = (event: KeyboardEvent): void =>
+    handleFilterListKey(event, {
+      active: activeIndex,
+      count: visibleEntries.length,
+      commit: () => runEntry(visibleEntries[activeIndex]),
+      moveTo: (index) => {
+        activeIndex = index;
+        renderTemplate();
+        scrollActiveItemIntoView();
+      },
+    });
 
   const handleItemMouseEnter = (index: number) => (): void => {
     activeIndex = index;

@@ -61,7 +61,7 @@ export class ContextManagement extends TexraElement {
             this.items,
             (item) => item.label,
             (item, index) => html`
-              <span id="context-stat-${index}" class="stat-item">
+              <span id="context-stat-${index}" class="stat-item" tabindex="0">
                 ${waIcon(item.icon)}
                 <span class="visually-hidden">${item.label}: </span>
                 <bdi class="stat-value">${item.value}</bdi>

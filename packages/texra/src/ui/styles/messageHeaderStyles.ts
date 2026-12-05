@@ -67,18 +67,13 @@ export const messageMetaStyles = css`
     gap: var(--wa-space-2xs);
     min-height: var(--control-size-s);
     margin-block-start: var(--wa-space-3xs);
-    opacity: 0;
+    opacity: var(--opacity-hover-reveal);
     transition: opacity var(--transition-fast);
   }
   :is(.assistant-message, .user-message):is(:hover, :focus-within)
     > .message-meta,
   .assistant-message:last-child > .message-meta {
     opacity: var(--opacity-full);
-  }
-  @media (hover: none) {
-    .message-meta {
-      opacity: var(--opacity-full);
-    }
   }
   .message-meta > .message-timestamp {
     margin-inline: var(--wa-space-2xs);

@@ -96,7 +96,7 @@ export const logEntryStyles = css`
   .banner-content-copy {
     min-width: 0;
     padding: 0 var(--wa-space-3xs);
-    opacity: 0;
+    opacity: var(--opacity-hover-reveal);
     margin-inline-start: auto;
     cursor: pointer;
   }

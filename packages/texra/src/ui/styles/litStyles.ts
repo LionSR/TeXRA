@@ -180,6 +180,9 @@ export const designTokens: CSSResult = css`
 
     /* Opacity levels */
     --opacity-full: 1;
+    /* Where a control shown on hover or focus rests. A screen with nothing
+       to hover (touch) always draws it: see the media query below. */
+    --opacity-hover-reveal: 0;
 
     /* Motion. One easing, two durations; only paint and compositing
        properties are transitioned: background-color, border-color, color,
@@ -239,6 +242,15 @@ export const designTokens: CSSResult = css`
 
   wa-tooltip::part(body) {
     box-shadow: var(--wa-shadow-s), var(--surface-edge-highlight);
+  }
+
+  /* Nothing hovers on a touch screen, so a control shown on hover is
+     always drawn there. */
+  @media (hover: none) {
+    :root,
+    :host {
+      --opacity-hover-reveal: var(--opacity-full);
+    }
   }
 
   /* Honor the OS-level reduced-motion preference inside every shadow root

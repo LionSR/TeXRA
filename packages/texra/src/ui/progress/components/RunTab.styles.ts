@@ -227,7 +227,7 @@ export const runTabStyles = css`
   /* The menu stays in the row, so keyboard and screen reader reach rename
      and delete; it is drawn once the row is pointed at or focused. */
   .tab-container:not(:hover, :focus-within) .tab-actions {
-    opacity: 0;
+    opacity: var(--opacity-hover-reveal);
   }
 
   .tab-actions {
