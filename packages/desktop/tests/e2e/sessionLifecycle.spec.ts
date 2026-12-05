@@ -48,6 +48,9 @@ function inEventDatabase<A, E>(
   operation: Effect.Effect<A, E, Database>,
 ) {
   return Effect.runPromise(
+    // The bundled fixture's layers are untyped (it is loaded from the built
+    // bundle), so the service they provide cannot be checked here.
+    // @effect-diagnostics-next-line missingEffectContext:off
     operation.pipe(
       Effect.provide(
         fixture.databaseLayer('persistent').pipe(
