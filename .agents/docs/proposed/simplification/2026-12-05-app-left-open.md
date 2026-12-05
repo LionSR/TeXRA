@@ -188,3 +188,83 @@ spelled twice.
 - **`openDirectory` beside `revealPath`** (item 5 of the 2026-12-04
   responsibility note): the window host's verb is in `controllers/session/`,
   which another worker held.
+
+## Agent plugins
+
+Read: `packages/texra/src/tools/agentCli/`, `tools/setup/`, `tools/comment/`,
+`tools/userQuestion/`, `tools/theory/` and `packages/texra/src/agent/`, with
+every export's consumers grepped.
+
+### Landed
+
+- The SDK probe's `classifyImportError` option is gone: the "Unsupported
+  platform" message it rewrote comes from the Codex SDK's `findCodexPath`,
+  which runs at client construction, never at the import the probe makes.
+- A vendor CLI names its global npm package (`globalPackage`) and
+  `resolveBinary` builds both npm-prefix roots from it, instead of each
+  vendor writing a `globalPrefixRoots` function.
+- `codexShared.ts` (seven exports, one consumer) is folded into `codex.ts`.
+- A Codex item's card is built in the stream handler; the single-caller
+  `publishCodexItemProgress` is gone and the file-change builder takes the
+  status to show instead of being overwritten.
+- `claudeAgentShared.ts` (one source consumer) is folded into
+  `claudeAgent.ts`; the suites read `CLAUDE_AGENT_DEFAULT_MODEL` and
+  `claudeResultUsage` from there.
+- `claudeCodeRun` and `readClaudeCodeRun` are one function.
+- `codexRun` declares `ToolError` only; nothing it runs raises
+  `StateReadFailed`.
+- The Codex effort probe's per-key lanes sit in its `Context.Reference`
+  beside the answers, not in a module-level `Map`.
+- A failed Claude Code turn's message is one variable; the unreachable
+  "reported a failed turn without throwing" fallback is gone.
+- `agentWorkspaceOptions.ts` is folded into `agentCliShared.ts`.
+
+### Open
+
+1. **Codex makes a vendor lookup failure a defect; Claude Code makes it the
+   call's error.** `packages/texra/src/tools/agentCli/codex.ts:589` dies on
+   every failure of `createCodexThread` that is not a `ToolError`, so a
+   `VendorPackageLookupFailed` from `importCodexClass` or
+   `findCodexBinaryPath` crashes the call, while `claudeAgent.ts` maps the
+   same failures to a `ToolError` (`asToolError` on the SDK import, a
+   "Could not locate the Claude Code binary" message on the lookup).
+   Proposed: `Effect.mapError(asToolError)` on `openCodexClient` and drop
+   the `instanceof` catch. Left: it changes the result the model reads and
+   needs its one regression test, which wants a module mock of the vendor
+   lookup.
+2. **Two hand-written caches over what `Effect.Cache` does.**
+   `FoundCliBinaries` (`vendorPackages.ts:290`: a `Map` plus a global
+   `Semaphore`, a miss not kept) and `CodexRouteEfforts`
+   (`codexConfig.ts:127`: a `Map` plus per-key lanes, a timeout not kept)
+   are `Cache.makeWith` with a `timeToLive` of zero for a miss or a
+   failure, and its own per-key deduplication. Left: a `Cache` is built in
+   an Effect, so it needs the plugin's `processLayer`, which the
+   availability probe (run outside any step) reads only through
+   `Effect.serviceOption`; and the binary cache's one global permit would
+   become per key, so the two CLIs' `npm prefix -g` lookups could overlap.
+3. **`ClaudeBackgroundTaskTracker` is a one-card `StreamedToolCards`.**
+   `claudeAgentBackgroundTasks.ts:51` opens its card and then updates it
+   with the same log, which `StreamedToolCards.openOrUpdate` would not do.
+   Left: replacing the class drops that `tool.update` event, a change in the
+   rows a turn writes.
+
+### Checked and left
+
+- Both `prepareLaunch` functions read `ChildRuns.autoApproved` and the
+  tool's `env` (`claudeAgent.ts:573`, `codex.ts:575`); passing them to
+  `prepare` moves two reads into `agentCliTool` and saves no element, since
+  Codex keeps its own workspace rule for a resumed thread.
+- The `hostCapability` tools' own absence checks
+  (`InvokeCommandTool.ts:62`, `SendToTerminalTool.ts:54`,
+  `InstallVscodeExtensionTool.ts:37`) stay: the capability gate is the
+  step's offer, the service's optional member is still typed absent, so
+  removing the check is not type-provable.
+- `UPDATABLE_ROWS.get` (`ConfigTools.ts:132`) answers `undefined` only in
+  type; a record keyed by the four literals needs a cast to build.
+- `CodexThreads` and `ClaudeAgentSessions` are one implementation under two
+  services because each plugin's `sessionLayer` serves its own.
+- `ProbeEnvironmentTool.ts`, `UnsetApiKeyTool.ts`, `claudeAgentConfig.ts`
+  and the Claude Code plugin's key check are credential code, not read for
+  changes.
+- `setup/`, `comment/`, `userQuestion/`, `theory/` and `agent/` hold no
+  dead export, single-caller helper or compatibility reader.
