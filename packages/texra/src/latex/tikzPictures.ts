@@ -51,7 +51,10 @@ const createStandalone = Effect.fn('tikzPictures.createStandalone')(function* (
     () => tikzpictures,
   );
 
-  const filename = suffix ? `${label}_${suffix}.tex` : `${label}.tex`;
+  // A label is free text (`fig:overview`, `fig/overview`); a file name is
+  // not, and `:` names a stream of another file on Windows.
+  const stem = label.replaceAll(/[^\w.-]/g, '_');
+  const filename = suffix ? `${stem}_${suffix}.tex` : `${stem}.tex`;
   const texLocation = pathToLocationIn(
     workspaceRoot,
     path.join(buildDir, filename),
