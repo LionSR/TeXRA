@@ -105,26 +105,19 @@ function assertSafeSandboxSchema(schema: unknown): void {
 }
 
 /**
- * Normalize a structured-output schema at its boundary. Both live schemas and
- * sandbox JSON Schema land on the same validation path and the same
- * provider-facing object schema conversion. A sandbox schema is authored as
- * draft 2020-12, the dialect the provider-facing conversion emits.
+ * Normalize a structured-output schema at its boundary: a JSON Schema,
+ * authored as draft 2020-12, the dialect the provider-facing conversion
+ * emits, compiled to the schema that validates the result.
  */
 export function normalizeStructuredOutputSchema(
-  input: Schema.Codec<unknown, unknown> | Record<string, unknown>,
+  input: Record<string, unknown>,
 ): StructuredOutputSchema {
-  let schema: Schema.Codec<unknown, unknown>;
-  if (Schema.isSchema(input)) {
-    schema = input;
-  } else {
-    assertSafeSandboxSchema(input);
-    const compiled = SchemaRepresentation.fromJsonSchemaDocument(
-      JsonSchema.fromSchemaDraft2020_12(input),
-    );
-    // A schema compiled from JSON Schema decodes plain JSON with no services;
-    // cast: `fromJsonSchemaDocument` only states `Schema.Top`.
-    schema = compiled as Schema.Codec<unknown, unknown>;
-  }
+  assertSafeSandboxSchema(input);
+  // A schema compiled from JSON Schema decodes plain JSON with no services;
+  // cast: `fromJsonSchemaDocument` only states `Schema.Top`.
+  const schema = SchemaRepresentation.fromJsonSchemaDocument(
+    JsonSchema.fromSchemaDraft2020_12(input),
+  ) as Schema.Codec<unknown, unknown>;
   const jsonSchema = convertToolSchema({
     name: STRUCTURED_OUTPUT_TOOL_NAME,
     schema,
@@ -151,7 +144,7 @@ export function normalizeStructuredOutputSchema(
  * result is the run's structured output (`RunState.structured`).
  */
 export function buildTerminalTool(
-  input: Schema.Codec<unknown, unknown> | Record<string, unknown>,
+  input: Record<string, unknown>,
 ): ITool<Error, ToolContext> {
   const { schema } = normalizeStructuredOutputSchema(input);
 
