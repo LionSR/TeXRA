@@ -400,8 +400,8 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   let usage: AgentCliTurn['usage'] = null;
   let sessionId: string | undefined;
   let totalCostUsd: number | undefined;
-  let isError = false;
-  let errorMessage: string | undefined;
+  /** Set when the provider reported the turn failed. */
+  let failure: string | undefined;
 
   const onMessage = (raw: SDKMessage): void => {
     if ('session_id' in raw && raw.session_id) sessionId = raw.session_id;
@@ -426,8 +426,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
           if (typeof raw.result === 'string' && raw.result.trim() !== '')
             responseParts.push(raw.result);
         } else {
-          isError = true;
-          errorMessage =
+          failure =
             raw.errors?.join('\n') || raw.subtype || 'Claude Code error';
         }
         break;
@@ -461,16 +460,8 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   );
 
   if (options.forkSession && (!sessionId || sessionId === options.resume)) {
-    isError = true;
-    errorMessage = [
-      errorMessage,
-      'Claude Code fork did not create a distinct session',
-    ]
-      .filter(
-        (part): part is string =>
-          typeof part === 'string' && part.trim() !== '',
-      )
-      .join('\n');
+    const forkFailure = 'Claude Code fork did not create a distinct session';
+    failure = failure?.trim() ? `${failure}\n${forkFailure}` : forkFailure;
   }
 
   return {
@@ -481,10 +472,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
       totalCostUsd > 0 && {
         lines: [`<cost-usd>${totalCostUsd.toFixed(4)}</cost-usd>`],
       }),
-    ...(isError && {
-      failure:
-        errorMessage || 'Claude Code reported a failed turn without throwing.',
-    }),
+    ...(failure !== undefined && { failure }),
   };
 }, Effect.scoped);
 
