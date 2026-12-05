@@ -131,8 +131,8 @@ export interface ExecuteCommandBaseOptions {
   /**
    * Called with each decoded chunk of either stream as it arrives. A caller
    * that streams the output keeps what it needs itself: the result's
-   * `stdout` and `stderr` then retain nothing, and {@link MAX_OUTPUT_CHARS}
-   * stops nothing.
+   * `stdout` and `stderr` then retain nothing, and the output ceiling stops
+   * nothing.
    */
   readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
   /** Skip wrapper logging (pre-platform CLI callers whose sink is the console). */

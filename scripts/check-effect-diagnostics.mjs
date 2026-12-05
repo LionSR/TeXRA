@@ -16,9 +16,11 @@ import { promisify } from 'node:util';
 const rootDir = path.resolve(import.meta.dirname, '..');
 // The root project covers the harness, the app and the extension; the suites
 // project covers `src/test-kernel` and every package's `test/`. Every
-// project a `typecheck` script compiles is here but the harness's example
-// (`packages/harness/tsconfig.example.json`), which compiles under the
-// settings a consumer of the packed package has, without the plugin.
+// project a `typecheck` script compiles is here but two: the harness's
+// example (`packages/harness/tsconfig.example.json`), which compiles under
+// the settings a consumer of the packed package has, without the plugin, and
+// the desktop's base project (`packages/desktop/tsconfig.json`), which is its
+// Vite config alone and holds no Effect code.
 const PROJECTS = [
   'tsconfig.json',
   'tsconfig.test-kernel.json',

@@ -249,7 +249,7 @@ const make = (
 
     // The spawner's scoped release signals the server, waits
     // `SHUTDOWN_TIMEOUT`, then escalates to SIGKILL, so closing this scope
-    // stops it. Its environment is the one `lake build` runs with: no
+    // stops it. Its environment is built as `lake build`'s is: no
     // provider key for an elaborated `#eval` to print into a diagnostic, and
     // the command directories the `lake` probe searched.
     const handle = yield* ChildProcess.make(

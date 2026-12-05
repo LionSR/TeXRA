@@ -54,8 +54,8 @@ export interface CliHistoryEntry {
   readonly outcome: RunOutcome | null;
   /** How the run's status reads, as `texra history show`, `texra tasks` and
    *  the windows read it from the session view: interrupted, waiting on the
-   *  user or running where `outcome` is still null. Null for a listed run
-   *  the view holds nothing of. */
+   *  user or running where `outcome` is still null. A listed run the view
+   *  holds nothing of reads as its `outcome`, so null only when that is. */
   readonly statusKey: RunStatusKey | null;
   /** Whether `texra resume` continues the run, as the listing derives it;
    *  independent of `outcome`: a failed run can continue. Resume surfaces
