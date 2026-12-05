@@ -24,7 +24,7 @@ import {
   scriptRequestCallLine,
   scriptRequestFirstAgentLine,
 } from '@ui/copy/scriptRequest';
-import { REQUEST_ASK, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
+import { proposalAsk, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 
 import { ConfirmCard } from './ConfirmCard';
 import { ScrollableModalText } from './ScrollableModalText';
@@ -237,10 +237,7 @@ function proposalText(payload: AgentProposalRequest): string {
 export function AgentProposal(props: AgentProposalProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const fileGroups = getProposalFileGroups(props.payload);
-  const { script, task, label: agent } = props.payload;
-  const title = script
-    ? SCRIPT_REQUEST_COPY.title(script)
-    : `${REQUEST_ASK.proposal(task)} ${agent}`;
+  const { script } = props.payload;
   const instructionWidth = confirmCardContentWidth(columns);
   const metadataLines = agentProposalMetadataLines({
     fileGroups,
@@ -252,7 +249,7 @@ export function AgentProposal(props: AgentProposalProps): React.JSX.Element {
     <ConfirmCard
       availableRows={props.availableRows}
       color={COLOR_ACCENT}
-      title={title}
+      title={proposalAsk(props.payload)}
       kind="proposal"
       grant={props.grant}
       onDecide={props.onDecide}
