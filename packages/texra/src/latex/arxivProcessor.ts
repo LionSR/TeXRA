@@ -84,9 +84,9 @@ type ArxivSourceError = ArxivSourcePermanentError | ArxivSourceTransientError;
 type DownloadServices = FileSystem.FileSystem | HttpClient.HttpClient;
 
 /**
- * Classify a step outside the download attempt as a permanent failure: only
- * the attempt itself is retried, so nothing else has a retry loop to abort.
- * A failed read, write, rename or format run ends the run, in errno words.
+ * A filesystem failure is permanent, inside the download attempt or outside
+ * it: a failed read, write, rename or format run ends the run, in errno
+ * words, since another attempt meets the same disk.
  */
 const permanentFsError = (error: PlatformError.PlatformError) =>
   new ArxivSourcePermanentError({
@@ -221,7 +221,9 @@ function downloadFileOnce(
   url: string,
   destPath: string,
 ): Effect.Effect<void, ArxivSourceError, DownloadServices> {
-  // The request, the deadline and the file writes all fail as `Error`s.
+  // The request and the deadline are worth another attempt. A failed write
+  // of the file (a full disk, a refused path) is not: the next attempt
+  // writes to the same place.
   const downloadError = (cause: Error) => {
     const timedOut = Cause.isTimeoutError(cause);
     return Effect.fail(
@@ -262,7 +264,7 @@ function downloadFileOnce(
     Effect.catchTags({
       HttpClientError: downloadError,
       TimeoutError: downloadError,
-      PlatformError: downloadError,
+      PlatformError: (cause) => Effect.fail(permanentFsError(cause)),
     }),
     // Failure and interruption both clean up after the scope closed the
     // file handle, so neither cleanup nor a retry can race its writes (and
