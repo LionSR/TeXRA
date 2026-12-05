@@ -260,22 +260,27 @@ const executeBashTool = Effect.fn('executeBashTool')(function* (
   const toolCall = yield* ToolContext;
   const cwd = toolCall.env.workingDirectory ?? toolCall.env.roots.workspace;
 
-  if (input.run_in_background) {
-    // A background shell delivers its result as a follow-up message; a
-    // one-shot run has no later turn to take it, and the session's close
-    // would kill the command and discard its result with nothing reported.
+  // A background shell delivers its result as a follow-up message; a
+  // one-shot run has no later turn to take it, so there the command runs in
+  // the foreground under the same `timeout`, as a script and an agent do.
+  if (input.run_in_background && !noLaterTurn(toolCall.env.run)) {
     return yield* inRunSession((call) =>
-      noLaterTurn(call.run)
-        ? Effect.fail(
-            new ToolError(
-              'bash run_in_background is unavailable in one-shot runs: it delivers its result as a follow-up message, and this run ends after the current cycle so no follow-up can be collected. Run the command in the foreground instead (omit run_in_background), raising `timeout` if it needs longer than the default.',
-            ),
-          )
-        : executeBackground(call, input, input.timeout, cwd),
+      executeBackground(call, input, input.timeout, cwd),
     );
   }
 
-  return yield* executeForeground(input.command, input.timeout, toolCall, cwd);
+  const result = yield* executeForeground(
+    input.command,
+    input.timeout,
+    toolCall,
+    cwd,
+  );
+  return input.run_in_background && result.status === 'executed'
+    ? {
+        ...result,
+        output: `This run is one-shot, so the command ran in the foreground: no later turn would read a follow-up.\n\n${result.output}`,
+      }
+    : result;
 });
 
 const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
