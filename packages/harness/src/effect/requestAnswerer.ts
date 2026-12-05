@@ -31,6 +31,7 @@ import { attentionOf } from '@shared/session/sessionView';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { answerMismatch, type RequestDecision } from '@shared/schemas';
 import type { PendingRequest, SessionView } from '@shared/session/sessionView';
+import { cappedBackoff } from '@utils/core/backoffSchedule';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import type { ApprovalHandler, SessionHost } from './sessions.js';
@@ -47,10 +48,10 @@ class DecisionMismatch extends Schema.TaggedError<DecisionMismatch>()(
 /** How a decision the session did not record is recorded again: after
  *  100 ms, doubling and jittered, each wait at most 30 s. With
  *  {@link DECIDE_RETRIES} it ends after about two and a half minutes. */
-const DECIDE_RETRY = Schedule.min([
+const DECIDE_RETRY = cappedBackoff(
   Schedule.exponential('100 millis').pipe(Schedule.jittered),
-  Schedule.spaced('30 seconds'),
-]);
+  '30 seconds',
+);
 const DECIDE_RETRIES = 12;
 
 /** The handler's decision on `pending`, or a denial naming why it gave

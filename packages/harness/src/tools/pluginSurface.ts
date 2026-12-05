@@ -203,8 +203,12 @@ export {
 // or external.
 export { pathToLocationIn } from '@common/storage/fileLocation';
 export { HostCapabilities } from '@agent/runtime/agentToolResolution';
-// The randomized exponential backoff `Schedule` the harness's fetches retry on.
-export { randomizedExponentialBackoff } from '@utils/core/backoffSchedule';
+// The randomized exponential backoff `Schedule` the harness's fetches retry on,
+// and the helper that ceilings an inner backoff `Schedule` at a fixed delay.
+export {
+  cappedBackoff,
+  randomizedExponentialBackoff,
+} from '@utils/core/backoffSchedule';
 // A tool's requests: which HTTP statuses are worth retrying, one attempt
 // under a deadline, the transient-failure retry, and the scoped client an
 // attempt's scope aborts.

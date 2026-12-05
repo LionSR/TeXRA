@@ -9,7 +9,8 @@
  *
  * {@link jitteredExponentialBackoffMs} is a different contract: symmetric ±20 %
  * jitter under a cap, returned as a number to a caller that sleeps for
- * itself (`ModelRetryGate`, polling loops).
+ * itself (`ModelRetryGate`, polling loops). {@link cappedBackoff} ceilings any
+ * inner `Schedule` at a fixed maximum delay.
  */
 import { Duration, Effect, Random, Schedule } from 'effect';
 
@@ -23,6 +24,22 @@ export function randomizedExponentialBackoff(base: Duration.Input) {
       ),
     ),
   );
+}
+
+/**
+ * Cap an `inner` backoff `Schedule` at a ceiling: wait as `inner` says, but
+ * never longer than `cap` between attempts. `Schedule.min` takes the shorter
+ * of the two delays, so once `inner`'s delay grows past `cap` the fixed `cap`
+ * wins — the idiomatic way to ceiling an exponential schedule.
+ *
+ * The `inner` schedule carries the growth and any jitter; a caller that wants
+ * to stop retrying adds its own `Schedule.upTo(...)` at the use site.
+ */
+export function cappedBackoff<E = never, R = never>(
+  inner: Schedule.Schedule<Duration.Duration, unknown, E, R>,
+  cap: Duration.Input,
+): Schedule.Schedule<Duration.Duration, unknown, E, R> {
+  return Schedule.min([inner, Schedule.spaced(cap)]);
 }
 
 const JITTER_FRACTION = 0.2;
