@@ -39,6 +39,7 @@ still stand.
    nothing in a header or a list a person tabs through often; the status
    mark's notice is also the conversation's own banner. The worktree chip's
    tooltip repeats the folder the chip shows.
+
 ## Checked and declined
 
 - **A tooltip anchor helper in `wa/actionButtons.ts`.** The anchors are a
