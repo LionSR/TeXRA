@@ -35,13 +35,16 @@ import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { popoverPanelStyles } from '@ui/styles/overlaySurfaceStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
-import { isCommitEnter } from '@ui/wa/keyActivation';
-import {
-  listMoveOfKey,
-  matchesQuery,
-  nextListIndex,
-} from '@ui/wa/listInteraction';
+import { handleFilterListKey } from '@ui/wa/keyActivation';
+import { matchesQuery } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
+
+/** The DOM id of the shown row at `index`: the search names the active row
+ *  by it, so a screen reader hears the row the arrows land on while focus
+ *  stays in the search. */
+function choiceId(index: number): string {
+  return `model-choice-${index}`;
+}
 
 /** One row of a model choice: a host row, or the selected model as itself. */
 interface ModelChoice {
@@ -260,20 +263,6 @@ export class ModelPicker extends TexraElement {
     );
   }
 
-  /** The search keeps Home and End for its caret; the arrows move. */
-  private onSearchKey(event: KeyboardEvent, shown: readonly ModelChoice[]) {
-    if (isCommitEnter(event)) {
-      event.preventDefault();
-      const choice = shown.at(this.active);
-      if (choice !== undefined) this.pick(choice);
-      return;
-    }
-    const move = listMoveOfKey(event.key, 'vertical');
-    if (move !== 'next' && move !== 'previous') return;
-    event.preventDefault();
-    this.active = Math.max(0, nextListIndex(move, this.active, shown.length));
-  }
-
   protected override updated(): void {
     this.renderRoot
       .querySelector('.choice.is-active')
@@ -287,6 +276,7 @@ export class ModelPicker extends TexraElement {
   ): TemplateResult {
     const chosen = choice === current;
     return html`<button
+      id=${choiceId(index)}
       type="button"
       role="option"
       class=${classMap({ choice: true, 'is-active': index === this.active })}
@@ -366,6 +356,13 @@ export class ModelPicker extends TexraElement {
               type="text"
               placeholder="Search models"
               aria-label="Search models"
+              role="combobox"
+              aria-expanded="true"
+              aria-autocomplete="list"
+              aria-controls="model-choices"
+              aria-activedescendant=${
+                shown.length > 0 ? choiceId(this.active) : nothing
+              }
               autocomplete="off"
               spellcheck="false"
               .value=${this.searchText}
@@ -375,10 +372,25 @@ export class ModelPicker extends TexraElement {
                 this.active = 0;
               }}
               @keydown=${(event: KeyboardEvent) =>
-                this.onSearchKey(event, shown)}
+                handleFilterListKey(event, {
+                  active: this.active,
+                  count: shown.length,
+                  commit: () => {
+                    const choice = shown.at(this.active);
+                    if (choice !== undefined) this.pick(choice);
+                  },
+                  moveTo: (index) => {
+                    this.active = index;
+                  },
+                })}
             />
           </label>
-          <div class="rows" role="listbox" aria-label="Models">
+          <div
+            id="model-choices"
+            class="rows"
+            role="listbox"
+            aria-label="Models"
+          >
             ${
               shown.length === 0
                 ? renderEmptyMessage('No model matches.')

@@ -1,3 +1,5 @@
+import { listMoveOfKey, nextListIndex } from './listInteraction';
+
 /** Whether a keydown activates a button-like control: Enter or Space, the
  *  keys a native button answers. */
 export function isActivationKey(event: KeyboardEvent): boolean {
@@ -9,6 +11,36 @@ export function isActivationKey(event: KeyboardEvent): boolean {
  *  multi-line field also checks Shift, which it keeps for a newline. */
 export function isCommitEnter(event: KeyboardEvent): boolean {
   return event.key === 'Enter' && !event.isComposing;
+}
+
+/** The list a filter field's keys act on: the row they are on, among how
+ *  many shown. */
+interface FilteredList {
+  readonly active: number;
+  readonly count: number;
+  /** Takes the active row. */
+  commit(): void;
+  moveTo(index: number): void;
+}
+
+/** The keys a filter field gives the list under it, focus staying in the
+ *  field: Enter takes the active row and the up and down arrows move it,
+ *  wrapping at either end. Home and End stay with the field's caret. */
+export function handleFilterListKey(
+  event: KeyboardEvent,
+  list: FilteredList,
+): void {
+  if (isCommitEnter(event)) {
+    event.preventDefault();
+    list.commit();
+    return;
+  }
+  const move = listMoveOfKey(event.key, 'vertical');
+  if (move !== 'next' && move !== 'previous') return;
+  event.preventDefault();
+  if (list.count > 0) {
+    list.moveTo(nextListIndex(move, list.active, list.count));
+  }
 }
 
 /** Whether a keydown is Ctrl+Enter or Cmd+Enter, which sends the text a
