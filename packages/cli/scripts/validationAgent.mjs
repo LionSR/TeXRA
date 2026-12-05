@@ -12,6 +12,10 @@ import { VALIDATION_AGENT } from '../src/runtime/models/validationSwitch.ts';
  *  canned model, so it only has to be present. */
 export const VALIDATION_FAKE_API_KEY = 'texra-validation-fake-key';
 
+/** The model id every validation launch names; the validation build
+ *  answers for it with the canned model. */
+export const VALIDATION_MODEL = 'openai/gpt-5.6-sol';
+
 /** Every provider key variable a child could inherit from the caller. */
 export const VALIDATION_PROVIDER_KEYS = Object.freeze([
   'OPENAI_API_KEY',
