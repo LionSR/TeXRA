@@ -38,7 +38,6 @@ import { runOutcomeExitCode } from '../runtime/headless/terminalStatus';
 
 import { cliCommand, modelFlag } from './_helpers/cliCommand';
 import { cliResult, emitCliResult } from '../runtime/platform/output';
-import { formatToolUseAgentRunInstruction } from './_helpers/runInstructions';
 import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
 
 /** The text width an attach lays rows out at when stdout is not a terminal,
@@ -195,12 +194,9 @@ const startCommand = cliCommand('start', {
       model,
       inputFiles: [],
       contextFiles: [],
-      instruction: formatToolUseAgentRunInstruction({
-        inputFiles: [],
-        contextFiles: [],
-        instruction,
-      }),
-      displayInstruction: instruction,
+      // As typed: the service keeps a task open for `texra tasks send`,
+      // so `texra run`'s "this run exits" guidance would be false here.
+      instruction,
       workingDirectory: context.cwd,
     };
     const config =
