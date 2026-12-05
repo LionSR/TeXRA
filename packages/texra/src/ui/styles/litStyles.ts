@@ -244,9 +244,8 @@ export const designTokens: CSSResult = css`
     box-shadow: var(--wa-shadow-s), var(--surface-edge-highlight);
   }
 
-  /* Honor the OS-level reduced-motion preference inside every shadow root
-     that adopts the token sheet: collapse animations and transitions to a
-     single imperceptible frame instead of removing end states. */
+  /* Nothing hovers on a touch screen, so a control shown on hover is
+     always drawn there. */
   @media (hover: none) {
     :root,
     :host {
@@ -254,6 +253,9 @@ export const designTokens: CSSResult = css`
     }
   }
 
+  /* Honor the OS-level reduced-motion preference inside every shadow root
+     that adopts the token sheet: collapse animations and transitions to a
+     single imperceptible frame instead of removing end states. */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
