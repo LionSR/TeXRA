@@ -11,7 +11,6 @@ import type { PromptSection } from '@tools/toolTable';
 
 // Local imports - utilities
 import { type AgentsMdUnread, loadAgentsMd } from '@agent/prompt/agentsMd';
-import type { MemoryFolder } from '@agent/memory/memoryLayout';
 import { buildWorkspaceInfoBlock } from './workspaceInfo';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -98,9 +97,6 @@ export const buildOpeningSystemPrompt = Effect.fn('prompt.openingSystem')(
       textOnly: boolean;
       /** The tools the run's first step offers, by name. */
       offered: readonly string[];
-      /** The memory folders that step reads and writes, none for a run
-       *  with no memory: `<workspace_info>` says where they are. */
-      memory: readonly MemoryFolder[];
     },
   ): Effect.fn.Return<
     string,
@@ -118,7 +114,6 @@ export const buildOpeningSystemPrompt = Effect.fn('prompt.openingSystem')(
               roots.workspace,
               options.cwd,
               options.offered,
-              options.memory,
             ),
       ],
       { concurrency: 'unbounded' },

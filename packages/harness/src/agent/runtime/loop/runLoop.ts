@@ -397,13 +397,12 @@ export const openToolUse = Effect.fn('toolUse.open')(
           return yield* Effect.die(new Error(`${runId}: no opening`));
         // The first step renders the prompt over the tools it offers, and
         // stores its base text.
-        const step = yield* stepFor(run, opening, false, (offered, memory) =>
+        const step = yield* stepFor(run, opening, false, (offered) =>
           buildOpeningSystemPrompt(run.config.system, {
             cwd: run.workingDirectory ?? roots.workspace ?? '.',
             roots,
             textOnly: bound.textOnly,
             offered,
-            memory,
           }),
         );
         openingSystem = step.base;

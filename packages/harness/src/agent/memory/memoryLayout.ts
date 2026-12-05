@@ -32,6 +32,18 @@ const MEMORY_INDEX = 'MEMORY.md';
  */
 const MEMORY_INDEX_MAX_CHARS = 16_000;
 
+/**
+ * The tools that read and write a note. A step that offers none of them has
+ * no memory: nothing could open a note its index lists.
+ */
+export const MEMORY_FILE_TOOLS: readonly string[] = Object.freeze([
+  'read_file',
+  'write_file',
+  'grep',
+  'glob',
+  'edit_file',
+]);
+
 /** One memory folder: where it is, and what belongs in it. */
 export interface MemoryFolder {
   readonly path: string;
@@ -68,20 +80,17 @@ const bounded = (text: string): string => {
 };
 
 /**
- * The memory section of a step's system text: how to use the folders, and
- * each index as it reads now. By default it names each folder by its label
- * and not its path, which the run's opening states once in `<workspace_info>`:
- * the section is built again at every step, and a path in it would read as a
- * change to a run resumed with its storage somewhere else. When memory was off
- * at opening (`includePaths`), `<workspace_info>` carries no memory
- * paths, so the section supplies them directly. A folder with no index says
+ * The memory section of a step's system text: how to use the folders, where
+ * each one is, and each index as it reads now. The paths are stated here and
+ * nowhere else: the section is built again at every step, so a step that
+ * turns memory on mid-run, or a run resumed with its storage somewhere else,
+ * names the folders its file tools accept now. A folder with no index says
  * so. An index that is there and cannot be read is named with its error, and
  * logged, because a section that silently dropped it would read as a folder
  * the agent never wrote to.
  */
 export const memorySection = Effect.fn('memory.section')(function* (
   folders: readonly MemoryFolder[],
-  includePaths: boolean,
 ): Effect.fn.Return<string, never, FileSystem.FileSystem> {
   const fs = yield* FileSystem.FileSystem;
   const indexes = yield* Effect.forEach(
@@ -101,7 +110,7 @@ export const memorySection = Effect.fn('memory.section')(function* (
         ),
         Effect.map(
           (text) =>
-            `<memory_index folder="${label}"${includePaths ? ` path="${folder}"` : ''}>\n${
+            `<memory_index folder="${label}" path="${folder}">\n${
               text === '' ? `(no ${MEMORY_INDEX} yet)` : text
             }\n</memory_index>`,
         ),
@@ -110,17 +119,13 @@ export const memorySection = Effect.fn('memory.section')(function* (
     { concurrency: 'unbounded' },
   );
   const folderSummary = folders
-    .map(({ label, path: folder, holds }) =>
-      includePaths
-        ? `"${label}" (${folder}), for ${holds}`
-        : `"${label}", for ${holds}`,
+    .map(
+      ({ label, path: folder, holds }) =>
+        `"${label}" (${folder}), for ${holds}`,
     )
     .join('; ');
-  const pathHint = includePaths
-    ? ''
-    : ' Their paths are listed with the accessible directories in <workspace_info>.';
   return `<memory>
-You have ${folders.length} folders of Markdown notes that persist across conversations: ${folderSummary}.${pathHint} They are ordinary files outside the workspace, which your file tools read and write by absolute path. Each folder's ${MEMORY_INDEX} is its index, shown below as it reads now, one line per note; the notes themselves are not shown.
+You have ${folders.length} folders of Markdown notes that persist across conversations: ${folderSummary}. They are ordinary files outside the workspace, which your file tools read and write by absolute path. Each folder's ${MEMORY_INDEX} is its index, shown below as it reads now, one line per note; the notes themselves are not shown.
 ${indexes.join('\n')}
 </memory>`;
 });

@@ -329,7 +329,9 @@ function limits({ said, results, call }: GoldenTurn) {
  *  that program by name. */
 function ownProgram(t: GoldenTurn) {
   const { system, call } = t;
-  const folder = /^\s*(.+): Project memory: /m.exec(system)?.[1];
+  const folder = /<memory_index folder="Project memory" path="(.+)">/.exec(
+    system,
+  )?.[1];
   return Effect.succeed(
     stepped(
       t,
