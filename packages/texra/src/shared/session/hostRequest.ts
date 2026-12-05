@@ -47,17 +47,21 @@ export const HostCommandSchema = Schema.Union([
   /** The launch form, opened on a finished run's setup (Run again…). */
   Schema.Struct({ kind: Schema.Literal('runAgain'), ...runScoped }),
   /**
-   * Fork: a new task holding this conversation up to `at` (its latest
-   * finished point when absent), continued and shown; with `draft` (Fork
-   * from here), the message it was cut before waits in its composer, with
+   * Fork: a new task holding this conversation up to its latest finished
+   * point, continued and shown; with `from` (Fork from here), up to `at`,
+   * and the message it was cut before (`draft`) waits in its composer, with
    * the media it attached (`media`, by address).
    */
   Schema.Struct({
     kind: Schema.Literal('fork'),
     ...runScoped,
-    at: Schema.optional(PositiveIntSchema),
-    draft: Schema.optional(Schema.String),
-    media: Schema.optional(Schema.Array(StoredMediaSchema)),
+    from: Schema.optional(
+      Schema.Struct({
+        at: PositiveIntSchema,
+        draft: Schema.String,
+        media: Schema.Array(StoredMediaSchema),
+      }),
+    ),
   }),
   /** A retry on the user's own API key: the host stores one, then finishes
    *  the pending retry on personal credentials. `credentialSwitch` is the
