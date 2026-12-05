@@ -51,10 +51,7 @@ const createStandalone = Effect.fn('tikzPictures.createStandalone')(function* (
     () => tikzpictures,
   );
 
-  // A label is free text (`fig:overview`, `fig/overview`); a file name is
-  // not, and `:` names a stream of another file on Windows.
-  const stem = label.replaceAll(/[^\w.-]/g, '_');
-  const filename = suffix ? `${stem}_${suffix}.tex` : `${stem}.tex`;
+  const filename = suffix ? `${label}_${suffix}.tex` : `${label}.tex`;
   const texLocation = pathToLocationIn(
     workspaceRoot,
     path.join(buildDir, filename),
@@ -134,14 +131,26 @@ export const compileTikzPictures = Effect.fn('tikzPictures.compile')(function* (
   yield* fs.makeDirectory(buildDir, { recursive: true });
 
   const template = yield* Settings.get(stores, TIKZ_TEMPLATE_SETTING);
-  const jobs = Iterable.flatMap(labeledTikzPictures, ([label, pictures]) =>
-    Iterable.map(pictures, (picture, index) => ({
-      label,
+  // A label is free text (`fig:overview`, `fig/overview`); a file name is
+  // not, and `:` names a stream of another file on Windows. Two labels that
+  // come to one name (`fig:a`, `fig_a`) are told apart by a number.
+  const stems = new Set<string>();
+  const stemOf = (label: string): string => {
+    const base = label.replaceAll(/[^\w.-]/g, '_');
+    let stem = base;
+    for (let count = 2; stems.has(stem); count += 1) stem = `${base}_${count}`;
+    stems.add(stem);
+    return stem;
+  };
+  const jobs = Iterable.flatMap(labeledTikzPictures, ([label, pictures]) => {
+    const stem = stemOf(label);
+    return Iterable.map(pictures, (picture, index) => ({
+      label: stem,
       picture,
       // Disambiguate multiple pictures under one label with a/b/c… suffixes.
       suffix: pictures.length > 1 ? String.fromCharCode(97 + index) : undefined,
-    })),
-  );
+    }));
+  });
   return yield* Effect.filterMapEffect(
     jobs,
     Effect.fnUntraced(function* ({ label, picture, suffix }) {
