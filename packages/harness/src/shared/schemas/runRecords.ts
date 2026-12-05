@@ -241,30 +241,6 @@ export function emptyRunEndOutput(): RunEndOutput {
 }
 
 /**
- * A run's terminal result as every reader sees it. `error` is present on a
- * failed outcome, and on a cancelled one whose stop cut a failure short;
- * `usage` once a round recorded usage, including on failures. Cost is `usage.cost` and nothing else. Derived on read
- * (`readRunEnd`): the usage is the run history's fold of its priced response
- * rows, the output as {@link RunEndOutputSchema} says.
- */
-export const RunEndSchema = Schema.Struct({
-  outcome: RunOutcomeSchema,
-  error: Schema.optional(RunEndErrorSchema),
-  usage: Schema.optional(TokenUsageStatsSchema),
-  output: RunEndOutputSchema,
-});
-/** How a run's activation ended: its outcome, its classified error, its
- *  usage and its output ({@link RunEndSchema}). */
-export type RunEnd = typeof RunEndSchema.Type;
-
-/**
- * The terminal fact, written once per lifecycle as the `run.end` row: the
- * outcome, the classified error and the stored output. Every run's usage is
- * its priced response rows'.
- */
-export const RunEndRowSchema = RunEndSchema.mapFields(Struct.omit(['usage']));
-
-/**
  * How a process run's command exited (the `process.exit` row, and a
  * background command's delivery to its parent): its code, null when it had
  * none (it timed out, could not start, or died by a signal), and whether the
@@ -286,14 +262,33 @@ export const processExit = (end: ExecEnd): ProcessExit => ({
 });
 
 /**
- * One run's result as `readResult` answers it: its terminal result, with a
- * process run's exit. A run that has not ended has no result.
+ * A run's terminal result as every reader sees it. `error` is present on a
+ * failed outcome, and on a cancelled one whose stop cut a failure short;
+ * `usage` once a round recorded usage, including on failures; `exit` on a
+ * process run whose command exited. Cost is `usage.cost` and nothing else.
+ * Derived on read (`readRunEnd`): the usage is the run history's fold of its
+ * priced response rows, the exit the run's `process.exit` row, the output as
+ * {@link RunEndOutputSchema} says.
  */
-export const RunResultSchema = RunEndSchema.mapFields(
-  Struct.assign({ exit: Schema.optional(ProcessExitSchema) }),
+export const RunEndSchema = Schema.Struct({
+  outcome: RunOutcomeSchema,
+  error: Schema.optional(RunEndErrorSchema),
+  usage: Schema.optional(TokenUsageStatsSchema),
+  exit: Schema.optional(ProcessExitSchema),
+  output: RunEndOutputSchema,
+});
+/** How a run's activation ended: its outcome, its classified error, its
+ *  usage and its output ({@link RunEndSchema}). */
+export type RunEnd = typeof RunEndSchema.Type;
+
+/**
+ * The terminal fact, written once per lifecycle as the `run.end` row: the
+ * outcome, the classified error and the stored output. Every run's usage is
+ * its priced response rows', and a process run's exit its own row.
+ */
+export const RunEndRowSchema = RunEndSchema.mapFields(
+  Struct.omit(['usage', 'exit']),
 );
-/** One run's result as `readResult` answers it. */
-export type RunResult = typeof RunResultSchema.Type;
 
 /** A workspace file a run edited, as it stands now. */
 export const RunWorkspaceFileSchema = Schema.Struct({
