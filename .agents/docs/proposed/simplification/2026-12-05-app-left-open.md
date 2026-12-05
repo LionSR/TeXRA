@@ -88,3 +88,103 @@ Checked and left:
   catalog** are refused (`LEAN-lake-lane-server-semaphore` in
   `.agents/docs/refuted-candidates.json`, and the 2026-12-04
   near-exhausted note).
+
+## Controllers and shared state
+
+Scope: `packages/texra/src/controllers/` outside `session/` and
+`server/` (settings view, approval, model access, onboarding, export,
+progress view, main view), `packages/texra/src/shared/` (settings view,
+settings, model, commands, utils, launcher), and the app's `telemetry/`,
+`housekeeping/`, `model/`, `common/`, `hosts/` and `types/`, on `main` at
+`6cba3eb`. A consumer count over every export in scope found no export
+without a reader; what is left is single-caller structure and a few facts
+spelled twice.
+
+### Landed
+
+- The Memory page's handler is a case of the settings body's table and its
+  message a local of `settingsViewMessages.ts`; `settingsMemoryCommands.ts`
+  and `memoryViewMessages.ts` are gone.
+- The Models page builds its rows in `buildModelSelectionPage` itself
+  (`buildSelectionItems`, `PlacedItem` and the `MODEL_SOURCE_ORDER` alias of
+  `API_KEY_PROVIDER_IDS` are gone).
+- `buildToolDashboardItems` keeps the carded plugins and builds the fields
+  both item kinds show in one pass (`visibleToolPlugins` is gone).
+- `DEFAULT_LATEX_SETTINGS_STATUS.installed` maps `LATEX_DEPENDENCIES`
+  instead of listing its five keys again.
+- `SettingsPresentation` lost `post`, which no page module read.
+- The chat export's input types live in `chatExport/formatSpec.ts`;
+  `controllers/export/schemas.ts`, which held no schema, is gone.
+
+### Open
+
+1. **`LatexToolingController.ts` is a module of two single-reader
+   functions.** `isAllowedLatexInstallCommand` (line 41) and
+   `detectLatexSettingsStatus` (line 49) are read only by
+   `packages/texra/src/controllers/settingsView/settingsToolCommands.ts`,
+   the LaTeX page's module, and the suite
+   `packages/texra/test/controllers/LatexToolingController.vitest.ts`.
+   Folding them into the page module deletes a file and two exports, but
+   `packages/texra/src/shared/constants/latexToolchain.ts:198` cites the
+   module's path, and that file belonged to another worker of this sweep.
+   The fold, the comment and the suite's import go together; its log
+   channel (`'LatexToolingController'`, line 26) should then become the
+   page's `SETTINGS_LOG_CHANNEL`, a change to where the detection failure is
+   logged.
+2. **The terminal-run port's types sit in `hosts/uiHosts.ts`**
+   (`TerminalRunRequest` line 124, `TERMINAL_OUTPUT_MAX_CHARS` line 132,
+   `TerminalRunFailed` line 169), beside the dialogs and the browser opener,
+   while their one port is `SetupPlatformShape.terminal`
+   (`packages/texra/src/tools/setup/platform.ts:52`) and their readers are
+   the setup tools and the extension's runner. Moving them to the port is a
+   change in `tools/`, which another worker held.
+3. **The host's editor reaches the app twice.** The settings body takes it
+   as `SettingsHostBindings.editor`
+   (`packages/texra/src/controllers/settingsView/settingsHostBindings.ts:63`),
+   the setup tools as the `EditorIntegration` reference
+   (`packages/texra/src/hosts/editorIntegration.ts:30`), served only inside
+   the setup plugin's process layer (`packages/texra/src/tools/registry.ts:228`),
+   so the extension passes `vscodeEditorIntegration` to both
+   (`packages/extension/src/extension.ts:158`,
+   `packages/extension/src/settingsView/SettingsViewProvider.ts:113`). A
+   plugin's process layer is not in the process runtime's context, so the
+   body cannot read the reference today; one owner needs the process layer
+   itself to serve it, and then the binding, `buildPluginRows`'s `editor`
+   input and the tool page's `requireEditor` read it from context.
+4. **`TEXRA_SETTINGS.settingsViewRow` repeats `settingsViewByKey`'s check
+   and throws a plain `Error`**
+   (`packages/texra/src/shared/settings/texraSettings.ts:335`). Its readers
+   are render code under `packages/texra/src/ui/settings/`, where a missing
+   row is a defect; it stays until a change to those readers can take a
+   `settingsViewByKey` answer.
+5. Items 3 and 4 of `2026-12-04-ownership-left-open.md` "## App, llm and
+   host decisions" and item 7 of `2026-12-04-responsibility-audit-left-open.md`
+   (the enable-a-model catalog built twice) are unchanged: one list changes
+   what `texra models enabled` prints.
+
+### Checked and left
+
+- **`invalidatesModelOptions` on the coding-plan rows**
+  (`packages/texra/src/shared/settings/settingSurfaces.ts:216`, `:245`):
+  derivable from `CODING_PLAN_SUBSCRIPTIONS`, but the Codex context-window
+  row (line 182) keeps the column, so deriving two of three adds a branch to
+  the body's `settingWritten` and deletes no field.
+- **`settingsToolCommands` and `settingsPluginCommands`**: single-caller
+  factories, but each captures the roots, bindings and presentation for a
+  page's handlers, pages and followers; inlining them moves some 250 lines
+  into the body for no deleted element.
+- **The installed-plugin row in `pluginRows.ts`**: a field-by-field copy of
+  `PluginListing`, which is a projection: the listing's native entry, hooks
+  and ignored files stay off the wire the view and `/plugins` read.
+- **`TerminalRunFailed.reason`**: `SendToTerminalTool` branches on it, so it
+  is a kind, not a message.
+- **`housekeeping/constants.ts`**: two lines, read by both housekeeping
+  modules, which would otherwise each spell the channel.
+- **The export's `FormatSpec` table**: two formats read it, with a header,
+  a footer and a renderer table each.
+- **`UsageLogService.ts` and `installId.ts`**: the install-ID read is a
+  separate state concern with its own key schema; folding it into the
+  sender deletes a file and no element.
+- **`openDirectory` beside `revealPath`** (item 5 of the 2026-12-04
+  responsibility note): the window host's verb is in `controllers/session/`,
+  which another worker held.
