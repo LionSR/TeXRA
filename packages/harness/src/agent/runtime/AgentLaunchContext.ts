@@ -21,8 +21,7 @@ import { ToolRegistry } from '@tools/toolTable';
 
 const validateModelExists = Effect.fn('AgentLaunchContext.validateModelExists')(
   function* (modelName: string) {
-    const selected = selectModel(modelName);
-    if (selected) return selected.config;
+    if (selectModel(modelName)) return;
 
     // One wording, so a surface that shows only text says what the notice
     // says.
@@ -59,8 +58,9 @@ export const prepareAgentDefinition = Effect.fn('prepareAgentDefinition')(
 
     // Validated before registration, so a typo'd model name registers no
     // FAILED execution, and its caller shows only the instruction it carries.
-    const modelConfig = yield* validateModelExists(config.model);
-    return { config, modelConfig };
+    // The run's bind selects the model again from the same string.
+    yield* validateModelExists(config.model);
+    return { config };
   },
 );
 
