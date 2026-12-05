@@ -1,7 +1,7 @@
 // Third-party imports
 import { describe, expect } from 'vitest';
 import { it } from '@effect/vitest';
-import { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports - tools
 import { ToolContext, type ToolContextShape } from '@tools/core/ToolTypes';

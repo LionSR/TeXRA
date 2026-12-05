@@ -421,8 +421,8 @@ type NormalizedUsage = typeof NormalizedUsageSchema.Type;
 
 ## normalizeProviderError
 
-A failure as a host reads it: its plain words, with the model call's
-verdict and the vendor's raw body when a model call failed.
+A failure as a host reads it: its plain words, with the vendor's raw
+body when a model call failed.
 
 ```ts
 function normalizeProviderError(err: unknown): ProviderError
@@ -916,14 +916,12 @@ const programsNow: (roots: Pick<WorkspaceRoots, "storage">) => Effect<{ programs
 
 ## ProviderError
 
-A failure as a host reads it: its plain words, the model call's verdict
-when one failed, and the vendor's raw body, which stays in the process
-log.
+A failure as a host reads it: its plain words, and the vendor's raw body
+when a model call failed, which stays in the process log.
 
 ```ts
 interface ProviderError {
   readonly message: string;
-  readonly failure?: ModelFailure;
   readonly rawErrorBody?: unknown;
 }
 ```
