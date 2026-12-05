@@ -69,7 +69,10 @@ function statusValue(text) {
   // the first section heading and end the scan before the title.
   let bodyStart = 0;
   if (lines[0]?.trim() === '---') {
-    const end = lines.indexOf('---', 1);
+    // Trimmed as the opening line is: a CRLF checkout ends each line in `\r`.
+    const end = lines.findIndex(
+      (line, index) => index > 0 && line.trim() === '---',
+    );
     if (end !== -1) {
       for (const line of lines.slice(1, end)) {
         const match = /^status:\s*(.+)$/iu.exec(line.trim());
