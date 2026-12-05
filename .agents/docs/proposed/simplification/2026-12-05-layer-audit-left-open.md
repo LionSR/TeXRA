@@ -43,13 +43,13 @@ note stand as written. Read again this run:
    (`packages/harness/src/agent/runtime/spendCap.ts`) deletes nothing until
    the detached-child question is answered: whether `treeUsage` of a run
    still counts a child it detached decides which walk is right.
-3. **Item 7 (the LaTeX tab's `pathLines`).** Not a copy of `needs`: the
-   compiler's `needs` is one group (any supported compiler), and the tab
-   shows two lines, one per tool. Deriving it would show one compiler path
-   and add a Perl line. Closed as checked.
 
 ## Checked and left
 
 - **Item 5 (enabling a model that cannot run yet)** and **item 6
   (`turnLayout`'s three tool names)** each need the decision their entry
   names; nothing new was learned.
+- **Item 7 (the LaTeX tab's `pathLines`).** Not a copy of `needs`: the
+  compiler's `needs` is one group (any supported compiler), and the tab
+  shows two lines, one per tool. Deriving it would show one compiler path
+  and add a Perl line.
