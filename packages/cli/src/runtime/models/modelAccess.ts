@@ -9,10 +9,7 @@ import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
-import {
-  chooseLaunchModel,
-  loadModelOptions,
-} from '@texra/model/setupCredentialAccess';
+import { chooseLaunchModel } from '@texra/model/setupCredentialAccess';
 
 // Local file imports
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
@@ -112,102 +109,6 @@ export function modelSelectItemsForCli(
     }),
   );
 }
-
-function findCliModelAccessEntry(
-  models: readonly ModelOptionData[],
-  model: string,
-): ModelOptionData | undefined {
-  const exact = models.find((entry) => entry.value === model);
-  if (exact) return exact;
-
-  const lower = model.toLowerCase();
-  const lowerMatch = models.find(
-    (entry) => entry.value.toLowerCase() === lower,
-  );
-  if (lowerMatch) return lowerMatch;
-
-  const canonical = resolveKnownCliModelId(model);
-  if (!canonical) return undefined;
-  return models.find((entry) => entry.value === canonical);
-}
-
-/**
- * Output projection for JSON/NDJSON: the model id is addressable under the
- * same key (`.id`) as every other CLI resource (`agents`, `history`).
- *
- * The record is the whole of `ModelOptionData`, so it follows that schema: at
- * 1.0 the fanned-out `availabilityLabel`, `requiresKey` and `disabled` keys are
- * gone and `availability` (the machine-readable kind) is what a consumer reads;
- * the human label for a kind is `modelAvailabilityLabel`.
- */
-export function cliModelRecord(
-  model: ModelOptionData,
-): { id: string } & Omit<ModelOptionData, 'value'> {
-  const { value, ...rest } = model;
-  return { id: value, ...rest };
-}
-
-export function listableModelAccessEntries(
-  models: readonly ModelOptionData[],
-  includeUnavailable: boolean,
-): readonly ModelOptionData[] {
-  if (includeUnavailable) return models;
-  return models.filter(isModelOptionAvailable);
-}
-
-export function formatNoListableModelsMessage(
-  includeUnavailable: boolean,
-): string {
-  return [
-    NO_RUNNABLE_MODEL_COPY,
-    ...(includeUnavailable
-      ? []
-      : [
-          'Run `texra models list --all` to see unavailable models and access status.',
-        ]),
-    CLI_SETUP_RECOVERY,
-  ].join('\n');
-}
-
-export function formatCliModelDetails(model: ModelOptionData): string {
-  const lines: string[] = [];
-  lines.push(`id: ${model.value}`);
-  lines.push(`label: ${model.label}`);
-  if (model.provider) lines.push(`provider: ${model.provider}`);
-  lines.push(`availability: ${modelAvailabilityLabel(model)}`);
-  // Why it cannot run is the verdict's own sentence; how to add a key
-  // from a shell is the terminal's.
-  if (model.unavailableReason) lines.push(`reason: ${model.unavailableReason}`);
-  if (model.availability === 'missing-key')
-    lines.push(`recovery: ${CLI_SETUP_RECOVERY}`);
-  if (model.context) lines.push(`context: ${model.context}`);
-  if (model.reasoning) lines.push(`reasoning: ${model.reasoning}`);
-  if (model.cost) lines.push(`cost: ${model.cost}`);
-  if (model.hint) {
-    lines.push('');
-    lines.push(model.hint);
-  }
-  return lines.join('\n');
-}
-
-/**
- * The row `texra models show` describes: the listed row a CLI spelling names
- * (`grok-4.7`, `Opus 5.5`), else the row of the catalog model it names that
- * the picker does not list.
- */
-export const loadCliModelAccessEntry = Effect.fn('loadCliModelAccessEntry')(
-  function* (model: string, stores: SettingsStores) {
-    const models = yield* loadModelOptions(stores);
-    const trimmed = model.trim();
-    const listedEntry = findCliModelAccessEntry(models, trimmed);
-    if (listedEntry || trimmed.length === 0) return listedEntry;
-
-    const hiddenModelId = resolveKnownCliModelId(trimmed);
-    if (hiddenModelId == null) return undefined;
-    const [hiddenEntry] = yield* loadModelOptions(stores, [hiddenModelId]);
-    return hiddenEntry;
-  },
-);
 
 type CliAvailableModelsMessageOptions = Pick<
   CliRunnableModelOptions,

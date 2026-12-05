@@ -2,7 +2,7 @@
  * CLI projection of the enabled-models catalog. The selection itself
  * (`MODEL_SELECTION_KEY.key`) is owned by the harness —
  * `getEnabledModels` reads it, `setModelEnabled` writes it and enforces the
- * "at least one enabled" and "never enable a retired model" invariants for
+ * "at least one enabled" and "never enable an unserved model" invariants for
  * every host, and `enableableModels` is the catalog every host lists. This
  * module only resolves CLI argument spellings and shapes the rows
  * `texra models enabled` and the `/models` form print.
@@ -24,7 +24,6 @@ import type {
   StateReadFailed,
   StateWriteFailed,
 } from '@texra-ai/worldline/plugins';
-import { getModelLabel } from '@texra-ai/worldline/schemas';
 
 import {
   resolveKnownCliModelId,
@@ -52,7 +51,7 @@ export const listCliEnabledModelCatalog = Effect.fn(
   return enableableModels()
     .map((config) => ({
       id: config.ref,
-      label: getModelLabel(config.ref),
+      label: config.label,
       provider: resolveModelSource(config),
       enabled: enabled.has(config.ref),
       deprecated: config.deprecated ?? false,
