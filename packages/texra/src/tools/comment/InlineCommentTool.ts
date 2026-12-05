@@ -51,12 +51,13 @@ export interface InlineCommentThreadView {
  * Methods are synchronous because the underlying VS Code API is synchronous.
  */
 export interface InlineCommentProvider {
+  /** Opens a thread and returns its id. */
   add(input: {
     absolutePath: string;
     line: number;
     endLine: number;
     body: string;
-  }): { threadId: string; resolvedPath: string };
+  }): string;
   /** Returns false when no thread matches `threadId`. */
   reply(input: { threadId: string; body: string }): boolean;
   /** Returns false when no thread matches `threadId`. */
@@ -217,7 +218,7 @@ const addThread = Effect.fn('InlineCommentTool.addThread')(function* (
   const provider = yield* requireProvider;
   // The provider is host code: one that throws fails the call, not the
   // tool's fiber.
-  const result = yield* Effect.sync(() =>
+  const threadId = yield* Effect.sync(() =>
     provider.add({
       absolutePath: resolved.absolute,
       line,
@@ -225,8 +226,7 @@ const addThread = Effect.fn('InlineCommentTool.addThread')(function* (
       body,
     }),
   ).pipe(Effect.catchDefect(addCommentFailure));
-  const where = result.resolvedPath || resolved.absolute;
-  const summary = `Opened comment thread ${result.threadId} at ${where}:${line}`;
+  const summary = `Opened comment thread ${threadId} at ${resolved.absolute}:${line}`;
   return executed(
     `${summary}\nThe user can reply or resolve it in the editor; read replies with the "list" command.`,
     summary,

@@ -157,7 +157,7 @@ export const makeInlineComments: Effect.Effect<
       thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
       setThreadResolved(thread, false);
       threads.set(threadId, thread);
-      return { threadId, resolvedPath: absolutePath };
+      return threadId;
     },
 
     reply: ({ threadId, body }) => {
