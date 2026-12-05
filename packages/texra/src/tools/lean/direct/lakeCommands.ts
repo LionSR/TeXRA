@@ -15,11 +15,6 @@ import { executeCommand } from '@texra-ai/worldline/node';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 const LAKE_RUN_TIMEOUT_MS = 10 * 60 * 1000;
-const LAKE_MAX_OUTPUT_CHARS = 4 * 1024 * 1024;
-// The per-stream failure ceiling, explicit. capOutput() preserves successful
-// chatty builds by retaining their last 4,194,304 characters, while this
-// higher character cap decides when a command is stopped for excessive output.
-const LAKE_PROCESS_MAX_BUFFER_CHARS = 100_000_000;
 
 /**
  * One exclusive lane per workspace root. `withPerKeyLane` owns the entries:
@@ -27,14 +22,6 @@ const LAKE_PROCESS_MAX_BUFFER_CHARS = 100_000_000;
  * finishes, so the map does not grow with every root visited.
  */
 const workspaceLanes = new Map<string, PerKeyLane>();
-
-function capOutput(output: string): string {
-  if (output.length <= LAKE_MAX_OUTPUT_CHARS) return output;
-  return (
-    '…[output truncated]…\n' +
-    output.slice(output.length - LAKE_MAX_OUTPUT_CHARS)
-  );
-}
 
 interface LakeCommandResult {
   /** lake exited with code 0. */
@@ -67,9 +54,8 @@ export const runLakeCommand = (
 function executeLake(
   options: LakeCommandOptions,
 ): Effect.Effect<LakeCommandResult, never, ChildProcessSpawner> {
-  // Lake remains buffer-then-cap deliberately: preserving the current tail
-  // result and complete exit diagnostics is simpler than duplicating bash's
-  // head/tail streaming policy for this serialized, lower-risk path.
+  // The output is returned whole: only a failed command's is read, as the
+  // tool's error, and the tool result's own cut bounds what the model sees.
   //
   // The child is owned across interruption rather than abandoned. An
   // interrupt (a sibling root's `lease` failing under the unbounded
@@ -83,22 +69,20 @@ function executeLake(
   return executeCommand(['lake', ...options.args], {
     cwd: options.workspaceRoot,
     timeout: LAKE_RUN_TIMEOUT_MS,
-    maxBuffer: LAKE_PROCESS_MAX_BUFFER_CHARS,
     quiet: true,
   }).pipe(
     Effect.map(({ success, stdout, stderr, end }) => ({
       success,
       // executeCommand trims both ends of each stream, so leading
       // whitespace on lake's first line is not kept.
-      stdout: capOutput(stdout),
+      stdout,
       // A non-zero exit that printed nothing still tells the agent why the
       // command failed.
-      stderr: capOutput(
+      stderr:
         stderr ||
-          (end._tag === 'Exited' && end.code !== 0 && !stdout
-            ? `lake exited with code ${end.code}: lake ${options.args.join(' ')}`
-            : ''),
-      ),
+        (end._tag === 'Exited' && end.code !== 0 && !stdout
+          ? `lake exited with code ${end.code}: lake ${options.args.join(' ')}`
+          : ''),
     })),
   );
 }

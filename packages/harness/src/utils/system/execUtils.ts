@@ -39,7 +39,10 @@ const CHANNEL = 'execUtils';
 
 /** SIGTERM to SIGKILL escalation for every teardown the scope runs. */
 const FORCE_KILL_AFTER = Duration.seconds(5);
-const DEFAULT_MAX_BUFFER = 100_000_000;
+/** Decoded characters a command's output stream may retain before the
+ *  command is stopped: one ceiling for every command, since no caller wants
+ *  another. */
+export const MAX_OUTPUT_CHARS = 100_000_000;
 /**
  * A POSIX shell's script around `command`: a sentinel reading the lifeline
  * on fd 3, then the command in a subshell, so a `wait` in it does not wait
@@ -128,11 +131,10 @@ export interface ExecuteCommandBaseOptions {
   /**
    * Called with each decoded chunk of either stream as it arrives. A caller
    * that streams the output keeps what it needs itself: the result's
-   * `stdout` and `stderr` then retain nothing, and `maxBuffer` stops nothing.
+   * `stdout` and `stderr` then retain nothing, and {@link MAX_OUTPUT_CHARS}
+   * stops nothing.
    */
   readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
-  /** Maximum decoded characters retained per output stream before the command is stopped. */
-  readonly maxBuffer?: number;
   /** Skip wrapper logging (pre-platform CLI callers whose sink is the console). */
   readonly quiet?: boolean;
   /**
@@ -146,12 +148,11 @@ export interface ExecuteCommandBaseOptions {
   readonly killProcessTree?: boolean;
 }
 
-/** One output stream passed `maxBuffer` decoded characters. */
+/** One output stream passed {@link MAX_OUTPUT_CHARS} decoded characters. */
 class OutputLimitExceeded extends Schema.TaggedError<OutputLimitExceeded>()(
   'OutputLimitExceeded',
   {
     stream: Schema.Literals(['stdout', 'stderr']),
-    limit: Schema.Number,
   },
 ) {}
 
@@ -221,7 +222,7 @@ function buildCommand(
 
 /**
  * Decode `source` into `captured[name]`, stopping with `OutputLimitExceeded`
- * past `limit` characters. The decoder flushes a trailing partial character
+ * past {@link MAX_OUTPUT_CHARS}. The decoder flushes a trailing partial character
  * once, at end of stream.
  */
 function drain(
@@ -231,17 +232,16 @@ function drain(
   options: ExecuteCommandBaseOptions,
 ): Effect.Effect<void, OutputLimitExceeded | PlatformError> {
   const { onOutput } = options;
-  const limit = options.maxBuffer ?? DEFAULT_MAX_BUFFER;
   const emit = (text: string): Effect.Effect<void, OutputLimitExceeded> => {
     if (text === '') return Effect.void;
     if (onOutput !== undefined) {
       onOutput(name, text);
       return Effect.void;
     }
-    const room = limit - captured[name].length;
+    const room = MAX_OUTPUT_CHARS - captured[name].length;
     captured[name] += text.slice(0, Math.max(room, 0));
     return text.length > room
-      ? Effect.fail(new OutputLimitExceeded({ stream: name, limit }))
+      ? Effect.fail(new OutputLimitExceeded({ stream: name }))
       : Effect.void;
   };
   return source.pipe(Stream.decodeText(), Stream.runForEach(emit));
@@ -287,7 +287,7 @@ function resultFromOutcome(
       return execResult(
         stdout,
         stderr ||
-          `Command's ${outcome.stream} was larger than ${options.maxBuffer ?? DEFAULT_MAX_BUFFER} characters (maxBuffer exceeded): ${displayCommand(command)}`,
+          `Command's ${outcome.stream} was larger than ${MAX_OUTPUT_CHARS} characters: ${displayCommand(command)}`,
         outcome,
       );
     case 'SpawnFailed': {
