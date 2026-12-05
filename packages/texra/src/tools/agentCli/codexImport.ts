@@ -139,12 +139,8 @@ export function findCodexBinaryPath() {
   return findCliBinary({
     platformPackages: [info.pkg, '@openai/codex'],
     binaryInPlatformPackage: (dir) => codexBinaryInPlatformPackage(dir, info),
-    // The npm global prefix hosts the `@openai/codex` meta-package; the
-    // platform package is resolved relative to those roots.
-    globalPrefixRoots: (prefix) => [
-      path.join(prefix, 'lib', 'node_modules', '@openai', 'codex'),
-      path.join(prefix, 'node_modules', '@openai', 'codex'),
-    ],
+    // The `@openai/codex` meta-package depends on the platform package.
+    globalPackage: '@openai/codex',
     pathCommand: 'codex',
   });
 }
