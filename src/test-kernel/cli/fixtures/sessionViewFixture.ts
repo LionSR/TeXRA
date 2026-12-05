@@ -98,9 +98,7 @@ export function viewWith(
     [
       ...log.events.map(tail),
       log.drained(),
-      local({
-        runsHere: runs.flatMap((run) => (run.held === false ? [] : [run.id])),
-      }),
+      local(runs.flatMap((run) => (run.held === false ? [] : [run.id]))),
     ],
     makeSessionViewUpdater(),
   );

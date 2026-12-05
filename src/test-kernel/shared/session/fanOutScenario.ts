@@ -10,7 +10,6 @@ import {
   AgentConfigSchema,
   type ApprovalGrants,
   type DisplayRow,
-  type LocalRuntimeState,
   MESSAGE_TYPES,
   type RunId,
   type RunIdentity,
@@ -157,8 +156,8 @@ export const subscribe = (...ids: RunId[]): SessionViewInput => ({
 /** Every run of the scenario, as launched here. */
 export const ALL_RUNS: readonly RunId[] = [ROOT, CHILD, GRANDCHILD, PROCESS];
 
-export function local(state: Partial<LocalRuntimeState>): SessionViewInput {
-  return { _tag: 'local', local: { runsHere: [], ...state } };
+export function local(runsHere: readonly RunId[]): SessionViewInput {
+  return { _tag: 'local', runsHere };
 }
 
 /** A session's view before any input. */
@@ -436,7 +435,7 @@ export function buildScenario({ proposal = false } = {}) {
  * the `bash` process run leading the order.
  */
 export function fanOutView(): SessionView {
-  return viewOf([...buildScenario().pending, local({ runsHere: ALL_RUNS })]);
+  return viewOf([...buildScenario().pending, local(ALL_RUNS)]);
 }
 
 /** `fanOutView` with no approval pending: the tree starts collapsed and the
@@ -447,7 +446,7 @@ export function withoutApproval(): SessionView {
       (input) =>
         !(input._tag === 'event' && input.event.type === 'request.opened'),
     ),
-    local({ runsHere: ALL_RUNS }),
+    local(ALL_RUNS),
   ]);
 }
 
@@ -456,7 +455,7 @@ export function withoutApproval(): SessionView {
 export function withInterruptedChild(): SessionView {
   return viewOf([
     ...buildScenario().pending,
-    local({ runsHere: ALL_RUNS.filter((id) => id !== CHILD) }),
+    local(ALL_RUNS.filter((id) => id !== CHILD)),
   ]);
 }
 
@@ -486,17 +485,13 @@ export function withWaitingGrandchild(): SessionView {
     },
     answeredBy: 'bash',
   });
-  return viewOf([
-    ...inputs,
-    ...log.events.map(tail),
-    local({ runsHere: ALL_RUNS }),
-  ]);
+  return viewOf([...inputs, ...log.events.map(tail), local(ALL_RUNS)]);
 }
 
 /** `fanOutView` plus its script's agent request pending on the root. */
 export function withProposal(): SessionView {
   return viewOf([
     ...buildScenario({ proposal: true }).pending,
-    local({ runsHere: ALL_RUNS }),
+    local(ALL_RUNS),
   ]);
 }

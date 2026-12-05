@@ -96,7 +96,6 @@ export type {
   FollowUpControl,
   FollowUpSender,
   HarnessInstructionKey,
-  LocalRuntimeState,
   LogLevel,
   LogMessageType,
   MediaAttachmentKind,

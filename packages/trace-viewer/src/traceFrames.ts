@@ -96,7 +96,7 @@ export function traceFrame(
     inputs: replayInputs({
       debug: subscribe.debug,
       // Nothing of an exported trace runs here.
-      local: { runsHere: [] },
+      runsHere: [],
       listing,
       subscriptions: subscribe.aggregates,
       aggregateRows: named ? events : [],

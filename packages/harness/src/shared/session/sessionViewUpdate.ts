@@ -31,7 +31,6 @@ import {
   type RunId,
   type SessionViewInput,
   type ExistenceReconciliation,
-  type LocalRuntimeState,
   type UnreadableRun,
   type DisplayRow,
   type TextChunk,
@@ -141,7 +140,7 @@ function applyInput(
     case 'chunk':
       return applyTextChunk(u, input);
     case 'local':
-      applyLocal(u, input.local);
+      applyLocal(u, input.runsHere);
       return true;
     case 'subscriptions':
       applySubscriptions(u, input.set);
@@ -243,8 +242,9 @@ interface SessionState {
   readonly latest: Map<string, number>;
   /** The runs this build cannot open, and why (`ExistenceReconciliation`). */
   readonly unreadable: Map<RunId, UnreadableRun['reason']>;
-  /** The latest local runtime snapshot. */
-  local: LocalRuntimeState;
+  /** The runs a launch in this process holds, as the latest local
+   *  snapshot says. */
+  runsHere: readonly RunId[];
 }
 
 function emptySessionState(): SessionState {
@@ -253,7 +253,7 @@ function emptySessionState(): SessionState {
     runs: new Map(),
     latest: new Map(),
     unreadable: new Map(),
-    local: { runsHere: [] },
+    runsHere: [],
   };
 }
 
@@ -454,9 +454,7 @@ const turnIsOver = (run: RunView): boolean =>
 function withAggregates(u: Update, run: RunView): RunView {
   const { view } = u;
   const holder: RunView['holder'] =
-    run.outcome === null && u.state.local.runsHere.includes(run.id)
-      ? 'here'
-      : 'none';
+    run.outcome === null && u.state.runsHere.includes(run.id) ? 'here' : 'none';
   const waiting =
     holder === 'here' && view.requests.some((r) => r.runId === run.id);
   const unreadable = u.state.unreadable.get(run.id);
@@ -994,8 +992,8 @@ function removeRun(u: Update, runId: RunId): boolean {
  *  interrupted, blocked, its turn over), so every run is re-derived;
  *  `withDerived` keeps an unchanged one as it was. The reader sends a
  *  snapshot only when it changed. */
-function applyLocal(u: Update, local: LocalRuntimeState): void {
-  u.state.local = local;
+function applyLocal(u: Update, runsHere: readonly RunId[]): void {
+  u.state.runsHere = runsHere;
   for (const id of [...u.view.runs.keys()]) walkUp(u, id);
 }
 

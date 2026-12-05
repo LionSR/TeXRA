@@ -27,7 +27,6 @@ import {
   type RunId,
   type DisplayRow,
   type ExistenceReconciliation,
-  type LocalRuntimeState,
   type SessionViewInput,
   type TextChunk,
   type TranscriptSubscription,
@@ -57,15 +56,14 @@ import { DEBUG_MODE_SETTING } from '@shared/state/stateSettings';
 export class LocalRuntimeSource extends Context.Service<
   LocalRuntimeSource,
   {
-    readonly ref: SubscriptionRef.SubscriptionRef<LocalRuntimeState>;
+    readonly ref: SubscriptionRef.SubscriptionRef<readonly RunId[]>;
   }
 >()('@texra-ai/worldline/session/LocalRuntimeSource') {
   static readonly layer = Layer.effect(
     LocalRuntimeSource,
-    Effect.map(
-      SubscriptionRef.make<LocalRuntimeState>({ runsHere: [] }),
-      (ref) => ({ ref }),
-    ),
+    Effect.map(SubscriptionRef.make<readonly RunId[]>([]), (ref) => ({
+      ref,
+    })),
   );
 }
 
@@ -158,7 +156,7 @@ export const readReplay = Effect.fnUntraced(function* (
   log: Context.Service.Shape<typeof Database>,
   read: {
     readonly debug: boolean;
-    readonly local: LocalRuntimeState;
+    readonly runsHere: readonly RunId[];
     readonly subscriptions: readonly TranscriptSubscription[];
     readonly at: number;
   },
@@ -177,7 +175,7 @@ export const readReplay = Effect.fnUntraced(function* (
   );
   return replayInputs({
     debug: read.debug,
-    local: read.local,
+    runsHere: read.runsHere,
     listing,
     subscriptions: read.subscriptions,
     aggregateRows,
@@ -211,10 +209,10 @@ export const sessionInputsLayer = Layer.effect(
             const batches = yield* events.subscribe;
             const head = events.head();
             const anchor = effectiveCommit === 0 ? head : effectiveCommit;
-            const initialLocal = yield* SubscriptionRef.get(local.ref);
+            const initiallyHere = yield* SubscriptionRef.get(local.ref);
             const replay = yield* readReplay(log, {
               debug,
-              local: initialLocal,
+              runsHere: initiallyHere,
               subscriptions: effectiveAggregates,
               at: anchor,
             });
@@ -242,7 +240,7 @@ export const sessionInputsLayer = Layer.effect(
                   cursor: anchor,
                   first: true,
                   text: new Map() as InflightText,
-                  local: initialLocal,
+                  runsHere: initiallyHere,
                   // Every aggregate this view was handed a row of.
                   shown: new Set(
                     replay.flatMap((input) =>
@@ -254,7 +252,7 @@ export const sessionInputsLayer = Layer.effect(
                   // Text first, then the batches: a row committed before a
                   // chunk was published before the chunk reached the text.
                   const nextText = yield* SubscriptionRef.get(text.ref);
-                  const snapshot = yield* SubscriptionRef.get(local.ref);
+                  const runsHere = yield* SubscriptionRef.get(local.ref);
                   const from = previous.first
                     ? Math.max(anchor, head)
                     : previous.cursor;
@@ -319,11 +317,11 @@ export const sessionInputsLayer = Layer.effect(
                   // The snapshot was read before the rows: it goes before
                   // them, as in the replay.
                   const changed: SessionViewInput[] = isDeepStrictEqual(
-                    previous.local,
-                    snapshot,
+                    previous.runsHere,
+                    runsHere,
                   )
                     ? []
-                    : [{ _tag: 'local', local: snapshot }];
+                    : [{ _tag: 'local', runsHere }];
                   const inputs: SessionViewInput[] = textChunks(
                     previous.text,
                     nextText,
@@ -355,7 +353,7 @@ export const sessionInputsLayer = Layer.effect(
                       cursor,
                       first: false,
                       text: nextText,
-                      local: snapshot,
+                      runsHere,
                       shown: previous.shown,
                     },
                     batch.length === 0 ? [] : [batch],

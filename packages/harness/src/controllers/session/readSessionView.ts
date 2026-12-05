@@ -17,7 +17,6 @@ import {
 } from 'effect';
 
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import type { LocalRuntimeState } from '@shared/schemas';
 import {
   Database,
   type DatabaseOpenFailed,
@@ -37,8 +36,6 @@ import { SessionWorkspace } from '@shared/session/sessionWorkspace';
 
 /** A cold read holds no run. */
 const CHANNEL = 'sessionView';
-
-const NO_LOCAL_STATE: LocalRuntimeState = { runsHere: [] };
 
 /** Whether this cold read failed because no store is there: its directory
  *  is gone, or SQLite could not open a file that does not exist. SQLite's
@@ -91,7 +88,7 @@ export const readSessionView = Effect.fn('readSessionView')(function* (
         );
     const replay = yield* readReplay(database, {
       debug: false,
-      local: NO_LOCAL_STATE,
+      runsHere: [],
       subscriptions: [],
       // A failed read fails the cold read; `projectViews` says so.
       at: yield* Effect.orDie(database.currentCommit),
