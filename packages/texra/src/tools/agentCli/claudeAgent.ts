@@ -150,49 +150,39 @@ function claudeCodeThinking(
 }
 
 /**
- * Resolve a Claude Code model string (`anthropic/<id>[@effort]`) and the
- * call's effort through the reasoning policy. Adaptive thinking is sent when
- * the model thinks on this request and sizes thinking adaptively; a
- * budget-sized model (e.g. Haiku 4.5) rejects `adaptive`, so it keeps Claude
- * Code's own default. A request with thinking off (`@none`) says so.
- * Fails with a `ToolError` for a model Claude Code cannot run.
- */
-const claudeCodeRun = Effect.fn('claudeAgent.claudeCodeRun')(function* (
-  modelString: string,
-  effort: AgentCliEffort | undefined,
-): Effect.fn.Return<ClaudeCodeRun, ToolError> {
-  const selection = yield* selectAgentCliModel(
-    modelString,
-    CLAUDE_CODE_MODEL_RULE,
-  );
-  const { config } = selection;
-  const resolved = yield* agentCliReasoning(selection, effort);
-  return {
-    ref: config.ref,
-    model: config.id,
-    effort: resolved.effort,
-    thinking: claudeCodeThinking(resolved.choice.thinking, config),
-    note: resolved.choice.note,
-  };
-});
-
-/**
- * The run a Claude Code call asks for: its own model and effort, else the
- * defaults. A snapped effort's note goes to the log.
+ * The run a Claude Code call asks for: its model string
+ * (`anthropic/<id>[@effort]`, else the default) and its own effort, through
+ * the reasoning policy; a snapped effort's note goes to the log. Adaptive
+ * thinking is sent when the model thinks on this request and sizes thinking
+ * adaptively; a budget-sized model (e.g. Haiku 4.5) rejects `adaptive`, so
+ * it keeps Claude Code's own default. A request with thinking off (`@none`)
+ * says so. Fails with a `ToolError` for a model Claude Code cannot run.
  */
 const readClaudeCodeRun = Effect.fn('claudeAgent.readClaudeCodeRun')(
   function* (input: {
     readonly model?: string | null;
     readonly effort?: AgentCliEffort | null;
   }): Effect.fn.Return<ClaudeCodeRun, ToolError> {
-    const run = yield* claudeCodeRun(
+    const selection = yield* selectAgentCliModel(
       input.model ?? CLAUDE_AGENT_DEFAULT_MODEL,
+      CLAUDE_CODE_MODEL_RULE,
+    );
+    const { config } = selection;
+    const resolved = yield* agentCliReasoning(
+      selection,
       input.effort ?? undefined,
     );
-    if (run.note) {
-      yield* Effect.logInfo(run.note).pipe(withLogChannel(CLAUDE_AGENT_NAME));
+    const { note } = resolved.choice;
+    if (note) {
+      yield* Effect.logInfo(note).pipe(withLogChannel(CLAUDE_AGENT_NAME));
     }
-    return run;
+    return {
+      ref: config.ref,
+      model: config.id,
+      effort: resolved.effort,
+      thinking: claudeCodeThinking(resolved.choice.thinking, config),
+      note,
+    };
   },
 );
 
