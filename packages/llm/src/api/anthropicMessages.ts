@@ -20,7 +20,12 @@ import {
 import { assembleTurn } from './assembleTurn.js';
 import { boundTurn, resolveTurn } from './turnInput.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
-import { ImageMimeTypeSchema, originOf, takesImageInput } from '../protocol.js';
+import {
+  ImageMimeTypeSchema,
+  originOf,
+  takesImageInput,
+  type ModelOrigin,
+} from '../protocol.js';
 import { ModelError, sdkHttpFailure, sdkModelError } from '../errors.js';
 import {
   decodeStreamEvent,
@@ -41,8 +46,12 @@ import {
   UsageSchema,
 } from './anthropicMessagesWire.js';
 import { messageThreads, type SdkSource } from './anthropicThreads.js';
-import { finishes, type InputPart, type PartEvent } from './parts.js';
-import type { ModelOrigin } from '../protocol.js';
+import {
+  finishes,
+  type InputPart,
+  type Part,
+  type PartEvent,
+} from './parts.js';
 import type {
   ContentBlockParam,
   MessageCreateParamsStreaming,
@@ -120,8 +129,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
     });
   }
   const fileIdFor = yield* uploads.fileIds;
-  const lowerPart = (part: Parameters<typeof inputPart>[0]) =>
-    inputPart(part, fileIdFor);
+  const lowerPart = (part: InputPart) => inputPart(part, fileIdFor);
   const messages: MessageParam[] = [];
   const history = yield* replayableHistory(turn.messages, origin);
   for (const [index, message] of history.entries()) {
@@ -307,9 +315,7 @@ function canonicalUsage(
 }
 
 /** The canonical part a content block opens. */
-function blockPart(
-  block: typeof BlockSchema.Type,
-): TurnResult['content'][number] {
+function blockPart(block: typeof BlockSchema.Type): Part {
   switch (block.type) {
     case 'text':
       return { kind: 'message', content: [{ kind: 'text', text: '' }] };

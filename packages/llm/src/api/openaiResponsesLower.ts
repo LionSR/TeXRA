@@ -22,6 +22,7 @@ import type {
   TurnResult,
 } from '../turn.js';
 import type { UploadCache } from './uploadCache.js';
+import type { InputPart } from './parts.js';
 
 /**
  * How many items the messages lower to: one per tool result, one per user
@@ -52,8 +53,7 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
   documents: DocumentAccess,
 ) {
   const dialect = config.requestDialect;
-  const content = (part: Parameters<typeof responsesContent>[0]) =>
-    responsesContent(part, documents);
+  const content = (part: InputPart) => responsesContent(part, documents);
   const invalidRequest = (message: string) =>
     new ModelError({ kind: 'invalid-request', message });
   const input: OpenAI.Responses.ResponseInput = [];
