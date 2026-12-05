@@ -171,9 +171,15 @@ function buildCodexCommandToolLog(
   };
 }
 
-/** Normalize and summarize Codex file-change events for the native tool-use UI. */
+/**
+ * Normalize and summarize Codex file-change events for the native tool-use
+ * UI, at `status` (`in_progress` while the item runs). The builder owns the
+ * outcome, like the command and MCP builders: a failed patch stays `failed`
+ * even when the completed item asks for `completed`.
+ */
 function buildCodexFileChangeToolLog(
   item: Pick<FileChangeItem, 'changes' | 'status'>,
+  status: ToolCallStatus,
 ): ToolUseLog | null {
   const dedupedChanges: CodexFileChange[] = [];
   const seen = new Set<string>();
@@ -217,7 +223,7 @@ function buildCodexFileChangeToolLog(
       ],
     },
     ...(patchFailed && { error: 'Patch apply failed' }),
-    status: patchFailed ? 'failed' : 'completed',
+    status: patchFailed ? 'failed' : status,
   };
 }
 
@@ -321,8 +327,7 @@ function buildCodexTurnToolLog({
  * child stream's logger. Every item type `buildCodexLiveToolLog` renders
  * (command_execution, mcp_tool_call, and a file_change carrying at
  * least one change) is already on screen by the time an item completes: the
- * `item.completed` handler calls this only when `publishCodexItemProgress`
- * reports that it rendered nothing.
+ * `item.completed` handler calls this only for an item it built no card for.
  */
 function logCodexItem(item: ThreadItem, logger: AgentTrace): void {
   switch (item.type) {
@@ -374,37 +379,13 @@ function buildCodexLiveToolLog(
   switch (item.type) {
     case 'command_execution':
       return buildCodexCommandToolLog(item);
-    case 'file_change': {
-      // The builder owns the outcome, like the command and MCP builders: a
-      // failed patch stays `failed` even though `item.completed` asks for
-      // `completed`. Only the live pass may hold it at `in_progress`.
-      const fileLog = buildCodexFileChangeToolLog(item);
-      return fileLog
-        ? {
-            ...fileLog,
-            status: fileLog.status === 'failed' ? 'failed' : status,
-          }
-        : null;
-    }
+    case 'file_change':
+      return buildCodexFileChangeToolLog(item, status);
     case 'mcp_tool_call':
       return buildCodexMcpToolLog(item);
     default:
       return null;
   }
-}
-
-function publishCodexItemProgress(params: {
-  item: ThreadItem;
-  status: ToolCallStatus;
-  cards: StreamedToolCards;
-}): boolean {
-  const { item, status, cards } = params;
-
-  const toolLog = buildCodexLiveToolLog(item, status);
-  if (!toolLog) return false;
-
-  cards.openOrUpdate(item.id, toolLog);
-  return true;
 }
 
 /** A Codex turn's spend in the one usage shape. The SDK reports no cost. */
@@ -485,13 +466,13 @@ function runStreamedTurn(
               if (completed) logger.info(`Codex ${item.type}`, { data: item });
               break;
             }
-            const wasRenderedAsProgress = publishCodexItemProgress({
+            const toolLog = buildCodexLiveToolLog(
               item,
-              status: completed ? 'completed' : 'in_progress',
-              cards: itemCards,
-            });
+              completed ? 'completed' : 'in_progress',
+            );
+            if (toolLog) itemCards.openOrUpdate(item.id, toolLog);
             if (!completed) break;
-            if (!wasRenderedAsProgress) logCodexItem(item, logger);
+            if (!toolLog) logCodexItem(item, logger);
             if (item.type === 'agent_message') responseParts.push(item.text);
             break;
           }
