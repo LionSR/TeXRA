@@ -8,7 +8,7 @@ import { beforeEach, describe, expect } from 'vitest';
 import { resolveTaskFiles } from '@texra/controllers/session/taskFiles';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { createFakeHost } from '@test/support/fakeHost';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { FakeHost } from '@test/support/testKernel';
 
 describe('task files', () => {

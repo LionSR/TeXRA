@@ -23,7 +23,7 @@ import {
   publishTestRows,
 } from '@test/support/sessionTestUtils';
 import { createFakeHost } from '@test/support/fakeHost';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { asProgramRun } from '@test/support/programRuns';
 import { seedEditedFiles, seedRunRecord } from '@test/support/runRecordSeeds';
 import {

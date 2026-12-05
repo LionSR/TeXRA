@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type DoctorReport, writeDoctorReport } from '@cli/runtime/doctor';
 import type { CliContext } from '@cli/runtime/platform/cliContext';
-import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
+import { useCapturedStdio } from '@test/cli/fixtures/streamWriteSpy';
 import { createTestCliContext } from '@test/cli/fixtures/cliContext';
 
 const context: CliContext = createTestCliContext({
@@ -12,6 +12,8 @@ const context: CliContext = createTestCliContext({
 });
 
 describe('CLI doctor', () => {
+  const written = useCapturedStdio();
+
   it('redacts email-like values in check messages and hints', () => {
     const report: DoctorReport = {
       ok: true,
@@ -26,18 +28,12 @@ describe('CLI doctor', () => {
       ],
     };
 
-    let text = '';
-    const stdoutSpy = spyOnStreamWrite(process.stdout, (chunk) => {
-      text += chunk;
-    });
-    try {
-      writeDoctorReport(context, report);
-    } finally {
-      stdoutSpy.mockRestore();
-    }
+    writeDoctorReport(context, report);
 
-    expect(text).toContain('Workspace config references o***@e***.edu.');
-    expect(text).not.toContain('owner@example.edu');
-    expect(text).not.toContain('admin@example.edu');
+    expect(written.stdout).toContain(
+      'Workspace config references o***@e***.edu.',
+    );
+    expect(written.stdout).not.toContain('owner@example.edu');
+    expect(written.stdout).not.toContain('admin@example.edu');
   });
 });

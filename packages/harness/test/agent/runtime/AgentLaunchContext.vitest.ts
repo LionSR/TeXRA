@@ -15,10 +15,8 @@ import {
   SessionViewAccess,
   Approvals,
 } from '@shared/session/runHistory';
-import {
-  createTempDirPlatform,
-  useTempDirs,
-} from '@test/support/tempDirPlatform';
+import { createTempDirPlatform } from '@test/support/tempDirPlatform';
+import { useTempDirs } from '@test/support/tempDirs';
 import {
   FakeHost,
   isolatedTestSession,

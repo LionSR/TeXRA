@@ -6,7 +6,7 @@ import { Effect } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { FileSecrets, secretsDirectory } from '@texra-ai/worldline/node';
-import { withTempDirEffect } from '@test/support/tempDirPlatform';
+import { withTempDirEffect } from '@test/support/tempDirs';
 
 function withStoreEffect<A, E, R>(
   run: (paths: { root: string; directory: string }) => Effect.Effect<A, E, R>,

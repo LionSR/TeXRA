@@ -25,7 +25,7 @@ import { expect } from 'vitest';
 import { readPluginPrograms } from '@common/plugins/pluginPrograms';
 import { toolTable } from '@tools/toolTable';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 
 const tempRoots = useTempDirs();
 

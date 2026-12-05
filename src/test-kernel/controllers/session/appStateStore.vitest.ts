@@ -16,7 +16,7 @@ import { AppState } from '@texra-ai/worldline/plugins';
 import { globalAppStateLayer } from '@controllers/session/appStateStore';
 import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
 
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 

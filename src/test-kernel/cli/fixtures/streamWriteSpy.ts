@@ -1,5 +1,5 @@
 // Third-party imports
-import { vi } from 'vitest';
+import { beforeEach, vi } from 'vitest';
 
 /**
  * Spies on a Node write stream (`process.stdout` / `process.stderr`),
@@ -22,4 +22,26 @@ export function spyOnStreamWrite(
       callback?.(null);
       return true;
     });
+}
+
+/**
+ * What each test of the enclosing suite writes to `process.stdout` and
+ * `process.stderr`, kept off the terminal. Call it once in a `describe` (or
+ * at module scope): both strings start empty for every test, and the spies go
+ * when the test ends.
+ */
+export function useCapturedStdio(): { stdout: string; stderr: string } {
+  const written = { stdout: '', stderr: '' };
+  beforeEach(() => {
+    written.stdout = '';
+    written.stderr = '';
+    const spies = [
+      spyOnStreamWrite(process.stdout, (chunk) => (written.stdout += chunk)),
+      spyOnStreamWrite(process.stderr, (chunk) => (written.stderr += chunk)),
+    ];
+    return () => {
+      for (const spy of spies) spy.mockRestore();
+    };
+  });
+  return written;
 }

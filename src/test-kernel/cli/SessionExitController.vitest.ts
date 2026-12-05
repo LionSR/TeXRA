@@ -8,7 +8,7 @@ import { rootRunId } from '@cli/chat/tui/state/cliState';
 import { TuiSession } from '@cli/chat/tui/state/sessionRunState';
 import type { TuiTerminal } from '@cli/tui/terminalCleanup';
 import { SessionGraph } from '@test/support/testKernel';
-import { spyOnStreamWrite } from './fixtures/streamWriteSpy';
+import { useCapturedStdio } from './fixtures/streamWriteSpy';
 import { boundTestSessionView } from './fixtures/sessionViewFixture';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
@@ -17,22 +17,9 @@ class FlushFailed extends Schema.TaggedError<FlushFailed>()('FlushFailed', {
   message: Schema.String,
 }) {}
 
-/** What the process wrote to its standard streams during the test, which
- *  the exit's hint and warnings reach; the spies go with the test. */
-const capturedOutput = Effect.acquireRelease(
-  Effect.sync(() => {
-    const written = { stdout: '', stderr: '' };
-    const spies = [
-      spyOnStreamWrite(process.stdout, (chunk) => (written.stdout += chunk)),
-      spyOnStreamWrite(process.stderr, (chunk) => (written.stderr += chunk)),
-    ];
-    return { written, spies };
-  }),
-  ({ spies }) =>
-    Effect.sync(() => {
-      for (const spy of spies) spy.mockRestore();
-    }),
-).pipe(Effect.map(({ written }) => written));
+/** What the process wrote to its standard streams during a test, which
+ *  the exit's hint and warnings reach. */
+const output = useCapturedStdio();
 
 /** The mounted TUI as the exit drives it: an Ink instance that has already
  *  unmounted, and a terminal that records whether it was released. */
@@ -101,7 +88,6 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
         // cast: the exit hint prints the id as held; nothing here decodes it.
         rootRunId.set('exec-graceful-flush' as RunId);
         const { controller, terminal } = yield* createController(session);
-        const output = yield* capturedOutput;
 
         yield* Effect.promise(() => controller.exit());
 
@@ -124,7 +110,6 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
           session.endLaunch(launched, { runId: 'exec-launched' as RunId }),
         ),
       );
-      const output = yield* capturedOutput;
 
       yield* Effect.promise(() => controller.exit());
 

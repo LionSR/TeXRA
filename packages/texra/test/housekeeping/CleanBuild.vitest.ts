@@ -7,7 +7,7 @@ import { describe, expect } from 'vitest';
 import { auxFilesOf } from '@housekeeping/artifactFiles';
 import { findBuildDirectories } from '@housekeeping/buildDirectories';
 import { nodePlatformLayer, rootedFsLayer } from '@test/support/fsTestUtils';
-import { withTempDirEffect } from '@test/support/tempDirPlatform';
+import { withTempDirEffect } from '@test/support/tempDirs';
 
 describe('findBuildDirectories', () => {
   it.live('lists build directories and never a plain file named build', () =>

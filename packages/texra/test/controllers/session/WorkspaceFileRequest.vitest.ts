@@ -27,7 +27,7 @@ import {
 } from '@texra/common/files/projectFileWrite';
 import { answerWorkspaceFile } from '@texra/controllers/session/workspaceFileRequest';
 import { createFakeHost } from '@test/support/fakeHost';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 
 let fixtureRoot = '';

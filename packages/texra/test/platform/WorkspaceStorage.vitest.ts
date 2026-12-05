@@ -10,7 +10,7 @@ import { describe, expect } from 'vitest';
 // Local imports - platform
 import { resolveWorkspaceStoragePath } from '@texra-ai/worldline/node';
 import { nodePlatformLayer, pathExists } from '@test/support/fsTestUtils';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { openTexraConfigStores } from '@texra/platform/defaults/nodeStores';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 
