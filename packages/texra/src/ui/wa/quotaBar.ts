@@ -7,7 +7,6 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 import '@awesome.me/webawesome/dist/components/progress-bar/progress-bar.js';
 
 import type { RunTone } from '@ui/copy/runStatus';
-import { subscriptionQuotaTone } from '@ui/copy/subscriptionUsage';
 
 export const quotaBarStyles: CSSResult = css`
   .quota-bar {
@@ -35,17 +34,4 @@ export function renderMeterBar(
     label=${ifDefined(label)}
     aria-hidden=${label === undefined ? 'true' : nothing}
   ></wa-progress-bar>`;
-}
-
-/** {@link renderMeterBar} for a subscription window, in the tone its quota
- *  has reached. */
-export function renderQuotaBar(
-  window: { readonly percentUsed: number },
-  label?: string,
-): TemplateResult {
-  return renderMeterBar(
-    window.percentUsed,
-    subscriptionQuotaTone(window),
-    label,
-  );
 }

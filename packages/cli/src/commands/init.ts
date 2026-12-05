@@ -10,8 +10,13 @@ import {
   writeInitConfig,
   type GitignoreOutcome,
   type InitAnswers,
-  type InitConfigShape,
+  type InitConfig,
 } from '../runtime/platform/initConfig';
+import {
+  CLI_MODEL_SETTING,
+  CLI_OUTPUT_FORMAT_SETTING,
+  TEXRA_SETTINGS,
+} from '@texra/shared/settings/texraSettings';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { writeTextStderr } from '../runtime/platform/logSinks';
 import { interactiveTerminalFailure } from '../runtime/terminal/terminalRequirements';
@@ -27,8 +32,8 @@ import { cliResult, emitCliResult } from '../runtime/platform/output';
 interface InitSummary {
   readonly path: string;
   readonly model: string;
-  readonly outputFormat: InitConfigShape['texra.outputFormat'];
-  readonly config: InitConfigShape;
+  readonly outputFormat: InitAnswers['outputFormat'];
+  readonly config: InitConfig;
   readonly gitignore?: GitignoreOutcome;
   readonly warning?: {
     readonly model: string;
@@ -84,15 +89,16 @@ function initTextSummary(summary: InitSummary): string {
 
 function emitInitSummary(
   filePath: string,
-  config: InitConfigShape,
+  answers: InitAnswers,
+  config: InitConfig,
   models: readonly ModelOptionData[],
   gitignore: GitignoreOutcome | undefined,
 ) {
-  const warning = initWarning(config['texra.model'], models);
+  const warning = initWarning(answers.model, models);
   const summary: InitSummary = {
     path: filePath,
-    model: config['texra.model'],
-    outputFormat: config['texra.outputFormat'],
+    model: answers.model,
+    outputFormat: answers.outputFormat,
     config,
     gitignore,
     warning,
@@ -158,9 +164,10 @@ const runInit = Effect.fn('runInit')(function* (
     gitignore = opts.gitignore ?? false;
   }
 
-  const config: InitConfigShape = {
-    'texra.model': answers.model,
-    'texra.outputFormat': answers.outputFormat,
+  const { storedKey } = TEXRA_SETTINGS.catalog;
+  const config: InitConfig = {
+    [storedKey(CLI_MODEL_SETTING.key)]: answers.model,
+    [storedKey(CLI_OUTPUT_FORMAT_SETTING.key)]: answers.outputFormat,
   };
   yield* writeInitConfig(filePath, config);
 
@@ -168,7 +175,7 @@ const runInit = Effect.fn('runInit')(function* (
     ? yield* ensureTexraGitignored(context.cwd)
     : undefined;
 
-  yield* emitInitSummary(filePath, config, models, gitignoreOutcome);
+  yield* emitInitSummary(filePath, answers, config, models, gitignoreOutcome);
 });
 
 export const initCommand = cliCommand('init', {

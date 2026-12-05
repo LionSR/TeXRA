@@ -10,6 +10,7 @@
 import {
   GLM_CODING_PLAN_SETTING,
   KIMI_CODE_PREFER_SETTING,
+  providerRegionSetting,
   type SettingRow,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -87,4 +88,17 @@ export function codingPlanForUsageRoute(
   route: string | undefined,
 ): CodingPlanSubscription | undefined {
   return CODING_PLAN_SUBSCRIPTIONS.find((plan) => plan.usageRoute === route);
+}
+
+/**
+ * The plan whose usage endpoint varies with the setting `key`: a plan's
+ * usage is read on its provider's region, so its region toggle is that
+ * setting (the GLM Coding Plan on `texra.glm.useChina`).
+ */
+export function codingPlanForUsageSetting(
+  key: string,
+): CodingPlanSubscription | undefined {
+  return CODING_PLAN_SUBSCRIPTIONS.find(
+    (plan) => providerRegionSetting(plan.apiProvider)?.key === key,
+  );
 }

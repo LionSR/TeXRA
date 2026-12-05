@@ -17,11 +17,9 @@ export interface InitAnswers {
   readonly outputFormat: CliOutputFormat;
 }
 
-/** Canonical config shape written by `texra init` (a subset of CliConfigValues). */
-export interface InitConfigShape {
-  readonly 'texra.model': string;
-  readonly 'texra.outputFormat': CliOutputFormat;
-}
+/** The config `texra init` writes: each answer under the key its setting
+ *  row is stored at. */
+export type InitConfig = Readonly<Record<string, string>>;
 
 /**
  * Probe for write permission before the atomic write stages its temp
@@ -43,7 +41,7 @@ function writeInitFileAtomic(
 
 export function writeInitConfig(
   filePath: string,
-  config: InitConfigShape,
+  config: InitConfig,
 ): Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem> {
   return FileSystem.FileSystem.use((fs) =>
     fs.makeDirectory(path.dirname(filePath), { recursive: true }),

@@ -40,7 +40,10 @@ import {
   readFileAsBase64,
   type ExtractedClipboardImage,
 } from '@ui/progress/clipboardImages';
-import { generatePastedImageName } from '@texra/shared/utils/pastedImageName';
+import {
+  generatePastedImageName,
+  imageChip,
+} from '@texra/shared/utils/pastedImageName';
 import { TexraElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
@@ -260,7 +263,7 @@ export class SessionComposer extends TexraElement {
       // chip the user deleted takes its image with it, so the send reads the
       // draft as it stands.
       const images = (patch.images ?? this.draft.images).filter((image) =>
-        text.includes(`[${image.fileName}]`),
+        text.includes(imageChip(image.fileName)),
       );
       this.dispatchEvent(
         SessionUiEvents.surface({
@@ -346,7 +349,7 @@ export class SessionComposer extends TexraElement {
     }
     // The paste was taken over above, so its text goes in even when every
     // image failed: otherwise the failure would also cost the typed text.
-    const chips = added.map(({ fileName }) => `[${fileName}]`).join(' ');
+    const chips = added.map(({ fileName }) => imageChip(fileName)).join(' ');
     const boundary =
       chips !== '' &&
       pastedText &&

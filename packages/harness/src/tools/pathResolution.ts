@@ -1,6 +1,6 @@
 // Node imports
 import * as path from 'node:path';
-import { Effect, Result } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports
 import { asToolError, ToolError } from '@shared/schemas';
@@ -26,21 +26,6 @@ export interface ToolPathResolution {
    */
   readonly fsPath: string;
   readonly display: string;
-}
-
-/** Trim and validate a working_directory value. Must be absolute if provided. */
-export function parseWorkingDirectory(
-  raw: string | null | undefined,
-): Result.Result<string | undefined, ToolError> {
-  const trimmed = raw?.trim() || undefined;
-  if (trimmed && !path.isAbsolute(trimmed)) {
-    return Result.fail(
-      new ToolError(
-        `working_directory must be an absolute path, got: ${trimmed}`,
-      ),
-    );
-  }
-  return Result.succeed(trimmed);
 }
 
 /**

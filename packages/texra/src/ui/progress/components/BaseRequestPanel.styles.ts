@@ -1,14 +1,14 @@
 /**
- * Shared CSS for the one request card every pending request renders as
+ * CSS for the one request card every pending request renders as
  * (`BaseRequestPanel.renderCard`): `.request-card` with its `__ask`,
  * `__details`, `__actions` and `__note` parts. Panels add only their body rules;
  * the common surface frame owns padding, borders, radius and background.
  */
 
 import { css, type CSSResult } from 'lit';
-import { panelFrameStyles } from './surfaceStyles';
+import { panelFrameStyles } from '@ui/styles/surfaceStyles';
 
-export const requestPanelSharedStyles: CSSResult = css`
+export const requestCardStyles: CSSResult = css`
   :host {
     box-sizing: border-box;
     min-width: 0;

@@ -21,7 +21,7 @@ import { readFrontmatter } from '@common/parsing/frontmatterFence';
 import {
   CLAUDE_COUNTERPART_TOOLS,
   harnessToolOfClaudeTool,
-} from '@common/plugins/hookConfig';
+} from '@tools/claudeTools';
 import { withLogChannel } from '@logger/effectLog';
 import type { SettingsStores } from '@shared/config/settings';
 import { qualifiedName, splitQualifiedName } from '@shared/schemas';

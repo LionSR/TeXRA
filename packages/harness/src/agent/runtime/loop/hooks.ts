@@ -25,11 +25,8 @@ import {
 
 import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
-import {
-  claudeToolCall,
-  matchesHook,
-  type ConfiguredHook,
-} from '@common/plugins/hookConfig';
+import { matchesHook, type ConfiguredHook } from '@common/plugins/hookConfig';
+import { claudeToolCall } from '@tools/claudeTools';
 import { interpretHookRun, type HookInput } from '@common/plugins/hookProtocol';
 import { pluginDataDir, runHook } from '@common/plugins/pluginHooks';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';

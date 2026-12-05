@@ -11,3 +11,8 @@ export function generatePastedImageName(ext: string): string {
 export function isPastedImage(filename: string): boolean {
   return filename.startsWith(PASTED_PREFIX);
 }
+
+/** The chip a window's draft carries for an attached image: its file name in
+ *  brackets. The composer inserts it on paste and keeps the image while the
+ *  text still holds it. */
+export const imageChip = (fileName: string): string => `[${fileName}]`;

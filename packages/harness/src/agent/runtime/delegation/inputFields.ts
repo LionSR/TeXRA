@@ -26,7 +26,7 @@ import type {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
-import { parseWorkingDirectory } from '@tools/pathResolution';
+import { parseWorkingDirectory } from '@agent/runtime/AgentLaunchContext';
 import { errorResult } from '@tools/core/result';
 import type { ToolRegistry } from '@tools/toolTable';
 import {

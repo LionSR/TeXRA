@@ -44,7 +44,6 @@ import {
   DISABLED_SKILL_SOURCES_SETTING,
 } from '@texra-ai/worldline/schemas';
 import { appSignalStream } from '@texra-ai/worldline/host';
-import { codingPlanForUsageSetting } from '@texra/model/codingPlanSubscriptions';
 import {
   announceSignIn,
   signOutReport,
@@ -89,7 +88,10 @@ import {
 } from '@texra/shared/settingsView/settingsViewMessages';
 import { ACCOUNT_OUTCOME } from '@ui/copy/accountAuth';
 import { getProviderKeyUrl } from '@texra/model/providerPresentation';
-import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
+import {
+  CODING_PLAN_BY_API_PROVIDER,
+  codingPlanForUsageSetting,
+} from '@texra/shared/model/codingPlans';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 

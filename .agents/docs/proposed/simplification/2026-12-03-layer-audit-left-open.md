@@ -32,7 +32,7 @@ is decided in the layer that owns it, and a module sits beside its readers.
 
 ## Open
 
-1. **The model chip's facts are derived twice.** The terminal's status bar
+1. **Landed 2026-12-04 (`modelChipFacts`). The model chip's facts are derived twice.** The terminal's status bar
    (`packages/cli/src/chat/tui/panes/StatusBar.tsx`) and the web picker
    (`packages/texra/src/ui/progress/components/ModelPicker.ts`) each build
    the label, the effective reasoning level's label and the `Pro` mark from

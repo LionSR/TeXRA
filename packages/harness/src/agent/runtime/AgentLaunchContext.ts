@@ -5,11 +5,17 @@
  * `LaunchRefused` with the notice its caller shows. The run program takes
  * the result (`executeAgent`).
  */
-import { Effect } from 'effect';
+import * as path from 'node:path';
+
+import { Effect, Result } from 'effect';
 
 import { selectModel } from '@texra-ai/llm';
 import { AgentError, LaunchRefused } from '@common/errors/agentErrors';
-import { HARNESS_INSTRUCTION_KEY, type AgentConfig } from '@shared/schemas';
+import {
+  HARNESS_INSTRUCTION_KEY,
+  ToolError,
+  type AgentConfig,
+} from '@shared/schemas';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
 import { ToolRegistry } from '@tools/toolTable';
 
@@ -62,3 +68,20 @@ export const prepareAgentDefinition = Effect.fn('prepareAgentDefinition')(
 export type PreparedAgentDefinition = Effect.Success<
   ReturnType<typeof prepareAgentDefinition>
 >;
+
+/** A launch's working directory, trimmed: absolute when given. A run's
+ *  launch decides it once, and the `agent` tool's input is checked by the
+ *  same rule before a child is launched. */
+export function parseWorkingDirectory(
+  raw: string | null | undefined,
+): Result.Result<string | undefined, ToolError> {
+  const trimmed = raw?.trim() || undefined;
+  if (trimmed && !path.isAbsolute(trimmed)) {
+    return Result.fail(
+      new ToolError(
+        `working_directory must be an absolute path, got: ${trimmed}`,
+      ),
+    );
+  }
+  return Result.succeed(trimmed);
+}
