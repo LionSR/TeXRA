@@ -205,7 +205,7 @@ export class UsagePanel extends LitElement {
     // prettier-ignore
     const costRoute = ownShare === undefined
       ? this.renderCostRoute(this.usage)
-      : html`<span id="usage-cost" class="token-stat">${this.renderCostRoute(this.usage)}</span><wa-tooltip for="usage-cost" placement="top-end">${ownShare}</wa-tooltip>`;
+      : html`<span id="usage-cost" class="token-stat" tabindex="0">${this.renderCostRoute(this.usage)}</span><wa-tooltip for="usage-cost" placement="top-end">${ownShare}</wa-tooltip>`;
     return html`
       <span class="run-summary__value">
         ${join(
