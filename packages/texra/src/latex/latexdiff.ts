@@ -342,7 +342,7 @@ const DIF_MATH_FRAGMENTS: readonly {
  *  fragments above, and `\\~` where it meant a non-breaking space. */
 const DIF_MARKUP_FIXES: readonly [RegExp, string][] = [
   [
-    /\n(?:[ \t]*\n)+[ \t]*\}\\end\{(align|aligned)(\*?)\}%DIFAUXCMD/g,
+    /\r?\n(?:[ \t]*\r?\n)+[ \t]*\}\\end\{(align|aligned)(\*?)\}%DIFAUXCMD/g,
     '\n}\\end{$1$2}%DIFAUXCMD',
   ],
   ...(['del', 'add'] as const).flatMap((kind) => {
