@@ -169,7 +169,8 @@ interface LatexToolEntry {
   readonly versionArgs?: readonly string[];
   /**
    * Other names the binary ships as, probed in turn when `name` does not
-   * answer: Ghostscript's Windows builds are `gswin64c` and `gswin32c`.
+   * answer and searched for on Windows (`findCommand`): Ghostscript's
+   * Windows builds are `gswin64c` and `gswin32c`.
    */
   readonly alternates?: readonly string[];
   /** Display name for missing-dependency lists; defaults to the name. */
