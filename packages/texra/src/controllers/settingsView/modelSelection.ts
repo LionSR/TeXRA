@@ -7,7 +7,6 @@ import {
   providerDisplayName,
   resolveModelSource,
 } from '@texra-ai/llm';
-import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import {
   enableableModels,
   getEnabledModels,
@@ -17,14 +16,13 @@ import {
 import type {
   ModelSelectionGroup,
   ModelSelectionItem,
-  ModelSelectionPage,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import {
   isExpensiveModel,
   isFastFirstResponseModel,
   modelOptionsFrom,
 } from '@texra/model/modelOptions';
-import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
+import type { SettingsStores } from '@texra-ai/worldline/plugins';
 
 import { SettingsRequestFailed } from './settingsHostBindings';
 
@@ -38,13 +36,7 @@ import { SettingsRequestFailed } from './settingsHostBindings';
  * behind each option's availability.
  */
 export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
-  function* (
-    stores: SettingsStores,
-  ): Effect.fn.Return<
-    ModelSelectionPage,
-    Error,
-    Secrets | SubscriptionAccounts
-  > {
+  function* (stores: SettingsStores) {
     const enabledSet = new Set(yield* getEnabledModels(stores));
 
     // Every model a person can switch on, the list `texra models enabled`
