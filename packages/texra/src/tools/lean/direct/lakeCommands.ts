@@ -43,62 +43,52 @@ interface LakeCommandResult {
   stderr: string;
 }
 
-interface LakeCommandOptions {
-  workspaceRoot: string;
-  args: readonly string[];
-}
-
 /**
  * Run a `lake` subcommand against a workspace root, one at a time per
  * workspace. Returns a result instead of failing on non-zero exit so callers
  * can decide how to format failures.
+ *
+ * Lake remains buffer-then-cap deliberately: preserving the current tail
+ * result and complete exit diagnostics is simpler than duplicating bash's
+ * head/tail streaming policy for this serialized, lower-risk path.
+ *
+ * The child is owned across interruption rather than abandoned. An
+ * interrupt (a sibling root's `lease` failing under the unbounded
+ * `Effect.forEach` in `leanServerPool.runLake`, or runtime disposal) must
+ * not release this workspace's permit while `lake` is still writing
+ * `.lake/build`: the next `build`/`clean` would then run concurrently with
+ * an orphan, which is exactly what this module's lock exists to prevent.
+ * `executeCommand` scopes the child inside this call, and that scope's
+ * release terminates it and awaits its exit, so the lane is handed to the
+ * next waiter only after the process is gone.
  */
 export const runLakeCommand = (
-  options: LakeCommandOptions,
+  workspaceRoot: string,
+  args: readonly string[],
 ): Effect.Effect<LakeCommandResult, never, ChildProcessSpawner> =>
   // `path.resolve` stays inside the suspend: a relative `workspaceRoot`
   // resolves against the process cwd at run time.
   Effect.suspend(() =>
-    executeLake(options).pipe(
-      withPerKeyLane(workspaceLanes, path.resolve(options.workspaceRoot)),
+    executeCommand(['lake', ...args], {
+      cwd: workspaceRoot,
+      timeout: LAKE_RUN_TIMEOUT_MS,
+      maxBuffer: LAKE_PROCESS_MAX_BUFFER_CHARS,
+      quiet: true,
+    }).pipe(
+      Effect.map(({ success, stdout, stderr, end }) => ({
+        success,
+        // executeCommand trims both ends of each stream, so leading
+        // whitespace on lake's first line is not kept.
+        stdout: capOutput(stdout),
+        // A non-zero exit that printed nothing still tells the agent why the
+        // command failed.
+        stderr: capOutput(
+          stderr ||
+            (end._tag === 'Exited' && end.code !== 0 && !stdout
+              ? `lake exited with code ${end.code}: lake ${args.join(' ')}`
+              : ''),
+        ),
+      })),
+      withPerKeyLane(workspaceLanes, path.resolve(workspaceRoot)),
     ),
   );
-
-function executeLake(
-  options: LakeCommandOptions,
-): Effect.Effect<LakeCommandResult, never, ChildProcessSpawner> {
-  // Lake remains buffer-then-cap deliberately: preserving the current tail
-  // result and complete exit diagnostics is simpler than duplicating bash's
-  // head/tail streaming policy for this serialized, lower-risk path.
-  //
-  // The child is owned across interruption rather than abandoned. An
-  // interrupt (a sibling root's `lease` failing under the unbounded
-  // `Effect.forEach` in `leanServerPool.runLake`, or runtime disposal) must
-  // not release this workspace's permit while `lake` is still writing
-  // `.lake/build`: the next `build`/`clean` would then run concurrently with
-  // an orphan, which is exactly what this module's lock exists to prevent.
-  // `executeCommand` scopes the child inside this call, and that scope's
-  // release terminates it and awaits its exit, so the lane is handed to the
-  // next waiter only after the process is gone.
-  return executeCommand(['lake', ...options.args], {
-    cwd: options.workspaceRoot,
-    timeout: LAKE_RUN_TIMEOUT_MS,
-    maxBuffer: LAKE_PROCESS_MAX_BUFFER_CHARS,
-    quiet: true,
-  }).pipe(
-    Effect.map(({ success, stdout, stderr, end }) => ({
-      success,
-      // executeCommand trims both ends of each stream, so leading
-      // whitespace on lake's first line is not kept.
-      stdout: capOutput(stdout),
-      // A non-zero exit that printed nothing still tells the agent why the
-      // command failed.
-      stderr: capOutput(
-        stderr ||
-          (end._tag === 'Exited' && end.code !== 0 && !stdout
-            ? `lake exited with code ${end.code}: lake ${options.args.join(' ')}`
-            : ''),
-      ),
-    })),
-  );
-}

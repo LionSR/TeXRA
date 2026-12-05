@@ -250,10 +250,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
         Effect.scoped(
           lease(root, owner).pipe(
             Effect.andThen(
-              runLakeCommand({
-                workspaceRoot: root,
-                args,
-              }).pipe(
+              runLakeCommand(root, args).pipe(
                 Effect.provideService(
                   ChildProcessSpawner.ChildProcessSpawner,
                   spawner,
