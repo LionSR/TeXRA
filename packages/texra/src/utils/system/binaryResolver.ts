@@ -14,6 +14,8 @@ import {
 } from '@texra-ai/worldline/node';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
+import { LATEX_TOOL_ENTRIES } from '@texra/shared/constants/latexToolchain';
+
 const WINDOWS_EXTENSIONLESS_PERL_TOOLS = new Set([
   'latexdiff',
   'latexdiff-vc',
@@ -30,6 +32,16 @@ const TEXMF_SCRIPTS = new Set([
   ...WINDOWS_EXTENSIONLESS_PERL_TOOLS,
   'texcount',
 ]);
+
+/**
+ * The catalog tools whose Windows builds ship under other names
+ * (Ghostscript's `gswin64c`): searched under those, never as `<tool>.exe`.
+ */
+const WINDOWS_ALTERNATES: ReadonlyMap<string, readonly string[]> = new Map(
+  Object.values(LATEX_TOOL_ENTRIES).flatMap(({ name, alternates }) =>
+    alternates ? [[name, alternates] as const] : [],
+  ),
+);
 
 /** A `kpsewhich` lookup over the ls-R database answers in milliseconds. */
 const KPSEWHICH_TIMEOUT_MS = 3_000;
@@ -59,9 +71,12 @@ function toolCandidates(tool: string): string[] {
   const candidates = [tool];
   if (!hasExtension(tool, '.pl')) candidates.push(`${tool}.pl`);
   if (IS_WINDOWS) {
-    // Special handling for Ghostscript on Windows
-    if (tool === 'gs') {
-      candidates.push('gswin64c', 'gswin32c', 'gswin64c.exe', 'gswin32c.exe');
+    const alternates = WINDOWS_ALTERNATES.get(tool);
+    if (alternates) {
+      candidates.push(
+        ...alternates,
+        ...alternates.map((name) => `${name}.exe`),
+      );
     } else if (!hasExtension(tool, '.exe')) {
       candidates.unshift(`${tool}.exe`);
     }

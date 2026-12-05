@@ -1,6 +1,4 @@
 /**
- * Tool dashboard data builder.
- *
  * Projects the process's plugins that carry a card (`TexraPlugin`,
  * `@texra/tools/registry`) onto the Tools dashboard, enriched with runtime
  * availability; this controller module keeps that tool-layer dependency out
@@ -58,46 +56,43 @@ export const toolTerminalCommand = Effect.fn('toolTerminalCommand')(function* (
   return { name: `TeXRA: ${card.name}`, command: action.command };
 });
 
-// ============================================================
-// Public API
-// ============================================================
-
 /**
- * The plugins on this process's dashboard, each with its card, in the order
- * the process lists them. A plugin without a card is not shown and cannot
- * be installed, authed or toggled from it.
- */
-function visibleToolPlugins(
-  plugins: ReadonlyMap<string, Plugin>,
-): readonly { readonly card: PluginCard; readonly plugin: Plugin }[] {
-  return [...plugins.values()].flatMap((plugin) => {
-    const card = cardOf(plugin);
-    return card === undefined ? [] : [{ card, plugin }];
-  });
-}
-
-/**
- * The tool dashboard's items: the built-in plugins first, then the probed
- * plugins as `results` found them (their `statusDetail` included), each in
- * list order. Only a host with a code editor (VS Code's settings view; not
- * the desktop app or the CLI) gets an "Install Extension" action.
+ * The tool dashboard's items: the plugins on this process's dashboard (each
+ * with a card; one without is not shown and cannot be installed, authed or
+ * toggled from it), the built-in ones first, then the probed ones as
+ * `results` found them (their `statusDetail` included), each in list order.
+ * Only a host with a code editor (VS Code's settings view; not the desktop
+ * app or the CLI) gets an "Install Extension" action.
  */
 export const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(
   function* (
     results: readonly ExternalToolCheckResult[],
     editor: EditorIntegrationShape | undefined,
   ) {
-    const visible = visibleToolPlugins((yield* ToolRegistry).entries);
+    const visible = [...(yield* ToolRegistry).entries.values()].flatMap(
+      (plugin) => {
+        const card = cardOf(plugin);
+        return card === undefined
+          ? []
+          : [
+              {
+                card,
+                plugin,
+                shown: {
+                  id: plugin.id,
+                  name: card.name,
+                  description: card.description,
+                  tools: (plugin.tools ?? []).map(
+                    ({ definition }) => definition.name,
+                  ),
+                },
+              },
+            ];
+      },
+    );
     const builtinItems: ToolDashboardItem[] = visible
       .filter(({ plugin }) => plugin.availability === undefined)
-      .map(({ card, plugin }) => ({
-        id: plugin.id,
-        name: card.name,
-        description: card.description,
-        tools: (plugin.tools ?? []).map(({ definition }) => definition.name),
-        setup: null,
-        switch: 'always-on' as const,
-      }));
+      .map(({ shown }) => ({ ...shown, setup: null, switch: 'always-on' }));
 
     const resultById = new Map(results.map((result) => [result.id, result]));
 
@@ -106,16 +101,13 @@ export const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(
       (catalog) => catalog.disabled,
     );
     const externalItems: ToolDashboardItem[] = [];
-    for (const { card, plugin } of visible) {
+    for (const { card, plugin, shown } of visible) {
       const result = resultById.get(plugin.id);
       if (result === undefined) continue;
       const { status, statusLabel, statusDetail } = result;
       const { actions = [], configNotes, authNote } = card.setup ?? {};
       externalItems.push({
-        id: plugin.id,
-        name: card.name,
-        description: card.description,
-        tools: (plugin.tools ?? []).map(({ definition }) => definition.name),
+        ...shown,
         setup: {
           status,
           statusLabel,

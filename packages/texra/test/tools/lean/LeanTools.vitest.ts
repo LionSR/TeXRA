@@ -85,17 +85,11 @@ describe('runLakeCommand mutex', () => {
         const readyB = path.join(workspace, 'ready-b');
 
         const first = yield* Effect.forkChild(
-          runLakeCommand({
-            workspaceRoot: workspace,
-            args: nodeGateCommand(readyA, gateA),
-          }),
+          runLakeCommand(workspace, nodeGateCommand(readyA, gateA)),
           { startImmediately: true },
         );
         const second = yield* Effect.forkChild(
-          runLakeCommand({
-            workspaceRoot: workspace,
-            args: nodeGateCommand(readyB, gateB),
-          }),
+          runLakeCommand(workspace, nodeGateCommand(readyB, gateB)),
           { startImmediately: true },
         );
 

@@ -2,12 +2,12 @@
  * Schema definitions for SettingsView messages.
  *
  * Public entry point and single home for the settings-view wire format:
- * combines the MemoryView and ProfileView message schemas with the
+ * combines the ProfileView and plugin message schemas with the
  * settings-specific data schemas, the outbound (backend → webview) message
  * union, and the inbound (webview → backend) message union plus their
  * dispatchers.
  */
-import { Schema, Struct } from 'effect';
+import { Record, Schema, Struct } from 'effect';
 import {
   SUBSCRIPTION_AUTH_PROVIDERS,
   SkillDisplayIssueSchema,
@@ -33,7 +33,6 @@ import {
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import { SettingsTargetSchema } from './settingsTarget';
 import { ProfilePageSchema } from './profileViewMessages';
-import { OpenMemoryFolderMessageSchema } from './memoryViewMessages';
 import {
   PluginActionMessageSchema,
   PluginListItemSchema,
@@ -145,7 +144,8 @@ const ModelSelectionItemSchema = Schema.Struct({
 });
 export type ModelSelectionItem = typeof ModelSelectionItemSchema.Type;
 
-/** One source's rows, in `MODEL_SOURCE_ORDER`, deprecated models apart. */
+/** One source's rows, in `API_KEY_PROVIDER_IDS` order, deprecated models
+ *  apart. */
 const ModelSelectionGroupSchema = Schema.Struct({
   provider: Schema.String,
   label: Schema.String,
@@ -313,13 +313,7 @@ export function probedToolPaths(
 export const DEFAULT_LATEX_SETTINGS_STATUS: LatexSettingsStatus = Object.freeze(
   {
     editor: null,
-    installed: Object.freeze({
-      compiler: false,
-      latexdiff: false,
-      latexindent: false,
-      texcount: false,
-      image: false,
-    }),
+    installed: Object.freeze(Record.map(LATEX_DEPENDENCIES, () => false)),
     platform: 'linux',
     paths: Object.freeze(probedToolPaths(() => null)),
     platformManagerInstalled: false,
@@ -452,6 +446,16 @@ const ApplyLatexSettingsMessageSchema = Schema.Struct({
 const RunInstallCommandMessageSchema = Schema.Struct({
   command: Schema.Literal(SETTINGS_VIEW_COMMANDS.RUN_INSTALL_COMMAND),
   installCommand: Schema.NonEmptyString,
+});
+
+// Memory inbound message: open the person's memory folder or this
+// project's. The notes in it are ordinary files a person reads and edits in
+// their own editor.
+const MEMORY_FOLDER_SCOPES = Object.freeze(['user', 'project'] as const);
+export type MemoryFolderScope = (typeof MEMORY_FOLDER_SCOPES)[number];
+const OpenMemoryFolderMessageSchema = Schema.Struct({
+  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.OPEN_MEMORY_FOLDER),
+  folder: Schema.Literals(MEMORY_FOLDER_SCOPES),
 });
 
 // Generic catalog-driven setting write. This boundary accepts exactly the

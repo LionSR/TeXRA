@@ -4,7 +4,7 @@ import { html, css, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
 
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
-import type { MemoryFolderScope } from '@texra/shared/settingsView/memoryViewMessages';
+import type { MemoryFolderScope } from '@texra/shared/settingsView/settingsViewMessages';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import { TexraSignalElement } from '@ui/litBase';
 import { ACTION_ICON } from '@ui/copy/actionIcons';

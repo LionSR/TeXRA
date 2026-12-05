@@ -40,13 +40,15 @@ import { pathExists } from '@texra-ai/worldline/node';
 import { formatResultCount, toErrorMessage } from '@texra-ai/worldline/schemas';
 
 import { runLakeCommand } from './lakeCommands';
-import { LeanServer, type LeanStartError } from './leanServer';
+import { LeanServer } from './leanServer';
 import { LeanLanguageServices } from '../leanLanguageServices';
 import {
   LEAN_INSPECTIONS,
   LeanFileUnreadable,
+  LeanProjectCommandError,
   LeanUnavailable,
   type LeanInspection,
+  type LeanStartError,
   type LeanInspectionReply,
   type LeanProjectCommand,
 } from '../leanTypes';
@@ -73,14 +75,6 @@ const SERVER_ENDED = [
   'LeanSessionNotRunning',
   'JsonRpcConnectionDisposed',
 ] as const;
-
-/** A project command could not run or reported failure. */
-class LeanProjectCommandError extends Schema.TaggedError<LeanProjectCommandError>()(
-  'LeanProjectCommandError',
-  {
-    message: Schema.String,
-  },
-) {}
 
 /** A root the map holds, with its server's start once it has finished. */
 interface HeldRoot {
@@ -250,10 +244,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
         Effect.scoped(
           lease(root, owner).pipe(
             Effect.andThen(
-              runLakeCommand({
-                workspaceRoot: root,
-                args,
-              }).pipe(
+              runLakeCommand(root, args).pipe(
                 Effect.provideService(
                   ChildProcessSpawner.ChildProcessSpawner,
                   spawner,

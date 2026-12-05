@@ -121,7 +121,6 @@ export const hostStatePage = <K extends SettingsHostPage, R>(
 /** How the settings body tells the user and repaints, as its page modules
  *  use it. */
 export interface SettingsPresentation {
-  readonly post: SettingsHostBindings['post'];
   /** Say an input changed; the pages that follow it rebuild. */
   changed(input: SettingsInput): Effect.Effect<void>;
   /** An informational notice the program does not wait on. */
@@ -151,7 +150,6 @@ export function settingsPresentation(
   const report = (prefix: string, cause: unknown) =>
     alert(formatError(prefix, cause));
   return {
-    post: bindings.post,
     changed: (input) =>
       SubscriptionRef.update(inputs, (counts) => ({
         ...counts,

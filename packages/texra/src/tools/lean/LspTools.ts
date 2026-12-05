@@ -206,22 +206,6 @@ const leanFailure = (message: (cause: Error) => string, summary: string) =>
     (error: Error) => new ToolError(message(error), { cause: error, summary }),
   );
 
-function executeLeanDiagnosticsTool(
-  input: LeanDiagnosticsInput,
-): Effect.Effect<
-  LeanDiagnosticsAnswer,
-  Error,
-  ToolContext | LeanLanguageServices
-> {
-  const { command, file } = input;
-  return diagnose(file, command).pipe(
-    leanFailure(
-      (cause) => `Error: ${toErrorMessage(cause)}`,
-      'Failed to get diagnostics',
-    ),
-  );
-}
-
 const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
   file: string,
   command: LeanDiagnosticsInput['command'],
@@ -301,7 +285,13 @@ Tips:
 - Lean reports nothing about axioms here. In a script, \`axioms\` lists what the file's text declares with \`axiom\`, each as its name and statement; \`#print axioms <name>\` in the file is what makes Lean list what a declaration depends on
 - Import/dependency errors may not surface as diagnostics: check imports manually`,
   schema: LeanDiagnosticsInputSchema,
-  execute: executeLeanDiagnosticsTool,
+  execute: ({ file, command }) =>
+    diagnose(file, command).pipe(
+      leanFailure(
+        (cause) => `Error: ${toErrorMessage(cause)}`,
+        'Failed to get diagnostics',
+      ),
+    ),
 });
 
 export const LeanFileTool = defineTool({
@@ -312,7 +302,11 @@ Use when diagnostics are stale or after editing imports.`,
   schema: LeanFileInputSchema,
   execute: (
     input: LeanFileInput,
-  ): Effect.Effect<ToolResult, Error, ToolContext | LeanLanguageServices> => {
+  ): Effect.Effect<
+    ToolResult,
+    ToolError,
+    ToolContext | LeanLanguageServices
+  > => {
     const { file } = input;
     return Effect.gen(function* () {
       const call = yield* ToolContext;
@@ -349,7 +343,11 @@ ${PROJECT_COMMAND_PROSE}`,
   schema: LeanProjectInputSchema,
   execute: (
     input: LeanProjectInput,
-  ): Effect.Effect<ToolResult, Error, ToolContext | LeanLanguageServices> => {
+  ): Effect.Effect<
+    ToolResult,
+    ToolError,
+    ToolContext | LeanLanguageServices
+  > => {
     const { command } = input;
     const { description } = LEAN_PROJECT_COMMANDS[command];
     return Effect.gen(function* () {
@@ -375,7 +373,7 @@ ${PROJECT_COMMAND_PROSE}`,
 
 function executeLeanInspectTool(
   input: LeanInspectInput,
-): Effect.Effect<ToolResult, Error, ToolContext | LeanLanguageServices> {
+): Effect.Effect<ToolResult, ToolError, ToolContext | LeanLanguageServices> {
   const { type, file, line, column } = input;
   // Convert to 0-indexed for LSP
   const line0 = line - 1;
@@ -390,7 +388,11 @@ function executeLeanInspectTool(
     kind: K,
     empty: { readonly message: string; readonly summary: string },
     render: (data: LeanInspectionReply<K>) => ToolResult,
-  ): Effect.fn.Return<ToolResult, Error, ToolContext | LeanLanguageServices> {
+  ): Effect.fn.Return<
+    ToolResult,
+    ToolError,
+    ToolContext | LeanLanguageServices
+  > {
     const call = yield* ToolContext;
     const services = yield* LeanLanguageServices;
     const answer = yield* forCallerRun(
@@ -410,7 +412,7 @@ function executeLeanInspectTool(
   // ToolError carrying the summary that names which inspection failed.
   let program: Effect.Effect<
     ToolResult,
-    Error,
+    ToolError,
     ToolContext | LeanLanguageServices
   >;
   switch (type) {
