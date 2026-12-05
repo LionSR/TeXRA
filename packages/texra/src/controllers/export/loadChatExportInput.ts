@@ -22,7 +22,7 @@
 import { Clock, Effect, Schema } from 'effect';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import type { ChatExportInput } from '@texra/controllers/export/schemas';
+import type { ChatExportInput } from '@texra/controllers/export/chatExport/formatSpec';
 import type { Session } from '@texra-ai/worldline';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
