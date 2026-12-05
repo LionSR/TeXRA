@@ -433,12 +433,11 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
  * One line set for a live run and a finished one alike: the session view
  * answers for both, so there is no second summary shape to keep in step.
  *
- * The view is applied cold rather than read off the live projection, which
- * deliberately keeps only a bounded transcript for inactive runs: a
- * script's board would otherwise lose its terminal cards and its
- * board-level opened state. That board is why this is the one read on the
- * surface that names its run's aggregate; every other path here takes the
- * listing tier alone.
+ * The view is read cold, as the log holds it at this call (the live one
+ * trails it), with the run's rows: nothing here reads its transcript, but
+ * its status says when a row of its history is damaged, which a read of
+ * those rows finds and the listing alone may not have met. A script's
+ * calls are read from its rows (`scriptRunCalls`).
  */
 const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* (
   context: RunToolContext,
