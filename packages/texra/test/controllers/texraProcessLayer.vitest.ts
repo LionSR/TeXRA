@@ -13,7 +13,7 @@ import { expect } from 'vitest';
 import { FileSecrets, secretsDirectory } from '@texra-ai/worldline/node';
 import { AppSignals, Secrets } from '@texra-ai/worldline/plugins';
 import { texraProcessLayer } from '@texra/controllers/texraProcessLayer';
-import { withTempDirEffect } from '@test/support/tempDirPlatform';
+import { withTempDirEffect } from '@test/support/tempDirs';
 
 it.live(
   'follows external credentials for the process lifetime, without a window',

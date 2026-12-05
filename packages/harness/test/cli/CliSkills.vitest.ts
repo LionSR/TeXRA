@@ -21,7 +21,7 @@ import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
 import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { writeSkill as writeSkillPackage } from '@test/support/skillFixtures';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 
 const tempRoots = useTempDirs();
 

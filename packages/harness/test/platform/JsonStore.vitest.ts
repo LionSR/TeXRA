@@ -9,7 +9,7 @@ import { describe, expect } from 'vitest';
 
 // Local imports - test support
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 
 // Local imports - platform
 import { JsonStore } from '@texra-ai/worldline/node';

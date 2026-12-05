@@ -14,7 +14,7 @@ import { describe, expect, vi } from 'vitest';
 
 // Local imports
 import { executeCommand, processRunning } from '@texra-ai/worldline/node';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
 
 // ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@ import {
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { FakeHost } from '@test/support/testKernel';
 import { writeSkill } from '@test/support/skillFixtures';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { DISABLED_SKILLS_SETTING } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 

@@ -10,7 +10,7 @@ import {
 } from '@skills/loadSkills';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { writeSkill } from '@test/support/skillFixtures';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 
 const tempRoots = useTempDirs();
 

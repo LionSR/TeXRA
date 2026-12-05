@@ -10,7 +10,7 @@ import {
   canonicalizeWorkspaceRoot,
   relativeToRoot,
 } from '@texra-ai/worldline/node';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 
 describe('Node workspace identity', () => {
   const tempDirs = useTempDirs();

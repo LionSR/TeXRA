@@ -15,7 +15,7 @@ import {
   type BuildCliContextInit,
   type CliContext,
 } from '@cli/runtime/platform/cliContext';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { withEnv } from '@test/support/testEnv';
 

@@ -10,7 +10,7 @@ import { describe, expect } from 'vitest';
 // Local imports
 import { ensureTexraGitignored } from '@cli/runtime/platform/initConfig';
 import { errnoError } from '@test/support/fsTestUtils';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 
 const tempDirs = useTempDirs();
 

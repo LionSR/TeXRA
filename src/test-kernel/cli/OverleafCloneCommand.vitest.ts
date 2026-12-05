@@ -8,7 +8,7 @@ import { Secrets } from '@texra-ai/worldline/plugins';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { overleafGitClone } from '@latex/overleafProject';
 import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { SessionGraph } from '@test/support/testKernel';
 import type * as ChildProcess from 'effect/process/ChildProcess';

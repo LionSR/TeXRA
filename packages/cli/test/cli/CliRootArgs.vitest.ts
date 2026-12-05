@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { runCli } from '@cli/commands/root';
 import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
 import { createFakeHost } from '@test/support/fakeHost';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { FakeHost, SessionGraph, TestSession } from '@test/support/testKernel';
 
 // Live clock: the CLI's entry runs in real time.

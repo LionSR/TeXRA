@@ -7,7 +7,7 @@ import { Effect } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { attachDroppedFiles } from '@texra/controllers/mainView/MainViewDroppedFilesController';
 
 describe('MainViewDroppedFilesController', () => {

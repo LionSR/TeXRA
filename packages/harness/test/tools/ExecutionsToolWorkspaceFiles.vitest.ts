@@ -16,11 +16,8 @@ import { SessionLog } from '@shared/session/runHistory';
 import { errorOf } from '@test/support/toolResultFields';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { seedEditedFiles, seedRunRecord } from '@test/support/runRecordSeeds';
-import {
-  createTempDirPlatform,
-  useTempDirs,
-  withTempDirEffect,
-} from '@test/support/tempDirPlatform';
+import { createTempDirPlatform } from '@test/support/tempDirPlatform';
+import { useTempDirs, withTempDirEffect } from '@test/support/tempDirs';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,

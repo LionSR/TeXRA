@@ -7,7 +7,7 @@ import { Effect, Exit, Layer, Scope } from 'effect';
 import { GlobalDatabase } from '@texra-ai/worldline/node';
 import { loadInputHistory } from '@cli/chat/tui/history/inputHistory';
 import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 
 const tempDirs = useTempDirs();

@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLogSink } from '@texra-ai/worldline/node';
 
 // Local imports - test support
-import { makeTempDir, useTempDirs } from '@test/support/tempDirPlatform';
+import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import {
   configureElectronTestStub,
   resetElectronTestStub,
