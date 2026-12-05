@@ -15,6 +15,7 @@
 import {
   Cause,
   Effect,
+  FileSystem,
   Predicate,
   Result,
   Schema,
@@ -34,6 +35,7 @@ import {
   Settings,
   type StorageFs,
   emitAppSignal,
+  memoryFolders,
   type AppSignal,
   type AppSignalPayloads,
   type PerKeyLane,
@@ -63,7 +65,6 @@ import {
   type SettingsPage,
   type SettingsViewInboundHandlerRegistry,
 } from '@texra/controllers/settingsView/settingsHostBindings';
-import { settingsMemoryCommands } from '@texra/controllers/settingsView/settingsMemoryCommands';
 import { buildModelSelectionPage } from '@texra/controllers/settingsView/modelSelection';
 import { settingsPluginCommands } from '@texra/controllers/settingsView/settingsPluginCommands';
 import {
@@ -120,7 +121,6 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
 
     // ── Controllers ──
 
-    const memory = settingsMemoryCommands({ roots, bindings, present });
     const toolsPage = settingsToolCommands({ roots, bindings, present });
     const pluginsPage = settingsPluginCommands({ roots, bindings, present });
 
@@ -349,7 +349,19 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
           changed('usage'),
         ),
 
-      ...memory,
+      // A memory folder no note was ever written to is made first.
+      openMemoryFolder: ({ folder }) => {
+        const { path } = memoryFolders(roots)[folder === 'user' ? 0 : 1];
+        return reported(
+          'Failed to open memory folder',
+          Effect.flatMap(FileSystem.FileSystem, (fs) =>
+            Effect.andThen(
+              fs.makeDirectory(path, { recursive: true }),
+              bindings.revealPath(path),
+            ),
+          ),
+        );
+      },
       ...toolsPage.handlers,
       ...pluginsPage.handlers,
     } satisfies SettingsHandlers;
