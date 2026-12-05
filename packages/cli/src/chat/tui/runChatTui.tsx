@@ -108,9 +108,6 @@ import { createSessionExitController } from './sessionExitController';
 import { ChatProcessProvider } from './chatProcess';
 import { scopeRunner } from '../scopeRunner';
 
-interface ChatResult {
-  exitCode: number;
-}
 
 /** A change of a run's approval grants (`policy.set`). */
 type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
@@ -134,7 +131,7 @@ export async function runChat(
   runtime: CliProcessRuntime,
   context: CliContext,
   init: RunChatInit,
-): Promise<ChatResult> {
+): Promise<number> {
   const initialResume = init.initialResume;
   // The chat's hold on the background service, for its whole life.
   const chatScope = Scope.makeUnsafe();
@@ -191,10 +188,7 @@ export async function runChat(
           : chatOf(resumed);
       const modelSelectionExit = yield* Effect.exit(
         credential.ready
-          ? selectCliRunnableModel(
-              [{ model: defaults.model, reason: defaults.modelSource }],
-              { stores: services },
-            )
+          ? selectCliRunnableModel([defaults], { stores: services })
           : Effect.succeed({ model: defaults.model, notice: undefined }),
       );
       if (Exit.isFailure(modelSelectionExit)) {
@@ -205,7 +199,7 @@ export async function runChat(
       sessionMetaSignal.set({
         chat,
         model: modelSelection.model,
-        modelSource: defaults.modelSource,
+        modelSource: defaults.reason,
         cwd: context.cwd,
         approvalPolicy:
           context.requestedApprovalPolicy ??
@@ -250,7 +244,7 @@ export async function runChat(
       ),
     ),
   );
-  if (startup.exitCode !== undefined) return { exitCode: startup.exitCode };
+  if (startup.exitCode !== undefined) return startup.exitCode;
   const {
     services,
     runSession,
@@ -503,7 +497,7 @@ export async function runChat(
     getModelSwitchDisabledReason,
   };
   chat.fork(
-    followModelConnection(services, defaults.modelSource, modelConnection),
+    followModelConnection(services, defaults.reason, modelConnection),
   );
 
   // Ink owns the terminal from here: a diagnostic line would land inside
@@ -647,5 +641,5 @@ export async function runChat(
     exitCode = await exitController.exit();
     unbindSessionView();
   }
-  return { exitCode };
+  return exitCode;
 }

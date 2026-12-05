@@ -348,8 +348,7 @@ async function launchCliCommand<E, R extends CliRuntimeServices>(
     // A command over its own layer has no platform to chat on.
     if (!built.success.chat) return report(Cause.die(outcome));
     const { runChat } = await import('@cli/chat/tui/runChatTui');
-    return (await runChat(built.success.runtime, context, outcome.chat))
-      .exitCode;
+    return await runChat(built.success.runtime, context, outcome.chat);
   } finally {
     // The command's one shutdown: its platform's sessions and project, then
     // the process services, the usage log drained.
