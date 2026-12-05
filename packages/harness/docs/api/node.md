@@ -228,11 +228,10 @@ interface ExecuteCommandBaseOptions {
   /**
    * Called with each decoded chunk of either stream as it arrives. A caller
    * that streams the output keeps what it needs itself: the result's
-   * `stdout` and `stderr` then retain nothing, and `maxBuffer` stops nothing.
+   * `stdout` and `stderr` then retain nothing, and {@link MAX_OUTPUT_CHARS}
+   * stops nothing.
    */
   readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
-  /** Maximum decoded characters retained per output stream before the command is stopped. */
-  readonly maxBuffer?: number;
   /** Skip wrapper logging (pre-platform CLI callers whose sink is the console). */
   readonly quiet?: boolean;
   /**
