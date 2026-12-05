@@ -289,7 +289,8 @@ function formatRuntimeSkillActivation(
   const body = escapeText(
     skill.body.replaceAll(
       `\${${appEnvName(namespace, 'SKILL_DIR')}}`,
-      directory,
+      // A function: a `$` in the path is not a replacement pattern.
+      () => directory,
     ),
   );
   return [
