@@ -71,8 +71,8 @@ export function failureIn(
     : { kind: 'model', failure };
 }
 
-/** A failure as a host reads it: its plain words, with the model call's
- *  verdict and the vendor's raw body when a model call failed. */
+/** A failure as a host reads it: its plain words, with the vendor's raw
+ *  body when a model call failed. */
 export function normalizeProviderError(err: unknown): ProviderError {
   const found = failureIn(err);
   if (found.kind !== 'model') return { message: found.message };
@@ -81,7 +81,6 @@ export function normalizeProviderError(err: unknown): ProviderError {
   );
   return {
     message: modelFailureMessage(found.failure),
-    failure: found.failure,
     ...(vendor?.cause !== undefined && { rawErrorBody: vendor.cause }),
   };
 }

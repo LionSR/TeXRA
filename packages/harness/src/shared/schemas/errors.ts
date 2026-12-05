@@ -142,12 +142,10 @@ export function modelFailureMessage(failure: ModelFailure): string {
     : message;
 }
 
-/** A failure as a host reads it: its plain words, the model call's verdict
- *  when one failed, and the vendor's raw body, which stays in the process
- *  log. */
+/** A failure as a host reads it: its plain words, and the vendor's raw body
+ *  when a model call failed, which stays in the process log. */
 export interface ProviderError {
   readonly message: string;
-  readonly failure?: ModelFailure;
   readonly rawErrorBody?: unknown;
 }
 
