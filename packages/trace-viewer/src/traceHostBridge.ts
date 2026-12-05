@@ -14,8 +14,8 @@
  * the current one, and moving it remounts the shell (`main.ts`), whose
  * fresh client asks again. The document itself never changes.
  *
- * The document loads two ways: inline (`window.__TEXRA_TRACE__`, set by the
- * CLI export so the page is one self-contained file: `fetch()` of a local
+ * The document loads two ways: inline (`window.__TEXRA_TRACE__`, set by an
+ * export so the page is one self-contained file: `fetch()` of a local
  * file fails under `file://`), or a fetched `trace.json` beside the page
  * (the default over http). Both are externally authored, so both pass the
  * same `parseTraceData` boundary.

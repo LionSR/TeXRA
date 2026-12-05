@@ -3,13 +3,10 @@ import { Effect } from 'effect';
 import { Command } from 'effect/cli';
 
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
-import {
-  CliUsageError,
-  type CliContext,
-  readCliAmbientState,
-} from '../runtime/platform/cliContext';
+import { CliUsageError, type CliContext } from '../runtime/platform/cliContext';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { writeErrorStderr } from '../runtime/platform/logSinks';
+import { interactiveTerminalFailure } from '../runtime/terminal/terminalRequirements';
 
 import { cliCommand } from './_helpers/cliCommand';
 import { cliResult, emitCliResult } from '../runtime/platform/output';
@@ -50,8 +47,7 @@ const configEdit = {
   // The terminal check is the builder's, above the program: it refuses
   // before the command's runtime is built.
   run: (context: CliContext) => {
-    const ambient = readCliAmbientState();
-    if (!ambient.stdinIsTty || !context.stdoutIsTty || context.termIsDumb) {
+    if (interactiveTerminalFailure(context) !== undefined) {
       throw new CliUsageError({
         message:
           'Interactive configuration requires a terminal. Use `texra config show` in scripts.',
@@ -77,18 +73,17 @@ const configEdit = {
   },
 };
 
-// `texra config` on its own opens the view on a terminal and shows the
-// configuration otherwise.
+// `texra config` on its own opens the view where `texra config edit` would
+// and shows the configuration otherwise: one terminal test for both, so
+// the bare command never routes to a view that then refuses.
 export const configCommand = cliCommand('config', {
   description: 'Inspect and change TeXRA configuration',
   onHeadlessFlags: configShow.run,
   config: {},
-  run: (context: CliContext) => {
-    const ambient = readCliAmbientState();
-    return ambient.stdinIsTty && ambient.stdoutIsTty
+  run: (context: CliContext) =>
+    interactiveTerminalFailure(context) === undefined
       ? configEdit.run(context)
-      : configShow.run();
-  },
+      : configShow.run(),
 }).pipe(
   Command.withSubcommands([
     cliCommand('edit', {

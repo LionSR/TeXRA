@@ -42,6 +42,7 @@ import {
 } from 'effect';
 import { ChildProcess, type ChildProcessSpawner } from 'effect/process';
 
+import { inheritedEnv, withCommandDirs } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import {
   connectJsonRpcProcess,
@@ -240,11 +241,18 @@ const make = (
 
     // The spawner's scoped release signals the server, waits
     // `SHUTDOWN_TIMEOUT`, then escalates to SIGKILL, so closing this scope
-    // stops it.
+    // stops it. Its environment is built as `lake build`'s is: no
+    // provider key for an elaborated `#eval` to print into a diagnostic, and
+    // the command directories the `lake` probe searched.
     const handle = yield* ChildProcess.make(
       'lake',
       ['env', 'lean', '--server'],
-      { cwd: root, forceKillAfter: SHUTDOWN_TIMEOUT },
+      {
+        cwd: root,
+        env: yield* withCommandDirs(yield* inheritedEnv()),
+        extendEnv: false,
+        forceKillAfter: SHUTDOWN_TIMEOUT,
+      },
     ).pipe(Effect.mapError(spawnFailure));
 
     const handlePublishDiagnostics = Effect.fn('handlePublishDiagnostics')(

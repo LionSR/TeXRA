@@ -52,6 +52,11 @@ export interface CliHistoryEntry {
   /** The run's durable outcome (its `run.end`); null while none has
    *  landed, as for a run its process left interrupted. */
   readonly outcome: RunOutcome | null;
+  /** How the run's status reads, as `texra history show`, `texra tasks` and
+   *  the windows read it from the session view: interrupted, waiting on the
+   *  user or running where `outcome` is still null. A listed run the view
+   *  holds nothing of reads as its `outcome`, so null only when that is. */
+  readonly statusKey: RunStatusKey | null;
   /** Whether `texra resume` continues the run, as the listing derives it;
    *  independent of `outcome`: a failed run can continue. Resume surfaces
    *  show a blocked run's cause. */
@@ -128,17 +133,16 @@ export function listResumableCliHistoryEntries<
   return listed;
 }
 
-export function parseCliHistoryId(raw: string): RunId | undefined {
-  return isRunId(raw) ? raw : undefined;
-}
+/** The usage error for text that is not a task id, for a command's
+ *  argument and a chat command's alike. */
+export const invalidTaskId = (raw: string): CliUsageError =>
+  new CliUsageError({ message: `Invalid task id: ${raw}` });
 
 /** The task id a command was given, refused as a usage error when it does
  *  not parse, before the command opens anything. */
 export function requireTaskId(raw: string): RunId {
-  const id = parseCliHistoryId(raw);
-  if (id === undefined)
-    throw new CliUsageError({ message: `Invalid task id: ${raw}` });
-  return id;
+  if (!isRunId(raw)) throw invalidTaskId(raw);
+  return raw;
 }
 
 /** The history readers take the project's session
@@ -146,7 +150,14 @@ export function requireTaskId(raw: string): RunId {
  *  service's, whichever holds the runs. */
 export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
   function* (session: Session) {
-    return (yield* session.listRuns).map(toCliHistoryEntry);
+    const [listed, view] = yield* Effect.all(
+      [session.listRuns, session.view.read([])],
+      { concurrency: 2 },
+    );
+    return listed.map((entry) => {
+      const run = view.runs.get(entry.id);
+      return toCliHistoryEntry(entry, run ? runStatus(run).key : entry.outcome);
+    });
   },
 );
 
@@ -256,16 +267,16 @@ function continueNote(outcome: RunOutcome | null): string {
 }
 
 /** How a listed run stands in `texra history`'s text and the `/resume`
- *  form: its outcome in the word every host gives it, else none, and
- *  whether `texra resume` continues it. */
+ *  form: its status in the word every host gives it, and whether
+ *  `texra resume` continues it. */
 export function historyStanding(
-  entry: Pick<CliHistoryEntry, 'outcome' | 'continuation'>,
+  entry: Pick<CliHistoryEntry, 'outcome' | 'statusKey' | 'continuation'>,
 ): string {
-  const outcome =
-    entry.outcome === null ? 'No outcome' : runStatusLabel(entry.outcome);
+  const status =
+    entry.statusKey === null ? 'No outcome' : runStatusLabel(entry.statusKey);
   return entry.continuation.kind === 'continues'
-    ? `${outcome} (${continueNote(entry.outcome)})`
-    : outcome;
+    ? `${status} (${continueNote(entry.outcome)})`
+    : status;
 }
 
 export function formatCliHistoryDetailsText(
@@ -320,7 +331,10 @@ export function formatCliHistoryDetailsText(
   return lines.join('\n');
 }
 
-function toCliHistoryEntry(entry: AgentRunListingEntry): CliHistoryEntry {
+function toCliHistoryEntry(
+  entry: AgentRunListingEntry,
+  statusKey: RunStatusKey | null,
+): CliHistoryEntry {
   const config = entry.record;
   const firstInputFile = config.inputFiles.at(0);
   const inputBasename = firstInputFile ? path.basename(firstInputFile) : '-';
@@ -331,6 +345,7 @@ function toCliHistoryEntry(entry: AgentRunListingEntry): CliHistoryEntry {
     // The listing's record is the run's newest config: the model it is on.
     model: config.model,
     outcome: entry.outcome,
+    statusKey,
     continuation: entry.continuation,
     inputBasename,
     kind: runKindOf(config),

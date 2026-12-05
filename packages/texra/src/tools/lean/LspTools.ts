@@ -356,7 +356,7 @@ ${PROJECT_COMMAND_PROSE}`,
 
       if (command === 'build') {
         return executed(
-          `Build started. Note: this command does not capture build output directly.\n\nTo check for errors and warnings, run lean_diagnostics on the relevant .lean files.`,
+          `Build finished without errors; its output is not shown.\n\nTo read warnings, run lean_diagnostics on the relevant .lean files.`,
           description,
         );
       }

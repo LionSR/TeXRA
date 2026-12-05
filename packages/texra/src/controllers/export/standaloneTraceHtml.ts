@@ -4,8 +4,9 @@
  * the exported page needs no `fetch()`
  * of a sidecar `trace.json` — `fetch()` of a local file fails entirely under
  * `file://`, same as an external `<script src>` (see that config's header
- * comment). `main.ts`'s `loadTrace()` reads this global if present, before
- * falling back to fetching `trace.json`.
+ * comment). The viewer's host bridge
+ * (`packages/trace-viewer/src/traceHostBridge.ts`) reads this global if
+ * present, before falling back to fetching `trace.json`.
  */
 // Node imports
 import * as path from 'node:path';

@@ -3,9 +3,9 @@
 
 import { Effect, Result } from 'effect';
 
-import { type RunId, runBypasses } from '@texra-ai/worldline/schemas';
+import { isRunId, type RunId, runBypasses } from '@texra-ai/worldline/schemas';
 import { InstalledPlugins } from '@texra-ai/worldline/host';
-import { parseCliHistoryId } from '@cli/runtime/history';
+import { invalidTaskId } from '@cli/runtime/history';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import type { ConnectService } from '../state/attachedTask';
 import { RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
@@ -350,12 +350,8 @@ export function builtinSlashCommands(options: {
           handler: Effect.fn('handler')(function* (remainder, context) {
             if (remainder.trim() === 'all')
               return yield* resumeInterruptedTasks(context.resumeTask);
-            const id = parseCliHistoryId(remainder);
-            if (!id)
-              return yield* new CliUsageError({
-                message: `Invalid task ID: ${remainder}`,
-              });
-            yield* context.resumeRun(id);
+            if (!isRunId(remainder)) return yield* invalidTaskId(remainder);
+            yield* context.resumeRun(remainder);
           }),
           formComponent: ResumeListFormAdapter,
         },

@@ -530,6 +530,9 @@ export const relay = Effect.fn('wire.relay')(function* (upstream: string) {
       );
       if (upgrading(raw))
         return yield* relaySocket(upstream, request, headers, raw, recorded);
+      // An unreachable upstream is a defect of the recording, raised on the
+      // next step: nothing recovers it, so it needs no tag.
+      // @effect-diagnostics-next-line globalErrorInEffectCatch:off
       const reply = yield* Effect.tryPromise({
         try: (signal) =>
           fetch(new URL(request.path, upstream), {
@@ -539,6 +542,7 @@ export const relay = Effect.fn('wire.relay')(function* (upstream: string) {
             signal,
           }),
         catch: (cause) =>
+          // @effect-diagnostics-next-line globalErrorInEffectFailure:off
           new Error(`The relay could not reach ${upstream}.`, { cause }),
       }).pipe(Effect.orDie);
       const kept = Object.fromEntries(

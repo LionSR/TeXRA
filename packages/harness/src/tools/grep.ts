@@ -14,7 +14,7 @@ import {
 import { resolveToolPath, type ToolPathCall } from '@tools/pathResolution';
 import { getGitignoreMatcher } from '@tools/gitignore';
 import { executed } from '@tools/core/result';
-import { executeCommand } from '@utils/system/execUtils';
+import { executeCommand, MAX_OUTPUT_CHARS } from '@utils/system/execUtils';
 import { withLogChannel } from '@logger/effectLog';
 import { formatCount } from '@utils/text/stringUtils';
 
@@ -74,10 +74,6 @@ const GrepInputSchema = Schema.Struct({
 type GrepInput = typeof GrepInputSchema.Type;
 
 const CHANNEL = 'GrepTool';
-// Pagination and total counts require draining all of ripgrep's output. Keep
-// the per-stream ceiling explicit instead of coupling this failure boundary
-// to executeCommand's default or killing rg after one page.
-const GREP_MAX_BUFFER_CHARS = 100_000_000;
 
 function buildArguments(input: GrepInput): string[] {
   const outputMode: OutputMode = input.output_mode;
@@ -156,12 +152,11 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
     // No `working_directory` on the call means the search runs from the
     // session's own workspace root, which the call carries as data.
     cwd: call.workingDirectory ?? call.roots.workspace,
-    maxBuffer: GREP_MAX_BUFFER_CHARS,
   });
 
   if (result.end._tag === 'LimitExceeded') {
     return yield* new ToolError(
-      `Search output exceeded the ${formatCount(GREP_MAX_BUFFER_CHARS)}-character retained-output ceiling.\n` +
+      `Search output exceeded the ${formatCount(MAX_OUTPUT_CHARS)}-character retained-output ceiling.\n` +
         `Narrow the search path or pattern, or use glob/type filters. ` +
         `Pagination with offset/head_limit does not avoid draining the total ripgrep output.`,
     );

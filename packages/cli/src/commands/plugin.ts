@@ -19,7 +19,11 @@ import {
   pluginRowTrust,
 } from '@ui/copy/plugins';
 
-import { CliInvocation, CliUsageError } from '../runtime/platform/cliContext';
+import {
+  type CliContext,
+  CliInvocation,
+  CliUsageError,
+} from '../runtime/platform/cliContext';
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import {
@@ -107,14 +111,22 @@ function formatPluginUpdate(update: PluginUpdate): string {
 }
 
 /** Show what a plugin declares on stderr and ask to trust it, on stdin. An
- *  answer that is not yes, or no answer at all, declines. */
-const askTrust = (review: PluginReview) => {
+ *  answer that is not yes, or no answer at all, declines; so does a run
+ *  that takes no input (`--no-input`, `--print`, CI, piped stdin), which
+ *  shows the review and asks nothing. */
+const askTrust = (context: CliContext) => (review: PluginReview) => {
   writeTextStderr(
     [
       `Plugin ${review.name}${review.version ? ` ${review.version}` : ''} asks to be trusted:`,
       ...review.lines.map((line) => `  ${line}`),
     ].join('\n'),
   );
+  if (context.mode !== 'interactive') {
+    writeTextStderr(
+      'Not asked: this run takes no input. Run the command in an interactive terminal to trust it.',
+    );
+    return Effect.succeed(false);
+  }
   return confirmCliQuestion(
     PLUGINS_PAGE.trustQuestion(review.name, review.version),
     {
@@ -280,9 +292,9 @@ const pluginEnableCommand = cliCommand('enable', {
   description: 'Enable an installed plugin (prompts to trust if needed)',
   config: { name: NAME_ARG },
   catchExitCode: pluginExitCode,
-  run: (_, input) =>
+  run: (context, input) =>
     withPluginEnv((env) =>
-      InstalledPlugins.enable(input.name, env, askTrust).pipe(
+      InstalledPlugins.enable(input.name, env, askTrust(context)).pipe(
         Effect.flatMap((outcome) => {
           const result = {
             name: input.name,
