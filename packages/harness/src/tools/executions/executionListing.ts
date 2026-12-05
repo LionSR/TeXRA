@@ -21,7 +21,6 @@ import { executed } from '@tools/core/result';
 
 // Local file imports
 import { formatListingLine } from '../executionFormatters';
-import { formatPaginationHint, paginateToolListing } from '../formatting';
 
 /**
  * What `run` is to `caller`, in the caller's words, read from the lines
@@ -72,13 +71,23 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
       .join('  ');
   };
 
-  const { page, start, end, total } = paginateToolListing(
-    entries,
-    offset,
-    limit,
-  );
+  // An offset past the end is an empty page that says so, as it is for a
+  // conversation and a search: the listing is loaded whole, so the page
+  // bounds only the text returned.
+  const total = entries.length;
+  const page = entries.slice(offset, offset + limit);
+  if (page.length === 0) {
+    return executed(
+      `Executions (${total} in all): none at offset ${offset}. The last is at offset ${total - 1}.`,
+    );
+  }
+  const end = offset + page.length;
+  const more =
+    end < total
+      ? `\n(${total - end} more; use offset: ${end} to see next page)`
+      : '';
 
   return executed(
-    `Executions (showing ${start}–${end} of ${total}, most recent first):\n\n${page.map((run) => formatListingLine(run, marks(run))).join('\n')}${formatPaginationHint(end, total)}`,
+    `Executions (showing ${offset + 1}–${end} of ${total}, most recent first):\n\n${page.map((run) => formatListingLine(run, marks(run))).join('\n')}${more}`,
   );
 });
