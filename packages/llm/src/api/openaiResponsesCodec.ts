@@ -29,7 +29,12 @@ import {
 import { assembleTurn, type AssemblyOptions } from './assembleTurn.js';
 import type { TurnEvent, TurnResult } from '../turn.js';
 import { takesImageInput } from '../protocol.js';
-import { type InputPart, type Part, type PartEvent } from './parts.js';
+import {
+  finishes,
+  type InputPart,
+  type Part,
+  type PartEvent,
+} from './parts.js';
 
 type Append = Extract<PartEvent, { kind: 'append' }>;
 
@@ -317,19 +322,13 @@ const FRAMING_EVENTS = new Set<string>([
   'keepalive',
 ] satisfies (StreamEventType | 'response.metadata' | 'keepalive')[]);
 
-/** One decoded Responses event: its parts, and whether it finishes. */
-interface ResponseEventParts {
-  readonly parts: readonly PartEvent[];
-  readonly terminal: boolean;
-}
-
 /**
  * The one Responses event decoder, for HTTP and WebSocket streams and for
  * observation: each event, in strictly rising sequence order, as parts.
  */
 export function responsesWire() {
   let sequence = -1;
-  return (raw: unknown): Effect.Effect<ResponseEventParts, ModelError> =>
+  return (raw: unknown): Effect.Effect<readonly PartEvent[], ModelError> =>
     Effect.gen(function* () {
       const header = Schema.decodeUnknownResult(EventSchema)(raw);
       if (
@@ -339,10 +338,6 @@ export function responsesWire() {
         return yield* fail('The model emitted invalid or out-of-order events.');
       sequence = header.success.sequence_number;
       const type = header.success.type;
-      const at = (parts: readonly PartEvent[], terminal = false) => ({
-        parts,
-        terminal,
-      });
       if (SNAPSHOT_EVENTS.has(type)) {
         const { response } = yield* decodeWireOrFail(
           ResponseEventSchema,
@@ -350,10 +345,8 @@ export function responsesWire() {
           raw,
         );
         if (!TERMINAL_EVENTS.has(type))
-          return at([
-            { kind: 'identity', id: response.id, model: response.model },
-          ]);
-        return at(yield* terminalParts(response, type), true);
+          return [{ kind: 'identity', id: response.id, model: response.model }];
+        return yield* terminalParts(response, type);
       }
       if (
         type === 'response.output_item.added' ||
@@ -364,11 +357,11 @@ export function responsesWire() {
           'The model returned unsupported output content.',
           raw,
         );
-        return at([
+        return [
           type === 'response.output_item.added'
             ? { kind: 'open', index, part: itemPart(item) }
             : { kind: 'close', index, content: yield* normalizeItem(item) },
-        ]);
+        ];
       }
       const channel = DELTA_CHANNELS.get(type);
       if (channel !== undefined) {
@@ -377,7 +370,7 @@ export function responsesWire() {
           'The model returned malformed progress content.',
           raw,
         );
-        return at([
+        return [
           {
             kind: 'append',
             index: delta.output_index,
@@ -385,9 +378,9 @@ export function responsesWire() {
             text: delta.delta,
             item: delta.item_id,
           },
-        ]);
+        ];
       }
-      if (FRAMING_EVENTS.has(type)) return at([]);
+      if (FRAMING_EVENTS.has(type)) return [];
       return yield* unsupportedStreamEvent('OpenAI', type);
     });
 }
@@ -403,8 +396,7 @@ export const responseEvents = (
       chunks.pipe(
         Stream.mapEffect(responsesWire()),
         // The terminal snapshot finishes the response; HTTP EOF is not a condition.
-        Stream.takeUntil((event) => event.terminal),
-        Stream.map((event) => event.parts),
+        Stream.takeUntil(finishes),
       ),
       { origin, provider: 'The model', finalize },
     ),

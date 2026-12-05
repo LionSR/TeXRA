@@ -67,6 +67,11 @@ export type PartEvent =
       readonly snapshot?: readonly Part[];
     };
 
+/** Whether a batch ends its response: only a terminal event's parts
+ *  finish, and the stream is read no further than them. */
+export const finishes = (parts: readonly PartEvent[]): boolean =>
+  parts.some((part) => part.kind === 'finish');
+
 /** One position's part as it grows; a `null` part was dropped. */
 export type Slot = {
   part: Part | null;

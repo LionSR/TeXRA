@@ -41,7 +41,7 @@ import {
   UsageSchema,
 } from './anthropicMessagesWire.js';
 import { messageThreads, type SdkSource } from './anthropicThreads.js';
-import { type InputPart, type PartEvent } from './parts.js';
+import { finishes, type InputPart, type PartEvent } from './parts.js';
 import type { ModelOrigin } from '../protocol.js';
 import type {
   ContentBlockParam,
@@ -350,13 +350,12 @@ function blockPart(
  */
 function anthropicWire() {
   let started = false;
-  let stopped = false;
   /** Thinking blocks opened and not yet signed, by index. */
   const unsigned = new Set<number>();
   let stop: typeof StopSchema.Type = {};
   let usage: typeof UsageSchema.Type = {};
 
-  const parts = Effect.fnUntraced(function* (
+  return Effect.fnUntraced(function* (
     raw: unknown,
   ): Effect.fn.Return<PartEvent[], ModelError> {
     const event = yield* decodeStreamEvent(
@@ -417,7 +416,6 @@ function anthropicWire() {
             "Anthropic stopped: the request exceeds the model's context window.",
           usage: canonicalUsage(usage),
         });
-      stopped = true;
       return [
         { kind: 'usage', usage: canonicalUsage(usage) },
         { kind: 'finish', finishReason: FINISH[reason] },
@@ -504,7 +502,6 @@ function anthropicWire() {
       },
     ];
   });
-  return { parts, stopped: () => stopped };
 }
 
 /** Stable Messages protocol, without a transcript owner or SDK emitters;
@@ -609,13 +606,12 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
         Effect.gen(function* () {
           const body = yield* invocationBody(input, origin, config, uploads);
           const { source, finalize } = yield* threads.send(input, body);
-          const wire = anthropicWire();
           const chunks = yield* sdkStream(source, sdkFailure);
           return assembleTurn(
             chunks.pipe(
-              Stream.mapEffect(wire.parts),
+              Stream.mapEffect(anthropicWire()),
               // message_stop finishes the response; HTTP EOF is not an additional condition.
-              Stream.takeUntil(() => wire.stopped()),
+              Stream.takeUntil(finishes),
             ),
             { origin, provider: 'Anthropic', finalize },
           );
