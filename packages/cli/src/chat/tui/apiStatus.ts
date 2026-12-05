@@ -45,7 +45,7 @@ export const loadCliModelAccessOverview = Effect.fn(
   const lines = [
     ...SUBSCRIPTION_AUTH_PROVIDERS.map(
       (provider) =>
-        `${SUBSCRIPTION_AUTH_COPY[provider].label} preference: ${formatCliSubscriptionPreference(access.subscriptions[provider])}`,
+        `${SUBSCRIPTION_AUTH_COPY[provider].label} preference: ${formatCliSubscriptionPreference(provider, access.subscriptions[provider])}`,
     ),
     ...CODING_PLAN_SUBSCRIPTIONS.map(
       (plan) =>

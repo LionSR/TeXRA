@@ -1,6 +1,7 @@
 import {
   joinFacts,
   SUBSCRIPTION_AUTH_PROVIDERS,
+  type SubscriptionAuthProvider,
 } from '@texra-ai/worldline/schemas';
 import type { ModelAccessStatus } from '@texra/controllers/modelAccess/modelAccessPreference';
 import {
@@ -20,7 +21,7 @@ export const CLI_ACCOUNT_ACCESS_DESCRIPTION =
 
 /** A sign-in subscription, or the route of a coding plan. */
 type CliSubscriptionProvider =
-  | SubscriptionAuthStatus['provider']
+  | SubscriptionAuthProvider
   | CodingPlanSubscription['usageRoute'];
 
 export type CliModelAccessSelection = {
@@ -48,12 +49,13 @@ export type CliModelAccessItemsInput =
 
 /** Format one subscription preference independently of its session. */
 export function formatCliSubscriptionPreference(
+  provider: SubscriptionAuthProvider,
   status: SubscriptionAuthStatus,
 ): string {
   const on = status.preferSubscription;
   let detail = on ? 'sign in required' : 'select to sign in and turn on';
   if (status.signedIn) {
-    detail = subscriptionAccountLabel(status.provider, status);
+    detail = subscriptionAccountLabel(provider, status);
   }
   return joinFacts([on ? 'On' : 'Off', detail]);
 }
@@ -103,7 +105,7 @@ export function buildCliModelAccessItems(
       },
       label: SUBSCRIPTION_AUTH_COPY[provider].subscriptionLabel,
       description: subscription
-        ? formatCliSubscriptionPreference(subscription)
+        ? formatCliSubscriptionPreference(provider, subscription)
         : pendingDescription,
       ...(status === undefined ? { disabled: true } : {}),
     };
@@ -129,7 +131,7 @@ export function buildCliModelAccessItems(
 }
 
 interface CliAccountAccessRow {
-  readonly provider: SubscriptionAuthStatus['provider'];
+  readonly provider: SubscriptionAuthProvider;
   readonly operation: 'sign-in' | 'sign-out';
   readonly label: string;
   readonly description: string;

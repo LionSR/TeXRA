@@ -173,7 +173,6 @@ test('settings across themes and window sizes', async () => {
     await subscription.evaluate((element) => {
       Object.assign(element, {
         auth: {
-          provider: 'chatgpt',
           signedIn: true,
           email: 'researcher@example.org',
           preferSubscription: true,

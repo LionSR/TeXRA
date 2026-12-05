@@ -108,7 +108,6 @@ import { createSessionExitController } from './sessionExitController';
 import { ChatProcessProvider } from './chatProcess';
 import { scopeRunner } from '../scopeRunner';
 
-
 /** A change of a run's approval grants (`policy.set`). */
 type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
 
@@ -496,9 +495,7 @@ export async function runChat(
     activateSkill: chatController.activateSkill,
     getModelSwitchDisabledReason,
   };
-  chat.fork(
-    followModelConnection(services, defaults.reason, modelConnection),
-  );
+  chat.fork(followModelConnection(services, defaults.reason, modelConnection));
 
   // Ink owns the terminal from here: a diagnostic line would land inside
   // the frame it redraws, so the chat's diagnostics go nowhere.

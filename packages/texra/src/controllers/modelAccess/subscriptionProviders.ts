@@ -481,7 +481,6 @@ export function subscriptionAuthStatus(
 > {
   const provider = subscriptionProvider(providerId);
   return Effect.map(provider.getStatus(), (status) => ({
-    provider: providerId,
     signedIn: status.signedIn,
     email: status.email,
     accountId: status.accountId,

@@ -2,16 +2,14 @@
  *  and every host's account surface shows it, and how its account is named. */
 import { Schema } from 'effect';
 
-import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
+import type { SubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
 
 /**
- * Outbound: backend → frontend subscription sign-in status, addressed by
- * provider. One shape for every provider — both carry the same session facts
- * and the same routing preference — so the payload names the provider instead
- * of the command doing it.
+ * Outbound: backend → frontend subscription sign-in status. One shape for
+ * every provider: both carry the same session facts and the same routing
+ * preference. Each holder keys it by its provider.
  */
 export const SubscriptionAuthStatusSchema = Schema.Struct({
-  provider: Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
   signedIn: Schema.Boolean,
   email: Schema.optional(Schema.String),
   accountId: Schema.optional(Schema.String),
@@ -26,7 +24,7 @@ export type SubscriptionAuthStatus =
  * signed-out state until one lands.
  */
 export type SubscriptionAuthStatuses = Readonly<
-  Partial<Record<SubscriptionAuthStatus['provider'], SubscriptionAuthStatus>>
+  Partial<Record<SubscriptionAuthProvider, SubscriptionAuthStatus>>
 >;
 
 /** The names a signed-in session may carry for its account. */
@@ -39,7 +37,7 @@ type SubscriptionAccountNames = Pick<
 const UNNAMED_ACCOUNT = Object.freeze({
   chatgpt: 'your ChatGPT account',
   grok: 'your Grok account',
-} satisfies Record<SubscriptionAuthStatus['provider'], string>);
+} satisfies Record<SubscriptionAuthProvider, string>);
 
 /**
  * How a provider's account is named in user-facing text, from a session, a
@@ -48,7 +46,7 @@ const UNNAMED_ACCOUNT = Object.freeze({
  * recognizes; the account id is the only other identifier a token may carry.
  */
 export function subscriptionAccountLabel(
-  provider: SubscriptionAuthStatus['provider'],
+  provider: SubscriptionAuthProvider,
   account: SubscriptionAccountNames,
 ): string {
   return account.email ?? account.accountId ?? UNNAMED_ACCOUNT[provider];
