@@ -7,7 +7,7 @@
  * Code, Codex) goes through it, so the default, the handling of a level a
  * model lacks, and the report of what was changed are the same everywhere.
  */
-import { Result, Schema } from 'effect';
+import { Array as Arr, Order, Result, Schema } from 'effect';
 import {
   EFFORT_SCALE,
   ModelProvider,
@@ -83,21 +83,15 @@ export function nearestEffort(
   accepted: readonly ReasoningEffort[],
   wanted: ReasoningEffort,
 ): ReasoningEffort | undefined {
-  let best: ReasoningEffort | undefined;
-  for (const effort of accepted) {
-    const distance = Math.abs(rank(effort) - rank(wanted));
-    const bestDistance =
-      best === undefined ? Infinity : Math.abs(rank(best) - rank(wanted));
-    if (
-      distance < bestDistance ||
-      (distance === bestDistance &&
-        best !== undefined &&
-        rank(effort) > rank(best))
-    ) {
-      best = effort;
-    }
-  }
-  return best;
+  const distance = (effort: ReasoningEffort) =>
+    Math.abs(rank(effort) - rank(wanted));
+  const nearestThenHigher = Order.combine(
+    Order.mapInput(Order.Number, distance),
+    Order.mapInput(Order.Number, (effort: ReasoningEffort) => -rank(effort)),
+  );
+  return Arr.isReadonlyArrayNonEmpty(accepted)
+    ? Arr.min(accepted, nearestThenHigher)
+    : undefined;
 }
 
 function snapped(
