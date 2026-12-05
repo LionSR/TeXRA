@@ -47,13 +47,13 @@ import {
 import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 
 // Local file imports
-import { buildAgentWorkspaceOptions } from './agentWorkspaceOptions';
 import { openCodexClient } from './codexImport';
 import { AgentCliEffortSchema } from './agentCliModel';
 import { CODEX_DEFAULT_MODEL, CODEX_MODELS, codexRun } from './codexConfig';
 import { CodexThreads } from './agentCliSessionStores';
 import {
   agentCliTool,
+  buildAgentWorkspaceOptions,
   StreamedToolCards,
   type AgentCliTurn,
 } from './agentCliShared';

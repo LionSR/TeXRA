@@ -55,7 +55,6 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 // Local file imports
-import { buildAgentWorkspaceOptions } from './agentWorkspaceOptions';
 import { ClaudeBackgroundTaskTracker } from './claudeAgentBackgroundTasks';
 import {
   importClaudeAgentSdk,
@@ -65,6 +64,7 @@ import { buildClaudeAgentEnv } from './claudeAgentConfig';
 import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   agentCliTool,
+  buildAgentWorkspaceOptions,
   StreamedToolCards,
   type AgentCliTurn,
 } from './agentCliShared';
