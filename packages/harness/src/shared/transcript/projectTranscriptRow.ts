@@ -105,14 +105,13 @@ export function streamingTextRow(
 function errorFields(
   data: ErrorLogData,
 ): Partial<Record<ErrorDetailKey, string | number>> {
-  const { failure, operation, model } = data;
-  const where = { operation, model };
+  const { failure, operation } = data;
   if (failure === undefined)
-    return { message: data.message, ...where, rawMessage: data.rawMessage };
+    return { message: data.message, operation, rawMessage: data.rawMessage };
   const status = failure.source === 'model' ? failure.status : undefined;
   return {
     message: modelFailureMessage(failure),
-    ...where,
+    operation,
     provider: failure.provider,
     statusCode: status,
     statusText: status === undefined ? undefined : reasonPhrase(status),
