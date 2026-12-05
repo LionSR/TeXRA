@@ -60,26 +60,6 @@ const filled =
   };
 
 /**
- * A cancel reply's status, read as the one fact a caller acts on: only
- * `cancelled` confirms the work stopped. Any other status (still queued or
- * running, or a terminal outcome reached first) leaves the operation
- * observable, so it fails rather than let the caller retire it.
- */
-const confirmCancelled = (
-  operation: RemoteOperation,
-  status: string,
-): Effect.Effect<void, ModelError> =>
-  status === 'cancelled'
-    ? Effect.void
-    : Effect.fail(
-        new ModelError({
-          kind: 'provider-rejection',
-          retryable: false,
-          message: `The background response ${operation.providerResponseId} was not cancelled; it is ${status}.`,
-        }),
-      );
-
-/**
  * The `background` member over one provider's wire. `submit` sends the turn
  * and returns its result when the work already finished; `observe` polls a
  * snapshot (undefined while the work runs) or streams the events; `cancel`
@@ -225,7 +205,20 @@ export function backgroundLifecycle<
     const operation = yield* boundOperation(input, origin);
     const learned = yield* Ref.make<Partial<ModelErrorFields>>({ operation });
     return yield* Effect.scoped(wire.cancel(operation, learned)).pipe(
-      Effect.flatMap((status) => confirmCancelled(operation, status)),
+      // Only `cancelled` confirms the work stopped. Any other status (still
+      // queued or running, or a terminal outcome reached first) leaves the
+      // operation observable, so it fails rather than let the caller retire it.
+      Effect.flatMap((status) =>
+        status === 'cancelled'
+          ? Effect.void
+          : Effect.fail(
+              new ModelError({
+                kind: 'provider-rejection',
+                retryable: false,
+                message: `The background response ${operation.providerResponseId} was not cancelled; it is ${status}.`,
+              }),
+            ),
+      ),
       Effect.mapError(filled(learned)),
     );
   });
