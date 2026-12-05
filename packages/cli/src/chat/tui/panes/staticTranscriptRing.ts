@@ -376,9 +376,7 @@ function trimStaticTranscriptItems(
  */
 function retainedStaticTranscriptTail(
   items: readonly StaticTranscriptItem[],
-  options: {
-    readonly width: number;
-  },
+  width: number,
 ): RingTail {
   if (items.length === 0) {
     return { items, totals: EMPTY_TOTALS, trimmed: false };
@@ -386,7 +384,7 @@ function retainedStaticTranscriptTail(
   const budgets = STATIC_TRANSCRIPT_RING_BUDGETS;
   const headerCount = items[0]?.kind === 'header' ? 1 : 0;
   if (items.length <= headerCount) {
-    const totals = staticTranscriptItemsTotals(items, options.width);
+    const totals = staticTranscriptItemsTotals(items, width);
     return { items, totals, trimmed: false };
   }
 
@@ -394,7 +392,7 @@ function retainedStaticTranscriptTail(
   // a boundary from the neighbour's bottom margin alone, so growing the tail never
   // triggers a second layout pass for an item that is already measured.
   const metricsOf = (item: StaticTranscriptItem): StaticTranscriptItemMetrics =>
-    staticTranscriptItemMetrics(item, options.width);
+    staticTranscriptItemMetrics(item, width);
 
   const headerItem = headerCount > 0 ? items[0] : undefined;
   const headerMarginBottomRows = itemMarginBottomRows(headerItem);
@@ -435,7 +433,7 @@ function retainedStaticTranscriptTail(
       : items.slice(start);
   const retained = trimStaticTranscriptItems(candidateItems, {
     totals: totals.totals,
-    width: options.width,
+    width,
   });
   return {
     items: retained.items,
@@ -598,7 +596,7 @@ function buildScrollback(origin: number, input: ScrollbackInput): Scrollback {
         entry,
       })),
     ],
-    { width },
+    width,
   );
   return {
     ...built,
