@@ -44,8 +44,7 @@ function cleanSessionDescription(text: string): string {
   const cleaned = text
     .trim()
     .replaceAll(/\s*\n\s*/g, ' ')
-    .replaceAll(/^["'`]+|["'`]+$/g, '')
-    .replaceAll(/[.!?…]+$/g, '')
+    .replaceAll(/^["'`]+|["'`.!?…]+$/g, '')
     .trim();
   if (!cleaned) return '';
   if (cleaned.split(/\s+/).length > MAX_DESCRIPTION_WORDS) return '';

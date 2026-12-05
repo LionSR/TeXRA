@@ -103,7 +103,11 @@ function typeOf(
       own.type === undefined && own.properties === undefined
         ? allOf
         : [own, ...allOf];
-    return parts.map((part) => recur(part)).join(' & ');
+    // `&` binds tighter than `|`, so a part that holds a union is wrapped.
+    return parts
+      .map((part) => recur(part))
+      .map((type) => (type.includes('|') ? `(${type})` : type))
+      .join(' & ');
   }
   if (Array.isArray(schema.type))
     return union(schema.type.map((type) => recur({ ...schema, type })));

@@ -743,3 +743,117 @@ is left waits on a decision (2, 12) or a real terminal (5, 11).
   restored `\bibliography` in `latexdiff.ts`.** The first inserts a URL
   origin, which holds no `$`; the second inserts a `\bibliography{…}`
   command read from the source, whose names hold none in practice.
+
+## The 2026-12-05 run
+
+Three read-only sweeps (the harness and llm; the app and the GUI hosts; the
+CLI, scripts, `supabase/functions/` and test support), reading for a wrong
+result on a concrete input as much as for a package. No package swap turned
+up, the tenth run to find none above ten lines. The run closed the oldest
+open package proposal by running its spike, and fixed eleven faults in
+hand-written code. npm's download counts could not be read
+(`api.npmjs.org` is outside the session's network policy).
+
+Refused, with the spike it asked for:
+
+- **`@unified-latex/unified-latex-util-parse` for the LaTeX readers**
+  ([npm](https://www.npmjs.com/package/@unified-latex/unified-latex-util-parse),
+  1.8.4, published 2026-04-03), the note of 2026-11-14, now deleted and
+  recorded as `LATEX-unified-latex-parser` in
+  `.agents/docs/refuted-candidates.json`. It installs 35 packages and adds
+  242 kB minified. A 1.6 MB source with 10,000 `\criticize` calls parsed in
+  15.0 s against the scanner's 6 ms, and the scanner runs at every edit. An
+  argument node has no position. Over fifteen cases the spans agree on
+  eleven; the parser is right on three the scanner gets wrong (a
+  commented-out call, a call inside `\verb`, a brace inside a comment) and
+  wrong on one (two groups and a bare word read as three arguments).
+
+Landed:
+
+- **A skill's directory was inserted as a replacement pattern**
+  (`formatRuntimeSkillActivation`,
+  `packages/harness/src/skills/runtimeSkills.ts`): the fourth site of the
+  fault fixed on 2026-12-04. A skill in `/srv/cost$$/x` was told its files
+  are in `/srv/cost$/x`.
+- **cmd.exe escaping doubled one backslash of a run**
+  (`packages/harness/src/utils/system/windowsCommandLine.ts`). The two
+  patterns were copied from **cross-spawn** 7.0.6
+  ([npm](https://www.npmjs.com/package/cross-spawn)), where a lazy capture
+  inside a lookahead always holds a single backslash: `a\\"b` left four
+  backslashes before the quote, which then ends the argument, and `x\\`
+  left three, which escapes the closing quote. One pattern doubles the
+  whole run, anchored at its head so the scan stays linear. The package has
+  the same fault, so taking it (declined on 2026-11-23) would not have
+  helped.
+- **A session label kept a closing quote** when the model wrote
+  `"Fixing the parser".`: quotes were removed before the period.
+- **A union inside an `allOf` was printed without parentheses** in a tool's
+  declaration (`typeOf`, `packages/harness/src/tools/codemode/declarations.ts`):
+  `A | B & C` reads as `A | (B & C)`.
+- **A `\ref`, `\cref` or `\eqref` inside math showed as
+  `@@LATEX−REF−0@@`** in the progress view. The reference is set aside as a
+  placeholder before markdown-it parses, and KaTeX typeset the placeholder
+  one character at a time, so nothing restored it. A math token gets the
+  command back before it renders, and three KaTeX macros print the label.
+- **latexdiff's blank-line repair in `align` did not match CRLF output**
+  (`DIF_MARKUP_FIXES`, `packages/texra/src/latex/latexdiff.ts`).
+- **A TikZ figure's label named its file as written**
+  (`createStandalone`, `packages/texra/src/latex/tikzPictures.ts`):
+  `fig/overview` failed the whole command, and `fig:overview` names a
+  stream of the file `fig` on Windows. Characters outside letters, digits,
+  `.`, `-` and `_` become `_`, so the files of `fig:overview` are now
+  `fig_overview.tex` and `.pdf` on every platform.
+- **The plan usage chip rounded to 100% and 0%**, which
+  `subscriptionQuotaUsed` rules out for a window not used up or just
+  started.
+- **An approval printed the control characters of what it asked about.**
+  The headless prompt gave a command, a question or a diff to readline as
+  written: after `\r` and an erase sequence the line a person approved was
+  not the command that ran. In the TUI, Ink 8 removes cursor and erase
+  sequences and prints an OSC sequence, so the part of a command inside one
+  was not shown. `visibleControlText` writes each control character out
+  (`\x1b`); removing a sequence, as `safeTerminalText` does, would hide the
+  same text.
+- **The API report's export order followed the machine's locale**
+  (`scripts/check-api-report.mjs`): under `LANG=cs_CZ` the committed reports
+  read as changed. It names `en`, which is the order they are in.
+- **Two doc gates**: `check-proposal-status.mjs` missed a frontmatter
+  `status:` in a CRLF checkout (the closing `---` was compared untrimmed),
+  and `docs/scripts/check-root-docs.mjs` read the names of Markdown files
+  under `docs/node_modules`.
+
+### Open after 2026-12-05
+
+Items 2, 5, 11 and 12 are unchanged.
+
+14. **The other request cards print an OSC sequence too.** The bash card is
+    fixed; the question card (`UserQuestion.tsx`: the question, its context,
+    an option's label and description), the plugin trust review, a plan's
+    objective, an agent proposal, the retry card's error, the subagent list's
+    description and the resume list's title take text a model or a plugin
+    wrote and reach Ink without `safeTerminalText`. None of them hides what
+    is approved as the bash card did, but `ESC ] 52` writes the clipboard on
+    a terminal that allows it. `ScrollableModalText` cannot clean its text:
+    the reader pane passes it styled text. The owner is where a request's
+    payload becomes card text; an option's label is also the value the
+    answer returns, so the payload itself must stay as it is.
+15. **markdown-it-texmath inserts KaTeX's output as a replacement pattern**
+    (`rule.tmpl.replace(/\$1/, …)`, version 1.0.0): a `$&` or `$1` in the
+    rendered HTML is read as one. KaTeX's output for `\$\&` holds no such
+    pair today. It is the package's own line; report it upstream if a case
+    turns up.
+
+### Checked and declined on 2026-12-05
+
+- **Item 2 again, acorn for `readDeclarations`.** One more reason against:
+  the header reader accepts strictly less than any engine, and a parser
+  would refuse or accept a file by acorn's grammar where the script sandbox
+  runs QuickJS's. Still the owner's call.
+- **A comment-aware `findBraceBalancedMacroCalls`.** The spike's three
+  differences are real, but the `annotate` program writes each annotation
+  into compiled text, and a commented-out one is decorated, not acted on.
+- **A trailing dot in a blocked sign-up domain**
+  (`supabase/functions/before-user-created/emailPolicy.ts`): whether such an
+  address passes the checks before this one was not established.
+- **A quote in the path of `VACUUM INTO`** in two test-support files: a
+  temporary directory under a user name with an apostrophe.

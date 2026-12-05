@@ -328,7 +328,9 @@ function apiReports(rootDir) {
       const moduleSymbol = checker.getSymbolAtLocation(sourceFile);
       const exports = checker
         .getExportsOfModule(moduleSymbol)
-        .toSorted((left, right) => left.name.localeCompare(right.name));
+        // English order on every machine: the report is committed, and
+        // the default locale follows `LANG` (Czech sorts `ch` after `h`).
+        .toSorted((left, right) => left.name.localeCompare(right.name, 'en'));
       const lines = exports.map((symbol) =>
         reportLine(symbol.name, describe(checker, symbol)),
       );

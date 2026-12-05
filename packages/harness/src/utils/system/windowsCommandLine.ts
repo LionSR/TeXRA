@@ -6,15 +6,20 @@ import which from 'which';
 
 import { isPathName } from '@utils/system/platformPaths';
 
-// cross-spawn's cmd.exe escaping: quote each argument (doubling the
-// backslashes that precede a quote or the closing quote), then caret-escape
-// the cmd metacharacters; a `.cmd`/`.bat` shim re-parses its line, so twice.
+// cmd.exe escaping: quote each argument, then caret-escape the cmd
+// metacharacters; a `.cmd`/`.bat` shim re-parses its line, so twice.
 const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
+
+// Every backslash of a run that precedes a quote or the closing quote is
+// doubled, so the program reads the run as written and the quote as a quote
+// (cross-spawn 7.0.6 doubles only the last one). The lookbehind starts a
+// match only at the head of a run, which keeps the scan linear.
+const BACKSLASHES_BEFORE_QUOTE = /(?<!\\)(\\+)(?="|$)/g;
 
 function escapeCmdArgument(arg: string): string {
   const quoted = `"${arg
-    .replaceAll(/(?=(\\+?)?)\1"/g, '$1$1\\"')
-    .replace(/(?=(\\+?)?)\1$/, '$1$1')}"`;
+    .replaceAll(BACKSLASHES_BEFORE_QUOTE, '$1$1')
+    .replaceAll('"', '\\"')}"`;
   return quoted.replaceAll(CMD_META, '^$1').replaceAll(CMD_META, '^$1');
 }
 

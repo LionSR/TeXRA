@@ -69,17 +69,24 @@ export function subscriptionQuotaTone(
   return undefined;
 }
 
-/** A window's usage as every host words it, the percent used: "30% used".
- *  A window that has started reads at least 0.1%, and one not yet used up
- *  at most 99.9%, so rounding never says "0%" or "100%" when it is not. */
+/** The percent of a window used, as every host prints it: to one decimal.
+ *  A window that has started reads at least 0.1, and one not yet used up
+ *  at most 99.9, so rounding never says 0 or 100 when it is not. */
+export function subscriptionQuotaPercent(
+  window: Pick<SubscriptionUsageWindow, 'percentUsed'>,
+): number {
+  const { percentUsed } = window;
+  const rounded = Math.round(percentUsed * 10) / 10;
+  if (percentUsed > 0 && rounded === 0) return 0.1;
+  if (percentUsed < 100 && rounded === 100) return 99.9;
+  return rounded;
+}
+
+/** A window's usage as every host words it, the percent used: "30% used". */
 export function subscriptionQuotaUsed(
   window: Pick<SubscriptionUsageWindow, 'percentUsed'>,
 ): string {
-  const { percentUsed } = window;
-  let rounded = Math.round(percentUsed * 10) / 10;
-  if (percentUsed > 0 && rounded === 0) rounded = 0.1;
-  if (percentUsed < 100 && rounded === 100) rounded = 99.9;
-  return `${rounded}% used`;
+  return `${subscriptionQuotaPercent(window)}% used`;
 }
 
 /** When a window still running at `now` (`currentUsageWindows`) resets. */

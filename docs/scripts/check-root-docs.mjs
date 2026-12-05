@@ -19,7 +19,7 @@
 // sub-project.
 
 import { existsSync, readdirSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   publicRootDocs,
@@ -178,7 +178,9 @@ const duplicateDateSuffixes = TIMESTAMPED_DIRS.flatMap((dir) =>
   markdownFilesUnder(join(docsDir, dir)),
 ).filter((file) => TRAILING_DATE_SUFFIX.test(basename(file)));
 
+// The docs' own files: an installed package may ship an `audit.md`.
 const misplacedInternalDocs = markdownFilesUnder(docsDir)
+  .filter((file) => !SYSTEM_ENTRIES.has(relative(docsDir, file).split(sep)[0]))
   .filter((file) => INTERNAL_DOC_MARKER.test(basename(file)))
   .filter((file) => !TIMESTAMP_PREFIX.test(basename(file)));
 

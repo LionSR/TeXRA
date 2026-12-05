@@ -327,7 +327,9 @@ first, as its phase 7).
 3. **Programs.** Phase 4 merged (#15091). Phase 5 follows on the owner's answer
    to question 1; its slices that do not depend on the answer can be
    prepared.
-4. **Evidence that needs no key**: the `unified-latex` spike, the tar
+4. **Evidence that needs no key**: the `unified-latex` spike (run on
+   2026-12-05 and refused: `LATEX-unified-latex-parser` in
+   `refuted-candidates.json`), the tar
    stream spike, the `EARLIER_RUNS` scan and the cold-read measurements, the
    packaged smoke before the banner script stops rebuilding `__dirname`.
 5. **Correct the notes**: mark the stale items. Last, because every pull

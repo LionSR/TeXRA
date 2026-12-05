@@ -949,6 +949,20 @@
           "signature": "const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* ( input: ResolvedTurn, origin: ModelOrigin & { readonly protocol: 'anthropic-messages' }, config: AnthropicMessagesConfiguration, uploads: UploadCache, ) {…})"
         }
       ]
+    },
+    {
+      "id": "LATEX-unified-latex-parser",
+      "candidate": "Read LaTeX source through @unified-latex/unified-latex-util-parse (an AST with source positions) in place of the comment stripper, the package and class readers and the brace-balanced \\criticize scanner",
+      "why": "Spiked on 2026-12-05 against version 1.8.4, with \\criticize registered as three mandatory arguments. It installs 35 packages, none in the lockfile, and adds 242 kB minified to a host bundle. A 1.6 MB source with 10,000 annotations parsed in 15.0 s where the scanner takes 6 ms, and the scanner runs on every edit for the editor's decorations. An argument node carries no position, so the end of a call must be rebuilt from its last child and cannot be for an empty argument. Fifteen cases were compared: the spans agree on plain, nested, spaced, adjacent and math-mode calls and on five kinds of broken draft, and differ on four. The parser skips a commented-out call and one inside \\verb, and reads past a brace inside a comment, which are the three it gets right; and it takes the next bare word as the third argument of a call written with two groups, where the scanner finds no call. Since the note was written its other readers went away with the latex-extract plugin: the scanner (93 lines, one caller) and a 68-line module of three patterns are what is left to replace.",
+      "ruling": ".agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md#the-2026-12-05-run",
+      "reopenWhen": "a reader needs the structure of a document (environments, sections, nested arguments of macros it does not name) and not a named macro's braces, or the parser's cost per megabyte falls to what an edit can wait for",
+      "symbols": [
+        {
+          "file": "packages/texra/src/latex/braceBalancedMacro.ts",
+          "symbol": "findBraceBalancedMacroCalls",
+          "signature": "export function findBraceBalancedMacroCalls(source: string, macroName: string, argCount: number): BraceMacroCall[]"
+        }
+      ]
     }
   ]
 }

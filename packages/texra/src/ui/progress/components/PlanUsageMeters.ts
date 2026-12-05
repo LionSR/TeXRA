@@ -24,6 +24,7 @@ import {
   limitingUsageWindow,
   planUsageName,
   subscriptionQuotaTone,
+  subscriptionQuotaPercent,
   subscriptionQuotaUsed,
   subscriptionUsageUnavailable,
   subscriptionUsageWindowLabel,
@@ -142,7 +143,7 @@ export class PlanUsageMeters extends TexraElement {
     const toneClass = tone === undefined ? '' : `tone-${tone}`;
     return html`<span class="chip ${toneClass}">
       ${planUsageName(usage)} ${renderMeterBar(window.percentUsed, tone)}
-      <span class="chip-percent">${Math.round(window.percentUsed)}%</span>
+      <span class="chip-percent">${subscriptionQuotaPercent(window)}%</span>
     </span>`;
   }
 

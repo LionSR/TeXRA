@@ -75,6 +75,18 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
       configured.core.ruler.before('normalize', 'katex_fresh_macros', () => {
         katexOptions.macros = { ...katexMacros };
       });
+      // KaTeX typesets a math token's text, so a reference set aside inside
+      // one is put back as its command before the token renders.
+      configured.core.ruler.push('katex_reference_sources', (state) => {
+        const restore: unknown = state.env?.restoreLatexReferenceSources;
+        if (typeof restore !== 'function') return;
+        for (const token of state.tokens.flatMap((block) => [
+          block,
+          ...(block.children ?? []),
+        ])) {
+          if (token.tag === 'math') token.content = restore(token.content);
+        }
+      });
       addDisplayMathParagraphInterruptions(configured);
       return configured;
     },

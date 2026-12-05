@@ -4,6 +4,11 @@
  */
 
 export const katexMacros = Object.freeze({
+  // A reference inside math reads as its label; KaTeX numbers nothing.
+  '\\ref': '\\text{#1}',
+  '\\cref': '\\text{#1}',
+  '\\eqref': '(\\text{#1})',
+
   // Calculus shortcuts
   '\\der': '\\partial',
   '\\na': '\\nabla',
