@@ -17,7 +17,7 @@ import {
   CliPromptFailed,
   writeTextStderr,
 } from '../platform/logSinks';
-import { safeTerminalText } from '../terminal/terminalText';
+import { safeTerminalText, visibleControlText } from '../terminal/terminalText';
 
 const CHANNEL = 'cli.approval';
 
@@ -54,9 +54,15 @@ interface CliPromptRequest {
   readonly prompt: string;
 }
 
+// The summary holds text a model or a plugin wrote (a command, a question,
+// a diff), and readline writes its prompt as given: a control sequence in
+// it could erase the line a person is asked to approve, so each is written
+// out.
 const askCliApprovalQuestion = (request: CliPromptRequest) =>
   askCliQuestion(
-    request.summary ? `${request.summary}\n${request.prompt}` : request.prompt,
+    request.summary
+      ? `${visibleControlText(request.summary)}\n${request.prompt}`
+      : request.prompt,
   );
 
 type PromptDecision = Extract<

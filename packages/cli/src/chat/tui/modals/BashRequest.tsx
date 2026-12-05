@@ -1,5 +1,6 @@
 import { Text, useWindowSize } from 'ink';
 
+import { visibleControlText } from '@cli/runtime/terminal/terminalText';
 import { COLOR_WARNING } from '@cli/tui/ui/colors';
 import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 
@@ -48,7 +49,9 @@ export function BashRequest(props: BashRequestProps): React.JSX.Element {
             marginWhenSpacious={!cwdLine}
             rows={bodyRows - (cwdLine ? 1 : 0)}
             scrollHint="scroll command"
-            text={props.payload.command}
+            // Ink removes cursor and erase sequences and prints an OSC
+            // sequence, which hides the part of the command inside it.
+            text={visibleControlText(props.payload.command)}
             width={commandWidth}
           />
         </>

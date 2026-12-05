@@ -18,6 +18,20 @@ export function safeTerminalText(text: string): string {
     .join('\n');
 }
 
+/**
+ * `text` with each control character written out (`\x1b`), line breaks
+ * kept. For what a person is asked to approve: removing a control sequence
+ * would hide the text inside it (an OSC sequence holds any), and printing it
+ * lets it erase the line.
+ */
+export function visibleControlText(text: string): string {
+  return normalizeLineEndings(text).replaceAll(
+    // eslint-disable-next-line no-control-regex -- control characters are the subject
+    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g,
+    (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`,
+  );
+}
+
 function normalizeColumns(width: number): number {
   if (!Number.isFinite(width)) {
     throw new TypeError('Terminal width must be finite.');
