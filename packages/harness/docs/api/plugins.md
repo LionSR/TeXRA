@@ -690,7 +690,7 @@ process shares the one definition, and none can change it for the
 others.
 
 ```ts
-const definePlugin: <ROut = never>(plugin: PluginDefinition<ROut>) => Plugin
+const definePlugin: <RProcess = never, RSession = never>(plugin: PluginDefinition<RProcess, RSession>) => Plugin
 ```
 
 ## defineTool
@@ -1518,21 +1518,24 @@ type PluginContext = Context.Context<never>;
 
 ## PluginDefinition
 
-A plugin as its author writes it: its tools, layers and probe may
-require `ROut`, the services its own layers serve, beside the harness's.
-`definePlugin` checks that at compile time (a tool that needs a service no
-layer of its plugin serves does not compile) and erases it: the table
-holds every plugin alike, and the step that pins a plugin provides its
-layers' services to its calls.
+A plugin as its author writes it: its tools may require `RProcess`, the
+services its process layer serves, and `RSession`, those its session layer
+serves, beside the harness's. `definePlugin` checks that at compile time
+(a tool that needs a service neither layer of its plugin serves does not
+compile) and erases them: the table holds every plugin alike, and the step
+that pins a plugin provides both its layers' services to its calls.
 
 ```ts
-interface PluginDefinition<ROut> extends Omit<
+interface PluginDefinition<RProcess, RSession = never> extends Omit<
   Plugin,
   'tools' | 'processLayer' | 'sessionLayer' | 'availability'
 > {
-  readonly tools?: readonly ITool<Error, PluginToolServices | ROut>[];
-  readonly processLayer?: ProcessPluginLayer<ROut>;
-  readonly sessionLayer?: Layer.Layer<ROut, never, PluginHold>;
+  readonly tools?: readonly ITool<
+    Error,
+    PluginToolServices | RProcess | RSession
+  >[];
+  readonly processLayer?: ProcessPluginLayer<RProcess>;
+  readonly sessionLayer?: Layer.Layer<RSession, never, PluginHold>;
   /** Probed outside any step, whether or not the plugin is on: it may
    *  require only the process's probe services. Its own process services
    *  are offered while its layer is up, read with `Effect.serviceOption`. */

@@ -2,7 +2,7 @@
  * The reads of a run's rows, for every reader but the run state and the
  * session view (those apply their shared rows through `runRows.ts`): each
  * read of {@link RUN_ROW_READS} names the kinds it selects and folds those
- * rows, typed as them, into what it answers (`foldRunRows`). A run's record
+ * rows, typed as them, into what it answers (`SessionLog.runRows`). A run's record
  * (`RunRows`) is its record rows applied one at a time by {@link recordAfter},
  * the one statement of the record's rules, whoever reads it. Beside them: a
  * row as the decision of a request (`isRequestDecision`), and where a row
@@ -135,9 +135,9 @@ export function reportRecipients(
 
 /**
  * The reads of a run's rows, by what each answers: its input (`Inbox.read`)
- * with the lifecycle that bounds it and the runs it works for, its requests, its
- * lifecycle rows, its plugin facts, its calls' results, a script's calls with their results, and its
- * positions. A store reads one through its type index and folds it
+ * with the lifecycle that bounds it and the runs it works for, its requests,
+ * its plugin facts, its calls' results, a script's calls with their results,
+ * and its positions. A store reads one through its type index and folds it
  * (`SessionLog.runRows`), so no reader names a row kind.
  */
 export const RUN_ROW_READS = Object.freeze({
@@ -168,9 +168,6 @@ export const RUN_ROW_READS = Object.freeze({
   requests: rowRead(['request.opened', 'request.decided'], (rows) => ({
     requests: sharedRowsFrom(rows).requests,
   })),
-  lifecycle: rowRead(['run.activate', 'run.end'], (lifecycles) => ({
-    lifecycles,
-  })),
   facts: rowRead(['plugin.fact'], (rows) => ({
     facts: Object.fromEntries(rows.map((row) => [factName(row), row])),
   })),
@@ -195,20 +192,6 @@ export type RunRowRead = keyof typeof RUN_ROW_READS;
 export type RunRowsRead<R extends RunRowRead> = ReturnType<
   (typeof RUN_ROW_READS)[R]['fold']
 >;
-
-/** Read `read` over `rows`: the rows of its kinds among them, applied. */
-export function foldRunRows<R extends RunRowRead>(
-  read: R,
-  rows: readonly SessionRow[],
-): RunRowsRead<R> {
-  const { kinds, fold } = RUN_ROW_READS[read];
-  const selected: readonly string[] = kinds;
-  // cast: the rows kept are of the read's kinds, which its fold takes;
-  // TypeScript cannot tie a generic key to its own entry's parameter.
-  return (fold as (rows: readonly SessionRow[]) => RunRowsRead<R>)(
-    rows.filter((row) => selected.includes(row.type)),
-  );
-}
 
 /** The kinds a run's record reads: what a store selects to read a record.
  *  {@link recordAfter} has a case for each and for no other, which the

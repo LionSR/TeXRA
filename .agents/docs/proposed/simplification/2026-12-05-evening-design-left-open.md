@@ -169,15 +169,14 @@ Open:
    (`packages/texra/src/controllers/server/service.ts:289`), but scanning
    for rows that do not decode means decoding every row, so it needs a
    design first.
-3. **The run listing reads the listing twice.** `listRuns`
-   (`packages/harness/src/agent/storage/runListing.ts:28`, `:29`) replays
-   the listing into a view and reads it again (`SessionLog.listing`, its
-   one caller) for each run's `run.config`, which the view does not hold;
-   and `texra history list` (`packages/cli/src/runtime/history.ts:153`)
-   replays it a third time beside `listRuns` for a status key. The per-run
-   `facts` read could give the config, but a run whose facts fail to read
-   keeps its listing row only through the listing's config
-   (`packages/harness/test/agent/storage/RunListing.vitest.ts`).
+3. **`texra history list` replays the listing beside `listRuns`**
+   (`packages/cli/src/runtime/history.ts:153`) for a status key. Its other
+   half landed on 2026-12-06: `listRuns` reads each run's `run.config`
+   from the listing (`SessionLog.configs`) instead of the whole listing a
+   second time, still from the listing so a run whose facts fail to read
+   keeps its listing row
+   (`packages/harness/test/agent/storage/RunListing.vitest.ts`). See
+   `2026-12-06-natives-left-open.md`.
 
 Checked and left:
 

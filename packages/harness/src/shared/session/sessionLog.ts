@@ -10,6 +10,7 @@ import type {
   CommitOrdinal,
   DisplayRow,
   RunEnd,
+  RunRecord,
   SessionRow,
 } from '@shared/schemas';
 import type { Effect, Stream, SubscriptionRef } from 'effect';
@@ -71,10 +72,12 @@ export interface SessionLogShape {
   /** The current commit ordinal: where a new reader starts its {@link tail}. */
   now(): CommitOrdinal;
   /** A run's history rows, the kinds its state reads, in seq order; with
-   *  `fromSeq`, only those from that seq on. */
+   *  `fromSeq`, only those from that seq on, and with `through`, up to that
+   *  seq alone (a row past it is never read). */
   history(
     id: RunId,
     fromSeq?: number,
+    through?: number,
   ): Effect.Effect<readonly SessionRow[], DatabaseReadFailed>;
   /** What one read (`RUN_ROW_READS`) makes of the rows of its kinds, read
    *  through the type index of a run's aggregate; with `through`, of its
@@ -105,8 +108,8 @@ export interface SessionLogShape {
     fromCommit: CommitOrdinal,
     drained?: SubscriptionRef.SubscriptionRef<CommitOrdinal>,
   ): Stream.Stream<DisplayRow, DatabaseReadFailed>;
-  /** The cold listing (`Database.readListing`). */
-  listing(): Effect.Effect<readonly DisplayRow[], DatabaseReadFailed>;
+  /** Each run's latest configuration (`Database.readListedConfigs`). */
+  configs(): Effect.Effect<ReadonlyMap<RunId, RunRecord>, DatabaseReadFailed>;
   /** Set when opening the store moved a damaged file aside; the host that
    *  opened the session presents it once. */
   readonly movedAside: SessionStoreMovedAside | null;

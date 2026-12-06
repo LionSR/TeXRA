@@ -27,6 +27,7 @@ import {
   findClaudeBinaryPath,
   importClaudeAgentSdk,
 } from './claudeAgentImport';
+import { CliBinaries, cliBinariesLayer } from './vendorPackages';
 import type { TexraPlugin } from '../registry';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
@@ -42,7 +43,7 @@ const CLAUDE_CODE_INSTALL: InstallCommands = {
 };
 
 export const claudeAgent: TexraPlugin = texraPlugin({
-  ...definePlugin<ClaudeAgentSessions>({
+  ...definePlugin<CliBinaries, ClaudeAgentSessions>({
     // ID kept as `claude-agent` for back-compat with persisted disabled-tool
     // preferences. The user-facing name has been rebranded to "Claude Code CLI"
     // and the tool name string is `claude_code`, but the persistence key is
@@ -51,6 +52,8 @@ export const claudeAgent: TexraPlugin = texraPlugin({
     tools: [ClaudeAgentTool],
     toggle: 'off',
     sessionLayer: claudeAgentSessionsLayer,
+    // The binary found, kept while the plugin is on.
+    processLayer: { layer: cliBinariesLayer },
     availability: {
       check: Effect.fn('claudeAgent.availability')(function* () {
         const status = yield* probeSdkBinaryStatus({
