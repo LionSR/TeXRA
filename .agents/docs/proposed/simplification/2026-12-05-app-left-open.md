@@ -118,7 +118,11 @@ spelled twice.
 
 ### Open
 
-1. **`LatexToolingController.ts` is a module of two single-reader
+1. **Landed 2026-12-06: the two functions are the LaTeX page's, in
+   `settingsToolCommands.ts`; the file is gone, the detection failure logs
+   on `SETTINGS_LOG_CHANNEL`, and the suite is
+   `packages/texra/test/controllers/SettingsToolCommands.vitest.ts`.**
+   **`LatexToolingController.ts` is a module of two single-reader
    functions.** `isAllowedLatexInstallCommand` (line 41) and
    `detectLatexSettingsStatus` (line 49) are read only by
    `packages/texra/src/controllers/settingsView/settingsToolCommands.ts`,
