@@ -15,7 +15,7 @@ export const appNamespaceLayer = Layer.succeed(AppNamespace)(
 );
 export { databaseLayer } from '@controllers/session/databaseLayer';
 export { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
-export { SessionWorkspace } from '@shared/session/sessionWorkspace';
+export { SessionWorkspace } from '@controllers/session/sessionWorkspace';
 export { Database, GlobalDatabase } from '@shared/session/database';
 export { SessionRowSchema } from '@shared/schemas';
 export {

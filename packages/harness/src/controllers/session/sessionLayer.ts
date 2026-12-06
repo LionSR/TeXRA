@@ -78,7 +78,7 @@ import {
   sessionInputsLayer,
   TextChunkSource,
 } from './sessionInputsLayer';
-import { SessionWorkspace } from '@shared/session/sessionWorkspace';
+import { SessionWorkspace } from './sessionWorkspace';
 
 const CHANNEL = 'sessionLayer';
 
