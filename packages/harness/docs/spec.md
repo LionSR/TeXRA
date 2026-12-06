@@ -788,10 +788,10 @@ its row, interrupts the fiber and refuses the resume
 the previous process's or the activation that was committing as the stop
 landed, end cancelled with the stop's reason
 (`agent/runtime/runRegistry.ts#endUnopened`). A child an open call of its parent
-owns resumes through that parent (`agent/runtime/resumeRun.ts#owningCall`; a
-resume a wake took follows it itself, whoever opened it,
-`agent/followUp/ToolUseFollowUp.ts#wakeRun`, and the package's resume through
-`effect/sessionPrograms.ts#redirectedFrom`).
+owns resumes through that parent (`agent/runtime/resumeRun.ts#owningCall`),
+which one function follows for every resume that asks for the run
+(`agent/runtime/resumeRun.ts#resumeOwner`: a wake's, a person's answer's and
+the package's, whose handle names the child in `redirectedFrom`).
 
 The activation is one transaction: it folds the stored rows and commits a
 `request.decided` `cancel` for every request the previous process left open,
