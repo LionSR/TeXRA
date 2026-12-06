@@ -12,16 +12,18 @@ import {
   type BackendProviderId,
   OPENAI_DEFAULT_ENDPOINT,
 } from '../providers/providerPlugins.js';
-import type { ConfigurationOf, Facts } from './configuration.js';
-
-type ResponsesConfiguration = ConfigurationOf<'openai-responses'>;
+import type { Facts } from './configuration.js';
+import type { OpenAIResponsesConfiguration } from '../turn.js';
 
 /**
  * OpenAI's own endpoint (the API or a ChatGPT plan): it routes its prompt
  * cache by `prompt_cache_key` and takes `developer` messages mid-run.
  */
 export const onOpenAiEndpoint = (
-  configuration: Pick<ResponsesConfiguration, 'requestDialect' | 'deployment'>,
+  configuration: Pick<
+    OpenAIResponsesConfiguration,
+    'requestDialect' | 'deployment'
+  >,
 ): boolean =>
   configuration.requestDialect.kind === 'chatgpt' ||
   (configuration.requestDialect.kind === 'openai' &&
@@ -29,12 +31,12 @@ export const onOpenAiEndpoint = (
 
 /** The request fields a vendor route sets for itself. */
 interface VendorFields extends Pick<
-  ResponsesConfiguration,
+  OpenAIResponsesConfiguration,
   'supportsForcedToolChoice'
 > {
   readonly stores: boolean;
   readonly temperature: number | null;
-  readonly reasoning: ResponsesConfiguration['defaults']['reasoning'];
+  readonly reasoning: OpenAIResponsesConfiguration['defaults']['reasoning'];
 }
 
 /**
@@ -45,7 +47,7 @@ interface VendorFields extends Pick<
 function vendorRoute(
   { base, controls, acceptedEfforts }: Facts,
   fields: VendorFields,
-): ResponsesConfiguration {
+): OpenAIResponsesConfiguration {
   return {
     ...base,
     protocol: 'openai-responses',
@@ -67,14 +69,16 @@ function vendorRoute(
 
 /** A reasoning request that names only its effort. */
 const effortOnly = (
-  effort: ResponsesConfiguration['allowedReasoningEfforts'][number] | null,
+  effort:
+    | OpenAIResponsesConfiguration['allowedReasoningEfforts'][number]
+    | null,
 ) => ({ effort, mode: null, summary: null });
 
 /**
  * The Responses route of OpenAI, xAI and Meta on their own endpoints, and of
  * the ChatGPT subscription's Codex backend.
  */
-function firstPartyResponses(facts: Facts): ResponsesConfiguration {
+function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
   const { base, config, controls, spec, effort } = facts;
   const { route, options } = spec;
   const reasoning =
@@ -162,7 +166,9 @@ type ResponsesProviderId = {
  * compile until its row says which route it binds.
  */
 const RESPONSES_ROUTES: {
-  readonly [P in ResponsesProviderId]: (facts: Facts) => ResponsesConfiguration;
+  readonly [P in ResponsesProviderId]: (
+    facts: Facts,
+  ) => OpenAIResponsesConfiguration;
 } = {
   openai: firstPartyResponses,
   xai: firstPartyResponses,
@@ -223,7 +229,9 @@ const RESPONSES_ROUTES: {
  * The Responses configuration of the provider's route. `configurationFor`
  * reaches this case only for a provider `BACKEND_PROTOCOLS` maps to it.
  */
-export function responsesConfiguration(facts: Facts): ResponsesConfiguration {
+export function responsesConfiguration(
+  facts: Facts,
+): OpenAIResponsesConfiguration {
   // cast: a Responses backend, by the protocol lookup that chose this case.
   const provider = facts.config.provider as ResponsesProviderId;
   return RESPONSES_ROUTES[provider](facts);

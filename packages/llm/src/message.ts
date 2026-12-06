@@ -339,8 +339,11 @@ function plainContent(
  *   switch) replays as plain content, without that model's reasoning, item
  *   ids or refusal marking, none of which the new model can take. An
  *   assistant entry that leaves nothing is dropped, and the user entries it
- *   separated are joined. Another protocol's evidence passes through for the
- *   codec to refuse.
+ *   separated are joined;
+ * - what another protocol wrote, or no model, replays only as plain text
+ *   and calls: a reasoning part or provider evidence there is an invalid
+ *   request, so a codec sees reasoning and evidence only from the turn's
+ *   own origin.
  *
  * Below the resolved turn, so the recorded request is not what changes.
  */
@@ -379,13 +382,26 @@ export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
       next = { role: 'tool', answered };
     } else if (
       message.role === 'assistant' &&
-      message.origin?.protocol === turn.protocol &&
       !sameModelOrigin(message.origin, turn)
     ) {
-      const content = plainContent(message);
-      dropped = content.length === 0;
-      if (dropped) continue;
-      next = { ...message, content };
+      if (message.origin?.protocol !== turn.protocol) {
+        if (
+          message.content.some(
+            (part) => part.kind === 'reasoning' || part.evidence != null,
+          )
+        )
+          return yield* new ModelError({
+            kind: 'invalid-request',
+            message:
+              'Content another protocol wrote replays only as plain text and calls, without its reasoning or provider evidence.',
+          });
+        next = message;
+      } else {
+        const content = plainContent(message);
+        dropped = content.length === 0;
+        if (dropped) continue;
+        next = { ...message, content };
+      }
     } else next = message;
     const previous = out.at(-1);
     if (dropped && next.role === 'user' && previous?.role === 'user') {

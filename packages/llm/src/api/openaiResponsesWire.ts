@@ -11,7 +11,6 @@ import { Effect, Schema, SchemaGetter, Struct } from 'effect';
 import type OpenAI from 'openai';
 
 import { CountSchema } from '../protocol.js';
-import { ResponsesUsageSchema } from './openaiResponsesUsage.js';
 import { uploadedFileSchema } from './uploadCache.js';
 
 // Each literal list below is checked against the SDK's own type, so an
@@ -94,6 +93,42 @@ const OutputItemSchema = Schema.Union([
 ]);
 /** One decoded output item. */
 export type OutputItem = typeof OutputItemSchema.Type;
+
+/** One Responses usage receipt, as OpenAI and xAI report it. */
+const ResponsesUsageSchema = Schema.Struct({
+  input_tokens: CountSchema,
+  output_tokens: CountSchema,
+  // Zhipu reports no total.
+  total_tokens: Schema.optional(CountSchema),
+  input_tokens_details: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        cached_tokens: Schema.optional(Schema.NullOr(CountSchema)),
+        cache_write_tokens: Schema.optional(Schema.NullOr(CountSchema)),
+        // The writes by the cache lifetime requested; what each lifetime
+        // costs is the catalog's (llm-zoo `cacheWriteFactors`).
+        cache_write_tokens_details: Schema.optional(
+          Schema.NullOr(
+            Schema.Struct({
+              ttl_30m_tokens: CountSchema,
+              ttl_12h_tokens: CountSchema,
+            }),
+          ),
+        ),
+      }),
+    ),
+  ),
+  output_tokens_details: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        reasoning_tokens: Schema.optional(Schema.NullOr(CountSchema)),
+      }),
+    ),
+  ),
+  // xAI's final cost; only its receipts carry the key, and its
+  // `output_tokens` exclude the reasoning tokens it bills on top.
+  cost_in_usd_ticks: Schema.optional(Schema.NullOr(CountSchema)),
+});
 
 /** A response snapshot: identity, status, output items and usage. */
 export const ResponseSchema = Schema.Struct({

@@ -20,6 +20,8 @@ import {
   responsesConfiguration,
 } from './responsesConfiguration.js';
 import {
+  type AnthropicMessagesConfiguration,
+  type ConfigurationOf,
   type ModelConfiguration,
   ThinkingLevelSchema,
   backgroundCapable,
@@ -27,11 +29,6 @@ import {
 import type { BindSpec } from '../node.js';
 
 type HttpProtocol = ModelConfiguration['protocol'];
-/** One protocol's configuration. */
-export type ConfigurationOf<P extends HttpProtocol> = Extract<
-  ModelConfiguration,
-  { protocol: P }
->;
 
 /** A bind's options with their defaults applied. */
 type Options = Required<
@@ -70,7 +67,7 @@ function anthropicThinking(
   config: ModelConfig,
   choice: Options['reasoning'],
   maxOutputTokens: number,
-): ConfigurationOf<'anthropic-messages'>['defaults']['thinking'] {
+): AnthropicMessagesConfiguration['defaults']['thinking'] {
   if (!choice.thinking) return { mode: 'disabled' };
   if (!config.reasoning?.budget)
     return { mode: 'adaptive', display: 'summarized' };

@@ -47,6 +47,7 @@ import {
   ResponseSchema,
 } from './openaiResponsesWire.js';
 import { assembleTurn, turnAssembly } from './assembleTurn.js';
+import { finishes } from './parts.js';
 import {
   authorized,
   bearerHeaders,
@@ -152,7 +153,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
           fillModelError(error, { requestId });
         const chunks = yield* sdkEvents(opened.data, enrich);
         return responseEvents(chunks, origin, (result) =>
-          withResponsesContinuation(turn, result),
+          Effect.succeed(withResponsesContinuation(turn, result)),
         ).pipe(Stream.mapError(enrich));
       }),
     );
@@ -259,11 +260,11 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
             });
             const progress = events.pipe(
               Stream.mapEffect(responsesWire()),
-              Stream.takeUntil((event) => event.terminal),
+              Stream.takeUntil(finishes),
               Stream.mapEffect(
-                Effect.fnUntraced(function* (event) {
+                Effect.fnUntraced(function* (parts) {
                   const turnEvents = (yield* Effect.forEach(
-                    event.parts,
+                    parts,
                     assembly.step,
                   )).flat();
                   const identified = turnEvents.find(
@@ -276,7 +277,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
                     }));
                   // Only the completion below reports the terminal snapshot.
                   // A step emits identities and deltas, never a result.
-                  return event.terminal ? [] : turnEvents;
+                  return finishes(parts) ? [] : turnEvents;
                 }),
               ),
               Stream.flattenIterable,
@@ -324,7 +325,8 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
     }),
     // The same anchor the foreground completion builds: an observed or
     // submitted turn chains on `previous_response_id` too.
-    finalize: (turn, result) => withResponsesContinuation(turn, result),
+    finalize: (turn, result) =>
+      Effect.succeed(withResponsesContinuation(turn, result)),
   });
   const background = backgroundCapable(config) ? lifecycle : undefined;
 

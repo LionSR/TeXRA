@@ -22,6 +22,7 @@ import type {
   TurnResult,
 } from '../turn.js';
 import type { UploadCache } from './uploadCache.js';
+import type { InputPart } from './parts.js';
 
 /**
  * How many items the messages lower to: one per tool result, one per user
@@ -52,8 +53,7 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
   documents: DocumentAccess,
 ) {
   const dialect = config.requestDialect;
-  const content = (part: Parameters<typeof responsesContent>[0]) =>
-    responsesContent(part, documents);
+  const content = (part: InputPart) => responsesContent(part, documents);
   const invalidRequest = (message: string) =>
     new ModelError({ kind: 'invalid-request', message });
   const input: OpenAI.Responses.ResponseInput = [];
@@ -98,20 +98,11 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
       });
       continue;
     }
+    // The history carries reasoning and evidence only from this origin.
     for (const part of message.content) {
-      if (part.evidence != null && !sameModelOrigin(message.origin, turn)) {
-        return yield* invalidRequest(
-          'Provider content evidence belongs to another model origin.',
-        );
-      }
       switch (part.kind) {
         case 'message': {
           if (part.evidence) {
-            if (part.evidence.kind !== 'openai-responses-message') {
-              return yield* invalidRequest(
-                'Responses cannot replay foreign message evidence.',
-              );
-            }
             input.push({
               type: 'message',
               role: 'assistant',
@@ -169,14 +160,6 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
           break;
         }
         case 'local-call': {
-          if (
-            part.evidence !== undefined &&
-            part.evidence.kind !== 'openai-responses-function-call'
-          ) {
-            return yield* invalidRequest(
-              'Responses tool history requires local calls without foreign evidence.',
-            );
-          }
           input.push({
             type: 'function_call',
             call_id: part.providerCallId,
@@ -206,18 +189,10 @@ const RESPONSES_PREFIX_DOMAIN = 'texra-openai-responses-prefix-v1';
  * The completed turn with the stored anchor its next round chains on, if the
  * route stores and the turn ended chainable.
  */
-export const withResponsesContinuation = Effect.fn(
-  'llm.responses.continuation',
-)(function* (
+export function withResponsesContinuation(
   turn: Extract<ResolvedTurn, { protocol: 'openai-responses' }>,
   result: TurnResult,
-): Effect.fn.Return<TurnResult, ModelError> {
-  if (!sameModelOrigin(turn, result.requestedOrigin))
-    return yield* new ModelError({
-      kind: 'invalid-request',
-      message:
-        'Continuation requires the input the request sent and matching completed output.',
-    });
+): TurnResult {
   // HTTP stored-response chaining is separate from temporary background retrieval.
   // https://developers.openai.com/api/docs/guides/conversation-state
   const responseId = anchorResponseId(result);
@@ -240,7 +215,7 @@ export const withResponsesContinuation = Effect.fn(
     },
   };
   return { ...result, continuation };
-});
+}
 
 export const responseInput = Effect.fn('llm.responses.input')(function* (
   turn: Extract<ResolvedTurn, { protocol: 'openai-responses' }>,

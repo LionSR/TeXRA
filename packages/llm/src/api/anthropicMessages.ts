@@ -23,8 +23,8 @@ import { replayableHistory, systemUpdateText } from '../message.js';
 import {
   ImageMimeTypeSchema,
   originOf,
-  sameModelOrigin,
   takesImageInput,
+  type ModelOrigin,
 } from '../protocol.js';
 import { ModelError, sdkHttpFailure, sdkModelError } from '../errors.js';
 import {
@@ -46,8 +46,12 @@ import {
   UsageSchema,
 } from './anthropicMessagesWire.js';
 import { messageThreads, type SdkSource } from './anthropicThreads.js';
-import { type InputPart, type PartEvent } from './parts.js';
-import type { ModelOrigin } from '../protocol.js';
+import {
+  finishes,
+  type InputPart,
+  type Part,
+  type PartEvent,
+} from './parts.js';
 import type {
   ContentBlockParam,
   MessageCreateParamsStreaming,
@@ -125,8 +129,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
     });
   }
   const fileIdFor = yield* uploads.fileIds;
-  const lowerPart = (part: Parameters<typeof inputPart>[0]) =>
-    inputPart(part, fileIdFor);
+  const lowerPart = (part: InputPart) => inputPart(part, fileIdFor);
   const messages: MessageParam[] = [];
   const history = yield* replayableHistory(turn.messages, origin);
   for (const [index, message] of history.entries()) {
@@ -163,9 +166,11 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
       );
       messages.push({ role: 'user', content });
     } else {
+      // The history carries reasoning and evidence only from this origin,
+      // and no Anthropic part carries evidence beside its reasoning.
       const content: ContentBlockParam[] = [];
       for (const part of message.content) {
-        if (part.kind === 'message' && part.evidence === undefined) {
+        if (part.kind === 'message') {
           for (const child of part.content) {
             if (child.kind !== 'text')
               return yield* new ModelError({
@@ -174,17 +179,14 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
               });
             content.push({ type: 'text', text: child.text });
           }
-        } else if (part.kind === 'local-call' && part.evidence === undefined) {
+        } else if (part.kind === 'local-call') {
           content.push({
             type: 'tool_use',
             id: part.providerCallId,
             name: part.name,
             input: yield* parseOutboundToolArguments(part.argumentsText),
           });
-        } else if (
-          part.kind === 'reasoning' &&
-          sameModelOrigin(message.origin, origin)
-        ) {
+        } else {
           const onlyContent =
             part.content?.length === 1 ? part.content.at(0) : undefined;
           if (
@@ -207,12 +209,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
               message:
                 'Anthropic reasoning requires exact signed or redacted provider evidence.',
             });
-        } else
-          return yield* new ModelError({
-            kind: 'invalid-request',
-            message:
-              'Anthropic cannot replay foreign content evidence or missing call identities.',
-          });
+        }
       }
       messages.push({ role: 'assistant', content });
     }
@@ -318,9 +315,7 @@ function canonicalUsage(
 }
 
 /** The canonical part a content block opens. */
-function blockPart(
-  block: typeof BlockSchema.Type,
-): TurnResult['content'][number] {
+function blockPart(block: typeof BlockSchema.Type): Part {
   switch (block.type) {
     case 'text':
       return { kind: 'message', content: [{ kind: 'text', text: '' }] };
@@ -361,13 +356,12 @@ function blockPart(
  */
 function anthropicWire() {
   let started = false;
-  let stopped = false;
   /** Thinking blocks opened and not yet signed, by index. */
   const unsigned = new Set<number>();
   let stop: typeof StopSchema.Type = {};
   let usage: typeof UsageSchema.Type = {};
 
-  const parts = Effect.fnUntraced(function* (
+  return Effect.fnUntraced(function* (
     raw: unknown,
   ): Effect.fn.Return<PartEvent[], ModelError> {
     const event = yield* decodeStreamEvent(
@@ -428,7 +422,6 @@ function anthropicWire() {
             "Anthropic stopped: the request exceeds the model's context window.",
           usage: canonicalUsage(usage),
         });
-      stopped = true;
       return [
         { kind: 'usage', usage: canonicalUsage(usage) },
         { kind: 'finish', finishReason: FINISH[reason] },
@@ -515,7 +508,6 @@ function anthropicWire() {
       },
     ];
   });
-  return { parts, stopped: () => stopped };
 }
 
 /** Stable Messages protocol, without a transcript owner or SDK emitters;
@@ -620,13 +612,12 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
         Effect.gen(function* () {
           const body = yield* invocationBody(input, origin, config, uploads);
           const { source, finalize } = yield* threads.send(input, body);
-          const wire = anthropicWire();
           const chunks = yield* sdkStream(source, sdkFailure);
           return assembleTurn(
             chunks.pipe(
-              Stream.mapEffect(wire.parts),
+              Stream.mapEffect(anthropicWire()),
               // message_stop finishes the response; HTTP EOF is not an additional condition.
-              Stream.takeUntil(() => wire.stopped()),
+              Stream.takeUntil(finishes),
             ),
             { origin, provider: 'Anthropic', finalize },
           );

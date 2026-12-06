@@ -30,12 +30,7 @@ import {
   WireUsageSchema,
 } from './googleInteractionsWire.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
-import {
-  originOf,
-  sameModelOrigin,
-  takesImageInput,
-  type ModelOrigin,
-} from '../protocol.js';
+import { originOf, takesImageInput, type ModelOrigin } from '../protocol.js';
 import {
   ModelError,
   remoteOperation,
@@ -153,18 +148,15 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
       if (carried.length > 0)
         steps.push({ type: 'user_input', content: carried });
     } else {
-      const ids = new Set<string>();
+      // The history carries reasoning and evidence only from this origin,
+      // and no Google part carries evidence beside its reasoning.
       for (const part of message.content) {
         switch (part.kind) {
           case 'message': {
-            if (
-              part.evidence !== undefined ||
-              part.content.some((child) => child.kind !== 'text')
-            ) {
+            if (part.content.some((child) => child.kind !== 'text')) {
               return yield* new ModelError({
                 kind: 'invalid-request',
-                message:
-                  'Google requires ordinary text message groups without foreign item evidence.',
+                message: 'Google requires ordinary text message groups.',
               });
             }
             steps.push({
@@ -174,12 +166,7 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
             break;
           }
           case 'reasoning':
-            if (
-              !sameModelOrigin(message.origin, origin) ||
-              part.content !== undefined ||
-              (part.evidence !== null &&
-                part.evidence.kind !== 'google-interactions-thought-signature')
-            ) {
+            if (part.content !== undefined) {
               return yield* new ModelError({
                 kind: 'invalid-request',
                 message: 'Google reasoning needs supported thought evidence.',
@@ -188,18 +175,13 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
             steps.push({
               type: 'thought',
               summary: part.summary.map(({ text }) => ({ type: 'text', text })),
-              ...(part.evidence ? { signature: part.evidence.signature } : {}),
+              ...(part.evidence?.kind ===
+              'google-interactions-thought-signature'
+                ? { signature: part.evidence.signature }
+                : {}),
             });
             break;
           case 'local-call':
-            if (ids.has(part.providerCallId) || part.evidence !== undefined) {
-              return yield* new ModelError({
-                kind: 'invalid-request',
-                message:
-                  'Google calls require distinct original IDs without foreign item evidence.',
-              });
-            }
-            ids.add(part.providerCallId);
             steps.push({
               type: 'function_call',
               id: part.providerCallId,
@@ -208,11 +190,8 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
             });
             break;
           default:
-            return yield* new ModelError({
-              kind: 'invalid-request',
-              message:
-                'Google Interactions cannot encode this canonical content.',
-            });
+            // A new part kind fails to compile here, not drops silently.
+            part satisfies never;
         }
       }
     }
@@ -540,14 +519,17 @@ function googleWire() {
     });
 }
 
-/** The stored anchor shared by foreground completion and background observation. */
-const googleContinuation = Effect.fn('llm.google.continuation')(function* (
+/**
+ * The completed turn with the stored anchor its next round chains on, if
+ * any: foreground completion and background observation alike.
+ */
+const withContinuation = Effect.fn('llm.google.continuation')(function* (
   turn: Extract<ResolvedTurn, { protocol: 'google-interactions' }>,
   result: TurnResult,
   origin: ModelOrigin,
 ) {
   const interactionId = anchorResponseId(result);
-  if (!turn.controls.store || interactionId === null) return undefined;
+  if (!turn.controls.store || interactionId === null) return result;
   const { prefix, ...covered } = anchoredPrefix(
     GOOGLE_PREFIX_DOMAIN,
     origin,
@@ -558,7 +540,7 @@ const googleContinuation = Effect.fn('llm.google.continuation')(function* (
   // With no step, or no output step, there is nothing to anchor on and the
   // next input joins the last user_input step; an anchor covers >0 steps.
   if (coveredSteps.length === 0 || coveredSteps.at(-1)?.type === 'user_input')
-    return undefined;
+    return result;
   const continuation: TurnResult['continuation'] = {
     origin: { ...origin, protocol: turn.protocol },
     ...covered,
@@ -567,7 +549,7 @@ const googleContinuation = Effect.fn('llm.google.continuation')(function* (
       coveredSteps: coveredSteps.length,
     },
   };
-  return continuation;
+  return { ...result, continuation };
 });
 
 /** Direct Gemini Interactions protocol; it owns neither history nor local tools. */
@@ -646,7 +628,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
             origin,
             provider: 'Google',
             allowMissingResponseId: !turn.controls.store,
-            finalize: (result) => withContinuation(turn, result),
+            finalize: (result) => withContinuation(turn, result, origin),
           },
         );
       }),
@@ -688,16 +670,6 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
       );
     },
   );
-  /** A completed turn with the anchor its next round chains on, if any. */
-  const withContinuation = (
-    turn: Extract<ResolvedTurn, { protocol: 'google-interactions' }>,
-    result: TurnResult,
-  ) =>
-    googleContinuation(turn, result, origin).pipe(
-      Effect.map((continuation) =>
-        continuation ? { ...result, continuation } : result,
-      ),
-    );
   const lifecycle = backgroundLifecycle({
     origin,
     submit: Effect.fnUntraced(function* (turn, learned) {
@@ -767,7 +739,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
         Effect.flatMap((raw) => snapshot(raw, operation)),
         Effect.map((interaction) => interaction.status),
       ),
-    finalize: withContinuation,
+    finalize: (turn, result) => withContinuation(turn, result, origin),
   });
   const background = backgroundCapable(config) ? lifecycle : undefined;
   return Object.freeze({

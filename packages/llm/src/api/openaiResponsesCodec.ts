@@ -17,7 +17,6 @@ import {
   unsupportedStreamEvent,
   wireFail as fail,
 } from './transport.js';
-import { responsesUsage } from './openaiResponsesUsage.js';
 import {
   DeltaEventSchema,
   EventSchema,
@@ -29,7 +28,12 @@ import {
 import { assembleTurn, type AssemblyOptions } from './assembleTurn.js';
 import type { TurnEvent, TurnResult } from '../turn.js';
 import { takesImageInput } from '../protocol.js';
-import { type InputPart, type Part, type PartEvent } from './parts.js';
+import {
+  finishes,
+  type InputPart,
+  type Part,
+  type PartEvent,
+} from './parts.js';
 
 type Append = Extract<PartEvent, { kind: 'append' }>;
 
@@ -104,6 +108,42 @@ const itemPart = (item: OutputItem): Part => {
       };
   }
 };
+
+/**
+ * The canonical usage of one receipt. A receipt carrying xAI's cost keeps it
+ * as `xai` provider evidence, and one splitting its cache writes by lifetime
+ * keeps the split as `openai` evidence.
+ */
+function responsesUsage(
+  usage: NonNullable<ResponseValue['usage']>,
+): NonNullable<TurnResult['usage']> {
+  const writes = usage.input_tokens_details?.cache_write_tokens_details;
+  return {
+    inputTokens: usage.input_tokens,
+    outputTokens: usage.output_tokens,
+    totalTokens: usage.total_tokens ?? null,
+    cachedInputTokens: usage.input_tokens_details?.cached_tokens ?? null,
+    cacheWriteTokens: usage.input_tokens_details?.cache_write_tokens ?? null,
+    reasoningTokens: usage.output_tokens_details?.reasoning_tokens ?? null,
+    toolUsePromptTokens: null,
+    ...(usage.cost_in_usd_ticks !== undefined
+      ? {
+          providerUsage: {
+            kind: 'xai',
+            costInUsdTicks: usage.cost_in_usd_ticks,
+          },
+        }
+      : writes != null
+        ? {
+            providerUsage: {
+              kind: 'openai',
+              cacheWrite30mTokens: writes.ttl_30m_tokens,
+              cacheWrite12hTokens: writes.ttl_12h_tokens,
+            },
+          }
+        : {}),
+  };
+}
 
 /** A completed item; an unfinished one, or a call without JSON arguments, fails. */
 const normalizeItem = Effect.fn('llm.responses.normalizeItem')(function* (
@@ -317,19 +357,13 @@ const FRAMING_EVENTS = new Set<string>([
   'keepalive',
 ] satisfies (StreamEventType | 'response.metadata' | 'keepalive')[]);
 
-/** One decoded Responses event: its parts, and whether it finishes. */
-interface ResponseEventParts {
-  readonly parts: readonly PartEvent[];
-  readonly terminal: boolean;
-}
-
 /**
  * The one Responses event decoder, for HTTP and WebSocket streams and for
  * observation: each event, in strictly rising sequence order, as parts.
  */
 export function responsesWire() {
   let sequence = -1;
-  return (raw: unknown): Effect.Effect<ResponseEventParts, ModelError> =>
+  return (raw: unknown): Effect.Effect<readonly PartEvent[], ModelError> =>
     Effect.gen(function* () {
       const header = Schema.decodeUnknownResult(EventSchema)(raw);
       if (
@@ -339,10 +373,6 @@ export function responsesWire() {
         return yield* fail('The model emitted invalid or out-of-order events.');
       sequence = header.success.sequence_number;
       const type = header.success.type;
-      const at = (parts: readonly PartEvent[], terminal = false) => ({
-        parts,
-        terminal,
-      });
       if (SNAPSHOT_EVENTS.has(type)) {
         const { response } = yield* decodeWireOrFail(
           ResponseEventSchema,
@@ -350,10 +380,8 @@ export function responsesWire() {
           raw,
         );
         if (!TERMINAL_EVENTS.has(type))
-          return at([
-            { kind: 'identity', id: response.id, model: response.model },
-          ]);
-        return at(yield* terminalParts(response, type), true);
+          return [{ kind: 'identity', id: response.id, model: response.model }];
+        return yield* terminalParts(response, type);
       }
       if (
         type === 'response.output_item.added' ||
@@ -364,11 +392,11 @@ export function responsesWire() {
           'The model returned unsupported output content.',
           raw,
         );
-        return at([
+        return [
           type === 'response.output_item.added'
             ? { kind: 'open', index, part: itemPart(item) }
             : { kind: 'close', index, content: yield* normalizeItem(item) },
-        ]);
+        ];
       }
       const channel = DELTA_CHANNELS.get(type);
       if (channel !== undefined) {
@@ -377,7 +405,7 @@ export function responsesWire() {
           'The model returned malformed progress content.',
           raw,
         );
-        return at([
+        return [
           {
             kind: 'append',
             index: delta.output_index,
@@ -385,9 +413,9 @@ export function responsesWire() {
             text: delta.delta,
             item: delta.item_id,
           },
-        ]);
+        ];
       }
-      if (FRAMING_EVENTS.has(type)) return at([]);
+      if (FRAMING_EVENTS.has(type)) return [];
       return yield* unsupportedStreamEvent('OpenAI', type);
     });
 }
@@ -403,8 +431,7 @@ export const responseEvents = (
       chunks.pipe(
         Stream.mapEffect(responsesWire()),
         // The terminal snapshot finishes the response; HTTP EOF is not a condition.
-        Stream.takeUntil((event) => event.terminal),
-        Stream.map((event) => event.parts),
+        Stream.takeUntil(finishes),
       ),
       { origin, provider: 'The model', finalize },
     ),

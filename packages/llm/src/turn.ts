@@ -226,7 +226,11 @@ export function backgroundCapable(configuration: ModelConfiguration): boolean {
   }
 }
 
-type ConfigurationOf<P> = Extract<ModelConfiguration, { protocol: P }>;
+/** One protocol's configuration. */
+export type ConfigurationOf<P extends ModelConfiguration['protocol']> = Extract<
+  ModelConfiguration,
+  { protocol: P }
+>;
 export type GoogleInteractionsConfiguration =
   ConfigurationOf<'google-interactions'>;
 export type OpenAIResponsesConfiguration = ConfigurationOf<'openai-responses'>;
