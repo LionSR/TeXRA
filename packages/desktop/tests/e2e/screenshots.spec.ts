@@ -6,6 +6,7 @@ import {
   chooseDesktopTheme,
   dismissOnboarding,
   expect,
+  firstScreen,
   openDesktopAppearance,
   resizeWindow,
   showLauncher,
@@ -40,14 +41,7 @@ beforeAllWithApp((app) => {
 // welcome page stands in for the launcher until setup is started or
 // skipped.
 test('first-run screenshot', async () => {
-  await launched.page.waitForFunction(
-    () => {
-      const root = document.querySelector('progress-app')?.shadowRoot;
-      return root?.querySelector('welcome-page, session-composer') != null;
-    },
-    undefined,
-    { timeout: 15_000 },
-  );
+  await firstScreen(launched.page);
   expect(
     await launched.page.locator('wa-dialog.desktop-onboarding').count(),
   ).toBe(0);
