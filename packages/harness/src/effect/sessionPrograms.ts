@@ -26,7 +26,7 @@ import {
   openSession,
   SessionMap,
 } from '@controllers/session/sessionLayer';
-import { resumeRun } from '@agent/runtime/resumeRun';
+import { resumeOwner } from '@agent/runtime/resumeRun';
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@agent/runtime/requests';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
@@ -168,24 +168,22 @@ type ResumeError = ResumeRefused | LaunchError | RunFailure;
 
 /**
  * Continue a persisted run of `session` through the one resume path every
- * host takes (`resumeRun`), with the caller's custom tools. A child an open
- * call of its parent owns, as its records say in its own resume job, is not
- * resumed here: its parent is, whose handle names the child it was asked
- * for. One whose edge is cut resumes itself. A run
- * already running here answers the handle of the activation it runs. A
- * refusal arrives before the run is activated, so it fails this, naming the
- * run refused.
+ * host takes (`resumeOwner`), with the caller's custom tools. A child an
+ * open call of its parent owns, as its records say in its own resume job,
+ * is not resumed here: its parent is, whose handle names the child it was
+ * asked for. One whose edge is cut resumes itself. A run already running
+ * here answers the handle of the activation it runs. A refusal arrives
+ * before the run is activated, so it fails this, naming the run refused.
  */
 function resume(
   session: Context.Context<SessionServices>,
   runId: RunId,
   input: ResumeInput = {},
-  redirectedFrom?: RunId,
 ): Effect.Effect<Run, ResumeError> {
   const { runTools, interactive, apiKeys } = input;
   return Effect.gen(function* () {
     yield* acceptTools(runTools ?? [], session);
-    const resumed = yield* resumeRun(runId, {
+    const resumed = yield* resumeOwner(runId, {
       stopAfterCycle: interactive !== true,
       tools: runTools,
     }).pipe(
@@ -193,20 +191,19 @@ function resume(
       Effect.provideService(LaunchKeys, apiKeys ?? {}),
       Effect.mapError(launchFailure),
     );
-    if ('ownedBy' in resumed)
-      return yield* resume(
-        session,
-        resumed.ownedBy,
-        input,
-        redirectedFrom ?? runId,
-      );
     if ('failed' in resumed)
       return yield* new ResumeRefused({
-        runId,
+        runId: resumed.runId,
         reason: resumed.failed,
         message: describeRefusal(resumed.failed),
       });
-    return runView(session, runId, resumed.activation, redirectedFrom);
+    const { activated, activation } = resumed;
+    return runView(
+      session,
+      activated,
+      activation,
+      activated === runId ? undefined : runId,
+    );
   });
 }
 

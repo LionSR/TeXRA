@@ -33,7 +33,7 @@ export interface ToolPathResolution {
  * folder and the run's working directory. A tool's `ToolContext.env`
  * satisfies it structurally. `workingDirectory` is already absolute or
  * absent: the run decides it once where it is launched
- * (`buildAgentLaunchContext`).
+ * (`enterRun`, `executeAgent.ts`).
  */
 export interface ToolPathCall {
   readonly roots: { readonly workspace: string | undefined };

@@ -4,9 +4,11 @@
  * picked options and typed text their own way and read the answer here, so
  * one question gets one answer shape on all of them.
  *
- * Pure and host-neutral: it reaches the harness's schemas and nothing else.
+ * Pure and host-neutral: it reaches Effect Schema, the harness's schemas
+ * and nothing else.
  */
 
+import { Schema } from 'effect';
 import type {
   RequestDecision,
   UserQuestionAnswers,
@@ -14,11 +16,13 @@ import type {
 } from '@texra-ai/worldline/schemas';
 
 /** What a person entered for one question: the option labels they picked
- *  and the text they typed. */
-export interface UserQuestionEntry {
-  readonly selected: readonly string[];
-  readonly text: string;
-}
+ *  and the text they typed. A schema because a request card's unsent
+ *  answers persist (`RequestDraft` in `surface.ts`). */
+export const UserQuestionEntrySchema = Schema.Struct({
+  selected: Schema.Array(Schema.String),
+  text: Schema.String,
+});
+export type UserQuestionEntry = typeof UserQuestionEntrySchema.Type;
 
 /**
  * One question's answer, or `undefined` when nothing was entered. Typed text

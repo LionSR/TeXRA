@@ -195,7 +195,7 @@ export interface CallRequests {
  * setting slots and its storage) and the run's working directory. A tool's
  * paths resolve against it.
  * `workingDirectory` is already absolute or absent: the run decides it once
- * where it is launched (`buildAgentLaunchContext`).
+ * where it is launched (`enterRun`, `executeAgent.ts`).
  */
 export interface ToolEnv {
   readonly roots: WorkspaceRoots;

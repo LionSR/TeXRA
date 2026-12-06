@@ -1,6 +1,7 @@
 /**
- * The one display model for the /executions surface: the listing lines, the
- * /executions/{id} summary line sets, and the sub-paths a run serves.
+ * The display model the /executions listing, its summary and a process's
+ * output share: a run's category, its listing line and what may be said
+ * about its status.
  *
  * Every fact comes off the session view's `RunView`. The view already decides
  * what a run is, what it is called, what may be said about its status and who
@@ -8,13 +9,12 @@
  * durable row or re-derives liveness from a missing in-process handle.
  */
 
-import { type RunId, type RunIdentity } from '@shared/schemas';
+import { type RunIdentity } from '@shared/schemas';
 import {
   isInterrupted,
   isUnreadable,
   runStatusWord,
   type RunView,
-  type SessionView,
 } from '@shared/session/sessionView';
 import { formatUtcSecond } from '@utils/text/stringUtils';
 
@@ -37,18 +37,6 @@ export function runDisplayCategory(run: RunView): RunDisplayCategory {
   return run.identity.kind === 'agent' && run.program
     ? 'task'
     : run.identity.kind;
-}
-
-/**
- * The runs the session view lists under `runId`, in its own child ordering. A
- * detached or deleted child has already left `childIds`, so there is no
- * second parentage rule here.
- */
-export function childRunViews(view: SessionView, runId: RunId): RunView[] {
-  return (view.runs.get(runId)?.childIds ?? []).flatMap((id) => {
-    const child = view.runs.get(id);
-    return child === undefined ? [] : [child];
-  });
 }
 
 /**
@@ -92,57 +80,4 @@ export function formatListingLine(run: RunView, marks: string): string {
   const markSuffix = marks ? `  ${marks}` : '';
   const descSuffix = run.description ? `: ${run.description}` : '';
   return `${run.id}  ${ts}  ${run.label}  ${runDisplayCategory(run)}${modelTag}  [${formatRunStatus(run)}]${parentSuffix}${markSuffix}${descSuffix}`;
-}
-
-/** Format a single child run as a summary line. */
-export function formatChildLine(child: RunView): string {
-  const ts = formatUtcSecond(child.launchedAt);
-  const desc = child.description ? `: ${child.description}` : '';
-  return `${child.id}  ${ts}  ${child.label}  [${formatRunStatus(child)}]${desc}`;
-}
-
-// ============================================================================
-// /executions/{id} summary
-// ============================================================================
-
-/** The head of the /executions/{id} summary: one line set for every run,
- *  running or finished, because one view answers for both. */
-export function buildSummaryLines(run: RunView): string[] {
-  const lines = [
-    `Run ID: ${run.id}`,
-    `Agent: ${run.label}`,
-    `Category: ${runDisplayCategory(run)}`,
-    ...(run.model === null ? [] : [`Model: ${run.model}`]),
-    `Timestamp: ${new Date(run.launchedAt).toISOString()}`,
-    `Status: ${formatRunStatus(run)}`,
-  ];
-
-  if (run.description) {
-    lines.push(`Description: ${run.description}`);
-  }
-
-  if (run.parentId !== null) {
-    lines.push(`Parent: ${run.parentId}`);
-  }
-
-  return lines;
-}
-
-/** Build the report and available-paths lines that close the summary; the
- *  paths are the ones the tool's route table serves for the run's kind. */
-export function buildSummaryTailLines(
-  runId: RunId,
-  paths: readonly string[],
-  report: string | null,
-): string[] {
-  const lines: string[] = [];
-
-  if (report) lines.push('', 'Result:', report);
-
-  lines.push(
-    '',
-    `Available paths: ${paths.map((p) => `/executions/${runId}/${p}`).join(', ')}`,
-  );
-
-  return lines;
 }

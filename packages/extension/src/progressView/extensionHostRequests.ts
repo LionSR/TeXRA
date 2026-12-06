@@ -1,7 +1,7 @@
 /**
  * The extension's half of its window (`openGuiWindow`): the verbs this host
  * performs, bound onto VS Code's commands, editors, pickers, and dialogs,
- * its tab pop-out and its getting-started commands among them. The one
+ * its getting-started commands among them. The one
  * shared body decides the order, the guards, and the rejection wording for
  * both GUI hosts.
  */
@@ -32,12 +32,9 @@ import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import {
   hostFailed,
   hostFailure,
-} from '@texra/controllers/session/hostCallFailure';
-import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
-import {
-  type HostCommandFailure,
   type RequestRejection,
 } from '@texra/controllers/session/hostCallFailure';
+import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 
 // Local file imports
 import { openFile } from './openFile';
@@ -58,9 +55,6 @@ export interface ExtensionHostRequestsOptions {
   signInSubscription(
     providerId: SubscriptionProviderId,
   ): Effect.Effect<void, Error, ProcessServices>;
-  /** The placement commands the sidebar and the editor tab share. */
-  popOutToEditor(): Effect.Effect<void, HostCommandFailure, ProcessServices>;
-  showInSidebar(): Effect.Effect<void, HostCommandFailure, ProcessServices>;
 }
 
 /** The file a tab shows, by its absolute path: a text editor's, or a
@@ -142,10 +136,12 @@ const openExportPath = (
 };
 
 /** This window's half of its `openGuiWindow`, for the view's scope: every
- *  verb mapped onto a VS Code command, an editor API, or the sidebar. */
+ *  verb mapped onto a VS Code command or an editor API. The verbs that act
+ *  on the view itself (its placement and its reveal) are bound where the
+ *  view is built. */
 export function createExtensionHostRequests(
   options: ExtensionHostRequestsOptions,
-): Omit<GuiWindowHost, 'window' | 'runs'> {
+): Omit<GuiWindowHost, 'window' | 'runs' | 'placement'> {
   const { roots } = options;
 
   /** What each getting-started action runs. */
@@ -189,11 +185,6 @@ export function createExtensionHostRequests(
     editor: {
       currentFile,
       openedFiles,
-    },
-    // Suspended: each acts on the view, which is built after this table.
-    placement: {
-      popOut: Effect.suspend(() => options.popOutToEditor()),
-      popBack: Effect.suspend(() => options.showInSidebar()),
     },
     // This extension's own commands run as the programs behind them, so no
     // handler re-enters the runtime between here and the bridge.

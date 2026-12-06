@@ -16,6 +16,6 @@
   ],
   "peerDependencies": {
     "@texra-ai/worldline": "*",
-    "effect": "^4.2.0"
+    "effect": "^4.2.1"
   }
 }

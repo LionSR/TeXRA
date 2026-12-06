@@ -246,9 +246,12 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
             extensionPath: context.extensionPath,
             extensionId: context.extension.id,
             ...settings,
-            popOutToEditor: () => onView((view) => view.popOutToEditor()),
-            showInSidebar: () => showInSidebar,
           }),
+          // The placement commands the sidebar and the editor tab share.
+          placement: {
+            popOut: onView((view) => view.popOutToEditor()),
+            popBack: showInSidebar,
+          },
           window: editor,
           runs: {
             showRunView: () => onView((view) => view.showProgressView()),
