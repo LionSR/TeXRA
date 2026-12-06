@@ -8,7 +8,6 @@ import { layer } from '@effect/vitest';
 import { Effect, Layer, Context } from 'effect';
 
 // Local imports
-import { SessionLog } from '@shared/session/runHistory';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
@@ -47,7 +46,6 @@ const setupTool = Effect.gen(function* () {
     sessionHandleOf,
   );
   const runId = yield* publishTestRunStart(session);
-  yield* Context.get(session, SessionLog).drained;
   const callTool = (input: unknown) =>
     SendToTerminalTool.call(input).pipe(
       Effect.provide(

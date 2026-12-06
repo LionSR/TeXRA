@@ -59,7 +59,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* setTestApprovalPolicy('ask');
           const session = yield* isolatedTestSession();
           const runId = yield* publishTestRunStart(session);
-          yield* Context.get(session, SessionLog).drained;
           const requests = yield* watchBashRequests(session);
 
           const request = (command: string) =>
@@ -103,7 +102,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* setTestApprovalPolicy('ask');
           const session = yield* isolatedTestSession();
           const runId = yield* publishTestRunStart(session);
-          yield* Context.get(session, SessionLog).drained;
           const requests = yield* watchBashRequests(session);
 
           const call = yield* Effect.forkScoped(

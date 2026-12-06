@@ -42,7 +42,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         };
 
         yield* publishTestRunStart(session, runId);
-        yield* Context.get(session, SessionLog).drained;
         yield* seedRunRecord(
           session,
           runId,

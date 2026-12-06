@@ -37,7 +37,11 @@ import {
 import { ChildProcessSpawner } from 'effect/process';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { pathExists } from '@texra-ai/worldline/node';
-import { formatResultCount, toErrorMessage } from '@texra-ai/worldline/schemas';
+import {
+  causeChain,
+  formatResultCount,
+  toErrorMessage,
+} from '@texra-ai/worldline/schemas';
 
 import { runLakeCommand } from './lakeCommands';
 import { LeanServer } from './leanServer';
@@ -382,18 +386,14 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
   });
 });
 
+/** The process or the system has no file descriptor left, at any link of
+ *  the failure's cause chain. */
 function isFileTableExhausted(error: unknown): boolean {
-  let current: unknown = error;
-  for (let depth = 0; current != null && depth < 4; depth += 1) {
-    const code = Predicate.hasProperty(current, 'code')
-      ? current.code
-      : undefined;
-    if (code === 'EMFILE' || code === 'ENFILE') return true;
-    current = Predicate.hasProperty(current, 'cause')
-      ? current.cause
-      : undefined;
-  }
-  return false;
+  return causeChain(error).some(
+    (link) =>
+      Predicate.hasProperty(link, 'code') &&
+      (link.code === 'EMFILE' || link.code === 'ENFILE'),
+  );
 }
 
 /** Walk up from `filePath` looking for a Lake project root. */

@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 
 import { onAppSignal } from '@texra-ai/worldline/host';
 import type { AppSignals } from '@texra-ai/worldline/plugins';
+import { scopedDisposable } from '@frontend/vscode/vscodeEvents';
 
 // Session-scoped: the touched set is not persisted across window reloads so
 // the badges clear on restart and track only the current session's activity.
@@ -54,13 +55,11 @@ export const registerFileDecorations: Effect.Effect<
   never,
   Scope.Scope | AppSignals
 > = Effect.gen(function* () {
-  const provider = yield* Effect.acquireRelease(
-    Effect.sync(() => new TeXRAFileDecorationProvider()),
-    (provider) => Effect.sync(() => provider.dispose()),
+  const provider = yield* scopedDisposable(
+    () => new TeXRAFileDecorationProvider(),
   );
-  yield* Effect.acquireRelease(
-    Effect.sync(() => vscode.window.registerFileDecorationProvider(provider)),
-    (registration) => Effect.sync(() => registration.dispose()),
+  yield* scopedDisposable(() =>
+    vscode.window.registerFileDecorationProvider(provider),
   );
   yield* Effect.forkScoped(
     onAppSignal('workspaceFilesWritten', ({ absolutePaths }) => {

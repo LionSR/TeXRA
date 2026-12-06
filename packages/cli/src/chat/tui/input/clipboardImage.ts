@@ -73,17 +73,25 @@ const readPngFileWithinLimit: (
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }, Effect.mapError(probeFailed));
 
-/** Whether a platform reader ran to success and left no 'NO_IMAGE' mark. */
-function readerWrote(
+/** The PNG a platform reader wrote to `outFile`, or 'none' when it failed
+ *  or left the 'NO_IMAGE' mark. */
+function readWrittenPng(
   command: readonly [string, ...string[]],
-  outDir: string,
-): Effect.Effect<boolean, never, ChildProcessSpawner> {
-  return Effect.map(
-    executeCommand([...command], {
-      cwd: outDir,
-      quiet: true,
-    }),
-    (result) => result.success && !result.stdout.includes('NO_IMAGE'),
+  outFile: string,
+): Effect.Effect<
+  ClipboardRead,
+  HostFailed,
+  FileSystem.FileSystem | ChildProcessSpawner
+> {
+  return executeCommand([...command], {
+    cwd: dirname(outFile),
+    quiet: true,
+  }).pipe(
+    Effect.flatMap((result) =>
+      result.success && !result.stdout.includes('NO_IMAGE')
+        ? readPngFileWithinLimit(outFile)
+        : Effect.succeed('none'),
+    ),
   );
 }
 
@@ -96,7 +104,7 @@ function readClipboardPngMac(
 > {
   // osascript ships with macOS — no external dependency. The first statement
   // fails when the clipboard holds no image, which is the 'none' outcome.
-  return readerWrote(
+  return readWrittenPng(
     [
       'osascript',
       '-e',
@@ -108,11 +116,7 @@ function readClipboardPngMac(
       '-e',
       'close access fp',
     ],
-    dirname(outFile),
-  ).pipe(
-    Effect.flatMap((written) =>
-      written ? readPngFileWithinLimit(outFile) : Effect.succeed('none'),
-    ),
+    outFile,
   );
 }
 
@@ -183,13 +187,9 @@ function readClipboardPngWindows(
 > {
   const quotedOutFile = outFile.replaceAll("'", "''");
   const script = `$img = Get-Clipboard -Format Image; if ($img) { Add-Type -AssemblyName System.Drawing; $img.Save('${quotedOutFile}', [System.Drawing.Imaging.ImageFormat]::Png) } else { Write-Output 'NO_IMAGE' }`;
-  return readerWrote(
+  return readWrittenPng(
     ['powershell', '-NoProfile', '-Command', script],
-    dirname(outFile),
-  ).pipe(
-    Effect.flatMap((saved) =>
-      saved ? readPngFileWithinLimit(outFile) : Effect.succeed('none'),
-    ),
+    outFile,
   );
 }
 

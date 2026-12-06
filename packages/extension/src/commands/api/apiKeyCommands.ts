@@ -11,7 +11,7 @@ import {
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { quickPick } from '@frontend/ui/dialogs';
-import { eventStream } from '@frontend/vscode/vscodeEvents';
+import { eventStream, scopedDisposable } from '@frontend/vscode/vscodeEvents';
 import { showLoggedErrorMessage } from '@frontend/ui/errorHandlingUtils';
 import {
   commitProviderKey,
@@ -42,10 +42,7 @@ function promptForApiKey(
 ): Effect.Effect<string | undefined> {
   return Effect.scoped(
     Effect.gen(function* () {
-      const ib = yield* Effect.acquireRelease(
-        Effect.sync(() => vscode.window.createInputBox()),
-        (input) => Effect.sync(() => input.dispose()),
-      );
+      const ib = yield* scopedDisposable(() => vscode.window.createInputBox());
       ib.title = PROVIDER_KEY_COPY.set(displayName);
       ib.prompt = PROVIDER_KEY_COPY.enter(displayName);
       ib.password = true;

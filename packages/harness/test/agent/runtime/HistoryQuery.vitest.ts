@@ -40,7 +40,7 @@ const query = (
   params: string[] = [],
 ) =>
   Effect.gen(function* () {
-    yield* Context.get(session, SessionLog).drained.pipe(Effect.orDie);
+    yield* Context.get(session, SessionLog).drained;
     return yield* Context.get(session, HistoryQuery).query(sql, params);
   });
 
@@ -113,10 +113,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     it.effect('fills runs from a view that reached the committed rows', () =>
       withSession((session) =>
         Effect.gen(function* () {
-          yield* Context.get(session, SessionLog).drained.pipe(Effect.orDie);
+          yield* Context.get(session, SessionLog).drained;
           const before = Context.get(session, SessionViewAccess).current();
           yield* publishTestRunStart(session);
-          yield* Context.get(session, SessionLog).drained.pipe(Effect.orDie);
           // A view whose current snapshot predates the run, and whose next
           // one has applied it.
           const lagging = {

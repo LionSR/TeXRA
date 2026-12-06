@@ -1,6 +1,8 @@
 // The workspace sources and the files pnpm publishes describe the same SDK
 // subpaths. tsc writes declarations under dist/types with the source layout;
 // the manifest chooses each ESM bundle's name independently.
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 function entryPath(file, prefix) {
@@ -59,12 +61,48 @@ export function sdkEntries(manifest) {
   return entries;
 }
 
-/** esbuild uses the published JS path relative to outdir, without its extension. */
-export function sdkBundleEntries(manifest) {
-  return Object.values(sdkEntries(manifest)).map(
-    ({ source, import: bundle }) => ({
-      in: source,
-      out: bundle.slice('./dist/'.length, -'.js'.length),
-    }),
+/**
+ * The esbuild options both SDK packages build with: one ESM file per
+ * published subpath, split into shared chunks, every bare dependency left
+ * external. esbuild names each output by its published JS path relative to
+ * `outdir`, without the extension.
+ */
+export function sdkBundleOptions(manifest) {
+  return {
+    entryPoints: Object.values(sdkEntries(manifest)).map(
+      ({ source, import: bundle }) => ({
+        in: source,
+        out: bundle.slice('./dist/'.length, -'.js'.length),
+      }),
+    ),
+    format: 'esm',
+    logLevel: 'info',
+    outdir: 'dist',
+    packages: 'external',
+    platform: 'neutral',
+    sourcemap: false,
+    splitting: true,
+    target: 'es2022',
+  };
+}
+
+/** Run one Node entry point in `cwd`; a failed step ends the build. */
+export function runNode(cwd, args) {
+  const { status } = spawnSync(process.execPath, args, {
+    cwd,
+    stdio: 'inherit',
+  });
+  if (status !== 0) process.exit(status ?? 1);
+}
+
+/**
+ * Run `tsc` in `cwd`. The entry is the bin's JavaScript file (the package's
+ * own `bin` field), not the bin shim, so Windows needs no shell. The package
+ * exports no `bin/` path, so it is reached from its package.json.
+ */
+export function runTsc(cwd, args) {
+  const typescript = path.dirname(
+    createRequire(import.meta.url).resolve('@typescript/native/package.json'),
   );
+  runNode(cwd, [path.join(typescript, 'bin', 'tsc'), ...args]);
 }
