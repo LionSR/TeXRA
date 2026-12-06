@@ -8,6 +8,7 @@ import {
   RUN_OUTCOME,
   type RunId,
   type RunOutcome,
+  type RunWorkspaceFile,
   serializeFilteredConfig,
   type AgentRunListingEntry,
 } from '@texra-ai/worldline/schemas';
@@ -28,20 +29,6 @@ import {
   formatConversation,
 } from './history/conversationFormat';
 import type { RunView, AgentConfig } from '@texra-ai/worldline/schemas';
-
-/** A run's generated files and its edited workspace files render alike.
- *  First group wins on a path collision; generated output precedes workspace. */
-function mergeHistoryFiles(
-  ...fileGroups: readonly (readonly RunGeneratedFile[])[]
-): RunGeneratedFile[] {
-  const files = new Map<string, RunGeneratedFile>();
-  for (const group of fileGroups) {
-    for (const file of group) {
-      if (!files.has(file.path)) files.set(file.path, file);
-    }
-  }
-  return [...files.values()].toSorted((a, b) => a.path.localeCompare(b.path));
-}
 
 export interface CliHistoryEntry {
   readonly id: RunId;
@@ -82,7 +69,11 @@ interface CliHistoryDetails {
   readonly report: string | null;
   /** The whole conversation when the caller asked for it, else a preview. */
   readonly conversation: CliHistoryConversation | null;
+  /** The files the run generated in its own folder. */
   readonly files: readonly RunGeneratedFile[];
+  /** The workspace files its calls edited, by the path the `executions`
+   *  tool reads them under. */
+  readonly workspaceFiles: readonly RunWorkspaceFile[];
   /** The model the run is on; `config.model` is its launch model. */
   readonly currentModel?: string;
 }
@@ -203,15 +194,6 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
     const shownConversation = options.includeFullConversation
       ? createConversationTranscript(conversation)
       : createConversationPreview(conversation);
-    const files = mergeHistoryFiles(
-      generatedFiles,
-      workspaceFiles.map((file) => ({
-        path: `workspace/${file.path}`,
-        size: file.size,
-        isDirectory: file.isDirectory,
-      })),
-    );
-
     return {
       id,
       outcome: run?.outcome ?? null,
@@ -228,7 +210,8 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
       result,
       report,
       conversation: shownConversation,
-      files,
+      files: generatedFiles,
+      workspaceFiles,
       currentModel,
     } satisfies CliHistoryDetails;
   },
@@ -322,12 +305,21 @@ export function formatCliHistoryDetailsText(
     lines.push('', formatConversation(details.conversation));
   }
   const shown = config ? serializeFilteredConfig(config) : '{}';
-  const files = details.files.map(
-    (file) =>
-      `${file.isDirectory ? '<dir>' : formatBytes(file.size)}\t${file.path}`,
-  );
-  lines.push('', 'Config:', shown, '', `Files (${files.length}):`);
-  lines.push(...(files.length ? files : ['(none)']));
+  lines.push('', 'Config:', shown);
+  for (const [title, files] of [
+    ['Files', details.files],
+    ['Workspace files', details.workspaceFiles],
+  ] as const) {
+    lines.push('', `${title} (${files.length}):`);
+    lines.push(
+      ...(files.length
+        ? files.map(
+            (file) =>
+              `${file.isDirectory ? '<dir>' : formatBytes(file.size)}\t${file.path}`,
+          )
+        : ['(none)']),
+    );
+  }
   return lines.join('\n');
 }
 
