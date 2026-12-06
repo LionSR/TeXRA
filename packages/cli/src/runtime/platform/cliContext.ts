@@ -144,7 +144,7 @@ interface CliAmbientState {
  *
  * - `NO_COLOR` (any value) or `TERM=dumb` ⇒ never color.
  * - `FORCE_COLOR` nonzero/truthy values ⇒ always color, ignoring TTY
- *   detection; `0`/`false`/`no` disable color; empty is ignored.
+ *   detection; `0`/`false`/`no`/`off` disable color; empty is ignored.
  * - otherwise color only when the destination stream is itself a TTY.
  *
  * `buildCliContext` applies `--no-color` after ambient stream detection so

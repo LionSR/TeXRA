@@ -896,7 +896,7 @@ Landed:
   providers refuse.
 - **`web_fetch` reads the scheme from the parsed URL**, so `HTTPS://…`
   passes as its redirects already did.
-- **A hook's `$CLAUDE_PLUGIN_ROOT` is matched as a name**
+- **A hook's `$CLAUDE_PROJECT_DIR` is not matched inside a longer name**
   (`packages/harness/src/common/plugins/pluginHooks.ts`):
   `$CLAUDE_PROJECT_DIR_OLD` was expanded as the project directory
   followed by `_OLD`.
