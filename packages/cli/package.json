@@ -50,9 +50,9 @@
     "validate:run": "node scripts/validate-run.mjs"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.0",
-    "@babel/preset-react": "^8.0.1",
-    "@babel/preset-typescript": "^8.0.7",
+    "@babel/core": "^8.1.5",
+    "@babel/preset-react": "^8.1.5",
+    "@babel/preset-typescript": "^8.1.5",
     "@effect/platform-node": "catalog:",
     "@lit-labs/signals": "^0.3.0",
     "@texra-ai/worldline": "workspace:*",
