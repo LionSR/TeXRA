@@ -135,7 +135,11 @@ spelled twice.
    channel (`'LatexToolingController'`, line 26) should then become the
    page's `SETTINGS_LOG_CHANNEL`, a change to where the detection failure is
    logged.
-2. **The terminal-run port's types sit in `hosts/uiHosts.ts`**
+2. **Landed 2026-12-06: the request, the result, the output cap and
+   `TerminalRunFailed` are declared beside `SetupPlatformShape.terminal`
+   in `packages/texra/src/tools/setup/platform.ts`; `uiHosts.ts` keeps the
+   dialogs.**
+   **The terminal-run port's types sit in `hosts/uiHosts.ts`**
    (`TerminalRunRequest` line 124, `TERMINAL_OUTPUT_MAX_CHARS` line 132,
    `TerminalRunFailed` line 169), beside the dialogs and the browser opener,
    while their one port is `SetupPlatformShape.terminal`
