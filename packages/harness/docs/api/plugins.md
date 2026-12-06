@@ -2399,7 +2399,7 @@ Where a call works: the session's roots (its workspace folder, the
 setting slots and its storage) and the run's working directory. A tool's
 paths resolve against it.
 `workingDirectory` is already absolute or absent: the run decides it once
-where it is launched (`buildAgentLaunchContext`).
+where it is launched (`enterRun`, `executeAgent.ts`).
 
 ```ts
 interface ToolEnv {
@@ -2431,7 +2431,7 @@ The call fields a tool path resolves against: the session's workspace
 folder and the run's working directory. A tool's `ToolContext.env`
 satisfies it structurally. `workingDirectory` is already absolute or
 absent: the run decides it once where it is launched
-(`buildAgentLaunchContext`).
+(`enterRun`, `executeAgent.ts`).
 
 ```ts
 interface ToolPathCall {
