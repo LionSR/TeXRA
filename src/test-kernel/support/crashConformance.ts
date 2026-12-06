@@ -92,6 +92,8 @@ import {
   ProjectDatabases,
 } from '@shared/session/database';
 import { generateRunId } from '@shared/schemas';
+import { Settings } from '@shared/config/settings';
+import { MEMORY_ENABLED_SETTING } from '@shared/state/stateSettings';
 import { SessionLog } from '@shared/session/runHistory';
 import {
   answerOf,
@@ -870,14 +872,21 @@ export function crashConformanceSuite(
   const mine = (points: readonly number[]) =>
     points.filter((_, i) => i % shard.count === shard.index);
   describe('crash-point conformance', () => {
-    // The validation host, with the notes the crash run reads and edits.
+    // The validation host, with the notes the crash run reads and edits, and
+    // memory off. A step's memory section names the project memory folder,
+    // which lives in the store's directory, and each resume opens its copy
+    // of the store in a directory of its own (`crash-<n>`): with memory on,
+    // every resume's first step would see its system text change, which a
+    // process resumed over the store it crashed on never does.
     const crashHost = Layer.effectDiscard(
-      Effect.map(FakeHost, ({ roots }) =>
+      Effect.gen(function* () {
+        const { roots } = yield* FakeHost;
         writeFileSync(
           join(workspaceOf(roots), 'notes.tex'),
           '\\section{Notes}\nThe crash suite reads this file.\n',
-        ),
-      ),
+        );
+        yield* Settings.set(roots, MEMORY_ENABLED_SETTING, false);
+      }),
     ).pipe(Layer.provideMerge(validationHost('texra-crash-')));
 
     layer(SessionGraph.hosted, { excludeTestServices: true })((it) => {
