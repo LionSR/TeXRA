@@ -37,7 +37,11 @@ import {
 import { ChildProcessSpawner } from 'effect/process';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { pathExists } from '@texra-ai/worldline/node';
-import { formatResultCount, toErrorMessage } from '@texra-ai/worldline/schemas';
+import {
+  causeChain,
+  formatResultCount,
+  toErrorMessage,
+} from '@texra-ai/worldline/schemas';
 
 import { runLakeCommand } from './lakeCommands';
 import { LeanServer } from './leanServer';
@@ -140,7 +144,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
   const acquire = Effect.fn('LeanServerPool.acquire')(function* (root: string) {
     return yield* serverFor(root).pipe(
       Effect.catchIf(
-        (error) => isFileTableExhausted(error),
+        isFileTableExhausted,
         Effect.fnUntraced(function* (error) {
           const others = (yield* heldRoots).filter(
             (held) => held.root !== root && startedServer(held),
@@ -382,60 +386,11 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
   });
 });
 
-function isFileTableExhausted(error: unknown): boolean {
-  let current: unknown = error;
-  for (let depth = 0; current != null && depth < 4; depth += 1) {
-    const code = Predicate.hasProperty(current, 'code')
-      ? current.code
-      : undefined;
-    if (code === 'EMFILE' || code === 'ENFILE') return true;
-    current = Predicate.hasProperty(current, 'cause')
-      ? current.cause
-      : undefined;
-  }
-  return false;
-}
-
-/** Walk up from `filePath` looking for a Lake project root. */
-const resolveWorkspaceRoot = Effect.fn('LeanServerPool.resolveWorkspaceRoot')(
-  function* (fs: FileSystem.FileSystem, filePath: string) {
-    const start = path.dirname(path.resolve(filePath));
-    const root = path.parse(start).root;
-    const ancestors = Iterable.unfold<string | undefined, string>(
-      start,
-      (dir) =>
-        dir === undefined
-          ? Option.none()
-          : Option.some([dir, dir === root ? undefined : path.dirname(dir)]),
-    );
-    const found = yield* Effect.findFirst(
-      ancestors,
-      Effect.fnUntraced(function* (dir) {
-        // Both lakefiles are probed at once; the answer is read as the
-        // sequential `lean || toml` would, so a failed `.toml` probe counts
-        // only when there is no `lakefile.lean`.
-        const [lean, toml] = yield* Effect.all(
-          [
-            pathExists(fs, path.join(dir, 'lakefile.lean')),
-            pathExists(fs, path.join(dir, 'lakefile.toml')),
-          ],
-          { concurrency: 2, mode: 'result' },
-        );
-        return (
-          (yield* Effect.fromResult(lean)) || (yield* Effect.fromResult(toml))
-        );
-      }),
-    );
-    return Option.getOrNull(found);
-  },
-);
-
-/**
- * The port over servers spawned with `lake` from `PATH`. The process runtime
- * builds it once, over the process's `ChildProcessSpawner` and `FileSystem`.
- */
-export const directLeanLanguageServices: Layer.Layer<
-  LeanLanguageServices,
-  never,
-  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
-> = Layer.effect(LeanLanguageServices)(make());
+/** The process or the system has no file descriptor left, at any link of
+ *  the failure's cause chain. */
+const isFileTableExhausted = (error: unknown): boolean =>
+  causeChain(error).some(
+    (link) =>
+      Predicate.hasProperty(link, 'code') &&
+      (link.code === 'EMFILE' || link.code === 'ENFILE'),
+  );
