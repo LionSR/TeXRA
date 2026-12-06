@@ -12,7 +12,7 @@
  *    package resolution. We probe Electron's `app.asar.unpacked` resources,
  *    the local `node_modules`, the global npm prefix, and PATH (in that
  *    priority order) and pass the result as `pathToClaudeCodeExecutable` to
- *    `query()`. A found path is kept for the process lifetime.
+ *    `query()`. A found path is kept while the plugin's process layer is up.
  */
 
 import * as path from 'node:path';
@@ -82,26 +82,34 @@ const PLATFORM_PACKAGES: Record<string, readonly string[]> = {
 /** Native CLI binary filename for the current platform. */
 const CLAUDE_BINARY_NAME = IS_WINDOWS ? 'claude.exe' : 'claude';
 
+const platformPackages =
+  PLATFORM_PACKAGES[`${process.platform}-${process.arch}`];
+
+/** How the `claude` binary is looked up on this platform: the key its found
+ *  path is kept under. */
+const CLAUDE_BINARY =
+  platformPackages === undefined
+    ? undefined
+    : {
+        platformPackages,
+        // The platform binary sits directly in the platform-package directory.
+        binaryInPlatformPackage: (platformPkgDir: string) =>
+          binaryIfPresent(path.join(platformPkgDir, CLAUDE_BINARY_NAME)),
+        globalPackage: '@anthropic-ai/claude-agent-sdk',
+        pathCommand: 'claude',
+      };
+
 /**
- * Locate the native Claude Code CLI binary. A found path is kept for the
- * process lifetime; a miss is retried, so an install made meanwhile is
- * picked up.
+ * Locate the native Claude Code CLI binary. A found path is kept while the
+ * plugin's process layer is up; a miss is retried, so an install made
+ * meanwhile is picked up.
  *
  * The caller should pass the result as `pathToClaudeCodeExecutable` to the
  * SDK's `query()` options. Returning `undefined` lets the SDK fall back to
  * its own resolution.
  */
 export function findClaudeBinaryPath() {
-  const platformPackages =
-    PLATFORM_PACKAGES[`${process.platform}-${process.arch}`];
-  if (!platformPackages) return Effect.undefined;
-
-  return findCliBinary({
-    platformPackages,
-    // The platform binary sits directly in the platform-package directory.
-    binaryInPlatformPackage: (platformPkgDir) =>
-      binaryIfPresent(path.join(platformPkgDir, CLAUDE_BINARY_NAME)),
-    globalPackage: '@anthropic-ai/claude-agent-sdk',
-    pathCommand: 'claude',
-  });
+  return CLAUDE_BINARY === undefined
+    ? Effect.undefined
+    : findCliBinary(CLAUDE_BINARY);
 }

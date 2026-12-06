@@ -10,7 +10,7 @@
  *    130 MB platform binaries in the VSIX, we probe Electron's unpacked app
  *    resources, local node_modules, the global npm prefix, and PATH (in that
  *    priority order), then return the path for `codexPathOverride`. A found
- *    path is kept for the process lifetime.
+ *    path is kept while the plugin's process layer is up.
  *
  * 3. `openCodexClient()` — a client over that binary, with the environment
  *    the CLI may see.
@@ -125,24 +125,34 @@ const codexBinaryInPlatformPackage = Effect.fn(
     : yield* findInPlatformPackage(nested);
 });
 
+const platformInfo = PLATFORM_INFO[`${process.platform}-${process.arch}`];
+
+/** How the `codex` binary is looked up on this platform: the key its found
+ *  path is kept under. */
+const CODEX_BINARY =
+  platformInfo === undefined
+    ? undefined
+    : {
+        platformPackages: [platformInfo.pkg, '@openai/codex'],
+        binaryInPlatformPackage: (dir: string) =>
+          codexBinaryInPlatformPackage(dir, platformInfo),
+        // The `@openai/codex` meta-package depends on the platform package.
+        globalPackage: '@openai/codex',
+        pathCommand: 'codex',
+      };
+
 /**
- * Locate the native Codex CLI binary. A found path is kept for the process
- * lifetime; a miss is retried, so an install made meanwhile is picked up.
+ * Locate the native Codex CLI binary. A found path is kept while the
+ * plugin's process layer is up; a miss is retried, so an install made
+ * meanwhile is picked up.
  *
  * The caller should pass the result as `codexPathOverride` to the Codex
  * constructor.
  */
 export function findCodexBinaryPath() {
-  const info = PLATFORM_INFO[`${process.platform}-${process.arch}`];
-  if (!info) return Effect.undefined;
-
-  return findCliBinary({
-    platformPackages: [info.pkg, '@openai/codex'],
-    binaryInPlatformPackage: (dir) => codexBinaryInPlatformPackage(dir, info),
-    // The `@openai/codex` meta-package depends on the platform package.
-    globalPackage: '@openai/codex',
-    pathCommand: 'codex',
-  });
+  return CODEX_BINARY === undefined
+    ? Effect.undefined
+    : findCliBinary(CODEX_BINARY);
 }
 
 /**
