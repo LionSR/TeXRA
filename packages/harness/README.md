@@ -211,7 +211,7 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
 
 - **Peers & credentials:** Install `effect`, `@effect/platform-node`,
   `@effect/sql-sqlite-node` (`^4.2.0`), and [`@texra-ai/llm`](../llm/README.md)
-  (`^0.2.0`) with matching caret ranges so the host resolves one Effect and one
+  (`^0.3.0`) with matching caret ranges so the host resolves one Effect and one
   `ModelError` instance. Keys come from `process.env` / workspace `.env` (Claude
   Max/Team and ChatGPT Pro/Business include monthly API credits).
 - **Services & lifecycle:** Build `Sessions.layer` once per process (a second
