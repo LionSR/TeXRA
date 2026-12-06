@@ -168,7 +168,6 @@ export function openRegisteredCliSlashForm(
   };
   formProgress.set(undefined);
   takeActiveForm({
-    commandName: command.name,
     render: (close, availableRows) => (
       <RegisteredFormSurface availableRows={availableRows}>
         <Form
