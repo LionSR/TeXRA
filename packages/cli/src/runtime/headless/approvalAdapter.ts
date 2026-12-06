@@ -41,10 +41,6 @@ import {
   typedUserQuestionEntry,
   userQuestionDecision,
 } from '@texra/shared/session/userQuestionAnswer';
-import {
-  declineDecision,
-  REQUEST_ACTIONS,
-} from '@texra/shared/session/surfaceDecision';
 import { CliInvocation } from '../platform/cliContext';
 import { REQUEST_ASK } from '@ui/copy/requestCards';
 import {
@@ -150,8 +146,11 @@ export const createHeadlessCliHostInteractions = Effect.fnUntraced(function* (
     requestId,
     payload,
   }: PendingRequest): Effect.fn.Return<RequestDecision, Error, CliInvocation> {
+    if (payload.kind === 'userQuestion')
+      return yield* askHeadlessUserQuestion(payload.data, hooks.prompting);
+    const { kind } = payload;
     const ask = (content: CliApprovalContent) =>
-      askApproval(payload.kind, content, hooks.prompting);
+      askApproval(kind, content, hooks.prompting);
     switch (payload.kind) {
       case 'bash':
         return yield* ask({ summary: formatBashApprovalSummary(payload.data) });
@@ -163,20 +162,8 @@ export const createHeadlessCliHostInteractions = Effect.fnUntraced(function* (
         });
       case 'proposal':
         return yield* ask(buildAgentProposalApprovalContent(payload.data));
-      case 'retry': {
-        const decision = yield* ask({
-          summary: formatRetryRequestMessage(payload.data),
-        });
-        if (decision.action === 'approve') return REQUEST_ACTIONS.retry.y;
-        // A dismissed retry is the operator stopping the task, not a policy
-        // refusal.
-        return declineDecision(
-          'retry',
-          decision.action === 'reject' ? decision.feedback : decision.cause,
-        );
-      }
-      case 'userQuestion':
-        return yield* askHeadlessUserQuestion(payload.data, hooks.prompting);
+      case 'retry':
+        return yield* ask({ summary: formatRetryRequestMessage(payload.data) });
       case 'pluginTrust':
         return yield* ask({ summary: formatPluginTrustSummary(payload.data) });
     }
