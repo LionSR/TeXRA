@@ -6,7 +6,6 @@ import { expect } from 'vitest';
 // Local imports
 import { requestToolEditApproval } from '@texra-ai/worldline/plugins';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { SessionLog } from '@shared/session/runHistory';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { autoDecideRequests } from '@test/agent/progressTestUtils';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
@@ -61,15 +60,6 @@ layer(perTest, { buildPerTest: true, excludeTestServices: true })(
 
         const runA = yield* publishTestRunStart(sessionA);
         const runB = yield* publishTestRunStart(sessionB);
-        yield* Effect.all(
-          [
-            Context.get(sessionA, SessionLog).drained,
-            Context.get(sessionB, SessionLog).drained,
-          ],
-          {
-            concurrency: 'unbounded',
-          },
-        );
 
         const call = (
           session: Context.Context<SessionServices>,

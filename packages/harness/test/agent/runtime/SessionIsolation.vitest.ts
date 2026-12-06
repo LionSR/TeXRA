@@ -128,7 +128,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 message: 'Running',
               },
             ]);
-            yield* Context.get(session, SessionLog).drained;
             // A live run whose stop ends it, as its lifecycle's terminal does.
             yield* Effect.forkDetach(
               startAwaited(

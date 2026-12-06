@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { layer } from '@effect/vitest';
 
-import { Effect, Layer, Context, Schema } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 
 import { expect } from 'vitest';
 
@@ -12,7 +12,6 @@ import {
   generateRunId,
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
-import { SessionLog } from '@shared/session/runHistory';
 import { errorOf } from '@test/support/toolResultFields';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { seedEditedFiles, seedRunRecord } from '@test/support/runRecordSeeds';
@@ -77,7 +76,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               // only `review.md`.
               const runId = Schema.decodeSync(RunIdSchema)('abc123');
               yield* publishTestRunStart(session, runId);
-              yield* Context.get(session, SessionLog).drained;
               yield* seedRunRecord(
                 session,
                 runId,
@@ -112,7 +110,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               // its script's calls edited `review.md` in its workspace.
               const runId = Schema.decodeSync(RunIdSchema)('def456');
               yield* publishTestRunStart(session, runId);
-              yield* Context.get(session, SessionLog).drained;
               yield* seedRunRecord(session, runId, {
                 name: 'proofread',
                 instruction: 'Proofread the draft.',

@@ -30,7 +30,6 @@ import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { ProjectTools, stepFor } from '@agent/runtime/loop/step';
 import { guardedToolCall } from '@agent/runtime/loop/toolGuard';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { SessionLog } from '@shared/session/runHistory';
 import { freshRunState } from '@shared/session/runState';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { nativeToolTestLayer, noStep } from '@test/support/nativeToolTestLayer';
@@ -254,7 +253,6 @@ describe('MCP server plugins', () => {
             // session's approval authority opens, answered here.
             const runId = Schema.decodeSync(RunIdSchema)('a99f0000c0d1');
             yield* publishTestRunStart(session, runId);
-            yield* Context.get(session, SessionLog).drained;
             const requestOpened = yield* Deferred.make<void>();
             const requests = yield* autoDecideRequests(session, () => {
               Deferred.doneUnsafe(requestOpened, Effect.void);

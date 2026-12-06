@@ -73,7 +73,6 @@ const publishRunFacts = (
 ) =>
   Effect.gen(function* () {
     yield* publishTestRunStart(session, runId);
-    yield* Context.get(session, SessionLog).drained;
     yield* seedRunRecord(session, runId, facts.record);
     if (facts.edited) yield* seedEditedFiles(session, runId, facts.edited);
     if (facts.outcome) {

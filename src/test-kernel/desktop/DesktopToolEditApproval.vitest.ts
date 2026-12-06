@@ -16,7 +16,7 @@ import { afterEach, expect, vi } from 'vitest';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { DesktopToolEditApprovalHost } from '@desktop/main/desktopToolEditApproval';
-import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { SessionViewAccess } from '@shared/session/runHistory';
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
 import { pathExists } from '@test/support/fsTestUtils';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
@@ -105,7 +105,6 @@ const review = Effect.gen(function* () {
       // A request row is only ever appended to a run the history knows.
       const runId = Schema.decodeSync(RunIdSchema)('a40000');
       yield* publishTestRunStart(session, runId);
-      yield* Context.get(session, SessionLog).drained;
       yield* holdTestRun(session, runId);
       return yield* Effect.forkScoped(
         requestToolEditApproval({

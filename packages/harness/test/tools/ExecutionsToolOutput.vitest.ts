@@ -214,7 +214,6 @@ layer(
           const childId = yield* publishTestRunStart(session, undefined, {
             parent: PARENT_RUN_ID,
           });
-          yield* Context.get(session, SessionLog).drained;
           // Launched and admitted, its program not yet past its setup: the
           // window between `start` and the child's loop being under way.
           const launch = yield* Effect.forkChild(
