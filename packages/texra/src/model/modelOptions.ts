@@ -1,12 +1,16 @@
 /**
  * The model picker's rows: each model's option (`readModelOptions`, the
  * harness's), worded for display — label, source, context window, prices,
- * tooltip, reasoning column and route badge. Pure.
+ * tooltip, reasoning column and route badge — the live read of them every
+ * host's picker takes, and the launch model chosen over them.
  */
+
+import { Effect } from 'effect';
 
 import {
   hint,
   kimiCodeServing,
+  modelConfig,
   type ModelConfig,
   providerDisplayName,
 } from '@texra-ai/llm';
@@ -15,10 +19,17 @@ import {
   REASONING_LEVEL_LABELS,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
-import type { ModelVerdict } from '@texra-ai/worldline/host';
+import {
+  decideRunModel,
+  readModelOptions,
+  type ModelVerdict,
+  type RunModelCandidate,
+} from '@texra-ai/worldline/host';
+import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import {
   formatCompactTokenCount,
   formatCostUsd,
+  isModelOptionAvailable,
 } from '@texra-ai/worldline/schemas';
 
 /** Format per-million input and output prices for display. */
@@ -165,3 +176,67 @@ export function modelOptionsFrom(
 ): ModelOptionData[] {
   return options.map(optionRow);
 }
+
+/**
+ * The picker's rows, read live: every visible model's (the harness's default
+ * list), or those of `models`, one each, in order. Each row carries its
+ * availability verdict, which every host words itself.
+ */
+export const loadModelOptions = (
+  stores: SettingsStores,
+  models?: readonly string[],
+) => readModelOptions(stores, models).pipe(Effect.map(modelOptionsFrom));
+
+/**
+ * The model a launch takes from its candidates, over what this user can run
+ * now: the picker's rows, plus a row for each candidate the catalog
+ * describes but the picker does not list, since a model need not be enabled
+ * to run. Each such row is read on its own, and a read that fails fails the
+ * choice only when the decision lands on that candidate, so a sibling's
+ * failure never refuses a launch that does not need it. The highest-precedence
+ * candidate takes its row if the row can run, else what its reason allows
+ * (`decideRunModel`), with the first runnable row as the fallback; a
+ * candidate matches a row by its exact value. `runnable` is the models that
+ * can run now, in row order; `decision` is `null` when no candidate names a
+ * model and none can run.
+ */
+export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* (
+  stores: SettingsStores,
+  candidates: readonly RunModelCandidate[],
+) {
+  const listed = yield* loadModelOptions(stores);
+  const unlisted = [
+    ...new Set(
+      candidates.flatMap(({ model }) => {
+        const id = model?.trim();
+        return id &&
+          modelConfig(id) !== undefined &&
+          !listed.some((row) => row.value === id)
+          ? [id]
+          : [];
+      }),
+    ),
+  ];
+  const [readable, failures] = yield* Effect.partition(
+    unlisted,
+    (id) =>
+      loadModelOptions(stores, [id]).pipe(
+        Effect.mapError((failure) => [id, failure] as const),
+      ),
+    { concurrency: 'unbounded' },
+  );
+  const rows: ModelOptionData[] = [...listed, ...readable.flat()];
+  const failed = new Map(failures);
+  const runnable = rows.filter(isModelOptionAvailable).map((row) => row.value);
+  const decision = decideRunModel(
+    [...candidates, { model: runnable[0], reason: 'access-list-default' }],
+    (model) => runnable.includes(model),
+  );
+  // The candidate the decision could not run: why is in its row, so a row
+  // that could not be read is the failure itself.
+  const refused =
+    decision?._tag === 'Fallback' ? decision.from.model : decision?.model;
+  const failure = refused === undefined ? undefined : failed.get(refused);
+  if (failure !== undefined) return yield* failure;
+  return { decision, runnable, rows };
+});
