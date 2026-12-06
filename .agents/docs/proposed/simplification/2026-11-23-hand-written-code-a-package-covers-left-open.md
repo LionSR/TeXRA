@@ -887,7 +887,7 @@ Landed:
   `FORCE_COLOR=off` mean off; the second copy of the off spellings is
   deleted.
 - **An editor save keeps a file's CRLF line endings**
-  (`packages/texra/src/common/files/projectFileWrite.ts`). The desktop
+  (`packages/texra/src/controllers/session/projectFileWrite.ts`). The desktop
   editor reads a file with its line endings as LF and saved its buffer as
   it was, so one save rewrote every line of a CRLF file.
 - **A memory index of one long line is cut between characters**
