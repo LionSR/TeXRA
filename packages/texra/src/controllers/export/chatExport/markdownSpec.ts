@@ -1,5 +1,7 @@
 /** Markdown format spec for chat export. */
 
+import { fencedBlock } from '@texra-ai/worldline/schemas';
+
 import {
   ATTACHMENT_LABELS,
   type ChatExportInput,
@@ -10,22 +12,6 @@ import {
   type FormatSpec,
   type NodeRenderers,
 } from './formatSpec';
-
-/**
- * Wrap raw body text in a fenced code block whose delimiter is longer than the
- * longest backtick run inside the body. Tool output and fetched pages routinely
- * contain ``` lines; a fixed three-backtick fence would let them break out and
- * corrupt the document. CommonMark closes a fence only on a backtick run at
- * least as long as the opening one, so an over-long fence is breakout-proof.
- */
-function fencedBlock(body: string, info = ''): string {
-  const longestRun = Math.max(
-    0,
-    ...[...body.matchAll(/`+/g)].map((m) => m[0].length),
-  );
-  const fence = '`'.repeat(Math.max(3, longestRun + 1));
-  return `${fence}${info}\n${body}\n${fence}`;
-}
 
 function markdownHeader(meta: DocumentMeta): string {
   const fields = HEADER_FIELDS.filter((f) => meta[f.key])

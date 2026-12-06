@@ -28,6 +28,7 @@ import {
   formatWallTime,
   toErrorMessage,
   previewLabel,
+  truncateWithEllipsis,
   type RunId,
   type TokenUsageStats,
   type ToolUseLog,
@@ -295,7 +296,7 @@ function childTurn(params: {
   // its id, so the parent's model can tell its reports apart.
   const prompt = {
     name: 'prompt',
-    value: params.prompt.slice(0, DELIVERY_PROMPT_MAX),
+    value: truncateWithEllipsis(params.prompt, DELIVERY_PROMPT_MAX),
   };
   const run = Effect.gen(function* () {
     const startedAt = yield* Clock.currentTimeMillis;
