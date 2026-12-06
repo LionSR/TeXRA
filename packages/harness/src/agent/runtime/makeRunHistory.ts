@@ -293,9 +293,7 @@ const commit = Effect.fn('RunCell.commit')(function* (
   }, Effect.scoped);
   // A target no longer held open refuses the write, nothing written.
   return yield* (
-    within === undefined
-      ? sessionLog.transact((tx) => job(tx.append))
-      : job(within)
+    within === undefined ? sessionLog.transact(job) : job(within)
   ).pipe(notOwner(run));
 });
 
@@ -338,7 +336,7 @@ export function makeRunHistory(
     ) => Effect.Effect<readonly SessionRowDraft[], E>,
   ) =>
     sessionLog
-      .transact((tx) =>
+      .transact((append) =>
         Effect.gen(function* () {
           const before = yield* loaded(
             run,
@@ -357,7 +355,7 @@ export function makeRunHistory(
           ).filter(({ requestId }) => !answered.has(requestId));
           const rows: readonly SessionRowDraft[] = [...cancels, ...opening];
           const written =
-            rows.length === 0 ? [] : yield* runStateAppend(tx.append)(rows);
+            rows.length === 0 ? [] : yield* runStateAppend(append)(rows);
           const history = written.filter(isRunStateRow);
           return yield* loaded(run, applyStored(before, history));
         }),

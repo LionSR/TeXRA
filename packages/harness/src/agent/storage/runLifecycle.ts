@@ -45,11 +45,8 @@ import {
   cancelRequestRows,
   type RunInputDraft,
 } from '@shared/session/runState';
-import type { NonStateDraft } from '@shared/session/sessionEvents';
-import type {
-  LogWriteError,
-  SessionTransaction,
-} from '@shared/session/sessionLog';
+import type { Append, NonStateDraft } from '@shared/session/sessionEvents';
+import type { LogWriteError } from '@shared/session/sessionLog';
 import { getRunRecords } from './runOwnership';
 
 function pinRunWorkingDirectory(record: RunRecord, root?: string): RunRecord {
@@ -321,7 +318,7 @@ export const lastReportRecipients = Effect.fn('lastReportRecipients')(
 );
 
 /**
- * A run's end in `tx`'s job, decided from what it reads under the lock:
+ * A run's end in a transaction's job (its `append`), decided from what it reads under the lock:
  * the requests it leaves open cancelled, a root's pending controls dropped
  * (its queued messages stay for its resume, and so does all of a child's
  * input), its closure, its `run.end`, its report with the delivery to the run it
@@ -332,10 +329,9 @@ export const lastReportRecipients = Effect.fn('lastReportRecipients')(
  * uncancelled.
  */
 const endIn = Effect.fn('endIn')(function* (
-  tx: Pick<SessionTransaction, 'append'>,
+  append: Append,
   input: RunEnding,
 ): Effect.fn.Return<EndedRun, EndError, EndServices> {
-  const { append } = tx;
   const { runId, outcome, error } = input;
   const log = yield* SessionLog;
   const facts = yield* log.facts(runId);
@@ -412,8 +408,8 @@ export const endRunRows = Effect.fn('endRunRows')(function* (
 ): Effect.fn.Return<EndedRun, EndError, EndServices> {
   const log = yield* SessionLog;
   const services = yield* endServices;
-  return yield* log.transact((tx) =>
-    endIn(tx, input).pipe(Effect.provide(services)),
+  return yield* log.transact((append) =>
+    endIn(append, input).pipe(Effect.provide(services)),
   );
 });
 
@@ -432,7 +428,7 @@ export const stopRun = Effect.fn('stopRun')(function* (
 ): Effect.fn.Return<boolean, EndError, EndServices> {
   const log = yield* SessionLog;
   const services = yield* endServices;
-  return yield* log.transact((tx) =>
+  return yield* log.transact((append) =>
     Effect.gen(function* () {
       const facts = yield* log.facts(runId);
       if (facts === null) return false;
@@ -444,7 +440,7 @@ export const stopRun = Effect.fn('stopRun')(function* (
         wakeNotes((yield* (yield* Inbox).read(runId)).followUps),
       );
       if (facts.end !== null) {
-        if (wakes.length > 0) yield* tx.append(wakes);
+        if (wakes.length > 0) yield* append(wakes);
         return true;
       }
       const stop =
@@ -459,10 +455,10 @@ export const stopRun = Effect.fn('stopRun')(function* (
             ]
           : wakes;
       if (!end) {
-        if (stop.length > 0) yield* tx.append(stop);
+        if (stop.length > 0) yield* append(stop);
         return true;
       }
-      yield* endIn(tx, {
+      yield* endIn(append, {
         runId,
         outcome: RUN_OUTCOME.CANCELLED,
         leading: stop,

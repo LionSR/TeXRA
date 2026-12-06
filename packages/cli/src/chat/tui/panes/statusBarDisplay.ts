@@ -48,13 +48,8 @@ import {
 import { RUN_GRANT_COPY, RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
 
 import { taskCostStatus } from '../sessionStatus';
-import {
-  formatResumeCommand,
-  type ResumeInvocation,
-} from '../../../runtime/resumeCommand';
 import { type TransientNotice } from '../state/cliState';
 import type {
-  ApprovalPolicy,
   RequestKind,
   RunView,
   SessionView,
@@ -134,8 +129,6 @@ interface StatusBarChrome {
    *  has no start time. */
   readonly turn: StatusBarTurnInput | undefined;
   readonly transientNotice: TransientNotice | undefined;
-  /** The CLI context, which an exit confirmation's resume command repeats. */
-  readonly invocation: ResumeInvocation;
   readonly approvalDepth: number;
   readonly approvalKind: ApprovalQueueStatusKind;
   /** The active model and its effective reasoning level (matching the desktop
@@ -147,9 +140,6 @@ interface StatusBarChrome {
   /** The usage of the plan serving this model, with the windows still
    *  running (`currentUsageWindows`). */
   readonly subscriptionQuota: PlanUsage | undefined;
-  /** Session approval policy, which the exit hint's resume command
-   *  carries. */
-  readonly approvalPolicy: ApprovalPolicy;
   /** Terminal width in columns. */
   readonly width: number;
   readonly ctrlCAction: CtrlCAction;
@@ -524,13 +514,9 @@ function resolveStatusBarBindings(
 ): StatusBarDisplay['bindings'] {
   if (
     input.transientNotice?.kind === 'exit' &&
-    input.transientNotice.resumeId
+    input.transientNotice.resumeCommand
   ) {
-    return `${TASK_ACTIONS.resumeHint} ${formatResumeCommand(
-      input.invocation,
-      input.transientNotice.resumeId,
-      { approvalPolicy: input.approvalPolicy },
-    )}`;
+    return `${TASK_ACTIONS.resumeHint} ${input.transientNotice.resumeCommand}`;
   }
 
   const maxColumns = statusBarInnerWidth(input.width);

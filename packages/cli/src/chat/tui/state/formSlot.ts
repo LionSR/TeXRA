@@ -20,8 +20,6 @@ interface ActiveSlashForm {
   /** The entry's own identity, stamped when it enters the slot: App keys the
    *  mounted form on it, so a form never inherits another form's state. */
   readonly id: string;
-  /** The slash command that mounted the form (for the header strip). */
-  readonly commandName: string;
   /** Render the form body. Receives the close callback. */
   readonly render: (
     onDone: () => void,

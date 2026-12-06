@@ -172,7 +172,7 @@ export const selectCliRunnableModel = Effect.fn('selectCliRunnableModel')(
       // notice does not say.
       return {
         model: decision.model,
-        notice: `${unavailable(decision.from.model)} Using "${decision.model}" instead.`,
+        notice: `${unavailable(decision.from)} Using "${decision.model}" instead.`,
       } satisfies CliRunnableModelResolution;
     }
     const requestedModel = (decision?.model ?? resolved[0]?.model) || '<empty>';

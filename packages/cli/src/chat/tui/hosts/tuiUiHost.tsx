@@ -38,7 +38,6 @@ import { appendLocalNotice } from '../state/transcript';
  * place just as it gives up the slot.
  */
 function openDialog<T>(
-  commandName: string,
   render: (
     answer: (value: T | undefined) => void,
     availableRows: number,
@@ -50,7 +49,6 @@ function openDialog<T>(
     // unmount must not resume this fiber twice.
     let answered = false;
     const form = openActiveForm({
-      commandName,
       render: (onDone: () => void, availableRows: number) =>
         render((value) => {
           if (answered) return;
@@ -69,7 +67,7 @@ function chooseItem(
   detail: string | undefined,
   labels: readonly string[],
 ): Effect.Effect<string | undefined> {
-  return openDialog<string>('message', (answer, availableRows) => (
+  return openDialog<string>((answer, availableRows) => (
     <ListForm<string>
       title={title}
       availableRows={availableRows}
@@ -114,7 +112,7 @@ class TuiUiHost implements Dialogs {
    * token).
    */
   input(field: InputField): Effect.Effect<string | undefined, HostFailed> {
-    return openDialog<string>('input', (answer) => (
+    return openDialog<string>((answer) => (
       <TextEntryForm
         title={field.prompt}
         masked={field.secret ?? false}

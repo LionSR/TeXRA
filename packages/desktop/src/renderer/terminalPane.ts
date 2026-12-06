@@ -40,6 +40,9 @@ interface TerminalPane {
    * `background`, which starts its pty while the project is not shown.
    */
   activate(sessionId: string, background: boolean): void;
+  /** Types `input` at a tab whose shell has not been asked for yet: it is
+   *  sent when the shell starts, before anything the user types. */
+  holdInput(sessionId: string, input: string): void;
   /** Feeds pty output into the matching terminal. */
   write(sessionId: string, data: string): void;
   /** Reports process exit in-band so the pane doesn't look merely idle,
@@ -214,6 +217,11 @@ export function createTerminalPane(
         callbacks.start(sessionId, Math.max(cols, 20), Math.max(rows, 5));
         if (heldInput) callbacks.sendInput(sessionId, heldInput);
       }
+    },
+
+    holdInput(sessionId, input) {
+      const { shell } = sessions.get(sessionId) ?? createSession(sessionId);
+      if (shell.state === 'waiting') shell.heldInput += input;
     },
 
     write(sessionId, data) {

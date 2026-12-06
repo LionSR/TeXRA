@@ -50,23 +50,8 @@ export function createDesktopWorkspaceIpc(
     post({ command: DESKTOP_WORKSPACE_COMMANDS.FILES_CHANGED }),
   );
 
-  function startTerminal(
-    sessionId: string,
-    cols: number,
-    rows: number,
-    initialCommand?: string,
-  ) {
-    return Effect.gen(function* () {
-      const session = yield* ptyHost.create({
-        id: sessionId,
-        cols,
-        rows,
-      });
-      if (!session) return;
-      if (initialCommand) {
-        session.write(`${initialCommand}\r`);
-      }
-    }).pipe(
+  function startTerminal(sessionId: string, cols: number, rows: number) {
+    return ptyHost.create({ id: sessionId, cols, rows }).pipe(
       // The handler's parameter is the whole error type this expression can
       // carry, so a second failure added here fails to compile rather than
       // being reported as a terminal that would not start.
@@ -97,12 +82,7 @@ export function createDesktopWorkspaceIpc(
     handle(data) {
       switch (data.command) {
         case DESKTOP_WORKSPACE_COMMANDS.TERMINAL_START:
-          return startTerminal(
-            data.sessionId,
-            data.cols,
-            data.rows,
-            data.initialCommand,
-          );
+          return startTerminal(data.sessionId, data.cols, data.rows);
         case DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT:
           return Effect.sync(() => {
             ptyHost.get(data.sessionId)?.write(data.data);

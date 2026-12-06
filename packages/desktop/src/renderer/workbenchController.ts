@@ -90,7 +90,6 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
   let layoutFrame: number | undefined;
   let openingGroup: DockviewGroupPanel | undefined;
   let lastRequestedTab: string | undefined;
-  const pendingTerminalCommands = new Map<string, string>();
   const mounted = new Map<string, HTMLElement>();
   const subscriptions: { dispose(): void }[] = [];
   const tabFor = (id: string) =>
@@ -178,7 +177,6 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
 
   function release(tab: WorkbenchTab) {
     mounted.delete(tab.id);
-    pendingTerminalCommands.delete(tab.id);
     panes[tab.kind].release?.(tab);
   }
 
@@ -486,16 +484,11 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
     openTerminalCommand(initialCommand: string) {
       const next = openWorkbenchTab(getState(), { kind: 'terminal' });
       if (next.activeTabId)
-        pendingTerminalCommands.set(next.activeTabId, initialCommand);
+        terminalPane.holdInput(next.activeTabId, `${initialCommand}\r`);
       updateShell(next);
       syncState();
       if (!isActive() && next.activeTabId)
         terminalPane.activate(next.activeTabId, true);
-    },
-    takePendingTerminalCommand(id: string) {
-      const command = pendingTerminalCommands.get(id);
-      pendingTerminalCommands.delete(id);
-      return command;
     },
     dispose() {
       disposed = true;

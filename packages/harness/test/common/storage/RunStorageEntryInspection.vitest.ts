@@ -66,9 +66,8 @@ const inspect = (relativePath: string) =>
 
 describe('runEntryUnder', () => {
   it('rejects a regular file reached through an ancestor symlink', async () => {
-    await expect(inspect('r1/link/result.tex')).resolves.toMatchObject({
+    await expect(inspect('r1/link/result.tex')).resolves.toEqual({
       kind: 'symlink',
-      absolutePath: primaryEntry('r1', 'link'),
     });
   });
 });

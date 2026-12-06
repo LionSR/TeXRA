@@ -235,7 +235,7 @@ export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* (
   // The candidate the decision could not run: why is in its row, so a row
   // that could not be read is the failure itself.
   const refused =
-    decision?._tag === 'Fallback' ? decision.from.model : decision?.model;
+    decision?._tag === 'Fallback' ? decision.from : decision?.model;
   const failure = refused === undefined ? undefined : failed.get(refused);
   if (failure !== undefined) return yield* failure;
   return { decision, runnable, rows };

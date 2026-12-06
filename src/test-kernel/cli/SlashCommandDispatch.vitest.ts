@@ -81,7 +81,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted))(
           );
 
           expect(handled).toBe(true);
-          expect(activeForm.get()?.commandName).toBe('key');
+          expect(activeForm.get()).toBeDefined();
           expect(JSON.stringify(activeForm.get())).not.toContain(secret);
           expect(JSON.stringify(notices.get())).not.toContain(secret);
         }),
