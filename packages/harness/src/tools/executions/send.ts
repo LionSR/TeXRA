@@ -36,15 +36,14 @@ export const missingRun = (runId: RunId, notFound: string) =>
   );
 
 /**
- * Send `message` from the calling run to `target` (from the user when no
- * run calls). Any run may message any run in the project, whatever their
+ * Send `message` from the calling run to `target`. Any run may message any run in the project, whatever their
  * places in the supervision tree, and a message to a blocked or waiting run
  * wakes it, as it does one that ended. A run's message to a run its user
  * stopped is refused, and the sender is told: only the user's own message
  * continues that run.
  */
 export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
-  caller: RunId | undefined,
+  caller: RunId,
   target: RunId,
   message: string,
 ) {
@@ -58,12 +57,9 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
       target,
       `Run '${target}' not found. Use the executions tool to list runs.`,
     );
-  const sender =
-    caller === undefined
-      ? 'the user'
-      : (view.runs.get(caller)?.label ?? caller);
+  const sender = view.runs.get(caller)?.label ?? caller;
   const text = [
-    `<run-message from="${escapeAttr(caller ?? 'user')}" agent="${escapeAttr(sender)}">`,
+    `<run-message from="${escapeAttr(caller)}" agent="${escapeAttr(sender)}">`,
     escapeText(message),
     '</run-message>',
   ].join('\n');
@@ -72,10 +68,7 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     {
       text,
       displayText: `Message from ${sender}: ${previewLabel(message)}`,
-      from:
-        caller === undefined
-          ? { kind: 'user' }
-          : { kind: 'run', runId: caller },
+      from: { kind: 'run', runId: caller },
     },
     {},
   );
