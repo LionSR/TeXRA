@@ -29,7 +29,7 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { SessionWorkspace } from '@shared/session/sessionWorkspace';
+import { SessionWorkspace } from './sessionWorkspace';
 import { ensureError } from '@utils/errors/errorMessage';
 import {
   DISPLAY_ROW_TYPES,

@@ -18,12 +18,11 @@ import {
   type PlanQuota,
 } from '@agent/runtime/modelAccess/planQuotas';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
-import { formatSpendUsd } from '@agent/runtime/spendCap';
+import { capsOver, formatSpendUsd } from '@agent/runtime/spendCap';
 import { readModelOptions } from '@model/computeModelOptions';
 import { readModelSettings } from '@model/modelSettings';
-import { isModelOptionAvailable, type RunId } from '@shared/schemas';
+import { isModelOptionAvailable } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
-import type { SessionView } from '@shared/session/sessionView';
 import { defineTool } from '@tools/core/definition';
 import { formatLocalTime } from '@utils/text/stringUtils';
 
@@ -228,27 +227,6 @@ const plansNow = Effect.fn('resources.plans')(function* (call: RunToolCall) {
     { concurrency: 'unbounded' },
   );
 });
-
-/**
- * The spend caps `runId` runs under: each run on its way to the root that
- * was started with one, with what that run and the runs under it have
- * spent.
- */
-function capsOver(view: SessionView, runId: RunId) {
-  const caps: { runId: string; maxCostUsd: number; spentUsd: number }[] = [];
-  for (
-    let run = view.runs.get(runId);
-    run !== undefined;
-    run = run.launch === null ? undefined : view.runs.get(run.launch.id)
-  )
-    if (run.maxCostUsd !== null)
-      caps.push({
-        runId: run.id,
-        maxCostUsd: run.maxCostUsd,
-        spentUsd: run.treeUsage.cost,
-      });
-  return caps;
-}
 
 /** What the call's run, and it with every run under it, have spent. */
 const spendNow = Effect.fn('resources.spend')(function* (call: RunToolCall) {

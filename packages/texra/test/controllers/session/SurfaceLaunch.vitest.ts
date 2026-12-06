@@ -10,7 +10,7 @@ import type { HostCommand } from '@texra/shared/session/hostRequest';
 import {
   launchFormOf,
   prepareSurfaceLaunch,
-} from '@texra/controllers/mainView/backend/MainViewRunLaunchController';
+} from '@texra/controllers/session/surfaceLaunch';
 
 /** The storage root the requesting session's pasted images live under. */
 const ROOTS = { storage: '/papers/first/.texra' };

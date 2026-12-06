@@ -49,7 +49,7 @@ import type {
 
 import { makeRunTrace } from './runTrace';
 import { SessionViewService } from '@shared/session/sessionViewService';
-import { SessionWorkspace } from '@shared/session/sessionWorkspace';
+import { SessionWorkspace } from './sessionWorkspace';
 import { TextChunkSource } from './sessionInputsLayer';
 
 /** What the session layer composes a session from, beside the handle. The

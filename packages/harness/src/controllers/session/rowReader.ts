@@ -370,7 +370,7 @@ export function callCard(row: SessionRow): readonly DisplayRow[] {
       },
     ];
   }
-  const { logId, result } = row.payload;
+  const { logId, result, disposition } = row.payload;
   if (logId === null) return [];
   return [
     {
@@ -382,6 +382,7 @@ export function callCard(row: SessionRow): readonly DisplayRow[] {
           ? TOOL_CALL_STATUS.FAILED
           : TOOL_CALL_STATUS.COMPLETED,
       result,
+      ...(disposition === 'skipped' ? { skipped: true as const } : {}),
     },
   ];
 }

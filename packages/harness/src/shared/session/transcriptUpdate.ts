@@ -182,6 +182,7 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
         ...(slot.log.card ? { card: slot.log.card } : {}),
         ...event.log,
         ...(event.result === undefined ? {} : { result: event.result }),
+        ...(event.skipped === true ? { skipped: true } : {}),
         status: event.status,
       };
       // The call's own end replaces a cut by the run's end.

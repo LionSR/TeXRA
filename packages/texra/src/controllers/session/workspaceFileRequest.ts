@@ -35,7 +35,7 @@ import { WorkspaceFs } from '@texra-ai/worldline/plugins';
 
 // Local imports - app
 import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
-import type { WriteProjectFile } from '@texra/common/files/projectFileWrite';
+import type { WriteProjectFile } from '@texra/controllers/session/projectFileWrite';
 import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
 import {
   passesFileFilters,

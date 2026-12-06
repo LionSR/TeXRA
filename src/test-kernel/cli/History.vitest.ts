@@ -166,7 +166,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
               const details = yield* historyDetails(decodeRunId('a1a1a1'));
 
-              expect(details?.files).toEqual([]);
+              expect(details?.workspaceFiles).toEqual([]);
             }),
         );
       });

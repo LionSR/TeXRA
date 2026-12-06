@@ -51,7 +51,7 @@ import { remoteSessionView } from '@texra/shared/session/webviewSessionLayer';
 import {
   writeFileIfUnchanged,
   type WriteProjectFile,
-} from '@texra/common/files/projectFileWrite';
+} from '@texra/controllers/session/projectFileWrite';
 
 import { attachWindowHost } from './windowHost';
 import {
