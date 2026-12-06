@@ -10,7 +10,7 @@
  *    130 MB platform binaries in the VSIX, we probe Electron's unpacked app
  *    resources, local node_modules, the global npm prefix, and PATH (in that
  *    priority order), then return the path for `codexPathOverride`. A found
- *    path is kept for the process lifetime.
+ *    path is kept while the plugin's process layer is up.
  *
  * 3. `openCodexClient()` — a client over that binary, with the environment
  *    the CLI may see.
@@ -21,6 +21,7 @@ import * as path from 'node:path';
 import { Effect, type FileSystem, Option, Predicate } from 'effect';
 
 import { inheritedEnv, IS_WINDOWS } from '@texra-ai/worldline/node';
+import { asToolError, ToolError } from '@texra-ai/worldline/plugins';
 import {
   binaryIfPresent,
   findCliBinary,
@@ -125,24 +126,34 @@ const codexBinaryInPlatformPackage = Effect.fn(
     : yield* findInPlatformPackage(nested);
 });
 
+const platformInfo = PLATFORM_INFO[`${process.platform}-${process.arch}`];
+
+/** How the `codex` binary is looked up on this platform: the key its found
+ *  path is kept under. */
+const CODEX_BINARY =
+  platformInfo === undefined
+    ? undefined
+    : Object.freeze({
+        platformPackages: Object.freeze([platformInfo.pkg, '@openai/codex']),
+        binaryInPlatformPackage: (dir: string) =>
+          codexBinaryInPlatformPackage(dir, platformInfo),
+        // The `@openai/codex` meta-package depends on the platform package.
+        globalPackage: '@openai/codex',
+        pathCommand: 'codex',
+      });
+
 /**
- * Locate the native Codex CLI binary. A found path is kept for the process
- * lifetime; a miss is retried, so an install made meanwhile is picked up.
+ * Locate the native Codex CLI binary. A found path is kept while the
+ * plugin's process layer is up; a miss is retried, so an install made
+ * meanwhile is picked up.
  *
  * The caller should pass the result as `codexPathOverride` to the Codex
  * constructor.
  */
 export function findCodexBinaryPath() {
-  const info = PLATFORM_INFO[`${process.platform}-${process.arch}`];
-  if (!info) return Effect.undefined;
-
-  return findCliBinary({
-    platformPackages: [info.pkg, '@openai/codex'],
-    binaryInPlatformPackage: (dir) => codexBinaryInPlatformPackage(dir, info),
-    // The `@openai/codex` meta-package depends on the platform package.
-    globalPackage: '@openai/codex',
-    pathCommand: 'codex',
-  });
+  return CODEX_BINARY === undefined
+    ? Effect.undefined
+    : findCliBinary(CODEX_BINARY);
 }
 
 /**
@@ -151,13 +162,27 @@ export function findCodexBinaryPath() {
  * `process.env`, other providers' keys included, and what its commands print
  * comes back as a tool result. OPENAI_API_KEY stays: it is one of the CLI's
  * own sign-in routes.
+ *
+ * An SDK that will not import, a binary lookup that fails, or a client the
+ * SDK refuses to build (with no binary found it looks for its own, and
+ * throws when there is none) is the call's error, as Claude Code's are.
  */
 export const openCodexClient = Effect.fn('codex.openClient')(function* () {
-  const CodexClass = yield* importCodexClass();
-  const codexPath = yield* findCodexBinaryPath();
-  const codex = new CodexClass({
-    codexPathOverride: codexPath,
-    env: yield* inheritedEnv('openai'),
+  const CodexClass = yield* importCodexClass().pipe(
+    Effect.mapError(asToolError),
+  );
+  const codexPath = yield* findCodexBinaryPath().pipe(
+    Effect.mapError(
+      (failure) =>
+        new ToolError(`Could not locate the Codex binary: ${failure.message}`, {
+          cause: failure,
+        }),
+    ),
+  );
+  const env = yield* inheritedEnv('openai');
+  const codex = yield* Effect.try({
+    try: () => new CodexClass({ codexPathOverride: codexPath, env }),
+    catch: asToolError,
   });
   return { codex, codexPath };
 });

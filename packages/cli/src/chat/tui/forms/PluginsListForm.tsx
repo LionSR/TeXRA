@@ -97,7 +97,7 @@ export function PluginsListForm(
 
   const reviewLines = pending ? (
     <Box flexDirection="column">
-      {pending.review.lines.map((line, index) => (
+      {PLUGINS_PAGE.trustDetail(pending.review).map((line, index) => (
         <Text key={index}>{line}</Text>
       ))}
     </Box>

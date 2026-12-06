@@ -77,7 +77,7 @@ import {
   SubscribeSchema,
 } from '@texra/shared/session/sessionFrames';
 import { Internal } from '@texra/shared/session/bridgeErrors';
-import { ExpectedFileSchema } from '@texra/common/files/projectFileWrite';
+import { ExpectedFileSchema } from '@texra/controllers/session/projectFileWrite';
 import {
   HostCapabilitySchema,
   HostAttachFrameSchema,

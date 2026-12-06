@@ -35,6 +35,7 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { popoverPanelStyles } from '@ui/styles/overlaySurfaceStyles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
+import { buttonResetDeclarations } from '@ui/styles/controlStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { quotaBarStyles, renderMeterBar } from '@ui/wa/quotaBar';
 
@@ -57,12 +58,9 @@ export class PlanUsageMeters extends TexraElement {
         gap: var(--wa-space-2xs);
         height: 100%;
         padding: 0 var(--wa-space-xs);
-        border: 0;
+        ${buttonResetDeclarations}
         border-radius: var(--field-radius);
-        background: transparent;
         color: inherit;
-        font: inherit;
-        cursor: pointer;
       }
       .chips:hover {
         background: var(--surface-hover);

@@ -85,12 +85,6 @@ const createSettingsFixture = (config: ConfigProvider) =>
     };
   });
 
-function flushAsyncWork(): Promise<void> {
-  return new Promise((resolve) =>
-    setImmediate(() => setImmediate(() => resolve())),
-  );
-}
-
 // Live clock: the IPC's programs finish on real event-loop turns.
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'desktop settings IPC',
@@ -111,9 +105,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               value: 'yolo',
             }),
           ).toBe(true);
-          yield* Effect.promise(flushAsyncWork);
-
-          expect(config.get(APPROVAL_POLICY_SETTING.key)).toBe('yolo');
+          yield* Effect.promise(() =>
+            vi.waitFor(() =>
+              expect(config.get(APPROVAL_POLICY_SETTING.key)).toBe('yolo'),
+            ),
+          );
           // Security-adjacent scope pin: a per-workspace approval bypass must
           // never be written to the global config target (see issue #7085),
           // nor to the project file a cloned repository controls.

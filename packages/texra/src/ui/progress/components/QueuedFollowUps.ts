@@ -2,6 +2,7 @@
 import { truncateWithEllipsis } from '@texra-ai/worldline/schemas';
 import { queuedMessagesTitle } from '@ui/copy/queuedMessages';
 import { html, css, nothing, type TemplateResult } from 'lit';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import { customElement, property } from 'lit/decorators.js';
 
 // Side-effect imports - register WA icon component
@@ -78,8 +79,7 @@ export class QueuedFollowUps extends TexraElement {
       .queued-follow-up-text {
         flex: 1;
         min-width: 0;
-        overflow-wrap: anywhere;
-        white-space: pre-wrap;
+        ${preservedTextDeclarations}
         text-align: start;
         color: var(--wa-color-text-normal);
       }

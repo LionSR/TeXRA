@@ -118,7 +118,11 @@ spelled twice.
 
 ### Open
 
-1. **`LatexToolingController.ts` is a module of two single-reader
+1. **Landed 2026-12-06: the two functions are the LaTeX page's, in
+   `settingsToolCommands.ts`; the file is gone, the detection failure logs
+   on `SETTINGS_LOG_CHANNEL`, and the suite is
+   `packages/texra/test/controllers/SettingsToolCommands.vitest.ts`.**
+   **`LatexToolingController.ts` is a module of two single-reader
    functions.** `isAllowedLatexInstallCommand` (line 41) and
    `detectLatexSettingsStatus` (line 49) are read only by
    `packages/texra/src/controllers/settingsView/settingsToolCommands.ts`,
@@ -131,7 +135,11 @@ spelled twice.
    channel (`'LatexToolingController'`, line 26) should then become the
    page's `SETTINGS_LOG_CHANNEL`, a change to where the detection failure is
    logged.
-2. **The terminal-run port's types sit in `hosts/uiHosts.ts`**
+2. **Landed 2026-12-06: the request, the result, the output cap and
+   `TerminalRunFailed` are declared beside `SetupPlatformShape.terminal`
+   in `packages/texra/src/tools/setup/platform.ts`; `uiHosts.ts` keeps the
+   dialogs.**
+   **The terminal-run port's types sit in `hosts/uiHosts.ts`**
    (`TerminalRunRequest` line 124, `TERMINAL_OUTPUT_MAX_CHARS` line 132,
    `TerminalRunFailed` line 169), beside the dialogs and the browser opener,
    while their one port is `SetupPlatformShape.terminal`
@@ -221,7 +229,13 @@ every export's consumers grepped.
 
 ### Open
 
-1. **Codex makes a vendor lookup failure a defect; Claude Code makes it the
+1. **Landed 2026-12-06: `openCodexClient` (`codexImport.ts`) maps the SDK
+   import, the binary lookup and the client's construction to a
+   `ToolError`, and `prepareLaunch` drops its `instanceof` catch; the
+   regression test is in
+   `packages/texra/test/tools/AgentCliSessionStores.vitest.ts`, over the
+   `CliBinaries` service rather than a module mock.**
+   **Codex makes a vendor lookup failure a defect; Claude Code makes it the
    call's error.** `packages/texra/src/tools/agentCli/codex.ts:589` dies on
    every failure of `createCodexThread` that is not a `ToolError`, so a
    `VendorPackageLookupFailed` from `importCodexClass` or
@@ -232,7 +246,13 @@ every export's consumers grepped.
    the `instanceof` catch. Left: it changes the result the model reads and
    needs its one regression test, which wants a module mock of the vendor
    lookup.
-2. **Two hand-written caches over what `Effect.Cache` does.**
+2. **Landed 2026-12-06: both are `Cache.makeWith` services (`CliBinaries`,
+   `CodexRouteEfforts`) served by their plugins' `processLayer`;
+   `definePlugin` now takes the process and session layers' services as
+   two parameters. The availability probe reads `CliBinaries` with
+   `Effect.serviceOption`; the one global permit became one per key, as no
+   two keys share a side effect that needed it.**
+   **Two hand-written caches over what `Effect.Cache` does.**
    `FoundCliBinaries` (`vendorPackages.ts:290`: a `Map` plus a global
    `Semaphore`, a miss not kept) and `CodexRouteEfforts`
    (`codexConfig.ts:127`: a `Map` plus per-key lanes, a timeout not kept)
@@ -242,7 +262,11 @@ every export's consumers grepped.
    availability probe (run outside any step) reads only through
    `Effect.serviceOption`; and the binary cache's one global permit would
    become per key, so the two CLIs' `npm prefix -g` lookups could overlap.
-3. **`ClaudeBackgroundTaskTracker` is a one-card `StreamedToolCards`.**
+3. **Checked 2026-12-06 and left: the dropped update is read (the
+   transcript takes an in-progress `tool.end`'s summary and output, which a
+   `tool.start` does not carry); the cause and its fix are recorded in
+   [`2026-12-06-natives-left-open.md`](2026-12-06-natives-left-open.md).**
+   **`ClaudeBackgroundTaskTracker` is a one-card `StreamedToolCards`.**
    `claudeAgentBackgroundTasks.ts:51` opens its card and then updates it
    with the same log, which `StreamedToolCards.openOrUpdate` would not do.
    Left: replacing the class drops that `tool.update` event, a change in the

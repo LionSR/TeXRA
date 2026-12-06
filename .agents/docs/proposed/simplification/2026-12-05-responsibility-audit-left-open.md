@@ -52,7 +52,8 @@ Landed in the PR that adds this note, one commit each:
 
 ## Open
 
-1. **The plugin trust question is built four ways.** The request card's
+1. **The plugin trust question is built four ways.** Landed 2026-12-06
+   (`pluginTrustLines`). The request card's
    summary (`packages/cli/src/runtime/approval/approvalSummaries.ts`)
    leads with `REQUEST_ASK.nativeCode` and the plugin's path and digest;
    the settings view

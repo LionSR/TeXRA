@@ -484,7 +484,6 @@ export async function runChat(
     runSession,
     stores: services,
     chat,
-    processCwd: process.cwd(),
     // The exit controller is built after Ink mounts; `/exit` runs later.
     requestInputExit: () => void exitController.exit(),
     getApprovalPolicy,
@@ -518,7 +517,7 @@ export async function runChat(
               }),
             );
           }}
-          commandName={context.commandName}
+          invocation={context}
           scrollback={scrollback}
           onCtrlC={() => exitController.handleSigint()}
           onSuspend={() => exitController.handleSigtstp()}
@@ -568,8 +567,7 @@ export async function runChat(
   const exitController = createSessionExitController({
     ink,
     session,
-    commandName: context.commandName,
-    cwd: context.cwd,
+    invocation: context,
     chatScope,
     chat,
     untilShutdown,

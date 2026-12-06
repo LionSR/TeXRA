@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { MESSAGE_TYPES, type RunId } from '@texra-ai/worldline/schemas';
 import { emptyRunEndOutput } from '@shared/schemas';
 import { createTestRunTrace } from '@test/support/sessionTestUtils';
-import type { TranscriptRow } from '@texra-ai/worldline/transcript';
+import {
+  scriptStages,
+  type TranscriptRow,
+} from '@texra-ai/worldline/transcript';
+import type { RunView } from '@texra-ai/worldline/schemas';
 
 /** The model-response rows' texts. */
 function assistantRows(rows: readonly TranscriptRow[]) {
@@ -106,5 +110,45 @@ describe('createTestRunTrace script stage across a stop and resume', () => {
       attempt: 2,
     });
     expect(card).not.toHaveProperty('cutByRunEnd');
+  });
+});
+
+describe('createTestRunTrace script stage call the dispatcher skipped', () => {
+  it('reads as skipped, as the executions tool counts it', () => {
+    // cast: a fixture run id; the trace only stamps it on its rows.
+    const { trace, transcript } = createTestRunTrace('stream:test' as RunId);
+    trace.emit({
+      type: 'tool.start',
+      logId: 'script-card',
+      toolName: 'script',
+      input: { code: '', title: 'Map' },
+    });
+    trace.emit({
+      type: 'tool.start',
+      logId: 'call-1',
+      stageId: 'script-card',
+      toolName: 'read_file',
+      input: {},
+    });
+    // The display row of a `tool.result` whose disposition is `skipped`:
+    // an error result with no name of its own.
+    trace.emit({
+      type: 'tool.end',
+      logId: 'call-1',
+      stageId: 'script-card',
+      status: 'failed',
+      result: { status: 'error', error: 'The script ended first.' },
+      skipped: true,
+    });
+
+    // cast: the stage read takes the run's transcript and children alone.
+    const run = {
+      transcript: transcript(),
+      childIds: [],
+    } as unknown as RunView;
+    const stages = scriptStages(run, { runs: new Map(), requests: [] });
+    expect(stages.flatMap((stage) => stage.calls)).toMatchObject([
+      { id: 'call-1', status: 'skipped' },
+    ]);
   });
 });

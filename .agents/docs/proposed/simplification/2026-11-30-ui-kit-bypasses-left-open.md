@@ -34,6 +34,10 @@ outside `packages/cli/src/tui/ui/` beyond the diff bands
    `renderLabeledActionButton`. Moving a row changes its height and hover
    on one host or the other, so each wants a look in the design harness
    (`packages/desktop/design-harness/`) first.
+   Landed 2026-12-06: the reset itself is `buttonResetDeclarations`
+   (`styles/controlStyles.ts`), read by all seven and by
+   `button.clickable-link`. Moving the five rows onto `.btn-ghost.is-row`
+   is still open.
 2. **Two ways to hear that the theme changed.** The desktop pushes
    `setTheme` from `main.ts` through `projectWorkbench.ts` to each editor,
    the review pane and the terminal pane; the transcript's

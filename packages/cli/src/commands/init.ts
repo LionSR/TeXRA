@@ -23,7 +23,7 @@ import { interactiveTerminalFailure } from '../runtime/terminal/terminalRequirem
 import { CLI_DEFAULT_MODEL_CANDIDATE } from '../runtime/models/launchDefaults';
 import { CLI_SETUP_RECOVERY } from '../runtime/models/modelAccess';
 import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
-import { chooseLaunchModel } from '@texra/model/setupCredentialAccess';
+import { chooseLaunchModel } from '@texra/model/modelOptions';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 
 import { boolFlag, cliCommand } from './_helpers/cliCommand';

@@ -44,7 +44,7 @@ export function settingsPluginCommands(ports: {
     bindings.dialogs.confirm({
       message: PLUGINS_PAGE.trustQuestion(review.name, review.version),
       action: PLUGINS_PAGE.trustAction,
-      detail: review.lines.join('\n'),
+      detail: PLUGINS_PAGE.trustDetail(review).join('\n'),
     });
 
   const install = Effect.gen(function* () {

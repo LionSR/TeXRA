@@ -1,8 +1,16 @@
 /** VS Code events as Effect values: a stream of every report, or a wait on
  *  the first one. */
 
-import { Effect, Option, Queue, Stream } from 'effect';
+import { Effect, Option, Queue, Stream, type Scope } from 'effect';
 import * as vscode from 'vscode';
+
+/** What `make` returns, disposed when the caller's scope closes. */
+export const scopedDisposable = <T extends vscode.Disposable>(
+  make: () => T,
+): Effect.Effect<T, never, Scope.Scope> =>
+  Effect.acquireRelease(Effect.sync(make), (made) =>
+    Effect.sync(() => made.dispose()),
+  );
 
 /**
  * Every report of `event`, as a stream. VS Code subscribes on the stream's
@@ -10,10 +18,7 @@ import * as vscode from 'vscode';
  */
 export function eventStream<T>(event: vscode.Event<T>): Stream.Stream<T> {
   return Stream.callback<T>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => event((value) => Queue.offerUnsafe(queue, value))),
-      (listener) => Effect.sync(() => listener.dispose()),
-    ),
+    scopedDisposable(() => event((value) => Queue.offerUnsafe(queue, value))),
   );
 }
 

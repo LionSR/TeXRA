@@ -21,17 +21,17 @@ import { runStart } from '@test/support/sessionRows';
 import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
 
 /**
- * Commit rows on the session's log, in the caller's fiber: a batch the
- * store rejects fails the test where it was published.
+ * Commit rows on the session's log, in the caller's fiber, and return once
+ * the session's view holds them: a batch the store rejects fails the test
+ * where it was published, and the next read sees the rows.
  */
 export const publishTestRows = (
   session: Context.Context<SessionServices>,
   rows: readonly SessionRowDraft[],
-): Effect.Effect<void> =>
-  seedRows(Context.get(session, SessionLog))(rows).pipe(
-    Effect.asVoid,
-    Effect.orDie,
-  );
+): Effect.Effect<void> => {
+  const log = Context.get(session, SessionLog);
+  return seedRows(log)(rows).pipe(Effect.orDie, Effect.andThen(log.drained));
+};
 
 /** A fixture's rows committed as the store holds them, every kind
  *  admitted: a seeded history stands in for what a run's cell wrote. */

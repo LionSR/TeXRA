@@ -19,6 +19,7 @@ import * as vscode from 'vscode';
 
 import { IS_WINDOWS } from '@texra-ai/worldline/node';
 import { lineToRange } from '@frontend/vscode/vscodeEditor';
+import { scopedDisposable } from '@frontend/vscode/vscodeEvents';
 import type { CommandId } from '@texra/shared/commands/catalog';
 import type {
   InlineCommentProvider,
@@ -115,21 +116,15 @@ export const makeInlineComments: Effect.Effect<
   never,
   Scope.Scope
 > = Effect.gen(function* () {
-  const controller = yield* Effect.acquireRelease(
-    Effect.sync(() =>
-      vscode.comments.createCommentController(CONTROLLER_ID, CONTROLLER_LABEL),
-    ),
-    (created) => Effect.sync(() => created.dispose()),
+  const controller = yield* scopedDisposable(() =>
+    vscode.comments.createCommentController(CONTROLLER_ID, CONTROLLER_LABEL),
   );
   // No commentingRangeProvider: the user replies to and resolves
   // agent-created threads, but does not start their own from the gutter.
   yield* Effect.forEach(
     Object.entries(COMMENT_COMMANDS),
     ([id, run]) =>
-      Effect.acquireRelease(
-        Effect.sync(() => vscode.commands.registerCommand(id, run)),
-        (registered) => Effect.sync(() => registered.dispose()),
-      ),
+      scopedDisposable(() => vscode.commands.registerCommand(id, run)),
     { discard: true },
   );
   // Threads share the controller's lifetime. VS Code exposes no event for a

@@ -551,8 +551,7 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
     skipGitRepoCheck: true as const,
   };
   // The Codex SDK's own thread constructors, which answer synchronously. One
-  // that throws is a defect, as the launch reads every failure here that is
-  // not the tool's own.
+  // that throws is a defect.
   const thread = yield* Effect.sync((): Thread =>
     input.thread_id
       ? codex.resumeThread(input.thread_id, threadOptions)
@@ -584,10 +583,6 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
     sandboxMode,
     roots,
     workingDirectory,
-  ).pipe(
-    Effect.catch((error) =>
-      error instanceof ToolError ? Effect.fail(error) : Effect.die(error),
-    ),
   );
   return {
     modelRef: run.ref,

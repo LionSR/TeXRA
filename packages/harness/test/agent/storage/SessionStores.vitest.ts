@@ -24,7 +24,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const child = Schema.decodeUnknownSync(RunIdSchema)('bb0002');
             yield* publishTestRunStart(session, parent);
             yield* publishTestRunStart(session, child, { parent });
-            yield* Context.get(session, SessionLog).drained;
             yield* publishTestRows(session, [
               {
                 type: 'request.opened',
@@ -49,7 +48,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 answeredBy: 'person',
               },
             ]);
-            yield* Context.get(session, SessionLog).drained;
             expect(
               Context.get(session, SessionViewAccess).current().requests,
             ).toHaveLength(1);
@@ -60,7 +58,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 aggregateId: parent,
               },
             ]);
-            yield* Context.get(session, SessionLog).drained;
             expect(
               Context.get(session, SessionViewAccess).current().requests,
             ).toEqual([]);

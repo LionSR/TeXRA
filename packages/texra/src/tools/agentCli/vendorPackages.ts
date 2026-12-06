@@ -9,8 +9,8 @@
  *   validate its export across the ESM/CJS interop shapes esbuild can produce.
  * - `resolveBinary()` — the 4-strategy native-binary probe, plus the identical
  *   Electron-detection and path-existence helpers it needs.
- * - `findCliBinary()` — `resolveBinary` with a found path kept for the
- *   process.
+ * - `findCliBinary()` — `resolveBinary` with a found path kept while the
+ *   plugin's process layer is up (`CliBinaries`).
  *
  * NOTE: the `await import('<specifier>')` that loads each SDK stays inline in
  * the tool files on purpose — esbuild only rewrites dynamic `import()` to
@@ -22,14 +22,17 @@ import { createRequire } from 'node:module';
 import * as path from 'node:path';
 
 import {
+  Cache,
   Context,
+  Duration,
   Effect,
+  Exit,
   FileSystem,
+  Layer,
   Option,
   Predicate,
   Result,
   Schema,
-  Semaphore,
 } from 'effect';
 import which from 'which';
 
@@ -195,7 +198,7 @@ interface ResolveBinaryConfig {
 /**
  * Resolve a native CLI binary via the shared 4-stage probe. Returns the
  * resolved path, or `undefined` to let the caller fall back to its own
- * resolution. {@link findCliBinary} keeps a found path.
+ * resolution. {@link CliBinaries} keeps a found path.
  */
 const resolveBinary = Effect.fn('vendorPackages.resolveBinary')(function* (
   config: ResolveBinaryConfig,
@@ -284,24 +287,34 @@ const resolveBinary = Effect.fn('vendorPackages.resolveBinary')(function* (
   );
 });
 
-/** Found binary paths by PATH command name, kept for the process: a probe
- *  spawns `npm prefix -g`. A miss is not kept, so a CLI installed meanwhile
- *  is found by the next lookup. */
-const FoundCliBinaries = Context.Reference(
-  '@texra-ai/texra/tools/agentCli/FoundCliBinaries',
-  {
-    defaultValue: () => ({
-      found: new Map<string, string>(),
-      probing: Semaphore.makeUnsafe(1),
-    }),
-  },
+/**
+ * The binaries a CLI plugin found, by lookup config, kept while the plugin's
+ * process layer is up (its `processLayer` serves {@link cliBinariesLayer}): a
+ * probe spawns `npm prefix -g`. Concurrent lookups of one config share one
+ * probe; a miss or a failed probe is not kept, so a CLI installed meanwhile
+ * is found by the next lookup. A config is a module constant, its key.
+ */
+export class CliBinaries extends Context.Service<
+  CliBinaries,
+  Cache.Cache<ResolveBinaryConfig, string | undefined>
+>()('@texra-ai/texra/tools/agentCli/CliBinaries') {}
+
+export const cliBinariesLayer = Layer.effect(
+  CliBinaries,
+  Cache.makeWith(resolveBinary, {
+    capacity: Number.POSITIVE_INFINITY,
+    timeToLive: (exit) =>
+      Exit.isSuccess(exit) && exit.value !== undefined
+        ? Duration.infinity
+        : Duration.zero,
+  }),
 );
 
 /**
- * The binary {@link resolveBinary} finds for `config`, kept for the process
- * once found. One probe at a time: callers racing on a miss queue behind
- * the first probe and read the path it kept instead of each spawning
- * `npm prefix -g`.
+ * The binary {@link resolveBinary} finds for `config`, through the plugin's
+ * {@link CliBinaries} while its layer is up. An availability probe of a
+ * plugin switched off runs outside its layer and never brings it up, so it
+ * looks the binary up afresh.
  */
 export const findCliBinary = Effect.fn('vendorPackages.findCliBinary')(
   function* (
@@ -311,19 +324,16 @@ export const findCliBinary = Effect.fn('vendorPackages.findCliBinary')(
     VendorPackageLookupFailed,
     ChildProcessSpawner | FileSystem.FileSystem
   > {
-    const { found, probing } = yield* FoundCliBinaries;
-    return yield* Effect.gen(function* () {
-      const kept = found.get(config.pathCommand);
-      if (kept !== undefined) return kept;
-      const binary = yield* resolveBinary(config);
-      if (binary !== undefined) found.set(config.pathCommand, binary);
-      return binary;
-    }).pipe(
+    const binaries = yield* Effect.serviceOption(CliBinaries);
+    return yield* (
+      Option.isSome(binaries)
+        ? Cache.get(binaries.value, config)
+        : resolveBinary(config)
+    ).pipe(
       // The probe steps are plain synchronous calls (Node module resolution,
       // the PATH extension, `which.sync`); one that throws is a failed
       // lookup the caller reports, not a crash of the calling fiber.
       Effect.catchDefect((defect) => Effect.fail(lookupFailed(defect))),
-      probing.withPermit,
     );
   },
 );

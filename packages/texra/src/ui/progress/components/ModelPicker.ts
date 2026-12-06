@@ -31,7 +31,10 @@ import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
+import {
+  buttonResetDeclarations,
+  truncateDeclarations,
+} from '@ui/styles/controlStyles';
 import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { popoverPanelStyles } from '@ui/styles/overlaySurfaceStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -157,13 +160,10 @@ export class ModelPicker extends TexraElement {
         width: 100%;
         min-height: var(--row-height);
         padding: 0 var(--wa-space-xs);
-        border: 0;
+        ${buttonResetDeclarations}
         border-radius: var(--field-radius);
-        background: transparent;
         color: var(--wa-color-text-normal);
-        font: inherit;
         text-align: start;
-        cursor: pointer;
       }
       .choice.is-active {
         background: var(--surface-hover);
@@ -195,12 +195,9 @@ export class ModelPicker extends TexraElement {
       }
       .level {
         padding: var(--wa-space-3xs) var(--wa-space-xs);
-        border: 0;
+        ${buttonResetDeclarations}
         border-radius: var(--field-radius);
-        background: transparent;
         color: var(--color-text-secondary);
-        font: inherit;
-        cursor: pointer;
       }
       .level:hover {
         background: var(--surface-hover);

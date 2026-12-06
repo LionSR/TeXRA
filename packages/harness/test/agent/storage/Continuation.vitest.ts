@@ -27,11 +27,6 @@ type Session = Context.Context<SessionServices>;
 /** The test's session over the process roots. */
 const processSession = Effect.flatMap(TestSession.open(), sessionHandleOf);
 
-const start = (session: Session, runId: RunId) =>
-  publishTestRunStart(session, runId).pipe(
-    Effect.andThen(Context.get(session, SessionLog).drained),
-  );
-
 /** Open the run aggregate the way the loop does: its activation, then
  *  the position that opens it. */
 const open = (session: Session, runId: RunId) =>
@@ -62,7 +57,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         Effect.gen(function* () {
           const session = yield* processSession;
           const runId = Schema.decodeUnknownSync(RunIdSchema)('ac0000');
-          yield* start(session, runId);
+          yield* publishTestRunStart(session, runId);
           yield* fail(session, runId);
           yield* open(session, runId);
 
@@ -80,7 +75,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           Effect.gen(function* () {
             const session = yield* processSession;
             const runId = Schema.decodeUnknownSync(RunIdSchema)('ac0001');
-            yield* start(session, runId);
+            yield* publishTestRunStart(session, runId);
             yield* seedRows(Context.get(session, SessionLog))([
               {
                 type: 'run.config',

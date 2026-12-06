@@ -29,7 +29,7 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { SessionWorkspace } from '@shared/session/sessionWorkspace';
+import { SessionWorkspace } from './sessionWorkspace';
 import { ensureError } from '@utils/errors/errorMessage';
 import {
   DISPLAY_ROW_TYPES,
@@ -81,6 +81,7 @@ import {
   AGGREGATE,
   callCard,
   CARD_ROW_TYPES,
+  READ_LISTED_CONFIGS,
   READ_LISTING,
   READ_RUN_RECORD,
   rowReader,
@@ -532,6 +533,20 @@ export const databaseLayer = (
           query(
             Effect.map(decodedRows(READ_LISTING, []), (rows) =>
               rows.filter(isDisplayRow),
+            ),
+          ),
+        readListedConfigs: () =>
+          query(
+            Effect.map(
+              decodedRows(READ_LISTED_CONFIGS, []),
+              (rows) =>
+                new Map(
+                  rows.flatMap((row) =>
+                    row.type === 'run.config'
+                      ? [[row.aggregateId, row.config] as const]
+                      : [],
+                  ),
+                ),
             ),
           ),
         readBlobs: (digests) => query(reader.blobs(digests)),

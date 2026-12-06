@@ -41,13 +41,17 @@ type RecordServices =
 /** A read of a run's records, over the session services `R`. */
 type RecordRead<A, R = SessionLog> = Effect.Effect<A, DatabaseReadFailed, R>;
 
-/** A run's lifecycle rows and its history, one read each. */
+/** A run's history and its lifecycle rows among it (`run.activate` and
+ *  `run.end` are history rows), from one read. */
 const rowsOf = (runId: RunId) =>
-  Effect.flatMap(SessionLog, (log) =>
-    Effect.map(
-      Effect.all([log.runRows(runId, 'lifecycle'), log.history(runId)]),
-      ([rows, history]) => ({ lifecycles: rows.lifecycles, history }),
-    ),
+  Effect.map(
+    SessionLog.use((log) => log.history(runId)),
+    (history) => ({
+      lifecycles: history.filter(
+        (row) => row.type === 'run.activate' || row.type === 'run.end',
+      ),
+      history,
+    }),
   );
 
 /** The run one attempt of a parent's call launches (an `agent` child, a

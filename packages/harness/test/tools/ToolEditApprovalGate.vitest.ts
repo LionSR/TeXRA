@@ -64,7 +64,6 @@ const setUp = (
       setTestApprovalPolicy(policy).pipe(Effect.provideService(FakeHost, host));
     yield* approvalPolicy('ask');
     const runId = yield* publishTestRunStart(session);
-    yield* Context.get(session, SessionLog).drained;
     const decisions = yield* autoDecideRequests(session, decide);
 
     // The write side of both views the edit flow reaches: an absolute path

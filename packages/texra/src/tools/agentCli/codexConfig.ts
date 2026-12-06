@@ -1,4 +1,14 @@
-import { Context, Effect, Option, Predicate, Schema } from 'effect';
+import {
+  Cache,
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Predicate,
+  Schema,
+} from 'effect';
 
 // Local imports - agent config
 import {
@@ -20,8 +30,6 @@ import {
   type ToolError,
   logFailure,
   withLogChannel,
-  withPerKeyLane,
-  type PerKeyLane,
 } from '@texra-ai/worldline/plugins';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -89,7 +97,7 @@ export const codexRun = Effect.fn('codexConfig.codexRun')(function* (
     readonly model?: string | null;
     readonly effort?: AgentCliEffort | null;
   },
-): Effect.fn.Return<CodexRun, ToolError, ChildProcessSpawner> {
+): Effect.fn.Return<CodexRun, ToolError, CodexRouteEfforts> {
   const selection = yield* selectAgentCliModel(
     input.model ?? CODEX_DEFAULT_MODEL,
     CODEX_MODEL_RULE,
@@ -121,18 +129,19 @@ export const codexRun = Effect.fn('codexConfig.codexRun')(function* (
 // slug (`codex debug models --bundled`); those are the route's ceiling.
 // ============================================================================
 
-/** The levels each binary and slug answered, kept for the process: a probe
- *  is a spawn of up to five seconds. `lanes` holds one probe per key at a
- *  time. */
-const CodexRouteEfforts = Context.Reference(
-  '@texra-ai/texra/tools/CodexRouteEfforts',
-  {
-    defaultValue: () => ({
-      answered: new Map<string, readonly ReasoningEffort[]>(),
-      lanes: new Map<string, PerKeyLane>(),
-    }),
-  },
-);
+/** A binary and a model slug: what one probe asks. */
+interface RouteKey {
+  readonly binaryPath: string;
+  readonly slug: string;
+}
+
+/** A probe's answer, and whether it is kept: a timeout, a failed spawn or
+ *  an unreadable catalog says nothing about the binary, so a later call
+ *  asks again instead of capping the level for good. */
+interface ProbedEfforts {
+  readonly efforts: readonly ReasoningEffort[];
+  readonly kept: boolean;
+}
 
 /** Just the shape `catalogEfforts` depends on — a `models` array. Model
  *  entries stay `unknown` here and only the one for the asked slug is
@@ -181,14 +190,9 @@ function catalogEfforts(
 }
 
 const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
-  binaryPath: string,
-  slug: string,
-  key: string,
-): Effect.fn.Return<readonly ReasoningEffort[], never, ChildProcessSpawner> {
-  const { answered } = yield* CodexRouteEfforts;
-  const cached = answered.get(key);
-  if (cached != null) return cached;
-
+  key: RouteKey,
+): Effect.fn.Return<ProbedEfforts, never, ChildProcessSpawner> {
+  const { binaryPath, slug } = key;
   const result = yield* executeCommand(
     [binaryPath, 'debug', 'models', '--bundled'],
     // A capability probe of the binary itself, from any directory.
@@ -211,7 +215,7 @@ const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
       }),
       withLogChannel(CHANNEL),
     );
-    return UNPROBED_ROUTE_EFFORTS;
+    return { efforts: UNPROBED_ROUTE_EFFORTS, kept: false };
   }
   if (!result.success) {
     yield* Effect.logWarning(
@@ -222,8 +226,7 @@ const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
       }),
       withLogChannel(CHANNEL),
     );
-    answered.set(key, UNPROBED_ROUTE_EFFORTS);
-    return UNPROBED_ROUTE_EFFORTS;
+    return { efforts: UNPROBED_ROUTE_EFFORTS, kept: true };
   }
   const efforts = catalogEfforts(result.stdout, slug);
   if (efforts == null) {
@@ -231,29 +234,46 @@ const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
       CHANNEL,
       'Codex reasoning-level probe returned unreadable catalog',
     )({ binaryPath, slug });
-    return UNPROBED_ROUTE_EFFORTS;
+    return { efforts: UNPROBED_ROUTE_EFFORTS, kept: false };
   }
-  answered.set(key, efforts);
-  return efforts;
+  return { efforts, kept: true };
 });
 
 /**
+ * The levels each binary and slug answered, kept while the codex plugin's
+ * process layer is up (its `processLayer` serves
+ * {@link codexRouteEffortsLayer}): a probe is a spawn of up to five seconds.
+ * Concurrent launches on one binary and slug share one probe instead of
+ * each spawning their own `codex debug models`.
+ */
+export class CodexRouteEfforts extends Context.Service<
+  CodexRouteEfforts,
+  Cache.Cache<RouteKey, ProbedEfforts>
+>()('@texra-ai/texra/tools/CodexRouteEfforts') {}
+
+export const codexRouteEffortsLayer = Layer.effect(
+  CodexRouteEfforts,
+  Cache.makeWith(probeRouteEfforts, {
+    capacity: Number.POSITIVE_INFINITY,
+    timeToLive: (exit) =>
+      Exit.isSuccess(exit) && exit.value.kept
+        ? Duration.infinity
+        : Duration.zero,
+  }),
+);
+
+/**
  * The reasoning levels the resolved Codex runtime serves for `slug`, capped
- * at `high` when unknown. Timeouts and spawn failures are not cached so a
- * later call retries instead of permanently capping the level.
- *
- * One lane per binary and slug: concurrent launches queue behind the first
- * probe and read its cached answer instead of each spawning their own
- * five-second `codex debug models`.
+ * at `high` when unknown.
  */
 const codexRouteEfforts = Effect.fn('codexConfig.codexRouteEfforts')(function* (
   binaryPath: string | undefined,
   slug: string,
-): Effect.fn.Return<readonly ReasoningEffort[], never, ChildProcessSpawner> {
+): Effect.fn.Return<readonly ReasoningEffort[], never, CodexRouteEfforts> {
   if (!binaryPath) return UNPROBED_ROUTE_EFFORTS;
-  const key = `${binaryPath}\0${slug}`;
-  const { lanes } = yield* CodexRouteEfforts;
-  return yield* probeRouteEfforts(binaryPath, slug, key).pipe(
-    withPerKeyLane(lanes, key),
-  );
+  const probed = yield* Cache.get(yield* CodexRouteEfforts, {
+    binaryPath,
+    slug,
+  });
+  return probed.efforts;
 });

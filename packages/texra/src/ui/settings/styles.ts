@@ -6,6 +6,7 @@ import {
   captionDeclarations,
   pageTitleDeclarations,
 } from '@ui/styles/commonViewStyles';
+import { iconBoxDeclarations } from '@ui/styles/controlStyles';
 
 export const settingsViewStyles: CSSResult[] = [
   css`
@@ -118,10 +119,7 @@ export const settingsViewStyles: CSSResult[] = [
     .settings-page-button wa-icon,
     .settings-tab-icon {
       display: grid;
-      flex: 0 0 auto;
-      width: 1em;
-      height: 1em;
-      place-items: center;
+      ${iconBoxDeclarations}
       line-height: var(--line-height-tight);
     }
 

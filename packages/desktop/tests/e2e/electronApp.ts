@@ -258,12 +258,7 @@ async function launchTexraApp(
   await resizeWindow(launched, 1280, 800);
   // Wait for the actual renderer, independently of native window visibility.
   await page.waitForSelector('#app', { state: 'attached' });
-  if (waitForProjects)
-    await page.waitForFunction(
-      () => document.body.dataset.desktopReady === 'true',
-      undefined,
-      { timeout: 20_000 },
-    );
+  if (waitForProjects) await desktopReady(page, 20_000);
   // Every launch is the service's client, as a user's is; the service it
   // starts listens before the test begins, so the teardown finds it.
   if (reachesService && process.platform !== 'win32')
@@ -341,16 +336,7 @@ export async function dismissOnboarding(page: Page): Promise<void> {
   // tree; without skipping it, E2E tests exercise onboarding instead of the
   // launcher and can miss task-composer regressions. Its skip is "Skip for
   // now" without a model and "Skip setup" with one.
-  await page
-    .waitForFunction(
-      () => {
-        const root = document.querySelector('progress-app')?.shadowRoot;
-        return root?.querySelector('welcome-page, session-composer') != null;
-      },
-      undefined,
-      { timeout: 15_000 },
-    )
-    .catch(() => undefined);
+  await firstScreen(page).catch(() => undefined);
   const skip = page.locator(
     'welcome-page :is(#onboardingSkipButton, #onboardingSkipSetupButton)',
   );
@@ -364,27 +350,33 @@ export async function dismissOnboarding(page: Page): Promise<void> {
   // The launcher can render before main.ts has finished registering its
   // desktop shell listeners. Wait for the renderer's explicit readiness
   // marker so the first command after onboarding is never dropped.
-  await page.waitForFunction(
-    () => document.body.dataset.desktopReady === 'true',
-    undefined,
-    { timeout: 10_000 },
+  await desktopReady(page, 10_000);
+}
+
+/** The renderer sets this once its shell listeners are registered. */
+function desktopReady(page: Page, timeout: number): Promise<void> {
+  return expect(page.locator('body')).toHaveAttribute(
+    'data-desktop-ready',
+    'true',
+    { timeout },
   );
+}
+
+/** Wait for what a launch shows first: the welcome page on a fresh profile,
+ *  the launcher otherwise. Locators read through `<progress-app>`'s shadow
+ *  tree. */
+export function firstScreen(page: Page): Promise<void> {
+  return page
+    .locator('progress-app :is(welcome-page, session-composer)')
+    .first()
+    .waitFor({ state: 'attached', timeout: 15_000 });
 }
 
 export async function showLauncher(launched: LaunchedApp): Promise<void> {
   await launched.page.locator('#shellNewTask').click();
-  await launched.page.waitForFunction(
-    () => {
-      return (
-        document
-          .querySelector('progress-app')
-          ?.shadowRoot?.querySelector('session-composer.launch-composer') !=
-        null
-      );
-    },
-    undefined,
-    { timeout: 5000 },
-  );
+  await expect(
+    launched.page.locator('progress-app session-composer.launch-composer'),
+  ).toBeAttached({ timeout: 5000 });
 }
 
 type DesktopWorkbenchKind = 'logs';
@@ -400,19 +392,13 @@ export async function openWorkbench(
       '*',
     );
   });
-  await launched.page.waitForFunction(
-    (targetKind) => {
-      const tab = document.querySelector<HTMLElement>(
-        `.shell-dock-tab[data-kind="${targetKind}"]`,
-      );
-      const surface = document.querySelector<HTMLElement>(
-        `[data-desktop-view="${targetKind}"]`,
-      );
-      return tab != null && surface != null;
-    },
-    kind,
-    { timeout: 5000 },
-  );
+  for (const selector of [
+    `.shell-dock-tab[data-kind="${kind}"]`,
+    `[data-desktop-view="${kind}"]`,
+  ])
+    await expect(launched.page.locator(selector).first()).toBeAttached({
+      timeout: 5000,
+    });
 }
 
 /**
@@ -447,18 +433,9 @@ export async function setSettingsTab(
   await launched.page.evaluate((panel) => {
     window.postMessage({ command: 'setTab', tab: panel }, '*');
   }, tab);
-  await launched.page.waitForFunction(
-    (activePanel) => {
-      const settingsApp = document.querySelector('settings-app');
-      const root = settingsApp?.shadowRoot;
-      if (!root) return false;
-      return (
-        root.querySelector(
-          `.settings-page-button[data-panel="${activePanel}"][data-active="true"]`,
-        ) != null
-      );
-    },
-    tab,
-    { timeout: 10_000 },
-  );
+  await expect(
+    launched.page.locator(
+      `settings-app .settings-page-button[data-panel="${tab}"][data-active="true"]`,
+    ),
+  ).toBeAttached({ timeout: 10_000 });
 }

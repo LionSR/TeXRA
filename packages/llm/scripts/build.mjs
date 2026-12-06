@@ -7,38 +7,26 @@
 // declarations name its provider SDK, so they are not published, and the
 // bundled OpenAI is a devDependency. The harness's artifact validator prunes
 // and checks the result as it does its own.
-import { spawnSync } from 'node:child_process';
 import { rm } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
 
-import { sdkBundleEntries } from '../../../scripts/sdk-package-entries.mjs';
+import {
+  runNode,
+  runTsc,
+  sdkBundleOptions,
+} from '../../../scripts/sdk-package-entries.mjs';
 import manifest from '../package.json' with { type: 'json' };
 
 const packageRoot = join(import.meta.dirname, '..');
 
-/** Run one Node entry point in the package root; a failed step ends the build. */
-const runNode = (args) => {
-  const { status } = spawnSync(process.execPath, args, {
-    cwd: packageRoot,
-    stdio: 'inherit',
-  });
-  if (status !== 0) process.exit(status ?? 1);
-};
-
 await rm(join(packageRoot, 'dist'), { force: true, recursive: true });
 await build({
+  ...sdkBundleOptions(manifest),
   absWorkingDir: packageRoot,
   bundle: true,
-  entryPoints: sdkBundleEntries(manifest),
-  format: 'esm',
-  logLevel: 'info',
-  outdir: 'dist',
-  packages: 'external',
-  platform: 'neutral',
   plugins: [
     {
       // The package carries the OpenAI runtime it was built and tested
@@ -53,16 +41,8 @@ await build({
       },
     },
   ],
-  sourcemap: false,
-  splitting: true,
-  target: 'es2022',
 });
-// The `tsc` bin's JavaScript entry, so Windows needs no shell.
-const typescript = dirname(
-  createRequire(import.meta.url).resolve('@typescript/native/package.json'),
-);
-runNode([
-  join(typescript, 'bin', 'tsc'),
+runTsc(packageRoot, [
   '-p',
   'tsconfig.json',
   '--noEmit',
@@ -74,4 +54,7 @@ runNode([
   '--outDir',
   'dist/types',
 ]);
-runNode(['../harness/scripts/validate-artifacts.mjs', packageRoot]);
+runNode(packageRoot, [
+  '../harness/scripts/validate-artifacts.mjs',
+  packageRoot,
+]);

@@ -24,7 +24,7 @@ import { serviceFileWrite } from '@texra/controllers/server/serviceSession';
 import {
   writeFileIfUnchanged,
   type WriteProjectFile,
-} from '@texra/common/files/projectFileWrite';
+} from '@texra/controllers/session/projectFileWrite';
 import { answerWorkspaceFile } from '@texra/controllers/session/workspaceFileRequest';
 import { createFakeHost } from '@test/support/fakeHost';
 import { makeTempDir, useTempDirs } from '@test/support/tempDirs';

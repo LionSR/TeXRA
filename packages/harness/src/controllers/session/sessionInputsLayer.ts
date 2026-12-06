@@ -44,7 +44,7 @@ import {
 import { SessionInputs } from '@shared/session/sessionInputs';
 import { Settings } from '@shared/config/settings';
 import { LISTED_KINDS } from './projections';
-import { SessionWorkspace } from '@shared/session/sessionWorkspace';
+import { SessionWorkspace } from './sessionWorkspace';
 import { DEBUG_MODE_SETTING } from '@shared/state/stateSettings';
 
 /**

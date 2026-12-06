@@ -52,6 +52,10 @@ export interface MemoryFolder {
   readonly holds: string;
 }
 
+/** The memory folder of the project stored at `storage`, beside its runs. */
+export const projectMemoryDir = (storage: string): string =>
+  path.join(storage, WORKSPACE_STORAGE_LAYOUT.memory);
+
 /**
  * The memory folders of the project stored at `roots`: the person's, under
  * the storage root beside their `AGENTS.md` and skills, and the project's,
@@ -60,18 +64,18 @@ export interface MemoryFolder {
  */
 export const memoryFolders = (
   roots: Pick<WorkspaceRoots, 'storage' | 'storageRoot'>,
-): readonly MemoryFolder[] => [
-  {
+): { readonly user: MemoryFolder; readonly project: MemoryFolder } => ({
+  user: {
     path: path.join(roots.storageRoot, WORKSPACE_STORAGE_LAYOUT.memory),
     label: 'User memory',
     holds: 'what is true of the user in every project',
   },
-  {
-    path: path.join(roots.storage, WORKSPACE_STORAGE_LAYOUT.memory),
+  project: {
+    path: projectMemoryDir(roots.storage),
     label: 'Project memory',
     holds: 'what is true of this project',
   },
-];
+});
 
 /** `text` cut to the bound at a line, saying so where it was cut. */
 const bounded = (text: string): string => {
@@ -93,9 +97,15 @@ const bounded = (text: string): string => {
  * logged, because a section that silently dropped it would read as a folder
  * the agent never wrote to.
  */
-export const memorySection = Effect.fn('memory.section')(function* (
-  folders: readonly MemoryFolder[],
-): Effect.fn.Return<string, never, FileSystem.FileSystem> {
+export const memorySection = Effect.fn('memory.section')(function* ({
+  user,
+  project,
+}: ReturnType<typeof memoryFolders>): Effect.fn.Return<
+  string,
+  never,
+  FileSystem.FileSystem
+> {
+  const folders = [user, project];
   const fs = yield* FileSystem.FileSystem;
   const indexes = yield* Effect.forEach(
     folders,

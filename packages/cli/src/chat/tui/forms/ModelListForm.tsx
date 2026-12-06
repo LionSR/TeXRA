@@ -10,7 +10,7 @@ import { Effect } from 'effect';
 import { useState } from 'react';
 
 import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
-import { loadModelOptions } from '@texra/model/setupCredentialAccess';
+import { loadModelOptions } from '@texra/model/modelOptions';
 import {
   effectiveReasoningLevel,
   REASONING_LEVEL_LABELS,

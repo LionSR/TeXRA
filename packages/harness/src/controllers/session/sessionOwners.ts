@@ -69,7 +69,7 @@ import {
   SessionViewAccess,
 } from '@shared/session/runHistory';
 import { SessionEvents } from '@shared/session/sessionEvents';
-import type { SessionWorkspace } from '@shared/session/sessionWorkspace';
+import type { SessionWorkspace } from './sessionWorkspace';
 import { ToolCatalogOwner } from '@tools/liveTools';
 import { ToolAvailability } from '@tools/toolAvailabilityService';
 import { ToolRegistry } from '@tools/toolTable';

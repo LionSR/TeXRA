@@ -118,7 +118,7 @@ const askTrust = (context: CliContext) => (review: PluginReview) => {
   writeTextStderr(
     [
       `Plugin ${review.name}${review.version ? ` ${review.version}` : ''} asks to be trusted:`,
-      ...review.lines.map((line) => `  ${line}`),
+      ...PLUGINS_PAGE.trustDetail(review).map((line) => `  ${line}`),
     ].join('\n'),
   );
   if (context.mode !== 'interactive') {

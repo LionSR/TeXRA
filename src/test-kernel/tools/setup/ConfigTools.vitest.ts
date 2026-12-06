@@ -3,12 +3,11 @@ import { strict as assert } from 'node:assert';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Effect, Context } from 'effect';
+import { Effect } from 'effect';
 import { expect } from 'vitest';
 
 // Local imports
 import { guardedToolCall } from '@agent/runtime/loop/toolGuard';
-import { SessionLog } from '@shared/session/runHistory';
 import { createFakeHost } from '@test/support/fakeHost';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
@@ -72,7 +71,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           createRecordingHost().interactions,
         );
         const runId = yield* publishTestRunStart(session);
-        yield* Context.get(session, SessionLog).drained;
         const requests = yield* autoDecideRequests(session, () => ({
           action: 'reject',
         }));

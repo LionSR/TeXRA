@@ -7,6 +7,8 @@ import {
   focusRingStyles,
   formControlStyles,
   iconSurfaceStyles,
+  buttonResetDeclarations,
+  iconBoxDeclarations,
   settingsRowStyles,
   truncateDeclarations,
   visuallyHiddenDeclarations,
@@ -48,6 +50,21 @@ export const overlineDeclarations: CSSResult = css`
 export const captionDeclarations: CSSResult = css`
   font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
+`;
+
+/**
+ * A column that takes the room its flex parent has left and clips at its own
+ * edge, so that a child inside it scrolls and the page does not. Each level
+ * between the view's root and its scroller needs it: one level without
+ * `min-height: 0` lets the content push the whole chain taller.
+ */
+export const fillColumnDeclarations: CSSResult = css`
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 `;
 
 /**
@@ -392,9 +409,7 @@ export const commonViewStyles: CSSResult = css`
      wa-button is inline-flex and would break the line); drop its box. */
   button.clickable-link {
     padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
+    ${buttonResetDeclarations}
   }
 
   .detail-list {
@@ -463,10 +478,7 @@ export const commonViewStyles: CSSResult = css`
 
   .settings-section-heading-icon {
     display: var(--settings-section-icon-display, grid);
-    width: 1em;
-    height: 1em;
-    flex: 0 0 auto;
-    place-items: center;
+    ${iconBoxDeclarations}
     color: var(--color-text-secondary);
     font-size: var(--font-size);
   }
