@@ -146,14 +146,15 @@ export const commitEnd = Effect.fn('commitEnd')(function* <E>(
  * program runs in. It ends the run through {@link commitEnd}, its report
  * with the delivery to the runs it worked for in the end's transaction
  * (`childEndReport`), whether the flow returned one or died. A root's
- * failure is also logged here and raised as an `AgentError` once its end
- * committed.
- * Uninterruptible, as that end is.
+ * failure is also logged here; the session's presenter shows it from the
+ * `run.end` row (`presentTerminalResult`), and the fiber's exit does not
+ * restate it: nobody joins a run's fiber, and its failure means only that
+ * the end was not saved. Uninterruptible, as that end is.
  */
 export const endRun = Effect.fn('endRun')(function* <E>(
   ctx: RunLaunch,
   exit: Exit.Exit<RunReport, E>,
-): Effect.fn.Return<void, E | EndError | AgentError, AgentRunServices> {
+): Effect.fn.Return<void, E | EndError, AgentRunServices> {
   const { runId } = ctx;
   const agentIdentifier = ctx.config.label;
   const carried = Exit.isSuccess(exit) ? exit.value : undefined;
@@ -235,13 +236,4 @@ export const endRun = Effect.fn('endRun')(function* <E>(
       (yield* Clock.currentTimeMillis) - ctx.startedAt,
     ),
   });
-  if (parentId === null && thrown !== undefined && error !== undefined)
-    // A root run's failure. Once its `run.end` row committed, the
-    // session's presenter shows that row (`presentTerminalResult`); a run
-    // that never opened has no row, so its launch's caller presents this.
-    return yield* new AgentError({
-      message: runEndErrorMessage(error),
-      cause: thrown,
-      ...(error.kind === 'model' && { failure: error.failure }),
-    });
 }, Effect.uninterruptible);

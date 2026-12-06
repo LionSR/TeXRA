@@ -16,7 +16,6 @@ import {
   type RegistrationError,
   registrationRows,
 } from '@agent/storage/runLifecycle';
-import type { AgentError } from '@common/errors/agentErrors';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { runEventDraft } from '@agent/trace/TraceEmitter';
 import { withLogChannel } from '@logger/effectLog';
@@ -358,15 +357,13 @@ const onTable =
 
 /** Why an agent run fails past its launch's own preparation: its
  *  registration, its working directory, its per-run layer (a program not
- *  registered, a model that cannot bind), its opening, its loop, or the
- *  root failure its end raises. */
+ *  registered, a model that cannot bind), its opening, or its loop. */
 export type AgentRunError =
   | RegistrationError
   | ToolError
   | ProgramNotRegistered
   | OpeningError
-  | LoopError
-  | AgentError;
+  | LoopError;
 
 /**
  * The agent run program, fresh or resumed, as the registry runs it on the
