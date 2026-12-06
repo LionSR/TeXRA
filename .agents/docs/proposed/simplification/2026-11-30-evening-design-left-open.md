@@ -92,6 +92,8 @@ Open, in the order worth taking:
    describes them. A server sending another value then fails the
    notification's decode instead of rendering an `unknown` row, which is
    the behavior change to decide.
+   Landed 2026-12-06: the severity decodes as the LSP's 1 to 4, the cast
+   and the three guards are gone, and the counts are indexed by severity.
 3. **Two renderings of one file's diagnostics for the model.** `diagnostics`
    prints `  <line>: [<severity>] <message>` under a counts header
    (`formatMessageList`, `diagnosticFormatting.ts:110`, read at
