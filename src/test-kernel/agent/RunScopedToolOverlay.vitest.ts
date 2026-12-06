@@ -18,7 +18,6 @@ import { validationModel } from '@cli/runtime/models/validationModel';
 import { RunHistory } from '@shared/session/runHistory';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { noHttpClientLayer } from '@test/support/fetchTestUtils';
-import { buildTestModelConfig } from '@test/support/modelConfigTestUtils';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
@@ -93,12 +92,7 @@ function runLayer(
       run: { runId: ctx.runId, session, toolPolicy: {} },
     }),
   ).pipe(
-    Layer.provideMerge(
-      agentRunLayer(ctx, {
-        modelConfig: buildTestModelConfig(),
-        tools,
-      }),
-    ),
+    Layer.provideMerge(agentRunLayer(ctx, { tools })),
     Layer.provideMerge(Layer.succeedContext(session)),
     Layer.provideMerge(noHttpClientLayer),
     // No key is read: every launch here binds the validation model.
@@ -156,7 +150,7 @@ layer(
         const runId = yield* publishTestRunStart(session);
         const config = Schema.decodeUnknownSync(AgentConfigSchema)({
           label: 'chat',
-          model: 'test-model',
+          model: 'openai/gpt-6.1-sol',
           workingDirectory: process.cwd(),
         });
         const ctx = validationLaunch(runId, config);
@@ -207,7 +201,7 @@ layer(
       const runId = yield* publishTestRunStart(session);
       const config = Schema.decodeUnknownSync(AgentConfigSchema)({
         label: 'chat',
-        model: 'test-model',
+        model: 'openai/gpt-6.1-sol',
         workingDirectory: process.cwd(),
       });
       const warnings: string[] = [];
@@ -263,7 +257,7 @@ layer(texraHosted, { excludeTestServices: true })(
           const runId = yield* publishTestRunStart(session);
           const config = Schema.decodeUnknownSync(AgentConfigSchema)({
             label: 'chat',
-            model: 'test-model',
+            model: 'openai/gpt-6.1-sol',
             tools: ['read_file', ...hostTools],
             workingDirectory: process.cwd(),
           });
@@ -299,7 +293,7 @@ layer(texraHosted, { excludeTestServices: true })(
           const runId = yield* publishTestRunStart(session);
           const config = Schema.decodeUnknownSync(AgentConfigSchema)({
             label: 'chat',
-            model: 'test-model',
+            model: 'openai/gpt-6.1-sol',
             workingDirectory: process.cwd(),
           });
           // The workspace's last probe found no `lake`.

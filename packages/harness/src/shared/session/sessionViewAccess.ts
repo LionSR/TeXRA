@@ -25,7 +25,10 @@ export interface SessionViewAccessShape {
    *  while some port subscribes the run. */
   run(runId: RunId): RunView | undefined;
   /** The view rebuilt from the log as of this call: the listing tier of
-   *  every run and the whole history of the runs named. */
+   *  every run and the whole history of the runs named. Naming a run adds
+   *  its transcript with the facts read off it (its latest line, its tool
+   *  calls) and, where a row of its history does not decode, its
+   *  unreadable status; its other facts are the listing's either way. */
   read(runIds: readonly RunId[]): Effect.Effect<SessionView>;
   /** Ordered view inputs for one transport subscription: complete replay,
    *  then events before live text. */

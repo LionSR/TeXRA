@@ -43,6 +43,7 @@ import {
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
+import type { SessionView } from '@shared/session/sessionView';
 import {
   Approvals,
   SessionLog,
@@ -138,26 +139,15 @@ const GATED_ACTIONS: Partial<Record<RuntimeCommand['kind'], RunAction>> = {
   'policy.set': 'grant',
 };
 
-/** Refuse a gated request the run's `actions` no longer hold, read from
- *  the log as of the call (the current view trails it, and a window fed by
- *  the log can ask before the view has applied a row); a run the log does
- *  not hold is left to `accept`. */
-const requireRunAction = (
-  req: RuntimeCommand,
-): Effect.Effect<void, RequestError, SessionViewAccess> => {
-  let action = GATED_ACTIONS[req.kind];
-  if (req.kind === 'policy.set' && narrows(req.change)) action = undefined;
-  if (req.kind === 'request.decide' && req.grant != null) action = 'grant';
-  if (action === undefined) return Effect.void;
-  const gated = action;
-  const runId = req.kind === 'policy.set' ? req.change.runId : req.runId;
-  const read = SessionViewAccess.use((access) => access.read([runId]));
-  return Effect.flatMap(read, (view) => {
-    const run = view.runs.get(runId);
-    return run === undefined || run.actions.includes(gated)
-      ? Effect.void
-      : Effect.fail(new Rejected({ reason: runActionRefusal(run, gated) }));
-  });
+/** The run action `req` performs where the run's `actions` gate it:
+ *  a narrowing policy change is open on any run, a decision with a grant
+ *  is a grant. */
+const gateOf = (
+  req: Exclude<RuntimeCommand, { kind: 'run.stop' | `followUp.${string}` }>,
+): RunAction | undefined => {
+  if (req.kind === 'policy.set' && narrows(req.change)) return undefined;
+  if (req.kind === 'request.decide' && req.grant != null) return 'grant';
+  return GATED_ACTIONS[req.kind];
 };
 
 /** The run's stored aggregate state; `undefined` while it has no rows. */
@@ -180,13 +170,11 @@ const noLongerOpen = (runId: RunId) =>
 /** Accept on current sequence rows: the run exists and is open. */
 const accept = (
   deps: SessionRequestsInit,
-  req: RuntimeCommand,
-): Effect.Effect<AggregateState, RequestError, SessionViewAccess> => {
-  const runId = req.kind === 'policy.set' ? req.change.runId : req.runId;
-  return Effect.flatMap(storedState(deps, runId), (state) =>
+  runId: RunId,
+): Effect.Effect<AggregateState, RequestError, SessionViewAccess> =>
+  Effect.flatMap(storedState(deps, runId), (state) =>
     !state || state.closed ? noLongerOpen(runId) : Effect.succeed(state),
   );
-};
 
 /** The user's title: the run's `run.description` row. */
 const rename = (
@@ -199,19 +187,17 @@ const rename = (
     Effect.as(done),
   );
 
-/**
- * The pending request `requestId` of run `runId`, read from the log. Not the
- * current view: a window fed by the service's log can list a request the
- * moment it is committed, before the service's view has applied it, and
- * preview or decide it at once.
- */
-const pendingOf = (runId: RunId, requestId: string) =>
-  Effect.map(
-    SessionViewAccess.use((access) => access.read([runId])),
-    (view) =>
-      view.requests.find(
-        (row) => row.runId === runId && row.requestId === requestId,
-      ),
+/** The pending request `requestId` of run `runId` in the view the request
+ *  read as of its call. */
+const pendingOf = (
+  asOfCall: Effect.Effect<SessionView>,
+  runId: RunId,
+  requestId: string,
+) =>
+  Effect.map(asOfCall, (view) =>
+    view.requests.find(
+      (row) => row.runId === runId && row.requestId === requestId,
+    ),
   );
 
 /**
@@ -229,9 +215,10 @@ const pendingOf = (runId: RunId, requestId: string) =>
 const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
   req: Extract<RuntimeCommand, { kind: 'request.decide' }>,
   runs: RunRegistry['Service'],
+  asOfCall: Effect.Effect<SessionView>,
 ): Effect.fn.Return<Outcome, RequestError, GlobalValues | SessionServices> {
   const { runId, requestId, decision, grant } = req;
-  const pending = yield* pendingOf(runId, requestId);
+  const pending = yield* pendingOf(asOfCall, runId, requestId);
   if (pending === undefined) return yield* notPending(runId);
   const reason = answerMismatch(pending, decision, grant);
   if (reason) return yield* new Rejected({ reason });
@@ -327,6 +314,7 @@ const handle = (
   req: Exclude<RuntimeCommand, { kind: 'run.stop' | `followUp.${string}` }>,
   accepted: AggregateState,
   runs: RunRegistry['Service'],
+  asOfCall: Effect.Effect<SessionView>,
 ): Effect.Effect<Outcome, RequestError, RequestServices | SessionServices> => {
   switch (req.kind) {
     case 'run.delete':
@@ -343,10 +331,10 @@ const handle = (
         Effect.map((runId): Outcome => ({ kind: 'forked', runId })),
       );
     case 'request.decide':
-      return decideSurfaceRequest(req, runs);
+      return decideSurfaceRequest(req, runs, asOfCall);
     case 'request.preview':
       return Effect.flatMap(
-        Effect.all([pendingOf(req.runId, req.requestId), SessionLog]),
+        Effect.all([pendingOf(asOfCall, req.runId, req.requestId), SessionLog]),
         ([pending, log]): Effect.Effect<Outcome> =>
           pending?.payload.kind === 'toolEdit'
             ? readToolEditContent(log.blobs, pending.payload.data.content).pipe(
@@ -372,6 +360,7 @@ export function sessionRequests(
 ): SessionRequestsShape {
   const request = Effect.fn('SessionRequests.request')(function* (
     req: RuntimeCommand,
+    listed?: SessionView,
   ) {
     // A message skips `accept`: `submitFollowUp` refuses on the run's rows
     // and keeps its run's sends in order, its media read included.
@@ -458,9 +447,29 @@ export function sessionRequests(
         Effect.uninterruptible,
       );
     }
-    yield* requireRunAction(req);
-    const accepted = yield* accept(deps, req);
-    return yield* handle(deps, req, accepted, runs).pipe(
+    const runId = req.kind === 'policy.set' ? req.change.runId : req.runId;
+    const gate = gateOf(req);
+    // The session's view as the log holds it at this call, read at most
+    // once, for the gate and the handler (a pending request): the current
+    // view trails the log, and a window fed by the log can ask (decide a
+    // request it lists, say) before the view has applied the row. The
+    // listing alone holds every open request (each the newest row of its
+    // own key); a gate reads the run's rows too, where a damaged one
+    // strands the run (`runActions`).
+    const asOfCall =
+      listed === undefined
+        ? yield* Effect.cached(
+            (yield* SessionViewAccess).read(gate === undefined ? [] : [runId]),
+          )
+        : Effect.succeed(listed);
+    if (gate !== undefined) {
+      // A run the view does not hold is left to `accept`.
+      const run = (yield* asOfCall).runs.get(runId);
+      if (run !== undefined && !run.actions.includes(gate))
+        return yield* new Rejected({ reason: runActionRefusal(run, gate) });
+    }
+    const accepted = yield* accept(deps, runId);
+    return yield* handle(deps, req, accepted, runs, asOfCall).pipe(
       Effect.provideContext(
         Context.merge(servicesOf(deps.services), yield* sessionServices),
       ),

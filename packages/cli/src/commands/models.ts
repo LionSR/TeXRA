@@ -3,27 +3,38 @@ import { Argument, Command } from 'effect/cli';
 
 import { MODELS } from '@texra-ai/llm';
 
-import { getEnabledModels, readModelOptions } from '@texra-ai/worldline/host';
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import {
+  getEnabledModels,
+  readModelOptions,
+  type ModelVerdict,
+} from '@texra-ai/worldline/host';
+import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import {
+  isModelOptionAvailable,
+  toErrorMessage,
+} from '@texra-ai/worldline/schemas';
+import { modelOptionsFrom } from '@texra/model/modelOptions';
+import { loadModelOptions } from '@texra/model/setupCredentialAccess';
+import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { enabledLabel } from '@ui/copy/format';
+import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
 
 import {
   listCliEnabledModelCatalog,
   setCliModelEnabled,
 } from '../runtime/models/enabledModels';
-import { unknownCliModelMessage } from '../runtime/platform/cliConfig';
+import {
+  CLI_SETUP_RECOVERY,
+  cliModelStatus,
+  NO_RUNNABLE_MODEL_COPY,
+} from '../runtime/models/modelAccess';
+import {
+  resolveKnownCliModelId,
+  unknownCliModelMessage,
+} from '../runtime/platform/cliConfig';
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { writeTextStderr } from '../runtime/platform/logSinks';
-import { loadModelOptions } from '@texra/model/setupCredentialAccess';
-import {
-  cliModelRecord,
-  cliModelStatus,
-  formatCliModelDetails,
-  formatNoListableModelsMessage,
-  listableModelAccessEntries,
-  loadCliModelAccessEntry,
-} from '../runtime/models/modelAccess';
 
 import { boolFlag, cliCommand } from './_helpers/cliCommand';
 import {
@@ -46,6 +57,22 @@ function reportModelPlatformFailure(cause: unknown): number {
   return CliExitCode.ModelOrNetworkError;
 }
 
+/**
+ * Output projection for JSON/NDJSON: the model id is addressable under the
+ * same key (`.id`) as every other CLI resource (`agents`, `history`).
+ *
+ * The record is the whole of `ModelOptionData`, so it follows that schema: at
+ * 1.0 the fanned-out `availabilityLabel`, `requiresKey` and `disabled` keys are
+ * gone and `availability` (the machine-readable kind) is what a consumer reads;
+ * the human label for a kind is `modelAvailabilityLabel`.
+ */
+function cliModelRecord(
+  model: ModelOptionData,
+): { id: string } & Omit<ModelOptionData, 'value'> {
+  const { value, ...rest } = model;
+  return { id: value, ...rest };
+}
+
 const listModels = Effect.fn('listModels')(function* (
   context: CliContext,
   includeUnavailable: boolean,
@@ -56,9 +83,21 @@ const listModels = Effect.fn('listModels')(function* (
     includeUnavailable ? MODELS : undefined,
   );
 
-  const listedModels = listableModelAccessEntries(models, includeUnavailable);
+  const listedModels = includeUnavailable
+    ? models
+    : models.filter(isModelOptionAvailable);
   if (context.outputFormat === 'text' && listedModels.length === 0) {
-    writeTextStderr(formatNoListableModelsMessage(includeUnavailable));
+    writeTextStderr(
+      [
+        NO_RUNNABLE_MODEL_COPY,
+        ...(includeUnavailable
+          ? []
+          : [
+              'Run `texra models list --all` to see unavailable models and access status.',
+            ]),
+        CLI_SETUP_RECOVERY,
+      ].join('\n'),
+    );
   }
   const records = listedModels.map(cliModelRecord);
   yield* emitPagedCliResult(
@@ -74,28 +113,84 @@ const listModels = Effect.fn('listModels')(function* (
   );
 });
 
+/** The listed model `model` names: its exact id, the same id in another
+ *  case, or the id a CLI spelling resolves to. */
+function findListed(
+  verdicts: readonly ModelVerdict[],
+  model: string,
+): ModelVerdict | undefined {
+  const exact = verdicts.find((entry) => entry.model === model);
+  if (exact) return exact;
+
+  const lower = model.toLowerCase();
+  const lowerMatch = verdicts.find(
+    (entry) => entry.model.toLowerCase() === lower,
+  );
+  if (lowerMatch) return lowerMatch;
+
+  const canonical = resolveKnownCliModelId(model);
+  if (!canonical) return undefined;
+  return verdicts.find((entry) => entry.model === canonical);
+}
+
+/**
+ * The verdict `texra models show` describes: the listed model a CLI
+ * spelling names (`grok-4.7`, `Opus 5.5`), else the catalog model it names
+ * that the picker does not list, read on its own.
+ */
+const readShownVerdict = Effect.fn('readShownVerdict')(function* (
+  model: string,
+  stores: SettingsStores,
+) {
+  const trimmed = model.trim();
+  const listed = findListed(yield* readModelOptions(stores), trimmed);
+  if (listed || trimmed.length === 0) return listed;
+
+  const hidden = resolveKnownCliModelId(trimmed);
+  if (hidden == null) return undefined;
+  const [verdict] = yield* readModelOptions(stores, [hidden]);
+  return verdict;
+});
+
+function formatCliModelDetails(model: ModelOptionData): string {
+  const lines: string[] = [];
+  lines.push(`id: ${model.value}`);
+  lines.push(`label: ${model.label}`);
+  if (model.provider) lines.push(`provider: ${model.provider}`);
+  lines.push(`availability: ${modelAvailabilityLabel(model)}`);
+  // Why it cannot run is the verdict's own sentence; how to add a key
+  // from a shell is the terminal's.
+  if (model.unavailableReason) lines.push(`reason: ${model.unavailableReason}`);
+  if (model.availability === 'missing-key')
+    lines.push(`recovery: ${CLI_SETUP_RECOVERY}`);
+  if (model.context) lines.push(`context: ${model.context}`);
+  if (model.reasoning) lines.push(`reasoning: ${model.reasoning}`);
+  if (model.cost) lines.push(`cost: ${model.cost}`);
+  if (model.hint) {
+    lines.push('');
+    lines.push(model.hint);
+  }
+  return lines.join('\n');
+}
+
 const showModel = Effect.fn('showModel')(function* (id: string) {
   const services = yield* cliPlatform;
-  const entry = yield* loadCliModelAccessEntry(id, services);
+  const verdict = yield* readShownVerdict(id, services);
 
-  if (!entry) {
+  if (!verdict) {
     return yield* failUsage(unknownCliModelMessage(id));
   }
 
   // A reference with `@effort` or `+mode` is valid when a run's bind takes
-  // it: the model's verdict carries that decision, so ask it.
-  const [verdict] = yield* readModelOptions(services, [entry.value]);
-  const sent =
-    verdict !== undefined && 'config' in verdict
-      ? verdict.reasoning?.sent
-      : undefined;
+  // it: the model's verdict carries that decision.
+  const sent = 'config' in verdict ? verdict.reasoning?.sent : undefined;
   if (sent !== undefined && 'refused' in sent) {
     return yield* failUsage(`Cannot use ${id}: ${sent.refused}`);
   }
 
-  const record = cliModelRecord(entry);
+  const [entry] = modelOptionsFrom([verdict]);
   yield* emitCliResult(
-    cliResult('model', record, formatCliModelDetails(entry)),
+    cliResult('model', cliModelRecord(entry), formatCliModelDetails(entry)),
   );
 });
 

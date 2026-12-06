@@ -123,7 +123,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
   // An ended one-shot run continues as a fork (`oneShotResumeNotice`).
   // Read from the log: a service window's own view fills after it opens.
   if (!program) {
-    const stored = yield* Effect.result(runSession.view.read([id]));
+    const stored = yield* Effect.result(runSession.view.read([]));
     if (Result.isFailure(stored)) return resumeFailureExit(id, stored.failure);
     const oneShot = oneShotResumeNotice(
       context.commandName,

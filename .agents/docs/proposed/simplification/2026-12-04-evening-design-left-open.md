@@ -141,7 +141,12 @@ Landed:
 
 Open, in the order worth taking:
 
-1. **A gated request replays its run's whole history to read one list.**
+1. **Done (2026-12-05 evening sweep, "Reading a session back").** A
+   request reads the log's view once, a batch deletion once, and a
+   decision reads the listing alone; the listing gives the same
+   `requests` as a run read, and the same `actions` but for a damaged
+   history row.
+   **A gated request replays its run's whole history to read one list.**
    `requireRunAction` and `pendingOf` each rebuild the view from the log
    for the run named (`SessionRequests.ts:154`, `:210`), transcript
    included, to read `actions` or `requests`; a decision with a grant does

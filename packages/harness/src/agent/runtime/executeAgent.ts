@@ -292,7 +292,6 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
     modelInvokerLayer().pipe(
       Layer.provideMerge(
         agentRunLayer(launch, {
-          modelConfig: definition.modelConfig,
           tools: options.tools,
           onProgress: options.onProgress,
         }),

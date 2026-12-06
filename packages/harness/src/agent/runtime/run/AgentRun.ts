@@ -52,7 +52,6 @@ import {
   scriptCallOf,
   type ScriptCall,
 } from '../programRun';
-import type { ModelConfig } from '@texra-ai/llm';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { HttpClient } from 'effect/http';
 
@@ -176,9 +175,6 @@ export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
 ) {}
 
 interface AgentRunLayerInput {
-  /** The launch model's registry config (a resumed run's stored one's),
-   *  which the run binds first; a mid-run switch rebinds in `model`. */
-  readonly modelConfig: ModelConfig;
   /** Caller-supplied tools available only to this run. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
   /** Fires on meaningful progress; carried onto the run's `onProgress`. */
@@ -276,7 +272,6 @@ export const agentRunLayer = (
       const persisted = loaded?.backend != null ? loaded : fromSeed;
       const backend = persisted?.backend ?? undefined;
       const modelId = config.model;
-      const { modelConfig } = input;
       // The routes this run declines: a resumed run replays the set its rows
       // record; a fresh run declines none. Nothing here reads or writes the
       // user's stored preferences.
@@ -288,7 +283,6 @@ export const agentRunLayer = (
         (yield* ModelAccess)
           .bind({
             modelId,
-            config: modelConfig,
             backend,
             declinedRoutes,
             textOnly,

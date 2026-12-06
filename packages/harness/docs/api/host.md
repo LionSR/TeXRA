@@ -359,8 +359,8 @@ function modelPickerChanges(
 
 ## ModelVerdict
 
-One visible model's verdict: whether it can run now, the route that decided
-it, and what that route means for the next request. The registry does not
+One visible model's verdict: whether it can run now, and what the route
+that decided it means for the next request. The registry does not
 describe an `unknown-model`. Each host words a row from it (the app's
 `modelOptionsFrom`).
 
@@ -383,7 +383,6 @@ type ModelVerdict =
       readonly published: ModelConfig;
       /** The config it runs with on its route. */
       readonly config: ModelConfig;
-      readonly route: ModelRoute;
       /** The key its route bills, or the model's own source. */
       readonly source: string;
       /** The user's saved reasoning effort for it. */
@@ -947,10 +946,11 @@ const readMcpConfig: (
 
 Every visible model's option, in the order they are shown — the one read
 behind every model picker, run-model check and prospective route. The
-facts every model shares are read once, each model is routed once, then
-one key status is read per provider the routes consult; each option is
-finished purely over them, so the ~157-model settings pass costs no
-per-model awaits. Each read fails with its own error: a settings or key
+settings every model shares are read once (the Kimi Code key status among
+them, a route fact), each model is routed once, then one key status is
+read per other provider the routes consult; each option is finished
+purely over them, so the settings pass over every enableable model costs
+no per-model awaits. Each read fails with its own error: a settings or key
 read as itself, a subscription session as its route (`RouteUnavailable`,
 with whether it needs a sign-in). `models`, when given, is honored
 verbatim, one option each, in order. Nothing is cached here: the sign-in

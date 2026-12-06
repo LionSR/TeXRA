@@ -180,7 +180,8 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
     } = yield* Effect.all(
       {
         config: records.readConfig,
-        view: session.view.read([id]),
+        // The listing alone: every fact read off the view is a listing fact.
+        view: session.view.read([]),
         result: records.readRunEnd,
         report: records.readReport,
         conversation: records.readConversation,

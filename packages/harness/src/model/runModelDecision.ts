@@ -1,24 +1,24 @@
-import { Data, Predicate } from 'effect';
+import { Data, Predicate, Struct } from 'effect';
 
-/** Where a run's model may come from, highest precedence first, and what
- *  happens when that candidate cannot run: a model a person named is
- *  refused; a configured or remembered one falls back with a notice; a
- *  default falls back silently. The one table of both. */
+/** Where a run's model may come from, highest precedence first (the
+ *  table's order is the precedence), and what happens when that candidate
+ *  cannot run: a model a person named is refused; a configured or
+ *  remembered one falls back with a notice; a default falls back silently.
+ *  The one table of both. */
 const RUN_MODEL_REASONS = {
-  'explicit-override': { rank: 0, fallback: 'reject' },
-  environment: { rank: 1, fallback: 'reject' },
-  'command-config': { rank: 3, fallback: 'notice' },
-  history: { rank: 4, fallback: 'notice' },
-  'parent-run': { rank: 5, fallback: 'notice' },
-  'builtin-default': { rank: 6, fallback: 'silent' },
-  'access-list-default': { rank: 7, fallback: 'silent' },
-} as const satisfies Record<
-  string,
-  { readonly rank: number; readonly fallback: 'reject' | 'notice' | 'silent' }
->;
+  'explicit-override': 'reject',
+  environment: 'reject',
+  'command-config': 'notice',
+  history: 'notice',
+  'parent-run': 'notice',
+  'builtin-default': 'silent',
+  'access-list-default': 'silent',
+} as const satisfies Record<string, 'reject' | 'notice' | 'silent'>;
 
 /** Where a candidate model came from, which decides its precedence. */
 export type RunModelDecisionReason = keyof typeof RUN_MODEL_REASONS;
+
+const PRECEDENCE = Struct.keys(RUN_MODEL_REASONS);
 
 /** One place a run's model may come from; an empty `model` is skipped. */
 export interface RunModelCandidate {
@@ -80,8 +80,7 @@ export function decideRunModel(
     .filter(Predicate.isNotNullish)
     .toSorted(
       (left, right) =>
-        RUN_MODEL_REASONS[left.reason].rank -
-        RUN_MODEL_REASONS[right.reason].rank,
+        PRECEDENCE.indexOf(left.reason) - PRECEDENCE.indexOf(right.reason),
     );
   const fallback = ordered.find(
     (candidate) =>
@@ -100,7 +99,7 @@ export function decideRunModel(
   if (isRunnable(primary.model)) {
     return Chosen({ model: primary.model, reason: primary.reason });
   }
-  const mode = RUN_MODEL_REASONS[primary.reason].fallback;
+  const mode = RUN_MODEL_REASONS[primary.reason];
   if (mode === 'reject' || !fallback) {
     return Unavailable({ model: primary.model, reason: primary.reason });
   }
