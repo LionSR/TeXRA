@@ -480,8 +480,9 @@ export function createChatSessionController(
           return;
         }
         // Read from the log: at startup a service window's own view has
-        // not filled yet.
-        const stored = (yield* runSession.view.read([id])).runs.get(id);
+        // not filled yet. The notice reads listing facts only, so the
+        // listing is read without replaying the run's transcript.
+        const stored = (yield* runSession.view.read([])).runs.get(id);
         const oneShot = oneShotResumeNotice(init.commandName, id, stored);
         if (oneShot !== undefined) {
           appendLocalErrorTranscript(oneShot);

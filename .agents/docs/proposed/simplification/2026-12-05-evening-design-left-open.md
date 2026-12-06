@@ -155,7 +155,9 @@ Landed:
 
 Open:
 
-1. **The chat's resume check replays the run it names.**
+1. **Landed 2026-12-06: the chat's check reads `view.read([])`, as
+   `texra resume` does.**
+   **The chat's resume check replays the run it names.**
    `packages/cli/src/chat/chatSessionController.ts:484` reads
    `view.read([id])` for `oneShotResumeNotice`, which reads only
    `takesFollowUps` and `outcome`, both listing facts: `read([])` gives the
