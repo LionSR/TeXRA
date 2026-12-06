@@ -21,6 +21,7 @@ import * as path from 'node:path';
 import { Effect, type FileSystem, Option, Predicate } from 'effect';
 
 import { inheritedEnv, IS_WINDOWS } from '@texra-ai/worldline/node';
+import { asToolError, ToolError } from '@texra-ai/worldline/plugins';
 import {
   binaryIfPresent,
   findCliBinary,
@@ -161,13 +162,27 @@ export function findCodexBinaryPath() {
  * `process.env`, other providers' keys included, and what its commands print
  * comes back as a tool result. OPENAI_API_KEY stays: it is one of the CLI's
  * own sign-in routes.
+ *
+ * An SDK that will not import, a binary lookup that fails, or a client the
+ * SDK refuses to build (with no binary found it looks for its own, and
+ * throws when there is none) is the call's error, as Claude Code's are.
  */
 export const openCodexClient = Effect.fn('codex.openClient')(function* () {
-  const CodexClass = yield* importCodexClass();
-  const codexPath = yield* findCodexBinaryPath();
-  const codex = new CodexClass({
-    codexPathOverride: codexPath,
-    env: yield* inheritedEnv('openai'),
+  const CodexClass = yield* importCodexClass().pipe(
+    Effect.mapError(asToolError),
+  );
+  const codexPath = yield* findCodexBinaryPath().pipe(
+    Effect.mapError(
+      (failure) =>
+        new ToolError(`Could not locate the Codex binary: ${failure.message}`, {
+          cause: failure,
+        }),
+    ),
+  );
+  const env = yield* inheritedEnv('openai');
+  const codex = yield* Effect.try({
+    try: () => new CodexClass({ codexPathOverride: codexPath, env }),
+    catch: asToolError,
   });
   return { codex, codexPath };
 });
