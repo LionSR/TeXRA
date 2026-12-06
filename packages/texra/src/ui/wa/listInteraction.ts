@@ -5,12 +5,13 @@
 import { Number as Num } from 'effect';
 
 /** Whether every word of a filter `query` appears in `text`, in any order
- *  and ignoring case in the user's locale: "paper review" finds "Review a
+ *  and ignoring case, by the same rule on every machine (a Turkish
+ *  locale lowercases `I` to a letter no label holds): "paper review" finds "Review a
  *  paper". An empty query matches everything. */
 export function matchesQuery(text: string, query: string): boolean {
-  const haystack = text.toLocaleLowerCase();
+  const haystack = text.toLowerCase();
   return query
-    .toLocaleLowerCase()
+    .toLowerCase()
     .split(/\s+/)
     .every((word) => haystack.includes(word));
 }
