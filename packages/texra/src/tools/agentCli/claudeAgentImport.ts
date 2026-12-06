@@ -90,14 +90,14 @@ const platformPackages =
 const CLAUDE_BINARY =
   platformPackages === undefined
     ? undefined
-    : {
-        platformPackages,
+    : Object.freeze({
+        platformPackages: Object.freeze([...platformPackages]),
         // The platform binary sits directly in the platform-package directory.
         binaryInPlatformPackage: (platformPkgDir: string) =>
           binaryIfPresent(path.join(platformPkgDir, CLAUDE_BINARY_NAME)),
         globalPackage: '@anthropic-ai/claude-agent-sdk',
         pathCommand: 'claude',
-      };
+      });
 
 /**
  * Locate the native Claude Code CLI binary. A found path is kept while the

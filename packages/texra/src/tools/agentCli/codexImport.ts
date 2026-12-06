@@ -133,14 +133,14 @@ const platformInfo = PLATFORM_INFO[`${process.platform}-${process.arch}`];
 const CODEX_BINARY =
   platformInfo === undefined
     ? undefined
-    : {
-        platformPackages: [platformInfo.pkg, '@openai/codex'],
+    : Object.freeze({
+        platformPackages: Object.freeze([platformInfo.pkg, '@openai/codex']),
         binaryInPlatformPackage: (dir: string) =>
           codexBinaryInPlatformPackage(dir, platformInfo),
         // The `@openai/codex` meta-package depends on the platform package.
         globalPackage: '@openai/codex',
         pathCommand: 'codex',
-      };
+      });
 
 /**
  * Locate the native Codex CLI binary. A found path is kept while the
