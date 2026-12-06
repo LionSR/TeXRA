@@ -82,7 +82,9 @@ const buildWebviewHtml = Effect.fnUntraced(function* (
     );
   }
   for (const [key, value] of Object.entries(attributes)) {
-    result = result.replaceAll(`\${${key}}`, escapeAttr(value));
+    // Through a function: a value is a path, and a `$&` in it is not a
+    // replacement pattern.
+    result = result.replaceAll(`\${${key}}`, () => escapeAttr(value));
   }
 
   const bodyTag = /<body\b[^>]*>/i;
