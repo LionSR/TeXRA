@@ -20,7 +20,12 @@ import {
 import { logFailure } from '@logger/effectLog';
 import { writeLogLine } from '@logger/logSink';
 
-import { type CommitOrdinal, type DisplayRow } from '@shared/schemas';
+import {
+  type CommitOrdinal,
+  type DisplayRow,
+  type RunId,
+  type SessionRow,
+} from '@shared/schemas';
 import {
   Database,
   type DatabaseAggregateClosed,
@@ -31,7 +36,11 @@ import {
   type SessionEventsShape,
   type NonStateDraft,
 } from '@shared/session/sessionEvents';
-import { foldRunRows, RUN_ROW_READS } from '@shared/session/runRowReads';
+import {
+  RUN_ROW_READS,
+  type RunRowRead,
+  type RunRowsRead,
+} from '@shared/session/runRowReads';
 import { RUN_STATE_ROW_TYPES } from '@shared/session/runState';
 import type {
   SessionLogShape,
@@ -199,10 +208,16 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       now: events.head,
       history: (id, fromSeq = 1, through) =>
         database.readAggregate(id, fromSeq, RUN_STATE_ROW_TYPES, through),
-      runRows: (id, read, through) =>
-        database
-          .readAggregate(id, 1, RUN_ROW_READS[read].kinds, through)
-          .pipe(Effect.map((rows) => foldRunRows(read, rows))),
+      runRows: <R extends RunRowRead>(id: RunId, read: R, through?: number) => {
+        const { kinds, fold } = RUN_ROW_READS[read];
+        // cast: the store selects only the rows of the read's kinds, which
+        // its fold takes; TypeScript cannot tie a generic key to its own
+        // entry's parameter.
+        return Effect.map(
+          database.readAggregate(id, 1, kinds, through),
+          fold as (rows: readonly SessionRow[]) => RunRowsRead<R>,
+        );
+      },
       blobs: database.readBlobs,
       facts: (runId) => database.readRunRecord(runId),
       // A removed run's rows end with its deletion marker: none to show.
