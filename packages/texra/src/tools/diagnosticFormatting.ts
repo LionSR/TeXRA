@@ -102,11 +102,9 @@ export function formatGroupedSections(
     diagnostics,
     (d) => SEVERITY_CONFIG[d.severity].sectionTitle,
   );
-  const sections: Array<[title: string, items: GenericDiagnostic[]]> = [
-    'Errors',
-    'Warnings',
-    'Info/Hints',
-  ].map((title) => [title, bySectionTitle.get(title) ?? []]);
+  const sections = (['Errors', 'Warnings', 'Info/Hints'] as const).map(
+    (title) => [title, bySectionTitle.get(title) ?? []] as const,
+  );
 
   return sections
     .filter(([, items]) => items.length > 0)
