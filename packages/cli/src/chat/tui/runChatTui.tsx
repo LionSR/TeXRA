@@ -200,9 +200,6 @@ export async function runChat(
         model: modelSelection.model,
         modelSource: defaults.reason,
         cwd: context.cwd,
-        approvalPolicy:
-          context.requestedApprovalPolicy ??
-          Settings.getConfig(services.roots.config, APPROVAL_POLICY_SETTING),
         version: context.version,
       });
       if (modelSelection.notice) startupNotices.push(modelSelection.notice);
@@ -271,7 +268,6 @@ export async function runChat(
   const setApprovalPolicy = (policy: ApprovalPolicy): Effect.Effect<void> => {
     const leaving = chatPolicy === 'yolo' && policy !== 'yolo';
     chatPolicy = policy;
-    patchSessionMeta({ approvalPolicy: getApprovalPolicy() });
     const run = runViewOf(currentView(), rootRunId.get());
     if (run === undefined) return Effect.void;
     const bypass = (enabled: boolean): PolicyChange => ({
@@ -344,17 +340,14 @@ export async function runChat(
       ),
     );
   // A write to the project's approval policy in this process (`/config`, a
-  // settings view) repaints the policy line, as it does every window's.
+  // settings view) is said in the transcript.
   chat.fork(
     Stream.runForEach(appSignalStream('approvalPolicyChanged'), () =>
       Settings.get(services.roots, APPROVAL_POLICY_SETTING).pipe(
-        Effect.map((policy) => {
-          patchSessionMeta({
-            approvalPolicy: chatPolicy ?? policy,
-          });
-          appendLocalNotice(APPROVAL_POLICY_LINE.project(policy));
-        }),
-        // The value is written: a failed repaint leaves the line as it was.
+        Effect.map((policy) =>
+          appendLocalNotice(APPROVAL_POLICY_LINE.project(policy)),
+        ),
+        // The value is written: a failed read only leaves the line unsaid.
         Effect.ignore({
           log: 'Warn',
           message: 'Approval policy written; session repaint failed',
@@ -518,7 +511,6 @@ export async function runChat(
               }),
             );
           }}
-          commandName={context.commandName}
           scrollback={scrollback}
           onCtrlC={() => exitController.handleSigint()}
           onSuspend={() => exitController.handleSigtstp()}

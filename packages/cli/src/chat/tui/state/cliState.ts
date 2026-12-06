@@ -5,8 +5,6 @@
 import { computed, signal, type Signal } from '@lit-labs/signals';
 import { Schema } from 'effect';
 import {
-  APPROVAL_POLICY_DEFAULT,
-  type ApprovalPolicy,
   RunIdSchema,
   type RunId,
   descendantRuns,
@@ -49,7 +47,6 @@ export interface SessionMeta {
   readonly model: string;
   readonly modelSource: RunModelDecisionReason;
   readonly cwd: string;
-  readonly approvalPolicy: ApprovalPolicy;
   readonly version: string;
 }
 
@@ -58,7 +55,6 @@ const EMPTY_SESSION_META: SessionMeta = {
   model: '',
   modelSource: 'builtin-default',
   cwd: '',
-  approvalPolicy: APPROVAL_POLICY_DEFAULT,
   version: '',
 };
 
@@ -473,7 +469,8 @@ export type TransientNotice =
   | {
       readonly kind: 'exit';
       readonly text: string;
-      readonly resumeId?: string;
+      /** The command that reopens the chat's task, once it has one. */
+      readonly resumeCommand?: string;
     };
 
 /** A notice's fields other than its text, `kind` defaulting to `message`. */
@@ -508,7 +505,11 @@ export function setTransientNotice(
     .trim();
   const notice: TransientNotice =
     options.kind === 'exit'
-      ? { kind: 'exit', text: singleLineText, resumeId: options.resumeId }
+      ? {
+          kind: 'exit',
+          text: singleLineText,
+          resumeCommand: options.resumeCommand,
+        }
       : { kind: 'message', text: singleLineText };
   if (transientNoticeTimer) clearTimeout(transientNoticeTimer);
   transientNotice.set(notice);

@@ -13,7 +13,7 @@ import {
 import { IS_WINDOWS } from '@texra-ai/worldline/node';
 import type { CliOutputFormat } from '@texra/shared/cliOutputFormat';
 
-export interface ResumeCommandOptions {
+interface ResumeCommandOptions {
   readonly cwd?: string;
   readonly processCwd?: string;
   readonly approvalPolicy?: ApprovalPolicy;

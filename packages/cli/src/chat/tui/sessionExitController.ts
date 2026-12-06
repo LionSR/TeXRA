@@ -39,13 +39,18 @@ import {
 } from './state/cliState';
 import { currentView } from './state/sessionView';
 
+import { formatResumeCommand } from '@cli/runtime/resumeCommand';
 import { formatResumeHint } from './state/resumeHint';
 import {
   canStopRootRun,
   type ChatExit,
   type TuiSession,
 } from './state/sessionRunState';
-import type { ApprovalPolicy, SessionView } from '@texra-ai/worldline/schemas';
+import type {
+  ApprovalPolicy,
+  RunId,
+  SessionView,
+} from '@texra-ai/worldline/schemas';
 import type { Instance as InkInstance } from 'ink';
 
 const EXIT_CONFIRMATION_TTL_MS = 800;
@@ -134,18 +139,18 @@ export function createSessionExitController(
   // through which its children resume too, read as the hint prints, so a
   // launch the drain waited for names its run. The view (for the task's
   // usage) is a snapshot taken while the session adapter was still bound.
+  const resumeCommand = (rootRunId: RunId): string =>
+    formatResumeCommand(ctx.commandName, rootRunId, {
+      cwd: ctx.cwd,
+      processCwd: readCliCwd(),
+      approvalPolicy: ctx.getApprovalPolicy(),
+    });
   const printResumeHintOnExit = (view: SessionView): void => {
     const rootRunId = rootRunIdSignal.get();
     if (!rootRunId) return;
     const hint = formatResumeHint(
-      rootRunId,
       view.runs.get(rootRunId)?.treeUsage,
-      ctx.commandName,
-      {
-        cwd: ctx.cwd,
-        processCwd: readCliCwd(),
-        approvalPolicy: ctx.getApprovalPolicy(),
-      },
+      resumeCommand(rootRunId),
     );
     writeTextStdout(`\n${hint}`);
   };
@@ -251,9 +256,10 @@ export function createSessionExitController(
     return (session.exited = runCliExit(exitProgram(cause)));
   };
   const waitForSecondCtrlC = (): void => {
+    const rootRunId = rootRunIdSignal.get();
     setTransientNotice('Press Ctrl-C again to exit', {
       kind: 'exit',
-      resumeId: rootRunIdSignal.get(),
+      ...(rootRunId ? { resumeCommand: resumeCommand(rootRunId) } : {}),
       ttlMs: EXIT_CONFIRMATION_TTL_MS,
     });
     ctx.chat.sync(

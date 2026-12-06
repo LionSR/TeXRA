@@ -1,17 +1,11 @@
 import {
   formatCount,
   isEmptyUsage,
-  type RunId,
   type TokenUsageStats,
 } from '@texra-ai/worldline/schemas';
 import { usageCostLabel } from '@ui/copy/modelAccess';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { visibleTokenStats } from '@ui/copy/tokenUsage';
-
-import {
-  formatResumeCommand,
-  type ResumeCommandOptions,
-} from '../../../runtime/resumeCommand';
 
 function formatResumeUsage(
   usage: TokenUsageStats | undefined,
@@ -35,15 +29,13 @@ function formatResumeUsage(
  *  then the one command that resumes its root run (a child resumes through
  *  its parent). */
 export function formatResumeHint(
-  runId: RunId,
   usage: TokenUsageStats | undefined,
-  commandName: string,
-  commandOptions: ResumeCommandOptions,
+  resumeCommand: string,
 ): string {
   return [
     formatResumeUsage(usage),
     TASK_ACTIONS.resumeHint,
-    `  ${formatResumeCommand(commandName, runId, commandOptions)}`,
+    `  ${resumeCommand}`,
   ]
     .filter((line): line is string => Boolean(line))
     .join('\n');
