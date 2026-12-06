@@ -1977,11 +1977,7 @@ One run-relative entry of a run's storage, read without following a link.
 ```ts
 type RunStorageEntry =
   | { readonly kind: 'file'; readonly location: RunStorageFileLocation }
-  | {
-      readonly kind: 'symlink' | 'directory' | 'unsupported';
-      readonly absolutePath: string;
-    }
-  | { readonly kind: 'missing' }
+  | { readonly kind: 'symlink' | 'notFile' | 'missing' }
   | { readonly kind: 'invalid'; readonly reason: string };
 ```
 
