@@ -103,7 +103,7 @@ export interface ToolPolicy {
   readonly stopAfterCycle?: boolean;
 }
 
-/** What a launch resolved for its run (`buildAgentLaunchContext`), which
+/** What a launch resolved for its run (`enterRun`, `executeAgent.ts`), which
  *  the run's `AgentRun` carries whole. */
 export interface RunLaunch {
   readonly runId: RunId;
