@@ -57,6 +57,7 @@ import { readNormalizedFile } from '@utils/files/fsDurability';
 import { getPathSegments } from '@utils/core/pathCore';
 import {
   formatCount,
+  formatUtcSecond,
   formatWordList,
   splitContentLines,
 } from '@utils/text/stringUtils';
@@ -64,10 +65,7 @@ import {
 // Local file imports
 import {
   ALL_KINDS,
-  buildSummaryLines,
-  buildSummaryTailLines,
-  childRunViews,
-  formatChildLine,
+  formatRunStatus,
   runDisplayCategory,
   type RunDisplayCategory,
 } from './executionFormatters';
@@ -333,13 +331,6 @@ function handlerFor<A extends ExecutionsAction>(
   return actions[action];
 }
 
-/** The paths a run of `category` serves, below its own, as its summary
- *  lists them. */
-const pathsFor = (category: RunDisplayCategory): readonly string[] =>
-  EXECUTION_ROUTES.flatMap(({ path, kinds }) =>
-    kinds?.includes(category) ? [path.slice('/executions/{id}/'.length)] : [],
-  );
-
 const EXECUTION_PATH_LIST = EXECUTION_ROUTES.map(
   ({ path, summary }) => `- ${path} - ${summary}`,
 ).join('\n');
@@ -452,7 +443,19 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* (
 
   // The report is a private record row, never part of the session view.
   const report = yield* getRunRecords(runId).readReport();
-  const lines = buildSummaryLines(run);
+  const category = runDisplayCategory(run);
+  // One line set for every run, running or finished, because one view
+  // answers for both.
+  const lines = [
+    `Run ID: ${run.id}`,
+    `Agent: ${run.label}`,
+    `Category: ${category}`,
+    ...(run.model === null ? [] : [`Model: ${run.model}`]),
+    `Timestamp: ${new Date(run.launchedAt).toISOString()}`,
+    `Status: ${formatRunStatus(run)}`,
+    ...(run.description ? [`Description: ${run.description}`] : []),
+    ...(run.parentId === null ? [] : [`Parent: ${run.parentId}`]),
+  ];
 
   // A background script's calls, from its rows, under the same bounds.
   if (run.identity.kind === 'script') {
@@ -464,15 +467,25 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* (
     );
   }
 
-  const children = childRunViews(view, runId);
+  // The runs the view lists under it, in its own child ordering: a detached
+  // or deleted child has already left `childIds`.
+  const children = run.childIds.flatMap((id) => view.runs.get(id) ?? []);
   if (children.length > 0) {
     lines.push('', `Children (${children.length}):`);
-    lines.push(...children.map((child) => `  ${formatChildLine(child)}`));
+    for (const child of children) {
+      const desc = child.description ? `: ${child.description}` : '';
+      lines.push(
+        `  ${child.id}  ${formatUtcSecond(child.launchedAt)}  ${child.label}  [${formatRunStatus(child)}]${desc}`,
+      );
+    }
   }
 
-  lines.push(
-    ...buildSummaryTailLines(runId, pathsFor(runDisplayCategory(run)), report),
+  if (report) lines.push('', 'Result:', report);
+  // The paths the route table serves below a run of its category.
+  const paths = EXECUTION_ROUTES.flatMap(({ path, kinds }) =>
+    kinds?.includes(category) ? [path.replace('{id}', runId)] : [],
   );
+  lines.push('', `Available paths: ${paths.join(', ')}`);
 
   return executed(lines.join('\n'));
 });
