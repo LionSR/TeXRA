@@ -49,18 +49,21 @@ const PLACEHOLDERS = [
   ['CLAUDE_PLUGIN_DATA', 'pluginData'],
 ] as const;
 
+/** `${NAME}` or `$NAME` for a placeholder; a longer name (`$NAME_OLD`) is
+ *  another variable, as a shell reads it. */
+const PLACEHOLDER = new RegExp(
+  String.raw`\$\{(\w+)\}|\$(${PLACEHOLDERS.map(([name]) => name).join('|')})(?!\w)`,
+  'g',
+);
+
 /** Substitute `${NAME}` and `$NAME` for each placeholder that has a value. */
 const expand = (value: string, places: Partial<HookPlaces>) =>
-  PLACEHOLDERS.reduce((text, [name, key]) => {
-    const place = places[key];
-    return place === undefined
-      ? text
-      : // Written through a function: the value is a path, and a `$$` or
-        // `$&` in it is not a replacement pattern.
-        text
-          .replaceAll(`\${${name}}`, () => place)
-          .replaceAll(`$${name}`, () => place);
-  }, value);
+  // Written through a function: the value is a path, and a `$$` or `$&` in
+  // it is not a replacement pattern.
+  value.replaceAll(PLACEHOLDER, (written, braced?: string, bare?: string) => {
+    const key = PLACEHOLDERS.find(([name]) => name === (braced ?? bare))?.[1];
+    return (key && places[key]) ?? written;
+  });
 
 /** The plugin data directory the harness keeps for `name`. */
 export const pluginDataDir = (globalStorage: string, name: string) =>

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { Effect, FileSystem, Schema } from 'effect';
 
 import { withFileWriteLane } from '@texra-ai/worldline/plugins';
-import { meansAbsent, readNormalizedFile } from '@texra-ai/worldline/node';
+import { meansAbsent } from '@texra-ai/worldline/node';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
 /** What the file must be for the write to land: anything, not there, or
@@ -40,7 +40,8 @@ export type WriteProjectFile = (
 
 /**
  * {@link WriteProjectFile} in this process. Both checks read the file as the
- * editor does, so its line endings never count as a change. A file that
+ * editor does, so its line endings never count as a change, and a file with CRLF
+ * endings is written with them. A file that
  * already holds `contents` is the write done, whatever was expected: so a write repeated
  * after its answer was lost (the service wrote it, the reply never came)
  * reads as the success it was, never as someone else's change. The check
@@ -56,10 +57,13 @@ export const writeFileIfUnchanged: WriteProjectFile = Effect.fn(
   function* (target, contents, expected) {
     const fs = yield* FileSystem.FileSystem;
     return yield* Effect.gen(function* () {
-      // As the editor reads it: line endings as LF, a leading BOM kept.
-      const onDisk = yield* readNormalizedFile(fs, target).pipe(
+      // The file's own text, a leading BOM kept (`readFileString` drops it).
+      const raw = yield* fs.readFile(target).pipe(
+        Effect.map((bytes) => Buffer.from(bytes).toString('utf-8')),
         Effect.catchIf(meansAbsent, () => Effect.succeed(null)),
       );
+      // As the editor reads it: line endings as LF.
+      const onDisk = raw?.replaceAll('\r\n', '\n') ?? null;
       if (onDisk === contents) return true;
       if (
         onDisk !== null &&
@@ -74,7 +78,11 @@ export const writeFileIfUnchanged: WriteProjectFile = Effect.fn(
         path.dirname(real),
         `.${path.basename(real)}.${randomUUID()}.tmp`,
       );
-      yield* fs.writeFileString(staged, contents).pipe(
+      // The editor's text is LF only; a file written with CRLF keeps it.
+      const written = raw?.includes('\r\n')
+        ? contents.replaceAll('\n', '\r\n')
+        : contents;
+      yield* fs.writeFileString(staged, written).pipe(
         Effect.andThen(
           mode === undefined ? Effect.void : fs.chmod(staged, mode),
         ),

@@ -130,6 +130,26 @@ layer(SessionGraph.hosted)('workspaceFile request', (it) => {
         }),
     );
 
+    it.effect("keeps a file's CRLF line endings through an editor save", () =>
+      Effect.gen(function* () {
+        const target = join(workspaceRoot, 'paper.tex');
+        writeFileSync(target, 'one\r\ntwo\r\n');
+        // The editor holds the text it read: LF only.
+        const read = yield* file({ kind: 'read', path: 'paper.tex' });
+        expect(read).toEqual({ kind: 'contents', contents: 'one\ntwo\n' });
+
+        expect(
+          yield* file({
+            kind: 'write',
+            path: 'paper.tex',
+            contents: 'one\ntwo\nthree\n',
+            base: 'one\ntwo\n',
+          }),
+        ).toEqual({ kind: 'done' });
+        expect(readFileSync(target, 'utf8')).toBe('one\r\ntwo\r\nthree\r\n');
+      }),
+    );
+
     // Failure mode: a window whose project the background service holds
     // writes the editor's save itself, so the save and a task's edit of the
     // same file run in two processes, each under its own write lane.

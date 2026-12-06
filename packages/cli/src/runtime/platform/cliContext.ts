@@ -17,6 +17,7 @@ import {
   meansAbsent,
   approvalPolicyEnv,
   canonicalizeWorkspaceRoot,
+  envFlag,
   envVar,
 } from '@texra-ai/worldline/node';
 import {
@@ -143,7 +144,7 @@ interface CliAmbientState {
  *
  * - `NO_COLOR` (any value) or `TERM=dumb` ⇒ never color.
  * - `FORCE_COLOR` nonzero/truthy values ⇒ always color, ignoring TTY
- *   detection; `0`/`false`/`no` disable color; empty is ignored.
+ *   detection; `0`/`false`/`no`/`off` disable color; empty is ignored.
  * - otherwise color only when the destination stream is itself a TTY.
  *
  * `buildCliContext` applies `--no-color` after ambient stream detection so
@@ -155,17 +156,14 @@ interface CliAmbientState {
 function resolveStreamColor(streamIsTty: boolean): boolean {
   const env = process.env;
   if (env.NO_COLOR != null || env.TERM === 'dumb') return false;
-  const forceColor = parseForceColor(env.FORCE_COLOR);
-  if (forceColor != null) return forceColor;
-  return streamIsTty;
+  // An empty FORCE_COLOR asks for nothing.
+  return env.FORCE_COLOR?.trim() ? envOn('FORCE_COLOR') : streamIsTty;
 }
 
-function parseForceColor(value: string | undefined): boolean | undefined {
-  if (value == null) return undefined;
-  const normalized = value.trim().toLowerCase();
-  if (normalized === '') return undefined;
-  return !['0', 'false', 'no'].includes(normalized);
-}
+/** Whether `name` is set to something that means on in this process's
+ *  environment: `0`, `false`, `no` and `off` are off, as for every flag. */
+const envOn = (name: string): boolean =>
+  Effect.runSync(envFlag(name, process.env));
 
 let cachedAmbient: CliAmbientState | undefined;
 
@@ -177,7 +175,7 @@ export function readCliAmbientState(): CliAmbientState {
   const stdoutColorEnabled = resolveStreamColor(stdoutIsTty);
   const stderrColorEnabled = resolveStreamColor(stderrIsTty);
   cachedAmbient = {
-    isCi: Boolean(process.env.CI),
+    isCi: envOn('CI'),
     stdinIsTty,
     stdoutIsTty,
     stderrIsTty,

@@ -19,6 +19,7 @@ import {
 } from '@tools/unifiedDiff';
 import { blobAddress } from '@utils/core/idHash';
 import { workspaceRelativePath } from '@utils/files/workspaceFS';
+import { fencedBlock } from '@utils/text/stringUtils';
 
 /**
  * What a tool proposes; {@link requestToolEditApproval} derives the rest:
@@ -166,7 +167,7 @@ export function appendApprovalDiffNote(
   return reportDiffTimeout(diff.timeout).pipe(
     Effect.as(
       diff.text
-        ? `${baseOutput}\n\nUser adjustments to ${path}:\n\n\`\`\`diff\n${diff.text}\n\`\`\``
+        ? `${baseOutput}\n\nUser adjustments to ${path}:\n\n${fencedBlock(diff.text, 'diff')}`
         : baseOutput,
     ),
   );
