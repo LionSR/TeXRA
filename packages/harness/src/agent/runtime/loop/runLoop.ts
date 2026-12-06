@@ -335,8 +335,6 @@ export const openToolUse = Effect.fn('toolUse.open')(
     const run = yield* AgentRun;
     const { runId, logger } = run;
     const roots = yield* SessionRoots;
-    // The system text a fresh run renders, until its opening batch records it.
-    let openingSystem: string | undefined;
     const cell = yield* openRun(runId);
     const loaded = yield* cell.current;
     if (loaded.at !== null) {
@@ -363,93 +361,105 @@ export const openToolUse = Effect.fn('toolUse.open')(
       ...(yield* cell.current),
       ...{ modelId, backend, declinedRoutes },
     };
-    // A fork is born on the history it was cut from, its turn ready.
-    const seed = run.entry.fresh?.seed;
-    if (seed !== undefined) {
-      echo();
-      const born = [
-        ...seed.rows,
-        configRow(runId, run.config, bound),
-        positionRow(runId, opening, 'turn.ready'),
-      ];
-      const state = yield* run.entry.enter((alongside) =>
-        cell.append(born, alongside),
-      );
-      run.onProgress?.({ kind: 'started' });
-      return { cell, activation: state.commit };
-    }
-    // Keep preparation interruptible inside the masked acquire.
-    const { content, offered, handed } = yield* Effect.interruptible(
-      Effect.gen(function* () {
-        // A script's run renders no prompt: what it runs is its call.
-        const { script } = run;
-        if (script !== null) {
-          echo();
-          const step = yield* stepFor(run, opening, false);
-          const content: InputPart[] = [
-            { kind: 'text', text: `Run the script "${script.title}".` },
-          ];
-          const handed = [yield* handedDown(run, script)];
-          return { content, offered: step.rows, handed };
-        }
-        // A resume renders nothing again: the run's rows hold its opening.
-        if (run.entry.fresh === null)
-          return yield* Effect.die(new Error(`${runId}: no opening`));
-        // The first step renders the prompt over the tools it offers, and
-        // stores its base text.
-        const step = yield* stepFor(run, opening, false, (offered) =>
-          buildOpeningSystemPrompt(run.config.system, {
-            cwd: run.workingDirectory ?? roots.workspace ?? '.',
-            roots,
-            textOnly: bound.textOnly,
-            offered,
-          }),
-        );
-        openingSystem = step.base;
-        // The user's task is the user message.
-        const userRequest = run.config.instruction.trim();
-        if (!userRequest)
-          return yield* new RunOpenRejected({
-            message: 'A conversation requires a non-empty task.',
-          });
-        // The skills its user activated lead it, each as its activation block.
-        const skills = run.config.skills ?? [];
-        const request =
-          skills.length === 0
-            ? userRequest
-            : yield* skillActivationText(roots, skills, userRequest).pipe(
-                Effect.catchTag('Rejected', ({ reason }) =>
-                  Effect.fail(new LaunchRefused({ message: reason })),
-                ),
-              );
-        const content: InputPart[] = [];
-        const media = yield* Effect.exit(
-          run.config.mediaFiles.length
-            ? mediaInputParts(
-                run.config.mediaFiles.map((p) => sourceLocationUnder(roots, p)),
-                bound,
-                roots.config,
-              )
-            : Effect.succeed({ parts: [], kinds: [] }),
-        );
-        echo(Exit.isSuccess(media) ? media.value.kinds : []);
-        if (Exit.isFailure(media)) return yield* Effect.failCause(media.cause);
-        content.push(...media.value.parts, { kind: 'text', text: request });
-        const hooked = yield* step.tools.hooks.opening(opening, request);
-        content.push(...hooked.parts);
-        return { content, offered: [...step.rows, ...hooked.rows], handed: [] };
-      }),
-    );
+    // The user message an opening leads with: its prompt, and the system
+    // text and skills it was rendered with.
     const activated = activatedSkills(run.config);
-    const input = {
-      ...(openingSystem !== undefined && { system: sha256(openingSystem) }),
-      ...(activated.length > 0 && { activated: [...activated] }),
-    };
+    const promptRow = (content: InputPart[], system?: string) =>
+      appendRow(runId, [{ role: 'user', content }], {
+        input: {
+          ...(system !== undefined && { system: sha256(system) }),
+          ...(activated.length > 0 && { activated: [...activated] }),
+        },
+      });
+    // A fork is born on the history it was cut from; a script's run and a
+    // conversation on the prompt their first step renders, the preparation
+    // interruptible inside the masked acquire. Either way its turn is ready.
+    const seed = run.entry.fresh?.seed;
+    if (seed !== undefined) echo();
+    const { lead, handed } =
+      seed !== undefined
+        ? { lead: seed.rows, handed: [] }
+        : yield* Effect.interruptible(
+            Effect.gen(function* () {
+              // A script's run renders no prompt: what it runs is its call.
+              const { script } = run;
+              if (script !== null) {
+                echo();
+                const step = yield* stepFor(run, opening, false);
+                const content: InputPart[] = [
+                  { kind: 'text', text: `Run the script "${script.title}".` },
+                ];
+                return {
+                  lead: [promptRow(content), ...step.rows],
+                  handed: [yield* handedDown(run, script)],
+                };
+              }
+              // A resume renders nothing again: the run's rows hold its
+              // opening.
+              if (run.entry.fresh === null)
+                return yield* Effect.die(new Error(`${runId}: no opening`));
+              // The first step renders the prompt over the tools it offers,
+              // and stores its base text.
+              const step = yield* stepFor(run, opening, false, (offered) =>
+                buildOpeningSystemPrompt(run.config.system, {
+                  cwd: run.workingDirectory ?? roots.workspace ?? '.',
+                  roots,
+                  textOnly: bound.textOnly,
+                  offered,
+                }),
+              );
+              // The user's task is the user message.
+              const userRequest = run.config.instruction.trim();
+              if (!userRequest)
+                return yield* new RunOpenRejected({
+                  message: 'A conversation requires a non-empty task.',
+                });
+              // The skills its user activated lead it, each as its
+              // activation block.
+              const skills = run.config.skills ?? [];
+              const request =
+                skills.length === 0
+                  ? userRequest
+                  : yield* skillActivationText(roots, skills, userRequest).pipe(
+                      Effect.catchTag('Rejected', ({ reason }) =>
+                        Effect.fail(new LaunchRefused({ message: reason })),
+                      ),
+                    );
+              const content: InputPart[] = [];
+              const media = yield* Effect.exit(
+                run.config.mediaFiles.length
+                  ? mediaInputParts(
+                      run.config.mediaFiles.map((p) =>
+                        sourceLocationUnder(roots, p),
+                      ),
+                      bound,
+                      roots.config,
+                    )
+                  : Effect.succeed({ parts: [], kinds: [] }),
+              );
+              echo(Exit.isSuccess(media) ? media.value.kinds : []);
+              if (Exit.isFailure(media))
+                return yield* Effect.failCause(media.cause);
+              content.push(...media.value.parts, {
+                kind: 'text',
+                text: request,
+              });
+              const hooked = yield* step.tools.hooks.opening(opening, request);
+              content.push(...hooked.parts);
+              return {
+                lead: [
+                  promptRow(content, step.base),
+                  ...step.rows,
+                  ...hooked.rows,
+                ],
+                handed: [],
+              };
+            }),
+          );
     // The opening (registration, held trace), then the entry once it
     // finished: a stop lands before the opening or after both.
     const rows = [
-      appendRow(runId, [{ role: 'user', content }], { input }),
-      ...offered,
+      ...lead,
       configRow(runId, run.config, bound),
       positionRow(runId, opening, 'turn.ready'),
       ...handed,
