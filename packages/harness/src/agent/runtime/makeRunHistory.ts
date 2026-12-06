@@ -307,15 +307,16 @@ const commit = Effect.fn('RunCell.commit')(function* (
 export function makeRunHistory(
   sessionLog: Pick<SessionLogShape, 'transact' | 'history'>,
 ): RunHistory['Service'] {
-  const stored = (run: RunId) => sessionLog.history(run);
+  const stored = (run: RunId, through?: number) =>
+    sessionLog.history(run, 1, through);
 
   /** `load`, and a read inside a job (`prepared` false: a batch that
-   *  changes the history is checked from where it changes). */
-  const read = (run: RunId, through = Infinity, prepared = true) =>
-    Effect.flatMap(stored(run), (rows) => {
-      const kept = rows.filter((r) => r.seq <= through);
-      return loaded(run, applyStored(null, kept), prepared);
-    });
+   *  changes the history is checked from where it changes). The store
+   *  reads no row past `through`. */
+  const read = (run: RunId, through?: number, prepared = true) =>
+    Effect.flatMap(stored(run, through), (rows) =>
+      loaded(run, applyStored(null, rows), prepared),
+    );
   const load = Effect.fn('RunHistory.load')((run: RunId, through?: number) =>
     read(run, through),
   );
@@ -372,7 +373,8 @@ export function makeRunHistory(
     const seeded =
       (opening !== undefined && 'activation' in opening
         ? yield* activate(run, opening.activation)
-        : yield* read(run, Infinity, within === undefined)) ?? freshRunState(0);
+        : yield* read(run, undefined, within === undefined)) ??
+      freshRunState(0);
     const ref = yield* SynchronizedRef.make(seeded);
     // The first append's.
     let registration =
