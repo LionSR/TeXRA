@@ -51,7 +51,7 @@ export const resolveOwnRunFile = Effect.fn('resolveOwnRunFile')(function* (
       );
     case 'invalid':
       return yield* new ToolError(`Invalid run file: ${entry.reason}`);
-    default:
+    case 'notFile':
       return yield* new ToolError(
         `${reference.relativePath} is not a regular file.`,
       );
