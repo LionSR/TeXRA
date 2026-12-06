@@ -178,6 +178,9 @@ describe('canonical Google Interactions protocol', () => {
           Response.json({
             id: 'int_1',
             status: 'requires_action',
+            // Google names the alias while the work runs and the model it
+            // resolved to once it ends.
+            model: 'gemini-3.8-flash',
             steps: [
               // A GET echoes the interaction's input, include_input or not.
               {
@@ -231,7 +234,7 @@ describe('canonical Google Interactions protocol', () => {
         assert(completed?.kind === 'completed');
         expect(completed.result).toMatchObject({
           providerResponseId: 'int_1',
-          returnedModel: 'gemini-returned',
+          returnedModel: 'gemini-3.8-flash',
           finishReason: 'tool-calls',
           usage: {
             inputTokens: 12,

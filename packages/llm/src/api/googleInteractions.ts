@@ -711,16 +711,9 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
         );
         const interaction = yield* snapshot(raw, operation);
         const { model } = yield* Ref.get(learned);
-        if (
-          interaction.model !== undefined &&
-          model !== undefined &&
-          model !== interaction.model
-        )
-          return yield* new ModelError({
-            kind: 'provider-rejection',
-            message:
-              'Google changed the returned model for an accepted interaction.',
-          });
+        // The newest name wins: Google names an alias such as
+        // `gemini-flash-latest` while the work runs and the model it resolved
+        // to (`gemini-3.8-flash`) once it completes.
         const returned = interaction.model ?? model;
         yield* Ref.set(learned, { operation, model: returned });
         return IN_FLIGHT_STATUSES.includes(interaction.status)
