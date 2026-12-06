@@ -9,6 +9,7 @@ import { customElement, property } from 'lit/decorators.js';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
 import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
+import { fillColumnDeclarations } from '@ui/styles/commonViewStyles';
 
 import './ToolUseRunContent';
 import './ProgramRunContent';
@@ -42,12 +43,7 @@ export class RunConversation extends LitElement {
     tool-use-run-content,
     program-run-content,
     process-run-content {
-      display: flex;
-      flex: 1 1 auto;
-      flex-direction: column;
-      min-width: 0;
-      min-height: 0;
-      overflow: hidden;
+      ${fillColumnDeclarations}
     }
   `;
 

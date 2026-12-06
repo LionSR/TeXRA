@@ -134,6 +134,19 @@ supervise each step. Every surface serves one of these:
 - **A filter over a list.** Focus stays in the field; its keydown is
   `handleFilterListKey` (`wa/keyActivation.ts`), and the field names the
   active row with `aria-activedescendant`.
+- **Text shown whole.** Text that keeps its line breaks and wraps at the
+  box's edge (a command, a person's message, a tool's output) interpolates
+  `preservedTextDeclarations` (`styles/controlStyles.ts`), the counterpart
+  of `truncateDeclarations`. No rule writes `word-break: break-word`, the
+  deprecated spelling of the same wrap.
+- **A row or chip that is a native button.** Its rule starts from
+  `buttonResetDeclarations` and then states its own fill, colour and type
+  size. A text area that grows with what is typed (the composer, a
+  request's note) is `growingTextareaDeclarations` between the rule's own
+  `--textarea-min-height` and `--textarea-max-height`.
+- **Layout written once.** An icon's one-`em` square is
+  `iconBoxDeclarations`; a column between a view's root and its scroller is
+  `fillColumnDeclarations` (`styles/commonViewStyles.ts`).
 - **Drop targets.** A file drop zone takes `.is-drag-active` from its
   `FileDropController` and the one skin in `dropTargetStyles`
   (`styles/commonViewStyles.ts`); it never paints its own drag outline.

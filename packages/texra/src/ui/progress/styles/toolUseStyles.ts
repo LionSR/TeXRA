@@ -6,6 +6,7 @@ import {
   messageMetaStyles,
 } from '@ui/styles/messageHeaderStyles';
 import { panelFrameStyles } from '@ui/styles/surfaceStyles';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 
 /**
  * Tool-use section styles for tool calls, diffs, etc.
@@ -22,7 +23,6 @@ export const toolUseStyles = css`
     flex: 1;
     white-space: normal;
     overflow-wrap: anywhere;
-    word-break: break-word;
     min-width: 0;
     user-select: text;
     cursor: text;
@@ -88,8 +88,7 @@ export const toolUseStyles = css`
     font-family: var(--wa-font-family-mono);
     font-size: var(--font-size-sm);
     line-height: var(--line-height-relaxed);
-    white-space: pre-wrap;
-    word-break: break-word;
+    ${preservedTextDeclarations}
   }
 
   .tool-use-user-feedback > .details-summary :is(.tool-use-title, wa-icon) {
@@ -113,8 +112,7 @@ export const toolUseStyles = css`
 
   :is(.tool-user-feedback, .tool-error-content, .tool-output-full) {
     margin: 0;
-    white-space: pre-wrap;
-    word-break: break-word;
+    ${preservedTextDeclarations}
   }
 
   :is(.tool-user-feedback, .tool-error-content) {
@@ -234,8 +232,7 @@ export const toolUseStyles = css`
     padding: var(--wa-space-2xs);
     border-radius: var(--border-radius-small);
     background-color: var(--wa-color-surface-default);
-    white-space: pre-wrap;
-    word-break: break-word;
+    ${preservedTextDeclarations}
     line-height: var(--line-height-relaxed);
   }
 

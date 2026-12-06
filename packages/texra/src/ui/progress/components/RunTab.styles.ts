@@ -3,7 +3,10 @@ import { css } from 'lit';
 
 // Local imports - shared styles
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
+import {
+  buttonResetDeclarations,
+  truncateDeclarations,
+} from '@ui/styles/controlStyles';
 import { statusIndicatorStyles } from '@ui/styles/statusIndicatorStyles';
 
 /** Styles for the individual <run-tab> row. */
@@ -53,9 +56,7 @@ export const runTabStyles = css`
       --run-tab-padding-inline-start,
       var(--wa-space-xs)
     );
-    cursor: pointer;
-    border: none;
-    background: none;
+    ${buttonResetDeclarations}
     color: var(--wa-color-text-normal);
     text-align: start;
     font-family: var(--font-family);

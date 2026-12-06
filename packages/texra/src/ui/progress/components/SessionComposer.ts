@@ -46,7 +46,10 @@ import {
 } from '@texra/shared/utils/pastedImageName';
 import { TexraElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
+import {
+  growingTextareaDeclarations,
+  truncateDeclarations,
+} from '@ui/styles/controlStyles';
 import { fieldFocusDeclarations } from '@ui/styles/selectStyles';
 import {
   renderIconActionButton,
@@ -145,16 +148,8 @@ export class SessionComposer extends TexraElement {
         background: transparent;
         color: inherit;
         resize: none;
-        box-sizing: border-box;
-        field-sizing: content;
-        height: auto;
-        min-height: var(--textarea-min-height);
-        max-height: var(--textarea-max-height);
+        ${growingTextareaDeclarations}
         padding: var(--wa-space-2xs);
-        overflow-x: hidden;
-        overflow-y: auto;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
         font-family: var(--font-family);
         font-size: var(--font-size-reading);
         line-height: var(--line-height-normal);

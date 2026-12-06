@@ -18,7 +18,10 @@ import { runNoticeText, runStatus } from '@ui/copy/runStatus';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { TexraElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
+import {
+  buttonResetDeclarations,
+  truncateDeclarations,
+} from '@ui/styles/controlStyles';
 import { statusIndicatorStyles } from '@ui/styles/statusIndicatorStyles';
 import {
   renderIconActionButton,
@@ -108,12 +111,10 @@ export class RunHeader extends TexraElement {
         flex: 0 1 auto;
         min-width: 0;
         padding: var(--wa-space-3xs) var(--wa-space-2xs);
-        border: none;
+        ${buttonResetDeclarations}
         border-radius: var(--border-radius-small);
         background: var(--wa-color-neutral-fill-quiet);
-        font: inherit;
         color: var(--color-text-secondary);
-        cursor: pointer;
       }
       .run-chip:hover {
         color: var(--color-text-link);

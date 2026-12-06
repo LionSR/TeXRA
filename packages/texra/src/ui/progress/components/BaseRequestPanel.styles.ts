@@ -7,6 +7,7 @@
 
 import { css, type CSSResult } from 'lit';
 import { panelFrameStyles } from '@ui/styles/surfaceStyles';
+import { growingTextareaDeclarations } from '@ui/styles/controlStyles';
 
 export const requestCardStyles: CSSResult = css`
   :host {
@@ -138,17 +139,9 @@ export const requestCardStyles: CSSResult = css`
   }
 
   .request-card__note::part(textarea) {
-    field-sizing: content;
+    ${growingTextareaDeclarations}
     width: 100%;
-    height: auto;
-    min-height: var(--textarea-min-height);
-    max-height: var(--textarea-max-height);
     padding: var(--wa-space-xs) var(--wa-space-s) var(--wa-space-3xs);
-    box-sizing: border-box;
-    overflow-x: hidden;
-    overflow-y: auto;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
     font-family: var(--font-family);
     font-size: var(--font-size);
     line-height: var(--line-height-relaxed);

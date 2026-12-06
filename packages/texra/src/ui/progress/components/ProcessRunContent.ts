@@ -3,7 +3,10 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
 
-import { focusRingStyles } from '@ui/styles/controlStyles';
+import {
+  focusRingStyles,
+  preservedTextDeclarations,
+} from '@ui/styles/controlStyles';
 import { BaseRunContent } from './BaseRunContent';
 import { conversationContentStyles } from './ConversationContent.styles';
 
@@ -32,9 +35,7 @@ export class ProcessRunContent extends BaseRunContent {
         max-height: min(32vh, 320px);
         overflow-y: auto;
         overflow-x: hidden;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        word-break: break-word;
+        ${preservedTextDeclarations}
       }
 
       .command-strip > * {

@@ -17,7 +17,11 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 // Local imports - shared styles
 import '@ui/wa/CopyButton';
 import { designTokens } from '@ui/styles';
-import { buttonStyles, focusRingStyles } from '@ui/styles/controlStyles';
+import {
+  buttonStyles,
+  focusRingStyles,
+  preservedTextDeclarations,
+} from '@ui/styles/controlStyles';
 import { markdownStyles } from '@ui/styles/markdownStyles';
 import {
   messageHeaderStyles,
@@ -93,8 +97,7 @@ export class UserMessage extends LitElement {
 
       .user-message-content {
         color: var(--wa-color-text-normal);
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
+        ${preservedTextDeclarations}
         unicode-bidi: plaintext;
         line-height: 1.55;
         font-size: var(--font-size-reading);
