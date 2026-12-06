@@ -74,7 +74,7 @@ import { findLabelInWorkspace } from './workspaceFileOptions';
 import { windowNotices, type AskNotice } from './windowNotices';
 import { answerWorkspaceFile } from './workspaceFileRequest';
 import type { WriteProjectFile } from '@texra/controllers/session/projectFileWrite';
-import type { AgentConfig, RunId } from '@texra-ai/worldline/schemas';
+import type { AgentConfig } from '@texra-ai/worldline/schemas';
 import {
   toErrorMessage,
   formatResultCount,
@@ -419,14 +419,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       ),
     session,
   });
-  const exportTranscript = (runId: RunId) =>
-    exportRunTranscript(runId, {
-      pickFormat: host.export.pickFormat,
-      openPath: host.export.openPath,
-      notify: host.notify,
-      roots,
-      session,
-    });
   /**
    * One program per request: it runs on the fiber the window's dispatch
    * already owns and finishes nothing, so its failure reaches the bridge's
@@ -623,7 +615,12 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               runId: request.runId,
               reason: 'The run is no longer open.',
             });
-          yield* exportTranscript(request.runId);
+          yield* exportRunTranscript(request.runId, {
+            ...host.export,
+            notify: host.notify,
+            roots,
+            session,
+          });
           return done;
         case 'openSettings':
           yield* host.openSettings(request.target);

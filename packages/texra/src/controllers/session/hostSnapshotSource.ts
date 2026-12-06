@@ -202,17 +202,6 @@ export interface HostSnapshotSource {
   ): Effect.Effect<void, E, R>;
 }
 
-/** A failed read keeps its fields' last values and says why at `warn`, so
- *  a single unavailable source never blanks the shell. */
-const keepOnFailure =
-  (what: string) =>
-  <R>(load: Effect.Effect<void, Error, R>): Effect.Effect<void, never, R> =>
-    load.pipe(
-      Effect.catch(
-        logFailure(CHANNEL, `The host snapshot could not read ${what}`),
-      ),
-    );
-
 /**
  * The project's display record, the process's tool table and the model
  * options, assembled per session for the caller's scope: the scope holds the
@@ -283,7 +272,9 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
      * One producer: its read, then its write. Two reads of one producer in
      * flight (a burst of file-watcher events) run in the order they were
      * asked for, so the older read never lands last; different producers
-     * never wait on each other.
+     * never wait on each other. A failed read keeps its fields' last values
+     * and says why at `warn`, so a single unavailable source never blanks
+     * the shell.
      */
     const producer = Effect.fnUntraced(function* <R>(
       what: string,
@@ -292,7 +283,12 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       const lane = yield* Semaphore.make(1);
       // The producer is the returned effect, run once per read.
       // @effect-diagnostics-next-line returnEffectInGen:off
-      return keepOnFailure(what)(load).pipe(lane.withPermit);
+      return load.pipe(
+        Effect.catch(
+          logFailure(CHANNEL, `The host snapshot could not read ${what}`),
+        ),
+        lane.withPermit,
+      );
     });
 
     // The project's `.env` over the process's: the keys a run of this

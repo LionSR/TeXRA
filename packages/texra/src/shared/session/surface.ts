@@ -344,14 +344,6 @@ export function persistSurface(surface: Surface): PersistedSurface {
   };
 }
 
-function retain<V>(
-  map: ReadonlyMap<RunId, V>,
-  view: Pick<SessionView, 'runs'>,
-): ReadonlyMap<RunId, V> {
-  const retained = [...map].filter(([id]) => view.runs.has(id));
-  return retained.length === map.size ? map : new Map(retained);
-}
-
 /**
  * Where a selection lands against the view, applied by `pruneSurface`. The
  * default browses the whole project: a run that left the view moves to the
@@ -394,7 +386,9 @@ export function pruneSurface(
   }
   // An id is never reused, so a run's entry can never become valid again
   // once it leaves the view.
-  const runs = retain(surface.runs, view);
+  const retained = [...surface.runs].filter(([id]) => view.runs.has(id));
+  const runs =
+    retained.length === surface.runs.size ? surface.runs : new Map(retained);
   const { shown } = surface;
   let next: Shown = shown;
   if (shown._tag === 'Proposal') {
