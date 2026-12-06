@@ -83,58 +83,6 @@ import { listExecutions } from './executions/executionListing';
 import { missingRun, sendToRun } from './executions/send';
 import { scriptCallsView } from './executions/scriptCallsView';
 
-interface RunToolContext {
-  readonly runId: RunId;
-  /** The session's runs. */
-  readonly runs: RunsShape;
-}
-
-/**
- * Block until one of `runIds` changes status, the caller's run is sent a
- * follow-up (a child's report, a peer's reply, the user breaking the wait),
- * or `timeoutSeconds` elapse — whichever comes first. Both are read off the
- * session's view stream against the view the wait started from: a status as
- * the phases, a follow-up as a `queuedFollowUps` id the caller did not hold.
- * The caller is inside this tool call, so nothing it is sent is taken before
- * the wait sees it, whoever sent it; a change landing after `initial` (the
- * view `runIds` were chosen on) still wakes it, since the stream's first
- * element is the view as it stands, and `done` is asked of every view.
- * The view stream ends with the session, which ends the wait too, and a
- * failed view update fails the wait at once instead of at the deadline.
- */
-const awaitStatusChange = Effect.fn('ExecutionsTool.awaitStatusChange')(
-  function* (
-    context: RunToolContext,
-    initial: SessionView,
-    timeoutSeconds: number,
-    runIds: readonly RunId[],
-    done: (view: SessionView) => boolean,
-  ) {
-    const phase = (view: SessionView, id: RunId) => {
-      const run = view.runs.get(id);
-      return run?.outcome ?? run?.position;
-    };
-    const followUps = (view: SessionView) =>
-      view.runs.get(context.runId)?.queuedFollowUps ?? [];
-    const started = runIds.map((id) => phase(initial, id));
-    const held = new Set(
-      followUps(initial).map(({ followUpId }) => followUpId),
-    );
-    // The stream starts with the current view, so a wait that is already
-    // over, or ends with no change of phase, is seen as soon as a view says so.
-    yield* (yield* SessionViewAccess).changes.pipe(
-      Stream.filter(
-        (view) =>
-          runIds.some((id, index) => phase(view, id) !== started[index]) ||
-          followUps(view).some(({ followUpId }) => !held.has(followUpId)) ||
-          done(view),
-      ),
-      Stream.runHead,
-      Effect.timeoutOption(Duration.seconds(timeoutSeconds)),
-    );
-  },
-);
-
 interface SizedEntry {
   readonly path: string;
   readonly size: number;
@@ -162,7 +110,8 @@ const ExecutionsReturnsSchema = Schema.Union([
 
 type ExecutionsAction = ExecutionsToolInput['action'];
 interface RouteRequest<A extends ExecutionsAction> {
-  readonly context: RunToolContext;
+  /** The calling run. */
+  readonly caller: RunId;
   readonly input: Extract<ExecutionsToolInput, { action: A }>;
   /** The `{id}` segment's run (`/executions` names none and reads none). */
   readonly runId: RunId;
@@ -198,13 +147,11 @@ const EXECUTION_ROUTES: ReadonlyArray<{
     path: '/executions',
     summary: 'List executions (paginated; use offset/limit for pages)',
     actions: {
-      view: ({ context, input }) =>
-        listExecutions(context.runId, input.offset, input.limit),
-      wait: ({ context, input }) =>
-        waitForRuns(context, input.timeout, input.ids).pipe(
-          Effect.andThen(
-            listExecutions(context.runId, input.offset, input.limit),
-          ),
+      view: ({ caller, input }) =>
+        listExecutions(caller, input.offset, input.limit),
+      wait: ({ caller, input }) =>
+        waitForRuns(caller, input.timeout, input.ids).pipe(
+          Effect.andThen(listExecutions(caller, input.offset, input.limit)),
         ),
       query: ({ input }) => queryHistory(input.sql, input.params),
     },
@@ -213,13 +160,13 @@ const EXECUTION_ROUTES: ReadonlyArray<{
     path: '/executions/{id}',
     summary: 'Execution summary (agent, model, timestamp, status, children)',
     actions: {
-      view: ({ context, runId }) => showSummary(context, runId),
-      wait: Effect.fn('wait')(function* ({ context, input, runId }) {
-        yield* waitForRuns(context, input.timeout, [runId]);
+      view: ({ runId }) => showSummary(runId),
+      wait: Effect.fn('wait')(function* ({ caller, input, runId }) {
+        yield* waitForRuns(caller, input.timeout, [runId]);
         // The child's report still queued on the caller: this result
         // answers it, and its result consumes it with it.
         const { followUps } = yield* (yield* SessionLog).runRows(
-          context.runId,
+          caller,
           'input',
         );
         const answered = followUps.flatMap(({ followUpId, content }) =>
@@ -229,12 +176,12 @@ const EXECUTION_ROUTES: ReadonlyArray<{
             ? [followUpId]
             : [],
         );
-        const summary = yield* showSummary(context, runId);
+        const summary = yield* showSummary(runId);
         return { ...summary, consumedFollowUps: answered };
       }),
-      kill: ({ context, runId }) => handleKill(context, runId),
-      send: ({ context, input, runId }) =>
-        sendToRun(context.runId, runId, input.message),
+      kill: ({ caller, runId }) => handleKill(caller, runId),
+      send: ({ caller, input, runId }) =>
+        sendToRun(caller, runId, input.message),
     },
   },
   {
@@ -349,7 +296,6 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
   { run }: RunToolCall,
   input: ExecutionsToolInput,
 ) {
-  const context = { runId: run.runId, runs: yield* RunRegistry };
   const segments = getPathSegments(input.path);
   const route = EXECUTION_ROUTE_PATTERNS.find(
     ({ parts, greedy }) =>
@@ -370,18 +316,18 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
     );
   }
   return yield* handle({
-    context,
+    caller: run.runId,
     input,
-    runId: yield* resolveRunId(context, segments[1] ?? 'current'),
+    runId: yield* resolveRunId(run.runId, segments[1] ?? 'current'),
     rest: segments.slice(3).join('/'),
   });
 });
 
 function resolveRunId(
-  context: RunToolContext,
+  caller: RunId,
   id: string,
 ): Effect.Effect<RunId, ToolError> {
-  if (id === 'current') return Effect.succeed(context.runId);
+  if (id === 'current') return Effect.succeed(caller);
   if (isRunId(id)) return Effect.succeed(id);
   return Effect.fail(
     new ToolError(`Invalid run ID format: ${id}. Expected hex string.`),
@@ -401,22 +347,53 @@ const waitOver = (
   return run !== undefined && run.outcome !== null;
 };
 
-/** Wait for runs to end, with timeout. */
+/**
+ * Block until one of `ids` (every run launched here when it names none)
+ * changes status, every one of them is over, the caller's run is sent a
+ * follow-up (a child's report, a peer's reply, the user breaking the wait),
+ * or `timeout` seconds elapse — whichever comes first. All are read off the
+ * session's view stream against the view the wait started from: a status as
+ * the phases, a follow-up as a `queuedFollowUps` id the caller did not hold.
+ * The caller is inside this tool call, so nothing it is sent is taken before
+ * the wait sees it, whoever sent it; a change landing after `initial` (the
+ * view the runs waited on were chosen on) still wakes it, since the stream's
+ * first element is the view as it stands. The view stream ends with the
+ * session, which ends the wait too, and a failed view update fails the wait
+ * at once instead of at the deadline.
+ */
 const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
-  context: RunToolContext,
+  caller: RunId,
   timeout: number,
   ids?: readonly RunId[] | null,
 ) {
-  const { runs } = context;
+  const runs = yield* RunRegistry;
+  const views = yield* SessionViewAccess;
   const candidates = ids?.length ? ids : runs.get().map((r) => r.runId);
-  const initial = (yield* SessionViewAccess).current();
+  const initial = views.current();
   const pendingIds = [...new Set(candidates)].filter(
     (id) => !waitOver(runs, initial, id),
   );
   if (pendingIds.length === 0) return;
 
-  yield* awaitStatusChange(context, initial, timeout, pendingIds, (view) =>
-    pendingIds.every((id) => waitOver(runs, view, id)),
+  const phase = (view: SessionView, id: RunId) => {
+    const run = view.runs.get(id);
+    return run?.outcome ?? run?.position;
+  };
+  const followUps = (view: SessionView) =>
+    view.runs.get(caller)?.queuedFollowUps ?? [];
+  const started = pendingIds.map((id) => phase(initial, id));
+  const held = new Set(followUps(initial).map(({ followUpId }) => followUpId));
+  // The stream starts with the current view, so a wait that is already
+  // over, or ends with no change of phase, is seen as soon as a view says so.
+  yield* views.changes.pipe(
+    Stream.filter(
+      (view) =>
+        pendingIds.some((id, index) => phase(view, id) !== started[index]) ||
+        followUps(view).some(({ followUpId }) => !held.has(followUpId)) ||
+        pendingIds.every((id) => waitOver(runs, view, id)),
+    ),
+    Stream.runHead,
+    Effect.timeoutOption(Duration.seconds(timeout)),
   );
 });
 
@@ -431,15 +408,13 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
  * calls are read from its rows (`scriptRunCalls`).
  */
 const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* (
-  context: RunToolContext,
   runId: RunId,
 ) {
   const view = yield* (yield* SessionViewAccess).read([runId]);
   const run = view.runs.get(runId);
 
   // An open run is in the view; one launched here may not have opened yet.
-  if (!run)
-    return yield* missingRun(context.runs, runId, `Run not found: ${runId}`);
+  if (!run) return yield* missingRun(runId, `Run not found: ${runId}`);
 
   // The report is a private record row, never part of the session view.
   const report = yield* getRunRecords(runId).readReport();
@@ -491,21 +466,21 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* (
 });
 
 const handleKill = Effect.fn('ExecutionsTool.handleKill')(function* (
-  context: RunToolContext,
+  caller: RunId,
   runId: RunId,
 ) {
-  if (context.runId === runId) {
+  if (caller === runId) {
     return yield* new ToolError(`Cannot kill your own run (${runId}).`);
   }
 
-  const { runs } = context;
+  const runs = yield* RunRegistry;
   if (runs.get(runId) === undefined) {
     return yield* new ToolError(`Run ${runId} not found or already completed.`);
   }
 
   // Only your own children, by the attached parent the session view reads.
   const view = yield* (yield* SessionViewAccess).read([]);
-  if (view.runs.get(runId)?.parentId !== context.runId) {
+  if (view.runs.get(runId)?.parentId !== caller) {
     return yield* new ToolError(
       `Cannot kill run ${runId}: not a child of this session.`,
     );

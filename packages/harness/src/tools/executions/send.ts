@@ -13,7 +13,6 @@ import { Effect } from 'effect';
 // Local imports
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import type { RunsShape } from '@agent/runtime/runs';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { ToolError, type RunId } from '@shared/schemas';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
@@ -25,15 +24,15 @@ import { previewLabel } from '@utils/text/stringUtils';
  * launched here and has not opened yet (it is born with its opening, so it
  * has no rows, but it is no unknown run).
  */
-export const missingRun = (
-  runs: RunsShape,
-  runId: RunId,
-  notFound: string,
-): ToolError =>
-  new ToolError(
-    runs.get(runId) !== undefined
-      ? `Run '${runId}' has not started yet; retry in a moment.`
-      : notFound,
+export const missingRun = (runId: RunId, notFound: string) =>
+  Effect.flatMap(RunRegistry, (runs) =>
+    Effect.fail(
+      new ToolError(
+        runs.get(runId) !== undefined
+          ? `Run '${runId}' has not started yet; retry in a moment.`
+          : notFound,
+      ),
+    ),
   );
 
 /**
@@ -56,7 +55,6 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   const recipient = view.runs.get(target);
   if (!recipient)
     return yield* missingRun(
-      yield* RunRegistry,
       target,
       `Run '${target}' not found. Use the executions tool to list runs.`,
     );
