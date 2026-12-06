@@ -857,3 +857,104 @@ Items 2, 5, 11 and 12 are unchanged.
   address passes the checks before this one was not established.
 - **A quote in the path of `VACUUM INTO`** in two test-support files: a
   temporary directory under a user name with an apostrophe.
+
+## The 2026-12-06 run
+
+The eleventh read. Three read-only sweeps (the harness and llm; the app, the
+extension, the desktop app and the trace viewer; the CLI, the scripts and
+`supabase/functions/`) looked at the families the earlier runs had not
+named: header and URL handling, truncation, placeholder expansion, code
+fences, environment flags, clipboard, list filtering, editor saves. No
+package replaces anything: the one new candidate, **minisearch**
+([npm](https://www.npmjs.com/package/minisearch)) for the 65-line BM25
+ranker in `packages/harness/src/tools/codemode/discovery.ts`, is declined
+below. npm's download counts could again not be read.
+
+Landed:
+
+- **A code fence has one owner.** `fencedBlock`
+  (`packages/harness/src/utils/text/stringUtils.ts`, moved from the chat
+  export) opens a fence longer than any backtick run in its body. The note
+  a tool result carries about a person's adjustments wrapped the diff in a
+  fixed three-backtick fence, so the diff of a Markdown file ended the
+  block at its first fence; the script tool's declarations block did the
+  same with a tool description that holds one.
+- **`CI=false` and `CI=0` are not CI**
+  (`packages/cli/src/runtime/platform/cliContext.ts`): the flag was
+  `Boolean(process.env.CI)`, so a devcontainer that sets `CI=false` got
+  the headless mode for a bare `texra` and no update check. `CI` and
+  `FORCE_COLOR` are read through `envFlag`, which also makes
+  `FORCE_COLOR=off` mean off; the second copy of the off spellings is
+  deleted.
+- **An editor save keeps a file's CRLF line endings**
+  (`packages/texra/src/common/files/projectFileWrite.ts`). The desktop
+  editor reads a file with its line endings as LF and saved its buffer as
+  it was, so one save rewrote every line of a CRLF file.
+- **A memory index of one long line is cut between characters**
+  (`packages/harness/src/agent/memory/memoryLayout.ts`): the cut at the
+  bound could leave half a surrogate pair in the system text, which some
+  providers refuse.
+- **`web_fetch` reads the scheme from the parsed URL**, so `HTTPS://…`
+  passes as its redirects already did.
+- **A hook's `$CLAUDE_PLUGIN_ROOT` is matched as a name**
+  (`packages/harness/src/common/plugins/pluginHooks.ts`):
+  `$CLAUDE_PROJECT_DIR_OLD` was expanded as the project directory
+  followed by `_OLD`.
+- **List filters lowercase by one rule** (`matchesQuery`,
+  `packages/texra/src/ui/wa/listInteraction.ts`): under a Turkish locale
+  `toLocaleLowerCase` turned the `I` of a typed "OpenAI" into `ı`, which no
+  label holds.
+- **A webview attribute is written through a function**
+  (`BundledViewContentProvider.ts`): the session key is a storage path,
+  and a `$&` in it was read as a replacement pattern. The fifth site of
+  this fault.
+- **The prompt an agent CLI's delivery echoes is cut at a character**
+  (`agentCliShared.ts`), with `truncateWithEllipsis`.
+
+### Open after 2026-12-06
+
+Items 2, 5, 11, 12 and 15 are unchanged.
+
+14. Corrected. Ink 8 was run with each sequence in a `<Text>`: it drops
+    OSC 0, 52 and 1337, DCS and APC, and an unterminated OSC with the text
+    after it. Only an OSC 8 hyperlink reaches the terminal, so a card can
+    show a link whose text names another address than its target; nothing
+    writes the clipboard. The TUI itself puts no OSC through Ink, so
+    dropping OSC in the vendored patch's `sanitize-ansi.js` would close it
+    in one place, against one more hunk to carry across Ink releases.
+15. **A self-hosted Overleaf URL on `http:` is cloned over `https:`**
+    (`parseLatexGitUrl` accepts both; `overleafGitClone` in
+    `packages/texra/src/latex/overleafProject.ts` writes `https://` and
+    `protocol=https`). Either the remote carries its protocol, which sends
+    the token in the clear to anything but localhost, or `http:` is
+    refused with a message. The owner's choice.
+16. **The sign-in link's copy key tries only `wl-copy` on Linux**
+    (`copyToClipboard`, `packages/cli/src/chat/tui/commands/slashForms.tsx`),
+    where the image reader beside it falls back to `xclip`. On X11 in a
+    terminal without OSC 52 nothing is copied. **clipboardy**
+    ([npm](https://www.npmjs.com/package/clipboardy)) covers it and
+    Windows' code page; a second entry in the tool list covers X11 alone.
+17. **Two doc gates track a fence by its first three backticks**
+    (`stripFencedBlocks` in `scripts/check-guidance-refs.mjs`, `headings`
+    in `scripts/check-proposal-status.mjs`): a four-backtick block holding
+    a three-backtick example flips the state. No scanned file has one.
+18. **A chat export's file name is dated in UTC and its header in local
+    time** (`chatExport/filenames.ts`, `formatSpec.ts`), so an evening
+    export west of Greenwich is named for the next day.
+
+### Checked and declined on 2026-12-06
+
+- **minisearch for `searchTools`.** A new dependency of the published SDK
+  for 65 lines with no fault; the ranking would change.
+- **`Order.String` for the `localeCompare` listings.** Found again by two
+  sweeps; it is the decision recorded in
+  [`2026-12-04-audit-near-exhausted-and-string-order-decision.md`](2026-12-04-audit-near-exhausted-and-string-order-decision.md).
+  One site there is not a listing: `RunWorkspaceFilesSchema`
+  (`packages/harness/src/shared/schemas/runRecords.ts`) sorts the paths a
+  record stores, so their order differs by machine.
+- **A surrogate-safe cut for the streamed tool output cap and the two
+  logger caps.** The first is transient card text and the log sinks encode
+  a lone surrogate as U+FFFD on write.
+- **`util.parseArgs` for `/login`'s two flags**
+  (`packages/cli/src/runtime/models/loginOptions.ts`): fifteen lines, no
+  fault.
