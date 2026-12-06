@@ -907,7 +907,15 @@ type GitignoreMatcher = {
     directory: string,
     pattern: string,
   ) => { filter: PathFilter.PathFilter; root: string };
-  ignoreFiles: string[];
+  /**
+   * The policy for a tool that reads ignore files itself (ripgrep), asked
+   * about the absolute `target`: the files, and the workspace root their
+   * rules are written against, which is the directory such a tool must run
+   * in. Undefined outside the workspace, and when there is no policy file.
+   */
+  filesFor: (
+    target: string,
+  ) => { ignoreFiles: readonly string[]; root: string } | undefined;
 };
 ```
 
@@ -1247,7 +1255,7 @@ beside its runs. Neither is in the repository, so a cloned project brings
 none.
 
 ```ts
-const memoryFolders: (roots: Pick<WorkspaceRoots, "storage" | "storageRoot">) => readonly MemoryFolder[]
+const memoryFolders: (roots: Pick<WorkspaceRoots, "storage" | "storageRoot">) => { readonly user: MemoryFolder; readonly project: MemoryFolder; }
 ```
 
 ## ModelRetryGate

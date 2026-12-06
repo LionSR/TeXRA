@@ -85,9 +85,7 @@ export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
         modelAccess: option?.usageRoute,
         activeSkills,
         sessionId: run ? rootRunId.get() : undefined,
-        commandName: context.cliContext.commandName,
-        cwd: context.cliContext.cwd,
-        processCwd: context.processCwd,
+        invocation: context.cliContext,
         approvalPolicy: context.getApprovalPolicy(),
       }),
     );

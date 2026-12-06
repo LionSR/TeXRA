@@ -13,7 +13,10 @@ import { usageCostLabel } from '@ui/copy/modelAccess';
 import { OWN_USAGE_LABEL, agentsSpent } from '@ui/copy/tokenUsage';
 import { runStatus } from '@ui/copy/runStatus';
 
-import { formatResumeCommand } from '../../runtime/resumeCommand';
+import {
+  formatResumeCommand,
+  type ResumeInvocation,
+} from '../../runtime/resumeCommand';
 import type {
   ApprovalPolicy,
   RunView,
@@ -37,9 +40,7 @@ interface CliSessionStatusInput {
   /** Root run id, when a run has started. Surfaces the resume command
    *  mid-session instead of only in the exit hint. */
   readonly sessionId?: string;
-  readonly commandName: string;
-  readonly cwd: string;
-  readonly processCwd: string;
+  readonly invocation: ResumeInvocation;
   readonly approvalPolicy: ApprovalPolicy;
 }
 
@@ -139,13 +140,9 @@ export function formatCliSessionStatus(
       ? [
           `task: ${input.sessionId}`,
           `resume later with: ${formatResumeCommand(
-            input.commandName,
+            input.invocation,
             input.sessionId,
-            {
-              cwd: input.cwd,
-              processCwd: input.processCwd,
-              approvalPolicy: input.approvalPolicy,
-            },
+            { approvalPolicy: input.approvalPolicy },
           )}`,
         ]
       : []),

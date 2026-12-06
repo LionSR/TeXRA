@@ -351,7 +351,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
 
       // A memory folder no note was ever written to is made first.
       openMemoryFolder: ({ folder }) => {
-        const { path } = memoryFolders(roots)[folder === 'user' ? 0 : 1];
+        const { path } = memoryFolders(roots)[folder];
         return reported(
           'Failed to open memory folder',
           Effect.flatMap(FileSystem.FileSystem, (fs) =>

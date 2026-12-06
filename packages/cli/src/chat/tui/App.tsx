@@ -22,6 +22,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { isScriptCall } from '@texra-ai/worldline/transcript';
 import { isCtrlInput, metaChordInput } from '@cli/tui/inputKeys';
+import type { ResumeInvocation } from '@cli/runtime/resumeCommand';
 import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabels';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
@@ -103,7 +104,8 @@ interface AppProps {
   /** The chat's draft, which the input bar edits. */
   readonly draft: SubscriptionRef.SubscriptionRef<InputDraft>;
   readonly onSubmit: (draft: InputDraft, holdUntil?: 'turn') => void;
-  readonly commandName: string;
+  /** The CLI context, which the status bar's resume command repeats. */
+  readonly invocation: ResumeInvocation;
   /** The chat's scrollback record and its repaint. */
   readonly scrollback: ChatScrollback;
   /** Hand the second Ctrl+C (the one no draft consumed) to the host's SIGINT
@@ -562,7 +564,7 @@ export function App(props: AppProps): React.JSX.Element {
               chatInputAvailable={
                 !childInputHidden && unavailableDetail === undefined
               }
-              commandName={props.commandName}
+              invocation={props.invocation}
               foregroundInputActive={
                 foregroundOpen || reverseSearchOpen || slashPaletteOpen
               }

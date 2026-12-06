@@ -48,7 +48,10 @@ import {
 import { RUN_GRANT_COPY, RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
 
 import { taskCostStatus } from '../sessionStatus';
-import { formatResumeCommand } from '../../../runtime/resumeCommand';
+import {
+  formatResumeCommand,
+  type ResumeInvocation,
+} from '../../../runtime/resumeCommand';
 import { type TransientNotice } from '../state/cliState';
 import type {
   ApprovalPolicy,
@@ -131,7 +134,8 @@ interface StatusBarChrome {
    *  has no start time. */
   readonly turn: StatusBarTurnInput | undefined;
   readonly transientNotice: TransientNotice | undefined;
-  readonly commandName: string;
+  /** The CLI context, which an exit confirmation's resume command repeats. */
+  readonly invocation: ResumeInvocation;
   readonly approvalDepth: number;
   readonly approvalKind: ApprovalQueueStatusKind;
   /** The active model and its effective reasoning level (matching the desktop
@@ -523,7 +527,7 @@ function resolveStatusBarBindings(
     input.transientNotice.resumeId
   ) {
     return `${TASK_ACTIONS.resumeHint} ${formatResumeCommand(
-      input.commandName,
+      input.invocation,
       input.transientNotice.resumeId,
       { approvalPolicy: input.approvalPolicy },
     )}`;

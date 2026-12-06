@@ -25,7 +25,7 @@ import {
   readPrograms,
   type PluginPrograms,
 } from '@common/plugins/pluginPrograms';
-import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
+import { projectMemoryDir } from './memoryLayout.js';
 import { OWN_PROGRAM_PREFIX } from '@shared/schemas';
 
 /**
@@ -42,11 +42,7 @@ export const OWN_PROGRAMS_LISTED = 20;
 export const readOwnPrograms = (
   storage: string,
 ): Effect.Effect<PluginPrograms, never, FileSystem.FileSystem> => {
-  const root = path.join(
-    storage,
-    WORKSPACE_STORAGE_LAYOUT.memory,
-    PROGRAMS_DIRECTORY,
-  );
+  const root = path.join(projectMemoryDir(storage), PROGRAMS_DIRECTORY);
   return readPrograms({
     root,
     prefix: OWN_PROGRAM_PREFIX,
