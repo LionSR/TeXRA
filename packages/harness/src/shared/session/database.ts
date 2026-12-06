@@ -20,6 +20,7 @@ import type {
   RunId,
   CommitOrdinal,
   DisplayRow,
+  RunRecord,
   SessionRow,
   SessionRowDraft,
   UnreadableRun,
@@ -241,6 +242,13 @@ export class Database extends Context.Service<
      *  queued input, and each run's spend, in commit order. */
     readonly readListing: () => Effect.Effect<
       readonly DisplayRow[],
+      DatabaseReadFailed
+    >;
+    /** Each run's latest configuration, as the listing indexes its
+     *  `run.config`; a row of them that does not decode is left out, as the
+     *  listing leaves it out. */
+    readonly readListedConfigs: () => Effect.Effect<
+      ReadonlyMap<RunId, RunRecord>,
       DatabaseReadFailed
     >;
     /** The strings under `digests`: media bytes a history names by address. */

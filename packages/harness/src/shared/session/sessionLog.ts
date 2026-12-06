@@ -10,6 +10,7 @@ import type {
   CommitOrdinal,
   DisplayRow,
   RunEnd,
+  RunRecord,
   SessionRow,
 } from '@shared/schemas';
 import type { Effect, Stream, SubscriptionRef } from 'effect';
@@ -107,8 +108,8 @@ export interface SessionLogShape {
     fromCommit: CommitOrdinal,
     drained?: SubscriptionRef.SubscriptionRef<CommitOrdinal>,
   ): Stream.Stream<DisplayRow, DatabaseReadFailed>;
-  /** The cold listing (`Database.readListing`). */
-  listing(): Effect.Effect<readonly DisplayRow[], DatabaseReadFailed>;
+  /** Each run's latest configuration (`Database.readListedConfigs`). */
+  configs(): Effect.Effect<ReadonlyMap<RunId, RunRecord>, DatabaseReadFailed>;
   /** Set when opening the store moved a damaged file aside; the host that
    *  opened the session presents it once. */
   readonly movedAside: SessionStoreMovedAside | null;
