@@ -236,10 +236,10 @@ const CONTROL_CHARACTERS = /[\x00-\x1f\x7f-\x9f]/g;
  * file, a tool's output) cannot end the block early.
  */
 export function fencedBlock(body: string, info = ''): string {
-  const longestRun = Math.max(
-    0,
-    ...Array.from(body.matchAll(/`+/g), (run) => run[0].length),
-  );
+  let longestRun = 0;
+  for (const run of body.matchAll(/`+/g)) {
+    longestRun = Math.max(longestRun, run[0].length);
+  }
   const fence = '`'.repeat(Math.max(3, longestRun + 1));
   return `${fence}${info}\n${body}\n${fence}`;
 }
