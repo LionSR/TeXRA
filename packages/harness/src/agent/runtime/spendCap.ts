@@ -44,6 +44,28 @@ function* toStop(view: SessionView): Generator<RunId> {
 }
 
 /**
+ * The caps `runId` runs under, nearest first: each run from it to the top of
+ * its tree that was started with one, with what that run's tree has spent.
+ * It follows `parentId`, the edge `treeUsage` is summed along, so a cap is
+ * listed for exactly the runs whose spend counts toward it.
+ */
+export function capsOver(view: SessionView, runId: RunId) {
+  const caps: { runId: RunId; maxCostUsd: number; spentUsd: number }[] = [];
+  for (
+    let run = view.runs.get(runId);
+    run !== undefined;
+    run = run.parentId === null ? undefined : view.runs.get(run.parentId)
+  )
+    if (run.maxCostUsd !== null)
+      caps.push({
+        runId: run.id,
+        maxCostUsd: run.maxCostUsd,
+        spentUsd: run.treeUsage.cost,
+      });
+  return caps;
+}
+
+/**
  * Stops each run that has reached its cap, with the runs under it, for as
  * long as the session's view changes. A stop already asked records nothing
  * a second time, so a view that changes while one commits asks again at no
