@@ -127,7 +127,7 @@ export const SIGN_IN_PROMPT = Object.freeze({
   /** The one-time-code prompt's button that opens the verification page. */
   openVerificationLabel: 'Open verification page',
   /** Why a sign-in asked for a browser callback shows a one-time code. */
-  deviceCodeFallback: (_providerDisplayName: string): string =>
+  deviceCodeFallback:
     'Could not open a browser callback — sign in with a one-time code instead.',
 });
 

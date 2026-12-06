@@ -315,9 +315,7 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
                           options,
                           // The browser could not be reached, so this device
                           // code is the fallback: the host leads with why.
-                          SIGN_IN_PROMPT.deviceCodeFallback(
-                            descriptor.displayName,
-                          ),
+                          SIGN_IN_PROMPT.deviceCodeFallback,
                         ),
                       ),
                     );
