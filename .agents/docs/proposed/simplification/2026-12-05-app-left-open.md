@@ -118,7 +118,11 @@ spelled twice.
 
 ### Open
 
-1. **`LatexToolingController.ts` is a module of two single-reader
+1. **Landed 2026-12-06: the two functions are the LaTeX page's, in
+   `settingsToolCommands.ts`; the file is gone, the detection failure logs
+   on `SETTINGS_LOG_CHANNEL`, and the suite is
+   `packages/texra/test/controllers/SettingsToolCommands.vitest.ts`.**
+   **`LatexToolingController.ts` is a module of two single-reader
    functions.** `isAllowedLatexInstallCommand` (line 41) and
    `detectLatexSettingsStatus` (line 49) are read only by
    `packages/texra/src/controllers/settingsView/settingsToolCommands.ts`,
@@ -131,7 +135,11 @@ spelled twice.
    channel (`'LatexToolingController'`, line 26) should then become the
    page's `SETTINGS_LOG_CHANNEL`, a change to where the detection failure is
    logged.
-2. **The terminal-run port's types sit in `hosts/uiHosts.ts`**
+2. **Landed 2026-12-06: the request, the result, the output cap and
+   `TerminalRunFailed` are declared beside `SetupPlatformShape.terminal`
+   in `packages/texra/src/tools/setup/platform.ts`; `uiHosts.ts` keeps the
+   dialogs.**
+   **The terminal-run port's types sit in `hosts/uiHosts.ts`**
    (`TerminalRunRequest` line 124, `TERMINAL_OUTPUT_MAX_CHARS` line 132,
    `TerminalRunFailed` line 169), beside the dialogs and the browser opener,
    while their one port is `SetupPlatformShape.terminal`

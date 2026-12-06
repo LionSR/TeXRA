@@ -110,7 +110,8 @@ after items 1 and 3 landed here:
   the `texra` consumer that does `SubscriptionAccount extends
   SubscriptionSessionStatus`. Belongs to the data-shapes audit, not the
   failure-channel theme.
-- **Item 5 — settings-row constants carry no TSDoc.** A docgen change
+- **Item 5 — settings-row constants carry no TSDoc.** Landed 2026-12-06:
+  docgen renders a row's `description` as its summary. A docgen change
   (`scripts/check-api-report.mjs` rendering a row's `description` as its summary),
   which regenerates many reports. Tooling change, left for a deliberate pass.
 - **Item 6 — `deleteStorageInventory`'s result names `failed` twice.** Waits for

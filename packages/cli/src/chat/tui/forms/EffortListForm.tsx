@@ -5,7 +5,7 @@ import { Text } from 'ink';
 import { Effect } from 'effect';
 
 import { selectModel, type ReasoningEffort } from '@texra-ai/llm';
-import { loadModelOptions } from '@texra/model/setupCredentialAccess';
+import { loadModelOptions } from '@texra/model/modelOptions';
 import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
 import {
   effectiveReasoningLevel,

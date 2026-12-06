@@ -107,6 +107,7 @@ Items 2 to 6 of the 2026-12-03 note stand as written. New:
   (`packages/harness/src/utils/core/backoffSchedule.ts`) has one reader
   (`ModelRetryGate`), but `.agents/docs/refuted-candidates.json` pins its
   file and signature; its header's "polling loops" no longer exist.
+  Landed 2026-12-06: the header names `ModelRetryGate` alone.
 - **The hosts.** Clone, update checks, log sinks, plugins, settings, API
   keys, doctor, tasks, history and resume each go through one app or harness
   owner. The terminal title's own busy state

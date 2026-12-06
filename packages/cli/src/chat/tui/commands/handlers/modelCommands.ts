@@ -8,7 +8,7 @@ import {
 import { getModelLabel } from '@texra-ai/worldline/schemas';
 import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
-import { loadModelOptions } from '@texra/model/setupCredentialAccess';
+import { loadModelOptions } from '@texra/model/modelOptions';
 import {
   modelChoiceWithEffort,
   REASONING_LEVEL_LABELS,

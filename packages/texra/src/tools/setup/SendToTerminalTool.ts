@@ -8,10 +8,9 @@ import {
   ToolError,
   defineTool,
 } from '@texra-ai/worldline/plugins';
-import { TERMINAL_OUTPUT_MAX_CHARS } from '@texra/hosts/uiHosts';
 
 // Local file imports
-import { SetupPlatform } from './platform';
+import { SetupPlatform, TERMINAL_OUTPUT_MAX_CHARS } from './platform';
 
 const DEFAULT_TIMEOUT_MS = 300_000;
 const TERMINAL_NAME_PREFIX = 'TeXRA: ';

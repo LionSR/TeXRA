@@ -26,10 +26,8 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { probeLatexTools } from '@latex/latexToolchain';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
-import {
-  hasUsableSetupCredential,
-  loadModelOptions,
-} from '@texra/model/setupCredentialAccess';
+import { loadModelOptions } from '@texra/model/modelOptions';
+import { hasUsableSetupCredential } from '@texra/model/setupCredentialAccess';
 import {
   IMAGE_LATEX_TOOLS,
   IMAGE_TOOL_LABEL,

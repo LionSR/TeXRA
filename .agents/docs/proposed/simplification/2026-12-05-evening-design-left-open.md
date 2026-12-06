@@ -40,7 +40,10 @@ options. Sign-in, credentials, plans and quotas were out of scope.
 
 ### Open
 
-1. **The picker read lives in a setup-credential module.**
+1. **Landed 2026-12-06: `loadModelOptions` and `chooseLaunchModel` are
+   in `packages/texra/src/model/modelOptions.ts`, beside
+   `modelOptionsFrom`; `setupCredentialAccess.ts` keeps the setup reads.**
+   **The picker read lives in a setup-credential module.**
    `loadModelOptions` (`packages/texra/src/model/setupCredentialAccess.ts:86`)
    is the one row read for thirteen readers that have nothing to do with
    setup. It belongs beside `modelOptionsFrom` in
@@ -49,7 +52,7 @@ options. Sign-in, credentials, plans and quotas were out of scope.
    must move with it, since `setupCredentialAccess.ts` already imports
    `modelOptions.ts`.
 2. **Two launch-model choosers with different rules.** `chooseLaunchModel`
-   (`packages/texra/src/model/setupCredentialAccess.ts:104`) matches a
+   (`packages/texra/src/model/modelOptions.ts`) matches a
    candidate to a row by its exact value and reads a row for every unlisted
    candidate; `selectAvailableDelegationModel`
    (`packages/harness/src/agent/runtime/delegation/delegationAvailability.ts:173`)
@@ -152,7 +155,9 @@ Landed:
 
 Open:
 
-1. **The chat's resume check replays the run it names.**
+1. **Landed 2026-12-06: the chat's check reads `view.read([])`, as
+   `texra resume` does.**
+   **The chat's resume check replays the run it names.**
    `packages/cli/src/chat/chatSessionController.ts:484` reads
    `view.read([id])` for `oneShotResumeNotice`, which reads only
    `takesFollowUps` and `outcome`, both listing facts: `read([])` gives the
