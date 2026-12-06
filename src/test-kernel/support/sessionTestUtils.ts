@@ -38,7 +38,7 @@ export const publishTestRows = (
 export const seedRows =
   (log: Pick<SessionLog['Service'], 'transact'>) =>
   (rows: readonly SessionRowDraft[]) =>
-    log.transact((tx) => runStateAppend(tx.append)(rows));
+    log.transact((append) => runStateAppend(append)(rows));
 
 /**
  * Publish the existence fact before a test exercises a run's later events.

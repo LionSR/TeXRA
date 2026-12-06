@@ -28,15 +28,13 @@ import {
 } from '@shared/session/database';
 import {
   SessionEvents,
+  type Append,
   type SessionEventsShape,
   type NonStateDraft,
 } from '@shared/session/sessionEvents';
 import { foldRunRows, RUN_ROW_READS } from '@shared/session/runRowReads';
 import { RUN_STATE_ROW_TYPES } from '@shared/session/runState';
-import type {
-  SessionLogShape,
-  SessionTransaction,
-} from '@shared/session/sessionLog';
+import type { SessionLogShape } from '@shared/session/sessionLog';
 
 import { makeRunTrace } from './runTrace';
 import { SessionViewService } from '@shared/session/sessionViewService';
@@ -139,10 +137,10 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
      *  own last commit, never another job's: one that appended nothing
      *  returns at once. */
     const transact = <A, E>(
-      job: (tx: SessionTransaction) => Effect.Effect<A, E>,
+      job: (append: Append) => Effect.Effect<A, E>,
     ): Effect.Effect<A, E | DatabaseAggregateClosed | DatabaseWriteFailed> =>
       Effect.flatMap(
-        events.transact((append) => job({ append })),
+        events.transact(job),
         ({ value, through }) =>
           through === null
             ? Effect.succeed(value)
@@ -185,12 +183,12 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       transact: <A, E>(
         work:
           | readonly NonStateDraft[]
-          | ((tx: SessionTransaction) => Effect.Effect<A, E>),
+          | ((append: Append) => Effect.Effect<A, E>),
       ) => {
         if (typeof work === 'function') return transact(work);
         return work.length === 0
           ? Effect.succeed([])
-          : transact((tx) => tx.append(work));
+          : transact((append) => append(work));
       },
       publish: trace.publish,
       lost: trace.lost,

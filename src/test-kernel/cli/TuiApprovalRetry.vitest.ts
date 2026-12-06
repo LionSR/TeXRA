@@ -156,7 +156,7 @@ function openRequest(runId: RunId, payload: RequestPayload) {
         // only the request's rows, which the log stores as they are.
         const drafts = rows as readonly SessionRowDraft[];
         return log
-          .transact((tx) => runStateAppend(tx.append)(drafts))
+          .transact((append) => runStateAppend(append)(drafts))
           .pipe(Effect.as({ commit }));
       },
     };

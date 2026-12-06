@@ -32,13 +32,6 @@ export type StreamClosure = Extract<RunHistoryDraft, { type: 'stream.end' }>;
 /** A write the store refused: nothing was written. */
 export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
 
-/** What one transaction's job holds: the ordered append (each in this
- *  transaction's order). What must run only once it commits runs after
- *  the transaction returns. */
-export interface SessionTransaction {
-  readonly append: Append;
-}
-
 /**
  * The session's doors to its store, on its one publisher, and the reads
  * beside them. Every awaited write is one {@link transact} (a run's own rows
@@ -49,12 +42,14 @@ export interface SessionLogShape {
   /** One transaction on the session's publisher, returned once the view
    *  applied it: a batch of rows, or a job that reads
    *  committed rows and appends what depends on them with no other write
-   *  between. A rejection wrote nothing, comes back typed, never retried. */
+   *  between, through the ordered `append` it is handed. What must run only
+   *  once it commits runs after the transaction returns. A rejection wrote
+   *  nothing, comes back typed, never retried. */
   transact(
     events: readonly NonStateDraft[],
   ): Effect.Effect<readonly SessionRow[], LogWriteError>;
   transact<A, E>(
-    job: (tx: SessionTransaction) => Effect.Effect<A, E>,
+    job: (append: Append) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E | LogWriteError>;
   /** Publish one trace event (display rows only: no {@link AgentEvent} is
    *  part of the run's state) as its row, a chunk as transient text; its order
