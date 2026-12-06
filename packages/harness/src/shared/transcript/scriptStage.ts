@@ -16,8 +16,8 @@ import { Array as Arr, Predicate } from 'effect';
 import {
   AGENT_TOOL_NAME,
   PROGRAM_TOOL_NAME,
+  readsSkipped,
   SELF_TOOL_NAME,
-  SKIPPED_RESULT_NAME,
   TOOL_CALL_STATUS,
   type RequestPayload,
   type RunId,
@@ -170,13 +170,7 @@ function statusOf(
         ? 'reused'
         : 'finished';
     case TOOL_CALL_STATUS.FAILED:
-      // Never run by the dispatcher, or its child stopped before answering:
-      // the two the `executions` tool's script read counts as skipped too.
-      if (
-        row.log.skipped === true ||
-        (result?.status === 'error' && result.name === SKIPPED_RESULT_NAME)
-      )
-        return 'skipped';
+      if (readsSkipped(row.log.skipped === true, result)) return 'skipped';
       if (row.cutByRunEnd === true)
         return agent && child === undefined ? 'not run' : 'cancelled';
       return 'failed';

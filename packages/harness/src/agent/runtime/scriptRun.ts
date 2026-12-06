@@ -14,7 +14,7 @@ import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { DELIVERY_FAMILY } from '@shared/deliveryTags';
 import {
   RUN_OUTCOME,
-  SKIPPED_RESULT_NAME,
+  readsSkipped,
   type ChildRunDelivery,
   type RunId,
   type RunOutcome,
@@ -46,10 +46,7 @@ export interface ScriptCallCard {
 const statusOf = (result: ToolResultPayload | undefined): ScriptCallOutcome => {
   if (result === undefined) return 'unfinished';
   if (result.result.status === 'executed') return 'completed';
-  if (
-    result.disposition === 'skipped' ||
-    result.result.name === SKIPPED_RESULT_NAME
-  )
+  if (readsSkipped(result.disposition === 'skipped', result.result))
     return 'skipped';
   return 'failed';
 };
