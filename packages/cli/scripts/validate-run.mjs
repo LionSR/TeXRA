@@ -3340,8 +3340,13 @@ async function validateServiceSharedTask() {
     assert(/^[0-9a-f]{12}$/.test(runId), `tasks start printed ${runId}`);
     a = attach(runId);
     b = attach(runId);
-    await waitFor('both attaches to print the first reply', () =>
-      [a, b].every((t) => t.stdout.includes('User instruction:')),
+    // The task is sent the instruction as typed, and the echo answers with
+    // it: the prompt row and the reply each print it once.
+    await waitFor(
+      'both attaches to print the first reply',
+      () => [a, b].every((t) => count(t.stdout, 'First message') >= 2),
+      undefined,
+      () => `A:\n${a.stdout}\nB:\n${b.stdout}`,
     );
     const serveLog = readFileSync(
       serviceLogPath(path.join(cwd, 'home', '.texra')),
