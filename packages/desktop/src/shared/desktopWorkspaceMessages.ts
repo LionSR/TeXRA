@@ -53,7 +53,6 @@ const DesktopTerminalStartMessageSchema =
       sessionId: Schema.String,
       cols: PositiveIntSchema,
       rows: PositiveIntSchema,
-      initialCommand: Schema.optional(Schema.NonEmptyString),
     }),
   );
 
