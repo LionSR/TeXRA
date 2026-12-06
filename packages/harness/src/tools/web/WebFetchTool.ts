@@ -35,8 +35,9 @@ const WebFetchInputSchema = Schema.Struct({
     Schema.makeFilter((value) => URL.canParse(value), {
       message: 'Provide a valid absolute URL to fetch.',
     }),
+    // The parsed scheme, as a redirect's is read: `HTTPS://` is HTTPS.
     Schema.makeFilter(
-      (value) => value.startsWith('http://') || value.startsWith('https://'),
+      (value) => ['http:', 'https:'].includes(URL.parse(value)?.protocol ?? ''),
       { message: 'URL must use HTTP or HTTPS protocol' },
     ),
   ).annotate({ description: 'Public HTTP or HTTPS URL to fetch.' }),
