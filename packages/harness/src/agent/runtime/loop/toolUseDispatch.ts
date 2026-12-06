@@ -82,10 +82,7 @@ import {
   type ToolCallResult,
   type CallStatus,
 } from '@shared/session/inFlight';
-import {
-  formatAttachmentSummary,
-  formatToolResultAsText,
-} from '@tools/core/toolResultText';
+import { formatToolResultAsText } from '@tools/core/toolResultText';
 import { checkOwnFacts, factRows } from '@tools/plugins';
 import type { Alongside } from '@shared/session/sessionEvents';
 import { ToolRegistry } from '@tools/toolTable';
@@ -194,9 +191,11 @@ const UPLOAD_DEADLINE = '5 seconds';
 /** The model-visible content of one call's result: text, then inline media,
  *  each with its attachment's path. The run history keeps the bytes; whether
  *  a later request sends them or a file id is the bound model's upload
- *  cache's decision. An attachment whose bytes were never captured (which
- *  its row records) or that the binding cannot carry inline reaches the
- *  model as its mention, which says why. */
+ *  cache's decision. The text ends with the attachments listed by path and
+ *  type; one whose bytes were never captured (which its row records) or that
+ *  the binding cannot carry inline reaches the model as that mention alone,
+ *  which says why. It names no tool to open them: which one does is the
+ *  offering step's fact. */
 function resultContent(
   recorded: Pick<ToolCallResult, 'result' | 'attachments'>,
   bytes: StoredBlobs,
@@ -210,12 +209,9 @@ function resultContent(
 } {
   const media: { readonly path: string; readonly part: StoredMediaPart }[] = [];
   const mentions = recorded.attachments.map(({ path, mimeType, content }) => {
+    const mention = `- ${path} (${mimeType})`;
     if (content.kind !== 'stored')
-      return {
-        path,
-        mimeType,
-        note: `its bytes were not captured (${content.reason})`,
-      };
+      return `${mention}: its bytes were not captured (${content.reason})`;
     const part = storedMediaPart(
       mimeType,
       content.digest,
@@ -223,13 +219,15 @@ function resultContent(
       bound,
     );
     if (part === null)
-      return { path, mimeType, note: `the model takes no ${mimeType} inline` };
+      return `${mention}: the model takes no ${mimeType} inline`;
     media.push({ path, part });
-    return { path, mimeType };
+    return mention;
   });
   const text = formatToolResultAsText(
     recorded.result,
-    mentions.length > 0 ? formatAttachmentSummary(mentions) : undefined,
+    mentions.length > 0
+      ? `Attachments available:\n${mentions.join('\n')}`
+      : undefined,
   );
   return { text: { kind: 'text', text }, media };
 }
