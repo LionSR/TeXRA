@@ -159,6 +159,8 @@ export type ToolCardEnd = typeof ToolCardEndSchema.Type;
 export type ToolCallLog = ToolUseLog & {
   readonly status: ToolCallStatus;
   readonly result?: FinishedToolResult;
+  /** The dispatcher finished the call without running its body. */
+  readonly skipped?: true;
 };
 
 export const WebSearchPayloadSchema = Schema.Struct({
