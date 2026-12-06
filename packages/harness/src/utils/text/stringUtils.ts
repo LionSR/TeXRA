@@ -230,6 +230,21 @@ export function truncateWithEllipsis(text: string, maxLen: number): string {
 const CONTROL_CHARACTERS = /[\x00-\x1f\x7f-\x9f]/g;
 
 /**
+ * `body` in a fenced code block whose fence is longer than the longest
+ * backtick run in it: a fence closes only on a run at least as long as the
+ * one that opened it, so a body holding its own fences (a diff of a Markdown
+ * file, a tool's output) cannot end the block early.
+ */
+export function fencedBlock(body: string, info = ''): string {
+  const longestRun = Math.max(
+    0,
+    ...Array.from(body.matchAll(/`+/g), (run) => run[0].length),
+  );
+  const fence = '`'.repeat(Math.max(3, longestRun + 1));
+  return `${fence}${info}\n${body}\n${fence}`;
+}
+
+/**
  * Replace every C0/C1 control character (tab and newline included) with
  * `replacement`, so untrusted text cannot inject terminal escapes.
  */

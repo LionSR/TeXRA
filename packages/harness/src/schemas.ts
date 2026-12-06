@@ -261,6 +261,7 @@ export {
   collapseWhitespace,
   countLines,
   DETAIL_SEPARATOR,
+  fencedBlock,
   formatCount,
   FACT_SEPARATOR,
   formatClippedList,

@@ -33,6 +33,7 @@ import {
 import { scriptTitle } from '@shared/tools/toolInputPreview';
 import { executed } from '@tools/core/result';
 import { WAKE_TOOL_NAME } from '@tools/WakeTool';
+import { fencedBlock } from '@utils/text/stringUtils';
 
 import { defineTool } from '../core/definition';
 import { optionalInput, timeoutMsField } from '../core/inputSchema';
@@ -362,21 +363,22 @@ export const ScriptTool = defineTool({
             ].join('\n'),
           ]),
       'The tools you declared, as TypeScript (more are callable: `searchTools` finds them):',
-      [
-        '```ts',
-        'type ToolOutput = { output: string; summary?: string };',
-        'declare const tools: {',
-        ...declared.map(({ definition }) =>
-          declarationOf(definition, false, '  '),
-        ),
-        '};',
-        ...declared.flatMap(({ definition, scriptGlobal }) =>
-          scriptGlobal === undefined
-            ? []
-            : [globalDeclarationOf(definition, scriptGlobal.positional)],
-        ),
-        '```',
-      ].join('\n'),
+      fencedBlock(
+        [
+          'type ToolOutput = { output: string; summary?: string };',
+          'declare const tools: {',
+          ...declared.map(({ definition }) =>
+            declarationOf(definition, false, '  '),
+          ),
+          '};',
+          ...declared.flatMap(({ definition, scriptGlobal }) =>
+            scriptGlobal === undefined
+              ? []
+              : [globalDeclarationOf(definition, scriptGlobal.positional)],
+          ),
+        ].join('\n'),
+        'ts',
+      ),
       ...(together.length === 0
         ? []
         : [

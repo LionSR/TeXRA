@@ -659,6 +659,17 @@ const factName: (fact: { readonly plugin: string; readonly kind: string; }) => s
 type FactName = typeof FactNameSchema.Type;
 ```
 
+## fencedBlock
+
+`body` in a fenced code block whose fence is longer than the longest
+backtick run in it: a fence closes only on a run at least as long as the
+one that opened it, so a body holding its own fences (a diff of a Markdown
+file, a tool's output) cannot end the block early.
+
+```ts
+function fencedBlock(body: string, info = ''): string
+```
+
 ## FileFieldsSchema
 
 The three canonical `*Files` list fields of a run's launch, each
