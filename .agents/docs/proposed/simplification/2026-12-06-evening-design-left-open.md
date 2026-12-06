@@ -92,3 +92,92 @@ Checked and left:
   is resuming.
 - **`ToolUseOpening`** (`loop/runLoop.ts`) has no importer, but it types
   two exported functions, so the declaration build needs it exported.
+
+## The session surface
+
+What the app tells a GUI host about a session: the surface and host
+snapshot records (`packages/texra/src/shared/session/`), the window body
+and its snapshot source (`packages/texra/src/controllers/session/`), and
+the hosts' non-UI readers (`packages/extension/src/progressView/`,
+`packages/desktop/src/main/`). The area has been swept often; no dead
+export, no export read only by a test, and no fact computed by both the
+surface and the snapshot was left in it.
+
+### Landed
+
+- The host snapshot source derives its project record from the `roots`
+  it already takes and reads the tool table from `ToolRegistry`; its
+  `project` and `tools` options are gone.
+- The extension binds its view's placement verbs beside its reveal
+  verbs in `ProgressViewProvider`; `createExtensionHostRequests` lost
+  the two options it only wrapped back.
+- Three restated shapes derive from their owners: one
+  `UserQuestionEntrySchema` for the question panel and the persisted
+  request draft, the tool-edit preview verbs from the `toolEdit` host
+  command, and the launch's roots as `Pick<WorkspaceRoots, 'storage'>`.
+- Four single-caller helpers are inlined: `openDesktopProject`,
+  `keepOnFailure`, the window's `exportTranscript` and the surface's
+  `retain`.
+
+### Open
+
+1. **The project key rides the snapshot beside the session key.**
+   `ProjectDisplaySchema`
+   (`packages/texra/src/shared/session/hostSnapshot.ts:39`) carries `key`,
+   the session's storage root, which every envelope already names. No
+   progress-view component reads it; the desktop rail does
+   (`packages/desktop/src/renderer/main.ts:259`,
+   `packages/desktop/src/renderer/projectRail.ts:79`) while it holds the key
+   from `shell.open`. Main stores the same record again beside the roots
+   it is derived from
+   (`packages/desktop/src/main/desktopProjects.ts:252`). Dropping `key` from
+   the wire is a webview message change and touches the renderer; it is
+   worth doing together with item 6 of
+   `2026-12-06-responsibility-audit-left-open.md` (a renamed project's
+   name has two owners), which decides where the name lives.
+2. **The host-initiated surface actions are declared twice.** The
+   `SurfaceAction` union
+   (`packages/texra/src/shared/session/surface.ts:475`, `selectOnArrival`)
+   and the wire's `HostSurfaceActionSchema`
+   (`packages/texra/src/shared/session/sessionFrames.ts:127`) both spell
+   `select`, `selectOnArrival`, `selectNew`, `draft` and `launch`, in
+   different shapes for `draft`; the renderer's root maps one onto the
+   other. Deriving the union's host cases from the schema moves code in
+   `packages/texra/src/ui/progress/sessionSurfaces.ts`, outside this
+   sweep.
+3. **The setup launch model is read twice.** The snapshot source works
+   out the launch model and keeps only whether one exists
+   (`packages/texra/src/controllers/session/hostSnapshotSource.ts:359`);
+   Run Setup reads it again
+   (`packages/texra/src/controllers/onboarding/setupLaunch.ts:75`). Both
+   sit in credential code, which this sweep left alone.
+4. **A launch request carries file lists it drops.** `host.request`'s
+   `launch` sends the whole `LaunchSurfaceSchema`
+   (`packages/texra/src/shared/session/hostRequest.ts:130`), and the launch
+   overwrites its input and context files with empty lists
+   (`packages/texra/src/controllers/session/surfaceLaunch.ts:38`): the form
+   shows them only while open on a proposal. Narrowing the request is a
+   wire change and needs the proposal path read first.
+
+### Checked and left
+
+- **A damaged store moved aside at open**
+  (`packages/texra/src/controllers/session/openProjectSession.ts:146`):
+  `2026-12-03-evening-design-left-open.md` says it needs a decision.
+- **The desktop's no-op `runs` verbs**
+  (`packages/desktop/src/main/desktopHostRequests.ts:107`): making the
+  member optional trades two no-ops for two fallbacks at the call sites;
+  no element goes.
+- **The window title set before its follower starts**
+  (`packages/desktop/src/main/desktopWindow.ts:223`): the follower installs
+  later, after the settings surface; dropping the early set changes when
+  the title appears.
+- **The plain `Error` throws in `approvalDecisionDelivery`**
+  (`packages/texra/src/shared/session/surfaceDecision.ts:150`): they are
+  defects in a pure function whose surfaces offer neither case, not a
+  failure channel.
+- **`setupNotices` and `opensProjects`** on the snapshot source: each is
+  computed once, from whether the host's table has the verb.
+- **`DesktopProjectFacts.display`**: three main-process readers use its
+  name; with item 1 open, removing it now would be undone when the name
+  moves to main's records.
