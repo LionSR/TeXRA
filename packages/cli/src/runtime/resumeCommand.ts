@@ -23,7 +23,7 @@ export type ResumeInvocation = Pick<
   'commandName' | 'cwd' | 'skillSourcePaths'
 >;
 
-export interface ResumeCommandOptions {
+interface ResumeCommandOptions {
   /** The policy in force now: a chat may have changed the one it was
    *  launched with. */
   readonly approvalPolicy: ApprovalPolicy;

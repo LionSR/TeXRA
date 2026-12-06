@@ -67,12 +67,7 @@ export type StoredMedia = typeof StoredMediaSchema.Type;
 const StoredInputPartSchema = Schema.Union([
   TextPartSchema,
   Schema.Struct({
-    kind: Schema.Literal('image'),
-    ...MediaAddress,
-    detail: Schema.optional(Schema.NonEmptyString),
-  }),
-  Schema.Struct({
-    kind: Schema.Literals(['audio', 'video', 'document']),
+    kind: Schema.Literals(['image', 'audio', 'video', 'document']),
     ...MediaAddress,
   }),
 ]);

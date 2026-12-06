@@ -387,12 +387,12 @@ export const decideRequest = (
   decision: RequestDecision,
 ): Effect.Effect<boolean, DatabaseReadFailed | LogWriteError, SessionLog> =>
   SessionLog.use((log) =>
-    log.transact((tx) =>
+    log.transact((append) =>
       Effect.gen(function* () {
         const aggregateId = runId;
         const { requests } = yield* log.runRows(aggregateId, 'requests');
         if (requests[requestId]?.decided !== null) return false;
-        yield* runStateAppend(tx.append)([
+        yield* runStateAppend(append)([
           { type: 'request.decided', aggregateId, requestId, decision },
         ]);
         return true;

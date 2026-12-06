@@ -3,7 +3,6 @@ import { Effect, Equal, Schema } from 'effect';
 // Local imports
 import {
   hasUsableApiKey,
-  isApiProvider,
   apiKey,
   providerDisplayName,
   type ApiKeyProviderId,
@@ -31,7 +30,6 @@ import {
 export class ApiKeyPromptFailed extends Schema.TaggedError<ApiKeyPromptFailed>()(
   'ApiKeyPromptFailed',
   {
-    provider: Schema.String.pipe(Schema.refine(isApiProvider)),
     message: Schema.String,
     cause: Schema.optional(Schema.Defect()),
   },

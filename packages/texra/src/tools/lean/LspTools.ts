@@ -239,7 +239,8 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
       output: text,
       summary,
       complete,
-      errors: counts.errors,
+      // Index 0 is the error severity.
+      errors: counts[0],
       sorries: diagnostics.filter(({ message }) => message.includes(SORRY))
         .length,
       axioms: declaredAxioms(source),

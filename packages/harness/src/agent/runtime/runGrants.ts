@@ -230,15 +230,15 @@ export const sessionApprovals: Effect.Effect<
       const shown = view().runs.get(runId)?.grants;
       if (shown !== undefined && sameGrants(shown, edit(shown)))
         return Effect.void;
-      return log.transact((tx) =>
+      return log.transact((append) =>
         Effect.gen(function* () {
           const rows = yield* grantRows(log, view(), runId, edit, except);
-          if (rows.length > 0) yield* runStateAppend(tx.append)(rows);
+          if (rows.length > 0) yield* runStateAppend(append)(rows);
         }),
       );
     },
     decideUnder: (runId, requestId, decision, edit) =>
-      log.transact((tx) =>
+      log.transact((append) =>
         Effect.gen(function* () {
           const aggregateId = runId;
           const { requests } = yield* log.runRows(aggregateId, 'requests');
@@ -256,7 +256,7 @@ export const sessionApprovals: Effect.Effect<
               : []),
             ...(yield* grantRows(log, view(), runId, edit, requestId)),
           ];
-          if (all.length > 0) yield* runStateAppend(tx.append)(all);
+          if (all.length > 0) yield* runStateAppend(append)(all);
           return open;
         }),
       ),

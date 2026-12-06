@@ -1199,9 +1199,9 @@ export function crashConformanceSuite(
                   runStart(runId),
                 ]);
                 const cut = join(roots.storage, 'cut');
-                yield* Context.get(session, SessionLog).transact((tx) =>
+                yield* Context.get(session, SessionLog).transact((append) =>
                   Effect.gen(function* () {
-                    yield* tx.append(titled('first half'));
+                    yield* append(titled('first half'));
                     yield* Effect.sync(() => {
                       mkdirSync(cut);
                       for (const file of [
@@ -1210,7 +1210,7 @@ export function crashConformanceSuite(
                       ])
                         cpSync(join(roots.storage, file), join(cut, file));
                     });
-                    yield* tx.append(titled('second half'));
+                    yield* append(titled('second half'));
                   }),
                 );
                 const types = (storage: string) =>

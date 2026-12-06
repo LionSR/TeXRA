@@ -112,7 +112,6 @@ export function createTuiHostInteractions(
         Effect.mapError(
           (cause) =>
             new ApiKeyPromptFailed({
-              provider,
               message: toErrorMessage(cause),
               cause,
             }),

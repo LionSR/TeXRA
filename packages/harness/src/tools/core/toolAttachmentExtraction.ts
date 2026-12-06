@@ -22,7 +22,7 @@ interface ExtractedToolAttachments {
 
 /**
  * Extracts file attachments from a tool result and returns a typed payload.
- * Binary data (base64Data, bytes) is stripped from the result.
+ * Binary data (`bytes`) is stripped from the result.
  *
  * Uses the source-level `ToolResultSchema` discriminator; tools declare
  * success vs error before this projection sees the result. `checkFacts`
@@ -51,7 +51,7 @@ export function extractToolAttachments(
     facts,
     sanitizedResult: {
       ...rest,
-      // Binary payloads (base64Data/bytes) are the one thing the schema keeps
+      // A binary payload (`bytes`) is the one thing the schema keeps
       // and this projection must not: `FileReferenceSchema` is a loose object.
       ...(attachments.length > 0
         ? {

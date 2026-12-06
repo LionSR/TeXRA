@@ -264,7 +264,6 @@ export function runHistoryRows(
 // back into addresses to compare them with the rows.
 
 type ProviderMessage = typeof MessageSchema.Type;
-type ImageDetail = Extract<InputPart, { kind: 'image' }>['detail'];
 type AppendedPart = InputPart | StoredInputPart;
 /** A message the loop appends: its media parts with their bytes (the
  *  package's), by address (the history's), or both. */
@@ -354,14 +353,11 @@ export const providerMessages = <E>(
   );
   const resolved = (part: StoredInputPart, texts: StoredBlobs): InputPart => {
     if (part.kind === 'text') return part;
-    const { digest, ...rest } = part;
-    const base64 = texts(digest);
-    if (rest.kind !== 'image')
-      return { kind: rest.kind, mimeType: rest.mimeType, base64 };
-    const { detail, ...image } = rest;
-    if (detail === undefined) return { ...image, base64 };
-    // cast: storage keeps the detail a string; the package validates the request.
-    return { ...image, base64, detail: detail as NonNullable<ImageDetail> };
+    return {
+      kind: part.kind,
+      mimeType: part.mimeType,
+      base64: texts(part.digest),
+    };
   };
   return Effect.map(read([...digests]), (texts) =>
     messages.map((message): ProviderMessage => {

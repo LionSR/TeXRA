@@ -351,12 +351,9 @@ export const captureAttachments = Effect.fn('toolUse.captureAttachments')(
         });
         continue;
       }
-      const inline =
-        attachment.base64Data ||
-        (attachment.bytes ? toBase64(attachment.bytes) : '');
       const read =
-        inline !== ''
-          ? Exit.succeed(inline)
+        attachment.bytes !== undefined
+          ? Exit.succeed(toBase64(attachment.bytes))
           : yield* Effect.exit(
               fs
                 .readFile(

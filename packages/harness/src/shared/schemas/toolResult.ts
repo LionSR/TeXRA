@@ -31,9 +31,8 @@ export type FileReference = typeof FileReferenceSchema.Type;
  */
 const ToolFileAttachmentFieldsSchema = FileReferenceFieldsSchema.mapFields(
   Struct.assign({
-    /** Base64 encoded payload when inline transport is supported */
-    base64Data: Schema.optional(Schema.String),
-    /** Raw bytes for providers that require binary uploads */
+    /** The file's bytes, when the tool holds them; absent, the file is read
+     *  from `path`. */
     bytes: Schema.optional(Schema.instanceOf(Uint8Array)),
     /** Bytes the session store already holds under this address: a file a
      *  script relays from one of its calls' finished attachments. */

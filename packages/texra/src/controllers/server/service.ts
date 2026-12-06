@@ -240,7 +240,7 @@ export const serviceHandlers = (
         Struct.keys(RUN_RECORDS).map((member) => [
           `records.${member}`,
           ({ workspace, runId }: { workspace: string; runId: RunId }) =>
-            over((message) => new TaskRecordsFailed({ runId, message }))(
+            over((message) => new TaskRecordsFailed({ message }))(
               workspace,
               (held): Effect.Effect<unknown, Error> =>
                 held.records(runId)[member],

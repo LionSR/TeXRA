@@ -153,16 +153,13 @@ export function createProjectWorkbench(options: {
     updateState(openWorkbenchTab(getState(), { kind: 'editor', target }));
   }
   const terminalPane = createTerminalPane({
-    start: (sessionId, cols, rows) => {
-      const initialCommand = workbench.takePendingTerminalCommand(sessionId);
+    start: (sessionId, cols, rows) =>
       send({
         command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_START,
         sessionId,
         cols,
         rows,
-        ...(initialCommand ? { initialCommand } : {}),
-      });
-    },
+      }),
     sendInput: (sessionId, data) =>
       send({
         command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT,

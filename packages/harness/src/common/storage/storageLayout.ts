@@ -84,11 +84,7 @@ export function sourceLocationUnder(
 /** One run-relative entry of a run's storage, read without following a link. */
 export type RunStorageEntry =
   | { readonly kind: 'file'; readonly location: RunStorageFileLocation }
-  | {
-      readonly kind: 'symlink' | 'directory' | 'unsupported';
-      readonly absolutePath: string;
-    }
-  | { readonly kind: 'missing' }
+  | { readonly kind: 'symlink' | 'notFile' | 'missing' }
   | { readonly kind: 'invalid'; readonly reason: string };
 
 /**
@@ -135,8 +131,7 @@ export const runEntryUnder = Effect.fn('runStorage.runEntry')(function* (
         if (type === 'Directory') return Result.failVoid;
         if (type === undefined) return Result.succeed({ kind: 'missing' });
         return Result.succeed({
-          kind: type === 'SymbolicLink' ? 'symlink' : 'unsupported',
-          absolutePath,
+          kind: type === 'SymbolicLink' ? 'symlink' : 'notFile',
         });
       },
     ),
@@ -149,7 +144,7 @@ export const runEntryUnder = Effect.fn('runStorage.runEntry')(function* (
     type === undefined
       ? { kind: 'missing' }
       : type === 'SymbolicLink'
-        ? { kind: 'symlink', absolutePath }
+        ? { kind: 'symlink' }
         : type === 'File'
           ? {
               kind: 'file',
@@ -160,8 +155,6 @@ export const runEntryUnder = Effect.fn('runStorage.runEntry')(function* (
                 runId,
               },
             }
-          : type === 'Directory'
-            ? { kind: 'directory', absolutePath }
-            : { kind: 'unsupported', absolutePath };
+          : { kind: 'notFile' };
   return entry;
 });

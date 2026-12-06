@@ -111,10 +111,10 @@ export class SessionInbox {
     item: InboxItem,
     options: SendOptions = {},
   ): Effect.Effect<SendVerdict, LogWriteError | DatabaseReadFailed> {
-    return this.port.log.transact((tx) =>
+    return this.port.log.transact((append) =>
       Effect.gen({ self: this }, function* () {
         const { rows, sent } = yield* this.acceptance(runId, item, options);
-        if (rows.length > 0) yield* tx.append(rows);
+        if (rows.length > 0) yield* append(rows);
         return sent;
       }),
     );
@@ -178,12 +178,12 @@ export class SessionInbox {
   closeInput(runId: RunId): Effect.Effect<void> {
     const run = runId;
     return this.port.log
-      .transact((tx) =>
+      .transact((append) =>
         Effect.gen({ self: this }, function* () {
           const input = yield* this.read(runId);
           if (queued(input)) return false;
           // A request the run never applied closes with its input.
-          yield* tx.append([
+          yield* append([
             ...input.followUps.map(({ followUpId }) =>
               consumedRow(runId, followUpId, {
                 kind: 'dropped',
@@ -212,13 +212,13 @@ export class SessionInbox {
     runId: RunId,
     id: string,
   ): Effect.Effect<WakeNote | null, LogWriteError | DatabaseReadFailed> {
-    return this.port.log.transact((tx) =>
+    return this.port.log.transact((append) =>
       Effect.gen({ self: this }, function* () {
         const note = wakeNotes((yield* this.read(runId)).followUps).find(
           (pending) => pending.id === id,
         );
         if (note === undefined) return null;
-        yield* tx.append(cancelWakeRows(runId, [note]));
+        yield* append(cancelWakeRows(runId, [note]));
         return note;
       }),
     );
