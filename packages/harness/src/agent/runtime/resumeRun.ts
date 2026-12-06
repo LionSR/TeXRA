@@ -130,7 +130,7 @@ export const resumeRun = (
     runs
       .start(runId, executeAgent(runId, null, openResume(runId, options)))
       .pipe(
-        Effect.map(({ opened }): ResumeHandOff => ({
+        Effect.map((opened): ResumeHandOff => ({
           activation: opened.activation,
         })),
         Effect.catchTag('ResumeNotOpened', (notOpened) =>

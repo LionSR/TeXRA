@@ -390,8 +390,7 @@ export const executeAgent = <E extends Error>(
 ): Launch<
   OpenedAgent & { readonly table: ToolTable },
   E | AgentRunError,
-  RunReport,
-  void
+  RunReport
 > => ({
   open: Effect.gen(function* () {
     const tools = yield* ProjectTools;

@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Effect, Schema, Context, Deferred, Fiber } from 'effect';
+import { Effect, Schema, Context, Deferred } from 'effect';
 
 import { expect } from 'vitest';
 import { Sessions } from '@texra-ai/worldline';
@@ -54,7 +54,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const runs = Context.get(session, RunRegistry);
           const runId = yield* publishTestRunStart(session);
           const observed = yield* Deferred.make<string | undefined>();
-          const { opened, fiber } = yield* runs.start(runId, {
+          const opened = yield* runs.start(runId, {
             open: Effect.gen(function* () {
               const environment = yield* ProjectEnvironment;
               yield* Effect.sync(() =>
@@ -83,7 +83,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const executing = yield* Deferred.await(observed);
           const management = yield* runs.inSession(ProjectEnvironment);
           expect(yield* runs.stop(runId, 'user')).toBe(true);
-          yield* Fiber.await(fiber);
+          yield* runs.awaitDrained(runId);
           expect(opened).toBe('opening');
           expect(executing).toBe('opening');
           expect(management.TEXRA_TEST_LAUNCH_VALUE).toBeUndefined();

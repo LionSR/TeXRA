@@ -70,7 +70,7 @@ export const startChildRun = Effect.fn('startChildRun')(function* (
   AgentRunServices
 > {
   const definition = yield* prepareAgentDefinition(config);
-  const { opened } = yield* (yield* RunRegistry).start(
+  const opened = yield* (yield* RunRegistry).start(
     runId,
     executeAgent(
       runId,
@@ -102,7 +102,7 @@ const resumeOwnedChild = Effect.fn('resumeOwnedChild')(function* (
   AgentRunError | LaunchRejection | ToolError,
   AgentRunServices
 > {
-  const { opened } = yield* (yield* RunRegistry).start(
+  const opened = yield* (yield* RunRegistry).start(
     runId,
     executeAgent(
       runId,
