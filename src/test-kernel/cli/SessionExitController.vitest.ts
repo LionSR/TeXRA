@@ -55,8 +55,11 @@ const createController = (
     const controller = createSessionExitController({
       ink,
       session,
-      commandName: 'texra',
-      cwd: '/tmp/project',
+      invocation: {
+        commandName: 'texra',
+        cwd: '/tmp/project',
+        skillSourcePaths: [],
+      },
       chatScope,
       chat: scopeRunner(runtime, chatScope),
       // The test's scope stands in for the process's shutdown: the signal

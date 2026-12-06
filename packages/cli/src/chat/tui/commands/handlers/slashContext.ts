@@ -46,7 +46,6 @@ export interface SlashCommandContext {
   /** The chat's runner: what a form's selection starts runs here, so it
    *  ends with the chat and not with the form. */
   readonly chat: ScopeRunner;
-  readonly processCwd: CliContext['cwd'];
   readonly requestInputExit: () => void;
   readonly getApprovalPolicy: () => ApprovalPolicy;
   readonly setApprovalPolicy: (policy: ApprovalPolicy) => Effect.Effect<void>;

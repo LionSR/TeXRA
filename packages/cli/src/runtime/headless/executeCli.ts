@@ -36,10 +36,7 @@ import type { CliRunResult } from '@cli/schemas/cliOutput';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 
 import { createHeadlessCliHostInteractions } from './approvalAdapter';
-import {
-  formatInterruptedResumeHint,
-  tryReadCliCwd,
-} from './interruptedResumeHint';
+import { formatInterruptedResumeHint } from './interruptedResumeHint';
 import { attachScriptPlainOutput } from './scriptPlainOutput';
 import { attachCliSessionProgressProjection } from './sessionProgressSubscription';
 import { createCliRuntimeHost } from './cliPresentationHost';
@@ -142,8 +139,6 @@ export const executeCliConfig: (
     runContext: CliContext,
     options: CliExecuteOptions,
   ) {
-    // Read before the run: the launch directory may be gone by its end.
-    const recoveryProcessCwd = tryReadCliCwd();
     const parsed = yield* Effect.result(decodeLaunchConfig(config));
     if (Result.isFailure(parsed)) {
       writeTextStderr(parsed.failure.reason);
@@ -344,8 +339,6 @@ export const executeCliConfig: (
               runContext,
               runId,
               programOf(launchConfig) === null ? 'session' : 'program',
-              config.workingDirectory || runContext.cwd,
-              recoveryProcessCwd,
             ),
           );
         // A failed run's end reaches the host through the session's

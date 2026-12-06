@@ -11,6 +11,7 @@ import { visibleTokenStats } from '@ui/copy/tokenUsage';
 import {
   formatResumeCommand,
   type ResumeCommandOptions,
+  type ResumeInvocation,
 } from '../../../runtime/resumeCommand';
 
 function formatResumeUsage(
@@ -37,13 +38,13 @@ function formatResumeUsage(
 export function formatResumeHint(
   runId: RunId,
   usage: TokenUsageStats | undefined,
-  commandName: string,
+  invocation: ResumeInvocation,
   commandOptions: ResumeCommandOptions,
 ): string {
   return [
     formatResumeUsage(usage),
     TASK_ACTIONS.resumeHint,
-    `  ${formatResumeCommand(commandName, runId, commandOptions)}`,
+    `  ${formatResumeCommand(invocation, runId, commandOptions)}`,
   ]
     .filter((line): line is string => Boolean(line))
     .join('\n');

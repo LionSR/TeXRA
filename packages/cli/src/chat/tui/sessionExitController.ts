@@ -15,7 +15,7 @@ import {
   type ProcessRuntime,
 } from '@texra-ai/worldline/host';
 import { ensureError, toErrorMessage } from '@texra-ai/worldline/schemas';
-import { readCliCwd } from '@cli/runtime/platform/cliContext';
+import type { ResumeInvocation } from '@cli/runtime/resumeCommand';
 import { CliExitCode, SIGNAL_EXIT_CODE } from '@cli/runtime/platform/exitCodes';
 import { leaveAtOnce, runCliExit } from '@cli/runtime/platform/initPlatform';
 import {
@@ -61,10 +61,8 @@ interface SessionExitControllerContext {
   readonly ink: InkInstance;
   /** Mutable run-state record shared with the rest of the session. */
   readonly session: TuiSession;
-  /** `context.commandName` — names the resume command in the exit hint. */
-  readonly commandName: string;
-  /** `context.cwd` — the launch directory shown in the resume hint. */
-  readonly cwd: string;
+  /** The CLI context, which the exit hint's resume command repeats. */
+  readonly invocation: ResumeInvocation;
   /** The chat's scope: what the session holds, closed and awaited on
    *  graceful exit. */
   readonly chatScope: Scope.Closeable;
@@ -140,12 +138,8 @@ export function createSessionExitController(
     const hint = formatResumeHint(
       rootRunId,
       view.runs.get(rootRunId)?.treeUsage,
-      ctx.commandName,
-      {
-        cwd: ctx.cwd,
-        processCwd: readCliCwd(),
-        approvalPolicy: ctx.getApprovalPolicy(),
-      },
+      ctx.invocation,
+      { approvalPolicy: ctx.getApprovalPolicy() },
     );
     writeTextStdout(`\n${hint}`);
   };

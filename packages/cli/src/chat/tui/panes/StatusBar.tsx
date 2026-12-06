@@ -9,6 +9,7 @@ import {
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import { isWorking } from '@texra-ai/worldline/schemas';
+import type { ResumeInvocation } from '@cli/runtime/resumeCommand';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { COLOR_BADGE_TEXT } from '@cli/tui/ui/colors';
 import { KeyHints } from '@cli/tui/ui/KeyHints';
@@ -58,7 +59,7 @@ const QUOTA_REFRESH = '30 seconds';
 interface StatusBarProps {
   /** True when the focused stream has a composer for slash commands and text. */
   readonly chatInputAvailable: boolean;
-  readonly commandName: string;
+  readonly invocation: ResumeInvocation;
   readonly foregroundInputActive: boolean;
   /** The active run's transcript holds a script's calls (Ctrl-O). */
   readonly scriptAvailable: boolean;
@@ -207,7 +208,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       (modelConnectionNeeded
         ? { kind: 'message', text: joinFacts(['No model connected', '/login']) }
         : undefined),
-    commandName: props.commandName,
+    invocation: props.invocation,
     approvalDepth: attention.length,
     approvalKind: approvalQueueStatusKind(
       attention.map((request) => request.payload.kind),
