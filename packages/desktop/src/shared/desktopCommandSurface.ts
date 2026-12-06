@@ -145,6 +145,12 @@ export const DESKTOP_MAIN_COMMANDS = Object.freeze([
 
 export type DesktopMainCommandId = (typeof DESKTOP_MAIN_COMMANDS)[number];
 
+/** Whether the main process runs command `id` itself. */
+export const isDesktopMainCommand = (
+  id: DesktopCommandId,
+): id is DesktopMainCommandId =>
+  (DESKTOP_MAIN_COMMANDS as readonly string[]).includes(id);
+
 /** A native menu click on a command the renderer runs. */
 export const DesktopRunCommandMessageSchema = Schema.Struct({
   command: Schema.Literal(DESKTOP_SHELL_COMMANDS.RUN_COMMAND),
@@ -203,9 +209,8 @@ export interface DesktopCommandActions {
   showLauncher(): void;
   showLogs(): void;
   showSettings(tab?: SettingsTarget): void;
-  openDesktopDocs(): void;
-  openLogFolder(): void;
-  openWorkspaceFolder(): void;
+  /** Hands a command the main process runs to it, by id. */
+  runInMain(id: DesktopMainCommandId): void;
   saveFile(): void;
   /** Lists the other open projects to choose one to show. */
   switchProject(): void;
@@ -236,14 +241,10 @@ const DESKTOP_COMMAND_HANDLERS = {
   [DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR]: (a) => a.showTerminal(),
   [DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL]: (a) => a.showFiles(),
   'texra.showDashboard': (a) => a.showSettings(),
-  [DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER]: (a) => a.openLogFolder(),
-  [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: (a) =>
-    a.openWorkspaceFolder(),
   [DESKTOP_LOCAL_COMMANDS.SAVE_FILE]: (a) => a.saveFile(),
   [DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT]: (a) => a.switchProject(),
-  [DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS]: (a) => a.openDesktopDocs(),
 } as const satisfies Record<
-  Exclude<DesktopCommandId, SettingsTabCommandId>,
+  Exclude<DesktopCommandId, SettingsTabCommandId | DesktopMainCommandId>,
   (actions: DesktopCommandActions) => void
 >;
 
@@ -254,6 +255,7 @@ export function dispatchDesktopCommand(
   actions: DesktopCommandActions,
 ): void {
   if (isSettingsCommand(id)) actions.showSettings(settingsTabByCommand[id]);
+  else if (isDesktopMainCommand(id)) actions.runInMain(id);
   else DESKTOP_COMMAND_HANDLERS[id](actions);
 }
 

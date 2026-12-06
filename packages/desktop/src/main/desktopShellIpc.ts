@@ -4,6 +4,7 @@ import {
   DESKTOP_DOCS_URL,
   DESKTOP_LOCAL_COMMANDS,
   DESKTOP_MAIN_COMMANDS,
+  isDesktopMainCommand,
   type DesktopCommandId,
   type DesktopMainCommandId,
 } from '../shared/desktopCommandSurface.js';
@@ -61,11 +62,9 @@ export function createDesktopShellCommands(
       ),
     );
   };
-  const isMainCommand = (id: DesktopCommandId): id is DesktopMainCommandId =>
-    Object.hasOwn(programs, id);
   return {
     run: (id) => {
-      if (isMainCommand(id)) runHere(id);
+      if (isDesktopMainCommand(id)) runHere(id);
       else post({ command: DESKTOP_SHELL_COMMANDS.RUN_COMMAND, id });
     },
     routes: Object.fromEntries(
