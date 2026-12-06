@@ -34,6 +34,7 @@ import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { refusalCopy } from '@tools/approval/refusalCopy';
 import { shortPluginId, ToolError, type RequestPayload } from '@shared/schemas';
 import { defineTool } from '@tools/core/definition';
+import { executed } from '@tools/core/result';
 import { nullishWithDefault } from '@tools/core/inputSchema';
 import { nativeRevision } from '@tools/nativePlugins';
 import { THIRD_PARTY_CALL_TIMEOUT } from '@tools/thirdPartyTool';
@@ -195,17 +196,15 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
     case 'list': {
       const plugins = yield* InstalledPlugins.list(roots);
       const table = yield* ToolRegistry;
-      return {
-        status: 'executed' as const,
-        output:
-          plugins.length === 0
-            ? 'No plugin is installed.'
-            : [
-                'Installed plugins:',
-                ...plugins.map((plugin) => listingLine(plugin, table)),
-              ].join('\n'),
-        summary: `Listed ${formatResultCount(plugins.length, 'plugin')}`,
-      };
+      return executed(
+        plugins.length === 0
+          ? 'No plugin is installed.'
+          : [
+              'Installed plugins:',
+              ...plugins.map((plugin) => listingLine(plugin, table)),
+            ].join('\n'),
+        `Listed ${formatResultCount(plugins.length, 'plugin')}`,
+      );
     }
     case 'install': {
       // A relative folder is the run's; a run with no workspace names an
@@ -227,11 +226,10 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
         roots,
       ).pipe(Effect.mapError(fail));
       const names = added.map(({ name }) => name).join(', ');
-      return {
-        status: 'executed' as const,
-        output: `Installed ${names}, disabled. \`enable\` asks the user to trust it and loads it.`,
-        summary: `Installed ${names}`,
-      };
+      return executed(
+        `Installed ${names}, disabled. \`enable\` asks the user to trust it and loads it.`,
+        `Installed ${names}`,
+      );
     }
     case 'enable': {
       const shown: string[] = [];
@@ -254,16 +252,15 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       );
       // A person who declines fails the call (`approved`), so it is enabled
       // here.
-      return {
-        status: 'executed' as const,
-        output: [
+      return executed(
+        [
           `Enabled ${input.name}. ${NEXT_STEP}`,
           ...(shown.length === 0
             ? ['It was trusted as it is already.']
             : ['What the user trusted:', ...shown.map((line) => `  ${line}`)]),
         ].join('\n'),
-        summary: `Enabled ${input.name}`,
-      };
+        `Enabled ${input.name}`,
+      );
     }
     case 'disable': {
       const refused = yield* asCommand(
@@ -274,11 +271,10 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       yield* InstalledPlugins.disable(input.name, roots).pipe(
         Effect.mapError(fail),
       );
-      return {
-        status: 'executed' as const,
-        output: `Disabled ${input.name}; it stays installed and trusted. ${NEXT_STEP}`,
-        summary: `Disabled ${input.name}`,
-      };
+      return executed(
+        `Disabled ${input.name}; it stays installed and trusted. ${NEXT_STEP}`,
+        `Disabled ${input.name}`,
+      );
     }
     case 'remove': {
       const refused = yield* asCommand(
@@ -289,11 +285,10 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       const removed = yield* InstalledPlugins.remove(input.name, roots).pipe(
         Effect.mapError(fail),
       );
-      return {
-        status: 'executed' as const,
-        output: `Removed ${removed.name}${removed.local ? `; its folder ${removed.path} is left in place` : ''}. ${NEXT_STEP}`,
-        summary: `Removed ${removed.name}`,
-      };
+      return executed(
+        `Removed ${removed.name}${removed.local ? `; its folder ${removed.path} is left in place` : ''}. ${NEXT_STEP}`,
+        `Removed ${removed.name}`,
+      );
     }
   }
 });

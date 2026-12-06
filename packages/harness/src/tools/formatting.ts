@@ -2,6 +2,7 @@
 import { Schema, SchemaGetter } from 'effect';
 import { OneBasedLineSchema } from '@shared/schemas';
 import { optionalInput } from './core/inputSchema';
+import { executed } from './core/result';
 
 const LineRangeObjectSchema = Schema.Struct({
   start: OneBasedLineSchema.annotate({
@@ -64,12 +65,6 @@ interface FileViewOptions {
   maxLines?: number;
 }
 
-interface FileViewResult {
-  status: 'executed';
-  output: string;
-  summary: string;
-}
-
 /**
  * Shared pipeline for displaying file content with line numbers, truncation,
  * and a standardised "Read …" summary: read_file's, and the executions
@@ -80,7 +75,7 @@ export function formatFileView({
   lines,
   range,
   maxLines = READ_FILE_MAX_LINES,
-}: FileViewOptions): FileViewResult {
+}: FileViewOptions) {
   const totalLines = lines.length;
   const rangeProvided = range != null;
   const startLine = range?.start ?? 1;
@@ -137,5 +132,5 @@ export function formatFileView({
   if (range?.end != null && range.end > totalLines)
     summary += ` (requested end ${range.end} exceeds file length ${totalLines})`;
 
-  return { status: 'executed', output: segments.join('\n'), summary };
+  return executed(segments.join('\n'), summary);
 }

@@ -117,12 +117,11 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
   const header = `${diagnosticsPath}: ${formatCounts(counts)}`;
   const summary = `Diagnostics ${command} for ${diagnosticsPath}`;
 
-  if (command === 'count')
-    return { status: 'executed', summary, output: header };
+  if (command === 'count') return executed(header, summary);
 
   const messageDetails =
     messages.length > 0 ? `\n\n${formatMessageList(messages)}` : '';
-  return { status: 'executed', summary, output: `${header}${messageDetails}` };
+  return executed(`${header}${messageDetails}`, summary);
 });
 
 const addCriticism = Effect.fn('DiagnosticsTool.addCriticism')(function* (
