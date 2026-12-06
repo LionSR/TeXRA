@@ -1,17 +1,33 @@
 // Failure modes: concurrent calls claim the same thread; closing a rejected
-// call frees a live claim; a finished claim prevents the next turn.
+// call frees a live claim; a finished claim prevents the next turn; a Codex
+// launch whose binary lookup fails crashes instead of failing the call.
 
 // Third-party imports
 import { it } from '@effect/vitest';
-import { Context, Effect, Exit, Fiber, Layer, Scheduler, Scope } from 'effect';
+import {
+  Cache,
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Scheduler,
+  Scope,
+} from 'effect';
 import { assert, expect } from 'vitest';
 
 // Local imports
-import { PluginHold } from '@texra-ai/worldline/plugins';
+import { PluginHold, ToolError } from '@texra-ai/worldline/plugins';
 import {
   CodexThreads,
   codexThreadsLayer,
 } from '@texra/tools/agentCli/agentCliSessionStores';
+import { openCodexClient } from '@texra/tools/agentCli/codexImport';
+import {
+  CliBinaries,
+  type findCliBinary,
+} from '@texra/tools/agentCli/vendorPackages';
+import { nodePlatformLayer } from '@test/support/fsTestUtils';
 
 it.effect('keeps one claim until its turn closes it', () =>
   Effect.gen(function* () {
@@ -48,5 +64,28 @@ it.effect('keeps one claim until its turn closes it', () =>
       assert(next !== undefined);
       yield* Scope.close(next, Exit.void);
     }
+  }),
+);
+
+// The model reads the failed lookup as the call's error, as it reads Claude
+// Code's, and the launch does not die.
+it.effect('fails a Codex launch whose binary lookup failed', () =>
+  Effect.gen(function* () {
+    const binaries = yield* Cache.make<
+      Parameters<typeof findCliBinary>[0],
+      string | undefined
+    >({
+      capacity: 1,
+      lookup: () => Effect.die(new Error('EACCES: permission denied')),
+    });
+    const failure = yield* openCodexClient().pipe(
+      Effect.provideService(CliBinaries, binaries),
+      Effect.provide(nodePlatformLayer),
+      Effect.flip,
+    );
+    assert(failure instanceof ToolError);
+    expect(failure.message).toBe(
+      'Could not locate the Codex binary: EACCES: permission denied',
+    );
   }),
 );

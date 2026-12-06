@@ -7,6 +7,10 @@ import {
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import {
+  declineDecision,
+  REQUEST_ACTIONS,
+} from '@texra/shared/session/surfaceDecision';
+import {
   REJECTION_NOTE_PROMPT,
   requestPrimaryLabel,
 } from '@ui/copy/requestCards';
@@ -65,22 +69,23 @@ const askCliApprovalQuestion = (request: CliPromptRequest) =>
       : request.prompt,
   );
 
-type PromptDecision = Extract<
-  RequestDecision,
-  { action: 'approve' | 'reject' }
->;
+/** The kinds a yes or a no answers: each has a `y` in `REQUEST_ACTIONS`. */
+type PromptKind = Exclude<RequestPayload['kind'], 'userQuestion'>;
 
-/** What a typed answer decides, or that a bare "no" is asked for a note. */
-function parseApprovalAnswer(answer: string): PromptDecision | 'askFeedback' {
+/** What a typed answer says: yes, a no with the note typed after it, a
+ *  bare no, or nothing (Enter), which declines without a note. */
+function parseApprovalAnswer(
+  answer: string,
+): 'yes' | 'no' | 'empty' | { readonly note: string } {
   const trimmed = answer.trim();
   const normalized = trimmed.toLowerCase();
-  if (normalized === 'y' || normalized === 'yes') return { action: 'approve' };
-  if (normalized === '') return { action: 'reject' };
+  if (normalized === 'y' || normalized === 'yes') return 'yes';
+  if (normalized === '') return 'empty';
 
-  const rejectMatch = /^(?:n|no)(?:\s+(.+))?$/i.exec(trimmed);
-  if (rejectMatch === null) return { action: 'reject', feedback: trimmed };
-  const feedback = rejectMatch[1]?.trim();
-  return feedback ? { action: 'reject', feedback } : 'askFeedback';
+  const declineMatch = /^(?:n|no)(?:\s+(.+))?$/i.exec(trimmed);
+  if (declineMatch === null) return { note: trimmed };
+  const note = declineMatch[1]?.trim();
+  return note ? { note } : 'no';
 }
 
 function isViewDetailsAnswer(answer: string): boolean {
@@ -98,20 +103,28 @@ export const queueCliApprovalQuestion = (request: CliPromptRequest) =>
   );
 
 /** Ask about one `kind` request, in its primary action's word (`Approve?`,
- *  `Retry?`), as every host's card names it. */
+ *  `Retry?`), as every host's card names it. A yes and a no send what the
+ *  kind's `y` and `n` send on every surface (`REQUEST_ACTIONS`); a kind whose
+ *  decline is a rejection takes a note for the agent. */
 export const askApproval = Effect.fn('approvalPrompts.askApproval')(function* (
-  kind: RequestPayload['kind'],
+  kind: PromptKind,
   content: CliApprovalContent,
   hold: PromptHold,
 ) {
   const { onPromptLane } = yield* CliInvocation;
+  const takesNote = REQUEST_ACTIONS[kind].n === 'reject';
   return yield* onPromptLane(
     Effect.gen(function* () {
-      const prompt = `${requestPrimaryLabel(kind)}? ${
-        content.details
-          ? '[y/N, v view full, or n <feedback>] '
-          : '[y/N, or n <feedback>] '
-      }`;
+      const answers = [
+        'y/N',
+        ...(content.details ? ['v view full'] : []),
+        ...(takesNote ? ['n <feedback>'] : []),
+      ];
+      const prompt = `${requestPrimaryLabel(kind)}? [${
+        answers.length > 1
+          ? `${answers.slice(0, -1).join(', ')}, or ${answers.at(-1)}`
+          : answers[0]
+      }] `;
       const answer = yield* whilePrompting(
         hold,
         askCliApprovalQuestion({ summary: content.summary, prompt }),
@@ -131,19 +144,19 @@ export const askApproval = Effect.fn('approvalPrompts.askApproval')(function* (
       );
 
       const parsed = parseApprovalAnswer(answer);
-      if (parsed !== 'askFeedback') return parsed;
-      const feedback = (yield* whilePrompting(
+      const approved: RequestDecision = REQUEST_ACTIONS[kind].y;
+      if (parsed === 'yes') return approved;
+      if (parsed === 'empty' || (parsed === 'no' && !takesNote))
+        return declineDecision(kind);
+      if (parsed !== 'no') return declineDecision(kind, parsed.note);
+      const note = (yield* whilePrompting(
         hold,
         askCliApprovalQuestion({
           summary: '',
           prompt: `${REJECTION_NOTE_PROMPT} (optional, Enter to skip) `,
         }),
       )).trim();
-      const rejected: PromptDecision = {
-        action: 'reject',
-        ...(feedback && { feedback }),
-      };
-      return rejected;
+      return declineDecision(kind, note || undefined);
     }),
   ).pipe(
     Effect.catch((error) => {

@@ -3,6 +3,7 @@
 
 // Third-party imports
 import { css, html, nothing, type CSSResult, type TemplateResult } from 'lit';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import { customElement } from 'lit/decorators.js';
 
 // Local imports - shared utilities
@@ -29,8 +30,7 @@ const pluginTrustRequestPanelStyles: CSSResult = css`
     margin: var(--wa-space-2xs) 0 0;
     font-family: var(--wa-font-family-mono);
     font-size: var(--font-size-sm);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    ${preservedTextDeclarations}
   }
 `;
 

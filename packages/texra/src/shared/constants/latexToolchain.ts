@@ -196,7 +196,7 @@ interface LatexToolEntry {
  * surfaces that report from that probe, none restating a name: the health
  * report (`latexToolchainHealth`, beside the probe), the setup assistant
  * (`probe_environment`), the settings view's LaTeX status
- * (`@texra/controllers/settingsView/LatexToolingController`), and the
+ * (`@texra/controllers/settingsView/settingsToolCommands`), and the
  * dependency banner (`missingDependencyTools`, beside the probe).
  *
  * The order is the health report's row order, which `texra doctor` prints.

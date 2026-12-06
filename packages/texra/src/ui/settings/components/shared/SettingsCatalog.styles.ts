@@ -1,6 +1,9 @@
 import { css, type CSSResult } from 'lit';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
+import {
+  buttonResetDeclarations,
+  truncateDeclarations,
+} from '@ui/styles/controlStyles';
 
 export const settingsCatalogStyles: CSSResult = css`
   :host {
@@ -72,13 +75,10 @@ export const settingsCatalogStyles: CSSResult = css`
     gap: var(--wa-space-2xs);
     min-width: 0;
     padding: var(--wa-space-2xs) 0;
-    border: 0;
+    ${buttonResetDeclarations}
     border-radius: var(--border-radius-small);
     color: inherit;
-    background: transparent;
-    font: inherit;
     text-align: start;
-    cursor: pointer;
   }
   .catalog-row-text {
     display: grid;

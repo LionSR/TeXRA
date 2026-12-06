@@ -8,9 +8,9 @@ import { describe, expect } from 'vitest';
 
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
-import { attachDroppedFiles } from '@texra/controllers/mainView/MainViewDroppedFilesController';
+import { attachDroppedFiles } from '@texra/controllers/session/droppedFiles';
 
-describe('MainViewDroppedFilesController', () => {
+describe('attachDroppedFiles', () => {
   const tempDirs = useTempDirs();
 
   const workspaceWith = (files: readonly string[]) =>

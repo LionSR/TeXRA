@@ -24,13 +24,13 @@ import * as vscode from 'vscode';
 
 // Local imports - common
 import { appendTail, ensureError } from '@texra-ai/worldline/schemas';
-// Local imports - hosts
+// Local imports - the setup tools' terminal port
 import {
   TERMINAL_OUTPUT_MAX_CHARS,
   TerminalRunFailed,
   type TerminalRunRequest,
   type TerminalRunResult,
-} from '@texra/hosts/uiHosts';
+} from '@texra/tools/setup/platform';
 
 import { firstEventOrTimeout } from './vscode/vscodeEvents';
 

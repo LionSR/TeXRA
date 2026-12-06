@@ -55,7 +55,10 @@ named types; about 140 public names gained the TSDoc they lacked.
    session's own optional fields. Proposed: `Pick` them from
    `SubscriptionSession` beside `signedIn`, readonly. Sign-in surface, out
    of this sweep's scope.
-5. **The settings row constants on `./schemas` carry no TSDoc.** Thirteen
+5. **Landed 2026-12-06: `scripts/check-api-report.mjs` summarizes a row
+   written as an object literal with no comment of its own by its
+   `description`; fifteen rows on `./schemas` gained a summary.**
+   **The settings row constants on `./schemas` carry no TSDoc.** Thirteen
    rows (`MOONSHOT_REGION_SETTING`,
    `packages/harness/src/shared/state/providerSettings.ts:63`, and the
    rest) state their `title` and `description` as data, which the

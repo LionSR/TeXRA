@@ -32,7 +32,7 @@ import {
 } from '@shared/session/runtimeRequest';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import { SessionViewAccess } from '@shared/session/runHistory';
-import { SessionWorkspace } from '@shared/session/sessionWorkspace';
+import { SessionWorkspace } from './sessionWorkspace';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { isPathWithin } from '@utils/core/pathCore';
 

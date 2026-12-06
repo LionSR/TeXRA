@@ -13,6 +13,7 @@ import {
   shortPluginId,
   type ToolDependencyStatus,
 } from '@texra-ai/worldline/schemas';
+import { pluginTrustLines } from '@ui/copy/requestCards';
 
 const TOOL_DEPENDENCY_STATUS_FALLBACK_LABELS = {
   available: 'Ready',
@@ -60,6 +61,24 @@ export const PLUGINS_PAGE = Object.freeze({
     `Installed ${names.join(', ')}. Switch ${names.length === 1 ? 'it' : 'them'} on${where === undefined ? '' : ` in ${where}`} to review and trust.`,
   trustQuestion: (name: string, version: string | null) =>
     `Trust ${name}${version ? ` ${version}` : ''} and switch it on?`,
+  /** What the question shows under it: the lines a run's trust request
+   *  shows for the same plugin (`pluginTrustLines`). */
+  trustDetail: (review: {
+    readonly name: string;
+    readonly version: string | null;
+    readonly digest: string;
+    readonly path: string;
+    readonly lines: readonly string[];
+    readonly native: object | null;
+  }): readonly string[] =>
+    pluginTrustLines({
+      plugin: review.name,
+      ...(review.version !== null && { version: review.version }),
+      digest: review.digest,
+      path: review.path,
+      native: review.native !== null,
+      review: review.lines,
+    }),
   trustAction: 'Trust and switch on',
   declined: (name: string) => `${name} was not trusted, so it stays off.`,
   /** The MCP config file is edited by hand: a missing one is named. */

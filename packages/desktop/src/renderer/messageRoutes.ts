@@ -6,7 +6,7 @@
 
 import { Predicate, Result, Schema } from 'effect';
 import { hostBridge } from '@texra/shared/hostBridge';
-import type { DESKTOP_LOCAL_COMMANDS } from '../shared/desktopCommandSurface';
+import type { DesktopMainCommandId } from '../shared/desktopCommandSurface';
 import type {
   DESKTOP_LOG_COMMANDS,
   DesktopFollowLogMessageSchema,
@@ -42,7 +42,7 @@ type DesktopRequest =
         | typeof DESKTOP_LOG_COMMANDS.REQUEST_LOG
         | typeof DESKTOP_LOG_COMMANDS.COPY_LOG
         | typeof DESKTOP_LOG_COMMANDS.EXPORT_LOG
-        | (typeof DESKTOP_LOCAL_COMMANDS)[keyof typeof DESKTOP_LOCAL_COMMANDS];
+        | DesktopMainCommandId;
     };
 
 /** Ask the main process for something, checked here, at the send, against

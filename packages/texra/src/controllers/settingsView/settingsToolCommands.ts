@@ -4,14 +4,37 @@
  * LaTeX toolchain status with its install commands, and the host editor's
  * extensions and recommended settings where the host has an editor.
  */
-import { Effect, Predicate, Stream, SubscriptionRef } from 'effect';
+import {
+  Cause,
+  Effect,
+  Predicate,
+  Record,
+  Stream,
+  SubscriptionRef,
+} from 'effect';
+import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { ToolAvailability } from '@texra-ai/worldline/host';
+import { CommandDirs } from '@texra-ai/worldline/node';
 import { logFailure, ToolCatalog } from '@texra-ai/worldline/plugins';
+import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { probeLatexTools } from '@latex/latexToolchain';
+import type { EditorIntegrationShape } from '@texra/hosts/editorIntegration';
 import {
-  detectLatexSettingsStatus,
-  isAllowedLatexInstallCommand,
-} from '@texra/controllers/settingsView/LatexToolingController';
+  HOMEBREW_INSTALL_COMMAND,
+  installAdvice,
+  LATEX_DEPENDENCIES,
+  LATEX_WORKSHOP_EXT_ID,
+  PROBED_LATEX_TOOLS,
+  SCOOP_INSTALL_COMMAND,
+} from '@texra/shared/constants/latexToolchain';
+import { OsPlatformSchema, osPlatformOf } from '@texra/shared/osPlatform';
+import {
+  DEFAULT_LATEX_SETTINGS_STATUS,
+  probedToolPaths,
+  type LatexSettingsStatus,
+} from '@texra/shared/settingsView/settingsViewMessages';
+import { platformManagerInstalled } from '@texra/utils/system/toolChecks';
 import {
   buildPluginRows,
   type PluginPageRoots,
@@ -26,6 +49,72 @@ import {
   type SettingsPresentation,
   type SettingsViewInboundHandlerRegistry,
 } from './settingsHostBindings';
+
+const ALLOWED_INSTALL_COMMANDS: ReadonlySet<string> = new Set([
+  HOMEBREW_INSTALL_COMMAND,
+  SCOOP_INSTALL_COMMAND,
+  ...Object.values(LATEX_DEPENDENCIES).flatMap(({ label, installs }) =>
+    OsPlatformSchema.literals.flatMap((platform) => {
+      const { command } = installAdvice(label, installs, platform);
+      return command ? [command] : [];
+    }),
+  ),
+]);
+
+/** Whether `command` is one of the structured install commands the LaTeX
+ *  page offers; no other string from the webview reaches a terminal. */
+export function isAllowedLatexInstallCommand(command: string): boolean {
+  return ALLOWED_INSTALL_COMMANDS.has(command);
+}
+
+/**
+ * The LaTeX page's status: the tool probes, and the side of the host's
+ * editor where it has one.
+ */
+function detectLatexSettingsStatus(
+  host: EditorIntegrationShape | undefined,
+): Effect.Effect<LatexSettingsStatus, never, ChildProcessSpawner> {
+  const platform = osPlatformOf(process.platform);
+  return Effect.gen(function* () {
+    const editor = host && {
+      latexWorkshopInstalled: host.installed(LATEX_WORKSHOP_EXT_ID),
+      recommended: host.recommendedSettings(),
+    };
+    const { tools, installed: installedTools } =
+      yield* probeLatexTools(PROBED_LATEX_TOOLS);
+    const installed = Record.map(LATEX_DEPENDENCIES, ({ needs }) =>
+      needs.every((group) => group.some((tool) => installedTools.has(tool))),
+    );
+    return {
+      editor: editor ?? null,
+      installed,
+      platform,
+      paths: probedToolPaths(
+        (name) => tools.find((tool) => tool.name === name)?.path ?? null,
+      ),
+      platformManagerInstalled: platformManagerInstalled(
+        (yield* CommandDirs)(),
+      ),
+    } satisfies LatexSettingsStatus;
+  }).pipe(
+    // Every tool then reports as not installed, so the failure must not be
+    // indistinguishable from a machine with no TeX: it is logged. An
+    // interrupted detection is not a detection failure, so it propagates
+    // instead of painting the view with an all-missing status.
+    Effect.catchCause((cause) => {
+      if (Cause.hasInterrupts(cause)) return Effect.failCause(cause);
+      return logFailure(
+        SETTINGS_LOG_CHANNEL,
+        `LaTeX tooling detection failed: ${toErrorMessage(cause)}`,
+      )(cause).pipe(
+        Effect.as({
+          ...DEFAULT_LATEX_SETTINGS_STATUS,
+          platform,
+        } satisfies LatexSettingsStatus),
+      );
+    }),
+  );
+}
 
 /** The Plugins and LaTeX pages: their handlers, their pages, and the follower
  *  of the tool availability the Plugins page reads. */

@@ -2,11 +2,11 @@
 import { Effect, Layer } from 'effect';
 
 // Local imports
-import type { TerminalRunResult } from '@texra/hosts/uiHosts';
 import {
   SetupHost,
   SetupPlatform,
   type SetupPlatformShape,
+  type TerminalRunResult,
 } from '@texra/tools/setup/platform';
 
 /** `layer` with the setup plugin's services over `platform` (none of its

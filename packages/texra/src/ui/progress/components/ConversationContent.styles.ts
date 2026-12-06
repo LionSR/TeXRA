@@ -2,6 +2,7 @@
 
 // Third-party imports
 import { css, type CSSResult } from 'lit';
+import { fillColumnDeclarations } from '@ui/styles/commonViewStyles';
 import { readingColumnStyles } from '@ui/styles/surfaceStyles';
 
 /**
@@ -11,22 +12,12 @@ import { readingColumnStyles } from '@ui/styles/surfaceStyles';
  */
 export const conversationContentStyles: CSSResult = css`
   :host {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
+    ${fillColumnDeclarations}
     background: var(--wa-color-surface-default);
   }
 
   .conversation-content {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
+    ${fillColumnDeclarations}
   }
 
   .conversation-column {

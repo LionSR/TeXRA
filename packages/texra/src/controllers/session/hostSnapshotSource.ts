@@ -60,10 +60,10 @@ import { planUsageOf } from '@texra/controllers/modelAccess/subscriptionUsage/su
 import { workspaceInputFiles } from '@texra/controllers/session/workspaceFileOptions';
 import { getProviderDisplayName } from '@texra/model/providerPresentation';
 import {
-  loadModelOptions,
   readSetupModels,
   setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
+import { loadModelOptions } from '@texra/model/modelOptions';
 import { missingDependencyTools } from '@latex/latexToolchain';
 import {
   deriveOnboardingFunnelState,

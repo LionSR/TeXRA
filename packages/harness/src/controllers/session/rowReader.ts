@@ -76,6 +76,11 @@ export const READ_LISTING = `SELECT * FROM (
     JOIN event_sequence s ON s.id = u.aggregate
 ) ORDER BY "commit"`;
 
+/** Each run's newest `run.config`, as the listing indexes it, in commit
+ *  order: the run listing's configurations, which the view does not hold. */
+export const READ_LISTED_CONFIGS = `SELECT ${EVENT_COLUMNS} FROM ${LISTED}
+  WHERE e.type = 'run.config' ORDER BY e."commit"`;
+
 /** The listing key of a run's first row a projection catch-up could not
  *  read: a read of the run's listing or record selects the row, and so
  *  meets it. */
@@ -365,7 +370,7 @@ export function callCard(row: SessionRow): readonly DisplayRow[] {
       },
     ];
   }
-  const { logId, result } = row.payload;
+  const { logId, result, disposition } = row.payload;
   if (logId === null) return [];
   return [
     {
@@ -377,6 +382,7 @@ export function callCard(row: SessionRow): readonly DisplayRow[] {
           ? TOOL_CALL_STATUS.FAILED
           : TOOL_CALL_STATUS.COMPLETED,
       result,
+      ...(disposition === 'skipped' ? { skipped: true as const } : {}),
     },
   ];
 }

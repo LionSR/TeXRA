@@ -149,7 +149,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
     const runCommand = `${context.commandName} run`;
     const terminalRejection = interactiveTerminalRejection(context, 'resume', {
       headlessMessage: `Resuming opens an interactive chat; run \`${formatResumeCommand(
-        context.commandName,
+        context,
         id,
         { approvalPolicy: context.approvalPolicy },
       )}\` in a terminal. For scripting, use \`${runCommand}\`.`,

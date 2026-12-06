@@ -540,6 +540,34 @@ async function runTexraPty(written, options = {}) {
   });
 }
 
+/**
+ * Enable an installed plugin on a terminal and answer its trust question yes;
+ * a run without a terminal declines that question. Returns what it printed.
+ */
+async function enablePluginOnTerminal(name, { cwd, env }) {
+  let answered = false;
+  const result = await runTexraPty(['plugin', 'enable', name], {
+    label: `texra plugin enable ${name}`,
+    cwd,
+    env,
+    onData: (_data, pty) => {
+      if (
+        !answered &&
+        stripVTControlCharacters(pty.output).includes('and switch it on?')
+      ) {
+        answered = true;
+        pty.write('y\r');
+      }
+    },
+  });
+  const printed = stripVTControlCharacters(result.output);
+  assert(
+    answered && result.exit.exitCode === 0 && !result.exit.signal,
+    `texra plugin enable ${name} failed with exit ${result.exit.exitCode}${result.exit.signal ? ` signal ${result.exit.signal}` : ''}\noutput:\n${printed}`,
+  );
+  return printed;
+}
+
 /** Even on a real terminal, an explicit scripting flag must finish without input. */
 async function validateConfigHeadlessFlags() {
   // Compare to the actual settings for this project, including its defaults.
@@ -1165,7 +1193,7 @@ function writeArtifact(name, value) {
  * after it, told `stop_hook_active: true`, lets the run end. The reply and
  * the run's `hook.outcome` rows are the artifact.
  */
-function validateStopHookBlock() {
+async function validateStopHookBlock() {
   const cwd = makeScratch('texra-cli-stop-hook-');
   try {
     const project = echoProject(cwd);
@@ -1212,7 +1240,10 @@ if (!input.stop_hook_active)
       return result;
     };
     cli(['plugin', 'install', plugin], 'texra plugin install');
-    cli(['plugin', 'enable', 'stopgate'], 'texra plugin enable', 'y\n');
+    await enablePluginOnTerminal('stopgate', {
+      cwd: project.work,
+      env: project.ptyEnv,
+    });
     const result = cli(
       [
         'run',
@@ -1276,7 +1307,7 @@ if (!input.stop_hook_active)
  * by file name. The review, the answer and the run's offered tools are the
  * artifact.
  */
-function validatePluginProgram() {
+async function validatePluginProgram() {
   const cwd = makeScratch('texra-cli-plugin-program-');
   try {
     const project = echoProject(cwd);
@@ -1336,9 +1367,10 @@ export default async () => 'never runs';
       '--print',
     ];
     assertSuccess(cli(['plugin', 'install', plugin]), 'texra plugin install');
-    const review = cli(['plugin', 'enable', 'review-kit'], 'y\n');
-    assertSuccess(review, 'texra plugin enable');
-    const reviewText = `${review.stdout}\n${review.stderr}`;
+    const reviewText = await enablePluginOnTerminal('review-kit', {
+      cwd: project.work,
+      env: project.ptyEnv,
+    });
     const listing = cli(['plugin', 'list']);
     assertSuccess(listing, 'texra plugin list');
     const chat = cli([
@@ -1449,7 +1481,7 @@ export default async () => 'never runs';
  * `plugin_manager` (trusted already, so nothing is asked) and calls it once
  * more.
  */
-function validateNativePlugin() {
+async function validateNativePlugin() {
   const cwd = makeScratch('texra-cli-native-plugin-');
   try {
     const project = echoProject(cwd);
@@ -1505,9 +1537,10 @@ export default ({ plugins, effect }) => {
         input,
       });
     assertSuccess(cli(['plugin', 'install', plugin]), 'texra plugin install');
-    const review = cli(['plugin', 'enable', 'echoes'], 'y\n');
-    assertSuccess(review, 'texra plugin enable');
-    const reviewText = `${review.stdout}\n${review.stderr}`;
+    const reviewText = await enablePluginOnTerminal('echoes', {
+      cwd: project.work,
+      env,
+    });
     const listing = cli(['plugin', 'list']);
     assertSuccess(listing, 'texra plugin list');
     // What the plugin's code noted it did, in order.
@@ -3706,9 +3739,9 @@ async function validateCliRunArtifacts() {
   validateRunCommand();
   validateToolUseAgentRunCommand();
   validateHistoryQueryRunCommand();
-  validateStopHookBlock();
-  validatePluginProgram();
-  validateNativePlugin();
+  await validateStopHookBlock();
+  await validatePluginProgram();
+  await validateNativePlugin();
   validateSdkInlineRun();
   await validateSdkResumeApproval();
   await validateFork();

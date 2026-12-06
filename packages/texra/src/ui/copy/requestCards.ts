@@ -55,6 +55,18 @@ export const pluginTrustFacts = (
   location: `${request.path} (${shortPluginId(request.digest)})`,
 });
 
+/** What a plugin trust question shows under its ask, as plain lines:
+ *  the warning when the plugin carries native code, where it is, then what
+ *  it declares. A surface that styles the first two apart reads
+ *  `REQUEST_ASK.nativeCode` and `pluginTrustFacts` itself. */
+export const pluginTrustLines = (
+  request: PluginTrustRequest,
+): readonly string[] => [
+  ...(request.native ? [REQUEST_ASK.nativeCode] : []),
+  pluginTrustFacts(request).location,
+  ...request.review,
+];
+
 /** The noun each request kind goes by where a row names what waits on the
  *  user: the terminal's child list. */
 export const REQUEST_NOUN = Object.freeze({

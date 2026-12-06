@@ -38,7 +38,7 @@ import {
 import { appSignalStream } from '@texra-ai/worldline/host';
 import { canonicalizeWorkspaceRoot } from '@texra-ai/worldline/node';
 import { frameSubscription } from '@texra/controllers/session/SessionFramer';
-import { writeFileIfUnchanged } from '@texra/common/files/projectFileWrite';
+import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrite';
 
 import {
   BUILD_VERSION,

@@ -15,8 +15,9 @@ const RUN_STORAGE_CONCURRENCY = 32;
 /**
  * The runs a user started, newest first, each with its private record: the
  * view rebuilt cold from the log (the same `RunView` a live session holds)
- * beside the same listing's rows, already decoded by the database read: each
- * run's latest `run.config` is its configuration.
+ * beside each run's latest `run.config` as the listing indexes it, which the
+ * view does not hold. Read from the listing, not each run's facts, so a run
+ * whose facts do not read still lists, its continuation blocked.
  */
 export const listRuns = Effect.fn('listRuns')(function* (): Effect.fn.Return<
   AgentRunListingEntry[],
@@ -24,11 +25,10 @@ export const listRuns = Effect.fn('listRuns')(function* (): Effect.fn.Return<
   SessionLog | SessionViewAccess
 > {
   const log = yield* SessionLog;
-  const [view, listing] = yield* Effect.all([
+  const [view, configs] = yield* Effect.all([
     (yield* SessionViewAccess).read([]),
-    log.listing(),
+    log.configs(),
   ]);
-  const rows = Map.groupBy(listing, (row) => row.aggregateId);
   const results = yield* Effect.forEach(
     [...view.runs.values()]
       .filter((run) => run.identity.kind === 'agent' && run.parentId === null)
@@ -40,8 +40,7 @@ export const listRuns = Effect.fn('listRuns')(function* (): Effect.fn.Return<
         SessionLog
       > {
         const { id, identity } = run;
-        const own = rows.get(id) ?? [];
-        const record = own.findLast((row) => row.type === 'run.config')?.config;
+        const record = configs.get(id);
         // Registration commits `run.config` in the `run.start` batch, so an
         // agent run without an AgentConfig is corrupt: skipped loudly.
         if (identity.kind !== 'agent' || !record || !isAgentRunRecord(record)) {

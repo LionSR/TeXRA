@@ -26,7 +26,7 @@ import { WORKSPACE_STORES } from './appStateStore';
 import { databaseLayer, storeOpenElsewhere } from './databaseLayer';
 import { asideCopies } from './storeAside';
 import { storeFileName } from './storeSchema';
-import { SessionWorkspace } from '@shared/session/sessionWorkspace';
+import { SessionWorkspace } from './sessionWorkspace';
 
 /** No idle retention or explicit invalidation: the project owns its state
  *  borrow and the session graph owns its borrow until their scopes unwind. */

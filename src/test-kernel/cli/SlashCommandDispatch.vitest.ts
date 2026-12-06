@@ -45,7 +45,6 @@ function createContext(
     }),
     session: new TuiSession(),
     ...services,
-    processCwd: '/tmp/launcher',
     requestInputExit: vi.fn(),
     getApprovalPolicy: () => approvalPolicy,
     setApprovalPolicy: (policy) =>

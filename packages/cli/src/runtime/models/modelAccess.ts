@@ -9,7 +9,7 @@ import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
-import { chooseLaunchModel } from '@texra/model/setupCredentialAccess';
+import { chooseLaunchModel } from '@texra/model/modelOptions';
 
 // Local file imports
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';

@@ -632,21 +632,9 @@ const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
         return resolvedCandidate ? [resolvedCandidate.path] : [];
       }),
     );
-    /** The recorded workspace file `candidate` names, when it names one. */
-    const recordedFile = (candidate: string) => {
-      const candidateFile = resolveRunWorkspaceFilePath(record, candidate);
-      return candidateFile && recordedPaths.has(candidateFile.path)
-        ? candidateFile
-        : undefined;
-    };
-    // The CLI's history listing shows these paths under a `workspace/`
-    // prefix, so a read in that form retries against the stripped path.
-    const displayPrefix = 'workspace/';
+    const candidate = resolveRunWorkspaceFilePath(record, filePath);
     const resolved =
-      recordedFile(filePath) ??
-      (filePath.startsWith(displayPrefix)
-        ? recordedFile(filePath.slice(displayPrefix.length))
-        : undefined);
+      candidate && recordedPaths.has(candidate.path) ? candidate : undefined;
     if (!resolved) {
       return yield* new ToolError(
         `Workspace file not found: /executions/${runId}/workspace-files/${filePath}`,

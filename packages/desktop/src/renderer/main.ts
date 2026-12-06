@@ -703,14 +703,8 @@ const desktopRendererCommandActions: DesktopCommandActions = {
   showLauncher: returnToLauncher,
   showLogs: () => currentWorkbench().workbench.openKind('logs'),
   showSettings: settingsDialog.open,
-  openDesktopDocs: () => {
-    postToMain({ command: DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS });
-  },
-  openLogFolder: () => {
-    postToMain({ command: DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER });
-  },
-  openWorkspaceFolder: () => {
-    postToMain({ command: DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER });
+  runInMain: (command) => {
+    postToMain({ command });
   },
   saveFile: () => {
     currentWorkbench().saveActiveEditor();

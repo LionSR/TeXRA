@@ -9,7 +9,7 @@
  *
  * {@link jitteredExponentialBackoffMs} is a different contract: symmetric ±20 %
  * jitter under a cap, returned as a number to a caller that sleeps for
- * itself (`ModelRetryGate`, polling loops). {@link cappedBackoff} ceilings any
+ * itself (`ModelRetryGate`). {@link cappedBackoff} ceilings any
  * inner `Schedule` at a fixed maximum delay.
  */
 import { Duration, Effect, Random, Schedule } from 'effect';

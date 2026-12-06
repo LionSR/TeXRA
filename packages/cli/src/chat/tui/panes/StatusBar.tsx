@@ -16,7 +16,7 @@ import { useLiveNowMsSince } from '@cli/tui/useLiveNowMs';
 import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
 import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
-import { loadModelOptions } from '@texra/model/setupCredentialAccess';
+import { loadModelOptions } from '@texra/model/modelOptions';
 import { modelChipFacts } from '@texra/shared/model/modelPicker';
 
 import {

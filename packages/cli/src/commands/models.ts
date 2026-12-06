@@ -13,8 +13,7 @@ import {
   isModelOptionAvailable,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
-import { modelOptionsFrom } from '@texra/model/modelOptions';
-import { loadModelOptions } from '@texra/model/setupCredentialAccess';
+import { loadModelOptions, modelOptionsFrom } from '@texra/model/modelOptions';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { enabledLabel } from '@ui/copy/format';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';

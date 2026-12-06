@@ -64,6 +64,58 @@ export const truncateDeclarations: CSSResult = css`
 `;
 
 /**
+ * Text shown as it was written: its line breaks and runs of spaces stay, a
+ * line wraps at the box's edge, and a word longer than the line (a path, an
+ * id, a URL) breaks instead of overflowing. The counterpart of
+ * `truncateDeclarations` for text that must be readable whole: a command, a
+ * person's message, a tool's output.
+ */
+export const preservedTextDeclarations: CSSResult = css`
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+`;
+
+/**
+ * Drops a native `<button>`'s own border, fill and font, for a row or chip
+ * that is a button because it acts but takes its look from the rule around
+ * it. Interpolate it first: the rule's own fill, colour and type size follow.
+ */
+export const buttonResetDeclarations: CSSResult = css`
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+`;
+
+/**
+ * A square one `em` wide that centres its glyph, so an icon takes the same
+ * room whatever its glyph's own width. The rule sets `display` (`grid` or
+ * `inline-grid`) and the colour.
+ */
+export const iconBoxDeclarations: CSSResult = css`
+  flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
+  place-items: center;
+`;
+
+/**
+ * A text area that rests at `--textarea-min-height`, grows with what is
+ * typed up to `--textarea-max-height` and scrolls from there. The rule
+ * around it sets the two heights, the padding and the type.
+ */
+export const growingTextareaDeclarations: CSSResult = css`
+  box-sizing: border-box;
+  field-sizing: content;
+  height: auto;
+  min-height: var(--textarea-min-height);
+  max-height: var(--textarea-max-height);
+  overflow-x: hidden;
+  overflow-y: auto;
+  ${preservedTextDeclarations}
+`;
+
+/**
  * Available to the accessibility tree, absent from the layout, without a
  * selector. `visuallyHiddenStyles` (`commonViewStyles.ts`) is the class; a
  * rule that cannot use it interpolates this instead: Web Awesome exposes
@@ -106,10 +158,7 @@ export const buttonStyles: CSSResult = css`
      button around it (anything carrying aria-expanded) is open. */
   .disclosure-chevron {
     display: inline-grid;
-    width: 1em;
-    height: 1em;
-    flex: 0 0 1em;
-    place-items: center;
+    ${iconBoxDeclarations}
     color: var(--color-text-secondary);
   }
 

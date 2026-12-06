@@ -4,7 +4,6 @@ import { expect } from 'vitest';
 
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { Inbox } from '@agent/followUp/Inbox';
-import { SessionLog } from '@shared/session/runHistory';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   isolatedTestSession,
@@ -23,7 +22,6 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
       Effect.gen(function* () {
         const processSession = yield* isolatedTestSession();
         const parentRun = yield* publishTestRunStart(processSession);
-        yield* Context.get(processSession, SessionLog).drained;
         yield* Effect.addFinalizer(() =>
           Context.get(processSession, Inbox).closeInput(parentRun),
         );

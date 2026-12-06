@@ -1,6 +1,3 @@
-// Node imports
-import * as nodePath from 'node:path';
-
 // Third-party imports
 import { Effect, FileSystem, Schema } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
@@ -121,13 +118,14 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   const { display } = path;
   const gitignore = yield* getGitignoreMatcher(call.roots.workspace);
   const args = buildArguments(input);
-  const applyWorkspaceIgnores = !nodePath.isAbsolute(path.relative);
-  const ignoreArgs = applyWorkspaceIgnores
-    ? gitignore.ignoreFiles.flatMap((ignoreFile) => [
-        '--ignore-file',
-        ignoreFile,
-      ])
-    : [];
+  // The policy glob applies, from the same base: ripgrep reads an ignore
+  // file's rules against its own working directory, so under the workspace
+  // it runs from the workspace root, whatever directory the call works in.
+  const policy = gitignore.filesFor(path.absolute);
+  const ignoreArgs = (policy?.ignoreFiles ?? []).flatMap((ignoreFile) => [
+    '--ignore-file',
+    ignoreFile,
+  ]);
 
   // `--` ends rg option parsing so the LLM-controlled pattern can't be read as
   // a flag — e.g. `--pre=<cmd>` would run <cmd> as a preprocessor on every
@@ -149,9 +147,9 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   // interrupting the tool tears the `rg` process down instead of abandoning
   // it — parallel batches must be able to stop large-repo searches.
   const result = yield* executeCommand(command, {
-    // No `working_directory` on the call means the search runs from the
-    // session's own workspace root, which the call carries as data.
-    cwd: call.workingDirectory ?? call.roots.workspace,
+    // A call with a working directory searches an absolute path, so the
+    // paths ripgrep prints are the same from either directory.
+    cwd: policy?.root ?? call.workingDirectory ?? call.roots.workspace,
   });
 
   if (result.end._tag === 'LimitExceeded') {

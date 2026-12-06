@@ -13,13 +13,33 @@ import {
 import { IS_WINDOWS } from '@texra-ai/worldline/node';
 import type { CliOutputFormat } from '@texra/shared/cliOutputFormat';
 
+import { readCliCwd, type CliContext } from './platform/cliContext';
+
+/** What of this invocation the resume command repeats: the program's name,
+ *  the project (`--cwd`, when it is not the shell's directory) and the
+ *  skill sources (`--source`). */
+export type ResumeInvocation = Pick<
+  CliContext,
+  'commandName' | 'cwd' | 'skillSourcePaths'
+>;
+
 interface ResumeCommandOptions {
-  readonly cwd?: string;
-  readonly processCwd?: string;
-  readonly approvalPolicy?: ApprovalPolicy;
+  /** The policy in force now: a chat may have changed the one it was
+   *  launched with. */
+  readonly approvalPolicy: ApprovalPolicy;
+  /** A program's resume repeats how its output was asked for. */
   readonly outputFormat?: CliOutputFormat;
   readonly print?: boolean;
-  readonly skillSourcePaths?: readonly string[];
+}
+
+/** The shell's directory, which the command is pasted back into; undefined
+ *  once that directory is deleted, so the command names the project. */
+function shellDirectory(): string | undefined {
+  try {
+    return readCliCwd();
+  } catch {
+    return undefined;
+  }
 }
 
 /** The shell a person pastes the hint into: PowerShell on Windows. */
@@ -30,15 +50,14 @@ const shellArgument = (value: string): string =>
   Result.getOrThrow(CommandLine.quote(value, { format: SHELL_FORMAT }));
 
 export function formatResumeCommand(
-  commandName: string,
+  invocation: ResumeInvocation,
   runId: string,
   options: ResumeCommandOptions,
 ): string {
-  const cwd = options.cwd;
-  const cwdArg =
-    cwd && cwd !== options.processCwd ? ` --cwd ${shellArgument(cwd)}` : '';
+  const { commandName, cwd } = invocation;
+  const cwdArg = cwd !== shellDirectory() ? ` --cwd ${shellArgument(cwd)}` : '';
   const policyFlag =
-    options.approvalPolicy && options.approvalPolicy !== APPROVAL_POLICY_DEFAULT
+    options.approvalPolicy !== APPROVAL_POLICY_DEFAULT
       ? ` --approval-policy ${options.approvalPolicy}`
       : '';
   const outputFormatFlag =
@@ -46,7 +65,7 @@ export function formatResumeCommand(
       ? ` --output-format ${options.outputFormat}`
       : '';
   const printFlag = options.print === true ? ' --print' : '';
-  const sourceFlags = (options.skillSourcePaths ?? [])
+  const sourceFlags = invocation.skillSourcePaths
     .map((source) => ` --source ${shellArgument(source)}`)
     .join('');
   return `${commandName} resume ${runId}${cwdArg}${policyFlag}${outputFormatFlag}${printFlag}${sourceFlags}`;

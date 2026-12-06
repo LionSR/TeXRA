@@ -1,3 +1,5 @@
+import * as path from 'node:path';
+
 import { layer } from '@effect/vitest';
 import { Effect, Layer } from 'effect';
 import { expect } from 'vitest';
@@ -37,6 +39,31 @@ layer(SessionGraph.hosted)('GrepTool run', (it) => {
             ),
           ),
         ),
+    );
+
+    // ripgrep reads an `--ignore-file`'s rules against its own working
+    // directory, and the workspace's are written against its root.
+    it.effect(
+      'runs ripgrep from the workspace root for a call working in a subdirectory',
+      () => {
+        const rg = scriptedSpawnerLayer(() => ({ stdout: 'one\n' }));
+        return Effect.gen(function* () {
+          yield* GrepTool.call({ pattern: 'item' });
+
+          const [command] = rg.calls;
+          expect(command?.args).toContain('--ignore-file');
+          expect(command?.options.cwd).toBe(process.cwd());
+        }).pipe(
+          Effect.provide(
+            Layer.merge(
+              nativeToolTestLayer({
+                workingDirectory: path.join(process.cwd(), 'packages'),
+              }),
+              rg.layer,
+            ),
+          ),
+        );
+      },
     );
   });
 });

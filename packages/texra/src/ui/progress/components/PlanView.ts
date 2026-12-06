@@ -5,6 +5,7 @@
 
 // Third-party imports
 import { html, css, nothing, type TemplateResult } from 'lit';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import { customElement, property } from 'lit/decorators.js';
 
 // Local imports - shared styles
@@ -39,8 +40,7 @@ export class PlanView extends TexraElement {
       }
 
       .plan-document {
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
+        ${preservedTextDeclarations}
         unicode-bidi: plaintext;
         font-size: var(--font-size);
         line-height: var(--line-height-relaxed);

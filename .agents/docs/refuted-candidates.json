@@ -256,7 +256,7 @@
     {
       "id": "SESSION-roots-carry-rooted-fs",
       "candidate": "WorkspaceFs and StorageFs as fields of one SessionRoots value instead of context tags",
-      "why": "Ten call sites run a program over a project's files with no session of their own (withSessionFs over a WorkspaceRoots or a Pick of it: the settings view, the LaTeX preview, VS Code commands, the CLI memory commands and memory list form, the clipboard image, a run's file deletion). As fields of SessionRoots each would build the whole session roots value to hand a LaTeX helper or the memory store one rooted view, and every such program would require the session's roots: two tags deleted, the builder renamed, wider requirements, no element removed. The SessionWorkspace tag (packages/harness/src/shared/session/sessionWorkspace.ts) is the storage key of a session graph, provided as { storage } alone by the webview's session view, the read-only session reader and the project database, which hold no roots.",
+      "why": "Ten call sites run a program over a project's files with no session of their own (withSessionFs over a WorkspaceRoots or a Pick of it: the settings view, the LaTeX preview, VS Code commands, the CLI memory commands and memory list form, the clipboard image, a run's file deletion). As fields of SessionRoots each would build the whole session roots value to hand a LaTeX helper or the memory store one rooted view, and every such program would require the session's roots: two tags deleted, the builder renamed, wider requirements, no element removed. The SessionWorkspace tag (packages/harness/src/controllers/session/sessionWorkspace.ts) is the storage key of a session graph, provided as { storage } alone by the read-only session reader and the project database, which hold no roots.",
       "ruling": ".agents/docs/proposed/architecture/2026-11-07-red-flags-round-2-and-order.md#r8s-second-half-and-m8-what-landed-and-what-was-refused",
       "symbols": [
         {
@@ -343,7 +343,7 @@
       "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/G-app-controllers.md#finding-11-smaller-items-batched",
       "symbols": [
         {
-          "file": "packages/texra/src/controllers/mainView/backend/MainViewRunLaunchController.ts",
+          "file": "packages/texra/src/controllers/session/surfaceLaunch.ts",
           "symbol": "prepareSurfaceLaunch",
           "signature": "export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')( function* ( { launch, instruction }: LaunchRequest, roots: LaunchRoots, ): Effect.fn.Return<AgentConfig, Rejected | StateReadFailed, AgentCatalog> {…}, );"
         }

@@ -61,7 +61,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { sessionEventsLayer } from '@agent/runtime/sessionEventsLayer';
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
-import { SessionWorkspace } from '@shared/session/sessionWorkspace';
+import { SessionWorkspace } from '@controllers/session/sessionWorkspace';
 import {
   LocalRuntimeSource,
   sessionInputsLayer,
@@ -95,7 +95,7 @@ import { REPO_ROOT } from '@test/support/repoRoot';
 const STORE_WRITER = `
 import { Effect, Layer } from 'effect';
 import { databaseLayer } from '@controllers/session/databaseLayer';
-import { SessionWorkspace } from '@shared/session/sessionWorkspace';
+import { SessionWorkspace } from '@controllers/session/sessionWorkspace';
 import { AppNamespace } from '@utils/system/appNamespace';
 import { nodePlatformServices } from '@platform/defaults/nodeServices';
 import { Database } from '@shared/session/database';

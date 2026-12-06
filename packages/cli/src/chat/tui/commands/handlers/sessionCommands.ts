@@ -7,7 +7,7 @@ import {
   type RunView,
 } from '@texra-ai/worldline/schemas';
 import { type Session } from '@texra-ai/worldline';
-import { loadModelOptions } from '@texra/model/setupCredentialAccess';
+import { loadModelOptions } from '@texra/model/modelOptions';
 import { formatCliSessionStatus } from '@cli/chat/tui/sessionStatus';
 import {
   selectedRunId as selectedRunIdSignal,
@@ -85,9 +85,7 @@ export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
         modelAccess: option?.usageRoute,
         activeSkills,
         sessionId: run ? rootRunId.get() : undefined,
-        commandName: context.cliContext.commandName,
-        cwd: context.cliContext.cwd,
-        processCwd: context.processCwd,
+        invocation: context.cliContext,
         approvalPolicy: context.getApprovalPolicy(),
       }),
     );

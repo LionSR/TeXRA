@@ -170,7 +170,12 @@ function statusOf(
         ? 'reused'
         : 'finished';
     case TOOL_CALL_STATUS.FAILED:
-      if (result?.status === 'error' && result.name === SKIPPED_RESULT_NAME)
+      // Never run by the dispatcher, or its child stopped before answering:
+      // the two the `executions` tool's script read counts as skipped too.
+      if (
+        row.log.skipped === true ||
+        (result?.status === 'error' && result.name === SKIPPED_RESULT_NAME)
+      )
         return 'skipped';
       if (row.cutByRunEnd === true)
         return agent && child === undefined ? 'not run' : 'cancelled';

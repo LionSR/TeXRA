@@ -47,7 +47,10 @@ import {
 import { TexraElement } from '@ui/litBase';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
+import {
+  buttonResetDeclarations,
+  truncateDeclarations,
+} from '@ui/styles/controlStyles';
 import { statusMark } from '@ui/wa/statusIcons';
 import { toneVariant } from '@ui/wa/waVariant';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -121,14 +124,11 @@ export class BackgroundTasksPanel extends TexraElement {
         padding-inline-start: calc(
           var(--wa-space-xs) + var(--tree-depth, 0) * var(--wa-space-m)
         );
-        border: 0;
+        ${buttonResetDeclarations}
         border-radius: var(--border-radius-small);
-        background: transparent;
-        font: inherit;
         font-size: var(--font-size-sm);
         color: var(--wa-color-text-normal);
         text-align: start;
-        cursor: pointer;
       }
       .task-row:hover {
         background: var(--surface-hover);

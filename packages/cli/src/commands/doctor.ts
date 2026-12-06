@@ -16,7 +16,7 @@ import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { pruneStorage } from '../runtime/pruneStorage';
 
-import { loadModelOptions } from '@texra/model/setupCredentialAccess';
+import { loadModelOptions } from '@texra/model/modelOptions';
 
 import { loadConfigAndWarn } from './_helpers/loadConfigAndWarn';
 import {

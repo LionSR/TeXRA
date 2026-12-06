@@ -6,8 +6,9 @@ import {
   setReasoningLevel,
 } from '@texra-ai/worldline/host';
 import { getModelLabel } from '@texra-ai/worldline/schemas';
+import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
-import { loadModelOptions } from '@texra/model/setupCredentialAccess';
+import { loadModelOptions } from '@texra/model/modelOptions';
 import {
   modelChoiceWithEffort,
   REASONING_LEVEL_LABELS,
@@ -135,9 +136,17 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
 
 export const applyCliModelSelection = Effect.fn('applyCliModelSelection')(
   function* (model: string, context: SlashCommandContext) {
-    yield* commitChatModelChange(model.trim(), context, {
-      messages: MODEL_SWITCH_MESSAGES,
-    });
+    // Typed text takes the spellings `--model` takes (`Opus 5.5`), before
+    // the first run and after it; a name that is none of them goes on as
+    // typed and is refused by name.
+    const typed = model.trim();
+    yield* commitChatModelChange(
+      resolveKnownCliModelId(typed) ?? typed,
+      context,
+      {
+        messages: MODEL_SWITCH_MESSAGES,
+      },
+    );
   },
 );
 
