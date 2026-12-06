@@ -43,7 +43,7 @@ export class PlanView extends TexraElement {
         ${preservedTextDeclarations}
         unicode-bidi: plaintext;
         font-size: var(--font-size);
-        line-height: var(--line-height-relaxed);
+        line-height: var(--line-height-normal);
         color: var(--color-text-secondary);
         padding: var(--wa-space-3xs) 0 var(--wa-space-2xs);
       }

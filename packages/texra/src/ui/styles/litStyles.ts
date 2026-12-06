@@ -61,15 +61,11 @@ export const designTokens: CSSResult = css`
     --line-height-tight: 1;
     --line-height-heading: 1.25;
     --line-height-normal: 1.5;
-    --line-height-relaxed: 1.5;
 
     /* Both hosts supply the radius scale; do not introduce local fallbacks. */
     --border-radius: var(--wa-border-radius-s);
     --border-radius-medium: var(--wa-border-radius-m);
     --border-radius-large: var(--wa-border-radius-l);
-    /* Alias, not a step: it resolved to the same value as --border-radius and
-       the two names drifting apart is the failure mode worth preventing. */
-    --border-radius-small: var(--border-radius);
 
     /* Heights. Also host-overridable: the desktop app runs roomier controls
        than a sidebar-width editor panel can afford. */

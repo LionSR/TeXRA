@@ -28,7 +28,7 @@ export const logEntryStyles = css`
   }
 
   .log-line {
-    line-height: var(--line-height-relaxed);
+    line-height: var(--line-height-normal);
     margin: 0;
     padding: var(--wa-space-3xs) 0;
     display: block;

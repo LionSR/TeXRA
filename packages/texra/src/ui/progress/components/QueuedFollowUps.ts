@@ -63,7 +63,7 @@ export class QueuedFollowUps extends TexraElement {
         font-size: var(--font-size);
         line-height: var(--line-height-normal);
         background-color: var(--wa-color-surface-default);
-        border-radius: var(--border-radius-small);
+        border-radius: var(--border-radius);
         border: var(--border-thin) solid var(--color-border);
         min-width: 0;
       }

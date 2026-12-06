@@ -76,7 +76,7 @@ export const settingsCatalogStyles: CSSResult = css`
     min-width: 0;
     padding: var(--wa-space-2xs) 0;
     ${buttonResetDeclarations}
-    border-radius: var(--border-radius-small);
+    border-radius: var(--border-radius);
     color: inherit;
     text-align: start;
   }

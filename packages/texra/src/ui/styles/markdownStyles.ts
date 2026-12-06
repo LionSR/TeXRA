@@ -131,7 +131,7 @@ export const markdownStyles: CSSResult = css`
 
   /* Radius only — the ring comes from focusRingStyles. */
   .markdown-content .latex-ref:focus-visible {
-    border-radius: var(--border-radius-small);
+    border-radius: var(--border-radius);
   }
 
   /* Links in prose underline at rest — link hue alone is not a reliable

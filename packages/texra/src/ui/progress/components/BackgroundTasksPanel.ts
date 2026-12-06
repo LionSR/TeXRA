@@ -125,7 +125,7 @@ export class BackgroundTasksPanel extends TexraElement {
           var(--wa-space-xs) + var(--tree-depth, 0) * var(--wa-space-m)
         );
         ${buttonResetDeclarations}
-        border-radius: var(--border-radius-small);
+        border-radius: var(--border-radius);
         font-size: var(--font-size-sm);
         color: var(--wa-color-text-normal);
         text-align: start;

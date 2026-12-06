@@ -26,7 +26,7 @@ export class CompactionActivity extends TexraElement {
         gap: var(--wa-space-2xs);
         min-width: 0;
         padding: var(--wa-space-2xs) var(--wa-space-xs);
-        border-radius: var(--border-radius-small);
+        border-radius: var(--border-radius);
         background: var(--wa-color-surface-raised);
         color: var(--wa-color-text-normal);
         font-size: var(--font-size-sm);
