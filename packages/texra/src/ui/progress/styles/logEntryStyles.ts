@@ -1,5 +1,6 @@
 // Third-party imports
 import { css } from 'lit';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 
 /**
  * Base log entry styles for log lines, banners, and common elements.
@@ -31,11 +32,7 @@ export const logEntryStyles = css`
     margin: 0;
     padding: var(--wa-space-3xs) 0;
     display: block;
-    white-space: pre-wrap;
-    /* anywhere breaks only what cannot fit (long paths, ids, URLs); break-all
-       split ordinary prose mid-word on every wrap. The terminal variant below
-       already made this trade for the same reason. */
-    overflow-wrap: anywhere;
+    ${preservedTextDeclarations}
     content-visibility: auto;
     contain-intrinsic-size: auto 24px;
   }

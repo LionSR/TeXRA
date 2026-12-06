@@ -1,6 +1,7 @@
 /** Component-scoped styles for {@link RetryRequestPanel} (retry requests). */
 
 import { css, type CSSResult } from 'lit';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 
 export const retryRequestPanelStyles: CSSResult = css`
   /* No local clip. A max-height of 4em with overflow hidden cut the message
@@ -26,8 +27,7 @@ export const retryRequestPanelStyles: CSSResult = css`
     padding: 0 var(--wa-space-2xs) var(--wa-space-2xs);
     font-family: var(--wa-font-family-mono);
     font-size: var(--font-size-xs);
-    white-space: pre-wrap;
-    word-break: break-word;
+    ${preservedTextDeclarations}
     max-height: 12em;
     overflow-y: auto;
   }

@@ -64,6 +64,18 @@ export const truncateDeclarations: CSSResult = css`
 `;
 
 /**
+ * Text shown as it was written: its line breaks and runs of spaces stay, a
+ * line wraps at the box's edge, and a word longer than the line (a path, an
+ * id, a URL) breaks instead of overflowing. The counterpart of
+ * `truncateDeclarations` for text that must be readable whole: a command, a
+ * person's message, a tool's output.
+ */
+export const preservedTextDeclarations: CSSResult = css`
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+`;
+
+/**
  * Available to the accessibility tree, absent from the layout, without a
  * selector. `visuallyHiddenStyles` (`commonViewStyles.ts`) is the class; a
  * rule that cannot use it interpolates this instead: Web Awesome exposes

@@ -2,6 +2,7 @@
 
 // Third-party imports
 import { css, html, type CSSResult, type TemplateResult } from 'lit';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import { customElement } from 'lit/decorators.js';
 
 // Local imports - shared styles
@@ -20,8 +21,7 @@ const planApprovalRequestPanelStyles: CSSResult = css`
     margin: var(--wa-space-2xs) 0;
     color: var(--wa-color-text-normal);
     line-height: var(--line-height-normal);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    ${preservedTextDeclarations}
   }
 
   .plan-request__goal-explanation {

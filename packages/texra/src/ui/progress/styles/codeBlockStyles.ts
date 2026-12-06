@@ -1,5 +1,6 @@
 // Third-party imports
 import { css } from 'lit';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 
 // Local imports - shared styles
 
@@ -48,9 +49,7 @@ export const codeBlockStyles = css`
 
   .code-block pre.tool-command-input {
     overflow-x: hidden;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+    ${preservedTextDeclarations}
   }
 
   .code-block pre.tool-command-input code,
