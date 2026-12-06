@@ -25,6 +25,7 @@ import {
   type RunInput,
   type RunParent,
   type RunProvenance,
+  type ScriptCallPayload,
   type SessionRow,
   type SessionRowDraft,
   STRUCTURED_OUTPUT_TOOL_NAME,
@@ -84,12 +85,13 @@ export type RunFacts = {
    *  shifts the indices of one still waiting. */
   readonly contextEdits: readonly ContextReplace[];
   /** Each call a response issued, and each call a script of it issued, by
-   *  {@link callKey}: its tool and card, and the response that issued it (a
-   *  script's call: its script's) with that row's commit and seq. */
+   *  {@link callKey}: its tool and card (none for a script's host
+   *  function), and the response that issued it (a script's call: its
+   *  script's) with that row's commit and seq. */
   readonly calls: Readonly<
     Record<
       string,
-      Pick<DispatchFacts, 'toolName' | 'logId'> &
+      Pick<DispatchFacts | ScriptCallPayload, 'toolName' | 'logId'> &
         Pick<SessionRow, 'commit' | 'seq'> & { readonly responseId: string }
     >
   >;

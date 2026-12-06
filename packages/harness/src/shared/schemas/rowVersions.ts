@@ -159,7 +159,8 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'model.message': Object.freeze({ version: 2, listing: 'none' }),
     'context.edit': Object.freeze({ version: 2, listing: 'none' }),
     'tool.intent': Object.freeze({ ...V1, listing: 'none' }),
-    'script.call': Object.freeze({ ...V1, listing: 'none' }),
+    // v2: a script's host function's call names no card (`logId` null).
+    'script.call': Object.freeze({ version: 2, listing: 'none' }),
     // v3: no `duplicate` disposition. v4: a script's host function
     // (`searchTools()`, `describeTool()`) answers in `value`, not `output`.
     'tool.result': Object.freeze({ version: 4, listing: 'none' }),

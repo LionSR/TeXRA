@@ -143,6 +143,15 @@ interface Call {
   readonly stage: string | null;
 }
 
+/** A call that opens a card when its body starts: every call but a
+ *  script's host function's, which answers from the catalog. */
+type CardCall = Call & {
+  readonly fact:
+    | DispatchFacts
+    | (ScriptCallPayload & { readonly logId: string });
+};
+const opensCard = (call: Call): call is CardCall => call.fact.logId !== null;
+
 /** The `script.call` a call carries, or null for a response's own. */
 const scriptOf = (fact: Call['fact']): ScriptCallPayload | null =>
   'scriptCallId' in fact ? fact : null;
@@ -256,7 +265,7 @@ const commit = (
 
 /** The card a call opens over input `on`: its tool's own card for that
  *  input, in the section of the script that issued it. */
-const cardOf = ({ dispatch, fact }: Call, on: unknown) => {
+const cardOf = ({ dispatch, fact }: CardCall, on: unknown) => {
   const script = scriptOf(fact);
   return {
     logId: fact.logId,
@@ -334,7 +343,7 @@ const skipCall = (
  * is an error result; interruption leaves none.
  */
 const finishCall = Effect.fn('toolUse.finishCall')(function* (
-  call: Call,
+  call: CardCall,
   place: Pick<RunCallShape, 'script' | 'scriptCalls'>,
   ended = false,
 ): Effect.fn.Return<void, InvokeError, AgentRunServices> {
@@ -701,8 +710,9 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
   };
 
   /** Finishes `op`: from its rows when they finished it; else by `answer`,
-   *  one of the script's host functions, recorded with no card; else by
-   *  running its tool through the per-call program. */
+   *  one of the script's host functions, recorded with no card (its
+   *  `script.call` names none); else by running its tool through the
+   *  per-call program. */
   const answerScriptCall = Effect.fn('toolUse.scriptCall')(function* (
     op: ScriptOp,
     answer?: () => ToolResultPayload['result'],
@@ -729,7 +739,7 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
       toolName: op.name,
       input,
       replay: answer !== undefined ? 'safe' : (tool?.replay ?? 'unsafe'),
-      logId: crypto.randomUUID(),
+      logId: answer === undefined ? crypto.randomUUID() : null,
       section: op.section,
     };
     const call: Call = { dispatch, fact, input, stage: script.logId };
@@ -745,6 +755,12 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
         result,
         attachments: [],
       });
+    } else if (!opensCard(call)) {
+      // A host function's call commits with its answer, so its rows
+      // never leave it unfinished.
+      return yield* Effect.die(
+        new Error(`Script call ${callId} names no card and has no result.`),
+      );
     } else
       yield* inLane(
         op.seq,

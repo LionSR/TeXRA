@@ -17,7 +17,11 @@
 import { Result } from 'effect';
 
 import { assistantMessageFromResult } from '@texra-ai/llm';
-import { addUsage, type DispatchFacts } from '@shared/schemas';
+import {
+  addUsage,
+  type DispatchFacts,
+  type ScriptCallPayload,
+} from '@shared/schemas';
 import { byId, copyById, ownCopy, type BatchCopies } from './runRows';
 import {
   callKey,
@@ -122,7 +126,10 @@ const withCall = (
 const withIssued = (
   copies: BatchCopies,
   state: RunState,
-  issued: readonly Pick<DispatchFacts, 'callId' | 'toolName' | 'logId'>[],
+  issued: readonly Pick<
+    DispatchFacts | ScriptCallPayload,
+    'callId' | 'toolName' | 'logId'
+  >[],
   at: Omit<RunState['calls'][string], 'toolName' | 'logId'>,
 ): RunState => {
   const calls = ownCopy(copies, state.calls, copyById);
