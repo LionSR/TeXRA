@@ -53,6 +53,21 @@ export const captionDeclarations: CSSResult = css`
 `;
 
 /**
+ * A column that takes the room its flex parent has left and clips at its own
+ * edge, so that a child inside it scrolls and the page does not. Each level
+ * between the view's root and its scroller needs it: one level without
+ * `min-height: 0` lets the content push the whole chain taller.
+ */
+export const fillColumnDeclarations: CSSResult = css`
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+`;
+
+/**
  * A page's one title: the welcome page, a new task, a Settings page, the
  * desktop's empty workspace. Interpolate it into the rule that places the
  * heading; the desktop's light DOM uses {@link pageTitleStyles}.
