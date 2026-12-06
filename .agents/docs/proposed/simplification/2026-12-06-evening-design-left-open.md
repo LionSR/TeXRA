@@ -181,3 +181,104 @@ surface and the snapshot was left in it.
 - **`DesktopProjectFacts.display`**: three main-process readers use its
   name; with item 1 open, removing it now would be undone when the name
   moves to main's records.
+
+## Tool calls
+
+Scope: how a tool call is dispatched, recorded and shown: the dispatch
+(`packages/harness/src/agent/runtime/loop/toolUseDispatch.ts`), the
+`executions` tool (`packages/harness/src/tools/ExecutionsTool.ts`,
+`packages/harness/src/tools/executions/`,
+`packages/harness/src/tools/executionFormatters.ts`), the tool contract
+(`packages/harness/src/tools/core/`) and the transcript's view of a call
+(`packages/harness/src/shared/transcript/toolRowModel.ts`,
+`toolRowSections.ts`, `scriptStage.ts`, `callCard` in
+`packages/harness/src/controllers/session/rowReader.ts`). Read against
+`main` at `f2b86be`.
+
+The problem behind what landed: a fact about one call (whether a script's
+call opens a card, whether it was skipped, how its result reads) decided in
+more places than own it, and helpers written for one reader in another file.
+
+Landed:
+
+- A script's host function's call (`searchTools()`, `describeTool()`)
+  records its `script.call` with no card (`logId` null, `script.call` v2);
+  `scriptRunCalls` drops the calls that name none instead of matching the
+  realm's `name()` spelling, and the history query indexes no card for them
+  (item 1 of the 2026-12-03 evening note's sandbox section).
+- `readsSkipped` (`packages/harness/src/shared/schemas/toolResult.ts`) is
+  the one rule for a skipped script call; the `executions` tool's script
+  read and the transcript's stage both ask it.
+- A result's attachment mentions are written in `resultContent`, the one
+  reader of `formatAttachmentSummary`, which is gone with its two
+  impossible fallbacks.
+- The `executions` summary is written in `showSummary`: the four
+  single-caller formatters and `pathsFor` are gone.
+- The `executions` handlers take the calling run's id and read
+  `RunRegistry` where they use it: `RunToolContext` and
+  `awaitStatusChange` (one caller) are gone. The 2026-11-07 pass-through
+  lens left the context as built once per call; its second field was a
+  service every handler's context already serves.
+- `sendToRun` always has a sending run: its three user branches are gone.
+- The plugin manager, the diagnostics tool and `formatFileView` answer
+  through `executed()`; `FileViewResult` is gone.
+
+Open, in the order worth taking:
+
+1. **A failed call's text has two writers.** `defineTool`'s catch writes
+   `Invalid input:\n…` and falls back to `Tool execution failed.`
+   (`packages/harness/src/tools/core/definition.ts:128`, `:133`); the
+   dispatch's catch, for a tool that is not a `defineTool` (an MCP
+   server's tool, a native plugin's) or a guard that fails, writes
+   `<tool>: Invalid parameters:\n…` and `Tool run failed.`
+   (`packages/harness/src/agent/runtime/loop/toolUseDispatch.ts:188`,
+   `:507`). One wording, owned by the dispatch (the tool boundary), would
+   let `defineTool` fail with the error and keep only its crash log. It
+   changes what the model reads for one of the two paths, so it needs the
+   wording decided first.
+2. **A result is decoded twice on its way to its row.**
+   `extractToolAttachments`
+   (`packages/harness/src/tools/core/toolAttachmentExtraction.ts`, one
+   caller) decodes `ToolResultSchema` and strips `bytes` by hand, and
+   `storedResult` (`toolUseDispatch.ts:181`) decodes the result again with
+   `FinishedToolResultSchema`, which strips the same fields. The hand
+   projection also drops an empty attachment `description` (`:61`) that
+   the second decode would keep, and its `checkFacts` default (`:33`)
+   exists for the dispatch's fallback call (`toolUseDispatch.ts:527`),
+   which decodes an error literal only to get empty lists back. Proposed:
+   one decode at the tool boundary, with the PostToolUse hooks reading the
+   stored shape; check first whether a hook reads an attachment's
+   `bytes`.
+3. **The transcript restates the timeouts the tools enforce.**
+   `TOOL_DEFAULT_TIMEOUTS`
+   (`packages/harness/src/shared/transcript/toolRowModel.ts:333`) names the
+   `bash` and `executions` defaults, with an `executions` special case
+   (`:351`). The card a tool states (`definition.card`) could carry the
+   limit the tool applies, which would delete the table; it adds a field
+   to the `tool.intent` card, so it needs a row version and a decision on
+   whether a plugin's tool states one.
+4. **Three spellings of a finished script call.** The row read says
+   `completed` (`packages/harness/src/agent/runtime/scriptRun.ts:48`), the
+   tally `ok`, the stage `finished` (`scriptStage.ts:161`). The skip rule
+   is shared now; the words reach the model (`scriptCallsView`) and the
+   hosts, so unifying them is a copy decision.
+
+Checked and left:
+
+- **`handlerFor` in `ExecutionsTool.ts:274`**: the generic keeps an
+  action's handler paired with its input without a cast.
+- **The seven `executions` modules** (`send.ts`, `scriptCallsView.ts`,
+  `queryAction.ts`, `executionListing.ts`, `processOutput.ts`,
+  `runGeneratedFiles.ts`, `toolInput.ts`): one consumer each but each a
+  route's own handler or the input schema; folding them into the tool
+  moves lines without deleting any. `listRunGeneratedFiles` is public (the
+  CLI reads it).
+- **The opening `tool.start` for a call that ends before its body**
+  (`toolUseDispatch.ts`, `opening`): the one stored card row the
+  "Event channels and cards" contract allows.
+- **`commitResult`'s `card` default**: its two callers differ (a skip
+  closes the card an attempt opened; a host function's answer has none).
+- **`dispatchSections`' `holdsOutput`** and **`callCard`'s array of at
+  most one row**: recorded and left on 2026-12-02; nothing changed.
+- **`Dispatch.run` and `Dispatch.session`**: recorded and left on
+  2026-12-01; the door's `FiberMap` runtime still does not name `AgentRun`.
