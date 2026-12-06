@@ -9,16 +9,16 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 ### Breaking Changes
 
 - **`--no-input` no longer blocks commands and edits.** It still makes a
-  command run without prompting, as `--print` does, but it used to set the
-  approval policy to Block as well. The policy now comes from
+  command run without prompting, as `--print` does, but it used to block
+  commands and edits as well. The policy now comes from
   `--approval-policy`, `TEXRA_APPROVAL_POLICY` or your settings, as for any
-  other command; pass `--approval-policy never` to block.
+  other command.
 
 - **Agents no longer ask before running commands or editing files.** The
   approval policy now defaults to Auto-approve. Set it to **Ask** in
   Settings → General → Approval (or `/approval` in the terminal) to review
-  each command and edit as before, or to **Block** to refuse them. A policy
-  you already chose is kept.
+  each command and edit as before. A policy you already chose is kept, except
+  Block, which is gone: a saved Block policy is read as Ask, with a warning.
 
 - **Memory is two folders of Markdown files, with no memory tool.** An
   agent reads and writes its notes with its ordinary file tools, and is
@@ -162,7 +162,7 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   the built-in teams, saved custom teams and the desktop's team dialog are
   gone. Ask the assistant instead: it splits a large job across helper
   agents and programs.
-- **One approval setting.** A run's approval policy (Block, Ask,
+- **One approval setting.** A run's approval policy (Ask or
   Auto-approve) decides whether shell commands, file edits, delegations and
   coding-agent launches ask first; under Ask each asks unless you granted it
   for the task on a request card. `requireEditApproval`,
