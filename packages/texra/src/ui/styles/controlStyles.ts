@@ -76,6 +76,18 @@ export const preservedTextDeclarations: CSSResult = css`
 `;
 
 /**
+ * Drops a native `<button>`'s own border, fill and font, for a row or chip
+ * that is a button because it acts but takes its look from the rule around
+ * it. Interpolate it first: the rule's own fill, colour and type size follow.
+ */
+export const buttonResetDeclarations: CSSResult = css`
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+`;
+
+/**
  * A text area that rests at `--textarea-min-height`, grows with what is
  * typed up to `--textarea-max-height` and scrolls from there. The rule
  * around it sets the two heights, the padding and the type.

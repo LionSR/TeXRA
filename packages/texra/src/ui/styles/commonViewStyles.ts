@@ -7,6 +7,7 @@ import {
   focusRingStyles,
   formControlStyles,
   iconSurfaceStyles,
+  buttonResetDeclarations,
   settingsRowStyles,
   truncateDeclarations,
   visuallyHiddenDeclarations,
@@ -392,9 +393,7 @@ export const commonViewStyles: CSSResult = css`
      wa-button is inline-flex and would break the line); drop its box. */
   button.clickable-link {
     padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
+    ${buttonResetDeclarations}
   }
 
   .detail-list {
