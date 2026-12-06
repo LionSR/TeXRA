@@ -52,10 +52,7 @@ import {
   type PerKeyLane,
   withPerKeyLane,
 } from '@texra-ai/worldline/plugins';
-import type {
-  DiagnosticSeverity,
-  GenericDiagnostic,
-} from '@texra/tools/diagnosticFormatting';
+import type { GenericDiagnostic } from '@texra/tools/diagnosticFormatting';
 import type { LeanServerInfo } from '../leanServerInfo';
 import {
   LeanFileUnreadable,
@@ -69,7 +66,8 @@ const LOG_CHANNEL = 'lean.direct';
 const LspDiagnosticSchema = Schema.Struct({
   range: LspRangeSchema,
   message: Schema.String,
-  severity: Schema.optional(Schema.Finite),
+  // LSP `DiagnosticSeverity`: Error=1, Warning=2, Information=3, Hint=4.
+  severity: Schema.optional(Schema.Literals([1, 2, 3, 4])),
 });
 type LspDiagnostic = typeof LspDiagnosticSchema.Type;
 
@@ -609,16 +607,14 @@ const make = (
     });
   }).pipe(Effect.withSpan('LeanServer.make'));
 
+const FROM_LSP_SEVERITY = { 1: 0, 2: 1, 3: 2, 4: 3 } as const;
+
 function toLeanDiagnostic(d: LspDiagnostic): GenericDiagnostic {
   return {
-    // LSP `DiagnosticSeverity` (Error=1, Warning=2, Information=3, Hint=4)
-    // is the VS Code numeric severity (Error=0 … Hint=3) that
-    // `GenericDiagnostic` uses, shifted by one: translate so Lean's
+    // The LSP severity is the VS Code numeric severity (Error=0 … Hint=3)
+    // that `GenericDiagnostic` uses, shifted by one: translate so Lean's
     // diagnostics format as the LaTeX ones do. Default to Error if absent.
-    // No clamp above: an out-of-range value reads as an unknown severity
-    // downstream (SEVERITY_CONFIG's lookup), as it always has.
-    // cast: LSP severities are 1-4, so the shift lands in 0-3.
-    severity: Math.max(0, (d.severity ?? 1) - 1) as DiagnosticSeverity,
+    severity: FROM_LSP_SEVERITY[d.severity ?? 1],
     message: d.message,
     range: d.range,
   };

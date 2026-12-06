@@ -29,62 +29,29 @@ export const GenericDiagnosticSchema = Schema.Struct({
 export type GenericDiagnostic = typeof GenericDiagnosticSchema.Type;
 export type DiagnosticSeverity = GenericDiagnostic['severity'];
 
-/** Counts of diagnostics by severity level */
-interface SeverityCounts {
-  errors: number;
-  warnings: number;
-  info: number;
-  hints: number;
-}
-
-// Severity constants matching vscode.DiagnosticSeverity values
-const SEVERITY_ERROR = 0;
-const SEVERITY_WARNING = 1;
-const SEVERITY_INFO = 2;
-const SEVERITY_HINT = 3;
-
 /**
- * Unified severity metadata for labels, counting, and formatting. The
- * `countKey` doubles as the plural label ('info' stays 'info'), and numeric
- * keys iterate in ascending order so `Object.values` gives formatting order.
- * `sectionTitle` is the markdown section a severity belongs to; info and hint
- * deliberately share one.
+ * Each severity's label, its plural and the markdown section it belongs to,
+ * indexed by severity (Error=0 … Hint=3), which is also formatting order;
+ * info and hint deliberately share a section.
  */
-const SEVERITY_CONFIG: Record<
-  DiagnosticSeverity,
-  { label: string; countKey: keyof SeverityCounts; sectionTitle: string }
-> = {
-  [SEVERITY_ERROR]: {
-    label: 'error',
-    countKey: 'errors',
-    sectionTitle: 'Errors',
-  },
-  [SEVERITY_WARNING]: {
-    label: 'warning',
-    countKey: 'warnings',
-    sectionTitle: 'Warnings',
-  },
-  [SEVERITY_INFO]: {
-    label: 'info',
-    countKey: 'info',
-    sectionTitle: 'Info/Hints',
-  },
-  [SEVERITY_HINT]: {
-    label: 'hint',
-    countKey: 'hints',
-    sectionTitle: 'Info/Hints',
-  },
-};
+const SEVERITY_CONFIG = [
+  { label: 'error', plural: 'errors', sectionTitle: 'Errors' },
+  { label: 'warning', plural: 'warnings', sectionTitle: 'Warnings' },
+  { label: 'info', plural: 'info', sectionTitle: 'Info/Hints' },
+  { label: 'hint', plural: 'hints', sectionTitle: 'Info/Hints' },
+] as const satisfies Record<DiagnosticSeverity, object>;
+
+const SEVERITIES = [0, 1, 2, 3] as const satisfies DiagnosticSeverity[];
+
+/** How many diagnostics each severity has, indexed by severity. */
+type SeverityCounts = [number, number, number, number];
 
 /** Count diagnostics by severity level. */
 export function countBySeverity(
   diagnostics: readonly GenericDiagnostic[],
 ): SeverityCounts {
-  const counts: SeverityCounts = { errors: 0, warnings: 0, info: 0, hints: 0 };
-  for (const d of diagnostics) {
-    const config = SEVERITY_CONFIG[d.severity];
-    if (config) counts[config.countKey]++;
-  }
+  const counts: SeverityCounts = [0, 0, 0, 0];
+  for (const d of diagnostics) counts[d.severity]++;
   return counts;
 }
 
@@ -93,11 +60,12 @@ export function countBySeverity(
  * Example: "3 errors, 2 warnings, 1 hint"
  */
 export function formatCounts(counts: SeverityCounts): string {
-  const parts = Object.values(SEVERITY_CONFIG)
-    .filter(({ countKey }) => counts[countKey] > 0)
-    .map(({ label, countKey }) =>
-      formatResultCount(counts[countKey], label, countKey),
-    );
+  const parts = SEVERITIES.filter((severity) => counts[severity] > 0).map(
+    (severity) => {
+      const { label, plural } = SEVERITY_CONFIG[severity];
+      return formatResultCount(counts[severity], label, plural);
+    },
+  );
   return parts.length > 0 ? parts.join(', ') : 'No issues';
 }
 
@@ -113,7 +81,7 @@ export function formatMessageList(
   return diagnostics
     .map((d) => {
       const line = d.range.start.line + 1;
-      const label = SEVERITY_CONFIG[d.severity]?.label ?? 'unknown';
+      const label = SEVERITY_CONFIG[d.severity].label;
       return `  ${line}: [${label}] ${d.message}`;
     })
     .join('\n');
@@ -130,11 +98,9 @@ export function formatMessageList(
 export function formatGroupedSections(
   diagnostics: readonly GenericDiagnostic[],
 ): string {
-  // A diagnostic with an unrecognized severity groups under `undefined` and is
-  // deliberately dropped: only the three known section titles are rendered.
   const bySectionTitle = Map.groupBy(
     diagnostics,
-    (d) => SEVERITY_CONFIG[d.severity]?.sectionTitle,
+    (d) => SEVERITY_CONFIG[d.severity].sectionTitle,
   );
   const sections: Array<[title: string, items: GenericDiagnostic[]]> = [
     'Errors',
