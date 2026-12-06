@@ -27,7 +27,11 @@ import { openBuilt, type ShowBuilt } from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import { eventStream, tokenCancelled } from '@frontend/vscode/vscodeEvents';
+import {
+  eventStream,
+  scopedDisposable,
+  tokenCancelled,
+} from '@frontend/vscode/vscodeEvents';
 import { sectionCountLabel } from '@ui/copy/runStatus';
 import {
   fromHost,
@@ -323,11 +327,8 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     // One listing per burst of creates and deletes: a checkout that adds
     // a thousand files lists the workspace once, not a thousand times.
     const filesChanged = Stream.unwrap(
-      Effect.acquireRelease(
-        Effect.sync(() =>
-          vscode.workspace.createFileSystemWatcher(filePattern),
-        ),
-        (fileWatcher) => Effect.sync(() => fileWatcher.dispose()),
+      scopedDisposable(() =>
+        vscode.workspace.createFileSystemWatcher(filePattern),
       ).pipe(
         Effect.map((fileWatcher) =>
           Stream.merge(
@@ -469,13 +470,10 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         .pipe(Effect.mapError((cause) => hostFailed('attach', cause)));
       if (closed()) return;
       surface.attached = attached;
-      yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          view.webview.onDidReceiveMessage((message) => {
-            this.fork(attached.receive(message));
-          }),
-        ),
-        (listener) => Effect.sync(() => listener.dispose()),
+      yield* scopedDisposable(() =>
+        view.webview.onDidReceiveMessage((message) => {
+          this.fork(attached.receive(message));
+        }),
       ).pipe(Scope.provide(scope));
       // The template is read off this tick (it never fails: a failed render
       // is a reported error page); a port closed before it lands paints
