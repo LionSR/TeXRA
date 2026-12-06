@@ -5,7 +5,7 @@
  */
 
 // Third-party imports
-import { Array as Arr, Effect, type FileSystem, Option } from 'effect';
+import { Effect, type FileSystem } from 'effect';
 
 // Local imports
 import { IS_WINDOWS, runsInWsl } from '@texra-ai/worldline/node';
@@ -13,26 +13,17 @@ import { toErrorMessage, causeChain } from '@texra-ai/worldline/schemas';
 import { ToolProbeFailed } from '@texra-ai/worldline/plugins';
 import { hasPackageManager } from '@texra/utils/system/toolChecks';
 import { commandDirs } from '@texra/platform/defaults/commandDirs';
-import {
-  SYSTEM_PACKAGE_MANAGERS,
-  type SystemPackageManager,
-} from '@texra/shared/constants/latexToolchain';
 import { isModuleNotFoundError } from './vendorPackages';
 
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-/** The commands that install a CLI: `default` anywhere, a system package
- *  manager's where that manager is installed, `win32` on Windows. */
-export type InstallCommands = Partial<
-  Record<SystemPackageManager | 'win32', string>
-> & { readonly default: string };
-
-const INSTALL_PLACES = {
-  brew: 'Homebrew',
-  apt: 'Debian/Ubuntu',
-  scoop: 'Scoop',
-  win32: 'Windows',
-} as const satisfies Record<SystemPackageManager | 'win32', string>;
+/** The commands that install a CLI: `brew` where Homebrew is installed,
+ *  `win32` on Windows, `default` anywhere else. */
+export interface InstallCommands {
+  readonly default: string;
+  readonly brew: string;
+  readonly win32: string;
+}
 
 /**
  * Every command in `commands`, one indented line each, labeled with where it
@@ -40,18 +31,14 @@ const INSTALL_PLACES = {
  * install button and the status line choose from.
  */
 export function installCommandLines(commands: InstallCommands): string {
-  const rows: [string, string][] = [
-    [commands.default, commands.win32 == null ? '' : 'macOS, Linux'],
-  ];
-  for (const place of [...SYSTEM_PACKAGE_MANAGERS, 'win32'] as const) {
-    const command = commands[place];
-    if (command != null) rows.push([command, INSTALL_PLACES[place]]);
-  }
+  const rows = [
+    [commands.default, 'macOS, Linux'],
+    [commands.brew, 'Homebrew'],
+    [commands.win32, 'Windows'],
+  ] as const;
   const width = Math.max(...rows.map(([command]) => command.length));
   return rows
-    .map(([command, place]) =>
-      place === '' ? `  ${command}` : `  ${command.padEnd(width)}  (${place})`,
-    )
+    .map(([command, place]) => `  ${command.padEnd(width)}  (${place})`)
     .join('\n');
 }
 
@@ -131,26 +118,20 @@ export const probeSdkBinaryStatus = Effect.fn('probeSdkBinaryStatus')(
  * installed TeXRA from a .dmg or .exe often do not have. When the system
  * package manager also ships the CLI, offer that command instead.
  *
- * `win32` takes precedence over any package manager: a global npm install
- * leaves only shell shims on Windows, which TeXRA cannot spawn (see
- * vendorPackages.ts), so a CLI with a Windows installer uses it.
+ * `win32` takes precedence on Windows: a global npm install leaves only
+ * shell shims there, which TeXRA cannot spawn (see vendorPackages.ts).
  *
- * Only managers this command map names are probed, so a Linux box with both
- * apt and Linuxbrew still gets the brew command rather than npm.
+ * Homebrew is the one manager probed, so a Linux box with both apt and
+ * Linuxbrew gets the brew command rather than npm.
  *
  * Definitions call this from an `actions` getter so the probe stays
  * lazy: it runs when an install action or a "not found" status reads the
  * command.
  */
 export function preferredInstallCommand(commands: InstallCommands): string {
-  if (commands.win32 != null && IS_WINDOWS) return commands.win32;
+  if (IS_WINDOWS) return commands.win32;
   // A getter holds no runtime to read `CommandDirs` from.
-  const appDirs = commandDirs();
-  const found = Arr.findFirst(SYSTEM_PACKAGE_MANAGERS, (manager) => {
-    const command = commands[manager];
-    return command != null && hasPackageManager(manager, appDirs)
-      ? Option.some(command)
-      : Option.none();
-  });
-  return Option.getOrElse(found, () => commands.default);
+  return hasPackageManager('brew', commandDirs())
+    ? commands.brew
+    : commands.default;
 }
