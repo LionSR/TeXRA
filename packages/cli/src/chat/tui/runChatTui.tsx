@@ -78,7 +78,6 @@ import {
   rootRunId,
   selectedRunId as selectedRunIdSignal,
   startChat,
-  patchSessionMeta,
   sessionViewFailure as sessionViewFailureSignal,
   sessionMeta as sessionMetaSignal,
   setTransientNotice,
