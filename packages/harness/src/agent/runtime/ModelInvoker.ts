@@ -707,19 +707,6 @@ export const modelInvokerLayer = (): Layer.Layer<
           ),
         );
 
-      /** The turn as it ends without a response: the state its rows left. */
-      const endedAs = (
-        cell: RunCell,
-        kind: 'failed' | 'cancelled',
-      ): Effect.Effect<InvocationOutcome> =>
-        Effect.map(cell.current, (state) => {
-          if (kind === 'cancelled')
-            logger.info('Retry cancelled by user', {
-              messageType: MESSAGE_TYPES.PROGRESS_STATUS,
-            });
-          return { kind, state };
-        });
-
       /**
        * Drive one turn's invocation to its response or its end: read the
        * next step off its rows, make it, and, when an attempt fails, record
@@ -733,8 +720,16 @@ export const modelInvokerLayer = (): Layer.Layer<
         for (;;) {
           const { invocation, requests, activatedAt } = yield* cell.current;
           const step = nextAttempt(invocation, requests, activatedAt);
-          if (step.kind === 'fail') return yield* endedAs(cell, 'failed');
-          if (step.kind === 'cancel') return yield* endedAs(cell, 'cancelled');
+          // The turn ends without a response on the state its rows left.
+          if (step.kind === 'fail')
+            return { kind: 'failed', state: yield* cell.current };
+          if (step.kind === 'cancel') {
+            const state = yield* cell.current;
+            logger.info('Retry cancelled by user', {
+              messageType: MESSAGE_TYPES.PROGRESS_STATUS,
+            });
+            return { kind: 'cancelled', state };
+          }
           if (step.kind === 'await') {
             // The open retry request's answer, the row the decide command
             // lands, which the next step reads off the run's rows.
@@ -777,7 +772,8 @@ export const modelInvokerLayer = (): Layer.Layer<
             retries,
             bound,
           );
-          if (next.kind === 'stop') return yield* endedAs(cell, 'failed');
+          if (next.kind === 'stop')
+            return { kind: 'failed', state: yield* cell.current };
           if (next.kind !== 'retry' && next.kind !== 'unchain') continue;
           // The pause before an automatic resend, unchained or not.
           const delayMs = resendDelayMs(failure.error);
