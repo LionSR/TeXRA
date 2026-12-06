@@ -44,25 +44,27 @@ function* toStop(view: SessionView): Generator<RunId> {
 }
 
 /**
- * The caps `runId` runs under, nearest first: each run from it to the top of
- * its tree that was started with one, with what that run's tree has spent.
- * It follows `parentId`, the edge `treeUsage` is summed along, so a cap is
- * listed for exactly the runs whose spend counts toward it.
+ * The caps `runId` runs under, nearest first: itself and each run above it
+ * (`ancestors`, the runs whose `treeUsage` its spend counts toward) that was
+ * started with one, with what that run's tree has spent.
  */
 export function capsOver(view: SessionView, runId: RunId) {
-  const caps: { runId: RunId; maxCostUsd: number; spentUsd: number }[] = [];
-  for (
-    let run = view.runs.get(runId);
-    run !== undefined;
-    run = run.parentId === null ? undefined : view.runs.get(run.parentId)
-  )
-    if (run.maxCostUsd !== null)
-      caps.push({
-        runId: run.id,
-        maxCostUsd: run.maxCostUsd,
-        spentUsd: run.treeUsage.cost,
-      });
-  return caps;
+  const self = view.runs.get(runId);
+  if (self === undefined) return [];
+  return [self.id, ...self.ancestors.toReversed().map(({ id }) => id)].flatMap(
+    (id) => {
+      const run = view.runs.get(id);
+      return run === undefined || run.maxCostUsd === null
+        ? []
+        : [
+            {
+              runId: run.id,
+              maxCostUsd: run.maxCostUsd,
+              spentUsd: run.treeUsage.cost,
+            },
+          ];
+    },
+  );
 }
 
 /**
