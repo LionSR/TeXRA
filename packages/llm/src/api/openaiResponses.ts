@@ -23,7 +23,13 @@ import {
   type TurnEvent,
   backgroundCapable,
 } from '../turn.js';
-import { ModelError, fillModelError, remoteOperation } from '../errors.js';
+import {
+  ModelError,
+  authOrRejectionKind,
+  fillModelError,
+  remoteOperation,
+} from '../errors.js';
+import { firstNumber, firstString } from './failureReply.js';
 import { originOf } from '../protocol.js';
 import { backgroundLifecycle } from './background.js';
 import {
@@ -141,6 +147,32 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
         catch: openaiFailure,
       }),
     );
+    // A route can answer the stream with a JSON error under HTTP 200, as
+    // GLM's does for a rejected key (`{"code":401,"msg":…}`): that body is
+    // the failure, where the empty event stream would read as a turn with
+    // no result.
+    if (
+      opened.response.headers
+        .get('content-type')
+        ?.startsWith('application/json') === true
+    ) {
+      const body: unknown = yield* Effect.tryPromise({
+        try: () => opened.response.json(),
+        catch: openaiFailure,
+      });
+      const code = firstNumber(body, 'code');
+      const status =
+        code !== undefined && code >= 400 && code < 600 ? code : undefined;
+      return yield* new ModelError({
+        kind: authOrRejectionKind(status),
+        message:
+          firstString(body, 'msg') ??
+          firstString(body, 'message') ??
+          'The model answered the stream with a JSON reply.',
+        ...(status === undefined ? {} : { status }),
+        cause: body,
+      });
+    }
     return { turn, opened };
   });
 
