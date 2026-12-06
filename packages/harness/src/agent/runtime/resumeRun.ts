@@ -38,7 +38,6 @@ import { prepareAgentDefinition } from './AgentLaunchContext';
 import {
   type AgentRunServices,
   type RunAdmissionClosed,
-  RunLive,
   RunRegistry,
 } from './runRegistry';
 
@@ -139,14 +138,14 @@ export const resumeRun = (
         Effect.catchTag('RunStopped', () =>
           Effect.succeed<ResumeHandOff>(REFUSED),
         ),
-        Effect.catch((error) =>
-          error instanceof RunLive
-            ? Effect.flatMap(joinOpening(runs, runId), (joined) =>
-                joined === null
-                  ? resumeRun(runId, options)
-                  : Effect.succeed(joined),
-              )
-            : refusalFor(error, runId),
+        Effect.catch((error) => refusalFor(error, runId)),
+        // `refusalFor` passes a launch already here through unchanged.
+        Effect.catchTag('RunLive', () =>
+          Effect.flatMap(joinOpening(runs, runId), (joined) =>
+            joined === null
+              ? resumeRun(runId, options)
+              : Effect.succeed(joined),
+          ),
         ),
       ),
   );
