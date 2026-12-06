@@ -139,12 +139,10 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
     const transact = <A, E>(
       job: (append: Append) => Effect.Effect<A, E>,
     ): Effect.Effect<A, E | DatabaseAggregateClosed | DatabaseWriteFailed> =>
-      Effect.flatMap(
-        events.transact(job),
-        ({ value, through }) =>
-          through === null
-            ? Effect.succeed(value)
-            : Effect.as(viewApplied(through), value),
+      Effect.flatMap(events.transact(job), ({ value, through }) =>
+        through === null
+          ? Effect.succeed(value)
+          : Effect.as(viewApplied(through), value),
       );
     /** The presenter ran past every job committed so far; its end fails
      *  only this. */

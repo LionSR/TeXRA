@@ -293,9 +293,7 @@ const commit = Effect.fn('RunCell.commit')(function* (
   }, Effect.scoped);
   // A target no longer held open refuses the write, nothing written.
   return yield* (
-    within === undefined
-      ? sessionLog.transact(job)
-      : job(within)
+    within === undefined ? sessionLog.transact(job) : job(within)
   ).pipe(notOwner(run));
 });
 
