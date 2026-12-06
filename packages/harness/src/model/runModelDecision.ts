@@ -44,10 +44,8 @@ export type RunModelDecision = Data.TaggedEnum<{
   Fallback: {
     readonly model: string;
     readonly reason: RunModelDecisionReason;
-    readonly from: {
-      readonly model: string;
-      readonly reason: RunModelDecisionReason;
-    };
+    /** The model that was asked for and is not available. */
+    readonly from: string;
     readonly notice: string;
   };
   Unavailable: {
@@ -109,7 +107,7 @@ export function decideRunModel(
   return Fallback({
     model: fallback.model,
     reason: fallback.reason,
-    from: { model: primary.model, reason: primary.reason },
+    from: primary.model,
     notice: `Model "${primary.model}" is not available. Using "${fallback.model}" instead.`,
   });
 }
