@@ -32,6 +32,7 @@ import { modelRefOf } from '@texra-ai/llm';
 import { DEFAULT_AGENT_MODEL } from '@texra/model/curatedModels';
 
 import type { BridgeError } from './bridgeErrors';
+import { UserQuestionEntrySchema } from './userQuestionAnswer';
 import type { CommitOrdinal } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from './hostSnapshot';
 
@@ -248,14 +249,7 @@ function entries<K extends Schema.Top, V extends Schema.Top>(key: K, value: V) {
  */
 const RequestDraftSchema = Schema.Struct({
   note: Schema.optionalKey(Schema.String),
-  answers: Schema.optionalKey(
-    Schema.Array(
-      Schema.Struct({
-        selected: Schema.Array(Schema.String),
-        text: Schema.String,
-      }),
-    ),
-  ),
+  answers: Schema.optionalKey(Schema.Array(UserQuestionEntrySchema)),
 });
 /** A request card's unsent answer. */
 export type RequestDraft = typeof RequestDraftSchema.Type;
