@@ -54,11 +54,11 @@ import {
 import {
   attachDroppedFiles,
   fieldTakes,
-} from '@texra/controllers/mainView/MainViewDroppedFilesController';
+} from '@texra/controllers/session/droppedFiles';
 import {
   launchFormOf,
   prepareSurfaceLaunch,
-} from '@texra/controllers/mainView/backend/MainViewRunLaunchController';
+} from '@texra/controllers/session/surfaceLaunch';
 import {
   exportRunTranscript,
   type TranscriptExportHost,
@@ -78,7 +78,7 @@ import { SessionBridge } from './SessionBridge';
 import { findLabelInWorkspace } from './workspaceFileOptions';
 import { windowNotices, type AskNotice } from './windowNotices';
 import { answerWorkspaceFile } from './workspaceFileRequest';
-import type { WriteProjectFile } from '@texra/common/files/projectFileWrite';
+import type { WriteProjectFile } from '@texra/controllers/session/projectFileWrite';
 import type { AgentConfig, RunId } from '@texra-ai/worldline/schemas';
 import {
   toErrorMessage,

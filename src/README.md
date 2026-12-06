@@ -33,22 +33,22 @@ CLI surfaces, and ships in nothing.
 
 ## The app: `packages/texra/src` (`@texra-ai/texra`)
 
-| Directory       | What it is                                                                                                                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tools/`        | TeXRA's plugins: LaTeX, Lean, setup, the theory programs, comments, user questions, Wolfram, codex, claude-agent; `registry.ts` lists them                                                       |
-| `agent/`        | The entry assistant (`entryAgent.ts`)                                                                                                                                                            |
-| `controllers/`  | Main, progress and settings views, model access, onboarding, edit approval (`approval/`), transcript export (`export/`), the service (`server/`), and the host-side session modules (`session/`) |
-| `shared/`       | App wire contracts (`ipc.ts`, settings rows and handlers, session frames and host requests) and the host-neutral logic over them                                                                 |
-| `ui/`           | The browser UI kit all three hosts render with (`wa/`, `styles/`, `markdown/`, `copy/`); see [`ui/README.md`](../packages/texra/src/ui/README.md)                                                |
-| `latex/`        | LaTeX compilation, diffing, formatting and log parsing; see [`latex/README.md`](../packages/texra/src/latex/README.md)                                                                           |
-| `model/`        | Model options, provider presentation, setup credentials and defaults                                                                                                                             |
-| `common/`       | The app's file rules and workspace file listing (`files/`)                                                                                                                                       |
-| `platform/`     | Node defaults for host services (`defaults/`)                                                                                                                                                    |
-| `utils/`        | App leaf helpers: pasted images (`files/`), binary lookup, tool checks and the update check (`system/`)                                                                                          |
-| `hosts/`        | UI host descriptors shared by the three hosts                                                                                                                                                    |
-| `housekeeping/` | Workspace cleanup                                                                                                                                                                                |
-| `telemetry/`    | Usage-log reporting                                                                                                                                                                              |
-| `types/`        | Ambient declarations                                                                                                                                                                             |
+| Directory       | What it is                                                                                                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tools/`        | TeXRA's plugins: LaTeX, Lean, setup, the theory programs, comments, user questions, Wolfram, codex, claude-agent; `registry.ts` lists them                                                 |
+| `agent/`        | The entry assistant (`entryAgent.ts`)                                                                                                                                                      |
+| `controllers/`  | Progress and settings views, model access, onboarding, edit approval (`approval/`), transcript export (`export/`), the service (`server/`), and the host-side session modules (`session/`) |
+| `shared/`       | App wire contracts (`ipc.ts`, settings rows and handlers, session frames and host requests) and the host-neutral logic over them                                                           |
+| `ui/`           | The browser UI kit all three hosts render with (`wa/`, `styles/`, `markdown/`, `copy/`); see [`ui/README.md`](../packages/texra/src/ui/README.md)                                          |
+| `latex/`        | LaTeX compilation, diffing, formatting and log parsing; see [`latex/README.md`](../packages/texra/src/latex/README.md)                                                                     |
+| `model/`        | Model options, provider presentation, setup credentials and defaults                                                                                                                       |
+| `common/`       | The app's file rules and workspace file listing (`files/`)                                                                                                                                 |
+| `platform/`     | Node defaults for host services (`defaults/`)                                                                                                                                              |
+| `utils/`        | App leaf helpers: pasted images (`files/`), binary lookup, tool checks and the update check (`system/`)                                                                                    |
+| `hosts/`        | UI host descriptors shared by the three hosts                                                                                                                                              |
+| `housekeeping/` | Workspace cleanup                                                                                                                                                                          |
+| `telemetry/`    | Usage-log reporting                                                                                                                                                                        |
+| `types/`        | Ambient declarations                                                                                                                                                                       |
 
 `packages/llm/src` (`@texra-ai/llm`) is model access. The hosts are
 `packages/extension`, `packages/desktop` and `packages/cli`.

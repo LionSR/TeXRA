@@ -27,7 +27,7 @@ import {
   serviceProjectState,
   serviceSession,
 } from '@texra/controllers/server/serviceSession';
-import { writeFileIfUnchanged } from '@texra/common/files/projectFileWrite';
+import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrite';
 import {
   openTexraGlobalConfigStore,
   openTexraWorkspaceConfigStores,

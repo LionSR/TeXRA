@@ -343,7 +343,7 @@
       "ruling": ".agents/docs/evidence/2026-11-06-design-red-flags-round-2/G-app-controllers.md#finding-11-smaller-items-batched",
       "symbols": [
         {
-          "file": "packages/texra/src/controllers/mainView/backend/MainViewRunLaunchController.ts",
+          "file": "packages/texra/src/controllers/session/surfaceLaunch.ts",
           "symbol": "prepareSurfaceLaunch",
           "signature": "export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')( function* ( { launch, instruction }: LaunchRequest, roots: LaunchRoots, ): Effect.fn.Return<AgentConfig, Rejected | StateReadFailed, AgentCatalog> {…}, );"
         }
