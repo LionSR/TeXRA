@@ -34,7 +34,7 @@ export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
       yield* triggerLaTeXBuild(filePath, fileUri);
     }
 
-    return yield* Effect.try({
+    const diagnostics = yield* Effect.try({
       try: () => vscode.languages.getDiagnostics(fileUri),
       catch: (cause) =>
         new DiagnosticsReadFailed({
@@ -43,6 +43,17 @@ export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
           cause,
         }),
     });
+    // Another extension wrote these, and nothing checks the number it gave:
+    // the formatter indexes its labels by the four severities VS Code defines.
+    const stray = diagnostics.find(
+      ({ severity }) => ![0, 1, 2, 3].includes(severity),
+    );
+    if (stray !== undefined)
+      return yield* new DiagnosticsReadFailed({
+        path: filePath,
+        message: `A diagnostic for this file has severity ${String(stray.severity)}, which VS Code does not define.`,
+      });
+    return diagnostics;
   },
 );
 

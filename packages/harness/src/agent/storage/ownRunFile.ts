@@ -1,4 +1,4 @@
-import { Effect, type FileSystem, type PlatformError } from 'effect';
+import { absurd, Effect, type FileSystem, type PlatformError } from 'effect';
 
 import {
   runEntryUnder,
@@ -55,5 +55,8 @@ export const resolveOwnRunFile = Effect.fn('resolveOwnRunFile')(function* (
       return yield* new ToolError(
         `${reference.relativePath} is not a regular file.`,
       );
+    default:
+      // Undefined is the symlink's answer, so a new kind must not reach it.
+      return absurd(entry);
   }
 });
