@@ -222,33 +222,6 @@ export const readRememberedDesktopProjects = Effect.fn(
 });
 
 /**
- * Open one session over `roots`. Every fact this project's services answer
- * with comes from `roots` as data — the approval policy below — so a
- * workspace override in `.texra/config.json` is the same value a run in this
- * session would read.
- */
-const openDesktopProject = Effect.fn('openDesktopProject')(function* (
-  roots: WorkspaceRoots,
-  scope: Scope.Closeable,
-  service: Result.Result<ServiceLink, Error>,
-  /** Show a warning without waiting on the user. */
-  warn: (message: string) => Effect.Effect<void>,
-): Effect.fn.Return<
-  DesktopProject,
-  Error,
-  Scope.Scope | Sessions | HostWindows
-> {
-  const opened = yield* openProjectSession(roots, service, warn);
-  return {
-    key: roots.storage,
-    display: projectDisplayOf(roots.storage, roots.workspace),
-    roots,
-    dispose: () => Scope.close(scope, Exit.void),
-    ...opened,
-  };
-});
-
-/**
  * Build the registry with its no-workspace session open, so a window always
  * has a session to show even before the first folder opens.
  */
@@ -267,12 +240,20 @@ export const openDesktopProjectRegistry: (
   // A project's warnings outlive its open and end with the process.
   const notice = noticeIn(options.processScope);
   const warn = (message: string) => notice('warning', message);
+  /** One session over `roots`, released by closing `scope`. */
   const openProject = (
     roots: WorkspaceRoots,
     scope: Scope.Closeable,
     service: Result.Result<ServiceLink, Error>,
   ) =>
-    openDesktopProject(roots, scope, service, warn).pipe(
+    openProjectSession(roots, service, warn).pipe(
+      Effect.map((opened): DesktopProject => ({
+        key: roots.storage,
+        display: projectDisplayOf(roots.storage, roots.workspace),
+        roots,
+        dispose: () => Scope.close(scope, Exit.void),
+        ...opened,
+      })),
       Effect.provideService(Sessions, sessions),
       Effect.provideService(HostWindows, hosts),
     );

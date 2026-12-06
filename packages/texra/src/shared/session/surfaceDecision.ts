@@ -30,8 +30,12 @@ import type { HostCommand } from './hostRequest';
 export const APPROVE_SESSION_ACTION = 'approveSession';
 
 /** A tool-edit prompt's verbs over the preview the host staged; they leave
- *  the request pending. */
-type ToolEditPreviewAction = 'openDiff' | 'showLatexdiff' | 'previewProposed';
+ *  the request pending. Its approval is the host's `toolEdit` verb too, but
+ *  the panel sends that one itself. */
+type ToolEditPreviewAction = Exclude<
+  Extract<HostCommand, { kind: 'toolEdit' }>['action'],
+  'approve'
+>;
 
 /**
  * What a surface emits for one request: a durable {@link RequestDecision},

@@ -1,4 +1,4 @@
-import { Effect, Fiber, FiberSet, type Scope } from 'effect';
+import { Deferred, Effect, FiberSet, type Scope } from 'effect';
 
 // Local imports
 import type {
@@ -43,13 +43,22 @@ export function startAwaited<A, E, R extends AgentRunServices>(
   runId: RunId,
   program: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | Error> {
-  return Effect.flatMap(
-    runs.start(runId, {
+  return Effect.gen(function* () {
+    // The run's exit, as its end receives it: a launch answers its opening
+    // alone, so the run's own result is handed over here.
+    const ended = yield* Deferred.make<A, E>();
+    yield* runs.start(runId, {
       open: Effect.void,
       run: () => program,
-      end: (_, exit) => exit,
-    }),
-    ({ fiber }) =>
-      Fiber.join(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber))),
-  );
+      end: (_, exit) => Effect.andThen(Deferred.done(ended, exit), exit),
+    });
+    return yield* Deferred.await(ended).pipe(
+      Effect.onInterrupt(() =>
+        Effect.andThen(
+          Effect.sync(() => runs.interrupt(runId)),
+          runs.awaitDrained(runId),
+        ),
+      ),
+    );
+  });
 }

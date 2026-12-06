@@ -1,4 +1,4 @@
-import { Effect, Context, Fiber, type Scope, Stream } from 'effect';
+import { Effect, Context, type Scope, Stream } from 'effect';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -70,15 +70,20 @@ export const holdTestRun = (
   runId: RunId,
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
+    const runs = Context.get(session, RunRegistry);
     yield* Effect.acquireRelease(
-      Context.get(session, RunRegistry)
+      runs
         .start(runId, {
           open: Effect.void,
           run: () => Effect.never,
           end: (_, exit) => exit,
         })
         .pipe(Effect.orDie),
-      ({ fiber }) => Fiber.interrupt(fiber),
+      () =>
+        Effect.andThen(
+          Effect.sync(() => runs.interrupt(runId)),
+          runs.awaitDrained(runId),
+        ),
     );
     yield* Context.get(session, SessionViewAccess).changes.pipe(
       Stream.takeUntil((view) => view.runs.get(runId)?.holder === 'here'),

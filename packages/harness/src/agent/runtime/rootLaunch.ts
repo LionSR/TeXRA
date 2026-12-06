@@ -103,7 +103,7 @@ export const rootRun = Effect.fn('rootRun')(function* (
   // The model (the helper model swap reads the enabled-model list and the
   // routing switches from this session's setting slots), the agent and its
   // tools resolve in the opening, each refused before any run is registered.
-  const { opened } = yield* runs.start(
+  const opened = yield* runs.start(
     runId,
     executeAgent(
       runId,

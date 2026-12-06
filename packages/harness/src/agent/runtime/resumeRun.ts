@@ -38,7 +38,6 @@ import { prepareAgentDefinition } from './AgentLaunchContext';
 import {
   type AgentRunServices,
   type RunAdmissionClosed,
-  RunLive,
   RunRegistry,
 } from './runRegistry';
 
@@ -130,7 +129,7 @@ export const resumeRun = (
     runs
       .start(runId, executeAgent(runId, null, openResume(runId, options)))
       .pipe(
-        Effect.map(({ opened }): ResumeHandOff => ({
+        Effect.map((opened): ResumeHandOff => ({
           activation: opened.activation,
         })),
         Effect.catchTag('ResumeNotOpened', (notOpened) =>
@@ -139,34 +138,41 @@ export const resumeRun = (
         Effect.catchTag('RunStopped', () =>
           Effect.succeed<ResumeHandOff>(REFUSED),
         ),
-        Effect.catch((error) =>
-          error instanceof RunLive
-            ? Effect.flatMap(joinOpening(runs, runId), (joined) =>
-                joined === null
-                  ? resumeRun(runId, options)
-                  : Effect.succeed(joined),
-              )
-            : refusalFor(error, runId),
+        Effect.catch((error) => refusalFor(error, runId)),
+        // `refusalFor` passes a launch already here through unchanged.
+        Effect.catchTag('RunLive', () =>
+          Effect.flatMap(joinOpening(runs, runId), (joined) =>
+            joined === null
+              ? resumeRun(runId, options)
+              : Effect.succeed(joined),
+          ),
         ),
       ),
   );
 
 /**
- * Resume `runId` for what it is owed (a message, a person's answer), as
- * the run that can: itself, or the parent whose open call owns it, which
- * reattaches it. Answers the run an activation is now in for, or the
- * refusal.
+ * Resume `runId` as the run that can: itself, or the parent whose open
+ * call owns it, which reattaches it, with the same options. The one place
+ * a resume follows an owning parent: a host's resume, a wake, a person's
+ * answer to a run nobody drives. Answers the run an activation is now in
+ * and that activation's commit, or the refusal and the run refused.
  */
 export const resumeOwner = (
   runId: RunId,
+  options: ResumeRunOptions = {},
 ): Effect.Effect<
-  { readonly activated: RunId } | { readonly failed: ResumeRefusal },
+  | { readonly activated: RunId; readonly activation: CommitOrdinal }
+  | { readonly failed: ResumeRefusal; readonly runId: RunId },
   AgentRunError | RunAdmissionClosed,
   RunRegistry
 > =>
-  Effect.flatMap(resumeRun(runId, {}), (answer) => {
-    if ('ownedBy' in answer) return resumeOwner(answer.ownedBy);
-    return Effect.succeed('failed' in answer ? answer : { activated: runId });
+  Effect.flatMap(resumeRun(runId, options), (answer) => {
+    if ('ownedBy' in answer) return resumeOwner(answer.ownedBy, options);
+    return Effect.succeed(
+      'failed' in answer
+        ? { failed: answer.failed, runId }
+        : { activated: runId, activation: answer.activation },
+    );
   });
 
 /**

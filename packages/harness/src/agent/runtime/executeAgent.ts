@@ -16,7 +16,6 @@ import {
   type RegistrationError,
   registrationRows,
 } from '@agent/storage/runLifecycle';
-import type { AgentError } from '@common/errors/agentErrors';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { runEventDraft } from '@agent/trace/TraceEmitter';
 import { withLogChannel } from '@logger/effectLog';
@@ -103,7 +102,9 @@ const identityOf = (config: AgentConfig): RunIdentity => {
 };
 
 /**
- * How a launch enters its run (`LaunchEntry`), its trace held until then:
+ * The launch of a run accepted to open (`RunLaunch`), fresh (its opening
+ * registers it) or resumed: its working directory, whether it ends after
+ * one cycle, and how it enters (`LaunchEntry`), its trace held until then:
  * the opening's batch carries it up to its first stream (the prompt line and
  * the run's stage commit with the opening), the rest is published once that
  * finished. One that never enters drops it. A run that exists is refused.
@@ -115,6 +116,12 @@ const enterRun = Effect.fn('enterRun')(function* (
 ) {
   const log = yield* SessionLog;
   const { config } = definition;
+  // The run's working directory is decided here, once: absolute or absent.
+  // Every tool call of the run carries it as `ToolContext.env.workingDirectory`
+  // and trusts it rather than re-validating.
+  const workingDirectory = yield* Effect.fromResult(
+    parseWorkingDirectory(config.workingDirectory),
+  );
   const { entry } = options;
   const asked = entry.kind === 'fresh' ? entry.registration : null;
   const parent =
@@ -175,51 +182,19 @@ const enterRun = Effect.fn('enterRun')(function* (
       Effect.uninterruptible,
     );
   };
-  return {
-    logger,
-    stopAfterCycle,
-    entry: {
-      parent,
-      awaited,
-      fresh: registration === null ? null : { registration, seed: asked?.seed },
-      enter,
-    },
-  };
-});
-
-/**
- * Resolve the context of a run accepted for launch: a fresh one, which its
- * opening registers, or a resume. Interruptible: every acquisition finishes
- * atomically inside its own `acquireRelease`, so an interruption lands
- * between steps and the scope's finalizers release whatever was acquired.
- */
-const buildAgentLaunchContext = Effect.fn('buildAgentLaunchContext')(function* (
-  definition: PreparedAgentDefinition,
-  runId: RunId,
-  options: ExecuteAgentOptions,
-) {
-  const { config } = definition;
-  // The run's working directory is decided here, once: absolute or absent.
-  // Every tool call of the run carries it as `ToolContext.env.workingDirectory`
-  // and trusts it rather than re-validating.
-  const workingDirectory = yield* Effect.fromResult(
-    parseWorkingDirectory(config.workingDirectory),
-  );
-
-  const {
-    logger: agentLogger,
-    stopAfterCycle,
-    entry,
-  } = yield* enterRun(definition, runId, options);
-
   const launch: RunLaunch = {
     runId,
     startedAt: yield* Clock.currentTimeMillis,
     workingDirectory,
     config,
     toolPolicy: { stopAfterCycle },
-    logger: agentLogger,
-    entry,
+    logger,
+    entry: {
+      parent,
+      awaited,
+      fresh: registration === null ? null : { registration, seed: asked?.seed },
+      enter,
+    },
   };
   return launch;
 });
@@ -273,7 +248,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   { definition, options }: AgentLaunch,
   runId: RunId,
 ) {
-  const launch = yield* buildAgentLaunchContext(definition, runId, options);
+  const launch = yield* enterRun(definition, runId, options);
   // Said as the launch opens, before the model binds: a host's e2e reads
   // the service's log for it, and a launch refused for want of a key
   // still names the run it was asked for.
@@ -358,15 +333,13 @@ const onTable =
 
 /** Why an agent run fails past its launch's own preparation: its
  *  registration, its working directory, its per-run layer (a program not
- *  registered, a model that cannot bind), its opening, its loop, or the
- *  root failure its end raises. */
+ *  registered, a model that cannot bind), its opening, or its loop. */
 export type AgentRunError =
   | RegistrationError
   | ToolError
   | ProgramNotRegistered
   | OpeningError
-  | LoopError
-  | AgentError;
+  | LoopError;
 
 /**
  * The agent run program, fresh or resumed, as the registry runs it on the
@@ -390,8 +363,7 @@ export const executeAgent = <E extends Error>(
 ): Launch<
   OpenedAgent & { readonly table: ToolTable },
   E | AgentRunError,
-  RunReport,
-  void
+  RunReport
 > => ({
   open: Effect.gen(function* () {
     const tools = yield* ProjectTools;

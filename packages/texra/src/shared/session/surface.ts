@@ -32,6 +32,7 @@ import { modelRefOf } from '@texra-ai/llm';
 import { DEFAULT_AGENT_MODEL } from '@texra/model/curatedModels';
 
 import type { BridgeError } from './bridgeErrors';
+import { UserQuestionEntrySchema } from './userQuestionAnswer';
 import type { CommitOrdinal } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from './hostSnapshot';
 
@@ -248,14 +249,7 @@ function entries<K extends Schema.Top, V extends Schema.Top>(key: K, value: V) {
  */
 const RequestDraftSchema = Schema.Struct({
   note: Schema.optionalKey(Schema.String),
-  answers: Schema.optionalKey(
-    Schema.Array(
-      Schema.Struct({
-        selected: Schema.Array(Schema.String),
-        text: Schema.String,
-      }),
-    ),
-  ),
+  answers: Schema.optionalKey(Schema.Array(UserQuestionEntrySchema)),
 });
 /** A request card's unsent answer. */
 export type RequestDraft = typeof RequestDraftSchema.Type;
@@ -350,14 +344,6 @@ export function persistSurface(surface: Surface): PersistedSurface {
   };
 }
 
-function retain<V>(
-  map: ReadonlyMap<RunId, V>,
-  view: Pick<SessionView, 'runs'>,
-): ReadonlyMap<RunId, V> {
-  const retained = [...map].filter(([id]) => view.runs.has(id));
-  return retained.length === map.size ? map : new Map(retained);
-}
-
 /**
  * Where a selection lands against the view, applied by `pruneSurface`. The
  * default browses the whole project: a run that left the view moves to the
@@ -400,7 +386,9 @@ export function pruneSurface(
   }
   // An id is never reused, so a run's entry can never become valid again
   // once it leaves the view.
-  const runs = retain(surface.runs, view);
+  const retained = [...surface.runs].filter(([id]) => view.runs.has(id));
+  const runs =
+    retained.length === surface.runs.size ? surface.runs : new Map(retained);
   const { shown } = surface;
   let next: Shown = shown;
   if (shown._tag === 'Proposal') {

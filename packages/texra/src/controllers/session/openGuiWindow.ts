@@ -28,7 +28,6 @@ import { workspaceRelativePath } from '@texra-ai/worldline/node';
 import {
   AppSignals,
   Secrets,
-  ToolRegistry,
   type StorageFs,
   WorkspaceFs,
   runDirUnder,
@@ -38,15 +37,11 @@ import type {
   GettingStartedAction,
   HostCommand,
 } from '@texra/shared/session/hostRequest';
-import {
-  projectDisplayOf,
-  type HostSnapshot,
-} from '@texra/shared/session/hostSnapshot';
+import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import { imageChip } from '@texra/shared/utils/pastedImageName';
 import type { Dialogs, ExternalOpener } from '@texra/hosts/uiHosts';
-import type { TexraPlugin } from '@texra/tools/registry';
 import {
   ToolEditApprovalController,
   type ToolEditApprovalHost,
@@ -79,7 +74,7 @@ import { findLabelInWorkspace } from './workspaceFileOptions';
 import { windowNotices, type AskNotice } from './windowNotices';
 import { answerWorkspaceFile } from './workspaceFileRequest';
 import type { WriteProjectFile } from '@texra/controllers/session/projectFileWrite';
-import type { AgentConfig, RunId } from '@texra-ai/worldline/schemas';
+import type { AgentConfig } from '@texra-ai/worldline/schemas';
 import {
   toErrorMessage,
   formatResultCount,
@@ -270,19 +265,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   yield* Effect.addFinalizer(() =>
     Effect.asVoid(Effect.forkDetach(Scope.close(bridgeScope, Exit.void))),
   );
-  // cast: the table holds TeXRA's list as listed, each entry a `TexraPlugin`.
-  const plugins = [
-    ...(yield* ToolRegistry).entries.values(),
-  ] as readonly TexraPlugin[];
   const snapshot = yield* openHostSnapshotSource({
     workspaceRoots: ports.workspaceRoots,
-    project: projectDisplayOf(roots.storage, roots.workspace),
-    tools: {
-      icons: Object.fromEntries(
-        plugins.flatMap((plugin) => Object.entries(plugin.icons ?? {})),
-      ),
-      terminalOutput: plugins.flatMap((plugin) => plugin.terminalOutput ?? []),
-    },
     roots,
     opensProjects: host.projects !== undefined,
     // A host with no getting-started page has setup surfaces of its own.
@@ -435,14 +419,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       ),
     session,
   });
-  const exportTranscript = (runId: RunId) =>
-    exportRunTranscript(runId, {
-      pickFormat: host.export.pickFormat,
-      openPath: host.export.openPath,
-      notify: host.notify,
-      roots,
-      session,
-    });
   /**
    * One program per request: it runs on the fiber the window's dispatch
    * already owns and finishes nothing, so its failure reaches the bridge's
@@ -639,7 +615,12 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               runId: request.runId,
               reason: 'The run is no longer open.',
             });
-          yield* exportTranscript(request.runId);
+          yield* exportRunTranscript(request.runId, {
+            ...host.export,
+            notify: host.notify,
+            roots,
+            session,
+          });
           return done;
         case 'openSettings':
           yield* host.openSettings(request.target);
