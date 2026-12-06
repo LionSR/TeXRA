@@ -343,6 +343,8 @@ const CHATGPT_CODEX_CONTEXT_WINDOW_SETTING: { readonly key: "chatgptCodex.contex
 
 ## CHATGPT_PREFER_SUBSCRIPTION_SETTING
 
+Route supported OpenAI models through your signed-in ChatGPT subscription instead of an API key (experimental).
+
 ```ts
 const CHATGPT_PREFER_SUBSCRIPTION_SETTING: { readonly key: "chatgptCodex.preferSubscription"; readonly slot: "config"; readonly schema: withDecodingDefault<Boolean, never>; readonly title: "ChatGPT subscription"; readonly description: "Route supported OpenAI models through your signed-in ChatGPT subscription instead of an API key (experimental)."; }
 ```
@@ -441,6 +443,8 @@ const CredentialSwitchSchema: Union<readonly [Struct<{ readonly kind: Literal<"d
 
 ## DASHSCOPE_REGION_SETTING
 
+Use the China region endpoint instead of the international one. Display name switches to "Bailian".
+
 ```ts
 const DASHSCOPE_REGION_SETTING: { readonly provider: "dashscope"; readonly key: "dashscope.useChina"; readonly schema: withDecodingDefault<Boolean, never>; readonly title: "Qwen China region (Bailian)"; readonly description: "Use the China region endpoint instead of the international one. Display name switches to \"Bailian\"."; readonly slot: "globalState"; }
 ```
@@ -534,11 +538,15 @@ const DETAIL_SEPARATOR: " — "
 
 ## DISABLED_SKILL_SOURCES_SETTING
 
+Enable or disable skill folders in this project. Imported folders (.agents, .claude, .codex, .gemini) start off.
+
 ```ts
 const DISABLED_SKILL_SOURCES_SETTING: { readonly key: "skills.disabledSources"; readonly slot: "config"; readonly schema: withDecodingDefault<$Array<Literals<readonly ["bundled", "user", "project", "interop", "custom"]>>, never>; readonly title: "Skill sources"; readonly description: "Enable or disable skill folders in this project. Imported folders (.agents, .claude, .codex, .gemini) start off."; }
 ```
 
 ## DISABLED_SKILLS_SETTING
+
+Enable or disable individual skills in this project.
 
 ```ts
 const DISABLED_SKILLS_SETTING: { readonly key: "skills.disabled"; readonly slot: "config"; readonly schema: withDecodingDefault<$Array<String>, never>; readonly title: "Skills"; readonly description: "Enable or disable individual skills in this project."; }
@@ -971,17 +979,23 @@ const GIT_AUTHOR_NAME_SETTING: { readonly key: "git.authorName"; readonly slot: 
 
 ## GIT_MARK_COMMITS_SETTING
 
+Attribute agent-authored git commits to the agent commit author so they are distinguishable from your own commits.
+
 ```ts
 const GIT_MARK_COMMITS_SETTING: { readonly key: "git.markCommits"; readonly slot: "repoState"; readonly schema: withDecodingDefault<Boolean, never>; readonly title: "Mark agent commits"; readonly description: "Attribute agent-authored git commits to the agent commit author so they are distinguishable from your own commits."; }
 ```
 
 ## GLM_CODING_PLAN_SETTING
 
+Use your GLM API key with GLM Coding Plan quota tracking (ignored with a custom endpoint).
+
 ```ts
 const GLM_CODING_PLAN_SETTING: { readonly key: "glm.codingPlan"; readonly slot: "globalState"; readonly schema: withDecodingDefault<Boolean, never>; readonly title: "GLM Coding Plan"; readonly description: "Use your GLM API key with GLM Coding Plan quota tracking (ignored with a custom endpoint)."; }
 ```
 
 ## GLM_REGION_SETTING
+
+Use the China region endpoint instead of the international one. Enabled by default. API keys work with either endpoint.
 
 ```ts
 const GLM_REGION_SETTING: { readonly provider: "glm"; readonly key: "glm.useChina"; readonly schema: withDecodingDefault<Boolean, never>; readonly title: "GLM China region"; readonly description: "Use the China region endpoint instead of the international one. Enabled by default. API keys work with either endpoint."; readonly slot: "globalState"; }
@@ -1024,6 +1038,8 @@ const GoalResultSchema: Union<readonly [Struct<{ readonly rounds: Int; readonly 
 ```
 
 ## GOOGLE_INTERACTIONS_SERVER_STATE_SETTING
+
+Keep conversation state on Google's servers so each turn sends only new messages. Turn off to resend the full history each turn.
 
 ```ts
 const GOOGLE_INTERACTIONS_SERVER_STATE_SETTING: { readonly key: "model.useGoogleInteractionsServerState"; readonly slot: "config"; readonly schema: withDecodingDefault<Boolean, never>; readonly configTarget: "global"; readonly title: "Server-side conversation state"; readonly description: "Keep conversation state on Google's servers so each turn sends only new messages. Turn off to resend the full history each turn."; }
@@ -1218,6 +1234,8 @@ function joinFacts(
 
 ## KIMI_CODE_PREFER_SETTING
 
+Route dual-backend Kimi models (K3) through Kimi Code when a Kimi Code API key is set.
+
 ```ts
 const KIMI_CODE_PREFER_SETTING: { readonly key: "kimiCode.prefer"; readonly slot: "globalState"; readonly schema: withDecodingDefault<Boolean, never>; readonly title: "Kimi Code subscription"; readonly description: "Route dual-backend Kimi models (K3) through Kimi Code when a Kimi Code API key is set."; }
 ```
@@ -1273,6 +1291,8 @@ type LogMessageType = typeof LogMessageTypeSchema.Type;
 
 ## MAX_IMAGE_DIMENSION_SETTING
 
+Resize attached images larger than this dimension (width or height, in pixels).
+
 ```ts
 const MAX_IMAGE_DIMENSION_SETTING: { readonly key: "maxImageDimension"; readonly slot: "config"; readonly schema: withDecodingDefault<Int, never>; readonly title: "Maximum image size (px)"; readonly description: "Resize attached images larger than this dimension (width or height, in pixels)."; }
 ```
@@ -1311,6 +1331,8 @@ const MESSAGE_TYPES: { readonly THINKING: "thinking"; readonly TOOL_USE: "toolUs
 ```
 
 ## MINIMAX_REGION_SETTING
+
+Use the China region endpoint instead of the international one. API keys are region-specific — you must obtain a key from the matching region.
 
 ```ts
 const MINIMAX_REGION_SETTING: { readonly provider: "minimax"; readonly key: "minimax.useChina"; readonly schema: withDecodingDefault<Boolean, never>; readonly title: "MiniMax China region"; readonly description: "Use the China region endpoint instead of the international one. API keys are region-specific — you must obtain a key from the matching region."; readonly slot: "globalState"; }
@@ -1399,6 +1421,8 @@ function modelFailureMessage(failure: ModelFailure): string
 
 ## MOONSHOT_REGION_SETTING
 
+Use the China endpoint instead of the international one. Enabled by default. Keys are platform-specific: a key from one region does not work on the other.
+
 ```ts
 const MOONSHOT_REGION_SETTING: { readonly provider: "moonshot"; readonly key: "moonshot.useChina"; readonly schema: withDecodingDefault<Boolean, never>; readonly title: "Kimi/Moonshot China region"; readonly description: "Use the China endpoint instead of the international one. Enabled by default. Keys are platform-specific: a key from one region does not work on the other."; readonly slot: "globalState"; }
 ```
@@ -1463,6 +1487,8 @@ const OneBasedLineSchema: Int
 ```
 
 ## OPENAI_FAST_TIER_SETTING
+
+Use OpenAI's fast service tier on supported models (faster responses at a higher per-token price).
 
 ```ts
 const OPENAI_FAST_TIER_SETTING: { readonly key: "model.openaiFastTier"; readonly slot: "config"; readonly schema: withDecodingDefault<Boolean, never>; readonly configTarget: "global"; readonly title: "Fast mode"; readonly description: "Use OpenAI's fast service tier on supported models (faster responses at a higher per-token price)."; }
@@ -2190,6 +2216,8 @@ const RunWorkspaceFileSchema: Struct<{ readonly path: String; readonly size: Int
 
 ## SAVE_MODEL_IO_SETTING
 
+Save raw model requests and responses (JSON) and final prompts (XML) for debugging.
+
 ```ts
 const SAVE_MODEL_IO_SETTING: { readonly key: "debug.saveModelIO"; readonly slot: "config"; readonly schema: withDecodingDefault<Boolean, never>; readonly title: "Save model requests and responses"; readonly description: "Save raw model requests and responses (JSON) and final prompts (XML) for debugging."; }
 ```
@@ -2844,6 +2872,8 @@ const WEBSOCKET_OPENAI_SETTING: { readonly key: "websocket.openai"; readonly slo
 ```
 
 ## XAI_PREFER_SUBSCRIPTION_SETTING
+
+Route xAI models through your signed-in Grok subscription instead of an API key (experimental).
 
 ```ts
 const XAI_PREFER_SUBSCRIPTION_SETTING: { readonly key: "xaiGrok.preferSubscription"; readonly slot: "config"; readonly schema: withDecodingDefault<Boolean, never>; readonly title: "Grok subscription"; readonly description: "Route xAI models through your signed-in Grok subscription instead of an API key (experimental)."; }

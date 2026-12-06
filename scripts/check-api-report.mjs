@@ -220,11 +220,40 @@ function exportTarget(checker, symbol) {
   };
 }
 
-/** An export's TSDoc as markdown: its comment, then its tags. */
+/** The `description` of a settings row written as an object literal
+ *  (`{ key, title, description, ... }`), which states its meaning as data;
+ *  '' for any other declaration. */
+function rowDescription(declaration) {
+  let value =
+    declaration != null && ts.isVariableDeclaration(declaration)
+      ? declaration.initializer
+      : undefined;
+  while (
+    value != null &&
+    (ts.isSatisfiesExpression(value) ||
+      ts.isAsExpression(value) ||
+      ts.isParenthesizedExpression(value))
+  )
+    value = value.expression;
+  if (value == null || !ts.isObjectLiteralExpression(value)) return '';
+  const field = (name) => {
+    const property = value.properties.find(
+      (entry) =>
+        ts.isPropertyAssignment(entry) && entry.name.getText() === name,
+    );
+    return property != null && ts.isStringLiteralLike(property.initializer)
+      ? property.initializer.text
+      : undefined;
+  };
+  return field('key') === undefined ? '' : (field('description') ?? '');
+}
+
+/** An export's TSDoc as markdown: its comment, then its tags. A settings
+ *  row with no comment of its own is summarized by its `description`. */
 function docText(checker, target) {
-  const comment = ts.displayPartsToString(
-    target.getDocumentationComment(checker),
-  );
+  const comment =
+    ts.displayPartsToString(target.getDocumentationComment(checker)) ||
+    rowDescription(target.declarations?.[0]);
   const tags = target.getJsDocTags(checker).map((tag) => {
     // Continuation lines stay inside the tag's bullet.
     const text = ts.displayPartsToString(tag.text).replace(/\n/g, '\n  ');
