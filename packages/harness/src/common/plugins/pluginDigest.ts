@@ -161,12 +161,25 @@ export const copyPlugin = Effect.fn('pluginDigest.copyPlugin')(
             path.dirname(full),
             yield* fs.readLink(full),
           );
-          yield* fs.symlink(
-            isPathWithin(root, target)
-              ? path.join(dest, path.relative(root, target))
-              : target,
-            to,
-          );
+          // Windows reads a link (a junction to a linked dependency, say)
+          // without letting an unelevated process make one: there the copy
+          // holds what the link pointed at instead.
+          yield* fs
+            .symlink(
+              isPathWithin(root, target)
+                ? path.join(dest, path.relative(root, target))
+                : target,
+              to,
+            )
+            .pipe(
+              Effect.catchIf(
+                (error) => error.reason._tag === 'PermissionDenied',
+                (error) =>
+                  Effect.logWarning(
+                    `Could not link ${relative} in the plugin's copy, so it is copied: ${error.message}`,
+                  ).pipe(Effect.andThen(fs.copy(target, to))),
+              ),
+            );
         }
       }),
     );
