@@ -76,6 +76,22 @@ export const preservedTextDeclarations: CSSResult = css`
 `;
 
 /**
+ * A text area that rests at `--textarea-min-height`, grows with what is
+ * typed up to `--textarea-max-height` and scrolls from there. The rule
+ * around it sets the two heights, the padding and the type.
+ */
+export const growingTextareaDeclarations: CSSResult = css`
+  box-sizing: border-box;
+  field-sizing: content;
+  height: auto;
+  min-height: var(--textarea-min-height);
+  max-height: var(--textarea-max-height);
+  overflow-x: hidden;
+  overflow-y: auto;
+  ${preservedTextDeclarations}
+`;
+
+/**
  * Available to the accessibility tree, absent from the layout, without a
  * selector. `visuallyHiddenStyles` (`commonViewStyles.ts`) is the class; a
  * rule that cannot use it interpolates this instead: Web Awesome exposes
