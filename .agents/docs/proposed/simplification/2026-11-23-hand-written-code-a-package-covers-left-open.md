@@ -958,3 +958,37 @@ Items 2, 5, 11, 12 and 15 are unchanged.
 - **`util.parseArgs` for `/login`'s two flags**
   (`packages/cli/src/runtime/models/loginOptions.ts`): fifteen lines, no
   fault.
+
+## The provider SDK bump on 2026-12-06
+
+`openai` 7.66.0 to 7.71.0, `@anthropic-ai/sdk` 1.15.0 to 1.17.0,
+`@google/genai` 3.6.1 to 3.7.0, `@openai/codex-sdk` to 0.174 and
+`@anthropic-ai/claude-agent-sdk` to 0.3.337; Effect was already at 4.2.0.
+Each release's notes were read against `packages/llm/src`.
+
+### Open after the bump
+
+19. **The SDK's Responses WebSocket client for
+    `packages/llm/src/api/openaiResponsesWebSocket.ts`.** `openai` ships
+    `ResponsesWS` (`openai/resources/responses/ws`) over the same `ws`
+    package. Ours is about 370 lines on Effect's `Socket`: one connection
+    per binding replaced after 55 minutes, a semaphore for one turn at a
+    time, typed `ModelError`s, and a retry with a refreshed ChatGPT session
+    token (`authorized`). `ResponsesWS` is an event emitter with its own
+    reconnect and send queue, built from an `OpenAI` client and its API
+    key. Taking it means turning its reconnect off (the harness retries
+    over rows), passing the session token through its socket hook, and
+    wrapping its async iterator in a scoped stream, so the deletion is
+    smaller than the file. It needs a run against OpenAI with a key and
+    with a ChatGPT session before it lands, and the transport is
+    experimental and off by default.
+
+### Checked and declined after the bump
+
+- **Anthropic's retry of a connection dropped mid-response (1.17).** Every
+  adapter sets `maxRetries: 0`: a turn retries in `ModelInvoker.invoke`
+  over its rows, so the SDK's retry stays off.
+- **Anthropic's error message instead of the response body (1.17) for
+  `serializes` in `failureReply.ts`.** The OpenAI and Google SDKs still
+  build a message from the body when it has no `message`, and the
+  Responses WebSocket's frames go through the same reading.
