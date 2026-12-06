@@ -88,6 +88,18 @@ export const buttonResetDeclarations: CSSResult = css`
 `;
 
 /**
+ * A square one `em` wide that centres its glyph, so an icon takes the same
+ * room whatever its glyph's own width. The rule sets `display` (`grid` or
+ * `inline-grid`) and the colour.
+ */
+export const iconBoxDeclarations: CSSResult = css`
+  flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
+  place-items: center;
+`;
+
+/**
  * A text area that rests at `--textarea-min-height`, grows with what is
  * typed up to `--textarea-max-height` and scrolls from there. The rule
  * around it sets the two heights, the padding and the type.
@@ -146,10 +158,7 @@ export const buttonStyles: CSSResult = css`
      button around it (anything carrying aria-expanded) is open. */
   .disclosure-chevron {
     display: inline-grid;
-    width: 1em;
-    height: 1em;
-    flex: 0 0 1em;
-    place-items: center;
+    ${iconBoxDeclarations}
     color: var(--color-text-secondary);
   }
 

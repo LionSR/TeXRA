@@ -8,6 +8,7 @@ import {
   formControlStyles,
   iconSurfaceStyles,
   buttonResetDeclarations,
+  iconBoxDeclarations,
   settingsRowStyles,
   truncateDeclarations,
   visuallyHiddenDeclarations,
@@ -462,10 +463,7 @@ export const commonViewStyles: CSSResult = css`
 
   .settings-section-heading-icon {
     display: var(--settings-section-icon-display, grid);
-    width: 1em;
-    height: 1em;
-    flex: 0 0 auto;
-    place-items: center;
+    ${iconBoxDeclarations}
     color: var(--color-text-secondary);
     font-size: var(--font-size);
   }
