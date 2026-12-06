@@ -33,7 +33,15 @@ export type GitignoreMatcher = {
     directory: string,
     pattern: string,
   ) => { filter: PathFilter.PathFilter; root: string };
-  ignoreFiles: string[];
+  /**
+   * The policy for a tool that reads ignore files itself (ripgrep), asked
+   * about the absolute `target`: the files, and the workspace root their
+   * rules are written against, which is the directory such a tool must run
+   * in. Undefined outside the workspace, and when there is no policy file.
+   */
+  filesFor: (
+    target: string,
+  ) => { ignoreFiles: readonly string[]; root: string } | undefined;
 };
 
 const selectUnder = (pattern: string, scope: string): PathFilter.PathFilter =>
@@ -44,7 +52,7 @@ const EMPTY_GITIGNORE_MATCHER: GitignoreMatcher = {
     filter: selectUnder(pattern, ''),
     root: directory,
   }),
-  ignoreFiles: [],
+  filesFor: () => undefined,
 };
 
 /**
@@ -114,6 +122,12 @@ export const getGitignoreMatcher = Effect.fn('getGitignoreMatcher')(function* (
             root: workspaceRoot,
           };
     },
-    ignoreFiles: sources.map((source) => source.absolutePath),
+    filesFor: (target) =>
+      relativeWithin(workspaceRoot, target) === undefined
+        ? undefined
+        : {
+            ignoreFiles: sources.map((source) => source.absolutePath),
+            root: workspaceRoot,
+          },
   };
 });
