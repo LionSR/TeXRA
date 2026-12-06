@@ -1,9 +1,8 @@
 /**
  * The model-visible text of one tool result: the actionable fields of a
  * `ToolResult` as plain text (no JSON envelope), truncated head+tail past the
- * size cap, with the attachment summary a model that cannot take the bytes
- * still needs. Built from result evidence, never from the runtime's whole
- * mutation vocabulary.
+ * size cap, with the attachment summary its caller writes. Built from result
+ * evidence, never from the runtime's whole mutation vocabulary.
  */
 import type { ToolResult } from '@shared/schemas';
 import { elidedNote } from '@shared/toolUse';
@@ -22,29 +21,6 @@ export const TOOL_RESULT_TRUNCATION = Object.freeze({
   head: 4_000,
   tail: 50_000,
 });
-
-/**
- * The summary of an attachment set the model must read back itself: the list
- * of paths and MIME types, each with why it reaches the model as a mention
- * only when it does (`note`). It names no tool: which one opens a path is
- * the offering step's fact, and a run without `read_file` was told to call
- * it.
- */
-export function formatAttachmentSummary(
-  attachments: readonly {
-    readonly path: string;
-    readonly mimeType: string;
-    readonly note?: string;
-  }[],
-): string {
-  const notes = attachments
-    .map(
-      (file) =>
-        `- ${file.path || 'attachment'} (${file.mimeType || 'application/octet-stream'})${file.note === undefined ? '' : `: ${file.note}`}`,
-    )
-    .join('\n');
-  return `Attachments available:\n${notes}`;
-}
 
 /**
  * `text` within the size cap: itself, or past the cap its head and tail

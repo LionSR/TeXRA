@@ -178,14 +178,15 @@ function modelWrites(
 /** The write that issues a call at the next position, under its card. */
 function toolCall(
   calls: CallPositions,
-  card: string,
+  /** The card the call opens; null for a script's host function. */
+  card: string | null,
   call: Omit<
     Extract<HistoryWrite, { statement: 'toolCall' }>['params'],
     'position'
   >,
 ): HistoryWrite {
   calls.last += 1;
-  calls.byCard.set(card, calls.last);
+  if (card !== null) calls.byCard.set(card, calls.last);
   return { statement: 'toolCall', params: { position: calls.last, ...call } };
 }
 

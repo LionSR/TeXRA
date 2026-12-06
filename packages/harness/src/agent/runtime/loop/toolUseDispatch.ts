@@ -82,10 +82,7 @@ import {
   type ToolCallResult,
   type CallStatus,
 } from '@shared/session/inFlight';
-import {
-  formatAttachmentSummary,
-  formatToolResultAsText,
-} from '@tools/core/toolResultText';
+import { formatToolResultAsText } from '@tools/core/toolResultText';
 import { checkOwnFacts, factRows } from '@tools/plugins';
 import type { Alongside } from '@shared/session/sessionEvents';
 import { ToolRegistry } from '@tools/toolTable';
@@ -146,6 +143,15 @@ interface Call {
   readonly stage: string | null;
 }
 
+/** A call that opens a card when its body starts: every call but a
+ *  script's host function's, which answers from the catalog. */
+type CardCall = Call & {
+  readonly fact:
+    | DispatchFacts
+    | (ScriptCallPayload & { readonly logId: string });
+};
+const opensCard = (call: Call): call is CardCall => call.fact.logId !== null;
+
 /** The `script.call` a call carries, or null for a response's own. */
 const scriptOf = (fact: Call['fact']): ScriptCallPayload | null =>
   'scriptCallId' in fact ? fact : null;
@@ -194,9 +200,11 @@ const UPLOAD_DEADLINE = '5 seconds';
 /** The model-visible content of one call's result: text, then inline media,
  *  each with its attachment's path. The run history keeps the bytes; whether
  *  a later request sends them or a file id is the bound model's upload
- *  cache's decision. An attachment whose bytes were never captured (which
- *  its row records) or that the binding cannot carry inline reaches the
- *  model as its mention, which says why. */
+ *  cache's decision. The text ends with the attachments listed by path and
+ *  type; one whose bytes were never captured (which its row records) or that
+ *  the binding cannot carry inline reaches the model as that mention alone,
+ *  which says why. It names no tool to open them: which one does is the
+ *  offering step's fact. */
 function resultContent(
   recorded: Pick<ToolCallResult, 'result' | 'attachments'>,
   bytes: StoredBlobs,
@@ -210,12 +218,9 @@ function resultContent(
 } {
   const media: { readonly path: string; readonly part: StoredMediaPart }[] = [];
   const mentions = recorded.attachments.map(({ path, mimeType, content }) => {
+    const mention = `- ${path} (${mimeType})`;
     if (content.kind !== 'stored')
-      return {
-        path,
-        mimeType,
-        note: `its bytes were not captured (${content.reason})`,
-      };
+      return `${mention}: its bytes were not captured (${content.reason})`;
     const part = storedMediaPart(
       mimeType,
       content.digest,
@@ -223,13 +228,15 @@ function resultContent(
       bound,
     );
     if (part === null)
-      return { path, mimeType, note: `the model takes no ${mimeType} inline` };
+      return `${mention}: the model takes no ${mimeType} inline`;
     media.push({ path, part });
-    return { path, mimeType };
+    return mention;
   });
   const text = formatToolResultAsText(
     recorded.result,
-    mentions.length > 0 ? formatAttachmentSummary(mentions) : undefined,
+    mentions.length > 0
+      ? `Attachments available:\n${mentions.join('\n')}`
+      : undefined,
   );
   return { text: { kind: 'text', text }, media };
 }
@@ -258,7 +265,7 @@ const commit = (
 
 /** The card a call opens over input `on`: its tool's own card for that
  *  input, in the section of the script that issued it. */
-const cardOf = ({ dispatch, fact }: Call, on: unknown) => {
+const cardOf = ({ dispatch, fact }: CardCall, on: unknown) => {
   const script = scriptOf(fact);
   return {
     logId: fact.logId,
@@ -336,7 +343,7 @@ const skipCall = (
  * is an error result; interruption leaves none.
  */
 const finishCall = Effect.fn('toolUse.finishCall')(function* (
-  call: Call,
+  call: CardCall,
   place: Pick<RunCallShape, 'script' | 'scriptCalls'>,
   ended = false,
 ): Effect.fn.Return<void, InvokeError, AgentRunServices> {
@@ -703,8 +710,9 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
   };
 
   /** Finishes `op`: from its rows when they finished it; else by `answer`,
-   *  one of the script's host functions, recorded with no card; else by
-   *  running its tool through the per-call program. */
+   *  one of the script's host functions, recorded with no card (its
+   *  `script.call` names none); else by running its tool through the
+   *  per-call program. */
   const answerScriptCall = Effect.fn('toolUse.scriptCall')(function* (
     op: ScriptOp,
     answer?: () => ToolResultPayload['result'],
@@ -731,7 +739,7 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
       toolName: op.name,
       input,
       replay: answer !== undefined ? 'safe' : (tool?.replay ?? 'unsafe'),
-      logId: crypto.randomUUID(),
+      logId: answer === undefined ? crypto.randomUUID() : null,
       section: op.section,
     };
     const call: Call = { dispatch, fact, input, stage: script.logId };
@@ -747,6 +755,12 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
         result,
         attachments: [],
       });
+    } else if (!opensCard(call)) {
+      // A host function's call commits with its answer, so its rows
+      // never leave it unfinished.
+      return yield* Effect.die(
+        new Error(`Script call ${callId} names no card and has no result.`),
+      );
     } else
       yield* inLane(
         op.seq,

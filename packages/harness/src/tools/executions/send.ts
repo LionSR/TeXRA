@@ -13,7 +13,6 @@ import { Effect } from 'effect';
 // Local imports
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import type { RunsShape } from '@agent/runtime/runs';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { ToolError, type RunId } from '@shared/schemas';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
@@ -25,27 +24,26 @@ import { previewLabel } from '@utils/text/stringUtils';
  * launched here and has not opened yet (it is born with its opening, so it
  * has no rows, but it is no unknown run).
  */
-export const missingRun = (
-  runs: RunsShape,
-  runId: RunId,
-  notFound: string,
-): ToolError =>
-  new ToolError(
-    runs.get(runId) !== undefined
-      ? `Run '${runId}' has not started yet; retry in a moment.`
-      : notFound,
+export const missingRun = (runId: RunId, notFound: string) =>
+  Effect.flatMap(RunRegistry, (runs) =>
+    Effect.fail(
+      new ToolError(
+        runs.get(runId) !== undefined
+          ? `Run '${runId}' has not started yet; retry in a moment.`
+          : notFound,
+      ),
+    ),
   );
 
 /**
- * Send `message` from the calling run to `target` (from the user when no
- * run calls). Any run may message any run in the project, whatever their
- * places in the supervision tree, and a message to a blocked or waiting run
- * wakes it, as it does one that ended. A run's message to a run its user
- * stopped is refused, and the sender is told: only the user's own message
- * continues that run.
+ * Send `message` from the calling run to `target`. Any run may message any
+ * run in the project, whatever their places in the supervision tree, and a
+ * message to a blocked or waiting run wakes it, as it does one that ended.
+ * A run's message to a run its user stopped is refused, and the sender is
+ * told: only the user's own message continues that run.
  */
 export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
-  caller: RunId | undefined,
+  caller: RunId,
   target: RunId,
   message: string,
 ) {
@@ -56,16 +54,12 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   const recipient = view.runs.get(target);
   if (!recipient)
     return yield* missingRun(
-      yield* RunRegistry,
       target,
       `Run '${target}' not found. Use the executions tool to list runs.`,
     );
-  const sender =
-    caller === undefined
-      ? 'the user'
-      : (view.runs.get(caller)?.label ?? caller);
+  const sender = view.runs.get(caller)?.label ?? caller;
   const text = [
-    `<run-message from="${escapeAttr(caller ?? 'user')}" agent="${escapeAttr(sender)}">`,
+    `<run-message from="${escapeAttr(caller)}" agent="${escapeAttr(sender)}">`,
     escapeText(message),
     '</run-message>',
   ].join('\n');
@@ -74,10 +68,7 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     {
       text,
       displayText: `Message from ${sender}: ${previewLabel(message)}`,
-      from:
-        caller === undefined
-          ? { kind: 'user' }
-          : { kind: 'run', runId: caller },
+      from: { kind: 'run', runId: caller },
     },
     {},
   );

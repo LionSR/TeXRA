@@ -192,7 +192,7 @@ export const SELF_TOOL_NAME = 'self';
 export const EXECUTIONS_TOOL_NAME = 'executions';
 
 /** The `name` of the error result of a child call the user stopped: the
- *  script's rejection carries it, and the script stage reads it. */
+ *  script's rejection carries it, and {@link readsSkipped} reads it. */
 export const SKIPPED_RESULT_NAME = 'Skipped';
 
 /** A tool call's answer: executed, with its output, or an error. */
@@ -261,3 +261,17 @@ export const FinishedToolResultSchema = Schema.Union([
 ]);
 /** A call's result as its `tool.result` row stores it. */
 export type FinishedToolResult = typeof FinishedToolResultSchema.Type;
+
+/**
+ * Whether a script's call reads as skipped: the dispatcher finished it
+ * without running its body (`skipped`, its `tool.result` disposition), or
+ * the child it started stopped before answering (its error result is named
+ * {@link SKIPPED_RESULT_NAME}). The script's stage and the `executions`
+ * tool's script read both count a skip by this.
+ */
+export const readsSkipped = (
+  skipped: boolean,
+  result: FinishedToolResult | undefined,
+): boolean =>
+  skipped ||
+  (result?.status === 'error' && result.name === SKIPPED_RESULT_NAME);

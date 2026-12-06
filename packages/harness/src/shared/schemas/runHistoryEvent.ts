@@ -341,7 +341,10 @@ export const ScriptCallPayloadSchema = Schema.Struct({
   input: Schema.Json,
   /** As a response's dispatch fact records it. */
   replay: DispatchFactsSchema.fields.replay,
-  logId: Schema.NonEmptyString,
+  /** The card the call opens as its body starts; null for a call of one of
+   *  the script's host functions (`searchTools()`, `describeTool()`), which
+   *  answers from the catalog and opens none. */
+  logId: Schema.NullOr(Schema.NonEmptyString),
   /** The guest's latest `section()` title when it issued the call. */
   section: Schema.NullOr(Schema.String),
 }).check(
