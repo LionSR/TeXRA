@@ -181,7 +181,7 @@ const TaskResumeFailed = Schema.Union([
  *  project, or its store refused the read. */
 export class TaskRecordsFailed extends Schema.TaggedError<TaskRecordsFailed>()(
   'TaskRecordsFailed',
-  { runId: RunIdSchema, message: Schema.String },
+  { message: Schema.String },
 ) {}
 
 /** Why the project's state has no answer: the service could not open the

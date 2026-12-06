@@ -428,7 +428,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         Effect.mapError(
           (failure) =>
             new ApiKeyPromptFailed({
-              provider,
               message: 'The host could not ask for a provider API key.',
               cause: failure,
             }),
