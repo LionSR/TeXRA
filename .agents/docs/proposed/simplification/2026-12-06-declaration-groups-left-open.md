@@ -12,8 +12,8 @@ colour literal, inline style, native control or icon literal that the
 earlier notes do not name. What it found is the same few CSS declarations
 written out in each component's rule, in spellings that had drifted: text
 that keeps its line breaks was `pre-wrap` with `overflow-wrap: anywhere` at
-nine rules, with the deprecated `word-break: break-word` at four and with
-both at two. The PR that adds this note gives five such groups one owner
+eight rules (the two growing text areas among them), with the deprecated
+`word-break: break-word` at four and with both at two. The PR that adds this note gives five such groups one owner
 each (`preservedTextDeclarations`, `buttonResetDeclarations`,
 `iconBoxDeclarations` and `growingTextareaDeclarations` in
 `packages/texra/src/ui/styles/controlStyles.ts`, `fillColumnDeclarations`
