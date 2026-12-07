@@ -348,7 +348,7 @@ describe('applyRunRows', () => {
     ],
   ])('%s', (_name, check) => check());
 
-  it('delivers the paid assistant turn once and derives usage from the rows', () => {
+  it('delivers the paid assistant turn once', () => {
     const state = stateOf(through(9));
     expect(state?.messages.map((m) => m.role)).toEqual([
       'user',
@@ -356,10 +356,6 @@ describe('applyRunRows', () => {
       'tool',
     ]);
     expect(state?.pendingResponse).toBeNull();
-    expect(state?.usage.inputTokens).toBe(10);
-    expect(state?.usage.cachedInputTokens).toBe(4);
-    // The turn's stamped price: a settlement adds nothing to it.
-    expect(state?.usage.cost).toBe(0.25);
     // Incremental and cold folds are the same computation.
     const half = stateOf(applyRunRows(null, TURN_ROWS.slice(0, 5)));
     expect(stateOf(applyRunRows(half, TURN_ROWS.slice(5)))).toEqual(state);

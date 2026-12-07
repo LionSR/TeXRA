@@ -21,13 +21,15 @@
  *
  * This module reads decoded events only, never `event.data`.
  */
-import { absurd, Effect, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
 import {
   DisplayRowSchema,
   listingKeyOf,
   listingTypeOf,
   pendingKeyOf,
+  PRICED_ROW_TYPES,
+  pricedUsage,
   SessionRowDraftSchema,
   sumUsageStats,
   TokenUsageStatsSchema,
@@ -35,7 +37,6 @@ import {
   type DisplayRow,
   type RunId,
   type SessionRow,
-  type TokenUsageStats,
   NonNegativeIntSchema,
 } from '@shared/schemas';
 import { EVENT_COLUMNS, EVENT_FROM, aggregateColumns } from './rowCodec';
@@ -86,46 +87,6 @@ interface Projector {
     aggregate: RunId,
     commit: number,
   ) => readonly ProjectionOp[];
-}
-
-/** The kinds of row a model call's spend is recorded on: {@link pricedUsage}
- *  has a case for each, which the compiler checks. */
-export const PRICED_ROW_TYPES = Object.freeze([
-  'model.message',
-  'context.edit',
-  'run.description',
-] as const);
-const PRICED_KINDS: readonly string[] = PRICED_ROW_TYPES;
-const isPricedRow = (
-  row: SessionRow,
-): row is Extract<SessionRow, { type: (typeof PRICED_ROW_TYPES)[number] }> =>
-  PRICED_KINDS.includes(row.type);
-
-/** A priced row's spend as the `usage` display row carries it: its counts,
- *  cost, route and plan, without the call's surface and response time. None
- *  for a row that records no spend: a `model.message` that is neither a
- *  response nor a failure, a failure the provider did not bill, a title a
- *  person gave. */
-function pricedUsage(event: SessionRow): TokenUsageStats | null {
-  if (!isPricedRow(event)) return null;
-  let priced;
-  switch (event.type) {
-    case 'model.message':
-      if (event.payload.kind === 'response' || event.payload.kind === 'failed')
-        priced = event.payload.usage;
-      break;
-    case 'context.edit':
-      if (event.payload.cause === 'compaction') priced = event.payload.usage;
-      break;
-    case 'run.description':
-      priced = event.usage;
-      break;
-    default:
-      return absurd(event);
-  }
-  if (priced == null) return null;
-  const { provider, responseTimeMs, ...usage } = priced;
-  return usage;
 }
 
 /** The `usage` display row a priced row shows, on that row's envelope, or

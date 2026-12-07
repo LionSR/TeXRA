@@ -111,21 +111,6 @@ export function sumUsageStats(
   return total;
 }
 
-/** A run's usage before its first priced call. */
-export const NO_USAGE: TokenUsageStats = Object.freeze(emptyUsageStats());
-
-/**
- * `total` with one call's priced usage added. A run's spend is summed this
- * way from the priced usage each row carries, never from llm's unpriced
- * `turn.usage`, which would leave a resumed run's cost at zero.
- */
-export function addUsage(
-  total: TokenUsageStats,
-  usage: TokenUsageStats | null,
-): TokenUsageStats {
-  return usage === null ? total : sumUsageStats([total, usage]);
-}
-
 /**
  * The priced usage of one model call: the counts under `TurnUsage`'s names,
  * its cost, route and plan ({@link TokenUsageStatsSchema}), and the wire

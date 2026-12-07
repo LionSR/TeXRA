@@ -176,8 +176,8 @@ export const ModelMessagePayloadSchema = Schema.Union([
      * package's observation: token counts only, with no runtime price and
      * none of the runtime's own accounting metrics. The run's cost is a
      * runtime fact, so the row carries the `NormalizedUsage` the handler
-     * produced for this invocation and the run state sums it into
-     * `RunState.usage`. `null` only when the provider reported no usage.
+     * produced for this invocation, which `pricedUsage` reads for every
+     * sum of a run's spend. `null` only when the provider reported no usage.
      * The rows are the only carrier.
      */
     usage: Schema.NullOr(NormalizedUsageSchema),

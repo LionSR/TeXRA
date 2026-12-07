@@ -2,9 +2,8 @@
  *  `process.exit`), its terminal result, and the call that owns it or the
  *  children its open calls launched: database reads of committed rows. */
 
-import { Effect, Iterable, Result, Schema } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 
-import { runHistoryRows } from '@agent/runtime/providerMessages';
 import { SessionRoots } from '@platform/rootedFs';
 import { DatabaseReadFailed } from '@shared/session/database';
 import { attemptOf } from '@shared/session/inFlight';
@@ -13,12 +12,11 @@ import {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
-import { applyRunRows, type RunState } from '@shared/session/runState';
+import type { RunState } from '@shared/session/runState';
 import type { RunRows } from '@shared/session/runRowsShape';
 import {
-  addUsage,
   type CommitOrdinal,
-  NO_USAGE,
+  pricedUsage,
   programOf,
   sumUsageStats,
   RunWorkspaceFilesSchema,
@@ -128,9 +126,9 @@ export const owningCall = Effect.fn('owningCall')(function* (
 /**
  * The terminal result of the lifecycle the `lifecycles` rows end with: its
  * `run.end`'s outcome, error and output, a process run's exit, and the
- * usage its activation spent: its `history` rows from its own `run.activate`
- * on and its label's request (a program's with its children's then); none
- * with no end. An unreadable history is logged and reads as no usage.
+ * usage its activation spent: what its `history` rows from its own
+ * `run.activate` on and its label's request record ({@link pricedUsage}; a
+ * program's with its children's then); none with no end.
  */
 const runEndOf = Effect.fn('runEndOf')(function* (
   runId: RunId,
@@ -151,35 +149,12 @@ const runEndOf = Effect.fn('runEndOf')(function* (
   const from = start?.seq ?? -1;
   const during = (commit: CommitOrdinal) =>
     commit > (start?.commit ?? -1) && commit <= end.commit;
-  // One read of the rows, so a resume never pairs the end with another
-  // activation's totals: the state before the activation, its usage
-  // zeroed, then the activation's rows.
-  const loaded = Result.flatMap(
-    runHistoryRows(history.filter((row) => row.seq <= end.seq)),
-    (live) =>
-      Result.flatMap(
-        applyRunRows(
-          null,
-          live.filter((row) => row.seq < from),
-        ),
-        (prior) =>
-          applyRunRows(
-            prior && { ...prior, usage: NO_USAGE },
-            live.filter((row) => row.seq >= from),
-          ),
-      ),
-  );
-  if (Result.isFailure(loaded)) {
-    yield* Effect.logWarning(
-      'Failed to read the run usage from its run history rows',
-    ).pipe(Effect.annotateLogs({ runId, error: loaded.failure.message }));
-  }
-  const turns = Result.getOrUndefined(loaded)?.usage;
+  // The spend of the rows this activation wrote, and of its label's request.
   const { label } = held;
-  const own =
-    Result.isSuccess(loaded) && label?.usage && during(label.commit)
-      ? addUsage(turns ?? NO_USAGE, label.usage)
-      : turns;
+  const spent = [
+    ...history.filter((row) => row.seq >= from && row.seq <= end.seq),
+    ...(label && during(label.commit) ? [label] : []),
+  ].flatMap((row) => pricedUsage(row) ?? []);
   // A program's work is its children's runs, which hold what it cost: those this activation started, each as it had ended
   // by this end, whatever a later resume of it spent.
   const children =
@@ -205,12 +180,8 @@ const runEndOf = Effect.fn('runEndOf')(function* (
           }),
         )
       : null;
-  const usage =
-    children === null
-      ? own
-      : sumUsageStats(
-          own === undefined ? children : Iterable.prepend(children, own),
-        );
+  const all = children === null ? spent : [...spent, ...children];
+  const usage = all.length === 0 ? undefined : sumUsageStats(all);
   const { outcome, error, output } = end;
   const { exit } = held;
   return {
