@@ -303,6 +303,13 @@ const historyDeleteCommand = cliCommand('delete', {
     if (!input.all && !given) {
       throw new CliUsageError({ message: 'Expected a task id, or --all.' });
     }
+    // Deleting everything never rides on an argument that was meant to
+    // name one task.
+    if (input.all && given) {
+      throw new CliUsageError({
+        message: 'Give a task id or --all, not both.',
+      });
+    }
     return Effect.gen(function* () {
       const target = input.all || !given ? 'all' : yield* taskGiven(given);
       return yield* runHistoryDelete(context, { target, yes: input.yes });
