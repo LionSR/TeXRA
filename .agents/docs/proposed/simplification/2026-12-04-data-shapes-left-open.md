@@ -25,6 +25,10 @@ embedder learns that a resume of an owned child went to its parent.
 Deleting it (about 15 lines in five files) is a decision about what the
 SDK promises, not a cleanup.
 
+Landed 2026-12-07: the field is gone. A resume of an owned child answers its
+parent's handle, so a caller that needs to know compares the handle's
+`runId` with the id it asked for.
+
 ## 2. `readResult` is `readRunEnd` with a process run's exit
 
 `packages/harness/src/agent/storage/runOwnership.ts`: `readResult` returns
@@ -52,6 +56,8 @@ that decodes it to check one number (`packages/llm/src/api/background.ts`).
 
 Held back: `Model` is the llm package's public interface. About eight
 lines; take it when a second observation setting is ruled out.
+
+Landed 2026-12-07: `observe` takes `deadlineAtMs` and checks it as a count.
 
 ## 4. `LocalRuntimeState` nests one field in the `local` view input
 

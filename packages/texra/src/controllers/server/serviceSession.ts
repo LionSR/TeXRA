@@ -439,13 +439,13 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
    *  held until this window's view shows it too; its view this window's,
    *  sliced to the activation as a run here slices it; and its trace read
    *  back from the service's rows of the activation through the watch. */
-  const runOf = Effect.fn('runOf')(function* (
-    {
-      runId,
-      activation,
-    }: { readonly runId: RunId; readonly activation: CommitOrdinal },
-    redirectedFrom?: RunId,
-  ): Effect.fn.Return<Run> {
+  const runOf = Effect.fn('runOf')(function* ({
+    runId,
+    activation,
+  }: {
+    readonly runId: RunId;
+    readonly activation: CommitOrdinal;
+  }): Effect.fn.Return<Run> {
     const answer = Fiber.join(
       yield* Effect.forkIn(answered(runId, activation), scope),
     );
@@ -458,7 +458,6 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     return {
       runId,
       activation,
-      ...(redirectedFrom !== undefined && { redirectedFrom }),
       result,
       // The view ends as a run's here does, on the level that shows the
       // activation's outcome or the run gone; and once the result has
@@ -572,11 +571,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
           runId,
           apiKeys: input?.apiKeys ?? environmentApiKeys(),
         }).pipe(Effect.catchTag('TaskFailed', taskFailed(''))),
-      ).pipe(
-        Effect.flatMap((resumed) =>
-          runOf(resumed, resumed.runId === runId ? undefined : runId),
-        ),
-      );
+      ).pipe(Effect.flatMap(runOf));
     },
     // The notices; a window's editor and previews are its own attachment.
     // An approval handler is a defect here: the service's windows answer

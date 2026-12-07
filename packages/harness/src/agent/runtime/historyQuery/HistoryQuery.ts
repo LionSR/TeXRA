@@ -30,7 +30,7 @@ import {
   type CommitOrdinal,
   type DispatchFacts,
   type InvocationRef,
-  type NormalizedUsage,
+  type TokenUsageStats,
   type RunId,
   type SessionRow,
 } from '@shared/schemas';
@@ -86,7 +86,7 @@ const modelEnd = (
   at: string,
   { invocationId, attempt }: InvocationRef,
   status: Extract<HistoryWrite, { statement: 'modelEnd' }>['params']['status'],
-  end: { output?: string; error?: string; usage?: NormalizedUsage | null },
+  end: { output?: string; error?: string; usage?: TokenUsageStats | null },
 ): HistoryWrite => ({
   statement: 'modelEnd',
   params: {

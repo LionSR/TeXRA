@@ -19,6 +19,7 @@ import {
   listCliHistoryEntries,
   readCliHistoryDetails,
   resolveTaskId,
+  type CliHistoryConversation,
 } from '../runtime/history';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import {
@@ -39,13 +40,14 @@ import {
   type CliContext,
 } from '../runtime/platform/cliContext';
 
-const runHistoryList = Effect.fn('runHistoryList')(function* (options: {
-  limit?: number;
-}) {
+const runHistoryList = Effect.fn('runHistoryList')(function* (
+  limit: Option.Option<number>,
+) {
   const stores = yield* cliPlatform;
   const entries = yield* listCliHistoryEntries(yield* stores.runSession);
-  const visibleEntries =
-    options.limit !== undefined ? entries.slice(0, options.limit) : entries;
+  const visibleEntries = Option.isSome(limit)
+    ? entries.slice(0, limit.value)
+    : entries;
 
   yield* emitPagedCliResult(
     cliResult(
@@ -61,14 +63,14 @@ const runHistoryList = Effect.fn('runHistoryList')(function* (options: {
 const runHistoryShow = Effect.fn('runHistoryShow')(function* (
   context: CliContext,
   id: RunId,
-  options: { full?: boolean },
+  scope: CliHistoryConversation['scope'],
 ) {
   const stores = yield* cliPlatform;
   const details = yield* readCliHistoryDetails(
     yield* stores.runSession,
     stores.roots.storage,
     id,
-    { includeFullConversation: options.full === true },
+    scope,
   );
   if (!details) {
     return yield* failUsage(taskNotFoundText(id, context.cwd));
@@ -256,7 +258,7 @@ const historyList = {
     ),
   },
   run: (_: CliContext, input: { readonly limit: Option.Option<number> }) =>
-    runHistoryList({ limit: Option.getOrUndefined(input.limit) }),
+    runHistoryList(input.limit),
 };
 
 const historyShowCommand = cliCommand('show', {
@@ -281,7 +283,11 @@ const historyShowCommand = cliCommand('show', {
     const exportFormat = Option.getOrUndefined(input.export);
     if (exportFormat !== undefined)
       return yield* runHistoryExport(context, id, exportFormat);
-    return yield* runHistoryShow(context, id, { full: input.full });
+    return yield* runHistoryShow(
+      context,
+      id,
+      input.full ? 'transcript' : 'preview',
+    );
   }),
 });
 

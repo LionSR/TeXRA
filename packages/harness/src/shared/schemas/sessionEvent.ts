@@ -37,7 +37,7 @@ import {
 } from './request';
 import { RunIdentitySchema } from './runIdentity';
 import { RunBindingSchema } from './runInput';
-import { NormalizedUsageSchema } from './usage';
+import { TokenUsageStatsSchema } from './usage';
 import {
   RunPositionPayloadSchema,
   ContextEditPayloadSchema,
@@ -253,7 +253,7 @@ const DisplayRowDraftSchema = Schema.Union([
   durable('run.description', {
     description: Schema.String,
     by: Schema.Literals(['model', 'user']),
-    usage: Schema.optional(NormalizedUsageSchema),
+    usage: Schema.optional(TokenUsageStatsSchema),
   }),
   /** Input a run has not taken yet, whole, so a crash loses nothing;
    *  `followUpId` is the producer's delivery id or minted. Pending is
@@ -264,7 +264,7 @@ const DisplayRowDraftSchema = Schema.Union([
   }),
   /** The follow-up left the queue, in the batch of the rows that took it,
    *  and why (`disposition`: part of a turn's message, answered, applied,
-   *  or dropped with its reason): never delivered twice. */
+   *  or dropped): never delivered twice. */
   durable('followup.consumed', {
     followUpId: Schema.NonEmptyString,
     disposition: FollowUpDispositionSchema,
@@ -308,7 +308,9 @@ const DisplaySessionEventDraftSchema = Schema.Union([
  *  (`isDisplayRow`). `followup.closed`: its input is closed until it
  *  activates again. */
 const RunRecordEventDraftSchema = Schema.Union([
-  durable('run.report', { report: Schema.NullOr(Schema.String) }),
+  /** The envelope a child's end reports to the runs it worked for,
+   *  written only when it has one. */
+  durable('run.report', { report: Schema.String }),
   /** How a process run's command exited, written with its end; a stop
    *  writes none (the interruption is the fact). */
   durable('process.exit', ProcessExitSchema.fields),

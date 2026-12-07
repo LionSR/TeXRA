@@ -73,13 +73,7 @@ const lowerInputPart = Effect.fn('llm.google.lowerInputPart')(function* (
           message:
             'Google takes PNG, JPEG, WEBP, GIF, HEIC, HEIF, BMP and TIFF images; this image attachment is none of those.',
         });
-      const resolution =
-        part.detail === 'ultra-high' ? 'ultra_high' : part.detail;
-      return {
-        type: 'image',
-        ...data,
-        ...(resolution === undefined ? {} : { resolution }),
-      } satisfies Interactions.ImageContent;
+      return { type: 'image', ...data } satisfies Interactions.ImageContent;
     }
     case 'audio':
       if (['audio/l16', 'audio/alaw', 'audio/mulaw'].includes(mimeType)) {

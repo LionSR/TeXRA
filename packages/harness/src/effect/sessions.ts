@@ -108,10 +108,6 @@ export interface Run {
    *  `resume` opened, or the running one a resume of a live run answers.
    *  {@link LocalSession.run} rebuilds the handle from it. */
   readonly activation: CommitOrdinal;
-  /** Set when you resumed a child run that its parent was still waiting
-   *  on: the parent resumes instead (this handle is the parent's), and
-   *  this names the child you asked for. */
-  readonly redirectedFrom?: RunId;
   /**
    * How this activation ended: the end it stored, whatever its outcome. A
    * failed run's end carries its classified `error`, a stopped one's is
@@ -194,9 +190,10 @@ export interface Session {
    * of handle {@link start} gives. Pass the custom `runTools` it was started
    * with. A run already running or resuming here is not started again: the
    * handle of its running activation is answered, and `input` is not read.
-   * A child an open call of its parent owns resumes the parent, whose
-   * handle names the child (`redirectedFrom`). A run that cannot continue
-   * fails with {@link ResumeRefused}, whose `reason` says why.
+   * A child an open call of its parent owns resumes the parent: the
+   * handle is the parent's, so its `runId` is not the one asked for. A run
+   * that cannot continue fails with {@link ResumeRefused}, whose `reason`
+   * says why.
    */
   readonly resume: (
     runId: RunId,

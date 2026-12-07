@@ -73,7 +73,7 @@ const inputPart = Effect.fn('llm.anthropic.inputPart')(function* (
   fileIdFor: (base64: string) => string | null,
 ) {
   if (part.kind === 'text') return { type: 'text', text: part.text } as const;
-  if (part.kind === 'image' && part.detail === undefined) {
+  if (part.kind === 'image') {
     // The row's types are `ImageMimeTypeSchema`'s, so a taken image's type
     // narrows to the SDK's.
     const mediaType = part.mimeType.toLowerCase();
@@ -106,7 +106,7 @@ const inputPart = Effect.fn('llm.anthropic.inputPart')(function* (
   return yield* new ModelError({
     kind: 'invalid-request',
     message:
-      'Anthropic supports materialized text, exact image MIME types and PDF bytes, without foreign image detail.',
+      'Anthropic supports materialized text, exact image MIME types and PDF bytes.',
   });
 });
 

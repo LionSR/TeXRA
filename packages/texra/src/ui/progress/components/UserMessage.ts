@@ -170,7 +170,7 @@ export class UserMessage extends LitElement {
   override render(): TemplateResult {
     const { row } = this;
     const text = row.text.full;
-    const isStructuredDelivery = row.scriptSummary !== undefined;
+    const isStructuredDelivery = row.scriptDelivery === true;
 
     const folds = !isStructuredDelivery && isLong(text);
     const folded = folds && !this.expanded;

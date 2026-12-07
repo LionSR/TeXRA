@@ -24,8 +24,7 @@ import type { RunStatusKey } from '@texra/shared/session/runStatusKey';
 
 import { CliUsageError } from './platform/cliContext';
 import {
-  createConversationPreview,
-  createConversationTranscript,
+  historyConversation,
   formatConversation,
 } from './history/conversationFormat';
 import type { RunView, AgentConfig } from '@texra-ai/worldline/schemas';
@@ -204,7 +203,8 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
     session: Session,
     storage: string,
     id: RunId,
-    options: { includeFullConversation?: boolean } = {},
+    /** The whole conversation, or a preview of its latest message. */
+    scope: CliHistoryConversation['scope'] = 'preview',
   ) {
     const records = session.records(id);
     const {
@@ -239,9 +239,6 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
     // Whether `texra resume` takes it: its rows hold a point it continues
     // from, and its config to continue under (a run with none is corrupt).
     const continues = config !== null && rowsContinue;
-    const shownConversation = options.includeFullConversation
-      ? createConversationTranscript(conversation)
-      : createConversationPreview(conversation);
     return {
       id,
       outcome: run?.outcome ?? null,
@@ -257,7 +254,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
       config,
       result,
       report,
-      conversation: shownConversation,
+      conversation: historyConversation(conversation, scope),
       files: generatedFiles,
       workspaceFiles,
       currentModel,

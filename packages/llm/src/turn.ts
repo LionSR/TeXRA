@@ -11,7 +11,6 @@ import { Effect, Schema, Stream, Struct } from 'effect';
 // Local imports - canonical protocol binding
 import {
   BindingSchema,
-  CountSchema,
   JsonObjectSchema,
   ModelOriginSchema,
   sameModelOrigin,
@@ -396,11 +395,6 @@ export const BackgroundSubmissionSchema = Schema.Union([
 ]);
 /** {@link BackgroundSubmissionSchema}'s value. */
 export type BackgroundSubmission = typeof BackgroundSubmissionSchema.Type;
-/** Absolute original deadline; reconnecting does not replenish it. */
-export const ObservationPolicySchema = Schema.Struct({
-  deadlineAtMs: CountSchema,
-});
-
 /** The bytes an upload takes. */
 export const FileUploadSchema = Schema.Struct({
   mimeType: Schema.NonEmptyString,
@@ -443,12 +437,13 @@ export interface Model {
      * Its completion anchors to that turn's history; the operation handle
      * deliberately carries no duplicate transcript. A polled operation
      * reports only its identity and its completion; a streamed one also
-     * reports deltas.
+     * reports deltas. `deadlineAtMs` is the absolute deadline accepted with
+     * the submission: reconnecting does not replenish it.
      */
     observe(
       turn: Extract<ResolvedTurn, { mode: 'background' }>,
       operation: RemoteOperation,
-      policy: typeof ObservationPolicySchema.Type,
+      deadlineAtMs: number,
     ): Stream.Stream<TurnEvent, ModelError>;
     /** Cancel the work; fails unless the provider confirms it stopped. */
     cancel(operation: RemoteOperation): Effect.Effect<void, ModelError>;

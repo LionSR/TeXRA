@@ -191,16 +191,20 @@ export const executeCliRun = Effect.fn('executeCliRun')(function* (
   runContext: CliContext,
   options: CliExecuteOptions,
 ): Effect.fn.Return<number, Error, ProcessServices | CliInvocation> {
-  const run = yield* executeCliConfig(config, runContext, options);
-  if (!run.ok) return run.exitCode;
+  const { result, exitCode } = yield* executeCliConfig(
+    config,
+    runContext,
+    options,
+  );
+  if (result === undefined) return exitCode;
 
   yield* emitCliResult({
-    json: run.result,
-    ndjson: { kind: 'agent-result', result: run.result },
-    text: toolUseResultText(run.result),
+    json: result,
+    ndjson: { kind: 'agent-result', result },
+    text: toolUseResultText(result),
   });
 
-  return run.exitCode;
+  return exitCode;
 });
 
 const fileFlag = (name: string, description: string) =>

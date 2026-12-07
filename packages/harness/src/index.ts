@@ -54,8 +54,6 @@ export type { Composition } from './effect/sessions.js';
 export type { OpenOptions } from '@agent/runtime/SessionHandle';
 // Where a composition's skills come from.
 export type { HostSkillOptions } from '@skills/skillSources';
-// What closing the process's sessions reports (`Sessions.close`).
-export type { SessionCloseReport } from '@shared/schemas';
 export type { WorkspaceRoots } from '@platform/workspaceRoots';
 // The fetch model requests go through, merged beneath `Sessions.layer`:
 // a fake model for a test, or the harness's own transport when absent.

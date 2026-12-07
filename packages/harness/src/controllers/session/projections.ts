@@ -102,8 +102,7 @@ const isPricedRow = (
   PRICED_KINDS.includes(row.type);
 
 /** A priced row's spend as the `usage` display row carries it: its counts,
- *  cost, route and plan, without the call's surface and response time. None
- *  for a row that records no spend: a `model.message` that is neither a
+ *  cost, route and plan. None for a row that records no spend: a `model.message` that is neither a
  *  response nor a failure, a failure the provider did not bill, a title a
  *  person gave. */
 function pricedUsage(event: SessionRow): TokenUsageStats | null {
@@ -123,9 +122,7 @@ function pricedUsage(event: SessionRow): TokenUsageStats | null {
     default:
       return absurd(event);
   }
-  if (priced == null) return null;
-  const { provider, responseTimeMs, ...usage } = priced;
-  return usage;
+  return priced ?? null;
 }
 
 /** The `usage` display row a priced row shows, on that row's envelope, or

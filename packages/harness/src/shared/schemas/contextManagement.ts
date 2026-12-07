@@ -19,11 +19,6 @@ export const ContextManagementDataSchema = Schema.Struct({
 
 export type ContextManagementData = typeof ContextManagementDataSchema.Type;
 
-const CompactionActivityFields = {
-  activity: Schema.Literal('context_compaction'),
-  operationId: Schema.NonEmptyString,
-};
-
 /**
  * Lifecycle event for one context-compaction operation, so hosts project one
  * stable activity row from its start through its end. A completed compaction
@@ -33,11 +28,11 @@ const CompactionActivityFields = {
  */
 export const CompactionActivityDataSchema = Schema.Union([
   Schema.Struct({
-    ...CompactionActivityFields,
+    operationId: Schema.NonEmptyString,
     state: Schema.Literals(['started', 'failed', 'cancelled', 'skipped']),
   }),
   Schema.Struct({
-    ...CompactionActivityFields,
+    operationId: Schema.NonEmptyString,
     state: Schema.Literal('completed'),
     freed: Schema.Struct({
       tokens: Schema.Int,

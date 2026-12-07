@@ -20,7 +20,7 @@ import { RouteUnavailable } from '@common/errors/agentErrors';
 import type { Secrets } from '@platform/secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { SettingsStores } from '@shared/config/settings';
-import type { NormalizedUsage } from '@shared/schemas';
+import type { TokenUsageStats } from '@shared/schemas';
 import { turnText } from '@shared/session/runFacts';
 import type { UsageLog } from '@shared/usageLog';
 
@@ -63,7 +63,7 @@ export const helperCall = Effect.fn('helperCall')(
       readonly runModel?: string;
     } = {},
   ): Effect.fn.Return<
-    { readonly text: string; readonly usage: NormalizedUsage | null },
+    { readonly text: string; readonly usage: TokenUsageStats | null },
     CallFailure,
     | Scope.Scope
     | HttpClient.HttpClient
