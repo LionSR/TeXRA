@@ -13,10 +13,9 @@ import {
 } from 'effect';
 
 // Local imports - canonical model contract
-import { sameModelOrigin, type ModelOrigin } from '../protocol.js';
+import { CountSchema, sameModelOrigin, type ModelOrigin } from '../protocol.js';
 import {
   BackgroundSubmissionSchema,
-  ObservationPolicySchema,
   type Model,
   type ResolvedTurn,
   type TurnEvent,
@@ -129,7 +128,7 @@ export function backgroundLifecycle<
   const observe: NonNullable<Model['background']>['observe'] = (
     input,
     claimed,
-    policy,
+    deadlineAtMs,
   ) =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -138,9 +137,7 @@ export function backgroundLifecycle<
         const learned = yield* Ref.make<Partial<ModelErrorFields>>({
           operation,
         });
-        const parsed = Schema.decodeUnknownResult(ObservationPolicySchema)(
-          policy,
-        );
+        const parsed = Schema.decodeUnknownResult(CountSchema)(deadlineAtMs);
         if (!Result.isSuccess(parsed))
           return yield* new ModelError({
             kind: 'invalid-request',
@@ -150,7 +147,7 @@ export function backgroundLifecycle<
           });
         // Consumer delay and earlier observations consume the original deadline.
         const remaining = Duration.millis(
-          parsed.success.deadlineAtMs - (yield* Clock.currentTimeMillis),
+          parsed.success - (yield* Clock.currentTimeMillis),
         );
         const deadline = new ModelError({
           kind: 'transport',

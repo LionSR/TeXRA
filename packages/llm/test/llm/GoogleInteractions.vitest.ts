@@ -221,7 +221,7 @@ describe('canonical Google Interactions protocol', () => {
           }),
         );
         const observation = yield* Stream.runCollect(
-          background.observe(turn, operation, { deadlineAtMs: 10_000 }),
+          background.observe(turn, operation, 10_000),
         ).pipe(Effect.forkChild);
         yield* Deferred.await(firstPoll);
         yield* TestClock.adjust('5 seconds');
