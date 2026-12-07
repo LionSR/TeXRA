@@ -247,10 +247,10 @@ export const FinishedAttachmentSchema = Schema.Struct({
   ]),
 });
 
-/** A call's result as its `tool.result` row stores it: the attachment
- *  bytes are already gone before this schema sees the result, so `files`
- *  carries the same path/mimeType/description reference the extraction leaves
- *  (`extractToolAttachments`), and this is where that one shape is decoded. */
+/** A call's result as its `tool.result` row stores it, decoded from the
+ *  tool's result: `files` keep their path, mimeType and description (the
+ *  bytes go to the row's attachments), and what the call commits beside
+ *  its result (`consumedFollowUps`, `facts`) is dropped. */
 export const FinishedToolResultSchema = Schema.Union([
   ExecutedResultFieldsSchema.mapFields(
     Struct.assign({
