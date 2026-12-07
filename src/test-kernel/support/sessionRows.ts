@@ -108,8 +108,6 @@ export function toolUseTurn(runId: RunId) {
     inputTokens: 10,
     outputTokens: 5,
     cost: 0.25,
-    responseTimeMs: 1200,
-    provider: 'openai-responses',
     cachedInputTokens: 4,
     cacheMissInputTokens: 6,
   } as const;

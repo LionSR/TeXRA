@@ -19,7 +19,7 @@ import { Schema } from 'effect';
 import { ModelFailureSchema } from './errors';
 import { Sha256Schema } from './identifiers';
 import { RunInputSchema } from './runInput';
-import { NormalizedUsageSchema } from './usage';
+import { TokenUsageStatsSchema } from './usage';
 import {
   StoredMessageSchema,
   StoredOperationSchema,
@@ -137,7 +137,7 @@ export const ModelMessagePayloadSchema = Schema.Union([
     next: StepAfterFailureSchema,
     /** The priced usage of a response the provider billed before refusing
      *  it (Anthropic's overflowed turn), counted like a response's. */
-    usage: Schema.optional(NormalizedUsageSchema),
+    usage: Schema.optional(TokenUsageStatsSchema),
   }),
   /** The commit barrier: the accepted remote operation, committed before
    *  `observe` is called. `deadlineAtMs` is the limit accepted with the
@@ -173,14 +173,14 @@ export const ModelMessagePayloadSchema = Schema.Union([
     /**
      * The run's priced usage for this turn, stamped by the writer at append
      * beside `calls`, exactly as the dispatch facts are. `turn.usage` is the
-     * package's observation: token counts only, with no runtime price and
-     * none of the runtime's own accounting metrics. The run's cost is a
-     * runtime fact, so the row carries the `NormalizedUsage` the handler
-     * produced for this invocation, which `pricedUsage` reads for every
-     * sum of a run's spend. `null` only when the provider reported no usage.
+     * package's observation: token counts only, with no runtime price or
+     * route. The run's cost is a runtime fact, so the row carries the
+     * `TokenUsageStats` the handler priced for this invocation, which
+     * `pricedUsage` reads for every sum of a run's spend. `null` only when
+     * the provider reported no usage.
      * The rows are the only carrier.
      */
-    usage: Schema.NullOr(NormalizedUsageSchema),
+    usage: Schema.NullOr(TokenUsageStatsSchema),
   }),
   /** The call the app hands a script's run: no model, attempt or usage. */
   Schema.Struct({
@@ -285,7 +285,7 @@ export const ContextEditPayloadSchema = Schema.Union([
     trigger: Schema.Literals(['context-limit', 'user', 'overflow']),
     range: EditRangeSchema,
     messages: Schema.Array(StoredMessageSchema),
-    usage: Schema.NullOr(NormalizedUsageSchema),
+    usage: Schema.NullOr(TokenUsageStatsSchema),
   }),
   Schema.Struct({
     cause: Schema.Literal('edit'),

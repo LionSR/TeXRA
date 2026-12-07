@@ -814,7 +814,7 @@ function projectRequests(view: ViewDraft, runId: RunId, rows: SharedRunRows) {
 const queuedMessages = (rows: SharedRunRows): RunView['queuedFollowUps'] =>
   rows.followUps.filter(isMessage).map((f) => ({
     followUpId: f.followUpId,
-    text: followUpDisplay(f.content).text,
+    text: followUpDisplay(f.content),
   }));
 
 /**

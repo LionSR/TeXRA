@@ -40,6 +40,9 @@ stored copy, which no build wrote, so no harness run can set it.
 Held back: `InputPart` is the llm package's public input type, and an
 embedder of llm alone may set it. About 30 lines in six files.
 
+Landed 2026-12-07: the field is gone with the Responses table, the Google
+resolution and the Anthropic rejection; Responses sends `'auto'`.
+
 ## 3. `SkillLoadIssue.name` is read by no code
 
 `packages/harness/src/skills/skillLoader.ts`: seven producers, no field

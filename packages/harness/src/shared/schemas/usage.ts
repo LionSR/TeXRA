@@ -1,7 +1,6 @@
 import { Schema, Struct, type Types } from 'effect';
 import { PLAN_ROUTES } from '@texra-ai/llm';
 
-import { StoredProtocolSchema } from './storedTurn';
 import {
   NonNegativeFiniteSchema,
   NonNegativeIntSchema,
@@ -110,20 +109,3 @@ export function sumUsageStats(
   if (plans.size === 1 && plan) total.usagePlan = plan;
   return total;
 }
-
-/**
- * The priced usage of one model call: the counts under `TurnUsage`'s names,
- * its cost, route and plan ({@link TokenUsageStatsSchema}), and the wire
- * surface and response time of the call. `run/pricing.ts` prices the
- * package's `TurnResult.usage` into this shape.
- */
-export const NormalizedUsageSchema = TokenUsageStatsSchema.mapFields(
-  Struct.assign({
-    /** Response time in milliseconds (stored unrounded, so a finite float) */
-    responseTimeMs: NonNegativeFiniteSchema,
-    /** Wire surface that produced this usage; usage is billed per surface. */
-    provider: StoredProtocolSchema,
-  }),
-);
-/** Normalized, priced usage of one call ({@link NormalizedUsageSchema}). */
-export type NormalizedUsage = typeof NormalizedUsageSchema.Type;

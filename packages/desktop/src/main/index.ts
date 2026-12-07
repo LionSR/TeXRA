@@ -150,7 +150,7 @@ export const startDesktop = (mainDir: string): void => {
         withProcessServices(
           runtime,
           Effect.flatMap(Sessions, (sessions) => sessions.closeAll),
-        ).pipe(Effect.asVoid),
+        ),
       );
 
       // Until the initial window is fully wired, any startup failure (platform

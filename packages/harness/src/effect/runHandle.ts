@@ -90,13 +90,11 @@ export function activationView(
   );
 }
 
-/** The {@link Run} of `runId`'s activation at `activation` on `session`;
- *  `redirectedFrom`, the owned child a resume of it was asked for. */
+/** The {@link Run} of `runId`'s activation at `activation` on `session`. */
 export function runView(
   session: Context.Context<SessionServices>,
   runId: RunId,
   activation: CommitOrdinal,
-  redirectedFrom?: RunId,
 ): Run {
   const log = Context.get(session, SessionLog);
   const view = Context.get(session, SessionViewAccess);
@@ -149,7 +147,6 @@ export function runView(
   return {
     runId,
     activation,
-    ...(redirectedFrom !== undefined && { redirectedFrom }),
     result,
     view: activationView(view, runId, activation),
     // Every reader replays this activation from the session's rows.

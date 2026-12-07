@@ -5,7 +5,8 @@
  * 1. Starts an interactive run whose first model request is held. While it
  *    is held, two messages are sent: both are queued, and the run takes
  *    them together as the message of its second turn (each
- *    `followup.consumed` row names that turn).
+ *    `followup.consumed` row says `turn`, and that turn's request holds
+ *    both).
  * 2. The provider refuses that turn's request with a 400. The run records
  *    the classified failure, stores no answer, and waits for input again.
  * 3. A third message starts the next turn: its request holds the two
@@ -81,11 +82,9 @@ const program = Effect.gen(function* () {
 
   // 2. The turn that took them is refused; the run waits again.
   const rows = yield* rowsToWaitAfter(2);
-  const takenBy = rows.flatMap((row) =>
-    row.type === 'followup.consumed' && row.disposition.kind === 'turn'
-      ? [row.disposition.turn]
-      : [],
-  );
+  const taken = rows.filter(
+    (row) => row.type === 'followup.consumed' && row.disposition === 'turn',
+  ).length;
   const failures = rows.flatMap((row) =>
     row.type === 'log' && row.level === 'error' ? [row.data] : [],
   );
@@ -93,7 +92,7 @@ const program = Effect.gen(function* () {
   yield* session.drained;
   const waiting = session.view.current().runs.get(run.runId);
   if (
-    takenBy.join() !== '2,2' ||
+    taken !== 2 ||
     failures.length !== 1 ||
     count(failures, 'provider-rejection') !== 1 ||
     count(requests[1], FIRST) !== 1 ||
@@ -104,10 +103,10 @@ const program = Effect.gen(function* () {
     waiting?.outcome != null
   )
     throw new Error(
-      `the refused turn: ${JSON.stringify({ takenBy, failures, refused, outcome: waiting?.outcome })}`,
+      `the refused turn: ${JSON.stringify({ taken, failures, refused, outcome: waiting?.outcome })}`,
     );
   console.log(
-    `[13] both messages went into turn ${takenBy[0]}; its request was refused (${JSON.stringify(failures[0])}), no answer is stored, and the run waits`,
+    `[13] both messages went into one turn; its request was refused (${JSON.stringify(failures[0])}), no answer is stored, and the run waits`,
   );
 
   // 3. The next turn carries them once each, and is answered.

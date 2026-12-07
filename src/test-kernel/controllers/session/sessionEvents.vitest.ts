@@ -375,8 +375,6 @@ describe('session events and view', () => {
               inputTokens: 3,
               outputTokens: 4,
               cost: 0.5,
-              responseTimeMs: 12,
-              provider: 'openai-responses',
             },
           },
         ]),

@@ -248,9 +248,7 @@ export function logPayloadRow(
         kind: 'user',
         ...(sender === undefined ? {} : { sender }),
         text: transcriptText(text),
-        ...(payload.data?.scriptSummary
-          ? { scriptSummary: payload.data.scriptSummary }
-          : {}),
+        ...(payload.data?.scriptDelivery ? { scriptDelivery: true } : {}),
         attachments: payload.data?.attachments ?? [],
         media: payload.data?.media ?? [],
         ...(forkAt === undefined ? {} : { forkAt }),

@@ -373,10 +373,10 @@ export function closeInfoPane(): void {
 
 /** Passive reader target. Holding the captured run id rather than a text
  * snapshot keeps each reader live even if transcript focus moves elsewhere. */
-type ForegroundReaderTarget =
-  | { readonly kind: 'transcript'; readonly runId: RunId }
-  | { readonly kind: 'script'; readonly runId: RunId }
-  | { readonly kind: 'workPlan'; readonly runId: RunId };
+interface ForegroundReaderTarget {
+  readonly kind: 'transcript' | 'script' | 'workPlan';
+  readonly runId: RunId;
+}
 
 const FOREGROUND_READER = chatField('reader');
 /** The open reader, resolved against the view like the selection: a reader

@@ -8,22 +8,16 @@ import { ErrorLogDataSchema } from './errors';
 import { MESSAGE_TYPES, type LogMessageType } from './log';
 import { UserMessagePayloadSchema, WebSearchPayloadSchema } from './toolCard';
 
-const StreamingTextDataSchema = Schema.StructWithRest(
-  Schema.Struct({
-    status: Schema.optional(Schema.Literals(['running', 'completed'])),
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-);
-
 /**
  * The payload contract of a durable `log` row, one per `messageType`. The
  * transcript projection decodes a row's `data` here exactly once; a payload its
  * schema rejects becomes a visible error row, never a cast.
  */
 const LOG_PAYLOAD_SCHEMAS = {
-  [MESSAGE_TYPES.THINKING]: Schema.optional(StreamingTextDataSchema),
+  // A finished text block (an agent CLI's); a model's live text is a stream.
+  [MESSAGE_TYPES.THINKING]: Schema.Undefined,
   [MESSAGE_TYPES.WEB_SEARCH]: WebSearchPayloadSchema,
-  [MESSAGE_TYPES.MODEL_RESPONSE]: Schema.optional(StreamingTextDataSchema),
+  [MESSAGE_TYPES.MODEL_RESPONSE]: Schema.Undefined,
   [MESSAGE_TYPES.USER_MESSAGE]: Schema.optional(UserMessagePayloadSchema),
   // A status note is its message alone: no payload can reach the transcript.
   [MESSAGE_TYPES.PROGRESS_STATUS]: Schema.Undefined,
