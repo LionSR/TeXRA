@@ -1636,14 +1636,14 @@ A plugin's process-lifetime services (its `processLayer`): built
 when the plugin is switched on or first pinned, released when it is
 switched off and no step uses it. `ROut` is what it
 serves its own plugin's code (`definePlugin`); the table holds it erased.
-`drain` is its step of the core shutdown protocol, run before the
-sessions close while its services are still up.
+Work it must finish before the process ends is its layer's finalizer.
 
 ```ts
-interface ProcessPluginLayer<ROut = never> {
-  readonly layer: Layer.Layer<ROut, never, PluginLayerServices>;
-  readonly drain?: Effect.Effect<void, never, ROut>;
-}
+type ProcessPluginLayer<ROut = never> = Layer.Layer<
+  ROut,
+  never,
+  PluginLayerServices
+>;
 ```
 
 ## ProcessReport

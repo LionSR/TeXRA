@@ -1515,7 +1515,7 @@ export default ({ plugins, effect }) => {
         return 'echo ' + (yield* Revision);
       }),
   });
-  return plugins.definePlugin({ id: 'echoes', tools: [native_echo], processLayer: { layer } });
+  return plugins.definePlugin({ id: 'echoes', tools: [native_echo], processLayer: layer });
 };
 `,
     );

@@ -80,7 +80,7 @@ export const lean4: TexraPlugin = texraPlugin({
         };
       }),
     },
-    processLayer: { layer: directLeanLanguageServices },
+    processLayer: directLeanLanguageServices,
   }),
   icons: {
     lean_diagnostics: 'triangle-exclamation',

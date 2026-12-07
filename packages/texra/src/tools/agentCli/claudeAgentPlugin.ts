@@ -53,7 +53,7 @@ export const claudeAgent: TexraPlugin = texraPlugin({
     toggle: 'off',
     sessionLayer: claudeAgentSessionsLayer,
     // The binary found, kept while the plugin is on.
-    processLayer: { layer: cliBinariesLayer },
+    processLayer: cliBinariesLayer,
     availability: {
       check: Effect.fn('claudeAgent.availability')(function* () {
         const status = yield* probeSdkBinaryStatus({

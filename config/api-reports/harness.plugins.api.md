@@ -78,7 +78,7 @@ Exports: 137
 - `PluginToolServices` — `type PluginToolServices = RunServices | ToolContext | ChildRuns | WorkspaceFs | StorageFs | Scope.Scope; ≡ PluginToolServices`
 - `ProcessChildLaunch` — `interface ProcessChildLaunch { readonly identity: Extract<RunIdentity, { kind: 'agent' | 'process'; }>; readonly config: RunRecord; readonly description: string; readonly turn: (ctx: { readonly logger: AgentTrace; readonly runId: RunId; }) => ProcessTurn; }`
 - `ProcessOutputStream` — `type ProcessOutputStream = typeof ProcessOutputStreamSchema.Type; ≡ "stderr" | "stdout"`
-- `ProcessPluginLayer` — `interface ProcessPluginLayer<ROut = never> { readonly layer: Layer.Layer<ROut, never, PluginLayerServices>; readonly drain?: Effect.Effect<void, never, ROut>; }`
+- `ProcessPluginLayer` — `type ProcessPluginLayer<ROut = never> = Layer.Layer<ROut, never, PluginLayerServices>; ≡ ProcessPluginLayer<ROut>`
 - `ProcessReport` — `interface ProcessReport { readonly report: ChildRunDelivery; readonly exit?: ProcessExit; }`
 - `ProcessTurn` — `interface ProcessTurn { readonly run: Effect.Effect<ProcessReport, Error, PlatformServices>; readonly reportError: (error: Error) => ChildRunDelivery; }`
 - `Program` — `interface Program { readonly description: string; readonly tools: readonly string[]; }`

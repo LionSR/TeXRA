@@ -430,18 +430,12 @@ export function processServicesLayer(
   );
 }
 
-/**
- * A process shutdown's close: drain what the plugins' pollers accepted (a
- * GitHub poll round's delivery lands before the sessions close), then close
- * every held session at once, each under its close budget. One session's
- * close drains nothing, because a drain ends that work for every session of
- * the process.
- */
-export const closeAllSessions = Effect.gen(function* () {
-  yield* (yield* ToolCatalogOwner).drain;
-  return yield* Effect.forEach(
-    yield* listSessions,
+/** A process shutdown's close: every held session at once, each under its
+ *  close budget. */
+export const closeAllSessions = Effect.flatMap(listSessions, (sessions) =>
+  Effect.forEach(
+    sessions,
     (session) => closeSession(Context.get(session, SessionRoots).storage),
     { concurrency: 'unbounded' },
-  );
-});
+  ),
+);

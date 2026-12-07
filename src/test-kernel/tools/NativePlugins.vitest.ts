@@ -200,7 +200,7 @@ export default ({ plugins, effect }) => {
           : ''
       }
     ],
-    processLayer: { layer },
+    processLayer: layer,
     ${
       options.session
         ? `sessionLayer,

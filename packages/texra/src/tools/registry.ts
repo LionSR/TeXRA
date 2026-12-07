@@ -149,12 +149,10 @@ const latexDiagnostics = (editors: EditorRegistry): TexraPlugin => ({
   ...definePlugin<EditorHost>({
     id: 'latex-diagnostics',
     tools: [DiagnosticsTool],
-    processLayer: {
-      layer: Layer.mergeAll(
-        Layer.succeed(EditorHost)(editors),
-        Layer.succeed(HostCapabilities)(editors),
-      ),
-    },
+    processLayer: Layer.mergeAll(
+      Layer.succeed(EditorHost)(editors),
+      Layer.succeed(HostCapabilities)(editors),
+    ),
   }),
   icons: { diagnostics: 'list-check' },
   dashboard: {
@@ -194,20 +192,18 @@ const core = (
     // The editor's PDF viewer, where `open_pdf` is offered while one is
     // attached; the host's Comments UI, for the one host that has one,
     // where `inline_comment` is offered.
-    processLayer: {
-      layer: Layer.mergeAll(
-        Layer.succeed(EditorHost)(editors),
+    processLayer: Layer.mergeAll(
+      Layer.succeed(EditorHost)(editors),
+      ...(provider === undefined
+        ? []
+        : [Layer.succeed(InlineComments)(provider)]),
+      serves((storage) => [
+        ...editors.of(storage),
         ...(provider === undefined
           ? []
-          : [Layer.succeed(InlineComments)(provider)]),
-        serves((storage) => [
-          ...editors.of(storage),
-          ...(provider === undefined
-            ? []
-            : ['inline-comments' satisfies InlineCommentCapability]),
-        ]),
-      ),
-    },
+          : ['inline-comments' satisfies InlineCommentCapability]),
+      ]),
+    ),
   }),
 });
 
@@ -221,17 +217,15 @@ const setup = (
 ) =>
   definePlugin<SetupPlatform | SetupHost>({
     id: 'setup',
-    processLayer: {
-      layer: Layer.mergeAll(
-        Layer.succeed(SetupPlatform)(platform),
-        Layer.succeed(SetupHost)(host),
-        Layer.succeed(EditorIntegration)(editor),
-        serves(() => [
-          ...offeredMembers(platform),
-          ...(editor ? [EDITOR_EXTENSIONS_CAPABILITY] : []),
-        ]),
-      ),
-    },
+    processLayer: Layer.mergeAll(
+      Layer.succeed(SetupPlatform)(platform),
+      Layer.succeed(SetupHost)(host),
+      Layer.succeed(EditorIntegration)(editor),
+      serves(() => [
+        ...offeredMembers(platform),
+        ...(editor ? [EDITOR_EXTENSIONS_CAPABILITY] : []),
+      ]),
+    ),
     tools: [
       ProbeEnvironmentTool,
       UnsetApiKeyTool,
