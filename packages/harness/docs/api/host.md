@@ -449,15 +449,6 @@ function onAppSignal<K extends AppSignal>(
 ): Effect.Effect<void, never, AppSignals>
 ```
 
-## OtherProjects
-
-How a run starts a task in another project: a host that holds several
-projects provides it; by default a start fails with a `ToolError`.
-
-```ts
-const OtherProjects: Reference<StartInProject>
-```
-
 ## ownKeyCredential
 
 The user's own key for `config` and the endpoint they set for its
@@ -1306,18 +1297,6 @@ installed. Every read answers with the discovery issues beside the skills.
 
 ```ts
 const Skills: Readonly<{ readonly display: (roots: SkillRoots) => Effect<{ skills: { readonly name: string; readonly description: string; readonly scope: "user" | "bundled" | "project" | "interop" | "custom"; readonly label: string; readonly path: string; readonly enabled: boolean; readonly locked: boolean; }[]; issues: { readonly message: string; readonly path?: string | undefined; }[]; }, StateReadFailed, FileSystem>; readonly enabled: (roots: SkillRoots, additionalPaths?: readonly string[] | undefined) => Effect<{ skills: { readonly name: string; readonly description: string; readonly scope: "user" | "bundled" | "project" | "interop" | "custom"; readonly label: string; readonly path: string; readonly enabled: boolean; readonly locked: boolean; }[]; issues: SkillLoadIssue[]; }, StateReadFailed, FileSystem>; }>
-```
-
-## StartInProject
-
-Start a root run in the project at the folder `project`, as that
-project's session starts one, and answer its id once it exists.
-
-```ts
-type StartInProject = (
-  project: string,
-  start: typeof StartRequestSchema.Type,
-) => Effect.Effect<RunId, Error>;
 ```
 
 ## StorageInventory

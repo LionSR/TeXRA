@@ -79,10 +79,11 @@ creating a separate top-level conversation in the same project. It appears in
 your task list, prompts for its own approvals, and can be answered and
 continued directly. Stopping the originating conversation does not stop the
 spawned task, and its result is not returned unless the calling assistant
-explicitly requests it. The assistant can give the task a title and its own
-instructions, and, where your projects' tasks run in the background service,
-start it in another project you have opened, under that project's settings and
-approvals.
+explicitly requests it. The assistant can give the task a title, its own
+instructions and another folder to work in; it stays a task of this project,
+in your task list here. For a task under another folder's own history and
+settings, the assistant runs
+`texra tasks start --cwd <folder> --instruction <prompt>` instead.
 
 A [goal](./configuration.md#goal-mode) uses the same script mechanism: a loop
 of rounds, each verified by a judge, that runs until all requirements pass, a

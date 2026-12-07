@@ -38,7 +38,6 @@ import { TEXRA_STORAGE_DIR_NAME } from '@texra/platform/defaults/nodeStorage';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 
 import { texraPlugins } from '@texra/tools/registry';
-import { ProjectTasks } from '@texra/controllers/server/projectTasks';
 import type { Sessions } from '@texra-ai/worldline';
 import type { ClientIdentity } from '@texra-ai/llm/node';
 
@@ -98,13 +97,8 @@ interface TexraProcessHost extends Omit<
 }
 
 /** What one TeXRA host process serves: the process services, its
- *  sessions, the windows attached to it, and the port a `task` call reaches
- *  another project through. */
-export type TexraProcessServices =
-  | ProcessServices
-  | Sessions
-  | HostWindows
-  | ProjectTasks;
+ *  sessions and the windows attached to it. */
+export type TexraProcessServices = ProcessServices | Sessions | HostWindows;
 
 /** The process services, sessions and windows of one TeXRA host process. */
 export const texraProcessLayer = ({
@@ -148,9 +142,6 @@ export const texraProcessLayer = ({
         return () => dirs;
       }),
     ),
-    // Beneath every session, so a run's `task` call reaches the port; the
-    // background service answers it while it serves.
-    Layer.provideMerge(ProjectTasks.layer),
     // The templates, export assets and bundled plugin files ship in the
     // host's bundle; beneath every session, so a run's tools read it too.
     Layer.provideMerge(Layer.succeed(ResourcesRoot)(resourcesPath)),

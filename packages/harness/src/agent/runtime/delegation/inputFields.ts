@@ -69,7 +69,7 @@ export const rejectUnusableWorkingDirectory = Effect.fn(function* (
  */
 const workingDirectoryField = optionalInput(
   Schema.String,
-  'Absolute path of an existing directory for the subagent to operate in: a copy of the project you made, or a git worktree you added. All tool calls within the subagent will automatically use this as their root directory. Defaults to workspace root.',
+  'Absolute path of an existing directory for the new run to work in: a copy of the project you made, or a git worktree you added. Its tool calls take it as their root directory. Defaults to your own working directory.',
 ).pipe(
   Schema.decodeTo(Schema.optional(Schema.String), {
     decode: SchemaGetter.transformOptionalEffect((value) => {

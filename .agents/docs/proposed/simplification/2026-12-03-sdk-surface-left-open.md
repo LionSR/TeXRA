@@ -79,7 +79,7 @@ named types; about 140 public names gained the TSDoc they lacked.
   (`packages/texra/src/controllers/server/serviceSession.ts:534`), so the
   port's hosts fail differently. The same holds for `RunRecords`,
   `ChildRunsShape`, `RunInbox`, `ProcessTurn`, `ApprovalHandler`,
-  `HostPresentation`, `StartInProject` and `ConfigStore`, and for a tool's
+  `HostPresentation` and `ConfigStore`, and for a tool's
   own `execute` (`DefineToolOptions`).
 - **`helperCall`'s `{ retries, runModel }`.** Of its two callers one passes
   both (`packages/harness/src/agent/runtime/sessionDescription.ts:142`)
