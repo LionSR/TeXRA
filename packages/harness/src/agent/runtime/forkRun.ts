@@ -10,7 +10,7 @@
  * recorded only where a step opens, so the fork's first step records its
  * own. Nothing pending is copied (no follow-up, request or retry permit),
  * its usage starts at zero, and of the source's own plugin facts it starts
- * with each kind's row at the cut that its policy copies (`FactKind.fork`).
+ * with the row it held at the cut of each kind the process's plugins read.
  * `forkSeed` is the same cut as a child its caller launches at once: a
  * script's `self()`.
  */
@@ -175,8 +175,8 @@ const viewRows = (
 
 /**
  * The source's own plugin facts the fork `runId` starts with: of each kind
- * whose policy copies it (`FactKind.fork`), the row `from` held at seq `cut`,
- * restated on the fork's history.
+ * the process's plugins read, the row `from` held at seq `cut`, restated on
+ * the fork's history.
  */
 const forkedFacts = Effect.fn('forkRun.facts')(function* (
   from: RunId,
@@ -185,7 +185,7 @@ const forkedFacts = Effect.fn('forkRun.facts')(function* (
 ) {
   const copied = new Set(
     [...(yield* ToolRegistry).entries.values()].flatMap(({ factKinds = [] }) =>
-      factKinds.filter(({ fork }) => fork === 'copy').map(factName),
+      factKinds.map(factName),
     ),
   );
   const aggregate = from;
