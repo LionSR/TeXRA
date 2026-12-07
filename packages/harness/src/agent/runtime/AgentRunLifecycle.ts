@@ -38,7 +38,7 @@ interface EndVerdict {
   /** The outcome the run's `run.end` commits. */
   readonly outcome: RunOutcome;
   /** What the run's fiber failed with, a stopped run's failure included. */
-  readonly thrown: unknown;
+  readonly thrown: Error | undefined;
   /** Rows the store refused: the run's error unless it has one of its
    *  own. */
   readonly lost: RunEnd['error'] | undefined;
@@ -56,14 +56,13 @@ interface EndVerdict {
  * it.
  *
  * A run the session's close interrupted, with no stop asked, gets no
- * verdict and no end: this fails with the exit's cause, and the run is
- * left as its rows stand, to read as interrupted, resumable, at the next
- * open, as after a crash.
+ * verdict (`null`) and no end: the run is left as its rows stand, to read
+ * as interrupted, resumable, at the next open, as after a crash.
  */
 export const endVerdict = Effect.fnUntraced(function* <E>(
   runId: RunId,
   exit: Exit.Exit<RunOutcome, E>,
-): Effect.fn.Return<EndVerdict, E | CellError, RunRegistry | SessionLog> {
+): Effect.fn.Return<EndVerdict | null, CellError, RunRegistry | SessionLog> {
   const log = yield* SessionLog;
   if (
     Exit.isFailure(exit) &&
@@ -78,7 +77,7 @@ export const endVerdict = Effect.fnUntraced(function* <E>(
         RUN_LIFECYCLE_CHANNEL,
         `Run ${runId} also failed as the session closed`,
       )({ runId, error: Cause.squash(exit.cause) });
-    return yield* Effect.failCause(exit.cause);
+    return null;
   }
   const lost = yield* log.lost(runId);
   const returned = Exit.isSuccess(exit)
@@ -92,7 +91,7 @@ export const endVerdict = Effect.fnUntraced(function* <E>(
     thrown:
       Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)
         ? undefined
-        : Cause.squash(exit.cause),
+        : ensureError(Cause.squash(exit.cause)),
     lost,
   };
 });
@@ -108,14 +107,12 @@ function emptyReport(outcome: RunOutcome): RunReport {
  * `run.end` commits in one transaction with everything the end decides
  * (`endRunRows`), the report's delivery among them; an end the store
  * refused fails the fiber once, logged, and the run reads as interrupted
- * at its next open; and a stop stays the fiber's exit once the end
- * committed. Uninterruptible: a stop lands before this or after its row,
- * never inside.
+ * at its next open. Uninterruptible: a stop lands before this or after its
+ * row, never inside.
  */
-export const commitEnd = Effect.fn('commitEnd')(function* <E>(
-  exit: Exit.Exit<unknown, E>,
+export const commitEnd = Effect.fn('commitEnd')(function* (
   ending: RunEnding,
-): Effect.fn.Return<void, EndError | E, AgentRunServices> {
+): Effect.fn.Return<void, EndError, AgentRunServices> {
   const { runId } = ending;
   const ended = yield* endRunRows(ending).pipe(
     Effect.tapError((unsaved) =>
@@ -132,10 +129,6 @@ export const commitEnd = Effect.fn('commitEnd')(function* <E>(
   yield* Effect.logDebug(`Task completed with outcome: ${resolved}`).pipe(
     withLogChannel(RUN_LIFECYCLE_CHANNEL),
   );
-  // The run's stop is its fiber's interruption: the end commits, and the
-  // interruption stays the exit.
-  if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause))
-    return yield* Effect.failCause(exit.cause);
 }, Effect.uninterruptible);
 
 /**
@@ -153,7 +146,7 @@ export const commitEnd = Effect.fn('commitEnd')(function* <E>(
 export const endRun = Effect.fn('endRun')(function* <E>(
   ctx: RunLaunch,
   exit: Exit.Exit<RunReport, E>,
-): Effect.fn.Return<void, E | EndError, AgentRunServices> {
+): Effect.fn.Return<void, EndError, AgentRunServices> {
   const { runId } = ctx;
   const agentIdentifier = ctx.config.label;
   const carried = Exit.isSuccess(exit) ? exit.value : undefined;
@@ -163,13 +156,14 @@ export const endRun = Effect.fn('endRun')(function* <E>(
       result.failure ? RUN_OUTCOME.FAILED : result.outcome,
     ),
   );
+  if (verdict === null) return;
   // The run's failure: the one its loop reported, as it stands, or the
   // cause it died with, classified, an unexpected one named by the agent
   // it stopped. Only a death is logged here: a model failure the loop
   // reports was logged where its call failed (`ModelInvoker`).
   let error: RunEndError | undefined = carried?.failure;
-  if (verdict.thrown !== undefined) {
-    const thrown = ensureError(verdict.thrown);
+  const { thrown } = verdict;
+  if (thrown !== undefined) {
     const classified = classifyAgentError(thrown);
     error =
       classified.kind === 'unexpected'
@@ -208,7 +202,7 @@ export const endRun = Effect.fn('endRun')(function* <E>(
     outcome: verdict.outcome,
     ...(failure !== undefined && { failure }),
   };
-  yield* commitEnd(exit, {
+  yield* commitEnd({
     runId,
     outcome: verdict.outcome,
     error: failure,

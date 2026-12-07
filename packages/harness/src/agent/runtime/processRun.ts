@@ -24,6 +24,7 @@ import {
   type LaunchRejection,
 } from '@agent/runtime/runRegistry';
 import {
+  type EndError,
   registerRun,
   type RegistrationError,
 } from '@agent/storage/runLifecycle';
@@ -44,7 +45,6 @@ import {
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import { type CellError, SessionLog } from '@shared/session/runHistory';
 import type { NonStateDraft } from '@shared/session/sessionEvents';
-import { ensureError } from '@utils/errors/errorMessage';
 
 /** What one process turn reports as it returns. */
 export interface ProcessReport {
@@ -92,9 +92,8 @@ interface OpenedProcess {
 
 /**
  * The run's terminal, from every exit of its turn (a stop landing
- * mid-turn included, which stays the fiber's exit): the end every run
- * program commits (`commitEnd`), on the verdict every run program reads
- * (`endVerdict`). The end's transaction delivers the report; one that
+ * mid-turn included): the end every run program commits (`commitEnd`),
+ * on the verdict every run program reads (`endVerdict`). The end's transaction delivers the report; one that
  * never wrote fails the fiber, its terminal fact gone.
  */
 const endProcessChild = Effect.fnUntraced(
@@ -102,7 +101,7 @@ const endProcessChild = Effect.fnUntraced(
     runId: RunId,
     { turn }: OpenedProcess,
     exit: Exit.Exit<ProcessReport, Error>,
-  ): Effect.fn.Return<void, Error, AgentRunServices> {
+  ): Effect.fn.Return<void, EndError | CellError, AgentRunServices> {
     const verdict = yield* endVerdict(
       runId,
       Exit.map(exit, (report) =>
@@ -111,13 +110,14 @@ const endProcessChild = Effect.fnUntraced(
           : RUN_OUTCOME.FAILED,
       ),
     );
+    if (verdict === null) return;
     const { report, error, leading } = endingOf(
       runId,
       turn,
       exit,
       verdict.thrown,
     );
-    yield* commitEnd(exit, {
+    yield* commitEnd({
       runId,
       outcome: verdict.outcome,
       error: error ?? verdict.lost,
@@ -152,7 +152,7 @@ const endingOf = (
   runId: RunId,
   turn: ProcessTurn,
   exit: Exit.Exit<ProcessReport, Error>,
-  thrown: unknown,
+  thrown: Error | undefined,
 ): {
   readonly report: ChildRunDelivery | null;
   readonly error?: RunEnd['error'];
@@ -179,10 +179,9 @@ const endingOf = (
     };
   }
   if (thrown === undefined) return { report: null, leading: [] };
-  const error = ensureError(thrown);
   return {
-    report: turn.reportError(error),
-    error: classifyAgentError(error),
+    report: turn.reportError(thrown),
+    error: classifyAgentError(thrown),
     leading: [],
   };
 };
