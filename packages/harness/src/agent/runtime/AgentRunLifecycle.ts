@@ -15,13 +15,12 @@ import {
   type RunEnding,
 } from '@agent/storage/runLifecycle';
 import { classifyAgentError } from './agentErrorClassification';
-import { AgentError } from '@common/errors/agentErrors';
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import type { ResultEvent } from '@shared/session/agentEvent';
 import { type CellError, SessionLog } from '@shared/session/runHistory';
 import {
   runEndErrorMessage,
   type RunEnd,
+  type RunEndError,
   type RunId,
   type RunOutcome,
   emptyRunEndOutput,
@@ -145,8 +144,8 @@ export const commitEnd = Effect.fn('commitEnd')(function* <E>(
  * reaches this exactly once, as the exit of the one masked region the
  * program runs in. It ends the run through {@link commitEnd}, its report
  * with the delivery to the runs it worked for in the end's transaction
- * (`childEndReport`), whether the flow returned one or died. A root's
- * failure is also logged here; the session's presenter shows it from the
+ * (`childEndReport`), whether the flow returned one or died. A root that
+ * died is also logged here; the session's presenter shows its failure from the
  * `run.end` row (`presentTerminalResult`), and the fiber's exit does not
  * restate it: nobody joins a run's fiber, and its failure means only that
  * the end was not saved. Uninterruptible, as that end is.
@@ -164,35 +163,21 @@ export const endRun = Effect.fn('endRun')(function* <E>(
       result.failure ? RUN_OUTCOME.FAILED : result.outcome,
     ),
   );
-  // The run's failure: the one its flow reported, or the cause it died
-  // with, classified. An unexpected failure is named by the agent it
-  // stopped; a model failure names its own cause, as the other kinds do.
-  const thrown =
-    carried?.failure !== undefined
-      ? new AgentError({
-          message: runEndErrorMessage(carried.failure),
-          ...(carried.failure.kind === 'model' && {
-            failure: carried.failure.failure,
-          }),
-        })
-      : verdict.thrown !== undefined
-        ? ensureError(verdict.thrown)
-        : undefined;
-  const error: ResultEvent['error'] | undefined =
-    thrown === undefined
-      ? undefined
-      : (() => {
-          const classified = classifyAgentError(thrown);
-          return classified.kind === 'unexpected'
-            ? {
-                kind: 'unexpected',
-                message: `Error executing agent ${agentIdentifier}: ${classified.message}`,
-              }
-            : classified;
-        })();
-  // Read once as the run entered.
-  const parentId = ctx.entry.parent;
-  if (thrown !== undefined && error !== undefined) {
+  // The run's failure: the one its loop reported, as it stands, or the
+  // cause it died with, classified, an unexpected one named by the agent
+  // it stopped. Only a death is logged here: a model failure the loop
+  // reports was logged where its call failed (`ModelInvoker`).
+  let error: RunEndError | undefined = carried?.failure;
+  if (verdict.thrown !== undefined) {
+    const thrown = ensureError(verdict.thrown);
+    const classified = classifyAgentError(thrown);
+    error =
+      classified.kind === 'unexpected'
+        ? {
+            kind: 'unexpected',
+            message: `Error executing agent ${agentIdentifier}: ${classified.message}`,
+          }
+        : classified;
     if (verdict.outcome === RUN_OUTCOME.CANCELLED)
       // A stop that met a failure (a finalizer that died or failed as the
       // stop unwound it) is still a stop: the row says CANCELLED and
@@ -206,7 +191,7 @@ export const endRun = Effect.fn('endRun')(function* <E>(
       });
     // A root's failure is logged here; a child's is delivered to its
     // orchestrator, so a second wrapper error would blame the parent.
-    if (parentId === null)
+    if (ctx.entry.parent === null)
       yield* logSdkError(
         ctx.logger,
         runEndErrorMessage(error),
