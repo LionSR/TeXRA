@@ -23,8 +23,9 @@ import type { Surface } from '@texra/shared/session/surface';
 import type { RunView } from '@texra-ai/worldline/schemas';
 import { isTypingKeystroke, textEntryHasFocus } from '@ui/wa/keyActivation';
 
-// Local imports - progress view component types
-import type { BaseRequestPanel } from './BaseRequestPanel';
+// Local imports - progress view components
+import { BaseRequestPanel } from './BaseRequestPanel';
+import { getComposedPathElement } from './composedPath';
 
 // Side-effect imports to register the cards
 import './ToolEditRequestPanel';
@@ -105,12 +106,11 @@ export class RequestPanels extends LitElement {
   private handleKeydown = (event: KeyboardEvent): void => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (isTypingKeystroke(event, document)) return;
-    const card = event
-      .composedPath()
-      .find(
-        (target): target is BaseRequestPanel =>
-          target instanceof Element && target.hasAttribute(CARD_MARKER),
-      );
+    const card = getComposedPathElement(
+      event,
+      `[${CARD_MARKER}]`,
+      BaseRequestPanel,
+    );
     if (card?.handleKeyboardShortcut(event.key.toLowerCase())) {
       event.preventDefault();
     }

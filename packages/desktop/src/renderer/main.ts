@@ -30,6 +30,7 @@ import {
 } from '@ui/progress/PersistedState';
 
 import { DESKTOP_THEME_KIND } from '@texra/shared/ipc';
+import { getComposedPathElement } from '@ui/progress/components/composedPath';
 import { createSessionSurfaces } from '@ui/progress/sessionSurfaces';
 import { ProgressApp } from '@ui/progress/ProgressApp';
 
@@ -916,18 +917,8 @@ appRoot.addEventListener('surface-action', (event) => {
 // own allowed few, so the click would do nothing.
 appRoot.addEventListener('click', (event) => {
   if (event.defaultPrevented || event.button !== 0) return;
-  const path = event.composedPath();
-  const link = path.find(
-    (node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement,
-  );
-  if (
-    !link ||
-    !path.some(
-      (node) =>
-        node instanceof HTMLElement &&
-        node.classList.contains('markdown-content'),
-    )
-  )
+  const link = getComposedPathElement(event, 'a', HTMLAnchorElement);
+  if (!link || !getComposedPathElement(event, '.markdown-content', HTMLElement))
     return;
   const url = URL.parse(link.href);
   if (url?.protocol !== 'http:' && url?.protocol !== 'https:') return;
