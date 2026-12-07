@@ -540,10 +540,6 @@ interface Run {
    *  `resume` opened, or the running one a resume of a live run answers.
    *  {@link LocalSession.run} rebuilds the handle from it. */
   readonly activation: CommitOrdinal;
-  /** Set when you resumed a child run that its parent was still waiting
-   *  on: the parent resumes instead (this handle is the parent's), and
-   *  this names the child you asked for. */
-  readonly redirectedFrom?: RunId;
   /**
    * How this activation ended: the end it stored, whatever its outcome. A
    * failed run's end carries its classified `error`, a stopped one's is
@@ -731,9 +727,10 @@ interface Session {
    * of handle {@link start} gives. Pass the custom `runTools` it was started
    * with. A run already running or resuming here is not started again: the
    * handle of its running activation is answered, and `input` is not read.
-   * A child an open call of its parent owns resumes the parent, whose
-   * handle names the child (`redirectedFrom`). A run that cannot continue
-   * fails with {@link ResumeRefused}, whose `reason` says why.
+   * A child an open call of its parent owns resumes the parent: the
+   * handle is the parent's, so its `runId` is not the one asked for. A run
+   * that cannot continue fails with {@link ResumeRefused}, whose `reason`
+   * says why.
    */
   readonly resume: (
     runId: RunId,
@@ -754,22 +751,6 @@ interface Session {
   readonly attach: (
     host: SessionHost,
   ) => Effect.Effect<void, never, Scope.Scope>;
-}
-```
-
-## SessionCloseReport
-
-What closing a session ended, and what it did not: the answer of the
-session owner's close (`Sessions.close`, the SDK's `closeSession`). New
-executions were refused and the owned live ones interrupted. `abandoned`
-names the executions still live when the close budget ran out, empty when
-every one ended inside it: the session stays open, refusing new work,
-until they actually end, and the caller must not treat a close with
-abandoned executions as complete disposal.
-
-```ts
-interface SessionCloseReport {
-  readonly abandoned: readonly string[];
 }
 ```
 
@@ -829,16 +810,13 @@ class Sessions extends Context.Service<
     ) => Effect.Effect<LocalSession, SessionOpenError>;
     /**
      * Refuse new runs, stop the ones it owns, cascading, and wait for them
-     * within the close budget; report the ones still live abandoned, flush,
-     * release.
+     * within the close budget; log the ones still live, flush, release.
      */
-    readonly close: (
-      roots: WorkspaceRoots,
-    ) => Effect.Effect<SessionCloseReport>;
+    readonly close: (roots: WorkspaceRoots) => Effect.Effect<void>;
     /** A process shutdown's close: drain what the plugins' pollers
      *  accepted, then close every open session at once, under one
      *  deadline. */
-    readonly closeAll: Effect.Effect<readonly SessionCloseReport[]>;
+    readonly closeAll: Effect.Effect<void>;
     /** The sessions open now. One still opening is left out: the read
      *  never waits on a store being opened. */
     readonly list: Effect.Effect<readonly LocalSession[]>;
