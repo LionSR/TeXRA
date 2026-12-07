@@ -94,7 +94,7 @@ describe('executeCliConfig', { timeout: REAL_RUN_TIMEOUT }, () => {
             },
             yield* headless({ approvalPolicy: 'ask' }),
           );
-          assert(run.ok, 'the run ended');
+          assert(run.result !== undefined, 'the run ended');
           const handle = yield* testSessionHandle;
           const state = yield* Context.get(handle, RunHistory).load(
             run.result.runId,
@@ -132,10 +132,7 @@ describe('executeCliConfig', { timeout: REAL_RUN_TIMEOUT }, () => {
             yield* Scope.close(platform.shutdownScope, Exit.void);
 
             const ended = yield* Fiber.join(run);
-            expect(ended).toEqual({
-              ok: false,
-              exitCode: CliExitCode.Interrupted,
-            });
+            expect(ended).toEqual({ exitCode: CliExitCode.Interrupted });
             const rows = storedRows(roots.storage);
             const runId = rows.find((row) => row.type === 'run.start')?.run;
             assert(runId !== undefined, 'the run registered');
