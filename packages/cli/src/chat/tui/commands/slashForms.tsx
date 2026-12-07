@@ -59,11 +59,14 @@ function pipeToFirstTool(
   // wl-copy and xclip stay behind to serve the selection, holding any output
   // pipe open, so only stdin is one.
   const child = spawn(command, args, { stdio: ['pipe', 'ignore', 'ignore'] });
-  // A missing tool must not crash the TUI: the next one is tried, and OSC 52
-  // above is the fallback when none is installed.
-  child.on('error', () => {
+  // A missing tool must not crash the TUI, and OSC 52 above is the fallback
+  // when none works. A tool that is missing closes too, so `close` alone
+  // decides: after a failed start or a failing exit (wl-copy on an X11
+  // session) the next tool is tried.
+  child.on('error', () => undefined);
+  child.on('close', (code) => {
     const [next, ...rest] = later;
-    if (next) pipeToFirstTool(text, next, rest);
+    if (code !== 0 && next) pipeToFirstTool(text, next, rest);
   });
   child.stdin.on('error', () => undefined);
   child.stdin.end(text);
