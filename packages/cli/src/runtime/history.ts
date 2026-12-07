@@ -123,17 +123,47 @@ export function listResumableCliHistoryEntries<
   return listed;
 }
 
-/** The usage error for text that is not a task id, for a command's
- *  argument and a chat command's alike. */
-export const invalidTaskId = (raw: string): CliUsageError =>
-  new CliUsageError({ message: `Invalid task id: ${raw}` });
-
-/** The task id a command was given, refused as a usage error when it does
- *  not parse, before the command opens anything. */
-export function requireTaskId(raw: string): RunId {
-  if (!isRunId(raw)) throw invalidTaskId(raw);
-  return raw;
+/** The ids `given` names among `ids`: the one equal to it, else every one
+ *  that starts with it. Empty text names none. */
+export function taskIdsNamed<T extends string>(
+  ids: readonly T[],
+  given: string,
+): readonly T[] {
+  if (given === '') return [];
+  const exact = ids.find((id) => id === given);
+  return exact !== undefined
+    ? [exact]
+    : ids.filter((id) => id.startsWith(given));
 }
+
+/** The usage error for a prefix several tasks share. */
+export const ambiguousTaskId = (count: number, given: string): CliUsageError =>
+  new CliUsageError({
+    message: `${count} tasks start with ${given}; give more of the ID.`,
+  });
+
+/**
+ * The task a command's argument or a chat command names in this project:
+ * its full id, or a prefix only one of the project's runs has, as
+ * `texra tasks` reads one among the service's. A prefix several share is a
+ * usage error. Text no run here matches stands as given when it reads as an
+ * id, so the caller says the task is not in this project; anything else is
+ * not a task id.
+ */
+export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
+  session: Session,
+  given: string,
+) {
+  const view = yield* session.view.read([]);
+  const [named, ...others] = taskIdsNamed([...view.runs.keys()], given);
+  if (named === undefined) {
+    if (isRunId(given)) return given;
+    return yield* new CliUsageError({ message: `Invalid task id: ${given}` });
+  }
+  if (others.length > 0)
+    return yield* ambiguousTaskId(others.length + 1, given);
+  return named;
+});
 
 /** The history readers take the project's session
  *  (`CliPlatformServices.runSession`): this process's own, or the

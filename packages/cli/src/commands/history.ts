@@ -18,7 +18,7 @@ import {
   formatCliHistoryText,
   listCliHistoryEntries,
   readCliHistoryDetails,
-  requireTaskId,
+  resolveTaskId,
 } from '../runtime/history';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import {
@@ -232,7 +232,14 @@ const runHistoryDelete = Effect.fn('runHistoryDelete')(function* (
   return CliExitCode.Success;
 });
 
-const TASK_ID_DESCRIPTION = 'Task ID from `texra history list`';
+const TASK_ID_DESCRIPTION =
+  'Task ID (or a unique prefix) from `texra history list`';
+
+/** The task `given` names in this project's store. */
+const taskGiven = Effect.fn('taskGiven')(function* (given: string) {
+  const stores = yield* cliPlatform;
+  return yield* resolveTaskId(yield* stores.runSession, given);
+});
 
 // `texra history` on its own is `texra history list`: the group takes the
 // listing's flags and runs it.
@@ -270,13 +277,13 @@ const historyShowCommand = cliCommand('show', {
       Flag.optional,
     ),
   },
-  run: (context, input) => {
-    const id = requireTaskId(input.id);
+  run: Effect.fn('history.show')(function* (context, input) {
+    const id = yield* taskGiven(input.id);
     const exportFormat = Option.getOrUndefined(input.export);
     if (exportFormat !== undefined)
-      return runHistoryExport(context, id, exportFormat);
-    return runHistoryShow(context, id, { full: input.full });
-  },
+      return yield* runHistoryExport(context, id, exportFormat);
+    return yield* runHistoryShow(context, id, { full: input.full });
+  }),
 });
 
 const historyDeleteCommand = cliCommand('delete', {
@@ -293,13 +300,14 @@ const historyDeleteCommand = cliCommand('delete', {
     ).pipe(Flag.withAlias('y')),
   },
   run: (context, input) => {
-    const rawId = Option.getOrUndefined(input.id);
-    const id = rawId ? requireTaskId(rawId) : undefined;
-    const target = input.all ? 'all' : id;
-    if (!target) {
+    const given = Option.getOrUndefined(input.id);
+    if (!input.all && !given) {
       throw new CliUsageError({ message: 'Expected a task id, or --all.' });
     }
-    return runHistoryDelete(context, { target, yes: input.yes });
+    return Effect.gen(function* () {
+      const target = input.all || !given ? 'all' : yield* taskGiven(given);
+      return yield* runHistoryDelete(context, { target, yes: input.yes });
+    });
   },
 });
 

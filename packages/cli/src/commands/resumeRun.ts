@@ -14,7 +14,7 @@ import {
   formatResumeCommand,
   oneShotResumeNotice,
 } from '../runtime/resumeCommand';
-import { taskNotFoundText } from '../runtime/history';
+import { resolveTaskId, taskNotFoundText } from '../runtime/history';
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { cliErrorMessage, writeTextStderr } from '../runtime/platform/logSinks';
@@ -80,7 +80,7 @@ const recoveryInputsAreDurable = Effect.fn('recoveryInputsAreDurable')(
  */
 export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
   context: CliContext,
-  id: RunId,
+  given: string,
   fork = false,
 ) {
   // A conversation continues in the service, which every chat is a client
@@ -93,6 +93,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
       runsHereOnlyMessage('terminal', stores.service.failure.message),
     );
   const runSession = yield* stores.runSession;
+  const id = yield* resolveTaskId(runSession, given);
   const configResult = yield* Effect.result(runSession.records(id).readConfig);
   if (Result.isFailure(configResult))
     return resumeFailureExit(id, configResult.failure);

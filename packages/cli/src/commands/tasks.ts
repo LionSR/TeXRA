@@ -25,6 +25,7 @@ import { requestErrorText } from '@ui/copy/requestErrors';
 import { runStatusLabel } from '@ui/copy/runStatus';
 
 import { cliEntryAgent } from '../runtime/cliEntryAgent';
+import { ambiguousTaskId, taskIdsNamed } from '../runtime/history';
 import { CliUsageError, launchApproval } from '../runtime/platform/cliContext';
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliPlatform } from '../runtime/platform/initPlatform';
@@ -55,19 +56,22 @@ const TASK_ID_ARG = Argument.String('id').pipe(
  *  error. */
 const taskNamed = (client: ServiceClient, id: string) =>
   Effect.flatMap(client['tasks.list']({ all: true }), (tasks) => {
-    const exact = tasks.find((task) => task.runId === id);
-    const matches = exact
-      ? [exact]
-      : tasks.filter((task) => task.runId.startsWith(id));
-    return matches.length === 1
-      ? Effect.succeed(matches[0])
+    const named = taskIdsNamed(
+      tasks.map((task) => task.runId),
+      id,
+    );
+    const task =
+      named.length === 1
+        ? tasks.find((candidate) => candidate.runId === named[0])
+        : undefined;
+    return task
+      ? Effect.succeed(task)
       : Effect.fail(
-          new CliUsageError({
-            message:
-              matches.length === 0
-                ? `Task not found: ${id}. Run \`texra tasks list\` to see tasks.`
-                : `${matches.length} tasks start with ${id}; give more of the ID.`,
-          }),
+          named.length === 0
+            ? new CliUsageError({
+                message: `Task not found: ${id}. Run \`texra tasks list\` to see tasks.`,
+              })
+            : ambiguousTaskId(named.length, id),
         );
   });
 
