@@ -571,7 +571,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
         // A `/compact`: the edit answering it applies it, else it is a no-op.
         const compacts = consumedRows(runId, 'compact');
-        const requests = compacts(input.controls, { kind: 'applied' });
+        const requests = compacts(input.controls, 'applied');
         const before = state.commit;
         state = yield* compactAtBoundary(cell, requests);
         // An edit dropped the context updates: a new step renders them.
@@ -583,9 +583,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // No edit landed (a history too short to summarize, a summary that
         // failed): the `/compact`s it would have answered are no-ops.
         if (requests.length > 0 && state.commit === before)
-          state = yield* cell.append(
-            compacts(input.controls, { kind: 'dropped', reason: 'noop' }),
-          );
+          state = yield* cell.append(compacts(input.controls, 'dropped'));
       }
       const toolChoice =
         state.finalTool?.owed === true &&

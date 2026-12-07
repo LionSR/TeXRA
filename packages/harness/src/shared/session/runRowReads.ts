@@ -99,10 +99,7 @@ function askedBy(
       const { content } = row;
       if (!('delivery' in content) && content.from.kind === 'run')
         senders.set(row.followUpId, content.from.runId);
-    } else if (
-      row.disposition.kind === 'turn' ||
-      row.disposition.kind === 'answered'
-    ) {
+    } else if (row.disposition === 'turn' || row.disposition === 'answered') {
       const sender = senders.get(row.followUpId);
       if (sender !== undefined && !since.includes(sender)) since.push(sender);
     }

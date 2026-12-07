@@ -130,7 +130,8 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'plugin.fact': Object.freeze({ ...V1, listing: 'own' }),
     // v2: a script delivery's files are paths, with no line counts.
     'followup.queued': Object.freeze({ version: 2, listing: 'pending' }),
-    'followup.consumed': Object.freeze({ ...V1, listing: 'pending' }),
+    // v2: a disposition is its kind alone, with no turn or reason.
+    'followup.consumed': Object.freeze({ version: 2, listing: 'pending' }),
     // v2: proposals no longer carry attached memory paths.
     // v3: a user question stores no nulls and states both of its switches.
     'request.opened': Object.freeze({ version: 3, listing: 'pending' }),

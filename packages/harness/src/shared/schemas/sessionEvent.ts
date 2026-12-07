@@ -264,7 +264,7 @@ const DisplayRowDraftSchema = Schema.Union([
   }),
   /** The follow-up left the queue, in the batch of the rows that took it,
    *  and why (`disposition`: part of a turn's message, answered, applied,
-   *  or dropped with its reason): never delivered twice. */
+   *  or dropped): never delivered twice. */
   durable('followup.consumed', {
     followUpId: Schema.NonEmptyString,
     disposition: FollowUpDispositionSchema,

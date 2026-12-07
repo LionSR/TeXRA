@@ -185,10 +185,7 @@ export class SessionInbox {
           // A request the run never applied closes with its input.
           yield* append([
             ...input.followUps.map(({ followUpId }) =>
-              consumedRow(runId, followUpId, {
-                kind: 'dropped',
-                reason: 'closed',
-              }),
+              consumedRow(runId, followUpId, 'dropped'),
             ),
             { type: 'followup.closed', aggregateId: run },
           ]);
@@ -279,13 +276,11 @@ export class SessionInbox {
   }
 }
 
-/** The rows that drop `notes` from `runId`'s queue unread, as `cancelled`:
+/** The rows that drop `notes` from `runId`'s queue unread:
  *  what the run's own cancel commits, and a stop of the run for every note
  *  it has pending. */
 export const cancelWakeRows = (runId: RunId, notes: readonly WakeNote[]) =>
-  notes.map(({ id }) =>
-    consumedRow(runId, id, { kind: 'dropped', reason: 'cancelled' }),
-  );
+  notes.map(({ id }) => consumedRow(runId, id, 'dropped'));
 
 /** Whether the run has a pending message, not just one of its own requests. */
 const queued = (input: RunRowsRead<'input'>): boolean =>

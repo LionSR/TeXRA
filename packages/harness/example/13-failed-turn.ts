@@ -4,8 +4,8 @@
  *
  * 1. Starts an interactive run whose first model request is held. While it
  *    is held, two messages are sent: both are queued, and the run takes
- *    them together as the message of its second turn (each
- *    `followup.consumed` row names that turn).
+ *    them together as the message of its second turn (their
+ *    `followup.consumed` rows, each `turn`, commit in one batch).
  * 2. The provider refuses that turn's request with a 400. The run records
  *    the classified failure, stores no answer, and waits for input again.
  * 3. A third message starts the next turn: its request holds the two
@@ -81,9 +81,10 @@ const program = Effect.gen(function* () {
 
   // 2. The turn that took them is refused; the run waits again.
   const rows = yield* rowsToWaitAfter(2);
+  // The commit of each message's `followup.consumed`: one batch took both.
   const takenBy = rows.flatMap((row) =>
-    row.type === 'followup.consumed' && row.disposition.kind === 'turn'
-      ? [row.disposition.turn]
+    row.type === 'followup.consumed' && row.disposition === 'turn'
+      ? [row.commit]
       : [],
   );
   const failures = rows.flatMap((row) =>
@@ -93,7 +94,8 @@ const program = Effect.gen(function* () {
   yield* session.drained;
   const waiting = session.view.current().runs.get(run.runId);
   if (
-    takenBy.join() !== '2,2' ||
+    takenBy.length !== 2 ||
+    takenBy[0] !== takenBy[1] ||
     failures.length !== 1 ||
     count(failures, 'provider-rejection') !== 1 ||
     count(requests[1], FIRST) !== 1 ||
@@ -107,7 +109,7 @@ const program = Effect.gen(function* () {
       `the refused turn: ${JSON.stringify({ takenBy, failures, refused, outcome: waiting?.outcome })}`,
     );
   console.log(
-    `[13] both messages went into turn ${takenBy[0]}; its request was refused (${JSON.stringify(failures[0])}), no answer is stored, and the run waits`,
+    `[13] both messages went into one turn; its request was refused (${JSON.stringify(failures[0])}), no answer is stored, and the run waits`,
   );
 
   // 3. The next turn carries them once each, and is answered.

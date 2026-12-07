@@ -169,7 +169,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
             type: 'followup.consumed' as const,
             aggregateId: runId,
             followUpId: 'asked',
-            disposition: { kind: 'turn' as const, turn: 1 },
+            disposition: 'turn' as const,
           },
         ]);
 
