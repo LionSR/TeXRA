@@ -29,7 +29,6 @@ import {
   type FollowUpSender,
   type MediaAttachmentKind,
   type ModelFailure,
-  type ScriptDeliverySummary,
   type StoredMedia,
 } from '@shared/schemas';
 
@@ -142,10 +141,9 @@ export function startCompactionActivity(
  * archived conversation can render `[image attachment]` / `[document
  * attachment]` markers for media that only ever reached the provider
  * message, and `media` what a follow-up attached, by address, which
- * "Fork from here" carries into the fork's composer. `scriptSummary` carries
- * a script delivery's typed presentation facts beside the row text
- * (`UserMessagePayloadSchema`), so renderers never re-parse them out of the
- * text.
+ * "Fork from here" carries into the fork's composer. `scriptDelivery` marks
+ * a script's delivery (`UserMessagePayloadSchema`), which renderers draw as
+ * one.
  */
 export function logUserMessage(
   trace: AgentTrace,
@@ -154,20 +152,20 @@ export function logUserMessage(
     from,
     attachments,
     media,
-    scriptSummary,
+    scriptDelivery,
   }: {
     /** Who sent it; the person when absent. */
     readonly from?: FollowUpSender;
     readonly attachments?: readonly MediaAttachmentKind[];
     readonly media?: readonly StoredMedia[];
-    readonly scriptSummary?: ScriptDeliverySummary;
+    readonly scriptDelivery?: boolean;
   } = {},
 ): void {
   const data = {
     ...(from !== undefined && from.kind !== 'user' ? { from } : {}),
     ...(attachments?.length ? { attachments } : {}),
     ...(media?.length ? { media } : {}),
-    ...(scriptSummary ? { scriptSummary } : {}),
+    ...(scriptDelivery === true ? { scriptDelivery } : {}),
   };
   trace.info(message, {
     messageType: MESSAGE_TYPES.USER_MESSAGE,

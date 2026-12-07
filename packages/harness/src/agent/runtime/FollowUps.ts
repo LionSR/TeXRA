@@ -199,14 +199,12 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     kinds: readonly (readonly MediaAttachmentKind[])[],
   ): void => {
     for (const [i, { content }] of followUps.entries()) {
-      const { text, scriptSummary } = followUpDisplay(content);
-      const media = 'delivery' in content ? undefined : content.media;
-      const attachments = kinds[i];
-      logUserMessage(logger, text, {
+      logUserMessage(logger, followUpDisplay(content), {
         from: content.from,
-        attachments,
-        media,
-        scriptSummary,
+        attachments: kinds[i],
+        ...('delivery' in content
+          ? { scriptDelivery: content.delivery.summary !== undefined }
+          : { media: content.media }),
       });
     }
   };

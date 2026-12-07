@@ -18,7 +18,6 @@ import {
   type ResponseCut,
   type RunId,
   type ToolCallLog,
-  type ScriptDeliverySummary,
   type StoredMedia,
 } from '@shared/schemas';
 import {
@@ -109,8 +108,8 @@ export interface UserRow extends TranscriptRowBase {
   /** The message as its follow-up shows it (`followUpDisplay`): a delivery
    *  or notice is its summary, not its envelope. */
   readonly text: TranscriptText;
-  /** A script delivery's facts, typed. */
-  readonly scriptSummary?: ReadonlyDeep<ScriptDeliverySummary>;
+  /** Present on a background script's delivery, whose text is its summary. */
+  readonly scriptDelivery?: true;
   /** Media that was sent to the model beside the text, by kind (no bytes);
    *  empty when none was. */
   readonly attachments: readonly MediaAttachmentKind[];
