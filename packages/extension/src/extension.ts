@@ -58,11 +58,8 @@ import {
 import { registerFileDecorations } from '@frontend/ui/fileDecorations';
 import { registerWelcomeView } from '@frontend/ui/welcomeView';
 import { signInWithSubscription } from '@frontend/auth/subscriptionSignIn';
-import {
-  announceSignIn,
-  subscriptionProvider,
-} from '@texra/controllers/modelAccess/subscriptionProviders';
-import { ACCOUNT_OUTCOME } from '@ui/copy/accountAuth';
+import { announceSignIn } from '@texra/controllers/modelAccess/subscriptionProviders';
+import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { ONBOARDING_CARD_TITLE, ONBOARDING_WAYS } from '@ui/copy/onboarding';
 import { makeInlineCriticism } from '@frontend/latex/inlineCriticism';
 import { makeInlineComments } from '@frontend/comments/inlineComments';
@@ -269,9 +266,7 @@ const noFolderCommands = (
         // one; an interrupt is the window closing, not a failed sign-in.
         reportingFailure((error) =>
           showLoggedErrorMessage(
-            ACCOUNT_OUTCOME.signInFailed(
-              subscriptionProvider('chatgpt').displayName,
-            ),
+            ACCOUNT_OUTCOME.signInFailed(SUBSCRIPTION_AUTH_COPY.chatgpt.label),
             error,
           ),
         ),

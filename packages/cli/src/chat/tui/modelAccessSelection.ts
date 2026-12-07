@@ -41,8 +41,7 @@ export const updateCliModelAccess = Effect.fn(
     selection.state === 'on',
   );
   if (isSubscriptionAuthProvider(provider)) {
-    const { modelFamily, getStatus } = subscriptionProvider(provider);
-    const { subscriptionLabel } = SUBSCRIPTION_AUTH_COPY[provider];
+    const { subscriptionLabel, modelFamily } = SUBSCRIPTION_AUTH_COPY[provider];
     if (outcome === 'disabled') {
       return ACCOUNT_OUTCOME.planDisabled(subscriptionLabel, modelFamily);
     }
@@ -56,7 +55,7 @@ export const updateCliModelAccess = Effect.fn(
       );
       return SUBSCRIPTION_AUTH_COPY[provider].signedInEnabled(account.label);
     }
-    const account = yield* getStatus();
+    const account = yield* subscriptionProvider(provider).getStatus();
     return `${subscriptionLabel} enabled for ${modelFamily} (${account.label}).`;
   }
   const plan = codingPlanForUsageRoute(provider);

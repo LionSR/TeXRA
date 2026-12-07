@@ -14,7 +14,7 @@ import {
   type SubscriptionProviderId,
   type SubscriptionSignInPresenter,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { SIGN_IN_PROMPT } from '@ui/copy/accountAuth';
+import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 
 import type { LoginTransport } from './loginOptions';
 import { presentCliSignInUrl, type CliSignInProgress } from './signInUrl';
@@ -60,7 +60,7 @@ export const signInCliSubscription = Effect.fn(
   writeProgress: CliSignInProgress,
 ) {
   const provider = subscriptionProvider(providerId);
-  const { displayName, sessionName } = provider;
+  const { label, sessionName } = SUBSCRIPTION_AUTH_COPY[providerId];
   // The presenter port runs with nothing in context, so the spawner this
   // program holds is handed to the browser launch.
   const spawner = yield* ChildProcessSpawner;
@@ -68,7 +68,7 @@ export const signInCliSubscription = Effect.fn(
     presentDeviceCode: (prompt, reason) =>
       Effect.sync(() => {
         const steps = SIGN_IN_PROMPT.deviceCodeSteps(
-          displayName,
+          label,
           {
             ...prompt,
             verificationUrl: verificationTarget(prompt),
@@ -86,7 +86,7 @@ export const signInCliSubscription = Effect.fn(
     presentSignInUrl: (url) =>
       presentCliSignInUrl({
         writeProgress,
-        displayName,
+        displayName: label,
         sessionName,
         url,
         openBrowser: transport === 'auto',

@@ -150,15 +150,15 @@ export function defineSubscriptionAuthCommand(
         json: status,
         ndjson: { kind: `${ndjsonKind}-status`, ...status },
         text: status.signedIn
-          ? ACCOUNT_OUTCOME.signedInAs(provider.displayName, label)
-          : ACCOUNT_OUTCOME.notSignedIn(provider.displayName),
+          ? ACCOUNT_OUTCOME.signedInAs(copy.label, label)
+          : ACCOUNT_OUTCOME.notSignedIn(copy.label),
       });
     }),
   };
 
   // A bare `texra auth <provider>` is its `status`.
   return cliCommand(options.providerId, {
-    description: `${copy.signInLabel} to use ${provider.modelFamily}`,
+    description: `${copy.signInLabel} to use ${copy.modelFamily}`,
     ...status,
   }).pipe(
     Command.withSubcommands([
