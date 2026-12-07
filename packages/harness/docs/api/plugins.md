@@ -188,7 +188,7 @@ interface AppSignalPayloads {
    * TUI (an `apiKey.*` change re-reads the model route and quota its status
    * bar shows), and the `ToolAvailability` process service on every
    * host and the agent package (a key a plugin lists in `reprobeOnSecrets`,
-   * such as the GitHub token, re-probes each workspace it holds, which the
+   * such as the Anthropic key, re-probes each workspace it holds, which the
    * next step's tool list reads).
    */
   credentialChanged: { key: string };
