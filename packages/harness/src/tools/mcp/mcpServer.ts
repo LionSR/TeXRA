@@ -173,27 +173,28 @@ function mcpTool(
         listed.annotations?.idempotentHint === true
           ? 'safe'
           : 'unsafe',
-      call: (rawInput) => {
-        if (!Schema.is(McpArgumentsSchema)(rawInput))
-          return Effect.succeed(
-            errorResult('Invalid input: the arguments must be a JSON object.'),
-          );
-        return client.callTool({ tool: listed, arguments: rawInput }).pipe(
-          Effect.map((result): ToolResult => {
-            const text = resultText(result);
-            return result.isError === true
-              ? errorResult(text || `${listed.name} failed.`)
-              : executed(text, `${server}: ${listed.name}`);
-          }),
-          Effect.catch((error) =>
-            Effect.succeed(
-              errorResult(
-                `MCP server "${server}" failed ${listed.name}: ${clientMessage(error)}`,
+      // Arguments that are not a JSON object fail the call, which the
+      // dispatch reports as the tool's invalid parameters.
+      call: (rawInput) =>
+        Effect.flatMap(
+          Schema.decodeUnknownEffect(McpArgumentsSchema)(rawInput),
+          (args) =>
+            client.callTool({ tool: listed, arguments: args }).pipe(
+              Effect.map((result): ToolResult => {
+                const text = resultText(result);
+                return result.isError === true
+                  ? errorResult(text || `${listed.name} failed.`)
+                  : executed(text, `${server}: ${listed.name}`);
+              }),
+              Effect.catch((error) =>
+                Effect.succeed(
+                  errorResult(
+                    `MCP server "${server}" failed ${listed.name}: ${clientMessage(error)}`,
+                  ),
+                ),
               ),
             ),
-          ),
-        );
-      },
+        ),
     },
   );
 }
