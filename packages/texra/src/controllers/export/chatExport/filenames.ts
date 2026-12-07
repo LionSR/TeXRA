@@ -18,10 +18,13 @@ export function generateExportFilename(
   input: ExportFilenameInput,
   extension: 'md' | 'tex' | 'html',
 ): string {
-  const parts = [
-    'texra-chat',
-    new Date(input.timestamp).toISOString().slice(0, 10),
-  ];
+  // The local day, as the export's own header states the time: the UTC day
+  // names an evening export west of Greenwich for the day after.
+  const at = new Date(input.timestamp);
+  const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-');
+  const parts = ['texra-chat', day];
 
   if (input.config.label) {
     parts.push(sanitizeFilename(input.config.label));

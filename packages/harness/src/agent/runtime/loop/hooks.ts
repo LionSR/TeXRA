@@ -41,6 +41,7 @@ import {
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 
 import { type RunCell, SessionLog } from '@shared/session/runHistory';
+import { appendHead } from '@utils/text/appendTail';
 import { formatResultCount } from '@utils/text/stringUtils';
 import { workAutoApproved } from '../requests';
 import type { SessionServices } from '../rootLaunch';
@@ -193,10 +194,11 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
         const stderr =
           status === 'ok' || ended.kind === 'timeout'
             ? ''
-            : (ended.kind === 'unstartable'
-                ? ended.message
-                : ended.stderr
-              ).slice(0, 2_000);
+            : appendHead(
+                '',
+                ended.kind === 'unstartable' ? ended.message : ended.stderr,
+                2_000,
+              );
         return {
           point,
           event,

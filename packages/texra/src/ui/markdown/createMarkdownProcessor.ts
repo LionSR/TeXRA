@@ -68,7 +68,8 @@ interface MarkdownProcessorConfig {
 export type MarkdownProcessor = (content: string) => string;
 
 function defaultFormatLatexReference(refType: string, label: string): string {
-  const safeAttrLabel = escapeAttr(label);
+  // `\cref{a,b}` names several labels; a click opens the first.
+  const safeAttrLabel = escapeAttr(label.split(',', 1)[0].trim());
   const safeTextLabel = escapeText(label);
   return `<span class="latex-ref clickable-link" data-label="${safeAttrLabel}" role="button" tabindex="0">\\${refType}{${safeTextLabel}}</span>`;
 }
