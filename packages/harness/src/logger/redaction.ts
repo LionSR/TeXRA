@@ -113,7 +113,12 @@ function redactPathPrefixes(
           ? ''
           : `(?=$|[\\s\\\\/,:;!?\\])}'"]|\\.(?:$|\\s))`;
       return redacted.replaceAll(
-        new RegExp(`${pattern}${boundary}`, 'g'),
+        // A drive path is one path in any case: PowerShell keeps the case a
+        // person typed in `cd`, so the working directory may be `c:\users`.
+        new RegExp(
+          `${pattern}${boundary}`,
+          /^[A-Za-z]:$/.test(segments[0] ?? '') ? 'gi' : 'g',
+        ),
         '[path]',
       );
     }, text);
