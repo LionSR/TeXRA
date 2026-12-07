@@ -646,7 +646,17 @@ export class SessionRunRegistry implements RunsShape {
     const cause = opening ?? (Exit.isFailure(exit) ? exit.cause : undefined);
     if (cause === undefined || Cause.hasInterruptsOnly(cause))
       return Cause.fail(this.closedRejection() ?? new RunStopped({ runId }));
-    return opening ?? Cause.die(Cause.squash(cause));
+    // A failure the opening did not raise is the run program's bug.
+    return (
+      opening ??
+      Cause.fromReasons(
+        cause.reasons.map((reason) =>
+          Cause.isFailReason(reason)
+            ? Cause.makeDieReason(reason.error)
+            : reason,
+        ),
+      )
+    );
   }
 
   /**

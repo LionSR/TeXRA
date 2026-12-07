@@ -12,7 +12,6 @@ import {
 } from '@shared/schemas';
 import { findStorageWriteError } from '@shared/session/runHistory';
 import { executed, type ToolAnswer } from '@tools/core/result';
-import { toErrorMessage } from '@utils/errors/errorMessage';
 
 const CHANNEL = 'tools';
 
@@ -130,10 +129,7 @@ export function defineTool<
               findStorageWriteError(cause) ||
               error instanceof ToolError
               ? Effect.void
-              : logFailure(
-                  CHANNEL,
-                  `Tool ${name} crashed: ${toErrorMessage(error)}`,
-                )(error);
+              : logFailure(CHANNEL, `Tool ${name} crashed`)(error);
           }),
         ),
       ),
