@@ -171,5 +171,5 @@ export const openLocalSession = (
     // The one close every session takes: its runs stopped under the
     // shutdown deadline, the ones still live past it ended, its
     // artifacts flushed, its entry released.
-    (opened) => Effect.asVoid(sessions.close(opened.roots)),
+    (opened) => sessions.close(opened.roots),
   ).pipe(Effect.tap(recordFirstCompletedRun));

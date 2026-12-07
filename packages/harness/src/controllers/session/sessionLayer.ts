@@ -45,7 +45,6 @@ import type { Secrets } from '@platform/secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
 import { resolveGlobalStoragePath } from '@platform/defaults/workspaceStorage';
-import type { SessionCloseReport } from '@shared/schemas';
 import {
   Database,
   ProjectDatabases,
@@ -277,24 +276,21 @@ const heldSession = Effect.fn('heldSession')(function* (root: string) {
  * release the entry, whose
  * finalizers flush and unwind. A close writes no stop and no end: each run
  * is left as its rows stand and reads as interrupted, resumable, at the
- * next open, as after a crash. One still live past the budget is reported
- * abandoned. Uninterruptible: the budget is its one cancellation, and
- * every step after it still runs. A root with no open session reports
- * nothing abandoned. */
+ * next open, as after a crash. One still live past the budget is logged and
+ * keeps the session refusing new work until it ends. Uninterruptible: the
+ * budget is its one cancellation, and every step after it still runs. */
 export const closeSession = (root: string) =>
   Effect.gen(function* () {
     const sessions = yield* SessionMap;
     const held = yield* heldSession(root);
-    // A root with nothing open: nothing to finish, nothing abandoned.
-    if (held === undefined)
-      return { abandoned: [] } satisfies SessionCloseReport;
-    const { abandoned } = yield* stopSessionRuns(held.session);
-    if (abandoned.length > 0)
+    // A root with nothing open: nothing to finish.
+    if (held === undefined) return;
+    const live = yield* stopSessionRuns(held.session);
+    if (live.length > 0)
       yield* Effect.logWarning(
-        `Session ${root} closed with runs still live past its budget; they read as interrupted at the next open: ${abandoned.join(', ')}`,
+        `Session ${root} closed with runs still live past its budget; they read as interrupted at the next open: ${live.join(', ')}`,
       ).pipe(withLogChannel(CHANNEL));
     yield* sessions.invalidate(held.key);
-    return { abandoned } satisfies SessionCloseReport;
   }).pipe(Effect.uninterruptible, withPerKeyLane(rootLanes, root));
 
 /** What the process services are composed from: the app's plugins and the
@@ -439,9 +435,9 @@ export function processServicesLayer(
  */
 export const closeAllSessions = Effect.gen(function* () {
   yield* (yield* ToolCatalogOwner).drain;
-  return yield* Effect.forEach(
+  yield* Effect.forEach(
     yield* listSessions,
     (session) => closeSession(Context.get(session, SessionRoots).storage),
-    { concurrency: 'unbounded' },
+    { concurrency: 'unbounded', discard: true },
   );
 });

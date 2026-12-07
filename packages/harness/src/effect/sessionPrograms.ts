@@ -248,7 +248,7 @@ export const makeSessions = Effect.fn('makeSessions')(function* (
     effect: Effect.Effect<A, E, SessionMap | ToolCatalogOwner>,
   ): Effect.Effect<A, E> => Effect.provide(effect, services);
   const closeAll = withMap(closeAllSessions);
-  yield* Effect.addFinalizer(() => Effect.asVoid(closeAll));
+  yield* Effect.addFinalizer(() => closeAll);
   return {
     // An open asking for the other store than the session's is refused.
     // Until a host that can prompt attaches, nobody here can answer: the
