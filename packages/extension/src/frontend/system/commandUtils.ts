@@ -6,26 +6,15 @@ import * as vscode from 'vscode';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { showLoggedErrorMessage } from '@frontend/ui/errorHandlingUtils';
 
-/**
- * A VS Code command the extension dispatched and VS Code refused.
- *
- * `not-registered` is the host saying the id does not exist. VS Code reports
- * an unregistered id in the message text and nowhere else, so the text is
- * read once, beside the dispatch, and callers match `reason`.
- */
+/** A VS Code command the extension dispatched and VS Code refused. */
 class VscodeCommandRefused extends Schema.TaggedError<VscodeCommandRefused>()(
   'VscodeCommandRefused',
-  {
-    reason: Schema.Literals(['not-registered', 'failed']),
-    commandId: Schema.String,
-    message: Schema.String,
-    cause: Schema.Defect(),
-  },
+  { message: Schema.String, cause: Schema.Defect() },
 ) {}
 
-/** Dispatch one VS Code command, naming an unregistered id as its own
- *  reason. The one lift of `vscode.commands.executeCommand`: a caller that
- *  answers with its own failure maps this one onto it. */
+/** Dispatch one VS Code command. The one lift of
+ *  `vscode.commands.executeCommand`: a caller that answers with its own
+ *  failure maps this one onto it. */
 export function executeVscodeCommand<T = void>(
   commandId: string,
   ...args: unknown[]
@@ -33,17 +22,8 @@ export function executeVscodeCommand<T = void>(
   return Effect.tryPromise({
     try: () =>
       Promise.resolve(vscode.commands.executeCommand<T>(commandId, ...args)),
-    catch: (cause) => {
-      const message = toErrorMessage(cause);
-      return new VscodeCommandRefused({
-        reason: message.includes(`command '${commandId}' not found`)
-          ? 'not-registered'
-          : 'failed',
-        commandId,
-        message,
-        cause,
-      });
-    },
+    catch: (cause) =>
+      new VscodeCommandRefused({ message: toErrorMessage(cause), cause }),
   });
 }
 
