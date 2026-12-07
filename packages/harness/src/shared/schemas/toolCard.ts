@@ -122,7 +122,6 @@ const ToolUseLogSchema = Schema.Struct({
   output: Schema.optional(Schema.Unknown),
   summary: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
-  userInstruction: Schema.optional(Schema.String),
   /** The one spelling of a command row's exit code: the builder that owns the
    *  code states it here, and renderers read it instead of scraping prose. */
   exitCode: Schema.optional(Schema.Int),
