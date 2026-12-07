@@ -372,6 +372,15 @@ export default defineConfig({
       },
     },
     {
+      // The CLI's validators run only on the nightly, so a name a merge
+      // dropped would otherwise first fail there.
+      files: ['packages/cli/scripts/**/*.mjs'],
+      env: { node: true, es2024: true },
+      rules: {
+        'no-undef': 'error',
+      },
+    },
+    {
       files: REALM.flatMap(globs),
       globals: {
         tools: 'readonly',

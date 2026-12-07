@@ -75,7 +75,7 @@ describe('subscription sign-in', () => {
         expect(signedIn.signedIn).toBe(true);
         // The flow, not the host, says a browser could not be opened: the
         // device code arrives with the fallback sentence.
-        expect(reasons).toEqual([SIGN_IN_PROMPT.deviceCodeFallback('Grok')]);
+        expect(reasons).toEqual([SIGN_IN_PROMPT.deviceCodeFallback]);
       }).pipe(
         Effect.provide(
           Layer.mergeAll(accounts, AppSignals.layer, noHttpClientLayer),
