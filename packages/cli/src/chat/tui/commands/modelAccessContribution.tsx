@@ -33,13 +33,13 @@ import { openRegisteredCliSlashForm } from './slashForms';
 import {
   useSlashContext,
   type SlashCommand,
-  type SlashCommandContribution,
   type SlashFormProps,
 } from './slashRegistry';
 
 type AccountAction = Exclude<AccountAccessFormValue, { kind: 'key' }>;
 
-export function modelAccessContribution(): SlashCommandContribution & {
+export function modelAccessContribution(): {
+  readonly key: SlashCommand;
   readonly login: SlashCommand;
 } {
   function AccountAccessFormAdapter(props: SlashFormProps): React.JSX.Element {
@@ -163,5 +163,5 @@ export function modelAccessContribution(): SlashCommandContribution & {
         : loginFromChat(remainder, context),
     formComponent: AccountAccessFormAdapter,
   };
-  return { pluginId: 'model-access', commands: [key, login], login };
+  return { key, login };
 }
