@@ -190,6 +190,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
   ) {
     const records = session.records(id);
     const {
+      exists,
       config,
       view,
       result,
@@ -200,6 +201,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
       generatedFiles,
     } = yield* Effect.all(
       {
+        exists: records.exists,
         config: records.readConfig,
         // The listing alone: every fact read off the view is a listing fact.
         view: session.view.read([]),
@@ -210,12 +212,10 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
         rowsContinue: records.readContinues,
         generatedFiles: listRunGeneratedFiles(id, storage),
       },
-      { concurrency: 8 },
+      { concurrency: 9 },
     );
+    if (!exists) return null;
     const run = view.runs.get(id);
-    if (!run && !config && conversation.length === 0 && !rowsContinue) {
-      return null;
-    }
     // The model the run is on, as the view derives it for the listing too.
     const currentModel = config ? (run?.model ?? undefined) : undefined;
     // Whether `texra resume` takes it: its rows hold a point it continues
@@ -272,6 +272,30 @@ export function taskNotFoundText(id: RunId, cwd: string): string {
     'Tasks are scoped by --cwd; use the project from the original task or run `texra history list --cwd <project>`.',
   ].join('\n');
 }
+
+/**
+ * The saved setup a resume of `id` continues under. A run the project's
+ * store does not list is not found, as `texra history show` says; one it
+ * lists without a setup is there and cannot be resumed, and is said so.
+ */
+export const readResumeConfig = Effect.fn('cli.readResumeConfig')(function* (
+  session: Session,
+  id: RunId,
+  cwd: string,
+) {
+  const records = session.records(id);
+  const [exists, config] = yield* Effect.all(
+    [records.exists, records.readConfig],
+    { concurrency: 2 },
+  );
+  if (!exists)
+    return yield* new CliUsageError({ message: taskNotFoundText(id, cwd) });
+  if (!config)
+    return yield* new CliUsageError({
+      message: `Task ${id} has no saved configuration to resume under. Run \`texra history show ${id}\` to inspect it.`,
+    });
+  return config;
+});
 
 /** What a run that continues can take: a finished conversation another
  *  message, anything else (interrupted, failed, cancelled) a resume. */

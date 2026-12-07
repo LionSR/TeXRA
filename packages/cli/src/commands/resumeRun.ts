@@ -14,7 +14,7 @@ import {
   formatResumeCommand,
   oneShotResumeNotice,
 } from '../runtime/resumeCommand';
-import { resolveTaskId, taskNotFoundText } from '../runtime/history';
+import { readResumeConfig, resolveTaskId } from '../runtime/history';
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { cliErrorMessage, writeTextStderr } from '../runtime/platform/logSinks';
@@ -94,13 +94,12 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
     );
   const runSession = yield* stores.runSession;
   const id = yield* resolveTaskId(runSession, given);
-  const configResult = yield* Effect.result(runSession.records(id).readConfig);
+  const configResult = yield* Effect.result(
+    readResumeConfig(runSession, id, context.cwd),
+  );
   if (Result.isFailure(configResult))
     return resumeFailureExit(id, configResult.failure);
   const config = configResult.success;
-  if (!config) {
-    return yield* failUsage(taskNotFoundText(id, context.cwd));
-  }
   const program = programOf(config) !== null;
   // A fork reads the source's committed rows, whoever holds it, and the
   // chat continues the new task.

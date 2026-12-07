@@ -38,8 +38,11 @@ import {
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
-import { launchApproval } from '@cli/runtime/platform/cliContext';
-import { taskNotFoundText } from '@cli/runtime/history';
+import {
+  CliUsageError,
+  launchApproval,
+} from '@cli/runtime/platform/cliContext';
+import { readResumeConfig } from '@cli/runtime/history';
 import { resumeRun } from '@texra/controllers/session/runActionPolicy';
 import { createHostRunActions } from '@texra/controllers/session/hostRunActions';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
@@ -452,13 +455,14 @@ export function createChatSessionController(
         Effect.sync(() => session.endLaunch(launched, { exitCode }));
       const attemptResume = Effect.gen(function* () {
         // The durable record carries the config the TUI adopts before the run.
-        const store = init.runSession.records(id);
-        const [config, exists] = yield* Effect.all(
-          [store.readConfig, store.exists],
-          { concurrency: 2 },
+        const config = yield* readResumeConfig(init.runSession, id, cwd).pipe(
+          Effect.catchIf(
+            (error): error is CliUsageError => error instanceof CliUsageError,
+            (unusable) => Effect.succeed(unusable),
+          ),
         );
-        if (!config || !exists) {
-          appendLocalErrorTranscript(taskNotFoundText(id, cwd));
+        if (config instanceof CliUsageError) {
+          appendLocalErrorTranscript(config.message);
           yield* endWithout(CliExitCode.Usage);
           return;
         }

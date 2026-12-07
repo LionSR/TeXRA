@@ -83,8 +83,8 @@ const runHistoryShow = Effect.fn('runHistoryShow')(function* (
  * Export a stored conversation to stdout as a standalone document.
  *
  * `md` uses the same input loader and formatter as the progress view, so
- * the CLI and the GUI render the same conversation identically. A run with
- * no trace at all is not found, as `history show` says; one that exists
+ * the CLI and the GUI render the same conversation identically. A run the
+ * store does not list is not found, as `history show` says; one that exists
  * without the config and conversation an export needs has nothing to
  * export yet.
  *
@@ -107,11 +107,10 @@ const runHistoryExport = Effect.fn('runHistoryExport')(function* (
       [session.records(id).exists, loadChatExportInput(id, session)],
       { concurrency: 2 },
     );
+    if (!exists) return yield* failUsage(taskNotFoundText(id, context.cwd));
     if (loaded._tag !== 'ready') {
       return yield* failUsage(
-        !exists && loaded._tag === 'noConfig'
-          ? taskNotFoundText(id, context.cwd)
-          : `Task ${id} has nothing to export yet. Run \`texra history show ${id}\` to inspect it.`,
+        `Task ${id} has nothing to export yet. Run \`texra history show ${id}\` to inspect it.`,
       );
     }
     writeRawStdout(formatChatAsMarkdown(loaded.input));
