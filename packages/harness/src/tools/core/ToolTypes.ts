@@ -61,8 +61,9 @@ export interface ToolCommand<T> {
  * Contract for tool implementations.
  * `defineTool` provides the canonical implementation with schema validation.
  * A tool fails with an `Error` (usually a `ToolError`) and the model reads its
- * message as the call's error; a throw is a defect, which `defineTool` turns
- * into a failed call and logs as a crash unless it is a `ToolError`.
+ * message as the call's error; a throw is a defect, which the run loop's
+ * dispatch turns into a failed call too, and `defineTool` logs as a crash
+ * unless it is a `ToolError`.
  */
 export interface ITool<E = Error, R = never> {
   readonly definition: ToolDefinition;

@@ -82,6 +82,7 @@ import {
   type ToolCallResult,
   type CallStatus,
 } from '@shared/session/inFlight';
+import { failedCall } from '@tools/core/result';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
 import { checkOwnFacts, factRows } from '@tools/plugins';
 import type { Alongside } from '@shared/session/sessionEvents';
@@ -180,13 +181,6 @@ const issuedBy = (state: RunState, scriptCallId: string) =>
  *  narrowed to JSON; a non-JSON value here is a defect, refused not stored. */
 const storedResult = (result: ToolResult): ToolCallResult['result'] =>
   Schema.decodeUnknownSync(FinishedToolResultSchema)(result);
-
-/** A tool call's failure as the model reads it: the tool's name and the
- *  failure's message, a schema failure's as its rendered issue tree. */
-const failureText = (toolName: string, error: unknown): string =>
-  error instanceof Schema.SchemaError
-    ? `${toolName}: Invalid parameters:\n${error.message}`
-    : `${toolName}: ${toErrorMessage(error)}`;
 
 const dispositionOf = (
   result: Pick<ToolResult, 'status'>,
@@ -500,11 +494,11 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
           ),
         );
       if (failed.kind === 'refused') return yield* failed.rejection;
-      const message = failureText(
-        fact.toolName,
+      // The one writer of a failed call's text, whichever tool it was.
+      result = failedCall(
+        `${fact.toolName}: `,
         failed.kind === 'error' ? failed.error : failed.defect,
       );
-      result = { status: 'error', error: message.trim() || 'Tool run failed.' };
     }
   }
   // A result the schema refuses becomes an error result the model can read;

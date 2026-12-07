@@ -74,15 +74,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           'sudo apt-get install -y perl\r\necho pwned',
           'first\rsecond',
         ]) {
-          const result = yield* callTool({ command });
-          assert.equal(
-            result.status,
-            'error',
-            `must reject ${JSON.stringify(command)}`,
-          );
+          const error = yield* Effect.flip(callTool({ command }));
           assert.match(
-            String(result.error),
+            error.message,
             /command must not contain newline \/ carriage-return characters/,
+            `must reject ${JSON.stringify(command)}`,
           );
         }
         assert.equal(runs.length, 0);

@@ -89,11 +89,10 @@ describe('buildTerminalTool', () => {
       });
       // Once the run's rows hold a submission, live or after a resume, a
       // second one is refused.
-      expect(
-        yield* underFacts({ structured: { value: { title: 'First' } } })(
-          tool.call({ title: 'Second', count: 2 }),
-        ),
-      ).toMatchObject({ status: 'error' });
+      const refused = yield* underFacts({
+        structured: { value: { title: 'First' } },
+      })(Effect.flip(tool.call({ title: 'Second', count: 2 })));
+      expect(refused.message).toContain('only be accepted once per run');
     }),
   );
 });

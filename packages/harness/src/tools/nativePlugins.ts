@@ -90,6 +90,7 @@ import { installedPluginId } from '@common/plugins/pluginTrust';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { shortPluginId, type ToolResult } from '@shared/schemas';
 import { findStorageWriteError } from '@shared/session/runHistory';
+import { failedCall } from '@tools/core/result';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { Plugin } from '@tools/plugins';
 import * as plugins from '@tools/pluginSurface';
@@ -292,7 +293,9 @@ const hostRun = (
           const error = Result.getOrUndefined(Cause.findError(cause));
           const defect = Cause.findDefect(cause);
           if (Result.isFailure(defect))
-            return error === undefined ? yield* exit : failed(error.message);
+            return error === undefined
+              ? yield* exit
+              : failedCall(`${what} failed: `, error);
 
           const message = ensureError(defect.success).message;
           yield* Effect.logWarning(`${what} crashed: ${message}`).pipe(

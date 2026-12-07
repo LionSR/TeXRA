@@ -1,9 +1,9 @@
 /**
- * `defineTool`'s one catch: what a tool body's failure becomes for the model,
- * and what the log keeps of it.
+ * What `defineTool`'s log keeps of a tool body's crash; the dispatch writes
+ * what the model reads of it.
  */
 import { it } from '@effect/vitest';
-import { Effect, Schema } from 'effect';
+import { Effect, Exit, Schema } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { defineTool } from '@texra-ai/worldline/plugins';
@@ -25,14 +25,11 @@ describe('defineTool', () => {
         execute: () => Effect.die(new TypeError('x is not a function')),
       });
 
-      const result = yield* tool
+      const exit = yield* tool
         .call({})
-        .pipe(Effect.provide(effectDiagnosticsLayer('Trace')));
+        .pipe(Effect.exit, Effect.provide(effectDiagnosticsLayer('Trace')));
 
-      expect(result).toMatchObject({
-        status: 'error',
-        error: 'x is not a function',
-      });
+      expect(Exit.hasDies(exit)).toBe(true);
       expect(capture.has('WARN', 'tools', 'crashed')).toBe(true);
     }),
   );

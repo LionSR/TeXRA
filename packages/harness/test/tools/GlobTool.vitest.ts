@@ -5,7 +5,7 @@ import { Effect, FileSystem, PlatformError } from 'effect';
 
 import { expect, vi } from 'vitest';
 
-import { errorOf, outputOf } from '@test/support/toolResultFields';
+import { outputOf } from '@test/support/toolResultFields';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { withTempDirEffect } from '@test/support/tempDirs';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
@@ -88,10 +88,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         Effect.gen(function* () {
           // An escaped or brace-expanded `..` is still a `..` segment.
           for (const pattern of ['../*', '\\.\\./*', '{a,../b}/*', '/**']) {
-            const result = yield* GlobTool.call({ pattern });
+            const error = yield* Effect.flip(GlobTool.call({ pattern }));
 
-            expect(result.status).toBe('error');
-            expect(errorOf(result)).toContain(
+            expect(error.message).toContain(
               'must stay under the search directory',
             );
           }
@@ -102,10 +101,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     it.effect('rejects an extended group instead of matching nothing', () =>
       withGlobWorkspace(() =>
         Effect.gen(function* () {
-          const result = yield* GlobTool.call({ pattern: '*.@(tex|bib)' });
+          const error = yield* Effect.flip(
+            GlobTool.call({ pattern: '*.@(tex|bib)' }),
+          );
 
-          expect(result.status).toBe('error');
-          expect(errorOf(result)).toContain('Write alternatives with braces');
+          expect(error.message).toContain('Write alternatives with braces');
 
           // In a bracket class `@(` is two characters a name may start with.
           const bracketed = yield* GlobTool.call({ pattern: '**/[@(v]*.tex' });

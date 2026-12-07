@@ -7,7 +7,8 @@
 
 import { Schema } from 'effect';
 
-import type { ToolResult } from '@shared/schemas';
+import { ToolError, type ToolResult } from '@shared/schemas';
+import { toErrorMessage } from '@utils/errors/errorMessage';
 
 /**
  * What a tool's `execute` answers: an error, or an executed result whose
@@ -44,10 +45,10 @@ export function executed(
 
 /**
  * Build a `status: 'error'` result literal. Reserved for call sites that
- * cannot fail the tool's Effect with a `ToolError` (the usual way, which
- * `defineTool` turns into the call's error): typically a caller that must keep
- * running after reporting a partial per-item error. Prefer failing with
- * `ToolError` whenever the call site can.
+ * cannot fail the tool's Effect with a `ToolError` (the usual way, which the
+ * run loop's dispatch turns into the call's error, {@link failedCall}):
+ * typically a caller that must keep running after reporting a partial
+ * per-item error. Prefer failing with `ToolError` whenever the call site can.
  */
 export function errorResult(
   error: string,
@@ -55,3 +56,23 @@ export function errorResult(
 ): Extract<ToolResult, { status: 'error' }> {
   return { status: 'error', error, ...extra };
 }
+
+/**
+ * The error result of a call that failed with `error`, after `prefix` (what
+ * names the call): a schema failure as `Invalid parameters:` and its issue
+ * tree, anything else by its message, with a `ToolError`'s summary. The one
+ * wording of a failed call: the run loop's dispatch writes it for every tool,
+ * and the native-plugin host for its plugins' tools.
+ */
+export const failedCall = (
+  prefix: string,
+  error: unknown,
+): Extract<ToolResult, { status: 'error' }> =>
+  errorResult(
+    error instanceof Schema.SchemaError
+      ? `${prefix}Invalid parameters:\n${error.message}`
+      : `${prefix}${toErrorMessage(error).trim() || 'Tool run failed.'}`,
+    error instanceof ToolError && error.summary !== undefined
+      ? { summary: error.summary }
+      : undefined,
+  );

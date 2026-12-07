@@ -17,8 +17,8 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 const CHANNEL = 'tools';
 
 /**
- * A defined tool: plain data plus a `call` that validates and normalizes
- * failures. An anonymous object type so the SDK's `.d.ts` inlines it.
+ * A defined tool: plain data plus a `call` that validates its input. An
+ * anonymous object type so the SDK's `.d.ts` inlines it.
  */
 export type DefinedTool<T, R = never, Name extends string = string> = Omit<
   ITool<Error, R>,
@@ -63,16 +63,18 @@ export type DefineToolOptions<
     card?: (input: T) => ToolCard | undefined;
     /** The run body. Succeed with the text the model reads back, or with a
      *  whole `ToolResult` for a summary, attachments or facts; fail with
-     *  an `Error` and the model reads its message as the tool's error. */
+     *  an `Error` and the model reads its message, after the tool's name,
+     *  as the call's error. */
     execute: (
       input: T,
     ) => Effect.Effect<ToolAnswer<NoInfer<V>> | string, Error, R>;
   };
 
 /**
- * Define a tool: validate the model's input against `schema`, run `execute`,
- * and turn ordinary failures into `{ status: 'error' }` feedback.
- * Interruption, run history rejections and database write failures propagate.
+ * Define a tool: validate the model's input against `schema` and run
+ * `execute`. Every failure propagates; the run loop's dispatch turns an
+ * ordinary one into the call's error result, and a defect that is not a
+ * `ToolError` is logged here as the tool's crash.
  *
  * A tool whose `execute` succeeds with a `ToolResult` carrying a `value`
  * hands a script that value in place of `{ output, summary }`; `returns`
@@ -109,8 +111,8 @@ export function defineTool<
         },
       }),
     },
-    // Validate lazily in the caller's fiber; interruption never becomes a
-    // tool result.
+    // Validate lazily in the caller's fiber. A failure, the input's
+    // included, fails the call: the dispatch writes what the model reads.
     call: (rawInput) =>
       Effect.scoped(
         validate(rawInput).pipe(
@@ -118,31 +120,20 @@ export function defineTool<
           Effect.map((result): ToolResult =>
             typeof result === 'string' ? executed(result) : result,
           ),
-          Effect.catchCause((cause) => {
-            if (Cause.hasInterrupts(cause)) return Effect.failCause(cause);
-            if (findStorageWriteError(cause)) return Effect.failCause(cause);
+          // A defect that is not the tool's own failure is a bug in the
+          // tool: the model reads it as a failed call, so the log keeps its
+          // cause, or nothing would.
+          Effect.tapCause((cause) => {
             const error = Cause.squash(cause);
-            if (error instanceof Schema.SchemaError) {
-              return Effect.succeed<ToolResult>({
-                status: 'error',
-                error: `Invalid input:\n${error.message}`,
-              });
-            }
-            const result = Effect.succeed<ToolResult>({
-              status: 'error',
-              error: toErrorMessage(error).trim() || 'Tool execution failed.',
-              ...(error instanceof ToolError &&
-                error.summary !== undefined && { summary: error.summary }),
-            });
-            // A defect that is not the tool's own failure is a bug in the
-            // tool: the model reads it as a failed call, so the log keeps
-            // its cause, or nothing would.
-            return Cause.hasDies(cause) && !(error instanceof ToolError)
-              ? logFailure(
+            return !Cause.hasDies(cause) ||
+              Cause.hasInterrupts(cause) ||
+              findStorageWriteError(cause) ||
+              error instanceof ToolError
+              ? Effect.void
+              : logFailure(
                   CHANNEL,
                   `Tool ${name} crashed: ${toErrorMessage(error)}`,
-                )(error).pipe(Effect.andThen(result))
-              : result;
+                )(error);
           }),
         ),
       ),

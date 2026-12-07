@@ -45,12 +45,12 @@ layer(SessionGraph.hosted)('InvokeCommandTool allowlist', (it) => {
     () =>
       Effect.gen(function* () {
         const { invocations, invoke } = yield* recordingHost;
-        const result = yield* invoke({
-          command: 'texra.setApiKey',
-          args: ['openai', 'sk-fake-secret-1234567890abcdef'],
-        });
-
-        assert.equal(result.status, 'error');
+        yield* Effect.flip(
+          invoke({
+            command: 'texra.setApiKey',
+            args: ['openai', 'sk-fake-secret-1234567890abcdef'],
+          }),
+        );
         assert.equal(invocations.length, 0);
         // The same command without arguments reaches the host: the refusal
         // above was the arguments', not a host that cannot invoke.
@@ -74,10 +74,9 @@ layer(SessionGraph.hosted)('InvokeCommandTool allowlist', (it) => {
         'workbench.action.terminal.sendSequence',
         'texra.refreshApiKeyStatus',
       ]) {
-        const result = yield* invoke({ command });
-        assert.equal(result.status, 'error');
+        const error = yield* Effect.flip(invoke({ command }));
         // The input's enum refuses it before the host is reached.
-        assert.match(String(result.error), /at \["command"\]/);
+        assert.match(error.message, /at \["command"\]/);
       }
       assert.equal(invocations.length, 0);
     }),

@@ -12,7 +12,6 @@ import {
   generateRunId,
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
-import { errorOf } from '@test/support/toolResultFields';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { seedEditedFiles, seedRunRecord } from '@test/support/runRecordSeeds';
 import { createTempDirPlatform } from '@test/support/tempDirPlatform';
@@ -55,12 +54,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         "rejects '..' path traversal in /executions/{id}/files/{path}",
         () =>
           Effect.gen(function* () {
-            const result = yield* ExecutionsTool.call({
-              path: '/executions/abc123def456/files/../../../../../../etc/passwd',
-            });
+            const error = yield* Effect.flip(
+              ExecutionsTool.call({
+                path: '/executions/abc123def456/files/../../../../../../etc/passwd',
+              }),
+            );
 
-            expect(result.status).toBe('error');
-            expect(errorOf(result)).toContain("must not contain '..'");
+            expect(error.message).toContain("must not contain '..'");
           }).pipe(Effect.provide(toolTestCall)),
       );
 
@@ -87,12 +87,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               );
               yield* seedEditedFiles(session, runId, ['review.md']);
 
-              const result = yield* ExecutionsTool.call({
+              const error = yield* ExecutionsTool.call({
                 path: '/executions/abc123/workspace-files/secret.md',
-              }).pipe(Effect.provide(toolTestCall));
+              }).pipe(Effect.flip, Effect.provide(toolTestCall));
 
-              expect(result.status).toBe('error');
-              expect(errorOf(result)).toContain('Workspace file not found');
+              expect(error.message).toContain('Workspace file not found');
             }),
           );
         }),

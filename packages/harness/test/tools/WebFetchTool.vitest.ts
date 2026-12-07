@@ -8,7 +8,6 @@ import { afterAll, beforeAll, expect, vi } from 'vitest';
 
 import { fetch as undiciFetch } from 'undici';
 
-import { errorOf } from '@test/support/toolResultFields';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { SessionGraph } from '@test/support/testKernel';
 import { WebFetchTool } from '@tools/web/WebFetchTool';
@@ -58,12 +57,12 @@ layer(SessionGraph.hosted)('WebFetchTool', (it) => {
     { url: 'http://localhost/', name: 'the localhost hostname' },
   ])('rejects a fetch to $name', ({ url }) =>
     Effect.gen(function* () {
-      const result = yield* WebFetchTool.call({ url }).pipe(
+      const error = yield* WebFetchTool.call({ url }).pipe(
+        Effect.flip,
         Effect.provide(nativeToolTestLayer()),
       );
 
-      expect(result).toMatchObject({ status: 'error' });
-      expect(errorOf(result)).toMatch(/cannot fetch/i);
+      expect(error.message).toMatch(/cannot fetch/i);
     }),
   );
 
@@ -79,12 +78,11 @@ layer(SessionGraph.hosted)('WebFetchTool', (it) => {
         }) as unknown as Awaited<ReturnType<typeof undiciFetch>>,
       );
 
-      const result = yield* WebFetchTool.call({
+      const error = yield* WebFetchTool.call({
         url: 'http://93.184.216.34/',
-      }).pipe(Effect.provide(nativeToolTestLayer()));
+      }).pipe(Effect.flip, Effect.provide(nativeToolTestLayer()));
 
-      expect(result).toMatchObject({ status: 'error' });
-      expect(errorOf(result)).toMatch(/cannot fetch/i);
+      expect(error.message).toMatch(/cannot fetch/i);
       expect(fetchStub).toHaveBeenCalledTimes(1);
     }),
   );
@@ -101,12 +99,11 @@ layer(SessionGraph.hosted)('WebFetchTool', (it) => {
         () => import('@tools/web/WebFetchTool'),
       );
 
-      const result = yield* proxied
+      const error = yield* proxied
         .call({ url: 'http://localhost/' })
-        .pipe(Effect.provide(nativeToolTestLayer()));
+        .pipe(Effect.flip, Effect.provide(nativeToolTestLayer()));
 
-      expect(result).toMatchObject({ status: 'error' });
-      expect(errorOf(result)).toMatch(/cannot fetch/i);
+      expect(error.message).toMatch(/cannot fetch/i);
     }).pipe(Effect.ensuring(Effect.sync(clearProxyEnv))),
   );
 
