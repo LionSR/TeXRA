@@ -26,11 +26,6 @@ them, and each is a decision. Either a credential-gated plugin should declare
 subscription go, about 40 lines; `drain` is a step of the shutdown protocol,
 about 35 lines with its suite.
 
-Landed 2026-12-07: both are gone. A native plugin may not declare a probe,
-and the GitHub plugin that declared `reprobeOnSecrets` and drained its
-poller was deleted, so neither had a producer. With `drain` gone a plugin's
-`processLayer` is the layer itself, as its `sessionLayer` is.
-
 ## 2. `FactKind.fork` is a column with one production value
 
 `packages/harness/src/tools/plugins.ts`: the one production fact kind
