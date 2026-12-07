@@ -152,7 +152,8 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'stream.start': Object.freeze({ version: 2, listing: 'none' }),
     'stream.end': Object.freeze({ ...V1, listing: 'none' }),
     'response.finalized': Object.freeze({ ...V1, listing: 'none' }),
-    'run.report': Object.freeze({ ...V1, listing: 'own' }),
+    // v2: a report is its text, never null.
+    'run.report': Object.freeze({ version: 2, listing: 'own' }),
     'process.output': Object.freeze({ ...V1, listing: 'none' }),
     'process.exit': Object.freeze({ ...V1, listing: 'own' }),
     'followup.closed': Object.freeze({ ...V1, listing: 'own' }),

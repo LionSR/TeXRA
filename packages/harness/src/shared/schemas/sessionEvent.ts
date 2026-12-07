@@ -308,7 +308,9 @@ const DisplaySessionEventDraftSchema = Schema.Union([
  *  (`isDisplayRow`). `followup.closed`: its input is closed until it
  *  activates again. */
 const RunRecordEventDraftSchema = Schema.Union([
-  durable('run.report', { report: Schema.NullOr(Schema.String) }),
+  /** The envelope a child's end reports to the runs it worked for,
+   *  written only when it has one. */
+  durable('run.report', { report: Schema.String }),
   /** How a process run's command exited, written with its end; a stop
    *  writes none (the interruption is the fact). */
   durable('process.exit', ProcessExitSchema.fields),
