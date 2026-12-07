@@ -23,7 +23,7 @@ import {
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import { resendDelayMs, RouteRetries } from '@agent/runtime/ModelRetryGate';
 import type { SettingsStores } from '@shared/config/settings';
-import type { NormalizedUsage } from '@shared/schemas';
+import type { TokenUsageStats } from '@shared/schemas';
 import { UsageLog } from '@shared/usageLog';
 
 import { priceTurnUsage, reportUsage, type UsageAttribution } from './pricing';
@@ -31,7 +31,7 @@ import { priceTurnUsage, reportUsage, type UsageAttribution } from './pricing';
 /** A completed call and its priced usage (`null`: none reported). */
 export interface ModelCallResult {
   readonly turn: TurnResult;
-  readonly usage: NormalizedUsage | null;
+  readonly usage: TokenUsageStats | null;
 }
 
 interface ModelCall {
@@ -69,7 +69,7 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
       completedTurn(bound.model.streamTurn(prepared)),
     );
     const responseTimeMs = Duration.toMillis(elapsed);
-    const usage = priceTurnUsage(bound, turn.usage, responseTimeMs);
+    const usage = priceTurnUsage(bound, turn.usage);
     yield* reportUsage(
       usageLog,
       bound,

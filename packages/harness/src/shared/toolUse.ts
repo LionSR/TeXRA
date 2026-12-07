@@ -53,8 +53,9 @@ function formatOutputText(content: unknown): string {
 }
 
 /** The texts a call states beside its output, trimmed: from its stored
- *  result when it has one, else from what its tool stated. A call the user
- *  rejected or redirected leads with no error: the error is their own. */
+ *  result when it has one, else from what its tool stated; only a stored
+ *  result carries the user's instruction. A call the user rejected or
+ *  redirected leads with no error: the error is their own. */
 export function toolCallTexts(log: ToolCallLog): {
   errorText: string;
   userInstructionText: string;
@@ -65,9 +66,7 @@ export function toolCallTexts(log: ToolCallLog): {
   const errorText = trimmed(
     result ? (result.status === 'error' ? result.error : undefined) : log.error,
   );
-  const userInstructionText = trimmed(
-    result ? result.userInstruction : log.userInstruction,
-  );
+  const userInstructionText = trimmed(result?.userInstruction);
   return {
     errorText,
     userInstructionText,

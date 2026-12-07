@@ -10,6 +10,7 @@
  */
 
 import katex from 'katex';
+import type { Token } from 'markdown-it';
 import texmath from 'markdown-it-texmath';
 
 import { highlightCode } from '@ui/highlighting/highlightCode';
@@ -26,6 +27,13 @@ import { katexMacros } from './katexMacros';
 
 /** CSS colour for KaTeX parse errors: the design system's error token. */
 const ERROR_COLOR = 'var(--color-error)';
+
+/** The token types whose content prints as written. */
+const PLAIN_TOKENS: ReadonlySet<string> = new Set([
+  'fence',
+  'code_block',
+  'code_inline',
+]);
 
 /** The delimiter set every host renders; texmath takes it verbatim. */
 const DELIMITERS = Object.freeze(['dollars', 'brackets', 'beg_end']);
@@ -75,17 +83,21 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
       configured.core.ruler.before('normalize', 'katex_fresh_macros', () => {
         katexOptions.macros = { ...katexMacros };
       });
-      // KaTeX typesets a math token's text, so a reference set aside inside
-      // one is put back as its command before the token renders.
+      // A reference set aside is put back as its command wherever markup
+      // means nothing: the text KaTeX typesets, code (which the highlighter
+      // would also split the placeholder in), an image's alternative text
+      // and an attribute's value such as a link's address.
       configured.core.ruler.push('katex_reference_sources', (state) => {
         const restore: unknown = state.env?.restoreLatexReferenceSources;
         if (typeof restore !== 'function') return;
-        for (const token of state.tokens.flatMap((block) => [
-          block,
-          ...(block.children ?? []),
-        ])) {
-          if (token.tag === 'math') token.content = restore(token.content);
-        }
+        const restoreIn = (token: Token, plain: boolean): void => {
+          if (plain || token.tag === 'math' || PLAIN_TOKENS.has(token.type))
+            token.content = restore(token.content);
+          for (const attr of token.attrs ?? []) attr[1] = restore(attr[1]);
+          for (const child of token.children ?? [])
+            restoreIn(child, plain || token.type === 'image');
+        };
+        for (const token of state.tokens) restoreIn(token, false);
       });
       addDisplayMathParagraphInterruptions(configured);
       return configured;

@@ -370,7 +370,7 @@ const endIn = Effect.fn('endIn')(function* (
         ];
   const beside = [
     ...ahead,
-    ...consumedRows(runId)(unapplied, { kind: 'dropped', reason: 'ended' }),
+    ...consumedRows(runId)(unapplied, 'dropped'),
     ...log.closure(runId),
     end,
     ...report,

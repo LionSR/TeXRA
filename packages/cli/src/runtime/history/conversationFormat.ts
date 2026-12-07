@@ -14,29 +14,10 @@ const CONVERSATION_PREVIEW_CONTENT_LIMIT = 4000;
 
 type ConversationScope = CliHistoryConversation['scope'];
 
-export function createConversationPreview(
-  conversation: readonly ExportNode[],
-): CliHistoryConversation | null {
-  const transcript = buildConversationMessages(conversation, 'preview');
-  if (!transcript) return null;
-
-  const lastAssistant = transcript.messages.findLast(
-    (message) => message.role === 'assistant',
-  );
-  const selected = lastAssistant
-    ? [lastAssistant]
-    : transcript.messages.slice(-CONVERSATION_PREVIEW_MESSAGE_LIMIT);
-
-  return { ...transcript, messages: selected };
-}
-
-export function createConversationTranscript(
-  conversation: readonly ExportNode[],
-): CliHistoryConversation | null {
-  return buildConversationMessages(conversation, 'transcript');
-}
-
-function buildConversationMessages(
+/** The run's conversation as `scope` shows it: every non-empty message
+ *  (`transcript`), or only the latest assistant reply, else the last few
+ *  messages (`preview`). Null when nothing in it has text. */
+export function historyConversation(
   conversation: readonly ExportNode[],
   scope: ConversationScope,
 ): CliHistoryConversation | null {
@@ -45,7 +26,18 @@ function buildConversationMessages(
     .map((message, i) => toConversationPreviewMessage(message, i + 1, scope))
     .filter((message) => message.content.trim().length > 0);
   if (!messages.length) return null;
-  return { scope, messageCount: conversation.length, messages };
+  if (scope === 'transcript')
+    return { scope, messageCount: conversation.length, messages };
+  const lastAssistant = messages.findLast(
+    (message) => message.role === 'assistant',
+  );
+  return {
+    scope,
+    messageCount: conversation.length,
+    messages: lastAssistant
+      ? [lastAssistant]
+      : messages.slice(-CONVERSATION_PREVIEW_MESSAGE_LIMIT),
+  };
 }
 
 function toConversationPreviewMessage(

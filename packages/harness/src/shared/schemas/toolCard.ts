@@ -6,7 +6,6 @@
 import { Schema, Struct } from 'effect';
 
 import { FollowUpSenderSchema } from './followUp';
-import { ScriptDeliverySummarySchema } from './scriptDelivery';
 import { StoredMediaSchema } from './storedTurn';
 import type { FinishedToolResult } from './toolResult';
 
@@ -27,9 +26,8 @@ export type MediaAttachmentKind = typeof MediaAttachmentKindSchema.Type;
  * `media` is what a follow-up attached, by address (the follow-up's row
  * links the blobs), so "Fork from here" puts it back in the fork's composer
  * beside the text without a file to re-read.
- * `scriptSummary` carries a script delivery's typed presentation facts
- * beside the rendered text, so the progress view renders structured data
- * instead of re-parsing it out of the row text.
+ * `scriptDelivery` marks a background script's delivery, whose text is the
+ * summary of its facts (the delivery's own row keeps them typed).
  * `from` is who put the message on the run, as its follow-up names them
  * (for a child's opening instruction, its parent); absent when the person
  * did, so a reader draws another run's report or a host's notice as
@@ -39,7 +37,7 @@ export const UserMessagePayloadSchema = Schema.Struct({
   from: Schema.optional(FollowUpSenderSchema),
   attachments: Schema.optional(Schema.Array(MediaAttachmentKindSchema)),
   media: Schema.optional(Schema.Array(StoredMediaSchema)),
-  scriptSummary: Schema.optional(ScriptDeliverySummarySchema),
+  scriptDelivery: Schema.optional(Schema.Literal(true)),
 });
 
 /**
@@ -124,7 +122,6 @@ const ToolUseLogSchema = Schema.Struct({
   output: Schema.optional(Schema.Unknown),
   summary: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
-  userInstruction: Schema.optional(Schema.String),
   /** The one spelling of a command row's exit code: the builder that owns the
    *  code states it here, and renderers read it instead of scraping prose. */
   exitCode: Schema.optional(Schema.Int),

@@ -28,6 +28,9 @@ embedder not to treat a close with abandoned runs as complete disposal.
 Whether the SDK promises that answer is the owner's call, as with
 `Run.redirectedFrom`. About eight lines in six files.
 
+Landed 2026-12-07: `Sessions.close` and `closeAll` answer `void` and the
+type is gone; the close still logs the ids of the runs live past its budget.
+
 ## 2. The desktop command actions rename each command id
 
 `packages/desktop/src/shared/desktopCommandSurface.ts`:

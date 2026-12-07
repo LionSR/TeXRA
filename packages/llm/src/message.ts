@@ -25,15 +25,7 @@ const InputPartSchema = Schema.Union([
   TextPartSchema,
   MediaFieldsSchema.mapFields(
     Struct.assign({
-      kind: Schema.Literal('image'),
-      detail: Schema.optional(
-        Schema.Literals(['low', 'medium', 'high', 'ultra-high']),
-      ),
-    }),
-  ),
-  MediaFieldsSchema.mapFields(
-    Struct.assign({
-      kind: Schema.Literals(['audio', 'video', 'document']),
+      kind: Schema.Literals(['image', 'audio', 'video', 'document']),
     }),
   ),
 ]);

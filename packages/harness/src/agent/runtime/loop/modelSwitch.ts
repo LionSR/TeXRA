@@ -38,12 +38,12 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     const model = queuedModelOf(controls);
     if (model === undefined) return yield* cell.current;
     const requests = consumedRows(run.runId, 'model');
-    const dropped = requests(controls, { kind: 'dropped', reason: 'noop' });
+    const dropped = requests(controls, 'dropped');
     const state = yield* cell.current;
     // The run's model is its newest `run.config`, the run state's; the binding
     // is the resource bound for it. A switch to that model changes nothing.
     if (state.modelId === model) return yield* cell.append(dropped);
-    const consumed = requests(controls, { kind: 'applied' });
+    const consumed = requests(controls, 'applied');
     const current = yield* ScopedRef.get(run.model);
     // Settings that cannot be read refuse the switch, as a route would.
     const refused = yield* access

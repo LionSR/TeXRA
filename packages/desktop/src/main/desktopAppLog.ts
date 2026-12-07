@@ -68,14 +68,13 @@ export function getDesktopLogFilePath(): string {
   return join(getDesktopLogDirectory(), LOG_FILE_NAME);
 }
 
-export function readDesktopLogSnapshot(options: {
-  workspaceRoot?: string | undefined;
-}): DesktopLogSnapshot {
+export function readDesktopLogSnapshot(
+  /** The shown project's folder, which the snapshot masks. */
+  projectFolder: string | undefined,
+): DesktopLogSnapshot {
   const path = getDesktopLogFilePath();
   const workspaceRoot =
-    options.workspaceRoot == null
-      ? undefined
-      : normalizeFilePath(options.workspaceRoot);
+    projectFolder === undefined ? undefined : normalizeFilePath(projectFolder);
   const redactedPath = redactDesktopLogText(
     normalizeFilePath(path),
     workspaceRoot,

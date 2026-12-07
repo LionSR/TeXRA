@@ -13,6 +13,19 @@ export function isCommitEnter(event: KeyboardEvent): boolean {
   return event.key === 'Enter' && !event.isComposing;
 }
 
+const LETTER_OR_DIGIT_CODE = /^(?:Key|Digit)([A-Z0-9])$/;
+
+/** The key a shortcut names. A layout that types no Latin letters (Cyrillic,
+ *  Greek, Hebrew) reports its own character for Ctrl+K or a card's Y, which
+ *  no shortcut names, so the physical key answers there. Not under AltGr, where the
+ *  character is what the person is typing (`€` on a German layout). */
+export function latinKey(event: KeyboardEvent): string {
+  const { key } = event;
+  if (key.length !== 1 || key.charCodeAt(0) < 0x80) return key;
+  if (event.getModifierState('AltGraph')) return key;
+  return LETTER_OR_DIGIT_CODE.exec(event.code)?.[1] ?? key;
+}
+
 /** The list a filter field's keys act on: the row they are on, among how
  *  many shown. */
 interface FilteredList {

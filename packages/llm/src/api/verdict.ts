@@ -442,8 +442,11 @@ export function judgedModel(
       background: {
         submit: (turn) =>
           Effect.mapError(background.submit(turn), judgeTurn(turn)),
-        observe: (turn, operation, policy) =>
-          Stream.mapError(background.observe(turn, operation, policy), judge),
+        observe: (turn, operation, deadlineAtMs) =>
+          Stream.mapError(
+            background.observe(turn, operation, deadlineAtMs),
+            judge,
+          ),
         cancel: (operation) =>
           Effect.mapError(background.cancel(operation), judge),
       },

@@ -568,7 +568,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
         blobs,
       ),
       ...post,
-      ...answered.map((id) => consumedRow(runId, id, { kind: 'answered' })),
+      ...answered.map((id) => consumedRow(runId, id, 'answered')),
     ],
     Effect.succeed(factRows(extracted.facts, runId)),
   );

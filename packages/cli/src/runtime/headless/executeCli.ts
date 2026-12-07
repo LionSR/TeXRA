@@ -72,17 +72,13 @@ export interface CliExecuteOptions {
   readonly runId?: RunId;
 }
 
-type CliConfigExecuteResult =
-  | {
-      readonly ok: true;
-      readonly result: CliRunResult;
-      /** The exit code the run's outcome maps to. */
-      readonly exitCode: CliExitCode;
-    }
-  | {
-      readonly ok: false;
-      readonly exitCode: CliExitCode;
-    };
+interface CliConfigExecuteResult {
+  /** The run's result, absent when the run reached no end (a rejected
+   *  config, an interrupted wait, a failed launch). */
+  readonly result?: CliRunResult;
+  /** The exit code the run's outcome maps to. */
+  readonly exitCode: CliExitCode;
+}
 
 /** How a headless run enters its session: `texra resume`'s resume of the
  *  persisted run (a rejection is the caller's usage exit), or a fresh start
@@ -142,7 +138,7 @@ export const executeCliConfig: (
     const parsed = yield* Effect.result(decodeLaunchConfig(config));
     if (Result.isFailure(parsed)) {
       writeTextStderr(parsed.failure.reason);
-      return { ok: false as const, exitCode: CliExitCode.Usage };
+      return { exitCode: CliExitCode.Usage };
     }
     // The run id is decided before launch, so a shutdown that cuts the
     // launch can still name the run it leaves behind.
@@ -366,7 +362,6 @@ export const executeCliConfig: (
     if (rejection) return yield* rejection;
     if (runResult === undefined) {
       return {
-        ok: false as const,
         exitCode: interrupted
           ? CliExitCode.Interrupted
           : runOutcomeExitCode(RUN_OUTCOME.FAILED),
@@ -374,7 +369,6 @@ export const executeCliConfig: (
     }
 
     return {
-      ok: true as const,
       result: runResult,
       exitCode: runOutcomeExitCode(runResult.outcome),
     };

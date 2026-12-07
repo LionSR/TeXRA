@@ -1,4 +1,5 @@
 import { Number as Num } from 'effect';
+import stringWidth from 'string-width';
 export interface TextEdit {
   readonly value: string;
   readonly cursor: number;
@@ -182,7 +183,9 @@ export function deleteNextWord(value: string, cursor: number): TextEdit {
 
 /**
  * ↑/↓ within a multiline draft: cursor position one logical line up or down,
- * preserving the column where the target line is long enough. Returns
+ * preserving the display column where the target line is long enough (a CJK
+ * character is two columns and one code unit, so code units would drift).
+ * Returns
  * `undefined` when the cursor is already on the boundary line — the caller
  * decides what the key means then (e.g. ↑ on the first line recalls history).
  */
@@ -204,6 +207,19 @@ export function verticalCursorMove(
   const target = lineIndex + direction;
   if (target < 0 || target >= lines.length) return undefined;
 
-  const column = c - (starts[lineIndex] ?? 0);
-  return (starts[target] ?? 0) + Math.min(column, lines[target]?.length ?? 0);
+  const column = stringWidth(value.slice(starts[lineIndex] ?? 0, c));
+  const targetLine = lines[target] ?? '';
+  const graphemeAtUnit = graphemesOf(targetLine);
+  let unit = 0;
+  let width = 0;
+  for (
+    let grapheme = graphemeAtUnit(unit);
+    grapheme !== undefined;
+    grapheme = graphemeAtUnit(unit)
+  ) {
+    width += stringWidth(grapheme.text);
+    if (width > column) break;
+    unit = grapheme.end;
+  }
+  return (starts[target] ?? 0) + unit;
 }
