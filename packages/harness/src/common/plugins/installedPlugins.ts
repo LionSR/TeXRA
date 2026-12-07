@@ -113,7 +113,8 @@ function parsePluginOrigin(
     );
   if (ref !== undefined) return refuse('--ref applies to git sources only.');
   const expanded =
-    input === '~' || input.startsWith(`~${path.sep}`)
+    // Either separator: `~/plugins` is an ordinary spelling on Windows too.
+    /^~(?:[\\/]|$)/.test(input)
       ? path.join(os.homedir(), input.slice(1))
       : input;
   return Result.succeed({ kind: 'local', path: path.resolve(cwd, expanded) });
