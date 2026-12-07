@@ -13,7 +13,7 @@ import {
   programGrants,
   programOf,
   type AgentConfig,
-  type NormalizedUsage,
+  type TokenUsageStats,
   type RunId,
 } from '@shared/schemas';
 import type { UsageLog } from '@shared/usageLog';
@@ -27,8 +27,7 @@ import { environment } from '@utils/system/nodeWorkspace';
 export function priceTurnUsage(
   bound: BoundModel,
   usage: TurnResult['usage'],
-  responseTimeMs: number,
-): NormalizedUsage | null {
+): TokenUsageStats | null {
   if (usage === null) return null;
   const usageRoute = bound.billing;
   const inputTokens = usage.inputTokens ?? 0;
@@ -45,8 +44,6 @@ export function priceTurnUsage(
       plan: usageRoute !== 'api-key',
       tier: bound.serviceTier ?? undefined,
     }),
-    responseTimeMs,
-    provider: bound.origin.protocol,
     usageRoute,
     ...(bound.plan !== undefined ? { usagePlan: bound.plan } : {}),
     ...(cached !== null ? { cachedInputTokens: cached } : {}),

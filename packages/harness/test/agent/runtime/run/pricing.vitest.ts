@@ -97,7 +97,6 @@ describe('priceTurnUsage on an Anthropic turn', () => {
         cacheCreation5mTokens: 600,
         cacheCreation1hTokens: 300,
       }),
-      1234,
     );
 
     // 600 in the 5m bucket plus the 100 the breakdown left unattributed.
@@ -136,8 +135,8 @@ describe('priceTurnUsage on a GPT-6 turn', () => {
   });
 
   it('bills the whole request at the long-context tier above 272K', () => {
-    const below = priceTurnUsage(boundSol, usageAt(272_000), 1);
-    const above = priceTurnUsage(boundSol, usageAt(272_001), 1);
+    const below = priceTurnUsage(boundSol, usageAt(272_000));
+    const above = priceTurnUsage(boundSol, usageAt(272_001));
 
     expect(below?.cost).toBeCloseTo(
       (172_000 * 2 + 100_000 * 0.2 + 1000 * 10) / 1e6,

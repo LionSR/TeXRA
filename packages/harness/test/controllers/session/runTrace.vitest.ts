@@ -46,7 +46,7 @@ it.effect("reads the usage row projected from a model's priced title", () =>
         type: 'run.description',
         description: 'A title',
         by: 'model',
-        usage: { ...usage, responseTimeMs: 40, provider: 'openai-responses' },
+        usage,
       }),
       event('all', { ...envelope(2), type: 'usage', usage }),
       event('all', {

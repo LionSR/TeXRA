@@ -37,7 +37,7 @@ import {
 } from './request';
 import { RunIdentitySchema } from './runIdentity';
 import { RunBindingSchema } from './runInput';
-import { NormalizedUsageSchema } from './usage';
+import { TokenUsageStatsSchema } from './usage';
 import {
   RunPositionPayloadSchema,
   ContextEditPayloadSchema,
@@ -253,7 +253,7 @@ const DisplayRowDraftSchema = Schema.Union([
   durable('run.description', {
     description: Schema.String,
     by: Schema.Literals(['model', 'user']),
-    usage: Schema.optional(NormalizedUsageSchema),
+    usage: Schema.optional(TokenUsageStatsSchema),
   }),
   /** Input a run has not taken yet, whole, so a crash loses nothing;
    *  `followUpId` is the producer's delivery id or minted. Pending is
