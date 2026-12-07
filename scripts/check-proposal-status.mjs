@@ -26,6 +26,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
+import { blankFencedLines } from './markdownFences.mjs';
 import { walkFiles } from './walkFiles.mjs';
 
 const repoRoot = process.argv[2]
@@ -102,16 +103,9 @@ function statusWord(value) {
 }
 
 function headings(text) {
-  let inFence = false;
-  const found = [];
-  for (const line of text.split('\n')) {
-    if (line.trimStart().startsWith('```')) {
-      inFence = !inFence;
-      continue;
-    }
-    if (!inFence && line.startsWith('#')) found.push(line);
-  }
-  return found;
+  return blankFencedLines(text)
+    .split('\n')
+    .filter((line) => line.startsWith('#'));
 }
 
 if (!existsSync(proposedRoot)) {

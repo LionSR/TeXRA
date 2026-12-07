@@ -82,7 +82,9 @@ const db = new DatabaseSync(':memory:');
 let writes;
 const cell = (value) =>
   typeof value === 'bigint'
-    ? Number(value)
+    ? Number.isSafeInteger(Number(value))
+      ? Number(value)
+      : String(value)
     : value instanceof Uint8Array
       ? '<blob ' + value.byteLength + ' bytes>'
       : value;
@@ -119,6 +121,9 @@ const handle = (message) => {
     case 'query': {
       const statement = db.prepare(message.sql);
       statement.setReturnArrays(true);
+      // An integer past 2^53 is read as a bigint and shown as its digits;
+      // read as a number, it fails the whole query.
+      statement.setReadBigInts(true);
       const columns = statement.columns().map((column) => column.name);
       const rows = [];
       // Count the UTF-8 JSON page, not its characters: SQL can synthesize a

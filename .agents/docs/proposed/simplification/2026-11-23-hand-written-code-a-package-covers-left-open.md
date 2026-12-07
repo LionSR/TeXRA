@@ -992,3 +992,95 @@ Each release's notes were read against `packages/llm/src`.
   `serializes` in `failureReply.ts`.** The OpenAI and Google SDKs still
   build a message from the body when it has no `message`, and the
   Responses WebSocket's frames go through the same reading.
+
+## The 2026-12-07 run
+
+The twelfth read. Three read-only sweeps (the harness and llm; the app, the
+extension, the desktop app and the trace viewer; the CLI, the scripts,
+`supabase/functions/` and the workflows) over what changed since
+2026-12-06, which is refactoring and patch bumps with no new export that
+covers hand-written code, and over the families read least: cuts of text a
+model is sent, paths and case on Windows, pasted text, caret columns,
+placeholders put back into finished markup, URL forms, keyboard layouts. No
+package replaces anything, the twelfth run to find none; the run fixed
+fourteen faults in hand-written code and took open items 16, 17 and 18.
+npm's download counts could again not be read.
+
+Landed:
+
+- **Item 16, the sign-in link's copy** tries `wl-copy` and then `xclip`
+  on Linux, as the image paste reads them. A second entry in the tool
+  list, not **clipboardy**: the text copied is a URL, which Windows' code
+  page cannot change, so the package would cover nothing more.
+- **Item 17, the doc gates' fences.** `blankFencedLines`
+  (`scripts/markdownFences.mjs`) closes a block at a line of at least as
+  many of the character that opened it, for both gates.
+- **Item 18, a chat export's file name** is dated in local time, as its
+  header is.
+- **A conversation page was cut inside a surrogate pair**
+  (`packages/harness/src/shared/transcript/conversationFormat.ts`): the
+  500- and 100-unit cuts of the text the executions tool sends a model, and
+  the stored start of a failed hook's stderr, cut with `appendHead`.
+- **A history query failed on an integer past 2^53.** `node:sqlite` throws
+  on one read as a number, so the model was told SQLite rejected the query;
+  the statement reads bigints and such a value is returned as its digits.
+- **`~/dir` in a plugin install was not the home directory on Windows**
+  (`parsePluginOrigin`): only `~\` was expanded.
+- **A drive path is redacted in any case**
+  (`packages/harness/src/logger/redaction.ts`): PowerShell keeps the case a
+  person typed in `cd`, so the working directory and the home directory can
+  differ in case and the diagnostics kept the path.
+- **A pasted line break is LF in the terminal's draft.** Most terminals
+  send a pasted newline as CR and Ink prints no CR: two pasted lines showed
+  as one, and the prompt and a paste chip's content kept the CR.
+- **Up and down keep the display column** in a multi-line draft
+  (`verticalCursorMove`), where they kept the count of code units.
+- **A `<code>` element's character references are decoded in the
+  terminal** (`codeSpan`, `packages/cli/src/chat/tui/render/ansiMarkdown.ts`):
+  `<code>Vec&lt;T&gt;</code>` printed the references.
+- **`texra tasks list` prints a title on one line** without control
+  characters, as `texra history` prints a description.
+- **A `\ref` set aside before rendering was put back as markup inside an
+  attribute or a code block** (`katexHtmlProcessor.ts`): an image's
+  alternative text or a link's address holding one broke its tag, and the
+  highlighter split the placeholder, which then showed. The command is put
+  back as written in code, alternative text and attribute values, as it
+  already was in math.
+- **A click on `\cref{a,b}` opens the first label**, where it searched for
+  a label named `a,b`.
+- **An arXiv URL with a query, a fragment or a closing slash is read**
+  (`normaliseArxivIdentifier`): `…/abs/2404.12175?context=cs`, the form
+  arXiv's listings link, was refused.
+- **A request card's Y, N and A answer on a non-Latin layout**: the card
+  reads the key through `latinKey`, moved from the desktop's chord matcher
+  to `packages/texra/src/ui/wa/keyActivation.ts`.
+
+### Open after 2026-12-07
+
+Items 2, 5, 12, 14 (the link whose text names another address), 15 (both:
+markdown-it-texmath's replacement pattern and the `http:` Overleaf URL) and
+19 are unchanged. Item 11 is closed: `Select` reads Ink's `key` only now.
+
+20. **The desktop update check may never see a preview release.**
+    `packages/desktop/src/main/desktopUpdateChecker.ts` reads
+    `/releases/latest`, which GitHub answers with the newest release that
+    is not a prerelease, and `.github/workflows/desktop-package.yml`
+    publishes a preview version as one. If every desktop release so far is
+    a prerelease the request is a 404 and a preview is never offered its
+    successor. Not checked: the releases repository is outside this
+    session's access. If so, read `/releases` and take the highest by
+    `SemVer`, as `updateCheck.ts` compares.
+
+### Checked and declined on 2026-12-07
+
+- **A JSON error reply whose content type is not lowercase**
+  (`packages/llm/src/api/openaiResponses.ts`): no provider is known to send
+  `Application/JSON` or `application/problem+json` on this route.
+- **`bearerToken` matching `Bearer ` by case**
+  (`supabase/functions/`), **`parseGitHubSlug` on `GitHub.com`** and
+  **`gitignoreWithTexra` on a CRLF file**: each caller is TeXRA's own
+  client or the case is rare, and each is under five lines.
+- **lit's `classMap` for four class strings** and **`lru-cache`'s
+  `maxEntrySize` in the markdown cache**: two lines each.
+- **The number field's float step** (`settingsSection.ts`): the steps in
+  use are 0.5 and 1, which are exact.

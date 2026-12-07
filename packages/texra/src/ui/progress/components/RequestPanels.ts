@@ -21,7 +21,11 @@ import {
 } from '@texra-ai/worldline/schemas';
 import type { Surface } from '@texra/shared/session/surface';
 import type { RunView } from '@texra-ai/worldline/schemas';
-import { isTypingKeystroke, textEntryHasFocus } from '@ui/wa/keyActivation';
+import {
+  isTypingKeystroke,
+  latinKey,
+  textEntryHasFocus,
+} from '@ui/wa/keyActivation';
 
 // Local imports - progress view component types
 import type { BaseRequestPanel } from './BaseRequestPanel';
@@ -111,7 +115,7 @@ export class RequestPanels extends LitElement {
         (target): target is BaseRequestPanel =>
           target instanceof Element && target.hasAttribute(CARD_MARKER),
       );
-    if (card?.handleKeyboardShortcut(event.key.toLowerCase())) {
+    if (card?.handleKeyboardShortcut(latinKey(event).toLowerCase())) {
       event.preventDefault();
     }
   };

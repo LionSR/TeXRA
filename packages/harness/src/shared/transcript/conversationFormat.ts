@@ -14,6 +14,7 @@
  */
 import { absurd } from 'effect';
 import type { ExportNode } from '@shared/schemas';
+import { appendHead } from '@utils/text/appendTail';
 
 const HIDDEN_PROVIDER_REASONING_MARKER = '[provider reasoning hidden]';
 
@@ -42,13 +43,13 @@ export function stringifyConversationValue(value: unknown): string {
   }
 }
 
-// Deliberately ASCII-only (`...`, code-unit slicing) rather than
-// `truncateWithEllipsis`'s Unicode `…` + grapheme-aware cut — this output
-// feeds plain-text conversation views (the ExecutionsTool endpoint, the CLI
-// transcript) that must stay pure ASCII.
+// An ASCII `...` rather than `truncateWithEllipsis`'s `…`: this output feeds
+// plain-text conversation views (the ExecutionsTool endpoint, the CLI
+// transcript). The cut never splits a surrogate pair, which a provider may
+// refuse in the text a model is sent.
 function truncate(str: string, maxLen: number): string {
   if (str.length <= maxLen) return str;
-  return `${str.slice(0, Math.max(maxLen - 3, 0))}...`;
+  return `${appendHead('', str, maxLen - 3)}...`;
 }
 
 function toolUseMarker(name: string, input: unknown, reader: Reader): string {

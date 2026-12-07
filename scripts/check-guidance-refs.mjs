@@ -22,6 +22,7 @@
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
+import { blankFencedLines } from './markdownFences.mjs';
 import { walkFiles } from './walkFiles.mjs';
 
 // Where this script lives: always the real checkout, even when a fixture root
@@ -271,21 +272,6 @@ function markdownFilesIn(dir) {
   }).map((entry) => `${dir}/${entry.relativePath}`);
 }
 
-/** Strip fenced code blocks — those are examples, not live references. */
-function stripFencedBlocks(text) {
-  let inFence = false;
-  return text
-    .split('\n')
-    .map((line) => {
-      if (line.trimStart().startsWith('```')) {
-        inFence = !inFence;
-        return '';
-      }
-      return inFence ? '' : line;
-    })
-    .join('\n');
-}
-
 /** Expand a single level of `{a,b}` alternation, as used in doc paths. */
 function expandBraces(path) {
   const match = /\{([^{}]+)\}/.exec(path);
@@ -420,7 +406,7 @@ const eventFailures = [];
 const citeFailures = [];
 
 for (const file of targets) {
-  const body = stripFencedBlocks(readFileSync(join(repoRoot, file), 'utf8'));
+  const body = blankFencedLines(readFileSync(join(repoRoot, file), 'utf8'));
   const lines = body.split('\n');
   const ignored = ignoredLines(lines);
   const definitions = referenceDefinitions(lines);
