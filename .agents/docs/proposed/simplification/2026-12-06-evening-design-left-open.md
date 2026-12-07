@@ -30,39 +30,39 @@ owners. Landed:
   mutable `openingSystem` is gone (item 5 of the 2026-12-01 note).
 - The invoker's flag-forked `endedAs` is gone; a resume catches `RunLive`
   by its tag.
+- A launch's opening has its own error type: `Launch<A, O, B, E>`
+  gives `open` the opening's `O` and `run` and `end` the fiber's `E`, so
+  `RunRegistry.start` fails only with the opening's errors (or a
+  `LaunchRejection`); `leave` tells the launcher the opening's cause as
+  `program` saw it. `AgentRunError` became `AgentOpeningError`, derived
+  from the opening, and a process child's launch fails with its
+  registration's errors, not `Error` (2026-12-07).
+- A failed root's model failure is the run's error as the loop reported
+  it, no longer wrapped in an `AgentError` and classified back, and
+  logged once, by the invoker; `AgentError.failure` lost its last writer
+  and went. `endVerdict` answers `null` for a run the close cut and
+  `commitEnd` no longer raises a stop again after the end, so a run's end
+  fails only when the store refused it. A failed rebind is logged once,
+  as its attempt (2026-12-07).
 
 Open, in the order worth taking:
 
-1. **A launch's error type still names the run's and the end's errors.**
-   `Launch<A, E, B>` gives `open`, `run` and `end` one `E`
-   (`packages/harness/src/agent/runtime/runRegistry.ts:198`, `:206`), so
-   `start` (`:501`) is typed to fail with what only the fiber can fail
-   with. With the fiber gone from the answer, nothing outside the registry
-   reads the run's or the end's error any more, so the split (an opening
-   error for `open`, the fiber's own for `run` and `end`) is now a change
-   to the registry alone: `leave` answers the launcher from the fiber's
-   exit, and would read the opening's cause from `program` instead. Item 1
-   of the 2026-11-30 note's "The run program's failures"; its process-child
-   half (`processRun.ts` reading `Error` through the one `E`) goes with it.
-2. **A failed root's model failure is classified through a wrapper and
-   logged twice.** `endRun` wraps the loop's report failure in an
-   `AgentError` (`packages/harness/src/agent/runtime/AgentRunLifecycle.ts:172`)
-   only to classify it back (`:185`); the loop's report carries only a
-   `model` failure (`packages/harness/src/agent/runtime/loop/runLoop.ts:721`),
-   for which the round trip is the identity. The same failure is logged
-   by the invoker when no retry follows
-   (`packages/harness/src/agent/runtime/ModelInvoker.ts:585`) and again by
-   `endRun`'s `logSdkError` (`AgentRunLifecycle.ts:210`). Proposed: the
-   run's error is the report's failure as it stands, and only a thrown
-   failure is classified and logged at the end. Left because it removes a
-   log line a person may read.
-3. **A person's answer to a run nobody drives is held in memory.** Still as
+1. **A person's answer to a run nobody drives is held in memory.** Still as
    item 1 of `2026-12-02-evening-design-left-open.md`
    (`runRegistry.ts:268`, `:275`, `:283`; `loop/runLoop.ts:207`); it needs
    the decision that note names.
 
 Checked and left:
 
+- **`RunAdmissionClosed`, caught by no tag** (`runRegistry.ts`): merging it
+  into `RunStopped` would turn a closing session's launch into the
+  `LaunchRefused` that `launchFailure` (`effect/sessionPrograms.ts`) makes
+  of a stop, and a resume's into a refusal: a behavior change, not a merge.
+- **`registrationRows` refusing an existing run with `AgentError`**
+  (`agent/storage/runLifecycle.ts`) where every other refusal is a
+  `RunOpenRejected`: the CLI presents an `AgentError` launch failure and
+  sends any other to its crash path (`executeCli.ts`), so either merge
+  changes what a launch shows.
 - **The registry's `'open' | 'closing' | 'disposed'`**: refused on
   2026-12-03 (a suite pins the disposal wording); nothing changed.
 - **`RunRegistryInit`'s callbacks** (`runRegistry.ts:91`): `inSession`,
