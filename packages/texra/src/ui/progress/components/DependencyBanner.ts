@@ -89,7 +89,7 @@ export class DependencyBanner extends TexraElement {
           ${
             single
               ? renderLabeledActionButton({
-                  icon: 'book',
+                  icon: ACTION_ICON.guide,
                   text: 'Install guide',
                   onClick: () => this.install(),
                 })

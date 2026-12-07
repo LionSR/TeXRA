@@ -13,6 +13,7 @@ import { matchesQuery } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 import { buildEditorTree, type EditorTreeNode } from './editorTree';
+import { WORKBENCH_KIND_META } from '../shared/desktopShellState';
 import type { DesktopShowDiffMessage } from '../shared/desktopDiffMessages';
 import './reviewPane.css';
 
@@ -115,7 +116,7 @@ export function createReviewPane(): ReviewPaneController {
       // toolbar beside an empty file list.
       render(
         renderEmptyState({
-          icon: 'plus-minus',
+          icon: WORKBENCH_KIND_META.review.icon,
           title: 'No changes to review',
           body: 'When an agent proposes edits to your files, the diffs appear here.',
           headingTag: 'h3',
@@ -153,7 +154,7 @@ export function createReviewPane(): ReviewPaneController {
               selected
                 ? diffView
                 : renderEmptyState({
-                    icon: 'plus-minus',
+                    icon: WORKBENCH_KIND_META.review.icon,
                     title: 'Select a file to see its changes',
                     headingTag: 'h3',
                     className: 'desktop-review-empty',

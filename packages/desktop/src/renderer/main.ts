@@ -345,7 +345,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
     html`
       <section class="desktop-empty-workspace-panel">
         <div class="shell-empty-icon icon-surface is-size-l">
-          ${waIcon('folder-open')}
+          ${waIcon(desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER))}
         </div>
         <h1 class="page-title">Open a project to start</h1>
         <p>${TEXRA_TAGLINE}</p>
