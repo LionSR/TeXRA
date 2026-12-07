@@ -92,9 +92,6 @@ class McpStartError extends Schema.TaggedError<McpStartError>()(
   { message: Schema.String },
 ) {}
 
-/** A call's arguments: the JSON object the server's schema describes. */
-const McpArgumentsSchema = Schema.Record(Schema.String, Schema.Unknown);
-
 /**
  * The model-facing name of one server tool: `mcp__<server>__<tool>` when
  * that is already a valid function name, else the name with invalid
@@ -177,7 +174,7 @@ function mcpTool(
       // dispatch reports as the tool's invalid parameters.
       call: (rawInput) =>
         Effect.flatMap(
-          Schema.decodeUnknownEffect(McpArgumentsSchema)(rawInput),
+          Schema.decodeUnknownEffect(Schema.JsonObject)(rawInput),
           (args) =>
             client.callTool({ tool: listed, arguments: args }).pipe(
               Effect.map((result): ToolResult => {

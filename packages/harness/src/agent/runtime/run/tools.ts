@@ -5,7 +5,7 @@
  * rule need no tool registry. Contiguous parallel calls run together; every
  * barrier runs alone.
  */
-import { Effect, Predicate, Result, Schema } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 import type { ResolvedTools } from '@agent/runtime/agentToolResolution';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { safeParseJson } from '@common/parsing/safeParseJson';
@@ -93,8 +93,8 @@ export const skippedByScriptEnd = (started: boolean): string =>
 /**
  * Whether an unfinished call re-runs unasked: the replay word its response
  * row (or `script.call`) saved and its tool's current one both say `safe`,
- * and the stored arguments still validate against the tool's schema (an
- * object, for a tool that carries only JSON Schema). How often it started
+ * and the stored arguments still validate against the tool's schema (a
+ * JSON object, for a tool that carries only JSON Schema). How often it started
  * before does not count: a resume is a person's act or follows one.
  */
 export const replayable = Effect.fn('toolUse.replayable')(function* (
@@ -106,7 +106,7 @@ export const replayable = Effect.fn('toolUse.replayable')(function* (
   const tool = registry.get(fact.toolName);
   if (fact.replay !== 'safe' || tool?.replay !== 'safe') return false;
   const schema = tool.definition.schema;
-  if (schema === undefined) return Predicate.isObject(input);
+  if (schema === undefined) return Schema.is(Schema.JsonObject)(input);
   return yield* Schema.decodeUnknownEffect(schema)(input).pipe(
     Effect.as(true),
     // Arguments the tool's schema no longer accepts: the schema changed

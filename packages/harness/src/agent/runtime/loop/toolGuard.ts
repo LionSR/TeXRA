@@ -105,8 +105,6 @@ export const commandApproval = Effect.fn('commandApproval')(function* (
   });
 });
 
-const JSON_OBJECT_ARGUMENTS = Schema.Record(Schema.String, Schema.Unknown);
-
 /** A call's recorded `PreToolUse` outcomes, and how a rewrite reads. */
 type CallHooks = Pick<ToolCallHooks, 'outcomes' | 'fromHook'>;
 
@@ -172,7 +170,7 @@ const rejection = Effect.fn('toolUse.guard')(function* (
   // asked about, so it is a defect, not a skip.
   const schema =
     definition.schema ??
-    (definition.parameters ? JSON_OBJECT_ARGUMENTS : undefined);
+    (definition.parameters ? Schema.JsonObject : undefined);
   if (!schema && declared !== undefined)
     return yield* Effect.die(
       new Error(
