@@ -13,13 +13,13 @@ import { OWN_API_KEYS } from '@ui/copy/modelAccess';
 import {
   resolveLoginTransport,
   signInCliSubscription,
-  type CliSubscriptionLoginOptions,
 } from '@cli/runtime/models/subscriptionLogin';
 import { type CliModelAccessSelection } from '@cli/runtime/models/modelAccessRoute';
 import type { CliContext } from '@cli/runtime/platform/cliContext';
+import type { CliSignInProgress } from '@cli/runtime/models/signInUrl';
 
 /**
- * Apply one preference change and word how it ended: the app decides
+ * Apply one preference change and answer how it ended, in words: the app decides
  * (`setModelAccessPreference`), and the terminal gets the credential a
  * preference lacks its own way, signing in on the spot or naming where a key
  * is added. A program: the command action or slash handler runs it, where
@@ -30,9 +30,9 @@ export const updateCliModelAccess = Effect.fn(
   'modelAccessSelection.updateCliModelAccess',
 )(function* (
   stores: SettingsStores,
-  context: CliContext | undefined,
+  context: CliContext,
   selection: CliModelAccessSelection,
-  options: CliSubscriptionLoginOptions = { writeProgress: () => undefined },
+  writeProgress: CliSignInProgress,
 ) {
   const { provider } = selection;
   const outcome = yield* setModelAccessPreference(
@@ -44,42 +44,30 @@ export const updateCliModelAccess = Effect.fn(
     const { modelFamily, getStatus } = subscriptionProvider(provider);
     const { subscriptionLabel } = SUBSCRIPTION_AUTH_COPY[provider];
     if (outcome === 'disabled') {
-      return {
-        message: ACCOUNT_OUTCOME.planDisabled(subscriptionLabel, modelFamily),
-      };
+      return ACCOUNT_OUTCOME.planDisabled(subscriptionLabel, modelFamily);
     }
     // Signing in turns the preference on, and reads as every sign-in does.
     if (outcome === 'needs-sign-in') {
       const account = yield* signInCliSubscription(
         stores,
         provider,
-        context == null ? 'auto' : resolveLoginTransport(context, 'auto'),
-        options,
+        resolveLoginTransport(context, 'auto'),
+        writeProgress,
       );
-      return {
-        message: SUBSCRIPTION_AUTH_COPY[provider].signedInEnabled(
-          account.label,
-        ),
-      };
+      return SUBSCRIPTION_AUTH_COPY[provider].signedInEnabled(account.label);
     }
     const account = yield* getStatus();
-    return {
-      message: `${subscriptionLabel} enabled for ${modelFamily} (${account.label}).`,
-    };
+    return `${subscriptionLabel} enabled for ${modelFamily} (${account.label}).`;
   }
   const plan = codingPlanForUsageRoute(provider);
   const { title } = plan.preference;
   switch (outcome) {
     case 'disabled':
-      return { message: ACCOUNT_OUTCOME.planDisabled(title, plan.modelFamily) };
+      return ACCOUNT_OUTCOME.planDisabled(title, plan.modelFamily);
     case 'needs-key':
       // The provider API key is the plan's credential: there is no sign-in.
-      return {
-        message: `No ${providerDisplayName(plan.apiProvider)} API key configured — add one with /key or /config → API keys (get one at ${yield* getProviderKeyUrl(stores, plan.apiProvider)}).`,
-      };
+      return `No ${providerDisplayName(plan.apiProvider)} API key configured — add one with /key or /config → API keys (get one at ${yield* getProviderKeyUrl(stores, plan.apiProvider)}).`;
     default:
-      return {
-        message: `${title} enabled for ${plan.modelFamily} · other models still use ${OWN_API_KEYS.inline}.`,
-      };
+      return `${title} enabled for ${plan.modelFamily} · other models still use ${OWN_API_KEYS.inline}.`;
   }
 });

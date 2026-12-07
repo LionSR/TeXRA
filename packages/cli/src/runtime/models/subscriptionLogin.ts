@@ -22,11 +22,6 @@ import { interactiveTerminalFailure } from '../terminal/terminalRequirements';
 import { cliEnvValue, type CliContext } from '../platform/cliContext';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 
-/** Progress sink shared by every provider login. */
-export interface CliSubscriptionLoginOptions {
-  readonly writeProgress: CliSignInProgress;
-}
-
 /**
  * The transport a sign-in runs on. A request that names one keeps it; `auto`
  * becomes a device code when the browser callback is likely unreachable:
@@ -62,7 +57,7 @@ export const signInCliSubscription = Effect.fn(
   stores: SettingsStores,
   providerId: SubscriptionProviderId,
   transport: LoginTransport,
-  options: CliSubscriptionLoginOptions,
+  writeProgress: CliSignInProgress,
 ) {
   const provider = subscriptionProvider(providerId);
   const { displayName, sessionName } = provider;
@@ -81,17 +76,16 @@ export const signInCliSubscription = Effect.fn(
           false,
         );
         const body = reason === undefined ? steps : `${reason}\n${steps}`;
-        options.writeProgress(
-          `${body}\nWaiting for approval... (Ctrl-C cancels)`,
-          { copyable: true },
-        );
+        writeProgress(`${body}\nWaiting for approval... (Ctrl-C cancels)`, {
+          copyable: true,
+        });
       }),
     // A device request reaches the browser flow only for a provider without
     // a device code (ChatGPT); the shell that asked for one cannot open a
     // browser, so the URL is printed.
     presentSignInUrl: (url) =>
       presentCliSignInUrl({
-        writeProgress: options.writeProgress,
+        writeProgress,
         displayName,
         sessionName,
         url,

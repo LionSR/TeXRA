@@ -67,9 +67,12 @@ const loginToSubscription = Effect.fn('loginToSubscription')(function* (
   transport: LoginTransport,
   output: SlashCommandOutput,
 ) {
-  const account = yield* signInCliSubscription(stores, providerId, transport, {
-    writeProgress: output.writeProgress,
-  });
+  const account = yield* signInCliSubscription(
+    stores,
+    providerId,
+    transport,
+    output.writeProgress,
+  );
   output.appendOutcome(
     SUBSCRIPTION_AUTH_COPY[providerId].signedInEnabled(account.label),
   );

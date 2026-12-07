@@ -76,7 +76,7 @@ export function defineSubscriptionAuthCommand(
           services,
           options.providerId,
           resolveLoginTransport(context, requested),
-          { writeProgress },
+          writeProgress,
         ),
       );
       if (!signInResult.ok) return CliExitCode.ModelOrNetworkError;
