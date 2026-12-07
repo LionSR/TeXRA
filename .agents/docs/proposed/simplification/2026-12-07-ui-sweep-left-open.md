@@ -32,17 +32,17 @@ still stand.
    `progress/components/PlanView.ts`) are scroll caps no host varies. As
    literals at their one rule they would say what they cap; as tokens they
    read as a scale. Which reading the kit wants is a design call.
-2. **Fixed sizes that equal a token on one host only.** A script stage's
-   row (`min-height: 28px`, `progress/components/ScriptStage.ts`), a log
-   banner's compact header (26px, `progress/styles/logEntryStyles.ts`), the
-   new-task mark (24px, `progress/components/NewTaskHero.ts`) and the dock's
-   tab strip (34px, `packages/desktop/src/renderer/dockStyles.css`) match
-   `--control-size-m`, `--control-size-s` or `--height-header` at their
-   fallbacks, but the desktop palette sets those to 24px, 24px and 44px
-   (`styles/standalonePalette.css`) and the extension sets
-   `--wa-control-size-s` to 20px. Reading the token moves each box on one
-   host, so whether these rows follow the host's control scale is a design
-   call per site.
+2. **Fixed sizes that equal a token only at its fallback.** A script
+   stage's row (`min-height: 28px`, `progress/components/ScriptStage.ts`),
+   the new-task mark (24px, `progress/components/NewTaskHero.ts`) and the
+   dock's tab strip (34px, `packages/desktop/src/renderer/dockStyles.css`)
+   match `--control-size-m`, `--control-size-s` and `--height-header` at
+   their fallbacks, but the desktop palette sets those to 24px, 24px and
+   44px (`styles/standalonePalette.css`) and the extension sets its control
+   sizes to 20px, 22px and 24px. Reading the token moves the box on at least
+   one host (the 28px row on both), so whether these rows follow the host's
+   control scale is a design call per site. A log banner's compact header
+   (26px, `progress/styles/logEntryStyles.ts`) matches no token at all.
 
 ## Checked and declined
 
