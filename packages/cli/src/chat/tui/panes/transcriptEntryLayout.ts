@@ -329,15 +329,22 @@ export function transcriptEntryLayout(
   };
 }
 
-/** Full-fidelity text layout for a transcript snapshot printed to scrollback. */
+/** Full-fidelity text layout for a transcript snapshot printed to scrollback.
+ *  `previousEntry` is the row printed above, for a caller that prints the
+ *  margins too. */
 export function fullTranscriptEntryLayout(
   row: TranscriptRow,
   width: number,
+  previousEntry?: TranscriptRow,
 ): TranscriptEntryLayout {
   // Ordinary Ink rows spend this inset as paddingX. Printed text has no Box
   // padding, so add it back before the shared layout subtracts it.
   const printWidth = width + ROW_GEOMETRY[row.kind].inset;
-  return transcriptEntryLayout(row, { mode: 'reader', width: printWidth });
+  return transcriptEntryLayout(row, {
+    mode: 'reader',
+    previousEntry,
+    width: printWidth,
+  });
 }
 
 export function transcriptEntryLayoutRows(

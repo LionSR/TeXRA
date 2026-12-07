@@ -1,6 +1,5 @@
 import { Argument } from 'effect/cli';
 
-import { requireTaskId } from '../runtime/history';
 import { runResumeCommand } from './resumeRun';
 
 import {
@@ -17,7 +16,9 @@ export const resumeCommand = cliCommand('resume', {
   config: {
     ...SKILL_SOURCES_CONFIG,
     id: Argument.String('id').pipe(
-      Argument.withDescription('Task id from `texra history list`'),
+      Argument.withDescription(
+        'Task id (or a unique prefix) from `texra history list`',
+      ),
     ),
     fork: boolFlag(
       'fork',
@@ -26,6 +27,5 @@ export const resumeCommand = cliCommand('resume', {
   },
   // A conversation continues in the service: the platform starts it.
   platform: { startsService: true },
-  run: (context, input) =>
-    runResumeCommand(context, requireTaskId(input.id), input.fork),
+  run: (context, input) => runResumeCommand(context, input.id, input.fork),
 });

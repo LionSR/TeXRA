@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { Effect } from 'effect';
 
 import {
+  collapseWhitespace,
   isRunId,
   programOf,
   RUN_OUTCOME,
@@ -21,7 +22,6 @@ import { formatBytes } from '@ui/copy/format';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 import type { RunStatusKey } from '@texra/shared/session/runStatusKey';
 
-import { formatCliHistorySubject } from './historyLabels';
 import { CliUsageError } from './platform/cliContext';
 import {
   historyConversation,
@@ -46,9 +46,16 @@ export interface CliHistoryEntry {
    *  independent of `outcome`: a failed run can continue. Resume surfaces
    *  show a blocked run's cause. */
   readonly continuation: AgentRunListingEntry['continuation'];
+  /** What every surface names the run by (`RunView.title`): the user's
+   *  title, else the model's, else its agent's label; on one line. */
+  readonly title: string;
+  /** Its first input file's name, `-` with none: a field of the JSON
+   *  entry, which no surface titles a task by. */
   readonly inputBasename: string;
   /** A program's run, or a chat. */
   readonly kind: 'task' | 'chat';
+  /** The user's or the model's title, absent before either: a field of the
+   *  JSON entry; surfaces read `title`. */
   readonly description?: string;
 }
 
@@ -122,17 +129,52 @@ export function listResumableCliHistoryEntries<
   return listed;
 }
 
-/** The usage error for text that is not a task id, for a command's
- *  argument and a chat command's alike. */
-export const invalidTaskId = (raw: string): CliUsageError =>
-  new CliUsageError({ message: `Invalid task id: ${raw}` });
-
-/** The task id a command was given, refused as a usage error when it does
- *  not parse, before the command opens anything. */
-export function requireTaskId(raw: string): RunId {
-  if (!isRunId(raw)) throw invalidTaskId(raw);
-  return raw;
+/** The ids `given` names among `ids`: the one equal to it, else every one
+ *  that starts with it. Empty text names none. */
+export function taskIdsNamed<T extends string>(
+  ids: readonly T[],
+  given: string,
+): readonly T[] {
+  if (given === '') return [];
+  const exact = ids.find((id) => id === given);
+  return exact !== undefined
+    ? [exact]
+    : ids.filter((id) => id.startsWith(given));
 }
+
+/** The usage error for a prefix several tasks share. */
+export const ambiguousTaskId = (count: number, given: string): CliUsageError =>
+  new CliUsageError({
+    message: `${count} tasks start with ${given}; give more of the ID.`,
+  });
+
+/**
+ * The task a command's argument or a chat command names in this project:
+ * its full id, or a prefix only one of the project's listed tasks has, as
+ * `texra tasks` reads one among the service's. A prefix several share is a
+ * usage error. Text no run here matches stands as given when it reads as an
+ * id, so the caller says the task is not in this project; anything else is
+ * not a task id.
+ */
+export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
+  session: Session,
+  given: string,
+) {
+  // The runs `texra history list` shows: a prefix never names a child run,
+  // which is reached by its full id.
+  const listed = yield* session.listRuns;
+  const [named, ...others] = taskIdsNamed(
+    listed.map((entry) => entry.id),
+    given,
+  );
+  if (named === undefined) {
+    if (isRunId(given)) return given;
+    return yield* new CliUsageError({ message: `Invalid task id: ${given}` });
+  }
+  if (others.length > 0)
+    return yield* ambiguousTaskId(others.length + 1, given);
+  return named;
+});
 
 /** The history readers take the project's session
  *  (`CliPlatformServices.runSession`): this process's own, or the
@@ -145,7 +187,13 @@ export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
     );
     return listed.map((entry) => {
       const run = view.runs.get(entry.id);
-      return toCliHistoryEntry(entry, run ? runStatus(run).key : entry.outcome);
+      return toCliHistoryEntry(
+        entry,
+        run ? runStatus(run).key : entry.outcome,
+        // A listed run the view holds nothing of is titled as the view
+        // would title it.
+        run?.title ?? (entry.description || entry.record.label),
+      );
     });
   },
 );
@@ -160,6 +208,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
   ) {
     const records = session.records(id);
     const {
+      exists,
       config,
       view,
       result,
@@ -170,6 +219,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
       generatedFiles,
     } = yield* Effect.all(
       {
+        exists: records.exists,
         config: records.readConfig,
         // The listing alone: every fact read off the view is a listing fact.
         view: session.view.read([]),
@@ -180,12 +230,10 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
         rowsContinue: records.readContinues,
         generatedFiles: listRunGeneratedFiles(id, storage),
       },
-      { concurrency: 8 },
+      { concurrency: 9 },
     );
+    if (!exists) return null;
     const run = view.runs.get(id);
-    if (!run && !config && conversation.length === 0 && !rowsContinue) {
-      return null;
-    }
     // The model the run is on, as the view derives it for the listing too.
     const currentModel = config ? (run?.model ?? undefined) : undefined;
     // Whether `texra resume` takes it: its rows hold a point it continues
@@ -224,7 +272,7 @@ export function formatCliHistoryText(
         entry.timestamp,
         entry.agent,
         historyStanding(entry),
-        formatCliHistorySubject(entry, '-'),
+        entry.title,
       ].join('\t'),
     )
     .join('\n');
@@ -239,6 +287,30 @@ export function taskNotFoundText(id: RunId, cwd: string): string {
     'Tasks are scoped by --cwd; use the project from the original task or run `texra history list --cwd <project>`.',
   ].join('\n');
 }
+
+/**
+ * The saved setup a resume of `id` continues under. A run the project's
+ * store does not list is not found, as `texra history show` says; one it
+ * lists without a setup is there and cannot be resumed, and is said so.
+ */
+export const readResumeConfig = Effect.fn('cli.readResumeConfig')(function* (
+  session: Session,
+  id: RunId,
+  cwd: string,
+) {
+  const records = session.records(id);
+  const [exists, config] = yield* Effect.all(
+    [records.exists, records.readConfig],
+    { concurrency: 2 },
+  );
+  if (!exists)
+    return yield* new CliUsageError({ message: taskNotFoundText(id, cwd) });
+  if (!config)
+    return yield* new CliUsageError({
+      message: `Task ${id} has no saved configuration to resume under. Run \`texra history show ${id}\` to inspect it.`,
+    });
+  return config;
+});
 
 /** What a run that continues can take: a finished conversation another
  *  message, anything else (interrupted, failed, cancelled) a resume. */
@@ -323,10 +395,10 @@ export function formatCliHistoryDetailsText(
 function toCliHistoryEntry(
   entry: AgentRunListingEntry,
   statusKey: RunStatusKey | null,
+  title: string,
 ): CliHistoryEntry {
   const config = entry.record;
   const firstInputFile = config.inputFiles.at(0);
-  const inputBasename = firstInputFile ? path.basename(firstInputFile) : '-';
   return {
     id: entry.id,
     timestamp: entry.timestamp,
@@ -336,7 +408,8 @@ function toCliHistoryEntry(
     outcome: entry.outcome,
     statusKey,
     continuation: entry.continuation,
-    inputBasename,
+    title: collapseWhitespace(title),
+    inputBasename: firstInputFile ? path.basename(firstInputFile) : '-',
     kind: runKindOf(config),
     description: entry.description,
   };
