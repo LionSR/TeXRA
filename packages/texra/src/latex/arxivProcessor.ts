@@ -141,11 +141,17 @@ const ARXIV_CHANNEL = 'arxivProcessor';
  * The arXiv id `value` names, ignoring surrounding whitespace: a plain id
  * (old or new style), an `arxiv:` id, or an abs or PDF URL; null when it
  * names none. `@altmetric/identifiers` reads every form but a PDF URL, which
- * is rewritten to its abs URL first.
+ * is rewritten to its abs URL first, and a URL with a query, a fragment or a
+ * closing slash (`…/abs/2404.12175?context=cs`, as arXiv's listings link),
+ * which are dropped.
  */
 function normaliseArxivIdentifier(value: string): string | null {
-  const preprocessed = value
-    .trim()
+  const trimmed = value.trim();
+  const url = URL.parse(trimmed);
+  const address = url?.protocol.startsWith('http')
+    ? `${url.origin}${url.pathname.replace(/\/$/, '')}`
+    : trimmed;
+  const preprocessed = address
     .replace(/^https?:\/\/arxiv\.org\/pdf\//, 'https://arxiv.org/abs/')
     .replace(/\.pdf$/i, '');
   return extractArxivId(preprocessed)[0] ?? null;
