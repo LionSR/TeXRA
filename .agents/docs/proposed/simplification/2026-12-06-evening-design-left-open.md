@@ -223,45 +223,27 @@ Landed:
 - The plugin manager, the diagnostics tool and `formatFileView` answer
   through `executed()`; `FileViewResult` is gone.
 
+- Landed 2026-12-07: the dispatch is the one writer of a failed call's
+  text (`failedCall`, `packages/harness/src/tools/core/result.ts`, also
+  read by the native-plugin host); `defineTool` lets a failure propagate
+  and keeps only its crash log, and an MCP call's arguments fail through
+  the same path.
+- Landed 2026-12-07: a result is projected to its row once; the hand
+  projection (`toolAttachmentExtraction.ts`) and `storedResult` are gone,
+  and the PostToolUse hooks read the stored shape.
+
 Open, in the order worth taking:
 
-1. **A failed call's text has two writers.** `defineTool`'s catch writes
-   `Invalid input:\n…` and falls back to `Tool execution failed.`
-   (`packages/harness/src/tools/core/definition.ts:128`, `:133`); the
-   dispatch's catch, for a tool that is not a `defineTool` (an MCP
-   server's tool, a native plugin's) or a guard that fails, writes
-   `<tool>: Invalid parameters:\n…` and `Tool run failed.`
-   (`packages/harness/src/agent/runtime/loop/toolUseDispatch.ts:188`,
-   `:507`). One wording, owned by the dispatch (the tool boundary), would
-   let `defineTool` fail with the error and keep only its crash log. It
-   changes what the model reads for one of the two paths, so it needs the
-   wording decided first.
-2. **A result is decoded twice on its way to its row.**
-   `extractToolAttachments`
-   (`packages/harness/src/tools/core/toolAttachmentExtraction.ts`, one
-   caller) decodes `ToolResultSchema` and strips `bytes` by hand, and
-   `storedResult` (`toolUseDispatch.ts:181`) decodes the result again with
-   `FinishedToolResultSchema`, which strips the same fields. The hand
-   projection also drops an empty attachment `description` (`:61`) that
-   the second decode would keep, and its `checkFacts` default (`:33`)
-   exists for the dispatch's fallback call (`toolUseDispatch.ts:527`),
-   which decodes an error literal only to get empty lists back. Proposed:
-   one decode at the tool boundary, with the PostToolUse hooks reading the
-   stored shape; check first whether a hook reads an attachment's
-   `bytes`.
-3. **The transcript restates the timeouts the tools enforce.**
-   `TOOL_DEFAULT_TIMEOUTS`
-   (`packages/harness/src/shared/transcript/toolRowModel.ts:333`) names the
-   `bash` and `executions` defaults, with an `executions` special case
-   (`:351`). The card a tool states (`definition.card`) could carry the
-   limit the tool applies, which would delete the table; it adds a field
-   to the `tool.intent` card, so it needs a row version and a decision on
-   whether a plugin's tool states one.
-4. **Three spellings of a finished script call.** The row read says
-   `completed` (`packages/harness/src/agent/runtime/scriptRun.ts:48`), the
-   tally `ok`, the stage `finished` (`scriptStage.ts:161`). The skip rule
-   is shared now; the words reach the model (`scriptCallsView`) and the
-   hosts, so unifying them is a copy decision.
+1. **The transcript restates the timeouts the tools enforce**
+   (`TOOL_DEFAULT_TIMEOUTS`, `packages/harness/src/shared/transcript/toolRowModel.ts`).
+   Rechecked 2026-12-07: a stated `card` replaces the transcript's derived
+   sections, so a limit on `bash`'s card would drop its sections. Carrying
+   it another way needs a definition hook, a `tool.intent` field and a row
+   version: no simpler than the table.
+2. **Three spellings of a finished script call.** Rechecked 2026-12-07:
+   the tally's `ok` is in the stored `ScriptTallySchema` and in the model's
+   text ("6 ok · …"), and the stage's `finished` is keyed in the UI copy.
+   A copy decision, as before.
 
 Checked and left:
 
