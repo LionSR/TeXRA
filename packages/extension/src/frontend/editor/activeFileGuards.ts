@@ -11,103 +11,11 @@ import {
   showLoggedMessage,
 } from '@frontend/ui/errorHandlingUtils';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import type { HostFailed } from '@texra/hosts/uiHosts';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
 import { isLatexFile, LATEX_EXTENSIONS } from '@texra/shared/latexFileTypes';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 
 const CHANNEL = 'ActiveFileGuards';
-
-/**
- * Single owner of the reason -> message mapping for guard failures. Both the
- * user-facing warning (surfaced in {@link getActiveLatexEditor}) and the
- * standardized log line (in {@link runGuardedLatexCommand}) derive from here,
- * so adding a guard reason means editing this table, not two switches.
- */
-const GUARD_FAILURE_MESSAGES = {
-  noEditor: {
-    user: 'Open a LaTeX file first.',
-    logTail: 'no active editor found.',
-    level: 'warn',
-  },
-  unsupportedExtension: {
-    user: `This command only works with LaTeX files (${LATEX_EXTENSIONS.join(', ')}).`,
-    logTail: 'active document is not a LaTeX file.',
-    level: 'warn',
-  },
-  saveFailed: {
-    user: 'Could not save the current file. Please save and try again.',
-    logTail: 'failed to save LaTeX document before running command.',
-    level: 'error',
-  },
-} satisfies Record<
-  string,
-  { user: string; logTail: string; level: 'warn' | 'error' }
->;
-
-type ActiveFileGuardFailureReason = keyof typeof GUARD_FAILURE_MESSAGES;
-
-interface ActiveFileGuardSuccess {
-  status: 'ok';
-  relativePath: string;
-}
-
-type ActiveFileGuardResult =
-  | ActiveFileGuardSuccess
-  | { status: ActiveFileGuardFailureReason };
-
-/**
- * Retrieve the active text editor when it holds a `.tex` document, optionally
- * saving it first when dirty.
- */
-const getActiveLatexEditor = Effect.fn('activeFileGuards.getActiveLatexEditor')(
-  function* (
-    roots: WorkspaceRoots,
-    saveDocument: boolean,
-  ): Effect.fn.Return<ActiveFileGuardResult, HostFailed> {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor) {
-      yield* vscodeUi.notify('warning', GUARD_FAILURE_MESSAGES.noEditor.user);
-      return { status: 'noEditor' } satisfies ActiveFileGuardResult;
-    }
-
-    if (!isLatexFile(editor.document.fileName)) {
-      yield* vscodeUi.notify(
-        'warning',
-        GUARD_FAILURE_MESSAGES.unsupportedExtension.user,
-      );
-      return { status: 'unsupportedExtension' } satisfies ActiveFileGuardResult;
-    }
-
-    if (saveDocument && editor.document.isDirty) {
-      // A rejected save is the same answer as a declined one: saveFailed.
-      const saved = yield* fromHost('document.save', () =>
-        editor.document.save(),
-      ).pipe(
-        Effect.catch((error) =>
-          logFailure(
-            CHANNEL,
-            'Saving the active document failed',
-          )(error.cause).pipe(Effect.as(false)),
-        ),
-      );
-      if (!saved) {
-        yield* showLoggedMessage(GUARD_FAILURE_MESSAGES.saveFailed.user);
-        return { status: 'saveFailed' } satisfies ActiveFileGuardResult;
-      }
-    }
-
-    const relativePath = workspaceRelativePath(
-      roots.workspace,
-      editor.document.fileName,
-    );
-
-    return {
-      status: 'ok',
-      relativePath,
-    } satisfies ActiveFileGuardResult;
-  },
-);
 
 interface GuardedLatexCommandOptions {
   /** Description of the action being performed (e.g. "indent LaTeX document"). */
@@ -119,32 +27,61 @@ interface GuardedLatexCommandOptions {
 }
 
 /**
- * Run a command against the active editor under the active-file guard: the
- * document must exist and be a LaTeX file, guard failures are logged on the
- * caller's log channel, and anything the operation throws is surfaced once.
+ * Run a command against the active editor's document, given as its path
+ * relative to the workspace: the document must exist and be a LaTeX file,
+ * saved first when `saveDocument` asks. A failed guard tells the user and
+ * logs on the caller's channel; anything the operation throws is surfaced
+ * once.
  */
 export function runGuardedLatexCommand<R = never>(
   roots: WorkspaceRoots,
   options: GuardedLatexCommandOptions,
-  operation: (
-    guardResult: ActiveFileGuardSuccess,
-  ) => Effect.Effect<void, Error, R>,
+  operation: (relativePath: string) => Effect.Effect<void, Error, R>,
 ): Effect.Effect<void, never, R> {
   const { action, saveDocument = false, errorMessage } = options;
 
   return Effect.gen(function* () {
-    const guardResult = yield* getActiveLatexEditor(roots, saveDocument);
-
-    if (guardResult.status !== 'ok') {
-      const failure = GUARD_FAILURE_MESSAGES[guardResult.status];
-      const logLine = `Cannot ${action}: ${failure.logTail}`;
-      yield* failure.level === 'error'
-        ? Effect.logError(logLine)
-        : Effect.logWarning(logLine);
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) {
+      yield* vscodeUi.notify('warning', 'Open a LaTeX file first.');
+      yield* Effect.logWarning(`Cannot ${action}: no active editor found.`);
       return;
     }
 
-    yield* operation(guardResult);
+    if (!isLatexFile(editor.document.fileName)) {
+      yield* vscodeUi.notify(
+        'warning',
+        `This command only works with LaTeX files (${LATEX_EXTENSIONS.join(', ')}).`,
+      );
+      yield* Effect.logWarning(
+        `Cannot ${action}: active document is not a LaTeX file.`,
+      );
+      return;
+    }
+
+    if (saveDocument && editor.document.isDirty) {
+      // A rejected save is the same answer as a declined one.
+      const saved = yield* fromHost('document.save', () =>
+        editor.document.save(),
+      ).pipe(
+        Effect.catch((error) =>
+          logFailure(
+            CHANNEL,
+            'Saving the active document failed',
+          )(error.cause).pipe(Effect.as(false)),
+        ),
+      );
+      if (!saved) {
+        yield* showLoggedMessage(
+          'Could not save the current file. Please save and try again.',
+        );
+        return;
+      }
+    }
+
+    yield* operation(
+      workspaceRelativePath(roots.workspace, editor.document.fileName),
+    );
   }).pipe(
     // The command's one terminal boundary: a failed guard step and a failed
     // operation are reported alike, as the squashed cause. An interrupt is
