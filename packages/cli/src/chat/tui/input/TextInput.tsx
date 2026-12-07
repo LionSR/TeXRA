@@ -34,6 +34,7 @@ import {
 import { NO_IMAGE_PASTES, type ImagePastes } from './imagePasteQueue';
 import { useActiveDraft } from './activeDraft';
 import type { ProcessServices } from '@texra-ai/worldline/host';
+import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import { GLYPH_CARET, POINTER } from '@cli/tui/ui/glyphs';
 
 const IMAGE_PASTE_TIMEOUT_MS = 15_000;
@@ -384,11 +385,15 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
 
   // Bracketed paste arrives as ONE string and is not forwarded to useInput,
   // so newlines in the paste are preserved literally instead of firing Enter.
+  // Most terminals send a pasted line break as CR, which the draft holds as
+  // LF like a typed one: Ink prints no CR, so two pasted lines would show
+  // as one and reach the model with the CR in them.
   // `transformPaste` (when supplied) may collapse a large paste into a chip;
-  // otherwise the paste is inserted verbatim.
+  // otherwise the paste is inserted as it is.
   usePaste(
-    (text) => {
+    (pasted) => {
       if (imagePasteQueue.hasDeferredAction()) return;
+      const text = normalizeLineEndings(pasted);
       const toInsert = props.transformPaste?.(text) ?? text;
       insertIntoLatestDraft(toInsert);
     },
