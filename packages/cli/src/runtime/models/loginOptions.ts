@@ -17,13 +17,6 @@ export interface CliLoginSlashArgs {
 
 export type CliLogoutTarget = SubscriptionProviderId | 'all';
 
-/** Account & access form sign-in rows: a provider plus its sign-in transport
- *  (browser by default, `--device` for the device-code flow). Every value
- *  parses through `parseChatLoginSlashArgs`. */
-export type LoginFormValue =
-  | SubscriptionProviderId
-  | `${SubscriptionProviderId} --device`;
-
 // `--device` and `--no-browser` are distinct sign-in transports, not
 // refinements of each other (device-code shows no loopback URL). The chat
 // `/login` path rejects the combination so the choice is explicit.
