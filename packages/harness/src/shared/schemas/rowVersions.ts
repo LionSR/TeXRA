@@ -126,7 +126,8 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'run.stop': Object.freeze({ ...V1, listing: 'own' }),
     'run.end': Object.freeze({ ...V1, listing: 'own' }),
     'run.removed': Object.freeze({ ...V1, listing: 'lifecycle' }),
-    'run.description': Object.freeze({ ...V1, listing: 'own' }),
+    // v2: a priced title's usage has no surface or response time.
+    'run.description': Object.freeze({ version: 2, listing: 'own' }),
     'plugin.fact': Object.freeze({ ...V1, listing: 'own' }),
     // v2: a script delivery's files are paths, with no line counts.
     'followup.queued': Object.freeze({ version: 2, listing: 'pending' }),
@@ -159,8 +160,11 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'followup.closed': Object.freeze({ ...V1, listing: 'own' }),
     // v2: a call's dispatch fact names no duplicate, and no append is a
     // blank-turn continuation.
-    'model.message': Object.freeze({ version: 2, listing: 'none' }),
-    'context.edit': Object.freeze({ version: 2, listing: 'none' }),
+    // v3: a priced row's usage has no surface or response time.
+    'model.message': Object.freeze({ version: 3, listing: 'none' }),
+    // v2: a union on its cause. v3: a compaction's usage has no surface or
+    // response time.
+    'context.edit': Object.freeze({ version: 3, listing: 'none' }),
     'tool.intent': Object.freeze({ ...V1, listing: 'none' }),
     // v2: a script's host function's call names no card (`logId` null).
     'script.call': Object.freeze({ version: 2, listing: 'none' }),
