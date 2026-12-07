@@ -151,7 +151,7 @@ export const ambiguousTaskId = (count: number, given: string): CliUsageError =>
 
 /**
  * The task a command's argument or a chat command names in this project:
- * its full id, or a prefix only one of the project's runs has, as
+ * its full id, or a prefix only one of the project's listed tasks has, as
  * `texra tasks` reads one among the service's. A prefix several share is a
  * usage error. Text no run here matches stands as given when it reads as an
  * id, so the caller says the task is not in this project; anything else is
@@ -161,8 +161,13 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   session: Session,
   given: string,
 ) {
-  const view = yield* session.view.read([]);
-  const [named, ...others] = taskIdsNamed([...view.runs.keys()], given);
+  // The runs `texra history list` shows: a prefix never names a child run,
+  // which is reached by its full id.
+  const listed = yield* session.listRuns;
+  const [named, ...others] = taskIdsNamed(
+    listed.map((entry) => entry.id),
+    given,
+  );
   if (named === undefined) {
     if (isRunId(given)) return given;
     return yield* new CliUsageError({ message: `Invalid task id: ${given}` });
