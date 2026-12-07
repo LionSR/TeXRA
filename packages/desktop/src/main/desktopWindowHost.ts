@@ -12,7 +12,7 @@ import { fromHost } from '@texra/controllers/session/hostCallFailure';
 import type { OpenFilesDialog } from '@texra/controllers/session/launcherFilePicker';
 import { DISCARD_CHANGES_COPY } from '../shared/discardChangesCopy.js';
 import { choose, createDesktopDialogs } from './desktopDialogs.js';
-import { createDesktopDiffHost } from './desktopDiffHost.js';
+import { projectDiffHost } from './desktopDiffHost.js';
 import { createDesktopPreviewHost } from './desktopPreviewHost.js';
 import { DESKTOP_RELEASES_PAGE_URL } from './desktopUpdateChecker.js';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
@@ -60,7 +60,6 @@ export function createDesktopWindowHost(options: {
     shell,
     postToRenderer: post,
   });
-  const diffHost = createDesktopDiffHost({ postToRenderer: post });
 
   /** Run `program`, showing its failure in the window's error dialog first;
    *  the failure still reaches the caller. */
@@ -155,12 +154,10 @@ export function createDesktopWindowHost(options: {
      * several open projects at once. It presents its own failures.
      */
     toolEditPreviewIn(roots: WorkspaceRoots) {
-      const diff = diffHost.inProject(roots);
       return {
         openPath: previewHost.openPath,
         openBuildDisplay: previewHost.openBuildDisplayIn(roots),
-        openDiff: diff.openDiff,
-        closeDiff: diff.closeDiff,
+        ...projectDiffHost(post, roots.storage),
       };
     },
   };

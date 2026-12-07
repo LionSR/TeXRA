@@ -690,7 +690,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         run.onProgress?.({
           kind: 'overview',
           toolCallCount: state.toolCalls,
-          filesChanged: [...state.edited],
+          filesChanged: state.edited.length,
         });
       }
       if (block !== null) continue;

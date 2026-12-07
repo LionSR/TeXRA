@@ -75,16 +75,12 @@ export interface ToolCatalogOwner {
   readonly _: unique symbol;
 }
 
-/** The catalog the process's owner runs on: the host's reads, with the
- *  shutdown protocol's plugin step and each session's catalog.
+/** The catalog the process's owner runs on: the host's reads, with each
+ *  session's catalog.
  *  `toolCatalogLayer` serves one object under both keys. */
 export const ToolCatalogOwner = Context.Service<
   ToolCatalogOwner,
   ToolCatalogShape & {
-    /** The shutdown protocol's plugin step: the `drain` of every process
-     *  layer up, each revision of a native plugin's among them, while its
-     *  services are still up. */
-    readonly drain: Effect.Effect<void>;
     /** A session's catalog, in the caller's scope (the session's). */
     readonly session: Effect.Effect<
       SessionTools,
@@ -274,7 +270,7 @@ export const toolCatalogLayer = (
       const processLayers: RcMap.RcMap<LayerKey, PluginContext> =
         yield* RcMap.make({
           lookup: (key: LayerKey) =>
-            buildPluginLayer(key, key.plugin.processLayer?.layer).pipe(
+            buildPluginLayer(key, key.plugin.processLayer).pipe(
               Effect.provideContext(served),
               Effect.provide(process),
             ),
@@ -318,26 +314,6 @@ export const toolCatalogLayer = (
             ? Effect.logWarning(`Plugin ${id} has no switch; nothing written.`)
             : setToolEnabled(state, id, enabled)
           ).pipe(withLogChannel('toolAvailability')),
-        drain: Effect.flatMap(RcMap.keys(processLayers), (keys) =>
-          Effect.forEach(
-            keys,
-            (key) => {
-              const drain = key.plugin.processLayer?.drain;
-              return drain === undefined
-                ? Effect.void
-                : Effect.scoped(
-                    Effect.flatMap(
-                      RcMap.getOption(processLayers, key),
-                      (services) =>
-                        Option.isSome(services)
-                          ? Effect.provide(drain, services.value)
-                          : Effect.void,
-                    ),
-                  );
-            },
-            { concurrency: 'unbounded', discard: true },
-          ),
-        ),
         session: sessionTools(shared),
       };
       // One object under both keys; a host reads the narrow one.

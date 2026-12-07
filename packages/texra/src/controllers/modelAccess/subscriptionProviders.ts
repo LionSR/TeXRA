@@ -136,16 +136,8 @@ interface SubscriptionSignInOptions {
 
 /** One OAuth subscription provider, as every host consumes it. */
 export interface SubscriptionProvider {
+  /** Its words (name, session, models) are `SUBSCRIPTION_AUTH_COPY[id]`. */
   readonly id: SubscriptionProviderId;
-  /** Name used verbatim in prompts, titles, and errors: the account copy's
-   *  `label`. */
-  readonly displayName: string;
-  /** Account the browser session belongs to ('ChatGPT', 'xAI'). */
-  readonly sessionName: string;
-  /** Copy-link toast target ('ChatGPT', 'Grok / xAI'). */
-  readonly copyTarget: string;
-  /** Models the subscription unlocks ('OpenAI models', 'xAI models'). */
-  readonly modelFamily: string;
   /**
    * The sign-in program: the OAuth flow, then the provider's subscription
    * preference turned on, so its models route to the account that was just
@@ -225,22 +217,14 @@ class SubscriptionSignInFailed extends Schema.TaggedError<SubscriptionSignInFail
 function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   id: Id,
 ): SubscriptionProvider {
-  const { label, sessionName, copyTarget, modelFamily } =
-    SUBSCRIPTION_AUTH_COPY[id];
-  const descriptor = {
-    id,
-    displayName: label,
-    sessionName,
-    copyTarget,
-    modelFamily,
-  };
+  const { label } = SUBSCRIPTION_AUTH_COPY[id];
   const account: Effect.Effect<
     AccountOf<Id>,
     never,
     SubscriptionAccounts
   > = Effect.map(
     SubscriptionAccounts,
-    (accounts) => accounts[SUBSCRIPTION_ROUTES[descriptor.id]],
+    (accounts) => accounts[SUBSCRIPTION_ROUTES[id]],
   );
   const deviceCodeLogin = Effect.fnUntraced(function* (
     signIn: AccountOf<Id>['signInWithDeviceCode'],
@@ -249,7 +233,7 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   ) {
     if (signIn === undefined)
       return yield* new SubscriptionSignInFailed({
-        message: `${descriptor.displayName} sign-in has no device code: it returns to a browser on the machine running TeXRA (127.0.0.1). Sign in where TeXRA runs, or forward its sign-in callback port from your browser's machine to this one.`,
+        message: `${label} sign-in has no device code: it returns to a browser on the machine running TeXRA (127.0.0.1). Sign in where TeXRA runs, or forward its sign-in callback port from your browser's machine to this one.`,
       });
     // The prompt is shown beside the poll, not before it: the poll waits on
     // the user, who may be reading (or dismissing) exactly this prompt. A
@@ -264,99 +248,92 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   /** Write the preference and say model access changed, so every launcher
    *  and status bar that shows a route reads it again. */
   const setPreference = (stores: SettingsStores, enabled: boolean) =>
-    SubscriptionPreference.set(descriptor.id, stores, enabled).pipe(
+    SubscriptionPreference.set(id, stores, enabled).pipe(
       Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
     );
 
-  const signIn = Effect.fn(`subscriptionProviders.${descriptor.id}.signIn`)(
-    function* (options: SubscriptionSignInOptions) {
-      const subscription = yield* account;
-      const { signInWithDeviceCode } = subscription;
-      // A provider without a device code signs in through the browser even
-      // when the host asked for one: on a remote host whose callback port is
-      // forwarded, that still completes.
-      const session: Pick<SubscriptionSessionStatus, 'email' | 'accountId'> =
-        options.transport === 'device' && signInWithDeviceCode !== undefined
-          ? // The host asked for a device code; it is not a fallback, so no
-            // "could not open a browser" line precedes the steps.
-            yield* deviceCodeLogin(signInWithDeviceCode, options, undefined)
-          : yield* subscription
-              .signInWithBrowser((url) =>
-                // A browser the host could not reach is the loopback route
-                // failing before anything was asked of the user, the same as
-                // a callback port that could not be bound. Worded from the
-                // capability's name alone: a host's message may hold the
-                // URL, which can carry a code.
-                options.present.presentSignInUrl(url).pipe(
-                  Effect.catchTag('HostFailed', (failure) =>
-                    Effect.fail(
-                      new LoopbackTransportUnavailableError({
-                        message: `Could not open a browser for ${descriptor.displayName} sign-in (${failure.member} failed).`,
-                      }),
-                    ),
+  const signIn = Effect.fn(`subscriptionProviders.${id}.signIn`)(function* (
+    options: SubscriptionSignInOptions,
+  ) {
+    const subscription = yield* account;
+    const { signInWithDeviceCode } = subscription;
+    // A provider without a device code signs in through the browser even
+    // when the host asked for one: on a remote host whose callback port is
+    // forwarded, that still completes.
+    const session: Pick<SubscriptionSessionStatus, 'email' | 'accountId'> =
+      options.transport === 'device' && signInWithDeviceCode !== undefined
+        ? // The host asked for a device code; it is not a fallback, so no
+          // "could not open a browser" line precedes the steps.
+          yield* deviceCodeLogin(signInWithDeviceCode, options, undefined)
+        : yield* subscription
+            .signInWithBrowser((url) =>
+              // A browser the host could not reach is the loopback route
+              // failing before anything was asked of the user, the same as
+              // a callback port that could not be bound. Worded from the
+              // capability's name alone: a host's message may hold the
+              // URL, which can carry a code.
+              options.present.presentSignInUrl(url).pipe(
+                Effect.catchTag('HostFailed', (failure) =>
+                  Effect.fail(
+                    new LoopbackTransportUnavailableError({
+                      message: `Could not open a browser for ${label} sign-in (${failure.member} failed).`,
+                    }),
                   ),
                 ),
-              )
-              .pipe(
-                Effect.catchTag(
-                  'LoopbackTransportUnavailableError',
-                  (error) => {
-                    const causeMessage =
-                      error.cause === undefined
-                        ? ''
-                        : ` Cause: ${toErrorMessage(error.cause)}`;
-                    return logFailure(
-                      CHANNEL,
-                      `${descriptor.displayName} browser sign-in is unavailable, falling back to a one-time device code: ${toErrorMessage(error)}${causeMessage}`,
-                    )(error).pipe(
-                      Effect.andThen(
-                        deviceCodeLogin(
-                          signInWithDeviceCode,
-                          options,
-                          // The browser could not be reached, so this device
-                          // code is the fallback: the host leads with why.
-                          SIGN_IN_PROMPT.deviceCodeFallback,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              );
-      // The session is stored by now, so the change is announced whether
-      // or not the preference write follows it, as the sign-out's is.
-      yield* SubscriptionPreference.set(
-        descriptor.id,
-        options.stores,
-        true,
-      ).pipe(
-        Effect.mapError(
-          (cause) =>
-            new SubscriptionSignInFailed({
-              message: `Signed in with ${descriptor.displayName}, but its subscription could not be turned on: ${toErrorMessage(cause)}`,
-              cause,
-            }),
-        ),
-        Effect.ensuring(emitAppSignal('modelAccessChanged', undefined)),
-      );
-      return {
-        signedIn: true,
-        email: session.email,
-        accountId: session.accountId,
-        label: subscriptionAccountLabel(descriptor.id, session),
-      } satisfies SubscriptionAccount;
-    },
-  );
+              ),
+            )
+            .pipe(
+              Effect.catchTag('LoopbackTransportUnavailableError', (error) => {
+                const causeMessage =
+                  error.cause === undefined
+                    ? ''
+                    : ` Cause: ${toErrorMessage(error.cause)}`;
+                return logFailure(
+                  CHANNEL,
+                  `${label} browser sign-in is unavailable, falling back to a one-time device code: ${toErrorMessage(error)}${causeMessage}`,
+                )(error).pipe(
+                  Effect.andThen(
+                    deviceCodeLogin(
+                      signInWithDeviceCode,
+                      options,
+                      // The browser could not be reached, so this device
+                      // code is the fallback: the host leads with why.
+                      SIGN_IN_PROMPT.deviceCodeFallback,
+                    ),
+                  ),
+                );
+              }),
+            );
+    // The session is stored by now, so the change is announced whether
+    // or not the preference write follows it, as the sign-out's is.
+    yield* SubscriptionPreference.set(id, options.stores, true).pipe(
+      Effect.mapError(
+        (cause) =>
+          new SubscriptionSignInFailed({
+            message: `Signed in with ${label}, but its subscription could not be turned on: ${toErrorMessage(cause)}`,
+            cause,
+          }),
+      ),
+      Effect.ensuring(emitAppSignal('modelAccessChanged', undefined)),
+    );
+    return {
+      signedIn: true,
+      email: session.email,
+      accountId: session.accountId,
+      label: subscriptionAccountLabel(id, session),
+    } satisfies SubscriptionAccount;
+  });
 
   return Object.freeze({
-    ...descriptor,
+    id,
     isPreferSubscription: (stores: SettingsStores) =>
-      SubscriptionPreference.get(descriptor.id, stores),
+      SubscriptionPreference.get(id, stores),
     setPreferSubscription: setPreference,
     signIn,
     signOut: (stores: SettingsStores) =>
       Effect.flatMap(account, (coordinator) => coordinator.signOut()).pipe(
         Effect.andThen(
-          SubscriptionPreference.set(descriptor.id, stores, false).pipe(
+          SubscriptionPreference.set(id, stores, false).pipe(
             Effect.match({
               onFailure: (error): SubscriptionSignOutResult => ({
                 preferenceError: toErrorMessage(error),
@@ -373,7 +350,7 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
       Effect.flatMap(account, (coordinator) =>
         Effect.map(coordinator.getStatus(), (status) => ({
           ...status,
-          label: subscriptionAccountLabel(descriptor.id, status),
+          label: subscriptionAccountLabel(id, status),
         })),
       ),
   });
@@ -421,17 +398,15 @@ export function signOutReport(
   readonly preference: string;
   readonly preferenceFailed: boolean;
 } {
-  const { displayName, modelFamily } = subscriptionProvider(providerId);
+  const { label, subscriptionLabel, modelFamily } =
+    SUBSCRIPTION_AUTH_COPY[providerId];
   return {
-    signedOut: ACCOUNT_OUTCOME.signedOut(displayName),
+    signedOut: ACCOUNT_OUTCOME.signedOut(label),
     preference:
       result.preferenceError === undefined
-        ? ACCOUNT_OUTCOME.planDisabled(
-            SUBSCRIPTION_AUTH_COPY[providerId].subscriptionLabel,
-            modelFamily,
-          )
+        ? ACCOUNT_OUTCOME.planDisabled(subscriptionLabel, modelFamily)
         : ACCOUNT_OUTCOME.subscriptionNotDisabled(
-            displayName,
+            label,
             result.preferenceError,
           ),
     preferenceFailed: result.preferenceError !== undefined,

@@ -59,5 +59,6 @@ right.
   item 3) is a change inside the settings UI only.
 - `RunChatInit` as a union (`2026-12-03-data-shapes-left-open.md` item 3) is
   in a TUI file.
-- `FactKind.fork` (`2026-11-30-data-shapes-left-open.md` item 2) needs an
-  owner decision.
+- `FactKind.fork` (`2026-11-30-data-shapes-left-open.md` item 2): removed by
+  the same morning's data-structure audit, in a commit of its own for the
+  owner to keep or drop.

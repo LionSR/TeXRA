@@ -6,19 +6,17 @@
  * progress.
  */
 
-import type { Plan } from './plan';
-
 /** Periodic overview of tool-use subagent activity. */
 interface OverviewProgressUpdate {
   readonly kind: 'overview';
   readonly toolCallCount: number;
-  readonly filesChanged: string[];
+  readonly filesChanged: number;
 }
 
-/** Plan state changed in a tool-use subagent. */
+/** A tool-use subagent proposed a plan with this objective. */
 interface PlanProgressUpdate {
   readonly kind: 'plan';
-  readonly plan: Plan | null;
+  readonly objective: string;
 }
 
 /** Subagent has finished initialization and is about to call the model. */

@@ -48,10 +48,6 @@ import {
 
 import { afterAll, assert, beforeAll, describe, expect, vi } from 'vitest';
 
-import { Sessions } from '@texra-ai/worldline';
-import { nodePlatform } from '@texra-ai/worldline/node';
-import { definePlugin } from '@texra-ai/worldline/plugins';
-
 import {
   type RunId,
   RunIdSchema,
@@ -81,10 +77,7 @@ import { SessionRowSchema } from '@shared/schemas';
 import { Database } from '@shared/session/database';
 import { SessionEvents, type Append } from '@shared/session/sessionEvents';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
-import {
-  createFakeWorkspaceRoots,
-  HARNESS_APP,
-} from '@test/support/FakePlatform';
+import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
 import { runStart } from '@test/support/sessionRows';
 import { readStoreSnapshot } from '@test/support/storeFaults';
 import { storePluginsLayer } from '@test/support/texraApp';
@@ -478,56 +471,6 @@ describe('session events and view', () => {
         }).pipe(Effect.provide(graph([runStartRow])));
         expect(ranAfterClose, `budget ${budget}`).toBe(false);
       }
-    }),
-  );
-});
-
-/**
- * The session owner: `closeSession` is how a session the `Sessions` map
- * holds ends.
- */
-describe('Sessions owner', () => {
-  it.live('drains the plugins at shutdown, not when one session closes', () =>
-    Effect.gen(function* () {
-      const directory = mkdtempSync(join(tmpdir(), 'texra-plugin-drain-'));
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => rmSync(directory, { recursive: true, force: true })),
-      );
-      const platform = nodePlatform({
-        storageDir: join(directory, 'storage'),
-        workspaceDir: directory,
-      });
-      const up = yield* Deferred.make<void>();
-      let drains = 0;
-      const counted = definePlugin({
-        id: 'counted',
-        processLayer: {
-          layer: Layer.effectDiscard(Deferred.succeed(up, undefined)),
-          drain: Effect.sync(() => {
-            drains += 1;
-          }),
-        },
-      });
-      yield* Effect.gen(function* () {
-        const sessions = yield* Sessions;
-        yield* sessions.open(platform.roots, {
-          persistent: true,
-          answeredFromView: true,
-        });
-        yield* Deferred.await(up);
-        yield* sessions.close(platform.roots);
-        expect(drains).toBe(0);
-        yield* sessions.closeAll;
-        expect(drains).toBe(1);
-      }).pipe(
-        Effect.provide(
-          Sessions.layer({
-            platform,
-            plugins: [counted],
-            client: HARNESS_APP.client,
-          }),
-        ),
-      );
     }),
   );
 });

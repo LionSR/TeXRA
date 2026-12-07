@@ -7,7 +7,6 @@ import { Effect } from 'effect';
 import { apiKeyOrigins } from '@texra-ai/llm';
 
 import { Secrets } from '@texra-ai/worldline/plugins';
-import { parseChatLoginSlashArgs } from '@cli/runtime/models/loginOptions';
 
 import {
   AccountAccessForm,
@@ -25,6 +24,7 @@ import {
 } from './handlers/modelAccessCommands';
 import {
   loginFromChat,
+  loginWith,
   loginStartMessage,
   logoutFromChat,
 } from './handlers/loginCommands';
@@ -33,13 +33,13 @@ import { openRegisteredCliSlashForm } from './slashForms';
 import {
   useSlashContext,
   type SlashCommand,
-  type SlashCommandContribution,
   type SlashFormProps,
 } from './slashRegistry';
 
 type AccountAction = Exclude<AccountAccessFormValue, { kind: 'key' }>;
 
-export function modelAccessContribution(): SlashCommandContribution & {
+export function modelAccessContribution(): {
+  readonly key: SlashCommand;
   readonly login: SlashCommand;
 } {
   function AccountAccessFormAdapter(props: SlashFormProps): React.JSX.Element {
@@ -57,7 +57,7 @@ export function modelAccessContribution(): SlashCommandContribution & {
               output,
             );
           case 'login':
-            return loginFromChat(value.target, context, output);
+            return loginWith(value, context, output);
           case 'logout':
             return logoutFromChat(value.target, stores, output);
           default:
@@ -70,12 +70,8 @@ export function modelAccessContribution(): SlashCommandContribution & {
           switch (value.kind) {
             case 'access':
               return 'Updating model access';
-            case 'login': {
-              const args = parseChatLoginSlashArgs(value.target);
-              return typeof args === 'object'
-                ? loginStartMessage(args)
-                : 'Signing in';
-            }
+            case 'login':
+              return loginStartMessage(value);
             case 'logout':
               return 'Signing out';
             default:
@@ -163,5 +159,5 @@ export function modelAccessContribution(): SlashCommandContribution & {
         : loginFromChat(remainder, context),
     formComponent: AccountAccessFormAdapter,
   };
-  return { pluginId: 'model-access', commands: [key, login], login };
+  return { key, login };
 }

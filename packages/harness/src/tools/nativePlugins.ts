@@ -175,13 +175,9 @@ export const notLoaded = (
     ...(cause === undefined ? {} : { cause }),
   });
 
-// External values the harness only checks the kind of: a layer, an
-// effect, a function.
+// External values the harness only checks the kind of: a layer, a function.
 const LayerValue = Schema.declare((value): value is Layer.Layer<never> =>
   Layer.isLayer(value),
-);
-const EffectValue = Schema.declare((value): value is Effect.Effect<void> =>
-  Effect.isEffect(value),
 );
 const FunctionValue = Schema.declare(Predicate.isFunction);
 
@@ -197,9 +193,7 @@ const NativeShape = Schema.Struct({
       }),
     ),
   ),
-  processLayer: Schema.optional(
-    Schema.Struct({ layer: LayerValue, drain: Schema.optional(EffectValue) }),
-  ),
+  processLayer: Schema.optional(LayerValue),
   sessionLayer: Schema.optional(LayerValue),
   prompt: Schema.optional(FunctionValue),
   scriptModules: Schema.optional(Schema.Record(Schema.String, Schema.String)),

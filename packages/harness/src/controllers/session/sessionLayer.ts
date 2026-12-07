@@ -349,7 +349,7 @@ export type NodeServices =
 
 /** The process services and the {@link SessionMap} (one session per storage
  *  root), which the public `processLayer` serves its `Sessions` over, with
- *  the catalog's owner its shutdown drains and the project stores and the
+ *  the catalog's owner its sessions take their tools from and the project stores and the
  *  process's identity that its cold reads take; `processLayer`'s type serves
  *  none of them. The table is the one that composition validated. The
  *  filesystem, path and child-process spawner are whoever builds the
@@ -426,18 +426,12 @@ export function processServicesLayer(
   );
 }
 
-/**
- * A process shutdown's close: drain what the plugins' pollers accepted (a
- * GitHub poll round's delivery lands before the sessions close), then close
- * every held session at once, each under its close budget. One session's
- * close drains nothing, because a drain ends that work for every session of
- * the process.
- */
-export const closeAllSessions = Effect.gen(function* () {
-  yield* (yield* ToolCatalogOwner).drain;
-  yield* Effect.forEach(
-    yield* listSessions,
+/** A process shutdown's close: every held session at once, each under its
+ *  close budget. */
+export const closeAllSessions = Effect.flatMap(listSessions, (sessions) =>
+  Effect.forEach(
+    sessions,
     (session) => closeSession(Context.get(session, SessionRoots).storage),
     { concurrency: 'unbounded', discard: true },
-  );
-});
+  ),
+);

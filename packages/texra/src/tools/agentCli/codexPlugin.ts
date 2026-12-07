@@ -40,9 +40,7 @@ export const codex: TexraPlugin = texraPlugin({
     sessionLayer: codexThreadsLayer,
     // The binary found and the levels each binary serves, kept while the
     // plugin is on.
-    processLayer: {
-      layer: Layer.merge(cliBinariesLayer, codexRouteEffortsLayer),
-    },
+    processLayer: Layer.merge(cliBinariesLayer, codexRouteEffortsLayer),
     // A binary lookup that errors (EACCES, EMFILE) stays on the error
     // channel, so the dashboard reports the check as failed rather than the
     // tool as not installed.

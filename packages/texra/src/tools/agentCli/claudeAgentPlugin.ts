@@ -5,7 +5,7 @@
 import { Effect } from 'effect';
 
 // Local imports
-import { apiKey, apiKeyEnvName } from '@texra-ai/llm';
+import { apiKey, apiKeyEnvName, apiKeySecretName } from '@texra-ai/llm';
 import {
   definePlugin,
   Secrets,
@@ -53,8 +53,10 @@ export const claudeAgent: TexraPlugin = texraPlugin({
     toggle: 'off',
     sessionLayer: claudeAgentSessionsLayer,
     // The binary found, kept while the plugin is on.
-    processLayer: { layer: cliBinariesLayer },
+    processLayer: cliBinariesLayer,
     availability: {
+      // The status detail says where the Anthropic key comes from.
+      reprobeOnSecrets: [apiKeySecretName('anthropic')],
       check: Effect.fn('claudeAgent.availability')(function* () {
         const status = yield* probeSdkBinaryStatus({
           importSdk: importClaudeAgentSdk,

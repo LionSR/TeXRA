@@ -33,7 +33,7 @@ export function handleCompileTikzFigures(
       action: 'compile TikZ figures',
       errorMessage: 'Could not compile TikZ figures',
     },
-    Effect.fnUntraced(function* ({ relativePath: filePath }) {
+    Effect.fnUntraced(function* (filePath) {
       yield* Effect.logDebug(
         `Processing LaTeX file for TikZ compilation: ${filePath}`,
       );

@@ -37,7 +37,6 @@ import {
 } from '@agent/runtime/runRegistry';
 import type { OpenOptions } from '@agent/runtime/SessionHandle';
 import type { ITool } from '@tools/core/ToolTypes';
-import { ToolCatalogOwner } from '@tools/liveTools';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { asksApproval } from '@agent/runtime/agentToolResolution';
 
@@ -221,8 +220,8 @@ export function sessionOf(
 
 /**
  * The package's sessions over the process's session map, for the scope
- * that builds them, whose release closes every session still open, the
- * plugins drained first (`closeAllSessions`). `projects` reads the process's
+ * that builds them, whose release closes every session still open
+ * (`closeAllSessions`). `projects` reads the process's
  * projects, each held session answering from its live view.
  */
 export const makeSessions = Effect.fn('makeSessions')(function* (
@@ -232,15 +231,12 @@ export const makeSessions = Effect.fn('makeSessions')(function* (
 ): Effect.fn.Return<
   Context.Service.Shape<typeof Sessions>,
   never,
-  SessionMap | ToolCatalogOwner | Scope.Scope
+  SessionMap | Scope.Scope
 > {
-  const services = Context.pick(
-    SessionMap,
-    ToolCatalogOwner,
-  )(yield* Effect.context<SessionMap | ToolCatalogOwner>());
+  const map = yield* SessionMap;
   const withMap = <A, E>(
-    effect: Effect.Effect<A, E, SessionMap | ToolCatalogOwner>,
-  ): Effect.Effect<A, E> => Effect.provide(effect, services);
+    effect: Effect.Effect<A, E, SessionMap>,
+  ): Effect.Effect<A, E> => Effect.provideService(effect, SessionMap, map);
   const closeAll = withMap(closeAllSessions);
   yield* Effect.addFinalizer(() => closeAll);
   return {

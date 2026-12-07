@@ -42,7 +42,7 @@ export function handleFixCompilation(
       saveDocument: true,
       errorMessage: 'Error launching LaTeX compilation fixer',
     },
-    Effect.fnUntraced(function* ({ relativePath }) {
+    Effect.fnUntraced(function* (relativePath) {
       yield* Effect.logInfo(
         `Launching agent to fix compilation for: ${relativePath}`,
       );
@@ -76,7 +76,7 @@ export function handleIndentCurrentTeX(
       saveDocument: true,
       errorMessage: 'Error formatting the LaTeX file',
     },
-    Effect.fnUntraced(function* ({ relativePath }) {
+    Effect.fnUntraced(function* (relativePath) {
       yield* Effect.logDebug(`Indenting LaTeX file: ${relativePath}`);
 
       // An explicit user action: a disabled formatter notifies instead of
@@ -113,7 +113,7 @@ export function handleGetTeXCount(
       action: 'count words in LaTeX file',
       errorMessage: 'Error counting words',
     },
-    Effect.fnUntraced(function* ({ relativePath }) {
+    Effect.fnUntraced(function* (relativePath) {
       yield* Effect.logDebug(`Counting words for: ${relativePath}`);
 
       const countingMode = yield* quickPick<

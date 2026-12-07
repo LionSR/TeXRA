@@ -8,10 +8,9 @@ import { makeSettingsViewBody } from '@texra/controllers/settingsView/settingsVi
 import type { SettingsHostBindings } from '@texra/controllers/settingsView/settingsHostBindings';
 import {
   subscriptionProvider,
-  type SubscriptionProvider,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { SIGN_IN_PROMPT } from '@ui/copy/accountAuth';
+import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import type { DesktopCommandRoute } from './desktopIpcTypes.js';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
@@ -30,11 +29,11 @@ export interface DesktopSettingsIpcOptions {
     openSubscriptionSignInUrl(url: string): Effect.Effect<void, HostFailed>;
     presentSubscriptionSignInUrl(
       url: string,
-      names: Pick<SubscriptionProvider, 'id' | 'displayName' | 'sessionName'>,
+      providerId: SubscriptionProviderId,
     ): Effect.Effect<void, Error>;
     presentSubscriptionDeviceCode(
       prompt: SubscriptionDeviceCodePrompt,
-      names: Pick<SubscriptionProvider, 'id' | 'displayName' | 'sessionName'>,
+      providerId: SubscriptionProviderId,
       reason: string | undefined,
     ): Effect.Effect<void, Error>;
   };
@@ -81,14 +80,14 @@ export function createDesktopSettingsIpc(
      * waits for it, which it must not for a part that blocks until the user acts.
      */
     const reportPresentation = (
-      displayName: string,
+      label: string,
       present: Effect.Effect<void, Error>,
     ) =>
       present.pipe(
         Effect.catch((failure) =>
           bindings.dialogs.notify(
             'error',
-            `${SIGN_IN_PROMPT.presentFailed(displayName)}: ${toErrorMessage(failure)}`,
+            `${SIGN_IN_PROMPT.presentFailed(label)}: ${toErrorMessage(failure)}`,
           ),
         ),
       );
@@ -100,17 +99,17 @@ export function createDesktopSettingsIpc(
      */
     const signInSubscription = (providerId: SubscriptionProviderId) => {
       const provider = subscriptionProvider(providerId);
-      const { displayName } = provider;
+      const { label } = SUBSCRIPTION_AUTH_COPY[providerId];
       return provider.signIn({
         transport: 'auto',
         stores: options.roots,
         present: {
           presentDeviceCode: (prompt, reason) =>
             reportPresentation(
-              displayName,
+              label,
               signInPresentation.presentSubscriptionDeviceCode(
                 prompt,
-                provider,
+                providerId,
                 reason,
               ),
             ),
@@ -122,10 +121,10 @@ export function createDesktopSettingsIpc(
                   Effect.sync(() =>
                     spawn(
                       reportPresentation(
-                        displayName,
+                        label,
                         signInPresentation.presentSubscriptionSignInUrl(
                           url,
-                          provider,
+                          providerId,
                         ),
                       ),
                     ),

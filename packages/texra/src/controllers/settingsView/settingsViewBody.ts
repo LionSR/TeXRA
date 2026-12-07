@@ -87,7 +87,7 @@ import {
   SettingsViewInboundMessageSchema,
   type StateSettingValue,
 } from '@texra/shared/settingsView/settingsViewMessages';
-import { ACCOUNT_OUTCOME } from '@ui/copy/accountAuth';
+import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { getProviderKeyUrl } from '@texra/model/providerPresentation';
 import {
   CODING_PLAN_BY_API_PROVIDER,
@@ -200,9 +200,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
      *  same thing and repaints the same pages. */
     const signInSubscription = (providerId: SubscriptionProviderId) =>
       subscriptionChange(
-        ACCOUNT_OUTCOME.signInFailed(
-          subscriptionProvider(providerId).displayName,
-        ),
+        ACCOUNT_OUTCOME.signInFailed(SUBSCRIPTION_AUTH_COPY[providerId].label),
         announceSignIn(
           providerId,
           bindings.signInSubscription(providerId),
@@ -212,7 +210,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
     const signOutSubscription = (providerId: SubscriptionProviderId) => {
       const provider = subscriptionProvider(providerId);
       return subscriptionChange(
-        ACCOUNT_OUTCOME.signOutFailed(provider.displayName),
+        ACCOUNT_OUTCOME.signOutFailed(SUBSCRIPTION_AUTH_COPY[providerId].label),
         // The page shows the switch off; only a switch left on is said.
         Effect.flatMap(provider.signOut(roots), (result) => {
           const report = signOutReport(providerId, result);
@@ -230,7 +228,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       enabled: boolean,
     ) =>
       subscriptionChange(
-        `Could not update the ${subscriptionProvider(providerId).displayName} subscription preference`,
+        `Could not update the ${SUBSCRIPTION_AUTH_COPY[providerId].label} subscription preference`,
         Effect.flatMap(
           setModelAccessPreference(roots, providerId, enabled),
           (outcome) =>

@@ -14,18 +14,13 @@ import {
   type SubscriptionProviderId,
   type SubscriptionSignInPresenter,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { SIGN_IN_PROMPT } from '@ui/copy/accountAuth';
+import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 
 import type { LoginTransport } from './loginOptions';
 import { presentCliSignInUrl, type CliSignInProgress } from './signInUrl';
 import { interactiveTerminalFailure } from '../terminal/terminalRequirements';
 import { cliEnvValue, type CliContext } from '../platform/cliContext';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
-
-/** Progress sink shared by every provider login. */
-export interface CliSubscriptionLoginOptions {
-  readonly writeProgress: CliSignInProgress;
-}
 
 /**
  * The transport a sign-in runs on. A request that names one keeps it; `auto`
@@ -62,10 +57,10 @@ export const signInCliSubscription = Effect.fn(
   stores: SettingsStores,
   providerId: SubscriptionProviderId,
   transport: LoginTransport,
-  options: CliSubscriptionLoginOptions,
+  writeProgress: CliSignInProgress,
 ) {
   const provider = subscriptionProvider(providerId);
-  const { displayName, sessionName } = provider;
+  const { label, sessionName } = SUBSCRIPTION_AUTH_COPY[providerId];
   // The presenter port runs with nothing in context, so the spawner this
   // program holds is handed to the browser launch.
   const spawner = yield* ChildProcessSpawner;
@@ -73,7 +68,7 @@ export const signInCliSubscription = Effect.fn(
     presentDeviceCode: (prompt, reason) =>
       Effect.sync(() => {
         const steps = SIGN_IN_PROMPT.deviceCodeSteps(
-          displayName,
+          label,
           {
             ...prompt,
             verificationUrl: verificationTarget(prompt),
@@ -81,18 +76,17 @@ export const signInCliSubscription = Effect.fn(
           false,
         );
         const body = reason === undefined ? steps : `${reason}\n${steps}`;
-        options.writeProgress(
-          `${body}\nWaiting for approval... (Ctrl-C cancels)`,
-          { copyable: true },
-        );
+        writeProgress(`${body}\nWaiting for approval... (Ctrl-C cancels)`, {
+          copyable: true,
+        });
       }),
     // A device request reaches the browser flow only for a provider without
     // a device code (ChatGPT); the shell that asked for one cannot open a
     // browser, so the URL is printed.
     presentSignInUrl: (url) =>
       presentCliSignInUrl({
-        writeProgress: options.writeProgress,
-        displayName,
+        writeProgress,
+        displayName: label,
         sessionName,
         url,
         openBrowser: transport === 'auto',
