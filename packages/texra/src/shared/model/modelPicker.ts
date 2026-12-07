@@ -1,9 +1,14 @@
 /**
  * The model picker's own copy: the premium-pricing hint a row's tooltip and
- * badge carry, and the reasoning-level labels. Plain data, so the settings
+ * badge carry, and the reasoning-level and run-mode labels. Plain data, so the settings
  * webview renders the same words the hosts build rows with.
  */
-import { nearestEffort, ReasoningEffort, selectModel } from '@texra-ai/llm';
+import {
+  nearestEffort,
+  ReasoningEffort,
+  selectModel,
+  type ReasoningMode,
+} from '@texra-ai/llm';
 import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 
@@ -21,6 +26,10 @@ export const REASONING_LEVEL_LABELS: Record<ReasoningEffort, string> =
     [ReasoningEffort.XHIGH]: 'Extra High',
     [ReasoningEffort.MAX]: 'Max',
   });
+/** What each run mode a model selection can name (`+pro`) reads as. */
+const MODE_LABELS: Readonly<Record<ReasoningMode, string>> = Object.freeze({
+  pro: 'Pro',
+});
 /** Hint prepended to an expensive model's picker tooltip, and its badge. */
 export const EXPENSIVE_MODEL_HINT = 'Premium API pricing';
 
@@ -46,7 +55,7 @@ export function effectiveReasoningLevel(
 
 /**
  * What a model chip says of `selected`: its name, the reasoning level it runs
- * at and whether it runs in pro mode. `row` is the host's row for the model;
+ * at and the mode it runs in. `row` is the host's row for the model;
  * a model the host does not list, or has not listed yet, is named as itself
  * at the level it names. Shared by the desktop/VS Code picker and the CLI
  * TUI's status bar.
@@ -57,13 +66,14 @@ export function modelChipFacts(
 ): {
   readonly label: string;
   readonly effort: string | undefined;
-  readonly pro: boolean;
+  readonly mode: string | undefined;
 } {
   const level = effectiveReasoningLevel(selected, row?.efforts);
+  const mode = selectModel(selected)?.request.mode;
   return {
     label: row?.label ?? getModelLabel(selected),
     effort: level === undefined ? undefined : REASONING_LEVEL_LABELS[level],
-    pro: selectModel(selected)?.request.mode === 'pro',
+    mode: mode === undefined ? undefined : MODE_LABELS[mode],
   };
 }
 
@@ -87,10 +97,6 @@ export function modelChoiceWithEffort(
  * Two selections that run differently never read the same.
  */
 export function modelSelectionLabel(model: string): string {
-  const request = selectModel(model)?.request;
-  return joinFacts([
-    getModelLabel(model),
-    request?.effort !== undefined && REASONING_LEVEL_LABELS[request.effort],
-    request?.mode === 'pro' ? 'Pro' : request?.mode,
-  ]);
+  const chip = modelChipFacts(model, undefined);
+  return joinFacts([chip.label, chip.effort, chip.mode]);
 }

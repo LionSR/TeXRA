@@ -153,7 +153,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const prospectiveRoute = probed?.usageRoute;
   const chip = accessModel ? modelChipFacts(accessModel, probed) : undefined;
   const modelChip = chip && {
-    label: joinFacts([chip.label, chip.effort, chip.pro && 'Pro']),
+    label: joinFacts([chip.label, chip.effort, chip.mode]),
     compact: chip.effort ?? chip.label,
   };
   const subscriptionProbeFailed =
