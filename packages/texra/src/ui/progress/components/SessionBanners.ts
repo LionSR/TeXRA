@@ -22,6 +22,7 @@ import {
   CREDENTIAL_LOST_NOTICE,
   ONBOARDING_CHOICE_CHATGPT,
 } from '@ui/copy/onboarding';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { bannerStyles } from '@ui/styles';
 import { TexraElement } from '@ui/litBase';
@@ -65,14 +66,14 @@ export class SessionBanners extends TexraElement {
         <div class="actions">
           ${renderLabeledActionButton({
             id: 'apiKeyBannerChatGptButton',
-            icon: 'right-to-bracket',
+            icon: ACTION_ICON.signIn,
             text: ONBOARDING_CHOICE_CHATGPT.label,
             onClick: () =>
               this.send({ kind: 'onboarding', action: 'signInChatGpt' }),
           })}
           ${renderLabeledActionButton({
             id: 'apiKeyBannerButton',
-            icon: 'key',
+            icon: ACTION_ICON.apiKey,
             text: INSTRUCTION_ACTION_BUTTON_LABELS[
               INSTRUCTION_ACTION.SET_API_KEY
             ],
@@ -80,7 +81,7 @@ export class SessionBanners extends TexraElement {
           })}
           ${renderLabeledActionButton({
             id: 'apiKeyGuideButton',
-            icon: 'book',
+            icon: ACTION_ICON.guide,
             text: 'Open key guide',
             onClick: () => this.send({ kind: 'apiKeyBanner', action: 'guide' }),
           })}

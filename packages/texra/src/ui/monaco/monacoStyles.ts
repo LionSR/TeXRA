@@ -19,7 +19,7 @@ export const monacoStyles = css`
     --vscode-editorHoverWidget-border: var(--menu-border);
     /* Monaco also paints its outer context view and scroll wrapper. Without
        its geometry tokens those surfaces keep square corners around our menu. */
-    --vscode-cornerRadius-small: var(--border-radius-small);
+    --vscode-cornerRadius-small: var(--border-radius);
     --vscode-cornerRadius-medium: var(--field-radius);
     --vscode-cornerRadius-large: var(--border-radius-medium);
     --vscode-strokeThickness: var(--border-thin);
@@ -122,7 +122,7 @@ export const monacoStyles = css`
   .quick-input-widget .monaco-keybinding-key {
     font-family: var(--font-family);
     font-size: var(--font-size-xs);
-    border-radius: var(--border-radius-small);
+    border-radius: var(--border-radius);
     box-shadow: none;
   }
 

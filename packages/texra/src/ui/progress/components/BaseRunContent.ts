@@ -14,6 +14,7 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
 import { runNoun } from '@texra-ai/worldline/schemas';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import type {
@@ -125,7 +126,7 @@ export abstract class BaseRunContent extends LitElement {
         run.actions.includes('fork')
           ? renderLabeledActionButton({
               id: 'forkTaskBtn',
-              icon: 'code-branch',
+              icon: ACTION_ICON.fork,
               text: TASK_ACTIONS.fork,
               kind: 'secondary',
               onClick: () =>
@@ -144,7 +145,7 @@ export abstract class BaseRunContent extends LitElement {
     const source = run.forkedFrom;
     if (source === null) return nothing;
     return html`<p class="forked-from-line">
-      ${waIcon('code-branch')}
+      ${waIcon(ACTION_ICON.fork)}
       ${TASK_ACTIONS.forkedFromRun(this.view.runs.get(source.id))} (step
       ${source.at}).
     </p>`;

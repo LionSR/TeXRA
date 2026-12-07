@@ -31,13 +31,14 @@ const OPEN_DEFAULT_BROWSER = 'Open in Default Browser';
 function vscodePresenter(
   provider: SubscriptionProvider,
 ): SubscriptionSignInPresenter {
-  const { displayName, sessionName, copyTarget } = provider;
+  const { label, signInLabel, sessionName, copyTarget } =
+    SUBSCRIPTION_AUTH_COPY[provider.id];
   return {
     presentDeviceCode: Effect.fn('presentDeviceCode')(
       function* (prompt, reason) {
         const choice = yield* vscodeUi.ask(
           'info',
-          yield* deviceCodeDetail(copyText, displayName, prompt, reason),
+          yield* deviceCodeDetail(copyText, label, prompt, reason),
           { items: [SIGN_IN_PROMPT.openVerificationLabel] },
         );
         if (choice === SIGN_IN_PROMPT.openVerificationLabel) {
@@ -45,10 +46,7 @@ function vscodePresenter(
         }
       },
       Effect.catch((error) =>
-        showLoggedErrorMessage(
-          SIGN_IN_PROMPT.presentFailed(displayName),
-          error,
-        ),
+        showLoggedErrorMessage(SIGN_IN_PROMPT.presentFailed(label), error),
       ),
     ),
     presentSignInUrl: Effect.fn('subscriptionSignIn.presentSignInUrl')(
@@ -61,7 +59,7 @@ function vscodePresenter(
         // link they can paste there instead.
         const choice = yield* vscodeUi.ask(
           'info',
-          `${SUBSCRIPTION_AUTH_COPY[provider.id].signInLabel}. ${SIGN_IN_PROMPT.otherBrowser(sessionName)}`,
+          `${signInLabel}. ${SIGN_IN_PROMPT.otherBrowser(sessionName)}`,
           {
             modal: true,
             items: [OPEN_DEFAULT_BROWSER, SIGN_IN_PROMPT.copyLinkLabel],
@@ -101,7 +99,9 @@ export function signInWithSubscription(
   return withVSCodeProgress(
     {
       location: vscode.ProgressLocation.Notification,
-      title: SIGN_IN_PROMPT.inProgress(provider.displayName),
+      title: SIGN_IN_PROMPT.inProgress(
+        SUBSCRIPTION_AUTH_COPY[providerId].label,
+      ),
       cancellable: false,
     },
     () =>

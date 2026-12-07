@@ -5,6 +5,7 @@ import {
   planOf,
   formatResultCount,
   type RunView,
+  topRuns,
 } from '@texra-ai/worldline/schemas';
 import { type Session } from '@texra-ai/worldline';
 import { loadModelOptions } from '@texra/model/modelOptions';
@@ -31,7 +32,7 @@ import { requestErrorText } from '@ui/copy/requestErrors';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 
 import { formatSlashCommandHelp } from '../helpText';
-import type { SlashCommandContribution, SlashCommands } from '../slashRegistry';
+import type { SlashCommand, SlashCommands } from '../slashRegistry';
 import {
   type SlashCommandContext,
   type SlashCommandEffect,
@@ -118,16 +119,9 @@ function requestCliSessionCompaction(runSession: Session): Effect.Effect<void> {
 /** The root tasks this window can resume that no process holds and that
  *  did not end, newest first. */
 function interruptedTasks(): RunView[] {
-  // `order` is the top-level runs, newest first.
-  const view = currentView();
-  return view.order.flatMap((id) => {
-    const run = view.runs.get(id);
-    return run !== undefined &&
-      isInterrupted(run) &&
-      run.actions.includes('resume')
-      ? [run]
-      : [];
-  });
+  return topRuns(currentView()).filter(
+    (run) => isInterrupted(run) && run.actions.includes('resume'),
+  );
 }
 
 /**
@@ -255,50 +249,45 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
 /** The task commands: compacting the focused agent's context, and leaving.
  *  The agent list (Tab) lists and focuses the task's agents; typing to a
  *  focused agent messages it. */
-export function sessionContributions(): SlashCommandContribution[] {
+export function sessionContributions(): SlashCommand[] {
   return [
     {
-      pluginId: 'session-lifecycle',
-      commands: [
-        {
-          name: 'compact',
-          description: 'Request context compaction',
-          category: 'session',
-          echo: 'ifPersists',
-          handler: (_remainder, context) =>
-            requestCliSessionCompaction(context.runSession),
-        },
-        {
-          name: 'fork',
-          description: 'Fork this conversation into a new task',
-          category: 'session',
-          echo: 'ifPersists',
-          handler: (_remainder, context) => forkCliTask(context),
-        },
-        {
-          name: 'rename',
-          description: 'Rename the current task',
-          category: 'session',
-          echo: 'ifPersists',
-          handler: (remainder, context) =>
-            renameCliTask(context.runSession, remainder),
-        },
-        {
-          name: 'exit',
-          description: 'Exit texra',
-          aliases: ['quit'],
-          category: 'session',
-          echo: 'never',
-          handler: (_remainder, context) =>
-            Effect.sync(() => {
-              // Deliberately does NOT interrupt: the graceful teardown owns
-              // that policy and skips the interrupt for a resumable-idle root,
-              // so `/exit` agrees with Ctrl-C by construction instead of
-              // pre-empting it.
-              context.requestInputExit();
-            }),
-        },
-      ],
+      name: 'compact',
+      description: 'Request context compaction',
+      category: 'session',
+      echo: 'ifPersists',
+      handler: (_remainder, context) =>
+        requestCliSessionCompaction(context.runSession),
+    },
+    {
+      name: 'fork',
+      description: 'Fork this conversation into a new task',
+      category: 'session',
+      echo: 'ifPersists',
+      handler: (_remainder, context) => forkCliTask(context),
+    },
+    {
+      name: 'rename',
+      description: 'Rename the current task',
+      category: 'session',
+      echo: 'ifPersists',
+      handler: (remainder, context) =>
+        renameCliTask(context.runSession, remainder),
+    },
+    {
+      name: 'exit',
+      description: 'Exit texra',
+      aliases: ['quit'],
+      category: 'session',
+      echo: 'never',
+      handler: (_remainder, context) =>
+        Effect.sync(() => {
+          // Deliberately does NOT interrupt: the graceful teardown owns
+          // that policy and skips the interrupt for a resumable-idle root,
+          // so `/exit` agrees with Ctrl-C by construction instead of
+          // pre-empting it.
+          context.requestInputExit();
+        }),
     },
   ];
 }

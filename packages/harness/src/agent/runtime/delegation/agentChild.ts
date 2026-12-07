@@ -85,24 +85,19 @@ export const ChildReturnsSchema = Schema.Union([
  *  {@link ChildReturnsSchema}'s value. */
 type ChildAnswer = ToolAnswer<typeof ChildReturnsSchema.Encoded>;
 
-/**
- * One compact line per child progress update, for an awaited child: the
- * call streams it to its card. Returns undefined for updates with nothing
- * worth a line.
- */
+/** One compact line per child progress update, for an awaited child: the
+ *  call streams it to its card. */
 function describeSubagentProgress(
   agentName: string,
   update: SubagentProgressUpdate,
-): string | undefined {
+): string {
   switch (update.kind) {
     case 'started':
       return `Subagent '${agentName}' started`;
     case 'plan':
-      return update.plan
-        ? `Subagent '${agentName}' plan: ${update.plan.objective}`
-        : undefined;
+      return `Subagent '${agentName}' plan: ${update.objective}`;
     case 'overview':
-      return `Subagent '${agentName}': ${update.toolCallCount} tool calls, ${update.filesChanged.length} files changed`;
+      return `Subagent '${agentName}': ${update.toolCallCount} tool calls, ${update.filesChanged} files changed`;
   }
 }
 
@@ -110,10 +105,8 @@ function describeSubagentProgress(
  *  never a row of the run. The child's own run is where its progress is kept. */
 export const printSubagentProgress =
   (agentName: string, emit: (text: string) => void) =>
-  (update: SubagentProgressUpdate): void => {
-    const line = describeSubagentProgress(agentName, update);
-    if (line) emit(`${line}\n`);
-  };
+  (update: SubagentProgressUpdate): void =>
+    emit(`${describeSubagentProgress(agentName, update)}\n`);
 
 /** The JSON Schema a child's structured output must match, from the `schema`
  *  its call named; a call that named none has none. */

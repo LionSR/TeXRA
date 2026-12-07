@@ -34,9 +34,10 @@ interface PastedImageEntry {
 
 type DraftAttachment = PastedTextEntry | PastedImageEntry;
 
-/** Count newline sequences, matching the chip's "+M lines" suffix. */
+/** Count the line breaks of a paste, whose line ends the input has made LF,
+ *  matching the chip's "+M lines" suffix. */
 function pastedNewlineCount(text: string): number {
-  return (text.match(/\r\n|\r|\n/g) ?? []).length;
+  return text.split('\n').length - 1;
 }
 
 /** Whether a paste is large enough to collapse into a chip. */

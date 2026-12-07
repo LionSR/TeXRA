@@ -724,8 +724,8 @@ function presentRunFailure(
 The process services a composition root runs on and the {@link Sessions}
 opening, listing and closing its sessions (one per storage root), for a
 `ManagedRuntime` the host disposes on shutdown. Disposal closes every open
-session, plugins drained first; a host whose resources must outlive them
-runs `Sessions.closeAll` first.
+session; a host whose resources must outlive them runs `Sessions.closeAll`
+first.
 
 The host owns its process, so the model transport's dispatcher also
 becomes the process's global one, and the rest of its HTTP traffic follows

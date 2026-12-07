@@ -93,7 +93,7 @@ export class ProviderKeyList extends TexraElement {
       <div class="provider-actions action-button-group">
         ${renderIconActionButton({
           id: `provider-key-set-${provider}`,
-          icon: 'key',
+          icon: ACTION_ICON.apiKey,
           label: PROVIDER_KEY_COPY.set(displayName),
           tooltip:
             INSTRUCTION_ACTION_BUTTON_LABELS[INSTRUCTION_ACTION.SET_API_KEY],
@@ -240,7 +240,7 @@ export class ProviderKeyList extends TexraElement {
         ${renderSettingsSectionHeading({
           title: 'API keys',
           description,
-          icon: 'key',
+          icon: ACTION_ICON.apiKey,
         })}
         ${
           this.providerKeyStatuses === undefined

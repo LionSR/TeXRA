@@ -18,6 +18,7 @@
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import type { HistorySource } from '@texra/shared/session/hostSnapshot';
 import type { IconName } from '@ui/wa/iconNames';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SUBSCRIPTION_AUTH_COPY } from './accountAuth';
 import { OWN_API_KEYS } from './modelAccess';
 
@@ -92,7 +93,7 @@ export const GETTING_STARTED_ACTION_PRESENTATION = Object.freeze({
 /** The welcome page's link to the host's getting-started guide. */
 export const ONBOARDING_OPEN_WALKTHROUGH = Object.freeze({
   label: 'Open walkthrough',
-  icon: 'book',
+  icon: ACTION_ICON.guide,
 } as const satisfies { readonly label: string; readonly icon: IconName });
 
 /** The agents whose session history the welcome page reads for folders, as

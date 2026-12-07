@@ -9,12 +9,18 @@ import type { IconName } from '@ui/wa/iconNames';
 export const ACTION_ICON = Object.freeze({
   /** Start something new or add to a list: a task, a plugin, a file. */
   add: 'plus',
+  /** An API key: set one, use your own for a call, or say one is missing. */
+  apiKey: 'key',
   copy: 'copy',
   /** Delete what is stored: a task, a key, an installed plugin. */
   delete: 'trash',
   /** Close a surface, dismiss a notice or remove an entry from a list. */
   dismiss: 'xmark',
   export: 'file-export',
+  /** Fork a task, open one of its forks, or say what a fork was cut from. */
+  fork: 'code-branch',
+  /** Open a guide or the documentation. */
+  guide: 'book',
   /** Open an overflow menu of further actions. */
   more: 'ellipsis',
   /** Open something outside TeXRA: a web page, a file's own app, a folder
@@ -27,7 +33,10 @@ export const ACTION_ICON = Object.freeze({
   reset: 'arrow-rotate-left',
   /** Do it again: retry a failed call, restart a process, update a plugin. */
   retry: 'rotate-right',
+  /** Run a command in a terminal the person watches. */
+  runInTerminal: 'terminal',
   search: 'magnifying-glass',
   settings: 'gear',
+  signIn: 'right-to-bracket',
   stop: 'circle-stop',
 } as const satisfies Record<string, IconName>);

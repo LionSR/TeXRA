@@ -24,7 +24,6 @@ export const GOAL_PLAN_KIND = Object.freeze({
   kind: 'plan',
   version: 1,
   schema: PlanSchema,
-  fork: 'copy',
 } as const);
 
 /** The goal plugin's fact kinds an earlier build wrote and this one no

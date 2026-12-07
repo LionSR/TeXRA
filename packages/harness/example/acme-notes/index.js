@@ -54,7 +54,6 @@ export default async ({ notes }) => {
       kind: 'note',
       version: 1,
       schema: NoteSchema,
-      fork: 'copy',
     },
   ],
 });

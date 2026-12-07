@@ -173,17 +173,6 @@ const PROBED_TOOL_NAMES = reportedNames(
   ),
 ).join(', ');
 
-/** OS, arch and shell; the shell comes from the ambient ConfigProvider. */
-const readHostInfo = Effect.map(
-  Effect.all([envVar('SHELL'), envVar('ComSpec')]),
-  ([shell, comSpec]) => ({
-    platform: process.platform,
-    arch: process.arch,
-    osRelease: os.release(),
-    shell: shell ?? comSpec ?? 'unknown',
-  }),
-);
-
 /**
  * The fallback for a probe whose failure is not its negative answer: log the
  * cause at warn and report `value`, so advice built on it never mistakes an
@@ -236,7 +225,9 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   const extendedPath =
     withExtendedPath({ PATH: process.env.PATH }, appDirs).PATH ?? '';
   const pm = detectPackageManager(appDirs);
-  const hostInfo = yield* readHostInfo;
+  // The shell comes from the ambient ConfigProvider.
+  const shell =
+    (yield* envVar('SHELL')) ?? (yield* envVar('ComSpec')) ?? 'unknown';
   const [
     coreTools,
     optionalTools,
@@ -297,11 +288,11 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   const summary = {
     host,
     os: {
-      platform: hostInfo.platform,
-      arch: hostInfo.arch,
-      release: hostInfo.osRelease,
+      platform: process.platform,
+      arch: process.arch,
+      release: os.release(),
     },
-    shell: hostInfo.shell,
+    shell,
     home: homedir,
     path: extendedPath.split(path.delimiter).filter(Boolean),
     packageManager: pm,

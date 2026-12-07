@@ -264,11 +264,12 @@ export const processExit = (end: ExecEnd): ProcessExit => ({
 /**
  * A run's terminal result as every reader sees it. `error` is present on a
  * failed outcome, and on a cancelled one whose stop cut a failure short;
- * `usage` once a round recorded usage, including on failures; `exit` on a
+ * `usage` once a row of the activation recorded spend, failed rounds
+ * included; `exit` on a
  * process run whose command exited. Cost is `usage.cost` and nothing else.
- * Derived on read (`readRunEnd`): the usage is the run history's fold of its
- * priced response rows, the exit the run's `process.exit` row, the output as
- * {@link RunEndOutputSchema} says.
+ * Derived on read (`readRunEnd`): the usage is the sum of what the
+ * activation's rows record (`pricedUsage`), the exit the run's
+ * `process.exit` row, the output as {@link RunEndOutputSchema} says.
  */
 export const RunEndSchema = Schema.Struct({
   outcome: RunOutcomeSchema,

@@ -13,6 +13,7 @@ import {
   AgentConfigSchema,
   type AgentConfigPayload,
   type RequestError,
+  collapseWhitespace,
 } from '@texra-ai/worldline/schemas';
 import type { TaskSummary } from '@texra/controllers/server/protocol';
 import {
@@ -36,6 +37,7 @@ import {
 import { selectCliRunModel } from '../runtime/models/launchDefaults';
 import { attachTask } from '../runtime/headless/taskAttach';
 import { runOutcomeExitCode } from '../runtime/headless/terminalStatus';
+import { safeTerminalText } from '../runtime/terminal/terminalText';
 
 import { cliCommand, modelFlag } from './_helpers/cliCommand';
 import { cliResult, emitCliResult } from '../runtime/platform/output';
@@ -107,7 +109,10 @@ function requestTask<R extends RuntimeCommand>(
 
 function taskLine(task: TaskSummary): string {
   const live = task.live ? '*' : ' ';
-  return `${live} ${task.runId}  ${runStatusLabel(task.statusKey).padEnd(12)} ${task.label}  (${task.workspace})`;
+  // A title is a model's or a person's text: one line of it, no control
+  // characters, as `texra history` prints a run's description.
+  const label = collapseWhitespace(safeTerminalText(task.label));
+  return `${live} ${task.runId}  ${runStatusLabel(task.statusKey).padEnd(12)} ${label}  (${task.workspace})`;
 }
 
 const listCommand = cliCommand('list', {

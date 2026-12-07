@@ -407,7 +407,7 @@ wa-input.desktop-command-palette-input {
   margin: 0 0 var(--wa-space-m);
   color: var(--color-text-secondary);
   font-size: var(--font-size-lg);
-  line-height: var(--line-height-relaxed);
+  line-height: var(--line-height-normal);
 }
 
 .shell-empty-icon {
@@ -648,7 +648,7 @@ wa-input.desktop-command-palette-input {
   color: var(--color-text-secondary);
   font-family: var(--wa-font-family-mono);
   font-size: var(--font-size-sm);
-  line-height: var(--line-height-relaxed);
+  line-height: var(--line-height-normal);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

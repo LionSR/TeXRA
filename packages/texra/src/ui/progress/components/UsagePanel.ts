@@ -106,7 +106,7 @@ export class UsagePanel extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-3xs);
-        border-radius: var(--border-radius-small);
+        border-radius: var(--border-radius);
         white-space: nowrap;
       }
 
@@ -124,7 +124,7 @@ export class UsagePanel extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-2xs);
-        border-radius: var(--border-radius-small);
+        border-radius: var(--border-radius);
       }
 
       .context-gauge .quota-bar {

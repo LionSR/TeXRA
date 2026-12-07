@@ -463,10 +463,6 @@ const desktopStartupEntryPoints = new Set([
 const desktopStartupDynamicImportEntryPoints = new Set([
   'src/main/bootstrap.ts',
 ]);
-const desktopStartupImportKinds = new Set([
-  'dynamic-import',
-  'import-statement',
-]);
 
 function normalizeMetafilePath(path) {
   return path.replaceAll('\\', '/').replace(/^\.\//, '');
@@ -553,15 +549,11 @@ function hasMetafileEntryPointSuffix(
   normalizedEntryPoint,
   expectedEntryPoints,
 ) {
-  for (const expectedEntryPoint of expectedEntryPoints) {
-    if (
+  return [...expectedEntryPoints].some(
+    (expectedEntryPoint) =>
       normalizedEntryPoint === expectedEntryPoint ||
-      normalizedEntryPoint.endsWith(`/${expectedEntryPoint}`)
-    ) {
-      return true;
-    }
-  }
-  return false;
+      normalizedEntryPoint.endsWith(`/${expectedEntryPoint}`),
+  );
 }
 
 function shouldTraverseStartupImport(output, importedOutput) {
@@ -795,7 +787,6 @@ async function checkDesktopStartupBundles(app, failures) {
     }
 
     for (const importedOutput of output.imports ?? []) {
-      if (!desktopStartupImportKinds.has(importedOutput.kind)) continue;
       if (!shouldTraverseStartupImport(output, importedOutput)) continue;
       const importedPath = resolveMetafileImportPath(
         outputPath,

@@ -27,6 +27,7 @@ import {
   acceptsFollowUp,
   type RunView,
   type SessionView,
+  childRuns,
 } from '@shared/session/sessionView';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
 import { toolCallTexts } from '@shared/toolUse';
@@ -141,9 +142,8 @@ function askingRun(
 ): RunView | undefined {
   if (run.approval === 'own') return run;
   if (run.approval !== 'descendant') return undefined;
-  for (const childId of run.childIds) {
-    const child = view.runs.get(childId);
-    const asking = child === undefined ? undefined : askingRun(view, child);
+  for (const child of childRuns(view, run)) {
+    const asking = askingRun(view, child);
     if (asking) return asking;
   }
   return undefined;
@@ -194,9 +194,9 @@ function callView(
   const agent = CHILD_TOOLS.has(toolName);
   const input = Predicate.isObject(row.log.input) ? row.log.input : {};
   // The newest child this card launched: a re-run attempt launches its own.
-  const child = run.childIds
-    .map((id) => view.runs.get(id))
-    .findLast((candidate) => candidate?.launch?.card === row.id);
+  const child = childRuns(view, run).findLast(
+    (candidate) => candidate.launch?.card === row.id,
+  );
   const status = statusOf(row, agent, child);
   const asking = child === undefined ? undefined : askingRun(view, child);
   const request =
@@ -299,13 +299,10 @@ export function dispatchedChildren<Run extends RunView>(
   const scriptCards = new Set(
     run.transcript.rows.filter(isScriptCall).map((row) => row.id),
   );
-  return run.childIds.flatMap((id) => {
-    const child = view.runs.get(id);
-    return child === undefined ||
-      (child.launch?.card != null && scriptCards.has(child.launch.card))
-      ? []
-      : [child];
-  });
+  return childRuns(view, run).filter(
+    (child) =>
+      child.launch?.card == null || !scriptCards.has(child.launch.card),
+  );
 }
 
 /**
@@ -326,9 +323,8 @@ export function scriptStages(
     if (calls.length === 0) return [];
     const cards = new Set(calls.map((call) => call.id));
     let costUsd = 0;
-    for (const childId of run.childIds) {
-      const child = view.runs.get(childId);
-      if (child?.launch?.card != null && cards.has(child.launch.card))
+    for (const child of childRuns(view, run)) {
+      if (child.launch?.card != null && cards.has(child.launch.card))
         costUsd += child.treeUsage.cost;
     }
     return [

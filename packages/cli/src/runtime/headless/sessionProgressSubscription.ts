@@ -5,6 +5,7 @@ import {
   runIdentityName,
   type RunId,
   type SessionView,
+  childRuns,
 } from '@texra-ai/worldline/schemas';
 import { writeNdjsonStdout } from '../platform/logSinks';
 import type { LocalSession } from '@texra-ai/worldline';
@@ -109,14 +110,11 @@ export const attachCliSessionProgressProjection = Effect.fn(
       // A parent whose child list emptied still owes its closing line; one that
       // never had a child owes nothing.
       if (run.childIds.length === 0 && !writtenChildren.has(parentId)) continue;
-      const children = run.childIds.flatMap((childId) => {
-        const child = view.runs.get(childId);
-        // A live child only: the child list reports who is still going, and a
-        // child that ended carries its outcome on its own `run.end` line.
-        return child !== undefined && child.holder === 'here'
-          ? [childRow(child)]
-          : [];
-      });
+      // A live child only: the child list reports who is still going, and a
+      // child that ended carries its outcome on its own `run.end` line.
+      const children = childRuns(view, run)
+        .filter((child) => child.holder === 'here')
+        .map(childRow);
       const wire = JSON.stringify(children);
       if (writtenChildren.get(parentId) === wire) continue;
       writtenChildren.set(parentId, wire);

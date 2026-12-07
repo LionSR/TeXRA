@@ -263,146 +263,117 @@ export function builtinSlashCommands(options: {
   };
   const modelAccess = modelAccessContribution();
 
-  // The contributions' order is the palette's and `/help`'s order.
+  // The commands' order is the palette's and `/help`'s order.
   const commands = slashCommands([
     {
-      pluginId: 'chat-basics',
-      commands: [
-        {
-          name: 'help',
-          description: 'Show available slash commands',
-          category: 'session',
-          echo: 'ifPersists',
-          handler: (_remainder, context) =>
-            Effect.sync(() => showCliSlashCommandHelp(context.commands)),
-        },
-        {
-          name: 'clear',
-          description: 'Start a new task',
-          category: 'session',
-          echo: 'ifPersists',
-          handler: (_remainder, context) =>
-            Effect.sync(() => {
-              context.resetSession();
-            }),
-        },
-      ],
+      name: 'help',
+      description: 'Show available slash commands',
+      category: 'session',
+      echo: 'ifPersists',
+      handler: (_remainder, context) =>
+        Effect.sync(() => showCliSlashCommandHelp(context.commands)),
     },
     {
-      pluginId: 'agent-model',
-      commands: [
-        model,
-        {
-          name: 'effort',
-          description: 'Choose the reasoning effort for this chat',
-          aliases: ['reasoning'],
-          category: 'configuration',
-          echo: 'ifPersists',
-          handler: applyCliEffortSelection,
-          formComponent: EffortListFormAdapter,
-        },
-        {
-          name: 'models',
-          description: 'Enable or disable models in pickers',
-          category: 'configuration',
-          echo: 'never',
-          formComponent: EnabledModelsFormAdapter,
-        },
-      ],
+      name: 'clear',
+      description: 'Start a new task',
+      category: 'session',
+      echo: 'ifPersists',
+      handler: (_remainder, context) =>
+        Effect.sync(() => {
+          context.resetSession();
+        }),
     },
-    modelAccess,
+    model,
     {
-      pluginId: 'approval',
-      commands: [
-        {
-          name: 'approval',
-          description: 'Set the approval policy',
-          category: 'configuration',
-          echo: 'ifPersists',
-          handler: applyCliApprovalPolicySelection,
-          formRemainders: ['status'],
-          formComponent: ApprovalPolicyFormAdapter,
-        },
-      ],
+      name: 'effort',
+      description: 'Choose the reasoning effort for this chat',
+      aliases: ['reasoning'],
+      category: 'configuration',
+      echo: 'ifPersists',
+      handler: applyCliEffortSelection,
+      formComponent: EffortListFormAdapter,
     },
     {
-      pluginId: 'session-info',
-      commands: [
-        {
-          name: 'status',
-          description: 'Show task details and cost',
-          category: 'session',
-          echo: 'ifPersists',
-          handler: (_remainder, context) => showCliSessionStatus(context),
-        },
-        {
-          name: 'plan',
-          description: "Read the focused agent's work plan",
-          category: 'session',
-          echo: 'never',
-          handler: () => Effect.sync(() => showCliWorkPlan()),
-        },
-        {
-          name: 'resume',
-          description: 'Resume a previous task (or `/resume all`)',
-          category: 'session',
-          echo: 'ifPersists',
-          handler: Effect.fn('handler')(function* (remainder, context) {
-            if (remainder.trim() === 'all')
-              return yield* resumeInterruptedTasks(context.resumeTask);
-            yield* context.resumeRun(
-              yield* resolveTaskId(context.runSession, remainder.trim()),
-            );
-          }),
-          formComponent: ResumeListFormAdapter,
-        },
-        ...(TasksFormAdapter
-          ? [
-              {
-                name: 'tasks',
-                description: 'View and attach to tasks across projects',
-                category: 'session' as const,
-                echo: 'never' as const,
-                formComponent: TasksFormAdapter,
-              },
-            ]
-          : []),
-      ],
+      name: 'models',
+      description: 'Enable or disable models in pickers',
+      category: 'configuration',
+      echo: 'never',
+      formComponent: EnabledModelsFormAdapter,
+    },
+    modelAccess.key,
+    modelAccess.login,
+    {
+      name: 'approval',
+      description: 'Set the approval policy',
+      category: 'configuration',
+      echo: 'ifPersists',
+      handler: applyCliApprovalPolicySelection,
+      formRemainders: ['status'],
+      formComponent: ApprovalPolicyFormAdapter,
     },
     {
-      pluginId: 'workspace',
-      commands: [
-        {
-          name: 'plugins',
-          description: 'Switch plugins on or off, or add one',
-          aliases: ['plugin'],
-          category: 'configuration',
-          echo: 'ifPersists',
-          handler: addPlugin,
-          formComponent: PluginsListFormAdapter,
-        },
-        {
-          name: 'skills',
-          description: 'List skills or activate one',
-          aliases: ['skill'],
-          category: 'configuration',
-          echo: 'never',
-          formComponent: SkillsListFormAdapter,
-        },
-      ],
+      name: 'status',
+      description: 'Show task details and cost',
+      category: 'session',
+      echo: 'ifPersists',
+      handler: (_remainder, context) => showCliSessionStatus(context),
     },
     {
-      pluginId: 'config',
-      commands: [
-        {
-          name: 'config',
-          description: 'View and toggle settings',
-          aliases: ['settings'],
-          category: 'configuration',
-          echo: 'never',
-          formComponent: ConfigFormAdapter,
-        },
-      ],
+      name: 'plan',
+      description: "Read the focused agent's work plan",
+      category: 'session',
+      echo: 'never',
+      handler: () => Effect.sync(() => showCliWorkPlan()),
+    },
+    {
+      name: 'resume',
+      description: 'Resume a previous task (or `/resume all`)',
+      category: 'session',
+      echo: 'ifPersists',
+      handler: Effect.fn('handler')(function* (remainder, context) {
+        if (remainder.trim() === 'all')
+          return yield* resumeInterruptedTasks(context.resumeTask);
+        yield* context.resumeRun(
+          yield* resolveTaskId(context.runSession, remainder.trim()),
+        );
+      }),
+      formComponent: ResumeListFormAdapter,
+    },
+    ...(TasksFormAdapter
+      ? [
+          {
+            name: 'tasks',
+            description: 'View and attach to tasks across projects',
+            category: 'session' as const,
+            echo: 'never' as const,
+            formComponent: TasksFormAdapter,
+          },
+        ]
+      : []),
+    {
+      name: 'plugins',
+      description: 'Switch plugins on or off, or add one',
+      aliases: ['plugin'],
+      category: 'configuration',
+      echo: 'ifPersists',
+      handler: addPlugin,
+      formComponent: PluginsListFormAdapter,
+    },
+    {
+      name: 'skills',
+      description: 'List skills or activate one',
+      aliases: ['skill'],
+      category: 'configuration',
+      echo: 'never',
+      formComponent: SkillsListFormAdapter,
+    },
+    {
+      name: 'config',
+      description: 'View and toggle settings',
+      aliases: ['settings'],
+      category: 'configuration',
+      echo: 'never',
+      formComponent: ConfigFormAdapter,
     },
     ...sessionContributions(),
   ]);

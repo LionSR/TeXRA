@@ -19,21 +19,16 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
   it('does not persist commands whose input may contain a credential', () => {
     const commands = slashCommands([
       {
-        pluginId: 'test',
-        commands: [
-          {
-            name: 'key',
-            aliases: ['keys'],
-            description: 'Add an API key',
-            category: 'account',
-            redactInput: true,
-          },
-          {
-            name: 'model',
-            description: 'Choose a model',
-            category: 'configuration',
-          },
-        ],
+        name: 'key',
+        aliases: ['keys'],
+        description: 'Add an API key',
+        category: 'account',
+        redactInput: true,
+      },
+      {
+        name: 'model',
+        description: 'Choose a model',
+        category: 'configuration',
       },
     ]);
 

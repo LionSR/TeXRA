@@ -59,10 +59,6 @@ export interface FactKind {
   readonly kind: string;
   readonly version: number;
   readonly schema: Schema.Codec<unknown, unknown>;
-  /** What a fork of a run (a conversation's, or a script's `self()` child)
-   *  starts with of the run's row of the kind: `copy` the row the run held
-   *  at the cut, `drop` none. */
-  readonly fork: 'copy' | 'drop';
 }
 
 /**

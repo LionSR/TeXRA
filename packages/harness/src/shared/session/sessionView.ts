@@ -290,10 +290,7 @@ export function needsUser(
   runs: ReadonlyMap<RunId, RunView>,
 ): boolean {
   if (run.approval !== 'none' || isInterrupted(run)) return true;
-  return run.childIds.some((id) => {
-    const child = runs.get(id);
-    return child !== undefined && needsUser(child, runs);
-  });
+  return childRuns({ runs }, run).some((child) => needsUser(child, runs));
 }
 
 /** Whether this build cannot read the run's rows (`RunNoticeSchema`). */
@@ -371,14 +368,25 @@ export type PendingRequest = SessionView['requests'][number];
 
 /** The run under `id`, which the view holds: an id in `order` or a run's
  *  `childIds` names a run of `runs`, so a miss is a broken view and throws. */
-export function requireRun(
-  view: Pick<SessionView, 'runs'>,
+export function requireRun<Run extends RunView = RunView>(
+  view: { readonly runs: ReadonlyMap<RunId, Run> },
   id: RunId,
-): RunView {
+): Run {
   const run = view.runs.get(id);
   if (run === undefined) throw new Error(`The session view holds no run ${id}`);
   return run;
 }
+
+/** The view's top-level runs, in its order. */
+export const topRuns = (
+  view: Pick<SessionView, 'runs' | 'order'>,
+): readonly RunView[] => view.order.map((id) => requireRun(view, id));
+
+/** The runs `run` launched and the view holds under it, in launch order. */
+export const childRuns = <Run extends RunView = RunView>(
+  view: { readonly runs: ReadonlyMap<RunId, Run> },
+  run: Pick<RunView, 'childIds'>,
+): readonly Run[] => run.childIds.map((id) => requireRun(view, id));
 
 /** What wants this window: the requests it can answer (the badge), and since
  *  `previous` (none without it) the new ones and the runs whose turn

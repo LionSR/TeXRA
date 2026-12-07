@@ -67,9 +67,12 @@ const loginToSubscription = Effect.fn('loginToSubscription')(function* (
   transport: LoginTransport,
   output: SlashCommandOutput,
 ) {
-  const account = yield* signInCliSubscription(stores, providerId, transport, {
-    writeProgress: output.writeProgress,
-  });
+  const account = yield* signInCliSubscription(
+    stores,
+    providerId,
+    transport,
+    output.writeProgress,
+  );
   output.appendOutcome(
     SUBSCRIPTION_AUTH_COPY[providerId].signedInEnabled(account.label),
   );
@@ -91,6 +94,16 @@ export const loginFromChat = Effect.fn('loginFromChat')(function* (
     return;
   }
 
+  yield* loginWith(args, context, output);
+});
+
+/** Sign in as a `/login` request asks, on the transport this terminal can
+ *  use for it. */
+export const loginWith = Effect.fn('loginWith')(function* (
+  args: CliLoginSlashArgs,
+  context: SlashCommandContext,
+  output: SlashCommandOutput,
+) {
   const transport = resolveLoginTransport(context.cliContext, args.transport);
   output.writeProgress(loginStartMessage({ target: args.target, transport }));
   yield* loginToSubscription(context.stores, args.target, transport, output);

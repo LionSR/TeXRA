@@ -326,7 +326,7 @@ export class ModelPicker extends TexraElement {
         kind: 'ghost',
         className: 'chip-trigger is-compact',
         // prettier-ignore
-        text: html`<span class="chip-label">${chip.label}${chip.effort === undefined ? nothing : html` <span class="chip-effort">${chip.effort}</span>`}${chip.pro ? html` <span class="chip-effort">Pro</span>` : nothing}</span>`,
+        text: html`<span class="chip-label">${chip.label}${chip.effort === undefined ? nothing : html` <span class="chip-effort">${chip.effort}</span>`}${chip.mode === undefined ? nothing : html` <span class="chip-effort">${chip.mode}</span>`}</span>`,
         label: `Model: ${chip.label}`,
         tooltip: 'Model',
         caret: true,

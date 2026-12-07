@@ -18,7 +18,11 @@ import { RunRegistry } from '@agent/runtime/runRegistry';
 import { logFailure } from '@logger/effectLog';
 import type { RunId, RunStopReason } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
-import type { RunView, SessionView } from '@shared/session/sessionView';
+import {
+  childRuns,
+  type RunView,
+  type SessionView,
+} from '@shared/session/sessionView';
 
 const CHANNEL = 'spendCap';
 
@@ -29,10 +33,7 @@ function* openUnder(view: SessionView, run: RunView): Generator<RunId> {
     yield run.id;
     return;
   }
-  for (const childId of run.childIds) {
-    const child = view.runs.get(childId);
-    if (child !== undefined) yield* openUnder(view, child);
-  }
+  for (const child of childRuns(view, run)) yield* openUnder(view, child);
 }
 
 /** The open runs a reached cap stops. A stop covers the runs under the one

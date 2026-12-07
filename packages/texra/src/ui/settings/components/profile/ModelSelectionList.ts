@@ -25,6 +25,7 @@ import { factDot } from '@ui/wa/factDot';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { renderKeyStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { statusGlyph } from '@ui/copy/runStatus';
 import {
   renderDisclosureToggle,
@@ -97,7 +98,7 @@ export class ModelSelectionList extends TexraSignalElement {
     const { available, missingKey, label } = availabilityOf(model);
     const icon =
       missingKey && !isLastEnabledModel
-        ? 'key'
+        ? ACTION_ICON.apiKey
         : statusGlyph({ tone: 'warning' });
     const title = isLastEnabledModel
       ? 'At least one active model must stay enabled'

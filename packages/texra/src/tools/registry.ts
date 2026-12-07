@@ -106,7 +106,7 @@ interface ToolPluginSetup {
    * the install page. A plugin whose install command depends on a probe
    * declares this as a getter, so the probe runs when the card is read.
    */
-  readonly actions?: readonly ToolInstallAction[];
+  readonly actions: readonly ToolInstallAction[];
   readonly configNotes?: string;
   /** Short auth/billing note shown as a badge (e.g. "Uses ChatGPT subscription"). */
   readonly authNote?: string;
@@ -149,12 +149,10 @@ const latexDiagnostics = (editors: EditorRegistry): TexraPlugin => ({
   ...definePlugin<EditorHost>({
     id: 'latex-diagnostics',
     tools: [DiagnosticsTool],
-    processLayer: {
-      layer: Layer.mergeAll(
-        Layer.succeed(EditorHost)(editors),
-        Layer.succeed(HostCapabilities)(editors),
-      ),
-    },
+    processLayer: Layer.mergeAll(
+      Layer.succeed(EditorHost)(editors),
+      Layer.succeed(HostCapabilities)(editors),
+    ),
   }),
   icons: { diagnostics: 'list-check' },
   dashboard: {
@@ -194,20 +192,18 @@ const core = (
     // The editor's PDF viewer, where `open_pdf` is offered while one is
     // attached; the host's Comments UI, for the one host that has one,
     // where `inline_comment` is offered.
-    processLayer: {
-      layer: Layer.mergeAll(
-        Layer.succeed(EditorHost)(editors),
+    processLayer: Layer.mergeAll(
+      Layer.succeed(EditorHost)(editors),
+      ...(provider === undefined
+        ? []
+        : [Layer.succeed(InlineComments)(provider)]),
+      serves((storage) => [
+        ...editors.of(storage),
         ...(provider === undefined
           ? []
-          : [Layer.succeed(InlineComments)(provider)]),
-        serves((storage) => [
-          ...editors.of(storage),
-          ...(provider === undefined
-            ? []
-            : ['inline-comments' satisfies InlineCommentCapability]),
-        ]),
-      ),
-    },
+          : ['inline-comments' satisfies InlineCommentCapability]),
+      ]),
+    ),
   }),
 });
 
@@ -221,17 +217,15 @@ const setup = (
 ) =>
   definePlugin<SetupPlatform | SetupHost>({
     id: 'setup',
-    processLayer: {
-      layer: Layer.mergeAll(
-        Layer.succeed(SetupPlatform)(platform),
-        Layer.succeed(SetupHost)(host),
-        Layer.succeed(EditorIntegration)(editor),
-        serves(() => [
-          ...offeredMembers(platform),
-          ...(editor ? [EDITOR_EXTENSIONS_CAPABILITY] : []),
-        ]),
-      ),
-    },
+    processLayer: Layer.mergeAll(
+      Layer.succeed(SetupPlatform)(platform),
+      Layer.succeed(SetupHost)(host),
+      Layer.succeed(EditorIntegration)(editor),
+      serves(() => [
+        ...offeredMembers(platform),
+        ...(editor ? [EDITOR_EXTENSIONS_CAPABILITY] : []),
+      ]),
+    ),
     tools: [
       ProbeEnvironmentTool,
       UnsetApiKeyTool,
@@ -319,10 +313,6 @@ export const texraPlugins = (host: {
         name: 'Goal Mode',
         description:
           'Propose a plan and run it autonomously across rounds until complete or input is needed.',
-        setup: {
-          configNotes:
-            'Turning this off disables the plan tool and stops goal rounds on the next turn.',
-        },
       },
     },
     wolfram,
@@ -334,10 +324,6 @@ export const texraPlugins = (host: {
         name: 'Multi-Agent Workflow',
         description:
           'Let the assistant delegate work to helper agents and programs, sequentially or in parallel.',
-        setup: {
-          configNotes:
-            'Turning this off removes delegation and program tools on the next turn.',
-        },
       },
     },
     codex,

@@ -9,7 +9,6 @@ import {
   type SettingsStores,
   type ConfigProvider,
 } from '@texra-ai/worldline/plugins';
-import type { SettingRow } from '@texra-ai/worldline/schemas';
 import {
   JsonConfigProvider,
   nodeFileServices,
@@ -35,9 +34,6 @@ const COMMAND_SECTIONS = {
   run: CLI_RUN_SETTING,
 } as const;
 type CliCommandRole = keyof typeof COMMAND_SECTIONS;
-
-/** The model for one command, after the section/top-level fallthrough. */
-type CliCommandDefaults = NonNullable<typeof CLI_CHAT_SETTING.schema.Type>;
 
 function normalizeCliModelLookupKey(value: string): string {
   return value
@@ -117,17 +113,14 @@ export interface CliStartupConfig {
  * caller holds — the ones `CliPlatform` handed back, so the value read here
  * is the value `texra config` writes.
  */
-export function cliCommandDefaults(
+export function cliCommandModel(
   stores: SettingsStores,
   role: CliCommandRole,
-): CliCommandDefaults {
-  const sectionRow: SettingRow<CliCommandDefaults | undefined> =
-    COMMAND_SECTIONS[role];
-  const section = Settings.getConfig(stores.config, sectionRow) ?? {};
-  return {
-    model:
-      section.model ?? Settings.getConfig(stores.config, CLI_MODEL_SETTING),
-  };
+): string | undefined {
+  return (
+    Settings.getConfig(stores.config, COMMAND_SECTIONS[role])?.model ??
+    Settings.getConfig(stores.config, CLI_MODEL_SETTING)
+  );
 }
 
 /** The `texra.chat` / `texra.run` rows, each with the members it accepts. */

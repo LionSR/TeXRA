@@ -112,7 +112,7 @@ export class RunHeader extends TexraElement {
         min-width: 0;
         padding: var(--wa-space-3xs) var(--wa-space-2xs);
         ${buttonResetDeclarations}
-        border-radius: var(--border-radius-small);
+        border-radius: var(--border-radius);
         background: var(--wa-color-neutral-fill-quiet);
         color: var(--color-text-secondary);
       }
@@ -260,7 +260,7 @@ export class RunHeader extends TexraElement {
       ?disabled=${from === undefined}
       @click=${() => this.navigateTo(source.id)}
     >
-      ${waIcon('code-branch')} ${label}
+      ${waIcon(ACTION_ICON.fork)} ${label}
     </button>`;
   }
 
@@ -358,7 +358,7 @@ export class RunHeader extends TexraElement {
       ...(run.actions.includes('fork')
         ? [
             {
-              icon: 'code-branch',
+              icon: ACTION_ICON.fork,
               label: TASK_ACTIONS.fork,
               activate: () =>
                 this.dispatchEvent(
@@ -368,7 +368,7 @@ export class RunHeader extends TexraElement {
           ]
         : []),
       ...forks.map((fork) => ({
-        icon: 'code-branch' as const,
+        icon: ACTION_ICON.fork,
         label: TASK_ACTIONS.openFork(fork.title),
         activate: () => this.navigateTo(fork.id),
       })),

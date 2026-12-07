@@ -4,7 +4,7 @@ import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
 import { loadCliModelAccessOverview } from '@cli/chat/tui/apiStatus';
 import type {
   CliLogoutTarget,
-  LoginFormValue,
+  CliLoginSlashArgs,
 } from '@cli/runtime/models/loginOptions';
 import {
   buildCliAccountAccessRows,
@@ -33,7 +33,7 @@ import { useChatProcess } from '../chatProcess';
 
 export type AccountAccessFormValue =
   | { readonly kind: 'access'; readonly selection: CliModelAccessSelection }
-  | { readonly kind: 'login'; readonly target: LoginFormValue }
+  | ({ readonly kind: 'login' } & CliLoginSlashArgs)
   | { readonly kind: 'logout'; readonly target: CliLogoutTarget }
   | { readonly kind: 'key' };
 
@@ -46,43 +46,18 @@ interface AccountAccessFormProps {
   readonly onCancel: () => void;
 }
 
-interface SignInTransport {
-  readonly target: LoginFormValue;
-  readonly label: string;
-  readonly description: string;
-}
-
-interface ProviderSignInTransports {
-  readonly provider: SubscriptionProviderId;
-  readonly browser: SignInTransport;
-  readonly device: SignInTransport;
-}
-
-const SIGN_IN_TRANSPORTS: ReadonlyArray<ProviderSignInTransports> =
-  SUBSCRIPTION_AUTH_PROVIDERS.map((provider) => {
-    const copy = SUBSCRIPTION_AUTH_COPY[provider];
-    return {
-      provider,
-      browser: {
-        target: provider,
-        label: copy.signInLabel,
-        description: copy.signInDescription,
-      },
-      device: {
-        target: `${provider} --device` as const,
-        label: copy.deviceCodeLabel,
-        description: DEVICE_CODE_DESCRIPTION,
-      },
-    };
-  });
-
+/** One provider's sign-in row for a transport: the browser, or the
+ *  device code its toggle row lacks. */
 function signInItem(
-  transport: SignInTransport,
+  target: SubscriptionProviderId,
+  transport: 'auto' | 'device',
 ): SelectItem<AccountAccessFormValue> {
+  const copy = SUBSCRIPTION_AUTH_COPY[target];
   return {
-    value: { kind: 'login' as const, target: transport.target },
-    label: transport.label,
-    description: transport.description,
+    value: { kind: 'login', target, transport },
+    ...(transport === 'auto'
+      ? { label: copy.signInLabel, description: copy.signInDescription }
+      : { label: copy.deviceCodeLabel, description: DEVICE_CODE_DESCRIPTION }),
   };
 }
 
@@ -102,9 +77,9 @@ function buildAccountAccessFormItems(
       // actions matter most exactly when account state failed to load.
       return [
         ...toggleItems,
-        ...SIGN_IN_TRANSPORTS.flatMap((entry) => [
-          signInItem(entry.browser),
-          signInItem(entry.device),
+        ...SUBSCRIPTION_AUTH_PROVIDERS.flatMap((provider) => [
+          signInItem(provider, 'auto'),
+          signInItem(provider, 'device'),
         ]),
         API_KEY_ITEM,
       ];
@@ -118,15 +93,17 @@ function buildAccountAccessFormItems(
       value:
         row.operation === 'sign-out'
           ? ({ kind: 'logout', target: row.provider } as const)
-          : ({ kind: 'login', target: row.provider } as const),
+          : ({
+              kind: 'login',
+              target: row.provider,
+              transport: 'auto',
+            } as const),
       label: row.label,
       description: row.description,
     }));
-  // Signed-out subscriptions get the one sign-in transport their toggle row
-  // lacks (device code); the toggle itself is the browser sign-in path.
-  for (const entry of SIGN_IN_TRANSPORTS) {
-    if (status.subscriptions[entry.provider].signedIn) continue;
-    accountItems.push(signInItem(entry.device));
+  for (const provider of SUBSCRIPTION_AUTH_PROVIDERS) {
+    if (status.subscriptions[provider].signedIn) continue;
+    accountItems.push(signInItem(provider, 'device'));
   }
   const signedInCount = SUBSCRIPTION_AUTH_PROVIDERS.filter(
     (provider) => status.subscriptions[provider].signedIn,
@@ -163,16 +140,9 @@ const CONNECT_ITEMS: ReadonlyArray<SelectItem<AccountAccessFormValue>> = [
     }),
   ),
   API_KEY_ITEM,
-  signInItem({
-    target: 'chatgpt --device',
-    label: SUBSCRIPTION_AUTH_COPY.chatgpt.deviceCodeLabel,
-    description: DEVICE_CODE_DESCRIPTION,
-  }),
-  signInItem({
-    target: 'grok --device',
-    label: SUBSCRIPTION_AUTH_COPY.grok.deviceCodeLabel,
-    description: DEVICE_CODE_DESCRIPTION,
-  }),
+  ...SUBSCRIPTION_AUTH_PROVIDERS.map((provider) =>
+    signInItem(provider, 'device'),
+  ),
 ];
 
 export function AccountAccessForm(

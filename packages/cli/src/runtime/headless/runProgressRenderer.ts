@@ -27,6 +27,7 @@ import {
   pluralize,
   joinFacts,
   isLive,
+  childRuns,
 } from '@texra-ai/worldline/schemas';
 import {
   formatLoopPositionLabel,
@@ -217,10 +218,7 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
   private liveChildren(): readonly RunView[] {
     const root = this.root();
     if (!root || this.rootRunTerminal) return [];
-    return root.childIds.flatMap((childId) => {
-      const child = this.view?.runs.get(childId);
-      return child !== undefined && isLive(child) ? [child] : [];
-    });
+    return this.view ? childRuns(this.view, root).filter(isLive) : [];
   }
 
   private render(force = false): void {

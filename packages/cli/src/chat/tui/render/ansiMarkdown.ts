@@ -223,9 +223,14 @@ const CODE_OPEN_RE = new RegExp(
 );
 const CODE_CLOSE_RE = /<\/code\s*>/giu;
 
-/** `body` as a backtick code span, its fence longer than any run inside. */
-function codeSpan(body: string): string {
-  if (body.trim() === '') return '';
+const ENTITY_RE = /&(?:#x?[0-9a-f]+|[a-z][a-z0-9]*);/giu;
+
+/** A `<code>` element's body as a backtick code span, its fence longer than
+ *  any run inside. A code span prints its text as written, so the body's
+ *  character references (`Vec&lt;T&gt;`) are decoded here, with `decode`. */
+function codeSpan(html: string, decode: (entity: string) => string): string {
+  if (html.trim() === '') return '';
+  const body = html.replaceAll(ENTITY_RE, decode);
   const longest = Math.max(
     0,
     ...(body.match(/\x60+/gu) ?? []).map((run) => run.length),
@@ -239,7 +244,10 @@ function codeSpan(body: string): string {
  *  spans left as they are. One pass from the left: each run's partner and
  *  each closing tag are found once, so unmatched openers in a truncated
  *  reply cost nothing extra. */
-function codeElementsAsSpans(content: string): string {
+function codeElementsAsSpans(
+  content: string,
+  decode: (entity: string) => string,
+): string {
   const runs = Array.from(content.matchAll(/\x60+/gu), (m) => ({
     start: m.index,
     end: m.index + m[0].length,
@@ -279,7 +287,7 @@ function codeElementsAsSpans(content: string): string {
         if (closer === closers.length) break;
         pieces.push(
           content.slice(copied, index),
-          codeSpan(content.slice(bodyStart, closers[closer].start)),
+          codeSpan(content.slice(bodyStart, closers[closer].start), decode),
         );
         copied = index = closers[closer].end;
         continue;
@@ -298,7 +306,10 @@ function codeElementsAsSpans(content: string): string {
 function codeElementsToSpans(state: StateCore): void {
   for (const token of state.tokens) {
     if (token.type !== 'inline' || !/<code/iu.test(token.content)) continue;
-    token.content = codeElementsAsSpans(token.content);
+    token.content = codeElementsAsSpans(
+      token.content,
+      state.md.utils.unescapeAll,
+    );
   }
 }
 

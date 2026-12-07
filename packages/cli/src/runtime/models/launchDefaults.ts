@@ -9,7 +9,7 @@ import { toErrorMessage } from '@texra-ai/worldline/schemas';
 
 import { CLI_CHEAP_START_MODEL } from '@texra/model/curatedModels';
 import {
-  cliCommandDefaults,
+  cliCommandModel,
   resolveKnownCliModelId,
   unknownCliModelMessage,
 } from '../platform/cliConfig';
@@ -57,7 +57,7 @@ function cliModelCandidates(
   return [
     { model: explicit, reason: 'explicit-override' },
     { model: envModel, reason: 'environment' },
-    { model: cliCommandDefaults(stores, role).model, reason: 'command-config' },
+    { model: cliCommandModel(stores, role), reason: 'command-config' },
     CLI_DEFAULT_MODEL_CANDIDATE,
   ];
 }

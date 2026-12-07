@@ -35,6 +35,7 @@ import {
   DISPLAY_ROW_TYPES,
   edgesOf,
   isDisplayRow,
+  PRICED_ROW_TYPES,
   RunIdSchema,
   type RunId,
   type DisplayRow,
@@ -59,12 +60,7 @@ import {
 import { ToolRegistry } from '@tools/toolTable';
 import { AppNamespace } from '@utils/system/appNamespace';
 import { currentValues } from './currentValues';
-import {
-  LISTED_KINDS,
-  PRICED_ROW_TYPES,
-  projectionUpkeep,
-  usageRows,
-} from './projections';
+import { LISTED_KINDS, projectionUpkeep, usageRows } from './projections';
 import {
   EVENT_COLUMNS,
   EVENT_FROM,

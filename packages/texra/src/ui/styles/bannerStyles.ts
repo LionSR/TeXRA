@@ -28,7 +28,7 @@ const bannerFrameStyles: CSSResult = css`
     width: 100%;
     font-size: var(--font-size-sm);
     color: var(--color-text-secondary);
-    line-height: var(--line-height-relaxed);
+    line-height: var(--line-height-normal);
   }
 
   .banner-row strong {

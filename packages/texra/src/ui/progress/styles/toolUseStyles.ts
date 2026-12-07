@@ -87,7 +87,7 @@ export const toolUseStyles = css`
     color: var(--color-text-secondary);
     font-family: var(--wa-font-family-mono);
     font-size: var(--font-size-sm);
-    line-height: var(--line-height-relaxed);
+    line-height: var(--line-height-normal);
     ${preservedTextDeclarations}
   }
 
@@ -127,7 +127,7 @@ export const toolUseStyles = css`
 
   .tool-output-terminal {
     display: block;
-    border-radius: var(--border-radius-small);
+    border-radius: var(--border-radius);
     overflow: hidden;
     background: var(--wa-color-surface-default);
     border: var(--border-thin) solid var(--color-border);
@@ -230,10 +230,10 @@ export const toolUseStyles = css`
   .diff-inline-view {
     margin: 0;
     padding: var(--wa-space-2xs);
-    border-radius: var(--border-radius-small);
+    border-radius: var(--border-radius);
     background-color: var(--wa-color-surface-default);
     ${preservedTextDeclarations}
-    line-height: var(--line-height-relaxed);
+    line-height: var(--line-height-normal);
   }
 
   :is(.diff-inline-del, .diff-inline-add) {

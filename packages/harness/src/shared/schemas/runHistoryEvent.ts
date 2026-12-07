@@ -175,9 +175,9 @@ export const ModelMessagePayloadSchema = Schema.Union([
      * beside `calls`, exactly as the dispatch facts are. `turn.usage` is the
      * package's observation: token counts only, with no runtime price or
      * route. The run's cost is a runtime fact, so the row carries the
-     * `TokenUsageStats` the handler priced for this invocation and the run
-     * state sums it into
-     * `RunState.usage`. `null` only when the provider reported no usage.
+     * `TokenUsageStats` the handler priced for this invocation, which
+     * `pricedUsage` reads for every sum of a run's spend. `null` only when
+     * the provider reported no usage.
      * The rows are the only carrier.
      */
     usage: Schema.NullOr(TokenUsageStatsSchema),

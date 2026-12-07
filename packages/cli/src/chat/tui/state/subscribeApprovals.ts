@@ -187,15 +187,9 @@ export function createTuiHostInteractions(
    * that could not be read is said on the card itself.
    */
   attached.fork(
-    followToolEditPreviews(stores.requests, ({ payload, requestId }, tui) =>
+    followToolEditPreviews(stores.requests, ({ requestId }, tui) =>
       Effect.acquireRelease(
-        Effect.sync(() =>
-          stagePresentation(requestId, {
-            kind: 'toolEdit',
-            data: payload.data,
-            tui,
-          }),
-        ),
+        Effect.sync(() => stagePresentation(requestId, tui)),
         () => dropPresentation(requestId),
       ),
     ),

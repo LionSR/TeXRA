@@ -1,4 +1,4 @@
-// A chat's slash command table, built from plugin contributions.
+// A chat's slash command table, built from its commands' list.
 
 import { Array as Arr, Order } from 'effect';
 import { createContext, useContext } from 'react';
@@ -62,17 +62,7 @@ export interface SlashCommand {
 export type SlashPickIntent = 'complete' | 'submit';
 
 /**
- * One plugin's slash commands. The id is stable and unique across the
- * chat's contributions; the commands keep their listed order, which is
- * the palette's and `/help`'s order.
- */
-export interface SlashCommandContribution {
-  readonly pluginId: string;
-  readonly commands: readonly SlashCommand[];
-}
-
-/**
- * A chat's slash commands, in the contributions' order, with the lookups the
+ * A chat's slash commands, in their listed order, with the lookups the
  * dispatcher, the palette and the redaction checks run over them.
  */
 export interface SlashCommands {
@@ -123,34 +113,24 @@ const NEAREST_CANDIDATE = Order.combine(
 );
 
 /**
- * The slash commands of these contributions. A duplicate plugin id, or a
- * name or alias claimed twice, is a wiring bug and throws.
+ * The slash commands of `list`, in its order. A name or alias claimed twice
+ * is a wiring bug and throws.
  */
-export function slashCommands(
-  contributions: readonly SlashCommandContribution[],
-): SlashCommands {
-  const pluginIds = new Set<string>();
+export function slashCommands(list: readonly SlashCommand[]): SlashCommands {
   const claimed = new Map<string, string>();
-  for (const { pluginId, commands } of contributions) {
-    if (pluginIds.has(pluginId)) {
-      throw new Error(`Duplicate slash command plugin id: ${pluginId}`);
-    }
-    pluginIds.add(pluginId);
-    for (const command of commands) {
-      // A command may repeat its own name as an alias (case aside); only a
-      // second command addressing the same token is a collision.
-      for (const candidate of new Set(commandCandidates(command))) {
-        const owner = claimed.get(candidate);
-        if (owner !== undefined) {
-          throw new Error(
-            `Slash command /${candidate} is claimed by both ${owner} and ${pluginId} (/${command.name})`,
-          );
-        }
-        claimed.set(candidate, `${pluginId} (/${command.name})`);
+  for (const command of list) {
+    // A command may repeat its own name as an alias (case aside); only a
+    // second command addressing the same token is a collision.
+    for (const candidate of new Set(commandCandidates(command))) {
+      const owner = claimed.get(candidate);
+      if (owner !== undefined) {
+        throw new Error(
+          `Slash command /${candidate} is claimed by both /${owner} and /${command.name}`,
+        );
       }
+      claimed.set(candidate, command.name);
     }
   }
-  const list = contributions.flatMap(({ commands }) => commands);
 
   const find = (nameOrAlias: string): SlashCommand | undefined => {
     const lower = nameOrAlias.toLowerCase();

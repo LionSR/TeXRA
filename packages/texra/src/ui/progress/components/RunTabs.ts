@@ -1,5 +1,4 @@
 // Third-party imports
-import { Predicate } from 'effect';
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
@@ -39,6 +38,8 @@ import {
   type SessionView,
   type RunView,
   type RunId,
+  childRuns,
+  topRuns,
 } from '@texra-ai/worldline/schemas';
 
 // =============================================================================
@@ -118,15 +119,11 @@ export class RunTabs extends TexraElement {
     this.dispatchEvent(SessionUiEvents.runtime({ kind: 'run.delete', runId }));
   }
 
-  private runOfEvent(id: RunId): RunView | undefined {
-    return this.view.runs.get(id);
-  }
-
   /** A run is listed when it or any run under it matches the filter. */
   private matchesSearch(run: RunView, query: string): boolean {
     return descendantRuns(this.view, run.id, { includeRoot: true }).some(
       (id) => {
-        const shown = this.runOfEvent(id);
+        const shown = this.view.runs.get(id);
         return (
           shown !== undefined &&
           matchesQuery(`${shown.label} ${shown.description ?? ''}`, query)
@@ -148,10 +145,9 @@ export class RunTabs extends TexraElement {
    *  the task's background panel. */
   private childrenOf(run: RunView): RunView[] {
     if (this.topLevelOnly) return [];
-    return run.childIds
-      .map((id) => this.runOfEvent(id))
-      .filter(Predicate.isNotUndefined)
-      .filter((child) => child.identity.kind !== 'process');
+    return childRuns(this.view, run).filter(
+      (child) => child.identity.kind !== 'process',
+    );
   }
 
   private renderNode(run: RunView, selected: RunId | null): TemplateResult {
@@ -217,9 +213,7 @@ export class RunTabs extends TexraElement {
     const selected = shownRun(surface);
     this.unseen = unseenRuns(surface, view);
     const query = surface.search;
-    const top = view.order
-      .map((id) => this.runOfEvent(id))
-      .filter(Predicate.isNotUndefined)
+    const top = topRuns(view)
       .filter((run) => !this.activeOnly || runStatus(run).section !== 'recent')
       .filter((run) => this.matchesSearch(run, query))
       // A list without section headings leads with what needs the person;

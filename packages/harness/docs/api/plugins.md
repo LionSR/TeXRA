@@ -188,7 +188,7 @@ interface AppSignalPayloads {
    * TUI (an `apiKey.*` change re-reads the model route and quota its status
    * bar shows), and the `ToolAvailability` process service on every
    * host and the agent package (a key a plugin lists in `reprobeOnSecrets`,
-   * such as the GitHub token, re-probes each workspace it holds, which the
+   * such as the Anthropic key, re-probes each workspace it holds, which the
    * next step's tool list reads).
    */
   credentialChanged: { key: string };
@@ -854,10 +854,6 @@ interface FactKind {
   readonly kind: string;
   readonly version: number;
   readonly schema: Schema.Codec<unknown, unknown>;
-  /** What a fork of a run (a conversation's, or a script's `self()` child)
-   *  starts with of the run's row of the kind: `copy` the row the run held
-   *  at the cut, `drop` none. */
-  readonly fork: 'copy' | 'drop';
 }
 ```
 
@@ -1636,14 +1632,15 @@ A plugin's process-lifetime services (its `processLayer`): built
 when the plugin is switched on or first pinned, released when it is
 switched off and no step uses it. `ROut` is what it
 serves its own plugin's code (`definePlugin`); the table holds it erased.
-`drain` is its step of the core shutdown protocol, run before the
-sessions close while its services are still up.
+Work it must finish before the process ends is its layer's finalizer,
+which runs after the sessions have closed.
 
 ```ts
-interface ProcessPluginLayer<ROut = never> {
-  readonly layer: Layer.Layer<ROut, never, PluginLayerServices>;
-  readonly drain?: Effect.Effect<void, never, ROut>;
-}
+type ProcessPluginLayer<ROut = never> = Layer.Layer<
+  ROut,
+  never,
+  PluginLayerServices
+>;
 ```
 
 ## ProcessReport

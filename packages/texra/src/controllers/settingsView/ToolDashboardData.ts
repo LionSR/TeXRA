@@ -48,7 +48,7 @@ export const toolTerminalCommand = Effect.fn('toolTerminalCommand')(function* (
   const card = cardOf((yield* ToolRegistry).entries.get(toolId));
   if (card?.setup === undefined) return yield* noCommand('unknownTool');
   const kind = commandKind === 'install' ? 'command' : 'auth';
-  const action = card.setup.actions?.find(
+  const action = card.setup.actions.find(
     (each): each is Extract<ToolInstallAction, { command: string }> =>
       each.kind === kind,
   );
@@ -105,7 +105,7 @@ export const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(
       const result = resultById.get(plugin.id);
       if (result === undefined) continue;
       const { status, statusLabel, statusDetail } = result;
-      const { actions = [], configNotes, authNote } = card.setup ?? {};
+      const { actions, configNotes, authNote } = card.setup ?? { actions: [] };
       externalItems.push({
         ...shown,
         setup: {

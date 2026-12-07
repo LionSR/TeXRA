@@ -50,13 +50,14 @@ export const applyCliModelAccessSelection = Effect.fn(
   context: SlashCommandContext,
   output: SlashCommandOutput,
 ) {
-  const access = yield* updateCliModelAccess(
-    context.stores,
-    context.cliContext,
-    selection,
-    { writeProgress: output.writeProgress },
+  output.appendOutcome(
+    yield* updateCliModelAccess(
+      context.stores,
+      context.cliContext,
+      selection,
+      output.writeProgress,
+    ),
   );
-  output.appendOutcome(access.message);
 });
 
 /** `/login status`: every sign-in, route preference, and quota in one list. */

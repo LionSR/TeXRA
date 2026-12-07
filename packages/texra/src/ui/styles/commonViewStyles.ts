@@ -496,7 +496,7 @@ export const commonViewStyles: CSSResult = css`
     margin: 0;
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
-    line-height: var(--line-height-relaxed);
+    line-height: var(--line-height-normal);
   }
 
   .settings-section-heading-actions {

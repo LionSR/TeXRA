@@ -45,7 +45,6 @@ it("reads a fact at its kind's version and refuses any other", () => {
       kind: 'count',
       version: 4,
       schema: Schema.Int,
-      fork: 'drop',
     },
   };
   expect(Result.getOrThrow(read(factKinds, 4, 24))).toMatchObject({
@@ -85,7 +84,6 @@ it('reads a kind its plugin lacks as unavailable, and one it retired as earlier'
       kind: 'total',
       version: 1,
       schema: Schema.Int,
-      fork: 'drop',
     },
     [factName({ plugin: 'example', kind: 'count' })]: 'retired',
   };

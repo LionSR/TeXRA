@@ -109,8 +109,7 @@ export {
 } from '@agent/runtime/ToolServices';
 // What a tool body and a plugin layer read beyond their call: the rooted
 // file systems, catalog settings against the caller's stores, the
-// process's secrets and app signals, the log channel its entries name, and
-// the budget a session close gives a plugin's drain.
+// process's secrets and app signals, and the log channel its entries name.
 export { GlobalStorageFs, StorageFs, WorkspaceFs } from '@platform/rootedFs';
 export type { RootedFileSystem } from '@utils/files/rootedFileSystem';
 // Settings, the config and state store ports they are read and written
