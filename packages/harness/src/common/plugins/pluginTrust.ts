@@ -64,12 +64,7 @@ import type { ConfiguredHook } from './hookConfig';
 export function rereadPlugin(
   plugin: InstalledPlugin,
 ): Effect.Effect<ResolvedPlugin, PluginError, FileSystem.FileSystem> {
-  return readPlugin(plugin.path, {
-    name: plugin.name,
-    version: plugin.version,
-    description: plugin.description,
-    skills: plugin.skills.map((skill) => path.relative(plugin.path, skill)),
-  });
+  return readPlugin(plugin.path, plugin);
 }
 
 /** The trust decision the plugin needs now, its env digested under `key`,

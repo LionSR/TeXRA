@@ -23,8 +23,9 @@ export type PluginTrust = typeof PluginTrustSchema.Type;
  * (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`); this row is
  * where it lives, whether it is
  * enabled, the trust given to it, and what stands in for a manifest the
- * plugin does not have (the marketplace entry's skill directories, version
- * and description).
+ * plugin does not have (the marketplace entry's skill paths, version and
+ * description). What the plugin holds is read from its folder each time,
+ * never stored here.
  *
  * `name` takes the skill-name grammar, which also makes it a safe single path
  * segment for the managed `plugins/<name>` directory. `commit` is set exactly
@@ -43,12 +44,11 @@ export const InstalledPluginSchema = Schema.Struct({
   ),
   /** Absolute path of the plugin root, the directory holding its manifest. */
   path: Schema.NonEmptyString,
-  /** Absolute skill roots inside `path`, each holding `<skill>/SKILL.md`. */
-  skills: Schema.Array(Schema.NonEmptyString),
-  /** The marketplace entry's version and description, for a plugin with no
-   *  manifest of its own. */
+  /** The marketplace entry's version, description and skill roots
+   *  (relative to `path`), for a plugin with no manifest of its own. */
   version: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
+  skills: Schema.optional(Schema.Array(Schema.String)),
   /**
    * Whether the plugin loads. An install records it disabled; enabling it
    * asks the user to trust it as it is (`trust`). A disabled plugin stays

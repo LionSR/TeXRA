@@ -173,11 +173,10 @@ function claimName(run: InstallRun, name: string) {
 
 /** What a marketplace entry says of a plugin, kept for one with no manifest
  *  of its own. */
-const standIn = (candidate: Extract<PluginCandidate, { kind: 'dir' }>) => ({
-  ...(candidate.entry?.version ? { version: candidate.entry.version } : {}),
-  ...(candidate.entry?.description
-    ? { description: candidate.entry.description }
-    : {}),
+const standIn = ({ entry }: Extract<PluginCandidate, { kind: 'dir' }>) => ({
+  ...(entry?.version ? { version: entry.version } : {}),
+  ...(entry?.description ? { description: entry.description } : {}),
+  ...(entry?.skills ? { skills: entry.skills } : {}),
 });
 
 const installFromRoot = Effect.fn('installFromRoot')(function* (
@@ -243,7 +242,6 @@ const installFromRoot = Effect.fn('installFromRoot')(function* (
     records.push({
       name: plugin.name,
       ...location,
-      skills: plugin.skills.map((skill) => path.join(location.path, skill)),
       ...standIn(candidate),
       enabled: false,
     });
@@ -409,11 +407,11 @@ export interface PluginUpdate {
 
 /**
  * Update the named plugins, or every one. A fetched plugin refetches its ref
- * into its managed directory and pins the new commit; every plugin rereads
- * its manifest, so a changed `skills` path takes effect. Each plugin is
- * recorded as soon as it is updated, and one whose new commit cannot be read
- * is checked back out at its recorded commit, so the record and the
- * directory never disagree. An enabled plugin stays enabled; a new version,
+ * into its managed directory and pins the new commit; a local plugin, which
+ * every read takes from its folder as it is, is only checked to read. Each
+ * plugin is recorded as soon as it is updated, and one whose new commit
+ * cannot be read is checked back out at its recorded commit, so the record
+ * and the directory never disagree. An enabled plugin stays enabled; a new version,
  * or a change to what it runs, loads only once the user trusts it.
  */
 const updatePlugins = Effect.fn('updatePlugins')(function* (
@@ -435,10 +433,9 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
         plugin.commit === undefined
           ? undefined
           : yield* fetchPinned(dir, plugin.source, plugin.ref);
-      const skills = yield* rereadPlugin(plugin).pipe(
-        Effect.map((resolved) =>
-          resolved.skills.map((skill) => path.join(plugin.path, skill)),
-        ),
+      // The new checkout must read as a plugin, or the record would pin a
+      // commit no host can load.
+      yield* rereadPlugin(plugin).pipe(
         Effect.tapError(() =>
           plugin.commit === undefined
             ? Effect.void
@@ -453,11 +450,11 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
               ),
         ),
       );
-      yield* updateInstalled(env, plugin.name, (found) => ({
-        ...found,
-        ...(commit ? { commit } : {}),
-        skills,
-      }));
+      if (commit !== undefined)
+        yield* updateInstalled(env, plugin.name, (found) => ({
+          ...found,
+          commit,
+        }));
       const update: PluginUpdate = {
         name: plugin.name,
         ...(plugin.commit !== undefined &&
