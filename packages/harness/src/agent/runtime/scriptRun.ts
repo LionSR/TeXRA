@@ -46,8 +46,7 @@ export interface ScriptCallCard {
 const statusOf = (result: ToolResultPayload | undefined): ScriptCallOutcome => {
   if (result === undefined) return 'unfinished';
   if (result.result.status === 'executed') return 'completed';
-  if (readsSkipped(result.disposition === 'skipped', result.result))
-    return 'skipped';
+  if (readsSkipped(result.skipped === true, result.result)) return 'skipped';
   return 'failed';
 };
 

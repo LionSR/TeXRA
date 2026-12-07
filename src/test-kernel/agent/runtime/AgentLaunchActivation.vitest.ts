@@ -64,7 +64,7 @@ const permissionsOf = (storage: string, runId: string) => {
     ),
     ran: payloads('tool.result').map(
       // cast: a `tool.result` row's payload is its ToolResultPayload.
-      (row) => (row.payload as { disposition: string }).disposition,
+      (row) => (row.payload as { result: { status: string } }).result.status,
     ),
   };
 };

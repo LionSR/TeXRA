@@ -136,7 +136,7 @@ export function resultFacts(
   p: ToolResultPayload,
   pending: PendingResponse,
 ): Partial<RunFacts> {
-  const ran = p.disposition === 'executed' || p.disposition === 'failed';
+  const ran = p.skipped !== true;
   const executed = p.result.status === 'executed' ? p.result : null;
   const edits = (executed?.edits ?? []).map(({ path }) => path);
   const fresh = (paths: readonly string[], known: readonly string[]) =>
@@ -174,7 +174,7 @@ export function requestedEdits(
 ): Result.Result<RunFacts['contextEdits'], RowRejection> {
   const value = p.result.status === 'executed' ? p.result.value : undefined;
   if (
-    p.disposition !== 'executed' ||
+    p.result.status !== 'executed' ||
     toolOf(pending, p.callId) !== CONTEXT_TOOL_NAME ||
     !Predicate.isObject(value) ||
     value.action !== 'replace'

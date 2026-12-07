@@ -176,11 +176,6 @@ const issuedBy = (state: RunState, scriptCallId: string) =>
       script?.scriptCallId === scriptCallId ? [{ call: script, status }] : [],
   );
 
-const dispositionOf = (
-  result: Pick<ToolResult, 'status'>,
-): ToolCallResult['disposition'] =>
-  result.status === 'executed' ? 'executed' : 'failed';
-
 /** How long delivery waits on the provider to take the uploads, an
  *  optimisation for later rounds; the bytes are delivered either way. */
 const UPLOAD_DEADLINE = '5 seconds';
@@ -313,7 +308,7 @@ const skipCall = (
     call,
     Math.max(1, reached),
     {
-      disposition: 'skipped',
+      skipped: true,
       result: { status: 'error', error: reason },
       attachments: [],
     },
@@ -551,7 +546,6 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
         call,
         attempt,
         {
-          disposition: dispositionOf(stored),
           result: stored,
           attachments,
         },
@@ -742,7 +736,6 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
       yield* inLane(op.seq, null, Effect.void);
       const result = answer();
       yield* commitResult(call, 1, {
-        disposition: dispositionOf(result),
         result,
         attachments: [],
       });

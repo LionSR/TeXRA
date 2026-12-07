@@ -519,14 +519,14 @@
     },
     {
       "id": "RUN-one-skip-signal",
-      "candidate": "one skip signal: a tool result named 'Skipped' (a delegation whose child was stopped) folded into the tool.result disposition 'skipped'",
-      "why": "They are two facts. Disposition 'skipped' says the dispatcher never ran the call's body. name: 'Skipped' says the body ran (it launched a child) and the child was stopped before answering. Merging them would count a launched call as never run (resultFacts' ran, which counts toolCalls). Dropped by #14829; re-verified on main at 157f775.",
+      "candidate": "one skip signal: a tool result named 'Skipped' (a delegation whose child was stopped) folded into the tool.result's `skipped`",
+      "why": "They are two facts. A tool.result's `skipped` says the dispatcher never ran the call's body. name: 'Skipped' says the body ran (it launched a child) and the child was stopped before answering. Merging them would count a launched call as never run (resultFacts' ran, which counts toolCalls). Dropped by #14829; re-verified on main at 157f775.",
       "ruling": ".agents/docs/evidence/2026-11-07-design-red-flags-round-3/V-compromises.md",
       "symbols": [
         {
           "file": "packages/harness/src/shared/schemas/runHistoryEvent.ts",
-          "symbol": "disposition",
-          "signature": "disposition: Schema.Literals(['executed', 'failed', 'skipped', 'duplicate']),"
+          "symbol": "skipped",
+          "signature": "skipped: Schema.optional(Schema.Literal(true)),"
         }
       ]
     },

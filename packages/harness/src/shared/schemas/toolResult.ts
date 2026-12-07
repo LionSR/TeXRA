@@ -264,7 +264,7 @@ export type FinishedToolResult = typeof FinishedToolResultSchema.Type;
 
 /**
  * Whether a script's call reads as skipped: the dispatcher finished it
- * without running its body (`skipped`, its `tool.result` disposition), or
+ * without running its body (its `tool.result` is `skipped`), or
  * the child it started stopped before answering (its error result is named
  * {@link SKIPPED_RESULT_NAME}). The script's stage and the `executions`
  * tool's script read both count a skip by this.

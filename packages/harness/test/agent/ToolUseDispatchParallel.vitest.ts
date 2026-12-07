@@ -289,7 +289,7 @@ return { columns: page.columns, count: page.rows.length,
             const results = yield* committedResults(session, runId);
             const nested = results.findIndex((r) => r.callId === 'c1/0');
             const own = results.findIndex((r) => r.callId === 'c1');
-            expect(results[nested]?.disposition).toBe('skipped');
+            expect(results[nested]?.skipped).toBe(true);
             const skipped = results[nested]?.result;
             // It had started, so the reason carries the unknown-outcome
             // warning.

@@ -185,7 +185,6 @@ export function toolUseTurn(runId: RunId) {
       callId,
       attempt: 1,
       logId: null,
-      disposition: 'executed',
       result: { status: 'executed', output: 'ok' },
       attachments: [],
       ...over,

@@ -88,7 +88,7 @@ export const TraceRowFieldsSchema = Schema.Union([
     status: ToolCallStatusSchema,
     result: Schema.optional(FinishedToolResultSchema),
     /** The dispatcher finished the call without running its body
-     *  (`tool.result.disposition: 'skipped'`); `result` then holds why. */
+     *  (`tool.result.skipped`); `result` then holds why. */
     skipped: Schema.optional(Schema.Literal(true)),
     log: Schema.optional(ToolCardEndSchema),
   }),
