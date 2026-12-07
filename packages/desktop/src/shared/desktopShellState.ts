@@ -10,37 +10,14 @@ import type { IconName } from '@ui/wa/iconNames';
 import type { SerializedDockview } from 'dockview';
 
 export const WORKBENCH_KIND_META = Object.freeze({
-  agent: Object.freeze({ icon: 'comment', label: 'Agent', singleton: true }),
-  files: Object.freeze({
-    icon: 'folder-tree',
-    label: 'Files',
-    singleton: true,
-  }),
-  editor: Object.freeze({
-    icon: 'file-code',
-    label: 'Editor',
-    singleton: false,
-  }),
-  terminal: Object.freeze({
-    icon: 'terminal',
-    label: 'Terminal',
-    singleton: false,
-  }),
-  review: Object.freeze({
-    icon: 'plus-minus',
-    label: 'Review',
-    singleton: true,
-  }),
-  logs: Object.freeze({ icon: 'file-lines', label: 'Logs', singleton: true }),
-  pdf: Object.freeze({ icon: 'file-pdf', label: 'PDF', singleton: false }),
-} as const satisfies Record<
-  string,
-  {
-    icon: IconName;
-    label: string;
-    singleton: boolean;
-  }
->);
+  agent: Object.freeze({ icon: 'comment', label: 'Agent' }),
+  files: Object.freeze({ icon: 'folder-tree', label: 'Files' }),
+  editor: Object.freeze({ icon: 'file-code', label: 'Editor' }),
+  terminal: Object.freeze({ icon: 'terminal', label: 'Terminal' }),
+  review: Object.freeze({ icon: 'plus-minus', label: 'Review' }),
+  logs: Object.freeze({ icon: 'file-lines', label: 'Logs' }),
+  pdf: Object.freeze({ icon: 'file-pdf', label: 'PDF' }),
+} as const satisfies Record<string, { icon: IconName; label: string }>);
 
 export type WorkbenchKind = keyof typeof WORKBENCH_KIND_META;
 const WorkbenchTabSchema = Schema.Struct({
@@ -110,10 +87,12 @@ export function openWorkbenchTab(
 ): DesktopShellState {
   const { kind, target, build } = request;
   const meta = WORKBENCH_KIND_META[kind];
+  // Only the editor and PDF tabs are opened on a target, one tab each;
+  // every other kind is opened bare, as its one tab.
   const id =
     kind === 'terminal'
       ? workbenchTabId(kind, state.nextTerminalSerial)
-      : workbenchTabId(kind, meta.singleton || !target ? undefined : target);
+      : workbenchTabId(kind, target || undefined);
   const existing = state.workbenchTabs.find((tab) => tab.id === id);
   if (existing) {
     return {

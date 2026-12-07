@@ -72,8 +72,11 @@ describe('CLI tool display lines', () => {
         { command: 'rm -rf build' },
         {
           status: TOOL_CALL_STATUS.FAILED,
-          error: 'Rejected by user',
-          userInstruction: 'keep the build folder',
+          result: {
+            status: 'error',
+            error: 'Rejected by user',
+            userInstruction: 'keep the build folder',
+          },
         },
       ),
     );

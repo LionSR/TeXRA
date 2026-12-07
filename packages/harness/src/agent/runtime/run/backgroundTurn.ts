@@ -88,7 +88,7 @@ export const observeBackground = (
         ),
     }),
   );
-  return background.observe(resolved, operation, { deadlineAtMs }).pipe(
+  return background.observe(resolved, operation, deadlineAtMs).pipe(
     Stream.onExit((exit) =>
       Exit.hasInterrupts(exit)
         ? Effect.flatMap(

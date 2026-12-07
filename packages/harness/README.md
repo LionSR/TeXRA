@@ -215,8 +215,9 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
   `ModelError` instance. Keys come from `process.env` / workspace `.env` (Claude
   Max/Team and ChatGPT Pro/Business include monthly API credits).
 - **Services & lifecycle:** Build `Sessions.layer` once per process (a second
-  live build opening the same root fails). `sessions.close(roots)` returns
-  `{ abandoned }`; releasing the layer closes all sessions. `RunEnd` is
+  live build opening the same root fails). `sessions.close(roots)` waits for its
+  runs within a budget and logs any still live; releasing the layer closes all
+  sessions. `RunEnd` is
   `{ outcome, usage?, output: { response, files, structured? }, error? }`
   (`runEndErrorMessage` formats errors). Pre-entry refusals fail with
   `LaunchRefused`, `ToolsRefused`, or `RunFailure`; `resume` fails with

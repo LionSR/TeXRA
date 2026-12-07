@@ -490,7 +490,7 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   // every session stops and finishes its runs before the view and the host
   // resources registered above tear down around them.
   yield* Effect.addFinalizer(() =>
-    Effect.asVoid(Effect.flatMap(Sessions, (sessions) => sessions.closeAll)),
+    Effect.flatMap(Sessions, (sessions) => sessions.closeAll),
   );
 
   const settingsViewProvider = registerCommands(

@@ -20,7 +20,6 @@ export * from './installedPlugin';
 export * from './activeSkills';
 export * from './skillName';
 export * from './skillDisplay';
-export * from './opResults';
 
 // Layer 2b: Depends on layer 1
 export * from './toolResult';

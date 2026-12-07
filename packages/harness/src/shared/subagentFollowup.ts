@@ -132,24 +132,11 @@ function deliverySummary(delivery: ChildRunDelivery): string {
   return message ? `${head}\n${message}` : head;
 }
 
-interface FollowUpDisplay {
-  readonly text: string;
-  /** A script delivery's facts, typed beside its summary. */
-  readonly scriptSummary?: ScriptDeliverySummary;
-}
-
-/** A follow-up as every surface shows it: a child's delivery as the summary
- *  of its facts, a script's with its summary typed beside it, so no
- *  renderer reads it from text; a message as its `displayText`, else its
+/** A follow-up as every surface shows it: a child's or a script's delivery
+ *  as the summary of its facts, a message as its `displayText`, else its
  *  text. */
-export function followUpDisplay(
-  content: FollowUpMessageContent,
-): FollowUpDisplay {
-  if (!('delivery' in content))
-    return { text: content.displayText ?? content.text };
-  const { delivery } = content;
-  const text = deliverySummary(delivery);
-  return delivery.summary === undefined
-    ? { text }
-    : { text, scriptSummary: delivery.summary };
+export function followUpDisplay(content: FollowUpMessageContent): string {
+  return 'delivery' in content
+    ? deliverySummary(content.delivery)
+    : (content.displayText ?? content.text);
 }

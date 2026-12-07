@@ -15,7 +15,6 @@ import { ProcessExitSchema } from './runRecords';
 import { ScriptDeliverySummarySchema } from './scriptDelivery';
 import { StoredMediaSchema } from './storedTurn';
 import { TokenUsageStatsSchema } from './usage';
-import { PositiveIntSchema } from './nonNegativeInt';
 
 /**
  * Who put the input on the run. A run names only itself: where it stands
@@ -162,26 +161,20 @@ export const FollowUpRequestSchema = Schema.Struct({
 
 /**
  * Why a follow-up left the queue, stated by the writer of its
- * `followup.consumed` row: it became part of the user message of turn
- * `turn`; a child's prompt or delivery was answered by the report or tool
- * result committed beside it; a control (`/compact`, `/model`) was applied
- * by the edit or `run.config` beside it; or it was dropped unread and
- * unapplied: a control that changed nothing (`noop`: a switch to the model
- * in force or one the run cannot take, a `/compact` with no edit), the run's
- * end (`ended`), its input's close (`closed`), or a wake note its run
- * cancelled or a stop of its run ended (`cancelled`).
+ * `followup.consumed` row: it became part of a turn's user message
+ * (`turn`); a child's prompt or delivery was answered by the report or tool
+ * result committed beside it (`answered`); a control (`/compact`, `/model`)
+ * was applied by the edit or `run.config` beside it (`applied`); or it was
+ * dropped unread and unapplied (`dropped`): a control that changed nothing,
+ * the run's end, its input's close, or a wake note its run cancelled or a
+ * stop of its run ended. Who a run worked for (`askedBy`) reads the first
+ * two.
  */
-export const FollowUpDispositionSchema = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal('turn'),
-    turn: PositiveIntSchema,
-  }),
-  Schema.Struct({ kind: Schema.Literal('answered') }),
-  Schema.Struct({ kind: Schema.Literal('applied') }),
-  Schema.Struct({
-    kind: Schema.Literal('dropped'),
-    reason: Schema.Literals(['noop', 'ended', 'closed', 'cancelled']),
-  }),
+export const FollowUpDispositionSchema = Schema.Literals([
+  'turn',
+  'answered',
+  'applied',
+  'dropped',
 ]);
 /** A `followup.consumed` row's `disposition`. */
 export type FollowUpDisposition = typeof FollowUpDispositionSchema.Type;

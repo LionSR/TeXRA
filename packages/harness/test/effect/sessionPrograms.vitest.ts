@@ -156,7 +156,6 @@ describe('the package hands a run over', { timeout: REAL_RUN_TIMEOUT }, () => {
               .pipe(Scope.provide(listener));
             const run = yield* sdk.resume(child);
             expect(run.runId).toBe(parent);
-            expect(run.redirectedFrom).toBe(child);
             yield* Stream.runDrain(run.view);
             expect((yield* run.result).outcome).toBe('completed');
 

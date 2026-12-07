@@ -35,7 +35,6 @@ import { AppState } from '@platform/interfaces';
 import { GlobalValues } from '@platform/processRuntime';
 import { Secrets } from '@platform/secrets';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
-import type { SessionCloseReport } from '@shared/schemas';
 import {
   type DatabaseReadFailed,
   ProjectDatabases,
@@ -120,15 +119,12 @@ export class Sessions extends Context.Service<
     ) => Effect.Effect<LocalSession, SessionOpenError>;
     /**
      * Refuse new runs, stop the ones it owns, cascading, and wait for them
-     * within the close budget; report the ones still live abandoned, flush,
-     * release.
+     * within the close budget; log the ones still live, flush, release.
      */
-    readonly close: (
-      roots: WorkspaceRoots,
-    ) => Effect.Effect<SessionCloseReport>;
+    readonly close: (roots: WorkspaceRoots) => Effect.Effect<void>;
     /** A process shutdown's close: every open session at once, under one
      *  deadline. */
-    readonly closeAll: Effect.Effect<readonly SessionCloseReport[]>;
+    readonly closeAll: Effect.Effect<void>;
     /** The sessions open now. One still opening is left out: the read
      *  never waits on a store being opened. */
     readonly list: Effect.Effect<readonly LocalSession[]>;

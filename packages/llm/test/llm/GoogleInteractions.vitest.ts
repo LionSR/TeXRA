@@ -29,7 +29,6 @@ const REQUEST: TurnRequest = {
           kind: 'image',
           mimeType: 'image/png',
           base64: 'AA==',
-          detail: 'high',
         },
         { kind: 'audio', mimeType: 'audio/mp3', base64: 'TQ==' },
         { kind: 'video', mimeType: 'video/mp4', base64: 'Vg==' },
@@ -147,7 +146,6 @@ describe('canonical Google Interactions protocol', () => {
                   type: 'image',
                   data: 'AA==',
                   mime_type: 'image/png',
-                  resolution: 'high',
                 },
                 { type: 'audio', data: 'TQ==', mime_type: 'audio/mp3' },
                 {
@@ -221,7 +219,7 @@ describe('canonical Google Interactions protocol', () => {
           }),
         );
         const observation = yield* Stream.runCollect(
-          background.observe(turn, operation, { deadlineAtMs: 10_000 }),
+          background.observe(turn, operation, 10_000),
         ).pipe(Effect.forkChild);
         yield* Deferred.await(firstPoll);
         yield* TestClock.adjust('5 seconds');
@@ -271,7 +269,6 @@ describe('canonical Google Interactions protocol', () => {
                     kind: 'image' as const,
                     mimeType: 'image/png',
                     base64: 'AQ==',
-                    detail: 'ultra-high' as const,
                   },
                 ],
               })),
@@ -298,7 +295,6 @@ describe('canonical Google Interactions protocol', () => {
                   type: 'image',
                   data: 'AQ==',
                   mime_type: 'image/png',
-                  resolution: 'ultra_high',
                 },
               ],
             },

@@ -75,8 +75,6 @@ Held back: `ExecEnd` is on the `./node` surface. Take it with
   (`packages/texra/src/shared/session/hostRequest.ts`): the banner's
   `action: 'set'` and onboarding's `setApiKey`; one case comes out at an
   equal line count.
-- `ProjectLists` (`packages/desktop/src/main/desktopProjectRecords.ts`)
-  restates its schema's two fields.
 - The `read_error` to `source_error` promotion
   (`packages/harness/src/skills/loadSkills.ts`) tests a severity and a path
   that its two producers always set.
@@ -104,9 +102,12 @@ Held back: `ExecEnd` is on the `./node` surface. Take it with
 
 ## Still open from earlier notes
 
-`2026-12-06-data-shapes-left-open.md` items 1 to 5;
-`2026-12-05-data-shapes-left-open.md` items 1 to 3;
-`2026-12-04-data-shapes-left-open.md` items 1 and 3;
+The same morning's sweep (`2026-12-07-unread-fields-left-open.md`) landed
+`Run.redirectedFrom`, `ObservationPolicy`, `SessionCloseReport` and
+`InputPart.detail`, and lists what it held back. What remains:
+
+`2026-12-06-data-shapes-left-open.md` items 1 and 3 to 5;
+`2026-12-05-data-shapes-left-open.md` items 2 and 3;
 `2026-12-03-data-shapes-left-open.md` items 1 to 3;
 `2026-11-30-data-structures-left-open.md` item 4;
 `2026-11-29-data-shapes-left-open.md` items 4 and 5;

@@ -179,24 +179,13 @@ const partitionFolders = Effect.fn('desktopProjects.partitionFolders')(
   },
 );
 
-interface RememberedDesktopProjects {
-  /** Canonical roots to reopen, the one to show last. */
-  readonly roots: readonly string[];
-  /** Remembered roots whose folder no longer exists; forgotten. */
-  readonly missing: readonly string[];
-  /** Remembered roots that could not be read; not opened, still remembered. */
-  readonly unreadable: readonly {
-    readonly root: string;
-    readonly reason: string;
-  }[];
-}
-
 /**
- * The folders to reopen at launch: the remembered list, deduplicated by
- * canonical root, with entries that are no longer a folder dropped (a
- * remembered path that a regular file has since replaced is not a project
- * either). One that cannot be read at all (permissions, a dead mount) is not
- * opened but stays remembered, since nothing says it is gone. The recent list
+ * The folders to reopen at launch (`roots`, the one to show last): the
+ * remembered list, deduplicated by canonical root, with entries that are no
+ * longer a folder dropped and forgotten (`missing`; a remembered path that a
+ * regular file has since replaced is not a project either). One that cannot
+ * be read at all (`unreadable`: permissions, a dead mount) is not opened but
+ * stays remembered, since nothing says it is gone. The recent list
  * is pruned the same way, silently: nothing asked for those. Both lists are
  * written back whenever that changed them.
  */
@@ -214,11 +203,7 @@ export const readRememberedDesktopProjects = Effect.fn(
   );
   yield* records.replace(remembered.kept);
   yield* records.replaceRecent(Arr.difference(recent.kept, remembered.kept));
-  return {
-    roots: remembered.roots,
-    missing: remembered.missing,
-    unreadable: remembered.unreadable,
-  } satisfies RememberedDesktopProjects;
+  return remembered;
 });
 
 /**

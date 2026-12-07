@@ -324,7 +324,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         trace.thinking.finalize(reasoning === '' ? undefined : reasoning);
         trace.output.finalize(text);
         yield* saveDebug(turn, 'response', invocation, bound);
-        const usage = priceTurnUsage(bound, turn.usage, responseTimeMs);
+        const usage = priceTurnUsage(bound, turn.usage);
         const responseId = randomUUID();
         const registry = (yield* ScopedRef.get(run.steps))?.tools.registry;
         const calls = localCallsOf(turn.content).map((call) =>
@@ -603,9 +603,7 @@ export const modelInvokerLayer = (): Layer.Layer<
               }
             : null;
         const usage =
-          billed === null
-            ? null
-            : priceTurnUsage(bound, billed.usage, billed.responseTimeMs);
+          billed === null ? null : priceTurnUsage(bound, billed.usage);
         if (billed !== null)
           yield* reportUsage(
             usageLog,
