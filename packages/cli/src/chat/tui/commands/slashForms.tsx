@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { platform } from 'node:os';
 import { Box, Text, useInput, useWindowSize } from 'ink';
 import { joinFacts } from '@texra-ai/worldline/schemas';
@@ -29,9 +29,14 @@ export function appendSlashCommandEcho(
   if (!commands.shouldRedact(line)) appendLocalUserTranscript(line.trim());
 }
 
-const CLIPBOARD_TOOL: Partial<Record<NodeJS.Platform, string>> = {
-  darwin: 'pbcopy',
-  win32: 'clip',
+/** The tools that take clipboard text on stdin, in the order they are tried. */
+const CLIPBOARD_TOOLS: Partial<
+  Record<NodeJS.Platform, ReadonlyArray<readonly [string, ...string[]]>>
+> = {
+  darwin: [['pbcopy']],
+  win32: [['clip']],
+  // Wayland, then X11, as the image paste reads them.
+  linux: [['wl-copy'], ['xclip', '-selection', 'clipboard']],
 };
 
 /**
@@ -42,13 +47,26 @@ const CLIPBOARD_TOOL: Partial<Record<NodeJS.Platform, string>> = {
  */
 function copyToClipboard(text: string): void {
   writeTerminalSequence(osc(`52;c;${Buffer.from(text).toString('base64')}`));
-  const child = execFile(
-    CLIPBOARD_TOOL[platform()] ?? 'wl-copy',
-    () => undefined,
-  );
-  // A missing tool must not crash the TUI; OSC 52 above is the fallback.
-  child.stdin?.on('error', () => undefined);
-  child.stdin?.end(text);
+  const [first, ...later] = CLIPBOARD_TOOLS[platform()] ?? [];
+  if (first) pipeToFirstTool(text, first, later);
+}
+
+function pipeToFirstTool(
+  text: string,
+  [command, ...args]: readonly [string, ...string[]],
+  later: ReadonlyArray<readonly [string, ...string[]]>,
+): void {
+  // wl-copy and xclip stay behind to serve the selection, holding any output
+  // pipe open, so only stdin is one.
+  const child = spawn(command, args, { stdio: ['pipe', 'ignore', 'ignore'] });
+  // A missing tool must not crash the TUI: the next one is tried, and OSC 52
+  // above is the fallback when none is installed.
+  child.on('error', () => {
+    const [next, ...rest] = later;
+    if (next) pipeToFirstTool(text, next, rest);
+  });
+  child.stdin.on('error', () => undefined);
+  child.stdin.end(text);
 }
 
 /** Submit-side busy/finished surface for the active registered form. */
