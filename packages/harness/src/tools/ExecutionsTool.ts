@@ -42,7 +42,7 @@ import {
   serializeFilteredConfig,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import type { SessionView } from '@shared/session/sessionView';
+import { childRuns, type SessionView } from '@shared/session/sessionView';
 import { formatConversation } from '@shared/transcript/conversationFormat';
 import { assertNoParentTraversal } from '@tools/pathResolution';
 import { entryExists } from '@utils/files/fsEntryExists';
@@ -444,7 +444,7 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* (
 
   // The runs the view lists under it, in its own child ordering: a detached
   // or deleted child has already left `childIds`.
-  const children = run.childIds.flatMap((id) => view.runs.get(id) ?? []);
+  const children = childRuns(view, run);
   if (children.length > 0) {
     lines.push('', `Children (${children.length}):`);
     for (const child of children) {

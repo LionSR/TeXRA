@@ -13,9 +13,7 @@ import { Result, Schema, Struct } from 'effect';
 
 import { type Continuation, type TurnResult } from '@texra-ai/llm';
 import {
-  addUsage,
   CommitOrdinalSchema,
-  NO_USAGE,
   type CommitOrdinal,
   type HookOutcomes,
   type DeclinableUsageRoute,
@@ -23,7 +21,6 @@ import {
   type PositionAt,
   type ModelFailure,
   type RunId,
-  type TokenUsageStats,
   type SessionRow,
   type SessionRowDraft,
 } from '@shared/schemas';
@@ -142,8 +139,6 @@ export type RunState = Omit<RunRowState, 'at'> &
     /** The `seq` of the latest `run.position`: a position before the
      *  activation leaves the loop resuming ({@link isResuming}). */
     readonly steppedAt: number | null;
-    /** The priced usage summed from its `response` and `context.edit` rows. */
-    readonly usage: TokenUsageStats;
     /** The turn compacted for a request the window could not hold. */
     readonly overflowCompacted: boolean;
     /** The latest `tools.offered` row's set; `null` before the first. */
@@ -207,7 +202,6 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   pendingResponse: null,
   activatedAt: null,
   steppedAt: null,
-  usage: NO_USAGE,
   ...NO_FACTS,
   overflowCompacted: false,
   offeredTools: null,
@@ -390,7 +384,6 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
         // The next step renders the system text again, every change in it.
         offeredSystem: null,
         offeredContext: null,
-        usage: addUsage(state.usage, compaction?.usage ?? null),
         contextEdits: agent ? waiting : state.contextEdits,
         countStale:
           state.countStale ||

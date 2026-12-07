@@ -5,6 +5,7 @@ import {
   planOf,
   formatResultCount,
   type RunView,
+  topRuns,
 } from '@texra-ai/worldline/schemas';
 import { type Session } from '@texra-ai/worldline';
 import { loadModelOptions } from '@texra/model/modelOptions';
@@ -118,16 +119,9 @@ function requestCliSessionCompaction(runSession: Session): Effect.Effect<void> {
 /** The root tasks this window can resume that no process holds and that
  *  did not end, newest first. */
 function interruptedTasks(): RunView[] {
-  // `order` is the top-level runs, newest first.
-  const view = currentView();
-  return view.order.flatMap((id) => {
-    const run = view.runs.get(id);
-    return run !== undefined &&
-      isInterrupted(run) &&
-      run.actions.includes('resume')
-      ? [run]
-      : [];
-  });
+  return topRuns(currentView()).filter(
+    (run) => isInterrupted(run) && run.actions.includes('resume'),
+  );
 }
 
 /**

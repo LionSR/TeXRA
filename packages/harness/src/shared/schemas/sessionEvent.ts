@@ -18,7 +18,7 @@
  * the view update and the transport stay free of `@agent/*`. Nothing checks
  * that edge; `shared/` imports no `@agent/*` module by convention.
  */
-import { Schema, Struct, Tuple } from 'effect';
+import { absurd, Schema, Struct, Tuple } from 'effect';
 
 import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import { RunIdSchema, type RunId } from './identifiers';
@@ -37,7 +37,7 @@ import {
 } from './request';
 import { RunIdentitySchema } from './runIdentity';
 import { RunBindingSchema } from './runInput';
-import { TokenUsageStatsSchema } from './usage';
+import { TokenUsageStatsSchema, type TokenUsageStats } from './usage';
 import {
   RunPositionPayloadSchema,
   ContextEditPayloadSchema,
@@ -495,6 +495,45 @@ export function pendingKeyOf(
     default:
       return null;
   }
+}
+
+/** The kinds of row a model call's spend is recorded on: {@link pricedUsage}
+ *  has a case for each, which the compiler checks. */
+export const PRICED_ROW_TYPES = Object.freeze([
+  'model.message',
+  'context.edit',
+  'run.description',
+] as const);
+const PRICED_KINDS: readonly string[] = PRICED_ROW_TYPES;
+const isPricedRow = (
+  row: SessionRow,
+): row is Extract<SessionRow, { type: (typeof PRICED_ROW_TYPES)[number] }> =>
+  PRICED_KINDS.includes(row.type);
+
+/** The spend `event` records, the one reading of it for the store's `usage`
+ *  projection, the `usage` display row and a run's end: its counts, cost,
+ *  route and plan. None for a
+ *  row that records no spend: a `model.message` that is neither a response
+ *  nor a failure, a failure the provider did not bill, a title a person
+ *  gave. */
+export function pricedUsage(event: SessionRow): TokenUsageStats | null {
+  if (!isPricedRow(event)) return null;
+  let priced;
+  switch (event.type) {
+    case 'model.message':
+      if (event.payload.kind === 'response' || event.payload.kind === 'failed')
+        priced = event.payload.usage;
+      break;
+    case 'context.edit':
+      if (event.payload.cause === 'compaction') priced = event.payload.usage;
+      break;
+    case 'run.description':
+      priced = event.usage;
+      break;
+    default:
+      return absurd(event);
+  }
+  return priced ?? null;
 }
 
 /** Every `AgentEvent` case but the chunk: each is stored as a row of its run. */

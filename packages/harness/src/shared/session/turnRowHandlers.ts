@@ -17,11 +17,7 @@
 import { Result } from 'effect';
 
 import { assistantMessageFromResult } from '@texra-ai/llm';
-import {
-  addUsage,
-  type DispatchFacts,
-  type ScriptCallPayload,
-} from '@shared/schemas';
+import { type DispatchFacts, type ScriptCallPayload } from '@shared/schemas';
 import { byId, copyById, ownCopy, type BatchCopies } from './runRows';
 import {
   callKey,
@@ -202,7 +198,6 @@ const MESSAGE_HANDLERS: {
         ...updated,
         lastError: asked ? p.error : state.lastError,
         continuation: next.kind === 'unchain' ? null : state.continuation,
-        usage: addUsage(state.usage, p.usage ?? null),
       });
     }),
   response: (state, p, copies) =>
@@ -219,7 +214,6 @@ const MESSAGE_HANDLERS: {
         lastTurn: p.turn,
         answer: turnText(p.turn) || state.answer,
         countStale: false,
-        usage: addUsage(state.usage, p.usage),
         finalTool: state.finalTool?.owed
           ? { ...state.finalTool, owed: false }
           : state.finalTool,

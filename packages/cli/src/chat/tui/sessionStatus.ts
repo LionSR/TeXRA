@@ -5,6 +5,7 @@ import {
   runBypasses,
   type TokenUsageStats,
   type UsageRoute,
+  childRuns,
 } from '@texra-ai/worldline/schemas';
 import { OWN_API_KEYS, usageRouteBadge } from '@ui/copy/modelAccess';
 import { formatApprovalPolicy } from '@ui/copy/approvalPolicy';
@@ -69,12 +70,9 @@ export function taskCostStatus(
   return {
     total: root.treeUsage,
     own: root.usage,
-    agents: root.childIds.flatMap((childId) => {
-      const child = view.runs.get(childId);
-      return child === undefined || isEmptyUsage(child.treeUsage)
-        ? []
-        : [{ label: child.label, usage: child.treeUsage }];
-    }),
+    agents: childRuns(view, root)
+      .filter((child) => !isEmptyUsage(child.treeUsage))
+      .map((child) => ({ label: child.label, usage: child.treeUsage })),
   };
 }
 
