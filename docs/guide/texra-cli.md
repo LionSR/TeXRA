@@ -415,17 +415,17 @@ texra history list --output-format ndjson
 Text output prints one tab-separated row per task, with no header line:
 
 ```text
-<id>    <timestamp>    <name>    <status>    <subject>
+<id>    <timestamp>    <name>    <status>    <title>
 ```
 
 The name is the task's label (a program's name or the chat label), and the
-subject is the first input file's name, or the task title if there is no input
-file, or `-`.
+title is the one `/resume`, `texra tasks list` and the windows show: the one
+you gave the task, else the generated one, else the name.
 
 The NDJSON form is stable for scripts under the version 3 contract above.
 Each line has kind `history-entry` and contains the same task entry object used
 by JSON output, with the terminal `outcome` set to `completed`, `cancelled`, or
-`failed` (`null` when none was recorded) and a `continues` boolean indicating
+`failed` (`null` when none was recorded), the `title` the text row shows, and a `continues` boolean indicating
 whether `texra resume` can continue it. The text status column matches the Tasks view (`Completed`, `Stopped`, `Error`, or `No outcome`), plus `(can continue)` or `(can resume)` when resumable.
 
 Inspect, export, or delete tasks:

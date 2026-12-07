@@ -9,17 +9,12 @@ import {
   listResumableCliHistoryEntries,
   type CliHistoryEntry,
 } from '@cli/runtime/history';
-import { formatCliHistorySubject } from '@cli/runtime/historyLabels';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
 import { rootRunId } from '../state/cliState';
 import { AsyncListForm } from './_shared/ListForm';
 import type { Session } from '@texra-ai/worldline';
-import {
-  collapseWhitespace,
-  type RunId,
-  joinFacts,
-} from '@texra-ai/worldline/schemas';
+import { type RunId, joinFacts } from '@texra-ai/worldline/schemas';
 
 interface ResumeListFormProps {
   /** The session whose stored runs the listing reads: the chat's, here or
@@ -28,13 +23,6 @@ interface ResumeListFormProps {
   readonly availableRows: number;
   readonly onSelect: (value: RunId) => void;
   readonly onClose: () => void;
-}
-
-/** A task goes by its title: the user's, else the model's, else what it is
- *  about; the id stays for `texra resume <id>` and never labels a row. */
-function resumeEntryLabel(entry: CliHistoryEntry): string {
-  const title = entry.description && collapseWhitespace(entry.description);
-  return title || formatCliHistorySubject(entry, entry.agent);
 }
 
 function resumeEntryDescription(entry: CliHistoryEntry): string {
@@ -65,7 +53,8 @@ export function ResumeListForm(props: ResumeListFormProps): React.JSX.Element {
       list={(entries) => ({
         items: entries.map((entry) => ({
           value: entry.id,
-          label: resumeEntryLabel(entry),
+          // A task goes by its title; the id stays for `texra resume <id>`.
+          label: entry.title,
           description: resumeEntryDescription(entry),
           disabled: entry.continuation.kind !== 'continues',
         })),

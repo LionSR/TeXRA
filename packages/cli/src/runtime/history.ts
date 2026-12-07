@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { Effect } from 'effect';
 
 import {
+  collapseWhitespace,
   isRunId,
   programOf,
   RUN_OUTCOME,
@@ -21,7 +22,6 @@ import { formatBytes } from '@ui/copy/format';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 import type { RunStatusKey } from '@texra/shared/session/runStatusKey';
 
-import { formatCliHistorySubject } from './historyLabels';
 import { CliUsageError } from './platform/cliContext';
 import {
   createConversationPreview,
@@ -47,9 +47,16 @@ export interface CliHistoryEntry {
    *  independent of `outcome`: a failed run can continue. Resume surfaces
    *  show a blocked run's cause. */
   readonly continuation: AgentRunListingEntry['continuation'];
+  /** What every surface names the run by (`RunView.title`): the user's
+   *  title, else the model's, else its agent's label; on one line. */
+  readonly title: string;
+  /** Its first input file's name, `-` with none: a field of the JSON
+   *  entry, which no surface titles a task by. */
   readonly inputBasename: string;
   /** A program's run, or a chat. */
   readonly kind: 'task' | 'chat';
+  /** The user's or the model's title, absent before either: a field of the
+   *  JSON entry; surfaces read `title`. */
   readonly description?: string;
 }
 
@@ -176,7 +183,13 @@ export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
     );
     return listed.map((entry) => {
       const run = view.runs.get(entry.id);
-      return toCliHistoryEntry(entry, run ? runStatus(run).key : entry.outcome);
+      return toCliHistoryEntry(
+        entry,
+        run ? runStatus(run).key : entry.outcome,
+        // A listed run the view holds nothing of is titled as the view
+        // would title it.
+        run?.title ?? (entry.description || entry.record.label),
+      );
     });
   },
 );
@@ -257,7 +270,7 @@ export function formatCliHistoryText(
         entry.timestamp,
         entry.agent,
         historyStanding(entry),
-        formatCliHistorySubject(entry, '-'),
+        entry.title,
       ].join('\t'),
     )
     .join('\n');
@@ -380,10 +393,10 @@ export function formatCliHistoryDetailsText(
 function toCliHistoryEntry(
   entry: AgentRunListingEntry,
   statusKey: RunStatusKey | null,
+  title: string,
 ): CliHistoryEntry {
   const config = entry.record;
   const firstInputFile = config.inputFiles.at(0);
-  const inputBasename = firstInputFile ? path.basename(firstInputFile) : '-';
   return {
     id: entry.id,
     timestamp: entry.timestamp,
@@ -393,7 +406,8 @@ function toCliHistoryEntry(
     outcome: entry.outcome,
     statusKey,
     continuation: entry.continuation,
-    inputBasename,
+    title: collapseWhitespace(title),
+    inputBasename: firstInputFile ? path.basename(firstInputFile) : '-',
     kind: runKindOf(config),
     description: entry.description,
   };
