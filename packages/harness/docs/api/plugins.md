@@ -1632,7 +1632,8 @@ A plugin's process-lifetime services (its `processLayer`): built
 when the plugin is switched on or first pinned, released when it is
 switched off and no step uses it. `ROut` is what it
 serves its own plugin's code (`definePlugin`); the table holds it erased.
-Work it must finish before the process ends is its layer's finalizer.
+Work it must finish before the process ends is its layer's finalizer,
+which runs after the sessions have closed.
 
 ```ts
 type ProcessPluginLayer<ROut = never> = Layer.Layer<

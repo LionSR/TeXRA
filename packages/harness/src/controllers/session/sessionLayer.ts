@@ -353,7 +353,7 @@ export type NodeServices =
 
 /** The process services and the {@link SessionMap} (one session per storage
  *  root), which the public `processLayer` serves its `Sessions` over, with
- *  the catalog's owner its shutdown drains and the project stores and the
+ *  the catalog's owner its sessions take their tools from and the project stores and the
  *  process's identity that its cold reads take; `processLayer`'s type serves
  *  none of them. The table is the one that composition validated. The
  *  filesystem, path and child-process spawner are whoever builds the
