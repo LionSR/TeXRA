@@ -303,7 +303,7 @@ export class LaTeXTab extends TexraSignalElement {
         .label=${COPY_INSTALL_COMMAND}
       ></copy-button>
       ${renderLabeledActionButton({
-        icon: 'terminal',
+        icon: ACTION_ICON.runInTerminal,
         text: PLUGINS_PAGE.installInTerminal,
         kind: 'secondary',
         title,

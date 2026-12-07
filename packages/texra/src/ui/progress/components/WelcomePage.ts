@@ -298,7 +298,7 @@ export class WelcomePage extends TexraElement {
         adding
           ? this.renderWay({
               id: 'onboardingApiKeyButton',
-              icon: 'key',
+              icon: ACTION_ICON.apiKey,
               name: OWN_API_KEYS.label,
               detail: ONBOARDING_CHOICE_API_KEY.description,
               action: 'Add a key',

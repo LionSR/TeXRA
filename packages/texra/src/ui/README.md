@@ -88,12 +88,15 @@ supervise each step. Every surface serves one of these:
   - `.is-link` is prose weight, underlined.
 - **One icon per action.** The same action shows the same icon on every
   host, and a button reads it from `ACTION_ICON` (`copy/actionIcons.ts`):
-  add, copy, delete what is stored, dismiss or remove from a list, export,
-  more, open outside TeXRA (a web page, a folder in the file manager),
-  refresh, rename, reset to a default, retry or restart, search, settings,
-  stop. Going to something inside TeXRA never draws the open-outside icon.
+  add, an API key, copy, delete what is stored, dismiss or remove from a
+  list, export, fork, a guide, more, open outside TeXRA (a web page, a
+  folder in the file manager), refresh, rename, reset to a default, retry
+  or restart, run in a terminal, search, settings, sign in, stop. Going to
+  something inside TeXRA never draws the open-outside icon.
   A desktop button that runs a command reads `desktopCommandIcon`, as the
-  palette does. An error or failure notice is `circle-exclamation`, a
+  palette does; a command that opens a view, and that view's empty state,
+  read the view's icon from `WORKBENCH_KIND_META`
+  (`packages/desktop/src/shared/desktopShellState.ts`). An error or failure notice is `circle-exclamation`, a
   warning `triangle-exclamation` (`TONE_GLYPH`, `copy/runStatus.ts`). A log
   level's icon and word come from `copy/logLevels.ts`, a run status's from
   `copy/runStatus.ts`.

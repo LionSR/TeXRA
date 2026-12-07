@@ -32,6 +32,7 @@ import {
   ACCOUNT_ROW_LABEL,
   SUBSCRIPTION_AUTH_COPY,
 } from '@ui/copy/accountAuth';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import {
@@ -174,7 +175,7 @@ export class SubscriptionSection extends TexraSignalElement {
                         }),
                     })
                   : renderLabeledActionButton({
-                      icon: 'right-to-bracket',
+                      icon: ACTION_ICON.signIn,
                       text: copy.signInLabel,
                       kind: 'primary',
                       onClick: () =>

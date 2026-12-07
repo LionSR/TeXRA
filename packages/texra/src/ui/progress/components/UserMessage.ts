@@ -32,6 +32,7 @@ import {
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 
 // Local imports - formatter helpers
 import { renderMarkdownHtml } from '../formatters/markdownRenderer';
@@ -223,7 +224,7 @@ export class UserMessage extends LitElement {
             row.forkAt !== undefined && !isStructuredDelivery
               ? renderIconActionButton({
                   id: 'user-message-fork-button',
-                  icon: 'code-branch',
+                  icon: ACTION_ICON.fork,
                   label: TASK_ACTIONS.forkFromHere,
                   tooltip: TASK_ACTIONS.forkFromHere,
                   className: 'user-message-fork',

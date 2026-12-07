@@ -19,6 +19,7 @@ import { toElectronAccelerator } from './accelerators';
 import type { OsPlatform } from '@texra/shared/osPlatform';
 import { DESKTOP_SHELL_COMMANDS } from './desktopShellMessages.js';
 import type { DesktopPush } from './desktopOutboundMessages.js';
+import { WORKBENCH_KIND_META } from './desktopShellState';
 
 export const DESKTOP_LOCAL_COMMANDS = Object.freeze({
   SHOW_LOGS: 'texra.desktop.showLogs',
@@ -162,12 +163,12 @@ const DESKTOP_COMMAND_ICONS = {
   [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: 'folder-open',
   [DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT]: 'folder',
   'texra.showMainView': ACTION_ICON.add,
-  [DESKTOP_LOCAL_COMMANDS.SHOW_LOGS]: 'file-lines',
+  [DESKTOP_LOCAL_COMMANDS.SHOW_LOGS]: WORKBENCH_KIND_META.logs.icon,
   [DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER]: ACTION_ICON.openExternal,
   'texra.showDashboard': ACTION_ICON.settings,
-  [DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR]: 'terminal',
-  [DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL]: 'folder-tree',
-  [DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS]: 'book',
+  [DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR]: WORKBENCH_KIND_META.terminal.icon,
+  [DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL]: WORKBENCH_KIND_META.files.icon,
+  [DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS]: ACTION_ICON.guide,
 } as const satisfies Record<
   Exclude<DesktopCommandId, SettingsTabCommandId>,
   IconName

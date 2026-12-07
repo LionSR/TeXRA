@@ -16,6 +16,8 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { formatDesktopAccelerator } from '../shared/accelerators';
 import type { OsPlatform } from '@texra/shared/osPlatform';
 import {
+  DESKTOP_LOCAL_COMMANDS,
+  desktopCommandIcon,
   dispatchDesktopCommand,
   paletteEntries,
   type DesktopCommandActions,
@@ -315,7 +317,7 @@ export function createDesktopCommandPalette({
       entries: projects.map(({ key, name }) => ({
         id: key,
         label: name,
-        icon: 'folder',
+        icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT),
         category: 'Open projects',
         run: () => select(key),
       })),

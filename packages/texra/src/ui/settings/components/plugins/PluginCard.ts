@@ -193,7 +193,7 @@ export class PluginCard extends TexraElement {
       case 'command':
         return renderLabeledActionButton({
           id: `plugin-install-btn-${item.id}`,
-          icon: 'terminal',
+          icon: ACTION_ICON.runInTerminal,
           text: PLUGINS_PAGE.installInTerminal,
           tooltip: action.command,
           kind: 'primary',
@@ -202,7 +202,7 @@ export class PluginCard extends TexraElement {
       case 'auth':
         return renderLabeledActionButton({
           id: `plugin-auth-btn-${item.id}`,
-          icon: 'right-to-bracket',
+          icon: ACTION_ICON.signIn,
           text: PLUGINS_PAGE.signIn,
           tooltip: action.command,
           kind: auxiliaryKind,
@@ -428,7 +428,8 @@ export class PluginCard extends TexraElement {
           ${
             authNote
               ? html`<span class="plugin-auth-note"
-                  >${waIcon('key')} <bdi dir="auto">${authNote}</bdi></span
+                  >${waIcon(ACTION_ICON.apiKey)}
+                  <bdi dir="auto">${authNote}</bdi></span
                 >`
               : nothing
           }

@@ -27,6 +27,7 @@ import {
   DESKTOP_LOG_COMMANDS,
   type DesktopSetLogMessage,
 } from '../shared/desktopLogMessages';
+import { WORKBENCH_KIND_META } from '../shared/desktopShellState';
 
 /**
  * One line of the desktop log file. The main process writes the structured
@@ -217,7 +218,7 @@ export function createLogsPane(): LogsPaneController {
       return renderLoadingState('Loading recent entries…');
     }
     return renderEmptyState({
-      icon: 'file-lines',
+      icon: WORKBENCH_KIND_META.logs.icon,
       title: 'No desktop log entries yet.',
       headingTag: 'h3',
       className: 'desktop-log-viewer-empty',
