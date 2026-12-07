@@ -113,8 +113,8 @@ export const pendingApprovalKindsByRun = computed(
  *  starts empty: the pending requests themselves are the session view's,
  *  closed by the runs they belong to. */
 export interface ApprovalSurface {
-  /** What hosts staged, by request id. */
-  readonly staged: ReadonlyMap<string, TuiRequest>;
+  /** The preview staged for each listed tool edit, by request id. */
+  readonly staged: ReadonlyMap<string, ToolEditPreviewRead>;
   /** Decided on this surface; hidden until the session view drops the
    *  fact. */
   readonly decided: ReadonlySet<string>;
@@ -160,14 +160,12 @@ export const attentionRequests = computed((): readonly PendingRequest[] => {
   return [...requests.filter(leads), ...requests.filter((r) => !leads(r))];
 });
 
-/** The payload the modal renders: the staged one when there is one, else the
- *  fact's, for the kinds that need nothing staged. */
+/** The payload the modal renders: the fact's, and a tool edit's with the
+ *  preview staged for it. */
 function presentedPayload(
   request: PendingRequest,
-  staged: ReadonlyMap<string, TuiRequest>,
+  staged: ReadonlyMap<string, ToolEditPreviewRead>,
 ): TuiRequest | undefined {
-  const entry = staged.get(request.requestId);
-  if (entry) return entry;
   const payload = request.payload;
   switch (payload.kind) {
     case 'bash':
@@ -177,9 +175,11 @@ function presentedPayload(
     case 'userQuestion':
     case 'pluginTrust':
       return payload;
-    case 'toolEdit':
-      // Presentable only once the host stages it with its preview.
-      return undefined;
+    case 'toolEdit': {
+      // Presentable only once its preview is staged.
+      const tui = staged.get(request.requestId);
+      return tui === undefined ? undefined : { ...payload, tui };
+    }
   }
   absurd(payload);
 }
@@ -249,16 +249,14 @@ function markDecided(requestId: string): void {
   pruneToLive(live, presentedOrder);
 }
 
-/**
- * Publish the presentation a host prepared for one listed request: the
- * payload the modal renders from here on, until the host drops it.
- */
+/** Publish the preview read for one listed tool edit, which its modal
+ *  shows from here on, until it is dropped. */
 export function stagePresentation(
   requestId: string,
-  payload: TuiRequest,
+  preview: ToolEditPreviewRead,
 ): void {
   stagedPresentations.set(
-    new Map(stagedPresentations.get()).set(requestId, payload),
+    new Map(stagedPresentations.get()).set(requestId, preview),
   );
 }
 
