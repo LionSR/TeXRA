@@ -39,7 +39,6 @@ import {
   Semaphore,
 } from 'effect';
 
-import { extractToolAttachments } from '@tools/core/toolAttachmentExtraction';
 import type { ScriptOp } from '@agent/codeSandbox/codeSandbox';
 import {
   ChildRuns,
@@ -59,6 +58,7 @@ import {
 import { SessionRoots } from '@platform/rootedFs';
 import {
   FinishedToolResultSchema,
+  ToolResultSchema,
   toJsonValue,
   type DispatchFacts,
   type ScriptCallPayload,
@@ -82,6 +82,7 @@ import {
   type ToolCallResult,
   type CallStatus,
 } from '@shared/session/inFlight';
+import { errorResult, failedCall } from '@tools/core/result';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
 import { checkOwnFacts, factRows } from '@tools/plugins';
 import type { Alongside } from '@shared/session/sessionEvents';
@@ -174,24 +175,6 @@ const issuedBy = (state: RunState, scriptCallId: string) =>
     ({ script, status }) =>
       script?.scriptCallId === scriptCallId ? [{ call: script, status }] : [],
   );
-
-/** A sanitized result as the run history stores it: `consumedFollowUps`
- *  (own rows) and `facts` dropped, `files` without their bytes, `diagnostics`
- *  narrowed to JSON; a non-JSON value here is a defect, refused not stored. */
-const storedResult = (result: ToolResult): ToolCallResult['result'] =>
-  Schema.decodeUnknownSync(FinishedToolResultSchema)(result);
-
-/** A tool call's failure as the model reads it: the tool's name and the
- *  failure's message, a schema failure's as its rendered issue tree. */
-const failureText = (toolName: string, error: unknown): string =>
-  error instanceof Schema.SchemaError
-    ? `${toolName}: Invalid parameters:\n${error.message}`
-    : `${toolName}: ${toErrorMessage(error)}`;
-
-const dispositionOf = (
-  result: Pick<ToolResult, 'status'>,
-): ToolCallResult['disposition'] =>
-  result.status === 'executed' ? 'executed' : 'failed';
 
 /** How long delivery waits on the provider to take the uploads, an
  *  optimisation for later rounds; the bytes are delivered either way. */
@@ -325,7 +308,7 @@ const skipCall = (
     call,
     Math.max(1, reached),
     {
-      disposition: 'skipped',
+      skipped: true,
       result: { status: 'error', error: reason },
       attachments: [],
     },
@@ -500,39 +483,43 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
           ),
         );
       if (failed.kind === 'refused') return yield* failed.rejection;
-      const message = failureText(
-        fact.toolName,
+      // The one writer of a failed call's text, whichever tool it was.
+      result = failedCall(
+        `${fact.toolName}: `,
         failed.kind === 'error' ? failed.error : failed.defect,
       );
-      result = { status: 'error', error: message.trim() || 'Tool run failed.' };
     }
   }
-  // A result the schema refuses becomes an error result the model can read;
-  // the projection of an error result cannot itself fail.
-  // A tool no loaded plugin offers states no fact: the check names it.
+  // The result decoded once, at the tool boundary: one the schema refuses,
+  // or a fact its tool may not state (a tool no loaded plugin offers states
+  // none), becomes an error result the model can read.
   const pluginId = dispatch.pluginOf.get(fact.toolName);
   const plugin =
     pluginId === undefined
       ? undefined
       : (yield* ToolRegistry).entries.get(pluginId);
   const checked = Result.try({
-    try: () =>
-      extractToolAttachments(result, (facts) =>
-        checkOwnFacts(fact.toolName, plugin, facts),
-      ),
+    try: () => {
+      const decoded = Schema.decodeUnknownSync(ToolResultSchema)(result);
+      if (decoded.status === 'executed')
+        checkOwnFacts(fact.toolName, plugin, decoded.facts ?? []);
+      return decoded;
+    },
     catch: toErrorMessage,
   });
-  const extracted = Result.isSuccess(checked)
+  const valid = Result.isSuccess(checked)
     ? checked.success
-    : extractToolAttachments({
-        status: 'error',
-        error: `${fact.toolName}: Tool returned an invalid result (${checked.failure})`,
-      });
+    : errorResult(
+        `${fact.toolName}: Tool returned an invalid result (${checked.failure})`,
+      );
+  const executedResult = valid.status === 'executed' ? valid : undefined;
   const { attachments, blobs } = yield* captureAttachments(
-    extracted.attachments,
+    executedResult?.files ?? [],
     roots.workspace,
   );
-  const sanitized = extracted.sanitizedResult;
+  // As the run history stores it: `consumedFollowUps` (own rows) and
+  // `facts` dropped, `files` without their bytes.
+  const stored = Schema.decodeUnknownSync(FinishedToolResultSchema)(valid);
   // A call that ends before its body starts (denied, or its tool not in
   // this run) has no intent to open its card: the card's `tool.start`
   // commits here, before the result that closes it.
@@ -547,11 +534,10 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
           ...(attempt > 1 ? { attempt } : {}),
         },
       ];
-  // An executed call's PostToolUse rows, the follow-ups its result answers
-  // and its facts about the run commit too.
-  const post = pre ? yield* pre.after(sanitized) : [];
-  const answered =
-    sanitized.status === 'executed' ? (sanitized.consumedFollowUps ?? []) : [];
+  // An executed call's PostToolUse rows (its hooks read the stored result),
+  // the follow-ups its result answers and its facts about the run commit too.
+  const post = pre ? yield* pre.after(stored) : [];
+  const answered = executedResult?.consumedFollowUps ?? [];
   yield* commit(
     call,
     [
@@ -560,8 +546,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
         call,
         attempt,
         {
-          disposition: dispositionOf(sanitized),
-          result: storedResult(sanitized),
+          result: stored,
           attachments,
         },
         true,
@@ -570,7 +555,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
       ...post,
       ...answered.map((id) => consumedRow(runId, id, 'answered')),
     ],
-    Effect.succeed(factRows(extracted.facts, runId)),
+    Effect.succeed(factRows(executedResult?.facts ?? [], runId)),
   );
 });
 
@@ -751,7 +736,6 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
       yield* inLane(op.seq, null, Effect.void);
       const result = answer();
       yield* commitResult(call, 1, {
-        disposition: dispositionOf(result),
         result,
         attachments: [],
       });

@@ -77,7 +77,6 @@ export const seedEditedFiles = (
           callId,
           attempt: 1,
           logId: null,
-          disposition: 'executed',
           result: {
             status: 'executed',
             output: 'written',

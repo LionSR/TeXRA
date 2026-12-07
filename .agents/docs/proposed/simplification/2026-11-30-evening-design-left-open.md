@@ -32,6 +32,9 @@ what would change it:
    from `program` to `leave` without a cast, and keeping a defect before
    the opening a defect, is a change to the registry's launch protocol, so
    it is its own change.
+   Landed 2026-12-07: `Launch<A, O, B, E>`, with `leave` reading the
+   opening's cause from `program`; a process child's launch fails with
+   its registration's errors.
 2. **The public ports stay `Error`.** `RunRecords` and `Session.listRuns`
    (`packages/harness/src/effect/sessionReads.ts`, `sessions.ts`), which a
    background service's session also implements; the plugin-facing

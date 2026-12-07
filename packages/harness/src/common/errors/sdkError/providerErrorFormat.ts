@@ -7,7 +7,7 @@ import {
 } from '@shared/schemas';
 import { extractErrorMessage } from '@utils/errors/errorMessage';
 
-import { AgentError, RouteUnavailable } from '../agentErrors';
+import { RouteUnavailable } from '../agentErrors';
 import { findInCauseChain, isDiskFullError } from '../errorPredicates';
 
 /**
@@ -46,9 +46,8 @@ const DISK_FULL_MESSAGE =
   'No space left on device. Free up disk space and try again.';
 
 /** What a failure is, decided once for every reader: a full disk (an
- *  errno), the model failure in the cause chain (as the run that ended on it
- *  recorded it, else llm's verdict or the missing route worded fresh), or
- *  anything else in its own words. */
+ *  errno), the model failure in the cause chain (llm's verdict, or the
+ *  missing route worded fresh), or anything else in its own words. */
 export function failureIn(
   err: unknown,
 ):
@@ -57,12 +56,11 @@ export function failureIn(
   | { readonly kind: 'unexpected'; readonly message: string } {
   if (isDiskFullError(err))
     return { kind: 'disk-full', message: DISK_FULL_MESSAGE };
-  const failure = findInCauseChain(err, (cause) => {
-    if (cause instanceof AgentError) return cause.failure;
-    return cause instanceof ModelError || cause instanceof RouteUnavailable
+  const failure = findInCauseChain(err, (cause) =>
+    cause instanceof ModelError || cause instanceof RouteUnavailable
       ? modelFailureOf(cause)
-      : undefined;
-  });
+      : undefined,
+  );
   return failure === undefined
     ? {
         kind: 'unexpected',

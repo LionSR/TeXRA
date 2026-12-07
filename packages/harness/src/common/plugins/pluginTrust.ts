@@ -64,28 +64,28 @@ import type { ConfiguredHook } from './hookConfig';
 export function rereadPlugin(
   plugin: InstalledPlugin,
 ): Effect.Effect<ResolvedPlugin, PluginError, FileSystem.FileSystem> {
-  return readPlugin(plugin.path, {
-    name: plugin.name,
-    version: plugin.version,
-    description: plugin.description,
-    skills: plugin.skills.map((skill) => path.relative(plugin.path, skill)),
-  });
+  return readPlugin(plugin.path, plugin);
 }
 
-/** The trust decision the plugin needs now, its env digested under `key`,
- *  and what that digest read of what it runs. */
-const trustKey = (
+/**
+ * The recorded plugin as it is now: read from its folder, the trust
+ * decision it needs (`key`, its servers' env values digested under
+ * `envKey`), what that digest read of what it runs, and whether the user
+ * trusts it as it is. The one reading the review, a listing and a load
+ * share.
+ */
+const readNow = Effect.fnUntraced(function* (
   record: InstalledPlugin,
-  plugin: ResolvedPlugin,
-  key: string,
-) =>
-  Effect.map(pluginDigest(record.path, plugin, key), ({ digest, runs }) => ({
-    key: { version: plugin.version ?? null, digest } satisfies PluginTrust,
-    runs,
-  }));
-
-const trusts = (record: InstalledPlugin, key: PluginTrust) =>
-  record.trust?.version === key.version && record.trust.digest === key.digest;
+  envKey: string,
+) {
+  const plugin = yield* rereadPlugin(record);
+  const { digest, runs } = yield* pluginDigest(record.path, plugin, envKey);
+  const key: PluginTrust = { version: plugin.version ?? null, digest };
+  const trusted =
+    record.trust?.version === key.version && record.trust.digest === digest;
+  return { record, plugin, key, runs, trusted };
+});
+type PluginNow = Effect.Success<ReturnType<typeof readNow>>;
 
 /** The per-install key env values are digested under, as a plugin error. */
 const envKeyOf = (stores: Pick<SettingsStores, 'globalState'>) =>
@@ -233,11 +233,10 @@ const readRecorded = Effect.fn('pluginTrust.readRecorded')(function* (
   const record = yield* Effect.fromResult(
     findInstalled(yield* readInstalled(env), name),
   );
-  const plugin = yield* rereadPlugin(record);
-  if (plugin.code.length > 0)
-    return yield* new PluginError({ message: codeRejection(name, plugin) });
-  const { key, runs } = yield* trustKey(record, plugin, yield* envKeyOf(env));
-  return { record, plugin, key, runs };
+  const now = yield* readNow(record, yield* envKeyOf(env));
+  if (now.plugin.code.length > 0)
+    return yield* new PluginError({ message: codeRejection(name, now.plugin) });
+  return now;
 });
 
 /** What trusting `record` as it is now (`key`, which read `runs`) asks. */
@@ -246,7 +245,7 @@ const reviewOf = Effect.fn('pluginTrust.reviewOf')(function* ({
   plugin,
   key,
   runs,
-}: Effect.Success<ReturnType<typeof readRecorded>>) {
+}: PluginNow) {
   const review: PluginReview = {
     name: record.name,
     version: key.version,
@@ -268,11 +267,10 @@ export const reviewPlugin = Effect.fn('reviewPlugin')(function* (
   env: PluginEnv,
 ) {
   const recorded = yield* readRecorded(name, env);
-  const { record, key } = recorded;
   return {
     review: yield* reviewOf(recorded),
-    trusted: trusts(record, key),
-    enabled: record.enabled,
+    trusted: recorded.trusted,
+    enabled: recorded.record.enabled,
   };
 });
 
@@ -288,8 +286,7 @@ export const enablePlugin = Effect.fn('enablePlugin')(function* <E, R>(
   confirm: (review: PluginReview) => Effect.Effect<boolean, E, R>,
 ) {
   const recorded = yield* readRecorded(name, env);
-  const { record, key } = recorded;
-  if (!trusts(record, key)) {
+  if (!recorded.trusted) {
     const accepted = yield* confirm(yield* reviewOf(recorded));
     if (!accepted) return 'declined' as const;
   }
@@ -297,7 +294,7 @@ export const enablePlugin = Effect.fn('enablePlugin')(function* <E, R>(
   yield* updateInstalled(env, name, (found) => ({
     ...found,
     enabled: true,
-    trust: key,
+    trust: recorded.key,
   }));
   return 'enabled' as const;
 });
@@ -337,8 +334,7 @@ export const listPlugins = Effect.fn('listPlugins')(function* (env: PluginEnv) {
     installed,
     (record): Effect.Effect<PluginListing, never, FileSystem.FileSystem> =>
       Effect.gen(function* () {
-        const plugin = yield* rereadPlugin(record);
-        const { key } = yield* trustKey(record, plugin, envKey);
+        const { plugin, trusted } = yield* readNow(record, envKey);
         const skillCount = yield* pluginSkillCount(record, plugin);
         return {
           ...record,
@@ -350,7 +346,7 @@ export const listPlugins = Effect.fn('listPlugins')(function* (env: PluginEnv) {
           programs: plugin.programs.loaded.map(({ name }) => name),
           mcpServers: plugin.mcpServers.map((server) => server.name),
           native: plugin.native,
-          trusted: trusts(record, key),
+          trusted,
           hooks: plugin.hooks.hooks,
           unsupportedHooks: plugin.hooks.unsupported,
           code: plugin.code,
@@ -426,16 +422,10 @@ export const readInstalledPluginLoad: (
       const reads = yield* Effect.forEach(
         enabled,
         (record) =>
-          Effect.map(
-            Effect.result(
-              Effect.gen(function* () {
-                const plugin = yield* rereadPlugin(record);
-                const { key } = yield* trustKey(record, plugin, envKey);
-                return { plugin, key };
-              }),
-            ),
-            (read) => ({ record, read }),
-          ),
+          Effect.map(Effect.result(readNow(record, envKey)), (read) => ({
+            record,
+            read,
+          })),
         { concurrency: 4 },
       );
       const [loadable, withheld] = Arr.partition(reads, ({ record, read }) => {
@@ -446,11 +436,11 @@ export const readInstalledPluginLoad: (
             `Plugin ${record.name} is not loaded: ${read.failure.message}`,
           );
         }
-        const { plugin, key } = read.success;
+        const { plugin, key, trusted } = read.success;
         if (plugin.code.length > 0) {
           return withhold(codeRejection(record.name, plugin));
         }
-        if (!trusts(record, key)) {
+        if (!trusted) {
           let change = 'what it ships or runs changed since you trusted it';
           if (record.trust === undefined)
             change = 'it is enabled but was never trusted';

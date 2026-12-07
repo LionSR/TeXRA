@@ -130,7 +130,7 @@ describe('createTestRunTrace script stage call the dispatcher skipped', () => {
       toolName: 'read_file',
       input: {},
     });
-    // The display row of a `tool.result` whose disposition is `skipped`:
+    // The display row of a `tool.result` marked `skipped`:
     // an error result with no name of its own.
     trace.emit({
       type: 'tool.end',

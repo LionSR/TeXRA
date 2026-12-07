@@ -30,39 +30,39 @@ owners. Landed:
   mutable `openingSystem` is gone (item 5 of the 2026-12-01 note).
 - The invoker's flag-forked `endedAs` is gone; a resume catches `RunLive`
   by its tag.
+- A launch's opening has its own error type: `Launch<A, O, B, E>`
+  gives `open` the opening's `O` and `run` and `end` the fiber's `E`, so
+  `RunRegistry.start` fails only with the opening's errors (or a
+  `LaunchRejection`); `leave` tells the launcher the opening's cause as
+  `program` saw it. `AgentRunError` became `AgentOpeningError`, derived
+  from the opening, and a process child's launch fails with its
+  registration's errors, not `Error` (2026-12-07).
+- A failed root's model failure is the run's error as the loop reported
+  it, no longer wrapped in an `AgentError` and classified back, and
+  logged once, by the invoker; `AgentError.failure` lost its last writer
+  and went. `endVerdict` answers `null` for a run the close cut and
+  `commitEnd` no longer raises a stop again after the end, so a run's end
+  fails only when the store refused it. A failed rebind is logged once,
+  as its attempt (2026-12-07).
 
 Open, in the order worth taking:
 
-1. **A launch's error type still names the run's and the end's errors.**
-   `Launch<A, E, B>` gives `open`, `run` and `end` one `E`
-   (`packages/harness/src/agent/runtime/runRegistry.ts:198`, `:206`), so
-   `start` (`:501`) is typed to fail with what only the fiber can fail
-   with. With the fiber gone from the answer, nothing outside the registry
-   reads the run's or the end's error any more, so the split (an opening
-   error for `open`, the fiber's own for `run` and `end`) is now a change
-   to the registry alone: `leave` answers the launcher from the fiber's
-   exit, and would read the opening's cause from `program` instead. Item 1
-   of the 2026-11-30 note's "The run program's failures"; its process-child
-   half (`processRun.ts` reading `Error` through the one `E`) goes with it.
-2. **A failed root's model failure is classified through a wrapper and
-   logged twice.** `endRun` wraps the loop's report failure in an
-   `AgentError` (`packages/harness/src/agent/runtime/AgentRunLifecycle.ts:172`)
-   only to classify it back (`:185`); the loop's report carries only a
-   `model` failure (`packages/harness/src/agent/runtime/loop/runLoop.ts:721`),
-   for which the round trip is the identity. The same failure is logged
-   by the invoker when no retry follows
-   (`packages/harness/src/agent/runtime/ModelInvoker.ts:585`) and again by
-   `endRun`'s `logSdkError` (`AgentRunLifecycle.ts:210`). Proposed: the
-   run's error is the report's failure as it stands, and only a thrown
-   failure is classified and logged at the end. Left because it removes a
-   log line a person may read.
-3. **A person's answer to a run nobody drives is held in memory.** Still as
+1. **A person's answer to a run nobody drives is held in memory.** Still as
    item 1 of `2026-12-02-evening-design-left-open.md`
    (`runRegistry.ts:268`, `:275`, `:283`; `loop/runLoop.ts:207`); it needs
    the decision that note names.
 
 Checked and left:
 
+- **`RunAdmissionClosed`, caught by no tag** (`runRegistry.ts`): merging it
+  into `RunStopped` would turn a closing session's launch into the
+  `LaunchRefused` that `launchFailure` (`effect/sessionPrograms.ts`) makes
+  of a stop, and a resume's into a refusal: a behavior change, not a merge.
+- **`registrationRows` refusing an existing run with `AgentError`**
+  (`agent/storage/runLifecycle.ts`) where every other refusal is a
+  `RunOpenRejected`: the CLI presents an `AgentError` launch failure and
+  sends any other to its crash path (`executeCli.ts`), so either merge
+  changes what a launch shows.
 - **The registry's `'open' | 'closing' | 'disposed'`**: refused on
   2026-12-03 (a suite pins the disposal wording); nothing changed.
 - **`RunRegistryInit`'s callbacks** (`runRegistry.ts:91`): `inSession`,
@@ -223,45 +223,27 @@ Landed:
 - The plugin manager, the diagnostics tool and `formatFileView` answer
   through `executed()`; `FileViewResult` is gone.
 
+- Landed 2026-12-07: the dispatch is the one writer of a failed call's
+  text (`failedCall`, `packages/harness/src/tools/core/result.ts`, also
+  read by the native-plugin host); `defineTool` lets a failure propagate
+  and keeps only its crash log, and an MCP call's arguments fail through
+  the same path.
+- Landed 2026-12-07: a result is projected to its row once; the hand
+  projection (`toolAttachmentExtraction.ts`) and `storedResult` are gone,
+  and the PostToolUse hooks read the stored shape.
+
 Open, in the order worth taking:
 
-1. **A failed call's text has two writers.** `defineTool`'s catch writes
-   `Invalid input:\n…` and falls back to `Tool execution failed.`
-   (`packages/harness/src/tools/core/definition.ts:128`, `:133`); the
-   dispatch's catch, for a tool that is not a `defineTool` (an MCP
-   server's tool, a native plugin's) or a guard that fails, writes
-   `<tool>: Invalid parameters:\n…` and `Tool run failed.`
-   (`packages/harness/src/agent/runtime/loop/toolUseDispatch.ts:188`,
-   `:507`). One wording, owned by the dispatch (the tool boundary), would
-   let `defineTool` fail with the error and keep only its crash log. It
-   changes what the model reads for one of the two paths, so it needs the
-   wording decided first.
-2. **A result is decoded twice on its way to its row.**
-   `extractToolAttachments`
-   (`packages/harness/src/tools/core/toolAttachmentExtraction.ts`, one
-   caller) decodes `ToolResultSchema` and strips `bytes` by hand, and
-   `storedResult` (`toolUseDispatch.ts:181`) decodes the result again with
-   `FinishedToolResultSchema`, which strips the same fields. The hand
-   projection also drops an empty attachment `description` (`:61`) that
-   the second decode would keep, and its `checkFacts` default (`:33`)
-   exists for the dispatch's fallback call (`toolUseDispatch.ts:527`),
-   which decodes an error literal only to get empty lists back. Proposed:
-   one decode at the tool boundary, with the PostToolUse hooks reading the
-   stored shape; check first whether a hook reads an attachment's
-   `bytes`.
-3. **The transcript restates the timeouts the tools enforce.**
-   `TOOL_DEFAULT_TIMEOUTS`
-   (`packages/harness/src/shared/transcript/toolRowModel.ts:333`) names the
-   `bash` and `executions` defaults, with an `executions` special case
-   (`:351`). The card a tool states (`definition.card`) could carry the
-   limit the tool applies, which would delete the table; it adds a field
-   to the `tool.intent` card, so it needs a row version and a decision on
-   whether a plugin's tool states one.
-4. **Three spellings of a finished script call.** The row read says
-   `completed` (`packages/harness/src/agent/runtime/scriptRun.ts:48`), the
-   tally `ok`, the stage `finished` (`scriptStage.ts:161`). The skip rule
-   is shared now; the words reach the model (`scriptCallsView`) and the
-   hosts, so unifying them is a copy decision.
+1. **The transcript restates the timeouts the tools enforce**
+   (`TOOL_DEFAULT_TIMEOUTS`, `packages/harness/src/shared/transcript/toolRowModel.ts`).
+   Rechecked 2026-12-07: a stated `card` replaces the transcript's derived
+   sections, so a limit on `bash`'s card would drop its sections. Carrying
+   it another way needs a definition hook, a `tool.intent` field and a row
+   version: no simpler than the table.
+2. **Three spellings of a finished script call.** Rechecked 2026-12-07:
+   the tally's `ok` is in the stored `ScriptTallySchema` and in the model's
+   text ("6 ok · …"), and the stage's `finished` is keyed in the UI copy.
+   A copy decision, as before.
 
 Checked and left:
 

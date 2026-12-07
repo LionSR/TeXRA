@@ -169,7 +169,7 @@ describe('run loop hooks', { timeout: REAL_RUN_TIMEOUT }, () => {
             // and the hook did not run again.
             expect(commandsAsked(storage, runId)).toEqual([original]);
             expect(rowsOf(storage, runId, 'tool.result')).toMatchObject([
-              { payload: { disposition: 'executed' } },
+              { payload: { result: { status: 'executed' } } },
             ]);
             expect(linesOf(effects)).toEqual(['rewritten']);
             expect(linesOf(hookRuns)).toEqual(['ran']);

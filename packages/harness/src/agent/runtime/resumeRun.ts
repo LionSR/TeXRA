@@ -30,7 +30,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import {
   type AgentLaunch,
-  type AgentRunError,
+  type AgentOpeningError,
   executeAgent,
   type ExecuteAgentOptions,
 } from './executeAgent'; // oxlint-disable-line import/no-cycle
@@ -122,7 +122,7 @@ export const resumeRun = (
   options: ResumeRunOptions,
 ): Effect.Effect<
   ResumeHandOff,
-  AgentRunError | RunAdmissionClosed,
+  AgentOpeningError | RunAdmissionClosed,
   RunRegistry
 > =>
   Effect.flatMap(RunRegistry, (runs) =>
@@ -163,7 +163,7 @@ export const resumeOwner = (
 ): Effect.Effect<
   | { readonly activated: RunId; readonly activation: CommitOrdinal }
   | { readonly failed: ResumeRefusal; readonly runId: RunId },
-  AgentRunError | RunAdmissionClosed,
+  AgentOpeningError | RunAdmissionClosed,
   RunRegistry
 > =>
   Effect.flatMap(resumeRun(runId, options), (answer) => {
@@ -230,7 +230,7 @@ export const openResume = Effect.fn('resumeRun.open')(function* (
   owner?: RunId,
 ): Effect.fn.Return<
   AgentLaunch,
-  ResumeNotOpened | AgentRunError,
+  ResumeNotOpened | AgentOpeningError,
   AgentRunServices
 > {
   const refuse = (answer: ResumeRefusalAnswer) =>

@@ -454,18 +454,5 @@ describe('applyRunRows', () => {
         response([{ ...toolTurn.calls[0], toolName: 'rm' }, toolTurn.calls[1]]),
       ),
     ).toBe(false);
-    // The delivered tool group takes its provider-facing status from the
-    // result, so a call the run recorded as failed carries an error result.
-    expect(
-      rowAccepted(toolTurn.result('call-a', { disposition: 'failed' })),
-    ).toBe(false);
-    expect(
-      rowAccepted(
-        toolTurn.result('call-a', {
-          disposition: 'failed',
-          result: { status: 'error', error: 'exit 1' },
-        }),
-      ),
-    ).toBe(true);
   });
 });

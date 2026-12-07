@@ -379,7 +379,7 @@ export const TURN_ROW_HANDLERS: {
             kind: 'finished',
             at: row.commit,
             attempt: p.attempt,
-            disposition: p.disposition,
+            ...(p.skipped === true && { skipped: true }),
             result: p.result,
             attachments: p.attachments,
           },

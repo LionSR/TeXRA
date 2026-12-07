@@ -664,8 +664,8 @@ type DecisionOf<K extends RequestKind> =
 
 ## DefinedTool
 
-A defined tool: plain data plus a `call` that validates and normalizes
-failures. An anonymous object type so the SDK's `.d.ts` inlines it.
+A defined tool: plain data plus a `call` that validates its input. An
+anonymous object type so the SDK's `.d.ts` inlines it.
 
 ```ts
 type DefinedTool<T, R = never, Name extends string = string> = Omit<
@@ -695,9 +695,10 @@ const definePlugin: <RProcess = never, RSession = never>(plugin: PluginDefinitio
 
 ## defineTool
 
-Define a tool: validate the model's input against `schema`, run `execute`,
-and turn ordinary failures into `{ status: 'error' }` feedback.
-Interruption, run history rejections and database write failures propagate.
+Define a tool: validate the model's input against `schema` and run
+`execute`. Every failure propagates; the run loop's dispatch turns an
+ordinary one into the call's error result, and a defect that is not a
+`ToolError` is logged here as the tool's crash.
 
 A tool whose `execute` succeeds with a `ToolResult` carrying a `value`
 hands a script that value in place of `{ output, summary }`; `returns`
@@ -750,7 +751,8 @@ type DefineToolOptions<
     card?: (input: T) => ToolCard | undefined;
     /** The run body. Succeed with the text the model reads back, or with a
      *  whole `ToolResult` for a summary, attachments or facts; fail with
-     *  an `Error` and the model reads its message as the tool's error. */
+     *  an `Error` and the model reads its message, after the tool's name,
+     *  as the call's error. */
     execute: (
       input: T,
     ) => Effect.Effect<ToolAnswer<NoInfer<V>> | string, Error, R>;
@@ -812,10 +814,10 @@ const emitAppSignal: <K extends AppSignal>(signal: K, payload: AppSignalPayloads
 ## errorResult
 
 Build a `status: 'error'` result literal. Reserved for call sites that
-cannot fail the tool's Effect with a `ToolError` (the usual way, which
-`defineTool` turns into the call's error): typically a caller that must keep
-running after reporting a partial per-item error. Prefer failing with
-`ToolError` whenever the call site can.
+cannot fail the tool's Effect with a `ToolError` (the usual way, which the
+run loop's dispatch turns into the call's error, {@link failedCall}):
+typically a caller that must keep running after reporting a partial
+per-item error. Prefer failing with `ToolError` whenever the call site can.
 
 ```ts
 function errorResult(
@@ -1012,8 +1014,9 @@ function isTransientHttpStatus(status: number): boolean
 Contract for tool implementations.
 `defineTool` provides the canonical implementation with schema validation.
 A tool fails with an `Error` (usually a `ToolError`) and the model reads its
-message as the call's error; a throw is a defect, which `defineTool` turns
-into a failed call and logs as a crash unless it is a `ToolError`.
+message as the call's error; a throw is a defect, which the run loop's
+dispatch turns into a failed call too, and `defineTool` logs as a crash
+unless it is a `ToolError`.
 
 ```ts
 interface ITool<E = Error, R = never> {

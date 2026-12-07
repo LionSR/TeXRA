@@ -1144,8 +1144,9 @@ plugin command, a settings page). The plugin keeps its own manifest
 (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`); this row is
 where it lives, whether it is
 enabled, the trust given to it, and what stands in for a manifest the
-plugin does not have (the marketplace entry's skill directories, version
-and description).
+plugin does not have (the marketplace entry's skill paths, version and
+description). What the plugin holds is read from its folder each time,
+never stored here.
 
 `name` takes the skill-name grammar, which also makes it a safe single path
 segment for the managed `plugins/<name>` directory. `commit` is set exactly
@@ -1153,7 +1154,7 @@ when the harness fetched the plugin with git and owns its directory; a local
 plugin is referenced in place and has none.
 
 ```ts
-const InstalledPluginSchema: Struct<{ readonly name: decodeTo<String, String, never, never>; readonly source: NonEmptyString; readonly ref: optional<NonEmptyString>; readonly commit: optional<String>; readonly path: NonEmptyString; readonly skills: $Array<NonEmptyString>; readonly version: optional<String>; readonly description: optional<String>; readonly enabled: Boolean; readonly trust: optional<Struct<{ readonly version: NullOr<String>; readonly digest: String; }>>; }>
+const InstalledPluginSchema: Struct<{ readonly name: decodeTo<String, String, never, never>; readonly source: NonEmptyString; readonly ref: optional<NonEmptyString>; readonly commit: optional<String>; readonly path: NonEmptyString; readonly version: optional<String>; readonly description: optional<String>; readonly skills: optional<$Array<String>>; readonly enabled: Boolean; readonly trust: optional<Struct<{ readonly version: NullOr<String>; readonly digest: String; }>>; }>
 ```
 
 ## isEmptyUsage

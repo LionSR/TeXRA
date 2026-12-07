@@ -409,26 +409,13 @@ export const ToolResultPayloadSchema = Schema.Struct({
    *  that is reported, not run (left untouched in a recovered response,
    *  after the turn's end, or when its script ended). */
   logId: Schema.NullOr(Schema.NonEmptyString),
-  /** How the call ended, read as a fact, never matched from the English
-   *  prose of an error message. */
-  disposition: Schema.Literals(['executed', 'failed', 'skipped']),
+  /** The call ended without its body running: reported after the turn's
+   *  end, untouched in a recovered response, of unknown outcome, or stopped
+   *  by its script's end. Read as a fact, never matched from the English
+   *  prose of its error result. Whether any other call executed is its
+   *  `result.status`. */
+  skipped: Schema.optional(Schema.Literal(true)),
   result: FinishedToolResultSchema,
   attachments: Schema.Array(FinishedAttachmentSchema),
-}).check(
-  Schema.makeFilter((p) => {
-    const issues: Schema.FilterIssue[] = [];
-    // Both directions. The provider-facing status of the delivered tool group
-    // is derived from `result.status` alone, so a call the run recorded as
-    // failed or skipped carrying an executed result is delivered to
-    // the model as a success.
-    if ((p.disposition === 'executed') !== (p.result.status === 'executed')) {
-      issues.push({
-        path: ['result'],
-        issue:
-          'An executed disposition requires an executed result, and every other disposition an error result.',
-      });
-    }
-    return issues;
-  }),
-);
+});
 export type ToolResultPayload = typeof ToolResultPayloadSchema.Type;

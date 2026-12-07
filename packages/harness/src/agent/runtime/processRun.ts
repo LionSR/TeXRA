@@ -18,8 +18,16 @@ import { Effect, Exit } from 'effect';
 
 import type { PlatformServices } from '@platform/processRuntime';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
-import { RunRegistry, type AgentRunServices } from '@agent/runtime/runRegistry';
-import { registerRun } from '@agent/storage/runLifecycle';
+import {
+  RunRegistry,
+  type AgentRunServices,
+  type LaunchRejection,
+} from '@agent/runtime/runRegistry';
+import {
+  type EndError,
+  registerRun,
+  type RegistrationError,
+} from '@agent/storage/runLifecycle';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { classifyAgentError } from './agentErrorClassification';
@@ -35,9 +43,8 @@ import {
   type RunRecord,
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
-import { SessionLog } from '@shared/session/runHistory';
+import { type CellError, SessionLog } from '@shared/session/runHistory';
 import type { NonStateDraft } from '@shared/session/sessionEvents';
-import { ensureError } from '@utils/errors/errorMessage';
 
 /** What one process turn reports as it returns. */
 export interface ProcessReport {
@@ -85,9 +92,8 @@ interface OpenedProcess {
 
 /**
  * The run's terminal, from every exit of its turn (a stop landing
- * mid-turn included, which stays the fiber's exit): the end every run
- * program commits (`commitEnd`), on the verdict every run program reads
- * (`endVerdict`). The end's transaction delivers the report; one that
+ * mid-turn included): the end every run program commits (`commitEnd`),
+ * on the verdict every run program reads (`endVerdict`). The end's transaction delivers the report; one that
  * never wrote fails the fiber, its terminal fact gone.
  */
 const endProcessChild = Effect.fnUntraced(
@@ -95,7 +101,7 @@ const endProcessChild = Effect.fnUntraced(
     runId: RunId,
     { turn }: OpenedProcess,
     exit: Exit.Exit<ProcessReport, Error>,
-  ): Effect.fn.Return<void, Error, AgentRunServices> {
+  ): Effect.fn.Return<void, EndError | CellError, AgentRunServices> {
     const verdict = yield* endVerdict(
       runId,
       Exit.map(exit, (report) =>
@@ -104,13 +110,14 @@ const endProcessChild = Effect.fnUntraced(
           : RUN_OUTCOME.FAILED,
       ),
     );
+    if (verdict === null) return;
     const { report, error, leading } = endingOf(
       runId,
       turn,
       exit,
       verdict.thrown,
     );
-    yield* commitEnd(exit, {
+    yield* commitEnd({
       runId,
       outcome: verdict.outcome,
       error: error ?? verdict.lost,
@@ -145,7 +152,7 @@ const endingOf = (
   runId: RunId,
   turn: ProcessTurn,
   exit: Exit.Exit<ProcessReport, Error>,
-  thrown: unknown,
+  thrown: Error | undefined,
 ): {
   readonly report: ChildRunDelivery | null;
   readonly error?: RunEnd['error'];
@@ -172,10 +179,9 @@ const endingOf = (
     };
   }
   if (thrown === undefined) return { report: null, leading: [] };
-  const error = ensureError(thrown);
   return {
-    report: turn.reportError(error),
-    error: classifyAgentError(error),
+    report: turn.reportError(thrown),
+    error: classifyAgentError(thrown),
     leading: [],
   };
 };
@@ -184,12 +190,17 @@ const endingOf = (
  * Launch a process child of the calling run on the session's registry: its
  * fiber registers it under the call, builds its turn around its trace and
  * runs it. Answers its run id once the registration committed, so a launch
- * that fails before the run exists fails here with no run behind it.
+ * that fails before the run exists fails here with no run behind it; the
+ * turn's own failure is the run's end, never the launch's.
  */
 export const launchProcessChild = Effect.fn('launchProcessChild')(function* (
   parent: NonNullable<RegisterRunOptions['parent']>,
   launch: ProcessChildLaunch,
-): Effect.fn.Return<RunId, Error, AgentRunServices> {
+): Effect.fn.Return<
+  RunId,
+  RegistrationError | CellError | LaunchRejection,
+  AgentRunServices
+> {
   const runId = generateRunId();
   const log = yield* SessionLog;
   const open = Effect.gen(function* () {

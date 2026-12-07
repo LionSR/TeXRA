@@ -31,14 +31,13 @@ layer(SessionGraph.hosted)('ConfigTools — update_config allowlist', (it) => {
         );
 
       const key = 'texra.model.useGoogleInteractionsServerState';
-      const result = yield* update(key, true);
+      const rejected = yield* Effect.flip(update(key, true));
 
-      assert.equal(result.status, 'error');
       // Rejected by the allowlist itself: the key fails the input's key
       // literals, not some other step of the call.
       assert.match(
-        result.error ?? '',
-        /^Invalid input:\nExpected "texra\.bib\.defaultPath" \| [^\n]*\n {2}at \["key"\]$/,
+        rejected.message,
+        /^Expected "texra\.bib\.defaultPath" \| [^\n]*\n {2}at \["key"\]$/,
       );
       assert.deepEqual(
         roots.config.inspect(key.slice('texra.'.length)),

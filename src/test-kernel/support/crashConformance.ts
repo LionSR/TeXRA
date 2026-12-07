@@ -115,6 +115,9 @@ const decodeFields = Schema.decodeUnknownSync(
 );
 const json = (row: Row) => decodeFields(JSON.parse(row.data));
 const payload = (row: Row) => decodeFields(json(row).payload);
+/** Whether a `tool.result` row's call executed: its result says so. */
+const executedResult = (row: Row) =>
+  decodeFields(payload(row).result).status === 'executed';
 // Decoders of the row fields the suite reads beyond its type.
 const followUpOf = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -248,7 +251,7 @@ function outcome(rows: readonly Row[], root: string) {
             (row) =>
               row.run === root &&
               row.type === 'tool.result' &&
-              payload(row).disposition === 'executed' &&
+              executedResult(row) &&
               !viewCalls.has(String(payload(row).callId)),
           )
           .map(
@@ -541,11 +544,7 @@ function violations(
     scriptCommands.has(String(callId));
   // The commands the resume executed, by the effect each appends.
   const commands = resumed
-    .filter(
-      (row) =>
-        payload(row).disposition === 'executed' &&
-        isCommand(payload(row).callId),
-    )
+    .filter((row) => executedResult(row) && isCommand(payload(row).callId))
     .map((row) =>
       String(payload(row).callId).includes('script') ? 'script' : 'batch',
     )
@@ -599,7 +598,7 @@ function violations(
   });
   const unapproved = resumed.filter(
     (row) =>
-      payload(row).disposition === 'executed' &&
+      executedResult(row) &&
       isCommand(payload(row).callId) &&
       !approvals.some(
         (approval) =>
@@ -652,7 +651,7 @@ function violations(
         (row) =>
           row.type === 'tool.result' &&
           payload(row).callId === payload(intent).callId &&
-          payload(row).disposition === 'skipped' &&
+          payload(row).skipped === true &&
           JSON.stringify(payload(row).result).includes('outcome is unknown'),
       ),
   );

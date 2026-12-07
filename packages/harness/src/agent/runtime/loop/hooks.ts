@@ -35,8 +35,8 @@ import {
   runsScript,
   type HookEvent,
   type HookOutcomePayload,
+  type FinishedToolResult,
   type ToolDefinition,
-  type ToolResult,
 } from '@shared/schemas';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 
@@ -424,8 +424,9 @@ export function stepHooks(
      * `schema` (the tool's): their `outcomes`, which the chain
      * (`toolGuard.ts`) decides on, and `fromHook`, which reads a rewrite as
      * the harness tool's input. `after` runs the call's `PostToolUse` once
-     * it executed, timed from `bodyStarts`, and returns the rows that commit
-     * with its result (none for a result that is not `executed`).
+     * it executed, timed from `bodyStarts`, on its result as the run history
+     * stores it, and returns the rows that commit with that result (none
+     * for a result that is not `executed`).
      */
     preToolUse: Effect.fn('Hooks.preToolUse')(function* (
       cell: Pick<RunCell, 'current'>,
@@ -466,7 +467,7 @@ export function stepHooks(
         startedAt = now;
       });
       const after = Effect.fn('Hooks.postToolUse')(function* (
-        result: ToolResult,
+        result: FinishedToolResult,
       ) {
         if (result.status !== 'executed') return [];
         const timed =

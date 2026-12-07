@@ -497,7 +497,8 @@ export const modelInvokerLayer = (): Layer.Layer<
        *  the retry `declines`. The new binding goes into force only once
        *  its `run.config` (its model and the routes it declines) has
        *  committed, as a model switch's does. A failed bind keeps the old
-       *  one, loudly. The turn's loop is the binding's one writer while it
+       *  one and fails the retry's attempt, which records and logs it
+       *  (`recordFailure`). The turn's loop is the binding's one writer while it
        *  runs, the switch at its model boundary the other, so a binding
        *  that already replaced `failed` is one the loop bound itself, and
        *  stands. */
@@ -517,26 +518,15 @@ export const modelInvokerLayer = (): Layer.Layer<
           return ScopedRef.set(
             run.model,
             Effect.gen(function* () {
-              const renewed = yield* access
-                .bind({
-                  modelId: failed.modelId,
-                  // A personal-key retry drops the route's overlay (window,
-                  // prices, PDF acceptance, Kimi endpoint) for the
-                  // catalog's.
-                  config: personal ? undefined : failed.config,
-                  backend: failed.backend,
-                  declinedRoutes,
-                  textOnly: failed.textOnly,
-                })
-                .pipe(
-                  Effect.tapError((error) =>
-                    Effect.sync(() =>
-                      logger.warn('Failed to refresh the model binding', {
-                        data: error,
-                      }),
-                    ),
-                  ),
-                );
+              const renewed = yield* access.bind({
+                modelId: failed.modelId,
+                // A personal-key retry drops the route's overlay (window,
+                // prices, PDF acceptance, Kimi endpoint) for the catalog's.
+                config: personal ? undefined : failed.config,
+                backend: failed.backend,
+                declinedRoutes,
+                textOnly: failed.textOnly,
+              });
               yield* cell.append([configRow(runId, run.config, renewed)]);
               return renewed;
             }).pipe(Effect.interruptible),

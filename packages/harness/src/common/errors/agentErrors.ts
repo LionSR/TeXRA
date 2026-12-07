@@ -3,14 +3,13 @@ import type { SubscriptionFailure } from '@texra-ai/llm/node';
 
 import {
   LaunchNoticeSchema,
-  ModelFailureSchema,
   RouteFailureFieldsSchema,
   type SubscriptionSessionFailureSchema,
 } from '@shared/schemas';
 
 /**
- * A runtime failure of the agent layer: a run that ended failed, a launch
- * that could not be built, or a model call that failed as its rows record it.
+ * A runtime failure of the agent layer: a launch that could not be built
+ * (an agent or tools this build cannot run, a run id already registered).
  *
  * Host-neutral, so any host can reference it.
  * A more specific error should be added only when a concrete thrower and
@@ -20,10 +19,6 @@ import {
 export class AgentError extends Schema.TaggedError<AgentError>()('AgentError', {
   message: Schema.String,
   cause: Schema.optional(Schema.Defect()),
-  /** A model failure as the run's rows record it (the run ended on it, or a
-   *  helper call raised it), which a host reads in place of this message's
-   *  words. */
-  failure: Schema.optional(ModelFailureSchema),
 }) {}
 
 /**

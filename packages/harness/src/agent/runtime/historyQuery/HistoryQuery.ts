@@ -226,14 +226,14 @@ function callWrites(
     ];
   }
   if (row.type === 'tool.result') {
-    const { attempt, disposition, result, callId } = row.payload;
+    const { attempt, skipped, result, callId } = row.payload;
     const done = result.status === 'executed';
     return [
       {
         statement: 'toolEnd',
         params: {
           attempt,
-          status: disposition,
+          status: skipped === true ? 'skipped' : done ? 'executed' : 'failed',
           output: done ? cutText(result.output ?? null) : null,
           value: done ? cutJson(result.value) : null,
           error: done ? null : cutText(result.error),
