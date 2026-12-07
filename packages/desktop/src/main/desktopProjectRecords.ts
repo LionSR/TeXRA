@@ -9,10 +9,11 @@ const RECENT_PROJECT_LIMIT = 10;
 /** The one profile value's key. */
 const PROFILE = 'profile';
 
-interface ProjectLists {
-  readonly remembered: readonly string[];
-  readonly recent: readonly string[];
-}
+const ProjectListsSchema = Schema.Struct({
+  remembered: Schema.Array(Schema.NonEmptyString),
+  recent: Schema.Array(Schema.NonEmptyString),
+});
+type ProjectLists = typeof ProjectListsSchema.Type;
 
 const EMPTY: ProjectLists = { remembered: [], recent: [] };
 
@@ -25,10 +26,7 @@ const EMPTY: ProjectLists = { remembered: [], recent: [] };
  */
 export const DESKTOP_PROJECTS: ValueFamily<ProjectLists> = Object.freeze({
   name: 'desktop-projects',
-  schema: Schema.Struct({
-    remembered: Schema.Array(Schema.NonEmptyString),
-    recent: Schema.Array(Schema.NonEmptyString),
-  }),
+  schema: ProjectListsSchema,
 });
 
 /**
