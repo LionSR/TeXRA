@@ -18,8 +18,15 @@ import { Effect, Exit } from 'effect';
 
 import type { PlatformServices } from '@platform/processRuntime';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
-import { RunRegistry, type AgentRunServices } from '@agent/runtime/runRegistry';
-import { registerRun } from '@agent/storage/runLifecycle';
+import {
+  RunRegistry,
+  type AgentRunServices,
+  type LaunchRejection,
+} from '@agent/runtime/runRegistry';
+import {
+  registerRun,
+  type RegistrationError,
+} from '@agent/storage/runLifecycle';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { classifyAgentError } from './agentErrorClassification';
@@ -35,7 +42,7 @@ import {
   type RunRecord,
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
-import { SessionLog } from '@shared/session/runHistory';
+import { type CellError, SessionLog } from '@shared/session/runHistory';
 import type { NonStateDraft } from '@shared/session/sessionEvents';
 import { ensureError } from '@utils/errors/errorMessage';
 
@@ -184,12 +191,17 @@ const endingOf = (
  * Launch a process child of the calling run on the session's registry: its
  * fiber registers it under the call, builds its turn around its trace and
  * runs it. Answers its run id once the registration committed, so a launch
- * that fails before the run exists fails here with no run behind it.
+ * that fails before the run exists fails here with no run behind it; the
+ * turn's own failure is the run's end, never the launch's.
  */
 export const launchProcessChild = Effect.fn('launchProcessChild')(function* (
   parent: NonNullable<RegisterRunOptions['parent']>,
   launch: ProcessChildLaunch,
-): Effect.fn.Return<RunId, Error, AgentRunServices> {
+): Effect.fn.Return<
+  RunId,
+  RegistrationError | CellError | LaunchRejection,
+  AgentRunServices
+> {
   const runId = generateRunId();
   const log = yield* SessionLog;
   const open = Effect.gen(function* () {

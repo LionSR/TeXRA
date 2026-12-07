@@ -22,7 +22,7 @@ import {
 import { humanGrant, inheritedGrants } from './runGrants';
 import { prepareAgentDefinition } from './AgentLaunchContext';
 import {
-  type AgentRunError,
+  type AgentOpeningError,
   executeAgent,
   type ExecuteAgentOptions,
 } from './executeAgent';
@@ -78,7 +78,7 @@ export const rootRun = Effect.fn('rootRun')(function* (
   launch: RootLaunch,
 ): Effect.fn.Return<
   CommitOrdinal,
-  SecretsFailed | AgentRunError | LaunchRejection,
+  SecretsFailed | AgentOpeningError | LaunchRejection,
   SessionServices
 > {
   const runs = yield* RunRegistry;

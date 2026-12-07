@@ -12,10 +12,7 @@ import { Clock, ConfigProvider, Effect, Layer, Record } from 'effect';
 
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import {
-  type RegistrationError,
-  registrationRows,
-} from '@agent/storage/runLifecycle';
+import { registrationRows } from '@agent/storage/runLifecycle';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { runEventDraft } from '@agent/trace/TraceEmitter';
 import { withLogChannel } from '@logger/effectLog';
@@ -27,7 +24,6 @@ import {
   type RunId,
   type RunIdentity,
   type SubagentProgressNotify,
-  type ToolError,
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { RunRows } from '@shared/session/runRowsShape';
@@ -38,13 +34,7 @@ import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { endRun } from './AgentRunLifecycle';
 import { ChildRunBudget } from './childRunBudget';
-import {
-  type LoopError,
-  type OpeningError,
-  openToolUse,
-  runToolUse,
-} from './loop/runLoop'; // oxlint-disable-line import/no-cycle
-import type { ProgramNotRegistered } from './programRun';
+import { type LoopError, openToolUse, runToolUse } from './loop/runLoop'; // oxlint-disable-line import/no-cycle
 import { ProjectTools } from './loop/step';
 import { modelInvokerLayer } from './ModelInvoker';
 import { agentRunLayer, type RunLaunch } from './run/AgentRun';
@@ -331,15 +321,12 @@ const onTable =
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.provideService(effect, ToolRegistry, table);
 
-/** Why an agent run fails past its launch's own preparation: its
- *  registration, its working directory, its per-run layer (a program not
- *  registered, a model that cannot bind), its opening, or its loop. */
-export type AgentRunError =
-  | RegistrationError
-  | ToolError
-  | ProgramNotRegistered
-  | OpeningError
-  | LoopError;
+/** Why an agent run's opening fails past its launch's own preparation:
+ *  its registration, its working directory, its per-run layer (a program
+ *  not registered, a model that cannot bind), or its opening batch. What
+ *  its launcher is told; a failure of its loop ends the run, not the
+ *  launch. */
+export type AgentOpeningError = Effect.Error<ReturnType<typeof openAgent>>;
 
 /**
  * The agent run program, fresh or resumed, as the registry runs it on the
@@ -362,8 +349,9 @@ export const executeAgent = <E extends Error>(
   prepare: Effect.Effect<AgentLaunch, E, AgentRunServices>,
 ): Launch<
   OpenedAgent & { readonly table: ToolTable },
-  E | AgentRunError,
-  RunReport
+  E | AgentOpeningError,
+  RunReport,
+  LoopError
 > => ({
   open: Effect.gen(function* () {
     const tools = yield* ProjectTools;

@@ -193,13 +193,15 @@ type StopResult = 'took' | 'none' | 'no-rows';
 /** A run as its own fiber runs it ({@link SessionRunRegistry.start}): the
  *  opening, whose answer its launcher awaits; the run over what it opened;
  *  and the end every exit of the run reaches. All three on the session's
- *  context, the opening and the run interruptible, the end not. What the
- *  end returns is the fiber's alone: nobody joins a run's fiber. */
-export interface Launch<A, E, B> {
+ *  context, the opening and the run interruptible, the end not. The
+ *  opening fails with `O`, which its launcher is told; the run and the end
+ *  with `E`, which, like what the end returns, is the fiber's alone:
+ *  nobody joins a run's fiber. */
+export interface Launch<A, O, B, E> {
   /** The run's opening: its resources, acquired into the fiber's scope,
    *  and its registration or activation batch. A failure here is the
    *  launch's: nothing of the run is left but what the batch committed. */
-  readonly open: Effect.Effect<A, E, AgentRunServices | Scope.Scope>;
+  readonly open: Effect.Effect<A, O, AgentRunServices | Scope.Scope>;
   /** The run, over what the opening answered. */
   readonly run: (opened: A) => Effect.Effect<B, E, AgentRunServices>;
   /** The run's one terminal, from every exit of `run`. */
@@ -492,16 +494,16 @@ export class SessionRunRegistry implements RunsShape {
    * opens the run in a scope it owns, runs it and ends it ({@link Launch}),
    * with the launcher's `LaunchKeys` and the workspace's environment, read
    * once as it opens; the launch answers what the opening answered, or why
-   * it failed. The launcher only waits for that answer, and holds nothing of
+   * it failed, and fails with nothing the run or its end raise. The launcher only waits for that answer, and holds nothing of
    * the fiber: its interruption leaves the run to its fiber, which a stop
    * reaches, and the run's end is its `run.end` row. A stop that cuts the
    * opening refuses the launch (`RunStopped`), and the run ends on the rows
    * the opening had committed, if any.
    */
-  start<A, E, B>(
+  start<A, O, B, E>(
     runId: RunId,
-    launch: Launch<A, E, B>,
-  ): Effect.Effect<A, E | LaunchRejection> {
+    launch: Launch<A, O, B, E>,
+  ): Effect.Effect<A, O | LaunchRejection> {
     return Effect.flatMap(Effect.service(LaunchKeys), (keys) =>
       Effect.suspend(() => {
         const entered = this.enter(runId, launch, keys);
@@ -525,14 +527,14 @@ export class SessionRunRegistry implements RunsShape {
 
   /** A launch's one step: the launch is refused, asks again once the
    *  operation holding the run ends, or its run is forked and held here. */
-  private enter<A, E, B>(
+  private enter<A, O, B, E>(
     runId: RunId,
-    launch: Launch<A, E, B>,
+    launch: Launch<A, O, B, E>,
     keys: Readonly<Record<string, string>>,
   ):
     | {
         readonly kind: 'live';
-        readonly answer: Deferred.Deferred<A, E | LaunchRejection>;
+        readonly answer: Deferred.Deferred<A, O | LaunchRejection>;
       }
     | { readonly kind: 'refused'; readonly error: LaunchRejection }
     | { readonly kind: 'again'; readonly after: Effect.Effect<void> } {
@@ -550,14 +552,19 @@ export class SessionRunRegistry implements RunsShape {
         this.entries.delete(runId);
         return { kind: 'refused', error: new RunStopped({ runId }) };
     }
-    const answer = Deferred.makeUnsafe<A, E | LaunchRejection>();
+    const answer = Deferred.makeUnsafe<A, O | LaunchRejection>();
+    // The opening's failure, as the program saw it: told to the launcher
+    // once the run has left ({@link leave}).
+    let unopened: Cause.Cause<O> | undefined;
     // The fiber takes the run here as its first step, which the fork runs
     // before it returns: no other launch, stop or read finds the id free
     // in between, and the program finds its run held.
     let held: Live | undefined;
     const program = Effect.withFiber((fiber) => {
       held = this.hold(runId, fiber, answer);
-      return this.program(runId, launch, answer);
+      return this.program(runId, launch, answer, (cause) => {
+        unopened = cause;
+      });
     });
     const fiber = this.init.fork(
       runId,
@@ -572,16 +579,20 @@ export class SessionRunRegistry implements RunsShape {
     }
     const live = held;
     // Called at once if the fiber already exited.
-    fiber.addObserver((exit) => this.leave(runId, live, answer, exit));
+    fiber.addObserver((exit) =>
+      this.leave(runId, live, answer, () =>
+        this.notOpened(runId, unopened, exit),
+      ),
+    );
     return { kind: 'live', answer };
   }
 
   /** The run's fiber holds it here, from its first step until it exits
    *  ({@link leave}). */
-  private hold<A, E>(
+  private hold<A, O>(
     runId: RunId,
     fiber: AnyFiber,
-    answer: Deferred.Deferred<A, E | LaunchRejection>,
+    answer: Deferred.Deferred<A, O | LaunchRejection>,
   ): Live {
     const live: Live = {
       kind: 'live',
@@ -598,12 +609,12 @@ export class SessionRunRegistry implements RunsShape {
 
   /** The run's fiber exited: the run leaves here, a run that opened is
    *  woken for the input it may be owed, and a launch whose run did not
-   *  open is told why. */
-  private leave<A, E>(
+   *  open is told why (`notOpened`). */
+  private leave<A, O>(
     runId: RunId,
     live: Live,
-    answer: Deferred.Deferred<A, E | LaunchRejection>,
-    exit: Exit.Exit<unknown, E>,
+    answer: Deferred.Deferred<A, O | LaunchRejection>,
+    notOpened: () => Cause.Cause<O | LaunchRejection>,
   ): void {
     const opened = Deferred.isDoneUnsafe(answer);
     if (this.entries.get(runId) === live) {
@@ -619,22 +630,23 @@ export class SessionRunRegistry implements RunsShape {
     }
     // Once the run has left: a launcher told the run did not open finds
     // the id free.
-    if (Exit.isFailure(exit))
-      Deferred.doneUnsafe(
-        answer,
-        Exit.failCause(this.notOpened(runId, exit.cause)),
-      );
+    if (!opened) Deferred.doneUnsafe(answer, Exit.failCause(notOpened()));
   }
 
   /** Why a run's fiber exited before its opening answered, as its launch
-   *  is told: its own failure, or, cut by an interruption, the session's
-   *  close or a stop. */
-  private notOpened<E>(
+   *  is told: the opening's own failure, or, cut by an interruption, the
+   *  session's close or a stop. A fiber that died before its opening ended
+   *  dies the same way: a run's fiber fails with nothing typed until its
+   *  opening has answered. */
+  private notOpened<O>(
     runId: RunId,
-    cause: Cause.Cause<E>,
-  ): Cause.Cause<E | LaunchRejection> {
-    if (!Cause.hasInterruptsOnly(cause)) return cause;
-    return Cause.fail(this.closedRejection() ?? new RunStopped({ runId }));
+    opening: Cause.Cause<O> | undefined,
+    exit: Exit.Exit<unknown, unknown>,
+  ): Cause.Cause<O | LaunchRejection> {
+    const cause = opening ?? (Exit.isFailure(exit) ? exit.cause : undefined);
+    if (cause === undefined || Cause.hasInterruptsOnly(cause))
+      return Cause.fail(this.closedRejection() ?? new RunStopped({ runId }));
+    return opening ?? Cause.die(Cause.squash(cause));
   }
 
   /**
@@ -642,26 +654,33 @@ export class SessionRunRegistry implements RunsShape {
    * then the answer to its launcher and the run, interruptible, whose
    * every exit reaches the run's end. A stop interrupts either: one that
    * cuts the opening, or meets one that failed, ends the run on the rows
-   * the opening committed ({@link endUnopened}).
+   * the opening committed ({@link endUnopened}). An opening that failed is
+   * handed to `unopened` for the launcher, and is the fiber's exit too.
    */
-  private program<A, E, B>(
+  private program<A, O, B, E>(
     runId: RunId,
-    launch: Launch<A, E, B>,
-    answer: Deferred.Deferred<A, E | LaunchRejection>,
-  ): Effect.Effect<unknown, E, AgentRunServices> {
+    launch: Launch<A, O, B, E>,
+    answer: Deferred.Deferred<A, O | LaunchRejection>,
+    unopened: (cause: Cause.Cause<O>) => void,
+  ): Effect.Effect<unknown, O | E, AgentRunServices> {
     return Effect.uninterruptibleMask((restore) =>
-      Effect.flatMap(Effect.exit(restore(launch.open)), (opened) => {
-        if (Exit.isFailure(opened))
-          return Effect.andThen(
-            this.endUnopened(runId),
-            Effect.failCause(opened.cause),
+      Effect.flatMap(
+        Effect.exit(restore(launch.open)),
+        (opened): Effect.Effect<unknown, O | E, AgentRunServices> => {
+          if (Exit.isFailure(opened)) {
+            unopened(opened.cause);
+            return Effect.andThen(
+              this.endUnopened(runId),
+              Effect.failCause(opened.cause),
+            );
+          }
+          const { value } = opened;
+          return Deferred.succeed(answer, value).pipe(
+            Effect.andThen(Effect.exit(restore(launch.run(value)))),
+            Effect.flatMap((exit) => launch.end(value, exit)),
           );
-        const { value } = opened;
-        return Deferred.succeed(answer, value).pipe(
-          Effect.andThen(Effect.exit(restore(launch.run(value)))),
-          Effect.flatMap((exit) => launch.end(value, exit)),
-        );
-      }),
+        },
+      ),
     ).pipe(Effect.scoped, (run) =>
       // The environment a launch reads is its session's workspace's.
       Effect.flatMap(SessionRoots, ({ workspace }) =>

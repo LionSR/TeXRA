@@ -19,7 +19,7 @@ import { Effect } from 'effect';
 
 import { prepareAgentDefinition } from '@agent/runtime/AgentLaunchContext';
 import {
-  type AgentRunError,
+  type AgentOpeningError,
   executeAgent,
   type ExecuteAgentOptions,
 } from '@agent/runtime/executeAgent';
@@ -66,7 +66,7 @@ export const startChildRun = Effect.fn('startChildRun')(function* (
   options: Pick<ExecuteAgentOptions, 'onProgress'> = {},
 ): Effect.fn.Return<
   CommitOrdinal,
-  AgentRunError | LaunchRejection,
+  AgentOpeningError | LaunchRejection,
   AgentRunServices
 > {
   const definition = yield* prepareAgentDefinition(config);
@@ -99,7 +99,7 @@ const resumeOwnedChild = Effect.fn('resumeOwnedChild')(function* (
   onProgress: ExecuteAgentOptions['onProgress'],
 ): Effect.fn.Return<
   CommitOrdinal,
-  AgentRunError | LaunchRejection | ToolError,
+  AgentOpeningError | LaunchRejection | ToolError,
   AgentRunServices
 > {
   const opened = yield* (yield* RunRegistry).start(
@@ -141,7 +141,7 @@ const awaitChildRun = (
 /** What awaiting a child fails with: its launch or resume, its end not
  *  read, or the child's own failure as the call's. */
 export type ChildWaitError =
-  | AgentRunError
+  | AgentOpeningError
   | LaunchRejection
   | DatabaseReadFailed
   | ToolError;
