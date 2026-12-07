@@ -67,17 +67,13 @@ import { sessionReads } from './sessionReads.js';
 import type { Sessions } from './processLayer.js';
 import type { ResumeInput, Run, LocalSession, StartInput } from './sessions.js';
 
-/** A failure of the launch path, as the run's own. */
-const runFailure = (cause: unknown): RunFailure =>
-  new RunFailure({ cause, message: toErrorMessage(cause) });
-
 /** A failure of the launch path: a refused launch as itself, one a stop
  *  cut before it started as a refusal, anything else as the run's own. */
 const launchFailure = (cause: Error): LaunchRefused | RunFailure => {
   if (cause instanceof LaunchRefused) return cause;
   if (cause instanceof RunStopped)
     return new LaunchRefused({ message: cause.message });
-  return runFailure(cause);
+  return new RunFailure({ cause, message: toErrorMessage(cause) });
 };
 
 /** An input its schema rejects, refused as the caller's. */
