@@ -74,6 +74,7 @@ import {
   isInterrupted,
   isLive,
   isWorking,
+  childRuns,
   requireRun,
   emptyRollup,
   rollupOf,
@@ -458,7 +459,7 @@ function withAggregates(u: Update, run: RunView): RunView {
   const waiting =
     holder === 'here' && view.requests.some((r) => r.runId === run.id);
   const unreadable = u.state.unreadable.get(run.id);
-  const children = run.childIds.map((id) => requireRun(view, id));
+  const children = childRuns(view, run);
   const treeUsage = sumUsageStats([
     run.usage,
     ...children.map((child) => child.treeUsage),

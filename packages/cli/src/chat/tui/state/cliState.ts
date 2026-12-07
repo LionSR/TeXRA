@@ -9,6 +9,8 @@ import {
   type RunId,
   descendantRuns,
   FACT_SEPARATOR,
+  childRuns,
+  topRuns,
 } from '@texra-ai/worldline/schemas';
 import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
 import type { ChatLaunch } from '@texra/shared/session/surface';
@@ -229,16 +231,7 @@ export const sessionListRows = computed<readonly SessionListRow[]>(() => {
   // Top-level runs come in the session view's order. A child this terminal owns
   // under a parent outside the scope (detached from an earlier turn) is a
   // root here but not in `view.order`: only these sort, after the session view's.
-  const tops = view.order.map((id) => {
-    const run = view.runs.get(id);
-    // The view's update removes a run from `order` with its entry, so a miss
-    // is a broken view, not a run to leave out.
-    if (run === undefined)
-      throw new Error(
-        `The session view orders run ${id} but holds no run for it`,
-      );
-    return run;
-  });
+  const tops = topRuns(view);
   const detached = [...view.runs.values()].filter(
     (run) =>
       run.parentId !== null &&
@@ -250,9 +243,8 @@ export const sessionListRows = computed<readonly SessionListRow[]>(() => {
     const open = runExpanded(shown, view, run);
     rows.push({ kind: 'run', run, depth, expanded: open });
     if (open) {
-      for (const id of run.childIds) {
-        const child = view.runs.get(id);
-        if (child !== undefined && included.has(id)) append(child, depth + 1);
+      for (const child of childRuns(view, run)) {
+        if (included.has(child.id)) append(child, depth + 1);
       }
     }
   };
