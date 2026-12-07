@@ -170,8 +170,8 @@ type ResumeError = ResumeRefused | LaunchError | RunFailure;
  * Continue a persisted run of `session` through the one resume path every
  * host takes (`resumeOwner`), with the caller's custom tools. A child an
  * open call of its parent owns, as its records say in its own resume job,
- * is not resumed here: its parent is, whose handle names the child it was
- * asked for. One whose edge is cut resumes itself. A run already running
+ * is not resumed here: its parent is, and the handle is the parent's. One
+ * whose edge is cut resumes itself. A run already running
  * here answers the handle of the activation it runs. A refusal arrives
  * before the run is activated, so it fails this, naming the run refused.
  */
@@ -197,13 +197,7 @@ function resume(
         reason: resumed.failed,
         message: describeRefusal(resumed.failed),
       });
-    const { activated, activation } = resumed;
-    return runView(
-      session,
-      activated,
-      activation,
-      activated === runId ? undefined : runId,
-    );
+    return runView(session, resumed.activated, resumed.activation);
   });
 }
 
