@@ -8,13 +8,18 @@ import {
   DesktopFollowLogMessageSchema,
   type DesktopLogSnapshot,
 } from '../shared/desktopLogMessages.js';
-import type { SaveDialogOptions, SaveDialogReturnValue } from 'electron';
+import {
+  clipboard,
+  type SaveDialogOptions,
+  type SaveDialogReturnValue,
+} from 'electron';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 import {
   fromHost,
   fromHostSync,
   hostFailed,
 } from '@texra/controllers/session/hostCallFailure';
+import { getDesktopLogFilePath } from './desktopAppLog.js';
 import { parsedRoute, type DesktopCommandRoutes } from './desktopIpcTypes.js';
 
 /** How long the log file must stay quiet before a follow pushes it: a burst
@@ -23,12 +28,9 @@ const LOG_FOLLOW_QUIET_MS = 300;
 
 interface DesktopLogIpcOptions {
   readLog(): DesktopLogSnapshot;
-  /** The log file's real path; the snapshot's is redacted for display. */
-  logFile(): string;
   /** The window's one follow of the log file, run while its Logs tab is
    *  shown; closing the window interrupts it. */
   following: FiberHandle.FiberHandle<void>;
-  copyLog(text: string): void;
   showSaveDialog(options: SaveDialogOptions): Promise<SaveDialogReturnValue>;
 }
 
@@ -49,7 +51,8 @@ export function createDesktopLogIpc(
    *  refuses ends the follow with a warning; Refresh still reads the log. */
   const follow = Effect.suspend(() => {
     postSnapshot();
-    const path = options.logFile();
+    // The real path: the snapshot's is redacted for display.
+    const path = getDesktopLogFilePath();
     return FileSystem.FileSystem.use((fs) =>
       Stream.runForEach(
         fs.watch(dirname(path)).pipe(
@@ -70,7 +73,7 @@ export function createDesktopLogIpc(
   const copyLog = (text: string) =>
     fromHostSync(
       'clipboard.writeText',
-      () => options.copyLog(text),
+      () => clipboard.writeText(text),
       'The log could not be copied',
     );
 
