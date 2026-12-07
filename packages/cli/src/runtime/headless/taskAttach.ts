@@ -16,6 +16,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { Effect, LogLevel, Option, Predicate, Stream } from 'effect';
 
 import { type RunOutcome } from '@texra-ai/worldline/schemas';
+import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { printableFinalRows } from '@cli/chat/tui/panes/transcriptEntries';
 import { fullTranscriptEntryLayout } from '@cli/chat/tui/panes/transcriptEntryLayout';
 import type { EventsFrame } from '@texra/shared/session/sessionFrames';
@@ -70,14 +71,22 @@ export const attachTask = Effect.fn('attachTask')(function* (
   const includeDebugLogs = yield* LogLevel.isEnabled('Debug');
   const aggregate = task.runId;
   let printed = 0;
+  // The row printed last: the next one's top margin collapses against its
+  // bottom one, as in the scrollback.
+  let above: TranscriptRow | undefined;
   const printFinal = (run: RunView): void => {
     if (output.format !== 'text') return;
     const { rows, finalRows } = run.transcript;
     const printable = printableFinalRows(rows, printed, finalRows, false);
     printed = printable.through;
     for (const row of printable.rows) {
-      const { lines } = fullTranscriptEntryLayout(row, output.columns);
-      const text = lines.join('\n');
+      const layout = fullTranscriptEntryLayout(row, output.columns, above);
+      above = row;
+      const text = [
+        ...Array.from({ length: layout.marginTopRows }, () => ''),
+        ...layout.lines,
+        ...Array.from({ length: layout.marginBottomRows }, () => ''),
+      ].join('\n');
       writeTextStdout(
         `${output.color ? text : stripVTControlCharacters(text)}\n`,
       );
