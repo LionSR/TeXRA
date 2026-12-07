@@ -196,7 +196,7 @@ const ToolInstallActionSchema = Schema.Union([
 ]);
 export type ToolInstallAction = typeof ToolInstallActionSchema.Type;
 
-/** One dashboard card; `settings` are its inline rows as [catalog key, label]. */
+/** One dashboard card. */
 const ToolDashboardItemSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,

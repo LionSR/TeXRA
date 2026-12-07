@@ -242,8 +242,8 @@ function entries<K extends Schema.Top, V extends Schema.Top>(key: K, value: V) {
 
 /**
  * What a person has entered on a request card and not sent: the decline
- * note (open while present), the model picked on a proposal, each
- * question's picks and typed answer. It outlives the
+ * note (open while present) and each question's picks and typed answer.
+ * It outlives the
  * card element, so switching runs and back keeps it; sending the card's
  * decision clears it.
  */
