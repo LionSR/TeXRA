@@ -173,7 +173,7 @@ Checked and left:
   `src/test-kernel/support/fakeUiPorts.ts` assemble the object, so flattening
   it moves lines without deleting a concept.
 - Context references with a hand provision of their default: none found
-  (`ProjectEnvironment`, `LaunchKeys`, `HostSkillSources`, `OtherProjects`,
+  (`ProjectEnvironment`, `LaunchKeys`, `HostSkillSources`,
   `LabelsRootRuns`, `ResourcesRoot` and `HostTelemetrySwitch` are each
   provided with a real value).
 

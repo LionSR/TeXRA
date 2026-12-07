@@ -38,9 +38,8 @@ what would change it:
    `ChildRunsShape` and the `RunInbox` it hands out
    (`packages/harness/src/agent/runtime/ToolServices.ts`,
    `packages/harness/src/agent/followUp/ToolUseFollowUp.ts`);
-   `HostPresentation`, which hosts implement; and `OtherProjects`
-   (`packages/harness/src/agent/runtime/delegation/otherProjects.ts`), a
-   host port. Their in-harness implementations now fail with tagged
+   and `HostPresentation`, which hosts implement (`OtherProjects`, a host
+   port, was deleted with the `task` tool's `project` field). Their in-harness implementations now fail with tagged
    errors, but the declared type is what an outside implementation or a
    plugin writes against.
 3. **`LiveRun.drained` answers an `Error`.** It is the run fiber's exit

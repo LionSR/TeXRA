@@ -374,13 +374,10 @@ function wake(t: GoldenTurn) {
   );
 }
 
-/** The task run: asked to open a task, in the project whose folder its
- *  instruction names between angle brackets when it names one, it starts
- *  one with `task` and says so; the task it started, the same agent on
- *  another prompt, answers. */
-const task = (t: GoldenTurn) => {
-  const project = /Open a task in <([^>]+)>/.exec(t.said)?.[1];
-  return Effect.succeed(
+/** The task run: asked to open a task, it starts one with `task` and says
+ *  so; the task it started, the same agent on another prompt, answers. */
+const task = (t: GoldenTurn) =>
+  Effect.succeed(
     t.said.includes('Open a task')
       ? stepped(
           t,
@@ -389,7 +386,6 @@ const task = (t: GoldenTurn) => {
               t.call('task', {
                 prompt: 'Report on the build.',
                 title: 'Build report',
-                ...(project !== undefined && { project }),
               }),
             ],
           ],
@@ -397,7 +393,6 @@ const task = (t: GoldenTurn) => {
         )
       : text('Task answered.'),
   );
-};
 
 /** The native plugin run: it installs and enables the plugin its task
  *  names, calls the tools its task names in turn, then calls its

@@ -101,11 +101,6 @@ const VALIDATION_RUNS = Object.freeze({
     system: 'GOLDEN-APPROVAL mcp__fixture__echo report',
     tools: ['mcp__fixture__echo'],
   },
-  task_validation: {
-    label: 'task_validation',
-    system: 'GOLDEN-TASK: open tasks when asked.',
-    tools: ['task'],
-  },
   approval_validation: {
     label: 'approval_validation',
     system: 'GOLDEN-APPROVAL',
@@ -2890,93 +2885,6 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
 }
 
 /**
- * A task started in another project: a service task of project alpha calls
- * `task` with project beta's folder, and the service starts the run in
- * beta's session, titled by its launcher. Beta's task list and the titles
- * its store holds are the artifacts.
- */
-async function validateServiceTaskInAnotherProject() {
-  const cwd = makeScratch('texra-cli-service-task-');
-  const alpha = echoProject(cwd);
-  const storageRoot = path.join(cwd, 'home', '.texra');
-  const beta = path.join(cwd, 'beta');
-  mkdirSync(path.join(beta, '.texra'), { recursive: true });
-  const env = { ...alpha.ptyEnv, [VALIDATION_SCENARIOS.golden]: '1' };
-  const texra = (dir, args, label) => {
-    const result = run(process.execPath, [binaryPath, ...args, '--cwd', dir], {
-      cwd: dir,
-      env,
-    });
-    assertSuccess(result, label);
-    return result;
-  };
-  const start = (dir, agent, instruction) =>
-    texra(
-      dir,
-      [
-        'tasks',
-        'start',
-        '--agent',
-        agent,
-        '--model',
-        VALIDATION_MODEL,
-        '--instruction',
-        instruction,
-      ],
-      `texra tasks start ${agent.label} in ${path.basename(dir)}`,
-    );
-  try {
-    // A first task opens each project in the service, which makes its
-    // store: beta is then a project TeXRA has opened, and alpha's local
-    // setting is Auto-approve, so its `task` call runs unasked.
-    start(alpha.work, VALIDATION_RUNS.echo_validation, 'Open alpha');
-    start(beta, VALIDATION_RUNS.echo_validation, 'Open beta');
-    const store = resolveWorkspaceStoragePath(storageRoot, alpha.work);
-    const betaStore = resolveWorkspaceStoragePath(storageRoot, beta);
-    for (const dir of [store, betaStore])
-      await waitFor(`the project store ${dir}`, () => existsSync(dir));
-    writeFileSync(
-      path.join(store, 'config.json'),
-      `${JSON.stringify({ 'texra.approvalPolicy': 'yolo' })}\n`,
-    );
-    start(
-      alpha.work,
-      VALIDATION_RUNS.task_validation,
-      `Open a task in <${beta}>`,
-    );
-    const listed = await waitFor("the task in beta's list", () => {
-      const { stdout } = texra(beta, ['tasks', 'list'], 'texra tasks list');
-      return stdout.includes('Build report') ? stdout : undefined;
-    });
-    run(process.execPath, [binaryPath, 'service', 'stop'], {
-      cwd: alpha.work,
-      env,
-    });
-    const titles = storeRows(
-      betaStore,
-      `SELECT json_extract(data, '$.description') AS title FROM event
-       WHERE type = 'run.description'`,
-    ).map(({ title }) => title);
-    const artifactPath = writeArtifact('service-task-other-project.json', {
-      listed: listed
-        .split('\n')
-        .filter((line) => line.includes('Build report')),
-      titles,
-    });
-    assert(
-      titles.includes('Build report'),
-      `beta should hold the task alpha's run started, under its launcher's title (artifact: ${artifactPath})`,
-    );
-  } finally {
-    run(process.execPath, [binaryPath, 'service', 'stop'], {
-      cwd: alpha.work,
-      env,
-    });
-    removeScratch(cwd);
-  }
-}
-
-/**
  * The project's approval policy has one owner, its persisted setting, which
  * the service reads itself (audit 2026-10-07 #1). Window A attaches while
  * the setting is Auto-approve; window B then sets Ask (a settings write);
@@ -3760,7 +3668,6 @@ async function validateCliRunArtifacts() {
   await validateServiceHostCalls();
   await validateServiceProjectEnv();
   await validateServiceProjectMcp();
-  await validateServiceTaskInAnotherProject();
   await validateServiceSessionIdle();
   await validateServicePolicyOwner();
   await validateServiceBuildIdentity();

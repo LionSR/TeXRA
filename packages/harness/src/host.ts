@@ -32,12 +32,6 @@ export {
   ProgramNotRegistered,
   programsNow,
 } from '@agent/runtime/programRun';
-// The port a host that serves several projects serves, for a `task` call
-// that names another project.
-export {
-  OtherProjects,
-  type StartInProject,
-} from '@agent/runtime/delegation/otherProjects';
 export {
   activationView,
   type ActivationViewSource,
