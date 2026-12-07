@@ -11,7 +11,6 @@
 
 import {
   type ApprovalBypassKind,
-  type ProposalEdit,
   type RequestPayload,
   type RequestDecision,
   type PendingRequest,
@@ -43,12 +42,7 @@ type ToolEditPreviewAction = Exclude<
  */
 export type SurfaceDecision =
   | RequestDecision
-  | {
-      readonly action: typeof APPROVE_SESSION_ACTION;
-      /** What an agent-proposal card changed (the model it picked), when
-       *  it changed anything. */
-      readonly edit?: ProposalEdit;
-    }
+  | { readonly action: typeof APPROVE_SESSION_ACTION }
   | { readonly action: ToolEditPreviewAction };
 
 /** How a prompt declines: with a note the agent reads (`reject`), by passing
@@ -151,13 +145,7 @@ export function approvalDecisionDelivery(
           `A ${permission.kind} request has no session bypass to enable.`,
         );
       }
-      return decide(
-        {
-          action: 'approve',
-          ...(decision.edit !== undefined && { edit: decision.edit }),
-        },
-        bypass,
-      );
+      return decide({ action: 'approve' }, bypass);
     }
     case 'openDiff':
     case 'showLatexdiff':

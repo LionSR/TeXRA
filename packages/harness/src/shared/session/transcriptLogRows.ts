@@ -78,7 +78,7 @@ export function recordLogRow(
         base,
         rowKind: STREAMING_TEXT_ROW_KIND[payload.messageType],
         text,
-        running: payload.data?.status === 'running',
+        running: false,
       });
       return;
     case MESSAGE_TYPES.USER_MESSAGE: {

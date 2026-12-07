@@ -19,7 +19,7 @@ import {
 import { desktopSourcePath } from '@test/desktop/desktopTestPaths.ts';
 
 interface DesktopAppLogModule {
-  readDesktopLogSnapshot(options: { workspaceRoot?: string | undefined }): {
+  readDesktopLogSnapshot(projectFolder: string | undefined): {
     path: string;
     text: string;
     truncated: boolean;
@@ -67,9 +67,7 @@ describe('desktop app log', () => {
     await writeDesktopLog(`Opened ${logged}`);
     const { readDesktopLogSnapshot } = await loadDesktopAppLogModule();
 
-    const snapshot = readDesktopLogSnapshot({
-      workspaceRoot: 'C:\\work\\project',
-    });
+    const snapshot = readDesktopLogSnapshot('C:\\work\\project');
 
     expect(snapshot.text).toMatch(/^Opened \[path\][\\/]+paper\.tex$/);
     expect(snapshot.text).not.toContain('work');
@@ -82,9 +80,7 @@ describe('desktop app log', () => {
     await writeDesktopLog(`${cut}${'x'.repeat(160 * 1024 - 15)}`);
     const { readDesktopLogSnapshot } = await loadDesktopAppLogModule();
 
-    const snapshot = readDesktopLogSnapshot({
-      workspaceRoot: 'C:\\work\\project',
-    });
+    const snapshot = readDesktopLogSnapshot('C:\\work\\project');
 
     expect(snapshot.truncated).toBe(true);
     expect(snapshot.text).not.toContain('draft.tex');

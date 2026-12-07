@@ -59,7 +59,7 @@ import { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
 import { logFailure } from '@logger/effectLog';
 import { emitAppSignal } from '@platform/appSignals';
 import { SessionRoots, sessionFsLayer } from '@platform/rootedFs';
-import type { RunId, SessionCloseReport } from '@shared/schemas';
+import type { RunId } from '@shared/schemas';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import type { SessionInputs } from '@shared/session/sessionInputs';
 import {
@@ -88,10 +88,10 @@ const CHANNEL = 'sessionOwners';
 
 /** Interrupt every run of `session` and wait for their fibers to exit
  *  within the close budget. Nothing is written for them: each is left as
- *  its rows stand. The runs still live past the budget are abandoned. */
+ *  its rows stand. Answers the ids of the runs still live past the budget. */
 export const stopSessionRuns = (
   session: Context.Context<SessionServices>,
-): Effect.Effect<SessionCloseReport> =>
+): Effect.Effect<readonly RunId[]> =>
   Effect.gen(function* () {
     const runs = Context.get(session, RunRegistry);
     runs.interruptAll();
@@ -101,8 +101,7 @@ export const stopSessionRuns = (
         Effect.interruptible,
         Effect.timeoutOption(SESSION_CLOSE_DEADLINE_MS),
       );
-    const abandoned = runs.get().map((run) => run.runId);
-    return { abandoned };
+    return runs.get().map((run) => run.runId);
   });
 
 /**

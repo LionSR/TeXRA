@@ -231,17 +231,6 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
     ),
 );
 
-/** Canonical image detail as the Responses vocabulary names it. */
-const RESPONSES_IMAGE_DETAIL = {
-  low: 'low',
-  medium: 'auto',
-  high: 'high',
-  'ultra-high': 'high',
-} as const satisfies Record<
-  NonNullable<Extract<InputPart, { kind: 'image' }>['detail']>,
-  OpenAI.Responses.ResponseInputImage['detail']
->;
-
 /**
  * One canonical input part as Responses content. Inline bytes travel as a
  * data URL; a document this binding already uploaded travels as its live
@@ -264,12 +253,8 @@ export const responsesContent = Effect.fn('llm.responses.content')(function* (
         });
       return {
         type: 'input_image',
-        // No stated detail keeps the provider's own choice rather than
-        // forcing high-detail cost; `medium` has no Responses counterpart.
-        detail:
-          part.detail === undefined
-            ? 'auto'
-            : RESPONSES_IMAGE_DETAIL[part.detail],
+        // The provider's own choice, rather than forcing high-detail cost.
+        detail: 'auto',
         image_url: `data:${part.mimeType.toLowerCase()};base64,${part.base64}`,
       };
     }

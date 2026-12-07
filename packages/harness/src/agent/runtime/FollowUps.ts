@@ -199,14 +199,12 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     kinds: readonly (readonly MediaAttachmentKind[])[],
   ): void => {
     for (const [i, { content }] of followUps.entries()) {
-      const { text, scriptSummary } = followUpDisplay(content);
-      const media = 'delivery' in content ? undefined : content.media;
-      const attachments = kinds[i];
-      logUserMessage(logger, text, {
+      logUserMessage(logger, followUpDisplay(content), {
         from: content.from,
-        attachments,
-        media,
-        scriptSummary,
+        attachments: kinds[i],
+        ...('delivery' in content
+          ? { scriptDelivery: content.delivery.summary !== undefined }
+          : { media: content.media }),
       });
     }
   };
@@ -218,8 +216,6 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   const batchRows = Effect.fn('FollowUps.batchRows')(function* (
     state: RunState,
     batch: FollowUpBatch,
-    /** The turn the batch's message becomes part of. */
-    turn: number,
   ): Effect.fn.Return<
     BatchRows,
     StateReadFailed | DatabaseReadFailed,
@@ -290,7 +286,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
           instruction === undefined ? [] : [instruction],
         ),
         ...followUps.map((followUp) =>
-          consumedRow(runId, followUp.followUpId, { kind: 'turn', turn }),
+          consumedRow(runId, followUp.followUpId, 'turn'),
         ),
         ...hooked.rows,
         appendRow(runId, [message], { input }),
@@ -313,7 +309,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     const state = yield* cell.current;
     // The batch's message opens the next turn, or joins the one running.
     const opens = options.position !== false;
-    const built = yield* batchRows(state, batch, state.turn + (opens ? 1 : 0));
+    const built = yield* batchRows(state, batch);
     const rows = [...(options.rows ?? []), ...built.rows];
     const committed = yield* cell.append(
       opens ? [...rows, positionRow(runId, state, 'turn.ready')] : rows,

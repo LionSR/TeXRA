@@ -791,7 +791,7 @@ landed, end cancelled with the stop's reason
 owns resumes through that parent (`agent/runtime/resumeRun.ts#owningCall`),
 which one function follows for every resume that asks for the run
 (`agent/runtime/resumeRun.ts#resumeOwner`: a wake's, a person's answer's and
-the package's, whose handle names the child in `redirectedFrom`).
+the package's, whose handle is the parent's).
 
 The activation is one transaction: it folds the stored rows and commits a
 `request.decided` `cancel` for every request the previous process left open,

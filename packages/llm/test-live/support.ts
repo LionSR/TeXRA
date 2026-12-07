@@ -531,9 +531,11 @@ const CASES: ReadonlyArray<WireCase> = [
         submission.kind === 'completed'
           ? submission.result
           : yield* completedTurn(
-              background.observe(turn, submission.operation, {
-                deadlineAtMs: (yield* Clock.currentTimeMillis) + 150_000,
-              }),
+              background.observe(
+                turn,
+                submission.operation,
+                (yield* Clock.currentTimeMillis) + 150_000,
+              ),
             );
       expect(result.finishReason).toBe('stop');
       expect(assistantText(result).length).toBeGreaterThan(0);

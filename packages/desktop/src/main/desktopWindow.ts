@@ -14,7 +14,7 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { app, clipboard, dialog, Menu } from 'electron';
+import { app, dialog, Menu } from 'electron';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
@@ -38,7 +38,6 @@ import {
 import {
   attachRendererConsoleLog,
   getDesktopLogDirectory,
-  getDesktopLogFilePath,
   readDesktopLogSnapshot,
 } from './desktopAppLog.js';
 import {
@@ -420,13 +419,8 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       ),
     },
     createDesktopLogIpc(host.post, {
-      readLog: () =>
-        readDesktopLogSnapshot({
-          workspaceRoot: projects.active().roots.workspace,
-        }),
-      logFile: getDesktopLogFilePath,
+      readLog: () => readDesktopLogSnapshot(projects.active().roots.workspace),
       following: logFollowing,
-      copyLog: (text) => clipboard.writeText(text),
       showSaveDialog: (dialogOptions) =>
         dialog.showSaveDialog(window, dialogOptions),
     }),

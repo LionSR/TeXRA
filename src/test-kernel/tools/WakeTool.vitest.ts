@@ -184,7 +184,7 @@ describe('a run that arranges a wake', { timeout: REAL_RUN_TIMEOUT }, () => {
             (row) =>
               row.run === runId &&
               row.type === 'followup.consumed' &&
-              row.data.includes('"reason":"cancelled"'),
+              row.data.includes('"disposition":"dropped"'),
           );
           expect(dropped).toHaveLength(1);
           yield* TestClock.adjust('3 hours');
