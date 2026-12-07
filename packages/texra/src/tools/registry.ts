@@ -106,7 +106,7 @@ interface ToolPluginSetup {
    * the install page. A plugin whose install command depends on a probe
    * declares this as a getter, so the probe runs when the card is read.
    */
-  readonly actions?: readonly ToolInstallAction[];
+  readonly actions: readonly ToolInstallAction[];
   readonly configNotes?: string;
   /** Short auth/billing note shown as a badge (e.g. "Uses ChatGPT subscription"). */
   readonly authNote?: string;
@@ -313,10 +313,6 @@ export const texraPlugins = (host: {
         name: 'Goal Mode',
         description:
           'Propose a plan and run it autonomously across rounds until complete or input is needed.',
-        setup: {
-          configNotes:
-            'Turning this off disables the plan tool and stops goal rounds on the next turn.',
-        },
       },
     },
     wolfram,
@@ -328,10 +324,6 @@ export const texraPlugins = (host: {
         name: 'Multi-Agent Workflow',
         description:
           'Let the assistant delegate work to helper agents and programs, sequentially or in parallel.',
-        setup: {
-          configNotes:
-            'Turning this off removes delegation and program tools on the next turn.',
-        },
       },
     },
     codex,
