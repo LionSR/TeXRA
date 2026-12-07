@@ -121,7 +121,7 @@ const multiFilesStyles = css`
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-radius: var(--border-radius-small);
+    border-radius: var(--border-radius);
   }
 
   .file-item:hover {

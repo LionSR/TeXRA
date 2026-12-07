@@ -757,7 +757,7 @@ export const settingsRowStyles: CSSResult = css`
   .settings-row-help {
     font-size: var(--font-size-sm);
     color: var(--color-text-secondary);
-    line-height: var(--line-height-relaxed);
+    line-height: var(--line-height-normal);
   }
 
   /* Centred against the whole text block, not against its first line. */

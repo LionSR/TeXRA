@@ -49,7 +49,7 @@ export const latexTabStyles: CSSResult = css`
     border-radius: var(--border-radius);
     font-size: var(--font-size-sm);
     color: var(--wa-color-text-normal);
-    line-height: var(--line-height-relaxed);
+    line-height: var(--line-height-normal);
     white-space: pre-wrap;
   }
 
@@ -72,7 +72,7 @@ export const latexTabStyles: CSSResult = css`
     min-width: 0;
     padding: var(--wa-space-2xs) var(--wa-space-xs);
     background: var(--color-bg-secondary);
-    border-radius: var(--border-radius-small);
+    border-radius: var(--border-radius);
     font-family: var(--wa-font-family-mono);
     font-size: var(--font-size-sm);
     color: var(--wa-color-text-normal);

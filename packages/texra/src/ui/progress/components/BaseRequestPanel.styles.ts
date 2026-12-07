@@ -79,7 +79,7 @@ export const requestCardStyles: CSSResult = css`
   /* The quoted context an agent attaches to a question. */
   .request-card__context {
     padding: var(--wa-space-2xs) var(--wa-space-xs);
-    border-radius: var(--border-radius-small);
+    border-radius: var(--border-radius);
     background: var(--panel-background);
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
@@ -144,6 +144,6 @@ export const requestCardStyles: CSSResult = css`
     padding: var(--wa-space-xs) var(--wa-space-s) var(--wa-space-3xs);
     font-family: var(--font-family);
     font-size: var(--font-size);
-    line-height: var(--line-height-relaxed);
+    line-height: var(--line-height-normal);
   }
 `;

@@ -112,7 +112,7 @@ export class RunHeader extends TexraElement {
         min-width: 0;
         padding: var(--wa-space-3xs) var(--wa-space-2xs);
         ${buttonResetDeclarations}
-        border-radius: var(--border-radius-small);
+        border-radius: var(--border-radius);
         background: var(--wa-color-neutral-fill-quiet);
         color: var(--color-text-secondary);
       }

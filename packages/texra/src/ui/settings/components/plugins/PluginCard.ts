@@ -116,7 +116,7 @@ export class PluginCard extends TexraElement {
         padding-block: var(--wa-space-xs);
         font-size: var(--font-size-sm);
         color: var(--wa-color-text-normal);
-        line-height: var(--line-height-relaxed);
+        line-height: var(--line-height-normal);
         white-space: pre-wrap;
       }
 
