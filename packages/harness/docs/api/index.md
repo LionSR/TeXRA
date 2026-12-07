@@ -835,8 +835,7 @@ class Sessions extends Context.Service<
     readonly close: (
       roots: WorkspaceRoots,
     ) => Effect.Effect<SessionCloseReport>;
-    /** A process shutdown's close: drain what the plugins' pollers
-     *  accepted, then close every open session at once, under one
+    /** A process shutdown's close: every open session at once, under one
      *  deadline. */
     readonly closeAll: Effect.Effect<readonly SessionCloseReport[]>;
     /** The sessions open now. One still opening is left out: the read
