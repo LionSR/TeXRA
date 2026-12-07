@@ -82,7 +82,8 @@ spawned task, and its result is not returned unless the calling assistant
 explicitly requests it. The assistant can give the task a title, its own
 instructions and another folder to work in; it stays a task of this project,
 in your task list here. For a task under another folder's own history and
-settings, the assistant runs `texra tasks start --cwd <folder>` instead.
+settings, the assistant runs
+`texra tasks start --cwd <folder> --instruction <prompt>` instead.
 
 A [goal](./configuration.md#goal-mode) uses the same script mechanism: a loop
 of rounds, each verified by a judge, that runs until all requirements pass, a
