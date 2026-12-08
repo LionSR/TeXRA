@@ -22,12 +22,12 @@ import { defineTool } from '@tools/core/definition';
 import { executed } from '@tools/core/result';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { createHtmlToMarkdown } from '@tools/web/htmlToMarkdown';
-import { formatCount } from '@utils/text/stringUtils';
+import { formatBytes } from '@utils/text/stringUtils';
 import type { LookupFunction } from 'node:net';
 
 const WEB_FETCH_TIMEOUT_MS = 30_000; // 30 s
 const WEB_FETCH_RETRIES = 2;
-const MAX_CONTENT_BYTES = 10 * 1024 * 1024; // 10 MiB
+const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 
 const WebFetchInputSchema = Schema.Struct({
@@ -196,7 +196,7 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
       if (lengthHeader && Number(lengthHeader) > MAX_CONTENT_BYTES) {
         // Permanent: not retried.
         return yield* new ToolError(
-          `Failed to fetch ${url}: Response too large (${lengthHeader} bytes); maximum is ${formatCount(MAX_CONTENT_BYTES)} bytes.`,
+          `Failed to fetch ${url}: Response too large (${formatBytes(Number(lengthHeader))}); the maximum is ${formatBytes(MAX_CONTENT_BYTES)}.`,
         );
       }
 
@@ -228,7 +228,7 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
           return total > MAX_CONTENT_BYTES
             ? Effect.fail(
                 new ToolError(
-                  `Failed to fetch ${url}: Response too large (exceeds ${formatCount(MAX_CONTENT_BYTES)} bytes maximum).`,
+                  `Failed to fetch ${url}: Response too large (over the ${formatBytes(MAX_CONTENT_BYTES)} maximum).`,
                 ),
               )
             : Effect.void;

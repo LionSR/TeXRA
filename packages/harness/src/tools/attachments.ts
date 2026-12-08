@@ -10,9 +10,9 @@ import type { ToolPathResolution } from '@tools/pathResolution';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
 import { entryExists } from '@utils/files/fsEntryExists';
-import { formatCount } from '@utils/text/stringUtils';
+import { formatBytes } from '@utils/text/stringUtils';
 
-/** The largest file read as an attachment or parsed as an email: 15 MiB. */
+/** The largest file read as an attachment or parsed as an email. */
 export const ATTACHMENT_MAX_BYTES = 15 * 1024 * 1024;
 
 /** Whether `bytes` are an image with a side longer than `limit`. Bytes
@@ -124,7 +124,7 @@ export const buildFileAttachment = Effect.fn('buildFileAttachment')(function* (
 
   if (stats.size > BigInt(ATTACHMENT_MAX_BYTES)) {
     return yield* new ToolError(
-      `Attachment ${display} exceeds maximum size of ${formatCount(ATTACHMENT_MAX_BYTES)} bytes.`,
+      `Attachment ${display} exceeds the maximum size of ${formatBytes(ATTACHMENT_MAX_BYTES)}.`,
     );
   }
 

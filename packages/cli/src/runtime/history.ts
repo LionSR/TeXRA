@@ -18,7 +18,7 @@ import {
   listRunGeneratedFiles,
   type RunGeneratedFile,
 } from '@texra-ai/worldline/host';
-import { formatBytes } from '@ui/copy/format';
+import { formatBytes } from '@texra-ai/worldline/schemas';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 import type { RunStatusKey } from '@texra/shared/session/runStatusKey';
 

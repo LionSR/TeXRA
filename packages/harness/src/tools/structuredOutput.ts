@@ -22,6 +22,7 @@ import {
 } from '@shared/schemas';
 
 // Local file imports
+import { formatBytes } from '@utils/text/stringUtils';
 import { defineTool } from './core/definition';
 
 type StructuredOutputSchema = {
@@ -60,7 +61,7 @@ const FORBIDDEN_SCHEMA_PROPERTY_KEYS = [
 function assertSafeSandboxSchema(schema: unknown): void {
   if (JSON.stringify(schema).length > MAX_SANDBOX_SCHEMA_BYTES) {
     throw new Error(
-      `Structured output JSON Schema exceeds the ${MAX_SANDBOX_SCHEMA_BYTES}-byte size limit.`,
+      `Structured output JSON Schema exceeds the ${formatBytes(MAX_SANDBOX_SCHEMA_BYTES)} size limit.`,
     );
   }
   let nodeCount = 0;

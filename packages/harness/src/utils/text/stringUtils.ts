@@ -1,4 +1,4 @@
-import { DateTime, Duration } from 'effect';
+import { ByteSize, DateTime, Duration } from 'effect';
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, {
   granularity: 'grapheme',
@@ -57,6 +57,13 @@ const countFormat = new Intl.NumberFormat('en-US');
  *  reads the same on every host, whatever its locale. */
 export function formatCount(count: number): string {
   return countFormat.format(count);
+}
+
+/** A byte size in binary units, to two decimals (`1.5 MiB`, `1023 B`):
+ *  how every host and every model-facing limit words a size. `bytes` is a
+ *  whole number. */
+export function formatBytes(bytes: number): string {
+  return ByteSize.format(ByteSize.bytes(bytes), { system: 'binary' });
 }
 
 /** A wall time in seconds to one decimal (`1.2s`), as a child run's

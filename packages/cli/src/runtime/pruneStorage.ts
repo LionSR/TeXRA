@@ -11,7 +11,7 @@ import {
   readStorageInventory,
 } from '@texra-ai/worldline/host';
 import { formatResultCount } from '@texra-ai/worldline/schemas';
-import { formatBytes } from '@ui/copy/format';
+import { formatBytes } from '@texra-ai/worldline/schemas';
 
 import { CliExitCode } from './platform/exitCodes';
 import {
