@@ -554,9 +554,6 @@ importers:
       sortablejs:
         specifier: ^1.15.7
         version: 1.15.7
-      which:
-        specifier: 'catalog:'
-        version: 7.0.0
     devDependencies:
       '@types/sortablejs':
         specifier: ^1.15.9

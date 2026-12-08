@@ -20,6 +20,12 @@ import type { UsageLog } from '@shared/usageLog';
 import type { SettingsStores } from '@shared/config/settings';
 import { environment } from '@utils/system/nodeWorkspace';
 
+/** The prompt tokens the cache did not serve: the reported input less its
+ *  cache reads. Every protocol counts cache reads and writes inside the
+ *  input, so a write is a miss. */
+const cacheMissInputTokens = (usage: NonNullable<TurnResult['usage']>) =>
+  Math.max(0, (usage.inputTokens ?? 0) - (usage.cachedInputTokens ?? 0));
+
 /**
  * The priced usage of one turn, or `null` when the provider reported none.
  * A plan route bills nothing: the subscription already paid for the call.
@@ -47,8 +53,8 @@ export function priceTurnUsage(
     usageRoute,
     ...(bound.plan !== undefined ? { usagePlan: bound.plan } : {}),
     ...(cached !== null ? { cachedInputTokens: cached } : {}),
-    ...(cached !== null && inputTokens >= cached
-      ? { cacheMissInputTokens: inputTokens - cached }
+    ...(cached !== null
+      ? { cacheMissInputTokens: cacheMissInputTokens(usage) }
       : {}),
     ...(cacheWriteTokens !== null ? { cacheWriteTokens } : {}),
     ...(reasoningTokens !== null ? { reasoningTokens } : {}),
@@ -107,8 +113,7 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
       ...(attribution.agentName !== undefined && {
         agentName: attribution.agentName,
       }),
-      // The cache-miss input: the reported input less its cache reads.
-      inputTokens: Math.max(0, (usage.inputTokens ?? 0) - cachedInputTokens),
+      inputTokens: cacheMissInputTokens(usage),
       outputTokens: usage.outputTokens ?? 0,
       listCost: Number(
         listCost(

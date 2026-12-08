@@ -7,11 +7,10 @@
 import { signal } from '@lit-labs/signals';
 import { Effect, Latch, Stream } from 'effect';
 
-import { routedApiKeyProvider } from '@texra-ai/llm';
 import {
-  appSignalStream,
   type ProcessServices,
   type RunModelDecisionReason,
+  subscribeModelAccessChanges,
 } from '@texra-ai/worldline/host';
 import {
   type SettingsStores,
@@ -31,16 +30,6 @@ import {
   appendLocalNotice,
 } from './state/transcript';
 import { selectChatModel } from './commands/handlers/slashContext';
-
-/** A change in this process to what routes a model: a provider key, or an
- *  access preference (every sign-in and sign-out writes one). */
-export const modelAccessChanges: Stream.Stream<void, never, ProcessServices> =
-  Stream.merge(
-    appSignalStream('credentialChanged').pipe(
-      Stream.filter(({ key }) => routedApiKeyProvider(key) !== undefined),
-    ),
-    appSignalStream('modelAccessChanged'),
-  ).pipe(Stream.as(undefined));
 
 /**
  * No model route is usable yet: the chat opened without a credential, so the
@@ -115,7 +104,7 @@ export const followModelConnection = (
   modelSource: RunModelDecisionReason,
   connection: ModelConnection,
 ): Effect.Effect<void, never, ProcessServices> =>
-  Stream.runForEach(modelAccessChanges, () =>
+  Stream.runForEach(Stream.unwrap(subscribeModelAccessChanges), () =>
     connectChatModel(stores, modelSource, connection),
   );
 

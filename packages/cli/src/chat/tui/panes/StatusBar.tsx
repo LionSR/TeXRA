@@ -35,17 +35,17 @@ import {
 } from '../state/sessionView';
 import { canStopRootRun as canStopRootRunSignal } from '../state/sessionRunState';
 import { attentionRequests as attentionRequestsSignal } from '../state/approvalQueue';
-import {
-  modelAccessChanges,
-  modelConnectionNeeded as modelConnectionNeededSignal,
-} from '../modelConnection';
+import { modelConnectionNeeded as modelConnectionNeededSignal } from '../modelConnection';
 import { useSignal } from '../state/useSignal';
 import {
   approvalQueueStatusKind,
   buildStatusBarDisplay,
   ctrlCActionFor,
 } from './statusBarDisplay';
-import type { ProcessServices } from '@texra-ai/worldline/host';
+import {
+  type ProcessServices,
+  subscribeModelAccessChanges,
+} from '@texra-ai/worldline/host';
 import type { ScopeRunner } from '../../scopeRunner';
 import { useChatProcess } from '../chatProcess';
 import { useMountScope } from '../state/useMountScope';
@@ -82,7 +82,10 @@ function useFollowedRead<K extends string, A, E>(
   useEffect(() => {
     if (key === undefined) return;
     const reads = mount.fork(
-      Stream.merge(Stream.tick(every), modelAccessChanges).pipe(
+      Stream.merge(
+        Stream.tick(every),
+        Stream.unwrap(subscribeModelAccessChanges),
+      ).pipe(
         Stream.switchMap(() => Stream.fromEffect(Effect.exit(read(key)))),
         Stream.changesWith((a, b) => Exit.isFailure(a) && Exit.isFailure(b)),
         Stream.runForEach((exit) =>

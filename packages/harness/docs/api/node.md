@@ -72,6 +72,16 @@ Absent, none.
 const CommandDirs: Reference<() => readonly string[]>
 ```
 
+## commandPath
+
+The PATH a command lookup searches: the process's, extended with
+`appDirs` (`CommandDirs`). A child runs on `inheritedEnv`'s PATH, where
+a project's `.env` PATH comes first.
+
+```ts
+const commandPath: (appDirs: readonly string[]) => string
+```
+
 ## ConfigStore
 
 The store surface one config target needs. `JsonStore` satisfies it; so does
@@ -329,8 +339,10 @@ const homeDirectory: Effect.Effect<string | undefined>
 ## inheritedEnv
 
 The environment a child process the harness spawns starts from: this
-process's with its project's `.env` variables over it (`environment`),
-minus every provider API-key variable the harness reads as its own credential
+process's with its project's `.env` variables over it (`environment`), on
+the PATH extended with the app's command directories (`withCommandDirs`,
+so a GUI-launched host's child finds what its probes found), minus every
+provider API-key variable the harness reads as its own credential
 ({@link API_KEY_ENV_NAMES}) and the requested approval policy
 ({@link approvalPolicyEnv}). What a child prints lands in tool results and
 the transcript, so the key is never there to print. `keep` names the one
@@ -820,15 +832,17 @@ const statIfPresent: (fs: FileSystem, target: string) => Effect<Info | undefined
 
 ## whichOnExtendedPath
 
-Resolve `name` on the process PATH extended with `appDirs` the way a shell
-would, or null on a miss. In-process (npm `which`), and PATHEXT-aware on
-Windows, so a bare `npm` resolves to its `npm.cmd` shim without spawning
-`where`/`which`.
+Resolve `name` on {@link commandPath} the way a shell would, or null on a
+miss. In-process (npm `which`), and PATHEXT-aware on Windows, so a bare
+`npm` resolves to its `npm.cmd` shim without spawning `where`/`which`;
+`pathExt` narrows the extensions a Windows lookup accepts (`PATHEXT`
+when absent).
 
 ```ts
 function whichOnExtendedPath(
   name: string,
   appDirs: readonly string[],
+  pathExt?: string,
 ): string | null
 ```
 

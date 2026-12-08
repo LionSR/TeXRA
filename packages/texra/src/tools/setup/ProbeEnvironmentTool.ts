@@ -13,9 +13,9 @@ import { CHATGPT_SETUP_MODEL } from '@texra/model/setupModelDefaults';
 import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
   CommandDirs,
+  commandPath,
   envVar,
   homeDirectory,
-  withExtendedPath,
 } from '@texra-ai/worldline/node';
 import {
   executed,
@@ -222,8 +222,7 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   // report names it unresolved, so the probe still answers.
   const homedir = (yield* homeDirectory) ?? '<unresolved>';
   const appDirs = (yield* CommandDirs)();
-  const extendedPath =
-    withExtendedPath({ PATH: process.env.PATH }, appDirs).PATH ?? '';
+  const extendedPath = commandPath(appDirs);
   const pm = detectPackageManager(appDirs);
   // The shell comes from the ambient ConfigProvider.
   const shell =
