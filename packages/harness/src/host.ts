@@ -90,8 +90,8 @@ export {
   getEnabledModels,
   modelPickerChanges,
   readModelOptions,
-  subscribeModelAccessChanges,
   setModelEnabled,
+  subscribeModelAccessChanges,
   type ModelVerdict,
 } from '@model/computeModelOptions';
 export {

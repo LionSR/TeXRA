@@ -74,8 +74,9 @@ const CommandDirs: Reference<() => readonly string[]>
 
 ## commandPath
 
-The PATH a command runs and resolves on: the process's, extended with
-`appDirs` (`CommandDirs`).
+The PATH a command lookup searches: the process's, extended with
+`appDirs` (`CommandDirs`). A child runs on `inheritedEnv`'s PATH, where
+a project's `.env` PATH comes first.
 
 ```ts
 const commandPath: (appDirs: readonly string[]) => string
