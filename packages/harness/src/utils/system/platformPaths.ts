@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 // Third-party imports
 import which from 'which';
-import { Context, Effect, Predicate, Schema } from 'effect';
+import { Context, Effect, Predicate, Result, Schema } from 'effect';
 
 // Local imports
 import { withLogChannel } from '@logger/effectLog';
@@ -50,31 +50,51 @@ export const CommandDirs = Context.Reference<() => readonly string[]>(
 );
 
 /** The operating system named no home directory for this user. */
-class HomeDirectoryUnresolved extends Schema.TaggedError<HomeDirectoryUnresolved>()(
+export class HomeDirectoryUnresolved extends Schema.TaggedError<HomeDirectoryUnresolved>()(
   'HomeDirectoryUnresolved',
   { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
 /**
- * The user's home directory, or `undefined` where none resolves.
+ * The user's home directory, read now, or why none resolves.
  * `os.homedir()` throws a SystemError (UV_ENOENT) where it cannot be
  * determined (a uid with no passwd entry and no `HOME`: containers, CI, some
- * remote setups), and can return an empty string. Every file the caller would
- * read under the home directory is then skipped, so the failure is logged at
- * warn rather than read as "no such file".
+ * remote setups), and can return an empty string. The one read of it: a
+ * synchronous caller (a redaction, a display) reads this, an Effect caller
+ * {@link homeDirectory}.
  */
-export const homeDirectory: Effect.Effect<string | undefined> = Effect.try({
-  try: () => os.homedir(),
-  catch: (cause) =>
-    new HomeDirectoryUnresolved({ message: ensureError(cause).message, cause }),
-}).pipe(
-  Effect.filterOrFail(
-    (home) => home !== '',
-    () =>
+export function readHomeDirectory(): Result.Result<
+  string,
+  HomeDirectoryUnresolved
+> {
+  try {
+    const home = os.homedir();
+    return home === ''
+      ? Result.fail(
+          new HomeDirectoryUnresolved({
+            message: 'os.homedir() returned an empty string',
+          }),
+        )
+      : Result.succeed(home);
+  } catch (cause) {
+    return Result.fail(
       new HomeDirectoryUnresolved({
-        message: 'os.homedir() returned an empty string',
+        message: ensureError(cause).message,
+        cause,
       }),
-  ),
+    );
+  }
+}
+
+/**
+ * The user's home directory, or `undefined` where none resolves
+ * ({@link readHomeDirectory}). Every file the caller would read under the
+ * home directory is then skipped, so the failure is logged at warn rather
+ * than read as "no such file".
+ */
+export const homeDirectory: Effect.Effect<string | undefined> = Effect.suspend(
+  () => Effect.fromResult(readHomeDirectory()),
+).pipe(
   Effect.catch((error) =>
     Effect.logWarning(
       `The home directory could not be resolved; files under it (user settings, skills, ignore rules, logins) are skipped: ${error.message}`,
@@ -82,6 +102,19 @@ export const homeDirectory: Effect.Effect<string | undefined> = Effect.try({
   ),
   withLogChannel('platformPaths'),
 );
+
+/**
+ * `input` with a leading `~` read as `home`, as a shell reads it: `~` alone
+ * or followed by a separator (`/` everywhere, a backslash on Windows too);
+ * any other spelling unchanged.
+ */
+export function expandHome(input: string, home: string): string {
+  return input === '~' ||
+    input.startsWith('~/') ||
+    input.startsWith(`~${path.sep}`)
+    ? path.join(home, input.slice(1))
+    : input;
+}
 
 /**
  * Extend PATH with the `appDirs` (`CommandDirs`) that are missing, checked

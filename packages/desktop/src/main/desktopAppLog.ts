@@ -9,7 +9,7 @@ import {
   renameSync,
   statSync,
 } from 'node:fs';
-import { homedir } from 'node:os';
+import { Result } from 'effect';
 import { join } from 'node:path';
 import { format } from 'node:util';
 import { normalizeFilePath } from '@texra-ai/worldline/schemas';
@@ -21,7 +21,11 @@ import {
 } from 'electron';
 
 import { redactDiagnostics } from '@texra-ai/worldline/host';
-import { setLogSink, type LogEntry } from '@texra-ai/worldline/node';
+import {
+  readHomeDirectory,
+  setLogSink,
+  type LogEntry,
+} from '@texra-ai/worldline/node';
 
 import type { DesktopLogSnapshot } from '../shared/desktopLogMessages.js';
 
@@ -209,7 +213,10 @@ function redactDesktopLogText(
   workspaceRoot: string | undefined,
 ): string {
   return redactDiagnostics(text, {
-    home: normalizeFilePath(homedir()),
+    home: Result.match(readHomeDirectory(), {
+      onFailure: () => undefined,
+      onSuccess: normalizeFilePath,
+    }),
     workspace: workspaceRoot,
   });
 }

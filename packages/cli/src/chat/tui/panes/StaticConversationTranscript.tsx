@@ -9,9 +9,8 @@
 
 import path from 'node:path';
 
-import * as os from 'node:os';
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { SubscriptionRef } from 'effect';
+import { Result, SubscriptionRef } from 'effect';
 import { Box, Static, Text } from 'ink';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 
@@ -41,15 +40,12 @@ import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
 import type { SessionView, RunId } from '@texra-ai/worldline/schemas';
 import { isWorking, runNoun } from '@texra-ai/worldline/schemas';
+import { readHomeDirectory } from '@texra-ai/worldline/node';
 
 function shortenCwd(cwd: string): string {
-  let home: string;
-  try {
-    home = os.homedir();
-  } catch {
-    // No resolvable home (UV_ENOENT): the `~` shortening is cosmetic, so show the full cwd.
-    return cwd;
-  }
+  // No resolvable home: the `~` shortening is cosmetic, so show the full cwd.
+  const home = Result.getOrUndefined(readHomeDirectory());
+  if (home === undefined) return cwd;
   if (cwd === home) return '~';
   const sep = path.sep;
   if (cwd.startsWith(`${home}${sep}`)) {

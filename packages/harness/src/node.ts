@@ -67,9 +67,12 @@ export {
 export {
   CommandDirs,
   existsAtAbsolute,
+  expandHome,
   homeDirectory,
+  HomeDirectoryUnresolved,
   IS_WINDOWS,
   processRunning,
+  readHomeDirectory,
   whichOnExtendedPath,
   withCommandDirs,
   withExtendedPath,

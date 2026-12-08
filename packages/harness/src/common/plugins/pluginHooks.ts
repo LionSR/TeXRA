@@ -6,7 +6,6 @@
 // exits. What it prints is read by `./hookProtocol`.
 
 // Node imports
-import * as os from 'node:os';
 import * as path from 'node:path';
 
 // Third-party imports
@@ -20,6 +19,7 @@ import { isPathWithin } from '@utils/core/pathCore';
 import { realPathIfPresent } from '@utils/files/fsEntryExists';
 import {
   CommandDirs,
+  homeDirectory,
   IS_WINDOWS,
   namesPath,
   whichOnExtendedPath,
@@ -297,10 +297,13 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
       durationMs: 0,
     };
   const [command, args] = invocation;
+  // A hook where no home resolves (logged by `homeDirectory`) runs without
+  // HOME, as its shell would.
+  const home = yield* homeDirectory;
   const env = withExtendedPath(
     {
       PATH: process.env.PATH ?? '/usr/bin:/bin',
-      HOME: os.homedir(),
+      ...(home === undefined ? {} : { HOME: home }),
       CLAUDE_PROJECT_DIR: places.projectDir,
       CLAUDE_PLUGIN_ROOT: places.pluginRoot,
       CLAUDE_PLUGIN_DATA: places.pluginData,
