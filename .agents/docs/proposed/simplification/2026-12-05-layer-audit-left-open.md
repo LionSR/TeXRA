@@ -39,6 +39,7 @@ note stand as written. Read again this run:
    (`packages/cli/src/runtime/history.ts`), so the CLI cannot simply print
    the bare path. The fallback goes when the listing names the two groups
    separately, which changes `texra history --json`.
+   Landed 2026-12-06 (the [2026-12-06 note](2026-12-06-layer-audit-left-open.md)).
 2. **Item 4 (`capsOver`).** Moving the walk beside `toStop`
    (`packages/harness/src/agent/runtime/spendCap.ts`) deletes nothing until
    the detached-child question is answered: whether `treeUsage` of a run

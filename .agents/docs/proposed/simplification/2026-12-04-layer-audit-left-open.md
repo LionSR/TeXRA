@@ -62,6 +62,9 @@ Items 2 to 6 of the 2026-12-03 note stand as written. New:
    paths that way (`packages/cli/src/runtime/history.ts`). Either the CLI
    prints the path the tool takes, or the fallback stays; which depends on
    whether a model reads that listing.
+   Landed 2026-12-06 (the [2026-12-06 note](2026-12-06-layer-audit-left-open.md)):
+   `texra history show` lists `workspaceFiles` apart and the fallback is
+   gone; checked again 2026-12-08.
 4. **The `resources` tool finds the caps over a run differently from the
    code that enforces them.** `capsOver`
    (`packages/harness/src/tools/ResourcesTool.ts`) walks `run.launch`, kept

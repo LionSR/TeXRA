@@ -110,6 +110,11 @@ note stand as written. New:
    (`requestedEdits`, `packages/harness/src/shared/session/runFacts.ts`),
    decoding the untyped `value` the tool returns. A typed field on the
    result would be a stored-format change.
+   Landed 2026-12-08: an executed result carries `contextEdit`
+   (`packages/harness/src/shared/schemas/toolResult.ts`), which
+   `resultFacts` reads; `requestedEdits` is gone and `tool.result` is at
+   version 6. A `submit_output` result is marked `submitsOutput` the same
+   way (version 7), so the run fold names no tool.
 6. **Three readers of `view.order` treat a missing run three ways**: the
    web tabs drop it (`packages/texra/src/ui/progress/components/RunTabs.ts`),
    the terminal throws (`packages/cli/src/chat/tui/state/cliState.ts`),
