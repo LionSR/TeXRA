@@ -76,9 +76,6 @@ a rule; none only forwards.
 
 ## Checked and refused
 
-- "Could not start" (`end._tag === 'NoExit' && why === 'spawn'`, three
-  sites) is a direct read of a tagged union's field; a helper adds an export
-  and removes nothing.
 - `holder === 'here' && position !== 'ready'` (`acceptsFollowUp`,
   `runSection`) and `agent && !program && hasSavedSteps` (compaction, follow
   up) each look alike but mean different things at their two sites.

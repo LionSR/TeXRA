@@ -611,7 +611,7 @@ and MUST refuse, with nothing committed, a batch the fold rejects
 message history against `PreparedHistorySchema` from where the batch changes it
 (`agent/runtime/makeRunHistory.ts#unprepared`). It MUST refuse a durable model
 origin carrying userinfo, a query string or a fragment
-(`agent/runtime/makeRunHistory.ts#unsafeEndpoint`). After the commit it folds the
+(`agent/runtime/makeRunHistory.ts#endpointViolation`, the rule `@texra-ai/llm` owns). After the commit it folds the
 committed rows, at the commits the store assigned, and that state is the one the
 loop continues from (`agent/runtime/makeRunHistory.ts#applyStored`). The
 read-append-fold region is uninterruptible and serialized per cell
