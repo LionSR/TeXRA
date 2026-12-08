@@ -19,6 +19,8 @@
  * - **The global SQLite store**: [`GlobalDatabase`](#globaldatabase).
  * - **Commands & atomic file I/O**:
  *   [`executeCommand`](#executecommand),
+ *   [`executeOutsideProject`](#executeoutsideproject),
+ *   [`probeVersion`](#probeversion),
  *   [`writeFileAtomic`](#writefileatomic), and
  *   [`readNormalizedFile`](#readnormalizedfile).
  * - **Diagnostics**: [`setLogSink`](#setlogsink) and [`LogSink`](#logsink)
@@ -60,6 +62,8 @@ export {
 // process id is running.
 export {
   executeCommand,
+  executeOutsideProject,
+  probeVersion,
   type ExecEnd,
   type ExecResult,
   type ExecuteCommandBaseOptions,

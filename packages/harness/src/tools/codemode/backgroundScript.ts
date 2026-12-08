@@ -22,6 +22,7 @@ import { childOf } from '@shared/session/runFacts';
 import type { ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
+  RUN_TOOLS_PLUGIN,
   SCRIPT_TOOL_NAME,
   type RunId,
 } from '@shared/schemas';
@@ -81,7 +82,7 @@ export const launchBackgroundScript = Effect.fn('script.background')(function* (
       // The tools its parent's step offered it, less the parent's own
       // terminal tool and the script tool its run adds itself.
       tools: offered.flatMap(({ name, plugin }) =>
-        plugin === 'run' || name === SCRIPT_TOOL_NAME ? [] : [name],
+        plugin === RUN_TOOLS_PLUGIN || name === SCRIPT_TOOL_NAME ? [] : [name],
       ),
       ...(input.timeoutMs !== undefined && { timeoutMs: input.timeoutMs }),
       kind: 'background',

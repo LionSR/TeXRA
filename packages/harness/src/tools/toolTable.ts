@@ -31,7 +31,12 @@ import type {
   StateReadFailed,
   StateWriteFailed,
 } from '@shared/config/settings';
-import { factName, programOrigin, type FactName } from '@shared/schemas';
+import {
+  factName,
+  programOrigin,
+  RUN_TOOLS_PLUGIN,
+  type FactName,
+} from '@shared/schemas';
 import type { FactKind, FactKinds, Plugin } from '@tools/plugins';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -192,7 +197,8 @@ const NEEDS_NOTHING: NonNullable<Plugin['availability']> = {
 
 /**
  * The table over `listed` and `natives`, or why it is not one. A listed
- * plugin's id is lowercase letters, digits and dashes; a native one's is
+ * plugin's id is lowercase letters, digits and dashes, and not the id a
+ * run's own tools record (`RUN_TOOLS_PLUGIN`); a native one's is
  * its installed plugin's, checked where it is loaded. Over both: a
  * repeated plugin id, tool name or script module name, a script module
  * named with a colon, a program that is not one of its plugin's script
@@ -212,6 +218,10 @@ const tableOf = (
     if (listed.includes(plugin) && !/^[a-z0-9][a-z0-9-]*$/.test(plugin.id))
       return Result.fail(
         `plugin id ${JSON.stringify(plugin.id)} is not lowercase letters, digits and dashes.`,
+      );
+    if (plugin.id === RUN_TOOLS_PLUGIN)
+      return Result.fail(
+        `plugin id ${RUN_TOOLS_PLUGIN} is reserved for the tools a run holds itself.`,
       );
     if (entries.has(plugin.id))
       return Result.fail(`plugin ${plugin.id} is listed twice.`);

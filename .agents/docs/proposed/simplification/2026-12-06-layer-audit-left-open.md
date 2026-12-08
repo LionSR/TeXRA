@@ -62,6 +62,8 @@ note stand as written. New:
    `pricedUsage` beside the row union, read by all three. Left because the
    fold's handlers take payloads, not rows, so the shared read needs a look
    at the fold's shape first.
+   Landed 2026-12-07 in #15415: `pricedUsage` sits beside the row union
+   and a run's end sums it; the run state carries no `usage`.
 2. **A probe names the process's working directory.** Nine version and
    lookup probes pass `cwd: process.cwd()` to `executeCommand`
    (`packages/harness/src/agent/runtime/run/img.ts` four times,
@@ -75,6 +77,12 @@ note stand as written. New:
    One "runs in no project" form of the command would serve all nine; what
    directory that is, and whether the child sees `PROJECT_DIR`, is a
    decision, and the form is a new export of the `/node` entry.
+   Landed 2026-12-08: `executeOutsideProject`
+   (`packages/harness/src/utils/system/execUtils.ts`, exported from `/node`)
+   runs in the system's temporary directory with no `PROJECT_DIR` or
+   `PROJECT_NAME`, and all nine callers use it. The two version probes
+   among them also share `probeVersion`, which owns what a probe's answer
+   is.
 3. **Whether a run shows its model is decided per surface.** The web run
    tab shows it for an agent run only
    (`packages/texra/src/ui/progress/components/RunTab.ts`); the terminal's
@@ -94,15 +102,26 @@ note stand as written. New:
    `'run'`, which `packages/harness/src/agent/runtime/agentToolResolution.ts`
    writes and nothing reserves, so a plugin with that id would lose its
    tools in background scripts.
+   Landed 2026-12-08: the step and `resolveStepTools` ask by
+   `SCRIPT_TOOL_NAME`, never by `ITool.describe`, and the id is
+   `RUN_TOOLS_PLUGIN` (`packages/harness/src/shared/schemas/offeredTools.ts`),
+   which the plugin table refuses for a listed plugin.
 5. **The run fold reads the `context` tool's result by its tool name**
    (`requestedEdits`, `packages/harness/src/shared/session/runFacts.ts`),
    decoding the untyped `value` the tool returns. A typed field on the
    result would be a stored-format change.
+   Landed 2026-12-08: an executed result carries `contextEdit`
+   (`packages/harness/src/shared/schemas/toolResult.ts`), which
+   `resultFacts` reads; `requestedEdits` is gone and `tool.result` is at
+   version 6. A `submit_output` result is marked `submitsOutput` the same
+   way (version 7), so the run fold names no tool.
 6. **Three readers of `view.order` treat a missing run three ways**: the
    web tabs drop it (`packages/texra/src/ui/progress/components/RunTabs.ts`),
    the terminal throws (`packages/cli/src/chat/tui/state/cliState.ts`),
    `/resume all` drops it. The view keeps `order` within `runs`, so one
    top-level-runs read would hold the rule.
+   Landed 2026-12-07 in #15415: `topRuns` and `childRuns` beside
+   `requireRun`.
 
 ## Checked and left
 

@@ -269,7 +269,7 @@ export function createSessionSurfaces(options: {
         if (origin === null) {
           act(entry, {
             kind: 'launch',
-            patch: withPickedPaths(launch, 'media', [outcome.fileName]),
+            patch: withPickedPaths(launch, 'media', [outcome.path]),
           });
           return;
         }
@@ -281,7 +281,7 @@ export function createSessionSurfaces(options: {
           patch: {
             images: draft.images.map((image) =>
               image.fileName === request.fileName
-                ? { ...image, media: outcome.fileName }
+                ? { ...image, media: outcome.path }
                 : image,
             ),
           },
