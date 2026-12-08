@@ -172,7 +172,22 @@ export const deleteStorageInventory = Effect.fn('deleteStorageInventory')(
       ...fresh.orphans.map(({ directory }) => directory),
       ...fresh.asides.map(({ path: aside }) => aside),
     ]);
-    const remove = (target: string, store: boolean) =>
+    // One listed item's outcome: removed, kept because an orphan store is open
+    // in another process, or failed (with why). The union is written out so a
+    // deletion failure and an item no longer listed are one `failed` case, not
+    // two identical ones, on the public result.
+    const remove = (
+      target: string,
+      store: boolean,
+    ): Effect.Effect<
+      | { readonly path: string; readonly outcome: 'deleted' }
+      | { readonly path: string; readonly outcome: 'kept' }
+      | {
+          readonly path: string;
+          readonly outcome: 'failed';
+          readonly message: string;
+        }
+    > =>
       Effect.gen(function* () {
         if (!listed.has(target))
           return {
