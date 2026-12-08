@@ -152,19 +152,26 @@ export function processRunning(pid: number): boolean {
 export const namesPath = (word: string): boolean =>
   word.includes('/') || word.includes(path.sep);
 
+/** The PATH a command runs and resolves on: the process's, extended with
+ *  `appDirs` (`CommandDirs`). */
+export const commandPath = (appDirs: readonly string[]): string =>
+  extendEnvPath(undefined, appDirs);
+
 /**
- * Resolve `name` on the process PATH extended with `appDirs` the way a shell
- * would, or null on a miss. In-process (npm `which`), and PATHEXT-aware on
- * Windows, so a bare `npm` resolves to its `npm.cmd` shim without spawning
- * `where`/`which`.
+ * Resolve `name` on {@link commandPath} the way a shell would, or null on a
+ * miss. In-process (npm `which`), and PATHEXT-aware on Windows, so a bare
+ * `npm` resolves to its `npm.cmd` shim without spawning `where`/`which`;
+ * `pathExt` narrows the extensions a Windows lookup accepts (`PATHEXT`
+ * when absent).
  */
 export function whichOnExtendedPath(
   name: string,
   appDirs: readonly string[],
+  pathExt?: string,
 ): string | null {
   return which.sync(name, {
     nothrow: true,
-    path: extendEnvPath(undefined, appDirs),
-    pathExt: process.env.PATHEXT,
+    path: commandPath(appDirs),
+    pathExt,
   });
 }

@@ -34,14 +34,13 @@ import {
   Result,
   Schema,
 } from 'effect';
-import which from 'which';
 
 import { logFailure } from '@texra-ai/worldline/plugins';
 import {
+  CommandDirs,
   executeCommand,
-  IS_WINDOWS,
   pathExists,
-  withCommandDirs,
+  whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
 import { ensureError } from '@texra-ai/worldline/schemas';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -277,13 +276,9 @@ const resolveBinary = Effect.fn('vendorPackages.resolveBinary')(function* (
   // need a shell. Restricting PATHEXT to `.EXE` rejects all three, so the
   // tool reports "not found" with its install guide instead of resolving to
   // a path that fails at spawn time.
-  const { PATH } = yield* withCommandDirs({ PATH: process.env.PATH });
   return (
-    which.sync(config.pathCommand, {
-      nothrow: true,
-      path: PATH,
-      ...(IS_WINDOWS ? { pathExt: '.EXE' } : {}),
-    }) ?? undefined
+    whichOnExtendedPath(config.pathCommand, (yield* CommandDirs)(), '.EXE') ??
+    undefined
   );
 });
 

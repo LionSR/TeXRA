@@ -53,7 +53,8 @@ import {
 } from '@shared/tools/toolDisplayName';
 import { errorResult, executed } from '@tools/core/result';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
-import { environment, ProjectEnvironment } from '@utils/system/nodeWorkspace';
+import { inheritedEnv } from '@utils/system/envFlags';
+import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 import { isPathName, withCommandDirs } from '@utils/system/platformPaths';
 import { truncatedHexId } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -107,13 +108,13 @@ function mcpToolName(server: string, tool: string): string {
   return `${normalized.slice(0, MAX_TOOL_NAME_LENGTH - NAME_HASH_LENGTH - 1)}_${suffix}`;
 }
 
-/** The process's environment with the project's `.env` over it, minus
+/** The environment every child starts from (`inheritedEnv`), minus
  *  credential-shaped names, plus the entry's, on the extended process PATH
  *  its command is pinned on (`externalFiles`), so the pinned binary runs. */
 const serverEnv = Effect.fn('serverEnv')(function* (config: McpServerConfig) {
   const env: Record<string, string> = { PATH: process.env.PATH ?? '' };
-  for (const [name, value] of Object.entries(yield* environment)) {
-    if (value === undefined || SENSITIVE_ENV_NAME.test(name)) continue;
+  for (const [name, value] of Object.entries(yield* inheritedEnv())) {
+    if (SENSITIVE_ENV_NAME.test(name)) continue;
     if (!isPathName(name)) env[name] = value;
     else if (Object.hasOwn(yield* ProjectEnvironment, name))
       yield* Effect.logWarning(

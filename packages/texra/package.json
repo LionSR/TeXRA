@@ -27,8 +27,7 @@
     "markdown-it": "^15.0.3",
     "markdown-it-texmath": "^1.0.0",
     "monaco-editor": "^0.58.0",
-    "sortablejs": "^1.15.7",
-    "which": "catalog:"
+    "sortablejs": "^1.15.7"
   },
   "devDependencies": {
     "@types/sortablejs": "^1.15.9"

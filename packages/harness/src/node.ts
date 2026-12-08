@@ -66,6 +66,7 @@ export {
 } from '@utils/system/execUtils';
 export {
   CommandDirs,
+  commandPath,
   existsAtAbsolute,
   homeDirectory,
   IS_WINDOWS,
