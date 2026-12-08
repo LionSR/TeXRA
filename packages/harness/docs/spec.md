@@ -318,8 +318,8 @@ The private rows themselves are never sent to a renderer
   view; cause `compaction` (a summary), `edit` or `fork`
   (`shared/schemas/runHistoryEvent.ts#ContextEditPayloadSchema`). An `edit`
   is a replacement the agent wrote with its `context` tool, whose executed
-  result records it (`ContextReplaceSchema`), which the run
-  state keeps waiting (`shared/session/runFacts.ts#requestedEdits`) until the
+  result records it (`contextEdit`, `shared/schemas/toolResult.ts#ContextReplaceSchema`),
+  which the run state keeps waiting (`shared/session/runFacts.ts#resultFacts`) until the
   loop writes the edit at the next request boundary
   (`agent/runtime/run/compaction.ts#agentEditsAtBoundary`). Each agent edit
   takes its request off the state, highest range first, so a resume applies

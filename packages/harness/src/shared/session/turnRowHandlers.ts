@@ -23,13 +23,7 @@ import {
   type ScriptCallPayload,
 } from '@shared/schemas';
 import { byId, copyById, ownCopy, type BatchCopies } from './runRows';
-import {
-  callKey,
-  requestedEdits,
-  resultFacts,
-  turnText,
-  withInput,
-} from './runFacts';
+import { callKey, resultFacts, turnText, withInput } from './runFacts';
 import {
   attemptOf,
   callResultOf,
@@ -376,7 +370,7 @@ export const TURN_ROW_HANDLERS: {
         return call.status.kind === 'finished'
           ? Result.fail({ reason: 'orphan-settlement', detail: rejection })
           : outOfOrder(rejection);
-      return Result.map(requestedEdits(state, p, pending), (contextEdits) => ({
+      return Result.succeed({
         ...withCall(copies, state, pending, p.callId, {
           ...call,
           status: {
@@ -389,8 +383,7 @@ export const TURN_ROW_HANDLERS: {
           },
         }),
         ...resultFacts(state, p, pending),
-        contextEdits,
-      }));
+      });
     },
   },
 };

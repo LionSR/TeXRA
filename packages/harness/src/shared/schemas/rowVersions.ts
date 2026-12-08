@@ -171,8 +171,9 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v3: no `duplicate` disposition. v4: a script's host function
     // (`searchTools()`, `describeTool()`) answers in `value`, not `output`.
     // v5: `skipped` in place of `disposition`, whose other two values
-    // restated `result.status`.
-    'tool.result': Object.freeze({ version: 5, listing: 'none' }),
+    // restated `result.status`. v6: a `context` replacement is the
+    // result's `contextEdit`, not read off its `value` by the tool's name.
+    'tool.result': Object.freeze({ version: 6, listing: 'none' }),
     'tools.offered': Object.freeze({ ...V1, listing: 'none' }),
     // The recorded request a blob holds is part of this kind's shape, its
     // controls as each protocol prepares them: a resumed background turn is

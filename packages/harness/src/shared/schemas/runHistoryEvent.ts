@@ -304,24 +304,6 @@ export const ContextEditPayloadSchema = Schema.Union([
   }),
 ]);
 
-/** The tool an agent reads and edits its own context with. */
-export const CONTEXT_TOOL_NAME = 'context';
-
-/**
- * A `replace` of the `context` tool, as its executed result's `value`
- * records it: messages `[from, to)` of the view its response was sent with
- * are to be replaced by one message holding `with`, at the run's next
- * request boundary, where the loop writes the `context.edit` (cause
- * `edit`). `freed` is the tool's estimate of the tokens it saves.
- */
-export const ContextReplaceSchema = Schema.Struct({
-  action: Schema.Literal('replace'),
-  from: NonNegativeIntSchema,
-  to: NonNegativeIntSchema,
-  with: Schema.NonEmptyString,
-  freed: Schema.Int,
-});
-
 /* ------------------------------------------------------------ script.call */
 
 /** The call id of a script's call: the script's own call id and the call's

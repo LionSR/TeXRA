@@ -4,7 +4,7 @@ import { ensureError } from '@utils/errors/errorMessage';
 
 import { LineChangesSchema } from './lineChanges';
 import { Sha256Schema } from './identifiers';
-import { PositiveIntSchema } from './nonNegativeInt';
+import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
 /**
  * Base schema for file references (metadata only, no binary data).
@@ -113,6 +113,19 @@ export const ToolFactSchema = Schema.Struct({
 /** A fact a tool's call states about its run (`ToolFactSchema`). */
 export type ToolFact = typeof ToolFactSchema.Type;
 
+/**
+ * A replacement of the run's own context a call asked for (the `context`
+ * tool's `replace`): messages `[from, to)` of the view its response was
+ * sent with are to be replaced by one message holding `with`, at the run's
+ * next request boundary, where the loop writes the `context.edit` (cause
+ * `edit`).
+ */
+export const ContextReplaceSchema = Schema.Struct({
+  from: NonNegativeIntSchema,
+  to: NonNegativeIntSchema,
+  with: Schema.NonEmptyString,
+});
+
 /** An executed result as its `tool.result` row stores it, but for `files`
  *  (inline bytes from the tool, blob addresses in the row). */
 const ExecutedResultFieldsSchema = Schema.Struct({
@@ -128,6 +141,9 @@ const ExecutedResultFieldsSchema = Schema.Struct({
   /** What a script's `await` gets for this call in place of
    *  `{ output, summary }`: a tool whose answer is data, not prose. */
   value: Schema.optional(Schema.Json),
+  /** The replacement of the run's context this call asked for; the run's
+   *  state keeps it waiting until the next request boundary. */
+  contextEdit: Schema.optional(ContextReplaceSchema),
   /** The key a later call of the same tool in this run may take this result
    *  under instead of running again; only an executed result carries one. */
   reuseKey: Schema.optional(Schema.NonEmptyString),

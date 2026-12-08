@@ -10,11 +10,10 @@
  * (`agent/followUp/FollowUpReader.ts`).
  */
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
-import { Predicate, Result, Schema } from 'effect';
+import type { Schema } from 'effect';
 import { type ApprovalGrants } from '@shared/approvalBypassKind';
 import {
-  CONTEXT_TOOL_NAME,
-  ContextReplaceSchema,
+  type ContextReplaceSchema,
   type DispatchFacts,
   type FollowUpContent,
   type FollowUpDisposition,
@@ -34,7 +33,7 @@ import {
 
 import { byId } from './runRows';
 import type { TurnResult } from '@texra-ai/llm';
-import type { RowRejection, RunHistoryDraft, RunInputDraft } from './runState';
+import type { RunHistoryDraft, RunInputDraft } from './runState';
 import type { PendingResponse } from './inFlight';
 
 /** The text a completed model turn or assistant message contains, in order. */
@@ -130,7 +129,9 @@ export function withInput(
 }
 
 /** The facts one `tool.result` of `pending` changes: the files it read and
- *  edited, whether it ran, and, as the run's output, its value or result. */
+ *  edited, whether it ran, the context replacement it asked for (kept in
+ *  range order, highest first), and, as the run's output, its value or
+ *  result. */
 export function resultFacts(
   facts: RunFacts,
   p: ToolResultPayload,
@@ -147,6 +148,11 @@ export function resultFacts(
   return {
     edited: edited.length === 0 ? facts.edited : [...facts.edited, ...edited],
     toolCalls: facts.toolCalls + (ran ? 1 : 0),
+    ...(executed?.contextEdit !== undefined && {
+      contextEdits: [...facts.contextEdits, executed.contextEdit].toSorted(
+        (a, b) => b.from - a.from,
+      ),
+    }),
     structured:
       output !== null && value !== undefined ? { value } : facts.structured,
     ...(output === 'handed-down' && { handedDown: p.result }),
@@ -161,37 +167,6 @@ type ContextReplace = typeof ContextReplaceSchema.Type;
 const toolOf = (pending: PendingResponse, callId: string): string | undefined =>
   pending.records[callId]?.script?.toolName ??
   pending.calls.find((call) => call.callId === callId)?.toolName;
-
-/**
- * The replacements waiting once `p` finished its call of `pending`: an
- * executed `replace` of the `context` tool adds its own, in range order,
- * highest first.
- */
-export function requestedEdits(
-  facts: RunFacts,
-  p: ToolResultPayload,
-  pending: PendingResponse,
-): Result.Result<RunFacts['contextEdits'], RowRejection> {
-  const value = p.result.status === 'executed' ? p.result.value : undefined;
-  if (
-    p.result.status !== 'executed' ||
-    toolOf(pending, p.callId) !== CONTEXT_TOOL_NAME ||
-    !Predicate.isObject(value) ||
-    value.action !== 'replace'
-  )
-    return Result.succeed(facts.contextEdits);
-  return Result.mapBoth(
-    Schema.decodeUnknownResult(ContextReplaceSchema)(value),
-    {
-      onFailure: (issue): RowRejection => ({
-        reason: 'unreadable-turn',
-        detail: `${p.callId} records a context replacement this build cannot read: ${issue.message}`,
-      }),
-      onSuccess: (edit) =>
-        [...facts.contextEdits, edit].toSorted((a, b) => b.from - a.from),
-    },
-  );
-}
 
 /** What `callId` is to the run's output: a script run's handed-down call,
  *  the one call of a response no model produced; a `submit_output` call,
