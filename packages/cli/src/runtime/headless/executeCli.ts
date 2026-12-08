@@ -156,7 +156,6 @@ export const executeCliConfig: (
       Effect.sync(() => createCliRuntimeHost(runContext)),
       (host) => host.close(),
     ).pipe(Scope.provide(presentationScope));
-    let failurePresented = false;
     const renderPlainProgress =
       runContext.outputFormat === 'text' && shouldRenderRunProgress(runContext);
     yield* presentationHost
@@ -165,7 +164,6 @@ export const executeCliConfig: (
     const host = yield* createHeadlessCliHostInteractions(session, {
       prompting: () => presentationHost.holdForPrompt(),
       emit: (event, payload) => {
-        if (event === 'requestShowError') failurePresented = true;
         presentationHost.emit(event, payload);
       },
     });
@@ -299,26 +297,23 @@ export const executeCliConfig: (
       // Only a refused resume or a refused launch resolves to a non-zero
       // exit code here; anything else is unexpected and keeps propagating
       // to the crash handler.
-      if (err instanceof CliUsageError) {
-        rejection = err; // a refused resume: the caller's usage exit
-      } else {
-        // A launch refused before its run opened is the caller's to
-        // present (the session presents none), as every host presents one
-        // (`presentRunFailure`). A run that opened never fails its launch:
-        // its end is its `run.end` row's.
-        if (!(err instanceof LaunchRefused || err instanceof ToolsRefused))
-          primaryRunFailure = { error: err };
-        else if (!failurePresented)
-          yield* presentRunFailure(
-            {
-              emit: (event, payload) =>
-                Effect.sync(() => {
-                  presentationHost.emit(event, payload);
-                }),
-            },
-            err,
-          );
-      }
+      // A refused resume is the caller's usage exit. A launch refused
+      // before its run opened is the caller's to present (the session
+      // presents none), as every host presents one (`presentRunFailure`).
+      // A run that opened never fails its launch: its end is its `run.end`
+      // row's.
+      if (err instanceof CliUsageError) rejection = err;
+      else if (err instanceof LaunchRefused || err instanceof ToolsRefused)
+        yield* presentRunFailure(
+          {
+            emit: (event, payload) =>
+              Effect.sync(() => {
+                presentationHost.emit(event, payload);
+              }),
+          },
+          err,
+        );
+      else primaryRunFailure = { error: err };
     }
 
     const finalization = yield* Effect.result(
