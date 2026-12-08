@@ -112,15 +112,12 @@ function parsePluginOrigin(
       `${input} is not a remote git URL (https, ssh or git). Install a local plugin by its directory path.`,
     );
   if (ref !== undefined) return refuse('--ref applies to git sources only.');
-  let expanded = input;
-  if (input.startsWith('~')) {
-    const home = readHomeDirectory();
-    if (Result.isFailure(home))
-      return refuse(
-        `${input} names the home directory, which does not resolve: ${home.failure.message}`,
-      );
-    expanded = expandHome(input, home.success);
-  }
+  const expanded = expandHome(
+    input,
+    Result.getOrUndefined(readHomeDirectory()),
+  );
+  if (expanded === undefined)
+    return refuse(`${input} names the home directory, which does not resolve.`);
   return Result.succeed({ kind: 'local', path: path.resolve(cwd, expanded) });
 }
 

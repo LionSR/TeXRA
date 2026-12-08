@@ -106,14 +106,20 @@ export const homeDirectory: Effect.Effect<string | undefined> = Effect.suspend(
 /**
  * `input` with a leading `~` read as `home`, as a shell reads it: `~` alone
  * or followed by a separator (`/` everywhere, a backslash on Windows too);
- * any other spelling unchanged.
+ * any other spelling (`~vendor`) unchanged. `undefined` only when `input`
+ * names the home directory and none resolves.
  */
-export function expandHome(input: string, home: string): string {
-  return input === '~' ||
-    input.startsWith('~/') ||
-    input.startsWith(`~${path.sep}`)
-    ? path.join(home, input.slice(1))
-    : input;
+export function expandHome(
+  input: string,
+  home: string | undefined,
+): string | undefined {
+  if (
+    input !== '~' &&
+    !input.startsWith('~/') &&
+    !input.startsWith(`~${path.sep}`)
+  )
+    return input;
+  return home === undefined ? undefined : path.join(home, input.slice(1));
 }
 
 /**

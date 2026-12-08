@@ -128,7 +128,7 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
         Effect.map((set) => {
           const named = set?.trim();
           if (!named) return path.join(home, fallback);
-          return path.resolve(expandHome(named, home));
+          return path.resolve(expandHome(named, home) ?? named);
         }),
       );
     const claudeHome = yield* agentHome('CLAUDE_CONFIG_DIR', '.claude');

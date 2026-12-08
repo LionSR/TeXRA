@@ -252,7 +252,7 @@ export function attachClipboardImage(
     if (read === 'none') return notAttached('No image found on the clipboard.');
     if (read === 'too-large') {
       return notAttached(
-        `Clipboard image is over the ${formatBytes(MAX_IMAGE_BYTES)} an attachment may be.`,
+        `Clipboard image is over the ${formatBytes(MAX_IMAGE_BYTES)} attachment limit.`,
       );
     }
 

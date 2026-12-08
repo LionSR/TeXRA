@@ -262,10 +262,14 @@ function existsAtAbsolute(target: string): boolean
 
 `input` with a leading `~` read as `home`, as a shell reads it: `~` alone
 or followed by a separator (`/` everywhere, a backslash on Windows too);
-any other spelling unchanged.
+any other spelling (`~vendor`) unchanged. `undefined` only when `input`
+names the home directory and none resolves.
 
 ```ts
-function expandHome(input: string, home: string): string
+function expandHome(
+  input: string,
+  home: string | undefined,
+): string | undefined
 ```
 
 ## FileSecrets
