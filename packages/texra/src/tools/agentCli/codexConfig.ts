@@ -198,10 +198,7 @@ const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
     // A capability probe of the binary itself, from any directory.
     { quiet: true, timeout: 5_000, cwd: process.cwd() },
   );
-  if (
-    result.end._tag === 'TimedOut' ||
-    (result.end._tag === 'NoExit' && result.end.why === 'spawn')
-  ) {
+  if (result.end._tag === 'TimedOut' || result.end._tag === 'NotStarted') {
     yield* Effect.logWarning(
       'Codex reasoning-level probe failed; not caching the result',
     ).pipe(

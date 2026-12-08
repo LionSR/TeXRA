@@ -14,7 +14,7 @@ Exports: 60
 - `entryTypeIn` — `const entryTypeIn: (fs: FileSystem, target: string) => Effect<Type | undefined, PlatformError, never>`
 - `envFlag` — `const envFlag: (name: string, env?: Readonly<Record<string, string | undefined>> | undefined) => Effect<boolean, never, never>`
 - `envVar` — `const envVar: (name: string) => Effect<string | undefined, never, never>`
-- `ExecEnd` — `type ExecEnd = { readonly _tag: 'Exited'; readonly code: number; } | { readonly _tag: 'TimedOut'; } | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr'; } | { readonly _tag: 'NoExit'; readonly why: 'spawn' | 'signal' | 'read'; }; ≡ ExecEnd`
+- `ExecEnd` — `type ExecEnd = { readonly _tag: 'Exited'; readonly code: number; } | { readonly _tag: 'TimedOut'; } | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr'; } | { readonly _tag: 'NotStarted'; } | { readonly _tag: 'NoExit'; }; ≡ ExecEnd`
 - `ExecResult` — `interface ExecResult { readonly success: boolean; readonly stdout: string; readonly stderr: string; readonly end: ExecEnd; }`
 - `executeCommand` — `const executeCommand: (command: string | string[], options: ExecuteCommandBaseOptions) => Effect<ExecResult, never, ChildProcessSpawner>`
 - `ExecuteCommandBaseOptions` — `interface ExecuteCommandBaseOptions { readonly env?: Record<string, string>; readonly timeout?: number; readonly cwd: string | undefined; readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void; readonly quiet?: boolean; readonly killProcessTree?: boolean; }`

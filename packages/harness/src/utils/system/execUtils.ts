@@ -20,9 +20,11 @@ export type ExecEnd =
   | { readonly _tag: 'Exited'; readonly code: number }
   | { readonly _tag: 'TimedOut' }
   | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr' }
-  /** It has no exit code of its own: it could not start, died by a signal,
-   *  or its output could not be read. */
-  | { readonly _tag: 'NoExit'; readonly why: 'spawn' | 'signal' | 'read' };
+  /** It could not start: no cwd, a missing program, a refused spawn. */
+  | { readonly _tag: 'NotStarted' }
+  /** It started but has no exit code of its own: it died by a signal, or
+   *  its output could not be read. `stderr` says which. */
+  | { readonly _tag: 'NoExit' };
 
 /** What `executeCommand` answers. */
 export interface ExecResult {
@@ -268,13 +270,13 @@ function resultFromOutcome(
       return execResult(
         stdout,
         stderr || `Command was killed: ${outcome.description}`,
-        { _tag: 'NoExit', why: 'signal' },
+        { _tag: 'NoExit' },
       );
     case 'ReadFailed':
       return execResult(
         stdout,
         stderr || `Could not read the command's output: ${outcome.description}`,
-        { _tag: 'NoExit', why: 'read' },
+        { _tag: 'NoExit' },
       );
     case 'TimedOut':
       return execResult(
@@ -297,10 +299,7 @@ function resultFromOutcome(
       return execResult(
         '',
         `Command could not start: ${reason._tag}${detail}`,
-        {
-          _tag: 'NoExit',
-          why: 'spawn',
-        },
+        { _tag: 'NotStarted' },
       );
     }
   }
@@ -386,8 +385,8 @@ const runSpawned = Effect.fnUntraced(function* (
  * process's `ChildProcessSpawner`. Its lines take the caller's log channel.
  *
  * Never fails: how the command ended (an exit code, a timeout, a max-buffer
- * trip, or no exit of its own: a spawn failure or missing cwd, a signal, an
- * unreadable stream) is the {@link ExecResult}'s `end`.
+ * trip, no start at all, or no exit of its own: a signal or an unreadable
+ * stream) is the {@link ExecResult}'s `end`.
  *
  * The process lives exactly as long as this call's scope. A deadline, an
  * output-limit trip or an interrupted fiber closes that scope, and
@@ -410,10 +409,7 @@ export const executeCommand = Effect.fn('executeCommand')(function* (
   const { cwd } = options;
   if (!cwd) {
     yield* logError('No workspace path found');
-    return execResult('', 'No workspace path found', {
-      _tag: 'NoExit',
-      why: 'spawn',
-    });
+    return execResult('', 'No workspace path found', { _tag: 'NotStarted' });
   }
   const env = yield* commandEnv(yield* inheritedEnv(), cwd, options.env);
   if (!options.quiet) {
