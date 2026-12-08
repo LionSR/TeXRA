@@ -12,7 +12,7 @@
  * its media is read once, as it is sent, and stored by address). Nothing
  * drops an attachment silently.
  */
-import { Effect, Exit, FileSystem, type PlatformError } from 'effect';
+import { Effect, Exit, FileSystem, type PlatformError, Result } from 'effect';
 
 import { pathToLocationIn } from '@common/storage/fileLocation';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
@@ -118,7 +118,7 @@ const pdfPageParts = Effect.fn('mediaInput.pdfPages')(function* (
  * A stored PDF's bytes as page images, for a model that takes images but
  * no PDF: the image tool reads them from a temp file removed after.
  */
-export const storedPdfPages = Effect.fn('mediaInput.storedPdfPages')(function* (
+const storedPdfPages = Effect.fn('mediaInput.storedPdfPages')(function* (
   name: string,
   base64: string,
 ) {
@@ -128,15 +128,47 @@ export const storedPdfPages = Effect.fn('mediaInput.storedPdfPages')(function* (
   return yield* pdfPageParts(path, name);
 }, Effect.scoped);
 
+/** How the bound model takes a medium, decided by its type: as itself, a
+ *  PDF as page images where the model takes images but no PDF, or not at
+ *  all, saying what it does not accept. An image's bytes still decide
+ *  ({@link takesImageInput}). The one rule for a file read by path and for
+ *  stored bytes, so an attached message, a read file and a tool's result
+ *  reach a model alike. */
+type MediaRoute =
+  | { readonly as: 'document' | 'pages' | 'audio' | 'image' }
+  | { readonly as: 'none'; readonly what: string };
+
+function mediaRoute(
+  mimeType: string,
+  { config: { capabilities }, origin }: MediaModel,
+): MediaRoute {
+  if (mimeType === 'application/pdf') {
+    if (!capabilities.supportsVision) return { as: 'none', what: 'documents' };
+    return { as: capabilities.supportsNativePdf ? 'document' : 'pages' };
+  }
+  if (mimeType.startsWith('audio/'))
+    return capabilities.supportsNativeAudio
+      ? { as: 'audio' }
+      : { as: 'none', what: 'audio' };
+  if (isImageMimeType(mimeType)) {
+    if (!capabilities.supportsVision) return { as: 'none', what: 'images' };
+    return takesImageType(origin.protocol, mimeType)
+      ? { as: 'image' }
+      : { as: 'none', what: `${mimeType} images` };
+  }
+  return { as: 'none', what: `${mimeType} files` };
+}
+
+const notAccepted = (what: string) => `the model does not accept ${what}`;
+
 /**
- * Read one media file into input parts. A PDF is a native document when the
- * model accepts one, page images otherwise; audio only where the model takes
- * it natively. A file the model cannot take is a text part saying so, never
- * silently dropped.
+ * Read one media file into input parts, as {@link mediaRoute} decides. A
+ * file the model cannot take is a text part saying so, never silently
+ * dropped; a file of no medium at all fails the read.
  */
 const partsForFile = Effect.fn('mediaInput.file')(function* (
   location: FileLocation,
-  { config: { capabilities }, origin }: MediaModel,
+  model: MediaModel,
   maxImageDimension: number,
 ): Effect.fn.Return<
   MediaInputParts,
@@ -146,43 +178,53 @@ const partsForFile = Effect.fn('mediaInput.file')(function* (
   const path = location.absolutePath;
   const display = fileLocationDisplayPath(location);
   const mimeType = getMimeType(path);
-  const ext = getExtensionLowercase(path);
   const skipped = (what: string): MediaInputParts => ({
-    parts: [skippedMediaPart(display, `the model does not accept ${what}`)],
+    parts: [skippedMediaPart(display, notAccepted(what))],
     kinds: [],
   });
-  if (ext === '.pdf') {
-    if (!capabilities.supportsVision) return skipped('documents');
-    // A model that takes a PDF natively is handed the file's bytes as they
-    // are, so the local page count is only needed to rasterize: it is read
-    // after this branch, never before, so a PDF the image tool cannot read still
-    // reaches a model that could read it.
-    if (capabilities.supportsNativePdf) {
-      const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
-      return {
-        parts: [{ kind: 'document', mimeType: 'application/pdf', base64 }],
-        kinds: ['document'],
-      };
-    }
-    return { parts: yield* pdfPageParts(path, display), kinds: ['document'] };
-  }
-  if (mimeType !== null && mimeType.startsWith('audio/')) {
-    if (!capabilities.supportsNativeAudio) return skipped('audio');
-    const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
-    return { parts: [{ kind: 'audio', mimeType, base64 }], kinds: [] };
-  }
-  if (!isImageMimeType(mimeType) || mimeType === null) {
+  if (
+    mimeType === null ||
+    !(
+      mimeType === 'application/pdf' ||
+      mimeType.startsWith('audio/') ||
+      isImageMimeType(mimeType)
+    )
+  ) {
+    const ext = getExtensionLowercase(path);
     return yield* new MediaConversionFailed({
       message: `Unsupported media file: ${display} (${ext || 'no extension'})`,
     });
   }
-  if (!capabilities.supportsVision) return skipped('images');
-  if (!takesImageType(origin.protocol, mimeType))
-    return skipped(`${mimeType} images`);
-  const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
-  if (!takesImageInput(origin.protocol, { mimeType, base64 }))
-    return skipped(`this ${mimeType} image`);
-  return { parts: [{ kind: 'image', mimeType, base64 }], kinds: ['image'] };
+  const route = mediaRoute(mimeType, model);
+  switch (route.as) {
+    case 'none':
+      return skipped(route.what);
+    // The page count is read only to rasterize, so a PDF the image tool
+    // cannot read still reaches a model that takes it natively.
+    case 'pages':
+      return {
+        parts: yield* pdfPageParts(path, display),
+        kinds: ['document'],
+      };
+    case 'document':
+    case 'audio':
+      return {
+        parts: [
+          {
+            kind: route.as,
+            mimeType,
+            base64: yield* getBase64EncodedMedia(path, maxImageDimension),
+          },
+        ],
+        kinds: route.as === 'document' ? ['document'] : [],
+      };
+    case 'image': {
+      const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
+      if (!takesImageInput(model.origin.protocol, { mimeType, base64 }))
+        return skipped(`this ${mimeType} image`);
+      return { parts: [{ kind: 'image', mimeType, base64 }], kinds: ['image'] };
+    }
+  }
 });
 
 /**
@@ -282,36 +324,47 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
   Effect.mapError((error) => new Rejected({ reason: error.message })),
 );
 /**
- * Bytes the store holds under `digest` (`base64`, a captured attachment),
- * as the history's part naming them, or null when the binding carries no
- * such attachment inline: an image is asked about with its bytes. Null is a degradation the model can't see, so the
- * caller names it in the transcript. An upload is no way around it: a file
- * id only ever stands in for bytes the binding already takes.
+ * What the bound model is sent for stored bytes (`base64`, held under
+ * `digest`), as {@link mediaRoute} decides: the history's part naming them,
+ * a PDF's page images, or why none is sent, which the caller names to the
+ * model. An upload is no way around a refusal: a file id only ever stands
+ * in for bytes the binding already takes.
  */
-export function storedMediaPart(
-  mimeType: string,
-  digest: string,
+export const storedMediaParts = Effect.fn('mediaInput.stored')(function* (
+  { name, mimeType, digest }: StoredMedia,
   base64: string,
-  { config: { capabilities }, origin }: MediaModel,
-): StoredMediaPart | null {
-  if (mimeType === 'application/pdf') {
-    return capabilities.supportsVision && capabilities.supportsNativePdf
-      ? { kind: 'document', mimeType, digest }
-      : null;
+  model: MediaModel,
+): Effect.fn.Return<
+  | {
+      readonly parts: readonly (InputPart | StoredMediaPart)[];
+      readonly kind?: MediaAttachmentKind;
+    }
+  | { readonly notSent: string },
+  never,
+  FileSystem.FileSystem | ChildProcessSpawner
+> {
+  const route = mediaRoute(mimeType, model);
+  switch (route.as) {
+    case 'none':
+      return { notSent: notAccepted(route.what) };
+    case 'pages': {
+      const pages = yield* Effect.result(storedPdfPages(name, base64));
+      return Result.isSuccess(pages)
+        ? { parts: pages.success, kind: 'document' }
+        : { notSent: pages.failure.message };
+    }
+    case 'document':
+    case 'audio':
+      return {
+        parts: [{ kind: route.as, mimeType, digest }],
+        ...(route.as === 'document' ? { kind: 'document' } : {}),
+      };
+    case 'image':
+      return takesImageInput(model.origin.protocol, { mimeType, base64 })
+        ? { parts: [{ kind: 'image', mimeType, digest }], kind: 'image' }
+        : { notSent: notAccepted(`this ${mimeType} image`) };
   }
-  if (isImageMimeType(mimeType)) {
-    return capabilities.supportsVision &&
-      takesImageInput(origin.protocol, { mimeType, base64 })
-      ? { kind: 'image', mimeType, digest }
-      : null;
-  }
-  if (mimeType.startsWith('audio/')) {
-    return capabilities.supportsNativeAudio
-      ? { kind: 'audio', mimeType, digest }
-      : null;
-  }
-  return null;
-}
+});
 
 /**
  * Attachment bytes captured as immutable content before the result commits:

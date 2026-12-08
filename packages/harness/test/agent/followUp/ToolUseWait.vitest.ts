@@ -12,7 +12,7 @@ import type { TurnProtocolSchema } from '@texra-ai/llm';
 import { generateRunId } from '@texra-ai/worldline/schemas';
 import { appendRow, positionRow } from '@agent/runtime/loop/rows';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
-import { attachedMedia, storedMediaPart } from '@agent/runtime/run/mediaInput';
+import { attachedMedia, storedMediaParts } from '@agent/runtime/run/mediaInput';
 import { Inbox } from '@agent/followUp/Inbox';
 import { SessionRoots } from '@platform/rootedFs';
 import { RunHistory, SessionLog } from '@shared/session/runHistory';
@@ -311,24 +311,27 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       // A BMP was sent to every protocol as an image part, and Responses
       // and Anthropic failed the turn for it.
       it.effect('is an image part only where the protocol takes its type', () =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           const sentTo = (protocol: typeof TurnProtocolSchema.Type) =>
-            storedMediaPart('image/bmp', 'digest', '', {
-              config: {
-                capabilities: {
-                  supportsVision: true,
-                  supportsNativePdf: true,
-                  supportsNativeAudio: true,
+            storedMediaParts(
+              { name: 'pixel.bmp', mimeType: 'image/bmp', digest: 'digest' },
+              '',
+              {
+                config: {
+                  capabilities: {
+                    supportsVision: true,
+                    supportsNativePdf: true,
+                    supportsNativeAudio: true,
+                  },
                 },
+                origin: { protocol },
               },
-              origin: { protocol },
-            });
-          expect(sentTo('openai-responses')).toBeNull();
-          expect(sentTo('anthropic-messages')).toBeNull();
-          expect(sentTo('google-interactions')).toEqual({
+            );
+          expect(yield* sentTo('openai-responses')).toHaveProperty('notSent');
+          expect(yield* sentTo('anthropic-messages')).toHaveProperty('notSent');
+          expect(yield* sentTo('google-interactions')).toEqual({
+            parts: [{ kind: 'image', mimeType: 'image/bmp', digest: 'digest' }],
             kind: 'image',
-            mimeType: 'image/bmp',
-            digest: 'digest',
           });
         }),
       );
