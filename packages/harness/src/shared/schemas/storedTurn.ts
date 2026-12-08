@@ -140,6 +140,11 @@ export const StoredMessageSchema = Schema.Union([
   Schema.Struct({
     role: Schema.Literal('user'),
     content: Schema.Array(StoredInputPartSchema).check(Schema.isMinLength(1)),
+    /** What a message the run wrote in place of part of its view stands
+     *  for: a compaction's `summary` or the agent's own `replacement`
+     *  (`context.edit`). Absent on every other user message. The run reads
+     *  it; the provider is sent only the content. */
+    kind: Schema.optionalKey(Schema.Literals(['summary', 'replacement'])),
   }),
   Schema.Struct({
     role: Schema.Literal('assistant'),

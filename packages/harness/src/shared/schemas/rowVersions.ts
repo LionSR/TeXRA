@@ -163,8 +163,9 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v3: a priced row's usage has no surface or response time.
     'model.message': Object.freeze({ version: 3, listing: 'none' }),
     // v2: a union on its cause. v3: a compaction's usage has no surface or
-    // response time.
-    'context.edit': Object.freeze({ version: 3, listing: 'none' }),
+    // response time. v4: a summary or an agent's replacement is marked by
+    // its message's `kind`, not read off its text.
+    'context.edit': Object.freeze({ version: 4, listing: 'none' }),
     'tool.intent': Object.freeze({ ...V1, listing: 'none' }),
     // v2: a script's host function's call names no card (`logId` null).
     'script.call': Object.freeze({ version: 2, listing: 'none' }),
