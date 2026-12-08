@@ -182,12 +182,9 @@ const pluginInstallCommand = cliCommand('install', {
     return withPluginEnv((env) =>
       InstalledPlugins.install(origin.success, only, env).pipe(
         Effect.flatMap((added) =>
-          InstalledPlugins.list(env).pipe(
-            Effect.map((all) =>
-              all.filter((plugin) =>
-                added.some((entry) => entry.name === plugin.name),
-              ),
-            ),
+          InstalledPlugins.list(
+            added.map(({ name }) => name),
+            env,
           ),
         ),
         Effect.flatMap((installed) =>
@@ -210,7 +207,7 @@ const pluginListCommand = cliCommand('list', {
   catchExitCode: pluginExitCode,
   run: () =>
     withPluginEnv((env) =>
-      InstalledPlugins.list(env).pipe(
+      InstalledPlugins.list([], env).pipe(
         Effect.flatMap((plugins) =>
           emitCliResult(
             cliResult('plugin', plugins, formatPluginList(plugins)),
@@ -251,19 +248,12 @@ const pluginShowCommand = cliCommand('show', {
   catchExitCode: pluginExitCode,
   run: (_, input) =>
     withPluginEnv((env) =>
-      InstalledPlugins.list(env).pipe(
-        Effect.flatMap((plugins) => {
-          const plugin = plugins.find(({ name }) => name === input.name);
-          if (plugin === undefined)
-            return Effect.fail(
-              new PluginRequestError({
-                message: `No plugin named ${input.name} is installed.`,
-              }),
-            );
-          return Effect.flatMap(formatPluginShow(plugin), (text) =>
+      InstalledPlugins.list([input.name], env).pipe(
+        Effect.flatMap(([plugin]) =>
+          Effect.flatMap(formatPluginShow(plugin), (text) =>
             emitCliResult(cliResult('plugin', plugin, text)),
-          );
-        }),
+          ),
+        ),
       ),
     ),
 });

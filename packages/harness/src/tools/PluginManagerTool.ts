@@ -193,7 +193,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
     new ToolError(error.message);
   switch (input.command) {
     case 'list': {
-      const plugins = yield* InstalledPlugins.list(roots);
+      const plugins = yield* InstalledPlugins.list([], roots);
       const table = yield* ToolRegistry;
       return executed(
         plugins.length === 0

@@ -37,6 +37,7 @@ import type { SettingsStores } from '@shared/config/settings';
 import { CommandDirs } from '@utils/system/platformPaths';
 import {
   findInstalled,
+  namedInstalled,
   readInstalled,
   updateInstalled,
   type PluginEnv,
@@ -304,11 +305,16 @@ export type PluginListing =
       readonly problem: string;
     });
 
-export const listPlugins = Effect.fn('listPlugins')(function* (env: PluginEnv) {
-  const installed = yield* readInstalled(env);
+/** The installed plugins named `names`, or every one when none is named,
+ *  as a listing reports them now: only those are read and digested. */
+export const listPlugins = Effect.fn('listPlugins')(function* (
+  names: readonly string[],
+  env: PluginEnv,
+) {
+  const listed = yield* namedInstalled(yield* readInstalled(env), names);
   const envKey = yield* envKeyOf(env);
   return yield* Effect.forEach(
-    installed,
+    listed,
     (record): Effect.Effect<PluginListing, never, FileSystem.FileSystem> =>
       Effect.gen(function* () {
         const { plugin, trusted } = yield* readNow(record, envKey);

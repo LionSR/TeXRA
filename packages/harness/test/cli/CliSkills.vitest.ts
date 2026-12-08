@@ -173,7 +173,7 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
         // nothing a read would have found: no counts and no trust.
         const moved = `${plugin}-moved`;
         yield* Effect.promise(() => fs.rename(plugin, moved));
-        const [unreadable] = yield* InstalledPlugins.list(env);
+        const [unreadable] = yield* InstalledPlugins.list([], env);
         expect(unreadable).toHaveProperty('problem');
         expect(unreadable).not.toHaveProperty('skillCount');
         expect(unreadable).not.toHaveProperty('trusted');

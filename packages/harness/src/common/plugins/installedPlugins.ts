@@ -21,8 +21,8 @@ import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
 
 // Local imports - plugin install record, reading and git
 import {
-  findInstalled,
   modifyInstalled,
+  namedInstalled,
   readInstalled,
   updateInstalled,
   type PluginEnv,
@@ -417,13 +417,7 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
   names: readonly string[],
   env: PluginEnv,
 ) {
-  const installed = yield* readInstalled(env);
-  const targets =
-    names.length === 0
-      ? installed
-      : yield* Effect.forEach(names, (name) =>
-          Effect.fromResult(findInstalled(installed, name)),
-        );
+  const targets = yield* namedInstalled(yield* readInstalled(env), names);
   return yield* Effect.forEach(
     targets,
     Effect.fnUntraced(function* (plugin) {
@@ -484,7 +478,7 @@ export const InstalledPlugins = Object.freeze({
   /** Forget a plugin and its trust, and delete its managed directory and
    *  plugin data; a local plugin's own directory is left in place. */
   remove: removePlugin,
-  /** Every installed plugin, as a listing reports it now. */
+  /** The named plugins, or every one, as a listing reports them now. */
   list: listPlugins,
   /** Enable a plugin, asking `confirm` to trust it unless it already is. */
   enable: enablePlugin,

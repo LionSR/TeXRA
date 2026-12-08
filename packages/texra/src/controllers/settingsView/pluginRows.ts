@@ -45,7 +45,7 @@ export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
   const [items, installed, mcp] = yield* Effect.all(
     [
       buildToolDashboardItems(results, inputs.editor),
-      InstalledPlugins.list(inputs),
+      InstalledPlugins.list([], inputs),
       readMcpConfig(mcpConfigPathOf(inputs.storageRoot)),
     ],
     { concurrency: 'unbounded' },
