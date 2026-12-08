@@ -30,7 +30,7 @@ import {
   safeTerminalText,
   truncateSummaryToWidth,
 } from '@cli/runtime/terminal/terminalText';
-import { COLOR_ERROR, COLOR_HINT } from '@cli/tui/ui/colors';
+import { COLOR_HINT } from '@cli/tui/ui/colors';
 import {
   hangingIndent,
   STATUS_DOT,
@@ -348,7 +348,10 @@ function buildStyledLines(
   const outputRows =
     output.kind === 'shown' ? cornerRows(elidedLines(output.text, elide)) : [];
   const { exitCode } = model;
-  const errorRows = cornerRows(toolErrorLines(toolRow, elide), COLOR_ERROR);
+  const errorRows = cornerRows(
+    toolErrorLines(toolRow, elide),
+    TONE_PAINT.danger.color,
+  );
   // An open call of an interrupted run says so in words: the dot's colour
   // alone does not survive a copy out of scrollback.
   const interruptedRows =
@@ -403,7 +406,7 @@ function buildStyledLines(
       ? [
           row([
             CORNER_PREFIX_SPAN,
-            { text: `exit ${exitCode}`, color: COLOR_ERROR },
+            { text: `exit ${exitCode}`, color: TONE_PAINT.danger.color },
           ]),
         ]
       : []),

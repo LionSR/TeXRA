@@ -6,7 +6,6 @@
 import { memo } from 'react';
 import { Box, Text } from 'ink';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
-import { COLOR_ERROR } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { fillRows } from '@cli/runtime/terminal/terminalText';
 
@@ -50,7 +49,7 @@ function PlainEntryRows({
 
   let rowColor: string | undefined;
   if (entry.kind === 'error') {
-    rowColor = COLOR_ERROR;
+    rowColor = TONE_PAINT.danger.color;
   } else if (entry.kind === 'compactionActivity') {
     rowColor = TONE_PAINT[COMPACTION_ACTIVITY_TONE[entry.block.status]].color;
   }

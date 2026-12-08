@@ -19,7 +19,7 @@ const chatConfig = {
 
 /** The chat, which bare `texra` also starts on an interactive terminal. */
 export const chatOptions: CliCommandOptions<typeof chatConfig, Error> = {
-  description: 'Interactive tool-use chat session',
+  description: 'Start an interactive chat session (what bare `texra` runs)',
   onHeadlessFlags: 'reject',
   config: chatConfig,
   // Every chat is a client of the one service, and shows a store moved

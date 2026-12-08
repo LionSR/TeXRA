@@ -12,17 +12,17 @@ import {
   borderedPanelChromeRows,
 } from '@cli/tui/ui/BorderedPanel';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
-import { COLOR_ERROR, COLOR_HINT } from '@cli/tui/ui/colors';
+import { COLOR_HINT } from '@cli/tui/ui/colors';
+import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { LoadingIndicator } from '@cli/tui/ui/LoadingIndicator';
 
 // Before Ink reports a size (a non-TTY render), frame at a classic 80 columns.
 const FORM_FRAME_FALLBACK_WIDTH = 80;
 
 interface FormFrameProps {
-  /** Border/title color. Defaults to the palette's informational hint —
-   *  pass an explicit color only for a non-default state (e.g. an
-   *  empty-results warning or an error transient). */
-  readonly color?: string;
+  /** The status the frame shows, painted in its tone's colour: a failure
+   *  or an empty list. Without one, the palette's informational hint. */
+  readonly tone?: 'danger' | 'warning';
   readonly title: string;
   readonly children: React.ReactNode;
   /** The footer's keys, `Esc close` by default; an empty list paints no
@@ -61,7 +61,7 @@ export function FormFrame(props: FormFrameProps): React.JSX.Element {
   const hints = props.hints ?? CLOSE_HINTS;
   return (
     <BorderedPanel
-      color={props.color ?? COLOR_HINT}
+      color={props.tone ? TONE_PAINT[props.tone].color : COLOR_HINT}
       title={props.title}
       width={formFrameWidth(columns)}
       footer={hints.length === 0 ? undefined : <KeyHints hints={hints} />}
@@ -94,7 +94,7 @@ export function renderAsyncListFormTransient(props: {
   }
   if (props.error !== undefined) {
     return (
-      <FormFrame color={COLOR_ERROR} title={joinFacts([props.title, 'error'])}>
+      <FormFrame tone="danger" title={joinFacts([props.title, 'error'])}>
         <Text>{props.error}</Text>
       </FormFrame>
     );
