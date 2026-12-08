@@ -696,9 +696,8 @@ const definePlugin: <RProcess = never, RSession = never>(plugin: PluginDefinitio
 ## defineTool
 
 Define a tool: validate the model's input against `schema` and run
-`execute`. Every failure propagates; the run loop's dispatch turns an
-ordinary one into the call's error result, and a defect that is not a
-`ToolError` is logged here as the tool's crash.
+`execute`. Every failure propagates: the run loop's dispatch turns it
+into the call's error result, and logs a defect as the tool's crash.
 
 A tool whose `execute` succeeds with a `ToolResult` carrying a `value`
 hands a script that value in place of `{ output, summary }`; `returns`

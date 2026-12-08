@@ -389,16 +389,19 @@ export const reusable = Effect.fn('agent.reusable')(function* (
   const results = yield* Effect.forEach(yield* reuseScope(call), (runId) =>
     log.runRows(runId, 'results'),
   );
-  const mine = `${script.callId}/`;
+  // The calling response, its calls each with the `script.call` row of the
+  // script that issued it.
+  const { pendingResponse } = yield* call.state;
   let origin: ToolResultPayload | undefined;
   for (const row of Iterable.flatMap(results, (run) => run.results)) {
     if (row.result.status !== 'executed' || row.result.reuseKey !== key)
       continue;
     // A sibling a resume handed back from its row never ran here to claim.
     if (
-      row.responseId === call.responseId &&
-      row.callId.startsWith(mine) &&
-      row.callId !== callId
+      row.responseId === pendingResponse?.responseId &&
+      row.callId !== callId &&
+      pendingResponse.records[row.callId]?.script?.scriptCallId ===
+        script.callId
     )
       return duplicate;
     origin = row;

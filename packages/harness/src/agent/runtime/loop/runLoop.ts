@@ -43,11 +43,7 @@ import {
   type BoundModel,
   ModelAccess,
 } from '@agent/runtime/modelAccess/ModelAccess';
-import {
-  activationRows,
-  type EndError,
-  RunOpenRejected,
-} from '@agent/storage/runLifecycle';
+import { activationRows, type EndError } from '@agent/storage/runLifecycle';
 import type { AgentsMdUnread } from '@agent/prompt/agentsMd';
 import type { StateReadFailed } from '@shared/config/settings';
 import { SessionRoots } from '@platform/rootedFs';
@@ -166,7 +162,7 @@ const openRun = Effect.fn('toolUse.openRun')(function* (
   runId: RunId,
 ): Effect.fn.Return<
   RunCell,
-  CellError | RunOpenRejected | Schema.SchemaError,
+  CellError | LaunchRefused | Schema.SchemaError,
   RunHistory | AgentRun | ActivationServices
 > {
   const runHistory = yield* RunHistory;
@@ -188,7 +184,7 @@ const openRun = Effect.fn('toolUse.openRun')(function* (
             state: RunState | null,
           ) {
             if (state?.at == null)
-              return yield* new RunOpenRejected({
+              return yield* new LaunchRefused({
                 message: NOT_RESUMABLE_MESSAGE,
               });
             const refused = foreignProtocol(
@@ -227,7 +223,7 @@ const openRun = Effect.fn('toolUse.openRun')(function* (
     ? run.entry.enter(() => opened)
     : Effect.uninterruptible(opened);
   if (!resume && (yield* cell.current).at !== null)
-    return yield* new RunOpenRejected({
+    return yield* new LaunchRefused({
       message: `Run ${runId} already has run history state; resume it instead.`,
     });
   return cell;
@@ -274,7 +270,6 @@ type TurnServices = AgentRun | AgentRunServices | ModelAccess;
  *  step reads (settings, `AGENTS.md`, the attached media). */
 export type OpeningError =
   | CellError
-  | RunOpenRejected
   | Schema.SchemaError
   | LaunchRefused
   | StateReadFailed
@@ -411,7 +406,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
               // The user's task is the user message.
               const userRequest = run.config.instruction.trim();
               if (!userRequest)
-                return yield* new RunOpenRejected({
+                return yield* new LaunchRefused({
                   message: 'A conversation requires a non-empty task.',
                 });
               // The skills its user activated lead it, each as its

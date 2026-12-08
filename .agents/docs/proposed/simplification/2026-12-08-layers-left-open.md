@@ -61,9 +61,16 @@ a rule; none only forwards.
    is known when the message is written. Carrying it changes the stored
    message model of `context.edit`, so it bumps that row's version and
    needs its own design.
+   Landed 2026-12-08: a stored user message carries `kind` (`summary` or
+   `replacement`), written by the compaction and `agentReplacement`, kept
+   by a fork's seed, and read by the range and the `context` tool's view;
+   the prefixes stay as the model's text, file-local. `context.edit` v4.
 2. **A sibling call is told by its call id's prefix.** `agentChild.reusable`
    tests `row.callId.startsWith(`${script}/`)` because a `tool.result` row
    carries no origin. Giving the row its origin is a stored-format change.
+   Landed 2026-12-08: no row changed. The calling response's records in
+   the run state carry each call's `script.call` row, so `reusable` reads
+   the issuing script there. No other reader parsed a call id.
 3. **A call's working root is written eight times**
    (`workingDirectory ?? roots.workspace`). Making it one read needs a
    public `ToolEnv` field, and two fallbacks that answer a string (`'.'`,
@@ -73,6 +80,11 @@ a rule; none only forwards.
    (`packages/harness/src/tools/thirdPartyTool.ts`) drops both from an MCP
    server's or a native plugin's result, so `submit_output`'s check and the
    `context` tool's range check stay the only way in.
+5. **Landed 2026-12-08: a step's pinned hook is a record.**
+   `tools.offered` stored each hook as `<plugin>@<digest>#<hook>` and a
+   resume parsed it back, the event cut from the hook id's spelling. A pin
+   is now `{ event, plugin, hook, revision }` (`PinnedHookSchema`).
+   `tools.offered` v2.
 
 ## Checked and refused
 
@@ -86,3 +98,12 @@ a rule; none only forwards.
 - `texra tasks start` decoding its own payload instead of with
   `decodeLaunchConfig` saves no element and changes the wording of a failure
   that cannot happen.
+- `programOrigin` reads a program's origin from its qualified name
+  (`own:`, `<plugin>:`): the name is what the launch resolves the program
+  by, so a stored origin beside it would be a second fact that could
+  disagree.
+- A declared MCP tool name (`mcp__<server>__<tool>`, `mcpServerOfToolName`)
+  is the grammar of a name a person or plugin writes, read where it is
+  resolved, not a fact a row's writer knew.
+- A `plugin.fact/<kind>` key in `stored_kind` is the table's own key;
+  storing its parts apart is a store schema change for no reader.

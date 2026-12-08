@@ -9,7 +9,7 @@ import { wakeNotes } from '@agent/followUp/followUpMessages';
 import { cancelWakeRows, Inbox } from '@agent/followUp/Inbox';
 import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
 import { consumedRows } from '@agent/runtime/loop/rows';
-import { AgentError } from '@common/errors/agentErrors';
+import { LaunchRefused } from '@common/errors/agentErrors';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
@@ -57,14 +57,6 @@ function pinRunWorkingDirectory(record: RunRecord, root?: string): RunRecord {
   return workingDirectory ? { ...record, workingDirectory } : record;
 }
 
-/** A run that cannot open: a child under a parent that is gone or was
- *  stopped, a resume with no state to continue from, a fresh launch onto a
- *  run that has some, or a conversation with no task. */
-export class RunOpenRejected extends Schema.TaggedError<RunOpenRejected>()(
-  'RunOpenRejected',
-  { message: Schema.String },
-) {}
-
 type RunConfigRow = Extract<SessionRowDraft, { readonly type: 'run.config' }>;
 
 /** The rows that register a run, and the `run.start` among them of the
@@ -84,13 +76,12 @@ export interface Registration {
 type OpenServices = SessionLog | SessionRoots | Approvals;
 
 /** What building a run's registration fails with: a read of the run or its
- *  parent, a record that does not decode, a refused parent, or a run that
- *  exists already. */
+ *  parent, a record that does not decode, or its refusal (a parent that is
+ *  gone or was stopped, a run that exists already). */
 export type RegistrationError =
   | DatabaseReadFailed
   | Schema.SchemaError
-  | RunOpenRejected
-  | AgentError;
+  | LaunchRefused;
 
 /** A resume's activation: its `run.activate`, the grants it ends, and a
  *  `run.config` if its configuration changed (its model kept: only a
@@ -160,11 +151,11 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
     const log = yield* SessionLog;
     const parent = yield* log.facts(parentId);
     if (parent === null)
-      return yield* new RunOpenRejected({
+      return yield* new LaunchRefused({
         message: `Parent run ${parentId} is unavailable.`,
       });
     if (parent.stop !== null || parent.end !== null)
-      return yield* new RunOpenRejected({
+      return yield* new LaunchRefused({
         message: `Cannot launch child run ${runId} under run ${parentId}: that run was stopped.`,
       });
   }
@@ -172,7 +163,7 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
     pinRunWorkingDirectory(record, (yield* SessionRoots).workspace),
   );
   if (prior)
-    return yield* new AgentError({
+    return yield* new LaunchRefused({
       message: `Run ${runId} already exists; resume it.`,
     });
   const start = {

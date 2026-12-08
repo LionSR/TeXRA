@@ -221,8 +221,8 @@ step: the step's pinned generation carries the installed plugins, and the step's
 turn's prompt and stop hooks run under the run's current step. So enabling or
 disabling a hooks plugin takes effect at the next step, as a tool switch does.
 
-Each step records its hook set in its `tools.offered` row, as
-`<plugin>@<trust digest>#<hook>`. The row is written again whenever the set
+Each step records its hook set in its `tools.offered` row, each hook as
+its event, plugin, hook id and trust digest (`PinnedHookSchema`). The row is written again whenever the set
 changes.
 
 A resumed response's pending calls are dispatched under the hooks that

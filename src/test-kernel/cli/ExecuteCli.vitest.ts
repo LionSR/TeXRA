@@ -8,7 +8,9 @@
  *   tool, under the default policy or `ask`;
  * - a run the platform's shutdown cut gets a stop or an end written for it
  *   (it would read as stopped, not interrupted), the command exits as
- *   anything but an interruption (130), or leaves no resume hint.
+ *   anything but an interruption (130), or leaves no resume hint;
+ * - a launch the session refuses as it opens (a conversation with no task)
+ *   reaches the crash handler instead of being shown as a refusal.
  */
 // Third-party imports
 import { layer } from '@effect/vitest';
@@ -102,6 +104,23 @@ describe('executeCliConfig', { timeout: REAL_RUN_TIMEOUT }, () => {
           const offered = state?.offeredTools?.map((tool) => tool.name);
           assert(offered !== undefined, 'the run was offered its tools');
           expect(offered).not.toContain('bash');
+        }),
+      );
+
+      it.effect('shows a launch refused as it opens and exits 1', () =>
+        Effect.gen(function* () {
+          const ended = yield* runHeadless(
+            {
+              ...GOLDEN_AGENTS.golden_effect,
+              model: VALIDATION_MODEL_ID,
+              instruction: '',
+            },
+            yield* headless(),
+          );
+          expect(ended).toEqual({ exitCode: CliExitCode.AgentError });
+          expect(written.stderr).toContain(
+            'A conversation requires a non-empty task.',
+          );
         }),
       );
 

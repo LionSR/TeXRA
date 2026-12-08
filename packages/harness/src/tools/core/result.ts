@@ -5,8 +5,9 @@
 // carries `diagnostics`, `files`, `edits`, `endTurn`, … stays an explicit
 // literal, since those fields are the point of the call site.
 
-import { Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
+import { logFailure } from '@logger/effectLog';
 import { ToolError, type ToolResult } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
@@ -76,3 +77,16 @@ export const failedCall = (
       ? { summary: error.summary }
       : undefined,
   );
+
+/**
+ * Log `defect`, what a call of the tool `what` names died with, as that
+ * tool's crash: a bug the model reads only as a failed call, so the log
+ * keeps its cause. A `ToolError` is the tool's own failure, not a crash.
+ * Written once per call, by whoever turns the defect into the call's error
+ * text ({@link failedCall}): the run loop's dispatch, or the native-plugin
+ * host for its plugins' tools.
+ */
+export const logCrash = (what: string, defect: unknown): Effect.Effect<void> =>
+  defect instanceof ToolError
+    ? Effect.void
+    : logFailure('tools', `${what} crashed`)(defect);

@@ -295,15 +295,21 @@ function mismatch(state: RunState, sent: ResolvedTurn): string | null {
   const continuationOf = (t: object) =>
     'continuation' in t ? t.continuation : undefined;
   // The rows hold media by address; the sent turn holds the bytes those
-  // addresses resolved to, so they are compared as addresses again.
+  // addresses resolved to, so they are compared as addresses again. Both
+  // sides pass through the same conversion, which drops what only the run
+  // reads (a message's `kind`).
   const sentTurn = {
     ...sent,
     messages: addressedMessages(sent.messages).messages,
   };
+  const rebuilt = {
+    ...turn,
+    messages: addressedMessages(turn.messages).messages,
+  };
   const differ: string[] = (
     ['mode', 'system', 'messages', 'tools', 'controls'] as const
   ).filter(
-    (key) => stableStringify(turn[key]) !== stableStringify(sentTurn[key]),
+    (key) => stableStringify(rebuilt[key]) !== stableStringify(sentTurn[key]),
   );
   if (
     stableStringify(continuationOf(turn)) !==

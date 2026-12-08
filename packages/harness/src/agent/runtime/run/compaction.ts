@@ -6,8 +6,9 @@
  * window could not hold), or a replacement the agent wrote itself with its
  * `context` tool (cause `edit`), which calls no model. The request each
  * precedes waits for it. A summary, made through the invoker's priced
- * `call` (no row records its attempts), is one user message; so is an
- * agent's replacement. A threshold summary replaces the middle of the view
+ * `call` (no row records its attempts), is one user message of `kind`
+ * `summary`; an agent's replacement is one of `kind` `replacement`, which
+ * the `context` tool's view reads back. A threshold summary replaces the middle of the view
  * alone (`rangeOf`): the summaries before it and the newest messages stay
  * as they were written. Every edit, skip and failure is logged and shown as
  * a compaction activity. The fork seed (`forkRun.ts`) is the one other
@@ -31,16 +32,18 @@ import { ModelInvoker } from '../ModelInvoker';
 import { MODEL_COMPACTION_THRESHOLD_SETTING } from '@shared/state/stateSettings';
 
 /** Prepended to a summary applied back into the conversation as a user
- *  message: the same marker for every provider. */
-export const COMPACTION_SUMMARY_PREFIX = '[Previous conversation summary]\n\n';
+ *  message, so the model tells it from what the user wrote: the same
+ *  marker for every provider. The run reads the message's `kind`. */
+const COMPACTION_SUMMARY_PREFIX = '[Previous conversation summary]\n\n';
 
-/** Prepended to the text an agent replaced part of its context with, so a
- *  later read of the view tells it from what the user wrote. */
-export const AGENT_REPLACEMENT_PREFIX = '[Context you replaced]\n\n';
+/** Prepended to the text an agent replaced part of its context with, so
+ *  the model tells it from what the user wrote. */
+const AGENT_REPLACEMENT_PREFIX = '[Context you replaced]\n\n';
 
 /** The one message an agent's replacement `text` stands as in the view. */
 export const agentReplacement = (text: string): HistoryMessage => ({
   role: 'user',
+  kind: 'replacement',
   content: [{ kind: 'text', text: `${AGENT_REPLACEMENT_PREFIX}${text}` }],
 });
 
@@ -70,15 +73,6 @@ const compactionUserPrompt = (kept: number) =>
 /** The share of the threshold a threshold summary leaves as written: the
  *  newest messages, which the model goes on reading whole. */
 const TAIL_SHARE = 1 / 3;
-
-/** Whether an earlier compaction left `message` as its summary. */
-const isSummary = (message: HistoryMessage): boolean => {
-  if (message.role !== 'user') return false;
-  const [first] = message.content;
-  return (
-    first?.kind === 'text' && first.text.startsWith(COMPACTION_SUMMARY_PREFIX)
-  );
-};
 
 /**
  * The messages `[from, to)` a summary replaces. A `/compact` and an
@@ -113,7 +107,9 @@ function rangeOf(
     contextTokens(state) / Math.max(1, estimateMessageTokens(messages));
   const tokens = (slice: readonly HistoryMessage[]) =>
     scale * estimateMessageTokens(slice);
-  const first = messages.findIndex((message) => !isSummary(message));
+  const first = messages.findIndex(
+    (message) => message.role !== 'user' || message.kind !== 'summary',
+  );
   const summaries = first === -1 ? messages.length : first;
   const from = tokens(messages.slice(0, summaries)) > tail ? 0 : summaries;
   let to = Math.max(
@@ -267,6 +263,7 @@ const compact = Effect.fn('compaction.compact')(function* (
         messages: [
           {
             role: 'user',
+            kind: 'summary',
             content: [
               { kind: 'text', text: `${COMPACTION_SUMMARY_PREFIX}${summary}` },
             ],

@@ -14,11 +14,7 @@ import { Effect, Schema, ScopedRef } from 'effect';
 
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { unpreparedHistory } from '@agent/runtime/providerMessages';
-import {
-  AGENT_REPLACEMENT_PREFIX,
-  agentReplacement,
-  COMPACTION_SUMMARY_PREFIX,
-} from '@agent/runtime/run/compaction';
+import { agentReplacement } from '@agent/runtime/run/compaction';
 import {
   contextTokens,
   estimateMessageTokens,
@@ -134,7 +130,7 @@ function messageText(message: HistoryMessage): string {
   }
 }
 
-function kindOf(message: HistoryMessage, text: string): MessageKind {
+function kindOf(message: HistoryMessage): MessageKind {
   switch (message.role) {
     case 'system':
       return 'system';
@@ -145,10 +141,7 @@ function kindOf(message: HistoryMessage, text: string): MessageKind {
         ? 'tool-call'
         : 'text';
     case 'user':
-      return text.startsWith(COMPACTION_SUMMARY_PREFIX) ||
-        text.startsWith(AGENT_REPLACEMENT_PREFIX)
-        ? 'summary'
-        : 'text';
+      return message.kind === undefined ? 'text' : 'summary';
   }
 }
 
@@ -172,7 +165,7 @@ const view = Effect.fn('context.view')(function* (
     return {
       index,
       role: message.role,
-      kind: kindOf(message, text),
+      kind: kindOf(message),
       tokens: estimateMessageTokens([message]),
       preview: truncateSummary(text, PREVIEW_LENGTH),
     };
