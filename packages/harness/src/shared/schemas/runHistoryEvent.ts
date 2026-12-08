@@ -306,6 +306,10 @@ export const ContextEditPayloadSchema = Schema.Union([
 
 /* ------------------------------------------------------------ script.call */
 
+/** The call id of a script run's one call (`AgentConfig.script`): its
+ *  nested calls are `script/<seq>`. */
+export const SCRIPT_CALL_ID = 'script';
+
 /** The call id of a script's call: the script's own call id and the call's
  *  issue order in it. */
 export const scriptCallId = (script: string, seq: number): string =>
