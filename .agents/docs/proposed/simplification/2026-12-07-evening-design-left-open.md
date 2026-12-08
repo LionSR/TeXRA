@@ -73,14 +73,32 @@ twice).
    (`packages/texra/src/shared/settingsView/pluginMessages.ts`) and its
    rows (`packages/texra/src/controllers/settingsView/pluginRows.ts`), so
    it is a three-host change with UI copy.
+   Landed 2026-12-08: `PluginListing` and the settings row are a union of
+   a plugin read now and an unreadable one with its problem and no counts;
+   the tool, the CLI's `plugin` command, the row builder and the row copy
+   each branch once.
 2. **A native plugin's revision is decided in three places**: the loader's
    `rejected`, `previous` in `liveTools.ts`, and `pinStep`. Item 1 of the
    2026-11-21 note still holds: this needs a design pass.
 3. **`plugin_manager enable` digests the plugin up to four times** (item 3
    of the 2026-11-28 note). Fixing it needs an option for one caller.
+   Landed 2026-12-08: the tool reads the plugin once
+   (`readRecordedPlugin`) and enables that read (`enableAsRead`), handing
+   it in as not trusted when its native-code rule asks; the read is the
+   option. `InstalledPlugins.review`, whose one caller was the tool, is
+   gone.
 
 Checked and refused: `countSkills` against skill discovery's scan (the
 layers forbid sharing, and one counts while the other loads); the hand
 merge of withheld reasons and refused programs in `pluginCatalog.ts` and
 `programRun.ts` (each takes a different set); the env key read in
 `revisionKey` and `envKeyOf` (declined twice before, nothing new).
+
+Also landed 2026-12-08: a plugin review is the `pluginTrust` request's
+data (`PluginReview` gone), and `texra plugin show` and `install` read
+and digest only the plugins they print (`InstalledPlugins.list` takes
+names, as `update` does). Checked and refused then: carrying why a plugin
+is not trusted out of `readNow` (only the load's withheld reason reads
+it; the other three readers branch two ways). Left open: `plugin_manager
+list` does not say that a plugin shipping LSP servers cannot be enabled,
+where the CLI and the settings row do.

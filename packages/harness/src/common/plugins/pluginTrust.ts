@@ -29,6 +29,7 @@ import {
   shortPluginId,
   type InstalledPlugin,
   type PluginTrust,
+  type PluginTrustRequest,
 } from '@shared/schemas';
 
 // Local imports - plugin record, reading and digest
@@ -36,6 +37,7 @@ import type { SettingsStores } from '@shared/config/settings';
 import { CommandDirs } from '@utils/system/platformPaths';
 import {
   findInstalled,
+  namedInstalled,
   readInstalled,
   updateInstalled,
   type PluginEnv,
@@ -85,6 +87,7 @@ const readNow = Effect.fnUntraced(function* (
     record.trust?.version === key.version && record.trust.digest === digest;
   return { record, plugin, key, runs, trusted };
 });
+/** A recorded plugin as `readNow` read it. */
 type PluginNow = Effect.Success<ReturnType<typeof readNow>>;
 
 /** The per-install key env values are digested under, as a plugin error. */
@@ -113,21 +116,6 @@ const describeServer = (plugin: string, server: McpServerConfig) =>
       ? ` with ${Object.keys(server.env).toSorted().join(', ')} set`
       : ''
   }`;
-
-/** What enabling a plugin asks the user to trust. */
-export interface PluginReview {
-  readonly name: string;
-  readonly version: string | null;
-  /** The digest trusting it records. */
-  readonly digest: string;
-  /** Its folder. */
-  readonly path: string;
-  /** What the plugin declares, one line each, for the prompt. */
-  readonly lines: readonly string[];
-  /** Its native entry, which runs inside the process once trusted: only a
-   *  person's own answer trusts it. */
-  readonly native: NativeEntry | null;
-}
 
 /** How many skills the plugin's skill directories hold. */
 const pluginSkillCount = (record: InstalledPlugin, plugin: ResolvedPlugin) =>
@@ -224,9 +212,9 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
   return lines;
 });
 
-/** The recorded plugin `name` as it is now, with the trust it needs; a
- *  code plugin is refused. */
-const readRecorded = Effect.fn('pluginTrust.readRecorded')(function* (
+/** The recorded plugin `name` as it is now, with the trust it needs: the
+ *  read an enable acts on (`enableAsRead`). A code plugin is refused. */
+export const readRecordedPlugin = Effect.fn('readRecordedPlugin')(function* (
   name: string,
   env: PluginEnv,
 ) {
@@ -239,99 +227,94 @@ const readRecorded = Effect.fn('pluginTrust.readRecorded')(function* (
   return now;
 });
 
-/** What trusting `record` as it is now (`key`, which read `runs`) asks. */
-const reviewOf = Effect.fn('pluginTrust.reviewOf')(function* ({
-  record,
-  plugin,
-  key,
-  runs,
-}: PluginNow) {
-  const review: PluginReview = {
-    name: record.name,
-    version: key.version,
-    digest: key.digest,
-    path: record.path,
-    lines: yield* reviewLines(record, plugin, runs),
-    native: plugin.native,
-  };
-  return review;
-});
-
 /**
- * The recorded plugin `name`'s review as it is now, whether it is trusted
- * as it is and whether it is enabled: what a caller that decides to ask
- * before enabling reads. A code plugin is refused.
+ * Enable the plugin as `now` read it (`readRecordedPlugin`). One the user
+ * trusts as it is is enabled at once; otherwise `confirm` shows what it
+ * declares, and only an accepted review is recorded, with the switch, in
+ * one write: the version and digest that read found. A caller whose own
+ * rule asks about a trusted plugin hands in the read as not trusted.
  */
-export const reviewPlugin = Effect.fn('reviewPlugin')(function* (
-  name: string,
+export const enableAsRead = Effect.fn('enableAsRead')(function* <E, R>(
+  now: PluginNow,
   env: PluginEnv,
+  confirm: (review: PluginTrustRequest) => Effect.Effect<boolean, E, R>,
 ) {
-  const recorded = yield* readRecorded(name, env);
-  return {
-    review: yield* reviewOf(recorded),
-    trusted: recorded.trusted,
-    enabled: recorded.record.enabled,
-  };
-});
-
-/**
- * Enable a recorded plugin. A plugin the user already trusts as it is now
- * is enabled at once; otherwise `confirm` shows what it declares, and only
- * an accepted review is recorded, with the switch, in one write. A code
- * plugin is refused before anything is asked.
- */
-export const enablePlugin = Effect.fn('enablePlugin')(function* <E, R>(
-  name: string,
-  env: PluginEnv,
-  confirm: (review: PluginReview) => Effect.Effect<boolean, E, R>,
-) {
-  const recorded = yield* readRecorded(name, env);
-  if (!recorded.trusted) {
-    const accepted = yield* confirm(yield* reviewOf(recorded));
-    if (!accepted) return 'declined' as const;
+  const { record, plugin, key, runs } = now;
+  if (!now.trusted) {
+    const review: PluginTrustRequest = {
+      plugin: record.name,
+      ...(key.version !== null && { version: key.version }),
+      digest: key.digest,
+      path: record.path,
+      native: plugin.native !== null,
+      review: yield* reviewLines(record, plugin, runs),
+    };
+    if (!(yield* confirm(review))) return 'declined' as const;
   }
   // One decision per plugin: trusting it now replaces the last one.
-  yield* updateInstalled(env, name, (found) => ({
+  yield* updateInstalled(env, record.name, (found) => ({
     ...found,
     enabled: true,
-    trust: recorded.key,
+    trust: key,
   }));
   return 'enabled' as const;
 });
+
+/** Enable the recorded plugin `name` as it is now (`enableAsRead`); a code
+ *  plugin is refused before anything is asked. */
+export const enablePlugin = <E, R>(
+  name: string,
+  env: PluginEnv,
+  confirm: (review: PluginTrustRequest) => Effect.Effect<boolean, E, R>,
+) =>
+  Effect.flatMap(readRecordedPlugin(name, env), (now) =>
+    enableAsRead(now, env, confirm),
+  );
 
 /** Disable a recorded plugin: it stays installed, pinned and trusted, and
  *  contributes nothing from each host's next step. */
 export const disablePlugin = (name: string, env: PluginEnv) =>
   updateInstalled(env, name, (found) => ({ ...found, enabled: false }));
 
-/** One installed plugin as a listing reports it. */
-export interface PluginListing extends InstalledPlugin {
-  readonly skillCount: number;
-  readonly commandCount: number;
-  readonly agentCount: number;
-  /** The programs it carries, by the name each is started by. */
-  readonly programs: readonly string[];
-  /** Its MCP servers' names, as its tools carry them. */
-  readonly mcpServers: readonly string[];
-  /** Its native entry, as its file declares it. */
-  readonly native: NativeEntry | null;
-  /** Whether the user trusts it as it is now. */
-  readonly trusted: boolean;
-  /** Its command hooks, and the configured ones the harness does not run. */
-  readonly hooks: readonly ConfiguredHook[];
-  readonly unsupportedHooks: readonly string[];
-  /** Code components, which keep it from being enabled (LSP servers). */
-  readonly code: readonly string[];
-  readonly ignored: readonly string[];
-  /** Why the plugin cannot be read now, when it cannot. */
-  readonly problem?: string;
-}
+/** One installed plugin as a listing reports it: read now, with what it
+ *  carries and whether the user trusts it as it is, or unreadable, with
+ *  why and nothing a read would have found. */
+export type PluginListing =
+  | (InstalledPlugin & {
+      readonly skillCount: number;
+      readonly commandCount: number;
+      readonly agentCount: number;
+      /** The programs it carries, by the name each is started by. */
+      readonly programs: readonly string[];
+      /** Its MCP servers' names, as its tools carry them. */
+      readonly mcpServers: readonly string[];
+      /** Its native entry, as its file declares it. */
+      readonly native: NativeEntry | null;
+      /** Whether the user trusts it as it is now. */
+      readonly trusted: boolean;
+      /** Its command hooks, and the configured ones the harness does not
+       *  run. */
+      readonly hooks: readonly ConfiguredHook[];
+      readonly unsupportedHooks: readonly string[];
+      /** Code components, which keep it from being enabled (LSP servers). */
+      readonly code: readonly string[];
+      readonly ignored: readonly string[];
+    })
+  | (InstalledPlugin & {
+      /** Why the plugin cannot be read now. */
+      readonly problem: string;
+    });
 
-export const listPlugins = Effect.fn('listPlugins')(function* (env: PluginEnv) {
-  const installed = yield* readInstalled(env);
+/** The installed plugins named `names`, or every one when none is named,
+ *  as a listing reports them now: only those are read and digested. */
+export const listPlugins = Effect.fn('listPlugins')(function* (
+  names: readonly string[],
+  env: PluginEnv,
+) {
+  const listed = yield* namedInstalled(yield* readInstalled(env), names);
   const envKey = yield* envKeyOf(env);
   return yield* Effect.forEach(
-    installed,
+    listed,
     (record): Effect.Effect<PluginListing, never, FileSystem.FileSystem> =>
       Effect.gen(function* () {
         const { plugin, trusted } = yield* readNow(record, envKey);
@@ -351,24 +334,10 @@ export const listPlugins = Effect.fn('listPlugins')(function* (env: PluginEnv) {
           unsupportedHooks: plugin.hooks.unsupported,
           code: plugin.code,
           ignored: plugin.ignored,
-        } satisfies PluginListing;
+        };
       }).pipe(
         Effect.catchTag('PluginError', (error) =>
-          Effect.succeed({
-            ...record,
-            skillCount: 0,
-            commandCount: 0,
-            agentCount: 0,
-            programs: [],
-            mcpServers: [],
-            native: null,
-            trusted: false,
-            hooks: [],
-            unsupportedHooks: [],
-            code: [],
-            ignored: [],
-            problem: error.message,
-          } satisfies PluginListing),
+          Effect.succeed({ ...record, problem: error.message }),
         ),
       ),
     { concurrency: 4 },
