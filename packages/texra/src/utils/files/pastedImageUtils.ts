@@ -14,17 +14,6 @@ import { PASTED_DIR, isPastedImage } from '@texra/shared/utils/pastedImageName';
 const CHANNEL = 'pastedImage';
 
 /**
- * The absolute path of a pasted image under `storageRoot` — the form for code
- * that holds a session's roots as data rather than reading a filesystem.
- */
-export function pastedImageFullPath(
-  storageRoot: string,
-  filename: string,
-): string {
-  return path.join(storageRoot, PASTED_DIR, pastedImageFileName(filename));
-}
-
-/**
  * Validate a pasted-image filename received at a trust boundary. Webviews send
  * filenames over IPC, so reject path separators, absolute paths, empty names,
  * and non-TeXRA pasted-image names instead of silently normalizing them.

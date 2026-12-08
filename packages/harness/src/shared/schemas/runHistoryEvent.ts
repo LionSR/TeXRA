@@ -72,6 +72,11 @@ const StepAfterFailureSchema = Schema.Union([
 /** The step a `failed` row records after its attempt. */
 export type StepAfterFailure = typeof StepAfterFailureSchema.Type;
 
+/** Whether `next` sends another attempt without asking anyone (`retry`,
+ *  `unchain`); otherwise the failure ends the turn or asks a person. */
+export const resendsAlone = (next: StepAfterFailure): boolean =>
+  next.kind === 'retry' || next.kind === 'unchain';
+
 /** The canonical call key: `providerCallId`, never null, so a completed
  *  turn cannot carry a call without an identity. */
 const CallIdSchema = Schema.NonEmptyString;
@@ -299,25 +304,11 @@ export const ContextEditPayloadSchema = Schema.Union([
   }),
 ]);
 
-/** The tool an agent reads and edits its own context with. */
-export const CONTEXT_TOOL_NAME = 'context';
-
-/**
- * A `replace` of the `context` tool, as its executed result's `value`
- * records it: messages `[from, to)` of the view its response was sent with
- * are to be replaced by one message holding `with`, at the run's next
- * request boundary, where the loop writes the `context.edit` (cause
- * `edit`). `freed` is the tool's estimate of the tokens it saves.
- */
-export const ContextReplaceSchema = Schema.Struct({
-  action: Schema.Literal('replace'),
-  from: NonNegativeIntSchema,
-  to: NonNegativeIntSchema,
-  with: Schema.NonEmptyString,
-  freed: Schema.Int,
-});
-
 /* ------------------------------------------------------------ script.call */
+
+/** The call id of a script run's one call (`AgentConfig.script`): its
+ *  nested calls are `script/<seq>`. */
+export const SCRIPT_CALL_ID = 'script';
 
 /** The call id of a script's call: the script's own call id and the call's
  *  issue order in it. */

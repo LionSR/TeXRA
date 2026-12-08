@@ -62,12 +62,19 @@ Items 2 to 6 of the 2026-12-03 note stand as written. New:
    paths that way (`packages/cli/src/runtime/history.ts`). Either the CLI
    prints the path the tool takes, or the fallback stays; which depends on
    whether a model reads that listing.
+   Landed 2026-12-06 (the [2026-12-06 note](2026-12-06-layer-audit-left-open.md)):
+   `texra history show` lists `workspaceFiles` apart and the fallback is
+   gone; checked again 2026-12-08.
 4. **The `resources` tool finds the caps over a run differently from the
    code that enforces them.** `capsOver`
    (`packages/harness/src/tools/ResourcesTool.ts`) walks `run.launch`, kept
    after a child is detached; `packages/harness/src/agent/runtime/spendCap.ts`
    sums over `childIds`, which a detached child leaves. Not reproduced. The
    walk belongs to the cap's owner.
+   Landed 2026-12-06 in #15399: `capsOver` is in `spendCap.ts` and walks the
+   `ancestors` whose `treeUsage` the run counts toward, the sums the
+   enforcement reads; a detached child counts toward no cap of its
+   launcher's.
 5. **The web settings page refuses to switch on a model that cannot run
    yet** (`packages/texra/src/ui/settings/components/profile/ModelSelectionList.ts`:
    `!available && !model.enabled`); `setModelEnabled`

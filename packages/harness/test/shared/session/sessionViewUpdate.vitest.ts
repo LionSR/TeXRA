@@ -407,7 +407,12 @@ describe('applyRunRows', () => {
           },
         },
         toolTurn.result('call-a/0', {
-          result: { status: 'executed', output: 'ok', value: { a: 1 } },
+          result: {
+            status: 'executed',
+            output: 'ok',
+            value: { a: 1 },
+            submitsOutput: true,
+          },
         }),
       ),
     );

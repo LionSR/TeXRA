@@ -133,7 +133,7 @@ export class HostDraftRequests {
       case 'savePastedImage':
         return {
           kind: 'savedImage',
-          fileName: yield* savePastedImageBuffer(
+          path: yield* savePastedImageBuffer(
             Buffer.from(request.base64, 'base64'),
             request.fileName,
           ),

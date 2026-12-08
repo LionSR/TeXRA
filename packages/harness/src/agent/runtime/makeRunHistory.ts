@@ -5,14 +5,7 @@
  * once the view has applied them) or the job a cell was opened within, and
  * `applyRunRows` rebuilds the state on both paths.
  */
-import {
-  Effect,
-  Iterable,
-  Predicate,
-  Result,
-  SynchronizedRef,
-  absurd,
-} from 'effect';
+import { Effect, Iterable, Result, SynchronizedRef, absurd } from 'effect';
 
 import {
   type RunId,
@@ -40,13 +33,12 @@ import {
 import type { HistoryMessage } from '@shared/session/historyTurns';
 import type { Alongside, Append } from '@shared/session/sessionEvents';
 import type { SessionLogShape } from '@shared/session/sessionLog';
-import { formatWordList } from '@utils/text/stringUtils';
 import {
   runHistoryRows,
   storedDraft,
   unpreparedHistory,
 } from './providerMessages';
-import type { ModelOrigin } from '@texra-ai/llm';
+import { endpointViolation, type ModelOrigin } from '@texra-ai/llm';
 
 const isResponse = (row: RunHistoryDraft): boolean =>
   row.type === 'model.message' && row.payload.kind === 'response';
@@ -118,27 +110,6 @@ function rowOrigins(row: RunHistoryDraft): readonly ModelOrigin[] {
     default:
       return absurd(p);
   }
-}
-
-/**
- * Every `deployment.endpoint` reaching a run history row carries no userinfo,
- * query string or fragment (`EndpointSchema`'s rule, restated loudly where
- * a row becomes permanent); a non-URL is refused the same way. Returns what
- * the rejection may say: scheme, host and path, and the names of the parts
- * that violated it, never the endpoint the check keeps out of durable state.
- */
-function unsafeEndpoint(origin: ModelOrigin): string | null {
-  const { endpoint } = origin.deployment;
-  const url = URL.parse(endpoint);
-  if (url === null) return 'the endpoint is not a URL';
-  const violations = [
-    url.username !== '' || url.password !== '' ? 'userinfo' : null,
-    endpoint.includes('?') ? 'a query string' : null,
-    endpoint.includes('#') ? 'a fragment' : null,
-  ].filter(Predicate.isNotNull);
-  return violations.length === 0
-    ? null
-    : `${url.protocol}//${url.host}${url.pathname} carries ${formatWordList(violations, 'and')}`;
 }
 
 /**
@@ -234,7 +205,11 @@ const commit = Effect.fn('RunCell.commit')(function* (
   const violation = contractViolation(run, rows);
   if (violation !== null) return yield* broken(violation);
   for (const row of rows)
-    for (const unsafe of rowOrigins(row).map(unsafeEndpoint))
+    // An endpoint reaching a run history row carries no userinfo, query
+    // string or fragment: refused loudly where the row becomes permanent.
+    for (const unsafe of rowOrigins(row).map(({ deployment }) =>
+      endpointViolation(deployment.endpoint),
+    ))
       if (unsafe !== null)
         return yield* new RunHistoryRefused({
           runId: run,

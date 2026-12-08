@@ -58,6 +58,7 @@ import {
 import { SessionRoots } from '@platform/rootedFs';
 import {
   FinishedToolResultSchema,
+  RUN_TOOLS_PLUGIN,
   ToolResultSchema,
   toJsonValue,
   type DispatchFacts,
@@ -768,7 +769,7 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
         const global = step.registry.get(definition.name)?.scriptGlobal;
         return {
           definition,
-          plugin: dispatch.pluginOf.get(definition.name) ?? 'run',
+          plugin: dispatch.pluginOf.get(definition.name) ?? RUN_TOOLS_PLUGIN,
           ...(global !== undefined && { positional: global.positional }),
         };
       }),

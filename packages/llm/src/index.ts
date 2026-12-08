@@ -43,6 +43,7 @@ export type {
 } from './turn.js';
 export type { InputPart } from './api/parts.js';
 export {
+  endpointViolation,
   IMAGE_LIMITS,
   JsonObjectSchema,
   ModelOriginSchema,

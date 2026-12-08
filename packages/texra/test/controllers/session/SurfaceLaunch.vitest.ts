@@ -12,9 +12,6 @@ import {
   prepareSurfaceLaunch,
 } from '@texra/controllers/session/surfaceLaunch';
 
-/** The storage root the requesting session's pasted images live under. */
-const ROOTS = { storage: '/papers/first/.texra' };
-
 function launchRequest(
   patch: Record<string, unknown> = {},
 ): Extract<HostCommand, { kind: 'launch' }> {
@@ -32,10 +29,7 @@ layer(FakeHost.layer())('main-view run launch controller', (it) => {
     Effect.gen(function* () {
       // Failure mode: the model loses the effort the run ran at.
       const selections = { model: 'openai/gpt-5.6-terra@high' };
-      const config = yield* prepareSurfaceLaunch(
-        launchRequest(selections),
-        ROOTS,
-      );
+      const config = yield* prepareSurfaceLaunch(launchRequest(selections));
 
       expect(launchFormOf(config)).toMatchObject({
         ...selections,
