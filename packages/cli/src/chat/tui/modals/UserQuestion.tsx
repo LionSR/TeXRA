@@ -16,7 +16,6 @@ import {
 import { KeyHints, type KeyHint, NAVIGATE_HINT } from '@cli/tui/ui/KeyHints';
 import { Select, selectHotkeyRangeLabel } from '@cli/tui/ui/Select';
 import { COLOR_SUCCESS } from '@cli/tui/ui/colors';
-import { POINTER } from '@cli/tui/ui/glyphs';
 import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { clipToWidth } from '@cli/runtime/terminal/terminalText';
 import { numberedQuestionText } from '@cli/runtime/approval/approvalSummaries';
@@ -27,7 +26,7 @@ import {
   userQuestionDecision,
   type UserQuestionEntry,
 } from '@texra/shared/session/userQuestionAnswer';
-import { PROMPT_PREFIX_COLUMNS, TextInput } from '../input/TextInput';
+import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
 import type {
   UserQuestionRequest,
   UserQuestionPrompt,
@@ -422,23 +421,19 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
           </Text>
         ))}
       </Box>
-      <Box marginTop={optionRows > 0 ? 1 : 0}>
-        <Text>{`${POINTER} `}</Text>
-        <Box flexGrow={1} flexShrink={1} height={1} overflowY="hidden">
-          <TextInput
-            displayWidth={Math.max(1, contentWidth - PROMPT_PREFIX_COLUMNS)}
-            maxDisplayRows={1}
-            value={answer}
-            onChange={setAnswer}
-            // Esc cancels; App clears a non-empty answer before applying its
-            // usual Ctrl+C stop or exit behavior.
-            onEscape={props.onCancel}
-            onSubmit={(value) =>
-              props.onSubmit(typedUserQuestionEntry(value, props.question))
-            }
-          />
-        </Box>
-      </Box>
+      <PromptInput
+        marginTop={optionRows > 0 ? 1 : 0}
+        displayWidth={Math.max(1, contentWidth - PROMPT_PREFIX_COLUMNS)}
+        maxDisplayRows={1}
+        value={answer}
+        onChange={setAnswer}
+        // Esc cancels; App clears a non-empty answer before applying its
+        // usual Ctrl+C stop or exit behavior.
+        onEscape={props.onCancel}
+        onSubmit={(value) =>
+          props.onSubmit(typedUserQuestionEntry(value, props.question))
+        }
+      />
     </QuestionShell>
   );
 }

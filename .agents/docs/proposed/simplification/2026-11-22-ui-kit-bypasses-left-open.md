@@ -40,10 +40,11 @@ pointer prompt row and render-error line onto the kit.
 6. **`SlashPalette.tsx` is the TUI's one cursor list outside `Select`.** It
    needs arrows that pass through to input history, Tab to complete and Esc
    left to the text input; `Select` has none of the three.
-7. **`UserQuestion.tsx`'s answer row** is the pointer prompt with a
-   one-row clipping wrapper; `PromptInput` could own that wrapper for
-   `maxDisplayRows={1}` once an Ink render check confirms the other three
-   rows do not change.
+7. **Closed on 2026-12-08.** `PromptInput` clips a bounded input to its
+   `maxDisplayRows` beside the prefix, and `UserQuestion.tsx`'s answer row
+   is a `PromptInput`. An Ink render of the free-text question at widths
+   30 to 120 and heights 6 to 24, before and after, is identical; the
+   other three prompts pass no bound and draw the tree they drew.
 
 8. **Closed on 2026-11-30.** Every `RunHeader.ts` chip hints with a native
    `title`, as a file path does; the ancestor chips' `<wa-tooltip>`s and
