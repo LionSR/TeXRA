@@ -68,11 +68,11 @@ a rule; none only forwards.
    (`workingDirectory ?? roots.workspace`). Making it one read needs a
    public `ToolEnv` field, and two fallbacks that answer a string (`'.'`,
    `''`) would still differ.
-4. **A tool may now set `submitsOutput` or `contextEdit` on its result.**
-   The trust model is the same as for `endTurn` and `edits`. A trusted native
-   plugin's tool that sets `submitsOutput` would skip the schema check
-   `submit_output` applies; whether the dispatch keeps those fields for the
-   built-in tools alone is a decision.
+4. **Landed in the same PR: only the host's own tools state
+   `submitsOutput` or `contextEdit`.** The third-party wrapper
+   (`packages/harness/src/tools/thirdPartyTool.ts`) drops both from an MCP
+   server's or a native plugin's result, so `submit_output`'s check and the
+   `context` tool's range check stay the only way in.
 
 ## Checked and refused
 
