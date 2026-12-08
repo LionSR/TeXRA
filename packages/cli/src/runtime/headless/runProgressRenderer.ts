@@ -24,6 +24,7 @@ import {
   collapseWhitespace,
   formatClippedList,
   formatCompactDuration,
+  formatResultCount,
   pluralize,
   joinFacts,
   isLive,
@@ -294,7 +295,7 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
       );
     }
     if (root.toolCalls > 0 && !nameOnlySubagents) {
-      parts.push(`tools: ${root.toolCalls}`);
+      parts.push(formatResultCount(root.toolCalls, 'tool call'));
     }
     const state = joinFacts(parts);
     return { line: joinFacts([state, elapsed]), state };
