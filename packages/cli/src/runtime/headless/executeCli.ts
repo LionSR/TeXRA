@@ -23,13 +23,13 @@ import {
 import {
   LaunchRefused,
   RunFailure,
+  ToolsRefused,
   type Run,
   type Session,
 } from '@texra-ai/worldline';
 import {
   presentRunFailure,
   type ProcessServices,
-  AgentError,
 } from '@texra-ai/worldline/host';
 import { SESSION_CLOSE_DEADLINE_MS } from '@texra-ai/worldline/plugins';
 import type { CliRunResult } from '@cli/schemas/cliOutput';
@@ -114,11 +114,11 @@ function launchOn(
  * cannot drift on validation, run ids, host lifecycle or outcome handling.
  *
  * A run that opened never fails its launch: its end is its `run.end` row's,
- * and the exit code follows that outcome. A launch that failed before the
- * run opened with an `AgentError` or `LaunchRefused` (a classified, worded
- * failure) is presented once and exits non-zero, so the crash handler in
- * `bin/texra.ts` does not report it a second time as a bug. Any other
- * failure (a `registerRun` write that failed, a defect) is unexpected and
+ * and the exit code follows that outcome. A launch the session refused (a
+ * `LaunchError`: its input, its tools) is presented once and exits
+ * non-zero, as every host presents one, so the crash handler in
+ * `bin/texra.ts` does not report it as a bug. Any other failure (the
+ * session's `RunFailure`: a write that failed, a defect) is unexpected and
  * reaches that handler.
  */
 export const executeCliConfig: (
@@ -296,17 +296,17 @@ export const executeCliConfig: (
       // `LaunchRefused`.
       const err =
         failure instanceof RunFailure ? (failure.cause ?? failure) : failure;
-      // Only a refused resume, a refused launch or a classified AgentError
-      // resolves to a non-zero exit code here; anything else is unexpected
-      // and keeps propagating to the crash handler.
+      // Only a refused resume or a refused launch resolves to a non-zero
+      // exit code here; anything else is unexpected and keeps propagating
+      // to the crash handler.
       if (err instanceof CliUsageError) {
         rejection = err; // a refused resume: the caller's usage exit
       } else {
-        // A launch that failed before its run opened is the caller's to
+        // A launch refused before its run opened is the caller's to
         // present (the session presents none), as every host presents one
         // (`presentRunFailure`). A run that opened never fails its launch:
         // its end is its `run.end` row's.
-        if (!(err instanceof AgentError || err instanceof LaunchRefused))
+        if (!(err instanceof LaunchRefused || err instanceof ToolsRefused))
           primaryRunFailure = { error: err };
         else if (!failurePresented)
           yield* presentRunFailure(

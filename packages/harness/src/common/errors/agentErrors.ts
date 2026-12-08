@@ -8,8 +8,8 @@ import {
 } from '@shared/schemas';
 
 /**
- * A runtime failure of the agent layer: a launch that could not be built
- * (an agent or tools this build cannot run, a run id already registered).
+ * A runtime failure of the agent layer: an installed plugin's agent that
+ * cannot be read. A launch refused for its input is a {@link LaunchRefused}.
  *
  * Host-neutral, so any host can reference it.
  * A more specific error should be added only when a concrete thrower and
@@ -22,9 +22,12 @@ export class AgentError extends Schema.TaggedError<AgentError>()('AgentError', {
 }) {}
 
 /**
- * A launch refused before its run exists, for an input its caller supplied:
- * an unknown model (with the `notice` a host shows in place of the
- * message), a configuration its schema rejects, or a run id already in use.
+ * A launch or resume refused before its run opens, for what its caller
+ * asked: an unknown model (with the `notice` a host shows in place of the
+ * message), a tool this build does not have, a configuration its schema
+ * rejects, a conversation with no task, a run id already in use, a parent
+ * that is gone or was stopped, or a resume with nothing to continue from.
+ * Every host presents it as the caller's refusal, never as a crash.
  */
 export class LaunchRefused extends Schema.TaggedError<LaunchRefused>()(
   'LaunchRefused',
