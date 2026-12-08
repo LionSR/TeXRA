@@ -110,7 +110,7 @@ export function pluginRowSwitchable(row: PluginRow): boolean {
     case 'texra':
       return row.item.switch !== 'always-on';
     case 'installed':
-      return row.plugin.code.length === 0 && row.plugin.problem === undefined;
+      return !('problem' in row.plugin) && row.plugin.code.length === 0;
     case 'mcp':
       return false;
   }
@@ -141,6 +141,7 @@ export function pluginRowSummary(row: PluginRow): string {
       ]);
     case 'installed': {
       const { plugin } = row;
+      if ('problem' in plugin) return 'Claude Code or Codex plugin';
       const adds = [
         [plugin.skillCount, 'skill'],
         [plugin.commandCount, 'command'],
@@ -180,8 +181,9 @@ export function pluginRowState(row: PluginRow): string {
  */
 export function pluginRowTrust(row: PluginRow): string | null {
   // One that cannot be switched on has no trust question to answer.
-  if (row.kind !== 'installed' || !pluginRowSwitchable(row)) return null;
+  if (row.kind !== 'installed' || 'problem' in row.plugin) return null;
   const { plugin } = row;
+  if (plugin.code.length > 0) return null;
   const revision =
     plugin.commit === undefined ? plugin.version : shortPluginId(plugin.commit);
   if (plugin.trusted) return revision ? `trusted at ${revision}` : 'trusted';
@@ -204,7 +206,7 @@ export function pluginRowProblem(row: PluginRow): string | null {
         : toolDependencyStatusLabel(setup.status, setup.statusLabel);
     }
     case 'installed':
-      if (row.plugin.problem) return row.plugin.problem;
+      if ('problem' in row.plugin) return row.plugin.problem;
       return row.plugin.code.length > 0
         ? `contains ${row.plugin.code.join(', ')}, which TeXRA cannot run yet`
         : null;

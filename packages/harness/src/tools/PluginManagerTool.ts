@@ -86,7 +86,10 @@ type PluginManagerInput = typeof PluginManagerInputSchema.Type;
 /** Which revision of `plugin`'s native module the step's table (`table`)
  *  runs, and whether the one trusted now did not load, so the one before
  *  it stands in. */
-const nativeState = (plugin: PluginListing, table: ToolTable): string[] => {
+const nativeState = (
+  plugin: Exclude<PluginListing, { readonly problem: string }>,
+  table: ToolTable,
+): string[] => {
   if (plugin.native === null) return [];
   const id = installedPluginId(plugin.name);
   const inUse = table.natives.find(
@@ -109,12 +112,13 @@ const nativeState = (plugin: PluginListing, table: ToolTable): string[] => {
 };
 
 /** One plugin as a listing answers it, with what the step's table runs of
- *  its native module. */
+ *  its native module; one that cannot be read says why, and nothing else. */
 const listingLine = (plugin: PluginListing, table: ToolTable): string => {
-  const state = [
-    plugin.enabled ? 'enabled' : 'disabled',
-    plugin.trusted ? 'trusted as it is' : 'not trusted as it is',
-  ].join(', ');
+  const name = `- ${plugin.name}${plugin.version ? ` ${plugin.version}` : ''}`;
+  const enabled = plugin.enabled ? 'enabled' : 'disabled';
+  if ('problem' in plugin)
+    return `${name} (${enabled}): cannot be read: ${plugin.problem}`;
+  const trust = plugin.trusted ? 'trusted as it is' : 'not trusted as it is';
   const carries = [
     `skills ${plugin.skillCount}`,
     `agents ${plugin.agentCount}`,
@@ -124,9 +128,8 @@ const listingLine = (plugin: PluginListing, table: ToolTable): string => {
     `native module ${plugin.native === null ? 'none' : describeProvides(plugin.native.provides)}`,
   ].join('; ');
   return [
-    `- ${plugin.name}${plugin.version ? ` ${plugin.version}` : ''} (${state}): ${carries}`,
+    `${name} (${enabled}, ${trust}): ${carries}`,
     ...nativeState(plugin, table),
-    ...(plugin.problem === undefined ? [] : [`  problem: ${plugin.problem}`]),
   ].join('\n');
 };
 

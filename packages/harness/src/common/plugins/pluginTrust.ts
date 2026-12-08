@@ -304,28 +304,34 @@ export const enablePlugin = Effect.fn('enablePlugin')(function* <E, R>(
 export const disablePlugin = (name: string, env: PluginEnv) =>
   updateInstalled(env, name, (found) => ({ ...found, enabled: false }));
 
-/** One installed plugin as a listing reports it. */
-export interface PluginListing extends InstalledPlugin {
-  readonly skillCount: number;
-  readonly commandCount: number;
-  readonly agentCount: number;
-  /** The programs it carries, by the name each is started by. */
-  readonly programs: readonly string[];
-  /** Its MCP servers' names, as its tools carry them. */
-  readonly mcpServers: readonly string[];
-  /** Its native entry, as its file declares it. */
-  readonly native: NativeEntry | null;
-  /** Whether the user trusts it as it is now. */
-  readonly trusted: boolean;
-  /** Its command hooks, and the configured ones the harness does not run. */
-  readonly hooks: readonly ConfiguredHook[];
-  readonly unsupportedHooks: readonly string[];
-  /** Code components, which keep it from being enabled (LSP servers). */
-  readonly code: readonly string[];
-  readonly ignored: readonly string[];
-  /** Why the plugin cannot be read now, when it cannot. */
-  readonly problem?: string;
-}
+/** One installed plugin as a listing reports it: read now, with what it
+ *  carries and whether the user trusts it as it is, or unreadable, with
+ *  why and nothing a read would have found. */
+export type PluginListing =
+  | (InstalledPlugin & {
+      readonly skillCount: number;
+      readonly commandCount: number;
+      readonly agentCount: number;
+      /** The programs it carries, by the name each is started by. */
+      readonly programs: readonly string[];
+      /** Its MCP servers' names, as its tools carry them. */
+      readonly mcpServers: readonly string[];
+      /** Its native entry, as its file declares it. */
+      readonly native: NativeEntry | null;
+      /** Whether the user trusts it as it is now. */
+      readonly trusted: boolean;
+      /** Its command hooks, and the configured ones the harness does not
+       *  run. */
+      readonly hooks: readonly ConfiguredHook[];
+      readonly unsupportedHooks: readonly string[];
+      /** Code components, which keep it from being enabled (LSP servers). */
+      readonly code: readonly string[];
+      readonly ignored: readonly string[];
+    })
+  | (InstalledPlugin & {
+      /** Why the plugin cannot be read now. */
+      readonly problem: string;
+    });
 
 export const listPlugins = Effect.fn('listPlugins')(function* (env: PluginEnv) {
   const installed = yield* readInstalled(env);
@@ -351,24 +357,10 @@ export const listPlugins = Effect.fn('listPlugins')(function* (env: PluginEnv) {
           unsupportedHooks: plugin.hooks.unsupported,
           code: plugin.code,
           ignored: plugin.ignored,
-        } satisfies PluginListing;
+        };
       }).pipe(
         Effect.catchTag('PluginError', (error) =>
-          Effect.succeed({
-            ...record,
-            skillCount: 0,
-            commandCount: 0,
-            agentCount: 0,
-            programs: [],
-            mcpServers: [],
-            native: null,
-            trusted: false,
-            hooks: [],
-            unsupportedHooks: [],
-            code: [],
-            ignored: [],
-            problem: error.message,
-          } satisfies PluginListing),
+          Effect.succeed({ ...record, problem: error.message }),
         ),
       ),
     { concurrency: 4 },

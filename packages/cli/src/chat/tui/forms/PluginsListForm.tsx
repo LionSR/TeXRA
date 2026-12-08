@@ -84,7 +84,9 @@ export function PluginsListForm(
     if (row.kind === 'installed')
       // On and trusted switches off; on but changed since it was trusted
       // opens the review, as switching on does.
-      return row.plugin.enabled && row.plugin.trusted
+      return !('problem' in row.plugin) &&
+        row.plugin.enabled &&
+        row.plugin.trusted
         ? InstalledPlugins.disable(row.plugin.name, roots)
         : InstalledPlugins.enable(row.plugin.name, roots, confirmTrust).pipe(
             Effect.map((outcome) => {

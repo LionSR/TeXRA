@@ -56,24 +56,31 @@ export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
       kind: 'texra',
       item,
     })),
-    ...installed.map((plugin): PluginRow => ({
-      kind: 'installed',
-      plugin: {
+    ...installed.map((plugin): PluginRow => {
+      const recorded = {
         name: plugin.name,
         source: plugin.source,
         commit: plugin.commit,
         version: plugin.version,
         enabled: plugin.enabled,
-        trusted: plugin.trusted,
-        code: [...plugin.code],
-        skillCount: plugin.skillCount,
-        commandCount: plugin.commandCount,
-        agentCount: plugin.agentCount,
-        programs: [...plugin.programs],
-        mcpServers: [...plugin.mcpServers],
-        problem: plugin.problem,
-      },
-    })),
+      };
+      return {
+        kind: 'installed',
+        plugin:
+          'problem' in plugin
+            ? { ...recorded, problem: plugin.problem }
+            : {
+                ...recorded,
+                trusted: plugin.trusted,
+                code: [...plugin.code],
+                skillCount: plugin.skillCount,
+                commandCount: plugin.commandCount,
+                agentCount: plugin.agentCount,
+                programs: [...plugin.programs],
+                mcpServers: [...plugin.mcpServers],
+              },
+      };
+    }),
     ...(mcp?.servers ?? []).map((server): PluginRow => ({
       kind: 'mcp',
       name: server.name,

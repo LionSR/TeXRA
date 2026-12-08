@@ -90,7 +90,7 @@ function formatPluginList(plugins: readonly PluginListing[]): string {
       const problem = pluginRowProblem(row);
       const lines =
         problem === null ? [header] : [header, `  problem: ${problem}`];
-      if (plugin.problem) return lines.join('\n');
+      if ('problem' in plugin) return lines.join('\n');
       const unloaded = [...plugin.code, ...plugin.ignored];
       return [
         ...lines,
@@ -226,7 +226,7 @@ const formatPluginShow = Effect.fn('formatPluginShow')(function* (
   plugin: PluginListing,
 ) {
   const listed = formatPluginList([plugin]);
-  if (plugin.problem) return listed;
+  if ('problem' in plugin) return listed;
   const hooks = yield* Effect.forEach(
     plugin.hooks,
     InstalledPlugins.describeHook,

@@ -169,6 +169,16 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
           'plugin paper-protocol',
         );
 
+        // A plugin that cannot be read is listed with its problem and
+        // nothing a read would have found: no counts and no trust.
+        const moved = `${plugin}-moved`;
+        yield* Effect.promise(() => fs.rename(plugin, moved));
+        const [unreadable] = yield* InstalledPlugins.list(env);
+        expect(unreadable).toHaveProperty('problem');
+        expect(unreadable).not.toHaveProperty('skillCount');
+        expect(unreadable).not.toHaveProperty('trusted');
+        yield* Effect.promise(() => fs.rename(moved, plugin));
+
         yield* InstalledPlugins.remove('paper-protocol', env);
         const after = yield* catalogNow();
         expect(JSON.stringify(after.catalog)).not.toContain(
