@@ -329,7 +329,7 @@ export class SubscriptionOAuthCoordinator<
         const session = yield* this.loadSession();
         if (!session) {
           return yield* new SubscriptionOAuthError({
-            message: this.policy.notSignedInMessage,
+            message: `Not signed in with ${this.policy.loopback.displayName}. Run sign-in first.`,
             kind: 'expired',
           });
         }

@@ -197,10 +197,7 @@ const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
     [binaryPath, 'debug', 'models', '--bundled'],
     { quiet: true, timeout: 5_000 },
   );
-  if (
-    result.end._tag === 'TimedOut' ||
-    (result.end._tag === 'NoExit' && result.end.why === 'spawn')
-  ) {
+  if (result.end._tag === 'TimedOut' || result.end._tag === 'NotStarted') {
     yield* Effect.logWarning(
       'Codex reasoning-level probe failed; not caching the result',
     ).pipe(

@@ -30,7 +30,7 @@ import {
 
 import { AppNamespace, appEnvName } from '@utils/system/appNamespace';
 import { environment } from '@utils/system/nodeWorkspace';
-import { envNameKey } from '@utils/system/platformPaths';
+import { envNameKey, withCommandDirs } from '@utils/system/platformPaths';
 
 const ENV_FLAG_OFF_VALUES = new Set(['', '0', 'false', 'no', 'off']);
 
@@ -74,8 +74,10 @@ export const approvalPolicyEnv = (namespace: string): string =>
 
 /**
  * The environment a child process the harness spawns starts from: this
- * process's with its project's `.env` variables over it (`environment`),
- * minus every provider API-key variable the harness reads as its own credential
+ * process's with its project's `.env` variables over it (`environment`), on
+ * the PATH extended with the app's command directories (`withCommandDirs`,
+ * so a GUI-launched host's child finds what its probes found), minus every
+ * provider API-key variable the harness reads as its own credential
  * ({@link API_KEY_ENV_NAMES}) and the requested approval policy
  * ({@link approvalPolicyEnv}). What a child prints lands in tool results and
  * the transcript, so the key is never there to print. `keep` names the one
@@ -99,9 +101,11 @@ export const inheritedEnv = Effect.fn('envFlags.inheritedEnv')(function* (
       ...Option.toArray(Option.map(namespace, approvalPolicyEnv)),
     ].map(envNameKey),
   );
-  return EffectRecord.filter(
-    env,
-    (value, name): value is string =>
-      value !== undefined && !withheld.has(envNameKey(name)),
+  return yield* withCommandDirs(
+    EffectRecord.filter(
+      env,
+      (value, name): value is string =>
+        value !== undefined && !withheld.has(envNameKey(name)),
+    ),
   );
 });

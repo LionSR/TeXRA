@@ -18,7 +18,7 @@ const TOKEN_USAGE_STATS = Object.freeze([
   Object.freeze({
     key: 'cacheMissInputTokens',
     label: 'Cache miss tokens',
-    note: 'full price',
+    note: 'not served by the cache',
   }),
   Object.freeze({
     key: 'cacheWriteTokens',

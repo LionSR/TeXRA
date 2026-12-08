@@ -16,10 +16,7 @@ import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 
-import {
-  sessionMeta as sessionMetaSignal,
-  type SessionMeta,
-} from '../state/cliState';
+import { sessionMeta as sessionMetaSignal } from '../state/cliState';
 import { sessionView, runLabelOf, runViewOf } from '../state/sessionView';
 import {
   conversationRows,
@@ -31,6 +28,7 @@ import { useSubscriptionRef } from '../state/useSubscriptionRef';
 import { EntryErrorBoundary } from './EntryErrorBoundary';
 import {
   advanceScrollback,
+  type ChatProcessFacts,
   type ChatScrollback,
   type ChildHeader,
   type StaticScrollbackSource,
@@ -72,12 +70,12 @@ function childHeaderFor(
 function SessionHeaderBlock({
   compact,
   identityLine,
-  meta,
+  processFacts,
   width,
 }: {
   readonly compact: boolean;
   readonly identityLine: string;
-  readonly meta: SessionMeta;
+  readonly processFacts: ChatProcessFacts;
   readonly width: number;
 }): React.JSX.Element {
   const columns = transcriptColumns(width);
@@ -88,7 +86,8 @@ function SessionHeaderBlock({
           <Text bold color={COLOR_HINT}>
             {'{ T } TeXRA'}
           </Text>{' '}
-          <Text dimColor>v{meta.version}</Text> <Text>{identityLine}</Text>
+          <Text dimColor>v{processFacts.version}</Text>{' '}
+          <Text>{identityLine}</Text>
         </Text>
       </Box>
     );
@@ -111,13 +110,13 @@ function SessionHeaderBlock({
           <Text bold color={COLOR_HINT}>
             {'{ T } TeXRA'}
           </Text>
-          <Text dimColor>v{meta.version}</Text>
+          <Text dimColor>v{processFacts.version}</Text>
         </Box>
         <Box>
           <Text wrap="truncate-end">{identityLine}</Text>
         </Box>
         <Text dimColor wrap="truncate-end">
-          {shortenCwd(meta.cwd)}
+          {shortenCwd(processFacts.cwd)}
         </Text>
       </Box>
     </Box>
@@ -149,7 +148,7 @@ function StaticTranscriptItemContent({
           <SessionHeaderBlock
             compact={item.compact}
             identityLine={item.identityLine}
-            meta={item.meta}
+            processFacts={item.processFacts}
             width={width}
           />
         </EntryErrorBoundary>
@@ -207,6 +206,7 @@ export function StaticConversationTranscript({
     maxRows,
     meta: sessionMeta,
     ownerKey,
+    processFacts: scrollback.processFacts,
     source,
     width: normalizedWidth,
   });

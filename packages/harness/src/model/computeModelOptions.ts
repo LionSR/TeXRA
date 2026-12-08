@@ -1,4 +1,11 @@
-import { Array as Arr, Effect, Result, Schema, Stream } from 'effect';
+import {
+  Array as Arr,
+  Effect,
+  Result,
+  Schema,
+  type Scope,
+  Stream,
+} from 'effect';
 
 import {
   type ApiKeyProviderId,
@@ -14,9 +21,11 @@ import {
   type ReasoningRequest,
   resolveModelSource,
   routeConfig,
+  routedApiKeyProvider,
   type RouteFacts,
   selectModel,
 } from '@texra-ai/llm';
+import { type AppSignals, subscribeAppSignal } from '@platform/appSignals';
 import { AppState } from '@platform/interfaces';
 import { Secrets } from '@platform/secrets';
 import { StateWriteFailed, type SettingsStores } from '@shared/config/settings';
@@ -275,6 +284,30 @@ export function modelPickerChanges(
       : [MODEL_SELECTION_KEY.key, REASONING_LEVELS_KEY.key];
   return Stream.unwrap(Effect.map(AppState, (state) => state.changes(keys)));
 }
+
+/**
+ * Subscribes now to each change in this process to what routes a model: a
+ * provider's API key written (`credentialChanged`; an OAuth refresh or a
+ * GitHub token is not one), or a model-access preference or enabled-model
+ * write (`modelAccessChanged`, which every sign-in and sign-out announces
+ * after its token write). The stream emits once per change; a caller that
+ * loads before reading it misses none.
+ */
+export const subscribeModelAccessChanges: Effect.Effect<
+  Stream.Stream<void>,
+  never,
+  AppSignals | Scope.Scope
+> = Effect.gen(function* () {
+  const credentials = yield* subscribeAppSignal('credentialChanged');
+  const access = yield* subscribeAppSignal('modelAccessChanged');
+  return Stream.merge(
+    Stream.filter(
+      credentials,
+      ({ key }) => routedApiKeyProvider(key) !== undefined,
+    ),
+    access,
+  ).pipe(Stream.as(undefined));
+});
 
 const EMPTY_MODEL_SELECTION: ModelSelection = {
   enabledExtras: [],

@@ -160,7 +160,7 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
     );
   }
 
-  if (result.end._tag === 'NoExit' && result.end.why === 'spawn') {
+  if (result.end._tag === 'NotStarted') {
     return yield* new ToolError(
       `ripgrep could not start: ${result.stderr}.\n` +
         `Check that rg is installed and the search path exists.`,

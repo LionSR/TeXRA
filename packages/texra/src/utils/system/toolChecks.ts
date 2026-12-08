@@ -120,11 +120,7 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
   options: ExecuteCommandBaseOptions,
 ): Effect.fn.Return<ExecResult, ToolMissing, ChildProcessSpawner> {
   const result = yield* executeCommand([tool, ...args], options);
-  if (
-    result.end._tag === 'NoExit' &&
-    result.end.why === 'spawn' &&
-    !(yield* probeTool(tool))
-  ) {
+  if (result.end._tag === 'NotStarted' && !(yield* probeTool(tool))) {
     return yield* new ToolMissing({
       tool,
       guide: installAdvice(

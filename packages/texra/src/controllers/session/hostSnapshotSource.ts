@@ -23,7 +23,6 @@ import {
   Equal,
   type FileSystem,
   Option,
-  Predicate,
   type Path,
   type Scope,
   Semaphore,
@@ -36,6 +35,7 @@ import {
   modelPickerChanges,
   PlanQuotas,
   subscribeAppSignal,
+  subscribeModelAccessChanges,
   workspaceEnvironmentLayer,
 } from '@texra-ai/worldline/host';
 import {
@@ -444,27 +444,17 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       }),
     );
     // Any secret written (`credentialChanged`) may change the credential;
-    // only a provider's API key, or a model-access preference or
-    // enabled-model write (`modelAccessChanged`), changes the models listed,
-    // so an OAuth refresh or a GitHub token reloads no catalog. A sign-in
-    // announces its token write, then its preference (`modelAccessChanged`).
-    const providerKey = ({ key }: { readonly key: string }) =>
-      routedApiKeyProvider(key) !== undefined;
+    // only a model-access change changes the models listed, so an OAuth
+    // refresh or a GitHub token reloads no catalog.
     yield* follow(
       Stream.filter(
         yield* subscribeAppSignal('credentialChanged'),
-        Predicate.not(providerKey),
+        ({ key }) => routedApiKeyProvider(key) === undefined,
       ),
       loadCredential,
     );
     yield* follow(
-      Stream.merge(
-        Stream.filter(
-          yield* subscribeAppSignal('credentialChanged'),
-          providerKey,
-        ),
-        yield* subscribeAppSignal('modelAccessChanged'),
-      ),
+      yield* subscribeModelAccessChanges,
       Effect.andThen(loadCredential, loadModels).pipe(
         Effect.andThen(loadUsage),
       ),

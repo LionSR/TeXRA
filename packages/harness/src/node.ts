@@ -70,6 +70,7 @@ export {
 } from '@utils/system/execUtils';
 export {
   CommandDirs,
+  commandPath,
   existsAtAbsolute,
   expandHome,
   homeDirectory,
