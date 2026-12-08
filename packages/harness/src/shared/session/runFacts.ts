@@ -27,7 +27,6 @@ import {
   type ScriptCallPayload,
   type SessionRow,
   type SessionRowDraft,
-  STRUCTURED_OUTPUT_TOOL_NAME,
   type ToolResultPayload,
 } from '@shared/schemas';
 
@@ -63,8 +62,9 @@ export type RunFacts = {
   readonly edited: readonly string[];
   /** Results `executed` or `failed`: tool bodies and script host answers. */
   readonly toolCalls: number;
-  /** The result value of a `submit_output` call, whether the response or
-   *  one of its scripts issued it, or of a script run's handed-down call. */
+  /** The value of a result that submits the run's output (`submit_output`'s),
+   *  whether the response or one of its scripts issued the call, or of a
+   *  script run's handed-down call. */
   readonly structured: { readonly value: Schema.Json } | null;
   /** The result a script run's handed-down call finished with: no model
    *  answers it, so its turn ends there, and an error fails it. */
@@ -131,7 +131,8 @@ export function withInput(
 /** The facts one `tool.result` of `pending` changes: the files it read and
  *  edited, whether it ran, the context replacement it asked for (kept in
  *  range order, highest first), and, as the run's output, its value or
- *  result. */
+ *  result: a submitted result's value, or a script run's handed-down call's,
+ *  the one call of a response no model produced. */
 export function resultFacts(
   facts: RunFacts,
   p: ToolResultPayload,
@@ -143,8 +144,11 @@ export function resultFacts(
   const fresh = (paths: readonly string[], known: readonly string[]) =>
     [...new Set(paths)].filter((path) => path !== '' && !known.includes(path));
   const edited = fresh(edits, facts.edited);
-  const output = outputOf(pending, p.callId);
+  const handedDown =
+    pending.assistant.origin === null &&
+    pending.calls.some((call) => call.callId === p.callId);
   const value = executed?.value;
+  const output = handedDown || executed?.submitsOutput === true;
   return {
     edited: edited.length === 0 ? facts.edited : [...facts.edited, ...edited],
     toolCalls: facts.toolCalls + (ran ? 1 : 0),
@@ -153,35 +157,13 @@ export function resultFacts(
         (a, b) => b.from - a.from,
       ),
     }),
-    structured:
-      output !== null && value !== undefined ? { value } : facts.structured,
-    ...(output === 'handed-down' && { handedDown: p.result }),
+    structured: output && value !== undefined ? { value } : facts.structured,
+    ...(handedDown && { handedDown: p.result }),
   };
 }
 
 /** A replacement the agent asked for (`ContextReplaceSchema`). */
 type ContextReplace = typeof ContextReplaceSchema.Type;
-
-/** The tool `callId` of `pending` names: its `script.call`'s for a call a
- *  script issued, else the response's own call's. */
-const toolOf = (pending: PendingResponse, callId: string): string | undefined =>
-  pending.records[callId]?.script?.toolName ??
-  pending.calls.find((call) => call.callId === callId)?.toolName;
-
-/** What `callId` is to the run's output: a script run's handed-down call,
- *  the one call of a response no model produced; a `submit_output` call,
- *  the response's or one of its scripts' (a script's call names its tool on
- *  its `script.call`); or neither. */
-function outputOf(
-  pending: PendingResponse,
-  callId: string,
-): 'handed-down' | 'submitted' | null {
-  const own = pending.calls.some((call) => call.callId === callId);
-  if (own && pending.assistant.origin === null) return 'handed-down';
-  return toolOf(pending, callId) === STRUCTURED_OUTPUT_TOOL_NAME
-    ? 'submitted'
-    : null;
-}
 
 /** Input that asks the run to do something: a message from its user or
  *  from any run. A run's report at its end, a host notice and a run's own

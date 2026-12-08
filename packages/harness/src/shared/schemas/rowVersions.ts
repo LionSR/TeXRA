@@ -173,7 +173,9 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v5: `skipped` in place of `disposition`, whose other two values
     // restated `result.status`. v6: a `context` replacement is the
     // result's `contextEdit`, not read off its `value` by the tool's name.
-    'tool.result': Object.freeze({ version: 6, listing: 'none' }),
+    // v7: a submitted output is marked `submitsOutput`, not read off the
+    // `submit_output` tool's name.
+    'tool.result': Object.freeze({ version: 7, listing: 'none' }),
     'tools.offered': Object.freeze({ ...V1, listing: 'none' }),
     // The recorded request a blob holds is part of this kind's shape, its
     // controls as each protocol prepares them: a resumed background turn is

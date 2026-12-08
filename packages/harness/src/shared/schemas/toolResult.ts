@@ -141,6 +141,8 @@ const ExecutedResultFieldsSchema = Schema.Struct({
   /** What a script's `await` gets for this call in place of
    *  `{ output, summary }`: a tool whose answer is data, not prose. */
   value: Schema.optional(Schema.Json),
+  /** `value` is the run's structured output (`submit_output`'s result). */
+  submitsOutput: Schema.optional(Schema.Literal(true)),
   /** The replacement of the run's context this call asked for; the run's
    *  state keeps it waiting until the next request boundary. */
   contextEdit: Schema.optional(ContextReplaceSchema),
