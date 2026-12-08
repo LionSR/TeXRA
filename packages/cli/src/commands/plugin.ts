@@ -6,10 +6,12 @@ import {
   PluginRequestError,
   type PluginEnv,
   type PluginListing,
-  type PluginReview,
   type PluginUpdate,
 } from '@texra-ai/worldline/host';
-import { shortPluginId } from '@texra-ai/worldline/schemas';
+import {
+  shortPluginId,
+  type PluginTrustRequest,
+} from '@texra-ai/worldline/schemas';
 
 import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages';
 import {
@@ -18,6 +20,7 @@ import {
   pluginRowState,
   pluginRowTrust,
 } from '@ui/copy/plugins';
+import { pluginTrustLines } from '@ui/copy/requestCards';
 
 import {
   type CliContext,
@@ -114,11 +117,11 @@ function formatPluginUpdate(update: PluginUpdate): string {
  *  answer that is not yes, or no answer at all, declines; so does a run
  *  that takes no input (`--no-input`, `--print`, CI, piped stdin), which
  *  shows the review and asks nothing. */
-const askTrust = (context: CliContext) => (review: PluginReview) => {
+const askTrust = (context: CliContext) => (review: PluginTrustRequest) => {
   writeTextStderr(
     [
-      `Plugin ${review.name}${review.version ? ` ${review.version}` : ''} asks to be trusted:`,
-      ...PLUGINS_PAGE.trustDetail(review).map((line) => `  ${line}`),
+      `Plugin ${review.plugin}${review.version ? ` ${review.version}` : ''} asks to be trusted:`,
+      ...pluginTrustLines(review).map((line) => `  ${line}`),
     ].join('\n'),
   );
   if (context.mode !== 'interactive') {
@@ -127,12 +130,9 @@ const askTrust = (context: CliContext) => (review: PluginReview) => {
     );
     return Effect.succeed(false);
   }
-  return confirmCliQuestion(
-    PLUGINS_PAGE.trustQuestion(review.name, review.version),
-    {
-      default: false,
-    },
-  ).pipe(
+  return confirmCliQuestion(PLUGINS_PAGE.trustQuestion(review), {
+    default: false,
+  }).pipe(
     Effect.catch((error) =>
       Effect.sync(() => {
         writeTextStderr(`No answer (${error.message}).`);

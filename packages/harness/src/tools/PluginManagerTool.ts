@@ -4,7 +4,7 @@
  * the same operations the hosts' plugin commands call (`InstalledPlugins`),
  * so a plugin the agent enables is recorded, trusted and loaded exactly as
  * one a person enables. Enabling asks the person to trust the plugin as it
- * is now, showing the same review (`PluginReview`): that approval is the
+ * is now, showing the same review (`PluginTrustRequest`): that approval is the
  * trust record for the plugin's digest, so each version is asked about
  * once. A disable or a removal asks too; a listing or an install, which
  * records the plugin disabled and runs nothing of it, does not. Each change
@@ -28,13 +28,17 @@ import {
   installedPluginId,
   readRecordedPlugin,
   type PluginListing,
-  type PluginReview,
 } from '@common/plugins/pluginTrust';
 import { commandApproval } from '@agent/runtime/loop/toolGuard';
 import { operationOf, operationPermission } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { refusalCopy } from '@tools/approval/refusalCopy';
-import { shortPluginId, ToolError, type RequestPayload } from '@shared/schemas';
+import {
+  shortPluginId,
+  ToolError,
+  type PluginTrustRequest,
+  type RequestPayload,
+} from '@shared/schemas';
 import { defineTool } from '@tools/core/definition';
 import { executed } from '@tools/core/result';
 import { nullishWithDefault } from '@tools/core/inputSchema';
@@ -145,26 +149,16 @@ const listingLine = (plugin: PluginListing, table: ToolTable): string => {
  */
 const trusted = Effect.fn('plugin_manager.trusted')(function* (
   call: RunToolCall,
-  review: PluginReview,
+  review: PluginTrustRequest,
 ) {
   const { runId } = call.run;
-  const payload: Extract<RequestPayload, { kind: 'pluginTrust' }> = {
-    kind: 'pluginTrust',
-    data: {
-      plugin: review.name,
-      ...(review.version !== null && { version: review.version }),
-      digest: review.digest,
-      path: review.path,
-      native: review.native !== null,
-      review: review.lines,
-    },
-  };
+  const payload: RequestPayload = { kind: 'pluginTrust', data: review };
   const operation = operationOf(payload) ?? 'call';
   const answer = yield* operationPermission(runId, operation, call.hook);
   if (answer === 'allow') return true;
   if (operation === 'trust' && answer !== 'present')
     return yield* new ToolError(
-      `Trusting the native module of ${review.name} takes the user's own answer, and this run cannot ask them: ${answer.reason.replace(/\.$/, '')}. The user must enable ${review.name} themselves, outside this run.`,
+      `Trusting the native module of ${review.plugin} takes the user's own answer, and this run cannot ask them: ${answer.reason.replace(/\.$/, '')}. The user must enable ${review.plugin} themselves, outside this run.`,
     );
   const decision =
     answer === 'present'
@@ -250,7 +244,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
           : now;
       const shown: string[] = [];
       yield* enableAsRead(asRead, roots, (review) => {
-        shown.push(...review.lines);
+        shown.push(...review.review);
         return trusted(call, review);
       }).pipe(
         Effect.catchTags({ PluginError: fail, PluginRequestError: fail }),

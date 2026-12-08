@@ -137,7 +137,7 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
         const asked: string[] = [];
         yield* enablePlugin('paper-protocol', env, (review) =>
           Effect.sync(() => {
-            asked.push(`${review.name} ${review.version}`);
+            asked.push(`${review.plugin} ${review.version}`);
             return true;
           }),
         );

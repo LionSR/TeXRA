@@ -29,6 +29,7 @@ import {
   shortPluginId,
   type InstalledPlugin,
   type PluginTrust,
+  type PluginTrustRequest,
 } from '@shared/schemas';
 
 // Local imports - plugin record, reading and digest
@@ -114,21 +115,6 @@ const describeServer = (plugin: string, server: McpServerConfig) =>
       ? ` with ${Object.keys(server.env).toSorted().join(', ')} set`
       : ''
   }`;
-
-/** What enabling a plugin asks the user to trust. */
-export interface PluginReview {
-  readonly name: string;
-  readonly version: string | null;
-  /** The digest trusting it records. */
-  readonly digest: string;
-  /** Its folder. */
-  readonly path: string;
-  /** What the plugin declares, one line each, for the prompt. */
-  readonly lines: readonly string[];
-  /** Its native entry, which runs inside the process once trusted: only a
-   *  person's own answer trusts it. */
-  readonly native: NativeEntry | null;
-}
 
 /** How many skills the plugin's skill directories hold. */
 const pluginSkillCount = (record: InstalledPlugin, plugin: ResolvedPlugin) =>
@@ -250,17 +236,17 @@ export const readRecordedPlugin = Effect.fn('readRecordedPlugin')(function* (
 export const enableAsRead = Effect.fn('enableAsRead')(function* <E, R>(
   now: PluginNow,
   env: PluginEnv,
-  confirm: (review: PluginReview) => Effect.Effect<boolean, E, R>,
+  confirm: (review: PluginTrustRequest) => Effect.Effect<boolean, E, R>,
 ) {
   const { record, plugin, key, runs } = now;
   if (!now.trusted) {
-    const review: PluginReview = {
-      name: record.name,
-      version: key.version,
+    const review: PluginTrustRequest = {
+      plugin: record.name,
+      ...(key.version !== null && { version: key.version }),
       digest: key.digest,
       path: record.path,
-      lines: yield* reviewLines(record, plugin, runs),
-      native: plugin.native,
+      native: plugin.native !== null,
+      review: yield* reviewLines(record, plugin, runs),
     };
     if (!(yield* confirm(review))) return 'declined' as const;
   }
@@ -278,7 +264,7 @@ export const enableAsRead = Effect.fn('enableAsRead')(function* <E, R>(
 export const enablePlugin = <E, R>(
   name: string,
   env: PluginEnv,
-  confirm: (review: PluginReview) => Effect.Effect<boolean, E, R>,
+  confirm: (review: PluginTrustRequest) => Effect.Effect<boolean, E, R>,
 ) =>
   Effect.flatMap(readRecordedPlugin(name, env), (now) =>
     enableAsRead(now, env, confirm),
