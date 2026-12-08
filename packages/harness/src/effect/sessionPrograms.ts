@@ -32,6 +32,8 @@ import { SessionRequests } from '@agent/runtime/requests';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
 import {
   LaunchKeys,
+  RunAdmissionClosed,
+  RunLive,
   RunRegistry,
   RunStopped,
 } from '@agent/runtime/runRegistry';
@@ -67,11 +69,17 @@ import { sessionReads } from './sessionReads.js';
 import type { Sessions } from './processLayer.js';
 import type { ResumeInput, Run, LocalSession, StartInput } from './sessions.js';
 
-/** A failure of the launch path: a refused launch as itself, one a stop
- *  cut before it started as a refusal, anything else as the run's own. */
+/** A failure of the launch path: a refused launch as itself, and the
+ *  registry's refusals (a stop that cut it before it started, its id
+ *  already running, a session closing) as one; anything else as the run's
+ *  own. */
 const launchFailure = (cause: Error): LaunchRefused | RunFailure => {
   if (cause instanceof LaunchRefused) return cause;
-  if (cause instanceof RunStopped)
+  if (
+    cause instanceof RunStopped ||
+    cause instanceof RunLive ||
+    cause instanceof RunAdmissionClosed
+  )
     return new LaunchRefused({ message: cause.message });
   return new RunFailure({ cause, message: toErrorMessage(cause) });
 };

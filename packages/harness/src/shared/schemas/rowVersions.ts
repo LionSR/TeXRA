@@ -163,8 +163,9 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v3: a priced row's usage has no surface or response time.
     'model.message': Object.freeze({ version: 3, listing: 'none' }),
     // v2: a union on its cause. v3: a compaction's usage has no surface or
-    // response time.
-    'context.edit': Object.freeze({ version: 3, listing: 'none' }),
+    // response time. v4: a summary or an agent's replacement is marked by
+    // its message's `kind`, not read off its text.
+    'context.edit': Object.freeze({ version: 4, listing: 'none' }),
     'tool.intent': Object.freeze({ ...V1, listing: 'none' }),
     // v2: a script's host function's call names no card (`logId` null).
     'script.call': Object.freeze({ version: 2, listing: 'none' }),
@@ -176,7 +177,9 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v7: a submitted output is marked `submitsOutput`, not read off the
     // `submit_output` tool's name.
     'tool.result': Object.freeze({ version: 7, listing: 'none' }),
-    'tools.offered': Object.freeze({ ...V1, listing: 'none' }),
+    // v2: a pinned hook states its plugin, revision, id and event, not one
+    // string the resume parsed.
+    'tools.offered': Object.freeze({ version: 2, listing: 'none' }),
     // The recorded request a blob holds is part of this kind's shape, its
     // controls as each protocol prepares them: a resumed background turn is
     // rebuilt from it, so a change to it is a version, never only new

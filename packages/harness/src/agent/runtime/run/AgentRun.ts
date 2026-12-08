@@ -20,6 +20,7 @@ import {
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
+import type { LaunchRefused } from '@common/errors/agentErrors';
 import type { StepToolInputs } from '@agent/runtime/agentToolResolution';
 import {
   ModelAccess,
@@ -47,11 +48,7 @@ import type { Alongside } from '@shared/session/sessionEvents';
 import { buildTerminalTool } from '@tools/structuredOutput';
 import type { ToolRegistry } from '@tools/toolTable';
 import { ProjectTools, type OpenStep } from '../loop/step';
-import {
-  type ProgramNotRegistered,
-  scriptCallOf,
-  type ScriptCall,
-} from '../programRun';
+import { scriptCallOf, type ScriptCall } from '../programRun';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { HttpClient } from 'effect/http';
 
@@ -193,7 +190,7 @@ export const agentRunLayer = (
   input: AgentRunLayerInput,
 ): Layer.Layer<
   AgentRun | ModelAccess,
-  CellError | ProgramNotRegistered | StateReadFailed | CallFailure,
+  CellError | LaunchRefused | StateReadFailed | CallFailure,
   | RunHistory
   | ProjectTools
   | ToolRegistry

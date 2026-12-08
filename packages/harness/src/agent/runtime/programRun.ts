@@ -11,6 +11,7 @@
 import { Effect, FileSystem, Schema } from 'effect';
 
 import { readOwnPrograms } from '@agent/memory/ownPrograms';
+import { LaunchRefused } from '@common/errors/agentErrors';
 import type { PluginPrograms } from '@common/plugins/pluginPrograms';
 import { readInstalledPluginLoad } from '@common/plugins/pluginTrust';
 import { AppState } from '@platform/interfaces';
@@ -63,25 +64,6 @@ export type ScriptCall = Omit<
   Extract<AgentConfig['script'], { kind: 'background' }>,
   'kind'
 >;
-
-/** A run names a program no plugin offers: an earlier build's run, one of
- *  a plugin this process does not load, or one read from a file that is
- *  not loaded now (`withheld` says why). */
-export class ProgramNotRegistered extends Schema.TaggedError<ProgramNotRegistered>()(
-  'ProgramNotRegistered',
-  {
-    name: Schema.String,
-    registered: Schema.Array(Schema.String),
-    withheld: Schema.Array(Schema.String),
-  },
-) {
-  override get message() {
-    return [
-      `No plugin registers a program named '${this.name}'. The programs are: ${this.registered.join(', ') || 'none'}.`,
-      ...this.withheld,
-    ].join(' ');
-  }
-}
 
 /**
  * The programs read from files of one origin in the project at `roots`:
@@ -147,13 +129,16 @@ export const programsNow = Effect.fn('programsNow')(function* (
 });
 
 /** The program started by `name` in the project at `roots`. Only the files
- *  of the name's origin are read: none for a listed program. */
+ *  of the name's origin are read: none for a listed program. A name no
+ *  plugin offers (an earlier build's run, one of a plugin this process does
+ *  not load, or one read from a file that is not loaded now, with why) is
+ *  the launch's refusal. */
 const registeredProgram = Effect.fn('registeredProgram')(function* (
   name: string,
   roots: Pick<WorkspaceRoots, 'storage'>,
 ): Effect.fn.Return<
   Program,
-  ProgramNotRegistered,
+  LaunchRefused,
   ToolRegistry | AppState | FileSystem.FileSystem
 > {
   const listed = (yield* ToolRegistry).programs;
@@ -164,10 +149,11 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
   );
   const program = programs.get(name);
   if (program === undefined)
-    return yield* new ProgramNotRegistered({
-      name,
-      registered: [...programs.keys()],
-      withheld,
+    return yield* new LaunchRefused({
+      message: [
+        `No plugin registers a program named '${name}'. The programs are: ${[...programs.keys()].join(', ') || 'none'}.`,
+        ...withheld,
+      ].join(' '),
     });
   return program;
 });
@@ -197,7 +183,7 @@ export const scriptCallOf = Effect.fn('scriptCallOf')(function* (
   roots: Pick<WorkspaceRoots, 'storage'>,
 ): Effect.fn.Return<
   ScriptCall | null,
-  ProgramNotRegistered,
+  LaunchRefused,
   ToolRegistry | AppState | FileSystem.FileSystem
 > {
   const background = backgroundScriptOf(config);

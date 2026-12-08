@@ -35,6 +35,7 @@ import {
   runsScript,
   type HookEvent,
   type HookOutcomePayload,
+  type PinnedHook,
   type FinishedToolResult,
   type ToolDefinition,
 } from '@shared/schemas';
@@ -61,24 +62,17 @@ interface StepHook {
   readonly hook: ConfiguredHook;
 }
 
-/** A hook's identity, as `tools.offered` records the step's set:
- *  `<plugin>@<revision>#<hook id>`. The plugin id and the trust digest hold
- *  no `@` or `#`; the hook id (`<source>/<event>/<group>/<index>`, its
- *  source a path the plugin chose) may hold either. */
-const identityOf = (step: StepHook) =>
-  `${step.plugin}@${step.revision}#${step.hook.id}`;
+/** A step hook as `tools.offered` records the step's set. */
+const pinOf = ({ plugin, revision, hook }: StepHook): PinnedHook => ({
+  event: hook.event,
+  plugin,
+  hook: hook.id,
+  revision,
+});
 
-/** The plugin, hook id and event a recorded identity names. */
-const readIdentity = (identity: string) => {
-  const cut = identity.indexOf('#');
-  const head = identity.slice(0, cut);
-  const hook = identity.slice(cut + 1);
-  return {
-    plugin: head.slice(0, head.lastIndexOf('@')),
-    hook,
-    event: hook.split('/').at(-3),
-  };
-};
+/** What a resumed step matches a pinned hook by, and how a log names it. */
+const pinKey = ({ plugin, revision, hook }: PinnedHook) =>
+  `${plugin}@${revision}#${hook}`;
 
 /** What the hooks of one point said, and the rows that record it. */
 interface HookPoint {
@@ -102,26 +96,26 @@ type Services = ChildProcessSpawner | FileSystem.FileSystem | SessionServices;
  *  gone or changed: the hook is not run in its place. */
 const GONE_MESSAGE = 'the hook this call was offered under is gone or changed';
 
-/** The recorded outcome of a gone `PreToolUse` hook (`identity`) at
- *  `point`: never run, it denies the call. */
-const goneDenial = (point: string, identity: string): HookOutcomePayload => {
-  const { plugin, hook } = readIdentity(identity);
-  return {
-    point,
-    event: 'PreToolUse',
-    plugin,
-    hook,
-    durationMs: 0,
-    status: 'unstartable',
-    exitCode: null,
-    decision: 'deny',
-    reason: `${GONE_MESSAGE}: the call is not run`,
-    updatedInput: null,
-    context: null,
-    ignored: [],
-    stderr: GONE_MESSAGE,
-  };
-};
+/** The recorded outcome of a gone `PreToolUse` hook at `point`: never
+ *  run, it denies the call. */
+const goneDenial = (
+  point: string,
+  { plugin, hook }: PinnedHook,
+): HookOutcomePayload => ({
+  point,
+  event: 'PreToolUse',
+  plugin,
+  hook,
+  durationMs: 0,
+  status: 'unstartable',
+  exitCode: null,
+  decision: 'deny',
+  reason: `${GONE_MESSAGE}: the call is not run`,
+  updatedInput: null,
+  context: null,
+  ignored: [],
+  stderr: GONE_MESSAGE,
+});
 
 const pointOf = (
   outcomes: readonly HookOutcomePayload[],
@@ -157,11 +151,11 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
   event: HookEvent,
   input: (base: InputBase) => HookInput,
   names?: readonly string[],
-  gone: readonly string[] = [],
+  gone: readonly PinnedHook[] = [],
 ): Effect.fn.Return<HookPoint, never, Services> {
   const recorded = state.hookOutcomes[point];
   if (recorded !== undefined) return pointOf(recorded);
-  const denied = gone.map((identity) => goneDenial(point, identity));
+  const denied = gone.map((pin) => goneDenial(point, pin));
   const matched = hooks.filter(
     ({ hook }) =>
       hook.event === event &&
@@ -285,7 +279,7 @@ type InputBase = Effect.Success<ReturnType<typeof inputBase>>;
 export function stepHooks(
   run: AgentRunShape,
   installed: ReadonlyMap<string, LoadablePlugin>,
-  held: readonly string[] | null,
+  held: readonly PinnedHook[] | null,
 ) {
   const current = [...installed]
     .toSorted(([a], [b]) => Order.String(a, b))
@@ -298,20 +292,18 @@ export function stepHooks(
         hook,
       })),
     );
-  const recorded = held === null ? null : new Set(held);
+  const recorded = held === null ? null : new Set(held.map(pinKey));
   const hooks =
     recorded === null
       ? current
-      : current.filter((step) => recorded.has(identityOf(step)));
-  const present = new Set(hooks.map(identityOf));
-  const gone = (held ?? []).filter((identity) => !present.has(identity));
-  for (const identity of gone)
+      : current.filter((step) => recorded.has(pinKey(pinOf(step))));
+  const present = new Set(hooks.map((step) => pinKey(pinOf(step))));
+  const gone = (held ?? []).filter((pin) => !present.has(pinKey(pin)));
+  for (const pin of gone)
     run.logger.warn(
-      `Hook ${identity} was pinned when this call was offered and is gone or changed now: a PreToolUse hook denies the call instead of running.`,
+      `Hook ${pinKey(pin)} was pinned when this call was offered and is gone or changed now: a PreToolUse hook denies the call instead of running.`,
     );
-  const goneBefore = gone.filter(
-    (identity) => readIdentity(identity).event === 'PreToolUse',
-  );
+  const goneBefore = gone.filter(({ event }) => event === 'PreToolUse');
   const at = (
     state: RunState,
     point: string,
@@ -339,7 +331,7 @@ export function stepHooks(
   });
   return {
     /** What the step's `tools.offered` row records. */
-    identities: held ?? current.map(identityOf),
+    pinned: held ?? current.map(pinOf),
     /** A root run's user prompt (`key`: `open`, or the follow-up that
      *  carries it): `UserPromptSubmit`, whose context joins its message. */
     prompt,

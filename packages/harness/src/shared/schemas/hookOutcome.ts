@@ -65,6 +65,18 @@ export const HookOutcomePayloadSchema = Schema.Struct({
 });
 export type HookOutcomePayload = typeof HookOutcomePayloadSchema.Type;
 
+/** An installed plugin's hook as a step pinned it (`tools.offered`): a
+ *  resumed call runs it only while its plugin holds the same hook at the
+ *  same trust digest (`revision`), and a gone `PreToolUse` one denies it. */
+export const PinnedHookSchema = Schema.Struct({
+  event: HookEventSchema,
+  plugin: Schema.NonEmptyString,
+  hook: Schema.NonEmptyString,
+  /** The plugin's trust digest: a changed script is a different hook. */
+  revision: Schema.NonEmptyString,
+});
+export type PinnedHook = typeof PinnedHookSchema.Type;
+
 /** A run's recorded hook outcomes by point, in commit order. */
 export type HookOutcomes = Readonly<
   Record<string, readonly HookOutcomePayload[]>

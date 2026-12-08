@@ -1,8 +1,8 @@
 /**
  * What a launch checks before its run exists: the tools its configuration
- * declares against this build, and its model. A miss is refused here, so no
- * run is registered for a launch that cannot run: an unknown model is a
- * `LaunchRefused` with the notice its caller shows. The run program takes
+ * declares against this build, and its model. A miss is a `LaunchRefused`
+ * here, so no run is registered for a launch that cannot run; an unknown
+ * model's carries the notice its caller shows. The run program takes
  * the result (`executeAgent`).
  */
 import * as path from 'node:path';
@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import { Effect, Result } from 'effect';
 
 import { selectModel } from '@texra-ai/llm';
-import { AgentError, LaunchRefused } from '@common/errors/agentErrors';
+import { LaunchRefused } from '@common/errors/agentErrors';
 import {
   HARNESS_INSTRUCTION_KEY,
   ToolError,
@@ -52,7 +52,7 @@ export const prepareAgentDefinition = Effect.fn('prepareAgentDefinition')(
       (name) => !table.get(name) && mcpServerOfToolName(name) === undefined,
     );
     if (unknown.length > 0)
-      return yield* new AgentError({
+      return yield* new LaunchRefused({
         message: `Run '${config.label}' declares ${unknown.length === 1 ? 'a tool' : 'tools'} this build does not have: ${unknown.join(', ')}.`,
       });
 

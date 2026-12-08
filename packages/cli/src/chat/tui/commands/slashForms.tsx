@@ -8,7 +8,6 @@ import { writeTerminalSequence } from '@cli/tui/terminalCleanup';
 import { osc } from '@cli/runtime/terminal/ansiEscapes';
 import { CANCEL_HINT } from '@cli/tui/ui/KeyHints';
 import { LoadingIndicator } from '@cli/tui/ui/LoadingIndicator';
-import { COLOR_ERROR } from '@cli/tui/ui/colors';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import {
   FormFrame,
@@ -136,7 +135,7 @@ function FormBusyFrame(props: {
     : progress.message;
   return (
     <FormFrame
-      color={progress.status === 'failed' ? COLOR_ERROR : undefined}
+      tone={progress.status === 'failed' ? 'danger' : undefined}
       title={title}
       hints={hints}
     >

@@ -153,17 +153,13 @@ const viewRows = (
   );
   // The copied messages name their media by address: the fork's row links
   // the blobs, so deleting the source keeps them.
-  const copied = addressedMessages(messages);
+  const { blobs } = addressedMessages(messages);
   return [
     {
       type: 'context.edit',
       aggregateId: runId,
-      payload: {
-        cause: 'fork',
-        messages: copied.messages,
-        input,
-      },
-      ...(copied.blobs.length > 0 && { blobs: copied.blobs }),
+      payload: { cause: 'fork', messages, input },
+      ...(blobs.length > 0 && { blobs }),
     },
     ...named.map((digest): RunHistoryDraft => ({
       type: 'context.blob',

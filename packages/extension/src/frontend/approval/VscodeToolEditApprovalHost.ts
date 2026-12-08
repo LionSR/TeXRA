@@ -14,18 +14,17 @@ import * as vscode from 'vscode';
 
 import { VscodeDiffViewHost } from '@frontend/approval/VscodeDiffViewHost';
 import type { ShowBuilt } from '@frontend/latex/openBuild';
-import {
-  fromHost,
-  hostFailure,
-} from '@texra/controllers/session/hostCallFailure';
+import { fromHost } from '@texra/controllers/session/hostCallFailure';
 import type {
   ToolEditApprovalHost,
   ToolEditPreview,
   ToolEditPreviewRequest,
 } from '@texra/controllers/approval/ToolEditApprovalController';
 import type { BuildDisplayFn } from '@texra/controllers/approval/latexPreview';
-import type { ApprovalTempFiles } from '@texra/controllers/approval/tempFileManager';
-import { writeApprovalTempFiles } from '@texra/controllers/approval/tempFileManager';
+import {
+  type ApprovalTempFiles,
+  stageApprovalFiles,
+} from '@texra/controllers/approval/tempFileManager';
 import { UNAPPLIED_TOOL_EDIT } from '@ui/copy/toolEditPreview';
 import { type HostCommandFailure } from '@texra/controllers/session/hostCallFailure';
 
@@ -33,9 +32,7 @@ export class VscodeToolEditApprovalHost implements ToolEditApprovalHost {
   private readonly diffViewHost = new VscodeDiffViewHost();
   readonly openBuildDisplay: BuildDisplayFn;
 
-  private readonly storageDirectory: string;
-  constructor(storageDirectory: string, showBuilt: ShowBuilt) {
-    this.storageDirectory = storageDirectory;
+  constructor(showBuilt: ShowBuilt) {
     // A preview's build shows beside the request the user is answering.
     this.openBuildDisplay = (location) => showBuilt(location, true);
   }
@@ -44,18 +41,7 @@ export class VscodeToolEditApprovalHost implements ToolEditApprovalHost {
     request: ToolEditPreviewRequest,
     warn: (message: string) => Effect.Effect<void>,
   ): Effect.Effect<ToolEditPreview, HostCommandFailure, FileSystem.FileSystem> {
-    return FileSystem.FileSystem.use((fs) =>
-      fs.makeDirectory(this.storageDirectory, { recursive: true }),
-    ).pipe(
-      Effect.mapError((cause) => hostFailure('stagePreview.mkdir', cause)),
-      Effect.andThen(
-        writeApprovalTempFiles({
-          directory: this.storageDirectory,
-          targetPath: request.path,
-          originalContent: request.originalContent,
-          proposedContent: request.proposedContent,
-        }),
-      ),
+    return stageApprovalFiles(request).pipe(
       Effect.map(
         (staged) =>
           new VscodeToolEditPreview(this.diffViewHost, request, staged, warn),
