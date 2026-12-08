@@ -6,22 +6,31 @@ import { Base64 } from 'effect/encoding';
  *  cannot be zero. */
 export const PositiveIntSchema = Schema.Int.check(Schema.isGreaterThan(0));
 
+const PARTS = new Intl.ListFormat('en', { type: 'conjunction' });
+
 /**
- * Scheme, host and path only. The origin is written into durable rows that
- * are never scrubbed, and a URL check alone accepts `user:key@host`,
- * `?api-key=` and `#api-key=` alike.
+ * What keeps `endpoint` from being an origin's endpoint, or null: it must be
+ * a URL of scheme, host and path only. The origin is written into durable
+ * rows that are never scrubbed, and a URL check alone accepts
+ * `user:key@host`, `?api-key=` and `#api-key=` alike. The answer names the
+ * scheme, host and path and the parts that are not allowed, never the
+ * endpoint itself.
  */
+export function endpointViolation(endpoint: string): string | null {
+  const url = URL.parse(endpoint);
+  if (url === null) return 'the endpoint is not a URL';
+  const violations = [
+    url.username !== '' || url.password !== '' ? 'userinfo' : null,
+    endpoint.includes('?') ? 'a query string' : null,
+    endpoint.includes('#') ? 'a fragment' : null,
+  ].filter((part) => part !== null);
+  return violations.length === 0
+    ? null
+    : `${url.protocol}//${url.host}${url.pathname} carries ${PARTS.format(violations)}`;
+}
+
 const EndpointSchema = Schema.String.check(
-  Schema.makeFilter(
-    (endpoint) => {
-      const url = URL.parse(endpoint);
-      if (url === null) return 'Expected a URL';
-      return (
-        url.username === '' && url.password === '' && !/[?#]/.test(endpoint)
-      );
-    },
-    { message: 'Endpoints carry no userinfo, query string or fragment.' },
-  ),
+  Schema.makeFilter((endpoint) => endpointViolation(endpoint) ?? true),
 );
 export const BindingSchema = Schema.Struct({
   requestedModel: Schema.NonEmptyString,
