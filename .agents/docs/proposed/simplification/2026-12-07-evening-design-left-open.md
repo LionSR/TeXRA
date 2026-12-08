@@ -17,10 +17,27 @@ readers, then held back for the reason given.
    presents an `AgentError` and sends anything else to its crash path, so
    moving either way changes what a launch shows. This is the next step,
    with the CLI's presentation decided first.
+
+   _Landed 2026-12-08: a refusal of a run's opening is one
+   `LaunchRefused` wherever it is raised (`RunOpenRejected` is gone; a run
+   that exists, a declared tool this build lacks and a program no plugin
+   registers are refusals too), the session passes the registry's
+   refusals (`RunStopped`, `RunLive`, `RunAdmissionClosed`) to hosts as
+   one, and `executeCliConfig` presents the session's `LaunchError` as
+   every host does, only a `RunFailure` reaching its crash handler.
+   `AgentError` and `ProgramNotRegistered` are deleted (a plugin agent's
+   failure is a `ToolError`)._
+
 2. **`openResume`'s and `resumeRun`'s error types are still wider than
    what a resume can fail with.** Narrowing them restates unions, and
    `executeAgent` adds `AgentOpeningError` anyway, so callers gain nothing
    until item 1 is done.
+
+   _Checked 2026-12-08 and left: with item 1 landed, `resumeRun`'s
+   annotation (`AgentOpeningError | RunAdmissionClosed`) is already what
+   is left after its catches, and `openResume`'s own narrower set is
+   absorbed by `executeAgent`'s `AgentOpeningError`, so narrowing deletes
+   no code._
 
 Checked and refused: merging `RunAdmissionClosed` into `RunStopped` (a
 launch turns `RunStopped` into a `LaunchRefused`, and a resume turns it into
@@ -38,6 +55,12 @@ twice).
    `defineTool` and by the host's `hostRun`. Which of the two owns a crash
    log is decided with item 1.
 
+   _Landed 2026-12-08: a crash is logged by the code that turns the defect
+   into the call's error text, through one rule (`logCrash`,
+   `packages/harness/src/tools/core/result.ts`): the dispatch for every
+   tool whose defect reaches it, and `hostRun` for a native plugin's tools,
+   whose text names the plugin. `defineTool` logs nothing._
+
 ## Installed plugins
 
 1. **The listing of an unreadable plugin shows zeros.** This is item 2 of
@@ -50,14 +73,32 @@ twice).
    (`packages/texra/src/shared/settingsView/pluginMessages.ts`) and its
    rows (`packages/texra/src/controllers/settingsView/pluginRows.ts`), so
    it is a three-host change with UI copy.
+   Landed 2026-12-08: `PluginListing` and the settings row are a union of
+   a plugin read now and an unreadable one with its problem and no counts;
+   the tool, the CLI's `plugin` command, the row builder and the row copy
+   each branch once.
 2. **A native plugin's revision is decided in three places**: the loader's
    `rejected`, `previous` in `liveTools.ts`, and `pinStep`. Item 1 of the
    2026-11-21 note still holds: this needs a design pass.
 3. **`plugin_manager enable` digests the plugin up to four times** (item 3
    of the 2026-11-28 note). Fixing it needs an option for one caller.
+   Landed 2026-12-08: the tool reads the plugin once
+   (`readRecordedPlugin`) and enables that read (`enableAsRead`), handing
+   it in as not trusted when its native-code rule asks; the read is the
+   option. `InstalledPlugins.review`, whose one caller was the tool, is
+   gone.
 
 Checked and refused: `countSkills` against skill discovery's scan (the
 layers forbid sharing, and one counts while the other loads); the hand
 merge of withheld reasons and refused programs in `pluginCatalog.ts` and
 `programRun.ts` (each takes a different set); the env key read in
 `revisionKey` and `envKeyOf` (declined twice before, nothing new).
+
+Also landed 2026-12-08: a plugin review is the `pluginTrust` request's
+data (`PluginReview` gone), and `texra plugin show` and `install` read
+and digest only the plugins they print (`InstalledPlugins.list` takes
+names, as `update` does). Checked and refused then: carrying why a plugin
+is not trusted out of `readNow` (only the load's withheld reason reads
+it; the other three readers branch two ways). Left open: `plugin_manager
+list` does not say that a plugin shipping LSP servers cannot be enabled,
+where the CLI and the settings row do.

@@ -8,7 +8,7 @@ import { cliEnvValue } from '@cli/runtime/platform/cliContext';
 // Ink's `color`/`borderColor` props accept any chalk color name typed as
 // `LiteralUnion<ForegroundColorName, string>`. These constants are typed as
 // plain string literals (not chalk's own `ForegroundColorName`) to match the
-// existing `BorderedPanel`/`ConfirmCard`/`FormFrame` `color: string` props —
+// existing `BorderedPanel`/`ConfirmCard` `color: string` props —
 // chalk is only a transitive dependency of `ink` here, not one the CLI
 // declares directly.
 

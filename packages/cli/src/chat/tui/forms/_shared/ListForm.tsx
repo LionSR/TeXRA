@@ -2,7 +2,6 @@ import { Box, Text, useBoxMetrics, useWindowSize, type DOMElement } from 'ink';
 import { useRef, type ReactNode } from 'react';
 
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
-import { COLOR_WARNING } from '@cli/tui/ui/colors';
 import {
   CLOSE_HINT,
   CLOSE_HINTS,
@@ -109,7 +108,7 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
   if (props.items.length === 0 && props.emptyMessage !== undefined) {
     return (
       <FormFrame
-        color={COLOR_WARNING}
+        tone="warning"
         title={props.title}
         hints={
           props.emptyClosesOnEnter ? ENTER_OR_ESC_CLOSE_HINTS : CLOSE_HINTS

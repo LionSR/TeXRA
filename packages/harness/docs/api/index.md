@@ -274,9 +274,12 @@ type LaunchError = LaunchRefused | ToolsRefused;
 
 ## LaunchRefused
 
-A launch refused before its run exists, for an input its caller supplied:
-an unknown model (with the `notice` a host shows in place of the
-message), a configuration its schema rejects, or a run id already in use.
+A launch or resume refused before its run opens, for what its caller
+asked: an unknown model (with the `notice` a host shows in place of the
+message), a tool this build does not have, a configuration its schema
+rejects, a conversation with no task, a run id already in use, a parent
+that is gone or was stopped, or a resume with nothing to continue from.
+Every host presents it as the caller's refusal, never as a crash.
 
 ```ts
 class LaunchRefused extends Schema.TaggedError<LaunchRefused>()(

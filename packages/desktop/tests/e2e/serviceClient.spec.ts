@@ -369,7 +369,7 @@ test('a tool edit the app changed keeps its changes when another window answers 
       .filter((dir) => !earlier.has(dir))
       .flatMap((dir) =>
         readdirSync(join(tmpdir(), dir))
-          .filter((name) => name.endsWith('-proposed.txt'))
+          .filter((name) => name === 'proposed.txt')
           .map((name) => join(tmpdir(), dir, name)),
       );
   let kept: string | undefined;

@@ -11,7 +11,6 @@
 import { Effect, FileSystem } from 'effect';
 
 // Local imports - types
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { DiffLabel, HostFailed } from '@texra/hosts/uiHosts';
 import { toolEditDiffLabel } from '@ui/copy/toolEditPreview';
 import type {
@@ -21,7 +20,10 @@ import type {
 } from '@texra/controllers/approval/ToolEditApprovalController';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
 import type { BuildDisplayFn } from '@texra/controllers/approval/latexPreview';
-import { writeApprovalTempFiles } from '@texra/controllers/approval/tempFileManager';
+import {
+  type ApprovalTempFiles,
+  stageApprovalFiles,
+} from '@texra/controllers/approval/tempFileManager';
 import { UNAPPLIED_TOOL_EDIT } from '@ui/copy/toolEditPreview';
 
 import { type HostCommandFailure } from '@texra/controllers/session/hostCallFailure';
@@ -65,61 +67,23 @@ export class DesktopToolEditApprovalHost implements ToolEditApprovalHost {
     request: ToolEditPreviewRequest,
     warn: (message: string) => Effect.Effect<void>,
   ): Effect.Effect<ToolEditPreview, HostCommandFailure, FileSystem.FileSystem> {
-    const { ui } = this;
-    return FileSystem.FileSystem.use((fs) =>
-      fs.makeTempDirectory({ prefix: 'texra-tool-edit-' }),
-    ).pipe(
-      Effect.mapError((cause) => hostFailure('approval.createTempDir', cause)),
-      Effect.flatMap((tempDir) =>
-        writeApprovalTempFiles({
-          directory: tempDir,
-          targetPath: request.path,
-          originalContent: request.originalContent,
-          proposedContent: request.proposedContent,
-        }).pipe(
-          Effect.map(
-            ({ originalPath, proposedPath }) =>
-              new DesktopToolEditPreview(
-                ui,
-                request,
-                { tempDir, originalPath, proposedPath },
-                warn,
-              ),
-          ),
-          // A failed write leaves the directory it made; nothing else would
-          // remove it, since the preview that owns it was never built.
-          Effect.onError(() =>
-            FileSystem.FileSystem.use((fs) =>
-              fs.remove(tempDir, { recursive: true, force: true }),
-            ).pipe(
-              Effect.catch((error) =>
-                Effect.logWarning(
-                  `Could not remove the tool-edit preview directory ${tempDir}: ${toErrorMessage(error)}`,
-                ),
-              ),
-            ),
-          ),
-        ),
+    return stageApprovalFiles(request).pipe(
+      Effect.map(
+        (staged) => new DesktopToolEditPreview(this.ui, request, staged, warn),
       ),
     );
   }
 }
 
-interface DesktopStagedFiles {
-  readonly tempDir: string;
-  readonly originalPath: string;
-  readonly proposedPath: string;
-}
-
 class DesktopToolEditPreview implements ToolEditPreview {
   private readonly ui: DesktopToolEditApprovalUi;
   private readonly request: ToolEditPreviewRequest;
-  private readonly staged: DesktopStagedFiles;
+  private readonly staged: ApprovalTempFiles;
   private readonly warn: (message: string) => Effect.Effect<void>;
   constructor(
     ui: DesktopToolEditApprovalUi,
     request: ToolEditPreviewRequest,
-    staged: DesktopStagedFiles,
+    staged: ApprovalTempFiles,
     warn: (message: string) => Effect.Effect<void>,
   ) {
     this.ui = ui;
@@ -179,7 +143,7 @@ class DesktopToolEditPreview implements ToolEditPreview {
   dispose(
     unapplied?: string,
   ): Effect.Effect<void, HostCommandFailure, FileSystem.FileSystem> {
-    const { tempDir, originalPath, proposedPath } = this.staged;
+    const { originalPath, proposedPath, cleanup } = this.staged;
     const warned =
       unapplied === undefined
         ? Effect.void
@@ -189,13 +153,16 @@ class DesktopToolEditPreview implements ToolEditPreview {
     return warned.pipe(
       Effect.andThen(this.ui.closeDiff(this.request.requestId)),
       Effect.andThen(
-        FileSystem.FileSystem.use((fs) =>
-          unapplied === undefined
-            ? fs.remove(tempDir, { recursive: true, force: true })
-            : fs.remove(originalPath, { force: true }),
-        ),
+        unapplied === undefined
+          ? cleanup
+          : FileSystem.FileSystem.use((fs) =>
+              fs.remove(originalPath, { force: true }),
+            ).pipe(
+              Effect.mapError((cause) =>
+                hostFailure('approval.removeOriginal', cause),
+              ),
+            ),
       ),
-      Effect.mapError((cause) => hostFailure('approval.removeTempDir', cause)),
     );
   }
 }

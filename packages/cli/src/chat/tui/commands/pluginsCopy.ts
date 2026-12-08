@@ -5,7 +5,10 @@
  * the copy of a plugin row, which the settings view's Plugins page prints
  * too, is the app's (`@ui/copy/plugins`).
  */
-import { joinFacts } from '@texra-ai/worldline/schemas';
+import {
+  joinFacts,
+  type PluginTrustRequest,
+} from '@texra-ai/worldline/schemas';
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
 
 export const PLUGINS_TUI = Object.freeze({
@@ -14,8 +17,8 @@ export const PLUGINS_TUI = Object.freeze({
   compactTitle: joinFacts(['/plugins', 'Switch plugins on or off']),
   switchAction: 'switch on/off',
   chooseAction: 'choose',
-  trustTitle: (name: string, version: string | null) =>
-    joinFacts(['/plugins', PLUGINS_PAGE.trustQuestion(name, version)]),
+  trustTitle: (review: Pick<PluginTrustRequest, 'plugin' | 'version'>) =>
+    joinFacts(['/plugins', PLUGINS_PAGE.trustQuestion(review)]),
   decline: 'Keep it off',
   addUsage:
     'Usage: /plugins add <github.com/owner/repo[@ref], a repository URL, or a folder> [--plugin <name>]',

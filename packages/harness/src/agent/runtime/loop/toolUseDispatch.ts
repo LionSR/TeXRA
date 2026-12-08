@@ -83,7 +83,7 @@ import {
   type ToolCallResult,
   type CallStatus,
 } from '@shared/session/inFlight';
-import { errorResult, failedCall } from '@tools/core/result';
+import { errorResult, failedCall, logCrash } from '@tools/core/result';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
 import { checkOwnFacts, factRows } from '@tools/plugins';
 import type { Alongside } from '@shared/session/sessionEvents';
@@ -487,6 +487,13 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
           ),
         );
       if (failed.kind === 'refused') return yield* failed.rejection;
+      if (failed.kind === 'defect') {
+        const plugin = dispatch.pluginOf.get(fact.toolName);
+        yield* logCrash(
+          `${fact.toolName}${plugin === undefined ? '' : ` of plugin ${plugin}`}`,
+          failed.defect,
+        );
+      }
       // The one writer of a failed call's text, whichever tool it was.
       result = failedCall(
         `${fact.toolName}: `,

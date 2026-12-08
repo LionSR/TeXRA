@@ -6,7 +6,8 @@ import {
   type ApprovalBypassKind,
   FACT_SEPARATOR,
 } from '@texra-ai/worldline/schemas';
-import { COLOR_ACCENT, COLOR_WARNING } from '@cli/tui/ui/colors';
+import { COLOR_ACCENT } from '@cli/tui/ui/colors';
+import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import {
@@ -205,7 +206,7 @@ function MetadataLineRow(props: {
   const { line } = props;
   const text = (
     <Text
-      color={line.tone === 'warning' ? COLOR_WARNING : undefined}
+      color={line.tone === 'warning' ? TONE_PAINT.warning.color : undefined}
       dimColor={line.tone === 'dim'}
     >
       {line.segments.map((segment, index) =>

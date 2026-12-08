@@ -95,6 +95,8 @@ stand as written; nothing below repeats them.
    `{ record, problem }`, so a reader cannot show counts it does not have.
    Risk: four readers in three hosts change in one commit; the CLI and
    app controller readers belong to other parts of this sweep.
+   Landed 2026-12-08: the listing is that union, and so is the settings
+   row; every reader branches once.
 
 3. **`plugin_manager enable` reads and digests the plugin up to four
    times.** Its rule that native code a person trusted and then disabled is
@@ -107,6 +109,10 @@ stand as written; nothing below repeats them.
    the guide refuses unless the rule moves into `enablePlugin` for every
    caller, and there the person enabling in the CLI or the settings page
    would be asked twice. Owner's call.
+   Landed 2026-12-08: one read, carried through the enable
+   (`readRecordedPlugin`, `enableAsRead`); the tool's rule hands the read
+   in as not trusted, so the person is asked once and the trust recorded
+   is what they were shown.
 
 4. **A plugin's MCP server name is cut back out of its tool prefix by
    pattern.** `pluginManifest.ts` names each server

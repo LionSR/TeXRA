@@ -27,11 +27,7 @@ export { replayTrace } from '@controllers/session/runTrace';
 // What launches a program as a run of its own: the config a host or an
 // app's command starts it with, and the programs there are to start now
 // (the plugin list's, the installed plugins' and the project's agent's own).
-export {
-  programLaunch,
-  ProgramNotRegistered,
-  programsNow,
-} from '@agent/runtime/programRun';
+export { programLaunch, programsNow } from '@agent/runtime/programRun';
 export {
   activationView,
   type ActivationViewSource,
@@ -149,7 +145,7 @@ export {
   PluginError,
   PluginRequestError,
 } from '@common/plugins/pluginManifest';
-export type { PluginListing, PluginReview } from '@common/plugins/pluginTrust';
+export type { PluginListing } from '@common/plugins/pluginTrust';
 export type { NativeEntry } from '@common/plugins/nativeEntry';
 export type { ConfiguredHook } from '@common/plugins/hookConfig';
 export type { HookEvent, InstalledPlugin } from '@shared/schemas';
@@ -159,9 +155,9 @@ export {
   listRunGeneratedFiles,
   type RunGeneratedFile,
 } from '@tools/executions/runGeneratedFiles';
-// Failures as hosts and plugins read them: the agent error, and a failure's
-// plain words with a model call's verdict.
-export { AgentError, RouteUnavailable } from '@common/errors/agentErrors';
+// Failures as hosts and plugins read them: no route for a model call, and a
+// failure's plain words with a model call's verdict.
+export { RouteUnavailable } from '@common/errors/agentErrors';
 export { normalizeProviderError } from '@common/errors/sdkError/providerErrorFormat';
 export type { ProviderError } from '@shared/schemas';
 // The office formats the Read tool converts to text.

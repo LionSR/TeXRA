@@ -111,7 +111,19 @@ export function PromptInput({
   return (
     <Box marginTop={marginTop}>
       <Text>{PROMPT_PREFIX}</Text>
-      <TextInput {...props} />
+      {props.maxDisplayRows === undefined ? (
+        <TextInput {...props} />
+      ) : (
+        // A bounded input is clipped to its rows beside the prefix.
+        <Box
+          flexGrow={1}
+          flexShrink={1}
+          height={props.maxDisplayRows}
+          overflowY="hidden"
+        >
+          <TextInput {...props} />
+        </Box>
+      )}
     </Box>
   );
 }

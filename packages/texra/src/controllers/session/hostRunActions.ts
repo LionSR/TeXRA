@@ -177,10 +177,15 @@ export function createHostRunActions(
     fork: Effect.fn('HostRunActions.fork')(function* (runId, at) {
       const forked = yield* forkRun(session, runId, at);
       // The fork waits for its host: continuing it waits on the user's
-      // next message. A failed continuation is told by `launch` and leaves
-      // the fork its Resume; the fork stands either way.
+      // next message. A failed continuation leaves the fork its Resume; the
+      // fork stands either way. `launch` told every failure but a
+      // rejection, which only the log keeps.
       yield* launch(resumeRun(session, forked)).pipe(
-        Effect.ignore({ log: 'Warn' }),
+        Effect.catchIf(
+          isRequestRejection,
+          logFailure(CHANNEL, `Fork ${forked} was not continued`),
+        ),
+        Effect.ignore,
       );
       return forked;
     }),
