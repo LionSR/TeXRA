@@ -145,7 +145,7 @@ export {
   PluginError,
   PluginRequestError,
 } from '@common/plugins/pluginManifest';
-export type { PluginListing, PluginReview } from '@common/plugins/pluginTrust';
+export type { PluginListing } from '@common/plugins/pluginTrust';
 export type { NativeEntry } from '@common/plugins/nativeEntry';
 export type { ConfiguredHook } from '@common/plugins/hookConfig';
 export type { HookEvent, InstalledPlugin } from '@shared/schemas';

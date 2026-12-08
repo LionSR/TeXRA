@@ -33,7 +33,13 @@ it('offers a trust review only for a changed plugin the host can read and enable
   };
   const reviewButton = async (code: string[], problem?: string) => {
     const card = await mountComponent<PluginCard>('plugin-card', {
-      row: { kind: 'installed', plugin: { ...installed, code, problem } },
+      row: {
+        kind: 'installed',
+        plugin:
+          problem === undefined
+            ? { ...installed, code }
+            : { name: 'paper', source: './paper', enabled: true, problem },
+      },
     });
     return card.shadowRoot?.querySelector<HTMLElement>(
       'wa-button[aria-label="Review"]',

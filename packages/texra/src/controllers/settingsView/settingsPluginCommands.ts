@@ -17,11 +17,12 @@ import {
   mcpConfigPathOf,
   PluginRequestError,
   type PluginEnv,
-  type PluginReview,
 } from '@texra-ai/worldline/host';
+import type { PluginTrustRequest } from '@texra-ai/worldline/schemas';
 import { pathExists } from '@texra-ai/worldline/node';
 import type { PluginActionMessage } from '@texra/shared/settingsView/pluginMessages';
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
+import { pluginTrustLines } from '@ui/copy/requestCards';
 
 // Local imports - this module's neighbours
 import type {
@@ -40,11 +41,11 @@ export function settingsPluginCommands(ports: {
 }) {
   const { roots, bindings, present } = ports;
 
-  const confirmTrust = (review: PluginReview) =>
+  const confirmTrust = (review: PluginTrustRequest) =>
     bindings.dialogs.confirm({
-      message: PLUGINS_PAGE.trustQuestion(review.name, review.version),
+      message: PLUGINS_PAGE.trustQuestion(review),
       action: PLUGINS_PAGE.trustAction,
-      detail: PLUGINS_PAGE.trustDetail(review).join('\n'),
+      detail: pluginTrustLines(review).join('\n'),
     });
 
   const install = Effect.gen(function* () {

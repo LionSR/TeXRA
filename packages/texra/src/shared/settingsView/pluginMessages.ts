@@ -13,28 +13,39 @@ import { SkillNameSchema } from '@texra-ai/worldline/schemas';
 // Local imports - shared contracts
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 
-/** One installed plugin as the Plugins page lists it. */
-export const PluginListItemSchema = Schema.Struct({
+/** What the install record says of a plugin, read or not. */
+const recorded = {
   name: SkillNameSchema,
   source: Schema.String,
   commit: Schema.optional(Schema.String),
   version: Schema.optional(Schema.String),
   enabled: Schema.Boolean,
-  /** Whether the user trusts it as it is now; enabled and untrusted, it
-   *  loads nothing until it is reviewed again. */
-  trusted: Schema.Boolean,
-  /** Code components TeXRA does not run (LSP servers), which keep it from
-   *  being enabled. */
-  code: Schema.Array(Schema.String),
-  skillCount: Schema.Number,
-  commandCount: Schema.Number,
-  agentCount: Schema.Number,
-  /** The programs it carries, by the name each is started by. */
-  programs: Schema.Array(Schema.String),
-  mcpServers: Schema.Array(Schema.String),
-  /** Why it cannot be read now, when it cannot. */
-  problem: Schema.optional(Schema.String),
-});
+};
+
+/** One installed plugin as the Plugins page lists it: read now, with what
+ *  it carries and its trust, or unreadable, with why. */
+export const PluginListItemSchema = Schema.Union([
+  Schema.Struct({
+    ...recorded,
+    /** Whether the user trusts it as it is now; enabled and untrusted, it
+     *  loads nothing until it is reviewed again. */
+    trusted: Schema.Boolean,
+    /** Code components TeXRA does not run (LSP servers), which keep it
+     *  from being enabled. */
+    code: Schema.Array(Schema.String),
+    skillCount: Schema.Number,
+    commandCount: Schema.Number,
+    agentCount: Schema.Number,
+    /** The programs it carries, by the name each is started by. */
+    programs: Schema.Array(Schema.String),
+    mcpServers: Schema.Array(Schema.String),
+  }),
+  Schema.Struct({
+    ...recorded,
+    /** Why it cannot be read now. */
+    problem: Schema.String,
+  }),
+]);
 
 /** Inbound: one plugin action. `install` asks the host for a source and
  *  `openMcpConfig` opens the MCP config file, neither naming a plugin; every

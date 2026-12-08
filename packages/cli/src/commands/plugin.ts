@@ -6,10 +6,12 @@ import {
   PluginRequestError,
   type PluginEnv,
   type PluginListing,
-  type PluginReview,
   type PluginUpdate,
 } from '@texra-ai/worldline/host';
-import { shortPluginId } from '@texra-ai/worldline/schemas';
+import {
+  shortPluginId,
+  type PluginTrustRequest,
+} from '@texra-ai/worldline/schemas';
 
 import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages';
 import {
@@ -18,6 +20,7 @@ import {
   pluginRowState,
   pluginRowTrust,
 } from '@ui/copy/plugins';
+import { pluginTrustLines } from '@ui/copy/requestCards';
 
 import {
   type CliContext,
@@ -90,7 +93,7 @@ function formatPluginList(plugins: readonly PluginListing[]): string {
       const problem = pluginRowProblem(row);
       const lines =
         problem === null ? [header] : [header, `  problem: ${problem}`];
-      if (plugin.problem) return lines.join('\n');
+      if ('problem' in plugin) return lines.join('\n');
       const unloaded = [...plugin.code, ...plugin.ignored];
       return [
         ...lines,
@@ -114,11 +117,11 @@ function formatPluginUpdate(update: PluginUpdate): string {
  *  answer that is not yes, or no answer at all, declines; so does a run
  *  that takes no input (`--no-input`, `--print`, CI, piped stdin), which
  *  shows the review and asks nothing. */
-const askTrust = (context: CliContext) => (review: PluginReview) => {
+const askTrust = (context: CliContext) => (review: PluginTrustRequest) => {
   writeTextStderr(
     [
-      `Plugin ${review.name}${review.version ? ` ${review.version}` : ''} asks to be trusted:`,
-      ...PLUGINS_PAGE.trustDetail(review).map((line) => `  ${line}`),
+      `Plugin ${review.plugin}${review.version ? ` ${review.version}` : ''} asks to be trusted:`,
+      ...pluginTrustLines(review).map((line) => `  ${line}`),
     ].join('\n'),
   );
   if (context.mode !== 'interactive') {
@@ -127,12 +130,9 @@ const askTrust = (context: CliContext) => (review: PluginReview) => {
     );
     return Effect.succeed(false);
   }
-  return confirmCliQuestion(
-    PLUGINS_PAGE.trustQuestion(review.name, review.version),
-    {
-      default: false,
-    },
-  ).pipe(
+  return confirmCliQuestion(PLUGINS_PAGE.trustQuestion(review), {
+    default: false,
+  }).pipe(
     Effect.catch((error) =>
       Effect.sync(() => {
         writeTextStderr(`No answer (${error.message}).`);
@@ -181,14 +181,14 @@ const pluginInstallCommand = cliCommand('install', {
     const only = input.plugin;
     return withPluginEnv((env) =>
       InstalledPlugins.install(origin.success, only, env).pipe(
+        // An install that added nothing lists nothing: no names means all.
         Effect.flatMap((added) =>
-          InstalledPlugins.list(env).pipe(
-            Effect.map((all) =>
-              all.filter((plugin) =>
-                added.some((entry) => entry.name === plugin.name),
+          added.length === 0
+            ? Effect.succeed([])
+            : InstalledPlugins.list(
+                added.map(({ name }) => name),
+                env,
               ),
-            ),
-          ),
         ),
         Effect.flatMap((installed) =>
           emitCliResult(
@@ -210,7 +210,7 @@ const pluginListCommand = cliCommand('list', {
   catchExitCode: pluginExitCode,
   run: () =>
     withPluginEnv((env) =>
-      InstalledPlugins.list(env).pipe(
+      InstalledPlugins.list([], env).pipe(
         Effect.flatMap((plugins) =>
           emitCliResult(
             cliResult('plugin', plugins, formatPluginList(plugins)),
@@ -226,7 +226,7 @@ const formatPluginShow = Effect.fn('formatPluginShow')(function* (
   plugin: PluginListing,
 ) {
   const listed = formatPluginList([plugin]);
-  if (plugin.problem) return listed;
+  if ('problem' in plugin) return listed;
   const hooks = yield* Effect.forEach(
     plugin.hooks,
     InstalledPlugins.describeHook,
@@ -251,19 +251,12 @@ const pluginShowCommand = cliCommand('show', {
   catchExitCode: pluginExitCode,
   run: (_, input) =>
     withPluginEnv((env) =>
-      InstalledPlugins.list(env).pipe(
-        Effect.flatMap((plugins) => {
-          const plugin = plugins.find(({ name }) => name === input.name);
-          if (plugin === undefined)
-            return Effect.fail(
-              new PluginRequestError({
-                message: `No plugin named ${input.name} is installed.`,
-              }),
-            );
-          return Effect.flatMap(formatPluginShow(plugin), (text) =>
+      InstalledPlugins.list([input.name], env).pipe(
+        Effect.flatMap(([plugin]) =>
+          Effect.flatMap(formatPluginShow(plugin), (text) =>
             emitCliResult(cliResult('plugin', plugin, text)),
-          );
-        }),
+          ),
+        ),
       ),
     ),
 });

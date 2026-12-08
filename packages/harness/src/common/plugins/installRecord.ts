@@ -103,6 +103,18 @@ export function findInstalled(
   );
 }
 
+/** The recorded plugins named `names`, in that order, or every one when
+ *  `names` is empty; a name not recorded is a request error. */
+export const namedInstalled = (
+  installed: readonly InstalledPlugin[],
+  names: readonly string[],
+) =>
+  names.length === 0
+    ? Effect.succeed(installed)
+    : Effect.forEach(names, (name) =>
+        Effect.fromResult(findInstalled(installed, name)),
+      );
+
 /** Replace the recorded plugin named `name` with `update(found)`. */
 export const updateInstalled = (
   stores: Pick<SettingsStores, 'globalState'>,

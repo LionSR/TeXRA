@@ -159,6 +159,9 @@ Landed in the PR that adds this note, one commit each:
   `PLUGINS_PAGE.trustDetail` (`packages/texra/src/ui/copy/plugins.ts`)
   maps the same six fields for the enable surfaces. Sharing it means a
   new public export for six assignments.
+  Landed 2026-12-08 another way, with no export added: the enable builds
+  the `PluginTrustRequest` itself and hands it to `confirm`, so
+  `PluginReview` and `trustDetail` are gone and neither reader maps it.
 - **The device-code sign-in text** (item 7 of the 2026-12-05 note): both
   hosts read `SIGN_IN_PROMPT.deviceCodeSteps`; the terminal passes the
   complete URL because it has no button to carry it.

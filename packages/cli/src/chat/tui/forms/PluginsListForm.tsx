@@ -3,18 +3,18 @@
 // an installed plugin on or off; switching an untrusted plugin on shows what
 // it declares and asks first. MCP servers are listed read-only.
 
-import { joinFacts } from '@texra-ai/worldline/schemas';
+import {
+  joinFacts,
+  type PluginTrustRequest,
+} from '@texra-ai/worldline/schemas';
 import { Box, Text } from 'ink';
 import { useState } from 'react';
 import { Effect } from 'effect';
 
 import { ToolCatalog } from '@texra-ai/worldline/plugins';
-import {
-  InstalledPlugins,
-  ToolAvailability,
-  type PluginReview,
-} from '@texra-ai/worldline/host';
+import { InstalledPlugins, ToolAvailability } from '@texra-ai/worldline/host';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
+import { pluginTrustLines } from '@ui/copy/requestCards';
 import { buildPluginRows } from '@texra/controllers/settingsView/pluginRows';
 import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages';
 import {
@@ -41,7 +41,7 @@ interface PluginsListFormProps {
 /** A trust question waiting on the user: what the plugin declares, and the
  *  continuation `enablePlugin` is suspended on. */
 interface PendingTrust {
-  readonly review: PluginReview;
+  readonly review: PluginTrustRequest;
   readonly answer: (trusted: boolean) => void;
 }
 
@@ -64,7 +64,7 @@ export function PluginsListForm(
   const { roots } = useChatProcess();
 
   // Suspends the enable until the user answers in this form.
-  const confirmTrust = (review: PluginReview) =>
+  const confirmTrust = (review: PluginTrustRequest) =>
     Effect.callback<boolean>((resume) => {
       setPending({
         review,
@@ -84,7 +84,9 @@ export function PluginsListForm(
     if (row.kind === 'installed')
       // On and trusted switches off; on but changed since it was trusted
       // opens the review, as switching on does.
-      return row.plugin.enabled && row.plugin.trusted
+      return !('problem' in row.plugin) &&
+        row.plugin.enabled &&
+        row.plugin.trusted
         ? InstalledPlugins.disable(row.plugin.name, roots)
         : InstalledPlugins.enable(row.plugin.name, roots, confirmTrust).pipe(
             Effect.map((outcome) => {
@@ -97,7 +99,7 @@ export function PluginsListForm(
 
   const reviewLines = pending ? (
     <Box flexDirection="column">
-      {PLUGINS_PAGE.trustDetail(pending.review).map((line, index) => (
+      {pluginTrustLines(pending.review).map((line, index) => (
         <Text key={index}>{line}</Text>
       ))}
     </Box>
@@ -105,14 +107,10 @@ export function PluginsListForm(
 
   return (
     <AsyncListForm<Effect.Success<ReturnType<typeof buildPluginRows>>, string>
-      title={
-        pending
-          ? PLUGINS_TUI.trustTitle(pending.review.name, pending.review.version)
-          : '/plugins'
-      }
+      title={pending ? PLUGINS_TUI.trustTitle(pending.review) : '/plugins'}
       compactTitle={
         pending
-          ? PLUGINS_TUI.trustTitle(pending.review.name, pending.review.version)
+          ? PLUGINS_TUI.trustTitle(pending.review)
           : PLUGINS_TUI.compactTitle
       }
       loadingLabel={PLUGINS_PAGE.loading}

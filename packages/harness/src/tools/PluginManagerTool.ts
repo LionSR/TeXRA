@@ -4,7 +4,7 @@
  * the same operations the hosts' plugin commands call (`InstalledPlugins`),
  * so a plugin the agent enables is recorded, trusted and loaded exactly as
  * one a person enables. Enabling asks the person to trust the plugin as it
- * is now, showing the same review (`PluginReview`): that approval is the
+ * is now, showing the same review (`PluginTrustRequest`): that approval is the
  * trust record for the plugin's digest, so each version is asked about
  * once. A disable or a removal asks too; a listing or an install, which
  * records the plugin disabled and runs nothing of it, does not. Each change
@@ -24,15 +24,21 @@ import {
   NATIVE_ENTRY_FILE,
 } from '@common/plugins/nativeEntry';
 import {
+  enableAsRead,
   installedPluginId,
+  readRecordedPlugin,
   type PluginListing,
-  type PluginReview,
 } from '@common/plugins/pluginTrust';
 import { commandApproval } from '@agent/runtime/loop/toolGuard';
 import { operationOf, operationPermission } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { refusalCopy } from '@tools/approval/refusalCopy';
-import { shortPluginId, ToolError, type RequestPayload } from '@shared/schemas';
+import {
+  shortPluginId,
+  ToolError,
+  type PluginTrustRequest,
+  type RequestPayload,
+} from '@shared/schemas';
 import { defineTool } from '@tools/core/definition';
 import { executed } from '@tools/core/result';
 import { nullishWithDefault } from '@tools/core/inputSchema';
@@ -86,7 +92,10 @@ type PluginManagerInput = typeof PluginManagerInputSchema.Type;
 /** Which revision of `plugin`'s native module the step's table (`table`)
  *  runs, and whether the one trusted now did not load, so the one before
  *  it stands in. */
-const nativeState = (plugin: PluginListing, table: ToolTable): string[] => {
+const nativeState = (
+  plugin: Exclude<PluginListing, { readonly problem: string }>,
+  table: ToolTable,
+): string[] => {
   if (plugin.native === null) return [];
   const id = installedPluginId(plugin.name);
   const inUse = table.natives.find(
@@ -109,12 +118,13 @@ const nativeState = (plugin: PluginListing, table: ToolTable): string[] => {
 };
 
 /** One plugin as a listing answers it, with what the step's table runs of
- *  its native module. */
+ *  its native module; one that cannot be read says why, and nothing else. */
 const listingLine = (plugin: PluginListing, table: ToolTable): string => {
-  const state = [
-    plugin.enabled ? 'enabled' : 'disabled',
-    plugin.trusted ? 'trusted as it is' : 'not trusted as it is',
-  ].join(', ');
+  const name = `- ${plugin.name}${plugin.version ? ` ${plugin.version}` : ''}`;
+  const enabled = plugin.enabled ? 'enabled' : 'disabled';
+  if ('problem' in plugin)
+    return `${name} (${enabled}): cannot be read: ${plugin.problem}`;
+  const trust = plugin.trusted ? 'trusted as it is' : 'not trusted as it is';
   const carries = [
     `skills ${plugin.skillCount}`,
     `agents ${plugin.agentCount}`,
@@ -124,9 +134,8 @@ const listingLine = (plugin: PluginListing, table: ToolTable): string => {
     `native module ${plugin.native === null ? 'none' : describeProvides(plugin.native.provides)}`,
   ].join('; ');
   return [
-    `- ${plugin.name}${plugin.version ? ` ${plugin.version}` : ''} (${state}): ${carries}`,
+    `${name} (${enabled}, ${trust}): ${carries}`,
     ...nativeState(plugin, table),
-    ...(plugin.problem === undefined ? [] : [`  problem: ${plugin.problem}`]),
   ].join('\n');
 };
 
@@ -140,26 +149,16 @@ const listingLine = (plugin: PluginListing, table: ToolTable): string => {
  */
 const trusted = Effect.fn('plugin_manager.trusted')(function* (
   call: RunToolCall,
-  review: PluginReview,
+  review: PluginTrustRequest,
 ) {
   const { runId } = call.run;
-  const payload: Extract<RequestPayload, { kind: 'pluginTrust' }> = {
-    kind: 'pluginTrust',
-    data: {
-      plugin: review.name,
-      ...(review.version !== null && { version: review.version }),
-      digest: review.digest,
-      path: review.path,
-      native: review.native !== null,
-      review: review.lines,
-    },
-  };
+  const payload: RequestPayload = { kind: 'pluginTrust', data: review };
   const operation = operationOf(payload) ?? 'call';
   const answer = yield* operationPermission(runId, operation, call.hook);
   if (answer === 'allow') return true;
   if (operation === 'trust' && answer !== 'present')
     return yield* new ToolError(
-      `Trusting the native module of ${review.name} takes the user's own answer, and this run cannot ask them: ${answer.reason.replace(/\.$/, '')}. The user must enable ${review.name} themselves, outside this run.`,
+      `Trusting the native module of ${review.plugin} takes the user's own answer, and this run cannot ask them: ${answer.reason.replace(/\.$/, '')}. The user must enable ${review.plugin} themselves, outside this run.`,
     );
   const decision =
     answer === 'present'
@@ -194,7 +193,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
     new ToolError(error.message);
   switch (input.command) {
     case 'list': {
-      const plugins = yield* InstalledPlugins.list(roots);
+      const plugins = yield* InstalledPlugins.list([], roots);
       const table = yield* ToolRegistry;
       return executed(
         plugins.length === 0
@@ -232,20 +231,20 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       );
     }
     case 'enable': {
-      const shown: string[] = [];
-      // Native code a person trusted and then disabled is loaded again
-      // only on a person's own answer, as it was first trusted: a run's
-      // policy or grants never turn it back on. `enable` asks below when
-      // the plugin is not trusted as it is.
-      const now = yield* InstalledPlugins.review(input.name, roots).pipe(
+      const now = yield* readRecordedPlugin(input.name, roots).pipe(
         Effect.catchTags({ PluginError: fail, PluginRequestError: fail }),
       );
-      if (now.review.native !== null && now.trusted && !now.enabled) {
-        yield* trusted(call, now.review);
-        shown.push(...now.review.lines);
-      }
-      yield* InstalledPlugins.enable(input.name, roots, (review) => {
-        shown.push(...review.lines);
+      // Native code a person trusted and then disabled is loaded again
+      // only on a person's own answer, as it was first trusted: a run's
+      // policy or grants never turn it back on, so the enable takes it as
+      // not trusted and asks.
+      const asRead =
+        now.plugin.native !== null && !now.record.enabled
+          ? { ...now, trusted: false }
+          : now;
+      const shown: string[] = [];
+      yield* enableAsRead(asRead, roots, (review) => {
+        shown.push(...review.review);
         return trusted(call, review);
       }).pipe(
         Effect.catchTags({ PluginError: fail, PluginRequestError: fail }),
@@ -302,7 +301,7 @@ export const PluginManagerTool = defineTool({
   description: `Manage the plugins you load: list them, install one, and enable, disable or remove one. A plugin is a folder that can carry skills, agents, programs, MCP servers, hooks, and a native module: \`${NATIVE_ENTRY_FILE}\` at its root, which runs inside this process and adds tools, services and a section of your instructions. Each call of a native module's tool asks under the approval policy, as an MCP server's tool does, whatever the tool declares, and is stopped after ${Duration.toSeconds(THIRD_PARTY_CALL_TIMEOUT)} seconds; a call that fails ends alone, its error naming the plugin.
 
 Commands:
-- \`list\` (the default) answers every installed plugin: whether it is enabled, whether it is trusted as it is now, and what it carries.
+- \`list\` (the default) answers every installed plugin: whether it is enabled, whether it is trusted as it is now, and what it carries. A plugin that cannot be read is listed with why, and nothing else.
 - \`install\` takes \`source\`: a plugin folder, a git URL, or github.com/<owner>/<repo>[@ref]. It records the plugin disabled; nothing in it runs.
 - \`enable\` takes \`name\`. Unless the user already trusts the plugin as it is, they are shown what it carries and asked to trust it; once they do, it loads. Any later edit to it withdraws it until it is enabled and trusted again. Enabling a plugin with a native module always asks the user, whatever the approval policy, even one they trusted before and disabled; where no user can be asked, it fails and the user enables it themselves.
 - \`disable\` takes \`name\`: it stays installed and trusted, and loads nothing. The user is asked first.
