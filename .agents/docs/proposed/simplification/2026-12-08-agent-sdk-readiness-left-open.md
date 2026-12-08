@@ -87,7 +87,7 @@ verification, not on the prior notes' word.
    (`config/api-reports/harness.host.api.md`) names it too. The two entries are
    separate module graphs, so a type named by a signature on each must be
    exported from each. `host.ts`'s stated invariant is that no signature on
-   another entry names a type that *only* `host.ts` exports; `RouteUnavailable`
+   another entry names a type that _only_ `host.ts` exports; `RouteUnavailable`
    is on both entries, so the invariant is not engaged and nothing is to drop.
 
 3. **Un-exporting the test-only seams `decideApproval`
