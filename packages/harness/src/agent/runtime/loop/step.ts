@@ -181,14 +181,12 @@ function describedAtFreeze<T extends ResolvedTools>(
   modules: readonly string[],
   programs: Parameters<NonNullable<ITool['describe']>>[2],
 ): T {
-  const describes = (name: string) =>
-    tools.registry.get(name)?.describe !== undefined;
-  if (!tools.definitions.some(({ name }) => describes(name))) return tools;
+  if (!tools.registry.has(SCRIPT_TOOL_NAME)) return tools;
   const names = new Set(
     declaration.filter((name) => mcpServerOfToolName(name) === undefined),
   );
   const declared = tools.definitions
-    .filter(({ name }) => names.has(name) && !describes(name))
+    .filter(({ name }) => names.has(name) && name !== SCRIPT_TOOL_NAME)
     .map((definition) => ({
       definition,
       scriptGlobal: tools.registry.get(definition.name)?.scriptGlobal,

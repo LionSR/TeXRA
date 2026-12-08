@@ -2,7 +2,7 @@
 
 Generated from `packages/llm/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface.
 
-Exports: 103
+Exports: 104
 
 - `API_KEY_ENV_NAMES` — `const API_KEY_ENV_NAMES: readonly string[]`
 - `API_KEY_PATTERN_SOURCE` — `const API_KEY_PATTERN_SOURCE: string`
@@ -34,6 +34,7 @@ Exports: 103
 - `decideModelRoute` — `function decideModelRoute: (config: ModelConfig, facts: RouteFacts) => ModelRoute`
 - `DEFAULT_MODEL_CAPABILITIES` — `const DEFAULT_MODEL_CAPABILITIES: ModelCapabilities`
 - `EFFORT_SCALE` — `const EFFORT_SCALE: readonly ReasoningEffort[]`
+- `endpointViolation` — `function endpointViolation: (endpoint: string) => null | string`
 - `exposeApiKey` — `function exposeApiKey: (key: Redacted<string>) => string`
 - `FileUpload` — `type FileUpload = typeof FileUploadSchema.Type; ≡ { readonly base64: string; readonly filename: string; readonly mimeType: string; }`
 - `fillModelError` — `const fillModelError: (error: ModelError, known: Partial<ModelErrorFields>) => ModelError`

@@ -11,7 +11,7 @@ import { withLogChannel } from '@logger/effectLog';
 import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { executeCommand } from '@utils/system/execUtils';
+import { executeOutsideProject, probeVersion } from '@utils/system/execUtils';
 
 const CHANNEL = 'ImgUtils';
 
@@ -23,20 +23,6 @@ const IMAGE_TOOL_COMMANDS = {
 } as const;
 /** One of the two interchangeable image processors. */
 type ImageTool = keyof typeof IMAGE_TOOL_COMMANDS;
-
-/** Whether `command` answers: it exits 0, or prints a version (some tools
- *  exit non-zero for their version command). A `--version` probe answers
- *  the same from any directory, so it runs in the process cwd. */
-const answers = (command: readonly string[]) =>
-  Effect.map(
-    executeCommand([...command], {
-      cwd: process.cwd(),
-      timeout: 5000,
-      quiet: true,
-    }),
-    (result) =>
-      result.success || /\d+\.\d+/.test(result.stdout + result.stderr),
-  );
 
 /** The image processor found, kept for the process: every image resize and
  *  PDF conversion asks, and each probe spawns two processes. A miss is not
@@ -61,7 +47,10 @@ const detectImageTool = Effect.fn('img.detectImageTool')(
     if (kept !== undefined) return kept;
     const [hasMagick, hasGm] = yield* Effect.all(
       (['magick', 'gm'] as const).map((tool) =>
-        answers(IMAGE_TOOL_COMMANDS[tool]),
+        Effect.map(
+          probeVersion(IMAGE_TOOL_COMMANDS[tool]),
+          ({ answered }) => answered,
+        ),
       ),
       { concurrency: 'unbounded' },
     );
@@ -163,12 +152,8 @@ const resizeImageIfNeeded = Effect.fn('img.resizeImageIfNeeded')(function* (
         `${maxDimension}x${maxDimension}>`,
         tempPath,
       ];
-      const result = yield* executeCommand(convertArgs, {
-        // Both operands are absolute paths, so the conversion is
-        // independent of where it runs: the process cwd is the honest
-        // root rather than a workspace this module never receives.
-        cwd: process.cwd(),
-      });
+      // Both operands are absolute paths.
+      const result = yield* executeOutsideProject(convertArgs, {});
       if (!result.success) {
         return yield* new MediaConversionFailed({
           message: result.stderr || 'Failed to resize image',
@@ -251,10 +236,7 @@ const singlePagePdf2Png = Effect.fn('img.singlePagePdf2Png')(function* (
   // ImageMagick and GraphicsMagick hand the rasterization to a Ghostscript
   // delegate, so signal the tree: an interrupted conversion must not leave the
   // delegate running over the page it is still writing.
-  const result = yield* executeCommand(convertArgs, {
-    // Absolute input and output paths, and no workspace of its own: see
-    // `resizeImageIfNeeded`.
-    cwd: process.cwd(),
+  const result = yield* executeOutsideProject(convertArgs, {
     killProcessTree: true,
   });
   if (!result.success) {
@@ -304,13 +286,9 @@ export const rasterizePdfPages = Effect.fn('img.rasterizePdfPages')(function* (
 
   // `identify` prints one line per page, and `-ping` skips decoding pixels;
   // counting lines needs no agreement between the two tools on `%n`.
-  const identified = yield* executeCommand(
+  const identified = yield* executeOutsideProject(
     [tool, 'identify', '-ping', '-format', '%p\\n', pdfPath],
-    {
-      // Absolute input path: see `resizeImageIfNeeded`.
-      cwd: process.cwd(),
-      killProcessTree: true,
-    },
+    { killProcessTree: true },
   );
   if (!identified.success) {
     return yield* new MediaConversionFailed({

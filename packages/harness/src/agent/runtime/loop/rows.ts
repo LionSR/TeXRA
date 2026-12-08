@@ -19,6 +19,7 @@ import {
   type RunBinding,
   type RunId,
   type RunInput,
+  SCRIPT_CALL_ID,
   SCRIPT_TOOL_NAME,
   type RunRecord,
 } from '@shared/schemas';
@@ -150,10 +151,6 @@ export const handedDown = Effect.fn('rows.handedDown')(function* (
     },
   } satisfies RunHistoryDraft;
 });
-
-/** The call id of a script run's one call (`AgentConfig.script`): its
- *  nested calls are `script/<seq>`. */
-const SCRIPT_CALL_ID = 'script';
 
 /** The `followup.consumed` rows of the run's pending requests of `kind` (or
  *  of every kind), each with the `disposition` given. A caller names the run

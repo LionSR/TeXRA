@@ -140,8 +140,9 @@ export function normalizeStructuredOutputSchema(
  * The guarantee is the tool layer's own guarantee: `defineTool` validates
  * the model's call before `execute` runs, and an invalid call surfaces a
  * `SchemaError` the model self-corrects. `execute` then enforces the persisted
- * JSON-value contract and returns it as the result's `value`: the finished
- * result is the run's structured output (`RunState.structured`).
+ * JSON-value contract and returns it as the result's `value`, marked
+ * `submitsOutput`: the finished result is the run's structured output
+ * (`RunState.structured`).
  */
 export function buildTerminalTool(
   input: Record<string, unknown>,
@@ -169,6 +170,7 @@ export function buildTerminalTool(
         status: 'executed',
         endTurn: true,
         value,
+        submitsOutput: true,
         summary: 'Structured output captured.',
         output: 'Structured output captured.',
       } satisfies ToolResult;

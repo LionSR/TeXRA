@@ -15,6 +15,7 @@ import { DELIVERY_FAMILY } from '@shared/deliveryTags';
 import {
   RUN_OUTCOME,
   readsSkipped,
+  SCRIPT_CALL_ID,
   type ChildRunDelivery,
   type RunId,
   type RunOutcome,
@@ -70,8 +71,7 @@ export const scriptRunCalls = Effect.fn('scriptRun.calls')(function* (
     if (known === undefined || known.attempt <= payload.attempt)
       latest.set(payload.callId, payload);
   }
-  const script =
-    [...latest.values()].find(({ callId }) => !callId.includes('/')) ?? null;
+  const script = latest.get(SCRIPT_CALL_ID) ?? null;
   const calls = scriptCalls.flatMap((call): ScriptCallCard[] => {
     if (call.logId === null) return [];
     const { seq, toolName, section, callId } = call;

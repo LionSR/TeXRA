@@ -19,13 +19,12 @@
  *      plugins' (`injectedWhen`), and every tool of an installed plugin (its
  *      MCP servers'), which the plugin's enablement offers every top-level
  *      tool-use run but a plugin agent that names its tools. The script-only
- *      functions (`scriptGlobal.withScript`, `self()`) come with the script
- *      tool (the one that has `describe`), recorded as offered and never
- *      sent: the script's declarations describe them. When the step offers
- *      `script`, its requests send `script` alone of these; every other tool
- *      is called from inside a script. A model that keeps direct tool calls
- *      (`keepsDirectToolCalls`) is not injected `script` and is sent every
- *      tool.
+ *      functions (`scriptGlobal.withScript`, `self()`) come with `script`,
+ *      recorded as offered and never sent: the script's declarations
+ *      describe them. When the step offers `script`, its requests send
+ *      `script` alone of these; every other tool is called from inside a
+ *      script. A model that keeps direct tool calls (`keepsDirectToolCalls`)
+ *      is not injected `script` and is sent every tool.
  *   3. The run's own tools (caller-supplied, and the structured-output
  *      terminal tool) laid over the result: each replaces a same-named
  *      entry and wins the name in the returned registry. That registry holds
@@ -57,6 +56,8 @@ import {
   mcpServerOfToolName,
 } from '@shared/tools/toolDisplayName';
 import {
+  RUN_TOOLS_PLUGIN,
+  SCRIPT_TOOL_NAME,
   sameIdentity,
   type OfferedTool,
   type ToolDefinition,
@@ -150,8 +151,6 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   const enabled = new Map(
     [...catalog].filter(([, e]) => !probedOff.has(e.plugin)),
   );
-  const isScript = (name: string) =>
-    enabled.get(name)?.tool.describe !== undefined;
   const scriptOnly = (name: string) =>
     enabled.get(name)?.tool.scriptGlobal?.withScript === true;
 
@@ -253,9 +252,10 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   for (const name of [...new Set(input.tools)].flatMap(expandDeclared))
     offer(name, true);
   for (const name of injected)
-    if (!(input.directToolCalls && isScript(name))) offer(name, false);
+    if (!(input.directToolCalls && name === SCRIPT_TOOL_NAME))
+      offer(name, false);
   // A script's functions come with the script tool.
-  if ([...resolvedNames].some(isScript))
+  if (resolvedNames.has(SCRIPT_TOOL_NAME))
     for (const name of enabled.keys()) if (scriptOnly(name)) offer(name, false);
 
   const overlay = new Map<string, ITool<Error, PluginToolServices>>();
@@ -271,7 +271,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   }
   // Which tools the requests send (`OfferedTool.sent`), recorded per tool.
   const scriptAlone =
-    !input.directToolCalls && [...resolvedNames].some(isScript);
+    !input.directToolCalls && resolvedNames.has(SCRIPT_TOOL_NAME);
   // Dispatch answers only the names the model was offered.
   const offeredTools = new Map<string, ITool<Error, PluginToolServices>>();
   const offered: OfferedTool[] = [];
@@ -286,8 +286,8 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
       offered.push({
         name,
         ...toolDigests(own),
-        plugin: 'run',
-        revision: 'run',
+        plugin: RUN_TOOLS_PLUGIN,
+        revision: RUN_TOOLS_PLUGIN,
         sent: true,
       });
     } else if (entry) {
@@ -299,7 +299,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
         plugin: entry.plugin,
         revision: entry.revision,
         // A script's own function (`self`) is reached from a script alone.
-        sent: !scriptOnly(name) && (!scriptAlone || isScript(name)),
+        sent: !scriptOnly(name) && (!scriptAlone || name === SCRIPT_TOOL_NAME),
       });
     }
   }

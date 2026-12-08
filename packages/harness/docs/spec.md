@@ -318,8 +318,8 @@ The private rows themselves are never sent to a renderer
   view; cause `compaction` (a summary), `edit` or `fork`
   (`shared/schemas/runHistoryEvent.ts#ContextEditPayloadSchema`). An `edit`
   is a replacement the agent wrote with its `context` tool, whose executed
-  result records it (`ContextReplaceSchema`), which the run
-  state keeps waiting (`shared/session/runFacts.ts#requestedEdits`) until the
+  result records it (`contextEdit`, `shared/schemas/toolResult.ts#ContextReplaceSchema`),
+  which the run state keeps waiting (`shared/session/runFacts.ts#resultFacts`) until the
   loop writes the edit at the next request boundary
   (`agent/runtime/run/compaction.ts#agentEditsAtBoundary`). Each agent edit
   takes its request off the state, highest range first, so a resume applies
@@ -611,7 +611,7 @@ and MUST refuse, with nothing committed, a batch the fold rejects
 message history against `PreparedHistorySchema` from where the batch changes it
 (`agent/runtime/makeRunHistory.ts#unprepared`). It MUST refuse a durable model
 origin carrying userinfo, a query string or a fragment
-(`agent/runtime/makeRunHistory.ts#unsafeEndpoint`). After the commit it folds the
+(`agent/runtime/makeRunHistory.ts#endpointViolation`, the rule `@texra-ai/llm` owns). After the commit it folds the
 committed rows, at the commits the store assigned, and that state is the one the
 loop continues from (`agent/runtime/makeRunHistory.ts#applyStored`). The
 read-append-fold region is uninterruptible and serialized per cell

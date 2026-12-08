@@ -1,28 +1,21 @@
 import { Effect } from 'effect';
 
-import type { WorkspaceRoots } from '@texra-ai/worldline';
-
 import { type AgentConfig, Rejected } from '@texra-ai/worldline/schemas';
 import { entryAgent } from '@texra/agent/entryAgent';
-import { isPastedImage } from '@texra/shared/utils/pastedImageName';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { chatOf, type LaunchPatchSchema } from '@texra/shared/session/surface';
-import { pastedImageFullPath } from '@texra/utils/files/pastedImageUtils';
 
 type LaunchRequest = Extract<HostCommand, { kind: 'launch' }>;
 
 /** Both GUI hosts launch the selections carried by the requesting surface:
  *  a conversation with the entry agent, or with the run Run again… opened
- *  the form on. */
+ *  the form on. Its media are paths, a pasted image's the one its save
+ *  answered. */
 export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')(
-  function* (
-    { launch }: LaunchRequest,
-    /** The requesting session's storage root, carried as data: the
-     *  pasted-image paths it names are joined onto its root rather than
-     *  resolved from an ambient read at this depth. */
-    roots: Pick<WorkspaceRoots, 'storage'>,
-  ): Effect.fn.Return<AgentConfig, Rejected> {
+  function* ({
+    launch,
+  }: LaunchRequest): Effect.fn.Return<AgentConfig, Rejected> {
     // The form sends an empty model while nothing is selected; say so in
     // the form's words rather than as a schema issue.
     if (!launch.model)
@@ -37,9 +30,7 @@ export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')(
       // on a program's proposal, so a launch carries none of them.
       inputFiles: [],
       contextFiles: [],
-      mediaFiles: launch.mediaFiles.map((file) =>
-        isPastedImage(file) ? pastedImageFullPath(roots.storage, file) : file,
-      ),
+      mediaFiles: [...launch.mediaFiles],
     });
   },
 );

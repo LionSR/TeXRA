@@ -10,6 +10,11 @@ import { Sha256Schema } from './identifiers';
 
 /* ---------------------------------------------------------- tools.offered */
 
+/** The `plugin` and `revision` an offered tool records when only its run
+ *  holds it (the caller's run tools, the structured-output terminal tool):
+ *  reserved, so the plugin table refuses a plugin with this id. */
+export const RUN_TOOLS_PLUGIN = 'run';
+
 /** One offered tool and its identity: a call to it runs only while the tool
  *  the run would dispatch still has this name, digest, plugin and revision. */
 const OfferedToolSchema = Schema.Struct({
@@ -22,7 +27,8 @@ const OfferedToolSchema = Schema.Struct({
    *  `context.blob`. A change records a new offered set; it is not part of
    *  the identity, so it rejects no call. */
   shown: Sha256Schema,
-  /** The contributing plugin; `run` for a tool only this run holds. */
+  /** The contributing plugin; {@link RUN_TOOLS_PLUGIN} for a tool only this
+   *  run holds. */
   plugin: Schema.NonEmptyString,
   revision: Schema.NonEmptyString,
   /** Whether the step's requests send the model this declaration. False

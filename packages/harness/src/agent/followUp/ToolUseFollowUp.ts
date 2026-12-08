@@ -293,8 +293,5 @@ export const runInbox = (
   session: Context.Context<FollowUpServices>,
 ): RunInbox => ({
   send: (item) => submitFollowUp(runId, item, {}).pipe(Effect.provide(session)),
-  onClosed: (listener) =>
-    Context.get(session, Inbox).onClosed((closed) => {
-      if (closed.kind === 'session' || closed.runId === runId) listener();
-    }),
+  onClosed: (listener) => Context.get(session, Inbox).onClosed(runId, listener),
 });
