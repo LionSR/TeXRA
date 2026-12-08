@@ -346,6 +346,19 @@ subset of it, so a requested level can be compared with any model's list.
 const EFFORT_SCALE: readonly ReasoningEffort[]
 ```
 
+## endpointViolation
+
+What keeps `endpoint` from being an origin's endpoint, or null: it must be
+a URL of scheme, host and path only. The origin is written into durable
+rows that are never scrubbed, and a URL check alone accepts
+`user:key@host`, `?api-key=` and `#api-key=` alike. The answer names the
+scheme, host and path and the parts that are not allowed, never the
+endpoint itself.
+
+```ts
+function endpointViolation(endpoint: string): string | null
+```
+
 ## exposeApiKey
 
 Unwrap a sealed key at the one point it is handed to a foreign runtime: a
