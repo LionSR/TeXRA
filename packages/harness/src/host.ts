@@ -94,6 +94,7 @@ export {
   getEnabledModels,
   modelPickerChanges,
   readModelOptions,
+  subscribeModelAccessChanges,
   setModelEnabled,
   type ModelVerdict,
 } from '@model/computeModelOptions';
