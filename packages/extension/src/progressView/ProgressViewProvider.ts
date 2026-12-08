@@ -164,7 +164,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         'progressView',
       );
       const runSession = windowSession.session;
-      const storageRoot = context.storageUri ?? context.globalStorageUri;
       // The host's verbs that place or reveal a surface act on the view, which
       // is built over the window they are part of: they wait for it.
       const built = yield* Deferred.make<ProgressViewProvider>();
@@ -227,10 +226,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         // content the diff editor shows, for each tool edit the session
         // where the runs run lists, until the view drops it or the window
         // goes.
-        toolEdits: new VscodeToolEditApprovalHost(
-          path.join(storageRoot.fsPath, 'tool-edit-previews'),
-          showBuilt,
-        ),
+        toolEdits: new VscodeToolEditApprovalHost(showBuilt),
         focus: {
           now: () => vscode.window.state.focused,
           gained: Stream.suspend(() =>
