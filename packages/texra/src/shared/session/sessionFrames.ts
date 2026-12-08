@@ -98,7 +98,7 @@ export const readsOf = <E, R>(
 
 /** What the host answers a `host.request` with: the pickers and
  *  the drop return the paths they accepted, a polish returns its text, a
- *  stored image its file name, the editor's file I/O a listing, a file's
+ *  stored image its absolute path, the editor's file I/O a listing, a file's
  *  contents, or a write refused because the file changed since it was
  *  read; everything else is done. */
 const HostOutcomeSchema = Schema.Union([
@@ -110,7 +110,7 @@ const HostOutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('text'), text: Schema.String }),
   Schema.Struct({
     kind: Schema.Literal('savedImage'),
-    fileName: Schema.String,
+    path: Schema.String,
   }),
   Schema.Struct({
     kind: Schema.Literal('entries'),

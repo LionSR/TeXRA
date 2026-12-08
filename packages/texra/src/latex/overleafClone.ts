@@ -17,7 +17,7 @@ import { Effect, FileSystem, Schema } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { executeCommand, machineGit } from '@texra-ai/worldline/node';
+import { executeOutsideProject, machineGit } from '@texra-ai/worldline/node';
 import { ensureError } from '@texra-ai/worldline/schemas';
 import {
   overleafGitClone,
@@ -103,9 +103,7 @@ const checkOverleafClonePreconditions = Effect.fn(
 )(function* (
   workspaceRoot: string,
 ): Effect.fn.Return<OverleafCloneOutcome | null, never, CloneServices> {
-  // Directory-independent: the clone target may not exist yet.
-  const gitVersion = yield* executeCommand(['git', '--version'], {
-    cwd: process.cwd(),
+  const gitVersion = yield* executeOutsideProject(['git', '--version'], {
     quiet: true,
   });
   if (!gitVersion.success) return { _tag: 'GitMissing' };

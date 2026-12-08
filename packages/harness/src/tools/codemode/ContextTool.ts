@@ -3,8 +3,8 @@
  * edits (`replace`). The view is the messages the next request sends, as
  * the run's state holds them while the response that made the call is
  * dispatched, so its indices end before that response. A `replace` writes
- * nothing itself: its result records the replacement (`ContextReplaceSchema`),
- * the run's state keeps it waiting (`RunFacts.contextEdits`), and the loop
+ * nothing itself: its result records the replacement (`contextEdit`), the
+ * run's state keeps it waiting (`RunFacts.contextEdits`), and the loop
  * writes its `context.edit` at the next request boundary, on the run's
  * fiber (`agentEditsAtBoundary`). So this tool checks every rule an edit
  * must meet against the view it was given: what it accepts applies, and
@@ -24,7 +24,6 @@ import {
   estimateMessageTokens,
 } from '@agent/runtime/run/contextTokens';
 import {
-  CONTEXT_TOOL_NAME,
   ContextReplaceSchema,
   NonNegativeIntSchema,
   runsScript,
@@ -96,7 +95,12 @@ const ContextReturnsSchema = Schema.Union([
       Schema.Struct({ from: Schema.Finite, to: Schema.Finite }),
     ),
   }),
-  ContextReplaceSchema,
+  Schema.Struct({
+    action: Schema.Literal('replace'),
+    ...ContextReplaceSchema.fields,
+    /** The tool's estimate of the tokens the replacement saves. */
+    freed: Schema.Int,
+  }),
 ]);
 type ContextAnswer = ToolAnswer<typeof ContextReturnsSchema.Encoded>;
 
@@ -232,24 +236,19 @@ const replace = Effect.fn('context.replace')(function* (
   const freed =
     estimateMessageTokens(messages.slice(from, to)) -
     estimateMessageTokens([replacement]);
-  const value = Schema.encodeSync(ContextReplaceSchema)({
-    action: 'replace',
-    from,
-    to,
-    with: text,
-    freed,
-  });
+  const contextEdit = { from, to, with: text };
   return {
     status: 'executed',
     output: `Messages [${from}, ${to}) will be replaced by your text before your next request, freeing about ${formatCompactTokenCount(freed)} tokens.`,
     summary: `Replace messages ${from}–${to - 1}`,
-    value,
+    value: { action: 'replace', ...contextEdit, freed },
+    contextEdit,
   };
 });
 
 /** The `context` tool: read and edit the run's own model view. */
 export const ContextTool = defineTool({
-  name: CONTEXT_TOOL_NAME,
+  name: 'context',
   // It reads the run's state and records a request: running it again
   // answers the same from the same rows.
   replay: 'safe',

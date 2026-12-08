@@ -1,25 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect } from 'vitest';
 import { it as effectIt } from '@effect/vitest';
 import { Cause, Effect, Exit, FileSystem, Path } from 'effect';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
-import { pastedImageFullPath } from '@texra/utils/files/pastedImageUtils';
 import { entryExists } from '@utils/files/fsEntryExists';
 import { rootedFileSystem } from '@utils/files/rootedFileSystem';
-
-// ---------------------------------------------------------------------------
-// PastedImageUtils
-// ---------------------------------------------------------------------------
-
-describe('pastedImageFullPath', () => {
-  it.each(['../pasted_1234_abcd.png', 'C:\\tmp\\pasted_1234_abcd.png'])(
-    'rejects paths and non-pasted names from webview input: %s',
-    (name) => {
-      expect(() => pastedImageFullPath('/storage', name)).toThrow(
-        'Invalid pasted image filename.',
-      );
-    },
-  );
-});
 
 // ---------------------------------------------------------------------------
 // Rooted filesystem confinement

@@ -546,7 +546,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               reason:
                 'Choose one of the open project folders as the working directory.',
             });
-          const config = yield* prepareSurfaceLaunch(request, roots);
+          const config = yield* prepareSurfaceLaunch(request);
           // The launcher has told, in this window, why a run did not start:
           // `Cancelled` is the answer the form shows nothing for, and it keeps
           // the instruction to send again.

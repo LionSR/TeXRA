@@ -44,6 +44,7 @@ import { SessionRoots } from '@platform/rootedFs';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import {
   MESSAGE_TYPES,
+  resendsAlone,
   type StepAfterFailure,
   type InvocationRef,
 } from '@shared/schemas';
@@ -571,7 +572,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           `retry-${randomUUID()}`,
         );
         const failure = modelFailureOf(error, bound.config.provider);
-        if (next.kind !== 'retry' && next.kind !== 'unchain')
+        if (!resendsAlone(next))
           yield* logProviderError(
             logger,
             next.kind === 'stop'
@@ -762,7 +763,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           );
           if (next.kind === 'stop')
             return { kind: 'failed', state: yield* cell.current };
-          if (next.kind !== 'retry' && next.kind !== 'unchain') continue;
+          if (!resendsAlone(next)) continue;
           // The pause before an automatic resend, unchained or not.
           const delayMs = resendDelayMs(failure.error);
           if (next.kind === 'unchain')

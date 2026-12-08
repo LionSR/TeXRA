@@ -18,7 +18,7 @@ import {
   type ModelRef,
   ReasoningEffort,
 } from '@texra-ai/llm';
-import { executeCommand } from '@texra-ai/worldline/node';
+import { executeOutsideProject } from '@texra-ai/worldline/node';
 import {
   agentCliReasoning,
   listedAgentCliModels,
@@ -193,10 +193,9 @@ const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
   key: RouteKey,
 ): Effect.fn.Return<ProbedEfforts, never, ChildProcessSpawner> {
   const { binaryPath, slug } = key;
-  const result = yield* executeCommand(
+  const result = yield* executeOutsideProject(
     [binaryPath, 'debug', 'models', '--bundled'],
-    // A capability probe of the binary itself, from any directory.
-    { quiet: true, timeout: 5_000, cwd: process.cwd() },
+    { quiet: true, timeout: 5_000 },
   );
   if (result.end._tag === 'TimedOut' || result.end._tag === 'NotStarted') {
     yield* Effect.logWarning(
