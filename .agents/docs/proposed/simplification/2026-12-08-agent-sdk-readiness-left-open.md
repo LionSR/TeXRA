@@ -47,16 +47,21 @@ result item type was a four-member union with two structurally identical
 `{ message; outcome: "failed"; path } | { message; outcome: "failed"; path } | …`.
 Annotating `remove`'s return as the three-member union it actually produces
 (`deleted` | `kept` | `failed`, the last the only one carrying a `message`)
-collapses the duplicate. The union is written inline, not as a named type, so no
-new public name is added and the `./host` report simply loses the repeated
-member; the `pruneStorage` caller
-(`packages/cli/src/runtime/pruneStorage.ts`) narrows on `outcome` exactly as
-before. `deleted` and `kept` stay separate members so that caller's
-`deleted`/`kept`/`else` narrowing keeps working — merging them into one
-`'deleted' | 'kept'` member breaks the discriminant narrowing (TS2339 on
-`message` in the `else`). No behavior change; the api-report line is the only
-surface diff. **No "Needs your eye" line needed — it only makes an existing
-public signature honest.**
+collapses the duplicate. The union is written inline, not as a named type and
+with the same mutable members the inferred type had (no `readonly` added), so no
+new public name and no mutability change; the `./host` report loses the repeated
+`failed` member and the vestigial `message?: undefined` the old union printed on
+its `deleted`/`kept` members (a union artifact no caller read), and nothing else.
+The `pruneStorage` caller (`packages/cli/src/runtime/pruneStorage.ts`) narrows on
+`outcome` exactly as before. `deleted` and `kept` stay separate members so that
+caller's `deleted`/`kept`/`else` narrowing keeps working — merging them into one
+`'deleted' | 'kept'` member was observed to break the discriminant narrowing
+(`tsc --checkers 8` reports TS2339 on `message` in the `else`, reproduced twice:
+TypeScript does not here subtract each checked literal from the union-typed
+discriminant across the `else if` chain, so the merged member survives into the
+`else`). No behavior change; the one api-report line is the only surface diff.
+**No "Needs your eye" line needed — it only makes an existing public signature
+honest.**
 
 ## Refuted this run (a fourteenth run should not re-chase these)
 
@@ -74,7 +79,12 @@ verification, not on the prior notes' word.
    empirically to fail declaration emit: `pnpm --filter @texra-ai/worldline
    typecheck` reports `executeAgent.ts: error TS4023: Exported variable
    'openAgent' has or is using name 'ToolUseOpening' from external module
-   "…/loop/runLoop" but cannot be named.` This extends the 2026-12-04 note, which
+   "…/loop/runLoop" but cannot be named.` (TS4023 names `openAgent`, a
+   module-local `const` at `executeAgent.ts:237`, not because it is exported but
+   because its type is reachable from the exported `executeAgent` through
+   `AgentOpeningError`; TypeScript labels such a const "Exported variable" in this
+   diagnostic, as the 2026-12-04 note also recorded. The quoted text is tsc's
+   verbatim output.) This extends the 2026-12-04 note, which
    established the `ToolUseOpening` blocker, to `OpeningError`, which has the
    identical cross-module constraint through `AgentOpeningError`. Both must stay
    exported.
@@ -135,8 +145,9 @@ the run loop is the shape the design doc rules out ("no flow engine").
 
 - Read `main` at `0f17674`. The one landed change keeps every in-file and
   cross-module use; the `pruneStorage` caller narrows unchanged; no new public
-  name. The removed `message?: undefined` on the `deleted`/`kept` members was a
-  union artifact, not a field a caller read.
+  name and no mutability change (the annotation keeps the members mutable, as the
+  inferred type was). The removed `message?: undefined` on the `deleted`/`kept`
+  members was a union artifact, not a field a caller read.
 - The TS4023 refutation (item 1) was reproduced by temporarily un-exporting both
   types and running `pnpm --filter @texra-ai/worldline typecheck`.
 - `npm run typecheck` (root + all packages), `npm run docgen` (api-report and

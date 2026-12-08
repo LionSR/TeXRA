@@ -148,7 +148,7 @@ kept, and a failed deletion is reported while the rest still go. Each
 item's outcome, in listing order.
 
 ```ts
-const deleteStorageInventory: (storageRoot: string, inventory: Pick<StorageInventory, "orphans" | "asides">) => Effect<({ readonly path: string; readonly outcome: "deleted"; } | { readonly path: string; readonly outcome: "kept"; } | { readonly path: string; readonly outcome: "failed"; readonly message: string; })[], DatabaseReadFailed | PlatformError, FileSystem | GlobalValues | AppNamespace>
+const deleteStorageInventory: (storageRoot: string, inventory: Pick<StorageInventory, "orphans" | "asides">) => Effect<({ path: string; outcome: "deleted"; } | { path: string; outcome: "kept"; } | { path: string; outcome: "failed"; message: string; })[], DatabaseReadFailed | PlatformError, FileSystem | GlobalValues | AppNamespace>
 ```
 
 ## enableableModels

@@ -180,13 +180,9 @@ export const deleteStorageInventory = Effect.fn('deleteStorageInventory')(
       target: string,
       store: boolean,
     ): Effect.Effect<
-      | { readonly path: string; readonly outcome: 'deleted' }
-      | { readonly path: string; readonly outcome: 'kept' }
-      | {
-          readonly path: string;
-          readonly outcome: 'failed';
-          readonly message: string;
-        }
+      | { path: string; outcome: 'deleted' }
+      | { path: string; outcome: 'kept' }
+      | { path: string; outcome: 'failed'; message: string }
     > =>
       Effect.gen(function* () {
         if (!listed.has(target))
