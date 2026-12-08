@@ -22,6 +22,8 @@ Node.js platform implementation and host building blocks for
 - **The global SQLite store**: [`GlobalDatabase`](#globaldatabase).
 - **Commands & atomic file I/O**:
   [`executeCommand`](#executecommand),
+  [`executeOutsideProject`](#executeoutsideproject),
+  [`probeVersion`](#probeversion),
   [`writeFileAtomic`](#writefileatomic), and
   [`readNormalizedFile`](#readnormalizedfile).
 - **Diagnostics**: [`setLogSink`](#setlogsink) and [`LogSink`](#logsink)
@@ -223,6 +225,8 @@ interface ExecuteCommandBaseOptions {
    * command entry) instead of the command reaching for an ambient one.
    * `undefined` is the honest answer only where the caller itself
    * has no folder, and it fails the run the same way the ambient miss did.
+   * A command that belongs to no project runs through
+   * {@link executeOutsideProject} instead.
    */
   readonly cwd: string | undefined;
   /**
@@ -244,6 +248,18 @@ interface ExecuteCommandBaseOptions {
    */
   readonly killProcessTree?: boolean;
 }
+```
+
+## executeOutsideProject
+
+{@link executeCommand} for a command that belongs to no project: a version
+or lookup probe, or a tool given only absolute paths. It runs in the
+system's temporary directory, never the process's own working directory
+(`/` for an app started from the Dock) or a project's, and its child sees
+no `PROJECT_DIR` or `PROJECT_NAME`.
+
+```ts
+const executeOutsideProject: (command: string | string[], options: Omit<ExecuteCommandBaseOptions, "cwd">) => Effect<ExecResult, never, ChildProcessSpawner>
 ```
 
 ## existsAtAbsolute
@@ -671,6 +687,17 @@ rest.
 
 ```ts
 const pathExists: (fs: FileSystem, target: string) => Effect<boolean, PlatformError, never>
+```
+
+## probeVersion
+
+Run the version command `command` outside any project, quietly and for at
+most five seconds: whether it answered (it exited 0, or printed a version,
+since some tools exit non-zero for their version command), and how it
+ended. The one reading of "this tool is installed" a probe makes.
+
+```ts
+const probeVersion: (command: readonly string[]) => Effect<{ readonly answered: boolean; readonly result: ExecResult; }, never, ChildProcessSpawner>
 ```
 
 ## processRunning
