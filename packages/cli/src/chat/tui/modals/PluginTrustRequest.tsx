@@ -1,6 +1,7 @@
 import { Text, useWindowSize } from 'ink';
 
 import { COLOR_WARNING } from '@cli/tui/ui/colors';
+import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 
 import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
@@ -44,7 +45,7 @@ export function PluginTrustRequest(
       {(bodyRows) => (
         <>
           {payload.native && (
-            <Text color={COLOR_WARNING} wrap="truncate-end">
+            <Text color={TONE_PAINT.warning.color} wrap="truncate-end">
               {REQUEST_ASK.nativeCode}
             </Text>
           )}

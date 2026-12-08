@@ -2,7 +2,7 @@ import { Box, Text } from 'ink';
 import stringWidth from 'string-width';
 
 import { hiddenRowsText } from '@cli/tui/overflowText';
-import { COLOR_WARNING } from '@cli/tui/ui/colors';
+import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { truncateSummaryToWidth } from '@cli/runtime/terminal/terminalText';
 import type { RunView } from '@texra-ai/worldline/schemas';
 import { queuedMessagesTitle } from '@ui/copy/queuedMessages';
@@ -97,7 +97,7 @@ export function QueuedFollowUpsPanel({
 
   return (
     <Box flexDirection="column" paddingX={1}>
-      <Text color={COLOR_WARNING} wrap="truncate-end">
+      <Text color={TONE_PAINT.warning.color} wrap="truncate-end">
         {display.title}
       </Text>
       {display.rows.map((row) => (

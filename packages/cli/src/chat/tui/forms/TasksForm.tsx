@@ -15,7 +15,6 @@ import {
   joinFacts,
 } from '@texra-ai/worldline/schemas';
 import { previousRowsText } from '@cli/tui/overflowText';
-import { COLOR_ERROR } from '@cli/tui/ui/colors';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
 import {
   approvalDecisionDelivery,
@@ -303,7 +302,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   return (
     <Box flexDirection="column">
       <FormFrame
-        color={ended ? COLOR_ERROR : undefined}
+        tone={ended ? 'danger' : undefined}
         title={title}
         hints={hints}
       >
