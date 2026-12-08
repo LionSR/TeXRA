@@ -19,6 +19,7 @@ import { COLOR_SUCCESS } from '@cli/tui/ui/colors';
 import { POINTER } from '@cli/tui/ui/glyphs';
 import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { clipToWidth } from '@cli/runtime/terminal/terminalText';
+import { numberedQuestionText } from '@cli/runtime/approval/approvalSummaries';
 
 import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
 import {
@@ -269,11 +270,11 @@ function QuestionShell(props: QuestionShellProps): React.JSX.Element {
     availableRows: props.availableRows,
     controlRows: props.controlRows,
   });
-  const questionText = `${
-    props.payload.questions.length > 1
-      ? `${props.index + 1}/${props.payload.questions.length} `
-      : ''
-  }${props.question.question}`;
+  const questionText = numberedQuestionText(
+    props.question,
+    props.index,
+    props.payload.questions.length,
+  );
   const promptLines = useMemo(
     () =>
       boundedUserQuestionPromptLines({

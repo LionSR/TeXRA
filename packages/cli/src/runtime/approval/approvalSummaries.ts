@@ -8,7 +8,9 @@ import {
   type RetryRequest,
   type ToolEditContent,
   type ToolEditRequest,
+  type UserQuestionPrompt,
   type UserQuestionRequest,
+  DETAIL_SEPARATOR,
   formatClippedList,
   formatHunkLines,
 } from '@texra-ai/worldline/schemas';
@@ -300,22 +302,40 @@ export function buildToolEditApprovalContent(
       };
 }
 
-export function formatUserQuestionPrompt(payload: UserQuestionRequest): string {
-  return payload.questions
-    .map((question, index) => {
-      const options = question.options
-        .map((option, optionIndex) => {
-          const description = option.description
-            ? ` - ${option.description}`
-            : '';
-          return `  ${optionIndex + 1}. ${option.label}${description}`;
-        })
-        .join('\n');
-      const multi = question.multiSelect
-        ? ' Select comma-separated numbers.'
-        : '';
-      const free = question.allowFreeText ? ' Or type a custom answer.' : '';
-      return `${index + 1}. ${question.question}\n${options}\n${multi}${free}`;
-    })
-    .join('\n\n');
+/** A question headed by its place among the request's (`2/3 `) when it
+ *  has company: the terminal card's prompt and the headless one. */
+export function numberedQuestionText(
+  question: Pick<UserQuestionPrompt, 'question'>,
+  index: number,
+  count: number,
+): string {
+  const position = count > 1 ? `${index + 1}/${count} ` : '';
+  return `${position}${question.question}`;
+}
+
+/** The headless prompt for the request's question at `index`: the question,
+ *  its numbered options and how to answer beyond picking one. */
+export function formatUserQuestionPrompt(
+  payload: Pick<UserQuestionRequest, 'questions'>,
+  index: number,
+): string {
+  const { questions } = payload;
+  const question = questions[index];
+  const options = question.options.map((option, optionIndex) => {
+    const description = option.description
+      ? `${DETAIL_SEPARATOR}${option.description}`
+      : '';
+    return `  ${optionIndex + 1}. ${option.label}${description}`;
+  });
+  const howToAnswer = [
+    question.multiSelect ? 'Select comma-separated numbers.' : '',
+    question.allowFreeText ? 'Or type a custom answer.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return [
+    numberedQuestionText(question, index, questions.length),
+    ...options,
+    ...(howToAnswer ? [howToAnswer] : []),
+  ].join('\n');
 }

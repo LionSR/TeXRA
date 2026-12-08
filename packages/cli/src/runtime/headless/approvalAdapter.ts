@@ -67,7 +67,7 @@ const askHeadlessUserQuestion = Effect.fn(
   const asked = yield* Effect.result(
     Effect.forEach(
       payload.questions,
-      Effect.fnUntraced(function* (question) {
+      Effect.fnUntraced(function* (question, index) {
         // The two helpers parse caller content, so either can throw. Left as
         // bare calls their throw is a defect, which `Effect.result` does not
         // capture — the fallback below would be skipped and the whole
@@ -75,11 +75,7 @@ const askHeadlessUserQuestion = Effect.fn(
         // `Effect.try` puts them back in the failure channel, where
         // interruption still passes through.
         const formatted = yield* Effect.try({
-          try: () =>
-            formatUserQuestionPrompt({
-              ...payload,
-              questions: [question],
-            }),
+          try: () => formatUserQuestionPrompt(payload, index),
           catch: CliPromptFailed.from,
         });
         const answer = yield* whilePrompting(
