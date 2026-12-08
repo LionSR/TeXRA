@@ -68,6 +68,10 @@ Items 2 to 6 of the 2026-12-03 note stand as written. New:
    after a child is detached; `packages/harness/src/agent/runtime/spendCap.ts`
    sums over `childIds`, which a detached child leaves. Not reproduced. The
    walk belongs to the cap's owner.
+   Landed 2026-12-06 in #15399: `capsOver` is in `spendCap.ts` and walks the
+   `ancestors` whose `treeUsage` the run counts toward, the sums the
+   enforcement reads; a detached child counts toward no cap of its
+   launcher's.
 5. **The web settings page refuses to switch on a model that cannot run
    yet** (`packages/texra/src/ui/settings/components/profile/ModelSelectionList.ts`:
    `!available && !model.enabled`); `setModelEnabled`
