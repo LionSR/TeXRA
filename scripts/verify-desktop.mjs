@@ -275,134 +275,88 @@ async function verifyInstallers() {
 // Stage: signing-env
 // ---------------------------------------------------------------------------
 
-function present(name) {
-  return Boolean(process.env[name]);
-}
-
-function collectMissing(names) {
-  return names.filter((name) => !present(name));
-}
-
-function hasAny(names) {
-  return names.some((name) => present(name));
-}
+/**
+ * Each platform's signing credentials and how its check speaks of them. The
+ * check passes the signed Electron Builder config when every variable is
+ * set, fails when only some are (or when signing is required), and
+ * otherwise packages unsigned.
+ */
+const SIGNING = {
+  mac: {
+    name: 'macOS',
+    credentials: 'macOS signing and notarization credentials',
+    envNames: [
+      'CSC_LINK',
+      'CSC_KEY_PASSWORD',
+      'APPLE_API_KEY',
+      'APPLE_API_KEY_ID',
+      'APPLE_API_ISSUER',
+    ],
+  },
+  win: {
+    name: 'Windows',
+    credentials: 'Windows Azure Trusted Signing credentials',
+    envNames: [
+      'TEXRA_WINDOWS_AZURE_TRUSTED_SIGNING_PUBLISHER_NAME',
+      'TEXRA_WINDOWS_AZURE_TRUSTED_SIGNING_ENDPOINT',
+      'TEXRA_WINDOWS_AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME',
+      'TEXRA_WINDOWS_AZURE_TRUSTED_SIGNING_ACCOUNT_NAME',
+      'AZURE_TENANT_ID',
+      'AZURE_CLIENT_ID',
+      'AZURE_CLIENT_SECRET',
+    ],
+  },
+};
 
 function writeOutput(name, value) {
   if (!process.env.GITHUB_OUTPUT) return;
   appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
 }
 
-function verifyMacSigning(requireSigning) {
-  const label = 'macOS desktop signing check';
-  const certificateNames = ['CSC_LINK', 'CSC_KEY_PASSWORD'];
-  const apiKeyNames = ['APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER'];
-  const allNames = [...certificateNames, ...apiKeyNames];
-
-  const missingNames = collectMissing(allNames);
-  const configured = missingNames.length === 0;
-  const partial = hasAny(allNames) && !configured;
-
-  if (configured) {
-    writeOutput(
-      'electron_builder_config',
-      'electron-builder.signed.config.mjs',
-    );
-    writeOutput('signed', 'true');
-    return {
-      label,
-      summary: [
-        'macOS signing and notarization credentials are configured; using signed Electron Builder config.',
-      ],
-    };
-  }
-
-  writeOutput('electron_builder_config', 'electron-builder.yml');
-  writeOutput('signed', 'false');
-
-  if (partial || requireSigning) {
-    return {
-      label,
-      failures: [
-        'macOS desktop signing is incomplete.',
-        ...missingNames.map((name) => `missing ${name}`),
-      ],
-    };
-  }
-
-  return {
-    label,
-    summary: [
-      'macOS signing credentials are not configured; packaging will remain unsigned.',
-    ],
-  };
-}
-
-function verifyWindowsSigning(requireSigning) {
-  const label = 'Windows desktop signing check';
-  const azureConfigNames = [
-    'TEXRA_WINDOWS_AZURE_TRUSTED_SIGNING_PUBLISHER_NAME',
-    'TEXRA_WINDOWS_AZURE_TRUSTED_SIGNING_ENDPOINT',
-    'TEXRA_WINDOWS_AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME',
-    'TEXRA_WINDOWS_AZURE_TRUSTED_SIGNING_ACCOUNT_NAME',
-  ];
-  const azureAuthNames = [
-    'AZURE_TENANT_ID',
-    'AZURE_CLIENT_ID',
-    'AZURE_CLIENT_SECRET',
-  ];
-  const allNames = [...azureConfigNames, ...azureAuthNames];
-  const missing = collectMissing(allNames);
-  const configured = missing.length === 0;
-  const partial = hasAny(allNames) && !configured;
-
-  if (configured) {
-    writeOutput(
-      'electron_builder_config',
-      'electron-builder.signed.config.mjs',
-    );
-    writeOutput('signed', 'true');
-    return {
-      label,
-      summary: [
-        'Windows Azure Trusted Signing credentials are configured; using signed Electron Builder config.',
-      ],
-    };
-  }
-
-  writeOutput('electron_builder_config', 'electron-builder.yml');
-  writeOutput('signed', 'false');
-
-  if (partial || requireSigning) {
-    return {
-      label,
-      failures: [
-        'Windows desktop signing is incomplete.',
-        ...missing.map((name) => `missing ${name}`),
-      ],
-    };
-  }
-
-  return {
-    label,
-    summary: [
-      'Windows signing credentials are not configured; packaging will remain unsigned.',
-    ],
-  };
-}
-
 function verifySigningEnv(args) {
-  const platform = args[0];
-  if (!['mac', 'win'].includes(platform)) {
+  const signing = Object.hasOwn(SIGNING, args[0])
+    ? SIGNING[args[0]]
+    : undefined;
+  if (signing === undefined) {
     console.error(
       'Usage: node scripts/verify-desktop.mjs signing-env <mac|win>',
     );
     process.exit(1);
   }
 
-  const requireSigning = process.env.TEXRA_REQUIRE_DESKTOP_SIGNING === '1';
-  return platform === 'mac'
-    ? verifyMacSigning(requireSigning)
-    : verifyWindowsSigning(requireSigning);
+  const label = `${signing.name} desktop signing check`;
+  const missing = signing.envNames.filter((name) => !process.env[name]);
+  const configured = missing.length === 0;
+  writeOutput(
+    'electron_builder_config',
+    configured ? 'electron-builder.signed.config.mjs' : 'electron-builder.yml',
+  );
+  writeOutput('signed', String(configured));
+
+  if (configured) {
+    return {
+      label,
+      summary: [
+        `${signing.credentials} are configured; using signed Electron Builder config.`,
+      ],
+    };
+  }
+  const partial = missing.length < signing.envNames.length;
+  if (partial || process.env.TEXRA_REQUIRE_DESKTOP_SIGNING === '1') {
+    return {
+      label,
+      failures: [
+        `${signing.name} desktop signing is incomplete.`,
+        ...missing.map((name) => `missing ${name}`),
+      ],
+    };
+  }
+  return {
+    label,
+    summary: [
+      `${signing.name} signing credentials are not configured; packaging will remain unsigned.`,
+    ],
+  };
 }
 
 // ---------------------------------------------------------------------------
