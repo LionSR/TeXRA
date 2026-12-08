@@ -1285,6 +1285,23 @@ function subscribeAppSignal<K extends AppSignal>(
 >
 ```
 
+## subscribeModelAccessChanges
+
+Subscribes now to each change in this process to what routes a model: a
+provider's API key written (`credentialChanged`; an OAuth refresh or a
+GitHub token is not one), or a model-access preference or enabled-model
+write (`modelAccessChanged`, which every sign-in and sign-out announces
+after its token write). The stream emits once per change; a caller that
+loads before reading it misses none.
+
+```ts
+const subscribeModelAccessChanges: Effect.Effect<
+  Stream.Stream<void>,
+  never,
+  AppSignals | Scope.Scope
+>
+```
+
 ## SubscriptionPreference
 
 Each subscription's "prefer my subscription" switch: its read (`get`) and

@@ -72,6 +72,16 @@ Absent, none.
 const CommandDirs: Reference<() => readonly string[]>
 ```
 
+## commandPath
+
+The PATH a command lookup searches: the process's, extended with
+`appDirs` (`CommandDirs`). A child runs on `inheritedEnv`'s PATH, where
+a project's `.env` PATH comes first.
+
+```ts
+const commandPath: (appDirs: readonly string[]) => string
+```
+
 ## ConfigStore
 
 The store surface one config target needs. `JsonStore` satisfies it; so does
@@ -163,9 +173,11 @@ type ExecEnd =
   | { readonly _tag: 'Exited'; readonly code: number }
   | { readonly _tag: 'TimedOut' }
   | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr' }
-  /** It has no exit code of its own: it could not start, died by a signal,
-   *  or its output could not be read. */
-  | { readonly _tag: 'NoExit'; readonly why: 'spawn' | 'signal' | 'read' };
+  /** It could not start: no cwd, a missing program, a refused spawn. */
+  | { readonly _tag: 'NotStarted' }
+  /** It started but has no exit code of its own: it died by a signal, or
+   *  its output could not be read. `stderr` says which. */
+  | { readonly _tag: 'NoExit' };
 ```
 
 ## ExecResult
@@ -190,8 +202,8 @@ Execute an external command in `cwd` with the workspace env, over the
 process's `ChildProcessSpawner`. Its lines take the caller's log channel.
 
 Never fails: how the command ended (an exit code, a timeout, a max-buffer
-trip, or no exit of its own: a spawn failure or missing cwd, a signal, an
-unreadable stream) is the {@link ExecResult}'s `end`.
+trip, no start at all, or no exit of its own: a signal or an unreadable
+stream) is the {@link ExecResult}'s `end`.
 
 The process lives exactly as long as this call's scope. A deadline, an
 output-limit trip or an interrupted fiber closes that scope, and
@@ -352,8 +364,10 @@ class HomeDirectoryUnresolved extends Schema.TaggedError<HomeDirectoryUnresolved
 ## inheritedEnv
 
 The environment a child process the harness spawns starts from: this
-process's with its project's `.env` variables over it (`environment`),
-minus every provider API-key variable the harness reads as its own credential
+process's with its project's `.env` variables over it (`environment`), on
+the PATH extended with the app's command directories (`withCommandDirs`,
+so a GUI-launched host's child finds what its probes found), minus every
+provider API-key variable the harness reads as its own credential
 ({@link API_KEY_ENV_NAMES}) and the requested approval policy
 ({@link approvalPolicyEnv}). What a child prints lands in tool results and
 the transcript, so the key is never there to print. `keep` names the one
@@ -859,15 +873,17 @@ const statIfPresent: (fs: FileSystem, target: string) => Effect<Info | undefined
 
 ## whichOnExtendedPath
 
-Resolve `name` on the process PATH extended with `appDirs` the way a shell
-would, or null on a miss. In-process (npm `which`), and PATHEXT-aware on
-Windows, so a bare `npm` resolves to its `npm.cmd` shim without spawning
-`where`/`which`.
+Resolve `name` on {@link commandPath} the way a shell would, or null on a
+miss. In-process (npm `which`), and PATHEXT-aware on Windows, so a bare
+`npm` resolves to its `npm.cmd` shim without spawning `where`/`which`;
+`pathExt` narrows the extensions a Windows lookup accepts (`PATHEXT`
+when absent).
 
 ```ts
 function whichOnExtendedPath(
   name: string,
   appDirs: readonly string[],
+  pathExt?: string,
 ): string | null
 ```
 
