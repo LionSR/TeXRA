@@ -8,20 +8,6 @@ import {
 } from '@shared/schemas';
 
 /**
- * A runtime failure of the agent layer: an installed plugin's agent that
- * cannot be read. A launch refused for its input is a {@link LaunchRefused}.
- *
- * Host-neutral, so any host can reference it.
- * A more specific error should be added only when a concrete thrower and
- * catcher exist for it — anything else duplicates the existing
- * `ModelFailure` verdict.
- */
-export class AgentError extends Schema.TaggedError<AgentError>()('AgentError', {
-  message: Schema.String,
-  cause: Schema.optional(Schema.Defect()),
-}) {}
-
-/**
  * A launch or resume refused before its run opens, for what its caller
  * asked: an unknown model (with the `notice` a host shows in place of the
  * message), a tool this build does not have, a configuration its schema
