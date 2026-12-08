@@ -19,13 +19,19 @@ import {
 } from './transcriptEntryLayout';
 import type { SessionMeta } from '../state/cliState';
 
+/** What the full header prints of the process the chat runs in. */
+export interface ChatProcessFacts {
+  readonly cwd: string;
+  readonly version: string;
+}
+
 export type StaticTranscriptItem =
   | {
       readonly id: string;
       readonly kind: 'header';
       readonly compact: boolean;
       readonly identityLine: string;
-      readonly meta: SessionMeta;
+      readonly processFacts: ChatProcessFacts;
     }
   | {
       readonly id: string;
@@ -176,9 +182,8 @@ function staticTranscriptItemMetrics(
       marginBottomRows: 0,
       bytes:
         Buffer.byteLength(item.identityLine, 'utf8') +
-        Buffer.byteLength(item.meta.version, 'utf8') +
-        Buffer.byteLength(item.meta.chat.label, 'utf8') +
-        Buffer.byteLength(item.meta.cwd, 'utf8') +
+        Buffer.byteLength(item.processFacts.version, 'utf8') +
+        Buffer.byteLength(item.processFacts.cwd, 'utf8') +
         64,
     };
   }
@@ -446,6 +451,7 @@ function ensureStaticSessionHeader({
   items,
   maxRows,
   meta,
+  processFacts,
   source,
   totals: current,
   width,
@@ -453,6 +459,7 @@ function ensureStaticSessionHeader({
   readonly items: readonly StaticTranscriptItem[];
   readonly maxRows?: number;
   readonly meta: SessionMeta;
+  readonly processFacts: ChatProcessFacts;
   readonly source: StaticScrollbackSource;
   readonly totals: StaticTranscriptTotals;
   readonly width: number;
@@ -471,7 +478,7 @@ function ensureStaticSessionHeader({
     kind: 'header',
     compact,
     identityLine: sessionHeaderIdentityLine(meta, source.child),
-    meta,
+    processFacts,
   };
   const firstItem = items[0];
   const totals = new StaticTranscriptTotalsAccumulator(current);
@@ -516,6 +523,7 @@ function restartScrollback(
  *  `<Static>`'s output becomes Ink's whole static output). */
 export interface ChatScrollback {
   readonly ref: SubscriptionRef.SubscriptionRef<Scrollback>;
+  readonly processFacts: ChatProcessFacts;
   readonly repaint: () => void;
   readonly restart: () => void;
 }
@@ -528,15 +536,17 @@ interface RepaintTarget {
 }
 
 /** One chat's scrollback over the Ink instance `ink` holds once `render()`
- *  returns it. */
+ *  returns it, headed by the facts of the process the chat runs in. */
 export function chatScrollback(
   chat: ScopeRunner,
   ink: { readonly current?: RepaintTarget },
+  processFacts: ChatProcessFacts,
 ): ChatScrollback {
   const ref = chat.sync(SubscriptionRef.make(EMPTY_SCROLLBACK));
   const restart = (): void => chat.sync(restartScrollback(ref));
   return {
     ref,
+    processFacts,
     restart,
     repaint: () => {
       if (ink.current === undefined) {
@@ -554,6 +564,7 @@ export function chatScrollback(
 interface ScrollbackInput {
   readonly maxRows?: number;
   readonly meta: SessionMeta;
+  readonly processFacts: ChatProcessFacts;
   readonly ownerKey: string;
   readonly source: StaticScrollbackSource;
   readonly width: number;
@@ -561,7 +572,7 @@ interface ScrollbackInput {
 
 /** The retained tail built from the source's start, under `origin`. */
 function buildScrollback(origin: number, input: ScrollbackInput): Scrollback {
-  const { maxRows, meta, ownerKey, source, width } = input;
+  const { maxRows, meta, ownerKey, processFacts, source, width } = input;
   const built = { origin, ownerKey, layoutWidth: width };
   if (source.waitingForChildIdentity) {
     return {
@@ -576,6 +587,7 @@ function buildScrollback(origin: number, input: ScrollbackInput): Scrollback {
     items: [],
     maxRows,
     meta,
+    processFacts,
     source,
     totals: EMPTY_TOTALS,
     width,
@@ -619,7 +631,7 @@ export function advanceScrollback(
   current: Scrollback,
   input: ScrollbackInput,
 ): Scrollback {
-  const { maxRows, meta, ownerKey, source, width } = input;
+  const { maxRows, meta, ownerKey, processFacts, source, width } = input;
   if (current.ownerKey === undefined) {
     return buildScrollback(current.origin, input);
   }
@@ -651,6 +663,7 @@ export function advanceScrollback(
     items,
     maxRows,
     meta,
+    processFacts,
     source,
     totals,
     width,

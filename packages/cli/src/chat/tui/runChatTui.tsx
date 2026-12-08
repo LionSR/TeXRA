@@ -198,8 +198,6 @@ export async function runChat(
         chat,
         model: modelSelection.model,
         modelSource: defaults.reason,
-        cwd: context.cwd,
-        version: context.version,
       });
       if (modelSelection.notice) startupNotices.push(modelSelection.notice);
       // Stored until the platform closes, after the chat's scope: a graceful
@@ -440,7 +438,10 @@ export async function runChat(
   });
 
   const inkRef: { current?: InkInstance } = {};
-  const scrollback = chatScrollback(chat, inkRef);
+  const scrollback = chatScrollback(chat, inkRef, {
+    cwd: context.cwd,
+    version: context.version,
+  });
 
   const resetSessionForClear = (): boolean => {
     const currentRunId = rootRunId.get() ?? selectedRunIdSignal.get();
