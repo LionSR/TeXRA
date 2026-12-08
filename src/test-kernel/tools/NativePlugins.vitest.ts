@@ -27,7 +27,8 @@
  *   MCP server's tool would ask;
  * - a native tool that fails, dies, throws (in its body or outside any
  *   effect) or never finishes takes the run or the process down, or fails
- *   with a message that does not name its plugin;
+ *   with a message that does not name its plugin, or its crash is logged
+ *   other than once;
  * - a revision whose process layer fails to build fails the step, or is
  *   offered with no reason given;
  * - a native plugin's session layer or program is not served, or its
@@ -64,6 +65,7 @@ import {
   waitingAfter,
 } from '@test/support/storeFaults';
 import { linesOf } from '@test/support/fsTestUtils';
+import { captureLogEntries } from '@test/support/logSinkCapture';
 import { setTestApprovalPolicy } from '@test/support/sessionTestUtils';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { toolTable, withNatives } from '@tools/toolTable';
@@ -476,6 +478,7 @@ describe(
             () =>
               Effect.gen(function* () {
                 const { roots } = yield* FakeHost;
+                const capture = yield* captureLogEntries;
                 const files = yield* pluginFiles;
                 files.write('rev1', { faulty: true });
                 yield* setTestApprovalPolicy('yolo');
@@ -500,6 +503,17 @@ describe(
                   'native_throw of plugin echoes failed: a synchronous throw',
                   'native_raw of plugin echoes failed: a throw outside any effect',
                   'native_hang of plugin echoes did not finish within 1m.',
+                ]);
+                // Each crash is logged once, with the tool and its plugin.
+                expect(
+                  capture
+                    .entries()
+                    .map((entry) => entry.message)
+                    .filter((message) => message.includes('crashed')),
+                ).toStrictEqual([
+                  'native_die of plugin echoes crashed',
+                  'native_throw of plugin echoes crashed',
+                  'native_raw of plugin echoes crashed',
                 ]);
                 // The run went on, on the layer whose fiber died.
                 expect(toolOutputs(roots.storage, runId).at(-1)).toBe(

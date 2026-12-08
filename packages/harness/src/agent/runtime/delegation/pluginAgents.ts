@@ -12,7 +12,6 @@ import * as path from 'node:path';
 import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
 
 // Local imports - common
-import { AgentError } from '@common/errors/agentErrors';
 import {
   readInstalledPluginLoad,
   type LoadablePlugin,
@@ -24,7 +23,7 @@ import {
 } from '@tools/claudeTools';
 import { withLogChannel } from '@logger/effectLog';
 import type { SettingsStores } from '@shared/config/settings';
-import { qualifiedName, splitQualifiedName } from '@shared/schemas';
+import { qualifiedName, splitQualifiedName, ToolError } from '@shared/schemas';
 import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
@@ -61,26 +60,22 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
     yield* FileSystem.FileSystem,
     file,
   ).pipe(
-    Effect.mapError(
-      (error) => new AgentError({ message: error.message, cause: error }),
-    ),
+    Effect.mapError((error) => new ToolError(error.message, { cause: error })),
   );
   const read = readFrontmatter(content);
   if (read.kind !== 'ok')
-    return yield* new AgentError({
-      message: `${file} must start with YAML frontmatter (---).`,
-    });
+    return yield* new ToolError(
+      `${file} must start with YAML frontmatter (---).`,
+    );
   const parsed = Result.flatMap(
     read.frontmatter,
     Schema.decodeUnknownResult(SubagentFrontmatterSchema),
   );
   if (Result.isFailure(parsed))
-    return yield* new AgentError({
-      message: `${file}: ${toErrorMessage(parsed.failure)}`,
-    });
+    return yield* new ToolError(`${file}: ${toErrorMessage(parsed.failure)}`);
   const systemPrompt = read.body;
   if (!systemPrompt)
-    return yield* new AgentError({ message: `${file} has no system prompt.` });
+    return yield* new ToolError(`${file} has no system prompt.`);
   const declared =
     parsed.success.tools === undefined
       ? undefined
@@ -99,9 +94,9 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
     declared.length > 0 &&
     mapped.every((t) => t === undefined)
   )
-    return yield* new AgentError({
-      message: `${file} names only tools this build does not have (${declared.join(', ')}).`,
-    });
+    return yield* new ToolError(
+      `${file} names only tools this build does not have (${declared.join(', ')}).`,
+    );
   const entry: PluginAgent = {
     name: qualifiedName(
       plugin,
@@ -178,20 +173,20 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
 ) {
   const qualified = splitQualifiedName(name);
   if (qualified === undefined)
-    return yield* new AgentError({
-      message: `'${name}' is not an installed plugin's agent (those are named <plugin>:<name>). Write the child with \`system\` and \`tools\` instead.`,
-    });
+    return yield* new ToolError(
+      `'${name}' is not an installed plugin's agent (those are named <plugin>:<name>). Write the child with \`system\` and \`tools\` instead.`,
+    );
   // A plugin agent runs only while its plugin loads: one read of the
   // install records answers both whether it does and what its agents are.
   const load = yield* readInstalledPluginLoad(stores);
   const { plugin } = qualified;
   if (!load.loadable.some(({ record }) => record.name === plugin)) {
     const withheld = load.withheld.find((held) => held.plugin === plugin);
-    return yield* new AgentError({
-      message: `Agent ${name} does not run: ${
+    return yield* new ToolError(
+      `Agent ${name} does not run: ${
         withheld?.reason ?? `plugin ${plugin} is not installed or not enabled.`
       }`,
-    });
+    );
   }
   const { entries, issues } = yield* pluginAgentsOf(load.loadable);
   const entry = entries.find((agent) => agent.name === name);
@@ -199,9 +194,9 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
     const issue = issues.find(({ path: file }) =>
       file.endsWith(`${qualified.name}.md`),
     );
-    return yield* new AgentError({
-      message: `Unknown agent '${name}'${issue ? ` (${issue.message})` : ''}. Available: ${entries.map((agent) => agent.name).join(', ') || 'none'}`,
-    });
+    return yield* new ToolError(
+      `Unknown agent '${name}'${issue ? ` (${issue.message})` : ''}. Available: ${entries.map((agent) => agent.name).join(', ') || 'none'}`,
+    );
   }
   return {
     name: entry.name,

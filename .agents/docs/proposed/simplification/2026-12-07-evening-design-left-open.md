@@ -17,10 +17,27 @@ readers, then held back for the reason given.
    presents an `AgentError` and sends anything else to its crash path, so
    moving either way changes what a launch shows. This is the next step,
    with the CLI's presentation decided first.
+
+   _Landed 2026-12-08: a refusal of a run's opening is one
+   `LaunchRefused` wherever it is raised (`RunOpenRejected` is gone; a run
+   that exists, a declared tool this build lacks and a program no plugin
+   registers are refusals too), the session passes the registry's
+   refusals (`RunStopped`, `RunLive`, `RunAdmissionClosed`) to hosts as
+   one, and `executeCliConfig` presents the session's `LaunchError` as
+   every host does, only a `RunFailure` reaching its crash handler.
+   `AgentError` and `ProgramNotRegistered` are deleted (a plugin agent's
+   failure is a `ToolError`)._
+
 2. **`openResume`'s and `resumeRun`'s error types are still wider than
    what a resume can fail with.** Narrowing them restates unions, and
    `executeAgent` adds `AgentOpeningError` anyway, so callers gain nothing
    until item 1 is done.
+
+   _Checked 2026-12-08 and left: with item 1 landed, `resumeRun`'s
+   annotation (`AgentOpeningError | RunAdmissionClosed`) is already what
+   is left after its catches, and `openResume`'s own narrower set is
+   absorbed by `executeAgent`'s `AgentOpeningError`, so narrowing deletes
+   no code._
 
 Checked and refused: merging `RunAdmissionClosed` into `RunStopped` (a
 launch turns `RunStopped` into a `LaunchRefused`, and a resume turns it into
@@ -37,6 +54,12 @@ twice).
 2. **A native plugin's `defineTool` tool that crashes is logged twice**, by
    `defineTool` and by the host's `hostRun`. Which of the two owns a crash
    log is decided with item 1.
+
+   _Landed 2026-12-08: a crash is logged by the code that turns the defect
+   into the call's error text, through one rule (`logCrash`,
+   `packages/harness/src/tools/core/result.ts`): the dispatch for every
+   tool whose defect reaches it, and `hostRun` for a native plugin's tools,
+   whose text names the plugin. `defineTool` logs nothing._
 
 ## Installed plugins
 

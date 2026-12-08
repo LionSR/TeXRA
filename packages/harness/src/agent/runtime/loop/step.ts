@@ -69,6 +69,7 @@ import {
   programGrants,
   runsScript,
   type OfferedTool,
+  type PinnedHook,
   SCRIPT_TOOL_NAME,
 } from '@shared/schemas';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
@@ -232,7 +233,7 @@ const openStep = Effect.fn('Step.open')(function* (
   state: RunState,
   recorded: readonly OfferedTool[] | null,
   holding: boolean,
-  recordedHooks: readonly string[] | null,
+  recordedHooks: readonly PinnedHook[] | null,
 ) {
   const roots = yield* SessionRoots;
   const previous = yield* ScopedRef.get(run.steps);
@@ -550,7 +551,8 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
     step.changed ||
     stableStringify(modules) !== stableStringify(state.offeredWith.modules) ||
     state.offeredContext !== sha256(context) ||
-    !equalNames(tools.hooks.identities, state.offeredWith.hooks);
+    stableStringify(tools.hooks.pinned) !==
+      stableStringify(state.offeredWith.hooks);
   return {
     tools,
     base,
@@ -574,7 +576,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
               skills,
               system: system === undefined ? null : sha256(system),
               context: sha256(context),
-              hooks: tools.hooks.identities,
+              hooks: tools.hooks.pinned,
               modules,
             },
           } satisfies RunHistoryDraft,
