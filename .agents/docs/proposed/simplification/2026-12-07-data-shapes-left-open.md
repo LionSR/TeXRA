@@ -46,6 +46,11 @@ fields and the header item's `meta` gone. About 20 lines in five files.
 Held back: `advanceScrollback` takes the meta, and how it compares one to
 decide a header repaint was not read.
 
+Landed 2026-12-08: `advanceScrollback` compares no meta (it inserts the
+header once). The two facts are `ChatProcessFacts`, given to
+`chatScrollback` once and stored on the header item in place of the meta;
+`defaultSessionMeta` is gone.
+
 ## 3. `ExecEnd`'s `NoExit.why` has two values no reader tells apart
 
 `packages/harness/src/utils/system/execUtils.ts`: `'spawn' | 'signal' |
@@ -58,11 +63,16 @@ decide a header repaint was not read.
 Held back: `ExecEnd` is on the `./node` surface. Take it with
 `ExecResult.success`, which is the same type's open item.
 
+Landed 2026-12-08: a failed start is its own case, `NotStarted`, and
+`NoExit` carries no reason (its `stderr` says which). `ExecResult.success`
+is still open.
+
 ## 4. Smaller, each under ten lines
 
 - `SubscriptionOAuthPolicy.notSignedInMessage`
   (`packages/llm/src/oauth/subscriptionCoordinator.ts`) is the same sentence
-  over each policy's `loopback.displayName`.
+  over each policy's `loopback.displayName`. Landed 2026-12-08: the
+  coordinator writes it from the name.
 - `LeanServerInfo`'s error case
   (`packages/texra/src/tools/lean/leanServerInfo.ts`) renames
   `ServerEnd.message` to `errorMessage`; spreading the end instead would

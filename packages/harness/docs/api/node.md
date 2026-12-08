@@ -173,9 +173,11 @@ type ExecEnd =
   | { readonly _tag: 'Exited'; readonly code: number }
   | { readonly _tag: 'TimedOut' }
   | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr' }
-  /** It has no exit code of its own: it could not start, died by a signal,
-   *  or its output could not be read. */
-  | { readonly _tag: 'NoExit'; readonly why: 'spawn' | 'signal' | 'read' };
+  /** It could not start: no cwd, a missing program, a refused spawn. */
+  | { readonly _tag: 'NotStarted' }
+  /** It started but has no exit code of its own: it died by a signal, or
+   *  its output could not be read. `stderr` says which. */
+  | { readonly _tag: 'NoExit' };
 ```
 
 ## ExecResult
@@ -200,8 +202,8 @@ Execute an external command in `cwd` with the workspace env, over the
 process's `ChildProcessSpawner`. Its lines take the caller's log channel.
 
 Never fails: how the command ended (an exit code, a timeout, a max-buffer
-trip, or no exit of its own: a spawn failure or missing cwd, a signal, an
-unreadable stream) is the {@link ExecResult}'s `end`.
+trip, no start at all, or no exit of its own: a signal or an unreadable
+stream) is the {@link ExecResult}'s `end`.
 
 The process lives exactly as long as this call's scope. A deadline, an
 output-limit trip or an interrupted fiber closes that scope, and

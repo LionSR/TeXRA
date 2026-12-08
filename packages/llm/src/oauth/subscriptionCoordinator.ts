@@ -134,7 +134,6 @@ export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
   readonly sessionSchema: Schema.Codec<S, unknown>;
   /** Form token endpoint the token grants go to. */
   readonly tokenEndpoint: OAuthFormEndpoint;
-  readonly notSignedInMessage: string;
   /** The registered loopback callback a browser sign-in binds. */
   readonly loopback: {
     /** Callback ports, tried in order; 0 takes any free port. */

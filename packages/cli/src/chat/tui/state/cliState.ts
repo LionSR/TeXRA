@@ -48,16 +48,12 @@ export interface SessionMeta {
   readonly chat: ChatLaunch;
   readonly model: string;
   readonly modelSource: RunModelDecisionReason;
-  readonly cwd: string;
-  readonly version: string;
 }
 
 const EMPTY_SESSION_META: SessionMeta = {
   chat: { label: '', system: '', tools: [] },
   model: '',
   modelSource: 'builtin-default',
-  cwd: '',
-  version: '',
 };
 
 // ---------------------------------------------------------------------------
@@ -125,8 +121,8 @@ export const chatField = <K extends keyof ChatState>(key: K) =>
   fieldOf(chat, key);
 
 /** Start a new conversation: the chat's state becomes a fresh value, keeping
- *  only `meta` (by default the process's version). */
-export function startChat(nextMeta: SessionMeta = defaultSessionMeta()): void {
+ *  only `meta` (by default an empty one). */
+export function startChat(nextMeta: SessionMeta = EMPTY_SESSION_META): void {
   chat.set(newChatState(nextMeta));
 }
 
@@ -139,15 +135,6 @@ export function patchSessionMeta(patch: Partial<SessionMeta>): void {
 
 export function setCliSessionModelOverride(model: string): void {
   patchSessionMeta({ model, modelSource: 'explicit-override' });
-}
-
-/** Preserve process-session properties across conversation resets. */
-function defaultSessionMeta(): SessionMeta {
-  const current = sessionMeta.get();
-  return {
-    ...EMPTY_SESSION_META,
-    version: current.version,
-  };
 }
 
 // ---------------------------------------------------------------------------
