@@ -7,7 +7,7 @@ import { hasExtension } from '@texra-ai/worldline/schemas';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   CommandDirs,
-  executeCommand,
+  executeOutsideProject,
   existsAtAbsolute,
   IS_WINDOWS,
   whichOnExtendedPath,
@@ -106,10 +106,9 @@ const findToolUncached = Effect.fnUntraced(function* (tool: string) {
   // recursive `//` entry there can walk a large tree for minutes.
   const script = path.basename(tool, '.pl');
   if (TEXMF_SCRIPTS.has(script)) {
-    const result = yield* executeCommand(
+    const result = yield* executeOutsideProject(
       ['kpsewhich', '-format=texmfscripts', `${script}.pl`],
       {
-        cwd: process.cwd(),
         timeout: KPSEWHICH_TIMEOUT_MS,
         quiet: true,
       },

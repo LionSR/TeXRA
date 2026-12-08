@@ -13,6 +13,7 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import {
   executeCommand,
+  executeOutsideProject,
   type ExecuteCommandBaseOptions,
   whichOnExtendedPath,
   type ExecResult,
@@ -54,13 +55,11 @@ function answered(result: ExecResult): boolean {
 }
 
 /**
- * Run one version probe. A probe answers the same from any directory and for
- * any project, so it names the process cwd and no setting slots. An
- * interrupted probe's scope kills the child.
+ * Run one version probe. A probe answers the same for any project, so it
+ * names no setting slots. An interrupted probe's scope kills the child.
  */
 const runProbe = (cmd: string, args: readonly string[]) =>
-  executeCommand([cmd, ...args], {
-    cwd: process.cwd(),
+  executeOutsideProject([cmd, ...args], {
     timeout: 5000,
     quiet: true,
   });

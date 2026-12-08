@@ -1,3 +1,4 @@
+import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { Duration, Effect, Fiber, Schema, Stream } from 'effect';
@@ -83,23 +84,24 @@ const releaseLifeline = (handle: ChildProcessHandle): Effect.Effect<void> =>
 
 /**
  * The complete environment a command runs with: {@link inheritedEnv} on the
- * extended PATH, the caller's overrides, and the
- * project context an agent orients by.
+ * extended PATH, the caller's overrides, and the project context an agent
+ * orients by; a command that runs in no project sees none.
  */
 function commandEnv(
   inherited: Record<string, string>,
-  workspaceRoot: string,
+  project: string | null,
   envOverrides: Record<string, string> | undefined,
 ): Effect.Effect<Record<string, string | undefined>> {
   // withCommandDirs, not a bare `env.PATH =`: on Windows the copy of
   // `process.env` carries the variable as `Path`, so assigning `PATH` would
   // leave both spellings on the environment handed to the shell, and the one
-  // the shell resolves against is then undefined.
+  // the shell resolves against is then undefined. An undefined value is
+  // left off the child's environment.
   return withCommandDirs({
     ...inherited,
     ...envOverrides,
-    PROJECT_DIR: workspaceRoot,
-    PROJECT_NAME: path.basename(workspaceRoot),
+    PROJECT_DIR: project ?? undefined,
+    PROJECT_NAME: project === null ? undefined : path.basename(project),
   });
 }
 
@@ -126,6 +128,8 @@ export interface ExecuteCommandBaseOptions {
    * command entry) instead of the command reaching for an ambient one.
    * `undefined` is the honest answer only where the caller itself
    * has no folder, and it fails the run the same way the ambient miss did.
+   * A command that belongs to no project runs through
+   * {@link executeOutsideProject} instead.
    */
   readonly cwd: string | undefined;
   /**
@@ -381,6 +385,30 @@ const runSpawned = Effect.fnUntraced(function* (
   };
 });
 
+/** Spawn `command` in `options.cwd`, as part of `project` or of none, and
+ *  read how it ended. */
+const execute = Effect.fnUntraced(function* (
+  command: string | string[],
+  options: ExecuteCommandBaseOptions,
+  project: string | null,
+): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
+  const env = yield* commandEnv(yield* inheritedEnv(), project, options.env);
+  if (!options.quiet) {
+    yield* Effect.logDebug(`Running command: ${displayCommand(command)}`);
+  }
+
+  const { outcome, result } = yield* Effect.scoped(
+    runSpawned(command, options, env),
+  );
+  if (outcome._tag === 'SpawnFailed') {
+    if (!options.quiet)
+      yield* Effect.logError(`Error executing command: ${result.stderr}`);
+  } else if (!options.quiet && result.stderr) {
+    yield* Effect.logDebug(`Command stderr: ${result.stderr}`);
+  }
+  return result;
+});
+
 /**
  * Execute an external command in `cwd` with the workspace env, over the
  * process's `ChildProcessSpawner`. Its lines take the caller's log channel.
@@ -403,30 +431,32 @@ export const executeCommand = Effect.fn('executeCommand')(function* (
   command: string | string[],
   options: ExecuteCommandBaseOptions,
 ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
-  const logError = (message: string) =>
-    options.quiet
-      ? Effect.void
-      : Effect.logError(`Error executing command: ${message}`);
   const { cwd } = options;
   if (!cwd) {
-    yield* logError('No workspace path found');
+    if (!options.quiet)
+      yield* Effect.logError(
+        'Error executing command: No workspace path found',
+      );
     return execResult('', 'No workspace path found', {
       _tag: 'NoExit',
       why: 'spawn',
     });
   }
-  const env = yield* commandEnv(yield* inheritedEnv(), cwd, options.env);
-  if (!options.quiet) {
-    yield* Effect.logDebug(`Running command: ${displayCommand(command)}`);
-  }
-
-  const { outcome, result } = yield* Effect.scoped(
-    runSpawned(command, options, env),
-  );
-  if (outcome._tag === 'SpawnFailed') {
-    yield* logError(result.stderr);
-  } else if (!options.quiet && result.stderr) {
-    yield* Effect.logDebug(`Command stderr: ${result.stderr}`);
-  }
-  return result;
+  return yield* execute(command, options, cwd);
 });
+
+/**
+ * {@link executeCommand} for a command that belongs to no project: a version
+ * or lookup probe, or a tool given only absolute paths. It runs in the
+ * system's temporary directory, never the process's own working directory
+ * (`/` for an app started from the Dock) or a project's, and its child sees
+ * no `PROJECT_DIR` or `PROJECT_NAME`.
+ */
+export const executeOutsideProject = Effect.fn('executeOutsideProject')(
+  function* (
+    command: string | string[],
+    options: Omit<ExecuteCommandBaseOptions, 'cwd'>,
+  ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
+    return yield* execute(command, { ...options, cwd: os.tmpdir() }, null);
+  },
+);
