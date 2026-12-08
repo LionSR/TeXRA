@@ -72,6 +72,11 @@ const StepAfterFailureSchema = Schema.Union([
 /** The step a `failed` row records after its attempt. */
 export type StepAfterFailure = typeof StepAfterFailureSchema.Type;
 
+/** Whether `next` sends another attempt without asking anyone (`retry`,
+ *  `unchain`); otherwise the failure ends the turn or asks a person. */
+export const resendsAlone = (next: StepAfterFailure): boolean =>
+  next.kind === 'retry' || next.kind === 'unchain';
+
 /** The canonical call key: `providerCallId`, never null, so a completed
  *  turn cannot carry a call without an identity. */
 const CallIdSchema = Schema.NonEmptyString;

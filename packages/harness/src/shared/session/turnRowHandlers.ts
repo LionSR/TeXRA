@@ -17,7 +17,11 @@
 import { Result } from 'effect';
 
 import { assistantMessageFromResult } from '@texra-ai/llm';
-import { type DispatchFacts, type ScriptCallPayload } from '@shared/schemas';
+import {
+  resendsAlone,
+  type DispatchFacts,
+  type ScriptCallPayload,
+} from '@shared/schemas';
 import { byId, copyById, ownCopy, type BatchCopies } from './runRows';
 import {
   callKey,
@@ -192,11 +196,11 @@ const MESSAGE_HANDLERS: {
       const { next } = p;
       if (next.kind === 'ask' && state.requests[next.requestId] === undefined)
         return outOfOrder(`a failed attempt asks ${next.requestId}`);
-      // A failure that ends the turn or asks; a lost chain is dropped.
-      const asked = next.kind === 'stop' || next.kind === 'ask';
+      // A failure that ends the turn or asks keeps its error; a lost chain
+      // is dropped.
       return Result.succeed({
         ...updated,
-        lastError: asked ? p.error : state.lastError,
+        lastError: resendsAlone(next) ? state.lastError : p.error,
         continuation: next.kind === 'unchain' ? null : state.continuation,
       });
     }),
