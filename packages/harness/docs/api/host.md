@@ -54,23 +54,6 @@ interface ActivationViewSource {
 }
 ```
 
-## AgentError
-
-A runtime failure of the agent layer: a launch that could not be built
-(an agent or tools this build cannot run, a run id already registered).
-
-Host-neutral, so any host can reference it.
-A more specific error should be added only when a concrete thrower and
-catcher exist for it — anything else duplicates the existing
-`ModelFailure` verdict.
-
-```ts
-class AgentError extends Schema.TaggedError<AgentError>()('AgentError', {
-  message: Schema.String,
-  cause: Schema.optional(Schema.Defect()),
-})
-```
-
 ## appSignalStream
 
 `signal`'s payloads, as a stream for a host to run where it holds the
@@ -148,7 +131,7 @@ kept, and a failed deletion is reported while the rest still go. Each
 item's outcome, in listing order.
 
 ```ts
-const deleteStorageInventory: (storageRoot: string, inventory: Pick<StorageInventory, "orphans" | "asides">) => Effect<({ path: string; outcome: "failed"; message: string; } | { path: string; outcome: "kept"; message?: undefined; } | { path: string; outcome: "deleted"; message?: undefined; } | { path: string; outcome: "failed"; message: string; })[], DatabaseReadFailed | PlatformError, FileSystem | GlobalValues | AppNamespace>
+const deleteStorageInventory: (storageRoot: string, inventory: Pick<StorageInventory, "orphans" | "asides">) => Effect<({ path: string; outcome: "deleted"; } | { path: string; outcome: "kept"; } | { path: string; outcome: "failed"; message: string; })[], DatabaseReadFailed | PlatformError, FileSystem | GlobalValues | AppNamespace>
 ```
 
 ## enableableModels
@@ -299,7 +282,7 @@ session's `WorkspaceRoots` is one), so a host acts on the record its
 process opened.
 
 ```ts
-const InstalledPlugins: Readonly<{ readonly origin: (input: string, cwd: string, ref: string | undefined) => Result<PluginOrigin, PluginRequestError>; readonly install: (origin: PluginOrigin, only: readonly string[], env: PluginEnv) => Effect<{ readonly name: string; readonly source: string; readonly path: string; readonly enabled: boolean; readonly description?: string | undefined; readonly commit?: string | undefined; readonly version?: string | undefined; readonly skills?: readonly string[] | undefined; readonly ref?: string | undefined; readonly trust?: { readonly version: string | null; readonly digest: string; } | undefined; }[], PluginError | PluginRequestError, FileSystem | ChildProcessSpawner>; readonly update: (names: readonly string[], env: PluginEnv) => Effect<PluginUpdate[], PluginError | PluginRequestError, FileSystem | ChildProcessSpawner>; readonly remove: (name: string, env: PluginEnv) => Effect<{ name: string; path: string; local: boolean; leftover: boolean; }, PluginError | PluginRequestError, FileSystem>; readonly list: (env: PluginEnv) => Effect<PluginListing[], PluginError, FileSystem>; readonly enable: <E, R>(name: string, env: PluginEnv, confirm: (review: PluginReview) => Effect<boolean, E, R>) => Effect<"enabled" | "declined", PluginError | PluginRequestError | E, FileSystem | R>; readonly review: (name: string, env: PluginEnv) => Effect<{ review: PluginReview; trusted: boolean; enabled: boolean; }, PluginError | PluginRequestError, FileSystem>; readonly disable: (name: string, env: PluginEnv) => Effect<undefined, PluginError | PluginRequestError, never>; readonly loaded: (env: Pick<PluginEnv, "globalState">) => Effect<{ readonly name: string; readonly source: string; readonly path: string; readonly enabled: boolean; readonly description?: string | undefined; readonly commit?: string | undefined; readonly version?: string | undefined; readonly skills?: readonly string[] | undefined; readonly ref?: string | undefined; readonly trust?: { readonly version: string | null; readonly digest: string; } | undefined; }[], never, FileSystem>; readonly describeHook: (hook: ConfiguredHook) => Effect<string, never, never>; readonly describeNative: (provides: readonly string[]) => string; }>
+const InstalledPlugins: Readonly<{ readonly origin: (input: string, cwd: string, ref: string | undefined) => Result<PluginOrigin, PluginRequestError>; readonly install: (origin: PluginOrigin, only: readonly string[], env: PluginEnv) => Effect<{ readonly name: string; readonly source: string; readonly path: string; readonly enabled: boolean; readonly description?: string | undefined; readonly commit?: string | undefined; readonly version?: string | undefined; readonly skills?: readonly string[] | undefined; readonly ref?: string | undefined; readonly trust?: { readonly version: string | null; readonly digest: string; } | undefined; }[], PluginError | PluginRequestError, FileSystem | ChildProcessSpawner>; readonly update: (names: readonly string[], env: PluginEnv) => Effect<PluginUpdate[], PluginError | PluginRequestError, FileSystem | ChildProcessSpawner>; readonly remove: (name: string, env: PluginEnv) => Effect<{ name: string; path: string; local: boolean; leftover: boolean; }, PluginError | PluginRequestError, FileSystem>; readonly list: (names: readonly string[], env: PluginEnv) => Effect<PluginListing[], PluginError | PluginRequestError, FileSystem>; readonly enable: <E, R>(name: string, env: PluginEnv, confirm: (review: { readonly plugin: string; readonly digest: string; readonly path: string; readonly review: readonly string[]; readonly native: boolean; readonly version?: string | undefined; }) => Effect<boolean, E, R>) => Effect<"enabled" | "declined", PluginError | PluginRequestError | E, FileSystem | R>; readonly disable: (name: string, env: PluginEnv) => Effect<undefined, PluginError | PluginRequestError, never>; readonly loaded: (env: Pick<PluginEnv, "globalState">) => Effect<{ readonly name: string; readonly source: string; readonly path: string; readonly enabled: boolean; readonly description?: string | undefined; readonly commit?: string | undefined; readonly version?: string | undefined; readonly skills?: readonly string[] | undefined; readonly ref?: string | undefined; readonly trust?: { readonly version: string | null; readonly digest: string; } | undefined; }[], never, FileSystem>; readonly describeHook: (hook: ConfiguredHook) => Effect<string, never, never>; readonly describeNative: (provides: readonly string[]) => string; }>
 ```
 
 ## listRunGeneratedFiles
@@ -585,30 +568,36 @@ class PluginError extends Schema.TaggedError<PluginError>()(
 
 ## PluginListing
 
-One installed plugin as a listing reports it.
+One installed plugin as a listing reports it: read now, with what it
+carries and whether the user trusts it as it is, or unreadable, with
+why and nothing a read would have found.
 
 ```ts
-interface PluginListing extends InstalledPlugin {
-  readonly skillCount: number;
-  readonly commandCount: number;
-  readonly agentCount: number;
-  /** The programs it carries, by the name each is started by. */
-  readonly programs: readonly string[];
-  /** Its MCP servers' names, as its tools carry them. */
-  readonly mcpServers: readonly string[];
-  /** Its native entry, as its file declares it. */
-  readonly native: NativeEntry | null;
-  /** Whether the user trusts it as it is now. */
-  readonly trusted: boolean;
-  /** Its command hooks, and the configured ones the harness does not run. */
-  readonly hooks: readonly ConfiguredHook[];
-  readonly unsupportedHooks: readonly string[];
-  /** Code components, which keep it from being enabled (LSP servers). */
-  readonly code: readonly string[];
-  readonly ignored: readonly string[];
-  /** Why the plugin cannot be read now, when it cannot. */
-  readonly problem?: string;
-}
+type PluginListing =
+  | (InstalledPlugin & {
+      readonly skillCount: number;
+      readonly commandCount: number;
+      readonly agentCount: number;
+      /** The programs it carries, by the name each is started by. */
+      readonly programs: readonly string[];
+      /** Its MCP servers' names, as its tools carry them. */
+      readonly mcpServers: readonly string[];
+      /** Its native entry, as its file declares it. */
+      readonly native: NativeEntry | null;
+      /** Whether the user trusts it as it is now. */
+      readonly trusted: boolean;
+      /** Its command hooks, and the configured ones the harness does not
+       *  run. */
+      readonly hooks: readonly ConfiguredHook[];
+      readonly unsupportedHooks: readonly string[];
+      /** Code components, which keep it from being enabled (LSP servers). */
+      readonly code: readonly string[];
+      readonly ignored: readonly string[];
+    })
+  | (InstalledPlugin & {
+      /** Why the plugin cannot be read now. */
+      readonly problem: string;
+    });
 ```
 
 ## PluginOrigin
@@ -633,26 +622,6 @@ class PluginRequestError extends Schema.TaggedError<PluginRequestError>()(
     message: Schema.String,
   },
 )
-```
-
-## PluginReview
-
-What enabling a plugin asks the user to trust.
-
-```ts
-interface PluginReview {
-  readonly name: string;
-  readonly version: string | null;
-  /** The digest trusting it records. */
-  readonly digest: string;
-  /** Its folder. */
-  readonly path: string;
-  /** What the plugin declares, one line each, for the prompt. */
-  readonly lines: readonly string[];
-  /** Its native entry, which runs inside the process once trusted: only a
-   *  person's own answer trusts it. */
-  readonly native: NativeEntry | null;
-}
 ```
 
 ## PluginUpdate
@@ -860,24 +829,7 @@ tools (its script is all it runs). Fails for a program no plugin
 registers now.
 
 ```ts
-const programLaunch: (name: string, args: Readonly<Record<string, Json>>, roots: Pick<WorkspaceRoots, "storage">) => Effect<{ label: string; script: { kind: "program"; name: string; args: Readonly<Record<string, Json>>; }; }, ProgramNotRegistered, FileSystem | AppState | ToolRegistry>
-```
-
-## ProgramNotRegistered
-
-A run names a program no plugin offers: an earlier build's run, one of
-a plugin this process does not load, or one read from a file that is
-not loaded now (`withheld` says why).
-
-```ts
-class ProgramNotRegistered extends Schema.TaggedError<ProgramNotRegistered>()(
-  'ProgramNotRegistered',
-  {
-    name: Schema.String,
-    registered: Schema.Array(Schema.String),
-    withheld: Schema.Array(Schema.String),
-  },
-)
+const programLaunch: (name: string, args: Readonly<Record<string, Json>>, roots: Pick<WorkspaceRoots, "storage">) => Effect<{ label: string; script: { kind: "program"; name: string; args: Readonly<Record<string, Json>>; }; }, LaunchRefused, FileSystem | AppState | ToolRegistry>
 ```
 
 ## programsNow
