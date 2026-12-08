@@ -24,7 +24,9 @@ import {
   NATIVE_ENTRY_FILE,
 } from '@common/plugins/nativeEntry';
 import {
+  enableAsRead,
   installedPluginId,
+  readRecordedPlugin,
   type PluginListing,
   type PluginReview,
 } from '@common/plugins/pluginTrust';
@@ -235,19 +237,19 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       );
     }
     case 'enable': {
-      const shown: string[] = [];
-      // Native code a person trusted and then disabled is loaded again
-      // only on a person's own answer, as it was first trusted: a run's
-      // policy or grants never turn it back on. `enable` asks below when
-      // the plugin is not trusted as it is.
-      const now = yield* InstalledPlugins.review(input.name, roots).pipe(
+      const now = yield* readRecordedPlugin(input.name, roots).pipe(
         Effect.catchTags({ PluginError: fail, PluginRequestError: fail }),
       );
-      if (now.review.native !== null && now.trusted && !now.enabled) {
-        yield* trusted(call, now.review);
-        shown.push(...now.review.lines);
-      }
-      yield* InstalledPlugins.enable(input.name, roots, (review) => {
+      // Native code a person trusted and then disabled is loaded again
+      // only on a person's own answer, as it was first trusted: a run's
+      // policy or grants never turn it back on, so the enable takes it as
+      // not trusted and asks.
+      const asRead =
+        now.plugin.native !== null && !now.record.enabled
+          ? { ...now, trusted: false }
+          : now;
+      const shown: string[] = [];
+      yield* enableAsRead(asRead, roots, (review) => {
         shown.push(...review.lines);
         return trusted(call, review);
       }).pipe(
