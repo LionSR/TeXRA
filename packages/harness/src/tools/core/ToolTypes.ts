@@ -131,7 +131,8 @@ export interface ITool<E = Error, R = never> {
    * prefix through it, as it was. The tool that has one is the script tool,
    * which reaches nothing but the run's other tools and its own agent: a
    * child is offered it, and its script-only functions, whatever its parent
-   * was.
+   * was. It is read only at a step that offers that tool, which the step
+   * asks by its name, never by this field.
    */
   readonly describe?: (
     declared: readonly Pick<ITool, 'definition' | 'scriptGlobal' | 'lane'>[],
