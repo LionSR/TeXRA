@@ -22,6 +22,7 @@ import { modelFailureText } from '@ui/copy/modelAccess';
 import {
   pluginTrustFacts,
   pluginTrustLines,
+  proposalAsk,
   REQUEST_ASK,
   WORKING_DIRECTORY_LABEL,
 } from '@ui/copy/requestCards';
@@ -176,7 +177,7 @@ function agentProposalApprovalSummary(
       ...instructionLines.map((line) => `  ${line}`),
     ].join('\n');
   return [
-    `${REQUEST_ASK.proposal(proposal.task)} ${proposal.label} (${agentProposalLabel(proposal)})`,
+    `${proposalAsk(proposal)} (${agentProposalLabel(proposal)})`,
     `Model: ${modelSelectionLabel(proposal.model)}`,
     ...definedAgentLines(proposal, promptLines),
     ...(workingDirectory
