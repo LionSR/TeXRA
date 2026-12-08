@@ -181,11 +181,14 @@ const pluginInstallCommand = cliCommand('install', {
     const only = input.plugin;
     return withPluginEnv((env) =>
       InstalledPlugins.install(origin.success, only, env).pipe(
+        // An install that added nothing lists nothing: no names means all.
         Effect.flatMap((added) =>
-          InstalledPlugins.list(
-            added.map(({ name }) => name),
-            env,
-          ),
+          added.length === 0
+            ? Effect.succeed([])
+            : InstalledPlugins.list(
+                added.map(({ name }) => name),
+                env,
+              ),
         ),
         Effect.flatMap((installed) =>
           emitCliResult(

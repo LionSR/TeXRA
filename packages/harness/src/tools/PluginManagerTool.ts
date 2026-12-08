@@ -301,7 +301,7 @@ export const PluginManagerTool = defineTool({
   description: `Manage the plugins you load: list them, install one, and enable, disable or remove one. A plugin is a folder that can carry skills, agents, programs, MCP servers, hooks, and a native module: \`${NATIVE_ENTRY_FILE}\` at its root, which runs inside this process and adds tools, services and a section of your instructions. Each call of a native module's tool asks under the approval policy, as an MCP server's tool does, whatever the tool declares, and is stopped after ${Duration.toSeconds(THIRD_PARTY_CALL_TIMEOUT)} seconds; a call that fails ends alone, its error naming the plugin.
 
 Commands:
-- \`list\` (the default) answers every installed plugin: whether it is enabled, whether it is trusted as it is now, and what it carries.
+- \`list\` (the default) answers every installed plugin: whether it is enabled, whether it is trusted as it is now, and what it carries. A plugin that cannot be read is listed with why, and nothing else.
 - \`install\` takes \`source\`: a plugin folder, a git URL, or github.com/<owner>/<repo>[@ref]. It records the plugin disabled; nothing in it runs.
 - \`enable\` takes \`name\`. Unless the user already trusts the plugin as it is, they are shown what it carries and asked to trust it; once they do, it loads. Any later edit to it withdraws it until it is enabled and trusted again. Enabling a plugin with a native module always asks the user, whatever the approval policy, even one they trusted before and disabled; where no user can be asked, it fails and the user enables it themselves.
 - \`disable\` takes \`name\`: it stays installed and trusted, and loads nothing. The user is asked first.
