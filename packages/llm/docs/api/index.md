@@ -349,11 +349,11 @@ const EFFORT_SCALE: readonly ReasoningEffort[]
 ## endpointViolation
 
 What keeps `endpoint` from being an origin's endpoint, or null: it must be
-a URL of scheme, host and path only. The origin is written into durable
-rows that are never scrubbed, and a URL check alone accepts
-`user:key@host`, `?api-key=` and `#api-key=` alike. The answer names the
-scheme, host and path and the parts that are not allowed, never the
-endpoint itself.
+a URL that carries no userinfo, query string or fragment. The origin is
+written into durable rows that are never scrubbed, and a URL check alone
+accepts `user:key@host`, `?api-key=` and `#api-key=` alike. The answer
+names the scheme, host and path and the parts that are not allowed, never
+the endpoint itself.
 
 ```ts
 function endpointViolation(endpoint: string): string | null
