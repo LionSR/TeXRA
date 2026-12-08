@@ -22,8 +22,7 @@ import type { HostFailed } from '@texra/hosts/uiHosts';
 
 const CHANNEL = 'approval.tempFiles';
 
-/** Write one staged diff side; a failure is the host's, named by the side,
- *  like the directory the host created for it. */
+/** Write one staged diff side; a failure is the host's, named by the side. */
 const writeSide = (
   fs: FileSystem.FileSystem,
   side: 'original' | 'proposed',
