@@ -328,7 +328,6 @@ export const xaiPolicy = (
       clientId: XAI_CLIENT_ID,
       tokenResponseSchema: XaiTokenResponseSchema,
     }),
-    notSignedInMessage: 'Not signed in with Grok. Run sign-in first.',
     loopback: Object.freeze({
       ports: [XAI_CALLBACK_PORT],
       callbackPath: XAI_CALLBACK_PATH,

@@ -329,7 +329,6 @@ export const chatgptPolicy = (
       tokenResponseSchema: SubscriptionTokenResponseSchema,
       params: Object.freeze({ resource: CHATGPT_RESOURCE }),
     }),
-    notSignedInMessage: 'Not signed in with ChatGPT. Run sign-in first.',
     loopback: Object.freeze({
       ports: CHATGPT_CALLBACK_PORTS,
       callbackPath: CHATGPT_CALLBACK_PATH,
