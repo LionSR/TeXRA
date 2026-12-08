@@ -88,7 +88,7 @@ const readNow = Effect.fnUntraced(function* (
   return { record, plugin, key, runs, trusted };
 });
 /** A recorded plugin as `readNow` read it. */
-export type PluginNow = Effect.Success<ReturnType<typeof readNow>>;
+type PluginNow = Effect.Success<ReturnType<typeof readNow>>;
 
 /** The per-install key env values are digested under, as a plugin error. */
 const envKeyOf = (stores: Pick<SettingsStores, 'globalState'>) =>
