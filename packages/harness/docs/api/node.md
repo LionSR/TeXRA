@@ -258,6 +258,16 @@ nothing to show for it.
 function existsAtAbsolute(target: string): boolean
 ```
 
+## expandHome
+
+`input` with a leading `~` read as `home`, as a shell reads it: `~` alone
+or followed by a separator (`/` everywhere, a backslash on Windows too);
+any other spelling unchanged.
+
+```ts
+function expandHome(input: string, home: string): string
+```
+
 ## FileSecrets
 
 A host's handle on the credential directory. `onChanged` is told "re-read
@@ -299,15 +309,24 @@ class GlobalDatabase extends Context.Service<
 
 ## homeDirectory
 
-The user's home directory, or `undefined` where none resolves.
-`os.homedir()` throws a SystemError (UV_ENOENT) where it cannot be
-determined (a uid with no passwd entry and no `HOME`: containers, CI, some
-remote setups), and can return an empty string. Every file the caller would
-read under the home directory is then skipped, so the failure is logged at
-warn rather than read as "no such file".
+The user's home directory, or `undefined` where none resolves
+({@link readHomeDirectory}). Every file the caller would read under the
+home directory is then skipped, so the failure is logged at warn rather
+than read as "no such file".
 
 ```ts
 const homeDirectory: Effect.Effect<string | undefined>
+```
+
+## HomeDirectoryUnresolved
+
+The operating system named no home directory for this user.
+
+```ts
+class HomeDirectoryUnresolved extends Schema.TaggedError<HomeDirectoryUnresolved>()(
+  'HomeDirectoryUnresolved',
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
+)
 ```
 
 ## inheritedEnv
@@ -691,6 +710,22 @@ deletion walkers, where a refused answer is the safe one.
 
 ```ts
 const readDirectoryTypedTolerant: (target: string) => Effect<(readonly [string, Type])[], PlatformError, FileSystem | Path>
+```
+
+## readHomeDirectory
+
+The user's home directory, read now, or why none resolves.
+`os.homedir()` throws a SystemError (UV_ENOENT) where it cannot be
+determined (a uid with no passwd entry and no `HOME`: containers, CI, some
+remote setups), and can return an empty string. The one read of it: a
+synchronous caller (a redaction, a display) reads this, an Effect caller
+{@link homeDirectory}.
+
+```ts
+function readHomeDirectory(): Result.Result<
+  string,
+  HomeDirectoryUnresolved
+>
 ```
 
 ## readNormalizedFile
