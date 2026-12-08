@@ -38,7 +38,8 @@ export const TokenUsageStatsSchema = Schema.Struct({
   cost: NonNegativeFiniteSchema,
   /** Prompt tokens read from the provider's cache. */
   cachedInputTokens: Schema.optional(NonNegativeIntSchema),
-  /** Prompt tokens billed at the full input rate: input minus cache reads. */
+  /** Prompt tokens the cache did not serve: input minus cache reads, so
+   *  cache writes included. */
   cacheMissInputTokens: Schema.optional(NonNegativeIntSchema),
   /** Prompt tokens written to the provider's cache (Anthropic). */
   cacheWriteTokens: Schema.optional(NonNegativeIntSchema),
