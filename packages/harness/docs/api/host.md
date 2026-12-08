@@ -54,23 +54,6 @@ interface ActivationViewSource {
 }
 ```
 
-## AgentError
-
-A runtime failure of the agent layer: a launch that could not be built
-(an agent or tools this build cannot run, a run id already registered).
-
-Host-neutral, so any host can reference it.
-A more specific error should be added only when a concrete thrower and
-catcher exist for it — anything else duplicates the existing
-`ModelFailure` verdict.
-
-```ts
-class AgentError extends Schema.TaggedError<AgentError>()('AgentError', {
-  message: Schema.String,
-  cause: Schema.optional(Schema.Defect()),
-})
-```
-
 ## appSignalStream
 
 `signal`'s payloads, as a stream for a host to run where it holds the
@@ -860,24 +843,7 @@ tools (its script is all it runs). Fails for a program no plugin
 registers now.
 
 ```ts
-const programLaunch: (name: string, args: Readonly<Record<string, Json>>, roots: Pick<WorkspaceRoots, "storage">) => Effect<{ label: string; script: { kind: "program"; name: string; args: Readonly<Record<string, Json>>; }; }, ProgramNotRegistered, FileSystem | AppState | ToolRegistry>
-```
-
-## ProgramNotRegistered
-
-A run names a program no plugin offers: an earlier build's run, one of
-a plugin this process does not load, or one read from a file that is
-not loaded now (`withheld` says why).
-
-```ts
-class ProgramNotRegistered extends Schema.TaggedError<ProgramNotRegistered>()(
-  'ProgramNotRegistered',
-  {
-    name: Schema.String,
-    registered: Schema.Array(Schema.String),
-    withheld: Schema.Array(Schema.String),
-  },
-)
+const programLaunch: (name: string, args: Readonly<Record<string, Json>>, roots: Pick<WorkspaceRoots, "storage">) => Effect<{ label: string; script: { kind: "program"; name: string; args: Readonly<Record<string, Json>>; }; }, LaunchRefused, FileSystem | AppState | ToolRegistry>
 ```
 
 ## programsNow
