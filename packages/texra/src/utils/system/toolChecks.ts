@@ -13,7 +13,7 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import {
   executeCommand,
-  executeOutsideProject,
+  probeVersion,
   type ExecuteCommandBaseOptions,
   whichOnExtendedPath,
   type ExecResult,
@@ -44,26 +44,6 @@ export class ToolMissing extends Schema.TaggedError<ToolMissing>()(
   }
 }
 
-/** Whether a probe answered: exit 0, or version-like output (some tools
- *  exit non-zero for their version flag but still print it). */
-function answered(result: ExecResult): boolean {
-  return (
-    result.success ||
-    /\d+\.\d+/.test(result.stdout) ||
-    /\d+\.\d+/.test(result.stderr)
-  );
-}
-
-/**
- * Run one version probe. A probe answers the same for any project, so it
- * names no setting slots. An interrupted probe's scope kills the child.
- */
-const runProbe = (cmd: string, args: readonly string[]) =>
-  executeOutsideProject([cmd, ...args], {
-    timeout: 5000,
-    quiet: true,
-  });
-
 /**
  * Whether `tool` answers the version probe `args`, spawned directly or at the
  * path `findCommand` resolves. Every call spawns, so a status surface reports
@@ -80,12 +60,16 @@ export const probeCommand = Effect.fn('toolChecks.probeCommand')(function* (
   args: readonly string[],
 ): Effect.fn.Return<boolean, never, ChildProcessSpawner> {
   return yield* Effect.gen(function* () {
-    let result = yield* runProbe(tool, args);
-    if (answered(result)) return true;
+    let { answered, result } = yield* probeVersion([tool, ...args]);
+    if (answered) return true;
     const fallback = yield* findCommand(tool);
     if (fallback) {
-      result = yield* runProbe(fallback.command, [...fallback.args, ...args]);
-      if (answered(result)) return true;
+      ({ answered, result } = yield* probeVersion([
+        fallback.command,
+        ...fallback.args,
+        ...args,
+      ]));
+      if (answered) return true;
     }
     yield* Effect.logInfo(
       `Tool '${tool}' not detected. Last result: ${result.end._tag === 'Exited' ? `exitCode=${result.end.code}` : result.end._tag}, ` +

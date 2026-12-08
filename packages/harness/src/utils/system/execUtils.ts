@@ -460,3 +460,30 @@ export const executeOutsideProject = Effect.fn('executeOutsideProject')(
     return yield* execute(command, { ...options, cwd: os.tmpdir() }, null);
   },
 );
+
+/**
+ * Run the version command `command` outside any project, quietly and for at
+ * most five seconds: whether it answered (it exited 0, or printed a version,
+ * since some tools exit non-zero for their version command), and how it
+ * ended. The one reading of "this tool is installed" a probe makes.
+ */
+export const probeVersion = Effect.fn('probeVersion')(function* (
+  command: readonly string[],
+): Effect.fn.Return<
+  { readonly answered: boolean; readonly result: ExecResult },
+  never,
+  ChildProcessSpawner
+> {
+  const result = yield* executeOutsideProject([...command], {
+    timeout: 5000,
+    quiet: true,
+  });
+  const printsVersion = (text: string) => /\d+\.\d+/.test(text);
+  return {
+    answered:
+      result.success ||
+      printsVersion(result.stdout) ||
+      printsVersion(result.stderr),
+    result,
+  };
+});

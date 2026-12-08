@@ -11,7 +11,7 @@ import { withLogChannel } from '@logger/effectLog';
 import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { executeOutsideProject } from '@utils/system/execUtils';
+import { executeOutsideProject, probeVersion } from '@utils/system/execUtils';
 
 const CHANNEL = 'ImgUtils';
 
@@ -23,18 +23,6 @@ const IMAGE_TOOL_COMMANDS = {
 } as const;
 /** One of the two interchangeable image processors. */
 type ImageTool = keyof typeof IMAGE_TOOL_COMMANDS;
-
-/** Whether `command` answers: it exits 0, or prints a version (some tools
- *  exit non-zero for their version command). */
-const answers = (command: readonly string[]) =>
-  Effect.map(
-    executeOutsideProject([...command], {
-      timeout: 5000,
-      quiet: true,
-    }),
-    (result) =>
-      result.success || /\d+\.\d+/.test(result.stdout + result.stderr),
-  );
 
 /** The image processor found, kept for the process: every image resize and
  *  PDF conversion asks, and each probe spawns two processes. A miss is not
@@ -59,7 +47,10 @@ const detectImageTool = Effect.fn('img.detectImageTool')(
     if (kept !== undefined) return kept;
     const [hasMagick, hasGm] = yield* Effect.all(
       (['magick', 'gm'] as const).map((tool) =>
-        answers(IMAGE_TOOL_COMMANDS[tool]),
+        Effect.map(
+          probeVersion(IMAGE_TOOL_COMMANDS[tool]),
+          ({ answered }) => answered,
+        ),
       ),
       { concurrency: 'unbounded' },
     );
