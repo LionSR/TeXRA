@@ -1,19 +1,10 @@
 // Third-party imports
-import { Cause, Effect, Result, Schema, type Scope } from 'effect';
+import { Effect, Result, Schema, type Scope } from 'effect';
 
 // Local imports
 import type { ITool, ToolCommand } from '@tools/core/ToolTypes';
-import { logFailure } from '@logger/effectLog';
-import {
-  ToolError,
-  type ToolCard,
-  type ToolDefinition,
-  type ToolResult,
-} from '@shared/schemas';
-import { findStorageWriteError } from '@shared/session/runHistory';
+import type { ToolCard, ToolDefinition, ToolResult } from '@shared/schemas';
 import { executed, type ToolAnswer } from '@tools/core/result';
-
-const CHANNEL = 'tools';
 
 /**
  * A defined tool: plain data plus a `call` that validates its input. An
@@ -71,9 +62,8 @@ export type DefineToolOptions<
 
 /**
  * Define a tool: validate the model's input against `schema` and run
- * `execute`. Every failure propagates; the run loop's dispatch turns an
- * ordinary one into the call's error result, and a defect that is not a
- * `ToolError` is logged here as the tool's crash.
+ * `execute`. Every failure propagates: the run loop's dispatch turns it
+ * into the call's error result, and logs a defect as the tool's crash.
  *
  * A tool whose `execute` succeeds with a `ToolResult` carrying a `value`
  * hands a script that value in place of `{ output, summary }`; `returns`
@@ -119,18 +109,6 @@ export function defineTool<
           Effect.map((result): ToolResult =>
             typeof result === 'string' ? executed(result) : result,
           ),
-          // A defect that is not the tool's own failure is a bug in the
-          // tool: the model reads it as a failed call, so the log keeps its
-          // cause, or nothing would.
-          Effect.tapCause((cause) => {
-            const error = Cause.squash(cause);
-            return !Cause.hasDies(cause) ||
-              Cause.hasInterrupts(cause) ||
-              findStorageWriteError(cause) ||
-              error instanceof ToolError
-              ? Effect.void
-              : logFailure(CHANNEL, `Tool ${name} crashed`)(error);
-          }),
         ),
       ),
   };
