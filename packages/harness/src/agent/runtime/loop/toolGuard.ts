@@ -232,13 +232,9 @@ const rejection = Effect.fn('toolUse.guard')(function* (
   // `'unknown'`: the executor can name none, so the prompt names none rather
   // than a directory the approved command may not run in, and the call's own
   // directory is not read at all; a call with no command spelling runs in no
-  // directory either. Otherwise the call's working directory when it named
-  // one and the workspace otherwise, which is what a shell-shaped tool runs
-  // in.
-  const cwd =
-    declared && declared.cwd !== 'unknown'
-      ? (call.env.workingDirectory ?? call.env.roots.workspace)
-      : undefined;
+  // directory either. Otherwise the directory the call works in, which is
+  // what a shell-shaped tool runs in.
+  const cwd = declared && declared.cwd !== 'unknown' ? call.env.cwd : undefined;
 
   return yield* commandApproval(call.env.run.runId, call.requests, hook, {
     command,

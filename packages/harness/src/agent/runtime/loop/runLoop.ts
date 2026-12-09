@@ -397,7 +397,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
               // and stores its base text.
               const step = yield* stepFor(run, opening, false, (offered) =>
                 buildOpeningSystemPrompt(run.config.system, {
-                  cwd: run.workingDirectory ?? roots.workspace ?? '.',
+                  cwd: run.cwd,
                   roots,
                   textOnly: bound.textOnly,
                   offered,

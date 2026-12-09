@@ -85,9 +85,9 @@ export const buildOpeningSystemPrompt = Effect.fn('prompt.openingSystem')(
   function* (
     system: string,
     options: {
-      /** The run's working directory (else its workspace, else `.`), which
-       *  `<workspace_info>` states. */
-      cwd: string;
+      /** The directory the run works in, which `<workspace_info>` states
+       *  when it is not the workspace folder. */
+      cwd: string | undefined;
       /** The run's session roots: the workspace whose `AGENTS.md` and
        *  `<workspace_info>` it reads, the storage root whose `AGENTS.md`
        *  is the person's own, and the setting slots the `<workspace_info>`

@@ -258,7 +258,7 @@ const executeBashTool = Effect.fn('executeBashTool')(function* (
   input: BashInput,
 ) {
   const toolCall = yield* ToolContext;
-  const cwd = toolCall.env.workingDirectory ?? toolCall.env.roots.workspace;
+  const { cwd } = toolCall.env;
 
   // A background shell delivers its result as a follow-up message; a
   // one-shot run has no later turn to take it, so there the command runs in

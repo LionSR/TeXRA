@@ -85,7 +85,7 @@ const getGitInfo = Effect.fn(function* (workspaceRoot: string) {
  */
 export const buildWorkspaceInfoBlock = Effect.fn(function* (
   wsPath: string | undefined,
-  cwd: string,
+  cwd: string | undefined,
   offered: readonly string[],
 ) {
   const platform = getPlatformLabel();
@@ -96,7 +96,7 @@ export const buildWorkspaceInfoBlock = Effect.fn(function* (
   const lines: string[] = [];
 
   if (wsPath) lines.push(`Workspace: ${escapeTextStrict(wsPath)}`);
-  if (cwd !== (wsPath ?? '.'))
+  if (cwd !== undefined && cwd !== wsPath)
     lines.push(`Working directory: ${escapeTextStrict(cwd)}`);
 
   lines.push(`Platform: ${escapeTextStrict(platform)}`);

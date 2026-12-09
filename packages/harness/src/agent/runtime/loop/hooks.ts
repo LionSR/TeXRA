@@ -215,12 +215,9 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
   );
 });
 
-/** The directory `run`'s hooks and their file paths are relative to. */
-const cwdOf = (run: AgentRunShape) =>
-  Effect.map(
-    SessionRoots,
-    ({ workspace }) => run.workingDirectory ?? workspace ?? '',
-  );
+/** The directory `run`'s hooks and their file paths are relative to: the
+ *  hook input's `cwd` is a string, empty when the run works in none. */
+const cwdOf = (run: AgentRunShape) => run.cwd ?? '';
 
 /** The fields every event's input carries for `run`: its root run's id as
  *  the session (the top of its parent's attached ancestry, read from the
@@ -248,7 +245,7 @@ const inputBase = Effect.fn('inputBase')(function* (run: AgentRunShape) {
   const root = above.at(-1) ?? parent ?? run.runId;
   return {
     session_id: root,
-    cwd: yield* cwdOf(run),
+    cwd: cwdOf(run),
     permission_mode: (yield* workAutoApproved(run.runId))
       ? ('bypassPermissions' as const)
       : ('default' as const),
@@ -418,7 +415,7 @@ export function stepHooks(
       responseId: string,
       issued: unknown,
     ) {
-      const cwd = yield* cwdOf(run);
+      const cwd = cwdOf(run);
       const claude = claudeToolCall(call.toolName, issued, (file) =>
         typeof file === 'string' ? path.resolve(cwd, file.trim()) : file,
       );
