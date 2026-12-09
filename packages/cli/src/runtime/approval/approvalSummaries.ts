@@ -42,10 +42,6 @@ const TOOL_EDIT_APPROVAL_DIFF_MAX_LINE_CHARS = 240;
 const AGENT_PROPOSAL_INSTRUCTION_MAX_CHARS = 6_000;
 const AGENT_PROPOSAL_INSTRUCTION_MAX_LINES = 40;
 
-/** What a proposal launches, as its approval copy names it. */
-export const agentProposalLabel = (
-  proposal: Pick<AgentProposalRequest, 'task'>,
-): string => (proposal.task ? 'program' : 'agent');
 const AGENT_PROPOSAL_INSTRUCTION_MAX_LINE_CHARS = 240;
 const AGENT_PROPOSAL_FILE_GROUP_MAX_FILES = 10;
 
@@ -177,8 +173,7 @@ function agentProposalApprovalSummary(
       ...instructionLines.map((line) => `  ${line}`),
     ].join('\n');
   return [
-    `${proposalAsk(proposal)} (${agentProposalLabel(proposal)})`,
-    `Model: ${modelSelectionLabel(proposal.model)}`,
+    proposalAsk(proposal),
     ...definedAgentLines(proposal, promptLines),
     ...(workingDirectory
       ? [`${WORKING_DIRECTORY_LABEL}: ${workingDirectory}`]

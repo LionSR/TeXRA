@@ -5,6 +5,7 @@
  * from here, so one request is not worded three ways. What an answer sends
  * is `REQUEST_ACTIONS`' (`@texra/shared/session/surfaceDecision`).
  */
+import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import {
   REQUEST_ACTIONS,
   type RequestDecline,
@@ -109,16 +110,19 @@ export const REQUEST_ASK = Object.freeze({
   /** The words before the proposed agent: an agent launched on a task
    *  runs it; any other is delegated one. */
   proposal: (task: boolean): string => (task ? 'Run' : 'Delegate a task to'),
+  /** The words after the proposed agent: the model it would run on. */
+  proposalModel: (model: string): string => `on ${modelSelectionLabel(model)}`,
   /** A failed model call the user may retry, naming its model. */
   retry: (model: string): string =>
     `The request to ${getModelLabel(model)} failed`,
 });
 
 /** A proposal's ask as plain text: a script's request names the script,
- *  any other proposal the agent it starts (`Delegate a task to drafter`). */
+ *  any other proposal the agent it starts and its model (`Delegate a task
+ *  to drafter on GPT-5`). */
 export const proposalAsk = (
-  proposal: Pick<AgentProposalRequest, 'script' | 'task' | 'label'>,
+  proposal: Pick<AgentProposalRequest, 'script' | 'task' | 'label' | 'model'>,
 ): string =>
   proposal.script
     ? SCRIPT_REQUEST_COPY.title(proposal.script)
-    : `${REQUEST_ASK.proposal(proposal.task)} ${proposal.label}`;
+    : `${REQUEST_ASK.proposal(proposal.task)} ${proposal.label} ${REQUEST_ASK.proposalModel(proposal.model)}`;
