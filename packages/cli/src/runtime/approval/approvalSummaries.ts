@@ -20,7 +20,7 @@ import { hiddenRowsText } from '@cli/tui/overflowText';
 import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
 import { modelFailureText } from '@ui/copy/modelAccess';
 import {
-  pluginTrustFacts,
+  pluginTrustAsk,
   pluginTrustLines,
   proposalAsk,
   REQUEST_ASK,
@@ -235,10 +235,9 @@ export function formatBashApprovalSummary(payload: BashRequest): string {
 /** What trusting a plugin asks: its name and version, a warning when it
  *  carries native code, where it is, and the whole review. */
 export function formatPluginTrustSummary(payload: PluginTrustRequest): string {
-  return [
-    `${REQUEST_ASK.pluginTrust} ${pluginTrustFacts(payload).plugin}:`,
-    ...pluginTrustLines(payload),
-  ].join('\n');
+  return [`${pluginTrustAsk(payload)}:`, ...pluginTrustLines(payload)].join(
+    '\n',
+  );
 }
 
 /** What a tool edit's prompt shows: its diff's label (the tool, the file

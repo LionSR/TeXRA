@@ -17,6 +17,7 @@ import {
   type PluginTrustRequest,
   type RequestPayload,
 } from '@texra-ai/worldline/schemas';
+import { pluginNameWithVersion } from '@ui/copy/plugins';
 import { SCRIPT_REQUEST_COPY } from '@ui/copy/scriptRequest';
 
 /** The primary answer's word, by what it sends; a kind answered from a
@@ -50,9 +51,7 @@ export function requestDeclineLabel(kind: RequestPayload['kind']): string {
 export const pluginTrustFacts = (
   request: Pick<PluginTrustRequest, 'plugin' | 'version' | 'path' | 'digest'>,
 ): { readonly plugin: string; readonly location: string } => ({
-  plugin: request.version
-    ? `${request.plugin} ${request.version}`
-    : request.plugin,
+  plugin: pluginNameWithVersion(request.plugin, request.version),
   location: `${request.path} (${shortPluginId(request.digest)})`,
 });
 
@@ -126,3 +125,8 @@ export const proposalAsk = (
   proposal.script
     ? SCRIPT_REQUEST_COPY.title(proposal.script)
     : `${REQUEST_ASK.proposal(proposal.task)} ${proposal.label} ${REQUEST_ASK.proposalModel(proposal.model)}`;
+
+/** A plugin trust request's ask as plain text: `Trust and load plugin
+ *  notes 1.2.0`. */
+export const pluginTrustAsk = (request: PluginTrustRequest): string =>
+  `${REQUEST_ASK.pluginTrust} ${pluginTrustFacts(request).plugin}`;
