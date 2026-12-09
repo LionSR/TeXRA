@@ -30,7 +30,11 @@ import {
 
 import { AppNamespace, appEnvName } from '@utils/system/appNamespace';
 import { environment } from '@utils/system/nodeWorkspace';
-import { envNameKey, withCommandDirs } from '@utils/system/platformPaths';
+import {
+  envNameKey,
+  IS_WINDOWS,
+  withCommandDirs,
+} from '@utils/system/platformPaths';
 
 const ENV_FLAG_OFF_VALUES = new Set(['', '0', 'false', 'no', 'off']);
 
@@ -51,6 +55,16 @@ export const envVar = (name: string): Effect.Effect<string | undefined> =>
     Config.map(Option.getOrUndefined),
     Effect.orDie,
   );
+
+/**
+ * The path of the person's shell: `ComSpec` on Windows, the shell Windows
+ * and a `shell: true` command start there (a `SHELL` there names a Git Bash
+ * or MSYS session, not the machine's), and `SHELL` elsewhere. Undefined when
+ * the variable is unset.
+ */
+export const userShell: Effect.Effect<string | undefined> = envVar(
+  IS_WINDOWS ? 'ComSpec' : 'SHELL',
+);
 
 /**
  * Whether `name` is set to something that means "on" (see

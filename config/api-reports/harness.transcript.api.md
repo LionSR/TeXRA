@@ -2,9 +2,10 @@
 
 Generated from `packages/harness/src/transcriptEntry.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface.
 
-Exports: 68
+Exports: 69
 
 - `buildMcpToolName` — `function buildMcpToolName: (server: string, tool: string) => string`
+- `childRunOf` — `const childRunOf: (toolName: string) => "agent" | "program" | undefined`
 - `CommitOrdinal` — `type CommitOrdinal = typeof CommitOrdinalSchema.Type; ≡ number`
 - `CommitOrdinalSchema` — `const CommitOrdinalSchema: Int`
 - `CompactionActivityBlock` — `type CompactionActivityBlock = { readonly operationId: string; readonly startPosition: number; readonly startedAt: number; } & ({ readonly status: 'running'; } | { readonly status: 'interrupted'; readonly finalThroughSeqNo?: number; } | { readonly status: 'completed'; readonly freed: Extract<CompactionActivityData, { state: 'completed'; }>['freed']; readonly replaced?: number; } | { readonly status: 'failed' | 'cancelled' | 'skipped'; }); ≡ CompactionActivityBlock`
