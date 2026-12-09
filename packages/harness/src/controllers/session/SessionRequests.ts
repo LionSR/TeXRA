@@ -408,7 +408,7 @@ export function sessionRequests(
           ...(skills.length > 0 && { skills }),
         },
       ).pipe(
-        // The refusals a send states: its own, and a skill read that failed.
+        // The rejections a send states: its own, and a skill read that failed.
         Effect.catchIf(
           (e): e is DatabaseReadFailed | LogWriteError =>
             !(e instanceof Rejected) && !(e instanceof Unavailable),

@@ -21,7 +21,11 @@ import {
   type CallFailure,
 } from '@agent/runtime/modelAccess/failureInfo';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-import { resendDelayMs, RouteRetries } from '@agent/runtime/ModelRetryGate';
+import {
+  resendDelayMs,
+  resendWaitMessage,
+  RouteRetries,
+} from '@agent/runtime/ModelRetryGate';
 import type { SettingsStores } from '@shared/config/settings';
 import type { TokenUsageStats } from '@shared/schemas';
 import { UsageLog } from '@shared/usageLog';
@@ -93,9 +97,7 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
         Schedule.modifyDelay(({ input }) => {
           const delayMs = resendDelayMs(input);
           return Effect.as(
-            call.debug(
-              `Model request failed; automatic retry in ${delayMs}ms.`,
-            ),
+            call.debug(resendWaitMessage(delayMs)),
             Duration.millis(delayMs),
           );
         }),

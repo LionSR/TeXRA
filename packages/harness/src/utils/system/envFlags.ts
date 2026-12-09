@@ -82,37 +82,36 @@ class LoginShellUnresolved extends Schema.TaggedError<LoginShellUnresolved>()(
 ) {}
 
 /**
- * The person's interactive shell, for a terminal they type in and a report
- * of their setup: `SHELL` where set (Git Bash and MSYS set it on Windows
- * too), else `ComSpec` on Windows and the account's passwd entry on POSIX (a
- * GUI app launchd starts inherits no `SHELL`); `undefined` when none names
- * one. A command the harness runs uses `commandShell` instead.
+ * The path of the person's shell, for a terminal they type in and a report
+ * of their setup. On Windows it is `ComSpec`, the shell Windows starts (a
+ * `SHELL` there names a Git Bash or MSYS session, not the machine's). On
+ * POSIX it is `SHELL`, else the account's passwd entry (a GUI app launchd
+ * starts inherits no `SHELL`). `undefined` when none names one. A command
+ * the harness runs uses `commandShell` instead.
  */
-export const userShell: Effect.Effect<string | undefined> = Effect.flatMap(
-  envVar('SHELL'),
-  (shell) => {
-    if (shell !== undefined) return Effect.succeed(shell);
-    if (IS_WINDOWS) return envVar('ComSpec');
-    // `userInfo` throws for an account with no passwd entry.
-    return Effect.try({
-      try: () => userInfo().shell || undefined,
-      catch: (cause) =>
-        new LoginShellUnresolved({
-          message: ensureError(cause).message,
-          cause,
-        }),
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.as(
-          Effect.logWarning(
-            `No passwd entry names a login shell: ${error.message}`,
+export const userShell: Effect.Effect<string | undefined> = IS_WINDOWS
+  ? envVar('ComSpec')
+  : Effect.flatMap(envVar('SHELL'), (shell) => {
+      if (shell !== undefined) return Effect.succeed(shell);
+      // `userInfo` throws for an account with no passwd entry.
+      return Effect.try({
+        try: () => userInfo().shell || undefined,
+        catch: (cause) =>
+          new LoginShellUnresolved({
+            message: ensureError(cause).message,
+            cause,
+          }),
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.as(
+            Effect.logWarning(
+              `No passwd entry names a login shell: ${error.message}`,
+            ),
+            undefined,
           ),
-          undefined,
         ),
-      ),
-    );
-  },
-);
+      );
+    });
 
 /** The variable a person's own invocation requests an approval policy
  *  with (`<NAMESPACE>_APPROVAL_POLICY`); never a project's `.env`, and never

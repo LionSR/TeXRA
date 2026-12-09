@@ -226,7 +226,6 @@ export class UserMessage extends LitElement {
                   id: 'user-message-fork-button',
                   icon: ACTION_ICON.fork,
                   label: TASK_ACTIONS.forkFromHere,
-                  tooltip: TASK_ACTIONS.forkFromHere,
                   className: 'user-message-fork',
                   onClick: () => this.forkFromHere(),
                 })

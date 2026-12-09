@@ -210,7 +210,6 @@ export class PlanUsageMeters extends TexraElement {
               id: 'plan-usage-refresh',
               icon: ACTION_ICON.refresh,
               label: 'Check usage again',
-              tooltip: 'Check usage again',
               onClick: () => this.refresh(true),
             })}
           </div>

@@ -60,11 +60,10 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
     if (data.script) {
       return html`${SCRIPT_REQUEST_COPY.title(data.script)}`;
     }
-    const agent = html` <strong>${data.label}</strong>`;
     // The model is the agent's own choice; Edit opens the launch form for
     // a person who wants another.
-    const model = ` on ${modelSelectionLabel(data.model)}`;
-    return html`${REQUEST_ASK.proposal(data.task)}${agent}${model}`;
+    // prettier-ignore
+    return html`${REQUEST_ASK.proposal(data.task)} <strong>${data.label}</strong> ${REQUEST_ASK.proposalModel(data.model)}`;
   }
 
   protected override handleExtraKey(key: string): boolean {
@@ -110,7 +109,8 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
             id: 'proposal-edit-button',
             icon: 'pencil',
             text: 'Edit',
-            tooltip: 'Edit before approving (e)',
+            tooltip: 'Edit before approving',
+            shortcut: 'e',
             action: 'edit',
             disabled: !this.editable,
             onClick: () => this.edit(),

@@ -57,7 +57,7 @@ const EMPTY_SESSION_META: SessionMeta = {
 };
 
 // ---------------------------------------------------------------------------
-// chatState
+// Chat state
 // ---------------------------------------------------------------------------
 
 /**
@@ -138,7 +138,7 @@ export function setCliSessionModelOverride(model: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// focusSlice
+// Focus
 // ---------------------------------------------------------------------------
 
 // Which run is focused and which one the session is rooted at. Focus moves
@@ -328,7 +328,7 @@ export const sessionRunIds = computed((): ReadonlySet<RunId> => {
 });
 
 // ---------------------------------------------------------------------------
-// foregroundOverlaySlice
+// Foreground surfaces
 // ---------------------------------------------------------------------------
 
 // Signals for the App-level foreground surfaces: the inline slash form,
@@ -439,7 +439,7 @@ export const reverseSearchOpen = chatField('reverseSearchOpen');
 export const inputBarContentRows = signal<number>(1);
 
 // ---------------------------------------------------------------------------
-// transientNoticeSlice
+// Transient notice
 // ---------------------------------------------------------------------------
 
 /** Regenerable status-bar text with explicit behavior for exit confirmation. */

@@ -1,7 +1,7 @@
 /**
  * A run's transcript as its renderers lay it out: each stage with the rows
  * it holds, among the rows no stage holds, in first-appearance order. The
- * fold numbers stages and rows from one sequence (`seqNo`) and keeps both in
+ * transcript update numbers stages and rows from one sequence (`seqNo`) and keeps both in
  * that order, so the layout is one pass over data the view carries.
  */
 import type { Stage } from '@shared/schemas';

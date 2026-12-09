@@ -254,15 +254,16 @@ export function rowReader(
   ) {
     if (whole) {
       yield* scan;
-      // Malformed SQL rows still fail validation after the first refusal.
-      let refusal: DatabaseRowEarlier | undefined;
+      // Malformed SQL rows still fail validation after the first earlier
+      // build's row.
+      let firstEarlier: DatabaseRowEarlier | undefined;
       for (const row of rows) {
         const { kind, logicalId } = readSqlRow(row);
         if (kind !== 'run') continue;
         const runId = decodeRunId(logicalId);
-        refusal ??= earlier.get(runId);
+        firstEarlier ??= earlier.get(runId);
       }
-      if (refusal !== undefined) return yield* refusal;
+      if (firstEarlier !== undefined) return yield* firstEarlier;
     }
     // The batch's blobs in one statement: a row carries addresses only. A
     // run's spend read off `run_usage` (no version) holds none, and its

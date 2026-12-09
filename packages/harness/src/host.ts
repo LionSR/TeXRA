@@ -135,7 +135,7 @@ export type {
   SkillLoadIssue,
 } from '@skills/skillLoader';
 // The Claude Code and Codex plugins installed under a storage root: their
-// operations (enable asks for trust), what loads now, and their refusals.
+// operations (enable asks for trust), what loads now, and their errors.
 export {
   InstalledPlugins,
   type PluginOrigin,

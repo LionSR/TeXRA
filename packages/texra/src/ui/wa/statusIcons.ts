@@ -100,7 +100,7 @@ export function renderSetStatusIcon<
 
 /** An element classed `status-mark tone-<tone>` paints its text and glyph
  *  in that tone's colour: the one colour a status shows in a settings row,
- *  a plugin card or the welcome page. */
+ *  a plugin card, the welcome page or a request card's warning line. */
 export const statusMarkStyles: CSSResult = css`
   ${toneStyles}
 

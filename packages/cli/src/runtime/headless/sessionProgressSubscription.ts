@@ -1,4 +1,4 @@
-import { Effect, LogLevel, Stream, SubscriptionRef } from 'effect';
+import { Effect, Fiber, LogLevel, Stream, SubscriptionRef } from 'effect';
 
 import {
   type RunView,
@@ -127,12 +127,20 @@ export const attachCliSessionProgressProjection = Effect.fn(
   emitChildren(session.view.current(), attachedAt);
 
   const fork = Effect.forkScoped({ startImmediately: true });
-  yield* fork(
+  // A store read that fails ends the tail: no further line can be written
+  // in order, so the records stop there and stderr says why.
+  const tail = yield* fork(
     Stream.runForEach(session.view.events(attachedAt, drainedTo), (event) =>
       Effect.sync(() => {
         if (event.commit > stopAt) return;
         writeProgressRow(event, includeDebugLogs);
       }),
+    ).pipe(
+      Effect.tapError((failure) =>
+        Effect.logWarning(
+          `Progress records stopped: the session's rows could not be read: ${failure.message}`,
+        ).pipe(Effect.annotateLogs({ data: failure })),
+      ),
     ),
   );
   // The child list's source: every view level, against the tail's
@@ -151,15 +159,21 @@ export const attachCliSessionProgressProjection = Effect.fn(
   // reach it (at once when it already has), derive the child list once more
   // from the drained view, and stop. A cut that names a pruned row, or a tail
   // already past the head, is reached through the coordinate, not an event.
+  // A tail that ended (its read failed) reaches no coordinate, and the lines
+  // it did not write get no child list after them.
   const detach = Effect.gen(function* () {
     stopAt = session.view.head();
-    yield* SubscriptionRef.changes(drainedTo).pipe(
-      Stream.filter((to) => to >= stopAt),
-      Stream.runHead,
+    yield* Effect.raceFirst(
+      SubscriptionRef.changes(drainedTo).pipe(
+        Stream.filter((to) => to >= stopAt),
+        Stream.runHead,
+      ),
+      Fiber.await(tail),
     );
     // `stopAt` is the store's head, which no view level can be past, so the
     // child list gate is open here and the last one goes out with the drain.
-    emitChildren(session.view.current(), stopAt);
+    if ((yield* SubscriptionRef.get(drainedTo)) >= stopAt)
+      emitChildren(session.view.current(), stopAt);
   });
   yield* Effect.addFinalizer(() => detach);
 });

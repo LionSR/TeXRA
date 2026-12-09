@@ -57,7 +57,7 @@ const outsideWorkspace = () =>
     reason: 'Only files inside the project folder can be opened.',
   });
 
-/** The rooted view's refusal (no folder open, or a path that leaves the
+/** The rooted view's rejection (no folder open, or a path that leaves the
  *  root) is the boundary; any other failure is the filesystem's own. */
 const atBoundary = <A, R>(
   self: Effect.Effect<A, PlatformError.PlatformError, R>,

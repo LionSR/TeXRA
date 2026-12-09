@@ -81,7 +81,8 @@ const SPLIT_MAIN_SKIN: ActionButtonSkin = {
 
 /**
  * A hover hint is a `<wa-tooltip>`, which anchors to its button by `for`, so
- * it needs the button's `id`. A button with no `id` names a native `title`
+ * it needs the button's `id`. An icon-only button's hint is its label unless
+ * `tooltip` words it otherwise; a button with no `id` names a native `title`
  * instead.
  */
 type ActionButtonTooltip =
@@ -105,6 +106,9 @@ interface ActionButtonCommon {
   readonly pressed?: boolean;
   /** The current row of a navigation list. Reflected as `aria-current`. */
   readonly current?: boolean;
+  /** The key the surface binds to this button: the hint ends with it in
+   *  parentheses, and `aria-keyshortcuts` states it. */
+  readonly shortcut?: string;
   readonly onClick?: (event: MouseEvent) => void;
 }
 
@@ -195,6 +199,7 @@ function renderActionButtonParts({
   pressed,
   expanded,
   current,
+  shortcut,
   busy,
   tooltip,
   splitMain,
@@ -218,15 +223,23 @@ function renderActionButtonParts({
     .filter(Boolean)
     .join(' ');
   const ariaLabel = label ?? (typeof text === 'string' ? text : undefined);
+  // An icon-only button shows no words, so its hint names it; so does a
+  // labeled one's, when the hint is there to state its key.
+  const named = text && shortcut === undefined ? undefined : ariaLabel;
+  const keyed = (words: string | undefined): string | undefined =>
+    words === undefined || shortcut === undefined
+      ? words
+      : `${words} (${shortcut})`;
+  const hint = id === undefined ? undefined : keyed(tooltip ?? named);
   // wa-tooltip is position:absolute, so the sibling never affects flex flow.
   const tooltipTemplate =
-    tooltip === undefined
+    hint === undefined
       ? nothing
-      : html`<wa-tooltip for=${id}>${tooltip}</wa-tooltip>`;
+      : html`<wa-tooltip for=${id}>${hint}</wa-tooltip>`;
   // `aria-label` (below) already names the button, so a native `title` is
   // the hover hint only where no `wa-tooltip` shows one: both would double
   // it.
-  const nativeTitle = title ?? (text ? undefined : ariaLabel);
+  const nativeTitle = hint === undefined ? keyed(title ?? named) : undefined;
   const glyph = (slot?: 'start'): TemplateResult | typeof nothing => {
     if (expanded !== undefined) {
       return waIcon('chevron-right', { className: 'disclosure-chevron', slot });
@@ -259,6 +272,7 @@ function renderActionButtonParts({
       type="button"
       aria-label=${ifDefined(ariaLabel)}
       aria-current=${ifDefined(current ? 'true' : undefined)}
+      aria-keyshortcuts=${ifDefined(shortcut)}
       aria-pressed=${ifDefined(
         pressed === undefined ? undefined : String(pressed),
       )}
@@ -266,7 +280,7 @@ function renderActionButtonParts({
         expanded === undefined ? undefined : String(expanded),
       )}
       ?with-caret=${caret}
-      title=${ifDefined(tooltip === undefined ? nativeTitle : undefined)}
+      title=${ifDefined(nativeTitle)}
       data-action=${ifDefined(action)}
       ?disabled=${disabled || busy}
       @click=${onClick}

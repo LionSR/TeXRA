@@ -15,7 +15,7 @@ import {
   joinFacts,
 } from '@texra-ai/worldline/schemas';
 import {
-  pluginTrustFacts,
+  pluginTrustAsk,
   proposalAsk,
   REQUEST_ASK,
 } from '@ui/copy/requestCards';
@@ -81,9 +81,9 @@ function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
     case 'planApproval':
       return REQUEST_ASK.plan;
     case 'userQuestion':
-      return 'Answer question';
+      return REQUEST_ASK.questions(payload.data.questions.length);
     case 'pluginTrust':
-      return `${REQUEST_ASK.pluginTrust} ${pluginTrustFacts(payload.data).plugin}`;
+      return pluginTrustAsk(payload.data);
     default:
       return payload satisfies never;
   }

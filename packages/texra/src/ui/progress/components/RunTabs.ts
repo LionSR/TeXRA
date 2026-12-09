@@ -13,6 +13,7 @@ import {
   type Surface,
 } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { runListSections, runSectionTone, runStatus } from '@ui/copy/runStatus';
 import { overlineDeclarations } from '@ui/styles/commonViewStyles';
@@ -252,7 +253,7 @@ export class RunTabs extends TexraElement {
           </div>
           ${when(view.order.length === 0, () =>
             renderEmptyState({
-              icon: 'list-ul',
+              icon: ACTION_ICON.tasks,
               title: EMPTY_TASK_LIST.title,
               body: EMPTY_TASK_LIST.body,
               headingTag: 'h3',

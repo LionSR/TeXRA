@@ -316,7 +316,6 @@ export class RunHeader extends TexraElement {
                 id: ELEMENT_IDS.STOP_STREAM_BTN,
                 icon: ACTION_ICON.stop,
                 label: 'Stop',
-                tooltip: 'Stop',
                 onClick: () =>
                   this.dispatchEvent(
                     SessionUiEvents.runtime({
@@ -402,7 +401,6 @@ export class RunHeader extends TexraElement {
       icon: ACTION_ICON.more,
       slot: 'trigger',
       label: 'Task actions',
-      tooltip: 'Task actions',
     });
     return html`
       <wa-dropdown placement="bottom-end" @wa-select=${menu.onSelect}>

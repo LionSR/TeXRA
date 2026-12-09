@@ -39,4 +39,6 @@ export const ACTION_ICON = Object.freeze({
   settings: 'gear',
   signIn: 'right-to-bracket',
   stop: 'circle-stop',
+  /** The task list: open it, or show it empty. */
+  tasks: 'list-ul',
 } as const satisfies Record<string, IconName>);

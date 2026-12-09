@@ -132,7 +132,7 @@ export const programsNow = Effect.fn('programsNow')(function* (
  *  of the name's origin are read: none for a listed program. A name no
  *  plugin offers (an earlier build's run, one of a plugin this process does
  *  not load, or one read from a file that is not loaded now, with why) is
- *  the launch's refusal. */
+ *  the launch's rejection. */
 const registeredProgram = Effect.fn('registeredProgram')(function* (
   name: string,
   roots: Pick<WorkspaceRoots, 'storage'>,

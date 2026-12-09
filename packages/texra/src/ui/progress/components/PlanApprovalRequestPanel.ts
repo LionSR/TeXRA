@@ -69,7 +69,7 @@ export class PlanApprovalRequestPanel extends BaseRequestPanel<'planApproval'> {
       renderLabeledActionButton({
         icon: 'rocket',
         text: PLAN_GOAL_COPY.action,
-        title: `${PLAN_GOAL_COPY.action} (r)`,
+        shortcut: 'r',
         action: 'approve_and_goal',
         onClick: () => this.emitAction(REQUEST_ACTIONS.planApproval.r),
       }),

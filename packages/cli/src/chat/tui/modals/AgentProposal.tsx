@@ -4,16 +4,12 @@ import {
   getProposalFileGroups,
   type AgentProposalRequest,
   type ApprovalBypassKind,
-  FACT_SEPARATOR,
 } from '@texra-ai/worldline/schemas';
 import { COLOR_ACCENT } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
-import {
-  agentProposalLabel,
-  formatAgentProposalFileGroup,
-} from '@cli/runtime/approval/approvalSummaries';
+import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
 import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
 import {
@@ -50,8 +46,8 @@ interface MetadataSegment {
 
 /**
  * One line of the proposal card's metadata block. Segments (rather than a
- * single bold prefix) let a line carry more than one bold span — e.g. the
- * `Model: X · Kind: Y` line's two mid-line labels. `tone` maps to the
+ * single bold prefix) let a line carry a bold label and its plain value
+ * (`Working directory: paper/`). `tone` maps to the
  * shared color/dim vocabulary; `marginTop` reproduces a blank spacer row
  * (not text) above the line, matching the plain-approval branch's file-group
  * Box marginTop.
@@ -153,18 +149,7 @@ function agentProposalMetadataLines({
       },
     ];
   }
-  const lines: MetadataLine[] = [
-    {
-      segments: [
-        { text: 'Model: ', bold: true },
-        { text: modelSelectionLabel(payload.model) },
-        { text: FACT_SEPARATOR },
-        { text: 'Kind: ', bold: true },
-        { text: agentProposalLabel(payload) },
-      ],
-    },
-    ...defined,
-  ];
+  const lines: MetadataLine[] = [...defined];
   if (payload.workingDirectory) {
     lines.push({
       segments: [

@@ -15,6 +15,7 @@ import WaTextarea from '@awesome.me/webawesome/dist/components/textarea/textarea
 // Local imports - shared styles
 
 // Local imports - base class
+import { REQUEST_ASK } from '@ui/copy/requestCards';
 import { BaseRequestPanel } from './BaseRequestPanel';
 
 // Local imports - styles
@@ -62,8 +63,7 @@ export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
   }
 
   protected override renderAsk(): string {
-    const count = this.permission.data.questions.length;
-    return count === 1 ? 'Answer a question' : `Answer ${count} questions`;
+    return REQUEST_ASK.questions(this.permission.data.questions.length);
   }
 
   override render(): TemplateResult {

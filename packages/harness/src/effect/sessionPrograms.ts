@@ -70,7 +70,7 @@ import type { Sessions } from './processLayer.js';
 import type { ResumeInput, Run, LocalSession, StartInput } from './sessions.js';
 
 /** A failure of the launch path: a refused launch as itself, and the
- *  registry's refusals (a stop that cut it before it started, its id
+ *  registry's rejections (a stop that cut it before it started, its id
  *  already running, a session closing) as one; anything else as the run's
  *  own. */
 const launchFailure = (cause: Error): LaunchRefused | RunFailure => {
@@ -89,7 +89,7 @@ const inputRefused = (cause: Schema.SchemaError): LaunchRefused =>
   new LaunchRefused({ message: cause.message });
 
 /**
- * The refusal the package states from the caller's own input, before
+ * The rejection the package states from the caller's own input, before
  * anything of the process is touched: on a session nobody answers, a tool
  * that requires approval cannot run whatever the agent turns out to be.
  * {@link acceptInput} states it first, before the input's schema.
@@ -112,7 +112,7 @@ function acceptTools(
     : Effect.void;
 }
 
-/** The run's configuration, or the refusal that stops it before any model
+/** The run's configuration, or the rejection that stops it before any model
  *  work. A host's whole configuration is the config; otherwise the system
  *  text, tools and instruction the start names are recorded on a config
  *  its schema validates. */
@@ -122,8 +122,8 @@ const acceptInput = Effect.fn('acceptInput')(function* (
 ): Effect.fn.Return<typeof AgentConfigSchema.Type, LaunchError> {
   yield* acceptTools(input.runTools ?? [], session);
   if ('config' in input) return input.config;
-  // The schema is the launch's last refusal, and it is a refusal rather
-  // than a defect: an input this surface will not accept is the caller's.
+  // The schema is the launch's last check, and what it rejects is a
+  // rejection rather than a defect: an input this surface will not accept is the caller's.
   return yield* Schema.decodeUnknownEffect(AgentConfigSchema)({
     label: input.label ?? 'agent',
     system: input.system,
@@ -175,7 +175,7 @@ type ResumeError = ResumeRefused | LaunchError | RunFailure;
  * open call of its parent owns, as its records say in its own resume job,
  * is not resumed here: its parent is, and the handle is the parent's. One
  * whose edge is cut resumes itself. A run already running
- * here answers the handle of the activation it runs. A refusal arrives
+ * here answers the handle of the activation it runs. A rejection arrives
  * before the run is activated, so it fails this, naming the run refused.
  */
 function resume(

@@ -302,7 +302,7 @@ type BashRequest = typeof BashRequestSchema.Type;
 ## Cancelled
 
 Nothing is left to tell the user: they cancelled the operation, or the
-host has already told them why it did not go through. No refusal notice
+host has already told them why it did not go through. No rejection notice
 is needed.
 
 ```ts
@@ -2767,7 +2767,7 @@ One session case as the trace carries it, distributive over `T`: an
 {@link AgentEvent} case, or the `run.end` a {@link ResultEvent} names. A
 row the run's state is applied from is never one: the trace is the
 display door, and those rows commit through the run's cell
-(`runEventDraft`, typed to an unfolded draft, refuses any other).
+(`runEventDraft`, typed to a `NonStateDraft`, refuses any other).
 
 ```ts
 type TraceRow<T extends (typeof TRACE_ROW_TYPES)[number] | 'run.end'> =

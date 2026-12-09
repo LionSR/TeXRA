@@ -71,7 +71,12 @@ import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import { UsageLog } from '@shared/usageLog';
 import { appendTail } from '@utils/text/appendTail';
 
-import { resendDelayMs, RouteAnswered, RouteRetries } from './ModelRetryGate';
+import {
+  resendDelayMs,
+  resendWaitMessage,
+  RouteAnswered,
+  RouteRetries,
+} from './ModelRetryGate';
 import { decisionOf, openRequest } from './requests';
 import { AgentRun } from './run/AgentRun';
 import { callModel, type ModelCallResult } from './run/modelCall';
@@ -771,10 +776,9 @@ export const modelInvokerLayer = (): Layer.Layer<
               `Chained response gone (${failure.error.message}); retrying once with the full transcript.`,
             );
           else
-            logger.debug(
-              `Model request failed; automatic retry in ${delayMs}ms.`,
-              { data: failure.error.message },
-            );
+            logger.debug(resendWaitMessage(delayMs), {
+              data: failure.error.message,
+            });
           if (delayMs > 0) yield* Effect.sleep(delayMs);
         }
       });

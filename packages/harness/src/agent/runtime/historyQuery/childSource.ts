@@ -28,7 +28,7 @@ import {
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { PlatformError } from 'effect/PlatformError';
 
-/** A correctable query refusal: SQLite's error or the exceeded limit. */
+/** A correctable query rejection: SQLite's error or the exceeded limit. */
 export class HistoryQueryRefused extends Schema.TaggedError<HistoryQueryRefused>()(
   'HistoryQueryRefused',
   {
@@ -162,7 +162,7 @@ lines.on('line', (line) => {
 lines.on('close', () => process.exit(0));
 `;
 
-/** A reply line: the request's value, or the refusal the process reports. */
+/** A reply line: the request's value, or the error the process reports. */
 const ReplySchema = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), value: Schema.Unknown }),
   HistoryQueryRefused,

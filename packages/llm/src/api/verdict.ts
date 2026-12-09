@@ -52,7 +52,7 @@ const phrasesOverflow = (message: string): boolean =>
     message.toLowerCase().includes(phrase),
   );
 
-/** Whether the reply, or the package's own refusal, says the input overflowed the window. */
+/** Whether the reply, or the package's own rejection, says the input overflowed the window. */
 function overflowsWindow(error: ModelError, reply: Reply): boolean {
   const { source, body } = reply;
   if (
@@ -395,8 +395,8 @@ export function judgeFailure(
     kind: kindOf(error, reply, terminalOverflow, chained),
     message: messageOf(reply, terminalOverflow),
     cause: error.cause,
-    // A verdict can rule out a retry, never override the producer's refusal
-    // to repeat an operation (such as cancellation of already-finished work).
+    // A verdict can rule out a retry, never override the producer's decision
+    // not to repeat an operation (such as cancellation of already-finished work).
     retryable:
       quota !== undefined || !error.retryable
         ? false
