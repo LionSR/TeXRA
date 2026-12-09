@@ -5,6 +5,7 @@
  * from here, so one request is not worded three ways. What an answer sends
  * is `REQUEST_ACTIONS`' (`@texra/shared/session/surfaceDecision`).
  */
+import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import {
   REQUEST_ACTIONS,
   type RequestDecline,
@@ -16,6 +17,7 @@ import {
   type PluginTrustRequest,
   type RequestPayload,
 } from '@texra-ai/worldline/schemas';
+import { pluginNameWithVersion } from '@ui/copy/plugins';
 import { SCRIPT_REQUEST_COPY } from '@ui/copy/scriptRequest';
 
 /** The primary answer's word, by what it sends; a kind answered from a
@@ -49,9 +51,7 @@ export function requestDeclineLabel(kind: RequestPayload['kind']): string {
 export const pluginTrustFacts = (
   request: Pick<PluginTrustRequest, 'plugin' | 'version' | 'path' | 'digest'>,
 ): { readonly plugin: string; readonly location: string } => ({
-  plugin: request.version
-    ? `${request.plugin} ${request.version}`
-    : request.plugin,
+  plugin: pluginNameWithVersion(request.plugin, request.version),
   location: `${request.path} (${shortPluginId(request.digest)})`,
 });
 
@@ -86,7 +86,8 @@ export const REJECTION_NOTE_PROMPT = 'What should the agent change?';
 /** A retry's offer to run again on the user's own API key (its `k`). */
 export const RETRY_OWN_KEY_LABEL = 'Retry with your own API key';
 
-/** The label of the directory a command or a proposed agent runs in. */
+/** The label of the directory a command, a proposed agent or a new task
+ *  runs in. */
 export const WORKING_DIRECTORY_LABEL = 'Working directory';
 
 /**
@@ -109,16 +110,27 @@ export const REQUEST_ASK = Object.freeze({
   /** The words before the proposed agent: an agent launched on a task
    *  runs it; any other is delegated one. */
   proposal: (task: boolean): string => (task ? 'Run' : 'Delegate a task to'),
+  /** The words after the proposed agent: the model it would run on. */
+  proposalModel: (model: string): string => `on ${modelSelectionLabel(model)}`,
+  /** A request's questions, by how many it asks. */
+  questions: (count: number): string =>
+    count === 1 ? 'Answer a question' : `Answer ${count} questions`,
   /** A failed model call the user may retry, naming its model. */
   retry: (model: string): string =>
     `The request to ${getModelLabel(model)} failed`,
 });
 
 /** A proposal's ask as plain text: a script's request names the script,
- *  any other proposal the agent it starts (`Delegate a task to drafter`). */
+ *  any other proposal the agent it starts and its model (`Delegate a task
+ *  to drafter on GPT-5`). */
 export const proposalAsk = (
-  proposal: Pick<AgentProposalRequest, 'script' | 'task' | 'label'>,
+  proposal: Pick<AgentProposalRequest, 'script' | 'task' | 'label' | 'model'>,
 ): string =>
   proposal.script
     ? SCRIPT_REQUEST_COPY.title(proposal.script)
-    : `${REQUEST_ASK.proposal(proposal.task)} ${proposal.label}`;
+    : `${REQUEST_ASK.proposal(proposal.task)} ${proposal.label} ${REQUEST_ASK.proposalModel(proposal.model)}`;
+
+/** A plugin trust request's ask as plain text: `Trust and load plugin
+ *  notes 1.2.0`. */
+export const pluginTrustAsk = (request: PluginTrustRequest): string =>
+  `${REQUEST_ASK.pluginTrust} ${pluginTrustFacts(request).plugin}`;
