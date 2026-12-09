@@ -34,9 +34,6 @@ const ToolFileAttachmentSchema = Schema.StructWithRest(
 );
 export type ToolFileAttachment = typeof ToolFileAttachmentSchema.Type;
 
-/**
- * Schema for edit records in tool results.
- */
 const EditRecordSchema = Schema.Struct({
   path: Schema.String,
   lineChanges: Schema.optional(LineChangesSchema),
@@ -79,10 +76,10 @@ export function formatIssuesForDiagnostics(
 // ============================================================================
 
 /**
- * Schema for tool run results.
- * Every field a tool wants surfaced to the model must be declared below —
- * there is no catchall, so an undeclared field is silently stripped rather
- * than reaching `formatToolResultAsText`.
+ * The fields both result shapes share. Every field a tool wants surfaced to
+ * the model must be declared on the shapes below — there is no catchall, so
+ * an undeclared field is silently stripped rather than reaching
+ * `formatToolResultAsText`.
  */
 const ToolResultSharedFields = {
   /** User instruction that was processed */

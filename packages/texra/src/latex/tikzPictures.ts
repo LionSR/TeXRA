@@ -91,7 +91,6 @@ export const extractTikzPictures = Effect.fn('tikzPictures.extract')(function* (
       continue;
     }
 
-    // Find all tikzpictures in this figure
     const tikzMatches = [...figureContent.matchAll(tikzPattern)].map(
       (match) => match[0],
     );
