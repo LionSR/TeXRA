@@ -1,5 +1,5 @@
 /**
- * Schema definitions for ProfileView messages.
+ * Schema definitions for the settings view's profile page.
  *
  * Outbound: Backend → Frontend (the `profile` page of the host state)
  */
