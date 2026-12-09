@@ -24,7 +24,7 @@
 import { userInfo } from 'node:os';
 
 // Third-party imports
-import { Config, Effect, Option, Record as EffectRecord } from 'effect';
+import { Config, Effect, Option, Record as EffectRecord, Schema } from 'effect';
 
 import {
   API_KEY_ENV_NAMES,
@@ -75,6 +75,12 @@ export const envFlag = (
     ? Effect.map(envVar(name), isEnvFlagValueOn)
     : Effect.succeed(isEnvFlagValueOn(env[name]));
 
+/** The account's passwd entry could not be read for its login shell. */
+class LoginShellUnresolved extends Schema.TaggedError<LoginShellUnresolved>()(
+  'LoginShellUnresolved',
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
+) {}
+
 /**
  * The person's interactive shell, for a terminal they type in and a report
  * of their setup: `SHELL` where set (Git Bash and MSYS set it on Windows
@@ -90,11 +96,17 @@ export const userShell: Effect.Effect<string | undefined> = Effect.flatMap(
     // `userInfo` throws for an account with no passwd entry.
     return Effect.try({
       try: () => userInfo().shell || undefined,
-      catch: (cause) => ensureError(cause).message,
+      catch: (cause) =>
+        new LoginShellUnresolved({
+          message: ensureError(cause).message,
+          cause,
+        }),
     }).pipe(
-      Effect.catch((message) =>
+      Effect.catch((error) =>
         Effect.as(
-          Effect.logWarning(`No passwd entry names a login shell: ${message}`),
+          Effect.logWarning(
+            `No passwd entry names a login shell: ${error.message}`,
+          ),
           undefined,
         ),
       ),
