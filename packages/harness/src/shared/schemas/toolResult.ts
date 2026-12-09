@@ -6,10 +6,7 @@ import { LineChangesSchema } from './lineChanges';
 import { Sha256Schema } from './identifiers';
 import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
-/**
- * Base schema for file references (metadata only, no binary data).
- * Used when binary data has been stripped for serialization/logging.
- */
+/** The fields every file attachment names: its path, type and description. */
 const FileReferenceFieldsSchema = Schema.Struct({
   /** Workspace-relative or descriptive path for the file */
   path: Schema.String,
@@ -19,16 +16,8 @@ const FileReferenceFieldsSchema = Schema.Struct({
 });
 /** Whatever else a tool attached rides along as unknown keys. */
 const anyExtraKeys = [Schema.Record(Schema.String, Schema.Unknown)] as const;
-const FileReferenceSchema = Schema.StructWithRest(
-  FileReferenceFieldsSchema,
-  anyExtraKeys,
-);
-export type FileReference = typeof FileReferenceSchema.Type;
-
-/**
- * Schema for file attachments with optional binary data.
- * Extends FileReferenceSchema with binary payload fields.
- */
+/** A file a tool attaches: the reference fields, and its bytes or the
+ *  address of bytes the store holds. */
 const ToolFileAttachmentFieldsSchema = FileReferenceFieldsSchema.mapFields(
   Struct.assign({
     /** The file's bytes, when the tool holds them; absent, the file is read
