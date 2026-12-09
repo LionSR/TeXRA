@@ -51,6 +51,19 @@ twice).
    `preToolUse`, the guard's rejection, `definition.card` and
    `defineTool.call`. Carrying the decoded input needs the semantics of a
    hook's rewrite designed first.
+
+   _Landed 2026-12-09: the dispatch reads a call's input once
+   (`readCallInput`, `packages/harness/src/agent/runtime/loop/toolGuard.ts`:
+   the tool's schema, else a JSON object for a JSON-Schema-only tool) and
+   the replay check, the hooks, the guard, the card and the body take that
+   reading. A hook's rewrite is a new input, read once more by the guard,
+   and that reading is what the prompt, the card and the body get; what a
+   hook sees is unchanged. `ITool.call` takes the decoded input and
+   `defineTool` decodes nothing. Script calls go through the same
+   dispatch, and the script's host functions read only their own
+   arguments. An invalid input to a native plugin's tool now reads as the
+   dispatch writes it for every tool, without the plugin's name._
+
 2. **A native plugin's `defineTool` tool that crashes is logged twice**, by
    `defineTool` and by the host's `hostRun`. Which of the two owns a crash
    log is decided with item 1.
