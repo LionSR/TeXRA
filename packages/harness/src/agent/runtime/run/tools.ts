@@ -5,7 +5,7 @@
  * rule need no tool registry. Contiguous parallel calls run together; every
  * barrier runs alone.
  */
-import { Effect, Result, Schema } from 'effect';
+import { Result, type Schema } from 'effect';
 import type { ResolvedTools } from '@agent/runtime/agentToolResolution';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { safeParseJson } from '@common/parsing/safeParseJson';
@@ -92,43 +92,24 @@ export const skippedByScriptEnd = (started: boolean): string =>
 
 /**
  * Whether an unfinished call re-runs unasked: the replay word its response
- * row (or `script.call`) saved and its tool's current one both say `safe`,
- * and the stored arguments still validate against the tool's schema (a
- * JSON object, for a tool that carries only JSON Schema). How often it started
- * before does not count: a resume is a person's act or follows one.
+ * row (or `script.call`) saved and its tool's `current` one both say `safe`,
+ * and the stored arguments still decode as its tool reads them (`decoded`,
+ * `readCallInput`). How often it started before does not count: a resume is
+ * a person's act or follows one.
  */
-export const replayable = Effect.fn('toolUse.replayable')(function* (
+export const replayable = (
   fact: Pick<DispatchFacts, 'toolName' | 'replay'>,
-  registry: ResolvedTools['registry'],
-  input: unknown,
+  current: DispatchFacts['replay'] | undefined,
+  decoded: Result.Result<unknown, Schema.SchemaError>,
   logger: Pick<AgentTrace, 'warn'>,
-) {
-  const tool = registry.get(fact.toolName);
-  if (fact.replay !== 'safe' || tool?.replay !== 'safe') return false;
-  const schema = tool.definition.schema;
-  if (schema === undefined) return Schema.is(Schema.JsonObject)(input);
-  return yield* Schema.decodeUnknownEffect(schema)(input).pipe(
-    Effect.as(true),
-    // Arguments the tool's schema no longer accepts: the schema changed
-    // since the call was recorded, which the warning makes visible.
-    Effect.catchTag('SchemaError', (error) =>
-      Effect.sync(() => {
-        logger.warn(
-          `The stored arguments of ${fact.toolName} no longer match its schema; the call is asked about instead of re-run.`,
-          { data: error.message },
-        );
-        return false;
-      }),
-    ),
-    // A schema whose own check threw: the arguments are not known valid.
-    Effect.catchDefect((defect) =>
-      Effect.sync(() => {
-        logger.warn(
-          `The stored arguments of ${fact.toolName} could not be checked; the call is asked about instead of re-run.`,
-          { data: defect },
-        );
-        return false;
-      }),
-    ),
+): boolean => {
+  if (fact.replay !== 'safe' || current !== 'safe') return false;
+  if (Result.isSuccess(decoded)) return true;
+  // Arguments the tool's schema no longer accepts: the schema changed since
+  // the call was recorded, which the warning makes visible.
+  logger.warn(
+    `The stored arguments of ${fact.toolName} no longer match its schema; the call is asked about instead of re-run.`,
+    { data: decoded.failure.message },
   );
-});
+  return false;
+};

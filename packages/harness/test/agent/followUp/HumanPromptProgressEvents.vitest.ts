@@ -11,7 +11,7 @@ import {
   attachInteractions,
   Interactions,
 } from '@agent/runtime/HostInteractions';
-import { guardedToolCall } from '@agent/runtime/loop/toolGuard';
+import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { Approvals } from '@shared/session/runHistory';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
@@ -78,7 +78,13 @@ layer(
           session,
           explicit.interactions,
           runId,
-          () => guardedToolCall(commandTool, { command: 'echo still asks' }),
+          () =>
+            guardedToolCall(
+              commandTool,
+              readCallInput(commandTool.definition, {
+                command: 'echo still asks',
+              }),
+            ),
         );
 
         expect(approval).toMatchObject({ status: 'executed' });
@@ -98,7 +104,13 @@ layer(
           session,
           explicit.interactions,
           runId,
-          () => guardedToolCall(commandTool, { command: 'echo bypassed' }),
+          () =>
+            guardedToolCall(
+              commandTool,
+              readCallInput(commandTool.definition, {
+                command: 'echo bypassed',
+              }),
+            ),
         );
 
         expect(bypassed).toMatchObject({ status: 'executed' });

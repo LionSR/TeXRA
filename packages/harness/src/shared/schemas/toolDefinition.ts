@@ -40,9 +40,9 @@ export const ToolDefinitionSchema = Schema.StructWithRest(
     ),
     /**
      * Runtime-only, like `schema`: the card a call states from its input
-     * (`ToolUseLog.card`), in place of the sections the transcript derives
-     * from the tool's name. What a plugin's tool shows that the harness
-     * knows nothing of.
+     * as `schema` decoded it (`ToolUseLog.card`), in place of the sections
+     * the transcript derives from the tool's name. What a plugin's tool
+     * shows that the harness knows nothing of.
      */
     card: Schema.optional(
       Schema.declare<(input: unknown) => ToolCard | undefined>(

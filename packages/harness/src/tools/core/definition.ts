@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, Result, Schema, type Scope } from 'effect';
+import { Effect, Schema, type Scope } from 'effect';
 
 // Local imports
 import type { ITool, ToolCommand } from '@tools/core/ToolTypes';
@@ -93,11 +93,9 @@ export function defineTool<
       // provider converters derive JSON Schema from it per request.
       schema,
       ...(returns !== undefined && { returns }),
+      // cast: the dispatch hands the card the input `schema` decoded.
       ...(card !== undefined && {
-        card: (rawInput: unknown) => {
-          const input = Schema.decodeUnknownResult(schema)(rawInput);
-          return Result.getOrUndefined(Result.map(input, card));
-        },
+        card: card as (input: unknown) => ToolCard | undefined,
       }),
     },
     // Validate lazily in the caller's fiber. A failure, the input's

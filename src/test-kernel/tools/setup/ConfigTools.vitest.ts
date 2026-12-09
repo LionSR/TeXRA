@@ -7,7 +7,7 @@ import { Effect } from 'effect';
 import { expect } from 'vitest';
 
 // Local imports
-import { guardedToolCall } from '@agent/runtime/loop/toolGuard';
+import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
 import { createFakeHost } from '@test/support/fakeHost';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
@@ -74,11 +74,14 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           action: 'reject',
         }));
 
-        const result = yield* guardedToolCall(UpdateConfigTool, {
-          key: 'texra.maxImageDimension',
-          value: 500,
-          target: 'user',
-        }).pipe(
+        const result = yield* guardedToolCall(
+          UpdateConfigTool,
+          readCallInput(UpdateConfigTool.definition, {
+            key: 'texra.maxImageDimension',
+            value: 500,
+            target: 'user',
+          }),
+        ).pipe(
           Effect.provide(
             nativeToolTestLayer({
               roots: project.roots,

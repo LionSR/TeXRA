@@ -2,7 +2,8 @@
  * Whether one call proceeds, decided once, in an order that makes a
  * permission cover the operation that actually runs: what the call's
  * `PreToolUse` hooks said and how they rewrote it (recorded by `StepHooks.preToolUse`,
- * so a resume reads them back), the final input decoded again, then the
+ * so a resume reads them back), the final input as its tool's schema reads
+ * it (`readCallInput`), then the
  * policy's one reading (`operationPermission`) over that input, whose ask
  * opens the call's request through the run's cell. The hooks' answer is on `RunCall.hook`
  * for the whole call: a tool whose body opens its own request (an edit's
@@ -24,6 +25,7 @@ import {
   type RequestPayload,
   type RunId,
   toJsonValue,
+  type ToolDefinition,
   type ToolResult,
 } from '@shared/schemas';
 import { refusalResult } from '@tools/approval/refusalCopy';
@@ -108,6 +110,37 @@ export const commandApproval = Effect.fn('commandApproval')(function* (
 /** A call's recorded `PreToolUse` outcomes, and how a rewrite reads. */
 type CallHooks = Pick<ToolCallHooks, 'outcomes' | 'fromHook'>;
 
+/**
+ * A call's input as it was issued (`raw`: by the model, a script, or a
+ * `PreToolUse` hook's rewrite) and as its tool reads it (`decoded`).
+ */
+export interface CallInput {
+  readonly raw: unknown;
+  readonly decoded: Result.Result<unknown, Schema.SchemaError>;
+}
+
+/**
+ * `raw` read once by the schema of the tool `definition` names, every issue
+ * reported, as the model corrects its call in one go: its own schema, else
+ * a JSON object for a tool whose parameters are a pass-through JSON Schema
+ * (an MCP server's), else as issued. What the hooks, the replay check, the
+ * guard and the card read of the call, and what its body is handed.
+ */
+export const readCallInput = (
+  definition: Pick<ToolDefinition, 'schema' | 'parameters'>,
+  raw: unknown,
+): CallInput => {
+  const schema =
+    definition.schema ??
+    (definition.parameters ? Schema.JsonObject : undefined);
+  return {
+    raw,
+    decoded: schema
+      ? Schema.decodeUnknownResult(schema)(raw, { errors: 'all' })
+      : Result.succeed(raw),
+  };
+};
+
 /** What a call's `PreToolUse` hooks said together, `deny` over `ask` over
  *  `allow`, and the input they rewrote it to. Two different rewrites deny:
  *  the hooks disagree about what would run. */
@@ -146,7 +179,7 @@ const hookDenied = (why: string): ToolResult => ({
  *  final `input`, and `undefined` when its body may run. */
 const rejection = Effect.fn('toolUse.guard')(function* (
   tool: ITool<Error, PluginToolServices>,
-  input: unknown,
+  input: CallInput,
   hook: HookAnswer,
   rewritten: boolean,
 ): Effect.fn.Return<
@@ -163,44 +196,38 @@ const rejection = Effect.fn('toolUse.guard')(function* (
     tool.requiresApproval === true ||
     (hook === 'ask' && tool.requiresApproval === undefined);
   if (!asks && !rewritten) return undefined;
-  // The chain reads the call's own validated arguments, from the same schema
-  // `call` validates with; a tool whose parameters are a pass-through JSON
-  // Schema (an MCP server's) takes a JSON object, as its `call` checks. A
-  // tool that declares a command and no schema would quietly stop being
-  // asked about, so it is a defect, not a skip.
-  const schema =
-    definition.schema ??
-    (definition.parameters ? Schema.JsonObject : undefined);
-  if (!schema && declared !== undefined)
+  // The chain reads the call's input as its tool reads it. A tool that
+  // declares a command and no schema would have its text read the input
+  // unchecked, so it is a defect, not a skip.
+  if (!definition.schema && !definition.parameters && declared !== undefined)
     return yield* Effect.die(
       new Error(
         `Tool ${definition.name} declares a command and no schema: its text has no arguments to read.`,
       ),
     );
-  const parsed =
-    schema && Schema.decodeUnknownResult(schema)(input, { errors: 'all' });
-  if (parsed && !Result.isSuccess(parsed))
+  const { decoded } = input;
+  if (Result.isFailure(decoded))
     // An issued input the schema refuses reaches no prompt and no path: the
-    // `call` below re-reads it and reports the validation error. A rewrite
-    // it refuses is the hook's, and denies the call.
+    // call reports the validation error. A rewrite it refuses is the hook's,
+    // and denies the call.
     return rewritten
       ? hookDenied(
-          `it rewrote the call to an input ${definition.name} does not take.\n${parsed.failure.message}`,
+          `it rewrote the call to an input ${definition.name} does not take.\n${decoded.failure.message}`,
         )
       : undefined;
   // `ITool` erases the command's input type to `never`. It was declared
   // (`defineTool`) against the type `definition.schema` decodes, and a
   // pass-through-schema tool's against the JSON object it checks.
   // cast: the command's declared input, per the note above.
-  const decoded = (parsed ? parsed.success : input) as never;
+  const read = decoded.success as never;
   const call = yield* ToolContext;
 
   if (!asks) return undefined;
   // The call as the prompt shows it: the tool's spelling, else its name and
   // its final input.
   const command = declared
-    ? declared.text(decoded)
-    : `${definition.name} ${JSON.stringify(decoded)}`;
+    ? declared.text(read)
+    : `${definition.name} ${JSON.stringify(read)}`;
   // The directory the approved command runs in, as the tool declared it.
   // `'unknown'`: the executor can name none, so the prompt names none rather
   // than a directory the approved command may not run in, and the call's own
@@ -222,29 +249,35 @@ const rejection = Effect.fn('toolUse.guard')(function* (
 
 /** One call through the chain, over the `issued` input and its recorded
  *  `hooks`: its rejection, else the tool's body on the final input, which
- *  `bodyStarts` is handed (and records) once the chain has let it run. */
+ *  `bodyStarts` is handed (and records) once the chain has let it run. A
+ *  hook's rewrite is a new input, read once more by the tool's schema; the
+ *  issued one was read where the call was dispatched. */
 export const guardedToolCall = (
   tool: ITool<Error, PluginToolServices>,
-  issued: unknown,
+  issued: CallInput,
   hooks: CallHooks = { outcomes: [], fromHook: (input) => input },
-  bodyStarts: (input: unknown) => Effect.Effect<void, CellError> = () =>
+  bodyStarts: (input: CallInput) => Effect.Effect<void, CellError> = () =>
     Effect.void,
 ): ReturnType<
   ITool<Error, PluginToolServices | SessionServices | RunCall>['call']
 > => {
   const { deny, hook, rewritten } = answerOf(hooks.outcomes);
   if (deny !== null) return Effect.succeed(hookDenied(deny));
-  const input = rewritten === null ? issued : hooks.fromHook(rewritten);
   // The hooks' answer is the call's: its command's request reads it as it
   // opens, and so does every request its body opens.
-  return rejection(tool, input, hook, rewritten !== null).pipe(
-    Effect.flatMap((rejected) =>
-      rejected
-        ? Effect.succeed(rejected)
-        : Effect.andThen(bodyStarts(input), tool.call(input)),
-    ),
-    Effect.updateService(RunCall, (call) => ({ ...call, hook })),
-  );
+  return Effect.suspend(() => {
+    const input =
+      rewritten === null
+        ? issued
+        : readCallInput(tool.definition, hooks.fromHook(rewritten));
+    return rejection(tool, input, hook, rewritten !== null).pipe(
+      Effect.flatMap((rejected) =>
+        rejected
+          ? Effect.succeed(rejected)
+          : Effect.andThen(bodyStarts(input), tool.call(input.raw)),
+      ),
+    );
+  }).pipe(Effect.updateService(RunCall, (call) => ({ ...call, hook })));
 };
 
 /**
