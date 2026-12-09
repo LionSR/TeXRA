@@ -14,8 +14,8 @@ import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
   CommandDirs,
   commandPath,
-  envVar,
   homeDirectory,
+  userShell,
 } from '@texra-ai/worldline/node';
 import {
   executed,
@@ -224,9 +224,7 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   const appDirs = (yield* CommandDirs)();
   const extendedPath = commandPath(appDirs);
   const pm = detectPackageManager(appDirs);
-  // The shell comes from the ambient ConfigProvider.
-  const shell =
-    (yield* envVar('SHELL')) ?? (yield* envVar('ComSpec')) ?? 'unknown';
+  const shell = (yield* userShell) ?? 'unknown';
   const [
     coreTools,
     optionalTools,
