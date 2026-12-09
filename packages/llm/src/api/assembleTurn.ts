@@ -6,7 +6,7 @@ import { Effect, Result, Schema, Stream } from 'effect';
 
 // Local imports - canonical model contract
 import { TurnResultSchema, type TurnEvent, type TurnResult } from '../turn.js';
-import { ModelError, fillModelError } from '../errors.js';
+import { ModelError } from '../errors.js';
 import { parseInboundToolArguments } from './transport.js';
 import {
   grown,
@@ -292,13 +292,11 @@ const complete = Effect.fn('llm.completeTurn')(function* (turn: Assembly) {
 /**
  * The assembly every codec feeds, for one response. It owns the response
  * identity, the parts by position, delta emission, call argument assembly,
- * finish and tool-call agreement, terminal validation, and failures
- * enriched with the identity.
+ * finish and tool-call agreement, and terminal validation.
  */
 export function turnAssembly(options: AssemblyOptions): {
   readonly step: (event: PartEvent) => StepEvents;
   readonly complete: Effect.Effect<TurnResult, ModelError>;
-  readonly enrich: (error: ModelError) => ModelError;
 } {
   const turn: Assembly = {
     options,
@@ -312,11 +310,6 @@ export function turnAssembly(options: AssemblyOptions): {
   return {
     step: (event) => step(turn, event),
     complete: Effect.suspend(() => complete(turn)),
-    enrich: (error) =>
-      fillModelError(error, {
-        responseId: turn.id ?? undefined,
-        model: turn.model,
-      }),
   };
 }
 
@@ -338,5 +331,5 @@ export const assembleTurn = (
           Effect.map((result): TurnEvent => ({ kind: 'completed', result })),
         ),
       ),
-    ).pipe(Stream.mapError(turn.enrich));
+    );
   });

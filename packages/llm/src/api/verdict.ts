@@ -12,7 +12,6 @@
 import { Array as Arr, Effect, Option, Stream, Struct } from 'effect';
 
 import {
-  fillModelError,
   isRetryableStatus,
   ModelError,
   type BillingRoute,
@@ -407,25 +406,14 @@ export function judgeFailure(
   });
 }
 
-/**
- * `model` with every failure judged against the vendor's reply. A failure
- * names the model the response returned where a binding learned it, else
- * `requestedModel`.
- */
-export function judgedModel(
-  model: Model,
-  billing: BillingRoute,
-  requestedModel: string,
-): Model {
-  const named = (error: ModelError) =>
-    fillModelError(error, { model: requestedModel });
-  const judge = (error: ModelError) =>
-    judgeFailure(named(error), billing, false);
+/** `model` with every failure judged against the vendor's reply. */
+export function judgedModel(model: Model, billing: BillingRoute): Model {
+  const judge = (error: ModelError) => judgeFailure(error, billing, false);
   // A turn chains when it sends a stored response's anchor; an observation
   // polls its operation and chains nothing.
   const judgeTurn = (turn: ResolvedTurn) => (error: ModelError) =>
     judgeFailure(
-      named(error),
+      error,
       billing,
       'continuation' in turn && turn.continuation !== undefined,
     );

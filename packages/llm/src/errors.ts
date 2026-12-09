@@ -113,8 +113,6 @@ export const ModelErrorFieldsSchema = Schema.Struct({
    *  reported it (Anthropic's overflowed turn). */
   usage: Schema.optional(TurnUsageSchema),
   requestId: Schema.optional(Schema.String),
-  responseId: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
   status: Schema.optional(Schema.Int),
   /** Whether repeating the request unchanged can succeed. */
   retryable: Schema.Boolean,
@@ -203,8 +201,8 @@ export class ModelError extends Schema.TaggedError<ModelError>()('ModelError', {
 
 /**
  * A `ModelError` completed with what an outer scope knows. A field the error
- * already carries is never overwritten: the scope nearest the failure, such
- * as the turn assembly that learned the returned model, recorded it first.
+ * already carries is never overwritten: the scope nearest the failure
+ * recorded it first.
  * `message` and `cause` live on `Error` as own non-enumerable properties, so
  * the spread that carries every other field would drop both; restating them
  * keeps a re-thrown error's text and origin.

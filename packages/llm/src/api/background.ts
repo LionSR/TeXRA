@@ -47,15 +47,17 @@ const boundOperation = Effect.fn('llm.boundOperation')(function* (
   return parsed.success;
 });
 
+/** What a call has learned about its remote work: the fields a failure is
+ *  filled with, and the model the provider last named, which a poll carries
+ *  to the next (Google names an alias until the work completes). */
+type Learned = Partial<ModelErrorFields> & { readonly model?: string };
+
 /** A failure filled with what the call learned. */
 const filled =
-  (learned: Ref.Ref<Partial<ModelErrorFields>>) =>
+  (learned: Ref.Ref<Learned>) =>
   (error: ModelError): ModelError => {
-    const known = Ref.getUnsafe(learned);
-    return fillModelError(error, {
-      ...known,
-      responseId: known.operation?.providerResponseId,
-    });
+    const { model: _model, ...known } = Ref.getUnsafe(learned);
+    return fillModelError(error, known);
   };
 
 /**
@@ -75,24 +77,24 @@ export function backgroundLifecycle<
   readonly origin: ModelOrigin & { readonly protocol: P };
   readonly submit: (
     turn: Extract<ResolvedTurn, { protocol: P; mode: 'background' }>,
-    learned: Ref.Ref<Partial<ModelErrorFields>>,
+    learned: Ref.Ref<Learned>,
   ) => Effect.Effect<TurnResult | undefined, ModelError, Scope.Scope>;
   readonly observe:
     | {
         readonly poll: (
           operation: RemoteOperation,
-          learned: Ref.Ref<Partial<ModelErrorFields>>,
+          learned: Ref.Ref<Learned>,
         ) => Effect.Effect<TurnResult | undefined, ModelError>;
       }
     | {
         readonly stream: (
           operation: RemoteOperation,
-          learned: Ref.Ref<Partial<ModelErrorFields>>,
+          learned: Ref.Ref<Learned>,
         ) => Stream.Stream<TurnEvent, ModelError>;
       };
   readonly cancel: (
     operation: RemoteOperation,
-    learned: Ref.Ref<Partial<ModelErrorFields>>,
+    learned: Ref.Ref<Learned>,
   ) => Effect.Effect<string, ModelError, Scope.Scope>;
   readonly finalize: (
     turn: Extract<ResolvedTurn, { protocol: P; mode: 'background' }>,
@@ -105,15 +107,14 @@ export function backgroundLifecycle<
     input: ResolvedTurn,
   ) {
     const turn = yield* boundTurn(input, origin, 'background');
-    const learned = yield* Ref.make<Partial<ModelErrorFields>>({});
+    const learned = yield* Ref.make<Learned>({});
     return yield* Effect.scoped(wire.submit(turn, learned)).pipe(
       Effect.flatMap((result) =>
         result === undefined
-          ? Effect.map(Ref.get(learned), ({ operation, model }) =>
+          ? Effect.map(Ref.get(learned), ({ operation }) =>
               Schema.decodeUnknownSync(BackgroundSubmissionSchema)({
                 kind: 'accepted',
                 operation,
-                returnedModel: model ?? null,
               }),
             )
           : Effect.map(wire.finalize(turn, result), (completed) => ({
@@ -134,7 +135,7 @@ export function backgroundLifecycle<
       Effect.gen(function* () {
         const turn = yield* boundTurn(input, origin, 'background');
         const operation = yield* boundOperation(claimed, origin);
-        const learned = yield* Ref.make<Partial<ModelErrorFields>>({
+        const learned = yield* Ref.make<Learned>({
           operation,
         });
         const parsed = Schema.decodeUnknownResult(CountSchema)(deadlineAtMs);
@@ -200,7 +201,7 @@ export function backgroundLifecycle<
     input: RemoteOperation,
   ) {
     const operation = yield* boundOperation(input, origin);
-    const learned = yield* Ref.make<Partial<ModelErrorFields>>({ operation });
+    const learned = yield* Ref.make<Learned>({ operation });
     return yield* Effect.scoped(wire.cancel(operation, learned)).pipe(
       // Only `cancelled` confirms the work stopped. Any other status (still
       // queued or running, or a terminal outcome reached first) leaves the
