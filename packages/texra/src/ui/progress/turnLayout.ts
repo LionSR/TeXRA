@@ -7,6 +7,7 @@
  */
 import {
   normalizeToolName,
+  startsChildRun,
   type TimelineEntry,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
@@ -43,7 +44,7 @@ function clauseOf(row: RowOf<'tool' | 'webSearch'>): ToolRunClause {
   if (row.kind === 'webSearch') return 'web';
   const name = normalizeToolName(row.log.toolName);
   if (name === 'grep' || name === 'glob') return 'search';
-  if (name === 'agent') return 'agent';
+  if (startsChildRun(name)) return 'agent';
   return row.model.kind ?? 'other';
 }
 

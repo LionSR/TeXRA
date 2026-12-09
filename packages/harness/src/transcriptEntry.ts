@@ -119,11 +119,13 @@ export {
   buildMcpToolName,
   normalizeToolName,
 } from '@shared/tools/toolDisplayName';
-// A script's stages and calls, and the children a dispatch card lists.
+// A script's stages and calls, the children a dispatch card lists, and
+// which calls start a child run.
 export {
   dispatchedChildren,
   isScriptCall,
   scriptStages,
+  startsChildRun,
   type ScriptCallStatus,
   type ScriptCallView,
   type ScriptSectionView,

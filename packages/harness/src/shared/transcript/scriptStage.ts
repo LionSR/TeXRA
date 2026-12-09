@@ -31,6 +31,7 @@ import {
 } from '@shared/session/sessionView';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
 import { toolCallTexts } from '@shared/toolUse';
+import { normalizeToolName } from '@shared/tools/toolDisplayName';
 import { formatScriptCallFiles } from '@shared/transcript/scriptCall';
 import { getBasename } from '@utils/core/pathBasics';
 import {
@@ -54,6 +55,11 @@ const CHILD_TOOLS: ReadonlySet<string> = new Set([
   PROGRAM_TOOL_NAME,
   SELF_TOOL_NAME,
 ]);
+
+/** Whether a call by this tool name starts a child run, wherever a
+ *  transcript counts the agents a turn started. */
+export const startsChildRun = (toolName: string): boolean =>
+  CHILD_TOOLS.has(normalizeToolName(toolName));
 
 /** Where one of a script's calls stands, as its row shows it. */
 export type ScriptCallStatus =
@@ -191,7 +197,7 @@ function callView(
   view: Pick<SessionView, 'runs' | 'requests'>,
 ): ScriptCallView {
   const toolName = row.log.toolName.trim();
-  const agent = CHILD_TOOLS.has(toolName);
+  const agent = startsChildRun(toolName);
   const input = Predicate.isObject(row.log.input) ? row.log.input : {};
   // The newest child this card launched: a re-run attempt launches its own.
   const child = childRuns(view, run).findLast(
@@ -333,7 +339,7 @@ export function scriptStages(
         outcome: stage.end?.outcome ?? null,
         calls,
         sections: sectionsOf(calls),
-        agents: Arr.countBy(calls, (call) => CHILD_TOOLS.has(call.toolName)),
+        agents: Arr.countBy(calls, (call) => startsChildRun(call.toolName)),
         needsYou: Arr.countBy(calls, (call) => call.detail?.kind === 'request'),
         costUsd,
       },
