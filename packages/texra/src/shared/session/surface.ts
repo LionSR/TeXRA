@@ -481,7 +481,6 @@ export type SurfaceAction =
   /** A failure in the component itself, before any request went out (a
    *  pasted image it could not read), shown on the request notice. */
   | { readonly kind: 'reportError'; readonly reason: string }
-  | { readonly kind: 'toggleDrawer' }
   | { readonly kind: 'drawer'; readonly open: boolean }
   | { readonly kind: 'search'; readonly value: string }
   | {
@@ -600,8 +599,6 @@ export function applySurfaceAction(
         requestError: null,
         launch: { ...surface.launch, ...action.patch },
       };
-    case 'toggleDrawer':
-      return { ...surface, drawerOpen: !surface.drawerOpen };
     case 'drawer':
       return { ...surface, drawerOpen: action.open };
     case 'search':
