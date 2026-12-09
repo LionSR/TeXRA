@@ -871,6 +871,17 @@ other failure propagates, as in {@link entryTypeIn}.
 const statIfPresent: (fs: FileSystem, target: string) => Effect<Info | undefined, PlatformError, never>
 ```
 
+## userShell
+
+The path of the person's shell: `ComSpec` on Windows, the shell Windows
+and a `shell: true` command start there (a `SHELL` there names a Git Bash
+or MSYS session, not the machine's), and `SHELL` elsewhere. Undefined when
+the variable is unset.
+
+```ts
+const userShell: Effect.Effect<string | undefined>
+```
+
 ## whichOnExtendedPath
 
 Resolve `name` on {@link commandPath} the way a shell would, or null on a
