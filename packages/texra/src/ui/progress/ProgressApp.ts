@@ -187,7 +187,7 @@ export class ProgressApp extends LitElement {
     const embedded = this.placement === 'embedded';
     const sessions = renderIconActionButtonParts({
       id: 'shell-sessions',
-      icon: 'list-ul',
+      icon: ACTION_ICON.tasks,
       label: 'Tasks',
       className: 'sessions-button',
       slot: 'start',
