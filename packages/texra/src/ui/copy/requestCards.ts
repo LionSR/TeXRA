@@ -112,6 +112,9 @@ export const REQUEST_ASK = Object.freeze({
   proposal: (task: boolean): string => (task ? 'Run' : 'Delegate a task to'),
   /** The words after the proposed agent: the model it would run on. */
   proposalModel: (model: string): string => `on ${modelSelectionLabel(model)}`,
+  /** A request's questions, by how many it asks. */
+  questions: (count: number): string =>
+    count === 1 ? 'Answer a question' : `Answer ${count} questions`,
   /** A failed model call the user may retry, naming its model. */
   retry: (model: string): string =>
     `The request to ${getModelLabel(model)} failed`,

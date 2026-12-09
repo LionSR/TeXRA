@@ -81,7 +81,7 @@ function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
     case 'planApproval':
       return REQUEST_ASK.plan;
     case 'userQuestion':
-      return 'Answer question';
+      return REQUEST_ASK.questions(payload.data.questions.length);
     case 'pluginTrust':
       return pluginTrustAsk(payload.data);
     default:
