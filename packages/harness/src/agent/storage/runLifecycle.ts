@@ -76,7 +76,7 @@ export interface Registration {
 type OpenServices = SessionLog | SessionRoots | Approvals;
 
 /** What building a run's registration fails with: a read of the run or its
- *  parent, a record that does not decode, or its refusal (a parent that is
+ *  parent, a record that does not decode, or its rejection (a parent that is
  *  gone or was stopped, a run that exists already). */
 export type RegistrationError =
   | DatabaseReadFailed

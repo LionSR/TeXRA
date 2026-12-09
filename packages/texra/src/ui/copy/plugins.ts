@@ -63,7 +63,7 @@ export const PLUGINS_PAGE = Object.freeze({
     plugin,
     version,
   }: Pick<PluginTrustRequest, 'plugin' | 'version'>) =>
-    `Trust ${plugin}${version ? ` ${version}` : ''} and switch it on?`,
+    `Trust ${pluginNameWithVersion(plugin, version)} and switch it on?`,
   trustAction: 'Trust and switch on',
   declined: (name: string) => `${name} was not trusted, so it stays off.`,
   /** The MCP config file is edited by hand: a missing one is named. */
@@ -101,15 +101,22 @@ export function pluginRowSwitchable(row: PluginRow): boolean {
   }
 }
 
+/** A plugin's name with its version, when it states one: how every surface
+ *  names an installed plugin (`notes 1.2.0`). */
+export function pluginNameWithVersion(
+  name: string,
+  version: string | undefined,
+): string {
+  return version ? `${name} ${version}` : name;
+}
+
 /** The row's name, with an installed plugin's version. */
 export function pluginRowName(row: PluginRow): string {
   switch (row.kind) {
     case 'texra':
       return row.item.name;
     case 'installed':
-      return row.plugin.version
-        ? `${row.plugin.name} ${row.plugin.version}`
-        : row.plugin.name;
+      return pluginNameWithVersion(row.plugin.name, row.plugin.version);
     case 'mcp':
       return row.name;
   }

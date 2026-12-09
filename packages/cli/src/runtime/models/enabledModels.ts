@@ -66,9 +66,9 @@ export const listCliEnabledModelCatalog = Effect.fn(
  * Enable or disable one model from a CLI argument, resolving common spellings
  * (`grok-4.7` → `xai/grok-4.7`) before handing the id to the shared writer.
  *
- * One program: the caller runs it on the process runtime, so this refusal and
- * the writer's own invariant refusals land in the same channel — an unknown
- * id as a `CliUsageError`, the writer's as its own typed refusals — and
+ * One program: the caller runs it on the process runtime, so this rejection and
+ * the writer's own invariant rejections land in the same channel — an unknown
+ * id as a `CliUsageError`, the writer's as its own typed rejections — and
  * both stay inside the program rather than at the call site.
  */
 export function setCliModelEnabled(

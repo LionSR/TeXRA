@@ -268,7 +268,7 @@ export interface CliCommandOptions<
   /**
    * The command as the program it is, given the context its global flags
    * built and its parsed flags and arguments. It is called before the
-   * runtime is built: a refusal of the arguments that needs no runtime
+   * runtime is built: a rejection of the arguments that needs no runtime
    * throws `CliUsageError` here, so it opens nothing under the storage root.
    */
   readonly run: (

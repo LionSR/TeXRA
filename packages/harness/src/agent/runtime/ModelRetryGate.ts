@@ -217,6 +217,13 @@ export const resendDelayMs = (error: unknown): number => {
     : (error.retryAfterMs ?? RETRY_BACKOFF_MS);
 };
 
+/** The debug line a resend loop says before the `delayMs` pause it computed
+ *  with {@link resendDelayMs}. Both loops that wait a resend out (the off-rows
+ *  call in `run/modelCall`, and the in-flight turn in `ModelInvoker`) word it
+ *  from here, so the wording has one owner. */
+export const resendWaitMessage = (delayMs: number): string =>
+  `Model request failed; automatic retry in ${delayMs}ms.`;
+
 /** A gate with every route healthy. */
 export const makeRetryGate = (): ModelRetryGate => {
   const routes = new Map<string, Route>();

@@ -236,14 +236,12 @@ export class FileSelectGroup extends LitElement {
               id: `addOpened${typeLabel}FilesButton`,
               icon: 'folder-open',
               label: config.addOpenedLabel,
-              tooltip: config.addOpenedLabel,
               onClick: this.handleAddOpenedFiles,
             })}
             ${renderIconActionButton({
               id: `empty${typeLabel}FilesButton`,
               icon: 'trash',
               label: config.emptyListLabel,
-              tooltip: config.emptyListLabel,
               disabled: this.files.length === 0,
               onClick: this.handleEmptyFiles,
             })}
@@ -251,7 +249,6 @@ export class FileSelectGroup extends LitElement {
               id: `select${typeLabel}FilesButton`,
               icon: ACTION_ICON.add,
               label: config.selectListLabel,
-              tooltip: config.selectListLabel,
               onClick: this.handleSelectMultipleFiles,
             })}
           </div>

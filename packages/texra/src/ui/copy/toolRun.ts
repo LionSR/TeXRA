@@ -21,6 +21,7 @@ export type ToolRunClause =
   | 'bash'
   | 'web'
   | 'agent'
+  | 'program'
   | 'script'
   | 'other';
 
@@ -35,6 +36,7 @@ const CLAUSE: Readonly<Record<ToolRunClause, (count: number) => string>> = {
   bash: (n) => `ran ${formatResultCount(n, 'command')}`,
   web: (n) => `searched the web ${formatResultCount(n, 'time')}`,
   agent: (n) => `started ${formatResultCount(n, 'agent')}`,
+  program: (n) => `ran ${formatResultCount(n, 'program')}`,
   script: (n) => `ran ${formatResultCount(n, 'script')}`,
   other: (n) => `used ${formatResultCount(n, 'tool')}`,
 };

@@ -131,7 +131,7 @@ const deleteRuns =
         (runId) => target === 'all' || runId === target,
       );
       const requests = Context.get(session, SessionRequests);
-      const [deleted, refusals] = yield* Effect.partition(named, (runId) =>
+      const [deleted, rejected] = yield* Effect.partition(named, (runId) =>
         requests.request({ kind: 'run.delete', runId }, listed).pipe(
           Effect.provide(session),
           Effect.as(runId),
@@ -139,10 +139,10 @@ const deleteRuns =
         ),
       );
       // A live run may be refused by the registry or have no delete action.
-      const [active, failed] = Arr.partition(refusals, (refusal) =>
-        refusal.error._tag === 'RunActive' || refusal.error._tag === 'Rejected'
-          ? Result.succeed(refusal.runId)
-          : Result.fail(refusal),
+      const [active, failed] = Arr.partition(rejected, (entry) =>
+        entry.error._tag === 'RunActive' || entry.error._tag === 'Rejected'
+          ? Result.succeed(entry.runId)
+          : Result.fail(entry),
       );
       return { deleted, active, failed };
     });

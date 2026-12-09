@@ -231,11 +231,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       currentVersion: app.getVersion(),
       isPackaged: app.isPackaged,
       notify: host.announceRelease,
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => host.reportBackgroundError(error)),
-      ),
-    ),
+    }).pipe(Effect.catch(host.reportBackgroundError)),
   );
 
   const shellCommands = createDesktopShellCommands(host.post, {

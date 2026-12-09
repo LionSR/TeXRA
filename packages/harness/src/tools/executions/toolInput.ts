@@ -40,9 +40,9 @@ const ViewActionSchema = Schema.Struct({
   path: PathFieldSchema,
   // `view` is the common no-op-preamble call, so an omitted `action` must
   // dispatch to this branch, and a structured-output provider's explicit
-  // `action: null` (AGENTS.md's tool-input-schema rule) must too: a union
-  // picks the first branch that decodes, and this is the only one whose
-  // `action` takes null and absence.
+  // `action: null` (OpenAI-compatible APIs send null for an optional
+  // field) must too: a union picks the first branch that decodes, and this
+  // is the only one whose `action` takes null and absence.
   action: nullishWithDefault(
     Schema.Literal(EXECUTIONS_DEFAULT_ACTION),
     EXECUTIONS_DEFAULT_ACTION,

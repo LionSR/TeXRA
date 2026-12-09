@@ -135,7 +135,6 @@ const searchWeb = Effect.fn('WebSearchTool.execute')(function* ({
 
   const results: string[] = [];
 
-  // Extract abstract/summary if available (direct answers)
   if (data.AbstractText && data.AbstractURL) {
     const source = data.AbstractSource ? ` [${data.AbstractSource}]` : '';
     results.push(`${data.AbstractText}${source} (${data.AbstractURL})`);
@@ -143,7 +142,6 @@ const searchWeb = Effect.fn('WebSearchTool.execute')(function* ({
     results.push(`${data.Abstract} (${data.AbstractURL})`);
   }
 
-  // Extract from RelatedTopics (including nested Topics)
   function extractTopics(
     topics: readonly DuckDuckGoResult[],
     limit: number,
@@ -153,7 +151,6 @@ const searchWeb = Effect.fn('WebSearchTool.execute')(function* ({
       if (item.Text && item.FirstURL) {
         results.push(`${item.Text} (${item.FirstURL})`);
       }
-      // Handle nested topic groups
       if (item.Topics) {
         extractTopics(item.Topics, limit);
       }
@@ -164,7 +161,6 @@ const searchWeb = Effect.fn('WebSearchTool.execute')(function* ({
     extractTopics(data.RelatedTopics, max_results);
   }
 
-  // Extract key facts from Infobox if available
   if (data.Infobox?.content && results.length < max_results) {
     const facts = data.Infobox.content
       .filter((c) => c.label && c.value)

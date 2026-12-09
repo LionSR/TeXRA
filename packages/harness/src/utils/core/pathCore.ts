@@ -13,7 +13,7 @@ import { normalizeFilePath } from './pathBasics.js';
 /**
  * Get path segments as an array.
  * Only converts backslashes — does NOT resolve '..' so callers can detect
- * traversal attempts (e.g. AcceptRunFilesTool's `includes('..')` guard).
+ * traversal attempts (e.g. `assertNoParentTraversal`'s `includes('..')`).
  * It also trims its input, so a caller that must keep a leading or trailing
  * space in a name (hidden-file and excluded-directory checks, published
  * artifact paths) cannot route through it; those call sites split on their

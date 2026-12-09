@@ -1,8 +1,8 @@
 /**
  * The failures the Effect surface names (`@texra-ai/worldline`). Four are
  * defined here — the plugin list the package refuses, the tools a launch
- * refuses, the resume refusal, and the run's own failure. The other launch
- * refusal, an input the launch will not run (`LaunchRefused`), is the agent
+ * refuses, the resume the runtime rejects, and the run's own failure. The
+ * other launch rejection, an input the launch will not run (`LaunchRefused`), is the agent
  * layer's, which raises it, and three more reach the surface from the
  * session store (`DatabaseOpenFailed`, `DatabaseReadFailed`,
  * `SessionOptionsConflict`: the `SessionOpenError` union in

@@ -7,14 +7,13 @@ import {
   type SkillDisplayItem,
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
-  formatResultCount,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
 import { Skills } from '@texra-ai/worldline/host';
 import { Settings } from '@texra-ai/worldline/plugins';
 import { setSkillEnabled } from '@texra/controllers/settingsView/stateSettingWrite';
 import { enabledLabel } from '@ui/copy/format';
-import { skillSourceToggleLabel } from '@ui/copy/skills';
+import { skillLoadIssuesLabel, skillSourceToggleLabel } from '@ui/copy/skills';
 
 import { AsyncListForm } from './_shared/ListForm';
 import { useChatProcess } from '../chatProcess';
@@ -83,9 +82,7 @@ export function SkillsSettingsForm(
         ],
         detail:
           data.issueCount > 0 ? (
-            <Text dimColor>
-              {formatResultCount(data.issueCount, 'skill load issue')}
-            </Text>
+            <Text dimColor>{skillLoadIssuesLabel(data.issueCount)}</Text>
           ) : undefined,
       })}
       availableRows={props.availableRows}

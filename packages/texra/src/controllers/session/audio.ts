@@ -47,7 +47,7 @@ export function recordingsDir(roots: WorkspaceRoots): string {
 /**
  * Why a recorder operation could not answer. `message` is the wording the
  * caller shows the person — "Sox is required…", "Recording file is empty" —
- * so a refusal reaches the draft request already worded and the caller never
+ * so a failure reaches the draft request already worded and the caller never
  * re-mints one.
  */
 class AudioRecorderError extends Schema.TaggedError<AudioRecorderError>()(

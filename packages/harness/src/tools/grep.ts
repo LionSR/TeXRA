@@ -76,7 +76,6 @@ function buildArguments(input: GrepInput): string[] {
   const outputMode: OutputMode = input.output_mode;
   const args: string[] = ['--color=never'];
 
-  // Output mode flags
   switch (outputMode) {
     case 'files_with_matches':
       args.push('--files-with-matches');
@@ -86,14 +85,12 @@ function buildArguments(input: GrepInput): string[] {
       break;
   }
 
-  // Filter options
   if (input.glob) args.push('--glob', input.glob);
   if (input.type) args.push('--type', input.type);
   if (input['-i']) args.push('-i');
   if (input.literal) args.push('--fixed-strings');
   if (input.multiline) args.push('--multiline', '--multiline-dotall');
 
-  // Context flags (only for content mode)
   if (outputMode === 'content') {
     if (input['-n']) args.push('-n');
     for (const flag of ['-A', '-B', '-C'] as const) {

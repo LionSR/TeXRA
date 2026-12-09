@@ -6,6 +6,8 @@
 import { app, dialog, type BrowserWindow } from 'electron';
 import { Cause, Effect } from 'effect';
 
+import { writeLogLine } from '@texra-ai/worldline/node';
+import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { HostFailed } from '@texra/hosts/uiHosts';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
@@ -33,13 +35,26 @@ export function createDesktopWindowHost(options: {
   const dialogs = createDesktopDialogs(window, spawn);
   const { notify } = dialogs;
 
-  const reportBackgroundError = (error: unknown) => {
-    console.error('Desktop background operation failed:', error);
-  };
-  const reportAsyncError = (error: unknown) => {
-    console.error('Desktop asynchronous operation failed:', error);
-    spawn(notify('error', toErrorMessage(error)));
-  };
+  const logError = (message: string, error: unknown) =>
+    Effect.logError(message).pipe(
+      Effect.annotateLogs({ data: error }),
+      withLogChannel('desktop'),
+    );
+  /** A failure nobody is shown: logged. */
+  const reportBackgroundError = (error: unknown) =>
+    logError('Desktop background operation failed', error);
+  /** A terminal's resize or stop that threw in the pty host's synchronous
+   *  methods, which have no fiber to log on. */
+  const reportTerminalError = (error: unknown) =>
+    writeLogLine('desktop', `A terminal call failed: ${toErrorMessage(error)}`);
+  /** A failure the window shows in an error notice, without waiting for it
+   *  to be dismissed; logged too. */
+  const reportAsyncError = (error: unknown) =>
+    logError('Desktop asynchronous operation failed', error).pipe(
+      Effect.andThen(
+        Effect.sync(() => spawn(notify('error', toErrorMessage(error)))),
+      ),
+    );
 
   /** A program whose failure or defect reaches the async-error report; an
    *  interrupt is its window closing, and reports nothing. */
@@ -49,7 +64,7 @@ export function createDesktopWindowHost(options: {
     Effect.catchCause(program, (cause) =>
       Cause.hasInterruptsOnly(cause)
         ? Effect.void
-        : Effect.sync(() => reportAsyncError(Cause.squash(cause))),
+        : reportAsyncError(Cause.squash(cause)),
     );
 
   // One preview host, which never presents: a caller that shows its own
@@ -76,9 +91,7 @@ export function createDesktopWindowHost(options: {
         // The handler's parameter is the whole error type this expression can
         // carry, so a second failure added here fails to compile instead of
         // reading as a documentation URL that would not open.
-        Effect.catch((error: HostFailed) =>
-          Effect.sync(() => reportBackgroundError(error)),
-        ),
+        Effect.catch((error: HostFailed) => reportBackgroundError(error)),
       ),
     );
   };
@@ -96,6 +109,7 @@ export function createDesktopWindowHost(options: {
     reportAsyncError,
     reported,
     reportBackgroundError,
+    reportTerminalError,
     /** Whether the user chose to discard their unsaved edits. */
     confirmDiscard: (): boolean =>
       dialog.showMessageBoxSync(window, {

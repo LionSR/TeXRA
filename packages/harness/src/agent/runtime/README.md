@@ -22,8 +22,10 @@ file, so `npm run gate:docs` fails when one moves.
   [`AgentRun`](run/AgentRun.ts), [`modelCall`](run/modelCall.ts) (a model
   call off the run's rows), [`pricing`](run/pricing.ts),
   [`compaction`](run/compaction.ts), [`contextTokens`](run/contextTokens.ts),
-  [`mediaInput`](run/mediaInput.ts) and [`img`](run/img.ts) (a launch's
-  media as model input), [`tools`](run/tools.ts),
+  [`mediaInput`](run/mediaInput.ts) (a launch's media as model input,
+  over the image and PDF conversion in
+  [`utils/files/mediaConversion`](../../utils/files/mediaConversion.ts)),
+  [`tools`](run/tools.ts),
   [`recordedRequest`](run/recordedRequest.ts), and
   [`backgroundTurn`](run/backgroundTurn.ts).
 - `modelAccess/`: the one path from settings to a bound llm `Model`

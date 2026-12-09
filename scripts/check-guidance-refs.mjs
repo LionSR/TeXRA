@@ -78,7 +78,7 @@ function fileText(path) {
 }
 
 // Standing docs: architecture notes and the published guide. Dated proposals
-// and PRDs stay out — they are historical by design (see issue #9730).
+// and PRDs stay out — they are historical by design.
 // Implemented notes under `.agents/docs/implemented/` are current authority
 // for citations *to* them (PATH_PREFIXES includes `.agents/`); they are not
 // scanned as sources here because several still inventory deleted files as
@@ -238,7 +238,7 @@ const namesGlobalMember = (candidate) => {
 const EVENT_TYPE_SHAPE = /^[a-z][a-z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/u;
 // A bare filename whose stem is a namespace (`run.ts`, `context.ts`, `flow.md`)
 // has the same shape as a citation, and reporting it as an unknown event type
-// is a wrong message about a token that is really a path or prose (#12900). No
+// is a wrong message about a token that is really a path or prose. No
 // case of the vocabulary ends in a source extension, and a token that IS a
 // declared case is accepted before the test runs, so the filter cannot hide
 // one.
@@ -480,8 +480,8 @@ for (const file of targets) {
       }
       // Trim trailing line cites (`:12`, `:73-80`, `:25-29,59-65`, `:18,27,28`),
       // then trailing sentence punctuation that fell inside the backticks.
-      // Line numbers are not validated here — only path existence (issue
-      // #9730); NAME_CITING_FILES above refuse them instead.
+      // Line numbers are not validated here, only path existence;
+      // NAME_CITING_FILES above refuse them instead.
       const candidate = token
         .trim()
         .replace(/:(?:\d+(?:-\d+)?)(?:,\d+(?:-\d+)?)*$/, '')

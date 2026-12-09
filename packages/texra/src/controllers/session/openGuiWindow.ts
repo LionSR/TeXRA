@@ -5,7 +5,7 @@
  * its transcript export, and the `host.request` body both hosts answer
  * through: one switch, one case order, one wire contract, over a table each
  * host fills with the verbs it actually performs ({@link GuiWindowHost}). The
- * policy (the order, the guards, the refusal wording, the guide pages) lives
+ * policy (the order, the guards, the rejection wording, the guide pages) lives
  * here once, and the difference between the hosts is the table. A verb only
  * some hosts have (the editor's files, the tab pop-out, the getting-started
  * commands) is an optional member, and the body refuses a request for one a
@@ -121,7 +121,7 @@ export interface GuiSession {
   readonly writeFile: WriteProjectFile;
 }
 
-/** A host's optional verb, or the refusal naming what it would have done. */
+/** A host's optional verb, or the rejection naming what it would have done. */
 const bound = <A>(verb: A | undefined, label: string) =>
   verb === undefined
     ? Effect.fail(
@@ -142,7 +142,7 @@ type HostVerb<A> = Effect.Effect<
  * and what its notices, run view, file actions and transcript export do.
  * Every member is a capability the host performs; nothing here decides
  * anything, which is the point: the decision -- the order, the guard, the
- * refusal wording -- is in the one body below.
+ * rejection wording -- is in the one body below.
  */
 export interface GuiWindowHost {
   /** The window's notices. */

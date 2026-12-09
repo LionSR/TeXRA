@@ -10,7 +10,7 @@
  * (`delegationUpdate`). The tool descriptions never change with them, so
  * neither does the cached prefix. A launch is checked against the live lists
  * when it is called (`pluginAgent`,
- * `selectAvailableDelegationModel`), and a refusal names the current ones.
+ * `selectAvailableDelegationModel`), and a rejection names the current ones.
  */
 
 // Third-party imports

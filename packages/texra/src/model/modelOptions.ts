@@ -100,7 +100,7 @@ function modelHint(config: ModelConfig): string {
  * The reasoning column of a model row: what a run on the row's route sends
  * (`ModelVerdict.reasoning`, the bind's own decision). The saved level, else
  * the default; a saved level the route cannot send names the level it sends
- * instead; `(fixed)` where the route offers no choice; the refusal a run
+ * instead; `(fixed)` where the route offers no choice; the error a run
  * would fail with; nothing for a model that does not reason there.
  */
 function reasoningLevelLabel(

@@ -95,7 +95,6 @@ function formatReceivedMessageTemplate(
       ? renderIconActionButton({
           icon: 'arrow-right',
           label: `Open ${from}`,
-          title: `Open ${from}`,
           onClick: (event) => {
             // The line's own click opens the message; this opens the run.
             event.stopPropagation();

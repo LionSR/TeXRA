@@ -5,7 +5,11 @@ import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 
 import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
-import { pluginTrustFacts, REQUEST_ASK } from '@ui/copy/requestCards';
+import {
+  pluginTrustAsk,
+  pluginTrustFacts,
+  REQUEST_ASK,
+} from '@ui/copy/requestCards';
 import { ConfirmCard } from './ConfirmCard';
 import { ScrollableModalText } from './ScrollableModalText';
 import type {
@@ -32,12 +36,11 @@ export function PluginTrustRequest(
   const { payload } = props;
   const width = confirmCardContentWidth(columns);
   const facts = pluginTrustFacts(payload);
-  const title = `${REQUEST_ASK.pluginTrust} ${facts.plugin}`;
   return (
     <ConfirmCard
       availableRows={props.availableRows}
       color={COLOR_WARNING}
-      title={title}
+      title={pluginTrustAsk(payload)}
       kind="pluginTrust"
       grant={props.grant}
       onDecide={props.onDecide}

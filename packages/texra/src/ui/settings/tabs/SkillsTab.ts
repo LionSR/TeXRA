@@ -10,7 +10,6 @@ import {
   type SkillDisplayItem,
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
-  formatResultCount,
 } from '@texra-ai/worldline/schemas';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import { postToHost } from '@ui/settings/messageDispatcher';
@@ -18,7 +17,11 @@ import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { TexraSignalElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
-import { SKILL_SOURCE_LABEL, skillSourceToggleLabel } from '@ui/copy/skills';
+import {
+  SKILL_SOURCE_LABEL,
+  skillLoadIssuesLabel,
+  skillSourceToggleLabel,
+} from '@ui/copy/skills';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { renderSettingsToggleRow } from '@ui/wa/settingsSection';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
@@ -193,7 +196,7 @@ export class SkillsTab extends TexraSignalElement {
         this.issues.length
           ? html`<wa-details
               class="collapsible-quiet skill-issues"
-              summary=${formatResultCount(this.issues.length, 'skill load issue')}
+              summary=${skillLoadIssuesLabel(this.issues.length)}
               ><ul>
                 ${this.issues.map((issue) => html`<li>${issue.message}</li>`)}
               </ul></wa-details

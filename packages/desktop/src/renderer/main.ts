@@ -423,7 +423,6 @@ function shellWorkspaceToolbarTemplate(): TemplateResult {
         id: 'shellSidebarToggle',
         icon: 'table-columns',
         label,
-        tooltip: label,
         className: 'shell-header-button',
         size: 's',
         onClick: () => updateShell(toggleSidebar(shellState())),
