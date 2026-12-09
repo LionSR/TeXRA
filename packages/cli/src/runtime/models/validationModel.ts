@@ -676,7 +676,7 @@ const shouldUseInternalValidationModel = Effect.gen(function* () {
   if (!flagPath || !path.isAbsolute(flagPath)) {
     return yield* Effect.die(
       new Error(
-        `${SWITCH}=1 is restricted to package validation and needs an absolute ${FLAG} path.`,
+        `${SWITCH} is restricted to package validation and needs an absolute ${FLAG} path.`,
       ),
     );
   }
@@ -685,7 +685,7 @@ const shouldUseInternalValidationModel = Effect.gen(function* () {
   const flagContent = readFileSync(flagPath, 'utf8');
   if (flagContent.trim() !== FLAG_CONTENT) {
     return yield* Effect.die(
-      new Error(`${SWITCH}=1 received an invalid validation flag file.`),
+      new Error(`${SWITCH} received an invalid validation flag file.`),
     );
   }
 

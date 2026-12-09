@@ -5,7 +5,7 @@
 // value, so nothing is re-parsed on the way back.
 //
 // Collapsing large pastes and pasted images into compact
-// `[Pasted text #N +M lines]` / `[Image #N]` chips keeps the draft readable.
+// `[Pasted text #N +M lines]` (`+1 line`) / `[Image #N]` chips keeps the draft readable.
 // The full content lives in the draft, keyed by a per-draft id, and is spliced
 // back in where the message is sent. Text and image chips share one `#N` id
 // space so the counter never collides (mirrors Claude Code).
@@ -55,7 +55,7 @@ export function shouldCollapsePaste(text: string): boolean {
  * Matches the chips the input collapses pastes/attachments into. The optional
  * `+M lines` is non-capturing — only the id matters for lookup.
  */
-const CHIP_RE = /\[(?:Pasted text|Image) #(\d+)(?: \+\d+ lines)?\]/g;
+const CHIP_RE = /\[(?:Pasted text|Image) #(\d+)(?: \+\d+ lines?)?\]/g;
 
 interface ChipMatch {
   readonly id: number;

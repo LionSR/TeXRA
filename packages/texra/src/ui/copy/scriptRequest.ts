@@ -32,7 +32,7 @@ export const SCRIPT_REQUEST_COPY = Object.freeze({
   code: (script: ScriptRequestScript): string =>
     `Code (${formatResultCount(countLines(script.source), 'line')})`,
   showCode: (script: ScriptRequestScript): string =>
-    `Show code (${countLines(script.source)} lines)`,
+    `Show code (${formatResultCount(countLines(script.source), 'line')})`,
 } as const);
 
 /** `First agent: referee · GPT-6.1 Sol — "Review chapter 2 as a referee…"`:
