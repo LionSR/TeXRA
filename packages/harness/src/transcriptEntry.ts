@@ -122,10 +122,10 @@ export {
 // A script's stages and calls, the children a dispatch card lists, and
 // which calls start a child run.
 export {
+  childRunOf,
   dispatchedChildren,
   isScriptCall,
   scriptStages,
-  startsChildRun,
   type ScriptCallStatus,
   type ScriptCallView,
   type ScriptSectionView,

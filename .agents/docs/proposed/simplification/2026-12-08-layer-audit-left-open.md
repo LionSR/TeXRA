@@ -85,8 +85,8 @@ page, the desktop terminal); #15425, open the same morning, takes it.
    `program` or `self` call as "used a tool", where the script stage
    (`CHILD_TOOLS`, `packages/harness/src/shared/transcript/scriptStage.ts`)
    counts all three. The wording of a program clause is the decision.
-   Landed 2026-12-09: `startsChildRun` beside the script stage; a program
-   or `self` call reads as "started an agent", as the stage counts it.
+   Landed 2026-12-09: `childRunOf` beside the script stage; a `self` call
+   reads as "started an agent" and a program call as "ran a program".
 
 ## Checked and left
 

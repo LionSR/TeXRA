@@ -17,8 +17,9 @@ theme: a fact the lower layer owns, decided in the layer above it.
   the logger and utils now.
 - **The person's shell is read once** (`userShell`): the setup probe read
   `SHELL` first on Windows, the system prompt `ComSpec`.
-- **Which calls start a child run is one predicate** (`startsChildRun`):
-  the tool-run sentence counted only `agent`, the script stage all three.
+- **Which calls start a child run is one table** (`childRunOf`): the
+  tool-run sentence counted only `agent`, the script stage all three. A
+  program call now reads as "ran a program", a `self` call as an agent.
 
 ## Open
 

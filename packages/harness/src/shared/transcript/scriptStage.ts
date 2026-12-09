@@ -31,7 +31,6 @@ import {
 } from '@shared/session/sessionView';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
 import { toolCallTexts } from '@shared/toolUse';
-import { normalizeToolName } from '@shared/tools/toolDisplayName';
 import { formatScriptCallFiles } from '@shared/transcript/scriptCall';
 import { getBasename } from '@utils/core/pathBasics';
 import {
@@ -48,18 +47,23 @@ import { transcriptTimeline } from './transcriptTimeline';
 const nameOf = (input: Readonly<Record<string, unknown>>): string | undefined =>
   stringOf(input.agentName ?? input.name);
 
-/** The calls that run a child: `agent()`, `program()`, and `self()`, this
- *  agent again. */
-const CHILD_TOOLS: ReadonlySet<string> = new Set([
-  AGENT_TOOL_NAME,
-  PROGRAM_TOOL_NAME,
-  SELF_TOOL_NAME,
-]);
+/** The calls that run a child, by the child they start: `agent()` and
+ *  `self()` (this agent again) an agent, `program()` a program. */
+const CHILD_TOOLS: Readonly<Record<string, 'agent' | 'program'>> = {
+  [AGENT_TOOL_NAME]: 'agent',
+  [SELF_TOOL_NAME]: 'agent',
+  [PROGRAM_TOOL_NAME]: 'program',
+};
 
-/** Whether a call by this tool name starts a child run, wherever a
- *  transcript counts the agents a turn started. */
-export const startsChildRun = (toolName: string): boolean =>
-  CHILD_TOOLS.has(normalizeToolName(toolName));
+/** What child run a call by this tool name starts, or undefined for a call
+ *  that starts none. Only the harness's own names count: a namespaced
+ *  lookalike (`claude:agent`, an MCP tool) is another tool. */
+export const childRunOf = (
+  toolName: string,
+): 'agent' | 'program' | undefined => {
+  const name = toolName.trim().toLowerCase();
+  return Object.hasOwn(CHILD_TOOLS, name) ? CHILD_TOOLS[name] : undefined;
+};
 
 /** Where one of a script's calls stands, as its row shows it. */
 export type ScriptCallStatus =
@@ -197,7 +201,7 @@ function callView(
   view: Pick<SessionView, 'runs' | 'requests'>,
 ): ScriptCallView {
   const toolName = row.log.toolName.trim();
-  const agent = startsChildRun(toolName);
+  const agent = childRunOf(toolName) !== undefined;
   const input = Predicate.isObject(row.log.input) ? row.log.input : {};
   // The newest child this card launched: a re-run attempt launches its own.
   const child = childRuns(view, run).findLast(
@@ -339,7 +343,10 @@ export function scriptStages(
         outcome: stage.end?.outcome ?? null,
         calls,
         sections: sectionsOf(calls),
-        agents: Arr.countBy(calls, (call) => startsChildRun(call.toolName)),
+        agents: Arr.countBy(
+          calls,
+          (call) => childRunOf(call.toolName) !== undefined,
+        ),
         needsYou: Arr.countBy(calls, (call) => call.detail?.kind === 'request'),
         costUsd,
       },
