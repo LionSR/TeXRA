@@ -1773,9 +1773,9 @@ outside that root resolves to itself: a call reaches any file the process
 can. With no folder open and no working directory, only an absolute path
 can resolve.
 
-`fsPath` is workspace-relative for a workspace path, so the confined
-`WorkspaceFs` view answers it, and absolute for a working-directory or
-outside path.
+`fsPath` is workspace-relative when the call works in its workspace folder,
+so the confined `WorkspaceFs` view answers it, and absolute when it works
+in another directory or the path lies outside that root.
 
 ```ts
 const resolveToolPath: (call: ToolPathCall, targetPath?: string | undefined) => Effect<ToolPathResolution, ToolError, never>
