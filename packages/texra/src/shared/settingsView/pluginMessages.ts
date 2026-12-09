@@ -50,16 +50,15 @@ export const PluginListItemSchema = Schema.Union([
 /** Inbound: one plugin action. `install` asks the host for a source and
  *  `openMcpConfig` opens the MCP config file, neither naming a plugin; every
  *  other action names one. */
-export const PluginActionMessageSchema = Schema.Struct({
-  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION),
-  action: Schema.Literals([
-    'install',
-    'enable',
-    'disable',
-    'update',
-    'remove',
-    'openMcpConfig',
-  ]),
-  name: Schema.optional(SkillNameSchema),
-});
+export const PluginActionMessageSchema = Schema.Union([
+  Schema.Struct({
+    command: Schema.Literal(SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION),
+    action: Schema.Literals(['install', 'openMcpConfig']),
+  }),
+  Schema.Struct({
+    command: Schema.Literal(SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION),
+    action: Schema.Literals(['enable', 'disable', 'update', 'remove']),
+    name: SkillNameSchema,
+  }),
+]);
 export type PluginActionMessage = typeof PluginActionMessageSchema.Type;

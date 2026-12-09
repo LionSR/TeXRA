@@ -173,7 +173,9 @@ export class PluginCard extends TexraElement {
     });
   }
 
-  private pluginAction(action: PluginActionMessage['action']): void {
+  private pluginAction(
+    action: Extract<PluginActionMessage, { readonly name: unknown }>['action'],
+  ): void {
     if (this.row.kind !== 'installed') return;
     postToHost({
       command: SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION,

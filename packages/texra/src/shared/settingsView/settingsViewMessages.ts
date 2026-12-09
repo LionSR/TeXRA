@@ -497,7 +497,7 @@ export const SettingsViewInboundMessageSchema = Schema.Union([
   RecheckToolStatusMessageSchema,
   ToggleToolMessageSchema,
   RunToolCommandMessageSchema,
-  PluginActionMessageSchema,
+  ...PluginActionMessageSchema.members,
   // LaTeX settings messages
   ApplyLatexSettingsMessageSchema,
   RunInstallCommandMessageSchema,
