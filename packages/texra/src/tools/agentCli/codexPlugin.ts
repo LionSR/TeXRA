@@ -90,7 +90,7 @@ export const codex: TexraPlugin = texraPlugin({
               '  • codex login       : sign in with ChatGPT account (recommended)\n' +
               '  • OPENAI_API_KEY    : environment variable with API key',
           },
-          { kind: 'command', command: preferredInstallCommand(CODEX_INSTALL) },
+          { kind: 'install', command: preferredInstallCommand(CODEX_INSTALL) },
           { kind: 'auth', command: 'codex login' },
           { kind: 'url', url: 'https://github.com/openai/codex' },
         ];

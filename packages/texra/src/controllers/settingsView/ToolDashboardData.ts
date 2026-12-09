@@ -47,10 +47,9 @@ export const toolTerminalCommand = Effect.fn('toolTerminalCommand')(function* (
     });
   const card = cardOf((yield* ToolRegistry).entries.get(toolId));
   if (card?.setup === undefined) return yield* noCommand('unknownTool');
-  const kind = commandKind === 'install' ? 'command' : 'auth';
   const action = card.setup.actions.find(
-    (each): each is Extract<ToolInstallAction, { command: string }> =>
-      each.kind === kind,
+    (each): each is Extract<ToolInstallAction, { kind: ToolCommandKind }> =>
+      each.kind === commandKind,
   );
   if (action === undefined) return yield* noCommand('missingCommand');
   return { name: `TeXRA: ${card.name}`, command: action.command };

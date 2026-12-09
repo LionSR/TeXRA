@@ -186,7 +186,7 @@ const ToolInstallActionSchema = Schema.Union([
     extensionId: Schema.NonEmptyString,
   }),
   Schema.Struct({
-    kind: Schema.Literal('command'),
+    kind: Schema.Literal('install'),
     command: Schema.NonEmptyString,
   }),
   Schema.Struct({

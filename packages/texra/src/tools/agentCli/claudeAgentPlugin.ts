@@ -131,7 +131,7 @@ export const claudeAgent: TexraPlugin = texraPlugin({
               '  • ANTHROPIC_API_KEY    : environment variable with Console API key',
           },
           {
-            kind: 'command',
+            kind: 'install',
             command: preferredInstallCommand(CLAUDE_CODE_INSTALL),
           },
           { kind: 'auth', command: 'claude login' },
