@@ -267,7 +267,7 @@ const executeUpdate = Effect.fn('PlanTool.executeUpdate')(function* (
   call: RunToolCall,
   plan: Plan,
 ) {
-  call.run.onProgress?.({ kind: 'plan', objective: plan.objective });
+  call.run.onProgress?.(`plan: ${plan.objective}`);
 
   // Every update is a (re-)proposal: with no step statuses to record,
   // the only reason to call update is a new or changed objective, and

@@ -463,7 +463,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
     const state = yield* run.entry.enter((alongside) =>
       cell.append(rows, alongside),
     );
-    run.onProgress?.({ kind: 'started' });
+    run.onProgress?.('started');
     return { cell, activation: state.commit };
   },
 );
@@ -683,11 +683,9 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
               rows: [...hooks, ...ending, ...(pin?.rows ?? [])],
             });
       if (turn.outcome === RUN_OUTCOME.COMPLETED) {
-        run.onProgress?.({
-          kind: 'overview',
-          toolCallCount: state.toolCalls,
-          filesChanged: state.edited.length,
-        });
+        run.onProgress?.(
+          `progress: ${state.toolCalls} tool calls, ${state.edited.length} files changed`,
+        );
       }
       if (block !== null) continue;
       // A one-shot run ends with its completed turn; a handed-down call's
