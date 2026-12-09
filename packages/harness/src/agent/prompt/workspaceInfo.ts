@@ -12,7 +12,7 @@ import {
   isGitRepository,
   workTreeDirty,
 } from '@utils/system/git';
-import { envVar } from '@utils/system/envFlags';
+import { userShell } from '@utils/system/envFlags';
 import { IS_WINDOWS } from '@utils/system/platformPaths';
 import { runsInWsl } from '@utils/system/wslDetect';
 
@@ -21,9 +21,9 @@ interface GitInfo {
   dirty: boolean;
 }
 
-/** Detect the user's default shell basename (e.g., "bash", "zsh", "PowerShell"). */
+/** The person's shell by name (e.g., "bash", "zsh", "PowerShell"). */
 const detectShell: Effect.Effect<string | undefined> = Effect.map(
-  envVar(IS_WINDOWS ? 'ComSpec' : 'SHELL'),
+  userShell,
   (shell) => {
     if (!shell) return undefined;
     if (!IS_WINDOWS) return path.basename(shell);

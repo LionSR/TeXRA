@@ -6,7 +6,6 @@ import { join } from 'lit/directives/join.js';
 
 // Side-effect imports - register WA components
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
-import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
 // Local imports - shared schemas, styles, and constants
 import {
@@ -32,6 +31,7 @@ import { toneStyles } from '@ui/styles/toneStyles';
 // Local imports - shared icons and utils
 import { factDot } from '@ui/wa/factDot';
 import { quotaBarStyles, renderMeterBar } from '@ui/wa/quotaBar';
+import { renderTooltipAnchor } from '@ui/wa/tooltipAnchor';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 /** Each counter's icon and tooltip anchor in the strip; its name, order
@@ -49,8 +49,13 @@ function renderTokenStat(stat: TokenUsageStat): TemplateResult {
   const { icon, id } = TOKEN_STAT_ICONS[stat.key];
   const name = 'note' in stat ? `${stat.label} (${stat.note})` : stat.label;
   const tooltip = `${name}: ${formatCount(stat.value)}`;
-  // prettier-ignore
-  return html`<span id=${id} class="token-stat" tabindex="0">${waIcon(icon)}<span class="token-value">${formatCompactTokenCount(stat.value)}</span></span><wa-tooltip for=${id}>${tooltip}</wa-tooltip>`;
+  return renderTooltipAnchor({
+    id,
+    className: 'token-stat',
+    // prettier-ignore
+    content: html`${waIcon(icon)}<span class="token-value">${formatCompactTokenCount(stat.value)}</span>`,
+    tooltip,
+  });
 }
 
 @customElement('usage-panel')
@@ -202,10 +207,16 @@ export class UsagePanel extends LitElement {
 
   private renderUsage(): TemplateResult {
     const ownShare = this.ownShareLabel();
-    // prettier-ignore
-    const costRoute = ownShare === undefined
-      ? this.renderCostRoute(this.usage)
-      : html`<span id="usage-cost" class="token-stat" tabindex="0">${this.renderCostRoute(this.usage)}</span><wa-tooltip for="usage-cost" placement="top-end">${ownShare}</wa-tooltip>`;
+    const costRoute =
+      ownShare === undefined
+        ? this.renderCostRoute(this.usage)
+        : renderTooltipAnchor({
+            id: 'usage-cost',
+            className: 'token-stat',
+            content: this.renderCostRoute(this.usage),
+            tooltip: ownShare,
+            placement: 'top-end',
+          });
     return html`
       <span class="run-summary__value">
         ${join(
@@ -258,16 +269,14 @@ export class UsagePanel extends LitElement {
     const clamped = Num.clamp(utilizationPercent, { minimum: 0, maximum: 100 });
     const usageText = contextUsageText(this.contextState);
 
-    return html`
-      <span id="usage-context-gauge" class="context-gauge" tabindex="0">
-        <span class="context-label">Context</span>
+    return renderTooltipAnchor({
+      id: 'usage-context-gauge',
+      className: 'context-gauge',
+      content: html`<span class="context-label">Context</span>
         ${renderMeterBar(clamped, contextGaugeTone(clamped), 'Context used')}
-        <span class="context-state__value">${usageText}</span>
-      </span>
-      <wa-tooltip for="usage-context-gauge"
-        >Context used: ${usageText}</wa-tooltip
-      >
-    `;
+        <span class="context-state__value">${usageText}</span>`,
+      tooltip: `Context used: ${usageText}`,
+    });
   }
 
   private buildUsageLabel(): string {

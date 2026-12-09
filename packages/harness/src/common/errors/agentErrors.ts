@@ -13,7 +13,7 @@ import {
  * message), a tool this build does not have, a configuration its schema
  * rejects, a conversation with no task, a run id already in use, a parent
  * that is gone or was stopped, or a resume with nothing to continue from.
- * Every host presents it as the caller's refusal, never as a crash.
+ * Every host presents it as the caller's error, never as a crash.
  */
 export class LaunchRefused extends Schema.TaggedError<LaunchRefused>()(
   'LaunchRefused',

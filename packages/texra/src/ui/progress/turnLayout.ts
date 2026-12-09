@@ -6,6 +6,7 @@
  * surface's.
  */
 import {
+  childRunOf,
   normalizeToolName,
   type TimelineEntry,
   type TranscriptRow,
@@ -41,9 +42,10 @@ export type LayoutItem = Entry | ToolRunItem | WorkItem;
 /** What a call counts as in a run's sentence. */
 function clauseOf(row: RowOf<'tool' | 'webSearch'>): ToolRunClause {
   if (row.kind === 'webSearch') return 'web';
+  const child = childRunOf(row.log.toolName);
+  if (child) return child;
   const name = normalizeToolName(row.log.toolName);
   if (name === 'grep' || name === 'glob') return 'search';
-  if (name === 'agent') return 'agent';
   return row.model.kind ?? 'other';
 }
 

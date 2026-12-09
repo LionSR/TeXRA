@@ -20,7 +20,7 @@ import {
   pluginRowState,
   pluginRowTrust,
 } from '@ui/copy/plugins';
-import { pluginTrustLines } from '@ui/copy/requestCards';
+import { formatPluginTrustSummary } from '../runtime/approval/approvalSummaries';
 
 import {
   type CliContext,
@@ -118,12 +118,8 @@ function formatPluginUpdate(update: PluginUpdate): string {
  *  that takes no input (`--no-input`, `--print`, CI, piped stdin), which
  *  shows the review and asks nothing. */
 const askTrust = (context: CliContext) => (review: PluginTrustRequest) => {
-  writeTextStderr(
-    [
-      `Plugin ${review.plugin}${review.version ? ` ${review.version}` : ''} asks to be trusted:`,
-      ...pluginTrustLines(review).map((line) => `  ${line}`),
-    ].join('\n'),
-  );
+  // The review reads as `texra run`'s prompt for the same request.
+  writeTextStderr(formatPluginTrustSummary(review));
   if (context.mode !== 'interactive') {
     writeTextStderr(
       'Not asked: this run takes no input. Run the command in an interactive terminal to trust it.',

@@ -85,7 +85,7 @@ export async function bundleCodeSandboxWorker({ minify = false } = {}) {
 }
 
 /** @type {import('esbuild').Plugin} */
-export const codeSandboxWorker = {
+const codeSandboxWorker = {
   name: 'code-sandbox-worker',
   setup(pluginBuild) {
     const minify = pluginBuild.initialOptions.minify === true;

@@ -86,13 +86,14 @@ export { runsInWsl } from '@utils/system/wslDetect';
 // The process environment as the harness reads it: a flag (any value but
 // unset, empty, `0`, `false`, `no` or `off` is on), and the environment a
 // child agent CLI starts from (no provider key but the one it authenticates
-// with).
+// with), and the person's shell.
 export { AppNamespace } from '@utils/system/appNamespace';
 export {
   approvalPolicyEnv,
   envFlag,
   envVar,
   inheritedEnv,
+  userShell,
 } from '@utils/system/envFlags';
 // git: the reads of a repository, under one timeout and never failing, and
 // the one runner of a command that changes something, under the machine git

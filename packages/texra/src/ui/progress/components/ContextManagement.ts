@@ -8,11 +8,11 @@ import { repeat } from 'lit/directives/repeat.js';
 // Side-effect imports - register WA components
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
-import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
 // Local imports - shared styles
 import type { IconName } from '@ui/wa/iconNames';
 import { TexraElement } from '@ui/litBase';
+import { renderTooltipAnchor } from '@ui/wa/tooltipAnchor';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - progress view helpers
@@ -60,14 +60,15 @@ export class ContextManagement extends TexraElement {
           ${repeat(
             this.items,
             (item) => item.label,
-            (item, index) => html`
-              <span id="context-stat-${index}" class="stat-item" tabindex="0">
-                ${waIcon(item.icon)}
-                <span class="visually-hidden">${item.label}: </span>
-                <bdi class="stat-value">${item.value}</bdi>
-              </span>
-              <wa-tooltip for="context-stat-${index}">${item.label}</wa-tooltip>
-            `,
+            (item, index) =>
+              renderTooltipAnchor({
+                id: `context-stat-${index}`,
+                className: 'stat-item',
+                content: html`${waIcon(item.icon)}
+                  <span class="visually-hidden">${item.label}: </span>
+                  <bdi class="stat-value">${item.value}</bdi>`,
+                tooltip: item.label,
+              }),
           )}
         </div>`,
       })}

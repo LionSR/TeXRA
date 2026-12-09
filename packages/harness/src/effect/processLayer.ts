@@ -192,7 +192,7 @@ export class Sessions extends Context.Service<
  * tool name listed twice, a switch on a plugin with no availability probe,
  * a `requires` naming a plugin not listed, two script modules of one name,
  * a program that is not one of its plugin's script modules) fails the build with {@link PluginsRefused} before
- * anything is built, so the refusal names the plugin rather than failing
+ * anything is built, so the error names the plugin rather than failing
  * the first session open. A global store the process builds itself is
  * seeded with the first-install tool switches; a store handed in is left as
  * it is. Every root run is labelled with a short title from the helper model

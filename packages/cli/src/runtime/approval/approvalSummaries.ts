@@ -20,7 +20,7 @@ import { hiddenRowsText } from '@cli/tui/overflowText';
 import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
 import { modelFailureText } from '@ui/copy/modelAccess';
 import {
-  pluginTrustFacts,
+  pluginTrustAsk,
   pluginTrustLines,
   proposalAsk,
   REQUEST_ASK,
@@ -42,10 +42,6 @@ const TOOL_EDIT_APPROVAL_DIFF_MAX_LINE_CHARS = 240;
 const AGENT_PROPOSAL_INSTRUCTION_MAX_CHARS = 6_000;
 const AGENT_PROPOSAL_INSTRUCTION_MAX_LINES = 40;
 
-/** What a proposal launches, as its approval copy names it. */
-export const agentProposalLabel = (
-  proposal: Pick<AgentProposalRequest, 'task'>,
-): string => (proposal.task ? 'program' : 'agent');
 const AGENT_PROPOSAL_INSTRUCTION_MAX_LINE_CHARS = 240;
 const AGENT_PROPOSAL_FILE_GROUP_MAX_FILES = 10;
 
@@ -177,8 +173,7 @@ function agentProposalApprovalSummary(
       ...instructionLines.map((line) => `  ${line}`),
     ].join('\n');
   return [
-    `${proposalAsk(proposal)} (${agentProposalLabel(proposal)})`,
-    `Model: ${modelSelectionLabel(proposal.model)}`,
+    proposalAsk(proposal),
     ...definedAgentLines(proposal, promptLines),
     ...(workingDirectory
       ? [`${WORKING_DIRECTORY_LABEL}: ${workingDirectory}`]
@@ -240,10 +235,9 @@ export function formatBashApprovalSummary(payload: BashRequest): string {
 /** What trusting a plugin asks: its name and version, a warning when it
  *  carries native code, where it is, and the whole review. */
 export function formatPluginTrustSummary(payload: PluginTrustRequest): string {
-  return [
-    `${REQUEST_ASK.pluginTrust} ${pluginTrustFacts(payload).plugin}:`,
-    ...pluginTrustLines(payload),
-  ].join('\n');
+  return [`${pluginTrustAsk(payload)}:`, ...pluginTrustLines(payload)].join(
+    '\n',
+  );
 }
 
 /** What a tool edit's prompt shows: its diff's label (the tool, the file

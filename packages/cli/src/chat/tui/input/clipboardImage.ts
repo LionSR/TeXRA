@@ -60,7 +60,7 @@ type ClipboardAttachResult =
 /** Per-platform read result: PNG bytes, no image present, or unsupported. */
 type ClipboardRead = Buffer | 'none' | 'unsupported' | 'too-large';
 
-/** The PNG a platform reader wrote, or the size refusal. A failure here is
+/** The PNG a platform reader wrote, or the size rejection. A failure here is
  *  the probe's failure, not "no image": it reaches the caller's error hook,
  *  worded by the errno text. */
 const readPngFileWithinLimit: (
@@ -152,11 +152,13 @@ const readToolBytes = Effect.fn('readToolBytes')(function* (
 
 function readClipboardPngLinux(): Effect.Effect<
   ClipboardRead,
-  never,
+  HostFailed,
   ChildProcessSpawner
 > {
   // Prefer Wayland (wl-paste) then X11 (xclip). Both are optional; if neither
-  // is installed we report unsupported rather than "no image".
+  // is installed we report unsupported rather than "no image". A tool that
+  // ran and found no image exits non-zero, which reads as empty bytes; a tool
+  // that is installed but could not run or be read is the probe's failure.
   const attempts: ReadonlyArray<readonly [string, readonly string[]]> = [
     ['wl-paste', ['--type', 'image/png']],
     ['xclip', ['-selection', 'clipboard', '-t', 'image/png', '-o']],
@@ -173,7 +175,7 @@ function readClipboardPngLinux(): Effect.Effect<
       const failure: ClipboardImageTooLarge | PlatformError = outcome.failure;
       if (failure._tag === 'ClipboardImageTooLarge') return 'too-large';
       if (meansAbsent(failure)) continue; // tool not installed → try next
-      toolFound = true; // tool ran but the clipboard had no image
+      return yield* probeFailed(failure);
     }
     return toolFound ? 'none' : 'unsupported';
   });

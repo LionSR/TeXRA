@@ -89,7 +89,7 @@ export class ToolEditRequestPanel extends BaseRequestPanel<'toolEdit'> {
       id: 'tool-edit-diff-button',
       icon: 'code-compare',
       text: 'Open diff',
-      tooltip: 'Open diff (d)',
+      shortcut: 'd',
       action: 'openDiff',
       onClick: this.handleDiffAction,
     });

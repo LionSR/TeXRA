@@ -60,7 +60,8 @@ reader grepped. Started from the agent plugin items in
   project's environment (a project's `.env` and command directories decide
   which converter is on PATH), so one process-wide answer was wrong for the
   next project. `detectImageTool`
-  (`packages/harness/src/agent/runtime/run/img.ts`) now probes on each call.
+  (`packages/harness/src/utils/files/mediaConversion.ts`) now probes on each
+  call.
 - `HttpAgents`
   (`packages/harness/src/platform/defaults/longRunningModelTransport.ts:46`):
   a synchronous memo of a synchronous constructor, with nothing between

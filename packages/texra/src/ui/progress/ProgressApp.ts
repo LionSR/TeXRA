@@ -168,7 +168,6 @@ export class ProgressApp extends LitElement {
           id: 'dismiss-request-notice',
           icon: ACTION_ICON.dismiss,
           label: 'Dismiss message',
-          tooltip: 'Dismiss message',
           onClick: () => {
             this.dispatchEvent(
               SessionUiEvents.surface({ kind: 'dismissRequestError' }),
@@ -188,9 +187,8 @@ export class ProgressApp extends LitElement {
     const embedded = this.placement === 'embedded';
     const sessions = renderIconActionButtonParts({
       id: 'shell-sessions',
-      icon: 'list-ul',
+      icon: ACTION_ICON.tasks,
       label: 'Tasks',
-      tooltip: 'Tasks',
       className: 'sessions-button',
       slot: 'start',
       pressed: surface.drawerOpen,
@@ -201,7 +199,6 @@ export class ProgressApp extends LitElement {
       id: 'shell-new-task',
       icon: ACTION_ICON.add,
       label: newTaskTitle,
-      tooltip: newTaskTitle,
       slot: 'end',
       onClick: this.selectNew,
     });
@@ -209,7 +206,6 @@ export class ProgressApp extends LitElement {
       id: 'shell-settings',
       icon: ACTION_ICON.settings,
       label: 'Settings',
-      tooltip: 'Settings',
       slot: 'end',
       onClick: () =>
         this.dispatchEvent(SessionUiEvents.host({ kind: 'openSettings' })),
@@ -256,7 +252,6 @@ export class ProgressApp extends LitElement {
       icon: ACTION_ICON.more,
       slot: 'trigger',
       label: 'More',
-      tooltip: 'More',
     });
     return html`
       <wa-dropdown placement="bottom-end" @wa-select=${menu.onSelect}>

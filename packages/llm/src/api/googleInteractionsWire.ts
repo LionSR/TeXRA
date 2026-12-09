@@ -86,7 +86,7 @@ export const WireStreamInteractionSchema = WireInteractionSchema.mapFields(
   }),
 );
 /**
- * The interaction statuses the SDK names. Its type also admits any string,
+ * The interaction statuses the SDK names. Its type also accepts any string,
  * dropped here so a misspelled status fails to compile.
  */
 type InteractionStatus<S = Interactions.Interaction['status']> =

@@ -431,7 +431,7 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   // A window of the service opens no session of its own: no store, run
   // or claims. Only a window that cannot reach the service runs its
   // tasks here, and its banner says so. While the link is down, the
-  // service's session answers with the offline refusal.
+  // service's session answers with the offline rejection.
   const windowSession: GuiSession = yield* openProjectSession(
     roots,
     reached,

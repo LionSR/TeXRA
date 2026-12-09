@@ -3,9 +3,11 @@ import {
   Effect,
   Fiber,
   Exit,
+  Logger,
   Schedule,
   Schema,
   Scope,
+  Stream,
   type Context,
 } from 'effect';
 import { expect } from 'vitest';
@@ -14,6 +16,7 @@ import {
   RunIdSchema,
   type RunId,
 } from '@texra-ai/worldline/schemas';
+import { DatabaseReadFailed } from '@texra-ai/worldline';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { createCliRuntimeHost } from '@cli/runtime/headless/cliPresentationHost';
 import { attachCliSessionProgressProjection } from '@cli/runtime/headless/sessionProgressSubscription';
@@ -227,6 +230,39 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 contract: 3,
               }),
             ]);
+          }),
+      );
+
+      it.effect(
+        'says why ndjson progress stopped and still detaches when the store read fails',
+        () =>
+          Effect.gen(function* () {
+            const warnings: string[] = [];
+            const captured = Logger.make(({ logLevel, message }) => {
+              if (logLevel === 'Warn') warnings.push(String(message));
+            });
+            const session = yield* TestSession;
+            const failing = {
+              view: {
+                ...session.view,
+                events: () =>
+                  Stream.fail(
+                    new DatabaseReadFailed({
+                      path: 'texra.project-v1.db',
+                      cause: new Error('disk I/O error'),
+                    }),
+                  ),
+              },
+            };
+            const handle = yield* sessionHandleOf(session);
+            // A row committed after attach: the detach waits for the tail
+            // to reach it, and the tail has stopped. The detach is a
+            // finalizer, so a hang there is the case's own timeout.
+            yield* Effect.gen(function* () {
+              yield* attachCliSessionProgressProjection(failing);
+              yield* publishTestRows(handle, [runStart(decodeRunId('e5e5e5'))]);
+            }).pipe(Effect.scoped, Effect.provide(Logger.layer([captured])));
+            expect(warnings.join('\n')).toMatch(/disk I\/O error/);
           }),
       );
     });

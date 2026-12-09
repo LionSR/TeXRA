@@ -572,7 +572,6 @@ export class SessionComposer extends TexraElement {
               id: 'composer-record',
               icon: this.recording ? ACTION_ICON.stop : 'microphone',
               label: this.recording ? 'Stop recording' : 'Dictate',
-              tooltip: this.recording ? 'Stop recording' : 'Dictate',
               className: this.recording ? 'recording' : '',
               onClick: this.toggleRecording,
             })}
@@ -593,7 +592,6 @@ export class SessionComposer extends TexraElement {
               id: 'composer-send',
               icon: 'arrow-up',
               label: sendLabel,
-              tooltip: sendLabel,
               className: 'composer-primary-action',
               size: 'l',
               busy: sending,

@@ -114,7 +114,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
             sessionId,
             exitCode,
           }),
-        onError: host.reportBackgroundError,
+        onError: host.reportTerminalError,
       });
       const workspace = createDesktopWorkspaceIpc(post, ptyHost);
       return {

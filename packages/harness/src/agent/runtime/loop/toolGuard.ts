@@ -177,7 +177,8 @@ const rejection = Effect.fn('toolUse.guard')(function* (
         `Tool ${definition.name} declares a command and no schema: its text has no arguments to read.`,
       ),
     );
-  const parsed = schema && Schema.decodeUnknownResult(schema)(input);
+  const parsed =
+    schema && Schema.decodeUnknownResult(schema)(input, { errors: 'all' });
   if (parsed && !Result.isSuccess(parsed))
     // An issued input the schema refuses reaches no prompt and no path: the
     // `call` below re-reads it and reports the validation error. A rewrite

@@ -8,6 +8,7 @@ import { customElement } from 'lit/decorators.js';
 
 // Local imports - shared utilities
 import { pluginTrustFacts, REQUEST_ASK } from '@ui/copy/requestCards';
+import { statusMarkStyles } from '@ui/wa/statusIcons';
 
 // Local imports - base class
 import { BaseRequestPanel } from './BaseRequestPanel';
@@ -15,7 +16,6 @@ import { BaseRequestPanel } from './BaseRequestPanel';
 const pluginTrustRequestPanelStyles: CSSResult = css`
   .plugin-trust__native {
     margin: var(--wa-space-2xs) 0;
-    color: var(--wa-color-warning-on-quiet);
     font-weight: var(--wa-font-weight-semibold);
   }
 
@@ -38,6 +38,7 @@ const pluginTrustRequestPanelStyles: CSSResult = css`
 export class PluginTrustRequestPanel extends BaseRequestPanel<'pluginTrust'> {
   static override styles = [
     BaseRequestPanel.styles,
+    statusMarkStyles,
     pluginTrustRequestPanelStyles,
   ];
 
@@ -51,7 +52,7 @@ export class PluginTrustRequestPanel extends BaseRequestPanel<'pluginTrust'> {
     return this.renderCard(html`
       ${
         native
-          ? html`<div class="plugin-trust__native">
+          ? html`<div class="plugin-trust__native status-mark tone-warning">
               ${REQUEST_ASK.nativeCode}
             </div>`
           : nothing

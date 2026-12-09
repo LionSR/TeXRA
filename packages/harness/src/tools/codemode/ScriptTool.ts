@@ -102,7 +102,9 @@ const hostFailure = (error: string) => ({
  */
 const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
   searchTools: (input, { catalog }) => {
-    const args = Schema.decodeUnknownResult(SearchArgsSchema)(input);
+    const args = Schema.decodeUnknownResult(SearchArgsSchema)(input, {
+      errors: 'all',
+    });
     if (!Result.isSuccess(args)) return hostFailure(args.failure.message);
     const [query, options] = args.success;
     const found = searchTools(
@@ -117,7 +119,9 @@ const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
     };
   },
   describeTool: (input, { catalog, modules }) => {
-    const args = Schema.decodeUnknownResult(DescribeArgsSchema)(input);
+    const args = Schema.decodeUnknownResult(DescribeArgsSchema)(input, {
+      errors: 'all',
+    });
     if (!Result.isSuccess(args)) return hostFailure(args.failure.message);
     const [name] = args.success;
     // A tool's declaration, or the source of a module the script may import

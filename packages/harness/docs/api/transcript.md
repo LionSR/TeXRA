@@ -51,6 +51,16 @@ verbatim.
 function buildMcpToolName(server: string, tool: string): string
 ```
 
+## childRunOf
+
+What child run a call by this tool name starts, or undefined for a call
+that starts none. Only the harness's own names count: a namespaced
+lookalike (`claude:agent`, an MCP tool) is another tool.
+
+```ts
+const childRunOf: (toolName: string) => "agent" | "program" | undefined
+```
+
 ## CommitOrdinal
 
 A position in the session's commit order ({@link CommitOrdinalSchema}).

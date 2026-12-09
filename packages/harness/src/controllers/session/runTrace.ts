@@ -65,8 +65,8 @@ export function makeRunTrace({
 }: RunTraceInit): RunTraceSink {
   /** Each run's first refused row, until its end takes it. */
   const lost = new Map<RunId, Error>();
-  const keep = (runId: RunId, refusal: unknown) => {
-    if (!lost.has(runId)) lost.set(runId, ensureError(refusal));
+  const keep = (runId: RunId, failure: unknown) => {
+    if (!lost.has(runId)) lost.set(runId, ensureError(failure));
   };
   let reportedLateWrite = false;
   /** A row after the doors shut writes nothing, and the first says so: what
@@ -124,7 +124,7 @@ export function makeRunTrace({
       }
       // Every chunk published before this call has reached the text, so a
       // `stream.end` with no final text of its own closes on the complete
-      // streamed text. The first refusal is kept.
+      // streamed text. The first lost row's error is kept.
       events.detach(
         (append) => {
           const draft = runEventDraft(
@@ -146,13 +146,13 @@ export function makeRunTrace({
     },
     lost: (runId) =>
       Effect.sync(() => {
-        const refusal = lost.get(runId);
+        const failure = lost.get(runId);
         lost.delete(runId);
-        return refusal === undefined
+        return failure === undefined
           ? undefined
           : {
               kind: 'result-lost' as const,
-              message: `Rows this run published were not written: ${refusal.message}`,
+              message: `Rows this run published were not written: ${failure.message}`,
             };
       }),
     closure,

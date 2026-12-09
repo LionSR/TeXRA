@@ -9,6 +9,7 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
+import { WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 import type { IconName } from '@ui/wa/iconNames';
 
 export interface ChipMenu {
@@ -38,7 +39,7 @@ export function launcherChipMenus(
       id: 'composer-root',
       icon: 'folder-open',
       label: root?.label ?? host.workspaceRoots[0].label,
-      title: 'Working directory',
+      title: WORKING_DIRECTORY_LABEL,
       items: html`${repeat(
         host.workspaceRoots,
         (option) => option.value,
