@@ -38,7 +38,7 @@ import {
   MediaConversionFailed,
   rasterizePdfPages,
   toBase64,
-} from './img';
+} from '@utils/files/img';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import {
   IMAGE_LIMITS,
