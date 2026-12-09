@@ -23,7 +23,7 @@ import type { RunId, SessionRowDraft, TRACE_ROW_TYPES } from '@shared/schemas';
  *  {@link AgentEvent} case, or the `run.end` a {@link ResultEvent} names. A
  *  row the run's state is applied from is never one: the trace is the
  *  display door, and those rows commit through the run's cell
- *  (`runEventDraft`, typed to an unfolded draft, refuses any other). */
+ *  (`runEventDraft`, typed to a `NonStateDraft`, refuses any other). */
 export type TraceRow<T extends (typeof TRACE_ROW_TYPES)[number] | 'run.end'> =
   T extends unknown
     ? Omit<Extract<SessionRowDraft, { type: T }>, 'aggregateId'>
