@@ -86,7 +86,8 @@ export const REJECTION_NOTE_PROMPT = 'What should the agent change?';
 /** A retry's offer to run again on the user's own API key (its `k`). */
 export const RETRY_OWN_KEY_LABEL = 'Retry with your own API key';
 
-/** The label of the directory a command or a proposed agent runs in. */
+/** The label of the directory a command, a proposed agent or a new task
+ *  runs in. */
 export const WORKING_DIRECTORY_LABEL = 'Working directory';
 
 /**
