@@ -14,7 +14,6 @@ import { ReasoningEffortSchema } from '@texra-ai/llm';
 
 import {
   APPROVAL_BYPASS_KINDS,
-  CredentialSwitchSchema,
   RunIdSchema,
   StoredMediaSchema,
   PositiveIntSchema,
@@ -64,13 +63,13 @@ export const HostCommandSchema = Schema.Union([
     ),
   }),
   /** A retry on the user's own API key: the host stores one, then finishes
-   *  the pending retry on personal credentials. `credentialSwitch` is the
-   *  move the retry request carried, as the run decided it. */
+   *  the pending retry on personal credentials. Which provider and which
+   *  kind of key are the retry request's own `credentialSwitch`, which the
+   *  host reads from its view. */
   Schema.Struct({
     kind: Schema.Literal('useOwnApiKey'),
     ...runScoped,
     requestId: Schema.NonEmptyString,
-    credentialSwitch: CredentialSwitchSchema,
   }),
   Schema.Struct({
     kind: Schema.Literal('record'),

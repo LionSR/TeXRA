@@ -155,20 +155,7 @@ export function approvalDecisionDelivery(
       if (decision.credentials !== 'personal' || permission.kind !== 'retry') {
         return decide(decision);
       }
-      const { data } = permission;
-      if (data.credentialSwitch === null) {
-        throw new Error(
-          `Retry ${requestId} offers no move onto the user's own credential.`,
-        );
-      }
-      return {
-        host: {
-          kind: 'useOwnApiKey',
-          runId,
-          requestId,
-          credentialSwitch: data.credentialSwitch,
-        },
-      };
+      return { host: { kind: 'useOwnApiKey', runId, requestId } };
     }
     case 'approve':
     case 'approve_and_goal':
