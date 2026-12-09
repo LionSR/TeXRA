@@ -65,7 +65,7 @@ export class RetryRequestPanel extends BaseRequestPanel<'retry'> {
         ? renderLabeledActionButton({
             icon: ACTION_ICON.apiKey,
             text: RETRY_OWN_KEY_LABEL,
-            title: `${RETRY_OWN_KEY_LABEL} (k)`,
+            shortcut: 'k',
             action: 'useOwnApiKey',
             onClick: () => this.emitAction(REQUEST_ACTIONS.retry.k),
           })

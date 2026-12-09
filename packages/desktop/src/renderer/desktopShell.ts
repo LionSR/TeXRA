@@ -216,7 +216,6 @@ function projectSection(
           icon: ACTION_ICON.more,
           slot: 'trigger',
           label: `Actions for ${name}`,
-          tooltip: `Actions for ${name}`,
         })}
         ${menu.items}
       </wa-dropdown>
@@ -276,7 +275,6 @@ export function shellSidebarTemplate(
               id: 'shellProjectAdd',
               icon: ACTION_ICON.add,
               label: OPEN_FOLDER_TITLE,
-              tooltip: OPEN_FOLDER_TITLE,
               className: 'shell-project-add',
               onClick: callbacks.onOpenFolder,
             })}
@@ -309,7 +307,6 @@ export function shellSidebarTemplate(
           id: 'shellSettings',
           icon: ACTION_ICON.settings,
           label: 'Settings',
-          tooltip: 'Settings',
           onClick: callbacks.onOpenSettings,
         })}
       </footer>

@@ -19,6 +19,8 @@ interface SplitButtonMenuOptions {
   readonly triggerId: string;
   readonly triggerAriaLabel: string;
   readonly tooltip: string;
+  /** The key the surface binds to the trigger's action. */
+  readonly shortcut?: string;
   /** The menu's actions. */
   readonly items: readonly ActionMenuItem[];
 }
@@ -69,6 +71,7 @@ export function renderSplitButtonMenuParts({
   triggerId,
   triggerAriaLabel,
   tooltip,
+  shortcut,
   items,
 }: SplitButtonMenuOptions): SplitButtonMenuParts {
   const menu = actionMenu(items);
@@ -79,6 +82,7 @@ export function renderSplitButtonMenuParts({
     icon: 'chevron-down',
     label: triggerAriaLabel,
     tooltip,
+    shortcut,
     splitMain: true,
   });
   return {

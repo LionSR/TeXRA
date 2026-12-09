@@ -108,7 +108,6 @@ export class DependencyBanner extends TexraElement {
             id: 'dependencyDismissButton',
             icon: ACTION_ICON.dismiss,
             label: 'Hide for now',
-            tooltip: 'Hide for now',
             onClick: () =>
               this.dispatchEvent(
                 SessionUiEvents.host({

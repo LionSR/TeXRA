@@ -111,7 +111,6 @@ export class SessionDrawer extends TexraElement {
             id: 'drawer-close',
             icon: ACTION_ICON.dismiss,
             label: 'Close',
-            tooltip: 'Close',
             onClick: () => {
               this.drawer.open = false;
             },

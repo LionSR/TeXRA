@@ -344,7 +344,6 @@ export function createEditorPane(
           id: 'editor-tree-refresh',
           icon: ACTION_ICON.refresh,
           label: 'Refresh file list',
-          tooltip: 'Refresh file list',
           className: 'desktop-editor-tree-refresh',
           onClick: () => void refresh(),
         })}
