@@ -335,8 +335,7 @@ const reportInvalid = (invalid: Schema.SchemaError | undefined) =>
     ? Effect.void
     : Effect.logWarning(
         `Invalid stored ${MODEL_SELECTION_KEY.key}; showing the default models.`,
-        invalid.message,
-      );
+      ).pipe(Effect.annotateLogs({ data: invalid.message }));
 
 /** A registry model this build serves no run on (`isUnservedModel`). */
 function isUnservedModelId(model: string): boolean {
@@ -424,7 +423,7 @@ export function setModelEnabled(input: {
   readonly stores: Pick<SettingsStores, 'config' | 'globalState'>;
 }) {
   const curated = input.stores.config.catalog.curatedModels;
-  // Refusals are typed failures, never throws, so a UI can surface them.
+  // Rejections are typed failures, never throws, so a UI can surface them.
   const refuse = (message: string) =>
     new StateWriteFailed({ key: MODEL_SELECTION_KEY.key, message });
   if (input.enabled && isUnservedModelId(input.model)) {

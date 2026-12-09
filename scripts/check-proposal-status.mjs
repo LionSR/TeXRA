@@ -35,7 +35,7 @@ const repoRoot = process.argv[2]
 const proposedRoot = join(repoRoot, '.agents', 'docs', 'proposed');
 
 /** Status values that name a lifecycle other than `proposed/`. */
-const SETTLED_STATUS = new Map([
+const FINISHED_STATUS = new Map([
   ['implemented', 'implemented'],
   ['complete', 'implemented'],
   ['completed', 'implemented'],
@@ -123,7 +123,7 @@ for (const entry of walkFiles(proposedRoot, {
 
   const value = statusValue(text);
   const word = value ? statusWord(value) : null;
-  const lifecycle = word ? SETTLED_STATUS.get(word) : undefined;
+  const lifecycle = word ? FINISHED_STATUS.get(word) : undefined;
   if (lifecycle) {
     failures.push({
       file,

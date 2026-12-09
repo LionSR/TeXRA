@@ -331,7 +331,7 @@ export type AgentOpeningError = Effect.Error<ReturnType<typeof openAgent>>;
 /**
  * The agent run program, fresh or resumed, as the registry runs it on the
  * run's own fiber (`RunRegistry.start`): `prepare` (the launch's own
- * decision: a root's model and definition, a resume's refusal), then the
+ * decision: a root's model and definition, a resume's rejection), then the
  * opening, the loop, and the run's one terminal (`endRun`), which every way
  * the loop exits reaches exactly once. All of it in the launch's keys.
  * Callers read the outcome and output from its committed end. Root

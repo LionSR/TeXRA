@@ -121,7 +121,7 @@ const NOT_RESUMABLE_MESSAGE =
   'This run stopped before it recorded any state to resume from. Start a new run instead.';
 
 /**
- * The refusal of a resume of `runId` from `state`, or null when none is due:
+ * Why a resume of `runId` from `state` is rejected, or null when it is not:
  * a turn the next request replays (an assistant message, the pending
  * response's, or the continuation) was recorded on another protocol than
  * `bound` speaks now, so its provider evidence cannot be sent.

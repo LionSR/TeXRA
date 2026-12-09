@@ -55,7 +55,7 @@ class CleanupRejected extends Schema.TaggedError<CleanupRejected>()(
  * storage directory can never redirect deletion outside accepted storage.
  * Each target is then checked to fall inside the resolved runs directory.
  *
- * A refusal fails, which leaves the deletion record closed and pending
+ * A rejection fails, which leaves the deletion record closed and pending
  * instead of collected, so the same deletion marker retries once the root is
  * sane.
  *

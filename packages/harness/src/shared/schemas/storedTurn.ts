@@ -26,7 +26,7 @@ const ProviderEvidenceSchema = Schema.Struct({
 
 /** The wire surface recorded by a turn or usage fact. Its identity outlives
  *  the installed adapters; the execution boundary validates support. */
-export const StoredProtocolSchema = Schema.NonEmptyString;
+const StoredProtocolSchema = Schema.NonEmptyString;
 
 /** The selected binding: protocol, deployment and model, never a secret. */
 export const StoredOriginSchema = Schema.Struct({

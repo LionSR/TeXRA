@@ -135,7 +135,7 @@ function formatUnavailableModelMessage(
 
 /**
  * The model a CLI run takes, from its candidates: the app decides
- * (`chooseLaunchModel`), and this words a fallback's notice and a refusal.
+ * (`chooseLaunchModel`), and this words a fallback's notice and a rejection.
  * A candidate's CLI spelling resolves to its catalog id first; a message
  * names the model as the person spelled it.
  */

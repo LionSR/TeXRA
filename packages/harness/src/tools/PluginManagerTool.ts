@@ -142,7 +142,7 @@ const listingLine = (plugin: PluginListing, table: ToolTable): string => {
 /**
  * Whether the person trusts `review`'s plugin as it is now, asked as
  * itself: the session's policy first, as for any call
- * (`operationPermission`), and then the person, asked once. A refusal is
+ * (`operationPermission`), and then the person, asked once. A denial is
  * the call's failure, with its reason. Trusting native code is a person's
  * own answer, whatever the policy and grants (`operationOf`); where no
  * person can be asked, the call fails and says who can enable it.
@@ -172,7 +172,7 @@ const trusted = Effect.fn('plugin_manager.trusted')(function* (
 });
 
 /** A change asked as a command (a disable or a removal), as the loop's
- *  guard asks a guarded call: the result that answers a refusal, or
+ *  guard asks a guarded call: the result that answers a denial, or
  *  `undefined` when it is approved. */
 const asCommand = (call: RunToolCall, command: string) =>
   commandApproval(call.run.runId, call.requests, call.hook, {

@@ -84,7 +84,7 @@ const isRpcClientError = (
  * A call through `link`'s client now, its failures to reach an answer
  * worded once: a call made while the link holds none fails `failed` with
  * why it holds none, and a failed transport with what it said. The
- * service's own refusals pass through as the classes it failed with.
+ * service's own rejections pass through as the classes it failed with.
  */
 const callService = <A, E, F>(
   link: ServiceLink,

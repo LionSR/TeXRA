@@ -32,14 +32,14 @@ interface WorkspaceFileListingOptions {
 
 /** One config's share of a walk, relative to the root and sorted. */
 interface WorkspaceListing {
-  /** The files the config's filters admit. */
+  /** The files the config's filters accept. */
   readonly files: string[];
   /** The directories the config entered. */
   readonly directories: string[];
 }
 
 /**
- * For each config, the paths under `root` its filters admit. One walk serves
+ * For each config, the paths under `root` its filters accept. One walk serves
  * every config: a directory is entered when any config still visits it, and
  * only those configs judge what is below. A hidden entry, and a directory
  * the config excludes (by name, case-insensitively), is never entered.

@@ -3,7 +3,7 @@
  * the projects under a storage root without opening a session on each: the
  * listing replayed as a session's input reader replays it, applied once.
  * A store another process holds exclusively does not open: the read fails
- * with the holder's refusal (`STORE_HELD_MESSAGE`).
+ * with the held-store error (`STORE_HELD_MESSAGE`).
  */
 import {
   Cause,

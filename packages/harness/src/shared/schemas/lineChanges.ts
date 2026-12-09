@@ -1,9 +1,7 @@
 import { Schema } from 'effect';
 import { NonNegativeIntSchema } from './nonNegativeInt';
 
-/**
- * Schema for line change statistics.
- */
+/** The lines an edit added and removed. */
 export const LineChangesSchema = Schema.Struct({
   added: NonNegativeIntSchema,
   removed: NonNegativeIntSchema,
