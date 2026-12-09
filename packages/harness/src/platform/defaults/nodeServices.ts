@@ -144,7 +144,7 @@ const teardownBudgetMillis = (
 /** Whether signals reach the child's process group: upstream spawns POSIX
  *  children detached (their own group leader) unless told otherwise. */
 const leadsGroup = (command: ChildProcess.StandardCommand): boolean =>
-  process.platform !== 'win32' && command.options.detached !== false;
+  !IS_WINDOWS && command.options.detached !== false;
 
 /** A child process could not be sent `SIGKILL`. */
 class ChildNotKilled extends Schema.TaggedError<ChildNotKilled>()(
