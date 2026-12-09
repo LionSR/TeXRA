@@ -54,6 +54,7 @@ import {
   type RunId,
   type SessionRowDraft,
   type RunOutcome,
+  STRUCTURED_OUTPUT_TOOL_NAME,
 } from '@shared/schemas';
 import {
   Approvals,
@@ -296,11 +297,11 @@ const afterTextResponse = Effect.fn('toolUse.afterTextResponse')(function* (
   CellError,
   AgentRun | RunHistory
 > {
-  const { runId, finalToolName } = yield* AgentRun;
+  const { runId, config } = yield* AgentRun;
   if (text && !at.answerFinalized)
     at = yield* cell.append(finalizedRows(runId, text, at.lastTurn));
   if (
-    finalToolName !== null &&
+    config.outputSchema != null &&
     at.finalTool?.turn !== at.turn &&
     at.structured === null
   ) {
@@ -583,9 +584,9 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       const toolChoice =
         state.finalTool?.owed === true &&
         state.finalTool.turn === state.turn &&
-        run.finalToolName !== null &&
+        run.config.outputSchema != null &&
         bound.forcedToolChoice
-          ? { name: run.finalToolName }
+          ? { name: STRUCTURED_OUTPUT_TOOL_NAME }
           : undefined;
       const outcome = yield* invoker.invoke(cell, {
         tools,
