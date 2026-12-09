@@ -32,8 +32,9 @@ export interface SlashCommand {
   readonly aliases?: readonly string[];
   /** Where the command appears in the grouped `/help` listing. */
   readonly category: SlashCommandCategory;
-  /** Dispatch policy for the typed command line in native scrollback. */
-  readonly echo?: 'ifPersists' | 'never';
+  /** Echo the typed line to the scrollback when the command runs (a form
+   *  echoes it when it persists); a failure echoes it either way. */
+  readonly echo?: true;
   /**
    * Run the command. The trimmed remainder is empty for a bare `/name`; a
    * command that also declares `formComponent` only reaches its handler with
