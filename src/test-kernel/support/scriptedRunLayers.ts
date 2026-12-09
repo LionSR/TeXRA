@@ -262,6 +262,8 @@ export function testLaunch(
     toolPolicy: {},
     entry: testEntry(runId, config),
     ...over,
+    // A fixture names no session roots: it works in its working directory.
+    cwd: over.cwd ?? over.workingDirectory,
   };
 }
 

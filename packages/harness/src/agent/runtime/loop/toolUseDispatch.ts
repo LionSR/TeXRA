@@ -470,6 +470,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
             env: {
               roots,
               workingDirectory: run.workingDirectory,
+              cwd: run.cwd,
               run: runCall.run,
             },
             requests,

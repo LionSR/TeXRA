@@ -30,14 +30,12 @@ export interface ToolPathResolution {
 
 /**
  * The call fields a tool path resolves against: the session's workspace
- * folder and the run's working directory. A tool's `ToolContext.env`
- * satisfies it structurally. `workingDirectory` is already absolute or
- * absent: the run decides it once where it is launched
- * (`enterRun`, `executeAgent.ts`).
+ * folder and the directory the call works in. A tool's `ToolContext.env`
+ * satisfies it structurally.
  */
 export interface ToolPathCall {
   readonly roots: { readonly workspace: string | undefined };
-  readonly workingDirectory?: string;
+  readonly cwd: string | undefined;
 }
 
 /** Fail when a raw tool path contains a parent-directory segment. */
@@ -63,7 +61,7 @@ export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
   call: ToolPathCall,
   targetPath?: string,
 ): Effect.fn.Return<ToolPathResolution, ToolError> {
-  const root = call.workingDirectory ?? call.roots.workspace;
+  const root = call.cwd;
   return yield* Effect.try({
     try: (): ToolPathResolution => {
       const trimmed = targetPath?.trim();
@@ -91,7 +89,8 @@ export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
       return {
         relative,
         absolute: resolved.absolutePath,
-        fsPath: call.workingDirectory ? resolved.absolutePath : relative,
+        fsPath:
+          root === call.roots.workspace ? relative : resolved.absolutePath,
         display: toPosixPath(relative),
       };
     },

@@ -68,7 +68,7 @@ export const callTool = <R>(tool: ITool<Error, R>, raw: unknown) =>
  *  the calling fiber's: a suite provides this layer inside its
  *  `SessionGraph` block. */
 export function nativeToolTestLayer(
-  options: Partial<Omit<ToolEnv, 'run'>> &
+  options: Partial<Omit<ToolEnv, 'run' | 'cwd'>> &
     Partial<Pick<ToolContextShape, 'callId' | 'emit'>> & {
       run?: TestCallRun;
       origin?: Partial<
@@ -163,6 +163,7 @@ export function nativeToolTestLayer(
           env: {
             roots,
             ...(workingDirectory !== undefined && { workingDirectory }),
+            cwd: workingDirectory ?? roots.workspace,
             run: runCall.run,
           },
           emit: options.emit ?? (() => undefined),

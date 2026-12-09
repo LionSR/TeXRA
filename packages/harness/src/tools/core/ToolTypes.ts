@@ -199,14 +199,18 @@ export interface CallRequests {
 
 /**
  * Where a call works: the session's roots (its workspace folder, the
- * setting slots and its storage) and the run's working directory. A tool's
- * paths resolve against it.
- * `workingDirectory` is already absolute or absent: the run decides it once
- * where it is launched (`enterRun`, `executeAgent.ts`).
+ * setting slots and its storage) and the run's working directory, both
+ * decided once where the run is launched (`enterRun`, `executeAgent.ts`).
  */
 export interface ToolEnv {
   readonly roots: WorkspaceRoots;
+  /** The working directory the run was launched with, absolute; absent
+   *  when it named none. */
   readonly workingDirectory?: string;
+  /** The directory the call works in, which its relative paths and the
+   *  commands it runs start from: {@link workingDirectory}, else the
+   *  workspace folder; absent when the run has neither. */
+  readonly cwd: string | undefined;
   /** The run the call works for. */
   readonly run: ToolRun;
 }
