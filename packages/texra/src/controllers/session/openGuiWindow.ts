@@ -642,13 +642,11 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             level: request.level,
           });
           return done;
-        case 'apiKeyBanner':
-          yield* request.action === 'set'
-            ? host.setApiKey()
-            : openLink(
-                host.openExternal,
-                texraGuideUrl('installation', 'setting-up-api-keys'),
-              );
+        case 'openKeyGuide':
+          yield* openLink(
+            host.openExternal,
+            texraGuideUrl('installation', 'setting-up-api-keys'),
+          );
           return done;
         case 'recheckDependencies':
           yield* snapshot.refreshHostBanners;
