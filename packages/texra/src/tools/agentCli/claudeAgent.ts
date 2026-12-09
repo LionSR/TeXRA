@@ -566,8 +566,7 @@ function extractToolErrorMessage(content: unknown): string | undefined {
 const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   input: ClaudeAgentInput,
 ) {
-  const { roots, workingDirectory: parentWorkingDirectory } =
-    (yield* ToolContext).env;
+  const { roots, cwd } = (yield* ToolContext).env;
   // File edits auto-accepted when a person approved the launch; every
   // permission bypassed when the run's work is auto-approved.
   const autoApproved = yield* (yield* ChildRuns).autoApproved.pipe(
@@ -582,7 +581,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   // for sibling files; an out-of-workspace cwd runs isolated. The SDK's
   // `Options` names these `cwd` / `additionalDirectories`, unlike codex.
   const { workingDirectory, additionalDirectories } =
-    buildAgentWorkspaceOptions(roots.workspace, parentWorkingDirectory);
+    buildAgentWorkspaceOptions(roots.workspace, cwd);
   const pathToClaudeCodeExecutable = yield* findClaudeBinaryPath().pipe(
     Effect.mapError(
       (failure) =>
