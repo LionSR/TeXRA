@@ -832,6 +832,18 @@ other failure propagates, as in {@link entryTypeIn}.
 const statIfPresent: (fs: FileSystem, target: string) => Effect<Info | undefined, PlatformError, never>
 ```
 
+## userShell
+
+The person's interactive shell, for a terminal they type in and a report
+of their setup: `SHELL` where set (Git Bash and MSYS set it on Windows
+too), else `ComSpec` on Windows and the account's passwd entry on POSIX (a
+GUI app launchd starts inherits no `SHELL`); `undefined` when none names
+one. A command the harness runs uses `commandShell` instead.
+
+```ts
+const userShell: Effect.Effect<string | undefined>
+```
+
 ## whichOnExtendedPath
 
 Resolve `name` on {@link commandPath} the way a shell would, or null on a

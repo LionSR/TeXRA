@@ -7,7 +7,7 @@ import * as CommandLine from 'effect/process/CommandLine';
 
 import { withLogChannel } from '@logger/effectLog';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { inheritedEnv } from '@utils/system/envFlags';
+import { envVar, inheritedEnv } from '@utils/system/envFlags';
 import { IS_WINDOWS, withCommandDirs } from '@utils/system/platformPaths';
 import { toWindowsCommand } from '@utils/system/windowsCommandLine';
 import type {
@@ -172,6 +172,15 @@ type Outcome =
   | { readonly _tag: 'TimedOut' }
   | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr' }
   | { readonly _tag: 'SpawnFailed'; readonly error: PlatformError };
+
+/**
+ * The shell a string command runs in: Node's `shell: true` (`buildCommand`),
+ * which is `/bin/sh` on POSIX and `ComSpec`, else `cmd.exe`, on Windows. Not
+ * the person's own shell (`userShell`): a model writes this one's syntax.
+ */
+export const commandShell: Effect.Effect<string> = IS_WINDOWS
+  ? Effect.map(envVar('ComSpec'), (comspec) => comspec ?? 'cmd.exe')
+  : Effect.succeed('/bin/sh');
 
 /** Output kept so far; partial text survives a deadline. */
 interface Captured {

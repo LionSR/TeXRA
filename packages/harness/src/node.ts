@@ -90,6 +90,7 @@ export {
   envFlag,
   envVar,
   inheritedEnv,
+  userShell,
 } from '@utils/system/envFlags';
 // git: the reads of a repository, under one timeout and never failing, and
 // the one runner of a command that changes something, under the machine git

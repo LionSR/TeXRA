@@ -20,6 +20,10 @@
  * `TEXRA_NO_UPDATE_CHECK=0` disabled update checks in one host and not in
  * another. A user who writes `=0` means off in all of them.
  */
+// Node imports
+import { userInfo } from 'node:os';
+
+// Third-party imports
 import { Config, Effect, Option, Record as EffectRecord } from 'effect';
 
 import {
@@ -30,7 +34,12 @@ import {
 
 import { AppNamespace, appEnvName } from '@utils/system/appNamespace';
 import { environment } from '@utils/system/nodeWorkspace';
-import { envNameKey, withCommandDirs } from '@utils/system/platformPaths';
+import { ensureError } from '@utils/errors/errorMessage';
+import {
+  envNameKey,
+  IS_WINDOWS,
+  withCommandDirs,
+} from '@utils/system/platformPaths';
 
 const ENV_FLAG_OFF_VALUES = new Set(['', '0', 'false', 'no', 'off']);
 
@@ -65,6 +74,33 @@ export const envFlag = (
   env === undefined
     ? Effect.map(envVar(name), isEnvFlagValueOn)
     : Effect.succeed(isEnvFlagValueOn(env[name]));
+
+/**
+ * The person's interactive shell, for a terminal they type in and a report
+ * of their setup: `SHELL` where set (Git Bash and MSYS set it on Windows
+ * too), else `ComSpec` on Windows and the account's passwd entry on POSIX (a
+ * GUI app launchd starts inherits no `SHELL`); `undefined` when none names
+ * one. A command the harness runs uses `commandShell` instead.
+ */
+export const userShell: Effect.Effect<string | undefined> = Effect.flatMap(
+  envVar('SHELL'),
+  (shell) => {
+    if (shell !== undefined) return Effect.succeed(shell);
+    if (IS_WINDOWS) return envVar('ComSpec');
+    // `userInfo` throws for an account with no passwd entry.
+    return Effect.try({
+      try: () => userInfo().shell || undefined,
+      catch: (cause) => ensureError(cause).message,
+    }).pipe(
+      Effect.catch((message) =>
+        Effect.as(
+          Effect.logWarning(`No passwd entry names a login shell: ${message}`),
+          undefined,
+        ),
+      ),
+    );
+  },
+);
 
 /** The variable a person's own invocation requests an approval policy
  *  with (`<NAMESPACE>_APPROVAL_POLICY`); never a project's `.env`, and never

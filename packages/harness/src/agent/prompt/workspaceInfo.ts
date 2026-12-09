@@ -12,8 +12,7 @@ import {
   isGitRepository,
   workTreeDirty,
 } from '@utils/system/git';
-import { envVar } from '@utils/system/envFlags';
-import { IS_WINDOWS } from '@utils/system/platformPaths';
+import { commandShell } from '@utils/system/execUtils';
 import { runsInWsl } from '@utils/system/wslDetect';
 
 interface GitInfo {
@@ -21,16 +20,17 @@ interface GitInfo {
   dirty: boolean;
 }
 
-/** Detect the user's default shell basename (e.g., "bash", "zsh", "PowerShell"). */
-const detectShell: Effect.Effect<string | undefined> = Effect.map(
-  envVar(IS_WINDOWS ? 'ComSpec' : 'SHELL'),
+/** The shell the model's commands run in, by name ("sh", "cmd",
+ *  "PowerShell"), so it writes that shell's syntax. */
+const commandShellName: Effect.Effect<string> = Effect.map(
+  commandShell,
   (shell) => {
-    if (!shell) return undefined;
-    if (!IS_WINDOWS) return path.basename(shell);
-    const name = path.basename(shell).toLowerCase();
-    if (name === 'powershell.exe' || name === 'pwsh.exe') return 'PowerShell';
-    if (name === 'cmd.exe') return 'cmd';
-    return name.replace(/\.exe$/, '');
+    const name = path
+      .basename(shell)
+      .toLowerCase()
+      .replace(/\.exe$/, '');
+    if (name === 'powershell' || name === 'pwsh') return 'PowerShell';
+    return name;
   },
 );
 
@@ -89,7 +89,7 @@ export const buildWorkspaceInfoBlock = Effect.fn(function* (
   offered: readonly string[],
 ) {
   const platform = getPlatformLabel();
-  const shell = yield* detectShell;
+  const shell = yield* commandShellName;
   const date = DateTime.formatIsoDateUtc(yield* DateTime.now);
   const git = wsPath ? yield* getGitInfo(wsPath) : null;
 
@@ -101,9 +101,7 @@ export const buildWorkspaceInfoBlock = Effect.fn(function* (
 
   lines.push(`Platform: ${escapeTextStrict(platform)}`);
 
-  if (shell) {
-    lines.push(`Shell: ${escapeTextStrict(shell)}`);
-  }
+  lines.push(`Shell: ${escapeTextStrict(shell)}`);
 
   lines.push(`Date: ${date} (UTC)`);
 
