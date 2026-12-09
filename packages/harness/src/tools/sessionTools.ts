@@ -33,7 +33,6 @@ import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
 import { scriptModuleSpecifier } from '@shared/schemas';
-import { ensureError } from '@utils/errors/errorMessage';
 import type { PluginContext } from '@platform/processRuntime';
 import {
   entriesOf,
@@ -104,7 +103,7 @@ export interface SessionTools {
 
 /** The installed plugins as one read found them, with the table the
  *  listed plugins and their native plugins make. */
-interface CatalogRead {
+export interface CatalogRead {
   readonly installed: Effect.Success<InstalledToolReader>;
   readonly table: ToolTable;
   /** Why an installed plugin, or its native entry, is not loaded. */
@@ -125,16 +124,15 @@ export interface ProcessCatalog {
   /** The plugin table as the latest read found it: what the plugins'
    *  layers outside any step follow. */
   readonly live: SubscriptionRef.SubscriptionRef<ToolTable>;
-  /** Read the installed plugins and the native ones they load, and publish
-   *  the table they make as `live`. */
-  readonly read: Effect.Effect<CatalogRead>;
-  /** Record that `native`'s services did not come up, for `reason`: the
-   *  reads from now on leave the revision before it in use, or withhold
-   *  the plugin, until its trust digest changes. */
-  readonly layerFailed: (
-    native: NativePlugin,
-    reason: string,
-  ) => Effect.Effect<void>;
+  /** Read the installed plugins and the native ones they load, bring each
+   *  native one the table they make holds up with `bringUp`, and publish
+   *  that table as `live`. A revision whose `bringUp` fails is not used
+   *  from then on, until its trust digest changes: the revision before it
+   *  stays in use, or the plugin is withheld, and the read's warnings say
+   *  why. */
+  readonly read: <R>(
+    bringUp: (native: NativePlugin) => Effect.Effect<void, unknown, R>,
+  ) => Effect.Effect<CatalogRead, never, R>;
   readonly processLayers: RcMap.RcMap<LayerKey, PluginContext>;
   /** A new server pool for a session's project, in the caller's scope. */
   readonly servers: Effect.Effect<
@@ -272,21 +270,12 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   off: Effect.Effect<ReadonlySet<string>, E>,
   held?: HeldPlugins,
 ): Effect.fn.Return<ToolStep, E, Scope.Scope> {
-  const [offSet, first] = yield* Effect.all([off, shared.read], {
-    concurrency: 'unbounded',
-  });
   // The native plugins the read loaded, as the table accepted them, each
   // with its layers up for the step before the step offers anything of it.
-  // A revision whose layer fails to build, or dies building, is recorded
-  // as failed and the plugins read again, which leaves the revision before
-  // it in use or withholds the plugin with the reason; each pass records
-  // another failed revision, so it ends.
-  let read = first;
-  for (;;) {
-    const { table } = read;
-    const built = yield* Effect.forEach(
-      table.natives,
-      ({ plugin, revision }) => {
+  const [offSet, read] = yield* Effect.all(
+    [
+      off,
+      shared.read(({ plugin, revision }) => {
         const key = new LayerKey(plugin, revision);
         return Effect.all(
           [
@@ -296,26 +285,11 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
             plugin.sessionLayer ? RcMap.get(session.layers, key) : NOTHING,
           ],
           { concurrency: 'unbounded', discard: true },
-        ).pipe(
-          Effect.catchDefect(Effect.fail),
-          Effect.matchEffect({
-            onSuccess: () => Effect.succeed(false),
-            onFailure: (cause) =>
-              Effect.as(
-                shared.layerFailed(
-                  { plugin, revision },
-                  `its services did not come up: ${ensureError(cause).message}`,
-                ),
-                true,
-              ),
-          }),
         );
-      },
-      { concurrency: 'unbounded' },
-    );
-    if (!built.includes(true)) break;
-    read = yield* shared.read;
-  }
+      }),
+    ],
+    { concurrency: 'unbounded' },
+  );
   const { table } = read;
   const switchedOn = shared.onOf(offSet);
   const builtIn = shared.builtIn.filter(({ plugin }) =>
@@ -438,7 +412,11 @@ export const sessionTools = Effect.fnUntraced(function* (
   return {
     pin: <E>(off: Effect.Effect<ReadonlySet<string>, E>, held?: HeldPlugins) =>
       pinStep(shared, resources, off, held),
-    table: Effect.map(shared.read, ({ table }) => table),
+    // A launch uses no plugin's layers, so it brings none up.
+    table: Effect.map(
+      shared.read(() => Effect.void),
+      ({ table }) => table,
+    ),
     published: SubscriptionRef.get(shared.live),
     hold: servers.hold,
   } satisfies SessionTools;

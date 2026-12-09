@@ -10,7 +10,9 @@
  * - **Native plugins** (an installed plugin's `harness.mjs`) are on while
  *   the installed plugin loads; each read of the installed plugins (every
  *   step's, and every run's launch) publishes the table they make with the
- *   listed ones (`live`), the one owner of which plugins there are now. A
+ *   listed ones (`live`), the one owner of which plugins there are now and
+ *   of which revision of each native one is in use: a step's read brings
+ *   its layers up before it publishes. A
  *   native plugin's layers are kept per revision: a replaced one's new
  *   layer comes up beside the old, which goes down when the last step that
  *   pinned it ends.
@@ -50,6 +52,7 @@ import {
   heldKeys,
   LayerKey,
   sessionTools,
+  type CatalogRead,
   type SessionTools,
   type ProcessCatalog,
 } from '@tools/sessionTools';
@@ -69,6 +72,7 @@ import {
   type PluginLoader,
 } from '@tools/mcp/mcpConfig';
 import { readDisabledTools, setToolEnabled } from '@shared/state/disabledTools';
+import { ensureError } from '@utils/errors/errorMessage';
 
 /** The owner's catalog's identifier: what the process's owner requires. */
 export interface ToolCatalogOwner {
@@ -163,13 +167,22 @@ export const toolCatalogLayer = (
       // only, for when the one in use stops loading. A disabled or removed
       // plugin forgets it.
       const previous = new Map<string, NativePlugin>();
+      // Why each revision that loaded but whose layers did not come up is
+      // not used, by revision, for the life of the process: like one whose
+      // import failed (which the loader keeps), it is not tried again until
+      // its trust digest changes.
+      const refused = new Map<string, PluginError>();
       // The installed plugins as read now and the table they make, with
       // each native entry imported now (`load`), or only those a step or a
       // launch already imported: a change to the install record takes a
       // disabled or replaced plugin out at once, and runs no plugin's code;
       // a plugin trusted at a revision not imported yet keeps the one in use
-      // until a step tries the new one.
-      const readWith = (load: boolean) =>
+      // until a step tries the new one. Each native plugin the table holds
+      // is brought up (`bringUp`) before the table is published.
+      const readWith = <R>(
+        load: boolean,
+        bringUp: (native: NativePlugin) => Effect.Effect<void, unknown, R>,
+      ): Effect.Effect<CatalogRead, never, R> =>
         Effect.gen(function* () {
           const found = yield* installed;
           for (const id of previous.keys())
@@ -190,7 +203,7 @@ export const toolCatalogLayer = (
               (native): native is NativePlugin =>
                 native !== undefined &&
                 native.revision !== revision &&
-                !loader.rejected(native),
+                !refused.has(native.revision),
             );
           const notes: string[] = [];
           const say = (failed: PluginError, stand?: NativePlugin) =>
@@ -207,9 +220,12 @@ export const toolCatalogLayer = (
                 if (!load && Option.isNone(yield* loader.imported(source)))
                   return { native: inUse.get(id) };
                 const result = yield* Effect.result(loader.load(source));
-                if (Result.isSuccess(result))
+                const warning = Result.isSuccess(result)
+                  ? refused.get(result.success.revision)
+                  : result.failure;
+                if (Result.isSuccess(result) && warning === undefined)
                   return { native: result.success, fresh: true };
-                return { native: standInFor(id), warning: result.failure };
+                return { native: standInFor(id), warning };
               }),
             { concurrency: 'unbounded' },
           );
@@ -245,6 +261,32 @@ export const toolCatalogLayer = (
                 );
           for (const { native, reason } of composed.withheld)
             say(notLoaded(native.plugin.id, native.revision, reason));
+          // A revision whose layers fail to build, or die building, is
+          // refused and the plugins read again, which leaves the revision
+          // before it in use or withholds the plugin with the reason; each
+          // pass refuses another revision, so it ends.
+          const up = yield* Effect.forEach(
+            composed.table.natives,
+            (native) =>
+              bringUp(native).pipe(
+                Effect.catchDefect(Effect.fail),
+                Effect.tapError((cause) =>
+                  Effect.sync(() =>
+                    refused.set(
+                      native.revision,
+                      notLoaded(
+                        native.plugin.id,
+                        native.revision,
+                        `its services did not come up: ${ensureError(cause).message}`,
+                      ),
+                    ),
+                  ),
+                ),
+                Effect.isSuccess,
+              ),
+            { concurrency: 'unbounded' },
+          );
+          if (up.includes(false)) return yield* readWith(load, bringUp);
           for (const native of composed.table.natives) {
             const held = inUse.get(native.plugin.id);
             if (held !== undefined && held.revision !== native.revision)
@@ -262,10 +304,9 @@ export const toolCatalogLayer = (
             warnings: [...found.warnings, ...notes],
           };
         });
-      const read = readWith(true);
-      yield* Stream.runForEach(installedChanges, () => readWith(false)).pipe(
-        Effect.forkScoped,
-      );
+      yield* Stream.runForEach(installedChanges, () =>
+        readWith(false, () => Effect.void),
+      ).pipe(Effect.forkScoped);
       // A process layer may read this catalog.
       const processLayers: RcMap.RcMap<LayerKey, PluginContext> =
         yield* RcMap.make({
@@ -283,8 +324,7 @@ export const toolCatalogLayer = (
         onOf,
         on,
         live,
-        read,
-        layerFailed: loader.reject,
+        read: (bringUp) => readWith(true, bringUp),
         processLayers,
         servers: projectServers(
           Context.get(process, ChildProcessSpawner),
