@@ -263,9 +263,7 @@ const cardOf = ({ dispatch, fact }: CardCall, on: CallInput) => {
     toolName: fact.toolName,
     input: toJsonValue(on.raw),
     card:
-      card && Result.isSuccess(on.decoded)
-        ? card(on.decoded.success)
-        : undefined,
+      card && Exit.isSuccess(on.decoded) ? card(on.decoded.value) : undefined,
     ...(script?.section != null ? { section: script.section } : {}),
   };
 };
@@ -369,7 +367,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
   const registered = step.registry.get(fact.toolName);
   const issued: CallInput = registered
     ? readCallInput(registered.definition, input)
-    : { raw: input, decoded: Result.succeed(input) };
+    : { raw: input, decoded: Exit.succeed(input) };
   if (
     entered.mayHaveRun &&
     !replayable(fact, registered?.replay, issued.decoded, logger)
@@ -415,7 +413,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
       cell,
       fact,
       responseId,
-      Result.getOrElse(issued.decoded, () => input),
+      Exit.isSuccess(issued.decoded) ? issued.decoded.value : input,
     ));
   if (pre && pre.rows.length > 0) yield* commit(call, pre.rows);
   let result: ToolResult;

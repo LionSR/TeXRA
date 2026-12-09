@@ -1,5 +1,13 @@
 /** Explicit call capabilities over the calling fiber's process services. */
-import { Context, Effect, Layer, Schema, ScopedRef, Semaphore } from 'effect';
+import {
+  Context,
+  Effect,
+  Exit,
+  Layer,
+  Schema,
+  ScopedRef,
+  Semaphore,
+} from 'effect';
 
 import { callRequests, readCallInput } from '@agent/runtime/loop/toolGuard';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
@@ -54,11 +62,12 @@ export const testRunTools = (
 /** `tool`'s call on `raw` as the run loop's dispatch makes it: the input
  *  read once by its schema (`readCallInput`), an input it refuses failing
  *  the call with the schema's error. */
-export const callTool = <R>(tool: ITool<Error, R>, raw: unknown) =>
-  Effect.flatMap(
-    Effect.fromResult(readCallInput(tool.definition, raw).decoded),
-    (input) => tool.call(input),
-  );
+export const callTool = <R>(tool: ITool<Error, R>, raw: unknown) => {
+  const { decoded } = readCallInput(tool.definition, raw);
+  return Exit.isSuccess(decoded)
+    ? tool.call(decoded.value)
+    : Effect.failCause(decoded.cause);
+};
 
 /** Every test call is a run's call, as every tool call is. Tests may supply
  *  that run and the roots it answers for; a suite that names no run gets a

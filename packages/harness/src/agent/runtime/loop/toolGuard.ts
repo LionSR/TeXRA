@@ -13,7 +13,7 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 
-import { Context, Effect, Option, Result, Schema } from 'effect';
+import { Cause, Context, Effect, Exit, Option, Result, Schema } from 'effect';
 
 import {
   ToolContext,
@@ -112,11 +112,13 @@ type CallHooks = Pick<ToolCallHooks, 'outcomes' | 'fromHook'>;
 
 /**
  * A call's input as it was issued (`raw`: by the model, a script, or a
- * `PreToolUse` hook's rewrite) and as its tool reads it (`decoded`).
+ * `PreToolUse` hook's rewrite) and as its tool reads it (`decoded`): the
+ * value, the schema's refusal, or the defect of a schema whose own check
+ * threw, which fails only the call that reads it.
  */
 export interface CallInput {
   readonly raw: unknown;
-  readonly decoded: Result.Result<unknown, Schema.SchemaError>;
+  readonly decoded: Exit.Exit<unknown, Schema.SchemaError>;
 }
 
 /**
@@ -136,8 +138,8 @@ export const readCallInput = (
   return {
     raw,
     decoded: schema
-      ? Schema.decodeUnknownResult(schema)(raw, { errors: 'all' })
-      : Result.succeed(raw),
+      ? Schema.decodeUnknownExit(schema)(raw, { errors: 'all' })
+      : Exit.succeed(raw),
   };
 };
 
@@ -206,20 +208,26 @@ const rejection = Effect.fn('toolUse.guard')(function* (
       ),
     );
   const { decoded } = input;
-  if (Result.isFailure(decoded))
-    // An issued input the schema refuses reaches no prompt and no path: the
-    // call reports the validation error. A rewrite it refuses is the hook's,
-    // and denies the call.
+  if (Exit.isFailure(decoded))
+    // An issued input the schema refuses (or whose check threw) reaches no
+    // prompt and no path: the call reports it. A rewrite it refuses is the
+    // hook's, and denies the call.
     return rewritten
       ? hookDenied(
-          `it rewrote the call to an input ${definition.name} does not take.\n${decoded.failure.message}`,
+          `it rewrote the call to an input ${definition.name} does not take.\n${Result.match(
+            Cause.findError(decoded.cause),
+            {
+              onSuccess: (refused) => refused.message,
+              onFailure: Cause.pretty,
+            },
+          )}`,
         )
       : undefined;
   // `ITool` erases the command's input type to `never`. It was declared
   // (`defineTool`) against the type `definition.schema` decodes, and a
   // pass-through-schema tool's against the JSON object it checks.
   // cast: the command's declared input, per the note above.
-  const read = decoded.success as never;
+  const read = decoded.value as never;
   const call = yield* ToolContext;
 
   if (!asks) return undefined;
@@ -274,9 +282,9 @@ export const guardedToolCall = (
               bodyStarts(input),
               // An input its schema refuses fails the call, which the
               // dispatch reports as the tool's invalid parameters.
-              Effect.flatMap(Effect.fromResult(input.decoded), (decoded) =>
-                tool.call(decoded),
-              ),
+              Exit.isSuccess(input.decoded)
+                ? tool.call(input.decoded.value)
+                : Effect.failCause(input.decoded.cause),
             ),
       ),
     );

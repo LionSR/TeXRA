@@ -5,7 +5,7 @@
  * rule need no tool registry. Contiguous parallel calls run together; every
  * barrier runs alone.
  */
-import { Result, type Schema } from 'effect';
+import { Cause, Exit, Result, type Schema } from 'effect';
 import type { ResolvedTools } from '@agent/runtime/agentToolResolution';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { safeParseJson } from '@common/parsing/safeParseJson';
@@ -100,16 +100,25 @@ export const skippedByScriptEnd = (started: boolean): string =>
 export const replayable = (
   fact: Pick<DispatchFacts, 'toolName' | 'replay'>,
   current: DispatchFacts['replay'] | undefined,
-  decoded: Result.Result<unknown, Schema.SchemaError>,
+  decoded: Exit.Exit<unknown, Schema.SchemaError>,
   logger: Pick<AgentTrace, 'warn'>,
 ): boolean => {
   if (fact.replay !== 'safe' || current !== 'safe') return false;
-  if (Result.isSuccess(decoded)) return true;
-  // Arguments the tool's schema no longer accepts: the schema changed since
-  // the call was recorded, which the warning makes visible.
+  if (Exit.isSuccess(decoded)) return true;
+  const refused = Cause.findError(decoded.cause);
+  if (Result.isSuccess(refused)) {
+    // Arguments the tool's schema no longer accepts: the schema changed
+    // since the call was recorded, which the warning makes visible.
+    logger.warn(
+      `The stored arguments of ${fact.toolName} no longer match its schema; the call is asked about instead of re-run.`,
+      { data: refused.success.message },
+    );
+    return false;
+  }
+  // A schema whose own check threw: the arguments are not known valid.
   logger.warn(
-    `The stored arguments of ${fact.toolName} no longer match its schema; the call is asked about instead of re-run.`,
-    { data: decoded.failure.message },
+    `The stored arguments of ${fact.toolName} could not be checked; the call is asked about instead of re-run.`,
+    { data: Result.getOrUndefined(Cause.findDefect(decoded.cause)) },
   );
   return false;
 };
