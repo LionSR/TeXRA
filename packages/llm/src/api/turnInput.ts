@@ -21,7 +21,7 @@ const invalidRequest = (message: string, cause?: Schema.SchemaError) =>
  * model without the `background` member and a forced tool the request does
  * not define, completes the request with the `controls` `resolve` builds,
  * and lowers it once with `lower`, so an unrepresentable
- * turn fails here rather than at transport. Every refusal is a typed
+ * turn fails here rather than at transport. Every rejection is a typed
  * `ModelError`.
  */
 export const resolveTurn = Effect.fn('llm.resolveTurn')(function* (

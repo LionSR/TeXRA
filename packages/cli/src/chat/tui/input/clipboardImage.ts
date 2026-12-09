@@ -59,7 +59,7 @@ type ClipboardAttachResult =
 /** Per-platform read result: PNG bytes, no image present, or unsupported. */
 type ClipboardRead = Buffer | 'none' | 'unsupported' | 'too-large';
 
-/** The PNG a platform reader wrote, or the size refusal. A failure here is
+/** The PNG a platform reader wrote, or the size rejection. A failure here is
  *  the probe's failure, not "no image": it reaches the caller's error hook,
  *  worded by the errno text. */
 const readPngFileWithinLimit: (

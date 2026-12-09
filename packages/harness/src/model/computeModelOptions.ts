@@ -424,7 +424,7 @@ export function setModelEnabled(input: {
   readonly stores: Pick<SettingsStores, 'config' | 'globalState'>;
 }) {
   const curated = input.stores.config.catalog.curatedModels;
-  // Refusals are typed failures, never throws, so a UI can surface them.
+  // Rejections are typed failures, never throws, so a UI can surface them.
   const refuse = (message: string) =>
     new StateWriteFailed({ key: MODEL_SELECTION_KEY.key, message });
   if (input.enabled && isUnservedModelId(input.model)) {

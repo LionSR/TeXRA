@@ -302,7 +302,7 @@ type BashRequest = typeof BashRequestSchema.Type;
 ## Cancelled
 
 Nothing is left to tell the user: they cancelled the operation, or the
-host has already told them why it did not go through. No refusal notice
+host has already told them why it did not go through. No rejection notice
 is needed.
 
 ```ts

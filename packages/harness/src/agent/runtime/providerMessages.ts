@@ -6,7 +6,7 @@
  *
  * Provider evidence crosses as `{ kind, data }`: storage keeps the bytes and
  * the package's own schemas parse them back here, so a turn another build of
- * the package can no longer read is a refusal of that run, never a default.
+ * the package can no longer read is a rejection of that run, never a default.
  */
 import {
   Effect,

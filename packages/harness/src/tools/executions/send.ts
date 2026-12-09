@@ -20,7 +20,7 @@ import { executed } from '@tools/core/result';
 import { previewLabel } from '@utils/text/stringUtils';
 
 /**
- * The refusal for a run the view does not hold: `notFound`, unless it was
+ * The rejection for a run the view does not hold: `notFound`, unless it was
  * launched here and has not opened yet (it is born with its opening, so it
  * has no rows, but it is no unknown run).
  */

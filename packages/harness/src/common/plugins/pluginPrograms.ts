@@ -68,7 +68,7 @@ export interface PluginPrograms {
  *  `provides` (what its plugin contributes, `./nativeEntry`). */
 interface HeaderList {
   readonly name: 'uses' | 'provides';
-  /** What the list holds, and an example, for a refusal. */
+  /** What the list holds, and an example, for a rejection. */
   readonly holds: string;
   readonly example: string;
 }
@@ -278,7 +278,7 @@ export const readPrograms = Effect.fn('readPrograms')(function* ({
   FileSystem.FileSystem
 > {
   const fs = yield* FileSystem.FileSystem;
-  const refusal = (entry: string, reason: string) =>
+  const notLoaded = (entry: string, reason: string) =>
     `Program ${named(entry)} is not loaded: ${reason}.`;
   const listed = yield* Effect.result(
     Effect.gen(function* () {
@@ -294,18 +294,21 @@ export const readPrograms = Effect.fn('readPrograms')(function* ({
       ? { loaded: [], refused: [] }
       : {
           loaded: [],
-          refused: [refusal('', listed.failure.message)],
+          refused: [notLoaded('', listed.failure.message)],
         };
   if (listed.success === undefined)
     return {
       loaded: [],
-      refused: [refusal('', 'it is not a directory (a link is not followed)')],
+      refused: [
+        notLoaded('', 'it is not a directory (a link is not followed)'),
+      ],
     };
   const [loaded, refused] = yield* Effect.partition(
     listed.success,
     (entry) =>
       Effect.gen(function* () {
-        const refused = (reason: string) => Effect.fail(refusal(entry, reason));
+        const refused = (reason: string) =>
+          Effect.fail(notLoaded(entry, reason));
         const base = entry.slice(0, -'.js'.length);
         if (!isProgramName(base))
           return yield* refused(
