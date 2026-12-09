@@ -39,6 +39,9 @@ page, the desktop terminal); #15425, open the same morning, takes it.
    utils and the logger, and its one reader, `mediaInput.ts`, is the run
    logic. It belongs in `utils/files/`. Left until #15424, which edits the
    file, lands, so the move does not conflict with it.
+   Landed 2026-12-09: moved to `packages/harness/src/utils/files/img.ts`,
+   `mediaInput.ts`'s one import now reads `@utils/files/img`. See
+   [`2026-12-09-ad-hoc-implementation-scan.md`](2026-12-09-ad-hoc-implementation-scan.md).
 2. **The user's shell and the OS label are decided twice, with opposite
    precedence.** The system prompt
    (`packages/harness/src/agent/prompt/workspaceInfo.ts`) reads `ComSpec`
