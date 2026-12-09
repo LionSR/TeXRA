@@ -256,7 +256,6 @@ export class RunTab extends LitElement {
                 id: 'run-tab-expand-button',
                 className: 'tab-expand',
                 label: childToggleLabel,
-                tooltip: childToggleLabel,
                 expanded: this.expanded,
                 onClick: () =>
                   this.dispatchEvent(

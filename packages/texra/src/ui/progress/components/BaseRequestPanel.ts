@@ -323,7 +323,7 @@ export abstract class BaseRequestPanel<
     const button = {
       icon: this.primaryIcon,
       text: primaryLabel,
-      title: `${primaryLabel} (y)`,
+      shortcut: 'y',
       action: 'primary',
       onClick: () => this.submitPrimary(),
     };
@@ -337,6 +337,8 @@ export abstract class BaseRequestPanel<
     const { menu, tooltip } = renderSplitButtonMenuParts({
       triggerId: 'request-grant-trigger',
       triggerAriaLabel: 'More approve options',
+      // `a` grants without opening the menu, so the key is not the
+      // trigger's to announce.
       tooltip: `${grant.scope ?? grant.label} (a)`,
       items: [
         {
@@ -364,7 +366,7 @@ export abstract class BaseRequestPanel<
       ${renderLabeledActionButton({
         icon: 'xmark',
         text: label,
-        title: `${label} (n)`,
+        shortcut: 'n',
         action: 'decline',
         onClick: () => this.sendDecline(),
       })}
