@@ -61,7 +61,7 @@ export const COLOR_INFO = 'blue';
 
 /** Neutral chrome with no semantic weight: the idle input box border and
  *  the neutral cancelled/stopped subagent status marker (a user stop is
- *  neither success nor failure — see TeXRA#8115/#8188). */
+ *  neither success nor failure). */
 export const COLOR_BORDER = 'gray';
 
 /** Text on a filled status-bar badge, whatever the badge's own color. */
