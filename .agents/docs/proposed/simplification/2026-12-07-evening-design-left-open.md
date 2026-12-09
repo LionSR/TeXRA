@@ -93,6 +93,19 @@ twice).
 2. **A native plugin's revision is decided in three places**: the loader's
    `rejected`, `previous` in `liveTools.ts`, and `pinStep`. Item 1 of the
    2026-11-21 note still holds: this needs a design pass.
+   Landed 2026-12-09: the catalog's read is the one owner. It takes how a
+   native plugin is brought up (`ProcessCatalog.read(bringUp)`: a step's
+   process and session layers, nothing for a launch or an install-record
+   change), keeps the revisions whose layers failed (`refused`) beside
+   `previous`, reads again past one, and publishes a table only once every
+   native plugin in it is up. The loader's `rejected` and `reject`,
+   `ProcessCatalog.layerFailed` and `pinStep`'s loop are gone. Checked and
+   refused: dropping `previous` for every revision this process loaded (a
+   third revision would stand in where none does now), and carrying the
+   stand-in on `ToolTable` for `plugin_manager list`'s "trusted now, did
+   not load" line (a `/plugins` change; the tool reads the in-use revision
+   from the table and the trusted one from the trust record, two owners,
+   not a copy).
 3. **`plugin_manager enable` digests the plugin up to four times** (item 3
    of the 2026-11-28 note). Fixing it needs an option for one caller.
    Landed 2026-12-08: the tool reads the plugin once
