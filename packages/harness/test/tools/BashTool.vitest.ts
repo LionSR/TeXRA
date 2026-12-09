@@ -32,7 +32,10 @@ import { Inbox } from '@agent/followUp/Inbox';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { outputOf } from '@test/support/toolResultFields';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
+import {
+  callTool,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
 import {
   publishTestRunStart,
   publishTestRows,
@@ -106,7 +109,7 @@ function launchBackgroundBash(
   // after every fact its parent queued, this parent's `run.start` included.
   // Settling here instead would make this suite pass whether or not that
   // barrier exists.
-  return BashTool.call({
+  return callTool(BashTool, {
     command: 'make build',
     run_in_background: true,
   }).pipe(
@@ -205,7 +208,9 @@ layer(
             encode('b'.repeat(60_000)),
           );
 
-          const result = yield* BashTool.call({ command: 'make build' }).pipe(
+          const result = yield* callTool(BashTool, {
+            command: 'make build',
+          }).pipe(
             Effect.provide(
               Layer.merge(
                 nativeToolTestLayer(),

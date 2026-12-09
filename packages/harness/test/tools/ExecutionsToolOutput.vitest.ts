@@ -30,7 +30,10 @@ import { SessionLog } from '@shared/session/runHistory';
 import { outputOf } from '@test/support/toolResultFields';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { startAwaited } from '@test/support/runHandleFixtures';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
+import {
+  callTool,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
@@ -107,7 +110,7 @@ function launchBackgroundRun(
       publishTestRunStart(session, PARENT_RUN_ID),
       { startImmediately: true },
     );
-    const launched = yield* BashTool.call({
+    const launched = yield* callTool(BashTool, {
       command: 'make build',
       run_in_background: true,
     }).pipe(Effect.provide(parentRunCall(session)));
@@ -141,7 +144,7 @@ function readOutput(
 ) {
   return Effect.gen(function* () {
     yield* Context.get(session, SessionLog).drained;
-    return yield* ExecutionsTool.call({
+    return yield* callTool(ExecutionsTool, {
       path: `/executions/${runId}/output`,
       ...(viewRange ? { view_range: viewRange } : {}),
     }).pipe(Effect.provide(parentRunCall(session)));
@@ -225,7 +228,7 @@ layer(
             { startImmediately: true },
           );
 
-          const result = yield* ExecutionsTool.call({
+          const result = yield* callTool(ExecutionsTool, {
             path: `/executions/${childId}`,
             action: 'kill',
           }).pipe(Effect.provide(parentRunCall(session)));

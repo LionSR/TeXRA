@@ -248,10 +248,10 @@ const rejection = Effect.fn('toolUse.guard')(function* (
 });
 
 /** One call through the chain, over the `issued` input and its recorded
- *  `hooks`: its rejection, else the tool's body on the final input, which
- *  `bodyStarts` is handed (and records) once the chain has let it run. A
- *  hook's rewrite is a new input, read once more by the tool's schema; the
- *  issued one was read where the call was dispatched. */
+ *  `hooks`: its rejection, else the tool's body on the final input as
+ *  decoded, which `bodyStarts` is handed (and records) once the chain has
+ *  let it run. A hook's rewrite is a new input, read once more by the
+ *  tool's schema; the issued one was read where the call was dispatched. */
 export const guardedToolCall = (
   tool: ITool<Error, PluginToolServices>,
   issued: CallInput,
@@ -274,7 +274,14 @@ export const guardedToolCall = (
       Effect.flatMap((rejected) =>
         rejected
           ? Effect.succeed(rejected)
-          : Effect.andThen(bodyStarts(input), tool.call(input.raw)),
+          : Effect.andThen(
+              bodyStarts(input),
+              // An input its schema refuses fails the call, which the
+              // dispatch reports as the tool's invalid parameters.
+              Effect.flatMap(Effect.fromResult(input.decoded), (decoded) =>
+                tool.call(decoded),
+              ),
+            ),
       ),
     );
   }).pipe(Effect.updateService(RunCall, (call) => ({ ...call, hook })));

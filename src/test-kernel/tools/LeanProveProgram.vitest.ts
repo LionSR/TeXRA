@@ -11,7 +11,10 @@ import { Effect, Layer } from 'effect';
 import { expect } from 'vitest';
 
 import { CodeSandbox } from '@agent/codeSandbox/codeSandbox';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
+import {
+  callTool,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
 import { SessionGraph } from '@test/support/testKernel';
 import { LeanLanguageServices } from '@texra/tools/lean/leanLanguageServices';
 import { LeanDiagnosticsTool } from '@texra/tools/lean/LspTools';
@@ -52,7 +55,7 @@ layer(Layer.merge(SessionGraph.hosted, CodeSandbox.layer), {
         } as unknown as LeanLanguageServices['Service'],
       );
       const diagnostics = (input: unknown) =>
-        LeanDiagnosticsTool.call(input).pipe(
+        callTool(LeanDiagnosticsTool, input).pipe(
           Effect.provide(Layer.merge(nativeToolTestLayer(), lean)),
           // A failed call has no value; the script then reads `undefined`.
           Effect.map((result) =>

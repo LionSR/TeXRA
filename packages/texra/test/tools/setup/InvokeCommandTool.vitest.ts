@@ -6,7 +6,10 @@ import { layer } from '@effect/vitest';
 import { Effect, Layer } from 'effect';
 
 // Local imports
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
+import {
+  callTool,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { InvokeCommandTool } from '@texra/tools/setup/InvokeCommandTool';
 
@@ -32,7 +35,7 @@ const recordingHost = Effect.gen(function* () {
   });
   const host = yield* Layer.build(FakeHost.layer());
   const invoke = (input: unknown) =>
-    InvokeCommandTool.call(input).pipe(
+    callTool(InvokeCommandTool, input).pipe(
       Effect.provide(withSetup(nativeToolTestLayer(), setup)),
       Effect.provide(host),
     );

@@ -7,7 +7,7 @@ import type { ToolCard, ToolDefinition, ToolResult } from '@shared/schemas';
 import { executed, type ToolAnswer } from '@tools/core/result';
 
 /**
- * A defined tool: plain data plus a `call` that validates its input. An
+ * A defined tool: plain data plus a `call` on its decoded input. An
  * anonymous object type so the SDK's `.d.ts` inlines it.
  */
 export type DefinedTool<T, R = never, Name extends string = string> = Omit<
@@ -15,9 +15,7 @@ export type DefinedTool<T, R = never, Name extends string = string> = Omit<
   'call' | 'command' | 'definition'
 > & {
   readonly definition: ToolDefinition & { readonly name: Name };
-  call(
-    rawInput: unknown,
-  ): Effect.Effect<ToolResult, Error, Exclude<R, Scope.Scope>>;
+  call(input: T): Effect.Effect<ToolResult, Error, Exclude<R, Scope.Scope>>;
   readonly command?: ToolCommand<T>;
 };
 
@@ -61,9 +59,10 @@ export type DefineToolOptions<
   };
 
 /**
- * Define a tool: validate the model's input against `schema` and run
- * `execute`. Every failure propagates: the run loop's dispatch turns it
- * into the call's error result, and logs a defect as the tool's crash.
+ * Define a tool: `execute` on the model's input as `schema` decoded it,
+ * which the run loop's dispatch does once per call. Every failure
+ * propagates: the dispatch turns it into the call's error result, and logs
+ * a defect as the tool's crash.
  *
  * A tool whose `execute` succeeds with a `ToolResult` carrying a `value`
  * hands a script that value in place of `{ output, summary }`; `returns`
@@ -79,9 +78,6 @@ export function defineTool<
 ): DefinedTool<T, R, Name> {
   const { name, description, returns, card, schema, execute, ...declared } =
     def;
-  // Every issue, not the first: the model corrects its call in one go.
-  const decode = Schema.decodeUnknownEffect(schema);
-  const validate = (rawInput: unknown) => decode(rawInput, { errors: 'all' });
   return {
     // First, so a caller's stray `definition` or `call` cannot replace the
     // ones built here.
@@ -98,12 +94,9 @@ export function defineTool<
         card: card as (input: unknown) => ToolCard | undefined,
       }),
     },
-    // Validate lazily in the caller's fiber. A failure, the input's
-    // included, fails the call: the dispatch writes what the model reads.
-    call: (rawInput) =>
+    call: (input) =>
       Effect.scoped(
-        validate(rawInput).pipe(
-          Effect.flatMap(execute),
+        execute(input).pipe(
           Effect.map((result): ToolResult =>
             typeof result === 'string' ? executed(result) : result,
           ),
