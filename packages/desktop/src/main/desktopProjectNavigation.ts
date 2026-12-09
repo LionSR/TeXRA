@@ -70,8 +70,7 @@ export function createProjectNavigation(options: {
         const project = projectByKey(key);
         if (!project || project.roots.workspace === undefined)
           return Effect.void;
-        if (hasUnsavedChanges && host.showDiscardDialog() !== 1)
-          return Effect.void;
+        if (hasUnsavedChanges && !host.confirmDiscard()) return Effect.void;
         return projects.close(project.roots.workspace);
       }),
     openFolder: Effect.fn('desktop.openWorkspaceFolder')(function* () {

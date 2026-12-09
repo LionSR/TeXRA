@@ -2,6 +2,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { Effect, FileSystem, type Path, type PlatformError } from 'effect';
+import { shell } from 'electron';
 
 import { meansAbsent } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
@@ -17,11 +18,6 @@ import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 import type { FileLocation } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
-
-interface DesktopShellAdapter {
-  openExternal(url: string): Promise<void>;
-  openPath(filePath: string): Promise<string>;
-}
 
 /**
  * The desktop's shell-facing open surface. `openExternal` and `openPath` are
@@ -52,7 +48,6 @@ interface DesktopPreviewHost {
 
 interface DesktopPreviewHostOptions {
   postToRenderer(message: DesktopPush): void;
-  shell: DesktopShellAdapter;
 }
 
 export function createDesktopPreviewHost(
@@ -97,7 +92,7 @@ export function createDesktopPreviewHost(
         cause: undefined,
       });
     const shellError = yield* Effect.tryPromise({
-      try: () => options.shell.openPath(filePath),
+      try: () => shell.openPath(filePath),
       catch: (cause) => openFailed(toErrorMessage(cause)),
     });
 
@@ -106,7 +101,7 @@ export function createDesktopPreviewHost(
 
   const openExternal = (url: string): Effect.Effect<void, HostFailed> =>
     Effect.tryPromise({
-      try: () => options.shell.openExternal(url),
+      try: () => shell.openExternal(url),
       catch: (cause) =>
         externalOpenFailed(url, 'openExternal', toErrorMessage(cause), cause),
     });

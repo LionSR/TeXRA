@@ -3,7 +3,7 @@
 // project bindings, the settings surface and the shell all present through it
 // rather than each reaching for Electron's `dialog` and `shell`.
 
-import { app, dialog, shell, type BrowserWindow } from 'electron';
+import { app, dialog, type BrowserWindow } from 'electron';
 import { Cause, Effect } from 'effect';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
@@ -56,10 +56,7 @@ export function createDesktopWindowHost(options: {
   // failure (a session request, at its dispatcher) yields it as it is, and
   // one that leaves it to the window (a menu, a run's tool) wraps it in
   // `presented`.
-  const previewHost = createDesktopPreviewHost({
-    shell,
-    postToRenderer: post,
-  });
+  const previewHost = createDesktopPreviewHost({ postToRenderer: post });
 
   /** Run `program`, showing its failure in the window's error dialog first;
    *  the failure still reaches the caller. */
@@ -99,7 +96,8 @@ export function createDesktopWindowHost(options: {
     reportAsyncError,
     reported,
     reportBackgroundError,
-    showDiscardDialog: () =>
+    /** Whether the user chose to discard their unsaved edits. */
+    confirmDiscard: (): boolean =>
       dialog.showMessageBoxSync(window, {
         type: 'warning',
         buttons: [DISCARD_CHANGES_COPY.keep, DISCARD_CHANGES_COPY.discard],
@@ -108,7 +106,7 @@ export function createDesktopWindowHost(options: {
         title: 'Unsaved changes',
         message: DISCARD_CHANGES_COPY.question,
         detail: 'Your unsaved edits will be lost.',
-      }),
+      }) === 1,
     /** Tell the user a newer release exists. It opens the known-constant
      *  releases page rather than any network-provided URL, so an
      *  unauthenticated API response can never influence what
