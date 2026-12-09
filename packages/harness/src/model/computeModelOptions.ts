@@ -335,8 +335,7 @@ const reportInvalid = (invalid: Schema.SchemaError | undefined) =>
     ? Effect.void
     : Effect.logWarning(
         `Invalid stored ${MODEL_SELECTION_KEY.key}; showing the default models.`,
-        invalid.message,
-      );
+      ).pipe(Effect.annotateLogs({ data: invalid.message }));
 
 /** A registry model this build serves no run on (`isUnservedModel`). */
 function isUnservedModelId(model: string): boolean {

@@ -23,7 +23,7 @@ interface DesktopShellCommandOptions {
     Error,
     FileSystem.FileSystem | Path.Path | ChildProcessSpawner
   >;
-  onAsyncError: (error: unknown) => void;
+  onAsyncError: (error: unknown) => Effect.Effect<void>;
   /** Every command's program runs on a fiber of the window's scope. */
   spawn: DesktopSpawn;
 }
@@ -56,11 +56,7 @@ export function createDesktopShellCommands(
     [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: options.openWorkspaceFolder,
   };
   const runHere = (id: DesktopMainCommandId): void => {
-    options.spawn(
-      programs[id]().pipe(
-        Effect.catch((error) => Effect.sync(() => options.onAsyncError(error))),
-      ),
-    );
+    options.spawn(programs[id]().pipe(Effect.catch(options.onAsyncError)));
   };
   return {
     run: (id) => {
