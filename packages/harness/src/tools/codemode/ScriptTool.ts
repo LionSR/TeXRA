@@ -33,7 +33,7 @@ import {
 import { scriptTitle } from '@shared/tools/toolInputPreview';
 import { executed } from '@tools/core/result';
 import { WAKE_TOOL_NAME } from '@tools/WakeTool';
-import { fencedBlock } from '@utils/text/stringUtils';
+import { fencedBlock, formatResultCount } from '@utils/text/stringUtils';
 
 import { defineTool } from '../core/definition';
 import { optionalInput, timeoutMsField } from '../core/inputSchema';
@@ -113,7 +113,7 @@ const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
     return {
       status: 'executed',
       value: found,
-      summary: `${found.length} tools for "${query}"`,
+      summary: `${formatResultCount(found.length, 'tool')} for "${query}"`,
     };
   },
   describeTool: (input, { catalog, modules }) => {
@@ -204,7 +204,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       ? []
       : [
           '',
-          `Log (last ${tail.length} lines${tailOmitted > 0 ? `, ${tailOmitted} earlier omitted` : ''}):`,
+          `Log (last ${formatResultCount(tail.length, 'line')}${tailOmitted > 0 ? `, ${tailOmitted} earlier omitted` : ''}):`,
           ...tail,
         ];
   // The files its calls attached, in the order their results committed:

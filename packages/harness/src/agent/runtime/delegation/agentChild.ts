@@ -55,6 +55,7 @@ import { type SessionView } from '@shared/session/sessionView';
 import { errorResult, type ToolAnswer } from '@tools/core/result';
 import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
 import { toErrorMessage } from '@utils/errors/errorMessage';
+import { formatResultCount } from '@utils/text/stringUtils';
 
 // Local file imports
 import {
@@ -97,7 +98,7 @@ function describeSubagentProgress(
     case 'plan':
       return `Subagent '${agentName}' plan: ${update.objective}`;
     case 'overview':
-      return `Subagent '${agentName}': ${update.toolCallCount} tool calls, ${update.filesChanged} files changed`;
+      return `Subagent '${agentName}': ${formatResultCount(update.toolCallCount, 'tool call')}, ${formatResultCount(update.filesChanged, 'file')} changed`;
   }
 }
 

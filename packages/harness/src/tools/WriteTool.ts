@@ -10,7 +10,7 @@ import {
   applyApprovedFileEdit,
   resolveWritableTarget,
 } from '@tools/fileEditFlow';
-import { countLines } from '@utils/text/stringUtils';
+import { countLines, formatResultCount } from '@utils/text/stringUtils';
 
 // Local file imports
 import { defineTool } from './core/definition';
@@ -46,10 +46,10 @@ const write = Effect.fn('WriteFileTool.execute')(function* (
       const action = original === null ? 'Created' : 'Overwrote';
       const replacementNote =
         originalLineCount > 0
-          ? `Replaced ${originalLineCount} lines with ${newLineCount} lines.`
+          ? `Replaced ${formatResultCount(originalLineCount, 'line')} with ${formatResultCount(newLineCount, 'line')}.`
           : undefined;
       return {
-        summary: `${action} ${displayPath} (${newLineCount} lines)`,
+        summary: `${action} ${displayPath} (${formatResultCount(newLineCount, 'line')})`,
         output: replacementNote ? `written\n\n${replacementNote}` : 'written',
       };
     },

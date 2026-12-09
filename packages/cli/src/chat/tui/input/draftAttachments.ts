@@ -15,7 +15,10 @@
 // output stays byte-identical.
 
 import { Array as Arr } from 'effect';
-import { ACTIVATED_SKILLS_MAX } from '@texra-ai/worldline/schemas';
+import {
+  ACTIVATED_SKILLS_MAX,
+  formatResultCount,
+} from '@texra-ai/worldline/schemas';
 
 /** Collapse a paste into a chip when it exceeds either bound. */
 const PASTE_CHAR_THRESHOLD = 800;
@@ -138,7 +141,7 @@ export function withPastedText(
     chip:
       numLines === 0
         ? `[Pasted text #${next.id}]`
-        : `[Pasted text #${next.id} +${numLines} lines]`,
+        : `[Pasted text #${next.id} +${formatResultCount(numLines, 'line')}]`,
   };
 }
 
