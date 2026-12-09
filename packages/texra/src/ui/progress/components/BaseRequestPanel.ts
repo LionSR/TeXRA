@@ -337,8 +337,9 @@ export abstract class BaseRequestPanel<
     const { menu, tooltip } = renderSplitButtonMenuParts({
       triggerId: 'request-grant-trigger',
       triggerAriaLabel: 'More approve options',
-      tooltip: grant.scope ?? grant.label,
-      shortcut: 'a',
+      // `a` grants without opening the menu, so the key is not the
+      // trigger's to announce.
+      tooltip: `${grant.scope ?? grant.label} (a)`,
       items: [
         {
           label: grant.label,

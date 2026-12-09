@@ -12,13 +12,14 @@ that an earlier note does not already list. The PR that adds this note
 decides a button's hover hint once, in `wa/actionButtons.ts`:
 
 - an icon-only button with an `id` shows its label as its tooltip unless
-  `tooltip` words it otherwise, which deletes the 21 `tooltip:` lines that
+  `tooltip` words it otherwise, which deletes the 22 `tooltip:` lines that
   repeated the label (entry 2 of
   `.agents/docs/proposed/simplification/2026-12-07-recurring-icons-left-open.md`);
 - a button bound to a key names it as `shortcut`: the hint ends with
-  `(key)` and `aria-keyshortcuts` states it, where seven request-card
-  buttons wrote ` (y)`, ` (n)`, ` (a)`, ` (k)`, ` (r)`, ` (d)` and ` (e)`
-  into a `title` or a `tooltip` by hand;
+  `(key)` and `aria-keyshortcuts` states it, where six request-card
+  buttons wrote ` (y)`, ` (n)`, ` (k)`, ` (r)`, ` (d)` and ` (e)` into a
+  `title` or a `tooltip` by hand (the grant's ` (a)` stays in its
+  tooltip: the key grants without opening the menu its trigger opens);
 - a figure whose detail is in a tooltip is `renderTooltipAnchor`
   (`wa/tooltipAnchor.ts`), a tab stop, read by the usage strip's three
   anchors and the context card's stats;
