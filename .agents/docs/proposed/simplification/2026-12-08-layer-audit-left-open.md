@@ -39,6 +39,7 @@ page, the desktop terminal); #15425, open the same morning, takes it.
    utils and the logger, and its one reader, `mediaInput.ts`, is the run
    logic. It belongs in `utils/files/`. Left until #15424, which edits the
    file, lands, so the move does not conflict with it.
+   Landed 2026-12-09: `packages/harness/src/utils/files/mediaConversion.ts`.
 2. **The user's shell and the OS label are decided twice, with opposite
    precedence.** The system prompt
    (`packages/harness/src/agent/prompt/workspaceInfo.ts`) reads `ComSpec`
@@ -47,6 +48,8 @@ page, the desktop terminal); #15425, open the same morning, takes it.
    `SHELL` first on every platform. On Windows with Git Bash the two
    disagree. One `utils/system` reading would serve both; which shell is
    "the user's" on Windows is the decision.
+   Landed 2026-12-09: `userShell` (`packages/harness/src/utils/system/envFlags.ts`),
+   with the prompt's precedence; the OS label stays the prompt's own.
 3. **The tool-row sections that repeat the header are decided per host,
    differently.** The web
    (`renderToolSections`,
@@ -82,6 +85,8 @@ page, the desktop terminal); #15425, open the same morning, takes it.
    `program` or `self` call as "used a tool", where the script stage
    (`CHILD_TOOLS`, `packages/harness/src/shared/transcript/scriptStage.ts`)
    counts all three. The wording of a program clause is the decision.
+   Landed 2026-12-09: `startsChildRun` beside the script stage; a program
+   or `self` call reads as "started an agent", as the stage counts it.
 
 ## Checked and left
 
