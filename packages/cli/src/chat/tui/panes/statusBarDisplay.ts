@@ -37,7 +37,12 @@ import {
   subscriptionQuotaTone,
   subscriptionQuotaUsed,
 } from '@ui/copy/subscriptionUsage';
-import { RUN_GRANT_TONE, runStatus, type RunTone } from '@ui/copy/runStatus';
+import {
+  RUN_GRANT_TONE,
+  runStatus,
+  sectionCountLabel,
+  type RunTone,
+} from '@ui/copy/runStatus';
 import {
   AGENT_LIST,
   NESTED_AGENT,
@@ -654,7 +659,7 @@ export function buildStatusBarDisplay(
         : undefined,
       running > 0
         ? {
-            text: `${running} active`,
+            text: sectionCountLabel('running', String(running)),
             compactText: `${running} ${NESTED_AGENT.compactLiveSuffix}`,
             dim: true,
             slot: 'activeSubagent',
