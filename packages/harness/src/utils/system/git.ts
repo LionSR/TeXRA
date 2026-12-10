@@ -17,12 +17,12 @@
 
 // Third-party imports
 import { Effect, Option, Record as EffectRecord, Stream } from 'effect';
-import * as ChildProcess from 'effect/process/ChildProcess';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import { withLogChannel } from '@logger/effectLog';
 import { withCommandDirs } from './platformPaths';
+import { argvCommand } from './windowsCommandLine';
 
 const GIT_READ_TIMEOUT_MS = 10_000;
 
@@ -239,7 +239,7 @@ export const machineGit = Effect.fn('git.machineGit')(function* (
     readonly input?: string;
   } = {},
 ) {
-  const handle = yield* ChildProcess.make('git', [...args], {
+  const handle = yield* argvCommand('git', args, {
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     env: { ...(yield* machineGitEnv), ...options.env },
     // A merge with `process.env` would bring back the stripped keys.

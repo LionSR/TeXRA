@@ -35,14 +35,14 @@ const endedByInterrupt = (exit: Exit.Exit<number, PlatformError>): boolean => {
  *
  * The child stays in our process group (`detached: false`). A child in a
  * background group that reads or writes the TTY is stopped by SIGTTIN or
- * SIGTTOU, which would freeze a pager or an installer prompt. The string form
- * runs through the shell, for `$PAGER` flags and `&&` chains. A child that
+ * SIGTTOU, which would freeze a pager or an installer prompt. The command
+ * line runs through the shell, for `$PAGER` flags and `&&` chains. A child that
  * dies by a signal fails with the `PlatformError`; callers map it. After a
  * Ctrl-C the command is interrupted instead (see above).
  */
 export const runForegroundCommand = Effect.fn('runForegroundCommand')(
   function* (
-    command: string | readonly [string, ...string[]],
+    command: string,
     options: { readonly input?: string } = {},
   ): Effect.fn.Return<number, PlatformError, ChildProcessSpawner> {
     const spawner = yield* ChildProcessSpawner;
@@ -56,10 +56,7 @@ export const runForegroundCommand = Effect.fn('runForegroundCommand')(
       detached: false,
       forceKillAfter: '5 seconds',
     };
-    const built =
-      typeof command === 'string'
-        ? ChildProcess.make(command, { ...common, shell: true })
-        : ChildProcess.make(command[0], command.slice(1), common);
+    const built = ChildProcess.make(command, { ...common, shell: true });
     // Present exactly while the child runs: the Ctrl-C is recorded, never
     // Node's default exit.
     const { exit, interrupted } = yield* Effect.acquireUseRelease(

@@ -38,7 +38,7 @@ import {
   McpProtocol,
   type McpSchema,
 } from 'effect/ai';
-import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import { ChildProcessSpawner } from 'effect/process';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import type { ITool } from '@tools/core/ToolTypes';
@@ -56,6 +56,7 @@ import { thirdPartyTool } from '@tools/thirdPartyTool';
 import { inheritedEnv } from '@utils/system/envFlags';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 import { isPathName, withCommandDirs } from '@utils/system/platformPaths';
+import { argvCommand } from '@utils/system/windowsCommandLine';
 import { truncatedHexId } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { appendTail } from '@utils/text/appendTail';
@@ -277,7 +278,7 @@ const connect = Effect.fn('connect')(function* (config: McpServerConfig) {
   const stderr = yield* stderrLogging(config.name);
   const { transport, answered } = recordingRevision(
     yield* McpClient.stdio({
-      command: ChildProcess.make(config.command, [...config.args], {
+      command: argvCommand(config.command, config.args, {
         env: yield* serverEnv(config),
         extendEnv: false,
         // After the client's own close: SIGTERM to the process group, then
