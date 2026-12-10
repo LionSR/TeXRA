@@ -40,7 +40,7 @@ function runGuardedSlashCommand(
       appendSlashCommandEcho(commands, line);
       echoed = true;
     };
-    if (command.echo === 'ifPersists') echo();
+    if (command.echo) echo();
     return Effect.suspend(action).pipe(
       Effect.catchCauseIf(
         (cause) => !Cause.hasInterruptsOnly(cause),

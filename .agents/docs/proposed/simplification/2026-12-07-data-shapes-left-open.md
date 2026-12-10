@@ -76,15 +76,17 @@ is still open.
 - `LeanServerInfo`'s error case
   (`packages/texra/src/tools/lean/leanServerInfo.ts`) renames
   `ServerEnd.message` to `errorMessage`; spreading the end instead would
-  carry its `cause` into the listing.
+  carry its `cause` into the listing. Closed 2026-12-09: no line comes out.
 - `HostSnapshot.setup.ready`
   (`packages/texra/src/shared/session/hostSnapshot.ts`) crosses the bridge
   and is read only by its producer
   (`packages/texra/src/controllers/session/hostSnapshotSource.ts`).
+  Closed 2026-12-09: the welcome page's Models band reads it.
 - "Set API key" has two spellings in `host.request`
   (`packages/texra/src/shared/session/hostRequest.ts`): the banner's
   `action: 'set'` and onboarding's `setApiKey`; one case comes out at an
-  equal line count.
+  equal line count. Landed 2026-12-09: the banner sends onboarding's
+  `setApiKey`, and its guide button is `openKeyGuide`.
 - The `read_error` to `source_error` promotion
   (`packages/harness/src/skills/loadSkills.ts`) tests a severity and a path
   that its two producers always set.

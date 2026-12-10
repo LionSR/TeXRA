@@ -23,17 +23,6 @@ interface RunMenuAction {
   activate(run: RunView, target: RunMenuTarget): void;
 }
 
-/**
- * DOM element IDs used across the progress view.
- */
-export const ELEMENT_IDS = Object.freeze({
-  LOG_CONTENT: 'logContent',
-  ACTIVE_RUN_NAME: 'activeRunName',
-  STATUS_INDICATOR: 'statusIndicator',
-  HEADER_MORE_BTN: 'headerMoreButton',
-  STOP_STREAM_BTN: 'stopStreamBtn',
-});
-
 /** An action that sends the host command `kind` on the run. */
 const hostAction =
   (

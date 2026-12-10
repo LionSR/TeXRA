@@ -104,7 +104,12 @@ import {
   skippedByScriptEnd,
 } from '../run/tools';
 import { decideRequest } from '../requests';
-import { callRequests, guardedToolCall } from './toolGuard';
+import {
+  callRequests,
+  guardedToolCall,
+  readCallInput,
+  type CallInput,
+} from './toolGuard';
 import { appendRow } from './rows';
 import type { AgentRunServices } from '../runRegistry';
 import type { StepTools } from './step';
@@ -251,14 +256,17 @@ const commit = (
   }, alongside);
 
 /** The card a call opens over input `on`: its tool's own card for that
- *  input, in the section of the script that issued it. */
-const cardOf = ({ dispatch, fact }: CardCall, on: unknown) => {
+ *  input as decoded (none for an input it refuses), in the section of the
+ *  script that issued it. */
+const cardOf = ({ dispatch, fact }: CardCall, on: CallInput) => {
   const script = scriptOf(fact);
+  const card = dispatch.step.registry.get(fact.toolName)?.definition.card;
   return {
     logId: fact.logId,
     toolName: fact.toolName,
-    input: toJsonValue(on),
-    card: dispatch.step.registry.get(fact.toolName)?.definition.card?.(on),
+    input: toJsonValue(on.raw),
+    card:
+      card && Exit.isSuccess(on.decoded) ? card(on.decoded.value) : undefined,
     ...(script?.section != null ? { section: script.section } : {}),
   };
 };
@@ -357,9 +365,15 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
     yield* skipCall(call, status, SKIPPED_NOT_STARTED);
     return;
   }
+  // The input read once by its tool's schema: what the replay check, the
+  // hooks, the guard, the card and the body read of it.
+  const registered = step.registry.get(fact.toolName);
+  const issued: CallInput = registered
+    ? readCallInput(registered.definition, input)
+    : { raw: input, decoded: Exit.succeed(input) };
   if (
     entered.mayHaveRun &&
-    !(yield* replayable(fact, step.registry, input, logger))
+    !replayable(fact, registered?.replay, issued.decoded, logger)
   ) {
     yield* skipCall(call, status, SKIPPED_OUTCOME_UNKNOWN);
     return;
@@ -374,7 +388,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
   const unsent =
     script === null &&
     step.offered.some((t) => t.name === fact.toolName && !t.sent);
-  const tool = unsent ? undefined : step.registry.get(fact.toolName);
+  const tool = unsent ? undefined : registered;
   // The call's card opens as its body starts; what the tool prints is
   // transient text on it, capped, never a row, refused once the call returned.
   let accepting = false;
@@ -402,8 +416,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
       cell,
       fact,
       responseId,
-      input,
-      tool.definition.schema,
+      Exit.isSuccess(issued.decoded) ? issued.decoded.value : input,
     ));
   if (pre && pre.rows.length > 0) yield* commit(call, pre.rows);
   let result: ToolResult;
@@ -417,7 +430,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
   } else {
     // From here the call may have run: its intent commits now, which opens
     // its card, unless this attempt's body already started (a re-entry).
-    const bodyStarts = Effect.fn('bodyStarts')(function* (on: unknown) {
+    const bodyStarts = Effect.fn('bodyStarts')(function* (on: CallInput) {
       if (!bodyStarted)
         yield* commit(call, [
           {
@@ -452,12 +465,13 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
     // it stops ends with an error result before the body runs.
     const invoked = yield* Effect.exit(
       Effect.scoped(
-        guardedToolCall(tool, input, pre, bodyStarts).pipe(
+        guardedToolCall(tool, issued, pre, bodyStarts).pipe(
           Effect.provideService(ToolContext, {
             callId: fact.callId,
             env: {
               roots,
               workingDirectory: run.workingDirectory,
+              cwd: run.cwd,
               run: runCall.run,
             },
             requests,
@@ -541,7 +555,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
           type: 'tool.start',
           aggregateId: runId,
           ...stagedOf(call),
-          ...cardOf(call, input),
+          ...cardOf(call, issued),
           ...(attempt > 1 ? { attempt } : {}),
         },
       ];

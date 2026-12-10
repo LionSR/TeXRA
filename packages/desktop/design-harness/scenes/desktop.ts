@@ -151,6 +151,9 @@ const sidebarCallbacks = {
   onSelectProject: noop,
   onProjectAction: noop,
   onToggleProject: noop,
+  onStartRename: noop,
+  onRenameProject: noop,
+  onCloseRename: noop,
   onOpenSettings: noop,
 };
 // ── real chrome over the fixtures ─────────────────────────────────────────

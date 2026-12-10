@@ -75,6 +75,22 @@ a rule; none only forwards.
    (`workingDirectory ?? roots.workspace`). Making it one read needs a
    public `ToolEnv` field, and two fallbacks that answer a string (`'.'`,
    `''`) would still differ.
+   Landed 2026-12-09: the launch decides it once (`RunLaunch.cwd`,
+   `enterRun`) and a call reads `ToolEnv.cwd`: the path resolver (a path is
+   workspace-relative exactly when that directory is the workspace), grep,
+   bash, `plugin_manager install`, the command approval, the hooks, the
+   opening prompt and the agent CLIs. The prompt's `'.'` meant "no
+   directory" and is gone; the hook input keeps `''`, its `cwd` being a
+   string. `workingDirectory` stays beside it for the readers that ask
+   whether the run named one (a child's launch and its approval, Codex's
+   resumed thread, a child's delivery). The session's edit-path base reads
+   the run's view, not a call, and stays.
+   Left: a fresh run's `workingDirectory` is its launch's, a resumed run's
+   the stored one, which registration pins to the workspace
+   (`pinRunWorkingDirectory`), so those readers see "named one" only after
+   a resume. Pinning before the launch reads it would make the two fields
+   one; it adds the working directory to every child's delivery and agent
+   approval, so it is a decision.
 4. **Landed in the same PR: only the host's own tools state
    `submitsOutput` or `contextEdit`.** The third-party wrapper
    (`packages/harness/src/tools/thirdPartyTool.ts`) drops both from an MCP

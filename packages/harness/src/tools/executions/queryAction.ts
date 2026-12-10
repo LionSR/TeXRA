@@ -16,6 +16,7 @@ import type {
   HistoryPage,
 } from '@agent/runtime/historyQuery/childSource';
 import { appendHead } from '@utils/text/appendTail';
+import { formatResultCount } from '@utils/text/stringUtils';
 
 const CELL_CHARACTER_LIMIT = 2000;
 
@@ -62,7 +63,9 @@ export const queryHistory = Effect.fn('ExecutionsTool.query')(function* (
   return {
     status: 'executed',
     output: formatPage(page),
-    summary: `${page.rows.length}${page.more ? '+' : ''} rows`,
+    summary: page.more
+      ? `${page.rows.length}+ rows`
+      : formatResultCount(page.rows.length, 'row'),
     value: page,
   } satisfies ToolResult;
 });

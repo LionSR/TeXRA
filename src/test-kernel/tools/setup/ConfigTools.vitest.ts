@@ -7,9 +7,12 @@ import { Effect } from 'effect';
 import { expect } from 'vitest';
 
 // Local imports
-import { guardedToolCall } from '@agent/runtime/loop/toolGuard';
+import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
 import { createFakeHost } from '@test/support/fakeHost';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
+import {
+  callTool,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
 import { TEXRA_APP } from '@test/support/texraApp';
@@ -26,7 +29,7 @@ layer(SessionGraph.hosted)('ConfigTools — update_config allowlist', (it) => {
       const { roots } = createFakeHost({ app: TEXRA_APP });
 
       const update = (key: string, value: unknown) =>
-        UpdateConfigTool.call({ key, value, target: 'user' }).pipe(
+        callTool(UpdateConfigTool, { key, value, target: 'user' }).pipe(
           Effect.provide(nativeToolTestLayer({ roots })),
         );
 
@@ -74,11 +77,14 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           action: 'reject',
         }));
 
-        const result = yield* guardedToolCall(UpdateConfigTool, {
-          key: 'texra.maxImageDimension',
-          value: 500,
-          target: 'user',
-        }).pipe(
+        const result = yield* guardedToolCall(
+          UpdateConfigTool,
+          readCallInput(UpdateConfigTool.definition, {
+            key: 'texra.maxImageDimension',
+            value: 500,
+            target: 'user',
+          }),
+        ).pipe(
           Effect.provide(
             nativeToolTestLayer({
               roots: project.roots,

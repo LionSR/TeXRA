@@ -24,6 +24,7 @@ import type { IconName } from '@ui/wa/iconNames';
 import { runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
 import {
   renderIconActionButton,
+  renderIconActionButtonParts,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
 import { actionMenu } from '@ui/wa/actionMenu';
@@ -63,8 +64,8 @@ const OPEN_FOLDER_TITLE = desktopCommandEntry(
   DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
 ).title;
 
-/** Project menu actions always name the project they affect. */
-type ProjectAction = 'new-task' | 'rename' | 'close';
+/** What a project's menu runs on it; renaming is the rail's own field. */
+export type ProjectAction = 'new-task' | 'close';
 
 interface ShellSidebarCallbacks {
   onNewTask(): void;
@@ -75,8 +76,10 @@ interface ShellSidebarCallbacks {
   onProjectAction(key: string, action: ProjectAction): void;
   /** Show or hide a project's tasks. */
   onToggleProject(key: string): void;
-  onRenameProject?(key: string, name: string): void;
-  onCloseRename?(): void;
+  /** Open, submit and close a project's inline rename field. */
+  onStartRename(key: string): void;
+  onRenameProject(key: string, name: string): void;
+  onCloseRename(): void;
   onOpenSettings(): void;
 }
 
@@ -154,7 +157,7 @@ function projectSection(
       icon: ACTION_ICON.rename,
       label: 'Rename project…',
       focusesOwn: true,
-      activate: () => callbacks.onProjectAction(key, 'rename'),
+      activate: () => callbacks.onStartRename(key),
     },
     {
       icon: ACTION_ICON.dismiss,
@@ -162,16 +165,24 @@ function projectSection(
       activate: () => callbacks.onProjectAction(key, 'close'),
     },
   ]);
+  // The menu trigger's tooltip goes after the dropdown: inside, it would
+  // land in the closed menu and never show.
+  const projectMenu = renderIconActionButtonParts({
+    id: `${idBase}-menu`,
+    icon: ACTION_ICON.more,
+    slot: 'trigger',
+    label: `Actions for ${name}`,
+  });
   return html`
     <div
       class="shell-project-item ${active ? 'is-active' : ''}"
       @dblclick=${(event: MouseEvent) => {
-        if (onProjectRow(event)) callbacks.onProjectAction(key, 'rename');
+        if (onProjectRow(event)) callbacks.onStartRename(key);
       }}
       @keydown=${(event: KeyboardEvent) => {
         if (event.key !== 'F2' || !onProjectRow(event)) return;
         event.preventDefault();
-        callbacks.onProjectAction(key, 'rename');
+        callbacks.onStartRename(key);
       }}
     >
       ${revealButton(
@@ -193,8 +204,8 @@ function projectSection(
               label: 'Project display name',
               className: 'shell-project-row shell-project-rename',
               maxLength: 80,
-              onRename: (value) => callbacks.onRenameProject?.(key, value),
-              onClose: () => callbacks.onCloseRename?.(),
+              onRename: (value) => callbacks.onRenameProject(key, value),
+              onClose: callbacks.onCloseRename,
             })
           : renderLabeledActionButton({
               kind: 'ghost',
@@ -211,14 +222,9 @@ function projectSection(
         placement="bottom-end"
         @wa-select=${menu.onSelect}
       >
-        ${renderIconActionButton({
-          id: `${idBase}-menu`,
-          icon: ACTION_ICON.more,
-          slot: 'trigger',
-          label: `Actions for ${name}`,
-        })}
-        ${menu.items}
+        ${projectMenu.button} ${menu.items}
       </wa-dropdown>
+      ${projectMenu.tooltip}
     </div>
     ${
       hasTasks && !collapsed

@@ -111,6 +111,9 @@ export interface RunLaunch {
   readonly toolPolicy: ToolPolicy;
   /** Absolute or absent, parsed once at launch. */
   readonly workingDirectory?: string;
+  /** The directory the run works in: its working directory, else its
+   *  session's workspace folder; absent when it has neither. */
+  readonly cwd: string | undefined;
   /** How the launch enters the run's cell. */
   readonly entry: LaunchEntry;
 }
@@ -128,8 +131,6 @@ export interface AgentRunShape extends RunLaunch {
    * reads what its parent's step offered here.
    */
   readonly steps: ScopedRef.ScopedRef<OpenStep | null>;
-  /** The synthetic terminal tool, when the config declares an output schema. */
-  readonly finalToolName: string | null;
   /**
    * The call a script's run makes, read once as the run is built, so the
    * tools the run offers and the code its opening runs come from one read
@@ -223,7 +224,6 @@ export const agentRunLayer = (
       const terminalTool = outputSchema
         ? buildTerminalTool(outputSchema)
         : undefined;
-      const finalToolName = terminalTool?.definition.name ?? null;
       // A script's run offers its script and exactly the tools its call
       // names (a background script's parent's, a program's registered ones).
       const script = yield* scriptCallOf(config, roots);
@@ -293,7 +293,6 @@ export const agentRunLayer = (
         steps: yield* ScopedRef.make<OpenStep | null>(() => null).pipe(
           Scope.provide(scope),
         ),
-        finalToolName,
         script,
         model,
         scope,

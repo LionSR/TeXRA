@@ -1,6 +1,7 @@
 /**
  * The filesystem primitives the repo must keep that the standard library's
- * `FileSystem` does not provide: crash-safe replace.
+ * `FileSystem` does not provide: crash-safe replace, and a workspace text
+ * file read and written as an editor holds it.
  * Directory listings add policy over `FileSystem` operations. Recorded run
  * paths also need metadata without a process filesystem in scope.
  *
@@ -12,7 +13,9 @@
  */
 
 // Node imports
+import { randomUUID } from 'node:crypto';
 import * as nodeFs from 'node:fs/promises';
+import * as nodePath from 'node:path';
 
 // Third-party imports
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
@@ -121,7 +124,8 @@ export const nodeFileServices: Layer.Layer<FileSystem.FileSystem | Path.Path> =
  * unique across processes and threads, fsyncs, preserves an existing
  * target's mode and ownership, and resolves the target's real path so a
  * symlinked target is replaced where it points. For durable state a torn
- * file would make unreadable on resume; not for workspace files.
+ * file would make unreadable on resume. A workspace file is replaced through
+ * its own view instead ({@link writeEditorText}), which keeps it confined.
  */
 export const writeFileAtomic = Effect.fn('fsDurability.writeFileAtomic')(
   function* (target: string, data: Uint8Array) {
@@ -246,22 +250,92 @@ export const readDirectoryTypedTolerant = Effect.fn(
 });
 
 /**
- * The file's bytes decoded as UTF-8, with line endings normalized and a
- * leading BOM kept. `FileSystem.readFileString` is not this -- it decodes
+ * A text file as an editor holds it: `text` has every line ending as LF and
+ * keeps a leading BOM, and `crlf` says whether the file writes its line
+ * endings as CRLF, which {@link writeEditorText} restores.
+ */
+export interface EditorText {
+  readonly text: string;
+  readonly crlf: boolean;
+}
+
+/**
+ * The file's bytes decoded as UTF-8, as an editor holds them
+ * ({@link EditorText}). `FileSystem.readFileString` is not this: it decodes
  * through a `TextDecoder`, which drops a leading UTF-8 BOM, and the editor
  * then writes its buffer back without it.
  *
  * The caller passes the filesystem it reads from, so a rooted view answers for
  * the paths inside its root and the process filesystem answers for the rest.
  */
+export const readEditorText = (
+  fs: FileSystem.FileSystem,
+  target: string,
+): Effect.Effect<EditorText, PlatformError.PlatformError> =>
+  fs.readFile(target).pipe(
+    Effect.map((bytes) => {
+      const raw = Buffer.from(bytes).toString('utf-8');
+      return { text: raw.replaceAll('\r\n', '\n'), crlf: raw.includes('\r\n') };
+    }),
+  );
+
+/** The text of {@link readEditorText}, for a reader that writes nothing back. */
 export const readNormalizedFile = (
   fs: FileSystem.FileSystem,
   target: string,
 ): Effect.Effect<string, PlatformError.PlatformError> =>
-  fs
-    .readFile(target)
-    .pipe(
-      Effect.map((bytes) =>
-        Buffer.from(bytes).toString('utf-8').replaceAll('\r\n', '\n'),
-      ),
+  readEditorText(fs, target).pipe(Effect.map((file) => file.text));
+
+/**
+ * Make the file at `target` hold `text`, an editor's LF text: written with
+ * CRLF line endings when the file it replaces had them (`existing`, as
+ * {@link readEditorText} read it; `null` for a new file, whose directory
+ * exists). The text is staged beside the file and renamed over it through
+ * `fs`, so a write that fails partway leaves the file as it was, a rooted
+ * view confines the file's real path as well as the one named, and an
+ * existing file is replaced where a symlink points, with the mode it had.
+ *
+ * Every write of a workspace file on someone's word goes through this: an
+ * approved edit of a run and a person's save. The caller holds the file's
+ * write lane around its read and this write.
+ */
+export const writeEditorText = Effect.fn('fsDurability.writeEditorText')(
+  function* (
+    fs: FileSystem.FileSystem,
+    target: string,
+    text: string,
+    existing: EditorText | null,
+  ) {
+    const real = existing === null ? target : yield* fs.realPath(target);
+    const mode =
+      existing === null ? undefined : (yield* fs.stat(real)).mode & 0o7777;
+    const staged = nodePath.join(
+      nodePath.dirname(real),
+      `.${nodePath.basename(real)}.${randomUUID()}.tmp`,
     );
+
+    yield* fs
+      .writeFile(
+        staged,
+        Buffer.from(
+          existing?.crlf ? text.replaceAll('\n', '\r\n') : text,
+          'utf-8',
+        ),
+      )
+      .pipe(
+        Effect.andThen(
+          mode === undefined ? Effect.void : fs.chmod(staged, mode),
+        ),
+        Effect.andThen(fs.rename(staged, real)),
+        Effect.onError(() =>
+          fs.remove(staged, { force: true }).pipe(
+            Effect.ignore({
+              log: 'Warn',
+              message: `A staged file stays behind: ${staged}`,
+            }),
+          ),
+        ),
+        Effect.uninterruptible,
+      );
+  },
+);

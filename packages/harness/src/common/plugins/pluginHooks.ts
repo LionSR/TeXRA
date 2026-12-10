@@ -10,7 +10,6 @@ import * as path from 'node:path';
 
 // Third-party imports
 import { Clock, Effect, Fiber, FileSystem, Option, Stream } from 'effect';
-import * as ChildProcess from 'effect/process/ChildProcess';
 
 // Local imports - utilities
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -26,6 +25,7 @@ import {
   withExtendedPath,
 } from '@utils/system/platformPaths';
 import { appendHead } from '@utils/text/appendTail';
+import { argvCommand } from '@utils/system/windowsCommandLine';
 
 // Local imports - this module's neighbours
 import { PluginError } from './pluginManifest';
@@ -312,7 +312,7 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
   );
   const run: HookRun = yield* Effect.gen(function* () {
     yield* fs.makeDirectory(places.pluginData, { recursive: true });
-    const handle = yield* ChildProcess.make(command, args, {
+    const handle = yield* argvCommand(command, args, {
       cwd: places.projectDir,
       env,
       extendEnv: false,

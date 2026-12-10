@@ -12,6 +12,7 @@ import { Effect, Schema, Stream } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
+import { IS_WINDOWS } from '@texra-ai/worldline/node';
 import { ensureError, toErrorMessage } from '@texra-ai/worldline/schemas';
 
 /** What the shell prints before its environment, so profile noise ahead of
@@ -151,7 +152,7 @@ export function adoptLoginShellEnvironment(): Effect.Effect<
   LoginShellUnread,
   ChildProcessSpawner
 > {
-  if (process.platform === 'win32') return Effect.void;
+  if (IS_WINDOWS) return Effect.void;
   return loginShellEnvironment().pipe(
     Effect.flatMap((login) =>
       Effect.suspend(() => {

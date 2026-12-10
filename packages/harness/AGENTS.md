@@ -105,14 +105,17 @@ its definition: the loader (`hostRun`, `tools/nativePlugins.ts`) gives
 each the gate and deadline an MCP server's tool has
 (`tools/thirdPartyTool.ts`), so every call asks under the session's
 approval policy through the loop's one guard, and however it ends but by
-interruption it ends that call alone, its error naming the plugin. A step
-brings a native plugin's layers up before it offers anything of it
-(`pinStep`, `tools/sessionTools.ts`). A revision that does not load (its
-import, its value, the table's check or its layers) is not tried again
-until its trust digest changes, and the revision of that plugin the table
-held before it stays in use, in memory only, until the plugin is fixed,
-disabled or removed (`previous`, `toolCatalogLayer`); with none, the
-plugin is withheld. Either way the step says why. A call's tool is its
+interruption it ends that call alone, its error naming the plugin. Which
+revision of a native plugin is in use is decided by the catalog's read
+alone (`toolCatalogLayer`): a step's read brings each native plugin's
+layers up before it publishes the table and before the step offers
+anything of it (`pinStep`, `tools/sessionTools.ts`). A revision that does
+not load (its import, its value, the table's check or its layers) is not
+tried again until its trust digest changes (`refused`; the loader keeps a
+failed import), and the revision of that plugin the table held before it
+stays in use, in memory only, until the plugin is fixed, disabled or
+removed (`previous`); with none, the plugin is withheld. Either way the
+step says why. A call's tool is its
 plugin's revision as its step recorded it (`sameIdentity`), so a resume
 after a replacement or a disable runs no unfinished call of the old
 revision again: it ends with its outcome unknown. Trusting a native

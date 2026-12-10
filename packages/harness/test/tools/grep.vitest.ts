@@ -6,7 +6,10 @@ import { expect } from 'vitest';
 
 import { outputOf } from '@test/support/toolResultFields';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
+import {
+  callTool,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { GrepTool } from '@tools/grep';
 
@@ -18,7 +21,7 @@ layer(SessionGraph.hosted)('GrepTool run', (it) => {
       'preserves total-count and offset/head_limit pagination semantics',
       () =>
         Effect.gen(function* () {
-          const result = yield* GrepTool.call({
+          const result = yield* callTool(GrepTool, {
             pattern: 'item',
             output_mode: 'content',
             offset: 1,
@@ -48,7 +51,7 @@ layer(SessionGraph.hosted)('GrepTool run', (it) => {
       () => {
         const rg = scriptedSpawnerLayer(() => ({ stdout: 'one\n' }));
         return Effect.gen(function* () {
-          yield* GrepTool.call({ pattern: 'item' });
+          yield* callTool(GrepTool, { pattern: 'item' });
 
           const [command] = rg.calls;
           expect(command?.args).toContain('--ignore-file');

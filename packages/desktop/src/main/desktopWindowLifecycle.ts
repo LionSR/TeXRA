@@ -25,7 +25,7 @@ interface DesktopWindowLifecycleWiring {
   webContents: EventSource;
   /** The document reloaded: whatever it held is released. */
   onDocumentReloaded(): void;
-  showDiscardDialog(): number;
+  confirmDiscard(): boolean;
   isFatalShutdownRequested(): boolean;
   clearContinueQuitAfterWindowClose(): void;
 }
@@ -34,10 +34,7 @@ export function bootstrapDesktopWindowLifecycle(
   options: DesktopWindowLifecycleWiring,
 ): void {
   options.webContents.on('will-prevent-unload', (event) => {
-    if (
-      options.isFatalShutdownRequested() ||
-      options.showDiscardDialog() === 1
-    ) {
+    if (options.isFatalShutdownRequested() || options.confirmDiscard()) {
       event.preventDefault();
       return;
     }

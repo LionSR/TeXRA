@@ -38,7 +38,7 @@ import {
   McpProtocol,
   type McpSchema,
 } from 'effect/ai';
-import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import { ChildProcessSpawner } from 'effect/process';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import type { ITool } from '@tools/core/ToolTypes';
@@ -56,6 +56,7 @@ import { thirdPartyTool } from '@tools/thirdPartyTool';
 import { inheritedEnv } from '@utils/system/envFlags';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 import { isPathName, withCommandDirs } from '@utils/system/platformPaths';
+import { argvCommand } from '@utils/system/windowsCommandLine';
 import { truncatedHexId } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { appendTail } from '@utils/text/appendTail';
@@ -171,28 +172,26 @@ function mcpTool(
         listed.annotations?.idempotentHint === true
           ? 'safe'
           : 'unsafe',
-      // Arguments that are not a JSON object fail the call, which the
-      // dispatch reports as the tool's invalid parameters.
-      call: (rawInput) =>
-        Effect.flatMap(
-          Schema.decodeUnknownEffect(Schema.JsonObject)(rawInput),
-          (args) =>
-            client.callTool({ tool: listed, arguments: args }).pipe(
-              Effect.map((result): ToolResult => {
-                const text = resultText(result);
-                return result.isError === true
-                  ? errorResult(text || `${listed.name} failed.`)
-                  : executed(text, `${server}: ${listed.name}`);
-              }),
-              Effect.catch((error) =>
-                Effect.succeed(
-                  errorResult(
-                    `MCP server "${server}" failed ${listed.name}: ${clientMessage(error)}`,
-                  ),
+      // The dispatch hands a JSON object: the parameters are a JSON Schema.
+      call: (input) =>
+        client
+          // cast: the input as the dispatch decoded it, per the note above.
+          .callTool({ tool: listed, arguments: input as Schema.JsonObject })
+          .pipe(
+            Effect.map((result): ToolResult => {
+              const text = resultText(result);
+              return result.isError === true
+                ? errorResult(text || `${listed.name} failed.`)
+                : executed(text, `${server}: ${listed.name}`);
+            }),
+            Effect.catch((error) =>
+              Effect.succeed(
+                errorResult(
+                  `MCP server "${server}" failed ${listed.name}: ${clientMessage(error)}`,
                 ),
               ),
             ),
-        ),
+          ),
     },
   );
 }
@@ -279,7 +278,7 @@ const connect = Effect.fn('connect')(function* (config: McpServerConfig) {
   const stderr = yield* stderrLogging(config.name);
   const { transport, answered } = recordingRevision(
     yield* McpClient.stdio({
-      command: ChildProcess.make(config.command, [...config.args], {
+      command: argvCommand(config.command, config.args, {
         env: yield* serverEnv(config),
         extendEnv: false,
         // After the client's own close: SIGTERM to the process group, then

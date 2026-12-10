@@ -389,7 +389,6 @@ export const BackgroundSubmissionSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('accepted'),
     operation: RemoteOperationSchema,
-    returnedModel: Schema.NullOr(Schema.NonEmptyString),
   }),
   CompletedEventSchema,
 ]);

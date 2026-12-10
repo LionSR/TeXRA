@@ -21,7 +21,6 @@ import {
   launchProcessChild,
   type ProcessTurn,
 } from '@agent/runtime/processRun';
-import { SessionRoots } from '@platform/rootedFs';
 import { BASH_TOOL_DEFAULT_TIMEOUT_MS, elidedNote } from '@shared/toolUse';
 import {
   processExit,
@@ -258,14 +257,13 @@ const executeBashTool = Effect.fn('executeBashTool')(function* (
   input: BashInput,
 ) {
   const toolCall = yield* ToolContext;
-  const cwd = toolCall.env.workingDirectory ?? toolCall.env.roots.workspace;
 
   // A background shell delivers its result as a follow-up message; a
   // one-shot run has no later turn to take it, so there the command runs in
   // the foreground under the same `timeout`, as a script and an agent do.
   if (input.run_in_background && !noLaterTurn(toolCall.env.run)) {
     return yield* inRunSession((call) =>
-      executeBackground(call, input, input.timeout, cwd),
+      executeBackground(call, input, input.timeout),
     );
   }
 
@@ -273,7 +271,6 @@ const executeBashTool = Effect.fn('executeBashTool')(function* (
     input.command,
     input.timeout,
     toolCall,
-    cwd,
   );
   return input.run_in_background && result.status === 'executed'
     ? {
@@ -287,13 +284,12 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
   command: string,
   timeoutMs: number,
   toolCall: ToolContext['Service'],
-  cwd?: string,
 ): Effect.fn.Return<ToolResult, Error, Scope.Scope | ChildProcessSpawner> {
   const stdout = boundedOutput('stdout');
   const stderr = boundedOutput('stderr');
   const startedAt = yield* Clock.currentTimeMillis;
   const result = yield* executeCommand(command, {
-    cwd,
+    cwd: toolCall.env.cwd,
     env: yield* gitAuthorEnv(toolCall.env.roots),
     timeout: timeoutMs,
     // The string command form gets shell teardown: interruption and
@@ -339,11 +335,10 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
   call: RunToolCall,
   input: BackgroundBashCall,
   timeoutMs: number,
-  cwd?: string,
 ) {
   const { command } = input;
   const preview = previewLabel(command);
-  const env = yield* gitAuthorEnv(yield* SessionRoots);
+  const env = yield* gitAuthorEnv(call.env.roots);
   const log = yield* SessionLog;
   // The durable record states only what a shell command has: no run mode,
   // no model. The run's name reaches terminals (the task list): no control
@@ -360,7 +355,7 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
         runId,
         call: input,
         timeoutMs,
-        cwd,
+        cwd: call.env.cwd,
         env,
         logger,
         log,

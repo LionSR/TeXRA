@@ -1,6 +1,7 @@
 // Third-party imports
 import { Schema, SchemaGetter } from 'effect';
 import { OneBasedLineSchema } from '@shared/schemas';
+import { formatResultCount } from '@utils/text/stringUtils';
 import { optionalInput } from './core/inputSchema';
 import { executed } from './core/result';
 
@@ -100,7 +101,9 @@ export function formatFileView({
     );
   }
   if (truncated) {
-    segments.push(`...(truncated, ${rangeSize - maxLines} more lines)`);
+    segments.push(
+      `...(truncated, ${formatResultCount(rangeSize - maxLines, 'more line')})`,
+    );
   }
 
   // -- summary --------------------------------------------------------------

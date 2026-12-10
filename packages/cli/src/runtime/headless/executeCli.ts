@@ -199,8 +199,10 @@ export const executeCliConfig: (
     if (renderPlainProgress) {
       yield* attachScriptPlainOutput(session, {
         runId,
-        beforeWrite: () => presentationHost.prepareInteractivePrompt(),
-        writeLine: writeTextStderr,
+        writeLine: (line) => {
+          presentationHost.prepareInteractivePrompt();
+          writeTextStderr(line);
+        },
       }).pipe(Scope.provide(presentationScope));
     }
     // A shutdown step that fails changes what the exit waits for, so it is

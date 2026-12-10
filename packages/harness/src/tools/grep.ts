@@ -13,7 +13,7 @@ import { getGitignoreMatcher } from '@tools/gitignore';
 import { executed } from '@tools/core/result';
 import { executeCommand, MAX_OUTPUT_CHARS } from '@utils/system/execUtils';
 import { withLogChannel } from '@logger/effectLog';
-import { formatCount } from '@utils/text/stringUtils';
+import { formatCount, formatResultCount } from '@utils/text/stringUtils';
 
 // Local file imports
 import { defineTool } from './core/definition';
@@ -146,7 +146,7 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   const result = yield* executeCommand(command, {
     // A call with a working directory searches an absolute path, so the
     // paths ripgrep prints are the same from either directory.
-    cwd: policy?.root ?? call.workingDirectory ?? call.roots.workspace,
+    cwd: policy?.root ?? call.cwd,
   });
 
   if (result.end._tag === 'LimitExceeded') {
@@ -196,7 +196,7 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   const paginatedLines = allLines.slice(offset, end);
   const returnedCount = paginatedLines.length;
 
-  const summary = `Found ${returnedCount} of ${totalCount} matches for "${input.pattern}" in ${display}`;
+  const summary = `Found ${returnedCount} of ${formatResultCount(totalCount, 'match')} for "${input.pattern}" in ${display}`;
   const hasMore = offset + returnedCount < totalCount;
   const output = hasMore
     ? `${paginatedLines.join('\n')}\n\n[Showing ${returnedCount} of ${totalCount} results. Use offset=${offset + returnedCount} to see more.]`

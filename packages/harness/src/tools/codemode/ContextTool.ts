@@ -31,6 +31,7 @@ import { nullishWithDefault } from '@tools/core/inputSchema';
 import type { ToolAnswer } from '@tools/core/result';
 import {
   formatCompactTokenCount,
+  formatResultCount,
   truncateSummary,
 } from '@utils/text/stringUtils';
 
@@ -178,7 +179,7 @@ const view = Effect.fn('context.view')(function* (
     pending: state.contextEdits.map(({ from, to }) => ({ from, to })),
   };
   const lines = [
-    `${messages.length} messages, about ${formatCompactTokenCount(value.tokens)} tokens of a ${formatCompactTokenCount(value.window)} window. Message ${messages.length} is the response that made this call.`,
+    `${formatResultCount(messages.length, 'message')}, about ${formatCompactTokenCount(value.tokens)} tokens of a ${formatCompactTokenCount(value.window)} window. Message ${messages.length} is the response that made this call.`,
     ...messages.map(
       (m) =>
         `[${m.index}] ${m.role} ${m.kind} ~${formatCompactTokenCount(m.tokens)}: ${m.preview}`,
@@ -190,7 +191,7 @@ const view = Effect.fn('context.view')(function* (
   return {
     status: 'executed',
     output: lines.join('\n'),
-    summary: `${messages.length} messages, ~${formatCompactTokenCount(value.tokens)} tokens`,
+    summary: `${formatResultCount(messages.length, 'message')}, ~${formatCompactTokenCount(value.tokens)} tokens`,
     value,
   };
 });

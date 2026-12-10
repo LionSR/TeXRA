@@ -12,8 +12,7 @@ import {
   isGitRepository,
   workTreeDirty,
 } from '@utils/system/git';
-import { userShell } from '@utils/system/envFlags';
-import { IS_WINDOWS } from '@utils/system/platformPaths';
+import { commandShell } from '@utils/system/execUtils';
 import { runsInWsl } from '@utils/system/wslDetect';
 
 interface GitInfo {
@@ -21,16 +20,17 @@ interface GitInfo {
   dirty: boolean;
 }
 
-/** The person's shell by name (e.g., "bash", "zsh", "PowerShell"). */
-const detectShell: Effect.Effect<string | undefined> = Effect.map(
-  userShell,
+/** The shell the model's commands run in, by name ("sh", "cmd",
+ *  "PowerShell"), so it writes that shell's syntax. */
+const commandShellName: Effect.Effect<string> = Effect.map(
+  commandShell,
   (shell) => {
-    if (!shell) return undefined;
-    if (!IS_WINDOWS) return path.basename(shell);
-    const name = path.basename(shell).toLowerCase();
-    if (name === 'powershell.exe' || name === 'pwsh.exe') return 'PowerShell';
-    if (name === 'cmd.exe') return 'cmd';
-    return name.replace(/\.exe$/, '');
+    const name = path
+      .basename(shell)
+      .toLowerCase()
+      .replace(/\.exe$/, '');
+    if (name === 'powershell' || name === 'pwsh') return 'PowerShell';
+    return name;
   },
 );
 
@@ -85,25 +85,23 @@ const getGitInfo = Effect.fn(function* (workspaceRoot: string) {
  */
 export const buildWorkspaceInfoBlock = Effect.fn(function* (
   wsPath: string | undefined,
-  cwd: string,
+  cwd: string | undefined,
   offered: readonly string[],
 ) {
   const platform = getPlatformLabel();
-  const shell = yield* detectShell;
+  const shell = yield* commandShellName;
   const date = DateTime.formatIsoDateUtc(yield* DateTime.now);
   const git = wsPath ? yield* getGitInfo(wsPath) : null;
 
   const lines: string[] = [];
 
   if (wsPath) lines.push(`Workspace: ${escapeTextStrict(wsPath)}`);
-  if (cwd !== (wsPath ?? '.'))
+  if (cwd !== undefined && cwd !== wsPath)
     lines.push(`Working directory: ${escapeTextStrict(cwd)}`);
 
   lines.push(`Platform: ${escapeTextStrict(platform)}`);
 
-  if (shell) {
-    lines.push(`Shell: ${escapeTextStrict(shell)}`);
-  }
+  lines.push(`Shell: ${escapeTextStrict(shell)}`);
 
   lines.push(`Date: ${date} (UTC)`);
 

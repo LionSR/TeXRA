@@ -466,9 +466,9 @@ class EntryRevision implements Equal.Equal {
  * The process's native plugin loader: each installed plugin's entry at
  * each trust digest is imported and checked once (`load`; concurrent loads
  * of one revision share the import), its plugin (or why it did not load)
- * kept for the life of the process, as the module itself is, and so is a
- * revision whose services did not come up (`reject`): `load` answers its
- * failure from then on. `imported` answers the plugin a load already gave,
+ * kept for the life of the process, as the module itself is. Whether a
+ * revision that loaded is the one in use is the catalog's decision
+ * (`toolCatalogLayer`). `imported` answers the plugin a load already gave,
  * and imports nothing: what a reader that must run no plugin's code reads.
  * Each revision is imported from a copy of its plugin in this process's
  * directory under `copies`, made at the first load and removed with the
@@ -497,7 +497,6 @@ export const nativeLoader = Effect.fnUntraced(function* (copies: string) {
         Effect.provideService(FileSystem.FileSystem, fs),
       ),
   });
-  const rejected = new Map<string, PluginError>();
   const loader: {
     readonly load: (
       source: LoadablePlugin,
@@ -505,29 +504,19 @@ export const nativeLoader = Effect.fnUntraced(function* (copies: string) {
     readonly imported: (
       source: LoadablePlugin,
     ) => Effect.Effect<Option.Option<NativePlugin>>;
-    readonly reject: (
-      native: NativePlugin,
-      reason: string,
-    ) => Effect.Effect<void>;
-    /** Whether `native` was rejected. */
-    readonly rejected: (native: NativePlugin) => boolean;
   } = {
     load: (source) =>
       Effect.suspend(() => {
         const entry = source.plugin.native;
-        if (entry === null)
-          return Effect.fail(
-            notLoaded(
-              installedPluginId(source.record.name),
-              undefined,
-              'it has no native entry',
-            ),
-          );
-        const key = new EntryRevision(source, entry);
-        const failed = rejected.get(key.revision);
-        return failed === undefined
-          ? Cache.get(cache, key)
-          : Effect.fail(failed);
+        return entry === null
+          ? Effect.fail(
+              notLoaded(
+                installedPluginId(source.record.name),
+                undefined,
+                'it has no native entry',
+              ),
+            )
+          : Cache.get(cache, new EntryRevision(source, entry));
       }),
     imported: (source) => {
       const entry = source.plugin.native;
@@ -535,11 +524,6 @@ export const nativeLoader = Effect.fnUntraced(function* (copies: string) {
         ? Effect.succeedNone
         : Cache.getSuccess(cache, new EntryRevision(source, entry));
     },
-    reject: ({ plugin, revision }, reason) =>
-      Effect.sync(() =>
-        rejected.set(revision, notLoaded(plugin.id, revision, reason)),
-      ),
-    rejected: ({ revision }) => rejected.has(revision),
   };
   return loader;
 });

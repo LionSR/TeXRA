@@ -21,7 +21,6 @@
 import { Duration, Effect, Schema, Stream } from 'effect';
 
 // Local imports
-import { type WorkspaceRoots } from '@texra-ai/worldline';
 import {
   asToolError,
   ChildRuns,
@@ -32,6 +31,7 @@ import {
   withLogChannel,
   type AgentTrace,
   type ToolCardHandle,
+  type ToolEnv,
 } from '@texra-ai/worldline/plugins';
 import {
   collapseWhitespace,
@@ -528,14 +528,14 @@ function runStreamedTurn(
 const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   input: CodexInput,
   sandboxMode: SandboxMode,
-  roots: WorkspaceRoots,
-  workingDir?: string,
+  env: ToolEnv,
 ) {
   const { codex, codexPath } = yield* openCodexClient();
-  // Resumed threads keep their stored workspace unless explicitly overridden.
+  // Resumed threads keep their stored workspace unless the run names its
+  // own working directory.
   const workspace =
-    workingDir || !input.thread_id
-      ? buildAgentWorkspaceOptions(roots.workspace, workingDir)
+    env.workingDirectory || !input.thread_id
+      ? buildAgentWorkspaceOptions(env.roots.workspace, env.cwd)
       : {};
   const run = yield* codexRun(codexPath, input);
   if (run.note) {
@@ -577,12 +577,10 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   const sandboxMode: SandboxMode = autoApproved
     ? 'danger-full-access'
     : 'workspace-write';
-  const { roots, workingDirectory } = (yield* ToolContext).env;
   const { thread, run } = yield* createCodexThread(
     input,
     sandboxMode,
-    roots,
-    workingDirectory,
+    (yield* ToolContext).env,
   );
   return {
     modelRef: run.ref,

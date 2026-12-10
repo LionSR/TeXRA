@@ -8,7 +8,6 @@ import { Schema, Struct } from 'effect';
 import type {
   CacheCreation,
   OutputTokensDetails,
-  RefusalStopDetails,
   StopReason,
   Usage,
 } from '@anthropic-ai/sdk/resources/messages';
@@ -18,19 +17,6 @@ import { CountSchema, JsonObjectSchema } from '../protocol.js';
 
 /** A count the API may leave out or send as null. */
 const ReportedCountSchema = Schema.optional(Schema.NullOr(CountSchema));
-const RefusalSchema = Schema.Struct({
-  type: Schema.Literal('refusal'),
-  category: Schema.NullOr(
-    Schema.Literals([
-      'cyber',
-      'bio',
-      'frontier_llm',
-      'reasoning_extraction',
-      'general_harms',
-    ]),
-  ),
-  explanation: Schema.NullOr(Schema.String),
-});
 /** A response's token counts, each reported, omitted or null. */
 export const UsageSchema = Schema.Struct({
   input_tokens: ReportedCountSchema,
@@ -52,11 +38,10 @@ export const UsageSchema = Schema.Struct({
       }),
     ),
   ),
-  server_tool_use: Schema.optional(
-    Schema.NullOr(Schema.Record(Schema.String, CountSchema)),
-  ),
 });
-/** Why a response ended, with the refusal detail when it refused. */
+/** Why a response ended. The refusal detail and the container are only
+ *  checked absent on the opening message: no reader takes their contents,
+ *  so a new refusal category does not fail the stream. */
 export const StopSchema = Schema.Struct({
   stop_reason: Schema.optional(
     Schema.NullOr(
@@ -70,7 +55,7 @@ export const StopSchema = Schema.Struct({
       ]),
     ),
   ),
-  stop_details: Schema.optional(Schema.NullOr(RefusalSchema)),
+  stop_details: Schema.optional(Schema.Unknown),
   container: Schema.optional(Schema.Unknown),
 });
 /** One content block of a response. */
@@ -155,7 +140,6 @@ export const EventSchema = Schema.Union([
 
 type AssertNever<T extends never> = T;
 type WireStopReason = NonNullable<typeof StopSchema.Type.stop_reason>;
-type WireRefusal = NonNullable<typeof RefusalSchema.Type.category>;
 type WireUsage = typeof UsageSchema.Type;
 
 /**
@@ -167,8 +151,6 @@ type WireUsage = typeof UsageSchema.Type;
 type _WireMatchesSdk = AssertNever<
   | Exclude<WireStopReason, StopReason>
   | Exclude<StopReason, WireStopReason | 'stop_sequence'>
-  | Exclude<WireRefusal, RefusalStopDetails['category']>
-  | Exclude<NonNullable<RefusalStopDetails['category']>, WireRefusal>
   | Exclude<keyof WireUsage, keyof Usage>
   | Exclude<keyof NonNullable<WireUsage['cache_creation']>, keyof CacheCreation>
   | Exclude<

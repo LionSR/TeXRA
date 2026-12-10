@@ -257,7 +257,7 @@ export function builtinSlashCommands(options: {
     name: 'model',
     description: 'Choose the model for this chat',
     category: 'configuration',
-    echo: 'ifPersists',
+    echo: true,
     handler: applyCliModelSelection,
     formComponent: ModelListFormAdapter,
   };
@@ -269,7 +269,7 @@ export function builtinSlashCommands(options: {
       name: 'help',
       description: 'Show available slash commands',
       category: 'session',
-      echo: 'ifPersists',
+      echo: true,
       handler: (_remainder, context) =>
         Effect.sync(() => showCliSlashCommandHelp(context.commands)),
     },
@@ -277,7 +277,7 @@ export function builtinSlashCommands(options: {
       name: 'clear',
       description: 'Start a new task',
       category: 'session',
-      echo: 'ifPersists',
+      echo: true,
       handler: (_remainder, context) =>
         Effect.sync(() => {
           context.resetSession();
@@ -289,7 +289,7 @@ export function builtinSlashCommands(options: {
       description: 'Choose the reasoning effort for this chat',
       aliases: ['reasoning'],
       category: 'configuration',
-      echo: 'ifPersists',
+      echo: true,
       handler: applyCliEffortSelection,
       formComponent: EffortListFormAdapter,
     },
@@ -297,7 +297,6 @@ export function builtinSlashCommands(options: {
       name: 'models',
       description: 'Enable or disable models in pickers',
       category: 'configuration',
-      echo: 'never',
       formComponent: EnabledModelsFormAdapter,
     },
     modelAccess.key,
@@ -306,7 +305,7 @@ export function builtinSlashCommands(options: {
       name: 'approval',
       description: 'Set the approval policy',
       category: 'configuration',
-      echo: 'ifPersists',
+      echo: true,
       handler: applyCliApprovalPolicySelection,
       formRemainders: ['status'],
       formComponent: ApprovalPolicyFormAdapter,
@@ -315,21 +314,20 @@ export function builtinSlashCommands(options: {
       name: 'status',
       description: 'Show task details and cost',
       category: 'session',
-      echo: 'ifPersists',
+      echo: true,
       handler: (_remainder, context) => showCliSessionStatus(context),
     },
     {
       name: 'plan',
       description: "Read the focused agent's work plan",
       category: 'session',
-      echo: 'never',
       handler: () => Effect.sync(() => showCliWorkPlan()),
     },
     {
       name: 'resume',
       description: 'Resume a previous task (or `/resume all`)',
       category: 'session',
-      echo: 'ifPersists',
+      echo: true,
       handler: Effect.fn('handler')(function* (remainder, context) {
         if (remainder.trim() === 'all')
           return yield* resumeInterruptedTasks(context.resumeTask);
@@ -345,7 +343,6 @@ export function builtinSlashCommands(options: {
             name: 'tasks',
             description: 'View and attach to tasks across projects',
             category: 'session' as const,
-            echo: 'never' as const,
             formComponent: TasksFormAdapter,
           },
         ]
@@ -355,7 +352,7 @@ export function builtinSlashCommands(options: {
       description: 'Switch plugins on or off, or add one',
       aliases: ['plugin'],
       category: 'configuration',
-      echo: 'ifPersists',
+      echo: true,
       handler: addPlugin,
       formComponent: PluginsListFormAdapter,
     },
@@ -364,7 +361,6 @@ export function builtinSlashCommands(options: {
       description: 'List skills or activate one',
       aliases: ['skill'],
       category: 'configuration',
-      echo: 'never',
       formComponent: SkillsListFormAdapter,
     },
     {
@@ -372,7 +368,6 @@ export function builtinSlashCommands(options: {
       description: 'View and toggle settings',
       aliases: ['settings'],
       category: 'configuration',
-      echo: 'never',
       formComponent: ConfigFormAdapter,
     },
     ...sessionContributions(),

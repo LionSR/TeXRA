@@ -12,7 +12,10 @@ import {
   generateRunId,
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
+import {
+  callTool,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
 import { seedEditedFiles, seedRunRecord } from '@test/support/runRecordSeeds';
 import { createTempDirPlatform } from '@test/support/tempDirPlatform';
 import { useTempDirs, withTempDirEffect } from '@test/support/tempDirs';
@@ -55,7 +58,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         () =>
           Effect.gen(function* () {
             const error = yield* Effect.flip(
-              ExecutionsTool.call({
+              callTool(ExecutionsTool, {
                 path: '/executions/abc123def456/files/../../../../../../etc/passwd',
               }),
             );
@@ -87,7 +90,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               );
               yield* seedEditedFiles(session, runId, ['review.md']);
 
-              const error = yield* ExecutionsTool.call({
+              const error = yield* callTool(ExecutionsTool, {
                 path: '/executions/abc123/workspace-files/secret.md',
               }).pipe(Effect.flip, Effect.provide(toolTestCall));
 
@@ -116,7 +119,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               });
               yield* seedEditedFiles(session, runId, ['review.md']);
 
-              const result = yield* ExecutionsTool.call({
+              const result = yield* callTool(ExecutionsTool, {
                 path: '/executions/def456/workspace-files',
               }).pipe(Effect.provide(toolTestCall));
 

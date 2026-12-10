@@ -153,15 +153,11 @@ const RunViewSchema = Schema.Struct({
   ),
   /** `runOrdering` rule. */
   childIds: Schema.Array(RunIdSchema),
-  /** Descendants by status: `running` counts the held ones still inside a
-   *  turn or not started, `finished` the ended ones and those waiting idle
-   *  between turns. `kinds` splits `total` by the kind of each descendant's
-   *  run, the kind `runNoun` names it by, so a count can say "2 agents,
-   *  1 command". */
+  /** Descendants: `kinds` counts them by the kind of each one's run, the
+   *  kind `runNoun` names it by, so a count can say "2 agents, 1 command";
+   *  `running` counts the held ones still inside a turn or not started. */
   rollup: Schema.Struct({
-    total: NonNegativeIntSchema,
     running: NonNegativeIntSchema,
-    finished: NonNegativeIntSchema,
     kinds: Schema.Struct({
       agent: NonNegativeIntSchema,
       process: NonNegativeIntSchema,
@@ -205,9 +201,7 @@ export type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
 
 /** The `rollup` of a run that started nothing, built fresh per run. */
 export const emptyRollup = () => ({
-  total: 0,
   running: 0,
-  finished: 0,
   kinds: { agent: 0, process: 0, script: 0 },
 });
 
@@ -216,8 +210,8 @@ export const emptyRollup = () => ({
  * the view's count over the run tree (each child's own `rollup` below it),
  * and the dispatch card's over the tree it lists (`below` recurses through
  * the children it lists instead). A child waiting between turns, held or
- * not, nothing asked of the user, has delivered its turn: it counts as
- * finished, not running.
+ * not, nothing asked of the user, has delivered its turn: it does not count
+ * as running.
  */
 export function rollupOf(
   children: readonly RunView[],
@@ -225,23 +219,19 @@ export function rollupOf(
 ): RunView['rollup'] {
   const rollup = emptyRollup();
   for (const child of children) {
-    const idle = isIdle(child);
     const under = below(child);
-    rollup.total += 1 + under.total;
     rollup.kinds[child.identity.kind] += 1;
     rollup.kinds.agent += under.kinds.agent;
     rollup.kinds.process += under.kinds.process;
     rollup.kinds.script += under.kinds.script;
     rollup.running += (isLive(child) ? 1 : 0) + under.running;
-    rollup.finished +=
-      (child.outcome !== null || idle ? 1 : 0) + under.finished;
   }
   return rollup;
 }
 
 /** Whether the run waits between turns with nothing of its own asked of
  *  the user: its turn is delivered and its next message continues it, so it
- *  counts as finished in a rollup. */
+ *  does not count as running. */
 const isIdle = (run: Pick<RunView, 'position' | 'approval'>): boolean =>
   run.position === 'waiting' && run.approval !== 'own';
 
@@ -349,13 +339,12 @@ export const SessionViewSchema = Schema.Struct({
    *  when the aggregate enters the subscription set, deleted with its
    *  transcript when it leaves; never a commit ordinal. */
   transcriptSeq: Schema.ReadonlyMap(RunIdSchema, NonNegativeIntSchema),
-  /** Project-level counts: `interrupted` runs, runs `waiting` on the user
-   *  here, and the other `running` ones (`isLive`). Every surface that
+  /** Project-level counts: runs `waiting` on the user here (interrupted,
+   *  or asking), and the other `running` ones (`isLive`). Every surface that
    *  shows how many runs are running reads this and derives nothing. */
   rollup: Schema.Struct({
     running: NonNegativeIntSchema,
     waiting: NonNegativeIntSchema,
-    interrupted: NonNegativeIntSchema,
   }),
   requests: Schema.Array(PendingRequestSchema),
 });
@@ -461,7 +450,7 @@ export function emptySessionView(debug = false): SessionView {
     cursor: 0,
     debug,
     transcriptSeq: new Map(),
-    rollup: { running: 0, waiting: 0, interrupted: 0 },
+    rollup: { running: 0, waiting: 0 },
     requests: [],
   };
 }

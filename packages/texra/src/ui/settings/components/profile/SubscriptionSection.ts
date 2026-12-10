@@ -195,7 +195,7 @@ export class SubscriptionSection extends TexraSignalElement {
                   ${renderStateSettingNumberRow(contextWindowSetting, {
                     placeholder: 'Model default',
                     // An empty field is each model's own window.
-                    onClear: () =>
+                    onEmpty: () =>
                       postStateSetting(contextWindowSetting.key, null),
                   })}
                 </wa-details>`

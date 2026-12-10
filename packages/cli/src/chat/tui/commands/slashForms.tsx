@@ -193,7 +193,7 @@ export function openRegisteredCliSlashForm(
         <Form
           availableRows={availableRows}
           onPersist={onPersist ? persist : undefined}
-          echoOnPersist={command.echo === 'ifPersists'}
+          echoOnPersist={command.echo === true}
           onDone={close}
         />
       </RegisteredFormSurface>
