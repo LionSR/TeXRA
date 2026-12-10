@@ -22,7 +22,10 @@ import {
   publishTestRows,
   seedRows,
 } from '@test/support/sessionTestUtils';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
+import {
+  callTool,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
 import {
   FakeHost,
@@ -152,12 +155,12 @@ layer(texraHosted, { excludeTestServices: true })(
               roots: Context.get(session, SessionRoots),
             });
 
-            const firstPage = yield* ExecutionsTool.call({
+            const firstPage = yield* callTool(ExecutionsTool, {
               path: `/executions/${runId}/conversation`,
               offset: 0,
               limit: 2,
             }).pipe(Effect.provide(toolLayer));
-            const secondPage = yield* ExecutionsTool.call({
+            const secondPage = yield* callTool(ExecutionsTool, {
               path: `/executions/${runId}/conversation`,
               offset: 2,
               limit: 2,

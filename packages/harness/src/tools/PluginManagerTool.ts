@@ -208,7 +208,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
     case 'install': {
       // A relative folder is the run's; a run with no workspace names an
       // absolute one.
-      const cwd = call.env.workingDirectory ?? roots.workspace;
+      const { cwd } = call.env;
       if (cwd === undefined && !path.isAbsolute(input.source))
         return yield* new ToolError(
           'This run has no workspace: give the plugin folder as an absolute path.',

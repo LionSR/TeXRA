@@ -13,15 +13,7 @@ import { callKey } from '@shared/session/runFacts';
 import { ancestorIds } from '@agent/runtime/runRelation';
 import * as path from 'node:path';
 
-import {
-  Clock,
-  Effect,
-  FileSystem,
-  Order,
-  Result,
-  Schema,
-  ScopedRef,
-} from 'effect';
+import { Clock, Effect, FileSystem, Order, ScopedRef } from 'effect';
 
 import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
@@ -37,7 +29,6 @@ import {
   type HookOutcomePayload,
   type PinnedHook,
   type FinishedToolResult,
-  type ToolDefinition,
 } from '@shared/schemas';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 
@@ -224,12 +215,9 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
   );
 });
 
-/** The directory `run`'s hooks and their file paths are relative to. */
-const cwdOf = (run: AgentRunShape) =>
-  Effect.map(
-    SessionRoots,
-    ({ workspace }) => run.workingDirectory ?? workspace ?? '',
-  );
+/** The directory `run`'s hooks and their file paths are relative to: the
+ *  hook input's `cwd` is a string, empty when the run works in none. */
+const cwdOf = (run: AgentRunShape) => run.cwd ?? '';
 
 /** The fields every event's input carries for `run`: its root run's id as
  *  the session (the top of its parent's attached ancestry, read from the
@@ -257,7 +245,7 @@ const inputBase = Effect.fn('inputBase')(function* (run: AgentRunShape) {
   const root = above.at(-1) ?? parent ?? run.runId;
   return {
     session_id: root,
-    cwd: yield* cwdOf(run),
+    cwd: cwdOf(run),
     permission_mode: (yield* workAutoApproved(run.runId))
       ? ('bypassPermissions' as const)
       : ('default' as const),
@@ -412,8 +400,9 @@ export function stepHooks(
     }),
     /**
      * One tool call's `PreToolUse`, matched on the call's Claude Code name
-     * and its own (or as the run recorded them), its input decoded by
-     * `schema` (the tool's): their `outcomes`, which the chain
+     * and its own (or as the run recorded them), over `issued`, its input as
+     * its tool decoded it, or as issued when it does not decode, so a
+     * rewrite keeps the fields the hooks never saw: their `outcomes`, which the chain
      * (`toolGuard.ts`) decides on, and `fromHook`, which reads a rewrite as
      * the harness tool's input. `after` runs the call's `PostToolUse` once
      * it executed, timed from `bodyStarts`, on its result as the run history
@@ -424,13 +413,9 @@ export function stepHooks(
       cell: Pick<RunCell, 'current'>,
       call: { readonly callId: string; readonly toolName: string },
       responseId: string,
-      toolInput: unknown,
-      schema: ToolDefinition['schema'],
+      issued: unknown,
     ) {
-      // Hooks see the decoded input, so a rewrite keeps the fields they never saw.
-      const read = schema && Schema.decodeUnknownResult(schema)(toolInput);
-      const issued = read && Result.isSuccess(read) ? read.success : toolInput;
-      const cwd = yield* cwdOf(run);
+      const cwd = cwdOf(run);
       const claude = claudeToolCall(call.toolName, issued, (file) =>
         typeof file === 'string' ? path.resolve(cwd, file.trim()) : file,
       );

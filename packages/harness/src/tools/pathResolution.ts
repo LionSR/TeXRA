@@ -30,14 +30,12 @@ export interface ToolPathResolution {
 
 /**
  * The call fields a tool path resolves against: the session's workspace
- * folder and the run's working directory. A tool's `ToolContext.env`
- * satisfies it structurally. `workingDirectory` is already absolute or
- * absent: the run decides it once where it is launched
- * (`enterRun`, `executeAgent.ts`).
+ * folder and the directory the call works in. A tool's `ToolContext.env`
+ * satisfies it structurally.
  */
 export interface ToolPathCall {
   readonly roots: { readonly workspace: string | undefined };
-  readonly workingDirectory?: string;
+  readonly cwd: string | undefined;
 }
 
 /** Fail when a raw tool path contains a parent-directory segment. */
@@ -55,15 +53,15 @@ export const assertNoParentTraversal = (
  * can. With no folder open and no working directory, only an absolute path
  * can resolve.
  *
- * `fsPath` is workspace-relative for a workspace path, so the confined
- * `WorkspaceFs` view answers it, and absolute for a working-directory or
- * outside path.
+ * `fsPath` is workspace-relative when the call works in its workspace folder,
+ * so the confined `WorkspaceFs` view answers it, and absolute when it works
+ * in another directory or the path lies outside that root.
  */
 export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
   call: ToolPathCall,
   targetPath?: string,
 ): Effect.fn.Return<ToolPathResolution, ToolError> {
-  const root = call.workingDirectory ?? call.roots.workspace;
+  const root = call.cwd;
   return yield* Effect.try({
     try: (): ToolPathResolution => {
       const trimmed = targetPath?.trim();
@@ -91,7 +89,8 @@ export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
       return {
         relative,
         absolute: resolved.absolutePath,
-        fsPath: call.workingDirectory ? resolved.absolutePath : relative,
+        fsPath:
+          root === call.roots.workspace ? relative : resolved.absolutePath,
         display: toPosixPath(relative),
       };
     },

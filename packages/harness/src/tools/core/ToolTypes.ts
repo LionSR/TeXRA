@@ -59,11 +59,10 @@ export interface ToolCommand<T> {
 
 /**
  * Contract for tool implementations.
- * `defineTool` provides the canonical implementation with schema validation.
+ * `defineTool` provides the canonical implementation over a schema.
  * A tool fails with an `Error` (usually a `ToolError`) and the model reads its
  * message as the call's error; a throw is a defect, which the run loop's
- * dispatch turns into a failed call too, and `defineTool` logs as a crash
- * unless it is a `ToolError`.
+ * dispatch turns into a failed call too and logs as the tool's crash.
  */
 export interface ITool<E = Error, R = never> {
   readonly definition: ToolDefinition;
@@ -148,7 +147,13 @@ export interface ITool<E = Error, R = never> {
      *  the description names a tool only when it is among them. */
     offered: readonly string[],
   ) => string;
-  call(rawInput: unknown): Effect.Effect<ToolResult, E, R>;
+  /**
+   * Run a call on its input as `definition.schema` decoded it (a JSON
+   * object for a tool whose `parameters` are a pass-through JSON Schema).
+   * The run loop decodes once, before the call's hooks, and an input the
+   * schema refuses never reaches `call`.
+   */
+  call(input: unknown): Effect.Effect<ToolResult, E, R>;
 }
 
 /**
@@ -194,14 +199,18 @@ export interface CallRequests {
 
 /**
  * Where a call works: the session's roots (its workspace folder, the
- * setting slots and its storage) and the run's working directory. A tool's
- * paths resolve against it.
- * `workingDirectory` is already absolute or absent: the run decides it once
- * where it is launched (`enterRun`, `executeAgent.ts`).
+ * setting slots and its storage) and the run's working directory, both
+ * decided once where the run is launched (`enterRun`, `executeAgent.ts`).
  */
 export interface ToolEnv {
   readonly roots: WorkspaceRoots;
+  /** The working directory the run was launched with, absolute; absent
+   *  when it named none. */
   readonly workingDirectory?: string;
+  /** The directory the call works in, which its relative paths and the
+   *  commands it runs start from: {@link workingDirectory}, else the
+   *  workspace folder; absent when the run has neither. */
+  readonly cwd: string | undefined;
   /** The run the call works for. */
   readonly run: ToolRun;
 }

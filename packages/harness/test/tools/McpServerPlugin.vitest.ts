@@ -28,7 +28,7 @@ import { assert, describe, expect, vi } from 'vitest';
 import { processRunning } from '@texra-ai/worldline/node';
 import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { ProjectTools, stepFor } from '@agent/runtime/loop/step';
-import { guardedToolCall } from '@agent/runtime/loop/toolGuard';
+import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { freshRunState } from '@shared/session/runState';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
@@ -261,7 +261,10 @@ describe('MCP server plugins', () => {
             const tool = resolved.tools.registry.get('mcp__fixture__echo');
             assert.exists(tool);
             const call = yield* Effect.forkChild(
-              guardedToolCall(tool, { text: 'hi' }).pipe(
+              guardedToolCall(
+                tool,
+                readCallInput(tool.definition, { text: 'hi' }),
+              ).pipe(
                 Effect.provide(
                   nativeToolTestLayer({
                     run: { session, runId, toolPolicy: {} },

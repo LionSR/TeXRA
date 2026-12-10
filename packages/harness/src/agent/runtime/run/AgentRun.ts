@@ -111,6 +111,9 @@ export interface RunLaunch {
   readonly toolPolicy: ToolPolicy;
   /** Absolute or absent, parsed once at launch. */
   readonly workingDirectory?: string;
+  /** The directory the run works in: its working directory, else its
+   *  session's workspace folder; absent when it has neither. */
+  readonly cwd: string | undefined;
   /** How the launch enters the run's cell. */
   readonly entry: LaunchEntry;
 }
