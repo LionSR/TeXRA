@@ -309,14 +309,6 @@ interface AppStateStore extends StateStore {
 }
 ```
 
-## assertNoParentTraversal
-
-Fail when a raw tool path contains a parent-directory segment.
-
-```ts
-const assertNoParentTraversal: (targetPath: string) => Effect<void, ToolError, never>
-```
-
 ## asToolError
 
 What a tool's own code threw, as the `ToolError` its call fails with: a
@@ -867,54 +859,6 @@ current version and schema, or `retired` for one its plugin retired
 type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>;
 ```
 
-## getGitignoreMatcher
-
-Build the ignore matcher for `workspaceRoot` from its ignore policy files.
-The root is the caller's — the `WorkspaceFs` of the session the call works
-on — rather than whichever roots the calling fiber carries, so a listing
-and the policy that filters it name the same workspace. Read on every call:
-a process serves several projects, and each call should see the policy as
-it is on disk now.
-
-```ts
-const getGitignoreMatcher: (workspaceRoot: string | undefined) => Effect<GitignoreMatcher, PlatformError, FileSystem>
-```
-
-## GitignoreMatcher
-
-A workspace's ignore policy: how to list a pattern under a directory
-without what the policy hides, and the policy files it was read from. The
-matcher holds the workspace root its rules are written against, so a
-caller working in a subdirectory cannot apply them from the wrong base.
-Nothing outside the workspace is ignored. Rules match case on every
-platform, as git does with `core.ignorecase` off: on macOS and Windows,
-where git turns it on, `dist/` hides `dist` here and not `Dist`.
-
-```ts
-type GitignoreMatcher = {
-  /**
-   * What `FileSystem.glob` takes to list `pattern` under the absolute
-   * `directory`: the filter and the root it is written against. Inside the
-   * workspace that root is the workspace, so the walk never enters a
-   * directory the policy hides. Wildcards match names that start with `.`.
-   * Throws for a pattern that is absolute or has a `..` segment.
-   */
-  select: (
-    directory: string,
-    pattern: string,
-  ) => { filter: PathFilter.PathFilter; root: string };
-  /**
-   * The policy for a tool that reads ignore files itself (ripgrep), asked
-   * about the absolute `target`: the files, and the workspace root their
-   * rules are written against, which is the directory such a tool must run
-   * in. Undefined outside the workspace, and when there is no policy file.
-   */
-  filesFor: (
-    target: string,
-  ) => { ignoreFiles: readonly string[]; root: string } | undefined;
-};
-```
-
 ## GlobalStorageFs
 
 The cross-workspace global storage root, shared by every session of the
@@ -1258,7 +1202,7 @@ beside its runs. Neither is in the repository, so a cloned project brings
 none.
 
 ```ts
-const memoryFolders: (roots: Pick<WorkspaceRoots, "storage" | "storageRoot">) => { readonly user: MemoryFolder; readonly project: MemoryFolder; }
+const memoryFolders: (roots: Pick<WorkspaceRoots, "storage" | "storageRoot">) => { readonly project: MemoryFolder; readonly user: MemoryFolder; }
 ```
 
 ## ModelRetryGate
@@ -1325,7 +1269,7 @@ on). A background child stops after its cycle too, but a delivery or a
 message resumes it, so a result sent to it as a follow-up arrives.
 
 ```ts
-const noLaterTurn: (run: Pick<ToolRun, "toolPolicy" | "entry">) => boolean
+const noLaterTurn: (run: Pick<ToolRun, "entry" | "toolPolicy">) => boolean
 ```
 
 ## nullishWithDefault
@@ -1762,7 +1706,7 @@ edit grant turned on meanwhile. An approve applies the file as the
 person left it: the approval's tool edit, else the proposal.
 
 ```ts
-const requestToolEditApproval: (request: ToolEditProposal) => Effect<ToolEditApprovalResult, DatabaseAggregateClosed | CellError, ToolContext>
+const requestToolEditApproval: (request: ToolEditProposal) => Effect<ToolEditApprovalResult, CellError | DatabaseAggregateClosed, ToolContext>
 ```
 
 ## resolveToolPath
@@ -1792,7 +1736,7 @@ the retry immediately and is the program's failure. Interruption stops both
 the active attempt and the backoff sleep.
 
 ```ts
-const retryTransientFetch: <T, E extends Error, R>(request: Effect<T, E, Scope | R>, options: RetryTransientFetchOptions<E>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>
+const retryTransientFetch: <T, E extends Error, R>(request: Effect<T, E, R | Scope>, options: RetryTransientFetchOptions<E>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>
 ```
 
 ## RetryTransientFetchOptions
@@ -1894,7 +1838,7 @@ Inspect one run-relative entry of run `runId`'s storage under
 own or an ancestor directory's.
 
 ```ts
-const runEntryUnder: (storageRoot: string, runId: string & Brand<"RunId">, relativePath: string) => Effect<RunStorageEntry, PlatformError, FileSystem>
+const runEntryUnder: (storageRoot: string, runId: RunId, relativePath: string) => Effect<RunStorageEntry, PlatformError, FileSystem>
 ```
 
 ## RunHistoryInconsistent
@@ -2055,7 +1999,7 @@ type SessionPluginLayer = Layer.Layer<never, never, PluginHold>;
 Every read and write of a setting; see the module comment.
 
 ```ts
-const Settings: Readonly<{ readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; }>
+const Settings: Readonly<{ readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; }>
 ```
 
 ## SettingsStores
@@ -2696,7 +2640,7 @@ and otherwise with the request's own failure. Defects and interruption are
 not converted into request failures.
 
 ```ts
-const withRequestTimeout: <T, E, R>(timeoutMs: number, request: Effect<T, E, Scope | R>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>
+const withRequestTimeout: <T, E, R>(timeoutMs: number, request: Effect<T, E, R | Scope>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>
 ```
 
 ## WorkspaceFs

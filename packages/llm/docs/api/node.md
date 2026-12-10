@@ -190,7 +190,7 @@ off its replies' headers, or nowhere this package reads. A plan added to
 `PLAN_ROUTES` does not compile until it says which.
 
 ```ts
-const PLAN_QUOTA_SOURCES: Readonly<{ readonly 'chatgpt-subscription': "reply"; readonly 'xai-subscription': null; readonly 'kimi-code-subscription': "endpoint"; readonly 'glm-coding-plan-subscription': "endpoint"; }>
+const PLAN_QUOTA_SOURCES: Readonly<{ readonly 'chatgpt-subscription': "reply"; readonly 'glm-coding-plan-subscription': "endpoint"; readonly 'kimi-code-subscription': "endpoint"; readonly 'xai-subscription': null; }>
 ```
 
 ## PlanUsage
