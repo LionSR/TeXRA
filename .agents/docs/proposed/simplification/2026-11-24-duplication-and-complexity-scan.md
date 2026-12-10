@@ -43,20 +43,9 @@ consolidation exists to take.
 
 ## The one residual structural cluster
 
-**Per-host tool-edit preview adapters.** `VscodeToolEditApprovalHost`
-(`packages/extension/src/frontend/approval/VscodeToolEditApprovalHost.ts`) and
-`desktopToolEditApproval` (`packages/desktop/src/main/desktopToolEditApproval.ts`)
-each hold a `ToolEditPreview` with identical `originalPath`/`proposedPath`
-getters and structurally parallel `showDiff`/`openProposed`/
-`readProposedContent`/`dispose(unapplied)` (warn via `UNAPPLIED_TOOL_EDIT`,
-close the diff, clean up temp files). They already share
-`writeApprovalTempFiles` and `toolEditDiffLabel`. A shared abstract base with
-host hooks would remove ~40–60 lines, but the host-specific bodies dominate
-(VS Code stages into a fixed storage dir and reads through its tab model; the
-desktop mints a per-request temp dir and reads off disk, with different
-`dispose` ordering), so this is a moderate-value, moderate-risk change and the
-owner's call on whether a shared base earns its abstraction. Below this run's
-bar on its own.
+**Per-host tool-edit preview adapters.** Landed 2026-12-10
+(`2026-12-10-consolidation-and-natives-left-open.md`): the controller stages
+the copies, and each host is four view verbs, with no shared base.
 
 ## Complex functions worth a dedicated decomposition
 

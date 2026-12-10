@@ -130,6 +130,9 @@ export {
   pathExists,
   statIfPresent,
 } from '@utils/files/fsEntryExists';
+// A best-effort sweep: remove each path, log what could not go, and name
+// what went.
+export { removeBestEffort } from '@utils/files/removeBestEffort';
 // The harness's log path as Effect diagnostics (its logger over the installed
 // sink, the minimum level, a bounded tracer), for a host program that runs
 // outside its process runtime: before it is built, or after it is gone.

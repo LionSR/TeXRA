@@ -242,6 +242,7 @@ describe(
                     name: 'weekly_limit',
                     remainingPercent: 30,
                     resetsAt: Date.parse(KIMI_RESET),
+                    windowMinutes: 10080,
                   },
                 ]);
                 // ChatGPT: the reply's word, dated when it came.

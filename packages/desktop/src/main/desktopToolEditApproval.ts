@@ -1,10 +1,10 @@
 /**
- * Desktop preview port for {@link ToolEditApprovalController}.
+ * Desktop view port for {@link ToolEditApprovalController}.
  *
- * Each request gets its own temp directory; the renderer opens the staged
- * copies through the window's diff and file viewers, and an approval reads
- * the user's edits back from the proposed copy on disk, where the editor
- * the desktop opened it in saved them.
+ * The renderer opens a request's staged copies through the window's diff and
+ * file viewers, and an approval reads the user's edits back from the
+ * proposed copy on disk, where the editor the desktop opened it in saved
+ * them.
  */
 
 // Third-party imports
@@ -12,21 +12,13 @@ import { Effect, FileSystem } from 'effect';
 
 // Local imports - types
 import type { DiffLabel, HostFailed } from '@texra/hosts/uiHosts';
-import { toolEditDiffLabel } from '@ui/copy/toolEditPreview';
-import type {
-  ToolEditApprovalHost,
-  ToolEditPreview,
-  ToolEditPreviewRequest,
-} from '@texra/controllers/approval/ToolEditApprovalController';
-import { hostFailure } from '@texra/controllers/session/hostCallFailure';
+import type { ToolEditApprovalHost } from '@texra/controllers/approval/ToolEditApprovalController';
 import type { BuildDisplayFn } from '@texra/controllers/approval/latexPreview';
+import { hostFailure } from '@texra/controllers/session/hostCallFailure';
 import {
-  type ApprovalTempFiles,
-  stageApprovalFiles,
-} from '@texra/controllers/approval/tempFileManager';
-import { UNAPPLIED_TOOL_EDIT } from '@ui/copy/toolEditPreview';
-
-import { type HostCommandFailure } from '@texra/controllers/session/hostCallFailure';
+  toolEditDiffLabel,
+  UNAPPLIED_TOOL_EDIT,
+} from '@ui/copy/toolEditPreview';
 
 interface DesktopToolEditApprovalUi {
   /** Open a staged copy in the OS's application for it. */
@@ -53,86 +45,27 @@ interface DesktopToolEditApprovalUi {
   closeDiff(previewId: string): Effect.Effect<void, never>;
 }
 
-export class DesktopToolEditApprovalHost implements ToolEditApprovalHost {
-  private readonly ui: DesktopToolEditApprovalUi;
-  constructor(ui: DesktopToolEditApprovalUi) {
-    this.ui = ui;
-  }
-
-  get openBuildDisplay(): BuildDisplayFn {
-    return this.ui.openBuildDisplay;
-  }
-
-  stagePreview(
-    request: ToolEditPreviewRequest,
-    warn: (message: string) => Effect.Effect<void>,
-  ): Effect.Effect<ToolEditPreview, HostCommandFailure, FileSystem.FileSystem> {
-    return stageApprovalFiles(request).pipe(
-      Effect.map(
-        (staged) => new DesktopToolEditPreview(this.ui, request, staged, warn),
-      ),
-    );
-  }
-}
-
-class DesktopToolEditPreview implements ToolEditPreview {
-  private readonly ui: DesktopToolEditApprovalUi;
-  private readonly request: ToolEditPreviewRequest;
-  private readonly staged: ApprovalTempFiles;
-  private readonly warn: (message: string) => Effect.Effect<void>;
-  constructor(
-    ui: DesktopToolEditApprovalUi,
-    request: ToolEditPreviewRequest,
-    staged: ApprovalTempFiles,
-    warn: (message: string) => Effect.Effect<void>,
-  ) {
-    this.ui = ui;
-    this.request = request;
-    this.staged = staged;
-    this.warn = warn;
-  }
-
-  get originalPath(): string {
-    return this.staged.originalPath;
-  }
-
-  get proposedPath(): string {
-    return this.staged.proposedPath;
-  }
-
-  showDiff(): Effect.Effect<void, HostCommandFailure, FileSystem.FileSystem> {
-    return this.ui
+/** The desktop window's view of the tool edits its controller stages. */
+export const desktopToolEditApprovalHost = (
+  ui: DesktopToolEditApprovalUi,
+): ToolEditApprovalHost => ({
+  openBuildDisplay: ui.openBuildDisplay,
+  showDiff: ({ request, originalPath, proposedPath }) =>
+    ui
       .openDiff(
-        this.staged.originalPath,
-        this.staged.proposedPath,
-        toolEditDiffLabel(this.request),
-        this.request.requestId,
+        originalPath,
+        proposedPath,
+        toolEditDiffLabel(request),
+        request.requestId,
       )
       .pipe(
         Effect.mapError((cause) => hostFailure('approval.openDiff', cause)),
-      );
-  }
-
-  openProposed(): Effect.Effect<
-    void,
-    HostCommandFailure,
-    FileSystem.FileSystem
-  > {
-    return this.ui.openPath(this.staged.proposedPath);
-  }
-
-  readProposedContent(): Effect.Effect<
-    string,
-    HostCommandFailure,
-    FileSystem.FileSystem
-  > {
-    return FileSystem.FileSystem.use((fs) =>
-      fs.readFileString(this.staged.proposedPath),
-    ).pipe(
+      ),
+  openProposed: ({ proposedPath }) => ui.openPath(proposedPath),
+  readProposedContent: ({ proposedPath }) =>
+    FileSystem.FileSystem.use((fs) => fs.readFileString(proposedPath)).pipe(
       Effect.mapError((cause) => hostFailure('approval.readProposed', cause)),
-    );
-  }
-
+    ),
   /**
    * Close the view before the files behind it go, in that order. The close
    * names this request's preview, so a request answered while the user reads
@@ -140,18 +73,12 @@ class DesktopToolEditPreview implements ToolEditPreview {
    * the proposed copy as the user's editor saved it: that file stays where
    * the editor has it open, and only the original beside it goes.
    */
-  dispose(
-    unapplied?: string,
-  ): Effect.Effect<void, HostCommandFailure, FileSystem.FileSystem> {
-    const { originalPath, proposedPath, cleanup } = this.staged;
-    const warned =
-      unapplied === undefined
-        ? Effect.void
-        : this.warn(
-            UNAPPLIED_TOOL_EDIT.inFile(this.request.relativePath, proposedPath),
-          );
-    return warned.pipe(
-      Effect.andThen(this.ui.closeDiff(this.request.requestId)),
+  close: ({ request, originalPath, proposedPath, cleanup }, unapplied, warn) =>
+    (unapplied === undefined
+      ? Effect.void
+      : warn(UNAPPLIED_TOOL_EDIT.inFile(request.relativePath, proposedPath))
+    ).pipe(
+      Effect.andThen(ui.closeDiff(request.requestId)),
       Effect.andThen(
         unapplied === undefined
           ? cleanup
@@ -163,6 +90,5 @@ class DesktopToolEditPreview implements ToolEditPreview {
               ),
             ),
       ),
-    );
-  }
-}
+    ),
+});

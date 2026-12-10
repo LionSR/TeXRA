@@ -50,6 +50,13 @@ const writeExport = Effect.fn('writeTranscript.writeExport')(function* (
   };
 });
 
+/** A run with nothing to export, in every format: the reason the surface
+ *  presents. */
+const unavailable = ({ status }: TraceUnavailable) =>
+  Effect.fail(
+    new Rejected({ reason: TRANSCRIPT_EXPORT_COPY.unavailable[status] }),
+  );
+
 /**
  * Load the run's records, write its transcript, and compile a LaTeX export.
  * Missing records reject with the reason the surface presents. A failed
@@ -83,12 +90,7 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
     ).pipe(
       Effect.catch(
         (error): Effect.Effect<never, Rejected | TranscriptExportFailed> => {
-          if (error instanceof TraceUnavailable)
-            return Effect.fail(
-              new Rejected({
-                reason: TRANSCRIPT_EXPORT_COPY.unavailable[error.status],
-              }),
-            );
+          if (error instanceof TraceUnavailable) return unavailable(error);
           if (error instanceof TraceViewerMissing)
             return Effect.fail(
               new TranscriptExportFailed({
@@ -122,16 +124,9 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
     return { ...(yield* writeExport(runId, filename, html)), format };
   }
 
-  const loaded = yield* loadChatExportInput(runId, options.session);
-  if (loaded._tag === 'noConfig')
-    return yield* new Rejected({
-      reason: TRANSCRIPT_EXPORT_COPY.unavailable.no_record,
-    });
-  if (loaded._tag === 'noConversation')
-    return yield* new Rejected({
-      reason: TRANSCRIPT_EXPORT_COPY.unavailable.no_rows,
-    });
-  const exportInput = loaded.input;
+  const exportInput = yield* loadChatExportInput(runId, options.session).pipe(
+    Effect.catchTag('TraceUnavailable', unavailable),
+  );
 
   const result = yield* writeExport(
     runId,

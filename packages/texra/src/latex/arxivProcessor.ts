@@ -8,6 +8,7 @@ import {
 import {
   readDirectoryTypedTolerant,
   entryTypeIn,
+  removeBestEffort,
 } from '@texra-ai/worldline/node';
 
 import * as NodeStream from '@effect/platform-node/NodeStream';
@@ -31,7 +32,6 @@ import { HttpClient } from 'effect/http';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { isLatexFile } from '@texra/shared/latexFileTypes';
-import { removeBestEffort } from '@texra/common/files/removeBestEffort';
 import { LatexProgress } from './progress';
 import {
   indentLatexFilesInDirectory,

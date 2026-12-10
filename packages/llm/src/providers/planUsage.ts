@@ -254,10 +254,22 @@ function timestampField(
   return pickField(timestampMsField, object, keys);
 }
 
+/** How long the windows this module names are, in minutes: the name after
+ *  a model prefix (`glm-4.6:weekly`) is one this module mints, so its span
+ *  is known here and nowhere else. */
+const NAMED_WINDOW_MINUTES: Readonly<Record<string, number>> = Object.freeze({
+  five_hour: 5 * 60,
+  seven_day: 7 * 24 * 60,
+  weekly: 7 * 24 * 60,
+  weekly_limit: 7 * 24 * 60,
+});
+
 function usageWindow(
   name: string,
   usage: { readonly used?: number; readonly remaining?: number },
   resetAt: number | undefined,
+  /** The span the reply states; otherwise the span of a name minted here. */
+  stated?: number,
 ): PlanUsageWindow | undefined {
   let percentUsed: number | undefined;
   if (usage.used !== undefined) {
@@ -267,10 +279,13 @@ function usageWindow(
       100 - Num.clamp(usage.remaining, { minimum: 0, maximum: 100 });
   }
   if (percentUsed === undefined) return undefined;
+  const windowMinutes =
+    stated ?? NAMED_WINDOW_MINUTES[name.slice(name.lastIndexOf(':') + 1)];
   return {
     name,
     percentUsed,
     ...(resetAt !== undefined ? { resetAt } : {}),
+    ...(windowMinutes !== undefined ? { windowMinutes } : {}),
   };
 }
 
@@ -309,12 +324,9 @@ function chatgptReplyUsage(
       { used: numberField(fields, 'used') },
       timestampField(fields, 'resetAt') ??
         (after === undefined ? undefined : receivedAt + after * 1000),
+      numberField(fields, 'minutes'),
     );
-    const minutes = numberField(fields, 'minutes');
-    if (window === undefined) return [];
-    return [
-      minutes === undefined ? window : { ...window, windowMinutes: minutes },
-    ];
+    return window === undefined ? [] : [window];
   });
   return windows.length === 0 ? null : { windows };
 }
