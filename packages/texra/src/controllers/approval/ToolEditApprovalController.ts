@@ -9,9 +9,10 @@
  * types into the proposed side is this window's until its Approve sends it
  * as the approval's tool edit (`request.decide`), which the tool applies. The
  * session records one decision per request: an Approve sent after another
- * window answered is refused, never applied over that answer. Everything a
- * host owns (staging the files, its diff view, reading back what the user
- * typed) lives behind {@link ToolEditApprovalHost}.
+ * window answered is refused, never applied over that answer. The
+ * controller stages each request's two copies (`stageApprovalFiles`);
+ * everything a host owns (its diff view, reading back what the user typed,
+ * closing the view) lives behind {@link ToolEditApprovalHost}.
  *
  * Each request's preview lives in a scope of its own, closed when the view
  * drops the request or the window goes. Closing it interrupts what the user
@@ -51,6 +52,10 @@ import {
   type LatexPreviewEntry,
   type PreviewServices,
 } from '@texra/controllers/approval/latexPreview';
+import {
+  type ApprovalTempFiles,
+  stageApprovalFiles,
+} from '@texra/controllers/approval/tempFileManager';
 import { type HostCommandFailure } from '@texra/controllers/session/hostCallFailure';
 
 const CHANNEL = 'ToolEditApproval';
@@ -149,33 +154,31 @@ export const followToolEditPreviews = <R>(
 export type ToolEditPreviewRequest = ToolEditRequest &
   ToolEditContent & { readonly requestId: string };
 
-/** The host view of one staged request, live until its scope closes. */
-export interface ToolEditPreview {
-  readonly originalPath: string;
-  readonly proposedPath: string;
-  /** Open the host's diff view, or bring it back after the user closed it. */
-  showDiff(): PreviewCall<void>;
-  /** Open the proposed copy in the host's plain file viewer. */
-  openProposed(): PreviewCall<void>;
-  /** Proposed content including edits the user made in the host's view. */
-  readProposedContent(): PreviewCall<string>;
-  /**
-   * Close the view and remove everything staged for this request. When the
-   * request ended without the proposed content as the user left it here,
-   * that content is `unapplied`: the host keeps it where the user can still
-   * reach it, and says through the `warn` it was staged with that it was
-   * not applied and where it is.
-   */
-  dispose(unapplied?: string): PreviewCall<void>;
+/** One staged request: its two copies, live until its scope closes. */
+export interface ToolEditPreview extends ApprovalTempFiles {
+  readonly request: ToolEditPreviewRequest;
 }
 
+/** The host's view of the requests a controller stages. */
 export interface ToolEditApprovalHost {
-  /** Materialize the original and proposed content for the host's view.
-   *  `warn` logs and shows a warning the preview has for the user. */
-  stagePreview(
-    request: ToolEditPreviewRequest,
+  /** Open the host's diff view, or bring it back after the user closed it. */
+  showDiff(preview: ToolEditPreview): PreviewCall<void>;
+  /** Open the proposed copy in the host's plain file viewer. */
+  openProposed(preview: ToolEditPreview): PreviewCall<void>;
+  /** Proposed content including edits the user made in the host's view. */
+  readProposedContent(preview: ToolEditPreview): PreviewCall<string>;
+  /**
+   * Close the view and remove the staged copies (`preview.cleanup`). When
+   * the request ended without the proposed content as the user left it
+   * here, that content is `unapplied`: the host keeps it where the user can
+   * still reach it, and says through `warn` (logged and shown) that it was
+   * not applied and where it is.
+   */
+  close(
+    preview: ToolEditPreview,
+    unapplied: string | undefined,
     warn: (message: string) => Effect.Effect<void>,
-  ): PreviewCall<ToolEditPreview>;
+  ): PreviewCall<void>;
   /** The host's build display, which the LaTeX preview programs yield. */
   readonly openBuildDisplay: BuildDisplayFn;
 }
@@ -203,8 +206,12 @@ const BOM = '\uFEFF';
  * user emptied stays empty: only a proposal that was the BOM alone reads
  * back as nothing with its BOM still wanted.
  */
-function readBack(preview: ToolEditPreview, proposal: string) {
-  return preview.readProposedContent().pipe(
+function readBack(
+  host: ToolEditApprovalHost,
+  preview: ToolEditPreview,
+  proposal: string,
+) {
+  return host.readProposedContent(preview).pipe(
     Effect.map((text) => {
       const content = text.replaceAll('\r\n', '\n');
       return proposal.startsWith(BOM) &&
@@ -274,11 +281,15 @@ export class ToolEditApprovalController {
           case 'approve':
             return this.approve(entry, payload.grant);
           case 'openDiff':
-            return Effect.uninterruptible(entry.preview.showDiff());
+            return Effect.uninterruptible(
+              this.options.host.showDiff(entry.preview),
+            );
           case 'previewProposed':
             return isLatexFile(entry.request.path)
               ? previewProposedLatex(entry, this.buildDisplayFor(entry))
-              : Effect.uninterruptible(entry.preview.openProposed());
+              : Effect.uninterruptible(
+                  this.options.host.openProposed(entry.preview),
+                );
           case 'showLatexdiff':
             return runLatexdiff(entry, this.buildDisplayFor(entry));
         }
@@ -327,10 +338,10 @@ export class ToolEditApprovalController {
       // those files have stopped, and after the view's close, even when
       // that fails, as it can at window teardown.
       const files = yield* Scope.fork(scope);
+      const request = { ...pending.payload.data, ...content, requestId };
       const preview = yield* Effect.acquireRelease(
-        host.stagePreview(
-          { ...pending.payload.data, ...content, requestId },
-          (message) => this.tell('warning', message),
+        stageApprovalFiles(request).pipe(
+          Effect.map((files): ToolEditPreview => ({ ...files, request })),
         ),
         (staged) =>
           this.unapplied(
@@ -339,7 +350,11 @@ export class ToolEditApprovalController {
             content.proposedContent,
             applied,
           ).pipe(
-            Effect.flatMap((unapplied) => staged.dispose(unapplied)),
+            Effect.flatMap((unapplied) =>
+              host.close(staged, unapplied, (message) =>
+                this.tell('warning', message),
+              ),
+            ),
             Effect.catch((error) => this.report(error)),
           ),
       );
@@ -360,7 +375,7 @@ export class ToolEditApprovalController {
         () => Effect.sync(() => this.staged.delete(requestId)),
       );
       if (focused())
-        yield* Effect.uninterruptible(entry.preview.showDiff()).pipe(
+        yield* Effect.uninterruptible(host.showDiff(preview)).pipe(
           Effect.catch((error) => this.report(error)),
         );
     });
@@ -369,7 +384,7 @@ export class ToolEditApprovalController {
   /** Approve as the Approve button does: the document as the user left it
    *  in this view goes with the decision, which applies it. */
   private approve(entry: StagedPreview, grant?: Grant): PreviewCall<void> {
-    return readBack(entry.preview, entry.proposedContent).pipe(
+    return readBack(this.options.host, entry.preview, entry.proposedContent).pipe(
       Effect.flatMap((content) => this.decide(entry.pending, grant, content)),
       Effect.andThen(Ref.set(entry.applied, true)),
     );
@@ -397,7 +412,7 @@ export class ToolEditApprovalController {
           (r) => r.runId === pending.runId && r.requestId === pending.requestId,
         );
       if (listed) return undefined;
-      const left = yield* readBack(preview, proposal).pipe(
+      const left = yield* readBack(this.options.host, preview, proposal).pipe(
         Effect.mapError(
           (cause) =>
             new HostFailed({
