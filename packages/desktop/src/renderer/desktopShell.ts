@@ -24,6 +24,7 @@ import type { IconName } from '@ui/wa/iconNames';
 import { runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
 import {
   renderIconActionButton,
+  renderIconActionButtonParts,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
 import { actionMenu } from '@ui/wa/actionMenu';
@@ -164,6 +165,14 @@ function projectSection(
       activate: () => callbacks.onProjectAction(key, 'close'),
     },
   ]);
+  // The menu trigger's tooltip goes after the dropdown: inside, it would
+  // land in the closed menu and never show.
+  const projectMenu = renderIconActionButtonParts({
+    id: `${idBase}-menu`,
+    icon: ACTION_ICON.more,
+    slot: 'trigger',
+    label: `Actions for ${name}`,
+  });
   return html`
     <div
       class="shell-project-item ${active ? 'is-active' : ''}"
@@ -213,14 +222,9 @@ function projectSection(
         placement="bottom-end"
         @wa-select=${menu.onSelect}
       >
-        ${renderIconActionButton({
-          id: `${idBase}-menu`,
-          icon: ACTION_ICON.more,
-          slot: 'trigger',
-          label: `Actions for ${name}`,
-        })}
-        ${menu.items}
+        ${projectMenu.button} ${menu.items}
       </wa-dropdown>
+      ${projectMenu.tooltip}
     </div>
     ${
       hasTasks && !collapsed
