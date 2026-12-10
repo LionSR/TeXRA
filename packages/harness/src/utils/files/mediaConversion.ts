@@ -10,6 +10,7 @@ import { imageSize } from 'image-size';
 import { withLogChannel } from '@logger/effectLog';
 import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
 import { meansAbsent } from '@utils/files/fsEntryExists';
+import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { executeOutsideProject, probeVersion } from '@utils/system/execUtils';
 
@@ -94,23 +95,6 @@ export function toBase64(bytes: Uint8Array): string {
   );
 }
 
-/** Remove a file or directory this module created, warning when it cannot. */
-function removeTemporary(
-  fs: FileSystem.FileSystem,
-  target: string,
-  what: string,
-): Effect.Effect<void> {
-  return fs
-    .remove(target, { recursive: true, force: true })
-    .pipe(
-      Effect.catchTag('PlatformError', (error) =>
-        Effect.logWarning(
-          `Failed to remove ${what} ${target}: ${error.message}`,
-        ).pipe(withLogChannel(CHANNEL)),
-      ),
-    );
-}
-
 /** The dimensions of an image's bytes. Pure JS — no external binary required. */
 const getImageDimensions = (bytes: Uint8Array) =>
   Effect.try({
@@ -170,7 +154,10 @@ const resizeImageIfNeeded = Effect.fn('mediaConversion.resizeImageIfNeeded')(
         ).pipe(withLogChannel(CHANNEL));
         return yield* fs.readFile(tempPath);
       }),
-      (tempPath) => removeTemporary(fs, tempPath, 'temporary file'),
+      (tempPath) =>
+        removeBestEffort(fs, [tempPath], 'temporary file').pipe(
+          withLogChannel(CHANNEL),
+        ),
     );
   },
 );
@@ -321,7 +308,10 @@ export const rasterizePdfPages = Effect.fn('mediaConversion.rasterizePdfPages')(
           (pageNum) => singlePagePdf2Png(pdfPath, pageNum, tempDir, tool),
           { concurrency: PDF_PAGE_CONCURRENCY },
         ),
-      (tempDir) => removeTemporary(fs, tempDir, 'temporary directory'),
+      (tempDir) =>
+        removeBestEffort(fs, [tempDir], 'temporary directory', {
+          recursive: true,
+        }),
     );
     return { pages, pageCount };
   },

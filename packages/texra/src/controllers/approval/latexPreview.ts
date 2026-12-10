@@ -26,10 +26,9 @@ import {
   pathToLocationIn,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import { meansAbsent } from '@texra-ai/worldline/node';
+import { meansAbsent, removeBestEffort } from '@texra-ai/worldline/node';
 import { toErrorMessage, type FileLocation } from '@texra-ai/worldline/schemas';
 import { auxFilesOf } from '@housekeeping/artifactFiles';
-import { removeBestEffort } from '@texra/common/files/removeBestEffort';
 import { WORKSPACE_DIFF_SUFFIX } from '@texra/common/files/fileHandlingRules';
 import { latexdiff } from '@latex/latexdiff';
 import { compileLatex2Pdf } from '@latex/texTools';
