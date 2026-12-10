@@ -438,17 +438,6 @@ A trailing newline does not count as an extra line.
 function countLines(text: string): number
 ```
 
-## CredentialSwitchSchema
-
-The move onto the user's own credential that a failed model request
-offers. It comes with the run's recorded failure, decided once from that
-failure and the route the model was bound on; hosts render it and never
-re-derive it from the error.
-
-```ts
-const CredentialSwitchSchema: Union<readonly [Struct<{ readonly kind: Literal<"decline-route">; readonly provider: Literals<readonly ["openai", "anthropic", "google", "xai", "deepseek", "moonshot", "dashscope", "minimax", "glm", "meta", "kimiCode"]>; readonly route: Literals<("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[]>; }>, Struct<{ readonly kind: Literal<"new-key">; readonly provider: Literals<readonly ["openai", "anthropic", "google", "xai", "deepseek", "moonshot", "dashscope", "minimax", "glm", "meta", "kimiCode"]>; }>]>
-```
-
 ## DASHSCOPE_REGION_SETTING
 
 Use the China region endpoint instead of the international one. Display name switches to "Bailian".
@@ -1946,21 +1935,6 @@ The limit that ended an answer early: the model's output budget
 
 ```ts
 type ResponseCut = typeof ResponseCutSchema.Type;
-```
-
-## ResumeRefusalSchema
-
-Why a persisted run is not continued here: the one answer a resume, a
-message to a run with no loop here, a run's records and its view give.
-`finished` (nothing left to continue from), `unusableCheckpoint` (its saved state is
-there but cannot be continued: never `finished`, which would say it ended
-normally), `earlierBuild` (an earlier build wrote its rows),
-`pluginUnavailable` (it holds a fact of `plugin`, which this process does
-not load, `cause` the fact's reason: it continues once a process loads
-it), or `notResumable` (it was deleted, or its input is closed).
-
-```ts
-const ResumeRefusalSchema: Union<readonly [Struct<{ readonly kind: Literal<"finished">; }>, Struct<{ readonly kind: Literal<"unusableCheckpoint">; }>, Struct<{ readonly cause: String; readonly kind: Literal<"earlierBuild">; }>, Struct<{ readonly cause: String; readonly kind: Literal<"pluginUnavailable">; readonly plugin: String; }>, Struct<{ readonly kind: Literal<"notResumable">; }>]>
 ```
 
 ## RetryRequest

@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface.
 
-Exports: 282
+Exports: 280
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -45,7 +45,6 @@ Exports: 282
 - `ConfigTarget` — `type ConfigTarget = 'global' | 'workspace' | 'local'; ≡ ConfigTarget`
 - `ContextStateData` — `type ContextStateData = typeof ContextStateDataSchema.Type; ≡ { readonly contextWindow: number; readonly inputTokens: number; readonly utilizationPercent: number; }`
 - `countLines` — `function countLines: (text: string) => number`
-- `CredentialSwitchSchema` — `const CredentialSwitchSchema: Union<readonly [Struct<{ readonly kind: Literal<"decline-route">; readonly provider: Literals<readonly ["openai", "anthropic", "google", "xai", "deepseek", "moonshot", "dashscope", "minimax", "glm", "meta", "kimiCode"]>; readonly route: Literals<("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[]>; }>, Struct<{ readonly kind: Literal<"new-key">; readonly provider: Literals<readonly ["openai", "anthropic", "google", "xai", "deepseek", "moonshot", "dashscope", "minimax", "glm", "meta", "kimiCode"]>; }>]>`
 - `DASHSCOPE_REGION_SETTING` — `const DASHSCOPE_REGION_SETTING: { readonly description: "Use the China region endpoint instead of the international one. Display name switches to \"Bailian\"."; readonly key: "dashscope.useChina"; readonly provider: "dashscope"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Qwen China region (Bailian)"; }`
 - `DatabaseAggregateClosed` — `class DatabaseAggregateClosed extends Schema.TaggedError<DatabaseAggregateClosed>("DatabaseAggregateClosed") { constructor: new (props: { readonly _tag?: "DatabaseAggregateClosed" | undefined; readonly aggregateId: RunId; }, options?: MakeOptions | undefined) => DatabaseAggregateClosed; static: ; instance: aggregateId: RunId; message: string }`
 - `DEBUG_MODE_SETTING` — `const DEBUG_MODE_SETTING: { readonly description: "Show debug entries and full tool payloads in task transcripts."; readonly key: "logger.debugMode"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Verbose transcript"; }`
@@ -193,7 +192,6 @@ Exports: 282
 - `RequestShowInstructionPayload` — `interface RequestShowInstructionPayload { key: string; message: string; }`
 - `resolveBypass` — `function resolveBypass: (source: ApprovalGrantSource, runId: RunId, kind: ApprovalBypassKind) => ApprovalBypasser | null`
 - `ResponseCut` — `type ResponseCut = typeof ResponseCutSchema.Type; ≡ "content-filter" | "length"`
-- `ResumeRefusalSchema` — `const ResumeRefusalSchema: Union<readonly [Struct<{ readonly kind: Literal<"finished">; }>, Struct<{ readonly kind: Literal<"unusableCheckpoint">; }>, Struct<{ readonly cause: String; readonly kind: Literal<"earlierBuild">; }>, Struct<{ readonly cause: String; readonly kind: Literal<"pluginUnavailable">; readonly plugin: String; }>, Struct<{ readonly kind: Literal<"notResumable">; }>]>`
 - `RetryRequest` — `type RetryRequest = typeof RetryRequestSchema.Type; ≡ { readonly credentialSwitch: null | { readonly kind: "decline-route"; readonly provider: ApiKeyProviderId; readonly route: "chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription"; } | { readonly kind: "new-key"; readonly provider: ApiKeyProviderId; }; readonly failure: ModelFailure; readonly model: string; }`
 - `rollupOf` — `function rollupOf: (children: readonly RunView[], below?: (child: RunView) => { readonly finished: number; readonly kinds: { readonly agent: number; readonly process: number; readonly script: number; }; readonly running: number; readonly total: number; }) => { readonly finished: number; readonly kinds: { readonly agent: number; readonly process: number; readonly script: number; }; readonly running: number; readonly total: number; }`
 - `RUN_OUTCOME` — `const RUN_OUTCOME: { readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }`

@@ -309,14 +309,6 @@ interface AppStateStore extends StateStore {
 }
 ```
 
-## assertNoParentTraversal
-
-Fail when a raw tool path contains a parent-directory segment.
-
-```ts
-const assertNoParentTraversal: (targetPath: string) => Effect<void, ToolError, never>
-```
-
 ## asToolError
 
 What a tool's own code threw, as the `ToolError` its call fails with: a
@@ -865,54 +857,6 @@ current version and schema, or `retired` for one its plugin retired
 
 ```ts
 type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>;
-```
-
-## getGitignoreMatcher
-
-Build the ignore matcher for `workspaceRoot` from its ignore policy files.
-The root is the caller's — the `WorkspaceFs` of the session the call works
-on — rather than whichever roots the calling fiber carries, so a listing
-and the policy that filters it name the same workspace. Read on every call:
-a process serves several projects, and each call should see the policy as
-it is on disk now.
-
-```ts
-const getGitignoreMatcher: (workspaceRoot: string | undefined) => Effect<GitignoreMatcher, PlatformError, FileSystem>
-```
-
-## GitignoreMatcher
-
-A workspace's ignore policy: how to list a pattern under a directory
-without what the policy hides, and the policy files it was read from. The
-matcher holds the workspace root its rules are written against, so a
-caller working in a subdirectory cannot apply them from the wrong base.
-Nothing outside the workspace is ignored. Rules match case on every
-platform, as git does with `core.ignorecase` off: on macOS and Windows,
-where git turns it on, `dist/` hides `dist` here and not `Dist`.
-
-```ts
-type GitignoreMatcher = {
-  /**
-   * What `FileSystem.glob` takes to list `pattern` under the absolute
-   * `directory`: the filter and the root it is written against. Inside the
-   * workspace that root is the workspace, so the walk never enters a
-   * directory the policy hides. Wildcards match names that start with `.`.
-   * Throws for a pattern that is absolute or has a `..` segment.
-   */
-  select: (
-    directory: string,
-    pattern: string,
-  ) => { filter: PathFilter.PathFilter; root: string };
-  /**
-   * The policy for a tool that reads ignore files itself (ripgrep), asked
-   * about the absolute `target`: the files, and the workspace root their
-   * rules are written against, which is the directory such a tool must run
-   * in. Undefined outside the workspace, and when there is no policy file.
-   */
-  filesFor: (
-    target: string,
-  ) => { ignoreFiles: readonly string[]; root: string } | undefined;
-};
 ```
 
 ## GlobalStorageFs

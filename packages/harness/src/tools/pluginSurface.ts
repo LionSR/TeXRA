@@ -52,8 +52,6 @@ export {
   type ToolCommand,
 } from '@tools/core/ToolTypes';
 export { errorResult, executed, type ToolAnswer } from '@tools/core/result';
-// The workspace's ignore policy.
-export { getGitignoreMatcher, type GitignoreMatcher } from '@tools/gitignore';
 // Asking the person for an edit, and the write of the approved content (a
 // conflict is the value, not a failure).
 export {
@@ -94,7 +92,6 @@ export {
   optionalInput,
 } from '@tools/core/inputSchema';
 export {
-  assertNoParentTraversal,
   resolveToolPath,
   type ToolPathCall,
   type ToolPathResolution,

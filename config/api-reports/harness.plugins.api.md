@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/plugins.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface.
 
-Exports: 137
+Exports: 134
 
 - `AgentTrace` — `interface AgentTrace { emit(event: AgentEvent): void; debug(message: string, options?: LogOptions): void; info(message: string, options?: LogOptions): void; warn(message: string, options?: LogOptions): void; error(message: string, options?: LogOptions): void; output(stream: ProcessOutputStream, text: string): void; openStream(kind: StreamKind): StreamHandle; openToolCard(log: ToolUseLog): ToolCardHandle; }`
 - `ApprovedEditConflictError` — `class ApprovedEditConflictError extends ToolError { constructor: new (path: string) => ApprovedEditConflictError; static: ; instance: cause: unknown; message: string; summary: string | undefined }`
@@ -13,7 +13,6 @@ Exports: 137
 - `AppSignals` — `class AppSignals extends Context.Service<AppSignals, { readonly emit: <K extends AppSignal>(signal: K, payload: AppSignalPayloads[K]) => void; readonly subscribe: Effect<Subscription<AppSignalEvent>, never, Scope>; }>("@texra-ai/worldline/AppSignals") { constructor: new (_: never) => AppSignals; static: layer: Layer<AppSignals, never, never>; instance:  }`
 - `AppState` — `class AppState extends Context.Service<AppState, AppStateStore>("@texra-ai/worldline/platform/AppState") { constructor: new (_: never) => AppState; static: layer: (store: StateStore) => Layer<AppState, never, never>; instance:  }`
 - `AppStateStore` — `interface AppStateStore extends StateStore { changes(keys: readonly string[]): Stream.Stream<void>; }`
-- `assertNoParentTraversal` — `const assertNoParentTraversal: (targetPath: string) => Effect<void, ToolError, never>`
 - `asToolError` — `const asToolError: (cause: unknown) => ToolError`
 - `BoundModel` — `interface BoundModel extends Binding { readonly modelId: string; readonly catalogEntry: ModelConfig; readonly backend: ModelBackend; readonly declinedRoutes: readonly DeclinableUsageRoute[]; readonly route: ModelRoute | { readonly kind: 'validation'; }; readonly automaticRetries: number; readonly textOnly: boolean; readonly plan?: string; readonly routes: readonly [ RoutePolicy, RoutePolicy ]; }`
 - `buildDiffHunks` — `function buildDiffHunks: (oldText: string, newText: string) => DiffHunks`
@@ -41,8 +40,6 @@ Exports: 137
 - `executed` — `function executed: (output: string, summary?: string | undefined) => Omit<{ readonly consumedFollowUps?: readonly string[] | undefined; readonly contextEdit?: undefined | { readonly from: number; readonly to: number; readonly with: string; }; readonly edits?: readonly { readonly lineChanges?: undefined | { readonly added: number; readonly removed: number; }; readonly path: string; readonly startLine?: number | undefined; }[] | undefined; readonly endTurn?: boolean | undefined; readonly facts?: readonly { readonly kind: string; readonly plugin: string; readonly value: Json; readonly version: number; }[] | undefined; readonly files?: readonly { readonly [x: string]: unknown; readonly bytes?: Uint8Array<ArrayBuffer> | undefined; readonly description?: string | undefined; readonly digest?: string | undefined; readonly mimeType: string; readonly path: string; }[] | undefined; readonly output?: string | undefined; readonly reuseKey?: string | undefined; readonly reusedFrom?: string | undefined; readonly status: "executed"; readonly submitsOutput?: true | undefined; readonly summary?: string | undefined; readonly userInstruction?: string | undefined; readonly value?: Json | undefined; }, "value">`
 - `FactKind` — `interface FactKind { readonly plugin: string; readonly kind: string; readonly version: number; readonly schema: Schema.Codec<unknown, unknown>; }`
 - `FactKinds` — `type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>; ≡ Readonly<Record<FactName, "retired" | FactKind>>`
-- `getGitignoreMatcher` — `const getGitignoreMatcher: (workspaceRoot: string | undefined) => Effect<GitignoreMatcher, PlatformError, FileSystem>`
-- `GitignoreMatcher` — `type GitignoreMatcher = { select: (directory: string, pattern: string) => { filter: PathFilter.PathFilter; root: string; }; filesFor: (target: string) => { ignoreFiles: readonly string[]; root: string; } | undefined; }; ≡ GitignoreMatcher`
 - `GlobalStorageFs` — `class GlobalStorageFs extends Context.Service<GlobalStorageFs, RootedFileSystem>("@texra-ai/worldline/platform/GlobalStorageFs") { constructor: new (_: never) => GlobalStorageFs; static: ; instance:  }`
 - `GlobalValues` — `class GlobalValues extends Context.Service<GlobalValues, CurrentValues>("@texra-ai/worldline/GlobalValues") { constructor: new (_: never) => GlobalValues; static: ; instance:  }`
 - `HostCapabilities` — `class HostCapabilities extends Context.Service<HostCapabilities, { readonly of: (storage: string) => ReadonlySet<string>; }>("@texra-ai/worldline/agent/HostCapabilities") { constructor: new (_: never) => HostCapabilities; static: ; instance:  }`
