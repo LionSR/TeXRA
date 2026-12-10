@@ -76,7 +76,7 @@ function statusKindForApproval(
   }
 }
 
-export function approvalQueueStatusKind(
+function approvalQueueStatusKind(
   kinds: Iterable<RequestKind>,
 ): ApprovalQueueStatusKind {
   let sawApproval = false;
@@ -129,8 +129,8 @@ interface StatusBarChrome {
    *  has no start time. */
   readonly turn: StatusBarTurnInput | undefined;
   readonly transientNotice: TransientNotice | undefined;
-  readonly approvalDepth: number;
-  readonly approvalKind: ApprovalQueueStatusKind;
+  /** The kinds of the requests waiting on the user, in queue order. */
+  readonly approvalKinds: readonly RequestKind[];
   /** The active model and its effective reasoning level (matching the desktop
    *  composer chip), omitted when no model is known yet. */
   readonly modelChip?: { readonly label: string; readonly compact: string };
@@ -660,9 +660,12 @@ export function buildStatusBarDisplay(
             slot: 'activeSubagent',
           }
         : undefined,
-      input.approvalDepth > 0
+      input.approvalKinds.length > 0
         ? {
-            text: formatResultCount(input.approvalDepth, input.approvalKind),
+            text: formatResultCount(
+              input.approvalKinds.length,
+              approvalQueueStatusKind(input.approvalKinds),
+            ),
             color: TONE_PAINT.warning.color,
             slot: 'approvalDepth',
           }
