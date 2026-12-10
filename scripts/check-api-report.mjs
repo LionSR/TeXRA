@@ -134,17 +134,117 @@ function printNode(node) {
   return printer.printNode(ts.EmitHint.Unspecified, node, scratch);
 }
 
-/** A synthesized type or signature node, printed in a stable order. */
-function printSorted(node) {
-  if (node == null) throw new Error('The checker could not print a type.');
-  const [sorted] = ts.transform(node, [sortedTypes]).transformed;
-  return printNode(sorted);
+/** The node kinds a public alias's shape can be matched by: a keyword, a
+ *  literal or a lone reference would rename every other use of it. */
+const isShape = (node) =>
+  ts.isUnionTypeNode(node) ||
+  ts.isIntersectionTypeNode(node) ||
+  ts.isTypeLiteralNode(node);
+
+/**
+ * A type written by the public alias that names it. The checker keeps an
+ * alias's name only where the type was declared through it; a type derived
+ * from a schema (`typeof RunSchema.Type`) has no alias to keep, so every
+ * signature that takes it would repeat its whole shape, and one added field
+ * would rewrite each of them. Each shape a public alias states prints as
+ * that alias's name, except in the alias's own line (`self`), which states
+ * the shape once.
+ */
+const namedShapes = (names, self) => (context) => {
+  const visit = (node) => {
+    if (isShape(node)) {
+      const name = names.get(printNode(node));
+      if (name !== undefined && name !== self)
+        return context.factory.createTypeReferenceNode(name);
+    }
+    return ts.visitEachChild(node, visit, context);
+  };
+  return visit;
+};
+
+/**
+ * `{ checker, print, text }`: `print(node, self)` prints a synthesized type
+ * or signature node in a stable order, with the shapes of the packages'
+ * public aliases (every entry's exported `type` declarations) written by
+ * name; `text(type, self)` prints a type the same way. A shape two aliases
+ * state names neither.
+ */
+function typePrinter(checker, aliases) {
+  const sorted = (node) => {
+    if (node == null) throw new Error('The checker could not print a type.');
+    return ts.transform(node, [sortedTypes]).transformed[0];
+  };
+  const owners = new Map();
+  for (const symbol of aliases) {
+    const shape = sorted(
+      checker.typeToTypeNode(
+        checker.getDeclaredTypeOfSymbol(symbol),
+        undefined,
+        FULL,
+      ),
+    );
+    if (!isShape(shape)) continue;
+    const key = printNode(shape);
+    owners.set(key, (owners.get(key) ?? new Set()).add(symbol.name));
+  }
+  const names = new Map(
+    [...owners]
+      .filter(([, owner]) => owner.size === 1)
+      .map(([key, owner]) => [key, [...owner][0]]),
+  );
+  const print = (node, self) =>
+    printNode(
+      ts.transform(sorted(node), [namedShapes(names, self)]).transformed[0],
+    );
+  return {
+    checker,
+    print,
+    text: (type, self) =>
+      print(checker.typeToTypeNode(type, undefined, FULL), self),
+  };
 }
 
-const typeText = (checker, type) =>
-  printSorted(checker.typeToTypeNode(type, undefined, FULL));
+/**
+ * The class a declaration extends, with its type arguments printed and its
+ * string arguments quoted: `Context.Service<ModelFetch, { ... }>("id")` for
+ * `Context.Service<ModelFetch, Shape>()('id')`. A base built by a dependency
+ * (a service, a tagged error) holds the declared shape in its type
+ * arguments, not in members of the class's own.
+ */
+function baseText(types, declaration) {
+  const clause = declaration.heritageClauses?.find(
+    (heritage) => heritage.token === ts.SyntaxKind.ExtendsKeyword,
+  );
+  const typeArguments = [];
+  const strings = [];
+  let node = clause?.types[0];
+  while (
+    node != null &&
+    !ts.isIdentifier(node) &&
+    !ts.isPropertyAccessExpression(node)
+  ) {
+    typeArguments.unshift(
+      ...(node.typeArguments ?? []).map((argument) =>
+        types.text(types.checker.getTypeFromTypeNode(argument)),
+      ),
+    );
+    if (ts.isCallExpression(node))
+      strings.unshift(
+        ...node.arguments
+          .filter(ts.isStringLiteralLike)
+          .map((argument) => JSON.stringify(argument.text)),
+      );
+    node = node.expression;
+  }
+  if (node == null) return undefined;
+  const generic =
+    typeArguments.length === 0 ? '' : `<${typeArguments.join(', ')}>`;
+  const called = strings.length === 0 ? '' : `(${strings.join(', ')})`;
+  return `${node.getText()}${generic}${called}`;
+}
 
-function describe(checker, symbol) {
+function describe(types, symbol) {
+  const { checker } = types;
   const { target, declaration, kind } = exportTarget(checker, symbol);
   if (declaration == null) return `unknown ${symbol.name}`;
   if (kind === 'interface' || kind === 'type' || kind === 'enum') {
@@ -159,7 +259,10 @@ function describe(checker, symbol) {
     if (kind !== 'type') return text;
     // An alias to a type the package does not export changes with that
     // type, so the report carries the resolved shape too.
-    const resolved = typeText(checker, checker.getDeclaredTypeOfSymbol(target));
+    const resolved = types.text(
+      checker.getDeclaredTypeOfSymbol(target),
+      symbol.name,
+    );
     return `${text} ≡ ${resolved}`;
   }
   if (kind === 'class') {
@@ -169,6 +272,15 @@ function describe(checker, symbol) {
         .filter(
           (member) =>
             member.name !== 'prototype' &&
+            // A member only a dependency declares (Effect's `pipe`, a
+            // schema class's `ast`) is that dependency's surface, which
+            // the base class below names.
+            (member.declarations ?? []).some(
+              (memberDeclaration) =>
+                !memberDeclaration
+                  .getSourceFile()
+                  .fileName.includes('/node_modules/'),
+            ) &&
             !(member.declarations ?? []).some(
               (memberDeclaration) =>
                 (ts.getCombinedModifierFlags(memberDeclaration) &
@@ -182,14 +294,14 @@ function describe(checker, symbol) {
           (member) =>
             // A symbol-keyed member's name carries the compilation's symbol
             // id (`__@iterator@127`), which shifts with any dependency.
-            `${member.name.replace(/^__@(.+)@\d+$/, '[$1]')}: ${typeText(checker, checker.getTypeOfSymbolAtLocation(member, declaration))}`,
+            `${member.name.replace(/^__@(.+)@\d+$/, '[$1]')}: ${types.text(checker.getTypeOfSymbolAtLocation(member, declaration))}`,
         )
         .toSorted();
     const staticType = checker.getTypeOfSymbol(target);
     const constructors = staticType
       .getConstructSignatures()
       .map((signature) =>
-        printSorted(
+        types.print(
           checker.signatureToSignatureDeclaration(
             signature,
             ts.SyntaxKind.ConstructorType,
@@ -200,10 +312,11 @@ function describe(checker, symbol) {
       );
     const statics = signatures(staticType);
     const instance = signatures(checker.getDeclaredTypeOfSymbol(target));
-    return `class ${symbol.name} { constructor: ${constructors.join(' | ')}; static: ${statics.join('; ')}; instance: ${instance.join('; ')} }`;
+    const base = baseText(types, declaration);
+    return `class ${symbol.name}${base === undefined ? '' : ` extends ${base}`} { constructor: ${constructors.join(' | ')}; static: ${statics.join('; ')}; instance: ${instance.join('; ')} }`;
   }
   const type = checker.getTypeOfSymbolAtLocation(target, declaration);
-  return `${kind} ${symbol.name}: ${typeText(checker, type)}`;
+  return `${kind} ${symbol.name}: ${types.text(type)}`;
 }
 
 /** The declaration an export names, and its kind. */
@@ -264,8 +377,8 @@ function docText(checker, target) {
 
 /** An export's declaration as written, without bodies: a function's
  *  signature, a class's heading, a constant's declared or inferred type. */
-function declarationText(checker, symbol) {
-  const { target, declaration, kind } = exportTarget(checker, symbol);
+function declarationText(types, symbol) {
+  const { target, declaration, kind } = exportTarget(types.checker, symbol);
   if (declaration == null) return `unknown ${symbol.name}`;
   const upTo = (node) =>
     declaration
@@ -286,11 +399,8 @@ function declarationText(checker, symbol) {
   const type =
     ts.isVariableDeclaration(declaration) && declaration.type != null
       ? declaration.type.getText()
-      : checker.typeToString(
-          checker.getTypeOfSymbolAtLocation(target, declaration),
-          undefined,
-          ts.TypeFormatFlags.NoTruncation |
-            ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope,
+      : types.text(
+          types.checker.getTypeOfSymbolAtLocation(target, declaration),
         );
   return `const ${symbol.name}: ${type}`;
 }
@@ -309,7 +419,7 @@ function moduleDocText(sourceFile) {
 }
 
 /** The module comment and each export's heading, TSDoc and declaration. */
-const referenceText = (checker, sourceFile, entry, source, exports) => {
+const referenceText = (types, sourceFile, entry, source, exports) => {
   const intro = moduleDocText(sourceFile);
   return [
     `# \`${entry}\``,
@@ -317,14 +427,17 @@ const referenceText = (checker, sourceFile, entry, source, exports) => {
     `<!-- Generated from \`${source}\` by \`npm run docgen\`; do not edit. -->`,
     ...(intro === '' ? [] : ['', intro]),
     ...exports.flatMap((symbol) => {
-      const doc = docText(checker, exportTarget(checker, symbol).target);
+      const doc = docText(
+        types.checker,
+        exportTarget(types.checker, symbol).target,
+      );
       return [
         '',
         `## ${symbol.name}`,
         ...(doc === '' ? [] : ['', doc]),
         '',
         '```ts',
-        declarationText(checker, symbol),
+        declarationText(types, symbol),
         '```',
       ];
     }),
@@ -351,17 +464,34 @@ function apiReports(rootDir) {
     { ...options, noEmit: true },
   );
   const checker = program.getTypeChecker();
+  const exported = new Map(
+    list.map(({ file }) => [
+      file,
+      checker
+        .getExportsOfModule(
+          checker.getSymbolAtLocation(program.getSourceFile(file)),
+        )
+        // English order on every machine: the report is committed, and
+        // the default locale follows `LANG` (Czech sorts `ch` after `h`).
+        .toSorted((left, right) => left.name.localeCompare(right.name, 'en')),
+    ]),
+  );
+  const types = typePrinter(
+    checker,
+    new Set(
+      [...exported.values()]
+        .flat()
+        .map((symbol) => exportTarget(checker, symbol))
+        .filter(({ kind }) => kind === 'type')
+        .map(({ target }) => target),
+    ),
+  );
   return new Map(
     list.flatMap(({ name, subpath, file, report, reference }) => {
       const sourceFile = program.getSourceFile(file);
-      const moduleSymbol = checker.getSymbolAtLocation(sourceFile);
-      const exports = checker
-        .getExportsOfModule(moduleSymbol)
-        // English order on every machine: the report is committed, and
-        // the default locale follows `LANG` (Czech sorts `ch` after `h`).
-        .toSorted((left, right) => left.name.localeCompare(right.name, 'en'));
+      const exports = exported.get(file);
       const lines = exports.map((symbol) =>
-        reportLine(symbol.name, describe(checker, symbol)),
+        reportLine(symbol.name, describe(types, symbol)),
       );
       const entry = subpath === '.' ? name : `${name}/${subpath.slice(2)}`;
       const source = path.relative(rootDir, file);
@@ -379,7 +509,7 @@ function apiReports(rootDir) {
             '',
           ].join('\n'),
         ],
-        [reference, referenceText(checker, sourceFile, entry, source, exports)],
+        [reference, referenceText(types, sourceFile, entry, source, exports)],
       ];
     }),
   );

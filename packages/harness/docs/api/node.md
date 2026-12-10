@@ -352,7 +352,7 @@ provider whose key a child agent CLI authenticates with itself. Windows
 matches variable names case-insensitively, as its environment does.
 
 ```ts
-const inheritedEnv: (keep?: "openai" | "anthropic" | "google" | "xai" | "deepseek" | "moonshot" | "dashscope" | "minimax" | "glm" | "meta" | "kimiCode" | undefined) => Effect<Record<string, string>, never, never>
+const inheritedEnv: (keep?: "anthropic" | "dashscope" | "deepseek" | "glm" | "google" | "kimiCode" | "meta" | "minimax" | "moonshot" | "openai" | "xai" | undefined) => Effect<Record<string, string>, never, never>
 ```
 
 ## INPUT_HISTORY_LIMIT
@@ -522,7 +522,7 @@ checkout) under the machine git environment, with `env` added over it and
 the process could not run; a non-zero exit is the caller's to word.
 
 ```ts
-const machineGit: (args: readonly string[], options?: { readonly cwd?: string | undefined; readonly env?: Readonly<Record<string, string>> | undefined; readonly input?: string | undefined; } | undefined) => Effect<{ stdout: string; stderr: string; code: ExitCode; }, PlatformError, ChildProcessSpawner>
+const machineGit: (args: readonly string[], options?: undefined | { readonly cwd?: string | undefined; readonly env?: Readonly<Record<string, string>> | undefined; readonly input?: string | undefined; }) => Effect<{ code: ExitCode; stderr: string; stdout: string; }, PlatformError, ChildProcessSpawner>
 ```
 
 ## meansAbsent

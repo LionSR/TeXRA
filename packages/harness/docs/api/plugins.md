@@ -1258,7 +1258,7 @@ beside its runs. Neither is in the repository, so a cloned project brings
 none.
 
 ```ts
-const memoryFolders: (roots: Pick<WorkspaceRoots, "storage" | "storageRoot">) => { readonly user: MemoryFolder; readonly project: MemoryFolder; }
+const memoryFolders: (roots: Pick<WorkspaceRoots, "storage" | "storageRoot">) => { readonly project: MemoryFolder; readonly user: MemoryFolder; }
 ```
 
 ## ModelRetryGate
@@ -1325,7 +1325,7 @@ on). A background child stops after its cycle too, but a delivery or a
 message resumes it, so a result sent to it as a follow-up arrives.
 
 ```ts
-const noLaterTurn: (run: Pick<ToolRun, "toolPolicy" | "entry">) => boolean
+const noLaterTurn: (run: Pick<ToolRun, "entry" | "toolPolicy">) => boolean
 ```
 
 ## nullishWithDefault
@@ -1762,7 +1762,7 @@ edit grant turned on meanwhile. An approve applies the file as the
 person left it: the approval's tool edit, else the proposal.
 
 ```ts
-const requestToolEditApproval: (request: ToolEditProposal) => Effect<ToolEditApprovalResult, DatabaseAggregateClosed | CellError, ToolContext>
+const requestToolEditApproval: (request: ToolEditProposal) => Effect<ToolEditApprovalResult, CellError | DatabaseAggregateClosed, ToolContext>
 ```
 
 ## resolveToolPath
@@ -1792,7 +1792,7 @@ the retry immediately and is the program's failure. Interruption stops both
 the active attempt and the backoff sleep.
 
 ```ts
-const retryTransientFetch: <T, E extends Error, R>(request: Effect<T, E, Scope | R>, options: RetryTransientFetchOptions<E>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>
+const retryTransientFetch: <T, E extends Error, R>(request: Effect<T, E, R | Scope>, options: RetryTransientFetchOptions<E>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>
 ```
 
 ## RetryTransientFetchOptions
@@ -1894,7 +1894,7 @@ Inspect one run-relative entry of run `runId`'s storage under
 own or an ancestor directory's.
 
 ```ts
-const runEntryUnder: (storageRoot: string, runId: string & Brand<"RunId">, relativePath: string) => Effect<RunStorageEntry, PlatformError, FileSystem>
+const runEntryUnder: (storageRoot: string, runId: RunId, relativePath: string) => Effect<RunStorageEntry, PlatformError, FileSystem>
 ```
 
 ## RunHistoryInconsistent
@@ -2055,7 +2055,7 @@ type SessionPluginLayer = Layer.Layer<never, never, PluginHold>;
 Every read and write of a setting; see the module comment.
 
 ```ts
-const Settings: Readonly<{ readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; }>
+const Settings: Readonly<{ readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; }>
 ```
 
 ## SettingsStores
@@ -2696,7 +2696,7 @@ and otherwise with the request's own failure. Defects and interruption are
 not converted into request failures.
 
 ```ts
-const withRequestTimeout: <T, E, R>(timeoutMs: number, request: Effect<T, E, Scope | R>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>
+const withRequestTimeout: <T, E, R>(timeoutMs: number, request: Effect<T, E, R | Scope>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>
 ```
 
 ## WorkspaceFs
