@@ -25,8 +25,9 @@ import { runTerminalCommand } from './setupTerminalRunner';
 
 export const vscodeSetupPlatform: SetupPlatformShape = {
   commands: {
-    invoke: (commandId, ...args) =>
-      executeVscodeCommand<unknown>(commandId, ...args).pipe(
+    invoke: (commandId) =>
+      executeVscodeCommand<unknown>(commandId).pipe(
+        Effect.asVoid,
         Effect.mapError((cause) =>
           hostFailed(
             'commands.invoke',
