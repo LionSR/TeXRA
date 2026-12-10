@@ -160,7 +160,7 @@ export const TaskTool: DefinedTool<TaskInput, PluginToolServices> = defineTool({
 
 Use it for work that stands on its own and that the person will follow or continue themselves: a second line of work they asked you to open, or something that should go on after this conversation ends. Use \`agent\` for a piece of your own job whose result you need: a task's result is not sent to you.
 
-The call returns \`{ runId }\` as soon as the task exists. It is a task of this project, in your working directory unless you give it another: it asks the person for its own approvals, starting from the ones they have given you, and you can look at it, wait for it or message it with \`executions\`. For a task under another folder's own history and settings, run \`texra tasks start --cwd <folder> --instruction <prompt>\` with your shell instead. Stopping you does not stop a task, and its spend is not counted in yours. It cannot be started from a one-shot run, which ends before the task could.`,
+The call returns \`{ runId }\` as soon as the task exists. It is a task of this project, in your working directory unless you give it another: it asks the person for its own approvals, starting from the ones they have given you, and you can look at it, wait for it or message it with \`executions\`. Stopping you does not stop a task, and its spend is not counted in yours. It cannot be started from a one-shot run, which ends before the task could.`,
   schema: TaskInputSchema,
   execute: (input: TaskInput) =>
     inRunSession((call) => taskCall(call, input)).pipe(
