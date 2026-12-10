@@ -384,7 +384,11 @@ export class ToolEditApprovalController {
   /** Approve as the Approve button does: the document as the user left it
    *  in this view goes with the decision, which applies it. */
   private approve(entry: StagedPreview, grant?: Grant): PreviewCall<void> {
-    return readBack(this.options.host, entry.preview, entry.proposedContent).pipe(
+    return readBack(
+      this.options.host,
+      entry.preview,
+      entry.proposedContent,
+    ).pipe(
       Effect.flatMap((content) => this.decide(entry.pending, grant, content)),
       Effect.andThen(Ref.set(entry.applied, true)),
     );

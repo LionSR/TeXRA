@@ -54,7 +54,11 @@ export const vscodeToolEditApprovalHost = (
      *  it outlives the files removed under the diff. If it cannot move, the
      *  diff and its files stay, so the user's text is not lost, and the
      *  failure goes to the caller's report. */
-    close: ({ request, originalPath, proposedPath, cleanup }, unapplied, warn) =>
+    close: (
+      { request, originalPath, proposedPath, cleanup },
+      unapplied,
+      warn,
+    ) =>
       (unapplied === undefined
         ? Effect.void
         : diffViewHost
