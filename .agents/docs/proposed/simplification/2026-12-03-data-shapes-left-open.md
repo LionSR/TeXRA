@@ -28,6 +28,10 @@ Held back: showing the chip only for a directory outside the project root
 needs the root in the run tab, and whether the chip should name any
 directory other than the project is the owner's call.
 
+Landed 2026-12-10: registration no longer stores the project folder for a
+run that names no directory, so `RunView.workingDirectory` is null for it
+and the chip shows only for a run that named one.
+
 ## 2. `TranscriptRowBase.verbose` copies the view's `debug` onto every row
 
 `packages/harness/src/shared/session/transcriptState.ts` (`open`); the one

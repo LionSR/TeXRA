@@ -115,7 +115,7 @@ const turnResponse = ({ handedDown, answer }: RunState): string => {
 };
 
 /** What a resume's activation rows read of the session. */
-type ActivationServices = SessionLog | SessionRoots | Approvals | RunRegistry;
+type ActivationServices = SessionLog | Approvals | RunRegistry;
 
 /** Why a run its rows never opened cannot be continued. */
 const NOT_RESUMABLE_MESSAGE =
@@ -173,7 +173,6 @@ const openRun = Effect.fn('toolUse.openRun')(function* (
   // The activation's rows are read in its publisher job, outside this fiber.
   const owners = Context.pick(
     SessionLog,
-    SessionRoots,
     Approvals,
   )(yield* Effect.context<ActivationServices>());
   const runs = yield* RunRegistry;
