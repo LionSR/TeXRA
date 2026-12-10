@@ -60,12 +60,19 @@ export const loadChatExportInput = Effect.fn('loadChatExportInput')(function* (
   ChatExportInputUnreadable | TraceUnavailable
 > {
   const records = session.records(id);
-  const [config, conversation, view] = yield* Effect.all(
-    [records.readConfig, records.readConversation, session.view.read([])],
-    { concurrency: 3 },
+  const [exists, config, conversation, view] = yield* Effect.all(
+    [
+      records.exists,
+      records.readConfig,
+      records.readConversation,
+      session.view.read([]),
+    ],
+    { concurrency: 4 },
   ).pipe(Effect.mapError(unreadable));
-  if (!config) return yield* new TraceUnavailable({ status: 'no_record' });
-  if (conversation.length === 0)
+  if (!exists) return yield* new TraceUnavailable({ status: 'no_record' });
+  // A run that is no agent conversation (a process or a background script)
+  // has no agent config: it holds no conversation this export writes.
+  if (!config || conversation.length === 0)
     return yield* new TraceUnavailable({ status: 'no_rows' });
 
   const run = view.runs.get(id);
