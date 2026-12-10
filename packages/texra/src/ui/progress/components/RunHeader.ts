@@ -23,11 +23,8 @@ import {
   truncateDeclarations,
 } from '@ui/styles/controlStyles';
 import { statusIndicatorStyles } from '@ui/styles/statusIndicatorStyles';
-import {
-  renderIconActionButton,
-  renderIconActionButtonParts,
-} from '@ui/wa/actionButtons';
-import { actionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
+import { renderIconActionButton } from '@ui/wa/actionButtons';
+import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import { inlineRenameField } from '@ui/wa/inlineRename';
 import { statusMark } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -36,8 +33,6 @@ import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
-import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
-import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
 import { RUN_MENU_ACTIONS, type RunMenuTarget } from '../constants';
@@ -389,21 +384,15 @@ export class RunHeader extends TexraElement {
           ]
         : []),
     ];
-    const menu = actionMenu(items);
-    const more = renderIconActionButtonParts({
-      id: 'headerMoreButton',
-      icon: ACTION_ICON.more,
-      slot: 'trigger',
-      label: 'Task actions',
+    return renderActionMenu({
+      trigger: {
+        id: 'headerMoreButton',
+        icon: ACTION_ICON.more,
+        label: 'Task actions',
+      },
+      items,
+      header: html`<div class="menu-status">${statusLabel}</div>`,
     });
-    return html`
-      <wa-dropdown placement="bottom-end" @wa-select=${menu.onSelect}>
-        ${more.button}
-        <div class="menu-status">${statusLabel}</div>
-        ${menu.items}
-      </wa-dropdown>
-      ${more.tooltip}
-    `;
   }
 
   private renderRunElapsed(run: RunView): TemplateResult | typeof nothing {

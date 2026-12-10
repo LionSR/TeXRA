@@ -28,8 +28,6 @@ import { repeat } from 'lit/directives/repeat.js';
 import '@awesome.me/webawesome/dist/components/callout/callout.js';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/divider/divider.js';
-import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
-import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports - shared webview
@@ -69,7 +67,7 @@ import './components/WelcomePage';
 import './components/RunHeader';
 import { editedProposal } from './proposalEdit';
 import { windowAction } from './windowAction';
-import { actionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
+import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
 
 registerTeXRAWebAwesomeIcons();
@@ -238,19 +236,10 @@ export class ProgressApp extends LitElement {
   private renderOverflow(): TemplateResult | typeof nothing {
     const items = this.windowItems();
     if (items.length === 0) return nothing;
-    const menu = actionMenu(items);
-    const more = renderIconActionButtonParts({
-      id: 'shell-more',
-      icon: ACTION_ICON.more,
-      slot: 'trigger',
-      label: 'More',
+    return renderActionMenu({
+      trigger: { id: 'shell-more', icon: ACTION_ICON.more, label: 'More' },
+      items,
     });
-    return html`
-      <wa-dropdown placement="bottom-end" @wa-select=${menu.onSelect}>
-        ${more.button} ${menu.items}
-      </wa-dropdown>
-      ${more.tooltip}
-    `;
   }
 
   /** The wide editor tab's left column: the drawer body, docked. Its

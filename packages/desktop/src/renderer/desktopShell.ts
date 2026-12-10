@@ -8,8 +8,6 @@
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import '@awesome.me/webawesome/dist/components/divider/divider.js';
-import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
-import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import { html, nothing, type TemplateResult } from 'lit';
 
 import { attentionOf, type SessionView } from '@texra-ai/worldline/schemas';
@@ -24,10 +22,9 @@ import type { IconName } from '@ui/wa/iconNames';
 import { runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
 import {
   renderIconActionButton,
-  renderIconActionButtonParts,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
-import { actionMenu } from '@ui/wa/actionMenu';
+import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import { inlineRenameField } from '@ui/wa/inlineRename';
 import '@ui/progress/components/PlanUsageMeters';
 import {
@@ -147,7 +144,7 @@ function projectSection(
   const idBase = `shell-project-${encodeURIComponent(key)}`;
   const collapsed = model.shell.collapsed.includes(key);
   const hasTasks = project.view.order.length > 0;
-  const menu = actionMenu([
+  const menuItems: readonly ActionMenuItem[] = [
     {
       icon: ACTION_ICON.add,
       label: 'New task',
@@ -164,15 +161,7 @@ function projectSection(
       label: 'Close project',
       activate: () => callbacks.onProjectAction(key, 'close'),
     },
-  ]);
-  // The menu trigger's tooltip goes after the dropdown: inside, it would
-  // land in the closed menu and never show.
-  const projectMenu = renderIconActionButtonParts({
-    id: `${idBase}-menu`,
-    icon: ACTION_ICON.more,
-    slot: 'trigger',
-    label: `Actions for ${name}`,
-  });
+  ];
   return html`
     <div
       class="shell-project-item ${active ? 'is-active' : ''}"
@@ -217,14 +206,15 @@ function projectSection(
               onClick: () => callbacks.onSelectProject(key),
             })
       }
-      <wa-dropdown
-        class="shell-project-menu"
-        placement="bottom-end"
-        @wa-select=${menu.onSelect}
-      >
-        ${projectMenu.button} ${menu.items}
-      </wa-dropdown>
-      ${projectMenu.tooltip}
+      ${renderActionMenu({
+        trigger: {
+          id: `${idBase}-menu`,
+          icon: ACTION_ICON.more,
+          label: `Actions for ${name}`,
+        },
+        items: menuItems,
+        className: 'shell-project-menu',
+      })}
     </div>
     ${
       hasTasks && !collapsed

@@ -37,11 +37,8 @@ import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { buttonStyles, formControlStyles } from '@ui/styles/controlStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { isActivationKey } from '@ui/wa/keyActivation';
-import {
-  renderIconActionButtonParts,
-  renderLabeledActionButton,
-} from '@ui/wa/actionButtons';
-import { actionMenu } from '@ui/wa/actionMenu';
+import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import { renderActionMenu } from '@ui/wa/actionMenu';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import type {
   ScriptCallView,
@@ -50,8 +47,6 @@ import type {
 import type { SessionView, RunId } from '@texra-ai/worldline/schemas';
 
 // Side-effect imports - register Web Awesome components
-import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
-import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 const scriptStageStyles = css`
@@ -205,28 +200,24 @@ export class ScriptStage extends LitElement {
     }
     const childId = call.childRunId;
     if (!call.stoppable || childId === undefined) return nothing;
-    const menu = actionMenu([
-      {
-        icon: ACTION_ICON.stop,
-        label: 'Stop this agent',
-        activate: () => this.stop(childId),
-      },
-    ]);
-    // The tooltip goes after the dropdown: inside, it would land in the
-    // closed menu and never show.
-    const more = renderIconActionButtonParts({
-      id: `more-${childId}`,
-      icon: ACTION_ICON.more,
-      slot: 'trigger',
-      label: 'More',
-    });
-    return html`<wa-dropdown
-        class="row-actions"
-        placement="bottom-end"
-        @click=${(event: Event) => event.stopPropagation()}
-        @wa-select=${menu.onSelect}
-        >${more.button}${menu.items}</wa-dropdown
-      >${more.tooltip}`;
+    return html`<span
+      class="row-actions"
+      @click=${(event: Event) => event.stopPropagation()}
+      >${renderActionMenu({
+        trigger: {
+          id: `more-${childId}`,
+          icon: ACTION_ICON.more,
+          label: 'More',
+        },
+        items: [
+          {
+            icon: ACTION_ICON.stop,
+            label: 'Stop this agent',
+            activate: () => this.stop(childId),
+          },
+        ],
+      })}</span
+    >`;
   }
 
   private renderCall(call: ScriptCallView): TemplateResult {
