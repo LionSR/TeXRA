@@ -163,8 +163,9 @@ export function renderProjectStarter(starter: {
           ? undefined
           : renderIconActionButton({
               icon: ACTION_ICON.dismiss,
+              id: 'dismissGettingStarted',
               label: 'Dismiss getting started for this session',
-              title: 'Dismiss for this session',
+              tooltip: 'Dismiss for this session',
               onClick: dismiss,
             }),
     })}
