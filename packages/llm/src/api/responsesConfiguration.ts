@@ -79,8 +79,7 @@ const effortOnly = (
  * the ChatGPT subscription's Codex backend.
  */
 function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
-  const { base, config, controls, spec, effort } = facts;
-  const { route, options } = spec;
+  const { base, config, controls, route, options, client, effort } = facts;
   const reasoning =
     config.reasoning === undefined
       ? null
@@ -104,7 +103,7 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
         continuationInheritsInstructions: false,
         // OpenAI documents no `tool_choice` for a namespaced function.
         supportsForcedToolChoice: false,
-        requestDialect: { kind: 'chatgpt', toolNamespace: spec.client.id },
+        requestDialect: { kind: 'chatgpt', toolNamespace: client.id },
         defaults: {
           maxOutputTokens: null,
           temperature: null,
@@ -212,7 +211,7 @@ const RESPONSES_ROUTES: {
   // MiniMax reasons only when asked, and omits the field otherwise; its
   // temperature range is (0, 1].
   minimax: (facts) => {
-    const { options } = facts.spec;
+    const { options } = facts;
     return vendorRoute(facts, {
       supportsForcedToolChoice: false,
       stores: false,
