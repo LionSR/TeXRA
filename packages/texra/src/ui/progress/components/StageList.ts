@@ -44,7 +44,6 @@ import { statusMark } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - progress view constants
-import { ELEMENT_IDS } from '../constants';
 
 // Local imports - progress view styles
 import { logStyles } from '../styles/logStyles';
@@ -72,10 +71,10 @@ import './TerminalOutput';
 import './ScriptStage';
 import type { TerminalOutput } from './TerminalOutput';
 
-const DEFAULT_TIMELINE_ITEM_WINDOW = 120;
-const TIMELINE_ITEM_WINDOW_STEP = 120;
-const DEFAULT_STAGE_ROW_WINDOW = 400;
-const STAGE_ROW_WINDOW_STEP = 400;
+/** The timeline items shown at first, and how many more each reveal shows. */
+const TIMELINE_ITEM_WINDOW = 120;
+/** The same for the rows of one stage or work group. */
+const STAGE_ROW_WINDOW = 400;
 const WINDOW_TRIM_STEP = 40;
 
 /**
@@ -161,14 +160,14 @@ export class StageList extends LitElement {
 
   /** Number of recent top-level timeline entries rendered, before the
    *  step {@link hiddenAbove} lets through. */
-  @state() private timelineItemWindow = DEFAULT_TIMELINE_ITEM_WINDOW;
+  @state() private timelineItemWindow = TIMELINE_ITEM_WINDOW;
 
   /** Number of recent rows rendered for each stage. Reassigned
    *  (never mutated in place) so the reactive update cycle picks up changes. */
   @state() private stageRowWindows = new Map<string, number>();
 
   /** Reference to the scroll container */
-  @query(`#${ELEMENT_IDS.LOG_CONTENT}`)
+  @query('#logContent')
   private scrollContainer?: HTMLElement;
 
   /** xterm renderer for terminal-mode runs; owns its own viewport. */
@@ -251,18 +250,19 @@ export class StageList extends LitElement {
   }
 
   private resetRenderWindows(): void {
-    this.timelineItemWindow = DEFAULT_TIMELINE_ITEM_WINDOW;
+    this.timelineItemWindow = TIMELINE_ITEM_WINDOW;
     this.stageRowWindows = new Map();
   }
 
   private renderRevealButton(options: {
     hiddenCount: number;
-    step: number;
     scope: string;
     kind: 'timeline' | 'rows';
     label: string;
   }): TemplateResult {
-    const revealCount = Math.min(options.hiddenCount, options.step);
+    const step =
+      options.kind === 'timeline' ? TIMELINE_ITEM_WINDOW : STAGE_ROW_WINDOW;
+    const revealCount = Math.min(options.hiddenCount, step);
     const suffix = pluralize(revealCount, options.label);
     return html`
       <div class="log-reveal-row">
@@ -281,16 +281,13 @@ export class StageList extends LitElement {
     rows: readonly TranscriptRow[],
     scope: string,
   ): TemplateResult {
-    const windowSize =
-      this.stageRowWindows.get(scope) ?? DEFAULT_STAGE_ROW_WINDOW;
-    const hiddenCount = hiddenAbove(rows.length, windowSize);
+    const hiddenCount = hiddenAbove(rows.length, this.rowWindow(scope));
     const visibleRows = hiddenCount > 0 ? rows.slice(hiddenCount) : rows;
 
     return html`${
       hiddenCount > 0
         ? this.renderRevealButton({
             hiddenCount,
-            step: STAGE_ROW_WINDOW_STEP,
             scope,
             kind: 'rows',
             label: 'message',
@@ -324,15 +321,18 @@ export class StageList extends LitElement {
     event.preventDefault();
     event.stopPropagation();
     if (kind === 'timeline') {
-      this.timelineItemWindow += TIMELINE_ITEM_WINDOW_STEP;
+      this.timelineItemWindow += TIMELINE_ITEM_WINDOW;
     } else {
-      const current =
-        this.stageRowWindows.get(scope) ?? DEFAULT_STAGE_ROW_WINDOW;
       this.stageRowWindows = new Map(this.stageRowWindows).set(
         scope,
-        current + STAGE_ROW_WINDOW_STEP,
+        this.rowWindow(scope) + STAGE_ROW_WINDOW,
       );
     }
+  }
+
+  /** How many of `scope`'s newest rows show. */
+  private rowWindow(scope: string): number {
+    return this.stageRowWindows.get(scope) ?? STAGE_ROW_WINDOW;
   }
 
   private visibleLayoutItems(): LayoutItem[] {
@@ -425,14 +425,14 @@ export class StageList extends LitElement {
         // Bounded like a stage's rows: a long turn opens on its recent
         // items, the rest behind the reveal control.
         const scope = `work:${work.id}`;
-        const windowSize =
-          this.stageRowWindows.get(scope) ?? DEFAULT_STAGE_ROW_WINDOW;
-        const hiddenCount = hiddenAbove(work.items.length, windowSize);
+        const hiddenCount = hiddenAbove(
+          work.items.length,
+          this.rowWindow(scope),
+        );
         return html`${
           hiddenCount > 0
             ? this.renderRevealButton({
                 hiddenCount,
-                step: STAGE_ROW_WINDOW_STEP,
                 scope,
                 kind: 'rows',
                 label: 'item',
@@ -516,16 +516,11 @@ export class StageList extends LitElement {
     // older call's place in the list stays, empty, until then.
     const scope = `stage:${node.stage.id}`;
     const cardRows = node.rows.filter((row) => cards.has(row.id));
-    const hiddenCount = Math.max(
-      0,
-      cardRows.length -
-        (this.stageRowWindows.get(scope) ?? DEFAULT_STAGE_ROW_WINDOW),
-    );
+    const hiddenCount = Math.max(0, cardRows.length - this.rowWindow(scope));
     return html`${
         hiddenCount > 0
           ? this.renderRevealButton({
               hiddenCount,
-              step: STAGE_ROW_WINDOW_STEP,
               scope,
               kind: 'rows',
               label: 'call',
@@ -599,11 +594,7 @@ export class StageList extends LitElement {
 
   override render(): TemplateResult {
     return html`
-      <div
-        id=${ELEMENT_IDS.LOG_CONTENT}
-        class="log-container"
-        @scroll=${this.handleScroll}
-      >
+      <div id="logContent" class="log-container" @scroll=${this.handleScroll}>
         ${this.renderLogContent()}
       </div>
     `;
@@ -638,7 +629,6 @@ export class StageList extends LitElement {
         hiddenCount > 0
           ? this.renderRevealButton({
               hiddenCount,
-              step: TIMELINE_ITEM_WINDOW_STEP,
               scope: 'timeline',
               kind: 'timeline',
               label: 'item',

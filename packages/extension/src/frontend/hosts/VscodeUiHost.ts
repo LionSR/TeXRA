@@ -35,15 +35,11 @@ const SHOW_OF_LEVEL: Record<
     vscode.window.showErrorMessage(message, options, ...items),
 };
 
-/** A button of an answerable message; the close affordance is the one VS
- *  Code also answers for Escape. */
-type MessageItem<T extends string> =
-  | T
-  | { readonly label: T; readonly isCloseAffordance?: boolean };
-
-/** What an answerable message takes, in VS Code's `MessageOptions` words. */
+/** What an answerable message takes, in VS Code's `MessageOptions` words:
+ *  its buttons' labels, and the one VS Code also answers for Escape. */
 interface MessageOptions<T extends string> {
-  readonly items: readonly MessageItem<T>[];
+  readonly items: readonly T[];
+  readonly closeLabel?: T;
   readonly detail?: string;
   readonly modal?: boolean;
 }
@@ -111,7 +107,8 @@ class VscodeUiHost implements Dialogs {
     return this.showMessage('warning', question.message, {
       detail: question.detail,
       modal: true,
-      items: [question.action, { label: 'Cancel', isCloseAffordance: true }],
+      items: [question.action, 'Cancel'],
+      closeLabel: 'Cancel',
     }).pipe(
       Effect.mapError(
         (failure) =>
@@ -154,21 +151,18 @@ class VscodeUiHost implements Dialogs {
     message: string,
     options: MessageOptions<T>,
   ): Effect.Effect<T | undefined, HostFailed> {
-    const items = options.items.map((item): vscode.MessageItem & { title: T } =>
-      typeof item === 'string'
-        ? { title: item }
-        : { title: item.label, isCloseAffordance: item.isCloseAffordance },
-    );
     return fromHost(`window.show ${level} message`, async () =>
       SHOW_OF_LEVEL[level](
         message,
         { detail: options.detail, modal: options.modal },
-        ...items,
+        ...options.items.map((title) => ({
+          title,
+          isCloseAffordance: title === options.closeLabel,
+        })),
       ),
     ).pipe(
-      Effect.map(
-        (selected) =>
-          items.find((item) => item.title === selected?.title)?.title,
+      Effect.map((selected) =>
+        options.items.find((item) => item === selected?.title),
       ),
     );
   }

@@ -38,8 +38,10 @@ type Options = Required<
 
 /** What every protocol case reads, computed once per bind. */
 export interface Facts {
-  /** The bind, over its route's config and with every option defaulted. */
-  readonly spec: BindSpec & { readonly options: Options };
+  /** The bind's options, every one defaulted. */
+  readonly options: Options;
+  readonly route: BindSpec['route'];
+  readonly client: BindSpec['client'];
   readonly config: ModelConfig;
   /** Requested model and deployment; a route addressed under another name overrides the model. */
   readonly base: {
@@ -86,8 +88,8 @@ function anthropicThinking(
 const CONFIGURE: {
   readonly [P in HttpProtocol]: (facts: Facts) => ConfigurationOf<P>;
 } = {
-  'anthropic-messages': ({ base, config, controls, spec }) => {
-    const choice = spec.options.reasoning;
+  'anthropic-messages': ({ base, config, controls, options }) => {
+    const choice = options.reasoning;
     return {
       ...base,
       protocol: 'anthropic-messages',
@@ -106,8 +108,8 @@ const CONFIGURE: {
     };
   },
   'openai-responses': responsesConfiguration,
-  'google-interactions': ({ base, controls, spec }) => {
-    const { effort } = spec.options.reasoning;
+  'google-interactions': ({ base, controls, options }) => {
+    const { effort } = options.reasoning;
     return {
       ...base,
       protocol: 'google-interactions',
@@ -117,7 +119,7 @@ const CONFIGURE: {
         // holds the conversation and each round sends only the new turn
         // (and background execution becomes reachable); off, every round
         // resends the full transcript and nothing is retained.
-        store: spec.options.serverState,
+        store: options.serverState,
         // A Gemini model without levels (2.5, budget-controlled) keeps the
         // level this route has always sent.
         thinkingLevel: Schema.is(ThinkingLevelSchema)(effort) ? effort : 'high',
@@ -191,7 +193,9 @@ export function configurationFor(spec: BindSpec): Result.Result<
       : [PLAN_ROUTES[route.plan].provider, route.plan];
   const onRoute = reasoningOnRoute(config, route);
   const configuration = CONFIGURE[protocol]({
-    spec: { ...spec, model: config, options },
+    options,
+    route,
+    client: spec.client,
     config,
     base: {
       requestedModel: config.id,

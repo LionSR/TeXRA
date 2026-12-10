@@ -207,11 +207,14 @@ interface ChatSessionControllerInit {
 
 /** How a submitted message ended: with the session (or a fresh run), or
  *  back in the input, naming why when there is a reason. */
-type MessageResult =
-  | { readonly kind: 'sent' }
-  | { readonly kind: 'returned'; readonly reason?: string };
+type MessageResult = { readonly kind: 'sent' } | Returned;
+type Returned = { readonly kind: 'returned'; readonly reason?: string };
 
 const SENT: MessageResult = Object.freeze({ kind: 'sent' });
+const returned = (reason?: string): Returned => ({
+  kind: 'returned',
+  ...(reason !== undefined ? { reason } : {}),
+});
 
 export function createChatSessionController(
   init: ChatSessionControllerInit,
@@ -719,31 +722,20 @@ export function createChatSessionController(
           })
           .pipe(
             Effect.match({
-              onFailure: (error) => ({
-                kind: 'refused' as const,
-                reason: requestErrorText(error),
-              }),
+              onFailure: (error) => returned(requestErrorText(error)),
               onSuccess: (value) => ({ kind: 'sent' as const, value }),
             }),
             // `match` recovers only the typed rejection; a defect is read the
             // way `SessionBridge` answers `Internal`: logged and worded.
-            Effect.catchCause(
-              Effect.fnUntraced(function* (cause) {
-                if (Cause.hasInterruptsOnly(cause)) {
-                  return { kind: 'interrupted' as const };
-                }
-                const reason = yield* reportRequestDefect(cause);
-                return { kind: 'defect' as const, reason };
-              }),
+            // Teardown mid-send is not a verdict on the message: it goes back
+            // to the input without a reason.
+            Effect.catchCause((cause) =>
+              Cause.hasInterruptsOnly(cause)
+                ? Effect.succeed(returned())
+                : Effect.map(reportRequestDefect(cause), returned),
             ),
           );
-        if (outcome.kind !== 'sent') {
-          // Teardown mid-send is not a verdict on the message: it goes back
-          // to the input without a reason.
-          return outcome.kind === 'interrupted'
-            ? { kind: 'returned' as const }
-            : { kind: 'returned' as const, reason: outcome.reason };
-        }
+        if (outcome.kind !== 'sent') return outcome;
         // The session continues the conversation for this message. A chat
         // of the service sees no resumes of its own, so it takes the root
         // up here; this session's chat takes it up as the view shows it.
@@ -795,10 +787,6 @@ export function createChatSessionController(
         sending,
         sendMessage(target, continuing, line, skills, mediaFiles, holdUntil),
       );
-    const returned = (reason?: string): MessageResult => ({
-      kind: 'returned',
-      ...(reason !== undefined ? { reason } : {}),
-    });
     const route = Effect.gen(function* () {
       if (session.exited) return returned();
       // The focused agent below the root takes the message.

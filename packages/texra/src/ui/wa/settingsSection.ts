@@ -156,14 +156,12 @@ export interface SettingsNumberRowOptions {
   /** Optional unit text rendered beside the input. */
   readonly unit?: string;
   /**
-   * What a cleared field means when no {@link onClear} takes it. Defaults to
-   * `true` (revert to the last committed value). `false` commits 0 through
-   * the normal step/clamp math, so a row with a positive `min` commits that
-   * minimum: for a setting where 0 is a meaningful value.
+   * What a cleared field means: `'revert'` (the default) shows the last
+   * committed value again; `'zero'` commits 0 through the normal step/clamp
+   * math, so a row with a positive `min` commits that minimum: for a setting
+   * where 0 is a meaningful value; a function resets the setting.
    */
-  readonly revertOnEmpty?: boolean;
-  /** Present when a cleared field resets the setting; it wins over `revertOnEmpty`. */
-  readonly onClear?: () => void;
+  readonly onEmpty?: 'revert' | 'zero' | (() => void);
   readonly onChange: (value: number) => void;
   /** The parent's acknowledgement generation: a bump repaints the saved
    *  value over a rejected edit even when the host rebroadcast it unchanged.
@@ -173,9 +171,7 @@ export interface SettingsNumberRowOptions {
 
 /**
  * Shared numeric settings row used by the catalog-bound rows and the
- * subscription section. Cleared input reverts to the last committed value by
- * default; `onClear` resets the setting instead, and `revertOnEmpty: false`
- * commits zero (or the minimum).
+ * subscription section. What cleared input does is `onEmpty`'s.
  * `onChange` receives the parsed, stepped, and clamped value. The visible label
  * is a real `<label for>` (see the toggle row for the accessibility rationale).
  */
@@ -212,11 +208,12 @@ export function renderSettingsNumberRow(
     if (typeof raw !== 'string' || raw.trim() === '') {
       // A number input reads empty for unparseable text too; only a field
       // the user emptied clears the setting.
-      if (options.onClear && !input.input.validity.badInput) {
-        options.onClear();
+      const { onEmpty = 'revert' } = options;
+      if (typeof onEmpty === 'function' && !input.input.validity.badInput) {
+        onEmpty();
         return;
       }
-      if (options.revertOnEmpty === false) {
+      if (onEmpty === 'zero') {
         commit(input, '0');
         return;
       }
