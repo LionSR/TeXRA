@@ -1,14 +1,12 @@
 /**
  * Staged copies for a tool edit's preview.
  *
- * Desktop and Extension both materialize the original and proposed file
- * contents on disk so a host-specific diff view (Electron IPC, vscode.diff)
- * can read them. Each request gets its own temp directory, which this module
- * creates, fills and removes; a host only shows and closes its view.
- *
- * The diff editor reads these files itself, so the host stages the caller's
- * raw bytes through the `FileSystem` service its run provides; the approval
- * controller runs the resulting Effect on its fiber.
+ * The approval controller materializes the original and proposed file
+ * contents on disk so a host's diff view (Electron IPC, vscode.diff) can
+ * read them. Each request gets its own temp directory, which this module
+ * creates, fills and removes. A host shows and closes its view; when the
+ * user's edits were not applied, the desktop host keeps the proposed copy
+ * and removes only the original.
  */
 
 import * as path from 'node:path';

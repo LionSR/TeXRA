@@ -11,11 +11,11 @@ import {
   Context,
   Schema,
 } from 'effect';
-import { afterEach, expect, vi } from 'vitest';
+import { expect, vi } from 'vitest';
 
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { RunIdSchema } from '@texra-ai/worldline/schemas';
-import { DesktopToolEditApprovalHost } from '@desktop/main/desktopToolEditApproval';
+import { desktopToolEditApprovalHost } from '@desktop/main/desktopToolEditApproval';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
 import { pathExists } from '@test/support/fsTestUtils';
@@ -29,10 +29,7 @@ import {
   sessionHandleOf,
   TestSession,
 } from '@test/support/testKernel';
-import {
-  ToolEditApprovalController,
-  type ToolEditPreview,
-} from '@texra/controllers/approval/ToolEditApprovalController';
+import { ToolEditApprovalController } from '@texra/controllers/approval/ToolEditApprovalController';
 import { requestToolEditApproval } from '@tools/approval/toolEditApproval';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -62,35 +59,33 @@ const review = Effect.gen(function* () {
   });
   const session = yield* sessionHandleOf(localSession);
   const roots = createFakeWorkspaceRoots({ workspaceRoot: '/workspace' });
-  /** One desktop window following the session's tool edits. */
-  const openWindow = (focused: boolean) =>
+  /** One focused desktop window following the session's tool edits. */
+  const openWindow = () =>
     Effect.sync(() => {
       const opened: string[] = [];
       const warnings: string[] = [];
-      // The previews the host staged, as each program produces one.
-      const staged: ToolEditPreview[] = [];
-      const host = new DesktopToolEditApprovalHost({
+      // The requests the controller staged, as a focused window shows each
+      // one's diff.
+      const staged: { proposedPath: string }[] = [];
+      const host = desktopToolEditApprovalHost({
         openPath: (filePath) =>
           Effect.sync(() => {
             opened.push(filePath);
           }),
         openBuildDisplay: () => Effect.void,
-        openDiff: () => Effect.void,
+        openDiff: (_originalPath, proposedPath) =>
+          Effect.sync(() => {
+            staged.push({ proposedPath });
+          }),
         closeDiff: () => Effect.void,
       });
-      const stageOnHost = host.stagePreview.bind(host);
-      vi.spyOn(host, 'stagePreview').mockImplementation((request, warn) =>
-        stageOnHost(request, warn).pipe(
-          Effect.tap((preview) => Effect.sync(() => staged.push(preview))),
-        ),
-      );
       const controller = new ToolEditApprovalController({
         host,
         notify: (level, message) =>
           Effect.sync(() => {
             if (level === 'warning') warnings.push(message);
           }),
-        focused: () => focused,
+        focused: () => true,
         session: localSession,
         roots,
       });
@@ -140,17 +135,13 @@ const review = Effect.gen(function* () {
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'desktop tool edit approval',
   (it) => {
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
-
     it.effect(
       'applies the proposed copy as the user left it when the window approves',
       () =>
         Effect.gen(function* () {
           const { onRuntime, openWindow, requestEdit, pendingRequestId } =
             yield* review;
-          const window = yield* openWindow(true);
+          const window = yield* openWindow();
           const result = yield* requestEdit;
           // Listed by the view and staged from the request's own content.
           yield* Effect.tryPromise(() =>
@@ -202,7 +193,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         Effect.gen(function* () {
           const { onRuntime, openWindow, requestEditTo, pendingRequestId } =
             yield* review;
-          const window = yield* openWindow(true);
+          const window = yield* openWindow();
           const result = yield* requestEditTo('\uFEFFbeta\n');
           yield* Effect.tryPromise(() =>
             vi.waitFor(() => expect(window.staged).toHaveLength(1), 10_000),
@@ -247,8 +238,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         Effect.gen(function* () {
           const { onRuntime, openWindow, requestEdit, pendingRequestId } =
             yield* review;
-          const answering = yield* openWindow(true);
-          const editing = yield* openWindow(false);
+          const answering = yield* openWindow();
+          const editing = yield* openWindow();
           const result = yield* requestEdit;
           yield* Effect.tryPromise(() =>
             vi.waitFor(() => {

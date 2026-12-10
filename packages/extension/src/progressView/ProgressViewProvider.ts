@@ -22,7 +22,7 @@ import {
   type FileLocation,
   type RunId,
 } from '@texra-ai/worldline/schemas';
-import { VscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
+import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
 import { openBuilt, type ShowBuilt } from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
@@ -226,7 +226,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         // content the diff editor shows, for each tool edit the session
         // where the runs run lists, until the view drops it or the window
         // goes.
-        toolEdits: new VscodeToolEditApprovalHost(showBuilt),
+        toolEdits: vscodeToolEditApprovalHost(showBuilt),
         focus: {
           now: () => vscode.window.state.focused,
           gained: Stream.suspend(() =>
