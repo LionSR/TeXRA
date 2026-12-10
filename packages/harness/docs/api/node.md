@@ -24,8 +24,10 @@ Node.js platform implementation and host building blocks for
   [`executeCommand`](#executecommand),
   [`executeOutsideProject`](#executeoutsideproject),
   [`probeVersion`](#probeversion),
-  [`writeFileAtomic`](#writefileatomic), and
-  [`readNormalizedFile`](#readnormalizedfile).
+  [`writeFileAtomic`](#writefileatomic),
+  [`readNormalizedFile`](#readnormalizedfile), and a workspace text
+  file's [`readEditorText`](#readeditortext) and
+  [`writeEditorText`](#writeeditortext).
 - **Diagnostics**: [`setLogSink`](#setlogsink) and [`LogSink`](#logsink)
   name where the log entries go, and
   [`effectDiagnosticsLayer`](#effectdiagnosticslayer) at which level.
@@ -108,6 +110,19 @@ The checked-out branch, or null when HEAD is detached or unreadable.
 function currentBranch(
   cwd: string,
 ): Effect.Effect<string | null, never, ChildProcessSpawner>
+```
+
+## EditorText
+
+A text file as an editor holds it: `text` has every line ending as LF and
+keeps a leading BOM, and `crlf` says whether the file writes its line
+endings as CRLF, which {@link writeEditorText} restores.
+
+```ts
+interface EditorText {
+  readonly text: string;
+  readonly crlf: boolean;
+}
 ```
 
 ## effectDiagnosticsLayer
@@ -757,6 +772,20 @@ deletion walkers, where a refused answer is the safe one.
 const readDirectoryTypedTolerant: (target: string) => Effect<(readonly [string, Type])[], PlatformError, FileSystem | Path>
 ```
 
+## readEditorText
+
+The file's bytes decoded as UTF-8, as an editor holds them
+({@link EditorText}). `FileSystem.readFileString` is not this: it decodes
+through a `TextDecoder`, which drops a leading UTF-8 BOM, and the editor
+then writes its buffer back without it.
+
+The caller passes the filesystem it reads from, so a rooted view answers for
+the paths inside its root and the process filesystem answers for the rest.
+
+```ts
+const readEditorText: (fs: FileSystem, target: string) => Effect<EditorText, PlatformError, never>
+```
+
 ## readHomeDirectory
 
 The user's home directory, read now, or why none resolves.
@@ -775,13 +804,7 @@ function readHomeDirectory(): Result.Result<
 
 ## readNormalizedFile
 
-The file's bytes decoded as UTF-8, with line endings normalized and a
-leading BOM kept. `FileSystem.readFileString` is not this -- it decodes
-through a `TextDecoder`, which drops a leading UTF-8 BOM, and the editor
-then writes its buffer back without it.
-
-The caller passes the filesystem it reads from, so a rooted view answers for
-the paths inside its root and the process filesystem answers for the rest.
+The text of {@link readEditorText}, for a reader that writes nothing back.
 
 ```ts
 const readNormalizedFile: (fs: FileSystem, target: string) => Effect<string, PlatformError, never>
@@ -873,10 +896,12 @@ const statIfPresent: (fs: FileSystem, target: string) => Effect<Info | undefined
 
 ## userShell
 
-The path of the person's shell: `ComSpec` on Windows, the shell Windows
-and a `shell: true` command start there (a `SHELL` there names a Git Bash
-or MSYS session, not the machine's), and `SHELL` elsewhere. Undefined when
-the variable is unset.
+The path of the person's shell, for a terminal they type in and a report
+of their setup. On Windows it is `ComSpec`, the shell Windows starts (a
+`SHELL` there names a Git Bash or MSYS session, not the machine's). On
+POSIX it is `SHELL`, else the account's passwd entry (a GUI app launchd
+starts inherits no `SHELL`). `undefined` when none names one. A command
+the harness runs uses `commandShell` instead.
 
 ```ts
 const userShell: Effect.Effect<string | undefined>
@@ -933,6 +958,24 @@ function workspaceRelativePath(
 ): string
 ```
 
+## writeEditorText
+
+Make the file at `target` hold `text`, an editor's LF text: written with
+CRLF line endings when the file it replaces had them (`existing`, as
+{@link readEditorText} read it; `null` for a new file, whose directory
+exists). The text is staged beside the file and renamed over it through
+`fs`, so a write that fails partway leaves the file as it was, a rooted
+view confines the file's real path as well as the one named, and an
+existing file is replaced where a symlink points, with the mode it had.
+
+Every write of a workspace file on someone's word goes through this: an
+approved edit of a run and a person's save. The caller holds the file's
+write lane around its read and this write.
+
+```ts
+const writeEditorText: (fs: FileSystem, target: string, text: string, existing: EditorText | null) => Effect<void, PlatformError, never>
+```
+
 ## writeFileAtomic
 
 Crash-safe replace, delegated to `write-file-atomic` rather than
@@ -940,7 +983,8 @@ re-derived: it stages under a name
 unique across processes and threads, fsyncs, preserves an existing
 target's mode and ownership, and resolves the target's real path so a
 symlinked target is replaced where it points. For durable state a torn
-file would make unreadable on resume; not for workspace files.
+file would make unreadable on resume. A workspace file is replaced through
+its own view instead ({@link writeEditorText}), which keeps it confined.
 
 ```ts
 const writeFileAtomic: (target: string, data: Uint8Array<ArrayBufferLike>) => Effect<void, PlatformError, never>
