@@ -197,7 +197,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       if (heldUntilWired) heldUntilWired = [];
       else spawn(routing(resetForNewDocument), { startImmediately: true });
     },
-    showDiscardDialog: host.showDiscardDialog,
+    confirmDiscard: host.confirmDiscard,
     isFatalShutdownRequested: isFatalDesktopShutdownRequested,
     clearContinueQuitAfterWindowClose: hooks.cancelPendingQuit,
   });

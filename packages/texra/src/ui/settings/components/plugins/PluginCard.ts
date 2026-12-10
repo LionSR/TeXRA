@@ -173,7 +173,9 @@ export class PluginCard extends TexraElement {
     });
   }
 
-  private pluginAction(action: PluginActionMessage['action']): void {
+  private pluginAction(
+    action: Extract<PluginActionMessage, { readonly name: unknown }>['action'],
+  ): void {
     if (this.row.kind !== 'installed') return;
     postToHost({
       command: SETTINGS_VIEW_COMMANDS.PLUGIN_ACTION,
@@ -190,7 +192,7 @@ export class PluginCard extends TexraElement {
     switch (action.kind) {
       case 'guide':
         return nothing;
-      case 'command':
+      case 'install':
         return renderLabeledActionButton({
           id: `plugin-install-btn-${item.id}`,
           icon: ACTION_ICON.runInTerminal,
@@ -249,7 +251,7 @@ export class PluginCard extends TexraElement {
     // marketplace), demote auxiliary buttons (Sign in, Open install page)
     // to secondary styling.
     const hasPrimaryInstallAction = setup.installActions.some(
-      (action) => action.kind === 'command' || action.kind === 'extension',
+      (action) => action.kind === 'install' || action.kind === 'extension',
     );
     const auxiliaryKind = hasPrimaryInstallAction ? 'secondary' : 'primary';
 

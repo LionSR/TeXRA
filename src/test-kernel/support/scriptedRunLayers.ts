@@ -281,7 +281,6 @@ export function testAgentRun(
     steps,
     scope,
     ...testRunTools(),
-    finalToolName: null,
     script: null,
     awaitedCalls: Semaphore.makeUnsafe(Number.MAX_SAFE_INTEGER),
     ...over,
@@ -301,8 +300,6 @@ export interface ScriptedRunInit {
   readonly parentId?: RunId | null;
   /** Headless: the run stops after one turn instead of waiting for input. */
   readonly stopAfterCycle?: boolean;
-  /** The terminal structured-output tool, when the run has one. */
-  readonly finalToolName?: string | null;
   readonly mediaFiles?: readonly string[];
   /** A script run: what it runs is its call, not a prompt. */
   readonly scriptCall?: (typeof AgentConfigSchema.Encoded)['script'];
@@ -333,7 +330,6 @@ export function agentRunTestLayer(init: ScriptedRunInit) {
           config,
           toolPolicy: { stopAfterCycle: init.stopAfterCycle === true },
           ...testRunTools(tools),
-          finalToolName: init.finalToolName ?? null,
           entry: {
             ...testEntry(init.runId, config, init.resume),
             parent: init.parentId ?? null,

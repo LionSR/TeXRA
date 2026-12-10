@@ -90,7 +90,12 @@ export class ProgressApp extends LitElement {
   };
 
   private toggleDrawer = (): void => {
-    this.dispatchEvent(SessionUiEvents.surface({ kind: 'toggleDrawer' }));
+    this.dispatchEvent(
+      SessionUiEvents.surface({
+        kind: 'drawer',
+        open: !(this.surface?.drawerOpen ?? false),
+      }),
+    );
   };
 
   /** The window's own items: pop the view out or back. The New-task header shows them in its menu; a run's header

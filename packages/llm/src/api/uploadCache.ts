@@ -158,7 +158,6 @@ export const filesApiUploads = Effect.fn('llm.uploads')(function* (
       return yield* new ModelError({
         kind: 'provider-rejection',
         message: `${provider.providerName} returned an upload without a usable file id.`,
-        model: provider.model,
         cause: parsed.failure,
       });
     return parsed.success;

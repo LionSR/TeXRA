@@ -44,7 +44,6 @@ import {
   type RunEnd,
   type RunId,
   type SubagentProgressNotify,
-  type SubagentProgressUpdate,
   ToolError,
   type ToolResult,
   type ToolResultPayload,
@@ -85,28 +84,13 @@ export const ChildReturnsSchema = Schema.Union([
  *  {@link ChildReturnsSchema}'s value. */
 type ChildAnswer = ToolAnswer<typeof ChildReturnsSchema.Encoded>;
 
-/** One compact line per child progress update, for an awaited child: the
- *  call streams it to its card. */
-function describeSubagentProgress(
-  agentName: string,
-  update: SubagentProgressUpdate,
-): string {
-  switch (update.kind) {
-    case 'started':
-      return `Subagent '${agentName}' started`;
-    case 'plan':
-      return `Subagent '${agentName}' plan: ${update.objective}`;
-    case 'overview':
-      return `Subagent '${agentName}': ${update.toolCallCount} tool calls, ${update.filesChanged} files changed`;
-  }
-}
-
-/** Prints an awaited child's progress on its call's card: transient text,
- *  never a row of the run. The child's own run is where its progress is kept. */
+/** Prints an awaited child's progress on its call's card, one line per
+ *  phrase: transient text, never a row of the run. The child's own run is
+ *  where its progress is kept. */
 export const printSubagentProgress =
   (agentName: string, emit: (text: string) => void) =>
-  (update: SubagentProgressUpdate): void =>
-    emit(`${describeSubagentProgress(agentName, update)}\n`);
+  (phrase: string): void =>
+    emit(`Subagent '${agentName}' ${phrase}\n`);
 
 /** The JSON Schema a child's structured output must match, from the `schema`
  *  its call named; a call that named none has none. */

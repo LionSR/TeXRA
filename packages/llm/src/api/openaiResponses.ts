@@ -227,7 +227,6 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
       );
       yield* Ref.update(learned, (known) => ({
         ...known,
-        model: response.model,
         operation: remoteOperation(origin, response.id),
       }));
       if (
@@ -299,14 +298,6 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
                     parts,
                     assembly.step,
                   )).flat();
-                  const identified = turnEvents.find(
-                    (turnEvent) => turnEvent.kind === 'identified',
-                  );
-                  if (identified?.kind === 'identified')
-                    yield* Ref.update(learned, (known) => ({
-                      ...known,
-                      model: identified.returnedModel ?? undefined,
-                    }));
                   // Only the completion below reports the terminal snapshot.
                   // A step emits identities and deltas, never a result.
                   return finishes(parts) ? [] : turnEvents;
@@ -318,9 +309,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
               assembly.complete,
               (result): TurnEvent => ({ kind: 'completed', result }),
             );
-            return Stream.concat(progress, Stream.fromEffect(completion)).pipe(
-              Stream.mapError(assembly.enrich),
-            );
+            return Stream.concat(progress, Stream.fromEffect(completion));
           }),
         ),
     },

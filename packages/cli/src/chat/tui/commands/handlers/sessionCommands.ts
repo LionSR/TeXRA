@@ -255,7 +255,7 @@ export function sessionContributions(): SlashCommand[] {
       name: 'compact',
       description: 'Request context compaction',
       category: 'session',
-      echo: 'ifPersists',
+      echo: true,
       handler: (_remainder, context) =>
         requestCliSessionCompaction(context.runSession),
     },
@@ -263,14 +263,14 @@ export function sessionContributions(): SlashCommand[] {
       name: 'fork',
       description: 'Fork this conversation into a new task',
       category: 'session',
-      echo: 'ifPersists',
+      echo: true,
       handler: (_remainder, context) => forkCliTask(context),
     },
     {
       name: 'rename',
       description: 'Rename the current task',
       category: 'session',
-      echo: 'ifPersists',
+      echo: true,
       handler: (remainder, context) =>
         renameCliTask(context.runSession, remainder),
     },
@@ -279,7 +279,6 @@ export function sessionContributions(): SlashCommand[] {
       description: 'Exit texra',
       aliases: ['quit'],
       category: 'session',
-      echo: 'never',
       handler: (_remainder, context) =>
         Effect.sync(() => {
           // Deliberately does NOT interrupt: the graceful teardown owns
