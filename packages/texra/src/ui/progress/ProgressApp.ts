@@ -68,6 +68,7 @@ import './components/ProjectStarter';
 import './components/WelcomePage';
 import './components/RunHeader';
 import { editedProposal } from './proposalEdit';
+import { windowAction } from './windowAction';
 import { actionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
 
@@ -101,23 +102,9 @@ export class ProgressApp extends LitElement {
   /** The window's own items: pop the view out or back. The New-task header shows them in its menu; a run's header
    *  appends them to the run's. An embedded shell's host owns its window. */
   private windowItems(): ActionMenuItem[] {
-    if (this.placement === 'embedded') return [];
-    const inEditor = this.placement === 'editor';
-    const host = (kind: 'popOut' | 'popBack') => () =>
-      this.dispatchEvent(SessionUiEvents.host({ kind }));
-    return [
-      inEditor
-        ? {
-            icon: 'backward-step',
-            label: 'Back to sidebar',
-            activate: host('popBack'),
-          }
-        : {
-            icon: 'picture-in-picture',
-            label: commandCatalogById['texra.openProgressViewInTab'].title,
-            activate: host('popOut'),
-          },
-    ];
+    return this.placement === 'embedded'
+      ? []
+      : [windowAction(this.placement, this)];
   }
 
   override render(): TemplateResult | typeof nothing {

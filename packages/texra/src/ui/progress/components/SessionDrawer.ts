@@ -16,7 +16,6 @@ import '@awesome.me/webawesome/dist/components/drawer/drawer.js';
 import type WaDrawer from '@awesome.me/webawesome/dist/components/drawer/drawer.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
-import { commandCatalogById } from '@texra/shared/commands/catalog';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
@@ -31,6 +30,7 @@ import {
 import type { SessionView } from '@texra-ai/worldline/schemas';
 import './RunTabs';
 import { renderTaskFilter, taskFilterStyles } from './taskFilter';
+import { windowAction } from '../windowAction';
 
 @customElement('session-drawer')
 export class SessionDrawer extends TexraElement {
@@ -87,16 +87,8 @@ export class SessionDrawer extends TexraElement {
     );
   };
 
-  private openInEditor = (): void => {
-    this.dispatchEvent(
-      SessionUiEvents.host({
-        kind: this.placement === 'editor' ? 'popBack' : 'popOut',
-      }),
-    );
-  };
-
   override render(): TemplateResult {
-    const inEditor = this.placement === 'editor';
+    const item = windowAction(this.placement, this);
     return html`
       <wa-drawer
         label="Tasks"
@@ -126,13 +118,11 @@ export class SessionDrawer extends TexraElement {
         </div>
         <div class="drawer-footer">
           ${renderLabeledActionButton({
-            icon: inEditor ? 'backward-step' : 'picture-in-picture',
-            text: inEditor
-              ? 'Back to sidebar'
-              : commandCatalogById['texra.openProgressViewInTab'].title,
+            icon: item.icon,
+            text: item.label,
             kind: 'ghost',
             className: 'is-row',
-            onClick: this.openInEditor,
+            onClick: item.activate,
           })}
         </div>
       </wa-drawer>
