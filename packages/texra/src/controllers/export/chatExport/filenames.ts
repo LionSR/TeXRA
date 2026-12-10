@@ -1,5 +1,7 @@
 /** Descriptive filename generation for chat exports. */
 
+import { getModelLabel } from '@texra-ai/worldline/schemas';
+
 /**
  * Minimal fields these generators read. `ChatExportInput` satisfies this
  * structurally, so callers pass either the full input or an ad-hoc object of
@@ -12,7 +14,8 @@ interface ExportFilenameInput {
 
 /**
  * Generate a descriptive filename for the export.
- * Example: `texra-chat-2026-03-05-research-claude-sonnet.md`
+ * Example: `texra-chat-2026-03-05-research-claude-opus-5-5.md`: the model
+ * as its catalog label names it, without the effort the stored id carries.
  */
 export function generateExportFilename(
   input: ExportFilenameInput,
@@ -30,10 +33,7 @@ export function generateExportFilename(
     parts.push(sanitizeFilename(input.config.label));
   }
   if (input.config.model) {
-    const shortModel = input.config.model
-      .replace(/[-_]\d+[-_]\d+.*$/, '')
-      .replace(/[-_]\d{8}$/, '');
-    parts.push(sanitizeFilename(shortModel));
+    parts.push(sanitizeFilename(getModelLabel(input.config.model)));
   }
 
   return `${parts.join('-')}.${extension}`;
