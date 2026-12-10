@@ -35,6 +35,7 @@ export const planUsageOf = (
           name: window.name,
           percentUsed: window.percentUsed,
           resetAt: window.resetAt,
+          windowMinutes: window.windowMinutes,
         })),
       };
     case 'failed':
