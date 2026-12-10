@@ -165,8 +165,8 @@ const namedShapes = (names, self) => (context) => {
 /**
  * `{ checker, print, text }`: `print(node, self)` prints a synthesized type
  * or signature node in a stable order, with the shapes of the packages'
- * public aliases (every entry's exported `type` declarations) written by
- * name; `text(type, self)` prints a type the same way. A shape two aliases
+ * public aliases (`{ name, target }` for every entry's exported `type`
+ * declarations, `name` as exported) written by name; `text(type, self)` prints a type the same way. A shape two aliases
  * state names neither.
  */
 function typePrinter(checker, aliases) {
@@ -175,17 +175,17 @@ function typePrinter(checker, aliases) {
     return ts.transform(node, [sortedTypes]).transformed[0];
   };
   const owners = new Map();
-  for (const symbol of aliases) {
+  for (const { name, target } of aliases) {
     const shape = sorted(
       checker.typeToTypeNode(
-        checker.getDeclaredTypeOfSymbol(symbol),
+        checker.getDeclaredTypeOfSymbol(target),
         undefined,
         FULL,
       ),
     );
     if (!isShape(shape)) continue;
     const key = printNode(shape);
-    owners.set(key, (owners.get(key) ?? new Set()).add(symbol.name));
+    owners.set(key, (owners.get(key) ?? new Set()).add(name));
   }
   const names = new Map(
     [...owners]
@@ -205,42 +205,36 @@ function typePrinter(checker, aliases) {
 }
 
 /**
- * The class a declaration extends, with its type arguments printed and its
- * string arguments quoted: `Context.Service<ModelFetch, { ... }>("id")` for
- * `Context.Service<ModelFetch, Shape>()('id')`. A base built by a dependency
- * (a service, a tagged error) holds the declared shape in its type
- * arguments, not in members of the class's own.
+ * The class a declaration extends, as written, with each type argument
+ * printed and each string argument quoted:
+ * `Context.Service<ModelFetch, { ... }>()("id")`. A base built by a
+ * dependency (a service, a tagged error) holds the declared shape in its
+ * type arguments, not in members of the class's own.
  */
 function baseText(types, declaration) {
-  const clause = declaration.heritageClauses?.find(
-    (heritage) => heritage.token === ts.SyntaxKind.ExtendsKeyword,
-  );
-  const typeArguments = [];
-  const strings = [];
-  let node = clause?.types[0];
-  while (
-    node != null &&
-    !ts.isIdentifier(node) &&
-    !ts.isPropertyAccessExpression(node)
-  ) {
-    typeArguments.unshift(
-      ...(node.typeArguments ?? []).map((argument) =>
-        types.text(types.checker.getTypeFromTypeNode(argument)),
-      ),
+  const written = (node) => {
+    if (!ts.isCallExpression(node) && !ts.isExpressionWithTypeArguments(node))
+      return node.getText();
+    const typeArguments = (node.typeArguments ?? []).map((argument) =>
+      types.text(types.checker.getTypeFromTypeNode(argument)),
     );
-    if (ts.isCallExpression(node))
-      strings.unshift(
-        ...node.arguments
-          .filter(ts.isStringLiteralLike)
-          .map((argument) => JSON.stringify(argument.text)),
-      );
-    node = node.expression;
-  }
-  if (node == null) return undefined;
-  const generic =
-    typeArguments.length === 0 ? '' : `<${typeArguments.join(', ')}>`;
-  const called = strings.length === 0 ? '' : `(${strings.join(', ')})`;
-  return `${node.getText()}${generic}${called}`;
+    const generic =
+      typeArguments.length === 0 ? '' : `<${typeArguments.join(', ')}>`;
+    const called = ts.isCallExpression(node)
+      ? `(${node.arguments
+          .map((argument) =>
+            ts.isStringLiteralLike(argument)
+              ? JSON.stringify(argument.text)
+              : argument.getText().replaceAll(/\s+/g, ' '),
+          )
+          .join(', ')})`
+      : '';
+    return `${written(node.expression)}${generic}${called}`;
+  };
+  const base = declaration.heritageClauses?.find(
+    (heritage) => heritage.token === ts.SyntaxKind.ExtendsKeyword,
+  )?.types[0];
+  return base === undefined ? undefined : written(base);
 }
 
 function describe(types, symbol) {
@@ -478,13 +472,13 @@ function apiReports(rootDir) {
   );
   const types = typePrinter(
     checker,
-    new Set(
-      [...exported.values()]
-        .flat()
-        .map((symbol) => exportTarget(checker, symbol))
-        .filter(({ kind }) => kind === 'type')
-        .map(({ target }) => target),
-    ),
+    [...exported.values()]
+      .flat()
+      .map((symbol) => ({
+        name: symbol.name,
+        ...exportTarget(checker, symbol),
+      }))
+      .filter(({ kind }) => kind === 'type'),
   );
   return new Map(
     list.flatMap(({ name, subpath, file, report, reference }) => {
@@ -501,7 +495,7 @@ function apiReports(rootDir) {
           [
             `# \`${entry}\` API report`,
             '',
-            `Generated from \`${source}\` by \`npm run docgen\`; do not edit. A diff here is a change to the public surface.`,
+            `Generated from \`${source}\` by \`npm run docgen\`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.`,
             '',
             `Exports: ${exports.length}`,
             '',

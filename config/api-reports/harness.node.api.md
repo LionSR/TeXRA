@@ -1,10 +1,10 @@
 # `@texra-ai/worldline/node` API report
 
-Generated from `packages/harness/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface.
+Generated from `packages/harness/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
 Exports: 64
 
-- `AppNamespace` — `class AppNamespace extends Context.Service<AppNamespace, string>("@texra-ai/worldline/AppNamespace") { constructor: new (_: never) => AppNamespace; static: ; instance:  }`
+- `AppNamespace` — `class AppNamespace extends Context.Service<AppNamespace, string>()("@texra-ai/worldline/AppNamespace") { constructor: new (_: never) => AppNamespace; static: ; instance:  }`
 - `approvalPolicyEnv` — `const approvalPolicyEnv: (namespace: string) => string`
 - `canonicalizeWorkspaceRoot` — `function canonicalizeWorkspaceRoot: (workspaceRoot: string) => string`
 - `CommandDirs` — `const CommandDirs: Reference<() => readonly string[]>`
@@ -22,7 +22,7 @@ Exports: 64
 - `executeOutsideProject` — `const executeOutsideProject: (command: string | string[], options: Omit<ExecuteCommandBaseOptions, "cwd">) => Effect<ExecResult, never, ChildProcessSpawner>`
 - `existsAtAbsolute` — `function existsAtAbsolute: (target: string) => boolean`
 - `FileSecrets` — `class FileSecrets { constructor: new (directory: string, onChanged: (key: string) => void) => FileSecrets; static: watch: <R>(directory: string, announce: (key: string) => Effect<void, never, R>) => Effect<void, never, FileSystem | R>; instance: delete: (key: string) => Effect<void, SecretsFailed, never>; get: (key: string) => Effect<string | undefined, SecretsFailed, never>; listStoredKeys: () => Effect<readonly string[], SecretsFailed, never>; set: (key: string, value: string) => Effect<void, SecretsFailed, never> }`
-- `GlobalDatabase` — `class GlobalDatabase extends Context.Service<GlobalDatabase, { readonly inputHistory: { readonly append: (record: InputHistoryRecord) => Effect<void, DatabaseWriteFailed, never>; readonly read: Effect<readonly InputHistoryRecord[], DatabaseReadFailed, never>; }; readonly values: CurrentValues; }>("@texra-ai/worldline/session/GlobalDatabase") { constructor: new (_: never) => GlobalDatabase; static: ; instance:  }`
+- `GlobalDatabase` — `class GlobalDatabase extends Context.Service<GlobalDatabase, { readonly inputHistory: { readonly append: (record: InputHistoryRecord) => Effect<void, DatabaseWriteFailed, never>; readonly read: Effect<readonly InputHistoryRecord[], DatabaseReadFailed, never>; }; readonly values: CurrentValues; }>()("@texra-ai/worldline/session/GlobalDatabase") { constructor: new (_: never) => GlobalDatabase; static: ; instance:  }`
 - `homeDirectory` — `const homeDirectory: Effect<string | undefined, never, never>`
 - `inheritedEnv` — `const inheritedEnv: (keep?: "anthropic" | "dashscope" | "deepseek" | "glm" | "google" | "kimiCode" | "meta" | "minimax" | "moonshot" | "openai" | "xai" | undefined) => Effect<Record<string, string>, never, never>`
 - `INPUT_HISTORY_LIMIT` — `const INPUT_HISTORY_LIMIT: 1000`
