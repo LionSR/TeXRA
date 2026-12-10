@@ -1,4 +1,4 @@
-import { Effect, Predicate, Result, Schema } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 import {
   decodingDefault,
   MODEL_PROVIDERS,
@@ -77,13 +77,12 @@ export const setReasoningLevel = Effect.fn('setReasoningLevel')(function* (
   // processes share the record, so a get-then-update would drop a
   // concurrent write. The stored record is carried as written, so every
   // entry goes back to storage, readable or not.
-  const { key } = REASONING_LEVELS_KEY;
-  yield* globalState.modify([key], ({ [key]: stored }) => {
-    const overrides: Record<string, unknown> = {
-      ...(Predicate.isObject(stored) && stored),
-      [input.modelName]: input.level,
+  yield* Settings.modifyState(globalState, REASONING_LEVELS_KEY, (stored) => {
+    const levels: Record<string, unknown> = {
+      ...Result.getOrUndefined(stored),
     };
-    return Result.succeed([undefined, { [key]: overrides }] as const);
+    levels[input.modelName] = input.level;
+    return Result.succeed([undefined, levels] as const);
   });
   yield* emitAppSignal('modelAccessChanged', undefined);
 });

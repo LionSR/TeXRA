@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
-import { Effect, Result, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
-import { AppState } from '@texra-ai/worldline/plugins';
+import { AppState, Settings } from '@texra-ai/worldline/plugins';
 import type { StateKey } from '@texra-ai/worldline/schemas';
 
 /** The random anonymous telemetry install ID, a UUIDv4; deleting the key
@@ -24,14 +24,6 @@ const INSTALL_ID_KEY = {
 export const readOrCreateInstallId = Effect.fn('UsageLogService.installId')(
   function* () {
     const state = yield* AppState;
-    const isId = Schema.is(INSTALL_ID_KEY.schema);
-    const { key } = INSTALL_ID_KEY;
-    const stored = yield* state.get(key);
-    if (isId(stored)) return stored;
-    return yield* state.modify([key], ({ [key]: current }) => {
-      if (isId(current)) return Result.succeed([current] as const);
-      const id = randomUUID();
-      return Result.succeed([id, { [key]: id }] as const);
-    });
+    return yield* Settings.stateOrCreate(state, INSTALL_ID_KEY, randomUUID);
   },
 );

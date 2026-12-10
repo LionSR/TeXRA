@@ -51,7 +51,7 @@ export type SettingStore =
 /**
  * One stored key and what its stored value decodes to. A key that is not a
  * setting (a stored record, a flag) is one of these beside its owner, read
- * with `Settings.state` from the store its owner holds; a setting row is one
+ * through `Settings` from the store its owner holds; a setting row is one
  * with a slot and copy.
  */
 export interface StateKey<A = unknown> {

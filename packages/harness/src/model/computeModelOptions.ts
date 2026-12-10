@@ -28,7 +28,8 @@ import {
 import { type AppSignals, subscribeAppSignal } from '@platform/appSignals';
 import { AppState } from '@platform/interfaces';
 import { Secrets } from '@platform/secrets';
-import { StateWriteFailed, type SettingsStores } from '@shared/config/settings';
+import { Settings, StateWriteFailed } from '@shared/config/settings';
+import type { SettingsStores } from '@shared/config/settings';
 import {
   MODEL_AVAILABILITY_STATUS,
   type ModelAvailabilityKind,
@@ -316,26 +317,15 @@ const EMPTY_MODEL_SELECTION: ModelSelection = {
 
 /**
  * An unreadable stored selection reads as the empty delta — the defaults —
- * with its error for the caller to report, and is not rewritten: the next
- * picker toggle re-encodes a valid delta from the list shown.
+ * after this warning, and is not rewritten: the next picker toggle
+ * re-encodes a valid delta from the list shown.
  */
-function selectionOf(stored: unknown) {
-  const parsed =
-    stored === undefined
-      ? undefined
-      : Schema.decodeUnknownResult(MODEL_SELECTION_KEY.schema)(stored);
-  if (parsed === undefined) return { selection: EMPTY_MODEL_SELECTION };
-  return Result.isSuccess(parsed)
-    ? { selection: parsed.success }
-    : { selection: EMPTY_MODEL_SELECTION, invalid: parsed.failure };
-}
-
-const reportInvalid = (invalid: Schema.SchemaError | undefined) =>
+const reportInvalid = (invalid: string | undefined) =>
   invalid === undefined
     ? Effect.void
     : Effect.logWarning(
         `Invalid stored ${MODEL_SELECTION_KEY.key}; showing the default models.`,
-      ).pipe(Effect.annotateLogs({ data: invalid.message }));
+      ).pipe(Effect.annotateLogs({ data: invalid }));
 
 /** A registry model this build serves no run on (`isUnservedModel`). */
 function isUnservedModelId(model: string): boolean {
@@ -386,14 +376,13 @@ function enabledOrDefaults(
 }
 
 /** The stored selection, with an unreadable one reported and read as none. */
-const readSelection = Effect.fnUntraced(function* (
-  stores: Pick<SettingsStores, 'globalState'>,
-) {
-  const stored = yield* stores.globalState.get(MODEL_SELECTION_KEY.key);
-  const { selection, invalid } = selectionOf(stored);
-  yield* reportInvalid(invalid);
-  return selection;
-});
+const readSelection = (stores: Pick<SettingsStores, 'globalState'>) =>
+  Settings.stored(stores.globalState, MODEL_SELECTION_KEY).pipe(
+    Effect.map((selection) => selection ?? EMPTY_MODEL_SELECTION),
+    Effect.catchTag('StateValueInvalid', (invalid) =>
+      Effect.as(reportInvalid(invalid.message), EMPTY_MODEL_SELECTION),
+    ),
+  );
 
 /**
  * The models a person has switched on: the list the Models tab and
@@ -433,25 +422,26 @@ export function setModelEnabled(input: {
       ),
     );
   }
-  let invalid: Schema.SchemaError | undefined;
+  let invalid: string | undefined;
   // Edit the list the picker shows — including the all-defaults fallback — and
   // re-encode the delta from it, so a write never acts on a hidden state. An
   // explicit enable is recorded in `enabledExtras` even for a default, so it
   // survives the model later leaving the curated defaults. A helper model
   // disabled here is not rewritten: `getHelperModelName` checks it at read.
-  const { key } = MODEL_SELECTION_KEY;
-  return input.stores.globalState
-    .modify([key], (stored) => {
-      const read = selectionOf(stored[key]);
-      invalid = read.invalid;
-      const others = enabledOrDefaults(curated, read.selection).filter(
+  return Settings.modifyState(
+    input.stores.globalState,
+    MODEL_SELECTION_KEY,
+    (stored) => {
+      invalid = Result.isFailure(stored) ? stored.failure.message : undefined;
+      const selection = Result.getOrUndefined(stored) ?? EMPTY_MODEL_SELECTION;
+      const others = enabledOrDefaults(curated, selection).filter(
         (model) => model !== input.model,
       );
       const toggled = input.enabled ? [...others, input.model] : others;
       const next: ModelSelection = {
         enabledExtras: [
           ...new Set([
-            ...read.selection.enabledExtras.filter((model) =>
+            ...selection.enabledExtras.filter((model) =>
               toggled.includes(model),
             ),
             ...(input.enabled ? [input.model] : []),
@@ -461,14 +451,14 @@ export function setModelEnabled(input: {
       };
       const enabled = enabledModelsOf(curated, next);
       return enabled.length > 0
-        ? Result.succeed([enabled, { [key]: next }] as const)
+        ? Result.succeed([enabled, next] as const)
         : Result.fail(
             refuse(
               'At least one model must stay enabled. Enable another model before disabling this one.',
             ),
           );
-    })
-    .pipe(Effect.ensuring(Effect.suspend(() => reportInvalid(invalid))));
+    },
+  ).pipe(Effect.ensuring(Effect.suspend(() => reportInvalid(invalid))));
 }
 
 /**

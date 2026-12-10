@@ -14,8 +14,8 @@ import type { ValuesChange } from '@shared/session/valueFamily';
 const CHANNEL = 'settings';
 
 /**
- * `Settings`: every read and write of a catalog setting, and the typed read
- * of a state key that is not a catalog row.
+ * `Settings`: every read and write of a catalog setting, and the typed reads
+ * and writes of a state key that is not a catalog row.
  *
  * A setting answers for the stores the caller holds as data. A session's
  * `WorkspaceRoots` carries all of them, so a tool call's `call.roots`, a run's
@@ -134,10 +134,16 @@ export class StateWriteFailed extends Schema.TaggedError<StateWriteFailed>()(
   },
 ) {}
 
+/** A present stored value its key's schema does not decode. */
+export class StateValueInvalid extends Schema.TaggedError<StateValueInvalid>()(
+  'StateValueInvalid',
+  { key: Schema.String, message: Schema.String, cause: Schema.Defect() },
+) {}
+
 /**
  * Application state read from its authority when the Effect executes. A read
- * answers the stored JSON as `unknown`: the caller decodes it with its key's
- * schema (`readState`), which also owns the default of an absent key. Updates
+ * answers the stored JSON as `unknown`; readers go through `Settings` with
+ * the key's `StateKey`, which decodes and encodes it. Updates
  * finish after commit. A change that depends on current values goes through
  * `modify`, never a `get` then an `update`: the settings surfaces do not
  * serialize their messages, and hosts in separate processes share one store.
@@ -165,66 +171,53 @@ export interface SettingsStores {
   readonly globalState: StateStore;
 }
 
-/**
- * A stored value classified against its row's schema. `value` is always
- * schema-parsed: the stored value when it validates, the row's default when
- * the key is absent. A present value that no longer validates is `invalid`
- * and carries only the parse failure; what it reads as is the row's
- * `invalidValue`, else its default.
- */
-type StoredSetting =
-  | { readonly kind: 'value'; readonly value: unknown }
-  | { readonly kind: 'invalid'; readonly cause: string };
-
 /** The row `catalog` holds under `row`'s key, which carries any app default;
  *  `row` itself when the catalog does not list it. */
 function entryOf(catalog: SettingsCatalog, row: SettingRow): SettingRow {
   return catalog.byKey(row.key) ?? row;
 }
 
-/** A stored value against the row's schema; absent resolves to its default. */
-function classifyStored(
-  schema: Schema.Codec<unknown, unknown>,
+/** The one decode of a stored value: `undefined` when absent. */
+function decodeStored<A>(
+  key: StateKey<A>,
   raw: unknown,
-): StoredSetting {
-  if (raw === undefined) {
-    return {
-      kind: 'value',
-      value: Schema.decodeUnknownSync(schema)(undefined),
-    };
-  }
-  const result = Schema.decodeUnknownResult(schema)(raw);
-  return Result.isSuccess(result)
-    ? { kind: 'value', value: result.success }
-    : { kind: 'invalid', cause: result.failure.message };
+): Result.Result<A | undefined, StateValueInvalid> {
+  if (raw === undefined) return Result.succeed(undefined);
+  return Result.mapError(
+    Schema.decodeUnknownResult(key.schema)(raw),
+    (cause) =>
+      new StateValueInvalid({
+        key: key.key,
+        message: `The stored value of "${key.key}" is unreadable: ${cause.message}`,
+        cause,
+      }),
+  );
 }
 
-/**
- * A stored value that no longer validates resolves to the schema default —
- * but only after warning: an invalid *persisted* value must not vanish
- * without a trace. Every reader warns with this text before it substitutes
- * the default.
- */
-function invalidStoredMessage(key: string, cause: string): string {
-  return `Ignoring invalid persisted value for setting "${key}": ${cause}`;
-}
-
-function valueAfterInvalid<A>(
+/** What a row reads as (its `invalidValue`, else its default, when invalid)
+ *  and the warning to log first, so an invalid value leaves a trace. */
+function readAs<A>(
   row: Pick<SettingRow<A>, 'schema' | 'invalidValue'>,
-): A {
-  return row.invalidValue ?? Schema.decodeUnknownSync(row.schema)(undefined);
+  stored: Result.Result<A | undefined, StateValueInvalid>,
+): readonly [value: A, warning?: string] {
+  const fallback = () => Schema.decodeUnknownSync(row.schema)(undefined);
+  if (Result.isFailure(stored))
+    return [
+      row.invalidValue ?? fallback(),
+      `Ignoring an invalid persisted value. ${stored.failure.message}`,
+    ];
+  return [stored.success === undefined ? fallback() : stored.success];
 }
 
-const valueOrDefault = (
-  row: Pick<SettingRow, 'key' | 'schema' | 'invalidValue'>,
-  stored: StoredSetting,
-): Effect.Effect<unknown> =>
-  stored.kind === 'value'
-    ? Effect.succeed(stored.value)
-    : Effect.logWarning(invalidStoredMessage(row.key, stored.cause)).pipe(
-        withLogChannel(CHANNEL),
-        Effect.map(() => valueAfterInvalid(row)),
-      );
+const valueOrDefault = <A>(
+  row: Pick<SettingRow<A>, 'schema' | 'invalidValue'>,
+  stored: Result.Result<A | undefined, StateValueInvalid>,
+): Effect.Effect<A> => {
+  const [value, warning] = readAs(row, stored);
+  const logged =
+    warning === undefined ? Effect.void : Effect.logWarning(warning);
+  return Effect.as(logged.pipe(withLogChannel(CHANNEL)), value);
+};
 
 /**
  * Persist a value to an entry's slot. The only slot-specific detail is that
@@ -262,7 +255,7 @@ function get<A>(
       : Effect.suspend(() => stores[slot].get(entry.key));
   // cast: the catalog's row under this key has `row`'s schema, which parsed it.
   return Effect.flatMap(stored, (raw) =>
-    valueOrDefault(entry, classifyStored(entry.schema, raw)),
+    valueOrDefault(entry, decodeStored(entry, raw)),
   ) as Effect.Effect<A, StateReadFailed>;
 }
 
@@ -279,13 +272,13 @@ function get<A>(
  */
 function getConfig<A>(config: ConfigProvider, row: SettingRow<A>): A {
   const entry = entryOf(config.catalog, row);
-  const stored = classifyStored(entry.schema, config.get<unknown>(entry.key));
-  // cast: the catalog's row under this key has `row`'s schema, which parsed it.
-  if (stored.kind === 'value') return stored.value as A;
+  const stored = decodeStored(entry, config.get<unknown>(entry.key));
+  const [value, warning] = readAs(entry, stored);
   // Direct sink write: config reads are synchronous, and this one
   // also serves the CLI's pre-runtime startup rows, so no fiber exists here.
-  writeLogLine(CHANNEL, invalidStoredMessage(entry.key, stored.cause));
-  return valueAfterInvalid(entry) as A;
+  if (warning !== undefined) writeLogLine(CHANNEL, warning);
+  // cast: the catalog's row under this key has `row`'s schema, which parsed it.
+  return value as A;
 }
 
 /** What a row reads as while its key is absent: the default its catalog
@@ -348,22 +341,87 @@ function reset(
   );
 }
 
-/**
- * Read a state key that is not a catalog row (onboarding flags, the
- * reasoning overrides) as its schema decodes it: the
- * schema's default when the key is absent, and, as for a catalog row, the
- * default after a warning when a present value fails it. The one decode of
- * these keys, so no reader casts the store's `unknown` to the type it hopes
- * for.
- */
+/** A state key, absent as `undefined`, for a reader with its own policy. */
+function stored<A>(
+  store: Pick<StateStore, 'get'>,
+  key: StateKey<A>,
+): Effect.Effect<A | undefined, StateReadFailed | StateValueInvalid> {
+  return Effect.flatMap(store.get(key.key), (raw) =>
+    Effect.fromResult(decodeStored(key, raw)),
+  );
+}
+
+/** A state key that is not a catalog row, read as a catalog row is: its
+ *  default when absent, and after a warning when invalid. */
 function state<A>(
   store: Pick<StateStore, 'get'>,
   key: StateKey<A>,
 ): Effect.Effect<A, StateReadFailed> {
-  // cast: `valueOrDefault` returns the value the key's schema parsed.
   return Effect.flatMap(store.get(key.key), (raw) =>
-    valueOrDefault(key, classifyStored(key.schema, raw)),
-  ) as Effect.Effect<A, StateReadFailed>;
+    valueOrDefault(key, decodeStored(key, raw)),
+  );
+}
+
+/** Write a state key's value; one its schema refuses is a defect. */
+function setState<A>(
+  store: Pick<StateStore, 'update'>,
+  key: StateKey<A>,
+  value: A,
+): Effect.Effect<void, StateWriteFailed> {
+  return Effect.suspend(() =>
+    store.update(key.key, Schema.encodeSync(key.schema)(value)),
+  );
+}
+
+/** `StateStore.modify` of one state key: `change` sees the value as
+ *  {@link stored} reads it, and decides whether an unreadable one refuses
+ *  the change or is written over. */
+function modifyState<V, A, E>(
+  store: Pick<StateStore, 'modify'>,
+  key: StateKey<V>,
+  change: (
+    current: Result.Result<V | undefined, StateValueInvalid>,
+  ) => Result.Result<readonly [A] | readonly [A, V], E>,
+): Effect.Effect<A, E | StateWriteFailed> {
+  return store.modify([key.key], (values) =>
+    Result.map(change(decodeStored(key, values[key.key])), (result) =>
+      result.length === 1
+        ? result
+        : ([
+            result[0],
+            { [key.key]: Schema.encodeSync(key.schema)(result[1]) },
+          ] as const),
+    ),
+  );
+}
+
+/** A state key's value, or one `make` creates in one `modify` while it is
+ *  absent (a concurrent creator's wins) or unreadable (with a warning). A
+ *  present one skips the `modify`'s write transaction: a step that loads
+ *  installed plugins reads the MCP key. */
+function stateOrCreate<A>(
+  store: Pick<StateStore, 'get' | 'modify'>,
+  key: StateKey<A>,
+  make: () => A,
+): Effect.Effect<A, StateReadFailed | StateWriteFailed> {
+  return stored(store, key).pipe(
+    Effect.catchTag('StateValueInvalid', (invalid) =>
+      Effect.as(
+        Effect.logWarning(`${invalid.message} A new value replaces it.`),
+        undefined,
+      ),
+    ),
+    Effect.flatMap((current) =>
+      current !== undefined
+        ? Effect.succeed(current)
+        : modifyState<A, A, never>(store, key, (now) => {
+            const kept = Result.getOrUndefined(now);
+            if (kept !== undefined) return Result.succeed([kept]);
+            const created = make();
+            return Result.succeed([created, created]);
+          }),
+    ),
+  );
 }
 
 /** Every read and write of a setting; see the module comment. */
@@ -373,5 +431,9 @@ export const Settings = Object.freeze({
   defaultOf,
   set,
   reset,
+  stored,
   state,
+  setState,
+  modifyState,
+  stateOrCreate,
 } as const);
