@@ -51,9 +51,7 @@ function skillIssueSummaryDetail(
         </Text>
       )}
       {result.issues.length === 0 ? null : (
-        <Text dimColor>
-          {skillLoadIssuesLabel(result.issues.length)}
-        </Text>
+        <Text dimColor>{skillLoadIssuesLabel(result.issues.length)}</Text>
       )}
     </>
   );
