@@ -823,6 +823,19 @@ function relativeToRoot(
 ): string | undefined
 ```
 
+## removeBestEffort
+
+Remove each of `paths` from `fs`, eight at a time, as a best-effort sweep:
+a path already gone counts as removed (`force`), and a failure is logged
+at warn without stopping the rest. Answers the paths it removed, so a
+caller can name the ones it did not. `what` names a path in the log
+(`backup file`, `build directory`); `recursive` removes a directory with
+its contents. The caller sets the log channel.
+
+```ts
+const removeBestEffort: (fs: FileSystem, paths: readonly string[], what: string, options?: undefined | { readonly recursive?: boolean | undefined; }) => Effect<string[], never, never>
+```
+
 ## repositoryRoot
 
 The top-level directory of the work tree holding `cwd`, or null.

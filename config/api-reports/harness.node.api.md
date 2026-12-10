@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 70
+Exports: 71
 
 - `AppNamespace` — `class AppNamespace extends Context.Service<AppNamespace, string>()("@texra-ai/worldline/AppNamespace") { constructor: new (_: never) => AppNamespace; static: ; instance:  }`
 - `approvalPolicyEnv` — `const approvalPolicyEnv: (namespace: string) => string`
@@ -59,6 +59,7 @@ Exports: 70
 - `readHomeDirectory` — `function readHomeDirectory: () => Result<string, HomeDirectoryUnresolved>`
 - `readNormalizedFile` — `const readNormalizedFile: (fs: FileSystem, target: string) => Effect<string, PlatformError, never>`
 - `relativeToRoot` — `function relativeToRoot: (root: string, filePath: string) => string | undefined`
+- `removeBestEffort` — `const removeBestEffort: (fs: FileSystem, paths: readonly string[], what: string, options?: undefined | { readonly recursive?: boolean | undefined; }) => Effect<string[], never, never>`
 - `repositoryRoot` — `function repositoryRoot: (cwd: string) => Effect<null | string, never, ChildProcessSpawner>`
 - `resolveGlobalStoragePath` — `function resolveGlobalStoragePath: (storageRoot: string) => string`
 - `resolveWorkspaceStoragePath` — `function resolveWorkspaceStoragePath: (storageRoot: string, workspaceRoot: string | undefined) => string`
