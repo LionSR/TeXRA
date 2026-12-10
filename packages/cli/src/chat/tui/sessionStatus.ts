@@ -13,6 +13,7 @@ import { RUN_GRANT_NOUN, RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
 import { usageCostLabel } from '@ui/copy/modelAccess';
 import { OWN_USAGE_LABEL, agentsSpent } from '@ui/copy/tokenUsage';
 import { runStatus } from '@ui/copy/runStatus';
+import { nestedRollupLabel } from '@ui/copy/nestedRuns';
 
 import {
   formatResumeCommand,
@@ -118,7 +119,6 @@ export function formatCliSessionStatus(
   const bypassLabels = RUN_GRANT_ORDER.filter(
     (kind) => bypasses?.[kind] === true,
   ).map((kind) => RUN_GRANT_NOUN[kind]);
-  const activeAgents = run?.rollup.running ?? 0;
   return [
     `agent: ${input.agent}`,
     `model: ${getModelLabel(run?.model ?? input.model)}`,
@@ -130,7 +130,10 @@ export function formatCliSessionStatus(
       : []),
     `status: ${run ? runStatus(run).word : 'not started'}`,
     ...costStatusLines(taskCostStatus(view, run)),
-    ...(activeAgents > 0 ? [`active agents: ${activeAgents}`] : []),
+    // Agents, commands and scripts alike: the rollup counts every kind.
+    ...(run && run.rollup.running > 0
+      ? [`nested: ${nestedRollupLabel(run.rollup)}`]
+      : []),
     ...(input.activeSkills.length > 0
       ? [`skills: ${input.activeSkills.join(', ')}`]
       : []),

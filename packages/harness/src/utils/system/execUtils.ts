@@ -9,7 +9,7 @@ import { withLogChannel } from '@logger/effectLog';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { inheritedEnv } from '@utils/system/envFlags';
 import { IS_WINDOWS, withCommandDirs } from '@utils/system/platformPaths';
-import { toWindowsCommand } from '@utils/system/windowsCommandLine';
+import { argvCommand } from '@utils/system/windowsCommandLine';
 import type {
   ChildProcessHandle,
   ChildProcessSpawner,
@@ -214,9 +214,7 @@ function buildCommand(
     // A process group only when asked: without one, a descendant that
     // inherited stdio is left alone by an interruption or timeout.
     const detached = options.killProcessTree === true && !IS_WINDOWS;
-    return IS_WINDOWS
-      ? toWindowsCommand(argv0, args, { ...common, detached })
-      : ChildProcess.make(argv0, args, { ...common, detached });
+    return argvCommand(argv0, args, { ...common, detached });
   }
   // cmd.exe has neither the sentinel's syntax nor POSIX process groups; the
   // spawner's `taskkill /T` reaches the tree on a stop.

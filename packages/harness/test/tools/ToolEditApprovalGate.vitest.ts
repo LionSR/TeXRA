@@ -69,7 +69,8 @@ const setUp = (
     // The write side of both views the edit flow reaches: an absolute path
     // writes through the process `FileSystem`, a workspace-relative one
     // through the session's rooted `WorkspaceFs` view. One recorder serves
-    // both, so a case asserts on what was applied either way.
+    // both, so a case asserts on what was applied either way; the staged
+    // file's rename over the target is a no-op.
     const writes: Array<{ target: string; content: string }> = [];
     const record = (target: string, content: Uint8Array) =>
       Effect.sync(() => {
@@ -129,11 +130,15 @@ const setUp = (
                   ),
                 ),
               writeFile: record,
+              chmod: () => Effect.void,
+              rename: () => Effect.void,
               makeDirectory: () => Effect.void,
             }),
             Effect.provideService(FileSystem.FileSystem, {
               ...processFs,
               writeFile: record,
+              chmod: () => Effect.void,
+              rename: () => Effect.void,
               makeDirectory: () => Effect.void,
             }),
           );

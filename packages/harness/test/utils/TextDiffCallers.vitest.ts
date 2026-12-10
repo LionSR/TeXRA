@@ -68,4 +68,22 @@ layer(SessionGraph.hosted)('approved write', (it) => {
         ).toBe('rewritten\nby another\nwriter\n');
       }),
   );
+
+  it.effect("keeps a CRLF file's line endings", () =>
+    Effect.gen(function* () {
+      const { host, tools } = yield* fakeHostWith({
+        '/workspace/paper.tex': 'alpha\r\nbeta\r\n',
+      });
+      yield* writeApprovedContent(
+        'paper.tex',
+        'alpha\nbeta\n',
+        'alpha\nBETA\n',
+      ).pipe(Effect.provide(tools));
+      expect(
+        yield* Effect.tryPromise(() =>
+          readFile(host.path('workspace/paper.tex'), 'utf-8'),
+        ),
+      ).toBe('alpha\r\nBETA\r\n');
+    }),
+  );
 });

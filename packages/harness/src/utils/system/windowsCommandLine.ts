@@ -4,7 +4,7 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 
 import which from 'which';
 
-import { isPathName } from '@utils/system/platformPaths';
+import { IS_WINDOWS, isPathName } from '@utils/system/platformPaths';
 
 // cmd.exe escaping: quote each argument, then caret-escape the cmd
 // metacharacters; a `.cmd`/`.bat` shim re-parses its line, so twice.
@@ -30,7 +30,7 @@ function escapeCmdArgument(arg: string): string {
  * as named and fails to start. The environment is plain text, since `which`
  * reads the child's PATH from it.
  */
-export function toWindowsCommand(
+function toWindowsCommand(
   argv0: string,
   args: readonly string[],
   options: Omit<ChildProcess.CommandOptions, 'env'> & {
@@ -54,4 +54,23 @@ export function toWindowsCommand(
     ...args.map(escapeCmdArgument),
   ].join(' ');
   return ChildProcess.make(line, { ...options, shell: true });
+}
+
+/**
+ * A program run by its argv, found as this platform finds one: on Windows
+ * through its PATHEXT lookup and `.cmd`/`.bat` shim line (above), elsewhere
+ * as named. Every spawn of a program named by a person, a plugin or a
+ * config (`npx` for an MCP server, a hook in exec form) goes through this,
+ * so none of them is refused on Windows for being a shim.
+ */
+export function argvCommand(
+  argv0: string,
+  args: readonly string[],
+  options: Omit<ChildProcess.CommandOptions, 'env'> & {
+    readonly env?: Record<string, string | undefined>;
+  },
+): ChildProcess.StandardCommand {
+  return IS_WINDOWS
+    ? toWindowsCommand(argv0, args, options)
+    : ChildProcess.make(argv0, args, options);
 }
