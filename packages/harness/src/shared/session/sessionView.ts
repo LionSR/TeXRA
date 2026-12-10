@@ -461,7 +461,7 @@ export function emptySessionView(debug = false): SessionView {
     cursor: 0,
     debug,
     transcriptSeq: new Map(),
-    rollup: { running: 0, waiting: 0, interrupted: 0 },
+    rollup: { running: 0, waiting: 0 },
     requests: [],
   };
 }

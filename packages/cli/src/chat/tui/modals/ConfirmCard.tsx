@@ -2,7 +2,10 @@
 // title, padded body slot, key handling, and KeyHints footer. The card owns
 // the rows its own chrome takes and hands its body the rest.
 
-import { FACT_SEPARATOR } from '@texra-ai/worldline/schemas';
+import {
+  type ApprovalBypassKind,
+  FACT_SEPARATOR,
+} from '@texra-ai/worldline/schemas';
 import { createContext, useState } from 'react';
 import { Box, Text, useInput, useWindowSize } from 'ink';
 
@@ -38,6 +41,18 @@ const FEEDBACK_MARGIN_ROWS = 1;
 /** True while the enclosing card's rejection note owns the keyboard, so a
  *  scrollable body releases ↑/↓. The card is the one owner of this state. */
 export const ConfirmCardFeedback = createContext(false);
+
+/** What every request card takes from the modal that shows it
+ *  ({@link ApprovalModal}). */
+export interface RequestCardProps<P> {
+  readonly availableRows: number;
+  readonly payload: P;
+  /** The run grant the request offers (`offeredGrant`): the one that
+   *  answers it, none when only a person answers it. */
+  readonly grant: ApprovalBypassKind | null;
+  /** Land the user's decision on the request. */
+  readonly onDecide: (decision: SurfaceDecision) => void;
+}
 
 interface ConfirmCardProps extends ConfirmCardHintOptions<ConfirmCardKeyRow> {
   /** Rows granted to the whole card. */
