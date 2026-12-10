@@ -8,7 +8,7 @@ import { humanGrant } from '@agent/runtime/runGrants';
 
 // Local imports
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { guardedToolCall } from '@agent/runtime/loop/toolGuard';
+import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
 import { SessionLog, Approvals } from '@shared/session/runHistory';
 import {
   setTestApprovalPolicy,
@@ -62,7 +62,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const requests = yield* watchBashRequests(session);
 
           const request = (command: string) =>
-            guardedToolCall(commandTool, { command }).pipe(
+            guardedToolCall(
+              commandTool,
+              readCallInput(commandTool.definition, { command }),
+            ).pipe(
               Effect.provide(
                 nativeToolTestLayer({
                   run: { runId, session, toolPolicy: {} },
@@ -105,7 +108,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const requests = yield* watchBashRequests(session);
 
           const call = yield* Effect.forkScoped(
-            guardedToolCall(callTool, { command: 'echo other' }).pipe(
+            guardedToolCall(
+              callTool,
+              readCallInput(callTool.definition, { command: 'echo other' }),
+            ).pipe(
               Effect.provide(
                 nativeToolTestLayer({
                   run: { runId, session, toolPolicy: {} },

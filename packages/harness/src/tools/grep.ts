@@ -146,7 +146,7 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   const result = yield* executeCommand(command, {
     // A call with a working directory searches an absolute path, so the
     // paths ripgrep prints are the same from either directory.
-    cwd: policy?.root ?? call.workingDirectory ?? call.roots.workspace,
+    cwd: policy?.root ?? call.cwd,
   });
 
   if (result.end._tag === 'LimitExceeded') {

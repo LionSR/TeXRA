@@ -5,7 +5,6 @@ import OpenAI from 'openai';
 // Local imports - canonical model contract
 import {
   ModelError,
-  fillModelError,
   sdkHttpFailure,
   sdkModelError,
   type RemoteOperation,
@@ -224,11 +223,6 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
       },
     ] satisfies PartEvent[];
   },
-  // A rejected terminal snapshot still names the response it reports.
-  (effect, response) =>
-    Effect.mapError(effect, (error) =>
-      fillModelError(error, { responseId: response.id, model: response.model }),
-    ),
 );
 
 /**

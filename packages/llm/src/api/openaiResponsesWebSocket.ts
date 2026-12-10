@@ -16,7 +16,7 @@ import { WebSocket } from 'ws';
 
 // Local imports - canonical model contract
 import { type Model, type OpenAIResponsesConfiguration } from '../turn.js';
-import { ModelError, authOrRejectionKind, fillModelError } from '../errors.js';
+import { ModelError, authOrRejectionKind } from '../errors.js';
 import { withResponsesContinuation } from './openaiResponsesLower.js';
 import { responseEvents } from './openaiResponsesCodec.js';
 import {
@@ -176,17 +176,10 @@ const connect = Effect.fnUntraced(function* (
 
   /** Send one turn and stream its events; the caller's scope holds the turn. */
   const send = (input: Parameters<Model['streamTurn']>[0]) => {
-    let responseId: string | undefined;
-    let returnedModel: string | undefined;
     let completed = false;
     // The frames a read returned that the turn has not decoded yet.
     const frames: Array<Uint8Array | string> = [];
     let claimed: typeof waiting | undefined;
-    const enrich = (error: ModelError) =>
-      fillModelError(error, {
-        responseId,
-        model: returnedModel,
-      });
     return Effect.gen(function* () {
       const { turn, parameters } = yield* responseParameters(
         config,
@@ -264,8 +257,6 @@ const connect = Effect.fnUntraced(function* (
                   message:
                     'The Responses connection repeated its preceding response identity.',
                 });
-              responseId = event.providerResponseId;
-              returnedModel = event.returnedModel ?? undefined;
             }
             if (event.kind !== 'completed') return event;
             if (frames.length > 0)
@@ -279,9 +270,8 @@ const connect = Effect.fnUntraced(function* (
             return event;
           }),
         ),
-        Stream.mapError(enrich),
       );
-    }).pipe(Effect.mapError(enrich));
+    });
   };
 
   return {

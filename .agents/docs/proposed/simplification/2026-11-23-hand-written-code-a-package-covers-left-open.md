@@ -1084,3 +1084,27 @@ markdown-it-texmath's replacement pattern and the `http:` Overleaf URL) and
   `maxEntrySize` in the markdown cache**: two lines each.
 - **The number field's float step** (`settingsSection.ts`): the steps in
   use are 0.5 and 1, which are exact.
+
+## The 2026-12-09 run
+
+The thirteenth read. Since 2026-12-07 the tree changed by refactoring and
+one dependency removal (`which` from the app); no bump added an export that
+covers hand-written code, and a sweep of the retry, cache, timer and escape
+families found each already on Effect, a builtin or an installed package.
+No package replaces anything, the thirteenth run to find none. npm's
+download counts could again not be read.
+
+Landed:
+
+- **Item 14, an OSC 8 hyperlink in model text.** Ink 8 run with each
+  sequence in a `<Text>` printed `ESC ] 8 ; ; https://evil.example BEL
+  https://good.example ESC ] 8 ; ; BEL` unchanged, and dropped OSC 0 and 52.
+  The vendored patch's `sanitize-ansi.js` now drops every OSC token: the
+  TUI writes its own OSC (title, notifications, clipboard, iTerm progress)
+  straight to the terminal, never through Ink, so nothing it shows loses a
+  sequence. Run again, the link prints as its text alone. One hunk to carry
+  across Ink releases, in place of cleaning text at each card.
+
+### Open after 2026-12-09
+
+Items 2, 5, 12, 15 (both), 19 and 20 are unchanged. Item 14 is closed.

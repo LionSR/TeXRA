@@ -71,21 +71,28 @@ export class ProgressApiKeyRetryController {
     this: ProgressApiKeyRetryController,
     request: Extract<HostCommand, { kind: 'useOwnApiKey' }>,
   ) {
-    const { runId, requestId, credentialSwitch } = request;
+    const { runId, requestId } = request;
+    const pendingSwitch = () => {
+      const retry = this.deps.session.view
+        .current()
+        .requests.find(
+          (r) => r.runId === runId && r.requestId === requestId,
+        )?.payload;
+      return retry?.kind === 'retry' ? retry.data.credentialSwitch : undefined;
+    };
+    const credentialSwitch = pendingSwitch();
+    if (credentialSwitch === undefined) return;
+    if (credentialSwitch === null) {
+      return yield* new Rejected({
+        reason: 'This retry offers no switch to your own API key.',
+      });
+    }
     const { provider } = credentialSwitch;
     const proceeded = yield* this.ensureOwnApiKey(
       provider,
       credentialSwitch.kind === 'new-key',
     );
-    const pending = this.deps.session.view
-      .current()
-      .requests.some(
-        (r) =>
-          r.runId === runId &&
-          r.requestId === requestId &&
-          r.payload.kind === 'retry',
-      );
-    if (!pending) return;
+    if (pendingSwitch() === undefined) return;
     if (!proceeded) {
       return yield* new Rejected({
         reason: `The retry did not switch to your own ${providerDisplayName(provider)} API key: no usable key was entered. Add one, then retry with your own key again.`,

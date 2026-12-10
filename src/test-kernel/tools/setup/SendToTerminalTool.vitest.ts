@@ -8,7 +8,10 @@ import { layer } from '@effect/vitest';
 import { Effect, Layer, Context } from 'effect';
 
 // Local imports
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
+import {
+  callTool as dispatchedCall,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
@@ -47,7 +50,7 @@ const setupTool = Effect.gen(function* () {
   );
   const runId = yield* publishTestRunStart(session);
   const callTool = (input: unknown) =>
-    SendToTerminalTool.call(input).pipe(
+    dispatchedCall(SendToTerminalTool, input).pipe(
       Effect.provide(
         withSetup(
           nativeToolTestLayer({

@@ -130,7 +130,6 @@ describe('canonical Google Interactions protocol', () => {
         expect(yield* background.submit(turn)).toEqual({
           kind: 'accepted',
           operation,
-          returnedModel: 'gemini-returned',
         });
         const submitted = yield* Effect.promise(() => sentRequest(0).json());
         expect(submitted).toMatchObject({
@@ -341,7 +340,6 @@ describe('canonical Google Interactions protocol', () => {
       expect(fetchModel).toHaveBeenCalledTimes(1);
       expect(failure).toMatchObject({
         kind: 'provider-rejection',
-        responseId: 'int_1',
         message: 'Google ended without an identified terminal result.',
       });
     }),
@@ -378,7 +376,6 @@ describe('canonical Google Interactions protocol', () => {
       expect(failure).toMatchObject({
         kind: 'provider-rejection',
         retryable: false,
-        responseId: 'int_1',
         message: expect.stringContaining('decode limit'),
       });
     }),
@@ -448,11 +445,7 @@ describe('canonical Google Interactions protocol', () => {
   // lifecycle's explicit non-retryable result into a retryable rejection.
   it.effect('keeps a completed cancellation target non-retryable', () =>
     Effect.gen(function* () {
-      const configured = judgedModel(
-        configuredModel(),
-        'api-key',
-        'gemini-test',
-      );
+      const configured = judgedModel(configuredModel(), 'api-key');
       const turn = yield* configured.prepareTurn({
         ...REQUEST,
         mode: 'background',

@@ -5,7 +5,10 @@ import { expect } from 'vitest';
 
 // Local imports
 import { outputOf } from '@test/support/toolResultFields';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
+import {
+  callTool,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { ReadFileTool } from '@tools/ReadTool';
 
@@ -17,7 +20,7 @@ const LARGE = Array.from({ length: 2500 }, (_, i) => `line ${i + 1}`).join(
 
 const callRead = (input: unknown) =>
   Effect.flatMap(FakeHost, (host) =>
-    ReadFileTool.call(input).pipe(
+    callTool(ReadFileTool, input).pipe(
       Effect.provide(
         nativeToolTestLayer({ workingDirectory: host.path('workspace') }),
       ),

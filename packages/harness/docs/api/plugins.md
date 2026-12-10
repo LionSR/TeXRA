@@ -664,7 +664,7 @@ type DecisionOf<K extends RequestKind> =
 
 ## DefinedTool
 
-A defined tool: plain data plus a `call` that validates its input. An
+A defined tool: plain data plus a `call` on its decoded input. An
 anonymous object type so the SDK's `.d.ts` inlines it.
 
 ```ts
@@ -673,9 +673,7 @@ type DefinedTool<T, R = never, Name extends string = string> = Omit<
   'call' | 'command' | 'definition'
 > & {
   readonly definition: ToolDefinition & { readonly name: Name };
-  call(
-    rawInput: unknown,
-  ): Effect.Effect<ToolResult, Error, Exclude<R, Scope.Scope>>;
+  call(input: T): Effect.Effect<ToolResult, Error, Exclude<R, Scope.Scope>>;
   readonly command?: ToolCommand<T>;
 };
 ```
@@ -695,9 +693,10 @@ const definePlugin: <RProcess = never, RSession = never>(plugin: PluginDefinitio
 
 ## defineTool
 
-Define a tool: validate the model's input against `schema` and run
-`execute`. Every failure propagates: the run loop's dispatch turns it
-into the call's error result, and logs a defect as the tool's crash.
+Define a tool: `execute` on the model's input as `schema` decoded it,
+which the run loop's dispatch does once per call. Every failure
+propagates: the dispatch turns it into the call's error result, and logs
+a defect as the tool's crash.
 
 A tool whose `execute` succeeds with a `ToolResult` carrying a `value`
 hands a script that value in place of `{ output, summary }`; `returns`
@@ -1011,11 +1010,10 @@ function isTransientHttpStatus(status: number): boolean
 ## ITool
 
 Contract for tool implementations.
-`defineTool` provides the canonical implementation with schema validation.
+`defineTool` provides the canonical implementation over a schema.
 A tool fails with an `Error` (usually a `ToolError`) and the model reads its
 message as the call's error; a throw is a defect, which the run loop's
-dispatch turns into a failed call too, and `defineTool` logs as a crash
-unless it is a `ToolError`.
+dispatch turns into a failed call too and logs as the tool's crash.
 
 ```ts
 interface ITool<E = Error, R = never> {
@@ -1101,7 +1099,13 @@ interface ITool<E = Error, R = never> {
      *  the description names a tool only when it is among them. */
     offered: readonly string[],
   ) => string;
-  call(rawInput: unknown): Effect.Effect<ToolResult, E, R>;
+  /**
+   * Run a call on its input as `definition.schema` decoded it (a JSON
+   * object for a tool whose `parameters` are a pass-through JSON Schema).
+   * The run loop decodes once, before the call's hooks, and an input the
+   * schema refuses never reaches `call`.
+   */
+  call(input: unknown): Effect.Effect<ToolResult, E, R>;
 }
 ```
 
@@ -1769,9 +1773,9 @@ outside that root resolves to itself: a call reaches any file the process
 can. With no folder open and no working directory, only an absolute path
 can resolve.
 
-`fsPath` is workspace-relative for a workspace path, so the confined
-`WorkspaceFs` view answers it, and absolute for a working-directory or
-outside path.
+`fsPath` is workspace-relative when the call works in its workspace folder,
+so the confined `WorkspaceFs` view answers it, and absolute when it works
+in another directory or the path lies outside that root.
 
 ```ts
 const resolveToolPath: (call: ToolPathCall, targetPath?: string | undefined) => Effect<ToolPathResolution, ToolError, never>
@@ -2396,15 +2400,19 @@ interface ToolEditProposal {
 ## ToolEnv
 
 Where a call works: the session's roots (its workspace folder, the
-setting slots and its storage) and the run's working directory. A tool's
-paths resolve against it.
-`workingDirectory` is already absolute or absent: the run decides it once
-where it is launched (`enterRun`, `executeAgent.ts`).
+setting slots and its storage) and the run's working directory, both
+decided once where the run is launched (`enterRun`, `executeAgent.ts`).
 
 ```ts
 interface ToolEnv {
   readonly roots: WorkspaceRoots;
+  /** The working directory the run was launched with, absolute; absent
+   *  when it named none. */
   readonly workingDirectory?: string;
+  /** The directory the call works in, which its relative paths and the
+   *  commands it runs start from: {@link workingDirectory}, else the
+   *  workspace folder; absent when the run has neither. */
+  readonly cwd: string | undefined;
   /** The run the call works for. */
   readonly run: ToolRun;
 }
@@ -2428,15 +2436,13 @@ class ToolError extends Data.TaggedError('ToolError')<{
 ## ToolPathCall
 
 The call fields a tool path resolves against: the session's workspace
-folder and the run's working directory. A tool's `ToolContext.env`
-satisfies it structurally. `workingDirectory` is already absolute or
-absent: the run decides it once where it is launched
-(`enterRun`, `executeAgent.ts`).
+folder and the directory the call works in. A tool's `ToolContext.env`
+satisfies it structurally.
 
 ```ts
 interface ToolPathCall {
   readonly roots: { readonly workspace: string | undefined };
-  readonly workingDirectory?: string;
+  readonly cwd: string | undefined;
 }
 ```
 

@@ -15,7 +15,6 @@ import { Effect, FileSystem, Result } from 'effect';
 import {
   InstalledPlugins,
   mcpConfigPathOf,
-  PluginRequestError,
   type PluginEnv,
 } from '@texra-ai/worldline/host';
 import type { PluginTrustRequest } from '@texra-ai/worldline/schemas';
@@ -75,18 +74,9 @@ export function settingsPluginCommands(ports: {
   });
 
   const act = (
-    message: PluginActionMessage & {
-      readonly action: Exclude<PluginActionMessage['action'], 'openMcpConfig'>;
-    },
+    message: Extract<PluginActionMessage, { readonly name: unknown }>,
   ) => {
-    if (message.action === 'install') return install;
     const { name } = message;
-    if (name === undefined)
-      return Effect.fail(
-        new PluginRequestError({
-          message: `No plugin specified for "${message.action}".`,
-        }),
-      );
     switch (message.action) {
       case 'enable':
         return Effect.flatMap(
@@ -113,7 +103,7 @@ export function settingsPluginCommands(ports: {
           : present
               .reported(
                 PLUGINS_PAGE.actionFailed(message.action),
-                act({ ...message, action: message.action }),
+                'name' in message ? act(message) : install,
               )
               // A run reads the install record at its next step on its own;
               // only the page repaints.

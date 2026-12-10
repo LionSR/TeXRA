@@ -130,7 +130,6 @@ export function modelAccessContribution(): {
     description: 'Add a provider API key with masked input',
     aliases: ['keys'],
     category: 'account',
-    echo: 'never',
     // A remainder never reaches the form: it could be the key itself,
     // so it is refused and dropped rather than pre-filled.
     handler: (remainder) =>
@@ -152,7 +151,6 @@ export function modelAccessContribution(): {
     // One form owns sign-in, sign-out, and subscription preferences, so
     // the typed command is not an accurate transcript row; outcomes are
     // written by the form's handlers.
-    echo: 'never',
     handler: (remainder, context) =>
       remainder.trim().toLowerCase() === 'status'
         ? showCliAccountStatus(context.stores)

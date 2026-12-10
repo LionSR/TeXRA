@@ -2,8 +2,8 @@
 
 Date: 2026-11-21
 Status: proposed (re-verified 2026-11-23: 3, 4, 5, 7, 8 and half of 10
-landed; 9 declined; 11 landed that evening in #15214; 1, 2, 6 and 12 wait on a
-decision)
+landed; 9 declined; 11 landed that evening in #15214; 1 landed 2026-12-09;
+2, 6 and 12 wait on a decision)
 
 Origin: a pass over the plugin table, the native loader, the install and
 trust modules, hooks and MCP servers for design red flags and
@@ -43,6 +43,9 @@ not reproduced, it says so.
    the loop, `previous` and the second record: a revision is published only
    once its process layer is up. A session layer is per session, so it
    cannot be part of that; this needs a design pass, not a sweep.
+   Landed 2026-12-09 (item 2 of `2026-12-07-evening-design-left-open.md`):
+   the catalog's read brings a step's process and session layers up before
+   it publishes, and keeps the second record itself; `previous` stays.
 
 2. **The copies of native code carry hand-written process tracking.**
    `processCopies` (`packages/harness/src/tools/nativePlugins.ts`) names a

@@ -28,7 +28,19 @@ layer(SessionGraph.hosted)('ProgressApiKeyRetryController', (it) => {
           view: {
             current: () => ({
               requests: [
-                { runId, requestId: 'retry-a', payload: { kind: 'retry' } },
+                {
+                  runId,
+                  requestId: 'retry-a',
+                  payload: {
+                    kind: 'retry',
+                    data: {
+                      credentialSwitch: {
+                        kind: 'new-key',
+                        provider: 'anthropic',
+                      },
+                    },
+                  },
+                },
               ],
             }),
           },
@@ -53,7 +65,6 @@ layer(SessionGraph.hosted)('ProgressApiKeyRetryController', (it) => {
             kind: 'useOwnApiKey',
             runId,
             requestId: 'retry-a',
-            credentialSwitch: { kind: 'new-key', provider: 'anthropic' },
           }),
         );
 

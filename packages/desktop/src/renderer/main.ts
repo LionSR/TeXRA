@@ -563,9 +563,8 @@ function shellTemplate(): TemplateResult {
                     ? shell.collapsed.filter((other) => other !== key)
                     : [...shell.collapsed, key],
                 }),
-              onProjectAction: (key, action) => {
-                if (action !== 'rename')
-                  return projectRail.runProjectAction(key, action);
+              onProjectAction: projectRail.runProjectAction,
+              onStartRename: (key) => {
                 renamingProjectKey = key;
                 rerenderShell();
               },

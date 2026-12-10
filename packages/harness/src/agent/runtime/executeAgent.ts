@@ -27,6 +27,7 @@ import {
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { RunRows } from '@shared/session/runRowsShape';
+import { SessionRoots } from '@platform/rootedFs';
 import { SessionLog } from '@shared/session/runHistory';
 import type { NonStateDraft } from '@shared/session/sessionEvents';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
@@ -106,12 +107,14 @@ const enterRun = Effect.fn('enterRun')(function* (
 ) {
   const log = yield* SessionLog;
   const { config } = definition;
-  // The run's working directory is decided here, once: absolute or absent.
-  // Every tool call of the run carries it as `ToolContext.env.workingDirectory`
-  // and trusts it rather than re-validating.
+  // The run's working directory is decided here, once: absolute or absent,
+  // and with it the directory the run works in. Every tool call of the run
+  // carries both on its `ToolContext.env` and trusts them rather than
+  // re-validating.
   const workingDirectory = yield* Effect.fromResult(
     parseWorkingDirectory(config.workingDirectory),
   );
+  const cwd = workingDirectory ?? (yield* SessionRoots).workspace;
   const { entry } = options;
   const asked = entry.kind === 'fresh' ? entry.registration : null;
   const parent =
@@ -176,6 +179,7 @@ const enterRun = Effect.fn('enterRun')(function* (
     runId,
     startedAt: yield* Clock.currentTimeMillis,
     workingDirectory,
+    cwd,
     config,
     toolPolicy: { stopAfterCycle },
     logger,
