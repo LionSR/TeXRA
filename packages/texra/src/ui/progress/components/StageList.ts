@@ -44,7 +44,6 @@ import { statusMark } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - progress view constants
-import { ELEMENT_IDS } from '../constants';
 
 // Local imports - progress view styles
 import { logStyles } from '../styles/logStyles';
@@ -168,7 +167,7 @@ export class StageList extends LitElement {
   @state() private stageRowWindows = new Map<string, number>();
 
   /** Reference to the scroll container */
-  @query(`#${ELEMENT_IDS.LOG_CONTENT}`)
+  @query('#logContent')
   private scrollContainer?: HTMLElement;
 
   /** xterm renderer for terminal-mode runs; owns its own viewport. */
@@ -599,11 +598,7 @@ export class StageList extends LitElement {
 
   override render(): TemplateResult {
     return html`
-      <div
-        id=${ELEMENT_IDS.LOG_CONTENT}
-        class="log-container"
-        @scroll=${this.handleScroll}
-      >
+      <div id="logContent" class="log-container" @scroll=${this.handleScroll}>
         ${this.renderLogContent()}
       </div>
     `;
