@@ -21,6 +21,9 @@ import {
   RUN_OUTCOME,
   runEndErrorMessage,
   type ChildRunDelivery,
+  type RunEnd,
+  type RunId,
+  type RunStopReason,
 } from '@shared/schemas';
 import { escapeText } from '@shared/utils/xmlEscape';
 import type { ToolRegistry } from '@tools/toolTable';
@@ -38,6 +41,34 @@ const contextLines = (workingDirectory: string | undefined): string[] =>
   workingDirectory
     ? [`<working-directory>${escapeText(workingDirectory)}</working-directory>`]
     : [];
+
+/**
+ * What the end of a child that did not complete tells the run it worked
+ * for, an awaited call's error or a background child's delivery alike: a
+ * stop at its own spend cap or its failure. Null for any other stop, which
+ * is its stopper's to report.
+ */
+export const unfinishedChildMessage = Effect.fn('unfinishedChildMessage')(
+  function* (
+    runId: RunId,
+    label: string,
+    end: Pick<RunEnd, 'outcome' | 'error'>,
+    stop: RunStopReason | undefined,
+  ): Effect.fn.Return<string | null, never, SessionViewAccess> {
+    const named = `The agent run ${runId} for '${label}'`;
+    if (end.outcome === RUN_OUTCOME.CANCELLED) {
+      const capped = capReached(
+        yield* (yield* SessionViewAccess).read([]),
+        runId,
+        stop,
+      );
+      return capped === null ? null : `${named} ${capped}`;
+    }
+    return end.error === undefined
+      ? `${named} ended ${end.outcome}.`
+      : `${named} ended ${end.outcome}: ${runEndErrorMessage(end.error)}`;
+  },
+);
 
 /**
  * The delivery a run's end makes, or null when it delivers nothing
@@ -79,31 +110,18 @@ export const childEndReport = Effect.fn('childEndReport')(
     };
     const agent = { name: DELIVERY_ATTRIBUTE.agent, value: config.label };
     switch (report.outcome) {
-      case RUN_OUTCOME.CANCELLED: {
-        // Stopped at its own cap: its parent, which may not be waiting for
-        // it, reads why. Any other stop is its stopper's to report.
-        const capped = capReached(
-          yield* (yield* SessionViewAccess).read([]),
+      case RUN_OUTCOME.CANCELLED:
+      case RUN_OUTCOME.FAILED: {
+        const message = yield* unfinishedChildMessage(
           runId,
+          config.label,
+          { outcome: report.outcome, error: report.failure },
           record?.stop?.reason,
         );
-        return capped === null
+        return message === null
           ? null
-          : {
-              ...delivery,
-              attributes: [agent],
-              message: `The agent run ${runId} ${capped}`,
-            };
+          : { ...delivery, attributes: [agent], message };
       }
-      case RUN_OUTCOME.FAILED:
-        return {
-          ...delivery,
-          attributes: [agent],
-          message:
-            report.failure === undefined
-              ? `The agent run ${runId} ended failed.`
-              : runEndErrorMessage(report.failure),
-        };
       case RUN_OUTCOME.COMPLETED: {
         // A completed run's value is its reply and the files its tool
         // calls touched; a program's names the program.

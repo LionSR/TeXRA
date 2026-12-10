@@ -8,12 +8,10 @@
  */
 import { Context, Effect, Equivalence, Stream } from 'effect';
 
-import { RunRegistry } from '@agent/runtime/runRegistry';
+import { awaitRunEnd } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { getRunRecords } from '@agent/storage/runOwnership';
 import { replayTrace } from '@controllers/session/runTrace';
 import { type CommitOrdinal, type RunId } from '@shared/schemas';
-import { boundsLifecycle } from '@shared/session/runFacts';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { descendantRuns } from '@shared/session/sessionView';
 import type { SessionView } from '@shared/session/sessionView';
@@ -98,51 +96,18 @@ export function runView(
 ): Run {
   const log = Context.get(session, SessionLog);
   const view = Context.get(session, SessionViewAccess);
-  const failure = (message: string, cause?: unknown) =>
-    new RunFailure({ cause, message });
-  // The activation is over once its end or the next activation commits, or
-  // once nothing here holds the run any more: an end that did not save, a
-  // session closing. The run's fiber, when it is what ended the wait, says
-  // what it failed on.
-  const over = Effect.raceFirst(
-    log.tail(activation).pipe(
-      Stream.filter((row) => boundsLifecycle(row, runId)),
-      Stream.runHead,
-      Effect.as(undefined),
-    ),
-    Effect.suspend(
-      () =>
-        Context.get(session, RunRegistry).get(runId)?.drained ??
-        Effect.undefined,
-    ),
-  );
-  // Read once the view applied it, so a view read afterwards includes it.
   // A run with no end failed on what its fiber did (an end the store
-  // refused): the result says so, not only that the end is missing.
-  const result = over.pipe(
-    Effect.tap(() => log.drained),
-    Effect.flatMap((unsaved) =>
-      Effect.map(
-        getRunRecords(runId)
-          .readRunEnd(activation)
-          .pipe(Effect.provide(session)),
-        (end) => ({ end, unsaved }),
-      ),
-    ),
+  // refused), which the failure carries; one with none carries nothing.
+  const result = awaitRunEnd(runId, activation).pipe(
+    Effect.provide(session),
     Effect.mapError((error) =>
-      failure(`Run ${runId}'s end could not be read: ${error.message}`, error),
+      error._tag === 'RunEndMissing'
+        ? new RunFailure({ cause: error.cause, message: error.message })
+        : new RunFailure({
+            cause: error,
+            message: `Run ${runId}'s end could not be read: ${error.message}`,
+          }),
     ),
-    Effect.flatMap(({ end, unsaved }) => {
-      if (end !== null) return Effect.succeed(end);
-      return Effect.fail(
-        unsaved === undefined
-          ? failure(`Run ${runId} ended without a stored end.`)
-          : failure(
-              `Run ${runId} ended without a stored end: ${unsaved.message}`,
-              unsaved,
-            ),
-      );
-    }),
   );
   return {
     runId,

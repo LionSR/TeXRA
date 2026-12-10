@@ -28,14 +28,22 @@ import {
   Fiber,
   Schema,
   type Scope,
+  Stream,
 } from 'effect';
 
 import { type EndError, stopRun } from '@agent/storage/runLifecycle';
+import { getRunRecords } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
-import type { RequestDecision, RunId, RunStopReason } from '@shared/schemas';
-import type { SessionLog } from '@shared/session/runHistory';
+import type {
+  CommitOrdinal,
+  RequestDecision,
+  RunId,
+  RunStopReason,
+} from '@shared/schemas';
+import { boundsLifecycle } from '@shared/session/runFacts';
+import { SessionLog } from '@shared/session/runHistory';
 import { ancestorIds } from './runRelation';
 import { ensureError } from '@utils/errors/errorMessage';
 
@@ -974,3 +982,47 @@ export class RunRegistry extends Context.Service<
  * launched on.
  */
 export type AgentRunServices = RunServices | SessionServices;
+
+/** An activation that was over with no end of it in the store: its fiber
+ *  left (the store refused its end, `cause`), or the session closed. */
+export class RunEndMissing extends Schema.TaggedError<RunEndMissing>()(
+  'RunEndMissing',
+  {
+    message: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
+
+/**
+ * The end of `runId`'s activation at `activation`, read once the activation
+ * is over (its end or the next activation committed, or no fiber here holds
+ * the run any more) and the session's view applied it, so a view read
+ * afterwards includes it. Every wait for a run's end reads it here: a
+ * host's handle on the activation and a parent's call awaiting its child.
+ */
+export const awaitRunEnd = Effect.fn('awaitRunEnd')(function* (
+  runId: RunId,
+  activation: CommitOrdinal,
+) {
+  const log = yield* SessionLog;
+  const runs = yield* RunRegistry;
+  // What the run's fiber failed on, when it is what ended the wait.
+  const unsaved = yield* Effect.raceFirst(
+    log.tail(activation).pipe(
+      Stream.filter((row) => boundsLifecycle(row, runId)),
+      Stream.runHead,
+      Effect.as(undefined),
+    ),
+    Effect.suspend(() => runs.get(runId)?.drained ?? Effect.undefined),
+  );
+  yield* log.drained;
+  const end = yield* getRunRecords(runId).readRunEnd(activation);
+  if (end !== null) return end;
+  const missing = `Run ${runId} ended without a recorded end`;
+  return yield* unsaved === undefined
+    ? new RunEndMissing({ message: `${missing}.` })
+    : new RunEndMissing({
+        message: `${missing}: ${unsaved.message}`,
+        cause: unsaved,
+      });
+});
