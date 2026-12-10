@@ -218,6 +218,7 @@ export class ScriptStage extends LitElement {
       @click=${(event: Event) => event.stopPropagation()}
       @wa-select=${menu.onSelect}
       >${renderIconActionButton({
+        id: `more-${childId}`,
         icon: ACTION_ICON.more,
         slot: 'trigger',
         label: 'More',

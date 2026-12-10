@@ -86,6 +86,7 @@ export function dockGroupActions(
       html`
         <wa-dropdown placement="bottom-end" @wa-select=${menu.onSelect}>
           ${renderIconActionButton({
+            id: `dock-pane-actions-${group.id}`,
             icon: 'plus',
             label: 'Pane actions',
             slot: 'trigger',
@@ -141,6 +142,7 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
           @click=${(event: Event) => event.stopPropagation()}
         >
           ${renderIconActionButton({
+            id: `dock-tab-close-${id}`,
             icon: ACTION_ICON.dismiss,
             label: `Close ${tab.title}`,
             kind: 'ghost',
