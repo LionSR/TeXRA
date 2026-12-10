@@ -26,7 +26,7 @@ const view = (cursor: number): SessionView => ({
   cursor,
   debug: false,
   transcriptSeq: new Map(),
-  rollup: { running: 0, waiting: 0, interrupted: 0 },
+  rollup: { running: 0, waiting: 0 },
   requests: [],
 });
 

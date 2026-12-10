@@ -3,7 +3,6 @@ import { Box, Text, useWindowSize } from 'ink';
 import {
   getProposalFileGroups,
   type AgentProposalRequest,
-  type ApprovalBypassKind,
 } from '@texra-ai/worldline/schemas';
 import { COLOR_ACCENT } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
@@ -11,7 +10,6 @@ import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
 import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
-import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
 import {
   CHILD_AGENT_COPY,
   DELEGATION_APPROVAL_COPY,
@@ -23,16 +21,8 @@ import {
 } from '@ui/copy/scriptRequest';
 import { proposalAsk, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 
-import { ConfirmCard } from './ConfirmCard';
+import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
 import { ScrollableModalText } from './ScrollableModalText';
-
-interface AgentProposalProps {
-  readonly availableRows: number;
-  readonly payload: AgentProposalRequest;
-  /** The run grant the request offers (`offeredGrant`). */
-  readonly grant: ApprovalBypassKind | null;
-  readonly onDecide: (decision: SurfaceDecision) => void;
-}
 
 const FILE_LIMIT = 5;
 /** The blank row above the metadata block. */
@@ -220,7 +210,9 @@ function proposalText(payload: AgentProposalRequest): string {
   return `${CHILD_AGENT_COPY.promptLabel}:\n${system}\n\n${label}:\n${body}`;
 }
 
-export function AgentProposal(props: AgentProposalProps): React.JSX.Element {
+export function AgentProposal(
+  props: RequestCardProps<AgentProposalRequest>,
+): React.JSX.Element {
   const { columns } = useWindowSize();
   const fileGroups = getProposalFileGroups(props.payload);
   const { script } = props.payload;

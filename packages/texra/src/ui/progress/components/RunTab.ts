@@ -93,7 +93,7 @@ function buildTooltip(run: RunView, nowMs: number): string {
   const mainLine = joinFacts([
     run.label,
     `Status: ${rowStatus(run).word}`,
-    run.rollup.total > 0 && nestedRollupLabel(run.rollup),
+    nestedRollupLabel(run.rollup),
     modelDisplay && `Model: ${modelDisplay}`,
     worktreeDisplay,
   ]);
@@ -202,7 +202,7 @@ export class RunTab extends LitElement {
       run.identity.kind === 'agent' && run.description ? run.label : undefined;
     // The rollup is the row's own fact: the rail carries it with no
     // disclosure at all, and a tree row hides it while open.
-    const showRollup = run.rollup.total > 0 && !this.expanded;
+    const showRollup = childCountLabel !== '' && !this.expanded;
     const menuItems: ActionMenuItem[] = [];
     if (run.actions.includes('rename')) {
       menuItems.push({

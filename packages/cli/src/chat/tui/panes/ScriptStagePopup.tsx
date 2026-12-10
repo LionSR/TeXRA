@@ -7,7 +7,7 @@
 // call's agent, which the script sees as `Skipped`.
 
 // Third-party imports
-import { joinFacts } from '@texra-ai/worldline/schemas';
+import { formatResultCount, joinFacts } from '@texra-ai/worldline/schemas';
 import { Box, Text, useInput, useWindowSize } from 'ink';
 import { clampListIndex } from '@ui/wa/listInteraction';
 
@@ -193,7 +193,8 @@ export function ScriptStagePopup({
   const title = joinFacts([
     'Script',
     stages.length > 1 && `${stageIndex + 1}/${stages.length}`,
-    (stage && scriptStageSummary(stage)) || `${stage?.calls.length ?? 0} calls`,
+    (stage && scriptStageSummary(stage)) ||
+      formatResultCount(stage?.calls.length ?? 0, 'call'),
   ]);
   const layout = readerLayout({
     availableRows,

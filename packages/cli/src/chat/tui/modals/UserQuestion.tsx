@@ -20,24 +20,18 @@ import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { clipToWidth } from '@cli/runtime/terminal/terminalText';
 import { numberedQuestionText } from '@cli/runtime/approval/approvalSummaries';
 
-import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
 import {
   typedUserQuestionEntry,
   userQuestionDecision,
   type UserQuestionEntry,
 } from '@texra/shared/session/userQuestionAnswer';
 import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
+import type { RequestCardProps } from './ConfirmCard';
 import type {
   UserQuestionRequest,
   UserQuestionPrompt,
 } from '@texra-ai/worldline/schemas';
 import { DETAIL_SEPARATOR } from '@texra-ai/worldline/schemas';
-
-interface UserQuestionProps {
-  readonly availableRows: number;
-  readonly payload: UserQuestionRequest;
-  readonly onDecide: (decision: SurfaceDecision) => void;
-}
 
 interface UserQuestionPromptLine {
   readonly kind: 'context' | 'question' | 'overflow';
@@ -438,7 +432,9 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
   );
 }
 
-export function UserQuestion(props: UserQuestionProps): React.JSX.Element {
+export function UserQuestion(
+  props: RequestCardProps<UserQuestionRequest>,
+): React.JSX.Element {
   const [index, setIndex] = useState(0);
   const [entries, setEntries] = useState<readonly UserQuestionEntry[]>([]);
   const { availableRows, onDecide, payload } = props;

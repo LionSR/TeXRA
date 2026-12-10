@@ -37,11 +37,7 @@ import { canStopRootRun as canStopRootRunSignal } from '../state/sessionRunState
 import { attentionRequests as attentionRequestsSignal } from '../state/approvalQueue';
 import { modelConnectionNeeded as modelConnectionNeededSignal } from '../modelConnection';
 import { useSignal } from '../state/useSignal';
-import {
-  approvalQueueStatusKind,
-  buildStatusBarDisplay,
-  ctrlCActionFor,
-} from './statusBarDisplay';
+import { buildStatusBarDisplay, ctrlCActionFor } from './statusBarDisplay';
 import {
   type ProcessServices,
   subscribeModelAccessChanges,
@@ -209,10 +205,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       (modelConnectionNeeded
         ? { kind: 'message', text: joinFacts(['No model connected', '/login']) }
         : undefined),
-    approvalDepth: attention.length,
-    approvalKind: approvalQueueStatusKind(
-      attention.map((request) => request.payload.kind),
-    ),
+    approvalKinds: attention.map((request) => request.payload.kind),
     modelChip,
     modelAccess,
     subscriptionProbeFailed,

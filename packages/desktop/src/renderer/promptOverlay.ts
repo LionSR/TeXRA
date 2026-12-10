@@ -96,8 +96,14 @@ export function createDesktopPromptOverlay(
     event.preventDefault();
     form.requestSubmit();
   });
-  dialog.addEventListener('wa-hide', () => answer(null));
-  dialog.addEventListener('wa-after-show', () => input.focus());
+  // The close button's tooltip fires its own show and hide events, which
+  // bubble here; only the dialog's own open or close answers the prompt.
+  dialog.addEventListener('wa-hide', (event) => {
+    if (event.target === dialog) answer(null);
+  });
+  dialog.addEventListener('wa-after-show', (event) => {
+    if (event.target === dialog) input.focus();
+  });
 
   function open(message: Prompt): void {
     current?.answer(null);

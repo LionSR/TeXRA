@@ -1,6 +1,7 @@
 import {
   DETAIL_SEPARATOR,
   countLines,
+  formatResultCount,
   truncateSummary,
   type AgentProposalRequest,
   joinFacts,
@@ -29,9 +30,9 @@ export const SCRIPT_REQUEST_COPY = Object.freeze({
   callsHeading: 'Calls so far',
   /** `Code (14 lines)`: the folded source's heading. */
   code: (script: ScriptRequestScript): string =>
-    `Code (${countLines(script.source)} lines)`,
+    `Code (${formatResultCount(countLines(script.source), 'line')})`,
   showCode: (script: ScriptRequestScript): string =>
-    `Show code (${countLines(script.source)} lines)`,
+    `Show code (${formatResultCount(countLines(script.source), 'line')})`,
 } as const);
 
 /** `First agent: referee · GPT-6.1 Sol — "Review chapter 2 as a referee…"`:

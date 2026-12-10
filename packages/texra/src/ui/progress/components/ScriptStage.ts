@@ -38,7 +38,7 @@ import { buttonStyles, formControlStyles } from '@ui/styles/controlStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { isActivationKey } from '@ui/wa/keyActivation';
 import {
-  renderIconActionButton,
+  renderIconActionButtonParts,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
 import { actionMenu } from '@ui/wa/actionMenu';
@@ -212,17 +212,21 @@ export class ScriptStage extends LitElement {
         activate: () => this.stop(childId),
       },
     ]);
+    // The tooltip goes after the dropdown: inside, it would land in the
+    // closed menu and never show.
+    const more = renderIconActionButtonParts({
+      id: `more-${childId}`,
+      icon: ACTION_ICON.more,
+      slot: 'trigger',
+      label: 'More',
+    });
     return html`<wa-dropdown
-      class="row-actions"
-      placement="bottom-end"
-      @click=${(event: Event) => event.stopPropagation()}
-      @wa-select=${menu.onSelect}
-      >${renderIconActionButton({
-        icon: ACTION_ICON.more,
-        slot: 'trigger',
-        label: 'More',
-      })}${menu.items}</wa-dropdown
-    >`;
+        class="row-actions"
+        placement="bottom-end"
+        @click=${(event: Event) => event.stopPropagation()}
+        @wa-select=${menu.onSelect}
+        >${more.button}${menu.items}</wa-dropdown
+      >${more.tooltip}`;
   }
 
   private renderCall(call: ScriptCallView): TemplateResult {

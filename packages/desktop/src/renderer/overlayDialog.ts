@@ -61,19 +61,21 @@ export function createOverlayDialog(
   const titleEl = document.createElement('h2');
   titleEl.classList.add('desktop-overlay-title');
   titleEl.textContent = options.title;
-  header.append(
-    titleEl,
-    renderElement(
-      renderIconActionButton({
-        icon: ACTION_ICON.dismiss,
-        label: options.closeLabel,
-        size: 's',
-        className: `${prefix}-close focus-ring-inset`,
-        onClick: () => {
-          dialog.open = false;
-        },
-      }),
-    ),
+  header.append(titleEl);
+  // Rendered in place, after the title: the button's tooltip is its
+  // sibling, which `renderElement` (first element only) would drop.
+  render(
+    renderIconActionButton({
+      id: `${prefix}-close`,
+      icon: ACTION_ICON.dismiss,
+      label: options.closeLabel,
+      size: 's',
+      className: `${prefix}-close focus-ring-inset`,
+      onClick: () => {
+        dialog.open = false;
+      },
+    }),
+    header,
   );
   body.append(header, options.content);
   dialog.append(body);

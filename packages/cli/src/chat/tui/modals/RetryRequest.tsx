@@ -4,25 +4,18 @@ import { Text, useWindowSize } from 'ink';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { COLOR_HINT, COLOR_WARNING } from '@cli/tui/ui/colors';
 import { confirmCardContentWidth } from '@cli/tui/ui/theme';
-import {
-  REQUEST_ACTIONS,
-  type SurfaceDecision,
-} from '@texra/shared/session/surfaceDecision';
+import { REQUEST_ACTIONS } from '@texra/shared/session/surfaceDecision';
 import { modelFailureText } from '@ui/copy/modelAccess';
 import { REQUEST_ASK, RETRY_OWN_KEY_LABEL } from '@ui/copy/requestCards';
-import { ConfirmCard } from './ConfirmCard';
+import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
 import { ScrollableModalText } from './ScrollableModalText';
 import { type RetryTuiRequest } from '../state/approvalQueue';
 
-interface RetryRequestProps {
-  readonly availableRows: number;
-  readonly payload: RetryTuiRequest;
-  readonly onDecide: (decision: SurfaceDecision) => void;
-}
-
 const RETRY_REQUEST_HIDDEN_NOUN = 'error row';
 
-export function RetryRequest(props: RetryRequestProps): React.JSX.Element {
+export function RetryRequest(
+  props: RequestCardProps<RetryTuiRequest>,
+): React.JSX.Element {
   const { columns } = useWindowSize();
   const { data } = props.payload;
   const title = REQUEST_ASK.retry(data.model);

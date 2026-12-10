@@ -20,7 +20,11 @@
  * `TEXRA_NO_UPDATE_CHECK=0` disabled update checks in one host and not in
  * another. A user who writes `=0` means off in all of them.
  */
-import { Config, Effect, Option, Record as EffectRecord } from 'effect';
+// Node imports
+import { userInfo } from 'node:os';
+
+// Third-party imports
+import { Config, Effect, Option, Record as EffectRecord, Schema } from 'effect';
 
 import {
   API_KEY_ENV_NAMES,
@@ -30,6 +34,7 @@ import {
 
 import { AppNamespace, appEnvName } from '@utils/system/appNamespace';
 import { environment } from '@utils/system/nodeWorkspace';
+import { ensureError } from '@utils/errors/errorMessage';
 import {
   envNameKey,
   IS_WINDOWS,
@@ -57,16 +62,6 @@ export const envVar = (name: string): Effect.Effect<string | undefined> =>
   );
 
 /**
- * The path of the person's shell: `ComSpec` on Windows, the shell Windows
- * and a `shell: true` command start there (a `SHELL` there names a Git Bash
- * or MSYS session, not the machine's), and `SHELL` elsewhere. Undefined when
- * the variable is unset.
- */
-export const userShell: Effect.Effect<string | undefined> = envVar(
-  IS_WINDOWS ? 'ComSpec' : 'SHELL',
-);
-
-/**
  * Whether `name` is set to something that means "on" (see
  * `isEnvFlagValueOn`): in the process environment, read through the ambient
  * `ConfigProvider`, or in `env` when the caller holds one (the environment a
@@ -79,6 +74,44 @@ export const envFlag = (
   env === undefined
     ? Effect.map(envVar(name), isEnvFlagValueOn)
     : Effect.succeed(isEnvFlagValueOn(env[name]));
+
+/** The account's passwd entry could not be read for its login shell. */
+class LoginShellUnresolved extends Schema.TaggedError<LoginShellUnresolved>()(
+  'LoginShellUnresolved',
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
+) {}
+
+/**
+ * The path of the person's shell, for a terminal they type in and a report
+ * of their setup. On Windows it is `ComSpec`, the shell Windows starts (a
+ * `SHELL` there names a Git Bash or MSYS session, not the machine's). On
+ * POSIX it is `SHELL`, else the account's passwd entry (a GUI app launchd
+ * starts inherits no `SHELL`). `undefined` when none names one. A command
+ * the harness runs uses `commandShell` instead.
+ */
+export const userShell: Effect.Effect<string | undefined> = IS_WINDOWS
+  ? envVar('ComSpec')
+  : Effect.flatMap(envVar('SHELL'), (shell) => {
+      if (shell !== undefined) return Effect.succeed(shell);
+      // `userInfo` throws for an account with no passwd entry.
+      return Effect.try({
+        try: () => userInfo().shell || undefined,
+        catch: (cause) =>
+          new LoginShellUnresolved({
+            message: ensureError(cause).message,
+            cause,
+          }),
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.as(
+            Effect.logWarning(
+              `No passwd entry names a login shell: ${error.message}`,
+            ),
+            undefined,
+          ),
+        ),
+      );
+    });
 
 /** The variable a person's own invocation requests an approval policy
  *  with (`<NAMESPACE>_APPROVAL_POLICY`); never a project's `.env`, and never

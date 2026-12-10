@@ -7,14 +7,14 @@
  * it).
  */
 
-/** The per-run switch: `1` selects the canned model. */
+/** The per-run switch: on (`envFlag`) selects the canned model. */
 export const VALIDATION_SWITCH = 'TEXRA_INTERNAL_VALIDATE_MODEL';
 /** The variable naming the flag file; a held golden call's release file
  *  goes beside it. */
 export const VALIDATION_FLAG = 'TEXRA_INTERNAL_VALIDATE_MODEL_FLAG';
 /** What the flag file holds (a trailing newline is allowed). */
 export const VALIDATION_FLAG_CONTENT = 'texra-cli-run-validation';
-/** Each scenario's switch: `1` turns it on. */
+/** Each scenario's switch: on (`envFlag`) turns it on. */
 export const VALIDATION_SCENARIOS = Object.freeze({
   golden: 'TEXRA_INTERNAL_VALIDATE_GOLDEN',
   echo: 'TEXRA_INTERNAL_VALIDATE_ECHO',

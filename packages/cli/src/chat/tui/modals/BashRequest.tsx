@@ -4,24 +4,14 @@ import { visibleControlText } from '@cli/runtime/terminal/terminalText';
 import { COLOR_WARNING } from '@cli/tui/ui/colors';
 import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 
-import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
 import { REQUEST_ASK, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
-import { ConfirmCard } from './ConfirmCard';
+import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
 import { ScrollableModalText } from './ScrollableModalText';
-import type {
-  ApprovalBypassKind,
-  RequestPayload,
-} from '@texra-ai/worldline/schemas';
+import type { RequestPayload } from '@texra-ai/worldline/schemas';
 
-interface BashRequestProps {
-  readonly availableRows: number;
-  readonly payload: Extract<RequestPayload, { kind: 'bash' }>['data'];
-  /** The run grant the request offers (`offeredGrant`). */
-  readonly grant: ApprovalBypassKind | null;
-  readonly onDecide: (decision: SurfaceDecision) => void;
-}
-
-export function BashRequest(props: BashRequestProps): React.JSX.Element {
+export function BashRequest(
+  props: RequestCardProps<Extract<RequestPayload, { kind: 'bash' }>['data']>,
+): React.JSX.Element {
   const { columns } = useWindowSize();
   const commandWidth = confirmCardContentWidth(columns);
   const cwd = props.payload.cwd?.trim();

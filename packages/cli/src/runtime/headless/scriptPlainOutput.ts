@@ -27,7 +27,6 @@ interface ScriptPlainOutputOptions {
   /** The launched run: the output prints the script runs under it. */
   readonly runId: RunId;
   readonly writeLine: (line: string) => void;
-  readonly beforeWrite: () => void;
 }
 
 /** The lines a run's script stages say (`scriptStages`): each section's
@@ -73,16 +72,12 @@ export const attachScriptPlainOutput = Effect.fn('attachScriptPlainOutput')(
     const previous = new Map<RunId, ReadonlyMap<string, string>>();
     let subscribed = '';
     let rootRunId: RunId | undefined;
-    const write = (line: string): void => {
-      options.beforeWrite();
-      options.writeLine(line);
-    };
     const printRun = (run: RunView, view: SessionView): void => {
       const before = previous.get(run.id);
       const lines = scriptPlainLines(run, view);
       previous.set(run.id, lines);
       for (const [id, line] of lines) {
-        if (before?.get(id) !== line) write(line);
+        if (before?.get(id) !== line) options.writeLine(line);
       }
     };
     /** Holds the current subscription's interest; released with this scope. */

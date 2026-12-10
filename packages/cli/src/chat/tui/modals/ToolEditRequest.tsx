@@ -5,9 +5,12 @@ import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
 import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
-import type { SurfaceDecision } from '@texra/shared/session/surfaceDecision';
 
-import { ConfirmCard, ConfirmCardFeedback } from './ConfirmCard';
+import {
+  ConfirmCard,
+  ConfirmCardFeedback,
+  type RequestCardProps,
+} from './ConfirmCard';
 import { ScrollHints } from './ScrollableModalText';
 import {
   DiffView,
@@ -22,7 +25,6 @@ import {
 } from '../render/scrollBounds';
 import { useScrollableOffset } from '../state/useScrollableOffset';
 import {
-  type ApprovalBypassKind,
   type ToolEditContent,
   formatResultCount,
   joinFacts,
@@ -39,16 +41,8 @@ const DIFF_MARGIN_ROWS = 1;
 /** The scroll-hint row under a spacious diff. */
 const DIFF_HINT_ROWS = 1;
 
-interface ToolEditRequestProps {
-  readonly availableRows: number;
-  readonly payload: ToolEditTuiRequest;
-  /** The run grant the request offers (`offeredGrant`). */
-  readonly grant: ApprovalBypassKind | null;
-  readonly onDecide: (decision: SurfaceDecision) => void;
-}
-
 export function ToolEditRequest(
-  props: ToolEditRequestProps,
+  props: RequestCardProps<ToolEditTuiRequest>,
 ): React.JSX.Element {
   const { data } = props.payload;
   const title = `${REQUEST_ASK.edit} ${data.relativePath}`;

@@ -79,10 +79,9 @@ export class TerminalRunFailed extends Schema.TaggedError<TerminalRunFailed>()(
  * absence itself.
  */
 interface SetupCommandAdapter {
-  invoke(
-    commandId: string,
-    ...args: unknown[]
-  ): Effect.Effect<unknown, HostFailed>;
+  /** Runs the command with no arguments: the tool passes none, so no
+   *  credential the model wrote reaches the host. */
+  invoke(commandId: string): Effect.Effect<void, HostFailed>;
 }
 
 /** Host-varying setup capabilities. */

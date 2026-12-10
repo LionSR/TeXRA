@@ -82,15 +82,14 @@ const SPLIT_MAIN_SKIN: ActionButtonSkin = {
 /**
  * A hover hint is a `<wa-tooltip>`, which anchors to its button by `for`, so
  * it needs the button's `id`. An icon-only button's hint is its label unless
- * `tooltip` words it otherwise; a button with no `id` names a native `title`
- * instead.
+ * `tooltip` words it otherwise; a labeled button shows no tooltip unless
+ * `tooltip` or `shortcut` asks for one, and may name a native `title`.
  */
 type ActionButtonTooltip =
   | { readonly id: string; readonly tooltip?: string }
   | { readonly id?: undefined; readonly tooltip?: undefined };
 
 interface ActionButtonCommon {
-  readonly title?: string;
   readonly action?: string;
   readonly className?: string;
   /**
@@ -123,9 +122,15 @@ interface DisclosureGlyph {
   readonly icon?: undefined;
 }
 
-type IconActionButtonOptions = ActionButtonCommon &
-  ActionButtonTooltip &
-  (
+/**
+ * An icon-only button shows no words, so its hint is the only place a
+ * pointer reads what it does: it always has an `id` for its `wa-tooltip` to
+ * anchor to, unique in the root it renders into.
+ */
+type IconActionButtonOptions = ActionButtonCommon & {
+  readonly id: string;
+  readonly tooltip?: string;
+} & (
     | { readonly icon: IconName; readonly expanded?: undefined }
     | DisclosureGlyph
   ) & {
@@ -145,8 +150,7 @@ type IconActionButtonOptions = ActionButtonCommon &
   };
 
 type LabeledActionButtonOptions = ActionButtonCommon &
-  ActionButtonTooltip &
-  (
+  ActionButtonTooltip & { readonly title?: string } & (
     | { readonly icon?: IconName; readonly expanded?: undefined }
     | DisclosureGlyph
   ) & {
@@ -162,17 +166,19 @@ type LabeledActionButtonOptions = ActionButtonCommon &
     readonly caret?: boolean;
   };
 
-type ActionButtonBaseOptions = ActionButtonCommon &
-  ActionButtonTooltip & {
-    readonly icon?: IconName;
-    readonly expanded?: boolean;
-    readonly label?: string;
-    readonly text?: string | TemplateResult;
-    readonly size?: ActionButtonSize;
-    readonly busy?: boolean;
-    readonly splitMain?: boolean;
-    readonly caret?: boolean;
-  };
+type ActionButtonBaseOptions = ActionButtonCommon & {
+  readonly id?: string;
+  readonly tooltip?: string;
+  readonly title?: string;
+  readonly icon?: IconName;
+  readonly expanded?: boolean;
+  readonly label?: string;
+  readonly text?: string | TemplateResult;
+  readonly size?: ActionButtonSize;
+  readonly busy?: boolean;
+  readonly splitMain?: boolean;
+  readonly caret?: boolean;
+};
 
 /** The button and its (optional) sibling `<wa-tooltip>`, kept apart so a
  * `<wa-button-group>` caller can slot every button first and every tooltip

@@ -173,6 +173,18 @@ type Outcome =
   | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr' }
   | { readonly _tag: 'SpawnFailed'; readonly error: PlatformError };
 
+/**
+ * The shell a string command runs in: Node's `shell: true` (`buildCommand`),
+ * which is `/bin/sh` on POSIX and, on Windows, this process's own `ComSpec`
+ * (an empty one counts as unset), else `cmd.exe`. Read the way Node reads
+ * it, from `process.env` rather than the `ConfigProvider`: a project's `.env`
+ * reaches the child's environment but not Node's choice of shell. Not the
+ * person's own shell (`userShell`): a model writes this one's syntax.
+ */
+export const commandShell: Effect.Effect<string> = Effect.sync(() =>
+  IS_WINDOWS ? process.env.ComSpec || 'cmd.exe' : '/bin/sh',
+);
+
 /** Output kept so far; partial text survives a deadline. */
 interface Captured {
   stdout: string;

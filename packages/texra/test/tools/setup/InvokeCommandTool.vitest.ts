@@ -16,20 +16,15 @@ import { InvokeCommandTool } from '@texra/tools/setup/InvokeCommandTool';
 // Local file imports
 import { createFakeSetupPlatform, withSetup } from '@test/tools/setup/fixtures';
 
-interface InvokeRecord {
-  command: string;
-  args: unknown[];
-}
-
 /** A host whose command invocations the case reads back, built for the
  *  test's scope, and a tool call made over that host. */
 const recordingHost = Effect.gen(function* () {
-  const invocations: InvokeRecord[] = [];
+  const invocations: string[] = [];
   const setup = createFakeSetupPlatform({
     commands: {
-      invoke: (command, ...args) =>
+      invoke: (command) =>
         Effect.sync(() => {
-          invocations.push({ command, args });
+          invocations.push(command);
         }),
     },
   });
@@ -61,9 +56,7 @@ layer(SessionGraph.hosted)('InvokeCommandTool allowlist', (it) => {
           (yield* invoke({ command: 'texra.setApiKey' })).status,
           'executed',
         );
-        assert.deepEqual(invocations, [
-          { command: 'texra.setApiKey', args: [] },
-        ]);
+        assert.deepEqual(invocations, ['texra.setApiKey']);
       }),
   );
 

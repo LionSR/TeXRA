@@ -2,6 +2,8 @@ import { writeSync } from 'node:fs';
 
 import { kittyFlags } from 'ink';
 
+import { IS_WINDOWS } from '@texra-ai/worldline/node';
+
 import { cliEnvValue } from '../runtime/platform/cliContext';
 import { osc } from '../runtime/terminal/ansiEscapes';
 
@@ -45,7 +47,7 @@ export function writeTerminalSequence(sequence: string): void {
 }
 
 export function supportsTerminalJobControl(): boolean {
-  return process.platform !== 'win32';
+  return !IS_WINDOWS;
 }
 
 function cleanupTerminalModes(): void {
