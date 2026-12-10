@@ -129,7 +129,6 @@ export type {
   ToolUseLog,
   UsageRoute,
 } from '@shared/schemas';
-export { ResumeRefusalSchema } from '@shared/schemas';
 // Default a schema field to a plain constant when it decodes from an absent
 // or `undefined` value, without the `Effect.succeed` ceremony.
 export { decodingDefault, decodingDefaultType } from '@shared/schemas';
@@ -317,7 +316,6 @@ export {
   type AgentProposalRequest,
   type BashRequest,
   type ContextStateData,
-  CredentialSwitchSchema,
   fileLocationDisplayPath,
   FileLocationSchema,
   // A fresh run id, for a caller that names a run before a session launches it.
