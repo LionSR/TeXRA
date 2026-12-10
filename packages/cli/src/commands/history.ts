@@ -1,4 +1,4 @@
-import { Effect, Option, Predicate, Result, absurd } from 'effect';
+import { Effect, Option, Predicate, Result } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import {
@@ -8,7 +8,10 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdownSpec';
 import { loadChatExportInput } from '@texra/controllers/export/loadChatExportInput';
-import { traceHtml } from '@texra/controllers/export/standaloneTraceHtml';
+import {
+  traceHtml,
+  type TraceUnavailable,
+} from '@texra/controllers/export/standaloneTraceHtml';
 
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { CliExitCode } from '../runtime/platform/exitCodes';
@@ -104,33 +107,24 @@ const runHistoryExport = Effect.fn('runHistoryExport')(function* (
 ) {
   const stores = yield* cliPlatform;
   const session = yield* stores.runSession;
-  if (format === 'md') {
-    const [exists, loaded] = yield* Effect.all(
-      [session.records(id).exists, loadChatExportInput(id, session)],
-      { concurrency: 2 },
+  // Both formats read the run the same way, so one status reads one way.
+  const unavailable = ({ status }: TraceUnavailable) =>
+    failUsage(
+      status === 'no_record'
+        ? taskNotFoundText(id, context.cwd)
+        : `Task ${id} has no saved conversation to export. Run \`texra history show ${id}\` to inspect it.`,
     );
-    if (!exists) return yield* failUsage(taskNotFoundText(id, context.cwd));
-    if (loaded._tag !== 'ready') {
-      return yield* failUsage(
-        `Task ${id} has nothing to export yet. Run \`texra history show ${id}\` to inspect it.`,
-      );
-    }
-    writeRawStdout(formatChatAsMarkdown(loaded.input));
+  if (format === 'md') {
+    const input = yield* loadChatExportInput(id, session).pipe(
+      Effect.catchTag('TraceUnavailable', unavailable),
+    );
+    writeRawStdout(formatChatAsMarkdown(input));
     return;
   }
 
   const page = yield* traceHtml(session, id, context.resourcesPath).pipe(
     Effect.catchTags({
-      TraceUnavailable: ({ status }) => {
-        switch (status) {
-          case 'no_record':
-            return failUsage(taskNotFoundText(id, context.cwd));
-          case 'no_rows':
-            return failUsage(`Task ${id} has no saved conversation to export.`);
-          default:
-            return absurd(status);
-        }
-      },
+      TraceUnavailable: unavailable,
       TraceViewerMissing: () =>
         failUsage(
           'HTML export template is missing from this CLI install. Reinstall @texra-ai/cli to restore it.',

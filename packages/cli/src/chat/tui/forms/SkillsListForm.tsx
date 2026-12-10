@@ -6,11 +6,8 @@ import { Text } from 'ink';
 import { Effect } from 'effect';
 
 import { Skills, type SkillLoadIssue } from '@texra-ai/worldline/host';
-import {
-  formatResultCount,
-  joinFacts,
-  type SkillDisplayItem,
-} from '@texra-ai/worldline/schemas';
+import { joinFacts, type SkillDisplayItem } from '@texra-ai/worldline/schemas';
+import { skillLoadIssuesLabel } from '@ui/copy/skills';
 import type { SelectItem } from '@cli/tui/ui/Select';
 import { readCliSkillsOffNotice } from '@cli/runtime/skills';
 
@@ -54,9 +51,7 @@ function skillIssueSummaryDetail(
         </Text>
       )}
       {result.issues.length === 0 ? null : (
-        <Text dimColor>
-          {formatResultCount(result.issues.length, 'import issue')}
-        </Text>
+        <Text dimColor>{skillLoadIssuesLabel(result.issues.length)}</Text>
       )}
     </>
   );

@@ -11,6 +11,8 @@ const SubscriptionUsageWindowSchema = Schema.Struct({
     Schema.isBetween({ minimum: 0, maximum: 100 }),
   ),
   resetAt: Schema.optional(NonNegativeIntSchema),
+  /** How long the window is, in minutes, when the provider or llm says. */
+  windowMinutes: Schema.optional(Schema.Finite),
 });
 export type SubscriptionUsageWindow =
   (typeof SubscriptionUsageWindowSchema)['Type'];

@@ -44,13 +44,23 @@ export const limitingUsageWindow = (
 ): SubscriptionUsageWindow | undefined =>
   windows.toSorted((a, b) => b.percentUsed - a.percentUsed).at(0);
 
-/** Convert provider wire names into compact, stable labels. */
+/** A window's span as a label: whole days, whole hours, else minutes. */
+function spanLabel(minutes: number): string {
+  if (minutes % (24 * 60) === 0) return `${minutes / (24 * 60)}-day`;
+  if (minutes % 60 === 0) return `${minutes / 60}-hour`;
+  return `${minutes}-minute`;
+}
+
+/** A window as a compact, stable label: its span where it is known, else
+ *  read from the provider's name for it. A model prefix stays. */
 export function subscriptionUsageWindowLabel(
   window: SubscriptionUsageWindow,
 ): string {
   const separator = window.name.lastIndexOf(':');
   const prefix =
     separator >= 0 ? `${window.name.slice(0, separator + 1)} ` : '';
+  if (window.windowMinutes !== undefined && window.windowMinutes > 0)
+    return `${prefix}${spanLabel(window.windowMinutes)}`;
   const name = window.name.slice(separator + 1).toLowerCase();
   if (/five[_ -]?hour|primary/.test(name)) return `${prefix}5-hour`;
   if (/seven[_ -]?day|weekly|secondary/.test(name)) return `${prefix}7-day`;

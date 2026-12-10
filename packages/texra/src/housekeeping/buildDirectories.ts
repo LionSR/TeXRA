@@ -8,7 +8,7 @@ import {
   FILE_HANDLING_RULES,
   LATEX_BUILD_DIRECTORY,
 } from '@texra/common/files/fileHandlingRules';
-import { removeBestEffort } from '@texra/common/files/removeBestEffort';
+import { removeBestEffort } from '@texra-ai/worldline/node';
 import { listWorkspaceFiles } from '@texra/common/files/workspaceFileListing';
 
 // Local file imports

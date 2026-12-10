@@ -98,6 +98,7 @@ import { thirdPartyTool } from '@tools/thirdPartyTool';
 import type { NativePlugin } from '@tools/toolTable';
 import { sha256Hex } from '@utils/core/idHash';
 import { ensureError } from '@utils/errors/errorMessage';
+import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { processRunning } from '@utils/system/platformPaths';
 
 /**
@@ -368,19 +369,18 @@ const checked = (
 const processCopies = Effect.fnUntraced(function* (dir: string) {
   const fs = yield* FileSystem.FileSystem;
   yield* fs.makeDirectory(dir, { recursive: true });
-  yield* Effect.forEach(yield* fs.readDirectory(dir), (name) => {
+  // Another process may be removing the same ones; one that cannot be
+  // removed is logged and does not keep the others.
+  const exited = (yield* fs.readDirectory(dir)).filter((name) => {
     const pid = /^(\d+)-/.exec(name)?.[1];
-    return pid === undefined || processRunning(Number.parseInt(pid, 10))
-      ? Effect.void
-      : fs.remove(path.join(dir, name), { recursive: true, force: true });
-  }).pipe(
-    // Another process may be removing the same ones.
-    Effect.catch((error) =>
-      Effect.logWarning(
-        `Copies of native code that exited processes left in ${dir} were not all removed: ${error.message}`,
-      ).pipe(withLogChannel('plugins')),
-    ),
-  );
+    return pid !== undefined && !processRunning(Number.parseInt(pid, 10));
+  });
+  yield* removeBestEffort(
+    fs,
+    exited.map((name) => path.join(dir, name)),
+    'copy of native code an exited process left',
+    { recursive: true },
+  ).pipe(withLogChannel('plugins'));
   return yield* fs.makeTempDirectoryScoped({
     directory: dir,
     prefix: `${process.pid}-`,

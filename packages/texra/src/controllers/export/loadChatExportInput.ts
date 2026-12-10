@@ -7,7 +7,9 @@
  * {@link ChatExportInput} the markdown and LaTeX formatters consume (the HTML
  * export path uses `assembleTrace` instead), so the two hosts render a stored
  * conversation identically. This module is the single place that does that
- * read + assemble; each host presents missing data to its own surface (see
+ * read + assemble. A run with nothing to export fails with the HTML path's
+ * {@link TraceUnavailable}, so each host words one status in one place for
+ * every format (see
  * `runHistoryExport` in
  * `packages/cli/src/commands/history.ts` and
  * `writeTranscript` in
@@ -23,6 +25,7 @@ import { Clock, Effect, Schema } from 'effect';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { ChatExportInput } from '@texra/controllers/export/chatExport/formatSpec';
+import { TraceUnavailable } from '@texra/controllers/export/standaloneTraceHtml';
 import type { Session } from '@texra-ai/worldline';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
@@ -42,13 +45,6 @@ class ChatExportInputUnreadable extends Schema.TaggedError<ChatExportInputUnread
   },
 ) {}
 
-/** Whether a stored run can be exported: its {@link ChatExportInput}, or
- *  which part an export needs the run does not hold. */
-type ChatExportLoad =
-  | { readonly _tag: 'ready'; readonly input: ChatExportInput }
-  | { readonly _tag: 'noConfig' }
-  | { readonly _tag: 'noConversation' };
-
 function unreadable(cause: unknown): ChatExportInputUnreadable {
   return new ChatExportInputUnreadable({
     message: toErrorMessage(cause),
@@ -59,23 +55,31 @@ function unreadable(cause: unknown): ChatExportInputUnreadable {
 export const loadChatExportInput = Effect.fn('loadChatExportInput')(function* (
   id: RunId,
   session: Session,
-): Effect.fn.Return<ChatExportLoad, ChatExportInputUnreadable> {
+): Effect.fn.Return<
+  ChatExportInput,
+  ChatExportInputUnreadable | TraceUnavailable
+> {
   const records = session.records(id);
-  const [config, conversation, view] = yield* Effect.all(
-    [records.readConfig, records.readConversation, session.view.read([])],
-    { concurrency: 3 },
+  const [exists, config, conversation, view] = yield* Effect.all(
+    [
+      records.exists,
+      records.readConfig,
+      records.readConversation,
+      session.view.read([]),
+    ],
+    { concurrency: 4 },
   ).pipe(Effect.mapError(unreadable));
-  if (!config) return { _tag: 'noConfig' };
-  if (conversation.length === 0) return { _tag: 'noConversation' };
+  if (!exists) return yield* new TraceUnavailable({ status: 'no_record' });
+  // A run that is no agent conversation (a process or a background script)
+  // has no agent config: it holds no conversation this export writes.
+  if (!config || conversation.length === 0)
+    return yield* new TraceUnavailable({ status: 'no_rows' });
 
   const run = view.runs.get(id);
   return {
-    _tag: 'ready',
-    input: {
-      timestamp: run ? run.launchedAt : yield* Clock.currentTimeMillis,
-      description: run?.description ?? null,
-      config,
-      nodes: conversation,
-    },
+    timestamp: run ? run.launchedAt : yield* Clock.currentTimeMillis,
+    description: run?.description ?? null,
+    config,
+    nodes: conversation,
   };
 });
