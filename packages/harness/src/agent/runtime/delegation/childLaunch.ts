@@ -10,7 +10,8 @@
  * so a launch that fails before the run exists fails the call, and the run
  * outlives the call that started it: a background child whose launching
  * call is interrupted while it opens goes on opening. An awaited call reads
- * the child's end once the run here has ended; interrupting the call, the
+ * the child's end, whatever its outcome, once that activation is over
+ * (`awaitRunEnd`); interrupting the call, the
  * child opening or running, stops the child (`released`), unless the stop
  * detached it (`RunRegistry.stop`), in which case it runs on as a root and
  * only the wait ends.
@@ -26,15 +27,13 @@ import {
 import { openResume } from '@agent/runtime/resumeRun';
 import type { RunToolCall } from '@agent/runtime/RunCall';
 import {
+  awaitRunEnd,
   RunRegistry,
   type AgentRunServices,
   type LaunchRejection,
 } from '@agent/runtime/runRegistry';
-import { getRunRecords } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
 import {
-  runEndErrorMessage,
-  RUN_OUTCOME,
   ToolError,
   type CommitOrdinal,
   type RunEnd,
@@ -125,21 +124,21 @@ const resumeOwnedChild = Effect.fn('resumeOwnedChild')(function* (
 
 /**
  * Await the child `runId` this call owns: `start` opens it (a launch or a
- * resume), then the call waits for the run here to end and reads its end.
- * No end, or a failed one, fails with the child's error; any other end is
- * the answer, its output as the run recorded it. The call holds one of
- * its run's awaited-call permits throughout (`AgentRun.awaitedCalls`): at
- * most the child-run budget of a run's awaited children run at once.
+ * resume), then the call waits for that activation's end
+ * (`awaitRunEnd`), whatever its outcome: the call decides what each one
+ * answers. The call holds one of its run's awaited-call permits
+ * throughout (`AgentRun.awaitedCalls`): at most the child-run budget of a
+ * run's awaited children run at once.
  */
 const awaitChildRun = (
   call: RunToolCall,
   runId: RunId,
-  start: Effect.Effect<unknown, ChildWaitError, AgentRunServices>,
+  start: Effect.Effect<CommitOrdinal, ChildWaitError, AgentRunServices>,
 ): Effect.Effect<ChildRunEnd, ChildWaitError, AgentRunServices> =>
   call.run.awaitedCalls.withPermits(1)(childRunEnd(runId, start));
 
-/** What awaiting a child fails with: its launch or resume, its end not
- *  read, or the child's own failure as the call's. */
+/** What awaiting a child fails with: its launch or resume, or its end not
+ *  read or not recorded, as the call's error. */
 export type ChildWaitError =
   | AgentOpeningError
   | LaunchRejection
@@ -149,7 +148,7 @@ export type ChildWaitError =
 /** {@link awaitChildRun}'s wait, under its permit. */
 const childRunEnd = Effect.fn('childRunEnd')(function* (
   runId: RunId,
-  start: Effect.Effect<unknown, ChildWaitError, AgentRunServices>,
+  start: Effect.Effect<CommitOrdinal, ChildWaitError, AgentRunServices>,
 ): Effect.fn.Return<ChildRunEnd, ChildWaitError, AgentRunServices> {
   const runs = yield* RunRegistry;
   // The call let go, the child opening or running: the child's stop says
@@ -171,26 +170,13 @@ const childRunEnd = Effect.fn('childRunEnd')(function* (
           Effect.andThen(runs.awaitDrained(runId)),
         ),
   );
-  // What the child's fiber failed on, when it did: the reason an end is
-  // missing below (the store refused it).
-  const unsaved = yield* start.pipe(
-    Effect.andThen(() => runs.get(runId)?.drained ?? Effect.undefined),
+  const result = yield* start.pipe(
+    Effect.flatMap((activation) => awaitRunEnd(runId, activation)),
     Effect.onInterrupt(() => release),
+    Effect.catchTag('RunEndMissing', (missing) =>
+      Effect.fail(new ToolError(missing.message, { cause: missing.cause })),
+    ),
   );
-  const result = yield* getRunRecords(runId).readRunEnd();
-  if (result === null)
-    return yield* unsaved === undefined
-      ? new ToolError(`Subagent ${runId} ended without a recorded end.`)
-      : new ToolError(
-          `Subagent ${runId} ended without a recorded end: ${unsaved.message}`,
-          { cause: unsaved },
-        );
-  if (result.outcome === RUN_OUTCOME.FAILED)
-    return yield* new ToolError(
-      result.error === undefined
-        ? `Subagent ${runId} ended with failed outcome.`
-        : runEndErrorMessage(result.error),
-    );
   return { runId, result };
 });
 

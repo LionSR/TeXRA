@@ -8,7 +8,7 @@ import {
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
 import { getRunRecords } from '@agent/storage/runOwnership';
-import { registerRun } from '@agent/storage/runLifecycle';
+import { activationRows, registerRun } from '@agent/storage/runLifecycle';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
@@ -75,6 +75,27 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             expect(refusal.message).toBe(
               `Parent run ${absentParentId} is unavailable.`,
             );
+          }),
+      );
+
+      it.effect(
+        'a run that names no working directory stores none, so a resume reads what its launch read',
+        () =>
+          Effect.gen(function* () {
+            const session = yield* isolatedTestSession();
+            yield* registerRun(runId, baseConfig, options).pipe(
+              Effect.provide(session),
+            );
+            const stored = yield* getRunRecords(runId)
+              .readRunRecord()
+              .pipe(Effect.provide(session));
+            expect(stored?.workingDirectory).toBeUndefined();
+            // The resume's activation, on the same configuration, records
+            // no new one.
+            const rows = yield* activationRows(runId, baseConfig).pipe(
+              Effect.provide(session),
+            );
+            expect(rows.map(({ type }) => type)).not.toContain('run.config');
           }),
       );
     });
