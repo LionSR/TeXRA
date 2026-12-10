@@ -28,8 +28,6 @@ import { repeat } from 'lit/directives/repeat.js';
 import '@awesome.me/webawesome/dist/components/callout/callout.js';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/divider/divider.js';
-import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
-import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports - shared webview
@@ -68,7 +66,8 @@ import './components/ProjectStarter';
 import './components/WelcomePage';
 import './components/RunHeader';
 import { editedProposal } from './proposalEdit';
-import { actionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
+import { windowAction } from './windowAction';
+import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
 
 registerTeXRAWebAwesomeIcons();
@@ -101,23 +100,9 @@ export class ProgressApp extends LitElement {
   /** The window's own items: pop the view out or back. The New-task header shows them in its menu; a run's header
    *  appends them to the run's. An embedded shell's host owns its window. */
   private windowItems(): ActionMenuItem[] {
-    if (this.placement === 'embedded') return [];
-    const inEditor = this.placement === 'editor';
-    const host = (kind: 'popOut' | 'popBack') => () =>
-      this.dispatchEvent(SessionUiEvents.host({ kind }));
-    return [
-      inEditor
-        ? {
-            icon: 'backward-step',
-            label: 'Back to sidebar',
-            activate: host('popBack'),
-          }
-        : {
-            icon: 'picture-in-picture',
-            label: commandCatalogById['texra.openProgressViewInTab'].title,
-            activate: host('popOut'),
-          },
-    ];
+    return this.placement === 'embedded'
+      ? []
+      : [windowAction(this.placement, this)];
   }
 
   override render(): TemplateResult | typeof nothing {
@@ -251,19 +236,10 @@ export class ProgressApp extends LitElement {
   private renderOverflow(): TemplateResult | typeof nothing {
     const items = this.windowItems();
     if (items.length === 0) return nothing;
-    const menu = actionMenu(items);
-    const more = renderIconActionButtonParts({
-      id: 'shell-more',
-      icon: ACTION_ICON.more,
-      slot: 'trigger',
-      label: 'More',
+    return renderActionMenu({
+      trigger: { id: 'shell-more', icon: ACTION_ICON.more, label: 'More' },
+      items,
     });
-    return html`
-      <wa-dropdown placement="bottom-end" @wa-select=${menu.onSelect}>
-        ${more.button} ${menu.items}
-      </wa-dropdown>
-      ${more.tooltip}
-    `;
   }
 
   /** The wide editor tab's left column: the drawer body, docked. Its

@@ -115,6 +115,8 @@ supervise each step. Every surface serves one of these:
 - **Icons and menus.** `waIcon()` uses a square canvas. Dropdown items reserve
   one icon width and share their padding and type in `controlStyles.ts`.
   Style the `wa-dropdown-item` host: it does not expose a `base` part.
+  A menu of actions behind an icon button is `renderActionMenu`
+  (`wa/actionMenu.ts`), which keeps the button's hint outside the menu.
   Empty button slots must not contribute space. A dropdown host uses
   `display: contents` by default; give it a box when placing it in a grid.
 - **Fields** (`wa-input`, `wa-select`, `wa-textarea`, the composer) have

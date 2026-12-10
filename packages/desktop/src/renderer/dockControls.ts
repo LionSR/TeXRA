@@ -1,11 +1,12 @@
 import { html, nothing, render } from 'lit';
 
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { renderIconActionButton } from '@ui/wa/actionButtons';
 import {
-  renderIconActionButton,
-  renderIconActionButtonParts,
-} from '@ui/wa/actionButtons';
-import { actionMenu } from '@ui/wa/actionMenu';
+  actionMenu,
+  renderActionMenu,
+  type ActionMenuItem,
+} from '@ui/wa/actionMenu';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 import {
@@ -64,7 +65,7 @@ export function dockGroupActions(
       actions.api().removeGroup(group);
   }
   const draw = () => {
-    const menu = actionMenu([
+    const items: readonly ActionMenuItem[] = [
       ...GROUP_OPEN_KINDS.map((kind) => ({
         icon: WORKBENCH_KIND_META[kind].icon,
         label: WORKBENCH_KIND_META[kind].label,
@@ -84,23 +85,17 @@ export function dockGroupActions(
         },
       },
       { label: 'Close pane', dividerBefore: true, activate: closeGroup },
-    ]);
-    // The tooltip goes after the dropdown: inside, it would land in the
-    // closed menu and never show.
-    const trigger = renderIconActionButtonParts({
-      id: `dock-pane-actions-${group.id}`,
-      icon: 'plus',
-      label: 'Pane actions',
-      slot: 'trigger',
-      size: 'm',
-    });
+    ];
     render(
-      html`
-        <wa-dropdown placement="bottom-end" @wa-select=${menu.onSelect}>
-          ${trigger.button} ${menu.items}
-        </wa-dropdown>
-        ${trigger.tooltip}
-      `,
+      renderActionMenu({
+        trigger: {
+          id: `dock-pane-actions-${group.id}`,
+          icon: 'plus',
+          label: 'Pane actions',
+          size: 'm',
+        },
+        items,
+      }),
       element,
     );
   };

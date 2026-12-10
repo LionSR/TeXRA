@@ -38,6 +38,8 @@ The PR that adds this note:
    with no visible change; it waits for the open PRs that edit both files
    (#15437, #15439). The hand-pluralised "Code (1 lines)" and "1 calls"
    this sweep also found are fixed in #15436.
+   Landed 2026-12-10: both read `windowAction`
+   (`packages/texra/src/ui/progress/windowAction.ts`).
 2. **The terminal's status bar counts requests in its own nouns.** It reads
    "2 approvals", "1 question" or "3 requests" (`approvalQueueStatusKind`,
    `packages/cli/src/chat/tui/panes/statusBarDisplay.ts`), where the web
