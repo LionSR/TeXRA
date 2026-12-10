@@ -557,7 +557,7 @@ export function buildStatusBarDisplay(
   // Everything the displayed run started, directly or below, by kind, and
   // how many of them are live: the view's rollup, the count every surface
   // reads.
-  const started = run?.rollup;
+  const started = run?.rollup.kinds;
   const running = run?.rollup.running ?? 0;
   const bypasses = run === undefined ? undefined : runBypasses(view, run.id);
   const left = (
@@ -644,10 +644,10 @@ export function buildStatusBarDisplay(
             slot: 'queuedFollowUp',
           }
         : undefined,
-      started !== undefined && started.total > 0
+      started !== undefined && nestedCountsLabel(started) !== ''
         ? {
-            text: nestedCountsLabel(started.kinds),
-            compactText: nestedCountsCompact(started.kinds),
+            text: nestedCountsLabel(started),
+            compactText: nestedCountsCompact(started),
             dim: true,
             slot: 'activeSubagent',
           }
