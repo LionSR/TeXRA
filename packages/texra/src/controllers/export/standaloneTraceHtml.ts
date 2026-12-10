@@ -24,8 +24,9 @@ import {
   type TraceDocument,
 } from '@texra-ai/worldline/schemas';
 
-/** The run has no trace to show (`TraceMissingSchema` says why). Each host
- *  words the status its own way. */
+/** The run has nothing to export (`TraceMissingSchema` says why): the HTML
+ *  trace and the chat export input (`loadChatExportInput`) both fail with
+ *  it, so a host words each status once for every format. */
 export class TraceUnavailable extends Schema.TaggedError<TraceUnavailable>()(
   'TraceUnavailable',
   { status: TraceMissingSchema },
