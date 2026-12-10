@@ -31,6 +31,7 @@
  * - **Settings, stores & signals**: [`Settings`](#settings) over a
  *   [`ConfigProvider`](#configprovider) and a [`StateStore`](#statestore)
  *   (failing with [`StateReadFailed`](#statereadfailed),
+ *   [`StateValueInvalid`](#statevalueinvalid),
  *   [`StateWriteFailed`](#statewritefailed) or
  *   [`ConfigWriteFailed`](#configwritefailed)), the rooted file systems
  *   ([`WorkspaceFs`](#workspacefs), [`StorageFs`](#storagefs),

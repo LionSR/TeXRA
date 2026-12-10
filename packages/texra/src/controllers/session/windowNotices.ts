@@ -82,7 +82,7 @@ export const askUnlessSilenced = Effect.fn('askUnlessSilenced')(function* (
   if (yield* Settings.state(store, flag)) return undefined;
   const choice = yield* ask('info', message, [...labels, NEVER_REMIND]);
   if (choice !== NEVER_REMIND) return choice;
-  yield* store.update(flag.key, true);
+  yield* Settings.setState(store, flag, true);
   return undefined;
 });
 

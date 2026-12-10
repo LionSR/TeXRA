@@ -522,7 +522,7 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
     // First-run welcome card; a failure leaves the flag unset, so it repeats.
     yield* Effect.forkScoped(
       progressViewProvider.showLauncher().pipe(
-        Effect.andThen(globalState.update(WELCOME_SHOWN_KEY.key, true)),
+        Effect.andThen(Settings.setState(globalState, WELCOME_SHOWN_KEY, true)),
         // Scope close interrupts this fiber; that is not a failed welcome.
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)
