@@ -35,6 +35,15 @@ decides a button's hover hint once, in `wa/actionButtons.ts`:
    native `title` while every other icon button shows a `wa-tooltip`. Each
    renders more than once in a shadow root, so an `id` needs a per-row
    suffix; whether the kit mints one is a design call.
+   Landed 2026-12-10: an icon-only button's `id` is required
+   (`IconActionButtonOptions` in `wa/actionButtons.ts`), so an icon button
+   always shows a `wa-tooltip` and only a labeled one can name a native
+   `title`. Each of the six takes the id its caller already holds: the
+   message row's id, the child run's, the dock group's and tab's, and the
+   dialog's prefix; a copy button numbers its instances, since it renders
+   into a shared light DOM. The desktop dialog's close button renders in
+   place, because `renderElement` keeps only the first element and would
+   drop the tooltip.
 2. **The worktree chip, the run header's title and status mark and the run
    row's kind icon** keep hand-written `<wa-tooltip>` anchors that take no
    focus. Entry 3 of
@@ -44,3 +53,17 @@ decides a button's hover hint once, in `wa/actionButtons.ts`:
 
 Entries 1, 3 and 4 of the 2026-12-07 note and the open entries of the notes
 it names still stand.
+
+## Checked and declined (2026-12-10)
+
+- **The terminal's two horizontal rules as one kit component**
+  (`packages/cli/src/chat/tui/panes/StaticConversationTranscript.tsx`,
+  `packages/cli/src/chat/tui/forms/ModelListForm.tsx`). The first is the
+  banner's brand rule in `COLOR_HINT` above the wordmark; the second a
+  quiet `COLOR_BORDER` divider that wraps its own line. They are two
+  roles that share Ink's border props, not one rule written twice.
+- **The slash palette on the kit's `Select`**
+  (`packages/cli/src/chat/tui/commands/SlashPalette.tsx`). It shares the
+  keyboard with the input bar (Tab completes, a single match leaves the
+  arrows to history) and keeps both overflow markers visible mid-list,
+  which `Select`'s centred window does not; its comment says so.

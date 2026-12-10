@@ -40,6 +40,10 @@ function stopSummaryToggleKeydown(event: KeyboardEvent): void {
   if (isActivationKey(event)) event.stopPropagation();
 }
 
+/** Numbers each instance: its button renders into the light DOM beside
+ *  every other copy button, where its tooltip's `for` must be unique. */
+let instanceCount = 0;
+
 @customElement('copy-button')
 export class CopyButton extends LitElement {
   /** The text the button copies. */
@@ -49,6 +53,7 @@ export class CopyButton extends LitElement {
   @property({ attribute: false }) look: CopyButtonLook = 'icon';
 
   private readonly copier = new CopyButtonController(this);
+  private readonly buttonId = `copy-button-${++instanceCount}`;
 
   protected override createRenderRoot(): HTMLElement {
     return this;
@@ -80,17 +85,17 @@ export class CopyButton extends LitElement {
     const className = [LOOK_CLASS[this.look], copied ? 'copy-success' : '']
       .filter(Boolean)
       .join(' ');
-    const shared = { title, className, onClick: this.handleClick };
+    const shared = { className, label: title, onClick: this.handleClick };
     return this.look === 'labeled'
       ? renderLabeledActionButton({
           ...shared,
           text: copied ? 'Copied' : 'Copy',
-          label: title,
+          title,
         })
       : renderIconActionButton({
           ...shared,
+          id: this.buttonId,
           icon: ACTION_ICON.copy,
-          label: title,
         });
   }
 }

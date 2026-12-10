@@ -1,7 +1,10 @@
 import { html, nothing, render } from 'lit';
 
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { renderIconActionButton } from '@ui/wa/actionButtons';
+import {
+  renderIconActionButton,
+  renderIconActionButtonParts,
+} from '@ui/wa/actionButtons';
 import { actionMenu } from '@ui/wa/actionMenu';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
@@ -82,17 +85,21 @@ export function dockGroupActions(
       },
       { label: 'Close pane', dividerBefore: true, activate: closeGroup },
     ]);
+    // The tooltip goes after the dropdown: inside, it would land in the
+    // closed menu and never show.
+    const trigger = renderIconActionButtonParts({
+      id: `dock-pane-actions-${group.id}`,
+      icon: 'plus',
+      label: 'Pane actions',
+      slot: 'trigger',
+      size: 'm',
+    });
     render(
       html`
         <wa-dropdown placement="bottom-end" @wa-select=${menu.onSelect}>
-          ${renderIconActionButton({
-            icon: 'plus',
-            label: 'Pane actions',
-            slot: 'trigger',
-            size: 'm',
-          })}
-          ${menu.items}
+          ${trigger.button} ${menu.items}
         </wa-dropdown>
+        ${trigger.tooltip}
       `,
       element,
     );
@@ -141,6 +148,7 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
           @click=${(event: Event) => event.stopPropagation()}
         >
           ${renderIconActionButton({
+            id: `dock-tab-close-${id}`,
             icon: ACTION_ICON.dismiss,
             label: `Close ${tab.title}`,
             kind: 'ghost',

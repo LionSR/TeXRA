@@ -22,6 +22,7 @@ import {
   type DispatchFacts,
   type ScriptCallPayload,
 } from '@shared/schemas';
+import { formatResultCount } from '@utils/text/stringUtils';
 import { byId, copyById, ownCopy, type BatchCopies } from './runRows';
 import { callKey, resultFacts, turnText, withInput } from './runFacts';
 import {
@@ -140,7 +141,7 @@ const unreportedCall = (
 ): string | null => {
   const results = group?.role === 'tool' ? group.results : [];
   if (results.length !== pending.calls.length)
-    return `${results.length} results for ${pending.calls.length} calls`;
+    return `${formatResultCount(results.length, 'result')} for ${formatResultCount(pending.calls.length, 'call')}`;
   for (const [ordinal, { callId }] of pending.calls.entries()) {
     const recorded = callResultOf(pending, callId)?.result.status;
     const reported = results[ordinal];

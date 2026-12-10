@@ -86,11 +86,8 @@ describe('session view update', () => {
     expect(runView(interrupted, PROCESS).position).toBe('ready');
     expect(isInterrupted(runView(interrupted, PROCESS))).toBe(true);
     expect(runView(withOwner, PROCESS).holder).toBe('here');
-    expect(interrupted.rollup).toStrictEqual({
-      running: 0,
-      waiting: 0,
-      interrupted: 3,
-    });
+    // Each interrupted run waits on the user to resume it.
+    expect(interrupted.rollup).toStrictEqual({ running: 0, waiting: 3 });
   });
 
   // A process that exits writes nothing for its runs, so a conversation
@@ -117,12 +114,10 @@ describe('session view update', () => {
     expect(idle.position).toBe('waiting');
     expect(isInterrupted(idle)).toBe(false);
     expect(needsUser(idle, view.runs)).toBe(false);
-    expect(view.rollup.interrupted).toBe(0);
-    // As a child it has delivered its turn: a parent counts it finished.
+    expect(view.rollup.waiting).toBe(0);
+    // As a child it has delivered its turn: a parent does not count it running.
     expect(rollupOf([idle])).toStrictEqual({
-      total: 1,
       running: 0,
-      finished: 1,
       kinds: { agent: 1, process: 0, script: 0 },
     });
     // Held here and idle, it is not running in the session's count either:
@@ -132,7 +127,6 @@ describe('session view update', () => {
     expect(held.rollup).toStrictEqual({
       running: 0,
       waiting: 0,
-      interrupted: 0,
     });
   });
 

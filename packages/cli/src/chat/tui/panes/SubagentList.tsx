@@ -126,10 +126,7 @@ function SessionRow({
     : undefined;
   const summary = run.description;
   const color = TONE_PAINT[runStatus(run).tone].color;
-  const rollup =
-    !expanded && run.rollup.total > 0
-      ? nestedRollupLabel(run.rollup)
-      : undefined;
+  const rollup = expanded ? '' : nestedRollupLabel(run.rollup);
   return (
     <Box
       flexDirection="row"

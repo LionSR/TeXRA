@@ -15,6 +15,7 @@
 import { absurd } from 'effect';
 import type { ExportNode } from '@shared/schemas';
 import { appendHead } from '@utils/text/appendTail';
+import { formatResultCount } from '@utils/text/stringUtils';
 
 const HIDDEN_PROVIDER_REASONING_MARKER = '[provider reasoning hidden]';
 
@@ -146,7 +147,7 @@ export function formatConversation(
   });
 
   return [
-    `Conversation (${conversation.length} messages):`,
+    `Conversation (${formatResultCount(conversation.length, 'message')}):`,
     `Returned message interval: [${start}, ${end})`,
     `Next offset: ${end < conversation.length ? end : 'none'}`,
     '',

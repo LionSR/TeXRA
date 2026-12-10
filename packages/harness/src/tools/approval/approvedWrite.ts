@@ -12,7 +12,7 @@ import { ToolError } from '@shared/schemas';
 import { mergeEditOnto } from '@tools/unifiedDiff';
 import { withFileWriteLane } from '@utils/files/fileWriteLane';
 import { entryExists } from '@utils/files/fsEntryExists';
-import { readNormalizedFile } from '@utils/files/fsDurability';
+import { readEditorText, writeEditorText } from '@utils/files/fsDurability';
 
 /**
  * The approved edit no longer applies: the file changed on disk while the
@@ -41,7 +41,9 @@ export class ApprovedEditConflictError extends ToolError {
  * (`withFileWriteLane`, shared with every other writer of it), and a merge
  * that fails is an
  * {@link ApprovedEditConflictError} rather than a write of the approved
- * content over the concurrent change.
+ * content over the concurrent change. The write is `writeEditorText`, the
+ * one a person's save makes: the file keeps its CRLF line endings, and a
+ * write that fails partway leaves it as it was.
  */
 export const writeApprovedContent = Effect.fn('writeApprovedContent')(
   function* (
@@ -62,9 +64,10 @@ export const writeApprovedContent = Effect.fn('writeApprovedContent')(
     const file = workspace ? yield* workspace.resolve(path) : path;
     return yield* Effect.gen(function* () {
       const exists = yield* entryExists(fs, path);
-      // The proposal read the file with `readNormalizedFile` too, so a file
-      // nobody touched meanwhile compares equal, BOM and line ends alike.
-      const baseContent = exists ? yield* readNormalizedFile(fs, path) : '';
+      // The proposal read the file as an editor does too, so a file nobody
+      // touched meanwhile compares equal, BOM and line ends alike.
+      const base = exists ? yield* readEditorText(fs, path) : null;
+      const baseContent = base?.text ?? '';
       if (exists && baseContent === finalContent) return baseContent;
       // The file must be there exactly when it was there at proposal: one
       // deleted meanwhile is not recreated, one created meanwhile is not
@@ -85,7 +88,7 @@ export const writeApprovedContent = Effect.fn('writeApprovedContent')(
       // parents are created inside the same view the file is written through.
       if (!exists)
         yield* fs.makeDirectory(nodePath.dirname(path), { recursive: true });
-      yield* fs.writeFile(path, Buffer.from(appliedContent, 'utf-8'));
+      yield* writeEditorText(fs, path, appliedContent, base);
       return appliedContent;
     }).pipe(withFileWriteLane(file));
   },

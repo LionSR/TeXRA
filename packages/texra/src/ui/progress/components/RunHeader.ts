@@ -40,11 +40,7 @@ import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
-import {
-  ELEMENT_IDS,
-  RUN_MENU_ACTIONS,
-  type RunMenuTarget,
-} from '../constants';
+import { RUN_MENU_ACTIONS, type RunMenuTarget } from '../constants';
 import { renderRunGrantChips, runGrantStyles } from './runGrantChips';
 import type {
   SessionView,
@@ -241,10 +237,8 @@ export class RunHeader extends TexraElement {
           ),
         onClose: () => (this.renaming = false),
       });
-    return html`<h1 id=${ELEMENT_IDS.ACTIVE_RUN_NAME} data-run=${run.id}>
-        ${run.title}
-      </h1>
-      <wa-tooltip for=${ELEMENT_IDS.ACTIVE_RUN_NAME}>${run.label}</wa-tooltip>`;
+    return html`<h1 id="activeRunName" data-run=${run.id}>${run.title}</h1>
+      <wa-tooltip for="activeRunName">${run.label}</wa-tooltip>`;
   }
 
   /** The task this one was forked from, as the view names it. */
@@ -287,7 +281,7 @@ export class RunHeader extends TexraElement {
         ${this.renderAncestors(run)} ${this.renderTitle(run)}
         ${this.renderForkedFrom(run)}
         <span
-          id=${ELEMENT_IDS.STATUS_INDICATOR}
+          id="statusIndicator"
           role="img"
           aria-label=${status.word}
           class=${classMap({
@@ -297,7 +291,7 @@ export class RunHeader extends TexraElement {
           })}
           >${status.tone === 'running' ? statusMark(status) : nothing}</span
         >
-        <wa-tooltip for=${ELEMENT_IDS.STATUS_INDICATOR}>
+        <wa-tooltip for="statusIndicator">
           ${runNoticeText(run) ?? status.word}
         </wa-tooltip>
         <span class="status-label" aria-hidden="true">${status.word}</span>
@@ -313,7 +307,7 @@ export class RunHeader extends TexraElement {
         ${
           canStop
             ? renderIconActionButton({
-                id: ELEMENT_IDS.STOP_STREAM_BTN,
+                id: 'stopStreamBtn',
                 icon: ACTION_ICON.stop,
                 label: 'Stop',
                 onClick: () =>
@@ -397,7 +391,7 @@ export class RunHeader extends TexraElement {
     ];
     const menu = actionMenu(items);
     const more = renderIconActionButtonParts({
-      id: ELEMENT_IDS.HEADER_MORE_BTN,
+      id: 'headerMoreButton',
       icon: ACTION_ICON.more,
       slot: 'trigger',
       label: 'Task actions',

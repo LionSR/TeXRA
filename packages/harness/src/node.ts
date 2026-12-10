@@ -21,8 +21,10 @@
  *   [`executeCommand`](#executecommand),
  *   [`executeOutsideProject`](#executeoutsideproject),
  *   [`probeVersion`](#probeversion),
- *   [`writeFileAtomic`](#writefileatomic), and
- *   [`readNormalizedFile`](#readnormalizedfile).
+ *   [`writeFileAtomic`](#writefileatomic),
+ *   [`readNormalizedFile`](#readnormalizedfile), and a workspace text
+ *   file's [`readEditorText`](#readeditortext) and
+ *   [`writeEditorText`](#writeeditortext).
  * - **Diagnostics**: [`setLogSink`](#setlogsink) and [`LogSink`](#logsink)
  *   name where the log entries go, and
  *   [`effectDiagnosticsLayer`](#effectdiagnosticslayer) at which level.
@@ -106,14 +108,17 @@ export {
 } from '@utils/system/git';
 // The file reads `FileSystem` has no form for: crash-safe replace, existence
 // with a path under a file read as absent, text with a leading BOM kept and
-// line endings normalized, a listing that types each entry from its dirent
+// line endings normalized and written back in the file's own line endings, a listing that types each entry from its dirent
 // and drops one it cannot type, an entry's own (lstat) type, and the
 // failures a probe reads as absent (`NotFound`, or a parent that is a file)
 // or a walk reads as an entry that went away (`listedEntryGone`).
 export {
   readDirectoryTypedTolerant,
+  readEditorText,
   readNormalizedFile,
+  writeEditorText,
   writeFileAtomic,
+  type EditorText,
 } from '@utils/files/fsDurability';
 export {
   meansAbsent,
