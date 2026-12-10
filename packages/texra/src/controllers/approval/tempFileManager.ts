@@ -4,7 +4,9 @@
  * The approval controller materializes the original and proposed file
  * contents on disk so a host's diff view (Electron IPC, vscode.diff) can
  * read them. Each request gets its own temp directory, which this module
- * creates, fills and removes; a host only shows and closes its view.
+ * creates, fills and removes. A host shows and closes its view; when the
+ * user's edits were not applied, the desktop host keeps the proposed copy
+ * and removes only the original.
  */
 
 import * as path from 'node:path';
