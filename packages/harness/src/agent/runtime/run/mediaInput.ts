@@ -14,6 +14,7 @@
  */
 import { Effect, Exit, FileSystem, type PlatformError, Result } from 'effect';
 
+import { withLogChannel } from '@logger/effectLog';
 import { pathToLocationIn } from '@common/storage/fileLocation';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { Settings, type ConfigProvider } from '@shared/config/settings';
@@ -349,9 +350,16 @@ export const storedMediaParts = Effect.fn('mediaInput.stored')(function* (
       return { notSent: notAccepted(route.what) };
     case 'pages': {
       const pages = yield* Effect.result(storedPdfPages(name, base64));
-      return Result.isSuccess(pages)
-        ? { parts: pages.success, kind: 'document' }
-        : { notSent: pages.failure.message };
+      if (Result.isSuccess(pages))
+        return { parts: pages.success, kind: 'document' };
+      // The model is told why in its message; the log keeps the cause.
+      yield* Effect.logWarning(
+        `${name} was not sent as page images: ${pages.failure.message}`,
+      ).pipe(
+        Effect.annotateLogs({ data: { cause: pages.failure } }),
+        withLogChannel('mediaInput'),
+      );
+      return { notSent: pages.failure.message };
     }
     case 'document':
     case 'audio':
