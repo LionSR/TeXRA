@@ -21,7 +21,7 @@ import { elidedNote } from '@shared/toolUse';
 import { BASH_BACKGROUND_LOG_CAP_CHARS } from '@tools/bashDelivery';
 import { executed } from '@tools/core/result';
 import type { LineRange } from '@tools/formatting';
-import { formatCount } from '@utils/text/stringUtils';
+import { formatCount, formatResultCount } from '@utils/text/stringUtils';
 import { describeRunNotice, formatRunStatus } from '../executionFormatters';
 
 /** Lines returned by /executions/{id}/output when no view_range is given. */
@@ -174,7 +174,7 @@ export const showOutput = Effect.fn('ExecutionsTool.showOutput')(function* (
 
   if (first > last) {
     out.push(
-      `No lines in the requested range; the log has ${lines.length} lines.`,
+      `No lines in the requested range; the log has ${formatResultCount(lines.length, 'line')}.`,
       '',
       footer,
     );

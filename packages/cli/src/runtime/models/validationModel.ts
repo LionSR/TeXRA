@@ -25,7 +25,7 @@ import {
   type TurnResult,
 } from '@texra-ai/llm';
 import { ValidationModel } from '@texra-ai/worldline/host';
-import { envVar } from '@texra-ai/worldline/node';
+import { envFlag, envVar } from '@texra-ai/worldline/node';
 
 // Local imports - component
 import {
@@ -664,19 +664,19 @@ function cannedTurn(
 
 /**
  * True only inside a guarded package-validation run: the per-run switch is
- * `1`, and an absolute flag file holds the expected sentinel. `CI` is not read, so an interactive
+ * on (`envFlag`), and an absolute flag file holds the expected sentinel. `CI` is not read, so an interactive
  * `texra chat` (which a CI marker would force headless) can run against the
  * scripted model. Any partial/forged activation dies rather than silently
  * falling through to real models.
  */
 const shouldUseInternalValidationModel = Effect.gen(function* () {
-  if ((yield* envVar(SWITCH)) !== '1') return false;
+  if (!(yield* envFlag(SWITCH))) return false;
 
   const flagPath = yield* envVar(FLAG);
   if (!flagPath || !path.isAbsolute(flagPath)) {
     return yield* Effect.die(
       new Error(
-        `${SWITCH}=1 is restricted to package validation and needs an absolute ${FLAG} path.`,
+        `${SWITCH} is restricted to package validation and needs an absolute ${FLAG} path.`,
       ),
     );
   }
@@ -685,7 +685,7 @@ const shouldUseInternalValidationModel = Effect.gen(function* () {
   const flagContent = readFileSync(flagPath, 'utf8');
   if (flagContent.trim() !== FLAG_CONTENT) {
     return yield* Effect.die(
-      new Error(`${SWITCH}=1 received an invalid validation flag file.`),
+      new Error(`${SWITCH} received an invalid validation flag file.`),
     );
   }
 
@@ -698,14 +698,13 @@ const VALIDATION_ENDPOINT = 'https://validation.invalid/v1';
  *  environment decides it; the golden releases go beside the flag file. */
 const scenarioFromEnv: Effect.Effect<ValidationScenario> = Effect.gen(
   function* () {
-    const on = (name: string) => Effect.map(envVar(name), (v) => v === '1');
     const flagPath = yield* envVar(FLAG);
     return {
-      scriptFanout: yield* on(VALIDATION_SCENARIOS.scriptFanout),
-      historyQuery: yield* on(VALIDATION_SCENARIOS.historyQuery),
-      echo: yield* on(VALIDATION_SCENARIOS.echo),
+      scriptFanout: yield* envFlag(VALIDATION_SCENARIOS.scriptFanout),
+      historyQuery: yield* envFlag(VALIDATION_SCENARIOS.historyQuery),
+      echo: yield* envFlag(VALIDATION_SCENARIOS.echo),
       golden:
-        (yield* on(VALIDATION_SCENARIOS.golden)) && flagPath
+        (yield* envFlag(VALIDATION_SCENARIOS.golden)) && flagPath
           ? path.dirname(flagPath)
           : null,
     };

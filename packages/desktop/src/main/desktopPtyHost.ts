@@ -13,12 +13,15 @@
 
 import { chmodSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { platform as osPlatform } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Effect, Record } from 'effect';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { hostFailed } from '@texra/controllers/session/hostCallFailure';
-import { withCommandDirs } from '@texra-ai/worldline/node';
+import {
+  IS_WINDOWS,
+  userShell,
+  withCommandDirs,
+} from '@texra-ai/worldline/node';
 
 /**
  * The subset of node-pty this host depends on: node-pty's own module type
@@ -84,18 +87,12 @@ export interface DesktopPtyHost {
   disposeAll(): void;
 }
 
-/**
- * Default shell for an interactive session. `$SHELL` is the user's actual
- * choice; the per-platform fallbacks only matter when it is unset (some launch
- * contexts, notably a GUI app started by launchd, don't inherit it).
- */
-function defaultShell(): string {
-  if (process.env.SHELL) return process.env.SHELL;
-  if (osPlatform() === 'win32') {
-    return process.env.COMSPEC ?? 'powershell.exe';
-  }
-  return '/bin/bash';
-}
+/** The shell an interactive session starts: the person's own
+ *  (`userShell`), or the platform's usual one when nothing names it. */
+const sessionShell: Effect.Effect<string> = Effect.map(
+  userShell,
+  (shell) => shell ?? (IS_WINDOWS ? 'powershell.exe' : '/bin/sh'),
+);
 
 /**
  * Environment for the pty. Electron injects variables that confuse child
@@ -136,14 +133,14 @@ function ptyEnvironment(): Effect.Effect<Record<string, string>> {
  * not be allowed to change; `scripts/afterPack.mjs` sets the bit at packaging.
  */
 function ensureSpawnHelperExecutable(): void {
-  if (osPlatform() === 'win32') return;
+  if (IS_WINDOWS) return;
   try {
     const require_ = createRequire(import.meta.url);
     const packageRoot = dirname(require_.resolve('node-pty/package.json'));
     const helper = join(
       packageRoot,
       'prebuilds',
-      `${osPlatform()}-${process.arch}`,
+      `${process.platform}-${process.arch}`,
       'spawn-helper',
     );
     const mode = statSync(helper).mode;
@@ -230,18 +227,20 @@ export function createDesktopPtyHost(
           Effect.flatMap((pty) => {
             ensureSpawnHelperExecutable();
             if (disposed) return Effect.undefined;
-            return Effect.flatMap(ptyEnvironment(), (env) =>
-              Effect.try({
-                try: () =>
-                  pty.spawn(defaultShell(), [], {
-                    name: 'xterm-256color',
-                    cols: size.cols,
-                    rows: size.rows,
-                    cwd: options.cwd,
-                    env,
-                  }),
-                catch: ptyStartFailed,
-              }),
+            return Effect.flatMap(
+              Effect.all([sessionShell, ptyEnvironment()]),
+              ([shell, env]) =>
+                Effect.try({
+                  try: () =>
+                    pty.spawn(shell, [], {
+                      name: 'xterm-256color',
+                      cols: size.cols,
+                      rows: size.rows,
+                      cwd: options.cwd,
+                      env,
+                    }),
+                  catch: ptyStartFailed,
+                }),
             );
           }),
           Effect.map((spawned) => {

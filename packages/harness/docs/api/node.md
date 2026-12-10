@@ -834,10 +834,12 @@ const statIfPresent: (fs: FileSystem, target: string) => Effect<Info | undefined
 
 ## userShell
 
-The path of the person's shell: `ComSpec` on Windows, the shell Windows
-and a `shell: true` command start there (a `SHELL` there names a Git Bash
-or MSYS session, not the machine's), and `SHELL` elsewhere. Undefined when
-the variable is unset.
+The path of the person's shell, for a terminal they type in and a report
+of their setup. On Windows it is `ComSpec`, the shell Windows starts (a
+`SHELL` there names a Git Bash or MSYS session, not the machine's). On
+POSIX it is `SHELL`, else the account's passwd entry (a GUI app launchd
+starts inherits no `SHELL`). `undefined` when none names one. A command
+the harness runs uses `commandShell` instead.
 
 ```ts
 const userShell: Effect.Effect<string | undefined>

@@ -1,7 +1,7 @@
 /** The run a terminal launch starts. */
 import { Effect, Schema } from 'effect';
 
-import { envVar } from '@texra-ai/worldline/node';
+import { envFlag, envVar } from '@texra-ai/worldline/node';
 import { entryAgent } from '@texra/agent/entryAgent';
 import type { ChatLaunch } from '@texra/shared/session/surface';
 
@@ -25,10 +25,9 @@ const ValidationAgentJson = Schema.fromJsonString(
  */
 export const cliEntryAgent: Effect.Effect<ChatLaunch> = Effect.gen(
   function* () {
-    const written =
-      (yield* envVar(VALIDATION_SWITCH)) === '1'
-        ? yield* envVar(VALIDATION_AGENT)
-        : undefined;
+    const written = (yield* envFlag(VALIDATION_SWITCH))
+      ? yield* envVar(VALIDATION_AGENT)
+      : undefined;
     if (!written) return entryAgent();
     return Schema.decodeUnknownSync(ValidationAgentJson)(written);
   },
