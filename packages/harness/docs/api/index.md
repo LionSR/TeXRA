@@ -599,7 +599,7 @@ type RunEnd = typeof RunEndSchema.Type;
 
 A run that failed on its own: an activation with no readable end.
 `cause` is what the launch path failed with, when something did; a run
-that ended without a stored end and no failure of its own has none.
+that ended without a recorded end and no failure of its own has none.
 
 ```ts
 class RunFailure extends Schema.TaggedError<RunFailure>()('RunFailure', {
