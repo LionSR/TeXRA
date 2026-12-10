@@ -34,6 +34,7 @@ plugin is written with. The built-in plugins are
 - **Settings, stores & signals**: [`Settings`](#settings) over a
   [`ConfigProvider`](#configprovider) and a [`StateStore`](#statestore)
   (failing with [`StateReadFailed`](#statereadfailed),
+  [`StateValueInvalid`](#statevalueinvalid),
   [`StateWriteFailed`](#statewritefailed) or
   [`ConfigWriteFailed`](#configwritefailed)), the rooted file systems
   ([`WorkspaceFs`](#workspacefs), [`StorageFs`](#storagefs),
@@ -1999,7 +2000,7 @@ type SessionPluginLayer = Layer.Layer<never, never, PluginHold>;
 Every read and write of a setting; see the module comment.
 
 ```ts
-const Settings: Readonly<{ readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; }>
+const Settings: Readonly<{ readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly modifyState: <V, A, E>(store: Pick<StateStore, "modify">, key: StateKey<V>, change: (current: Result<V | undefined, StateValueInvalid>) => Result<readonly [A, V] | readonly [A], E>) => Effect<A, E | StateWriteFailed, never>; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly setState: <A>(store: Pick<StateStore, "update">, key: StateKey<A>, value: A) => Effect<void, StateWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; readonly stateOrCreate: <A>(store: Pick<StateStore, "get" | "modify">, key: StateKey<A>, make: () => A) => Effect<A, StateReadFailed | StateWriteFailed, never>; readonly stored: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A | undefined, StateReadFailed | StateValueInvalid, never>; }>
 ```
 
 ## SettingsStores
@@ -2033,8 +2034,8 @@ class StateReadFailed extends Schema.TaggedError<StateReadFailed>()(
 ## StateStore
 
 Application state read from its authority when the Effect executes. A read
-answers the stored JSON as `unknown`: the caller decodes it with its key's
-schema (`readState`), which also owns the default of an absent key. Updates
+answers the stored JSON as `unknown`; readers go through `Settings` with
+the key's `StateKey`, which decodes and encodes it. Updates
 finish after commit. A change that depends on current values goes through
 `modify`, never a `get` then an `update`: the settings surfaces do not
 serialize their messages, and hosts in separate processes share one store.
@@ -2077,6 +2078,17 @@ class StateStores extends Context.Service<
     ) => Effect.Effect<AppStateStore>;
   }
 >()('@texra-ai/worldline/StateStores')
+```
+
+## StateValueInvalid
+
+A present stored value its key's schema does not decode.
+
+```ts
+class StateValueInvalid extends Schema.TaggedError<StateValueInvalid>()(
+  'StateValueInvalid',
+  { key: Schema.String, message: Schema.String, cause: Schema.Defect() },
+)
 ```
 
 ## StateWriteFailed
