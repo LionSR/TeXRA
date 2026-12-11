@@ -24,7 +24,7 @@ interface CliRuntimeHost {
   emit<K extends RuntimePresentationEvent>(
     event: K,
     payload: RuntimePresentationEventPayloads[K],
-  ): boolean;
+  ): void;
   attachRunProgressRenderer(
     session: Session,
     runId: RunId,
@@ -62,8 +62,7 @@ export function createCliRuntimeHost(context: CliContext): CliRuntimeHost {
   }
 
   /**
-   * The one runtime-presentation handler map, both modes. Every event returns
-   * `true` when it rendered a user-visible record. Reproduced per-key rather
+   * The one runtime-presentation handler map, both modes. Written per key rather
    * than as a catch-all, so a future
    * `RuntimePresentationEventPayloads` addition is a compile error to decide
    * on rather than a silent fall-through.
@@ -76,7 +75,6 @@ export function createCliRuntimeHost(context: CliContext): CliRuntimeHost {
     requestShowError: (payload) => {
       runProgress?.preserve();
       present('error', shownFailureText(payload));
-      return true;
     },
     requestShowInstruction: (payload) => {
       // An actionable instruction (e.g. missing API key), not routine
@@ -90,7 +88,6 @@ export function createCliRuntimeHost(context: CliContext): CliRuntimeHost {
         key: payload.key,
         ...(actions.length > 0 ? { actions } : {}),
       });
-      return true;
     },
   };
 
@@ -102,9 +99,8 @@ export function createCliRuntimeHost(context: CliContext): CliRuntimeHost {
     emit<K extends RuntimePresentationEvent>(
       event: K,
       payload: RuntimePresentationEventPayloads[K],
-    ): boolean {
-      if (closed) return false;
-      return handlers[event](payload) === true;
+    ): void {
+      if (!closed) handlers[event](payload);
     },
     close() {
       return Effect.sync(() => {
