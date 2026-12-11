@@ -1,5 +1,4 @@
 import {
-  getModelLabel,
   truncateSummary,
   isEmptyUsage,
   runBypasses,
@@ -7,6 +6,7 @@ import {
   type UsageRoute,
   childRuns,
 } from '@texra-ai/worldline/schemas';
+import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import { OWN_API_KEYS, usageRouteBadge } from '@ui/copy/modelAccess';
 import { formatApprovalPolicy } from '@ui/copy/approvalPolicy';
 import { RUN_GRANT_NOUN, RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
@@ -121,7 +121,7 @@ export function formatCliSessionStatus(
   ).map((kind) => RUN_GRANT_NOUN[kind]);
   return [
     `agent: ${input.agent}`,
-    `model: ${getModelLabel(run?.model ?? input.model)}`,
+    `model: ${modelSelectionLabel(run?.model ?? input.model)}`,
     ...(input.modelReasoning ? [`reasoning: ${input.modelReasoning}`] : []),
     `model access: ${usageRouteBadge(run?.usage.usageRoute ?? input.modelAccess)?.label ?? OWN_API_KEYS.inline}`,
     `approval: ${formatApprovalPolicy(input.approvalPolicy)}`,
