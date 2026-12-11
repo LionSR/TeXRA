@@ -172,7 +172,7 @@ const RESPONSES_ROUTES: {
   openai: firstPartyResponses,
   xai: firstPartyResponses,
   meta: firstPartyResponses,
-  // `none` turns thinking off; thinking refuses a temperature.
+  // `none` turns thinking off. DeepSeek ignores temperature while thinking.
   deepseek: (facts) =>
     vendorRoute(facts, {
       supportsForcedToolChoice: true,

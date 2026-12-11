@@ -1,18 +1,18 @@
 // Third-party imports
 import {
+  Cause,
   Clock,
+  Deferred,
   Effect,
   Exit,
   Fiber,
-  Schema,
+  Queue,
   type Scope,
   ScopedRef,
   Semaphore,
   Stream,
 } from 'effect';
-import { Socket } from 'effect/socket';
-import type OpenAI from 'openai';
-import { WebSocket } from 'ws';
+import { ResponsesWS } from 'openai/resources/responses/ws';
 
 // Local imports - canonical model contract
 import { type Model, type OpenAIResponsesConfiguration } from '../turn.js';
@@ -24,23 +24,24 @@ import {
   WebSocketErrorSchema,
 } from './openaiResponsesWire.js';
 import { originOf } from '../protocol.js';
-import { decodeWireOrFail, wireFail } from './transport.js';
+import { decodeWireOrFail } from './transport.js';
 import {
   authorized,
-  bearerHeaders,
+  openaiClient,
   prepareResponsesTurn,
   refuseAmbientOpenAiHeaders,
   responseParameters,
 } from './openaiResponsesRequest.js';
 import type { SessionToken } from '../node.js';
 
-const JsonFrameSchema = Schema.fromJsonString(Schema.Unknown);
-
 /** A connection older than this is replaced before its next turn. */
 const MAX_CONNECTION_AGE_MS = 55 * 60_000;
 
 /** A handshake that has not finished by then fails as a transport error. */
 const OPEN_TIMEOUT = '30 seconds';
+
+/** A stalled reader cannot retain an unlimited number of provider events. */
+const MAX_BUFFERED_EVENTS = 1024;
 
 const closed = (cause?: unknown) =>
   new ModelError({
@@ -56,20 +57,6 @@ const transportFailure = (cause: unknown) =>
     cause,
   });
 
-const socketFailure = (error: Socket.SocketError) => {
-  if (error.reason._tag === 'SocketCloseError') return closed(error);
-  if (
-    error.reason._tag === 'SocketOpenError' &&
-    error.reason.kind === 'Timeout'
-  )
-    return new ModelError({
-      kind: 'transport',
-      message: `The Responses WebSocket did not open within ${OPEN_TIMEOUT}.`,
-      cause: error,
-    });
-  return transportFailure(error);
-};
-
 /**
  * One physical connection, which carries one turn at a time and is unusable
  * once a turn fails, the socket closes, data arrives with no turn reading, or
@@ -77,44 +64,86 @@ const socketFailure = (error: Socket.SocketError) => {
  */
 const connect = Effect.fnUntraced(function* (
   config: OpenAIResponsesConfiguration,
-  endpoint: URL,
   token: string,
 ) {
   const origin = originOf(config);
   const openedAt = yield* Clock.currentTimeMillis;
   const scope = yield* Effect.scope;
   let invalid: ModelError | undefined;
-  let rejected: ModelError | undefined;
   let reading = false;
   let latestResponseId: string | undefined;
-
-  const ws = yield* Effect.acquireRelease(
-    Effect.sync(() => {
-      const socket = new WebSocket(endpoint, {
-        headers: bearerHeaders(token),
-        followRedirects: false,
-      });
-      // A refused handshake's status says whether the token is handed back;
-      // the socket's own open error carries only a message.
-      socket.once('unexpected-response', (_request, response) => {
-        const status = response.statusCode;
-        rejected = new ModelError({
-          kind: authOrRejectionKind(status),
-          message: `The Responses WebSocket handshake was rejected${status === undefined ? '' : ` (${status})`}.`,
-          status,
-          requestId:
-            typeof response.headers['x-request-id'] === 'string'
-              ? response.headers['x-request-id']
-              : undefined,
+  const events = yield* Queue.bounded<unknown, ModelError>(MAX_BUFFERED_EVENTS);
+  const opened = yield* Deferred.make<void, ModelError>();
+  const fail = (error: ModelError) => {
+    Deferred.doneUnsafe(opened, Effect.fail(error));
+    Queue.failCauseUnsafe(events, Cause.fail(error));
+  };
+  const connection = yield* Effect.acquireRelease(
+    Effect.try({
+      try: () => {
+        const client = new ResponsesWS(
+          openaiClient(config.deployment.endpoint, token),
+          {
+            followRedirects: false,
+            reconnect: null,
+            perMessageDeflate: true,
+            // Preserve the Node ws receive limit. The SDK defaults to unlimited.
+            maxPayload: 100 * 1024 * 1024,
+          },
+        );
+        const socket = client.socket.platformSocket;
+        socket.once('open', () => Deferred.doneUnsafe(opened, Effect.void));
+        // The SDK's socket error does not carry the HTTP status of a refusal.
+        socket.once('unexpected-response', (_request, response) => {
+          const status = response.statusCode;
+          fail(
+            new ModelError({
+              kind: authOrRejectionKind(status),
+              message: `The Responses WebSocket handshake was rejected${status === undefined ? '' : ` (${status})`}.`,
+              status,
+              requestId:
+                typeof response.headers['x-request-id'] === 'string'
+                  ? response.headers['x-request-id']
+                  : undefined,
+            }),
+          );
+          response.destroy();
+          socket.terminate();
         });
-        response.destroy();
-        socket.terminate();
-      });
-      return socket;
+        socket.once('error', (cause) => fail(transportFailure(cause)));
+        client.on('close', () => fail(closed()));
+        client.on('event', (event) => {
+          if (Queue.offerUnsafe(events, event)) return;
+          fail(
+            new ModelError({
+              kind: 'transport',
+              message: 'The Responses connection exceeded its event buffer.',
+            }),
+          );
+          socket.terminate();
+        });
+        client.on('raw', (data) => {
+          fail(
+            new ModelError({
+              kind: 'provider-rejection',
+              message:
+                typeof data === 'string'
+                  ? 'The Responses connection returned invalid JSON.'
+                  : 'The Responses connection returned a binary frame.',
+            }),
+          );
+        });
+        client.on('error', (cause) => {
+          // A provider error also arrives on `event` with its wire status.
+          if (cause.error === undefined) fail(transportFailure(cause));
+        });
+        return client;
+      },
+      catch: transportFailure,
     }),
-    (socket) =>
+    ({ socket: { platformSocket: socket } }) =>
       Effect.callback<void>((resume) => {
-        if (socket.readyState === WebSocket.CLOSED) {
+        if (socket.readyState === socket.CLOSED) {
           resume(Effect.void);
           return;
         }
@@ -122,20 +151,24 @@ const connect = Effect.fnUntraced(function* (
         socket.terminate();
       }),
   );
+  const ws = connection.socket.platformSocket;
   const invalidate = (error: ModelError) => {
     invalid ??= error;
     ws.terminate();
   };
-  const socket = yield* Socket.fromWebSocket(Effect.succeed(ws), {
-    openTimeout: OPEN_TIMEOUT,
-  });
-  // Opening runs inside the uninterruptible `ScopedRef` acquisition; the
-  // handshake wait stays interruptible.
-  const { pull } = yield* socket.reader.pipe(
-    Effect.mapError((error) => rejected ?? socketFailure(error)),
+  // ScopedRef acquires uninterruptibly, so make the handshake wait interruptible.
+  yield* Deferred.await(opened).pipe(
+    Effect.timeoutOrElse({
+      duration: OPEN_TIMEOUT,
+      orElse: () =>
+        new ModelError({
+          kind: 'transport',
+          message: `The Responses WebSocket did not open within ${OPEN_TIMEOUT}.`,
+        }),
+    }),
     Effect.interruptible,
   );
-  const { write } = yield* socket.writer;
+  const pull = Queue.takeBetween(events, 1, Number.MAX_SAFE_INTEGER);
 
   // Between turns one read waits on the socket. A frame or a close it gets
   // before a turn claims it makes the connection unusable; a turn that
@@ -178,7 +211,7 @@ const connect = Effect.fnUntraced(function* (
   const send = (input: Parameters<Model['streamTurn']>[0]) => {
     let completed = false;
     // The frames a read returned that the turn has not decoded yet.
-    const frames: Array<Uint8Array | string> = [];
+    const frames: unknown[] = [];
     let claimed: typeof waiting | undefined;
     return Effect.gen(function* () {
       const { turn, parameters } = yield* responseParameters(
@@ -201,29 +234,18 @@ const connect = Effect.fnUntraced(function* (
           waiting = yield* watch;
         }),
       );
-      yield* write(
-        JSON.stringify({
-          type: 'response.create',
-          ...parameters,
-        } satisfies OpenAI.Responses.ResponsesClientEvent),
-      ).pipe(Effect.mapError(socketFailure));
+      yield* Effect.try({
+        try: () => connection.send({ type: 'response.create', ...parameters }),
+        catch: transportFailure,
+      });
       const chunks = Stream.fromEffectRepeat(
         Effect.gen(function* () {
           if (frames.length === 0) {
             const read = claimed === undefined ? pull : Fiber.join(claimed);
             claimed = undefined;
-            frames.push(...(yield* Effect.mapError(read, socketFailure)));
+            frames.push(...(yield* read));
           }
-          const frame = frames.shift();
-          if (typeof frame !== 'string')
-            return yield* wireFail(
-              'The Responses connection returned a binary frame.',
-            );
-          const raw = yield* decodeWireOrFail(
-            JsonFrameSchema,
-            'The Responses connection returned invalid JSON.',
-            frame,
-          );
+          const raw = frames.shift();
           const envelope = yield* decodeWireOrFail(
             WebSocketEnvelopeSchema,
             'The Responses event does not belong to the implicit lane.',
@@ -305,17 +327,14 @@ export const openaiResponsesWebSocketModel = Effect.fn(
       message:
         'Responses endpoint credentials cannot override the selected authentication.',
     });
-  endpoint.pathname = `${endpoint.pathname.replace(/\/$/, '')}/responses`;
-  if (endpoint.protocol === 'https:') endpoint.protocol = 'wss:';
-  else if (endpoint.protocol === 'http:') endpoint.protocol = 'ws:';
-  else
+  if (endpoint.protocol !== 'https:' && endpoint.protocol !== 'http:')
     return yield* new ModelError({
       kind: 'invalid-request',
       message: 'The Responses endpoint must use HTTP or HTTPS.',
     });
   // Each connection opens on the token current then; one the handshake
   // rejects is handed back and the next tried once.
-  const open = authorized(bearer, (token) => connect(config, endpoint, token));
+  const open = authorized(bearer, (token) => connect(config, token));
   const connection = yield* ScopedRef.fromAcquire(open);
   const lane = yield* Semaphore.make(1);
 

@@ -595,13 +595,16 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
 
     const threads = messageThreads({
       endpoint: config.deployment.endpoint,
-      open: (body) =>
+      open: (body, thread) =>
         Effect.flatMap(Effect.abortSignal, (signal) =>
           Effect.tryPromise({
             try: (): PromiseLike<SdkSource> =>
-              body.thread === undefined
+              thread === undefined
                 ? client.messages.create(body, { signal })
-                : client.beta.messages.create(body, { signal }),
+                : client.beta.messages.create(
+                    { ...body, thread, betas: ['message-threads-2026-08-12'] },
+                    { signal },
+                  ),
             catch: sdkFailure,
           }),
         ),
