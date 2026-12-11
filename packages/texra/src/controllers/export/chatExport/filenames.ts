@@ -27,14 +27,15 @@ export function generateExportFilename(
   const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()]
     .map((part) => String(part).padStart(2, '0'))
     .join('-');
-  const parts = ['texra-chat', day];
-
-  if (input.config.label) {
-    parts.push(sanitizeFilename(input.config.label));
-  }
-  if (input.config.model) {
-    parts.push(sanitizeFilename(getModelLabel(input.config.model)));
-  }
+  // A label with no ASCII letter or digit leaves nothing to name the file by.
+  const parts = [
+    'texra-chat',
+    day,
+    sanitizeFilename(input.config.label ?? ''),
+    sanitizeFilename(
+      input.config.model ? getModelLabel(input.config.model) : '',
+    ),
+  ].filter(Boolean);
 
   return `${parts.join('-')}.${extension}`;
 }
