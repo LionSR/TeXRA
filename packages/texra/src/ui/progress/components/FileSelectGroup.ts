@@ -16,9 +16,10 @@ import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { SortableController } from '@ui/litControllers/SortableController';
 import {
+  FILE_GROUP_ICONS,
   LAUNCH_FILE_LISTS,
-  type FileSelectConfig,
 } from '@ui/copy/fileSelectConfigs';
+import type { DocumentFileType } from '@texra/shared/launcher/fileTypes';
 import { dropTargetStyles } from '@ui/styles/commonViewStyles';
 import { designTokens } from '@ui/styles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
@@ -46,7 +47,7 @@ export class FileSelectGroup extends LitElement {
   ];
 
   /** File type configuration */
-  @property({ attribute: false }) config!: FileSelectConfig;
+  @property({ attribute: false }) type!: DocumentFileType;
 
   /** The group's selected files, in order (`Surface.launch`). */
   @property({ attribute: false }) files: readonly string[] = [];
@@ -55,7 +56,7 @@ export class FileSelectGroup extends LitElement {
   private fileListElement?: HTMLElement;
 
   private fileDrop = new FileDropController(this, (paths) =>
-    postDroppedFiles(this, paths, this.config.type),
+    postDroppedFiles(this, paths, this.type),
   );
 
   private sortableController = new SortableController(
@@ -66,7 +67,7 @@ export class FileSelectGroup extends LitElement {
   );
 
   private get listId() {
-    return LAUNCH_FILE_LISTS[this.config.type];
+    return LAUNCH_FILE_LISTS[this.type];
   }
 
   /** A change to one of the launcher fields this group owns: its file list,
@@ -81,7 +82,7 @@ export class FileSelectGroup extends LitElement {
     this.dispatchEvent(
       SessionUiEvents.host({
         kind: 'addOpenedFiles',
-        fileType: this.config.type,
+        fileType: this.type,
       }),
     );
   }
@@ -92,7 +93,7 @@ export class FileSelectGroup extends LitElement {
 
   private handleSelectMultipleFiles(): void {
     this.dispatchEvent(
-      SessionUiEvents.host({ kind: 'pickFiles', fileType: this.config.type }),
+      SessionUiEvents.host({ kind: 'pickFiles', fileType: this.type }),
     );
   }
 
@@ -124,7 +125,10 @@ export class FileSelectGroup extends LitElement {
     }
 
     const movable = this.files.length > 1;
-    return html`<div role="list" aria-label=${`${this.config.label} files`}>
+    return html`<div
+      role="list"
+      aria-label=${`${Str.capitalize(this.type)} files`}
+    >
       ${repeat(
         this.files,
         (file) => file,
@@ -200,8 +204,8 @@ export class FileSelectGroup extends LitElement {
   }
 
   override render(): TemplateResult {
-    const { config } = this;
-    const typeLabel = Str.capitalize(config.type);
+    const { type } = this;
+    const typeLabel = Str.capitalize(type);
     const labelId = `${this.listId}Label`;
 
     return html`
@@ -220,9 +224,9 @@ export class FileSelectGroup extends LitElement {
         <div class="file-select-header">
           <div class="file-select-label-group">
             <span class="file-select-icon" aria-hidden="true">
-              ${waIcon(config.icon)}
+              ${waIcon(FILE_GROUP_ICONS[type])}
             </span>
-            <span id=${labelId} class="file-select-label">${config.label}</span>
+            <span id=${labelId} class="file-select-label">${typeLabel}</span>
             <span class="file-select-count" role="status" aria-atomic="true">
               ${
                 this.files.length === 0
@@ -235,20 +239,20 @@ export class FileSelectGroup extends LitElement {
             ${renderIconActionButton({
               id: `addOpened${typeLabel}FilesButton`,
               icon: 'folder-open',
-              label: config.addOpenedLabel,
+              label: `Add opened files as ${type}`,
               onClick: this.handleAddOpenedFiles,
             })}
             ${renderIconActionButton({
               id: `empty${typeLabel}FilesButton`,
               icon: 'trash',
-              label: config.emptyListLabel,
+              label: `Clear all ${type} files`,
               disabled: this.files.length === 0,
               onClick: this.handleEmptyFiles,
             })}
             ${renderIconActionButton({
               id: `select${typeLabel}FilesButton`,
               icon: ACTION_ICON.add,
-              label: config.selectListLabel,
+              label: `Add ${type} files`,
               onClick: this.handleSelectMultipleFiles,
             })}
           </div>
@@ -263,7 +267,7 @@ export class FileSelectGroup extends LitElement {
         ${
           this.fileDrop.isDragActive
             ? html`<div class="drop-cue" aria-hidden="true">
-                Drop ${config.label.toLowerCase()} files here
+                Drop ${type} files here
               </div>`
             : nothing
         }
