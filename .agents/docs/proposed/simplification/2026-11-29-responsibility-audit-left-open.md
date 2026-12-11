@@ -58,6 +58,8 @@ The PR that adds this note lands six findings, one commit each:
    (`packages/cli/src/chat/tui/forms/ProviderApiKeyForm.tsx`) does not and
    alone appends the coding plan's name. One row builder in
    `providerKeyActions.ts`.
+   Landed 2026-12-11: the terminal's key forms and account status read
+   `providerKeyRows`, which also carries the region's key page.
 4. **The cache-miss input count is derived twice in
    `packages/harness/src/agent/runtime/run/pricing.ts`** (`priceTurnUsage`
    omits it when the cached count exceeds the input, `reportUsage` clamps to
