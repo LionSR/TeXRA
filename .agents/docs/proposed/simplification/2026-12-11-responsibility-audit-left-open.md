@@ -39,8 +39,9 @@ Landed in the PR that adds this note, one commit each:
 - **The terminal's key forms** read the catalog's provider name and the
   default region's key page; they read `providerKeyRows` and
   `getProviderKeyUrl` as the other hosts' key lists do.
-- **`texra history` and `texra skills`** print a title and a description
-  through `safeTerminalText`, as `texra tasks list` does.
+- **`texra skills`** prints a description through `safeTerminalText`, as
+  `texra tasks list` prints a title. `texra history` printed its titles as
+  stored too; #15453 (the same morning's package scan) strips those.
 - **The exit hint's cost line** follows `isEmptyUsage` alone, as `/status`,
   the progress view and the status pill do.
 - **`/status`** names the model with `modelSelectionLabel`, so a mode shows.
