@@ -119,7 +119,6 @@ const XaiTokenResponseSchema = SubscriptionTokenResponseSchema.mapFields(
       ),
       Schema.withDecodingDefault(Effect.succeed(XAI_DEFAULT_EXPIRES_IN_SEC)),
     ),
-    token_type: Schema.optional(Schema.NullOr(Schema.String)),
   }),
 );
 
