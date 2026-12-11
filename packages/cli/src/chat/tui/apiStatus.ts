@@ -23,26 +23,14 @@ import {
   formatCliCodingPlanPreference,
   formatCliSubscriptionPreference,
 } from '@cli/runtime/models/modelAccessRoute';
-import {
-  readModelAccessStatus,
-  type ModelAccessStatus,
-} from '@texra/controllers/modelAccess/modelAccessPreference';
+import { readModelAccessStatus } from '@texra/controllers/modelAccess/modelAccessPreference';
 
-interface CliModelAccessOverview {
-  readonly access: ModelAccessStatus;
-  readonly lines: readonly string[];
-}
-
-/**
- * Read the subscription sessions and the effective model-access route. A program,
- * because the coding-plan key status underneath it is one: the chat surface
- * yields it, and a Promise-facing caller runs it on its own runtime.
- */
-export const loadCliModelAccessOverview = Effect.fn(
-  'apiStatus.loadCliModelAccessOverview',
+/** One line per subscription and coding-plan preference, then what pays for the rest. */
+export const loadCliModelAccessLines = Effect.fn(
+  'apiStatus.loadCliModelAccessLines',
 )(function* (stores: SettingsStores) {
   const access = yield* readModelAccessStatus(stores);
-  const lines = [
+  return [
     ...SUBSCRIPTION_AUTH_PROVIDERS.map(
       (provider) =>
         `${SUBSCRIPTION_AUTH_COPY[provider].label} preference: ${formatCliSubscriptionPreference(provider, access.subscriptions[provider])}`,
@@ -53,20 +41,7 @@ export const loadCliModelAccessOverview = Effect.fn(
     ),
     `Otherwise: ${OWN_API_KEYS.label}`,
   ];
-  return { access, lines } satisfies CliModelAccessOverview;
 });
-
-/** Format a neutral personal-key inventory. */
-function formatPersonalApiKeysLine(
-  personalKeyProviders: readonly string[],
-  label: string = OWN_API_KEYS.inline,
-): string | undefined {
-  if (personalKeyProviders.length === 0) return undefined;
-  const providers = personalKeyProviders
-    .map((provider) => providerDisplayName(provider))
-    .join(', ');
-  return `${label}: ${providers}`;
-}
 
 /**
  * Build one model-preference status line, or undefined when there is nothing
@@ -152,16 +127,17 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
 
   lines.push(`Otherwise: ${OWN_API_KEYS.label}`);
 
-  const otherPersonalKeys = formatPersonalApiKeysLine(
-    API_KEY_PROVIDER_IDS.filter(
-      (provider) =>
-        keyStatuses[provider] !== 'none' &&
-        !CODING_PLAN_SUBSCRIPTIONS.some(
-          (plan) => plan.exclusiveCredential && plan.apiProvider === provider,
-        ),
-    ),
-    'Other API keys',
+  const otherPersonalKeys = API_KEY_PROVIDER_IDS.filter(
+    (provider) =>
+      keyStatuses[provider] !== 'none' &&
+      !CODING_PLAN_SUBSCRIPTIONS.some(
+        (plan) => plan.exclusiveCredential && plan.apiProvider === provider,
+      ),
   );
-  if (otherPersonalKeys) lines.push(otherPersonalKeys);
+  if (otherPersonalKeys.length > 0) {
+    lines.push(
+      `Other API keys: ${otherPersonalKeys.map((provider) => providerDisplayName(provider)).join(', ')}`,
+    );
+  }
   return lines;
 });
