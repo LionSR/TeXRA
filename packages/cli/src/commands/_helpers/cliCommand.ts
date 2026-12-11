@@ -13,6 +13,7 @@ import {
   Result,
 } from 'effect';
 import {
+  Argument,
   CliConfig,
   CliError,
   Command,
@@ -86,6 +87,15 @@ export const modelFlag = (description: string) =>
     Flag.withAlias('m'),
     Flag.withDescription(description),
     Flag.optional,
+  );
+
+/** The `id` argument of a command that names one task: its full id or a
+ *  prefix only one task has, as `listCommand` lists them. */
+export const taskIdArgument = (listCommand: string) =>
+  Argument.String('id').pipe(
+    Argument.withDescription(
+      `Task id (or a unique prefix) from \`${listCommand}\``,
+    ),
   );
 
 const Print = GlobalFlag.Setting('print')({

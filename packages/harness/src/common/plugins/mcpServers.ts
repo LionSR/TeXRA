@@ -15,7 +15,7 @@ import { Array as Arr, Effect, Result, Schema } from 'effect';
 import stableStringify from 'safe-stable-stringify';
 
 // Local imports - shared contracts
-import type { SettingsStores } from '@shared/config/settings';
+import { Settings, type SettingsStores } from '@shared/config/settings';
 import type { StateKey } from '@shared/state/stateSettings';
 import { MCP_NAME_SEPARATOR } from '@shared/tools/toolDisplayName';
 
@@ -50,34 +50,17 @@ const MCP_REVISION_KEY = {
  * created once in app state, never written to history. The same env values
  * digest the same across restarts, and a recorded digest cannot be checked
  * against a guessed value. A stored key is only read; an absent one is
- * created through one `modify` at the store's authority (create-if-absent,
- * so a concurrent creator's key wins). A stored value that is not a key is
- * replaced, loudly: every server then records a new revision once, and every
- * plugin with a server asks for trust again.
+ * created once (`Settings.stateOrCreate`, so a concurrent creator's key
+ * wins). A stored value that is not a key is replaced, loudly: every server
+ * then records a new revision once, and every plugin with a server asks for
+ * trust again.
  */
 export const revisionKey = Effect.fn('mcpServers.revisionKey')(function* (
   globalState: SettingsStores['globalState'],
 ) {
-  const isKey = Schema.is(MCP_REVISION_KEY.schema);
-  const stored = yield* globalState.get(MCP_REVISION_KEY.key);
-  if (isKey(stored)) return stored;
-  const { key: stateKey } = MCP_REVISION_KEY;
-  const [key, replaced] = yield* globalState.modify(
-    [stateKey],
-    ({ [stateKey]: current }) => {
-      if (isKey(current)) return Result.succeed([[current, false]] as const);
-      const created = randomBytes(32).toString('hex');
-      return Result.succeed([
-        [created, current !== undefined],
-        { [stateKey]: created },
-      ] as const);
-    },
+  return yield* Settings.stateOrCreate(globalState, MCP_REVISION_KEY, () =>
+    randomBytes(32).toString('hex'),
   );
-  if (replaced)
-    yield* Effect.logWarning(
-      'The stored MCP revision key was not a key; a new one was created, so every MCP server records a new revision once.',
-    );
-  return key;
 });
 
 /** A keyed digest of a server's env values, unreadable back to a value. */

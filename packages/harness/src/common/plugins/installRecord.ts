@@ -10,7 +10,7 @@ import { Effect, Result, Schema } from 'effect';
 import { InstalledPluginSchema, type InstalledPlugin } from '@shared/schemas';
 
 // Local imports - plugin reading
-import type { SettingsStores } from '@shared/config/settings';
+import { Settings, type SettingsStores } from '@shared/config/settings';
 import type { StateKey } from '@shared/state/stateSettings';
 import { PluginError, PluginRequestError } from './pluginManifest';
 
@@ -29,26 +29,14 @@ export const INSTALLED_PLUGINS_KEY = Object.freeze({
   schema: Schema.Array(InstalledPluginSchema),
 } as const satisfies StateKey<readonly InstalledPlugin[]>);
 
-/** The record as its schema reads it: absent is empty, anything that does
- *  not validate refuses, so a change never writes over it and loses it. */
-function storedRecord(stored: unknown) {
-  if (stored === undefined)
-    return Result.succeed<readonly InstalledPlugin[]>([]);
-  return Schema.decodeUnknownResult(INSTALLED_PLUGINS_KEY.schema)(stored).pipe(
-    Result.mapError(
-      (error) =>
-        new PluginError({
-          message: `The installed plugin record (${INSTALLED_PLUGINS_KEY.key}) is unreadable: ${error.message}`,
-        }),
-    ),
-  );
-}
+const pluginError = (error: { readonly message: string }) =>
+  new PluginError({ message: error.message });
 
-/** The install record, as one read. */
+/** The install record, as one read: absent is empty, invalid refuses. */
 export function readInstalled(stores: Pick<SettingsStores, 'globalState'>) {
-  return stores.globalState.get(INSTALLED_PLUGINS_KEY.key).pipe(
-    Effect.mapError((error) => new PluginError({ message: error.message })),
-    Effect.flatMap((stored) => Effect.fromResult(storedRecord(stored))),
+  return Settings.stored(stores.globalState, INSTALLED_PLUGINS_KEY).pipe(
+    Effect.mapError(pluginError),
+    Effect.map((installed) => installed ?? []),
   );
 }
 
@@ -66,23 +54,22 @@ export function modifyInstalled<A>(
     PluginError | PluginRequestError
   >,
 ) {
-  const { key } = INSTALLED_PLUGINS_KEY;
-  return stores.globalState
-    .modify([key], (stored) =>
-      Result.flatMap(storedRecord(stored[key]), (current) =>
+  // An invalid record refuses the change, which would write over it.
+  return Settings.modifyState(
+    stores.globalState,
+    INSTALLED_PLUGINS_KEY,
+    (stored) =>
+      Result.flatMap(Result.mapError(stored, pluginError), (current) =>
         Result.map(
-          change(current),
-          ([next, value]) => [value, { [key]: next }] as const,
+          change(current ?? []),
+          ([next, value]) => [value, next] as const,
         ),
       ),
-    )
-    .pipe(
-      Effect.mapError((error) =>
-        error._tag === 'StateWriteFailed'
-          ? new PluginError({ message: error.message })
-          : error,
-      ),
-    );
+  ).pipe(
+    Effect.mapError((error) =>
+      error._tag === 'StateWriteFailed' ? pluginError(error) : error,
+    ),
+  );
 }
 
 /** The recorded plugin named `name`, or a request error naming the rest. */

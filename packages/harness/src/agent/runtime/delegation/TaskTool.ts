@@ -108,8 +108,7 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
   const model = yield* childModel(call, input.model);
   if (typeof model !== 'string') return model;
   const { label, tools, toolScope } = run.config;
-  const workingDirectory =
-    input.working_directory ?? run.config.workingDirectory;
+  const workingDirectory = input.working_directory ?? call.env.workingDirectory;
   const proposal: AgentProposalRequest = Schema.decodeUnknownSync(
     AgentProposalRequestSchema,
   )({

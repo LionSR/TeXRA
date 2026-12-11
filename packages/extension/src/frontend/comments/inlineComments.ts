@@ -12,12 +12,10 @@
  * agent's tool list. The agent reads the user's replies back with the tool's "list" command.
  */
 
-import * as path from 'node:path';
-
 import { Effect, type Scope } from 'effect';
 import * as vscode from 'vscode';
 
-import { IS_WINDOWS } from '@texra-ai/worldline/node';
+import { isSamePath } from '@texra-ai/worldline/node';
 import { lineToRange } from '@frontend/vscode/vscodeEditor';
 import { scopedDisposable } from '@frontend/vscode/vscodeEvents';
 import type { CommandId } from '@texra/shared/commands/catalog';
@@ -48,11 +46,6 @@ function appendComment(
 ): void {
   // VS Code only re-renders when `comments` is reassigned, not mutated.
   thread.comments = [...thread.comments, makeComment(author, body)];
-}
-
-function comparableFsPath(fsPath: string): string {
-  const normalized = path.normalize(fsPath);
-  return IS_WINDOWS ? normalized.toLowerCase() : normalized;
 }
 
 function setThreadResolved(
@@ -169,16 +162,12 @@ export const makeInlineComments: Effect.Effect<
       return true;
     },
 
-    list: ({ absolutePath }) => {
-      const comparablePath =
-        absolutePath == null ? undefined : comparableFsPath(absolutePath);
-      return [...threads.entries()]
+    list: ({ absolutePath }) =>
+      [...threads.entries()]
         .filter(
           ([, thread]) =>
-            !comparablePath ||
-            comparableFsPath(thread.uri.fsPath) === comparablePath,
+            absolutePath == null || isSamePath(thread.uri.fsPath, absolutePath),
         )
-        .map(([threadId, thread]) => toView(threadId, thread));
-    },
+        .map(([threadId, thread]) => toView(threadId, thread)),
   };
 });

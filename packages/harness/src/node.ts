@@ -52,8 +52,12 @@ export {
   relativeToRoot,
 } from '@utils/system/nodeWorkspace';
 export { workspaceRelativePath } from '@utils/files/workspaceFS';
-// Path containment under this platform's path rules.
-export { isPathWithin, isStrictlyWithin } from '@utils/core/pathCore';
+// Path identity and containment under this platform's path rules.
+export {
+  isPathWithin,
+  isSamePath,
+  isStrictlyWithin,
+} from '@utils/core/pathCore';
 export {
   resolveGlobalStoragePath,
   resolveWorkspaceStoragePath,

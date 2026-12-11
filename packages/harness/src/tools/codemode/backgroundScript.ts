@@ -61,8 +61,6 @@ export const launchBackgroundScript = Effect.fn('script.background')(function* (
   if (earlier !== null) return receipt(title, earlier, true);
   const bound = yield* ScopedRef.get(run.model);
   const runId = agentChildRunId(call);
-  const workingDirectory =
-    call.env.workingDirectory ?? run.config.workingDirectory;
   const offered = yield* offeredBy(run);
   // The parent's agent, model and tools, opened on the call rather than on
   // a prompt: it reads no input files and renders no instruction.
@@ -75,7 +73,7 @@ export const launchBackgroundScript = Effect.fn('script.background')(function* (
     contextFiles: [],
     mediaFiles: [],
     outputSchema: undefined,
-    workingDirectory,
+    workingDirectory: call.env.workingDirectory,
     script: {
       code: input.code,
       title,

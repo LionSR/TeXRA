@@ -16,7 +16,7 @@ import { Effect, Result, Schema, ScopedRef } from 'effect';
 
 // Local imports
 import { programLaunch } from '@agent/runtime/programRun';
-import { capReached } from '@agent/runtime/spendCap';
+import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
 import { getRunRecords } from '@agent/storage/runOwnership';
 import { inRunSession, noLaterTurn } from '@agent/runtime/RunCall';
 import { decisionOf } from '@agent/runtime/requests';
@@ -24,7 +24,6 @@ import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
 import {
-  runEndErrorMessage,
   AgentConfigSchema,
   type AgentConfig,
   AgentProposalRequestSchema,
@@ -197,30 +196,31 @@ export const childResult = Effect.fn('AgentTool.childResult')(function* (
   { runId, result }: ChildRunEnd,
   key: string | undefined,
 ) {
-  if (result.outcome === RUN_OUTCOME.CANCELLED) {
-    const capped = capReached(
-      yield* (yield* SessionViewAccess).read([]),
+  if (result.outcome !== RUN_OUTCOME.COMPLETED) {
+    const message = yield* unfinishedChildMessage(
       runId,
+      agentName,
+      result,
       (yield* (yield* SessionLog).facts(runId))?.stop?.reason,
     );
-    if (capped !== null)
-      return errorResult(`'${agentName}' ${capped}`, {
-        name: 'BudgetExceeded',
-        summary: `'${agentName}' reached its cap`,
-      });
-    return errorResult(
-      `The agent run ${runId} for '${agentName}' was stopped, so this call was skipped.`,
-      {
-        name: SKIPPED_RESULT_NAME,
-        summary: `Skipped '${agentName}'`,
-      },
-    );
+    if (message === null)
+      return errorResult(
+        `The agent run ${runId} for '${agentName}' was stopped, so this call was skipped.`,
+        {
+          name: SKIPPED_RESULT_NAME,
+          summary: `Skipped '${agentName}'`,
+        },
+      );
+    return result.outcome === RUN_OUTCOME.CANCELLED
+      ? errorResult(message, {
+          name: 'BudgetExceeded',
+          summary: `'${agentName}' reached its cap`,
+        })
+      : errorResult(message, {
+          name: 'AgentFailed',
+          summary: `'${agentName}' failed`,
+        });
   }
-  if (result.outcome !== RUN_OUTCOME.COMPLETED)
-    return errorResult(
-      `The agent run ${runId} for '${agentName}' ended ${result.outcome}${result.error ? `: ${runEndErrorMessage(result.error)}` : '.'}`,
-      { name: 'AgentFailed', summary: `'${agentName}' failed` },
-    );
   const records = getRunRecords(runId);
   // A child's end commits its report with its `run.end`: a completed child
   // with none is a defect.

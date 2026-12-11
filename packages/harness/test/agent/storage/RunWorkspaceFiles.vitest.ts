@@ -21,16 +21,13 @@ layer(FakeHost.layer(), {
           await writeFile(path.join(workspaceRoot, 'a-file.tex'), 'content');
         });
 
-        const files = yield* listRunWorkspaceFiles(
-          { workingDirectory: workspaceRoot },
-          [
-            'z-dir',
-            'missing.tex',
-            'a-file.tex',
-            'a-file.tex',
-            '../outside.tex',
-          ],
-        );
+        const files = yield* listRunWorkspaceFiles(workspaceRoot, [
+          'z-dir',
+          'missing.tex',
+          'a-file.tex',
+          'a-file.tex',
+          '../outside.tex',
+        ]);
 
         expect(files).toEqual([
           { path: 'a-file.tex', size: 7, isDirectory: false },

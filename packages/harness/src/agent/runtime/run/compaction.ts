@@ -27,7 +27,11 @@ import type { HistoryMessage } from '@shared/session/historyTurns';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { AgentRun } from './AgentRun';
-import { contextTokens, estimateMessageTokens } from './contextTokens';
+import {
+  contextTokens,
+  estimateMessageTokens,
+  outputBudget,
+} from './contextTokens';
 import { ModelInvoker } from '../ModelInvoker';
 import { MODEL_COMPACTION_THRESHOLD_SETTING } from '@shared/state/stateSettings';
 
@@ -205,12 +209,20 @@ const compact = Effect.fn('compaction.compact')(function* (
     },
   });
   const activity = startCompactionActivity(logger);
+  // Its output fits what its input leaves of the window (`outputBudget`), up
+  // to the model's whole limit: the summary sends no tools, so it is sized
+  // as a text-only request whatever the run's binding.
+  const limit = bound.config.maxOutputTokens;
+  const budget = outputBudget(state, {
+    config: bound.config,
+    maxOutputTokens: limit,
+    textOnly: true,
+  });
   // A model call like any other, through the run's invoker (gated, priced,
   // reported; its usage rides the edit that lands it), without the context
-  // updates, which the next step renders anew. Its output fits what its
-  // input leaves of the window, up to the model's limit; a limit too small
-  // for a manual thinking budget runs without thinking (the model's rule,
-  // not this one's).
+  // updates, which the next step renders anew. A limit too small for a
+  // manual thinking budget runs without thinking (the model's rule, not
+  // this one's).
   const summarized = yield* Effect.exit(
     (yield* ModelInvoker).call({
       mode: 'foreground',
@@ -223,13 +235,12 @@ const compact = Effect.fn('compaction.compact')(function* (
         },
       ],
       tools: [],
-      maxOutputTokens: Math.max(
-        1,
-        Math.min(
-          bound.config.maxOutputTokens,
-          contextWindow > 0 ? contextWindow - tokensBefore : Infinity,
-        ),
-      ),
+      maxOutputTokens:
+        budget === null
+          ? limit
+          : budget.kind === 'reduced'
+            ? budget.maxOutputTokens
+            : 1,
     }),
   );
   if (Exit.isFailure(summarized)) {
