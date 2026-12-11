@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, FileSystem, Result } from 'effect';
+import { Effect, FileSystem } from 'effect';
 
 // Local imports - common
 import { ToolContext } from '@tools/core/ToolTypes';
@@ -19,15 +19,6 @@ import { refusalResult } from '@tools/approval/refusalCopy';
 import { writeApprovedContent } from '@tools/approval/approvedWrite';
 import { entryExists } from '@utils/files/fsEntryExists';
 import { readNormalizedFile } from '@utils/files/fsDurability';
-
-/**
- * Count non-overlapping occurrences of `needle` in `haystack`.
- * Returns 0 for empty needles.
- */
-function countOccurrences(haystack: string, needle: string): number {
-  if (needle.length === 0) return 0;
-  return haystack.split(needle).length - 1;
-}
 
 /** A file an edit tool may rewrite, with the content it holds now. */
 interface WritableFileTarget {
@@ -64,49 +55,21 @@ export const resolveWritableTarget = Effect.fn('resolveWritableTarget')(
   },
 );
 
-interface LiteralReplacementRequest {
-  content: string;
-  search: string;
-  replacement: string;
-  /** Replace every occurrence; otherwise the single match, failing when it is
-   *  not unique. */
-  replaceAll: boolean;
-  notFoundError: () => string;
-  multipleMatchesError: (count: number) => string;
-}
-
-interface LiteralReplacement {
-  content: string;
-  count: number;
-}
-
-/** Apply an exact literal replacement under an explicit match policy. */
-export function replaceLiteralMatches({
-  content,
-  search,
-  replacement,
-  replaceAll,
-  notFoundError,
-  multipleMatchesError,
-}: LiteralReplacementRequest): Result.Result<LiteralReplacement, ToolError> {
-  const count = countOccurrences(content, search);
-  if (count === 0) {
-    return Result.fail(new ToolError(notFoundError()));
-  }
-
-  if (!replaceAll && count > 1) {
-    return Result.fail(new ToolError(multipleMatchesError(count)));
-  }
-
-  // A function replacer inserts its result verbatim: dollar patterns in prose
-  // or code are never interpreted.
+/**
+ * Replace the first occurrence of `search`, or every one, with `replacement`
+ * inserted verbatim: a function replacer's result is never read for dollar
+ * patterns, which prose and code are full of.
+ */
+export function replaceLiteral(
+  content: string,
+  search: string,
+  replacement: string,
+  all: boolean,
+): string {
   const verbatim = (): string => replacement;
-  return Result.succeed({
-    content: replaceAll
-      ? content.replaceAll(search, verbatim)
-      : content.replace(search, verbatim),
-    count: replaceAll ? count : 1,
-  });
+  return all
+    ? content.replaceAll(search, verbatim)
+    : content.replace(search, verbatim);
 }
 
 interface FileEditPresentation {
