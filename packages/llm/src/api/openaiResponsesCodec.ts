@@ -38,9 +38,21 @@ type Append = Extract<PartEvent, { kind: 'append' }>;
 
 /** Classifies failures shared by the two direct OpenAI protocols. */
 export function openaiFailure(cause: unknown): ModelError {
+  const http = sdkHttpFailure(
+    cause,
+    OpenAI.APIError,
+    OpenAI.APIConnectionError,
+  );
   return sdkModelError(
     cause,
-    sdkHttpFailure(cause, OpenAI.APIError, OpenAI.APIConnectionError),
+    http && {
+      ...http,
+      // xAI answers a rejected key with HTTP 400 and a string in `error`.
+      credentialRejected:
+        cause instanceof OpenAI.BadRequestError &&
+        typeof cause.error === 'string' &&
+        cause.error.startsWith('Incorrect API key provided.'),
+    },
     'The model transport failed.',
   );
 }
