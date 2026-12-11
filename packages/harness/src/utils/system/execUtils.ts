@@ -167,7 +167,7 @@ export interface ExecuteCommandBaseOptions {
   readonly killProcessTree?: boolean;
 }
 
-/** One output stream passed {@link MAX_OUTPUT_CHARS} decoded characters. */
+/** One output stream passed its ceiling of decoded characters. */
 class OutputLimitExceeded extends Schema.TaggedError<OutputLimitExceeded>()(
   'OutputLimitExceeded',
   {
@@ -216,6 +216,9 @@ interface RunProcessOptions {
   /** How long the pipes may take to close once the child has exited; absent,
    *  the run waits for them. */
   readonly drainGrace?: Duration.Input;
+  /** Decoded characters a stream may retain before the child is stopped;
+   *  {@link MAX_OUTPUT_CHARS} when absent. */
+  readonly maxChars?: number;
 }
 
 /**
@@ -278,14 +281,14 @@ function buildCommand(
 
 /**
  * Decode `source` into `captured[name]`, stopping with `OutputLimitExceeded`
- * past {@link MAX_OUTPUT_CHARS}. The decoder flushes a trailing partial character
- * once, at end of stream.
+ * past `maxChars`. The decoder flushes a trailing partial character once, at
+ * end of stream.
  */
 function drain(
   source: Stream.Stream<Uint8Array, PlatformError>,
   name: 'stdout' | 'stderr',
   captured: Captured,
-  onOutput: RunProcessOptions['onOutput'],
+  { onOutput, maxChars = MAX_OUTPUT_CHARS }: RunProcessOptions,
 ): Effect.Effect<void, OutputLimitExceeded | PlatformError> {
   const emit = (text: string): Effect.Effect<void, OutputLimitExceeded> => {
     if (text === '') return Effect.void;
@@ -293,7 +296,7 @@ function drain(
       onOutput(name, text);
       return Effect.void;
     }
-    const room = MAX_OUTPUT_CHARS - captured[name].length;
+    const room = maxChars - captured[name].length;
     captured[name] += text.slice(0, Math.max(room, 0));
     return text.length > room
       ? Effect.fail(new OutputLimitExceeded({ stream: name }))
@@ -380,8 +383,8 @@ const awaitEnd = Effect.fnUntraced(function* (
   const readers = yield* Effect.forkScoped(
     Effect.all(
       [
-        drain(handle.stdout, 'stdout', captured, options.onOutput),
-        drain(handle.stderr, 'stderr', captured, options.onOutput),
+        drain(handle.stdout, 'stdout', captured, options),
+        drain(handle.stderr, 'stderr', captured, options),
       ],
       { concurrency: 'unbounded', discard: true },
     ).pipe(Effect.andThen(releaseLifeline(handle))),

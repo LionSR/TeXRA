@@ -253,17 +253,22 @@ export const pinHook = Effect.fn('pluginHooks.pin')(
  *  child still holding them is not waited for, and dies with the group. */
 const STDIO_GRACE = '250 millis';
 
+/** Characters of a hook's stream kept before the hook is stopped and read
+ *  as cut: its protocol reads a few thousand, and hooks are third-party code
+ *  run concurrently, so the command ceiling is far too much to hold. */
+const HOOK_OUTPUT_MAX_CHARS = 1_000_000;
+
 /**
  * Run one command hook with `input` on stdin, as a child process of the
  * caller's fiber: shell form (`hookShell() -c`) or exec form, in
  * `places.projectDir`, with only `PATH` (extended with `CommandDirs`, the
  * PATH `pinHook` resolved on), `HOME` and the `CLAUDE_*` placeholders in its
- * environment — never the process's API keys. It is
- * spawned in its own process group. Its output is read until it exits (and
- * briefly after), up to the runner's output ceiling, which stops it; the
- * scope then closes, which kills the whole group (SIGTERM, then SIGKILL), as
- * does a timeout or an interrupt, whether or not the pipes closed. Never fails: a process that cannot start is an
- * `unstartable` run.
+ * environment — never the process's API keys. It is spawned in its own
+ * process group. Its output is read until it exits (and briefly after), up
+ * to `HOOK_OUTPUT_MAX_CHARS` a stream, past which it is stopped and read as
+ * cut; the scope then closes, which kills the whole group (SIGTERM, then
+ * SIGKILL), as does a timeout or an interrupt, whether or not the pipes
+ * closed. Never fails: a process that cannot start is an `unstartable` run.
  */
 export const runHook = Effect.fn('pluginHooks.run')(function* (
   hook: ConfiguredHook,
@@ -324,7 +329,7 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
               extendEnv: false,
               detached: true,
             }),
-            { input, drainGrace: STDIO_GRACE },
+            { input, drainGrace: STDIO_GRACE, maxChars: HOOK_OUTPUT_MAX_CHARS },
           );
           const exited = (exitCode: number | null, cut: boolean) =>
             ({ kind: 'exited', exitCode, stdout, stderr, cut }) as const;
