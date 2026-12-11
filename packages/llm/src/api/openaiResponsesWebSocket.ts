@@ -135,7 +135,26 @@ const connect = Effect.fnUntraced(function* (
         });
         client.on('error', (cause) => {
           // A provider error also arrives on `event` with its wire status.
-          if (cause.error === undefined) fail(transportFailure(cause));
+          if (cause.error !== undefined) return;
+          // ResponsesWS reports invalid event types by message alone.
+          const reserved =
+            cause.message === 'received reserved WebSocket event type';
+          if (
+            reserved ||
+            cause.message ===
+              'received invalid WebSocket event: expected an object with an own string type'
+          ) {
+            fail(
+              new ModelError({
+                kind: 'provider-rejection',
+                message: cause.message,
+                retryable: !reserved,
+                cause,
+              }),
+            );
+            return;
+          }
+          fail(transportFailure(cause));
         });
         return client;
       },
