@@ -97,11 +97,15 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
     return yield* new ToolError(
       `${file} names only tools this build does not have (${declared.join(', ')}).`,
     );
+  // A file that gives no name is named by its file, under the rule a given
+  // name is held to.
+  const name = parsed.success.name ?? path.basename(file, '.md');
+  if (!AGENT_NAME.test(name))
+    return yield* new ToolError(
+      `${file}: an agent's name is letters, digits, "_" and "-", starting with a letter or digit; give it one as \`name\` in the frontmatter.`,
+    );
   const entry: PluginAgent = {
-    name: qualifiedName(
-      plugin,
-      parsed.success.name ?? path.basename(file, '.md'),
-    ),
+    name: qualifiedName(plugin, name),
     description: parsed.success.description,
     system: systemPrompt,
     ...(declared === undefined || declared.length === 0

@@ -6,9 +6,13 @@ import type { SkillLoadIssue } from '@texra-ai/worldline/host';
 import { Settings, type SettingsStores } from '@texra-ai/worldline/plugins';
 import {
   AGENT_SKILLS_ENABLED_SETTING,
+  collapseWhitespace,
   type SkillDisplayItem,
 } from '@texra-ai/worldline/schemas';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
+
+// Local imports - terminal
+import { safeTerminalText } from './terminal/terminalText';
 
 /**
  * The notice a skill listing leads with while `texra.skills.enabled` is off:
@@ -40,6 +44,10 @@ export function formatCliSkillList(
 ): string {
   if (skills.length === 0) return 'No skills found.';
   return skills
-    .map(({ scope, name, description }) => `${scope}\t${name}\t${description}`)
+    .map(
+      // A description is the text of a skill file anyone may have written.
+      ({ scope, name, description }) =>
+        `${scope}\t${name}\t${collapseWhitespace(safeTerminalText(description))}`,
+    )
     .join('\n');
 }

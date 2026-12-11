@@ -66,7 +66,7 @@ Exports: 69
 - `setLogSink` — `function setLogSink: (next: LogSink | null, options?: { readonly trusted?: boolean | undefined; }) => void`
 - `statIfPresent` — `const statIfPresent: (fs: FileSystem, target: string) => Effect<Info | undefined, PlatformError, never>`
 - `userShell` — `const userShell: Effect<string | undefined, never, never>`
-- `whichOnExtendedPath` — `function whichOnExtendedPath: (name: string, appDirs: readonly string[], pathExt?: string | undefined) => null | string`
+- `whichOnExtendedPath` — `function whichOnExtendedPath: (name: string, appDirs: readonly string[], options?: { readonly path?: string | undefined; readonly pathExt?: string | undefined; }) => null | string`
 - `withCommandDirs` — `const withCommandDirs: <T extends NodeJS.ProcessEnv>(env: T) => Effect<T, never, never>`
 - `withExtendedPath` — `function withExtendedPath: <T extends NodeJS.ProcessEnv>(env: T, appDirs: readonly string[]) => T`
 - `workspaceRelativePath` — `function workspaceRelativePath: (root: string | undefined, filePath: string) => string`

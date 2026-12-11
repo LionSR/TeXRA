@@ -275,8 +275,9 @@ const resolveBinary = Effect.fn('vendorPackages.resolveBinary')(function* (
   // tool reports "not found" with its install guide instead of resolving to
   // a path that fails at spawn time.
   return (
-    whichOnExtendedPath(config.pathCommand, (yield* CommandDirs)(), '.EXE') ??
-    undefined
+    whichOnExtendedPath(config.pathCommand, (yield* CommandDirs)(), {
+      pathExt: '.EXE',
+    }) ?? undefined
   );
 });
 

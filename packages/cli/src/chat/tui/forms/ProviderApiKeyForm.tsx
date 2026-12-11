@@ -7,6 +7,11 @@ import {
   providerDisplayName,
 } from '@texra-ai/llm';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { providerKeyRows } from '@texra/controllers/settingsView/providerKeyActions';
+import {
+  getProviderKeyUrl,
+  providerKeyUrl,
+} from '@texra/model/providerPresentation';
 import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import { credentialOriginLabel, PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 
@@ -17,56 +22,87 @@ import {
   runFormWrite,
   type ResourceStatus,
 } from './_shared/useAsyncListForm';
-import type { Secrets } from '@texra-ai/worldline/plugins';
-import type { Effect } from 'effect';
+import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
+import { Effect } from 'effect';
 import { useChatProcess } from '../chatProcess';
 
-type ProviderApiKeyStatuses = Partial<
-  Readonly<Record<ApiKeyProviderId, CredentialOrigin>>
->;
+/** A provider in the key list: its name and key page on the platform its
+ *  region toggle picks, and where its key comes from (absent before the
+ *  status is read). */
+interface ProviderKeyChoice {
+  readonly provider: ApiKeyProviderId;
+  readonly displayName: string;
+  readonly keyUrl: string | undefined;
+  readonly status?: CredentialOrigin;
+}
+
+/** The key list's rows as every host's key list reads them
+ *  (`providerKeyRows`), each with its key page. */
+export const loadProviderKeyChoices = (
+  stores: SettingsStores,
+): Effect.Effect<readonly ProviderKeyChoice[], Error, Secrets> =>
+  Effect.flatMap(providerKeyRows(stores), (rows) =>
+    Effect.forEach(rows, (row) =>
+      Effect.map(getProviderKeyUrl(stores, row.provider), (keyUrl) => ({
+        ...row,
+        keyUrl,
+      })),
+    ),
+  );
+
+type ProviderKeyChoices = ResourceStatus<readonly ProviderKeyChoice[]>;
+
+/** The loaded rows, or every provider under its catalog name and default
+ *  key page while the read is in flight or has failed. */
+const choicesOf = (view: ProviderKeyChoices): readonly ProviderKeyChoice[] =>
+  view.data ??
+  API_KEY_PROVIDER_IDS.map((provider) => ({
+    provider,
+    displayName: providerDisplayName(provider),
+    keyUrl: providerKeyUrl(provider),
+  }));
 
 function providerApiKeyStatusLabel(
   status: CredentialOrigin | undefined,
-  view: ResourceStatus<ProviderApiKeyStatuses>,
+  view: ProviderKeyChoices,
 ): string {
   if (status !== undefined) return credentialOriginLabel(status);
   if (view.loading && view.error === undefined) return 'Checking status';
   return 'Status unavailable';
 }
 
-function providerApiKeyFormLabel(provider: ApiKeyProviderId): string {
-  const providerName = providerDisplayName(provider);
+function providerApiKeyFormLabel({
+  provider,
+  displayName,
+}: ProviderKeyChoice): string {
   const codingPlan = CODING_PLAN_BY_API_PROVIDER.get(provider);
   return codingPlan && !codingPlan.exclusiveCredential
-    ? `${providerName} API/${codingPlan.displayName}`
-    : providerName;
+    ? `${displayName} API/${codingPlan.displayName}`
+    : displayName;
 }
 
 function buildProviderApiKeyItems(
-  view: ResourceStatus<ProviderApiKeyStatuses>,
+  view: ProviderKeyChoices,
 ): Array<{ value: ApiKeyProviderId; label: string; description: string }> {
-  return API_KEY_PROVIDER_IDS.map((provider) => ({
-    value: provider,
-    label: providerApiKeyFormLabel(provider),
-    description: providerApiKeyStatusLabel(view.data?.[provider], view),
+  return choicesOf(view).map((choice) => ({
+    value: choice.provider,
+    label: providerApiKeyFormLabel(choice),
+    description: providerApiKeyStatusLabel(choice.status, view),
   }));
 }
 
 function configuredProviderApiKeySummary(
-  statuses: ProviderApiKeyStatuses,
+  choices: readonly ProviderKeyChoice[],
 ): string {
-  const configured = API_KEY_PROVIDER_IDS.filter((provider) => {
-    const status = statuses[provider];
-    return status === 'secret' || status === 'env';
-  }).map((provider) => providerDisplayName(provider));
+  const configured = choices
+    .filter(({ status }) => status === 'secret' || status === 'env')
+    .map(({ displayName }) => displayName);
   return configured.length > 0
     ? `Configured: ${configured.join(', ')}`
     : 'No provider keys set';
 }
 
-export function formatProviderApiKeySummary(
-  view: ResourceStatus<ProviderApiKeyStatuses>,
-): string {
+export function formatProviderApiKeySummary(view: ProviderKeyChoices): string {
   return resourceStatusSummary(
     view,
     'Checking configured keys',
@@ -77,7 +113,7 @@ export function formatProviderApiKeySummary(
 interface ProviderApiKeyFormProps {
   readonly availableRows: number;
   /** Each provider's key status, shown beside its row; never the key. */
-  readonly status: ResourceStatus<ProviderApiKeyStatuses>;
+  readonly status: ProviderKeyChoices;
   /** The key write as a program; this form owns its one run. It yields the
    *  extra notice a provider needs, if any. */
   readonly onSave: (
@@ -114,9 +150,15 @@ export function ProviderApiKeyForm(
     );
   }
 
+  // The provider was picked from these rows, so its row is among them.
+  const choice = choicesOf(props.status).find(
+    (row) => row.provider === provider,
+  );
   return (
     <ApiKeyEntryForm
       provider={provider}
+      displayName={choice?.displayName ?? providerDisplayName(provider)}
+      keyUrl={choice?.keyUrl}
       error={error}
       saving={saving}
       onCancel={() => {

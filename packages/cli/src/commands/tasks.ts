@@ -106,7 +106,7 @@ function requestTask<R extends RuntimeCommand>(
 function taskLine(task: TaskSummary): string {
   const live = task.live ? '*' : ' ';
   // A title is a model's or a person's text: one line of it, no control
-  // characters, as `texra history` prints a run's description.
+  // characters, as `texra history` prints a run's title.
   const label = collapseWhitespace(safeTerminalText(task.label));
   return `${live} ${task.runId}  ${runStatusLabel(task.statusKey).padEnd(12)} ${label}  (${task.workspace})`;
 }

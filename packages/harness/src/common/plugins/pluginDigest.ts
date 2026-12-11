@@ -31,7 +31,7 @@ import {
 
 // Local imports - plugin reading
 import type { ConfiguredHook } from './hookConfig';
-import { envDigest, type McpServerConfig } from './mcpServers';
+import { envDigest, serverOwnPath, type McpServerConfig } from './mcpServers';
 import { pinHook, type HookPin } from './pluginHooks';
 import { PluginError, type ResolvedPlugin } from './pluginManifest';
 
@@ -203,7 +203,8 @@ interface ExternalFile {
 
 /**
  * The files outside the plugin a server runs or names: the executable its
- * command resolves to (a path against the plugin, or a name on PATH), and
+ * command resolves to (a path against the plugin, or a name on the PATH its
+ * spawn runs it on: the entry's own, else the process's), and
  * each argument that is an existing file. They are not hashed, so an
  * upgraded runtime asks again without being read on every step, but their
  * content is not pinned. A command that resolves to nothing fails the
@@ -216,7 +217,9 @@ const externalFiles = Effect.fn('pluginDigest.externalFiles')(
     const realRoot = yield* fs.realPath(root);
     const command = namesPath(server.command)
       ? path.resolve(root, server.command)
-      : whichOnExtendedPath(server.command, (yield* CommandDirs)());
+      : whichOnExtendedPath(server.command, (yield* CommandDirs)(), {
+          path: serverOwnPath(server),
+        });
     const candidates: (readonly [ExternalFile['role'], string])[] = [
       ...(command === null ? [] : [['command', command] as const]),
       ...server.args.map((arg) => ['file', path.resolve(root, arg)] as const),

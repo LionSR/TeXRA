@@ -4,15 +4,14 @@
 
 import { Effect } from 'effect';
 
-import { apiKeyOrigins } from '@texra-ai/llm';
-
-import { Secrets } from '@texra-ai/worldline/plugins';
-
 import {
   AccountAccessForm,
   type AccountAccessFormValue,
 } from '../forms/AccountAccessForm';
-import { ProviderApiKeyForm } from '../forms/ProviderApiKeyForm';
+import {
+  loadProviderKeyChoices,
+  ProviderApiKeyForm,
+} from '../forms/ProviderApiKeyForm';
 import { useAsyncResource } from '../forms/_shared/useAsyncListForm';
 import { modelConnectionNeeded } from '../modelConnection';
 import { setTransientNotice } from '../state/cliState';
@@ -104,7 +103,7 @@ export function modelAccessContribution(): {
     // A failed status read is said in the transcript; the rows then read
     // "Status unavailable".
     const apiKeys = useAsyncResource({
-      load: () => Effect.flatMap(Secrets, apiKeyOrigins),
+      load: () => loadProviderKeyChoices(context.stores),
       onError: (error) => reportFormError(error),
     });
     return (

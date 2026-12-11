@@ -231,16 +231,21 @@ type ClaudePermissionMode = Extract<
 // Cards and usage
 // ============================================================================
 
-/** The Claude counts in the one usage shape; zero cache counts are omitted. */
+/**
+ * The Claude counts in the one usage shape; zero cache counts are omitted.
+ * Claude reports the input the cache did not serve apart from its cache
+ * reads and writes; the usage shape counts both inside the input, as every
+ * other provider's usage does.
+ */
 function claudeUsageStats(
-  inputTokens: number,
+  uncachedInputTokens: number,
   outputTokens: number,
   cachedInputTokens: number,
   cacheWriteTokens: number,
   cost: number,
 ): TokenUsageStats {
   return {
-    inputTokens,
+    inputTokens: uncachedInputTokens + cachedInputTokens + cacheWriteTokens,
     outputTokens,
     cost,
     ...(cachedInputTokens > 0 && { cachedInputTokens }),

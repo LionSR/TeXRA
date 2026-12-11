@@ -44,7 +44,10 @@ import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { capToolResultText } from '@tools/core/toolResultText';
-import type { McpServerConfig } from '@common/plugins/mcpServers';
+import {
+  serverOwnPath,
+  type McpServerConfig,
+} from '@common/plugins/mcpServers';
 import { withLogChannel } from '@logger/effectLog';
 import type { ToolResult } from '@shared/schemas';
 import {
@@ -110,8 +113,10 @@ function mcpToolName(server: string, tool: string): string {
 }
 
 /** The environment every child starts from (`inheritedEnv`), minus
- *  credential-shaped names, plus the entry's, on the extended process PATH
- *  its command is pinned on (`externalFiles`), so the pinned binary runs. */
+ *  credential-shaped names, plus the entry's, on the PATH its command is
+ *  pinned on (`externalFiles`), so the pinned binary runs: the entry's own
+ *  (`serverOwnPath`), else the process's, extended either way. A project's
+ *  `.env` PATH is not that PATH and is ignored. */
 const serverEnv = Effect.fn('serverEnv')(function* (config: McpServerConfig) {
   const env: Record<string, string> = { PATH: process.env.PATH ?? '' };
   for (const [name, value] of Object.entries(yield* inheritedEnv())) {
@@ -119,12 +124,15 @@ const serverEnv = Effect.fn('serverEnv')(function* (config: McpServerConfig) {
     if (!isPathName(name)) env[name] = value;
     else if (Object.hasOwn(yield* ProjectEnvironment, name))
       yield* Effect.logWarning(
-        `MCP server "${config.name}" ignores the project's .env ${name}: its command is pinned on the extended process PATH.`,
+        `MCP server "${config.name}" ignores the project's .env ${name}: its command is pinned on its own PATH or the process's.`,
       ).pipe(withLogChannel(CHANNEL));
   }
   for (const [name, value] of Object.entries(config.env))
-    env[isPathName(name) ? 'PATH' : name] = value;
-  return yield* withCommandDirs(env);
+    if (!isPathName(name)) env[name] = value;
+  return yield* withCommandDirs({
+    ...env,
+    PATH: serverOwnPath(config) ?? env.PATH,
+  });
 });
 
 /** A client failure as one line: the client's own wording, then its cause

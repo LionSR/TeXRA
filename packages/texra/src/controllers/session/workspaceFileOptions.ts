@@ -10,6 +10,7 @@ import { readNormalizedFile } from '@texra-ai/worldline/node';
 import { WorkspaceFs } from '@texra-ai/worldline/plugins';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
 import { listWorkspaceFiles } from '@texra/common/files/workspaceFileListing';
+import { isInLatexComment } from '@latex/latexParsingUtils';
 
 /**
  * Reveal the first input or context file of the workspace that defines
@@ -59,13 +60,9 @@ export const findLabelInWorkspace = Effect.fn(
       continue;
     }
     const text = content.success;
-    // A `\label` after an unescaped `%` on its line is commented out, not a
-    // definition.
+    // A commented-out `\label` is not a definition.
     const match = [...text.matchAll(pattern)].find(
-      ({ index }) =>
-        !/(?<!\\)(?:\\\\)*%/.test(
-          text.slice(text.lastIndexOf('\n', index) + 1, index),
-        ),
+      ({ index }) => !isInLatexComment(text, index),
     );
     if (!match) continue;
     const line = text.slice(0, match.index).split('\n').length;

@@ -17,7 +17,6 @@ import { Effect, Result, Schema, SchemaAST } from 'effect';
 import { useInput } from 'ink';
 import { useState } from 'react';
 
-import { apiKeyOrigins } from '@texra-ai/llm';
 import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import type { SelectItem } from '@cli/tui/ui/Select';
@@ -52,6 +51,7 @@ import {
 } from './_shared/useAsyncListForm';
 import {
   formatProviderApiKeySummary,
+  loadProviderKeyChoices,
   ProviderApiKeyForm,
 } from './ProviderApiKeyForm';
 import { SkillsSettingsForm } from './SkillsSettingsForm';
@@ -417,7 +417,7 @@ export interface CliConfigFormProps {
 export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
   const apiKeys = useAsyncResource({
-    load: () => Effect.flatMap(Secrets, apiKeyOrigins),
+    load: () => loadProviderKeyChoices(roots),
     onError: props.onError,
   });
 
@@ -474,8 +474,12 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
           onSave={(provider, key) =>
             Effect.gen(function* () {
               yield* commitProviderKey(tuiUi, roots, provider, key);
-              apiKeys.setData(
-                (current) => current && { ...current, [provider]: 'secret' },
+              apiKeys.setData((current) =>
+                current?.map((row) =>
+                  row.provider === provider
+                    ? { ...row, status: 'secret' as const }
+                    : row,
+                ),
               );
               yield* apiKeys.refresh();
             })
