@@ -92,7 +92,7 @@ const ROOT_PLACEHOLDER = /"\$\{CLAUDE_PLUGIN_ROOT\}"|\$\{CLAUDE_PLUGIN_ROOT\}/g;
 /** Programs that run code their arguments name or hold: a script path must
  *  follow them, and none of their inline-code flags may. */
 const INTERPRETERS = new Set(
-  'sh bash zsh dash ksh fish node nodejs deno bun python python2 python3 ruby perl php pwsh powershell osascript tclsh lua Rscript julia'.split(
+  'sh bash zsh dash ksh fish node nodejs deno bun python ruby perl php pwsh powershell osascript tclsh lua Rscript julia'.split(
     ' ',
   ),
 );
@@ -186,7 +186,12 @@ export const pinHook = Effect.fn('pluginHooks.pin')(
       words = words.map((word) => expand(word, { pluginRoot: root }));
     }
     const [program = '', ...args] = words;
-    const name = path.basename(program);
+    // `python3.12`, `node22` and `npx.cmd` are the programs their bare
+    // names are.
+    const name = path
+      .basename(program)
+      .replace(/\.(?:exe|cmd|bat)$/i, '')
+      .replace(/\d[\d.]*$/, '');
     if (LAUNCHERS.has(name))
       return yield* dynamic(`${name} runs a program chosen when it runs`);
     const inline = args.find((arg) => INLINE_CODE.has(arg));
