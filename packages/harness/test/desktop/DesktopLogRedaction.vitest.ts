@@ -26,7 +26,7 @@ const PROVIDER_KEY_EXAMPLES = {
     'sk-ws-redaction-example-1234567890abcdef',
   ],
   minimax: ['sk-cp-redaction-example-1234567890abcdef'],
-  glm: ['sk-provider-redaction-example-1234567890abcdef'],
+  glm: ['0123456789abcdef0123456789ABCDEF.RedactionExample1234'],
   meta: ['sk-provider-redaction-example-1234567890abcdef'],
   kimiCode: ['sk-provider-redaction-example-1234567890abcdef'],
 } as const satisfies Record<

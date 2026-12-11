@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 // Local imports
 import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
+import type { DisplayRow, ProcessExit } from '@shared/schemas';
+import { BACKGROUND_OUTPUT, bashResultDelivery } from '@tools/bashDelivery';
 
 // formatDelivery is the one renderer of every child-run delivery: the
 // native subagent path, the background-bash path, workflow scripts, and the
@@ -27,5 +29,25 @@ describe('formatDelivery', () => {
     expect(xml).toContain('<wall-time>0.1s</wall-time>');
     // response is text-escaped (&, < — quotes left intact)
     expect(xml).toContain('<response>a &lt; b &amp; c "q"</response>');
+  });
+});
+
+describe('bashResultDelivery', () => {
+  it('shows each character once when a stream just outgrows the tail window', () => {
+    // Past the tail window and under head plus tail: nothing is elided, and
+    // the head and the preview together are the stream.
+    const text = `${'a'.repeat(BACKGROUND_OUTPUT.head)}${'b'.repeat(BACKGROUND_OUTPUT.tail - 500)}`;
+    const row = { type: 'process.output', stream: 'stdout', text };
+    const delivery = bashResultDelivery(
+      'run',
+      { command: 'make' },
+      1,
+      { code: 0 } as ProcessExit,
+      [row as DisplayRow],
+    );
+    expect(delivery.lines).toEqual([
+      `<output-head>${'a'.repeat(BACKGROUND_OUTPUT.head)}</output-head>`,
+      `<output-preview>${'b'.repeat(BACKGROUND_OUTPUT.tail - 500)}</output-preview>`,
+    ]);
   });
 });

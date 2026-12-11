@@ -168,7 +168,7 @@ const MANIFEST = [
     kind: 'backend',
     turnProtocol: 'openai-responses',
     // An id and a secret joined by a dot, with no prefix.
-    keyPatterns: [String.raw`[0-9a-f]{32}\.[A-Za-z0-9]{12,}`],
+    keyPatterns: [String.raw`[0-9A-Fa-f]{32}\.[A-Za-z0-9]{12,}`],
     baseUrl: GLM_BASE_URLS,
   },
   {

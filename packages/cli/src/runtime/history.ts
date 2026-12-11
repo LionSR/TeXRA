@@ -273,7 +273,7 @@ export function formatCliHistoryText(
       [
         entry.id,
         entry.timestamp,
-        safeTerminalText(entry.agent),
+        collapseWhitespace(safeTerminalText(entry.agent)),
         historyStanding(entry),
         safeTerminalText(entry.title),
       ].join('\t'),
