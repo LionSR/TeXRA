@@ -27,6 +27,40 @@ import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { SettingsRequestFailed } from './settingsHostBindings';
 
 /**
+ * Every model a person can switch on, with the selection read once: which
+ * are enabled, and the one that cannot be switched off. The catalog the
+ * Models tab and the terminal's `texra models enabled` and `/models` both
+ * list; it reads no credential.
+ */
+export const enableableModelRows = Effect.fn('enableableModelRows')(function* (
+  stores: Pick<SettingsStores, 'config' | 'globalState'>,
+) {
+  /** The enabled models, in stored order. */
+  const enabled = yield* getEnabledModels(stores);
+  const enabledSet = new Set(enabled);
+  const rows = enableableModels().map((config) => {
+    const isEnabled = enabledSet.has(config.ref);
+    return {
+      ref: config.ref,
+      label: config.label,
+      // Catalogue placement is a stable registry fact, not the route a
+      // request takes, which may change with credentials.
+      provider: resolveModelSource(config),
+      deprecated: config.deprecated ?? false,
+      enabled: isEnabled,
+      // The harness refuses to switch off the last enabled model.
+      locked: isEnabled && enabledSet.size === 1,
+    };
+  });
+  return { enabled, rows };
+});
+
+/** One row of {@link enableableModelRows}. */
+export type EnableableModelRow = Effect.Success<
+  ReturnType<typeof enableableModelRows>
+>['rows'][number];
+
+/**
  * The Models tab's full selection payload as its outbound message. `stores`
  * are the three setting slots this tab answers for: `globalState` holds the
  * persisted picker state (enabled models, helper model, reasoning levels),
@@ -37,16 +71,14 @@ import { SettingsRequestFailed } from './settingsHostBindings';
  */
 export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
   function* (stores: SettingsStores) {
-    const enabledSet = new Set(yield* getEnabledModels(stores));
-
-    // Every model a person can switch on, the list `texra models enabled`
-    // prints too, each judged once by the computation every picker reads
+    // Each row judged once by the computation every picker reads
     // (`readModelOptions`). Each one's source is an API-key provider, so it
     // lands in a provider group below; the catalogue test in
     // `ComputeModelOptions.vitest.ts` fails an llm-zoo bump that breaks this.
+    const { rows: catalog } = yield* enableableModelRows(stores);
     const options = yield* readModelOptions(
       stores,
-      enableableModels().map((config) => config.ref),
+      catalog.map((row) => row.ref),
     );
     const rows = modelOptionsFrom(options);
 
@@ -59,18 +91,18 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
     const leading = new Set<string>();
     for (const [index, decided] of options.entries()) {
       const option = rows[index];
-      if (!option || !('config' in decided)) continue;
+      const row = catalog[index];
+      if (!option || !row || !('config' in decided)) continue;
       const name = decided.model;
       const config = decided.published;
 
-      const deprecated = config.deprecated ?? false;
+      const { deprecated } = row;
       const item: ModelSelectionItem = {
         name,
         label: option.label,
         routeLabel: option.routeLabel,
-        enabled: enabledSet.has(name),
-        // The harness refuses to switch off the last enabled model.
-        locked: enabledSet.size === 1 && enabledSet.has(name),
+        enabled: row.enabled,
+        locked: row.locked,
         contextWindow: option.context,
         cost: option.cost,
         isExpensive: isExpensiveModel(config.outputPrice),
@@ -80,13 +112,7 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
 
       if (!deprecated && isFastFirstResponseModel(config.inputPrice))
         leading.add(name);
-      unsorted.push({
-        // Catalogue placement is a stable registry fact. `option.provider`
-        // describes the effective request route and may change with credentials.
-        provider: resolveModelSource(config),
-        deprecated,
-        item,
-      });
+      unsorted.push({ provider: row.provider, deprecated, item });
     }
 
     // Name order, except that a current fast-first-response model leads its
