@@ -171,6 +171,8 @@ export type ModelConfiguration =
       readonly background: boolean;
       /** The route takes input files; a document is refused locally otherwise. */
       readonly supportsDocumentInput: boolean;
+      /** User messages may include inline audio recordings on this route. */
+      readonly supportsAudioInput: boolean;
       readonly allowedReasoningEfforts: ReadonlyArray<
         typeof ReasoningEffortLevelSchema.Type
       >;

@@ -301,11 +301,16 @@ export const responsesContent = Effect.fn('llm.responses.content')(function* (
       };
     }
     case 'audio':
+      return yield* new ModelError({
+        kind: 'invalid-request',
+        message:
+          'Attach audio in a user message. Responses function results cannot contain audio.',
+      });
     case 'video':
       return yield* new ModelError({
         kind: 'invalid-request',
         message:
-          'Responses takes text, images and documents, not audio or video.',
+          'TeXRA does not support video attachments on Responses routes.',
       });
   }
 });

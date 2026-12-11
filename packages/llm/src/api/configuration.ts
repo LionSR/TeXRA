@@ -171,6 +171,7 @@ export function configurationFor(spec: BindSpec): Result.Result<
   if (
     reasoning.mode === 'persistent' &&
     (!config.modes?.includes('persistent') ||
+      config.reasoning === undefined ||
       route.kind !== 'api-key' ||
       reasoning.effort !== null ||
       !reasoning.thinking)
@@ -226,19 +227,19 @@ export function configurationFor(spec: BindSpec): Result.Result<
     acceptedEfforts: onRoute.acceptedEfforts,
     effort: onRoute.wireEffort(options.reasoning),
   });
-  // The configuration knows which media its route carries; the config the
-  // binding reports says the same, so a caller never sends a document the
-  // route refuses.
-  const takesDocuments =
-    configuration.protocol !== 'openai-responses' ||
-    configuration.supportsDocumentInput;
+  // The harness prepares attachments from the bound route's capabilities.
   return Result.succeed({
-    config: takesDocuments
-      ? config
-      : {
-          ...config,
-          capabilities: { ...config.capabilities, supportsNativePdf: false },
-        },
+    config:
+      configuration.protocol === 'openai-responses'
+        ? {
+            ...config,
+            capabilities: {
+              ...config.capabilities,
+              supportsNativePdf: configuration.supportsDocumentInput,
+              supportsNativeAudio: configuration.supportsAudioInput,
+            },
+          }
+        : config,
     options,
     configuration,
   });

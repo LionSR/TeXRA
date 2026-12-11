@@ -55,6 +55,8 @@ TeXRA's reasoning-effort selector maps to Anthropic's effort levels automaticall
 
 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) (`openai/gpt-6.3-astra`) costs $8 per million input tokens and $40 per million output tokens at standard short-context rates. Choose `@low` through `@max` for fixed effort.
 
+With an OpenAI API key, attach a WAV, MP3, M4A or Ogg recording directly to a user message. The SDK also accepts explicitly typed `audio/webm` input. [OpenAI limits](https://developers.openai.com/api/docs/guides/audio-understanding) each clip to 20 minutes and each inline data URL to 50 MiB. The 64 MiB decoded limit includes earlier audio still in context.
+
 For [persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) (beta), use `texra chat --model=openai/gpt-6.3-astra+persistent`. This uses your **OpenAI API key** even if you have a ChatGPT subscription. It ignores saved effort preferences and can consume substantially more tokens. OpenAI sets a 24-hour deadline that includes time waiting for tools. TeXRA preserves it across tool calls and stops on expiry. Keep the client running. Local limits and network timeouts still apply.
 
 GPT-6.2 Astra (`openai/gpt-6.2-astra`, $8 / $40 per 1M tokens) and GPT-6 Astra (`openai/gpt-6-astra`, $10 / $50) are OpenAI's flagship models for complex end-to-end tasks; both support reasoning effort up to `@max`. GPT-6 Astra is also available in Codex for Pro, Enterprise, and Business Premium subscribers. Note the long-context pricing across the GPT-6 series: prompts above 272K input tokens bill at 2x input/cache and 1.5x output for the full request.

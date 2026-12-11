@@ -53,6 +53,7 @@ function vendorRoute(
     protocol: 'openai-responses',
     background: false,
     supportsDocumentInput: false,
+    supportsAudioInput: false,
     allowedReasoningEfforts: acceptedEfforts,
     continuationInheritsInstructions: false,
     supportsForcedToolChoice: fields.supportsForcedToolChoice,
@@ -99,6 +100,7 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
         background: false,
         // The plan's backend takes no input files.
         supportsDocumentInput: false,
+        supportsAudioInput: false,
         allowedReasoningEfforts: facts.acceptedEfforts,
         continuationInheritsInstructions: false,
         // OpenAI documents no `tool_choice` for a namespaced function.
@@ -133,6 +135,9 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
     protocol: 'openai-responses',
     background: !xai && config.id.toLowerCase().startsWith('gpt'),
     supportsDocumentInput: config.capabilities.supportsNativePdf,
+    supportsAudioInput:
+      config.provider === ModelProvider.OPENAI &&
+      config.capabilities.supportsNativeAudio,
     allowedReasoningEfforts: facts.acceptedEfforts,
     continuationInheritsInstructions: xai,
     supportsForcedToolChoice: true,
