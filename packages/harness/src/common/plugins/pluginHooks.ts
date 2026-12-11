@@ -24,7 +24,6 @@ import {
   whichOnExtendedPath,
   withExtendedPath,
 } from '@utils/system/platformPaths';
-import { appendHead } from '@utils/text/appendTail';
 import { runProcess } from '@utils/system/execUtils';
 import { argvCommand } from '@utils/system/windowsCommandLine';
 
@@ -250,13 +249,6 @@ export const pinHook = Effect.fn('pluginHooks.pin')(
 
 // ----------------------------------------------------------------------- run
 
-/** How much of each stream the runner keeps: a memory bound well above the
- *  context cap, so an answer is cut only when it is not one to read. */
-const READ_MAX = 1_000_000;
-
-/** How long a killed hook's process group has before SIGKILL. */
-const FORCE_KILL_AFTER = '2 seconds';
-
 /** How long, once the hook exits, its pipes may take to drain: a background
  *  child still holding them is not waited for, and dies with the group. */
 const STDIO_GRACE = '250 millis';
@@ -268,9 +260,9 @@ const STDIO_GRACE = '250 millis';
  * PATH `pinHook` resolved on), `HOME` and the `CLAUDE_*` placeholders in its
  * environment — never the process's API keys. It is
  * spawned in its own process group. Its output is read until it exits (and
- * briefly after); the scope then closes, which kills the whole group
- * (SIGTERM, then SIGKILL), as does a timeout or an interrupt, whether or not
- * the pipes closed. Never fails: a process that cannot start is an
+ * briefly after), up to the runner's output ceiling, which stops it; the
+ * scope then closes, which kills the whole group (SIGTERM, then SIGKILL), as
+ * does a timeout or an interrupt, whether or not the pipes closed. Never fails: a process that cannot start is an
  * `unstartable` run.
  */
 export const runHook = Effect.fn('pluginHooks.run')(function* (
@@ -325,36 +317,21 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
     .pipe(
       Effect.andThen(
         Effect.gen(function* () {
-          // The first `READ_MAX` characters of each stream; the rest drains,
-          // so a chatty hook never blocks on a full pipe, and the run says it
-          // was cut.
-          const out = { stdout: '', stderr: '' };
-          let cut = false;
-          const { end } = yield* runProcess(
+          const { end, stdout, stderr } = yield* runProcess(
             argvCommand(command, args, {
               cwd: places.projectDir,
               env,
               extendEnv: false,
               detached: true,
-              forceKillAfter: FORCE_KILL_AFTER,
             }),
             {
               input,
               timeout: `${hook.timeoutSeconds} seconds`,
               drainGrace: STDIO_GRACE,
-              onOutput: (stream, chunk) => {
-                if (out[stream].length + chunk.length > READ_MAX) cut = true;
-                out[stream] = appendHead(out[stream], chunk, READ_MAX);
-              },
             },
           );
-          const exited = (exitCode: number | null, cutShort: boolean) =>
-            ({
-              kind: 'exited',
-              exitCode,
-              ...out,
-              cut: cut || cutShort,
-            }) as const;
+          const exited = (exitCode: number | null, cut: boolean) =>
+            ({ kind: 'exited', exitCode, stdout, stderr, cut }) as const;
           switch (end._tag) {
             case 'Exited':
               return exited(end.code, false);
@@ -375,6 +352,7 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
             // and dies with the group.
             case 'OutputHeld':
               return exited(end.code, true);
+            // Its output passed the runner's ceiling, which stopped it.
             case 'LimitExceeded':
               return exited(null, true);
           }

@@ -242,22 +242,15 @@ export const machineGit = Effect.fn('git.machineGit')(function* (
     readonly input?: string;
   } = {},
 ) {
-  const out = { stdout: '', stderr: '' };
-  const { end } = yield* runProcess(
+  const { end, stdout, stderr } = yield* runProcess(
     argvCommand('git', args, {
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
       env: { ...(yield* machineGitEnv), ...options.env },
       // A merge with `process.env` would bring back the stripped keys.
       extendEnv: false,
     }),
-    {
-      ...(options.input !== undefined && { input: options.input }),
-      onOutput: (stream, chunk) => {
-        out[stream] += chunk;
-      },
-    },
+    options.input === undefined ? {} : { input: options.input },
   );
-  const { stdout, stderr } = out;
   switch (end._tag) {
     case 'Exited':
       return {
