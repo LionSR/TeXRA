@@ -176,7 +176,7 @@ class OutputLimitExceeded extends Schema.TaggedError<OutputLimitExceeded>()(
 ) {}
 
 /** How one run of a child process ended ({@link runProcess}). */
-export type ProcessEnd =
+type ProcessEnd =
   | { readonly _tag: 'Exited'; readonly code: ExitCode }
   /** The exit-code read failed: the child died by a signal it was not sent. */
   | { readonly _tag: 'Signalled'; readonly error: PlatformError }
@@ -190,7 +190,7 @@ export type ProcessEnd =
   | { readonly _tag: 'SpawnFailed'; readonly error: PlatformError };
 
 /** What one run of a child process read, and how it ended. */
-export interface ProcessRun {
+interface ProcessRun {
   readonly end: ProcessEnd;
   /** What was read of stdout, untrimmed; partial when the run did not end
    *  by an exit, and empty when `onOutput` took the output. */
@@ -200,7 +200,7 @@ export interface ProcessRun {
 }
 
 /** How {@link runProcess} feeds, reads and bounds one run. */
-export interface RunProcessOptions {
+interface RunProcessOptions {
   /** Written to the child's stdin, which then closes. Without it stdin is
    *  closed at once: a child that reads stdin (a git hook, a lake build
    *  script) must not block on a pipe no one will close. */
