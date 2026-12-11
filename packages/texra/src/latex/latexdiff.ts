@@ -1,8 +1,8 @@
 /**
  * latexdiff: one run of the tool over a pair of documents, its `--flatten`
- * fallback, and the clean-up of the file it writes. A run succeeds with the
- * diff's absolute path and fails with a typed error the caller reports in its
- * own words: the tool failed ({@link LatexdiffFailed}), is not installed
+ * fallback, and the clean-up of the file it writes. A run writes the diff to
+ * the path its caller names, or fails with a typed error the caller reports
+ * in its own words: the tool failed ({@link LatexdiffFailed}), is not installed
  * (`ToolMissing`), or an input is no whole document
  * ({@link NoDocumentEnvironment}).
  */
