@@ -42,7 +42,11 @@ import {
   serializeFilteredConfig,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import { childRuns, type SessionView } from '@shared/session/sessionView';
+import {
+  childRuns,
+  type RunView,
+  type SessionView,
+} from '@shared/session/sessionView';
 import { formatConversation } from '@shared/transcript/conversationFormat';
 import { assertNoParentTraversal } from '@tools/pathResolution';
 import { entryExists } from '@utils/files/fsEntryExists';
@@ -80,7 +84,7 @@ import {
   type ExecutionsToolInput,
 } from './executions/toolInput';
 import { listExecutions } from './executions/executionListing';
-import { missingRun, sendToRun } from './executions/send';
+import { sendToRun } from './executions/send';
 import { scriptCallsView } from './executions/scriptCallsView';
 
 interface SizedEntry {
@@ -113,55 +117,72 @@ interface RouteRequest<A extends ExecutionsAction> {
   /** The calling run. */
   readonly caller: RunId;
   readonly input: Extract<ExecutionsToolInput, { action: A }>;
-  /** The `{id}` segment's run (`/executions` names none and reads none). */
-  readonly runId: RunId;
+}
+/** What a path with an `{id}` segment is handed besides the request. */
+interface RunTarget {
+  /** The view as the log held it at this call, with the run's history. */
+  readonly view: SessionView;
+  /** The `{id}` segment's run, in `view`. */
+  readonly run: RunView;
   /** The `{path}` segment, `/`-joined. */
   readonly rest: string;
 }
-type RouteHandler<A extends ExecutionsAction> = (
-  request: RouteRequest<A>,
+type RouteHandler<A extends ExecutionsAction, Target> = (
+  request: RouteRequest<A> & Target,
 ) => Effect.Effect<
   ToolAnswer<typeof ExecutionsReturnsSchema.Encoded>,
   Error,
   FileSystem.FileSystem | StorageFs | SessionServices
 >;
-type RouteActions = {
-  readonly [A in ExecutionsAction]?: RouteHandler<A>;
+type RouteActions<Target> = {
+  readonly [A in ExecutionsAction]?: RouteHandler<A, Target>;
 };
 
-/**
- * The one table of the paths the tool serves: the description and the
- * "Unknown path" error render from `path` and `summary`, a path accepts the
- * actions its row handles, and the "not valid here" error names the rows that
- * do. A `{…}` segment matches any one segment, a trailing `{path}` the rest.
- * `kinds` are the runs a run's summary lists a path for; a row without it
- * is listed for none.
- */
-const EXECUTION_ROUTES: ReadonlyArray<{
+/** `/executions`, which names no run and reads none. */
+interface ListRoute {
   readonly path: string;
   readonly summary: string;
-  readonly kinds?: readonly RunDisplayCategory[];
-  readonly actions: RouteActions;
-}> = [
-  {
-    path: '/executions',
-    summary: 'List executions (paginated; use offset/limit for pages)',
-    actions: {
-      view: ({ caller, input }) =>
-        listExecutions(caller, input.offset, input.limit),
-      wait: ({ caller, input }) =>
-        waitForRuns(caller, input.timeout, input.ids).pipe(
-          Effect.andThen(listExecutions(caller, input.offset, input.limit)),
-        ),
-      query: ({ input }) => queryHistory(input.sql, input.params),
-    },
+  readonly kinds?: undefined;
+  readonly actions: RouteActions<unknown>;
+}
+/** A path below one run: it serves the runs of its `kinds`. */
+interface RunRoute {
+  readonly path: string;
+  readonly summary: string;
+  readonly kinds: readonly RunDisplayCategory[];
+  readonly actions: RouteActions<RunTarget>;
+}
+
+/** Runs that record calls: a conversation, its edits. */
+const CALLING_KINDS: readonly RunDisplayCategory[] = Object.freeze([
+  'agent',
+  'task',
+  'script',
+]);
+
+const LIST_ROUTE: ListRoute = {
+  path: '/executions',
+  summary: 'List executions (paginated; use offset/limit for pages)',
+  actions: {
+    view: ({ caller, input }) =>
+      listExecutions(caller, input.offset, input.limit),
+    wait: ({ caller, input }) =>
+      waitForRuns(caller, input.timeout, input.ids).pipe(
+        Effect.andThen(listExecutions(caller, input.offset, input.limit)),
+      ),
+    query: ({ input }) => queryHistory(input.sql, input.params),
   },
+};
+
+const RUN_ROUTES: readonly RunRoute[] = [
   {
     path: '/executions/{id}',
     summary: 'Execution summary (agent, model, timestamp, status, children)',
+    kinds: ALL_KINDS,
     actions: {
-      view: ({ runId }) => showSummary(runId),
-      wait: Effect.fn('wait')(function* ({ caller, input, runId }) {
+      view: (target) => showSummary(target),
+      wait: Effect.fn('wait')(function* ({ caller, input, run }) {
+        const runId = run.id;
         yield* waitForRuns(caller, input.timeout, [runId]);
         // The child's report still queued on the caller: this result
         // answers it, and its result consumes it with it.
@@ -176,47 +197,48 @@ const EXECUTION_ROUTES: ReadonlyArray<{
             ? [followUpId]
             : [],
         );
-        const summary = yield* showSummary(runId);
+        // The run as the wait left it.
+        const summary = yield* showSummary(yield* readRun(runId));
         return { ...summary, consumedFollowUps: answered };
       }),
-      kill: ({ caller, runId }) => handleKill(caller, runId),
-      send: ({ caller, input, runId }) =>
-        sendToRun(caller, runId, input.message),
+      kill: ({ caller, run }) => handleKill(caller, run),
+      send: ({ caller, input, ...target }) =>
+        sendToRun(caller, target, input.message),
     },
   },
   {
     path: '/executions/{id}/config',
     summary: 'Agent configuration JSON',
     kinds: ALL_KINDS,
-    actions: { view: ({ runId }) => showConfig(runId) },
+    actions: { view: ({ run }) => showConfig(run.id) },
   },
   {
     path: '/executions/{id}/conversation',
     summary: 'Full message history',
-    kinds: ['agent', 'task', 'script'],
+    kinds: CALLING_KINDS,
     actions: {
-      view: ({ input, runId }) =>
+      view: ({ input, run }) =>
         input.view_range
           ? Effect.fail(
               new ToolError(
                 'Conversation pagination is message-based. Use offset and limit; view_range applies only to file and background-command output.',
               ),
             )
-          : showConversation(runId, input.offset, input.limit),
+          : showConversation(run.id, input.offset, input.limit),
     },
   },
   {
     path: '/executions/{id}/report',
     summary: 'Result report (persists after context compaction)',
     kinds: ALL_KINDS,
-    actions: { view: ({ runId }) => showReport(runId) },
+    actions: { view: ({ run }) => showReport(run.id) },
   },
   {
     path: '/executions/{id}/result',
     summary:
       'Final result envelope (JSON) for chaining; process result for background commands',
     kinds: ALL_KINDS,
-    actions: { view: ({ runId }) => showResultMeta(runId) },
+    actions: { view: ({ run }) => showResultMeta(run.id) },
   },
   {
     path: '/executions/{id}/output',
@@ -224,40 +246,54 @@ const EXECUTION_ROUTES: ReadonlyArray<{
       'stdout/stderr of a background command, readable WHILE IT RUNS (report/result only exist once it finishes)',
     kinds: ['process'],
     actions: {
-      view: ({ input, runId }) =>
-        showOutput(runId, input.view_range ?? undefined),
+      view: ({ input, run }) => showOutput(run, input.view_range ?? undefined),
     },
   },
   {
     path: '/executions/{id}/files',
     summary: 'Generated files',
-    kinds: ['task'],
-    actions: { view: ({ runId }) => listFiles(runId) },
+    kinds: ALL_KINDS,
+    actions: { view: ({ run }) => listFiles(run.id) },
   },
   {
     path: '/executions/{id}/files/{path}',
     summary: 'Read specific generated file',
+    kinds: ALL_KINDS,
     actions: {
-      view: ({ input, runId, rest }) =>
-        readFile(runId, rest, input.view_range ?? undefined),
+      view: ({ input, run, rest }) =>
+        readFile(run.id, rest, input.view_range ?? undefined),
     },
   },
   {
     path: '/executions/{id}/workspace-files',
     summary: 'Workspace files edited by tool-use runs',
-    kinds: ['agent'],
+    kinds: CALLING_KINDS,
     actions: {
-      view: ({ runId }) => listWorkspaceFiles(runId),
+      view: ({ run }) => listWorkspaceFiles(run.id),
     },
   },
   {
     path: '/executions/{id}/workspace-files/{path}',
     summary: 'Read a workspace file edited by a tool-use run',
+    kinds: CALLING_KINDS,
     actions: {
-      view: ({ input, runId, rest }) =>
-        readWorkspaceFile(runId, rest, input.view_range ?? undefined),
+      view: ({ input, run, rest }) =>
+        readWorkspaceFile(run.id, rest, input.view_range ?? undefined),
     },
   },
+];
+
+/**
+ * The one table of the paths the tool serves: the description and the
+ * "Unknown path" error render from `path` and `summary`, a path accepts the
+ * actions its row handles, and the "not valid here" error names the rows that
+ * do. A `{…}` segment matches any one segment, a trailing `{path}` the rest.
+ * A path below a run serves the runs of its `kinds`, and a run's summary
+ * lists those one segment below it.
+ */
+const EXECUTION_ROUTES: ReadonlyArray<ListRoute | RunRoute> = [
+  LIST_ROUTE,
+  ...RUN_ROUTES,
 ];
 
 /** The paths `action` runs on, as the route table states them: the
@@ -271,12 +307,18 @@ const pathsOf = (action: ExecutionsAction): string =>
   );
 
 /** A row's handler for `action`, read by a key the checker keeps paired. */
-function handlerFor<A extends ExecutionsAction>(
-  actions: RouteActions,
+function handlerFor<A extends ExecutionsAction, Target>(
+  actions: RouteActions<Target>,
   action: A,
-): RouteHandler<A> | undefined {
+): RouteHandler<A, Target> | undefined {
   return actions[action];
 }
+
+/** The rejection of `action` on a row that does not handle it. */
+const actionNotHere = (action: ExecutionsAction, path: string) =>
+  new ToolError(
+    `action='${action}' runs on ${pathsOf(action)}, not on ${path}.`,
+  );
 
 const EXECUTION_PATH_LIST = EXECUTION_ROUTES.map(
   ({ path, summary }) => `- ${path} - ${summary}`,
@@ -286,6 +328,20 @@ const EXECUTION_ROUTE_PATTERNS = EXECUTION_ROUTES.map((route) => {
   const parts = route.path.split('/').slice(1);
   return { route, parts, greedy: parts.at(-1) === '{path}' };
 });
+
+/**
+ * The paths one segment below `run` that serve a run of its category, as a
+ * summary lists them and a rejection names them; a `{path}` read is reached
+ * through its listing.
+ */
+function pathsBelow(run: RunView): string[] {
+  const category = runDisplayCategory(run);
+  return EXECUTION_ROUTE_PATTERNS.flatMap(({ route, parts }) =>
+    parts.length === 3 && route.kinds?.includes(category)
+      ? [route.path.replace('{id}', run.id)]
+      : [],
+  );
+}
 
 /**
  * Every line of logic below is one Effect program. A storage or filesystem
@@ -309,16 +365,26 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
       `Unknown path: ${input.path}.\nValid paths:\n${EXECUTION_PATH_LIST}`,
     );
   }
+  const request = { caller: run.runId, input };
+  if (route.kinds === undefined) {
+    const handle = handlerFor(route.actions, input.action);
+    if (!handle) return yield* actionNotHere(input.action, route.path);
+    return yield* handle(request);
+  }
   const handle = handlerFor(route.actions, input.action);
-  if (!handle) {
+  if (!handle) return yield* actionNotHere(input.action, route.path);
+  const target = yield* readRun(
+    yield* resolveRunId(run.runId, segments[1] ?? 'current'),
+  );
+  const category = runDisplayCategory(target.run);
+  if (!route.kinds.includes(category)) {
     return yield* new ToolError(
-      `action='${input.action}' runs on ${pathsOf(input.action)}, not on ${route.path}.`,
+      `${route.path.replace('{id}', target.run.id)} does not serve a ${category} run. Paths for this run: ${formatWordList(pathsBelow(target.run), 'and')}.`,
     );
   }
   return yield* handle({
-    caller: run.runId,
-    input,
-    runId: yield* resolveRunId(run.runId, segments[1] ?? 'current'),
+    ...request,
+    ...target,
     rest: segments.slice(3).join('/'),
   });
 });
@@ -333,6 +399,33 @@ function resolveRunId(
     new ToolError(`Invalid run ID format: ${id}. Expected hex string.`),
   );
 }
+
+/** The one rejection of a run id no run answers to. */
+const runNotFound = (runId: RunId) =>
+  new ToolError(
+    `Run not found: ${runId}. /executions lists this project's runs.`,
+  );
+
+/**
+ * The run `runId` names, with the view as the log holds it at this call (the
+ * live one trails it) and the run's history: nothing here reads its
+ * transcript, but its status says when a row of its history is damaged,
+ * which a read of those rows finds and the listing alone may not have met.
+ * A run the view does not hold is rejected, as not found unless it was
+ * launched here and has not opened yet (it is born with its opening, so it
+ * has no rows, but it is no unknown run).
+ */
+const readRun = Effect.fn('ExecutionsTool.readRun')(function* (runId: RunId) {
+  const view = yield* (yield* SessionViewAccess).read([runId]);
+  const run = view.runs.get(runId);
+  if (run) return { view, run };
+  if ((yield* RunRegistry).get(runId) !== undefined) {
+    return yield* new ToolError(
+      `Run '${runId}' has not started yet; retry in a moment.`,
+    );
+  }
+  return yield* runNotFound(runId);
+});
 
 /** Whether a wait on `runId` is over: no launch of it is in flight here
  *  (`RunsShape.get`), or it left the in-flight phases on `view`. A run
@@ -400,22 +493,16 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
 /**
  * One line set for a live run and a finished one alike: the session view
  * answers for both, so there is no second summary shape to keep in step.
- *
- * The view is read cold, as the log holds it at this call (the live one
- * trails it), with the run's rows: nothing here reads its transcript, but
- * its status says when a row of its history is damaged, which a read of
- * those rows finds and the listing alone may not have met. A script's
- * calls are read from its rows (`scriptRunCalls`).
+ * A script's calls are read from its rows (`scriptRunCalls`).
  */
-const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* (
-  runId: RunId,
-) {
-  const view = yield* (yield* SessionViewAccess).read([runId]);
-  const run = view.runs.get(runId);
-
-  // An open run is in the view; one launched here may not have opened yet.
-  if (!run) return yield* missingRun(runId, `Run not found: ${runId}`);
-
+const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
+  view,
+  run,
+}: {
+  view: SessionView;
+  run: RunView;
+}) {
+  const runId = run.id;
   // The report is a private record row, never part of the session view.
   const report = yield* getRunRecords(runId).readReport();
   const category = runDisplayCategory(run);
@@ -456,31 +543,27 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* (
   }
 
   if (report) lines.push('', 'Result:', report);
-  // The paths the route table serves below a run of its category.
-  const paths = EXECUTION_ROUTES.flatMap(({ path, kinds }) =>
-    kinds?.includes(category) ? [path.replace('{id}', runId)] : [],
-  );
-  lines.push('', `Available paths: ${paths.join(', ')}`);
+  lines.push('', `Available paths: ${pathsBelow(run).join(', ')}`);
 
   return executed(lines.join('\n'));
 });
 
 const handleKill = Effect.fn('ExecutionsTool.handleKill')(function* (
   caller: RunId,
-  runId: RunId,
+  run: RunView,
 ) {
+  const runId = run.id;
   if (caller === runId) {
     return yield* new ToolError(`Cannot kill your own run (${runId}).`);
   }
 
   const runs = yield* RunRegistry;
   if (runs.get(runId) === undefined) {
-    return yield* new ToolError(`Run ${runId} not found or already completed.`);
+    return yield* new ToolError(`Run ${runId} is not running here.`);
   }
 
   // Only your own children, by the attached parent the session view reads.
-  const view = yield* (yield* SessionViewAccess).read([]);
-  if (view.runs.get(runId)?.parentId !== caller) {
+  if (run.parentId !== caller) {
     return yield* new ToolError(
       `Cannot kill run ${runId}: not a child of this session.`,
     );
@@ -535,17 +618,10 @@ const showConfig = Effect.fn('ExecutionsTool.showConfig')(function* (
 
 const showConversation = Effect.fn('ExecutionsTool.showConversation')(
   function* (runId: RunId, offset: number, limit: number) {
-    const records = getRunRecords(runId);
     const conversation = yield* readCompletedRunConversation(
       runId,
       yield* SessionRoots,
     );
-
-    // A checkpoint implies the `run.start` `exists` reads: it is seq 1 of
-    // the run's aggregate.
-    if (conversation.length === 0 && !(yield* records.exists())) {
-      return yield* new ToolError(`Run not found: ${runId}`);
-    }
     return executed(formatConversation(conversation, offset, limit));
   },
 );
@@ -646,7 +722,7 @@ export const ExecutionsTool = defineTool({
 Paths:
 ${EXECUTION_PATH_LIST}
 
-Use "current" as {id} to access the active run.
+Use "current" as {id} to access the active run. A path below a run serves only the kinds of run it applies to; the run's summary lists its paths.
 Use offset/limit to paginate the /executions listing or conversation messages (default: offset 0, limit ${EXECUTIONS_DEFAULT_LIMIT}).
 Use view_range: [start, end] to paginate file and background-command output content.
 Use action: "wait" on ${pathsOf('wait')} to wait for a status change instead of polling.

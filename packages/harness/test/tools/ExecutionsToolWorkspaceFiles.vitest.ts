@@ -57,6 +57,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         "rejects '..' path traversal in /executions/{id}/files/{path}",
         () =>
           Effect.gen(function* () {
+            // A stored run, so the path is read past the run it names.
+            yield* publishTestRunStart(
+              yield* testSessionHandle,
+              Schema.decodeSync(RunIdSchema)('abc123def456'),
+            );
             const error = yield* Effect.flip(
               callTool(ExecutionsTool, {
                 path: '/executions/abc123def456/files/../../../../../../etc/passwd',
