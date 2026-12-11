@@ -1,6 +1,6 @@
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Effect, Layer, Context, ScopedRef } from 'effect';
+import { Effect, Layer, Context, Schema, ScopedRef } from 'effect';
 import { assert, describe, expect } from 'vitest';
 import { ModelError } from '@texra-ai/llm';
 
@@ -26,6 +26,7 @@ import {
   type ScriptedRunInit,
   type ScriptedAttempt,
 } from '@test/support/scriptedRunLayers';
+import { buildTestModelConfig } from '@test/support/modelConfigTestUtils';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
 import { autoDecideRequests } from '@test/agent/progressTestUtils';
 
@@ -352,6 +353,73 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               'assistant',
             ]);
           }),
+      );
+
+      // Failure mode: a threshold summary near the window's edge asked for
+      // every token its input left of the window, with no room for
+      // tokenization differences, so the provider could refuse it.
+      it.effect('a summary asks for less than the window leaves', () =>
+        Effect.gen(function* () {
+          const session = yield* quietSession();
+          const runId = yield* startedRun(session);
+          const events: AgentEvent[] = [];
+          const asked: number[] = [];
+          const scripted = scriptedModel([
+            ...Array.from({ length: 8 }, (_, i) =>
+              toolCallTurn([{ id: `call-${i + 1}`, name: 'probe' }]),
+            ),
+            textTurn('Summary.'),
+            textTurn('Done.'),
+          ]).model;
+          const model: typeof scripted = {
+            ...scripted,
+            prepareTurn: (request) => {
+              if (request.maxOutputTokens !== undefined)
+                asked.push(request.maxOutputTokens);
+              return scripted.prepareTurn(request);
+            },
+          };
+          yield* Effect.flatMap(openToolUse(), runToolUse).pipe(
+            Effect.provide(
+              toolUseLoopLayer({
+                stopAfterCycle: true,
+                runId,
+                session,
+                model,
+                logger: new TraceEmitter((event) => events.push(event)),
+                // A model whose whole output does not fit beside the
+                // threshold's input.
+                bound: {
+                  config: buildTestModelConfig({ maxOutputTokens: 64_000 }),
+                },
+                tools: {
+                  probe: {
+                    definition: { name: 'probe' },
+                    call: () =>
+                      Effect.succeed({
+                        status: 'executed' as const,
+                        output: 'x'.repeat(80_000),
+                      }),
+                  },
+                },
+              }),
+            ),
+          );
+          const compacting = events.flatMap((event) =>
+            event.type === 'log' &&
+            event.message.startsWith('Compacting conversation (')
+              ? [event.data]
+              : [],
+          );
+          expect(compacting).toMatchObject([{ contextWindow: 200_000 }]);
+          const { inputTokens } = Schema.decodeUnknownSync(
+            Schema.Struct({ inputTokens: Schema.Finite }),
+          )(compacting[0]);
+          expect(asked).toHaveLength(1);
+          const [limit] = asked;
+          assert(limit !== undefined);
+          expect(limit + inputTokens).toBeLessThan(200_000);
+        }),
       );
 
       // Failure modes of an agent's own context edit (`context` replace):
