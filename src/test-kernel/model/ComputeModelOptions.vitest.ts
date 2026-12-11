@@ -16,6 +16,7 @@ import { CURATED_MODELS } from '@texra/model/curatedModels';
 import { FakeHost } from '@test/support/testKernel';
 import { modelOptionsFrom } from '@texra/model/modelOptions';
 import { MODEL_SELECTION_KEY } from '@model/computeModelOptions';
+import { noHttpClientLayer } from '@test/support/fetchTestUtils';
 
 const GPT55 = 'openai/gpt-5.5-2026-04-23';
 const KIMI_CODING = 'moonshot/kimi-for-coding';
@@ -36,7 +37,12 @@ const readHostModelOptions = (
   models: readonly string[],
 ) =>
   readModelOptions(host.roots, models).pipe(
-    Effect.provide(Secrets.layer(host.secrets, host.app.client)),
+    Effect.provide(
+      Layer.merge(
+        Secrets.layer(host.secrets, host.app.client),
+        noHttpClientLayer,
+      ),
+    ),
   );
 
 /** Build, for the test, a host with the access state the case needs. */

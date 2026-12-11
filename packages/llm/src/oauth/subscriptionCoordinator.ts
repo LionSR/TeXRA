@@ -134,14 +134,16 @@ export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
   readonly sessionSchema: Schema.Codec<S, unknown>;
   /** Form token endpoint the token grants go to. */
   readonly tokenEndpoint: OAuthFormEndpoint;
-  /** The registered loopback callback a browser sign-in binds. */
-  readonly loopback: {
-    /** Callback ports, tried in order; 0 takes any free port. */
+  /** The provider's name in sign-in prompts and errors. */
+  readonly displayName: string;
+  /** Browser authorization and its registered loopback callback, if served. */
+  readonly browser?: {
     readonly ports: readonly number[];
-    /** Path of the registered redirect URI (e.g. `/auth/callback`). */
     readonly callbackPath: string;
-    /** The provider's name in the callback page and errors (e.g. `Grok`). */
-    readonly displayName: string;
+    readonly url: string;
+    readonly scope: string;
+    redirectUri(port: number): string;
+    readonly params: Readonly<Record<string, string>>;
   };
   /**
    * The provider's device-code grant: show the code with `onPrompt`, poll
@@ -155,15 +157,6 @@ export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
     OAuthRequestError | SubscriptionOAuthError,
     HttpClient.HttpClient
   >;
-  /** The provider's authorize endpoint, for the PKCE code flow (`./pkce.ts`). */
-  readonly authorize: {
-    readonly url: string;
-    readonly scope: string;
-    /** The loopback redirect for a bind on `port` (a pinned one ignores it). */
-    redirectUri(port: number): string;
-    /** The provider's parameters beyond the code flow's own. */
-    readonly params: Readonly<Record<string, string>>;
-  };
   /**
    * A provider that registers a client per user and keeps that registration
    * beside the session, so it outlives sign-out: the client this attempt

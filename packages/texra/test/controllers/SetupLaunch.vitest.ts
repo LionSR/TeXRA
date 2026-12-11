@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { apiKeySecretName, SecretsFailed } from '@texra-ai/llm';
@@ -9,6 +9,7 @@ import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
 import { withEnv } from '@test/support/testEnv';
 import { resolveSetupLaunchModel } from '@texra/model/setupCredentialAccess';
 import { HARNESS_APP } from '@test/support/FakePlatform';
+import { noHttpClientLayer } from '@test/support/fetchTestUtils';
 
 /** A key store whose Anthropic key cannot be read; every other key is absent. */
 class UnreadableAnthropicKey extends FakeSecrets {
@@ -35,7 +36,10 @@ describe('resolveSetupLaunchModel', () => {
         const error = yield* Effect.flip(
           resolveSetupLaunchModel(makeFakeSettingsStores().stores).pipe(
             Effect.provide(
-              Secrets.layer(new UnreadableAnthropicKey(), HARNESS_APP.client),
+              Layer.merge(
+                Secrets.layer(new UnreadableAnthropicKey(), HARNESS_APP.client),
+                noHttpClientLayer,
+              ),
             ),
           ),
         );

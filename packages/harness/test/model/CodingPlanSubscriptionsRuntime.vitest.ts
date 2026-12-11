@@ -19,6 +19,7 @@ import { readModelOptions } from '@texra-ai/worldline/host';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { readModelSettings, routeFactsFor } from '@model/modelSettings';
 import { FakeHost } from '@test/support/testKernel';
+import { noHttpClientLayer } from '@test/support/fetchTestUtils';
 
 const GLM53 = MODEL_CONFIGS['glm/glm-5.3'];
 
@@ -110,6 +111,7 @@ layer(
         expect(
           (yield* readModelOptions(roots, ['glm/glm-5.3']).pipe(
             withHostSecrets,
+            Effect.provide(noHttpClientLayer),
           ))[0]?.usageRoute,
         ).toBe(usageRoute);
       }),

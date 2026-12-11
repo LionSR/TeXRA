@@ -38,13 +38,10 @@ import {
 } from '@ui/copy/accountAuth';
 import {
   emitAppSignal,
-  logFailure,
   type AppSignals,
   type SettingsStores,
   ConfigWriteFailed,
 } from '@texra-ai/worldline/plugins';
-
-const CHANNEL = 'subscriptionProviders';
 
 /**
  * A provider's id, spelled once: the wire vocabulary in
@@ -62,25 +59,14 @@ export interface SubscriptionSignInPresenter {
    * Show the one-time code and where to enter it. Runs once, on a child fiber
    * beside the poll loop: the flow does not wait for it and interrupts it when
    * the sign-in ends. A host reports its own failure, so the channel is empty.
-   *
-   * `reason` is the sentence that explains why a device code is being shown,
-   * which only the flow knows: it is set when the sign-in fell back here after
-   * the loopback browser could not be reached, and `undefined` when the host
-   * asked for a device code outright. A host shows it ahead of the steps, so
-   * the "could not open a browser" line never appears when none was tried.
    */
-  presentDeviceCode(
-    prompt: SubscriptionDeviceCodePrompt,
-    reason: string | undefined,
-  ): Effect.Effect<void>;
+  presentDeviceCode(prompt: SubscriptionDeviceCodePrompt): Effect.Effect<void>;
   /**
    * Show (and normally open) the loopback consent URL. The program runs to
    * completion before the callback wait begins, so a host may block on a
    * browser-choice dialog. Fail with `Cancelled` to cancel the sign-in, and
    * with `HostFailed` when the URL could not be handed to a browser (the
-   * open failed, or the copy for another browser did): the sign-in then
-   * goes on with a one-time device code where the provider has one. The
-   * host only reports; the sign-in decides what follows.
+   * open failed, or the copy for another browser did).
    */
   presentSignInUrl(url: string): Effect.Effect<void, Cancelled | HostFailed>;
 }
@@ -100,7 +86,6 @@ export const deviceCodeDetail = Effect.fn('deviceCodeDetail')(function* (
   copy: (text: string) => Effect.Effect<void, HostFailed>,
   displayName: string,
   prompt: SubscriptionDeviceCodePrompt,
-  reason: string | undefined,
 ) {
   const copied = yield* copy(prompt.userCode).pipe(
     Effect.as(true),
@@ -110,8 +95,7 @@ export const deviceCodeDetail = Effect.fn('deviceCodeDetail')(function* (
       ).pipe(Effect.as(false)),
     ),
   );
-  const steps = SIGN_IN_PROMPT.deviceCodeSteps(displayName, prompt, copied);
-  return reason === undefined ? steps : `${reason}\n\n${steps}`;
+  return SIGN_IN_PROMPT.deviceCodeSteps(displayName, prompt, copied);
 });
 
 /** A signed-in (or known-signed-out) subscription account, host-neutral. */
@@ -120,15 +104,7 @@ export interface SubscriptionAccount extends SubscriptionSessionStatus {
   readonly label: string;
 }
 
-/**
- * `'device'` picks the device-code transport outright. `'auto'` prefers
- * loopback and falls back to device-code when the loopback route cannot be
- * established at all (callback port unbindable, or no reachable browser).
- */
-type SubscriptionTransport = 'device' | 'auto';
-
 interface SubscriptionSignInOptions {
-  readonly transport: SubscriptionTransport;
   readonly present: SubscriptionSignInPresenter;
   /** Where the sign-in turns on the provider's subscription preference. */
   readonly stores: SettingsStores;
@@ -226,25 +202,6 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
     SubscriptionAccounts,
     (accounts) => accounts[SUBSCRIPTION_ROUTES[id]],
   );
-  const deviceCodeLogin = Effect.fnUntraced(function* (
-    signIn: AccountOf<Id>['signInWithDeviceCode'],
-    options: SubscriptionSignInOptions,
-    reason: string | undefined,
-  ) {
-    if (signIn === undefined)
-      return yield* new SubscriptionSignInFailed({
-        message: `${label} sign-in has no device code: it returns to a browser on the machine running TeXRA (127.0.0.1). Sign in where TeXRA runs, or forward its sign-in callback port from your browser's machine to this one.`,
-      });
-    // The prompt is shown beside the poll, not before it: the poll waits on
-    // the user, who may be reading (or dismissing) exactly this prompt. A
-    // child fiber, so cancelling the sign-in closes it with the flow.
-    return yield* signIn((prompt) =>
-      Effect.asVoid(
-        Effect.forkChild(options.present.presentDeviceCode(prompt, reason)),
-      ),
-    );
-  });
-
   /** Write the preference and say model access changed, so every launcher
    *  and status bar that shows a route reads it again. */
   const setPreference = (stores: SettingsStores, enabled: boolean) =>
@@ -257,53 +214,25 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   ) {
     const subscription = yield* account;
     const { signInWithDeviceCode } = subscription;
-    // A provider without a device code signs in through the browser even
-    // when the host asked for one: on a remote host whose callback port is
-    // forwarded, that still completes.
     const session: Pick<SubscriptionSessionStatus, 'email' | 'accountId'> =
-      options.transport === 'device' && signInWithDeviceCode !== undefined
-        ? // The host asked for a device code; it is not a fallback, so no
-          // "could not open a browser" line precedes the steps.
-          yield* deviceCodeLogin(signInWithDeviceCode, options, undefined)
-        : yield* subscription
-            .signInWithBrowser((url) =>
-              // A browser the host could not reach is the loopback route
-              // failing before anything was asked of the user, the same as
-              // a callback port that could not be bound. Worded from the
-              // capability's name alone: a host's message may hold the
-              // URL, which can carry a code.
-              options.present.presentSignInUrl(url).pipe(
-                Effect.catchTag('HostFailed', (failure) =>
-                  Effect.fail(
-                    new LoopbackTransportUnavailableError({
-                      message: `Could not open a browser for ${label} sign-in (${failure.member} failed).`,
-                    }),
-                  ),
+      signInWithDeviceCode !== undefined
+        ? yield* signInWithDeviceCode((prompt) =>
+            // Show the code alongside the poll. Cancelling the flow closes it.
+            Effect.asVoid(
+              Effect.forkChild(options.present.presentDeviceCode(prompt)),
+            ),
+          )
+        : yield* subscription.signInWithBrowser((url) =>
+            options.present.presentSignInUrl(url).pipe(
+              Effect.catchTag('HostFailed', (failure) =>
+                Effect.fail(
+                  new LoopbackTransportUnavailableError({
+                    message: `Could not open a browser for ${label} sign-in (${failure.member} failed).`,
+                  }),
                 ),
               ),
-            )
-            .pipe(
-              Effect.catchTag('LoopbackTransportUnavailableError', (error) => {
-                const causeMessage =
-                  error.cause === undefined
-                    ? ''
-                    : ` Cause: ${toErrorMessage(error.cause)}`;
-                return logFailure(
-                  CHANNEL,
-                  `${label} browser sign-in is unavailable, falling back to a one-time device code: ${toErrorMessage(error)}${causeMessage}`,
-                )(error).pipe(
-                  Effect.andThen(
-                    deviceCodeLogin(
-                      signInWithDeviceCode,
-                      options,
-                      // The browser could not be reached, so this device
-                      // code is the fallback: the host leads with why.
-                      SIGN_IN_PROMPT.deviceCodeFallback,
-                    ),
-                  ),
-                );
-              }),
-            );
+            ),
+          );
     // The session is stored by now, so the change is announced whether
     // or not the preference write follows it, as the sign-out's is.
     yield* SubscriptionPreference.set(id, options.stores, true).pipe(

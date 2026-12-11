@@ -119,13 +119,22 @@ export class SubscriptionOAuthCoordinator<
   // Bound, like the device sign-in: a caller hands a sign-in around apart
   // from its account.
   readonly signInWithBrowser: SubscriptionCoordinator<S>['signInWithBrowser'] =
-    (openBrowser) =>
-      loginWithLoopback({
-        loopback: this.policy.loopback,
-        authorize: (port) => this.buildAuthorizeRequest(port),
+    (openBrowser) => {
+      const { browser, displayName } = this.policy;
+      if (browser === undefined)
+        return Effect.fail(
+          new SubscriptionOAuthError({
+            message: `${displayName} uses device-code sign-in.`,
+            kind: 'config',
+          }),
+        );
+      return loginWithLoopback({
+        loopback: { ...browser, displayName },
+        authorize: (port) => this.buildAuthorizeRequest(browser, port),
         exchange: (request, callback) => this.loginWithCode(request, callback),
         openBrowser,
       });
+    };
 
   /**
    * The stored session, or null when none is stored. A stored session that
@@ -165,13 +174,16 @@ export class SubscriptionOAuthCoordinator<
   /** The PKCE authorize request for a loopback callback on `port`. */
   private readonly buildAuthorizeRequest = Effect.fn(
     'SubscriptionOAuthCoordinator.buildAuthorizeRequest',
-  )(function* (this: SubscriptionOAuthCoordinator<S>, port: number) {
-    const { registration } = this.policy;
-    return authorizeRequest(
-      this.policy,
-      port,
-      registration && (yield* registration(this.secrets)),
-    );
+  )(function* (
+    this: SubscriptionOAuthCoordinator<S>,
+    browser: NonNullable<SubscriptionOAuthPolicy<S>['browser']>,
+    port: number,
+  ) {
+    const { registration, acceptGrant, tokenEndpoint } = this.policy;
+    const client = registration
+      ? yield* registration(this.secrets)
+      : { clientId: tokenEndpoint.clientId, registering: false, params: {} };
+    return authorizeRequest(browser, acceptGrant !== undefined, port, client);
   });
 
   /** Whether `session` needs a refresh at `now`, a `Clock` reading. */
@@ -329,7 +341,7 @@ export class SubscriptionOAuthCoordinator<
         const session = yield* this.loadSession();
         if (!session) {
           return yield* new SubscriptionOAuthError({
-            message: `Not signed in with ${this.policy.loopback.displayName}. Run sign-in first.`,
+            message: `Not signed in with ${this.policy.displayName}. Run sign-in first.`,
             kind: 'expired',
           });
         }

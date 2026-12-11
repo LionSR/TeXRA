@@ -9,9 +9,6 @@
  * is a one-file edit; the API endpoint the subscription bills is xAI's own
  * (`XAI_DEFAULT_ENDPOINT`), which the route decision names.
  *
- * Sources (read from source, not blog posts):
- * - OpenCode: packages/opencode/src/plugin/xai.ts (anomalyco/opencode)
- * - hermes-agent pull request 26534 (Grok-CLI client id registration notes in OpenCode)
  */
 
 import { Effect, Option, Schema, SchemaGetter, Struct } from 'effect';
@@ -47,37 +44,17 @@ const XAI_CLIENT_ID = 'b1a00492-073a-47ea-816f-4c329264a828';
 /** xAI auth issuer base. */
 const XAI_ISSUER = 'https://auth.x.ai';
 
-/** OAuth authorize endpoint. */
-const XAI_AUTHORIZE_URL = `${XAI_ISSUER}/oauth2/authorize`;
-
 /** OAuth token endpoint (code exchange + refresh + device poll). */
 const XAI_TOKEN_URL = `${XAI_ISSUER}/oauth2/token`;
 
 /** RFC 8628 device authorization endpoint. */
 const XAI_DEVICE_AUTHORIZATION_URL = `${XAI_ISSUER}/oauth2/device/code`;
 
-/**
- * Loopback redirect — the Grok-CLI client registration pins host:port:path.
- * Do NOT pick another port; xAI rejects non-registered redirect_uris.
- */
-const XAI_CALLBACK_HOST = '127.0.0.1';
-const XAI_CALLBACK_PORT = 56121;
-const XAI_CALLBACK_PATH = '/callback';
+/** RFC 7009 revocation endpoint. */
+const XAI_REVOKE_URL = `${XAI_ISSUER}/oauth2/revoke`;
 
-/** Build the loopback redirect URI (only one port is registered). */
-function xaiRedirectUri(): string {
-  return `http://${XAI_CALLBACK_HOST}:${XAI_CALLBACK_PORT}${XAI_CALLBACK_PATH}`;
-}
-
-/** OAuth scopes requested at authorize / device time. */
 const XAI_SCOPE =
   'openid profile email offline_access grok-cli:access api:access';
-
-/**
- * `plan=generic` opts the consent screen into xAI's generic OAuth plan tier;
- * without it, accounts.x.ai rejects loopback OAuth from non-allowlisted clients.
- */
-const XAI_PLAN = 'generic';
 
 /** RFC 8628 device-code grant type. */
 const XAI_DEVICE_CODE_GRANT_TYPE =
@@ -186,12 +163,15 @@ function decodeXaiJwtClaims(token: string): XaiJwtClaims {
 }
 
 /** Begin the RFC 8628 device-code flow. */
-const requestDeviceCode = Effect.fn('xai.requestDeviceCode')(function* () {
+const requestDeviceCode = Effect.fn('xai.requestDeviceCode')(function* (
+  referrer: string,
+) {
   const response = yield* postOAuthForm(
     XAI_DEVICE_AUTHORIZATION_URL,
     new URLSearchParams({
       client_id: XAI_CLIENT_ID,
       scope: XAI_SCOPE,
+      referrer,
     }),
   );
   if (!response.ok) {
@@ -280,7 +260,7 @@ const pollDeviceToken = Effect.fn('xai.pollDeviceToken')(function* (
 });
 
 /**
- * The RFC 8628 device-code grant, for headless, SSH and non-TTY hosts: the
+ * The RFC 8628 device-code grant: the
  * user opens a URL and types a one-time code while this polls the token
  * endpoint until they approve. The requests, the spaced poll with
  * `slow_down` growth and the code's expiry run on one fiber, so the host's
@@ -288,9 +268,10 @@ const pollDeviceToken = Effect.fn('xai.pollDeviceToken')(function* (
  * whose `message` is the user-facing text.
  */
 const xaiDeviceGrant = Effect.fn('xai.deviceGrant')(function* (
+  referrer: string,
   onPrompt: SubscriptionDeviceCodeHandler,
 ) {
-  const device = yield* requestDeviceCode();
+  const device = yield* requestDeviceCode(referrer);
   // Floor to 1s so a misbehaving endpoint cannot busy-loop us.
   const intervalMs = Math.max(
     (device.interval ?? XAI_DEVICE_DEFAULT_INTERVAL_SEC) * 1000,
@@ -309,13 +290,48 @@ const xaiDeviceGrant = Effect.fn('xai.deviceGrant')(function* (
   });
 });
 
-/**
- * The Grok sign-in policy for the shared `SubscriptionOAuthCoordinator`: only
- * the authorize URL, claims, and JWT-exp refresh differ from ChatGPT,
- * so the shared coordinator runs it as is. The authorize URL's attribution
- * referrer is `client.id`, the app's own: never another client's
- * (`opencode`, `grok-cli`).
- */
+/** Revoke the stored refresh token before the coordinator clears it locally. */
+const revokeSession = Effect.fn('xai.revokeSession')(function* (
+  session: XaiSession,
+) {
+  const response = yield* postOAuthForm(
+    XAI_REVOKE_URL,
+    new URLSearchParams({
+      token: session.refreshToken,
+      token_type_hint: 'refresh_token',
+      client_id: session.clientId ?? XAI_CLIENT_ID,
+    }),
+  ).pipe(
+    Effect.timeoutOrElse({
+      duration: '5 seconds',
+      orElse: () =>
+        Effect.fail(
+          new SubscriptionOAuthError({
+            message:
+              'Signed out of Grok on this machine. Grok did not confirm token revocation before the request timed out.',
+            kind: 'transient',
+          }),
+        ),
+    }),
+    Effect.catchTag('OAuthNetworkError', () =>
+      Effect.fail(
+        new SubscriptionOAuthError({
+          message:
+            'Signed out of Grok on this machine. The revocation endpoint could not be reached.',
+          kind: 'transient',
+        }),
+      ),
+    ),
+  );
+  if (!response.ok)
+    return yield* new SubscriptionOAuthError({
+      message: `Signed out of Grok on this machine. Grok did not confirm token revocation (HTTP ${response.status}).`,
+      kind: 'transient',
+      status: response.status,
+    });
+});
+
+/** The Grok device-code sign-in policy, attributed to the app using it. */
 export const xaiPolicy = (
   client: ClientIdentity,
 ): SubscriptionOAuthPolicy<XaiSession> =>
@@ -327,19 +343,9 @@ export const xaiPolicy = (
       clientId: XAI_CLIENT_ID,
       tokenResponseSchema: XaiTokenResponseSchema,
     }),
-    loopback: Object.freeze({
-      ports: [XAI_CALLBACK_PORT],
-      callbackPath: XAI_CALLBACK_PATH,
-      displayName: 'Grok',
-    }),
-    deviceGrant: xaiDeviceGrant,
-    // xAI pins one redirect port, so the bind's port is ignored.
-    authorize: Object.freeze({
-      url: XAI_AUTHORIZE_URL,
-      scope: XAI_SCOPE,
-      redirectUri: xaiRedirectUri,
-      params: Object.freeze({ plan: XAI_PLAN, referrer: client.id }),
-    }),
+    displayName: 'Grok',
+    deviceGrant: (onPrompt) => xaiDeviceGrant(client.id, onPrompt),
+    endSession: revokeSession,
     buildSession(tokens, refreshToken, nowMs, previous) {
       // Refresh keys off the *access* token. Prefer access JWT exp over
       // id_token.exp (which can outlive the access token). Each token is

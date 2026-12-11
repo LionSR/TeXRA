@@ -35,10 +35,10 @@ function vscodePresenter(
     SUBSCRIPTION_AUTH_COPY[provider.id];
   return {
     presentDeviceCode: Effect.fn('presentDeviceCode')(
-      function* (prompt, reason) {
+      function* (prompt) {
         const choice = yield* vscodeUi.ask(
           'info',
-          yield* deviceCodeDetail(copyText, label, prompt, reason),
+          yield* deviceCodeDetail(copyText, label, prompt),
           { items: [SIGN_IN_PROMPT.openVerificationLabel] },
         );
         if (choice === SIGN_IN_PROMPT.openVerificationLabel) {
@@ -106,11 +106,6 @@ export function signInWithSubscription(
     },
     () =>
       provider.signIn({
-        // Remote windows cannot reach the extension host's loopback port
-        // from the user's local browser. Locally, `auto` drops to a device
-        // code when the callback ports are taken (another sign-in holding
-        // them) instead of failing with a bind error.
-        transport: vscode.env.remoteName ? 'device' : 'auto',
         present: vscodePresenter(provider),
         stores,
       }),

@@ -56,7 +56,7 @@ Exports: 89
 - `programsNow` — `const programsNow: (roots: Pick<WorkspaceRoots, "storage">) => Effect<{ programs: Map<string, Program>; withheld: string[]; }, never, AppState | FileSystem | ToolRegistry>`
 - `ProviderError` — `interface ProviderError { readonly message: string; readonly rawErrorBody?: unknown; }`
 - `readMcpConfig` — `const readMcpConfig: (file: string) => Effect<null | { servers: McpServerConfig[]; warnings: string[]; }, never, FileSystem>`
-- `readModelOptions` — `const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], RouteUnavailable | SecretsFailed | StateReadFailed, Secrets | SubscriptionAccounts>`
+- `readModelOptions` — `const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], RouteUnavailable | SecretsFailed | StateReadFailed, HttpClient | Secrets | SubscriptionAccounts>`
 - `readStorageInventory` — `const readStorageInventory: (storageRoot: string) => Effect<StorageInventory, DatabaseReadFailed | PlatformError, AppNamespace | FileSystem | GlobalValues>`
 - `redactDiagnostics` — `function redactDiagnostics: (text: string, paths: { readonly home: string | undefined; readonly workspace: string | undefined; }) => string`
 - `redactSecrets` — `function redactSecrets: (text: string) => string`

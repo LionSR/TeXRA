@@ -884,13 +884,13 @@ purely over them, so the settings pass over every enableable model costs
 no per-model awaits. Each read fails with its own error: a settings or key
 read as itself, a subscription session as its route (`RouteUnavailable`,
 with whether it needs a sign-in). `models`, when given, is honored
-verbatim, one option each, in order. Nothing is cached here: the sign-in
-state is read live by design. `stores` are the caller's setting slots (a
+verbatim, one option each, in order. The current ChatGPT account supplies
+the list of models served by its plan. `stores` are the caller's setting slots (a
 session's `roots`); provider keys and sign-ins come from the process
 {@link Secrets} service.
 
 ```ts
-const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], RouteUnavailable | SecretsFailed | StateReadFailed, Secrets | SubscriptionAccounts>
+const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], RouteUnavailable | SecretsFailed | StateReadFailed, HttpClient | Secrets | SubscriptionAccounts>
 ```
 
 ## readStorageInventory

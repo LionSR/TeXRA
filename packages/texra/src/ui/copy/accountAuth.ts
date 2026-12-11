@@ -126,9 +126,6 @@ export const SIGN_IN_PROMPT = Object.freeze({
     `Sign-in link copied. Paste it into the browser where you use ${copyTarget}.`,
   /** The one-time-code prompt's button that opens the verification page. */
   openVerificationLabel: 'Open verification page',
-  /** Why a sign-in asked for a browser callback shows a one-time code. */
-  deviceCodeFallback:
-    'Could not open a browser callback — sign in with a one-time code instead.',
 });
 
 /** The signed-in account as a settings row names it: the outcome sentence

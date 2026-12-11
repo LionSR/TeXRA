@@ -193,7 +193,7 @@ Expand a provider's row (select the chevron) to point requests at a custom endpo
 
 You can also place a `.env` file in your workspace with variables such as `OPENAI_API_KEY`. Every task of the project reads it, in the extension, the desktop app and the CLI, so you don't need to enter keys each time.
 
-If you have a ChatGPT or Grok subscription, you can sign in instead of supplying an API key for those models.
+If you have a ChatGPT or Grok subscription, you can sign in using your plan. Grok uses a one-time device code. Disconnecting asks xAI to revoke the session and removes the local credentials.
 Kimi Code and the GLM Coding Plan also use existing subscriptions, authenticated with a
 plan-specific key rather than a standard provider key. See
 [Quick start → Add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).
@@ -208,7 +208,7 @@ above what your plan allows fails and triggers compaction recovery.
 
 ## Customizing the model list
 
-Choose which models appear in the model picker from **Settings → Models → Models**: toggle them on or off per provider (this selection is stored in TeXRA's user-wide state rather than a settings file and applies across the extension, desktop app, CLI `/model`, and assistant delegation). When you sign in to ChatGPT, all models included in your subscription appear automatically.
+Choose which models appear in the model picker from **Settings → Models → Models**: toggle them on or off per provider (this selection is stored in TeXRA's user-wide state rather than a settings file and applies across the extension, desktop app, CLI `/model`, and assistant delegation). With ChatGPT subscription routing enabled, TeXRA shows the models listed for your signed-in account that this build supports. If OpenAI’s model list is temporarily unavailable, TeXRA uses its bundled catalog. [OpenAI account model discovery](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
 
 In the CLI TUI, run `/model` after a chat starts to see the models your current credentials can run. Mid-session switching is limited to models that share the active model's provider family; other entries are shown disabled with a reason, and the switch takes effect after the current response finishes. To change family, start a new chat with `--model`.
 
