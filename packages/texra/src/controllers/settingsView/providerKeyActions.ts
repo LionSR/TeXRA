@@ -21,28 +21,44 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import type { Dialogs, HostFailed } from '@texra/hosts/uiHosts';
-import { getProviderDisplayName } from '@texra/model/providerPresentation';
+import {
+  getProviderDisplayName,
+  getProviderKeyUrl,
+} from '@texra/model/providerPresentation';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import type { SettingsHostState } from '@texra/shared/settingsView/settingsViewMessages';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 
 /**
  * Every provider that takes a key, under the name of the platform its region
- * toggle picks, with where its key comes from: one batched read of the
- * process `Secrets`. The rows every key list shows.
+ * toggle picks and with that platform's key page, with where its key comes
+ * from: one batched read of the process `Secrets`. The rows every host's key
+ * list shows.
  */
 export const providerKeyRows = Effect.fn('providerKeyRows')(function* (
   stores: SettingsStores,
 ) {
   const origins = yield* apiKeyOrigins(yield* Secrets);
   return yield* Effect.forEach(API_KEY_PROVIDER_IDS, (provider) =>
-    Effect.map(getProviderDisplayName(stores, provider), (displayName) => ({
-      provider,
-      displayName,
-      status: origins[provider],
-    })),
+    Effect.map(
+      Effect.all([
+        getProviderDisplayName(stores, provider),
+        getProviderKeyUrl(stores, provider),
+      ]),
+      ([displayName, keyUrl]) => ({
+        provider,
+        displayName,
+        keyUrl,
+        status: origins[provider],
+      }),
+    ),
   );
 });
+
+/** One provider's row in a key list. */
+export type ProviderKeyRow = Effect.Success<
+  ReturnType<typeof providerKeyRows>
+>[number];
 
 /**
  * The settings view's profile page: each key row with its native controls,

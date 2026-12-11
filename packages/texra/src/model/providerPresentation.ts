@@ -12,10 +12,9 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { Effect } from 'effect';
 
-import { providerDisplayName } from '@texra-ai/llm';
+import { type ApiKeyProviderId, providerDisplayName } from '@texra-ai/llm';
 import { providerRegionSetting } from '@texra-ai/worldline/schemas';
 import { KEY_PAGES, type Regional } from '@texra/shared/model/keyPages';
-import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 
 /** Whether `provider`'s region toggle picks its China platform. */
 function useChinaRegion(
@@ -25,16 +24,6 @@ function useChinaRegion(
   const toggle = providerRegionSetting(provider);
   return toggle ? Settings.get(stores, toggle) : Effect.succeed(false);
 }
-
-/** Whether `provider`'s region toggle picks its China platform while unset. */
-function regionByDefault(provider: string): boolean {
-  const toggle = providerRegionSetting(provider);
-  return toggle ? Settings.defaultOf(TEXRA_SETTINGS.catalog, toggle) : false;
-}
-
-const KEY_PAGE_BY_PROVIDER = new Map<string, string | Regional>(
-  Object.entries(KEY_PAGES),
-);
 
 /** Providers whose China platform goes by another name. */
 const CHINA_PLATFORM_NAMES = new Map<string, string>([
@@ -59,26 +48,16 @@ export const getProviderDisplayName = Effect.fn('getProviderDisplayName')(
 );
 
 /**
- * The page where a user obtains an API key for a provider, or `undefined` for
- * a provider without one. A regional provider's page is the one of the
- * platform `chinaRegion` names, or of its region toggle's default platform
- * when the caller holds no setting.
+ * The page that issues `provider`'s API keys, on the platform its region
+ * toggle picks.
  */
-export function providerKeyUrl(
-  provider: string,
-  chinaRegion: boolean = regionByDefault(provider),
-): string | undefined {
-  const page = KEY_PAGE_BY_PROVIDER.get(provider);
-  if (page === undefined || typeof page === 'string') return page;
-  return chinaRegion ? page.china : page.international;
-}
-
-/** {@link providerKeyUrl} on the platform the provider's region toggle picks. */
 export function getProviderKeyUrl(
   stores: SettingsStores,
-  provider: string,
-): Effect.Effect<string | undefined, StateReadFailed> {
-  return useChinaRegion(stores, provider).pipe(
-    Effect.map((chinaRegion) => providerKeyUrl(provider, chinaRegion)),
+  provider: ApiKeyProviderId,
+): Effect.Effect<string, StateReadFailed> {
+  const page: string | Regional = KEY_PAGES[provider];
+  if (typeof page === 'string') return Effect.succeed(page);
+  return Effect.map(useChinaRegion(stores, provider), (chinaRegion) =>
+    chinaRegion ? page.china : page.international,
   );
 }

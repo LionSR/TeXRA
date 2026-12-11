@@ -7,7 +7,7 @@ import {
   type ApiKeyProviderId,
   providerDisplayName,
 } from '@texra-ai/llm';
-import { providerKeyUrl } from '@texra/model/providerPresentation';
+import type { ProviderKeyRow } from '@texra/controllers/settingsView/providerKeyActions';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 import { planCreditsHint } from '@ui/copy/modelAccess';
 
@@ -15,6 +15,10 @@ import { TextEntryForm } from './_shared/TextEntryForm';
 
 interface ApiKeyEntryFormProps {
   readonly provider: ApiKeyProviderId;
+  /** The provider's key row: its name and key page on the platform its
+   *  region toggle picks. Absent while the rows are unread; the form then
+   *  names the provider alone. */
+  readonly row: ProviderKeyRow | undefined;
   /** Optional error from a failed save, shown so the user can retry in place. */
   readonly error?: string;
   /** Whether a save is in flight (input stays mounted but a hint shows). */
@@ -26,8 +30,8 @@ interface ApiKeyEntryFormProps {
 export function ApiKeyEntryForm(
   props: ApiKeyEntryFormProps,
 ): React.JSX.Element {
-  const label = providerDisplayName(props.provider);
-  const keyUrl = providerKeyUrl(props.provider);
+  const label = props.row?.displayName ?? providerDisplayName(props.provider);
+  const keyUrl = props.row?.keyUrl;
   const planCredits = planCreditsHint(props.provider);
 
   return (

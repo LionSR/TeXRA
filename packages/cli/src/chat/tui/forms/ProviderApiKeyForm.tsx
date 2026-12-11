@@ -2,11 +2,11 @@ import { useState } from 'react';
 
 import {
   API_KEY_PROVIDER_IDS,
-  type CredentialOrigin,
   type ApiKeyProviderId,
   providerDisplayName,
 } from '@texra-ai/llm';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import type { ProviderKeyRow } from '@texra/controllers/settingsView/providerKeyActions';
 import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import { credentialOriginLabel, PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 
@@ -21,51 +21,52 @@ import type { Secrets } from '@texra-ai/worldline/plugins';
 import type { Effect } from 'effect';
 import { useChatProcess } from '../chatProcess';
 
-type ProviderApiKeyStatuses = Partial<
-  Readonly<Record<ApiKeyProviderId, CredentialOrigin>>
->;
+/** The key rows every host lists (`providerKeyRows`), once read. */
+type ProviderKeyRows = readonly ProviderKeyRow[];
 
 function providerApiKeyStatusLabel(
-  status: CredentialOrigin | undefined,
-  view: ResourceStatus<ProviderApiKeyStatuses>,
+  row: ProviderKeyRow | undefined,
+  view: ResourceStatus<ProviderKeyRows>,
 ): string {
-  if (status !== undefined) return credentialOriginLabel(status);
+  if (row !== undefined) return credentialOriginLabel(row.status);
   if (view.loading && view.error === undefined) return 'Checking status';
   return 'Status unavailable';
 }
 
-function providerApiKeyFormLabel(provider: ApiKeyProviderId): string {
-  const providerName = providerDisplayName(provider);
-  const codingPlan = CODING_PLAN_BY_API_PROVIDER.get(provider);
-  return codingPlan && !codingPlan.exclusiveCredential
-    ? `${providerName} API/${codingPlan.displayName}`
-    : providerName;
-}
-
+/**
+ * The list stands on the provider ids, so a key can be entered while the
+ * rows are still being read or could not be: a provider then goes by its
+ * own name, without the platform its region toggle picks.
+ */
 function buildProviderApiKeyItems(
-  view: ResourceStatus<ProviderApiKeyStatuses>,
+  view: ResourceStatus<ProviderKeyRows>,
 ): Array<{ value: ApiKeyProviderId; label: string; description: string }> {
-  return API_KEY_PROVIDER_IDS.map((provider) => ({
-    value: provider,
-    label: providerApiKeyFormLabel(provider),
-    description: providerApiKeyStatusLabel(view.data?.[provider], view),
-  }));
+  return API_KEY_PROVIDER_IDS.map((provider) => {
+    const row = view.data?.find((candidate) => candidate.provider === provider);
+    const providerName = row?.displayName ?? providerDisplayName(provider);
+    const codingPlan = CODING_PLAN_BY_API_PROVIDER.get(provider);
+    return {
+      value: provider,
+      label:
+        codingPlan && !codingPlan.exclusiveCredential
+          ? `${providerName} API/${codingPlan.displayName}`
+          : providerName,
+      description: providerApiKeyStatusLabel(row, view),
+    };
+  });
 }
 
-function configuredProviderApiKeySummary(
-  statuses: ProviderApiKeyStatuses,
-): string {
-  const configured = API_KEY_PROVIDER_IDS.filter((provider) => {
-    const status = statuses[provider];
-    return status === 'secret' || status === 'env';
-  }).map((provider) => providerDisplayName(provider));
+function configuredProviderApiKeySummary(rows: ProviderKeyRows): string {
+  const configured = rows
+    .filter(({ status }) => status !== 'none')
+    .map(({ displayName }) => displayName);
   return configured.length > 0
     ? `Configured: ${configured.join(', ')}`
     : 'No provider keys set';
 }
 
 export function formatProviderApiKeySummary(
-  view: ResourceStatus<ProviderApiKeyStatuses>,
+  view: ResourceStatus<ProviderKeyRows>,
 ): string {
   return resourceStatusSummary(
     view,
@@ -77,7 +78,7 @@ export function formatProviderApiKeySummary(
 interface ProviderApiKeyFormProps {
   readonly availableRows: number;
   /** Each provider's key status, shown beside its row; never the key. */
-  readonly status: ResourceStatus<ProviderApiKeyStatuses>;
+  readonly status: ResourceStatus<ProviderKeyRows>;
   /** The key write as a program; this form owns its one run. It yields the
    *  extra notice a provider needs, if any. */
   readonly onSave: (
@@ -117,6 +118,9 @@ export function ProviderApiKeyForm(
   return (
     <ApiKeyEntryForm
       provider={provider}
+      row={props.status.data?.find(
+        (candidate) => candidate.provider === provider,
+      )}
       error={error}
       saving={saving}
       onCancel={() => {
