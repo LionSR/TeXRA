@@ -1,7 +1,15 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { Duration, Effect, Fiber, Schema, Stream } from 'effect';
+import {
+  Duration,
+  Effect,
+  Fiber,
+  Option,
+  Result,
+  Schema,
+  Stream,
+} from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import * as CommandLine from 'effect/process/CommandLine';
 
@@ -13,6 +21,7 @@ import { argvCommand } from '@utils/system/windowsCommandLine';
 import type {
   ChildProcessHandle,
   ChildProcessSpawner,
+  ExitCode,
 } from 'effect/process/ChildProcessSpawner';
 import type { PlatformError } from 'effect/PlatformError';
 
@@ -162,16 +171,48 @@ class OutputLimitExceeded extends Schema.TaggedError<OutputLimitExceeded>()(
   },
 ) {}
 
-/** How a spawned command ended, before it is read as an `ExecResult`. */
-type Outcome =
-  | { readonly _tag: 'Exited'; readonly code: number }
-  // The exit-code read failed: the child died by a signal it was not sent.
-  | { readonly _tag: 'Signalled'; readonly description: string }
-  // A stdout or stderr read failed before the child ended.
-  | { readonly _tag: 'ReadFailed'; readonly description: string }
+/** How one run of a child process ended ({@link runProcess}). */
+export type ProcessEnd =
+  | { readonly _tag: 'Exited'; readonly code: ExitCode }
+  /** The exit-code read failed: the child died by a signal it was not sent. */
+  | { readonly _tag: 'Signalled'; readonly error: PlatformError }
+  /** A stdout or stderr read failed. */
+  | { readonly _tag: 'ReadFailed'; readonly error: PlatformError }
+  /** It exited (`code`, null for a signal), but its pipes were still open
+   *  once the drain grace had passed: a process it started holds them. */
+  | { readonly _tag: 'OutputHeld'; readonly code: ExitCode | null }
   | { readonly _tag: 'TimedOut' }
   | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr' }
   | { readonly _tag: 'SpawnFailed'; readonly error: PlatformError };
+
+/** What one run of a child process read, and how it ended. */
+export interface ProcessRun {
+  readonly end: ProcessEnd;
+  /** What was read of stdout, untrimmed; partial when the run did not end
+   *  by an exit, and empty when `onOutput` took the output. */
+  readonly stdout: string;
+  /** Read as `stdout` is. */
+  readonly stderr: string;
+}
+
+/** How {@link runProcess} feeds, reads and bounds one run. */
+export interface RunProcessOptions {
+  /** Written to the child's stdin, which then closes. Without it stdin is
+   *  closed at once: a child that reads stdin (a git hook, a lake build
+   *  script) must not block on a pipe no one will close. */
+  readonly input?: string;
+  /** No deadline when absent. */
+  readonly timeout?: Duration.Input;
+  /**
+   * Called with each decoded chunk of either stream as it arrives. The run
+   * then retains nothing of the output, and the output ceiling stops
+   * nothing.
+   */
+  readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
+  /** How long the pipes may take to close once the child has exited; absent,
+   *  the run waits for them. */
+  readonly drainGrace?: Duration.Input;
+}
 
 /**
  * The shell a string command runs in: Node's `shell: true` (`buildCommand`),
@@ -203,11 +244,6 @@ function buildCommand(
     // restoring the withheld credential variables and the Windows
     // `Path`/`PATH` duplicate `commandEnv` removed.
     extendEnv: false,
-    // Nothing writes to a command's stdin, so it gets EOF at once: a child
-    // that reads stdin (a git hook, a lake build script) must not block on a
-    // pipe no one will close.
-    stdin: 'ignore' as const,
-    forceKillAfter: FORCE_KILL_AFTER,
   };
   if (Array.isArray(command)) {
     const [argv0, ...args] = command;
@@ -245,9 +281,8 @@ function drain(
   source: Stream.Stream<Uint8Array, PlatformError>,
   name: 'stdout' | 'stderr',
   captured: Captured,
-  options: ExecuteCommandBaseOptions,
+  onOutput: RunProcessOptions['onOutput'],
 ): Effect.Effect<void, OutputLimitExceeded | PlatformError> {
-  const { onOutput } = options;
   const emit = (text: string): Effect.Effect<void, OutputLimitExceeded> => {
     if (text === '') return Effect.void;
     if (onOutput !== undefined) {
@@ -272,8 +307,7 @@ function displayCommand(command: string | string[]): string {
 }
 
 function resultFromOutcome(
-  outcome: Outcome,
-  { stdout, stderr }: Captured,
+  { end: outcome, stdout, stderr }: ProcessRun,
   command: string | string[],
   options: ExecuteCommandBaseOptions,
 ): ExecResult {
@@ -283,13 +317,21 @@ function resultFromOutcome(
     case 'Signalled':
       return execResult(
         stdout,
-        stderr || `Command was killed: ${outcome.description}`,
+        stderr || `Command was killed: ${toErrorMessage(outcome.error)}`,
         { _tag: 'NoExit' },
       );
     case 'ReadFailed':
       return execResult(
         stdout,
-        stderr || `Could not read the command's output: ${outcome.description}`,
+        stderr ||
+          `Could not read the command's output: ${toErrorMessage(outcome.error)}`,
+        { _tag: 'NoExit' },
+      );
+    case 'OutputHeld':
+      return execResult(
+        stdout,
+        stderr ||
+          `Command exited, but a process it started kept its output open: ${displayCommand(command)}`,
         { _tag: 'NoExit' },
       );
     case 'TimedOut':
@@ -319,80 +361,104 @@ function resultFromOutcome(
   }
 }
 
-/** Wait for the command to end, or its deadline or output limit. */
-const awaitOutcome = Effect.fnUntraced(function* (
+/**
+ * Wait for the child to exit, unless a read fails first (the output ceiling
+ * included), then for its pipes to close; all of it under the deadline.
+ */
+const awaitEnd = Effect.fnUntraced(function* (
   handle: ChildProcessHandle,
   captured: Captured,
-  options: ExecuteCommandBaseOptions,
+  options: RunProcessOptions,
 ) {
   // Both streams are always drained, so a full pipe never blocks the child.
-  const outFiber = yield* Effect.forkScoped(
-    drain(handle.stdout, 'stdout', captured, options),
-  );
-  const errFiber = yield* Effect.forkScoped(
-    drain(handle.stderr, 'stderr', captured, options),
-  );
   // A shell exits only after its lifeline is released, and that waits for
   // both streams to close: until then a background job may still write.
-  const finished = Effect.all([Fiber.join(outFiber), Fiber.join(errFiber)], {
-    concurrency: 'unbounded',
+  const readers = yield* Effect.forkScoped(
+    Effect.all(
+      [
+        drain(handle.stdout, 'stdout', captured, options.onOutput),
+        drain(handle.stderr, 'stderr', captured, options.onOutput),
+      ],
+      { concurrency: 'unbounded', discard: true },
+    ).pipe(Effect.andThen(releaseLifeline(handle))),
+  );
+  const read = Fiber.join(readers);
+  const finished = Effect.gen(function* () {
+    // The exit-code read fails only when the child died by a signal.
+    const exit = yield* Effect.raceFirst(
+      Effect.result(handle.exitCode),
+      read.pipe(Effect.andThen(Effect.never)),
+    );
+    const drained =
+      options.drainGrace === undefined
+        ? yield* Effect.asSome(read)
+        : yield* read.pipe(Effect.timeoutOption(options.drainGrace));
+    const code = Result.isSuccess(exit) ? exit.success : null;
+    if (Option.isNone(drained)) return { _tag: 'OutputHeld', code } as const;
+    return Result.isSuccess(exit)
+      ? ({ _tag: 'Exited', code: exit.success } as const)
+      : ({ _tag: 'Signalled', error: exit.failure } as const);
   }).pipe(
-    Effect.andThen(releaseLifeline(handle)),
-    Effect.andThen(
-      Effect.match(handle.exitCode, {
-        onSuccess: (code): Outcome => ({ _tag: 'Exited', code }),
-        // The exit-code read fails only when the child died by a signal.
-        onFailure: (error): Outcome => ({
-          _tag: 'Signalled',
-          description: toErrorMessage(error),
-        }),
-      }),
-    ),
     Effect.catchTags({
       OutputLimitExceeded: (error) =>
-        Effect.succeed<Outcome>({
+        Effect.succeed<ProcessEnd>({
           _tag: 'LimitExceeded',
           stream: error.stream,
         }),
       // A stream read failed while the child may still run: the scope's
       // release, not an unref, ends it.
       PlatformError: (error) =>
-        Effect.succeed<Outcome>({
-          _tag: 'ReadFailed',
-          description: toErrorMessage(error),
-        }),
+        Effect.succeed<ProcessEnd>({ _tag: 'ReadFailed', error }),
     }),
   );
-  const timeout = options.timeout ?? 0;
-  return yield* timeout > 0
-    ? finished.pipe(
+  return yield* options.timeout === undefined
+    ? finished
+    : finished.pipe(
         Effect.timeoutOrElse({
-          duration: Duration.millis(timeout),
-          orElse: () => Effect.succeed<Outcome>({ _tag: 'TimedOut' }),
+          duration: options.timeout,
+          orElse: () => Effect.succeed<ProcessEnd>({ _tag: 'TimedOut' }),
         }),
-      )
-    : finished;
+      );
 });
 
-/** Spawn the command in the caller's scope and read how it ended. */
-const runSpawned = Effect.fnUntraced(function* (
-  command: string | string[],
-  options: ExecuteCommandBaseOptions,
-  env: Record<string, string | undefined>,
+/**
+ * Run `command`, built by the caller (its program or shell, environment and
+ * cwd), as a child of this call: write `input` to its stdin, read both
+ * streams to the ceiling of {@link MAX_OUTPUT_CHARS} decoded characters each,
+ * and answer how it ended. Never fails.
+ *
+ * The child lives exactly as long as this call's scope. A deadline, an
+ * output-limit trip or an interrupted fiber closes that scope, and that is
+ * the whole teardown: SIGTERM to the process (its group when it has one),
+ * SIGKILL after the command's `forceKillAfter` (five seconds when it sets
+ * none), and a join on its exit. A child that ends by itself gets the same
+ * release. Its stdin is this runner's, whatever the command says.
+ */
+export const runProcess = Effect.fn('runProcess')(function* (
+  command: ChildProcess.StandardCommand,
+  options: RunProcessOptions = {},
 ) {
   const captured: Captured = { stdout: '', stderr: '' };
-  const outcome: Outcome = yield* buildCommand(command, options, env).pipe(
+  const end: ProcessEnd = yield* ChildProcess.make(
+    command.command,
+    command.args,
+    {
+      ...command.options,
+      stdin:
+        options.input === undefined
+          ? 'ignore'
+          : Stream.make(new TextEncoder().encode(options.input)),
+      forceKillAfter: command.options.forceKillAfter ?? FORCE_KILL_AFTER,
+    },
+  ).pipe(
     Effect.matchEffect({
       onFailure: (error: PlatformError) =>
-        Effect.succeed<Outcome>({ _tag: 'SpawnFailed', error }),
-      onSuccess: (handle) => awaitOutcome(handle, captured, options),
+        Effect.succeed<ProcessEnd>({ _tag: 'SpawnFailed', error }),
+      onSuccess: (handle) => awaitEnd(handle, captured, options),
     }),
   );
-  return {
-    outcome,
-    result: resultFromOutcome(outcome, captured, command, options),
-  };
-});
+  return { end, ...captured } satisfies ProcessRun;
+}, Effect.scoped);
 
 /** Spawn `command` in `options.cwd`, as part of `project` or of none, and
  *  read how it ended. */
@@ -406,10 +472,13 @@ const execute = Effect.fnUntraced(function* (
     yield* Effect.logDebug(`Running command: ${displayCommand(command)}`);
   }
 
-  const { outcome, result } = yield* Effect.scoped(
-    runSpawned(command, options, env),
-  );
-  if (outcome._tag === 'SpawnFailed') {
+  const timeout = options.timeout ?? 0;
+  const run = yield* runProcess(buildCommand(command, options, env), {
+    ...(timeout > 0 && { timeout: Duration.millis(timeout) }),
+    ...(options.onOutput !== undefined && { onOutput: options.onOutput }),
+  });
+  const result = resultFromOutcome(run, command, options);
+  if (run.end._tag === 'SpawnFailed') {
     if (!options.quiet)
       yield* Effect.logError(`Error executing command: ${result.stderr}`);
   } else if (!options.quiet && result.stderr) {

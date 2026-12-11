@@ -16,11 +16,13 @@
  */
 
 // Third-party imports
-import { Effect, Option, Record as EffectRecord, Stream } from 'effect';
+import { Effect, Option, Record as EffectRecord } from 'effect';
+import * as PlatformError from 'effect/PlatformError';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import { withLogChannel } from '@logger/effectLog';
+import { MAX_OUTPUT_CHARS, runProcess } from './execUtils';
 import { withCommandDirs } from './platformPaths';
 import { argvCommand } from './windowsCommandLine';
 
@@ -228,8 +230,9 @@ interface MachineGitResult {
 /**
  * Run one `git` command that may change something (a clone, a fetch, a
  * checkout) under the machine git environment, with `env` added over it and
- * `input` on stdin. It drains both streams to the exit and fails only when
- * the process could not run; a non-zero exit is the caller's to word.
+ * `input` on stdin. It reads both streams to the exit and fails only when
+ * the process could not run or its output could not be read; a non-zero
+ * exit is the caller's to word.
  */
 export const machineGit = Effect.fn('git.machineGit')(function* (
   args: readonly string[],
@@ -239,25 +242,44 @@ export const machineGit = Effect.fn('git.machineGit')(function* (
     readonly input?: string;
   } = {},
 ) {
-  const handle = yield* argvCommand('git', args, {
-    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-    env: { ...(yield* machineGitEnv), ...options.env },
-    // A merge with `process.env` would bring back the stripped keys.
-    extendEnv: false,
-    stdin:
-      options.input === undefined
-        ? 'ignore'
-        : Stream.make(new TextEncoder().encode(options.input)),
-    detached: false,
-    forceKillAfter: '5 seconds',
-  });
-  const [stdout, stderr, code] = yield* Effect.all(
-    [
-      handle.stdout.pipe(Stream.decodeText(), Stream.mkString),
-      handle.stderr.pipe(Stream.decodeText(), Stream.mkString),
-      handle.exitCode,
-    ],
-    { concurrency: 'unbounded' },
+  const out = { stdout: '', stderr: '' };
+  const { end } = yield* runProcess(
+    argvCommand('git', args, {
+      ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+      env: { ...(yield* machineGitEnv), ...options.env },
+      // A merge with `process.env` would bring back the stripped keys.
+      extendEnv: false,
+    }),
+    {
+      ...(options.input !== undefined && { input: options.input }),
+      onOutput: (stream, chunk) => {
+        out[stream] += chunk;
+      },
+    },
   );
-  return { stdout, stderr: stderr.trim(), code } satisfies MachineGitResult;
-}, Effect.scoped);
+  const { stdout, stderr } = out;
+  switch (end._tag) {
+    case 'Exited':
+      return {
+        stdout,
+        stderr: stderr.trim(),
+        code: end.code,
+      } satisfies MachineGitResult;
+    case 'SpawnFailed':
+    case 'Signalled':
+    case 'ReadFailed':
+      return yield* end.error;
+    case 'OutputHeld':
+    case 'LimitExceeded':
+    case 'TimedOut':
+      return yield* PlatformError.systemError({
+        _tag: 'InvalidData',
+        module: 'ChildProcess',
+        method: 'git',
+        description:
+          end._tag === 'LimitExceeded'
+            ? `its ${end.stream} was larger than ${MAX_OUTPUT_CHARS} characters`
+            : 'its output was not read to its end',
+      });
+  }
+});

@@ -9,7 +9,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Clock, Effect, Fiber, FileSystem, Option, Stream } from 'effect';
+import { Clock, Effect, FileSystem, Option } from 'effect';
 
 // Local imports - utilities
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -25,6 +25,7 @@ import {
   withExtendedPath,
 } from '@utils/system/platformPaths';
 import { appendHead } from '@utils/text/appendTail';
+import { runProcess } from '@utils/system/execUtils';
 import { argvCommand } from '@utils/system/windowsCommandLine';
 
 // Local imports - this module's neighbours
@@ -315,71 +316,72 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
     },
     appDirs,
   );
-  const run: HookRun = yield* Effect.gen(function* () {
-    yield* fs.makeDirectory(places.pluginData, { recursive: true });
-    const handle = yield* argvCommand(command, args, {
-      cwd: places.projectDir,
-      env,
-      extendEnv: false,
-      stdin: Stream.make(new TextEncoder().encode(input)),
-      detached: true,
-      forceKillAfter: FORCE_KILL_AFTER,
-    });
-    // The first `READ_MAX` characters of each stream; the rest drains, so
-    // a chatty hook never blocks on a full pipe, and the run says it was cut.
-    const out = { stdout: '', stderr: '' };
-    let cut = false;
-    const read = (stream: typeof handle.stdout, key: keyof typeof out) =>
-      stream.pipe(
-        Stream.decodeText(),
-        Stream.runForEach((chunk) =>
-          Effect.sync(() => {
-            if (out[key].length + chunk.length > READ_MAX) cut = true;
-            out[key] = appendHead(out[key], chunk, READ_MAX);
-          }),
-        ),
-      );
-    const readers = yield* Effect.forkScoped(
-      Effect.all(
-        [read(handle.stdout, 'stdout'), read(handle.stderr, 'stderr')],
-        {
-          concurrency: 'unbounded',
-        },
+  const unstartable = (error: unknown): HookRun => ({
+    kind: 'unstartable',
+    message: `${hook.args === undefined ? hook.command : command}: ${toErrorMessage(error)}`,
+  });
+  const run: HookRun = yield* fs
+    .makeDirectory(places.pluginData, { recursive: true })
+    .pipe(
+      Effect.andThen(
+        Effect.gen(function* () {
+          // The first `READ_MAX` characters of each stream; the rest drains,
+          // so a chatty hook never blocks on a full pipe, and the run says it
+          // was cut.
+          const out = { stdout: '', stderr: '' };
+          let cut = false;
+          const { end } = yield* runProcess(
+            argvCommand(command, args, {
+              cwd: places.projectDir,
+              env,
+              extendEnv: false,
+              detached: true,
+              forceKillAfter: FORCE_KILL_AFTER,
+            }),
+            {
+              input,
+              timeout: `${hook.timeoutSeconds} seconds`,
+              drainGrace: STDIO_GRACE,
+              onOutput: (stream, chunk) => {
+                if (out[stream].length + chunk.length > READ_MAX) cut = true;
+                out[stream] = appendHead(out[stream], chunk, READ_MAX);
+              },
+            },
+          );
+          const exited = (exitCode: number | null, cutShort: boolean) =>
+            ({
+              kind: 'exited',
+              exitCode,
+              ...out,
+              cut: cut || cutShort,
+            }) as const;
+          switch (end._tag) {
+            case 'Exited':
+              return exited(end.code, false);
+            // Killed by a signal it was not sent by us: the spawner has no
+            // exit code to report.
+            case 'Signalled':
+              return exited(null, false);
+            case 'TimedOut':
+              return { kind: 'timeout' } as const;
+            case 'SpawnFailed':
+              return unstartable(end.error);
+            case 'ReadFailed':
+              yield* Effect.logWarning(
+                `A hook's output could not be read: ${toErrorMessage(end.error)}`,
+              );
+              return exited(null, true);
+            // A background child still holding the pipes is not waited for,
+            // and dies with the group.
+            case 'OutputHeld':
+              return exited(end.code, true);
+            case 'LimitExceeded':
+              return exited(null, true);
+          }
+        }),
       ),
+      Effect.catch((error) => Effect.succeed(unstartable(error))),
     );
-    const exitCode = yield* handle.exitCode.pipe(
-      // Killed by a signal it was not sent by us: the spawner fails its own
-      // `exitCode` method, having no code to report. Any other failure
-      // propagates.
-      Effect.catchIf(
-        (error) => error.reason.method === 'exitCode',
-        () => Effect.succeed(null),
-      ),
-    );
-    // A reader that failed or outlasted the grace leaves the output cut.
-    const drained = yield* Fiber.join(readers).pipe(
-      Effect.timeoutOption(STDIO_GRACE),
-      Effect.catch((error) =>
-        Effect.logWarning(
-          `A hook's output could not be read: ${toErrorMessage(error)}`,
-        ).pipe(Effect.as(Option.none())),
-      ),
-    );
-    if (Option.isNone(drained)) cut = true;
-    return { kind: 'exited' as const, exitCode, ...out, cut };
-  }).pipe(
-    Effect.scoped,
-    Effect.timeoutOrElse({
-      duration: `${hook.timeoutSeconds} seconds`,
-      orElse: () => Effect.succeed<HookRun>({ kind: 'timeout' }),
-    }),
-    Effect.catch((error) =>
-      Effect.succeed({
-        kind: 'unstartable' as const,
-        message: `${hook.args === undefined ? hook.command : command}: ${toErrorMessage(error)}`,
-      }),
-    ),
-  );
   const durationMs = (yield* Clock.currentTimeMillis) - started;
   return { run, durationMs };
 });
