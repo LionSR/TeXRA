@@ -1108,3 +1108,78 @@ Landed:
 ### Open after 2026-12-09
 
 Items 2, 5, 12, 15 (both), 19 and 20 are unchanged. Item 14 is closed.
+
+## The 2026-12-11 run
+
+The fourteenth read. Since 2026-12-09 the tree changed by refactoring and
+two patch bumps (`glob`, the formatter and linter), neither with a new
+export. Three read-only sweeps (the harness and llm; the app, the extension,
+the desktop app and the trace viewer; the CLI, the scripts,
+`supabase/functions/`, the workflows and test support) read function bodies
+for a wrong result on a concrete input in the families read least: time and
+number parsing, comparators, column widths, input chunks, argument
+scanning, shell quoting, file naming. No package replaces anything, the
+fourteenth run to find none; the run fixed seven faults in hand-written
+code. npm's download counts could again not be read.
+
+Landed:
+
+- **A background command's delivery repeated up to 1,000 characters**
+  (`bashResultDelivery`, `packages/harness/src/tools/bashDelivery.ts`). For
+  a stream of 12,001 to 13,000 characters the head block was shown and the
+  preview was cut from the last 12,000 characters of head and tail joined,
+  which begin inside the head. The preview is cut from the tail alone once
+  the stream outgrows the tail window.
+- **`texra history` printed stored text with its control sequences**
+  (`packages/cli/src/runtime/history.ts`): a run's title in the listing,
+  and its description, report and messages in `history show`, which is
+  never paged. A description holding an OSC 8 hyperlink showed as a link to
+  another address, the case closed in the TUI on 2026-12-09, and `ESC [ 2 J`
+  cleared the screen. Both text forms go through `safeTerminalText`, as
+  `texra tasks list` does; the JSON forms are unchanged. In `history show`
+  a tab now prints as two spaces, as in every other text the CLI prints.
+- **`texra -s ./skills --resume <id>` refused `--resume`**
+  (`expandRootShortcuts`, `packages/cli/src/commands/root.ts`). The scan
+  skipped the value of a global flag only, so the value of the root's own
+  `--source` was read as a command name. The skip set is read from the
+  root command's flags too.
+- **A hook run by `python3.12 -m mod` was reviewed as a pinned program**
+  (`pinHook`, `packages/harness/src/common/plugins/pluginHooks.ts`): the
+  interpreter and launcher names were compared with the program's base
+  name as written, so a versioned name (`python3.12`, `node22`) or a
+  Windows one (`node.exe`, `npx.cmd`) was neither. The name is compared
+  without its extension and trailing version.
+- **A GLM key was not redacted** (`packages/llm/src/providers/providerPlugins.ts`).
+  The provider declared the `sk-` shape; BigModel and Z.ai issue an id and
+  a secret joined by a dot, which no pattern matched, and the plan usage
+  request sends the key without `Bearer`. The shape is 32 hexadecimal
+  digits, a dot and at least 12 letters or digits: the dot form is in the
+  provider's documentation, the lengths are from keys seen and were not
+  checked against a new one.
+- **Two TikZ pictures were written to one file**
+  (`compileTikzPictures`, `packages/texra/src/latex/tikzPictures.ts`). The
+  check for names that come out the same read the label's stem, before the
+  letter a figure with several pictures adds: the first picture under
+  `fig:res` and the one under `fig:res_a` were both `fig_res_a.tex`. The
+  check reads each file's whole name.
+- **A chat export's file name had an empty part** for a label with no ASCII
+  letter or digit: `texra-chat-2026-12-11--model.md`.
+
+### Open after 2026-12-11
+
+Items 2, 5, 12, 15 (both), 19 and 20 are unchanged.
+
+21. **MiniMax and Meta also declare the `sk-` key shape**
+    (`SK_KEYS`, `packages/llm/src/providers/providerPlugins.ts`). Whether
+    either issues a key of another shape was not established.
+
+### Checked and declined on 2026-12-11
+
+- **An empty `NO_COLOR=` turns colour off** (`resolveStreamColor`): the
+  comment says any value on purpose.
+- **A project folder listed twice for two cases of a drive letter**
+  (`agentHistoryProjects.ts`) and **a file and a directory of one name in
+  the review tree** (`editorTree.ts`): no writer was shown to produce
+  either.
+- **`formatCompactDuration` prints `1h 5s`** for an hour and five seconds:
+  exact.

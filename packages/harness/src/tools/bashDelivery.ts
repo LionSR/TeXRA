@@ -13,7 +13,7 @@ import type {
 } from '@shared/schemas';
 import { escapeText } from '@shared/utils/xmlEscape';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { appendTail, headTail } from '@utils/text/appendTail';
+import { headTail } from '@utils/text/appendTail';
 import { formatCount } from '@utils/text/stringUtils';
 
 /**
@@ -101,10 +101,12 @@ export function bashResultDelivery(
       window.append(chunk.text);
     }
     const { head, tail, elided } = window.read();
-    const shown = appendTail('', head + tail, BACKGROUND_OUTPUT.tail);
-    // A head only when the tail window dropped earlier text: otherwise it
-    // holds the whole stream and a head would repeat it.
-    if (elided > 0 || shown.length < head.length + tail.length) {
+    // A head only when the stream outgrew the tail window: the preview is
+    // then cut from the tail alone, which starts where the head ends or
+    // after the gap. A shorter stream is previewed whole.
+    const outgrown =
+      elided > 0 || head.length + tail.length > BACKGROUND_OUTPUT.tail;
+    if (outgrown) {
       if (head) lines.push(`<${name}-head>${escapeText(head)}</${name}-head>`);
       if (elided > 0) {
         lines.push(
@@ -112,7 +114,7 @@ export function bashResultDelivery(
         );
       }
     }
-    const excerpt = elided > 0 ? tail : shown;
+    const excerpt = outgrown ? tail : head + tail;
     const tailLines = outputLines(excerpt);
     const preview =
       tailLines.length <= OUTPUT_PREVIEW_LINES

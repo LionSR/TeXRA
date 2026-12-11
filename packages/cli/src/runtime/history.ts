@@ -23,6 +23,7 @@ import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 import type { RunStatusKey } from '@texra/shared/session/runStatusKey';
 
 import { CliUsageError } from './platform/cliContext';
+import { safeTerminalText } from './terminal/terminalText';
 import {
   historyConversation,
   formatConversation,
@@ -262,6 +263,8 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
   },
 );
 
+/** One line a run. A label and a title are a model's or a person's text,
+ *  so each is printed without control characters. */
 export function formatCliHistoryText(
   entries: readonly CliHistoryEntry[],
 ): string {
@@ -270,9 +273,9 @@ export function formatCliHistoryText(
       [
         entry.id,
         entry.timestamp,
-        entry.agent,
+        collapseWhitespace(safeTerminalText(entry.agent)),
         historyStanding(entry),
-        entry.title,
+        safeTerminalText(entry.title),
       ].join('\t'),
     )
     .join('\n');
@@ -389,7 +392,9 @@ export function formatCliHistoryDetailsText(
         : ['(none)']),
     );
   }
-  return lines.join('\n');
+  // A description, a report, a message and a file name are a model's or a
+  // person's text: none of it reaches the terminal as a control sequence.
+  return safeTerminalText(lines.join('\n'));
 }
 
 function toCliHistoryEntry(

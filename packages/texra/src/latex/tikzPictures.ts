@@ -33,16 +33,14 @@ const TIKZ_PLACEHOLDER = /\{\{\s*tikzpicture\s*\}\}/g;
  * @param template The `texra.latex.tikzTemplate` the picture is put into
  * @param buildDir Absolute build directory path
  * @param workspaceRoot The session's workspace root the file is located in
- * @param suffix Optional suffix for multiple pictures with same label
  * @returns FileLocation of created LaTeX file
  */
 const createStandalone = Effect.fn('tikzPictures.createStandalone')(function* (
   template: string,
   tikzpictures: string,
-  label: string,
+  stem: string,
   buildDir: string,
   workspaceRoot: string | undefined,
-  suffix?: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
   // A replacer function, so a `$` in the picture is not a pattern.
@@ -51,10 +49,9 @@ const createStandalone = Effect.fn('tikzPictures.createStandalone')(function* (
     () => tikzpictures,
   );
 
-  const filename = suffix ? `${label}_${suffix}.tex` : `${label}.tex`;
   const texLocation = pathToLocationIn(
     workspaceRoot,
-    path.join(buildDir, filename),
+    path.join(buildDir, `${stem}.tex`),
   );
 
   yield* fs.writeFileString(texLocation.absolutePath, standaloneContent);
@@ -131,35 +128,37 @@ export const compileTikzPictures = Effect.fn('tikzPictures.compile')(function* (
 
   const template = yield* Settings.get(stores, TIKZ_TEMPLATE_SETTING);
   // A label is free text (`fig:overview`, `fig/overview`); a file name is
-  // not, and `:` names a stream of another file on Windows. Two labels that
-  // come to one name (`fig:a`, `fig_a`) are told apart by a number.
+  // not, and `:` names a stream of another file on Windows. Two pictures
+  // that come to one name (`fig:a` and `fig_a`, or the first of two under
+  // `fig` and the one under `fig_a`) are told apart by a number.
   const stems = new Set<string>();
-  const stemOf = (label: string): string => {
-    const base = label.replaceAll(/[^\w.-]/g, '_');
+  const stemOf = (name: string): string => {
+    const base = name.replaceAll(/[^\w.-]/g, '_');
     let stem = base;
     for (let count = 2; stems.has(stem); count += 1) stem = `${base}_${count}`;
     stems.add(stem);
     return stem;
   };
-  const jobs = Iterable.flatMap(labeledTikzPictures, ([label, pictures]) => {
-    const stem = stemOf(label);
-    return Iterable.map(pictures, (picture, index) => ({
-      label: stem,
+  const jobs = Iterable.flatMap(labeledTikzPictures, ([label, pictures]) =>
+    Iterable.map(pictures, (picture, index) => ({
+      // Several pictures under one label are lettered a, b, c….
+      stem: stemOf(
+        pictures.length > 1
+          ? `${label}_${String.fromCharCode(97 + index)}`
+          : label,
+      ),
       picture,
-      // Disambiguate multiple pictures under one label with a/b/c… suffixes.
-      suffix: pictures.length > 1 ? String.fromCharCode(97 + index) : undefined,
-    }));
-  });
+    })),
+  );
   return yield* Effect.filterMapEffect(
     jobs,
-    Effect.fnUntraced(function* ({ label, picture, suffix }) {
+    Effect.fnUntraced(function* ({ stem, picture }) {
       const texLocation = yield* createStandalone(
         template,
         picture,
-        label,
+        stem,
         buildDir,
         workspaceRoot,
-        suffix,
       );
       const compiled = yield* compileLatex2Pdf(texLocation, stores, {
         compiler: 'pdflatex',
