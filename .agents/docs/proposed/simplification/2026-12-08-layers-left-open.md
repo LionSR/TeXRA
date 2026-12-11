@@ -85,12 +85,12 @@ a rule; none only forwards.
    whether the run named one (a child's launch and its approval, Codex's
    resumed thread, a child's delivery). The session's edit-path base reads
    the run's view, not a call, and stays.
-   Left: a fresh run's `workingDirectory` is its launch's, a resumed run's
-   the stored one, which registration pins to the workspace
-   (`pinRunWorkingDirectory`), so those readers see "named one" only after
-   a resume. Pinning before the launch reads it would make the two fields
-   one; it adds the working directory to every child's delivery and agent
-   approval, so it is a decision.
+   Landed 2026-12-10: a fresh run's `workingDirectory` was its launch's
+   and a resumed run's the stored one, which registration and activation
+   pinned to the workspace, so those readers saw "named one" only after a
+   resume. The store now keeps only the directory a launch named, so the
+   field means the same live and resumed, and `cwd` stays the one derived
+   directory.
 4. **Landed in the same PR: only the host's own tools state
    `submitsOutput` or `contextEdit`.** The third-party wrapper
    (`packages/harness/src/tools/thirdPartyTool.ts`) drops both from an MCP

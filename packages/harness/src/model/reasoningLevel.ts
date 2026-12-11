@@ -1,4 +1,4 @@
-import { Effect, Predicate, Result, Schema } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 import {
   decodingDefault,
   MODEL_PROVIDERS,
@@ -76,15 +76,21 @@ export const setReasoningLevel = Effect.fn('setReasoningLevel')(function* (
   // One read-modify-write at the store's authority: hosts in separate
   // processes share the record, so a get-then-update would drop a
   // concurrent write. The stored record is carried as written, so every
-  // entry goes back to storage, readable or not.
-  const { key } = REASONING_LEVELS_KEY;
-  yield* globalState.modify([key], ({ [key]: stored }) => {
-    const overrides: Record<string, unknown> = {
-      ...(Predicate.isObject(stored) && stored),
-      [input.modelName]: input.level,
-    };
-    return Result.succeed([undefined, { [key]: overrides }] as const);
-  });
+  // entry goes back to storage, readable or not. A record that is not a
+  // record at all is replaced, after a warning that says so.
+  const replaced = yield* Settings.modifyState(
+    globalState,
+    REASONING_LEVELS_KEY,
+    (stored) =>
+      Result.succeed([
+        Result.isFailure(stored) ? stored.failure : undefined,
+        { ...Result.getOrUndefined(stored), [input.modelName]: input.level },
+      ] as const),
+  );
+  if (replaced !== undefined)
+    yield* Effect.logWarning(
+      `${replaced.message} Saving the reasoning level of ${input.modelName} replaced it.`,
+    );
   yield* emitAppSignal('modelAccessChanged', undefined);
 });
 

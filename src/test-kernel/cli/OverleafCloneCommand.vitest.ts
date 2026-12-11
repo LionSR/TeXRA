@@ -1,3 +1,5 @@
+import * as path from 'node:path';
+
 // Third-party imports
 import { layer } from '@effect/vitest';
 import { Effect, Layer } from 'effect';
@@ -54,8 +56,10 @@ const spawn: {
   calls: ChildProcess.StandardCommand[];
 } = { gitVersion: {}, clone: () => ({}), calls: [] };
 
+// On Windows `git` is spawned by the path its PATHEXT lookup resolved
+// (`...\git.exe`), elsewhere as named.
 const isClone = (command: ChildProcess.StandardCommand) =>
-  command.command === 'git' && command.args.includes('clone');
+  path.parse(command.command).name === 'git' && command.args.includes('clone');
 
 function cloneCalls(): ChildProcess.StandardCommand[] {
   return spawn.calls.filter(isClone);

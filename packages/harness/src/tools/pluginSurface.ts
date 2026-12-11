@@ -115,6 +115,7 @@ export {
   ConfigWriteFailed,
   Settings,
   StateReadFailed,
+  StateValueInvalid,
   StateWriteFailed,
   type ConfigProvider,
   type SettingsStores,

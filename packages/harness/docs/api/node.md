@@ -794,7 +794,7 @@ caller can name the ones it did not. `what` names a path in the log
 its contents. The caller sets the log channel.
 
 ```ts
-const removeBestEffort: (fs: FileSystem, paths: readonly string[], what: string, options?: { readonly recursive?: boolean | undefined; } | undefined) => Effect<string[], never, never>
+const removeBestEffort: (fs: FileSystem, paths: readonly string[], what: string, options?: undefined | { readonly recursive?: boolean | undefined; }) => Effect<string[], never, never>
 ```
 
 ## repositoryRoot

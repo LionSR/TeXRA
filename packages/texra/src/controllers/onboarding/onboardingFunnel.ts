@@ -63,14 +63,14 @@ export function setOnboardingDeclined(
   state: StateStore,
   declined: boolean,
 ): Effect.Effect<void, StateWriteFailed> {
-  return state.update(DECLINED_KEY.key, declined);
+  return Settings.setState(state, DECLINED_KEY, declined);
 }
 
 /** Record that a real run completed or the user skipped setup. */
 export function setFirstRunDone(
   state: StateStore,
 ): Effect.Effect<void, StateWriteFailed> {
-  return state.update(FIRST_RUN_DONE_KEY.key, true);
+  return Settings.setState(state, FIRST_RUN_DONE_KEY, true);
 }
 
 /** Whether `view` holds a completed agent run other than the setup

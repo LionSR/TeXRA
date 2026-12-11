@@ -2,29 +2,36 @@ import * as path from 'node:path';
 
 import { Effect, Predicate } from 'effect';
 
-import type { AgentConfig, RunId, RunWorkspaceFile } from '@shared/schemas';
+import { SessionRoots } from '@platform/rootedFs';
+import type { RunId, RunWorkspaceFile } from '@shared/schemas';
 import { relativeWithin } from '@utils/core/pathCore';
 import { entryMetadataAt } from '@utils/files/fsDurability';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 
 import { getRunRecords } from './runOwnership';
 
-/** What a run's workspace files are read from: its record, whose working
- *  directory they resolve under (an agent's config or a program's or
- *  background run's record alike), and the paths its finished calls
- *  edited. */
-export const readRecordedWorkspaceFiles = (runId: RunId) => {
+/** What a run's workspace files are read from: the directory they resolve
+ *  under, the working directory its record names (an agent's config or a
+ *  program's or background run's record alike) or else the session's
+ *  workspace folder, and the paths its finished calls edited. */
+export const readRecordedWorkspaceFiles = Effect.fn(
+  'storage.readRecordedWorkspaceFiles',
+)(function* (runId: RunId) {
   const records = getRunRecords(runId);
-  return Effect.all([records.readRunRecord(), records.readWorkspaceFiles()], {
-    concurrency: 2,
-  });
-};
+  const [record, paths] = yield* Effect.all(
+    [records.readRunRecord(), records.readWorkspaceFiles()],
+    { concurrency: 2 },
+  );
+  const root =
+    record?.workingDirectory?.trim() || (yield* SessionRoots).workspace;
+  return [root, paths] as const;
+});
 
 export function resolveRunWorkspaceFilePath(
-  config: Pick<AgentConfig, 'workingDirectory'> | null,
+  root: string | undefined,
   filePath: string,
 ): { readonly absolutePath: string; readonly path: string } | undefined {
-  const workspaceRoot = config?.workingDirectory?.trim();
+  const workspaceRoot = root?.trim();
   const cleanedPath = filePath.trim();
   if (!workspaceRoot || !cleanedPath) return undefined;
 
@@ -37,16 +44,13 @@ export function resolveRunWorkspaceFilePath(
 }
 
 export const listRunWorkspaceFiles = Effect.fn('storage.listRunWorkspaceFiles')(
-  function* (
-    config: Pick<AgentConfig, 'workingDirectory'> | null,
-    filePaths: readonly string[],
-  ) {
+  function* (root: string | undefined, filePaths: readonly string[]) {
     const resolvedByPath = new Map<
       string,
       { readonly absolutePath: string; readonly path: string }
     >();
     for (const filePath of filePaths) {
-      const resolved = resolveRunWorkspaceFilePath(config, filePath);
+      const resolved = resolveRunWorkspaceFilePath(root, filePath);
       if (resolved && !resolvedByPath.has(resolved.path))
         resolvedByPath.set(resolved.path, resolved);
     }

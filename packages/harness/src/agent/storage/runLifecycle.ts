@@ -11,7 +11,6 @@ import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
 import { consumedRows } from '@agent/runtime/loop/rows';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import {
   emptyRunEndOutput,
@@ -49,14 +48,6 @@ import type { Append, NonStateDraft } from '@shared/session/sessionEvents';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import { getRunRecords } from './runOwnership';
 
-function pinRunWorkingDirectory(record: RunRecord, root?: string): RunRecord {
-  // First non-blank wins, untrimmed: a trimmed path was once mangled.
-  const workingDirectory = [record.workingDirectory, root].find((dir) =>
-    dir?.trim(),
-  );
-  return workingDirectory ? { ...record, workingDirectory } : record;
-}
-
 type RunConfigRow = Extract<SessionRowDraft, { readonly type: 'run.config' }>;
 
 /** The rows that register a run, and the `run.start` among them of the
@@ -73,7 +64,7 @@ export interface Registration {
 }
 
 /** What opening a run's rows reads of its session. */
-type OpenServices = SessionLog | SessionRoots | Approvals;
+type OpenServices = SessionLog | Approvals;
 
 /** What building a run's registration fails with: a read of the run or its
  *  parent, a record that does not decode, or its rejection (a parent that is
@@ -96,10 +87,7 @@ export const activationRows = Effect.fn('activationRows')(function* (
 > {
   const stored = yield* getRunRecords(runId).readRunRecord();
   const next = yield* Schema.decodeUnknownEffect(RunRecordFieldsSchema)(
-    pinRunWorkingDirectory(
-      stored?.model === undefined ? config : { ...config, model: stored.model },
-      (yield* SessionRoots).workspace,
-    ),
+    stored?.model === undefined ? config : { ...config, model: stored.model },
   );
   const changed =
     stored === null || stableStringify(stored) !== stableStringify(next);
@@ -160,7 +148,7 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
       });
   }
   const config = yield* Schema.decodeUnknownEffect(RunRecordFieldsSchema)(
-    pinRunWorkingDirectory(record, (yield* SessionRoots).workspace),
+    record,
   );
   if (prior)
     return yield* new LaunchRefused({
