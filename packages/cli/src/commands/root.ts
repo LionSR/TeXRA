@@ -1,6 +1,6 @@
 // Third-party imports
 import { Effect, Option } from 'effect';
-import { Argument, CliError, Command } from 'effect/cli';
+import { Argument, CliError, Command, Completions } from 'effect/cli';
 
 // Local imports - app
 import { TEXRA_SITE_URL } from '@ui/copy/guide';
@@ -149,13 +149,18 @@ const rootCommand = Command.make(
   ),
 );
 
-const GLOBAL_VALUE_FLAGS: ReadonlySet<string> = new Set(
-  CLI_GLOBAL_FLAG_DESCRIPTORS.filter(
-    (flag) => flag.type._tag !== 'Boolean',
-  ).flatMap((flag) => [
-    `--${flag.name}`,
-    ...flag.aliases.map((alias) => `-${alias}`),
-  ]),
+/** Every flag that takes a value ahead of a command name: the global ones
+ *  and the root's own (`--source`). */
+const ROOT_VALUE_FLAGS: ReadonlySet<string> = new Set(
+  [
+    ...CLI_GLOBAL_FLAG_DESCRIPTORS,
+    ...Completions.fromCommand(rootCommand).flags,
+  ]
+    .filter((flag) => flag.type._tag !== 'Boolean')
+    .flatMap((flag) => [
+      `--${flag.name}`,
+      ...flag.aliases.map((alias) => `-${alias}`),
+    ]),
 );
 
 /**
@@ -163,7 +168,7 @@ const GLOBAL_VALUE_FLAGS: ReadonlySet<string> = new Set(
  * `texra version`, `--resume <id>` is `texra resume <id>`.
  */
 function expandRootShortcuts(argv: readonly string[]): readonly string[] {
-  // An index loop: a global flag's value is skipped with its flag.
+  // An index loop: a flag's value is skipped with its flag.
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     // A command name or the end of options: no shortcut after it.
@@ -176,7 +181,7 @@ function expandRootShortcuts(argv: readonly string[]): readonly string[] {
     if (arg.startsWith('--resume=')) {
       return [...before, 'resume', arg.slice('--resume='.length), ...after];
     }
-    if (GLOBAL_VALUE_FLAGS.has(arg)) index += 1;
+    if (ROOT_VALUE_FLAGS.has(arg)) index += 1;
   }
   return argv;
 }
