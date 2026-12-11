@@ -138,7 +138,7 @@ type RouteActions<Target> = {
   readonly [A in ExecutionsAction]?: RouteHandler<A, Target>;
 };
 
-/** `/executions`, which names no run and reads none. */
+/** `/executions`, which names no one run. */
 interface ListRoute {
   readonly path: string;
   readonly summary: string;
@@ -181,9 +181,9 @@ const RUN_ROUTES: readonly RunRoute[] = [
     kinds: ALL_KINDS,
     actions: {
       view: (target) => showSummary(target),
-      wait: Effect.fn('wait')(function* ({ caller, input, run }) {
-        const runId = run.id;
-        yield* waitForRuns(caller, input.timeout, [runId]);
+      // Dispatch has waited already: the run is as the wait left it.
+      wait: Effect.fn('wait')(function* ({ caller, ...target }) {
+        const runId = target.run.id;
         // The child's report still queued on the caller: this result
         // answers it, and its result consumes it with it.
         const { followUps } = yield* (yield* SessionLog).runRows(
@@ -197,8 +197,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
             ? [followUpId]
             : [],
         );
-        // The run as the wait left it.
-        const summary = yield* showSummary(yield* readRun(runId));
+        const summary = yield* showSummary(target);
         return { ...summary, consumedFollowUps: answered };
       }),
       kill: ({ caller, run }) => handleKill(caller, run),
@@ -373,9 +372,12 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
   }
   const handle = handlerFor(route.actions, input.action);
   if (!handle) return yield* actionNotHere(input.action, route.path);
-  const target = yield* readRun(
-    yield* resolveRunId(run.runId, segments[1] ?? 'current'),
-  );
+  const runId = yield* resolveRunId(run.runId, segments[1] ?? 'current');
+  // A wait reads the run as the wait leaves it, so a run launched here that
+  // has not opened yet is waited for rather than refused.
+  if (input.action === 'wait')
+    yield* waitForRuns(run.runId, input.timeout, [runId]);
+  const target = yield* readRun(runId);
   const category = runDisplayCategory(target.run);
   if (!route.kinds.includes(category)) {
     return yield* new ToolError(
