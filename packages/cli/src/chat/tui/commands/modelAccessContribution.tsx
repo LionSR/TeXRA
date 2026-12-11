@@ -4,7 +4,9 @@
 
 import { Effect } from 'effect';
 
-import { providerKeyRows } from '@texra/controllers/settingsView/providerKeyActions';
+import { apiKeyOrigins } from '@texra-ai/llm';
+
+import { Secrets } from '@texra-ai/worldline/plugins';
 
 import {
   AccountAccessForm,
@@ -102,7 +104,7 @@ export function modelAccessContribution(): {
     // A failed status read is said in the transcript; the rows then read
     // "Status unavailable".
     const apiKeys = useAsyncResource({
-      load: () => providerKeyRows(context.stores),
+      load: () => Effect.flatMap(Secrets, apiKeyOrigins),
       onError: (error) => reportFormError(error),
     });
     return (

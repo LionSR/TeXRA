@@ -1,15 +1,19 @@
 import { Clock, Effect } from 'effect';
 
 import {
+  API_KEY_PROVIDER_IDS,
+  apiKeyOrigins,
+  providerDisplayName,
+} from '@texra-ai/llm';
+import {
   SUBSCRIPTION_AUTH_PROVIDERS,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
 import { PlanQuotas } from '@texra-ai/worldline/host';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import { Secrets, type SettingsStores } from '@texra-ai/worldline/plugins';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { formatSubscriptionUsageSummary } from '@ui/copy/subscriptionUsage';
 import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
-import { providerKeyRows } from '@texra/controllers/settingsView/providerKeyActions';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 import { subscriptionAccountLabel } from '@texra/shared/model/subscriptionAuthStatus';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
@@ -52,6 +56,18 @@ export const loadCliModelAccessOverview = Effect.fn(
   return { access, lines } satisfies CliModelAccessOverview;
 });
 
+/** Format a neutral personal-key inventory. */
+function formatPersonalApiKeysLine(
+  personalKeyProviders: readonly string[],
+  label: string = OWN_API_KEYS.inline,
+): string | undefined {
+  if (personalKeyProviders.length === 0) return undefined;
+  const providers = personalKeyProviders
+    .map((provider) => providerDisplayName(provider))
+    .join(', ');
+  return `${label}: ${providers}`;
+}
+
 /**
  * Build one model-preference status line, or undefined when there is nothing
  * to show (neither preferred nor configured).
@@ -75,8 +91,11 @@ function formatModelPreferenceLine(
 export const loadCliDetailedAccountStatusLines = Effect.fn(
   'apiStatus.loadCliDetailedAccountStatusLines',
 )(function* (stores: SettingsStores) {
-  const [access, keyRows] = yield* Effect.all(
-    [readModelAccessStatus(stores), providerKeyRows(stores)] as const,
+  const [access, keyStatuses] = yield* Effect.all(
+    [
+      readModelAccessStatus(stores),
+      Effect.flatMap(Secrets, apiKeyOrigins),
+    ] as const,
     { concurrency: 'unbounded' },
   );
   // Detailed `/login status` is user-invoked, so reopening it is the manual
@@ -133,16 +152,16 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
 
   lines.push(`Otherwise: ${OWN_API_KEYS.label}`);
 
-  const otherPersonalKeys = keyRows
-    .filter(
-      ({ provider, status }) =>
-        status !== 'none' &&
+  const otherPersonalKeys = formatPersonalApiKeysLine(
+    API_KEY_PROVIDER_IDS.filter(
+      (provider) =>
+        keyStatuses[provider] !== 'none' &&
         !CODING_PLAN_SUBSCRIPTIONS.some(
           (plan) => plan.exclusiveCredential && plan.apiProvider === provider,
         ),
-    )
-    .map(({ displayName }) => displayName);
-  if (otherPersonalKeys.length > 0)
-    lines.push(`Other API keys: ${otherPersonalKeys.join(', ')}`);
+    ),
+    'Other API keys',
+  );
+  if (otherPersonalKeys) lines.push(otherPersonalKeys);
   return lines;
 });

@@ -55,11 +55,6 @@ export const providerKeyRows = Effect.fn('providerKeyRows')(function* (
   );
 });
 
-/** One provider's row in a key list. */
-export type ProviderKeyRow = Effect.Success<
-  ReturnType<typeof providerKeyRows>
->[number];
-
 /**
  * The settings view's profile page: each key row with its native controls,
  * read from the three setting slots.

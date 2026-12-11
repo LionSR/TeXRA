@@ -11,21 +11,20 @@ and app vocabulary in the harness or generic infrastructure in the app.
 Each candidate was checked against `.agents/docs/refuted-candidates.json`
 and the earlier notes.
 
-The PR that adds this note lands five findings in three commits. Their
+The PR that adds this note lands four findings in three commits. Their
 theme: a host listed or worded something from the layer below the app,
 past the app owner that already decides it.
 
-- **One provider key row for every host.** `providerKeyRows`
+- **A provider key row carries its key page.** `providerKeyRows`
   (`packages/texra/src/controllers/settingsView/providerKeyActions.ts`)
-  carries each provider's name and key page on the platform its region
-  toggle picks. The terminal's key forms and `/login status` read it where
-  they read llm's `apiKeyOrigins`, so `/key` stops linking the catalog
-  default's key page for a person on the other platform (Moonshot, Qwen,
-  MiniMax and GLM have two), and a key reads "Bailian" in the terminal
-  where Settings says so. `getProviderKeyUrl` takes a key provider and
-  always answers; `providerKeyUrl`, its default-region parameter and the
-  settings view's `openProviderKeyUrl` command are gone (the view opens the
-  row's page).
+  answers each provider's key page on the platform its region toggle picks,
+  beside its name there. The settings view opens the row's page, so its
+  `openProviderKeyUrl` command, which asked the host for a fact the row's
+  builder had just read, is gone. `getProviderKeyUrl` takes a key provider
+  and always answers (`KEY_PAGES` is total), so the extension's key prompt
+  drops its no-page case, and the terminal's coding-plan warning names the
+  provider with `getProviderDisplayName`. The terminal's key forms are
+  #15456's, open the same morning; see item 1.
 - **The skills-off notice names the stored key** (`texra.skills.enabled`),
   as the config file and `texra config show` spell it.
 - **`texra auth <provider> status` prints `subscriptionAuthStatus`**, so
@@ -38,7 +37,17 @@ past the app owner that already decides it.
 
 ## Open
 
-1. **The trace viewer names the page by the run's identity, the tab by its
+1. **After #15456: the terminal's key rows restate `providerKeyRows`.**
+   #15456 gives the terminal's key forms a `loadProviderKeyChoices` that
+   adds each row's key page with `getProviderKeyUrl`, and a fallback on
+   `providerKeyUrl`'s default region. With both PRs merged the rows carry
+   the page already: `loadProviderKeyChoices` becomes `providerKeyRows`,
+   and `providerKeyUrl` with its default-region parameter
+   (`packages/texra/src/model/providerPresentation.ts`) loses its last
+   caller once the fallback names no page. `/login status`
+   (`packages/cli/src/chat/tui/apiStatus.ts`, edited by #15455) can read
+   the same rows for its "Other API keys" names.
+2. **The trace viewer names the page by the run's identity, the tab by its
    title.** `traceDisplayName` (`packages/trace-viewer/src/traceFrames.ts`)
    reads `runIdentityName`; the run tab paints `run.title`, which a
    `run.description` row replaces
@@ -48,30 +57,30 @@ past the app owner that already decides it.
    a person's changes nothing), so the fix is the page reading the mounted
    shell's session view, not a second reading of the rows. The comment that
    claimed the two agree is corrected in this PR.
-2. **The trace's existence answer leaves out the subscriptions.**
+3. **The trace's existence answer leaves out the subscriptions.**
    `traceFrame` checks the aggregates the listing references; `readReplay`
    (`packages/harness/src/controllers/session/sessionInputsLayer.ts`) also
    checks each subscribed id. Same result while the shell subscribes only
    to the trace's own run. A shared `existenceChecks(listing,
    subscriptions)` would hold the rule once.
-3. **`texra history` restates the view's title fallback**
+4. **`texra history` restates the view's title fallback**
    (`packages/cli/src/runtime/history.ts`:
    `entry.description || entry.record.label`, where the view falls back to
    `runIdentityName`). It runs only for a listed run the view holds nothing
    of; decide whether that case exists before giving it an owner.
-4. **`MEMORY_FILE_TOOLS` hand-types five built-in tool names**
+5. **`MEMORY_FILE_TOOLS` hand-types five built-in tool names**
    (`packages/harness/src/agent/memory/memoryLayout.ts`) that the
    compile-time guard in `packages/harness/src/tools/builtinPlugins.ts`
    does not cover: a renamed file tool would switch memory off silently.
-5. **The executions display parses the executions tool's paths itself**
+6. **The executions display parses the executions tool's paths itself**
    (`packages/harness/src/shared/tools/executionsDisplay.ts`: the
    `executions` root and the `current` alias, beside `EXECUTION_ROUTES` in
    `packages/harness/src/tools/ExecutionsTool.ts`).
-6. **The desktop renderer assigns a session to `<progress-app>` itself**
+7. **The desktop renderer assigns a session to `<progress-app>` itself**
    (`packages/desktop/src/renderer/main.ts`, `rerenderShell`) beside the
    kit's `assign` (`packages/texra/src/ui/progress/progressWebview.ts`); a
    fourth input would change both.
-7. Items 1 to 4 of the 2026-12-10 note stand.
+8. Items 1 to 4 of the 2026-12-10 note stand.
 
 ## Checked and left
 

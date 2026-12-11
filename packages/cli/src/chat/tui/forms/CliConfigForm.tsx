@@ -17,14 +17,12 @@ import { Effect, Result, Schema, SchemaAST } from 'effect';
 import { useInput } from 'ink';
 import { useState } from 'react';
 
+import { apiKeyOrigins } from '@texra-ai/llm';
 import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import type { SelectItem } from '@cli/tui/ui/Select';
 import { tuiUi } from '@cli/chat/tui/hosts/tuiUiHost';
-import {
-  commitProviderKey,
-  providerKeyRows,
-} from '@texra/controllers/settingsView/providerKeyActions';
+import { commitProviderKey } from '@texra/controllers/settingsView/providerKeyActions';
 import { SettingsRequestFailed } from '@texra/controllers/settingsView/settingsHostBindings';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import { applyStateSettingUpdate } from '@texra/controllers/settingsView/stateSettingWrite';
@@ -419,7 +417,7 @@ export interface CliConfigFormProps {
 export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
   const apiKeys = useAsyncResource({
-    load: () => providerKeyRows(roots),
+    load: () => Effect.flatMap(Secrets, apiKeyOrigins),
     onError: props.onError,
   });
 
@@ -476,12 +474,8 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
           onSave={(provider, key) =>
             Effect.gen(function* () {
               yield* commitProviderKey(tuiUi, roots, provider, key);
-              apiKeys.setData((current) =>
-                current?.map((row) =>
-                  row.provider === provider
-                    ? { ...row, status: 'secret' as const }
-                    : row,
-                ),
+              apiKeys.setData(
+                (current) => current && { ...current, [provider]: 'secret' },
               );
               yield* apiKeys.refresh();
             })
