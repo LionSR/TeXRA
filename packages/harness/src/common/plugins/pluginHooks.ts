@@ -324,11 +324,7 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
               extendEnv: false,
               detached: true,
             }),
-            {
-              input,
-              timeout: `${hook.timeoutSeconds} seconds`,
-              drainGrace: STDIO_GRACE,
-            },
+            { input, drainGrace: STDIO_GRACE },
           );
           const exited = (exitCode: number | null, cut: boolean) =>
             ({ kind: 'exited', exitCode, stdout, stderr, cut }) as const;
@@ -358,6 +354,12 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
           }
         }),
       ),
+      // The deadline covers the whole hook, its data folder and its spawn
+      // included; interrupting the runner kills the hook's process group.
+      Effect.timeoutOrElse({
+        duration: `${hook.timeoutSeconds} seconds`,
+        orElse: () => Effect.succeed<HookRun>({ kind: 'timeout' }),
+      }),
       Effect.catch((error) => Effect.succeed(unstartable(error))),
     );
   const durationMs = (yield* Clock.currentTimeMillis) - started;
