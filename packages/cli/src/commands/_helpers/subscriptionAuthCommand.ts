@@ -14,10 +14,11 @@ import {
 import type { LoginTransport } from '@cli/runtime/models/loginOptions';
 import {
   signOutReport,
-  subscriptionProvider,
+  subscriptionAuthStatus,
   type SubscriptionAccount,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
+import { subscriptionAccountLabel } from '@texra/shared/model/subscriptionAuthStatus';
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 
 import { boolFlag, cliCommand } from './cliCommand';
@@ -61,7 +62,6 @@ interface DefineSubscriptionAuthCommandOptions {
 export function defineSubscriptionAuthCommand(
   options: DefineSubscriptionAuthCommandOptions,
 ) {
-  const provider = subscriptionProvider(options.providerId);
   const copy = SUBSCRIPTION_AUTH_COPY[options.providerId];
   /** Registered ndjson discriminator; the status record appends '-status'. */
   const ndjsonKind = `${options.providerId}-auth` as const;
@@ -142,15 +142,22 @@ export function defineSubscriptionAuthCommand(
   const status = {
     config: {},
     run: Effect.fn('subscriptionAuthCommand.run')(function* () {
-      yield* cliPlatform;
-      const statusResult = yield* withCliAuthError(provider.getStatus());
+      const services = yield* cliPlatform;
+      // The status every host's account surface shows: the session and
+      // whether the subscription is the preferred route.
+      const statusResult = yield* withCliAuthError(
+        subscriptionAuthStatus(options.providerId, services),
+      );
       if (!statusResult.ok) return CliExitCode.ModelOrNetworkError;
-      const { label, ...status } = statusResult.value;
+      const status = statusResult.value;
       yield* emitCliResult({
         json: status,
         ndjson: { kind: `${ndjsonKind}-status`, ...status },
         text: status.signedIn
-          ? ACCOUNT_OUTCOME.signedInAs(copy.label, label)
+          ? ACCOUNT_OUTCOME.signedInAs(
+              copy.label,
+              subscriptionAccountLabel(options.providerId, status),
+            )
           : ACCOUNT_OUTCOME.notSignedIn(copy.label),
       });
     }),
