@@ -18,7 +18,10 @@ import {
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { elidedNote } from '@shared/toolUse';
-import { BASH_BACKGROUND_LOG_CAP_CHARS } from '@tools/bashDelivery';
+import {
+  BASH_BACKGROUND_LOG_CAP_CHARS,
+  outputLines,
+} from '@tools/bashDelivery';
 import { executed } from '@tools/core/result';
 import type { LineRange } from '@tools/formatting';
 import { formatCount, formatResultCount } from '@utils/text/stringUtils';
@@ -32,14 +35,6 @@ const OUTPUT_MAX_LINES = 1_000;
 
 /** Marks a projected line that the command wrote to stderr. */
 const OUTPUT_STDERR_PREFIX = 'err: ';
-
-/**
- * Line break in captured terminal output. A bare CR counts: progress bars
- * (curl, pip, docker) redraw with `\r` and no newline, so splitting on LF
- * alone would collapse a whole build's progress into one enormous "line" and
- * hand the caller the entire log however small the requested window was.
- */
-const OUTPUT_LINE_BREAK = /\r\n|\r|\n/;
 
 interface ProcessOutputProjection {
   readonly lines: readonly string[];
@@ -65,10 +60,7 @@ function projectProcessOutput(
   let pendingStream: ProcessOutputStream | undefined;
 
   const emitText = (text: string, stderr: boolean): void => {
-    // A trailing break terminates the last line rather than opening an empty
-    // one; blank lines inside the text still survive the split.
-    const normalized = text.replace(/\r\n$|[\r\n]$/, '');
-    for (const line of normalized.split(OUTPUT_LINE_BREAK)) {
+    for (const line of outputLines(text)) {
       lines.push(stderr ? `${OUTPUT_STDERR_PREFIX}${line}` : line);
     }
   };
