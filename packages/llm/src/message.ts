@@ -30,6 +30,33 @@ const InputPartSchema = Schema.Union([
   ),
 ]);
 
+// The hosted clock and deadline belong to the reasoning history. Replaying
+// them in order preserves the cutoff when a stored response is unavailable.
+export const ResponsesTimingSchema = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal('reasoning_deadline'),
+    id: Schema.NonEmptyString,
+    deadline: Schema.NonEmptyString,
+    reason: Schema.Literals(['activated', 'turn_start', 'updated']),
+  }),
+  Schema.Struct({
+    type: Schema.Literal('current_time_reminder'),
+    id: Schema.NonEmptyString,
+    current_time: Schema.NonEmptyString,
+  }),
+  Schema.Struct({
+    type: Schema.Literal('clock_call'),
+    id: Schema.NonEmptyString,
+    call_id: Schema.NonEmptyString,
+  }),
+  Schema.Struct({
+    type: Schema.Literal('clock_call_output'),
+    id: Schema.NonEmptyString,
+    call_id: Schema.NonEmptyString,
+    output: Schema.NonEmptyString,
+  }),
+]);
+
 const EvidenceStatusSchema = Schema.Literals(['completed', 'incomplete']);
 const MessagePartSchema = Schema.Struct({
   kind: Schema.Literal('message'),
@@ -84,6 +111,10 @@ const OutputPartSchema = Schema.Union([
           signature: Schema.NonEmptyString,
         }),
         Schema.Struct({
+          kind: Schema.Literal('openai-responses-timing'),
+          item: ResponsesTimingSchema,
+        }),
+        Schema.Struct({
           kind: Schema.Literal('openai-responses-reasoning'),
           itemId: Schema.NonEmptyString,
           // Missing, null and exact opaque bytes have distinct wire meanings.
@@ -105,11 +136,19 @@ const OutputPartSchema = Schema.Union([
 ]);
 
 export const ContentSchema = Schema.Array(OutputPartSchema);
+export function responseItemId({
+  evidence,
+}: typeof OutputPartSchema.Type): string | undefined {
+  if (evidence?.kind === 'openai-responses-timing') return evidence.item.id;
+  return evidence != null && 'itemId' in evidence ? evidence.itemId : undefined;
+}
+
 /** The protocol each kind of part evidence belongs to: a part carries it
  *  back only to the protocol that wrote it. */
 const EVIDENCE_PROTOCOL = Object.freeze({
   'google-interactions-thought-signature': 'google-interactions',
   'openai-responses-message': 'openai-responses',
+  'openai-responses-timing': 'openai-responses',
   'openai-responses-reasoning': 'openai-responses',
   'openai-responses-function-call': 'openai-responses',
   'anthropic-thinking-signature': 'anthropic-messages',
@@ -150,18 +189,22 @@ export function validateAssistantContent(
           'Signed thinking preserves one exact returned text field; redacted thinking keeps its content in provider evidence.',
       });
     }
-    if (
-      evidence != null &&
-      'itemId' in evidence &&
-      evidence.itemId !== undefined
-    ) {
-      if (itemIds.has(evidence.itemId)) {
+    const id = responseItemId(part);
+    if (id !== undefined) {
+      if (itemIds.has(id)) {
         issues.push({
-          path: ['content', index, 'evidence', 'itemId'],
+          path: [
+            'content',
+            index,
+            'evidence',
+            ...(evidence?.kind === 'openai-responses-timing'
+              ? ['item', 'id']
+              : ['itemId']),
+          ],
           issue: 'Provider item IDs must be distinct within one response.',
         });
       }
-      itemIds.add(evidence.itemId);
+      itemIds.add(id);
     }
     if (part.kind !== 'local-call') continue;
     if (ids.has(part.providerCallId)) {

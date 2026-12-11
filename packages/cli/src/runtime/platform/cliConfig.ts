@@ -56,7 +56,7 @@ export const unknownCliModelMessage = (model: string): string =>
 
 /**
  * The model string a CLI argument names: a model reference with optional
- * `@effort`/`+pro` as given, or an unambiguous spelling of a model's API id or label
+ * `@effort`/`+mode` as given, or an unambiguous spelling of a model's API id or label
  * (`grok-4.7`, `Opus 5.5`).
  */
 export function resolveKnownCliModelId(model: string): string | undefined {

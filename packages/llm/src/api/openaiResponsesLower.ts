@@ -130,6 +130,10 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
           break;
         }
         case 'reasoning': {
+          if (part.evidence?.kind === 'openai-responses-timing') {
+            input.push(part.evidence.item);
+            break;
+          }
           if (part.evidence?.kind !== 'openai-responses-reasoning') {
             return yield* invalidRequest(
               'Responses reasoning requires its original provider evidence.',

@@ -328,7 +328,7 @@ inside model access.
 
 ```ts
 interface BoundModel extends Binding {
-  /** The run's model string (`provider/id[@effort][+pro]`), as its rows name it. */
+  /** The run's model string (`provider/id[@effort][+mode]`), as its rows name it. */
   readonly modelId: string;
   /** The catalog entry the model string names, before any route's overlay:
    *  the id and list prices the usage log reports each call under. */

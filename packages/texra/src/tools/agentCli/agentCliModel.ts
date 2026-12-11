@@ -75,6 +75,12 @@ export function selectAgentCliModel(
         `Unknown model "${id}" for ${rule.cli}: expected a model reference such as provider/id, optionally with @effort.`,
       ),
     );
+  if (selection.request.mode === 'persistent')
+    return Effect.fail(
+      new ToolError(
+        'Persistent reasoning requires the direct OpenAI Responses API.',
+      ),
+    );
   if (!rule.eligible(selection.config))
     return Effect.fail(
       new ToolError(

@@ -16,9 +16,10 @@ TeXRA connects directly to models from Anthropic, OpenAI, Google, DeepSeek, Moon
 
 - `@effort` to set the reasoning effort: `@low`, `@medium`, `@high`, `@xhigh`, or `@max` (for example `anthropic/claude-opus-5-5@high`); a few models, such as Muse Spark, also accept `@minimal`
 - `@none` to turn thinking off, on models that allow it (for example `deepseek/deepseek-v4-pro@none`)
+- `+persistent` for GPT-6.3 Astra with an OpenAI API key. Omit `@effort`.
 - `+pro` to run an OpenAI model in pro reasoning mode (for example `openai/gpt-6.1-sol+pro`)
 
-Thinking and non-thinking variants of a model share a single entry. When no `@effort` suffix is given, TeXRA uses the last effort level selected for that model in the model picker, defaulting to **medium**. Effort levels are saved per model, so returning to a model restores its last-used level. If a model does not support the requested level, TeXRA uses the nearest supported level (rounding up on a tie, so `medium` on a model offering only `low`, `high`, and `max` runs at `high`) and records the adjustment in the run log. The CLI's `--model` flag and `texra models show` also accept a bare API ID or label when unambiguous (`claude-opus-5-5`, `Opus 5.5`, or `opus55`), whereas `.texra/config.json` requires the full `provider/id` reference.
+Thinking and non-thinking variants of a model share a single entry. Outside persistent mode, when no `@effort` suffix is given, TeXRA uses the last effort level selected for that model in the model picker, defaulting to **medium**. Effort levels are saved per model, so returning to a model restores its last-used level. If a model does not support the requested level, TeXRA uses the nearest supported level (rounding up on a tie, so `medium` on a model offering only `low`, `high`, and `max` runs at `high`) and records the adjustment in the run log. The CLI's `--model` flag and `texra models show` also accept a bare API ID or label when unambiguous (`claude-opus-5-5`, `Opus 5.5`, or `opus55`), whereas `.texra/config.json` requires the full `provider/id` reference.
 
 ## Anthropic models
 
@@ -51,6 +52,10 @@ TeXRA's reasoning-effort selector maps to Anthropic's effort levels automaticall
 | `openai/gpt-6.1-sol`   | Agentic coding (default & Codex)   | $$$  | Fast  |
 | `openai/gpt-6.1-terra` | Lower-cost reasoning               | $$   | Fast  |
 | `openai/gpt-6-luna`    | Budget reasoning                   | $    | Fast  |
+
+[GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) (`openai/gpt-6.3-astra`) costs $8 per million input tokens and $40 per million output tokens at standard short-context rates. Choose `@low` through `@max` for fixed effort.
+
+For [persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) (beta), use `texra chat --model=openai/gpt-6.3-astra+persistent`. This uses your **OpenAI API key** even if you have a ChatGPT subscription. It ignores saved effort preferences and can consume substantially more tokens. OpenAI sets a 24-hour deadline that includes time waiting for tools. TeXRA preserves it across tool calls and stops on expiry. Keep the client running. Local limits and network timeouts still apply.
 
 GPT-6.2 Astra (`openai/gpt-6.2-astra`, $8 / $40 per 1M tokens) and GPT-6 Astra (`openai/gpt-6-astra`, $10 / $50) are OpenAI's flagship models for complex end-to-end tasks; both support reasoning effort up to `@max`. GPT-6 Astra is also available in Codex for Pro, Enterprise, and Business Premium subscribers. Note the long-context pricing across the GPT-6 series: prompts above 272K input tokens bill at 2x input/cache and 1.5x output for the full request.
 

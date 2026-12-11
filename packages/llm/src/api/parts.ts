@@ -10,6 +10,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { Predicate } from 'effect';
 
 // Local imports - canonical model contract
+import { responseItemId } from '../message.js';
 import type { ResolvedTurn, TurnResult } from '../turn.js';
 
 /** One canonical content part of a completed turn. */
@@ -80,22 +81,18 @@ export type Slot = {
   streamedArguments: boolean;
 };
 
-const itemId = (part: Part) =>
-  part.evidence != null && 'itemId' in part.evidence
-    ? part.evidence.itemId
-    : undefined;
 const callOf = (part: Part) =>
   part.kind === 'local-call' ? [part.providerCallId, part.name] : [];
 
 /** How a provider names a part: its item id, else its call id. */
 export const keyOf = (part: Part): string | undefined =>
-  itemId(part) ?? callOf(part)[0];
+  responseItemId(part) ?? callOf(part)[0];
 
 /** The same provider item: its kind, item id and call identity agree. */
 export const sameIdentity = (left: Part, right: Part): boolean =>
   isDeepStrictEqual(
-    [left.kind, itemId(left), ...callOf(left)],
-    [right.kind, itemId(right), ...callOf(right)],
+    [left.kind, responseItemId(left), ...callOf(left)],
+    [right.kind, responseItemId(right), ...callOf(right)],
   );
 
 /**

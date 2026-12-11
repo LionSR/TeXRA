@@ -168,6 +168,20 @@ export function configurationFor(spec: BindSpec): Result.Result<
       );
     reasoning = chosen.success;
   }
+  if (
+    reasoning.mode === 'persistent' &&
+    (!config.modes?.includes('persistent') ||
+      route.kind !== 'api-key' ||
+      reasoning.effort !== null ||
+      !reasoning.thinking)
+  )
+    return Result.fail(
+      new ModelError({
+        kind: 'invalid-request',
+        message:
+          'Persistent reasoning requires a supported API model with no fixed effort.',
+      }),
+    );
   const options: Options = {
     maxOutputTokens: config.maxOutputTokens,
     reasoning,
