@@ -72,6 +72,15 @@ export function relativeWithin(
 }
 
 /**
+ * True if `a` and `b` name the same path under this platform's path rules:
+ * both resolved, and compared without case on Windows (`path.relative`
+ * folds case there).
+ */
+export function isSamePath(a: string, b: string): boolean {
+  return path.relative(a, b) === '';
+}
+
+/**
  * True if `target` is a strict descendant of `base` (excludes `target === base`).
  */
 export function isStrictlyWithin(base: string, target: string): boolean {
