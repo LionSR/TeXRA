@@ -285,7 +285,7 @@ export class ToolEditApprovalController {
               this.options.host.showDiff(entry.preview),
             );
           case 'previewProposed':
-            return isLatexFile(entry.request.path)
+            return isLatexFile(entry.preview.request.path)
               ? previewProposedLatex(entry, this.buildDisplayFor(entry))
               : Effect.uninterruptible(
                   this.options.host.openProposed(entry.preview),
@@ -363,9 +363,7 @@ export class ToolEditApprovalController {
         scope,
         preview,
         applied,
-        request: { path: pending.payload.data.path, roots },
-        originalContent: content.originalContent,
-        proposedContent: content.proposedContent,
+        roots,
         files,
         operation: yield* Semaphore.make(1),
         onError: (message) => this.tell('error', message),
@@ -387,7 +385,7 @@ export class ToolEditApprovalController {
     return readBack(
       this.options.host,
       entry.preview,
-      entry.proposedContent,
+      entry.preview.request.proposedContent,
     ).pipe(
       Effect.flatMap((content) => this.decide(entry.pending, grant, content)),
       Effect.andThen(Ref.set(entry.applied, true)),

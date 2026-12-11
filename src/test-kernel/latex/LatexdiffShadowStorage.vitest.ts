@@ -71,17 +71,8 @@ describe('latexdiff shadow output', () => {
             kind: 'external',
             absolutePath: path.join(sourceDir, 'revised.tex'),
           },
-          {
-            roots,
-            cwd: roots.workspace,
-            outputPath: path.join(
-              tempDir,
-              'executions',
-              'run-1',
-              'diff',
-              'revised_diff.tex',
-            ),
-          },
+          roots,
+          path.join(tempDir, 'executions', 'run-1', 'diff', 'revised_diff.tex'),
         ).pipe(Effect.provide(tool.layer)),
       );
 
@@ -139,7 +130,8 @@ describe('latexdiff shadow output', () => {
       yield* latexdiff(
         { kind: 'external', absolutePath: path.join(sourceDir, 'base.tex') },
         { kind: 'external', absolutePath: path.join(sourceDir, 'revised.tex') },
-        { roots, cwd: roots.workspace, outputPath },
+        roots,
+        outputPath,
       ).pipe(Effect.provide(tool.layer));
 
       const diff = yield* Effect.promise(() => readFile(outputPath, 'utf8'));
@@ -182,13 +174,16 @@ describe('latexdiff shadow output', () => {
 
       yield* runLatexdiff(
         {
-          request: { path: path.join(sourceDir, 'main.tex'), roots },
+          roots,
           preview: {
             originalPath: path.join(tempDir, 'absent-original.tex'),
             proposedPath: path.join(tempDir, 'absent-proposed.tex'),
+            request: {
+              path: path.join(sourceDir, 'main.tex'),
+              originalContent: document('old'),
+              proposedContent: document('new'),
+            },
           },
-          originalContent: document('old'),
-          proposedContent: document('new'),
           files: yield* Scope.Scope,
           operation: yield* Semaphore.make(1),
           onError: () => Effect.void,

@@ -197,27 +197,18 @@ const requireDocument = Effect.fn('latexdiff.requireDocument')(function* (
   }
 });
 
-/** Where a latexdiff runs and what it writes. */
-interface LatexdiffOptions {
-  /** The roots of the workspace being diffed: its settings answer for the
-   *  diff, never the calling fiber's. */
-  readonly roots: WorkspaceRoots;
-  /** Directory latexdiff runs in, named by the caller from the roots it
-   *  holds. */
-  readonly cwd: string | undefined;
-  /** The file the diff is written to: the caller names it, so it can
-   *  register the file's removal before the run starts. */
-  readonly outputPath: string;
-}
-
 /**
- * latexdiff of `revised` against `base`, cleaned up for compiling: the
- * absolute path of the diff `.tex` it wrote.
+ * latexdiff of `revised` against `base`, cleaned up for compiling and
+ * written to `outputPath`: the caller names the file, so it can register
+ * the file's removal before the run starts. The diff runs in the workspace
+ * of `roots` and reads that workspace's settings, never the calling
+ * fiber's.
  */
 export const latexdiff = Effect.fn('latexdiff')(function* (
   base: FileLocation,
   revised: FileLocation,
-  options: LatexdiffOptions,
+  roots: WorkspaceRoots,
+  outputPath: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const [baseContent, revisedContent] = yield* Effect.all(
@@ -230,7 +221,7 @@ export const latexdiff = Effect.fn('latexdiff')(function* (
   yield* requireDocument(base.absolutePath, baseContent);
   yield* requireDocument(revised.absolutePath, revisedContent);
 
-  const flags = yield* markupFlags(options.roots);
+  const flags = yield* markupFlags(roots);
   const stdout = yield* runWithFlattenFallback(
     (flatten) => [
       ...(flatten ? ['--flatten'] : []),
@@ -241,17 +232,15 @@ export const latexdiff = Effect.fn('latexdiff')(function* (
       base.absolutePath,
       revised.absolutePath,
     ],
-    options.roots,
-    options.cwd,
+    roots,
+    roots.workspace,
   );
 
-  const diffPath = options.outputPath;
-  yield* fs.makeDirectory(path.dirname(diffPath), { recursive: true });
-  yield* fs.writeFileString(diffPath, cleanDiff(stdout, revisedContent));
+  yield* fs.makeDirectory(path.dirname(outputPath), { recursive: true });
+  yield* fs.writeFileString(outputPath, cleanDiff(stdout, revisedContent));
   yield* Effect.logDebug(
-    `latexdiff wrote ${diffPath} for ${base.absolutePath} -> ${revised.absolutePath}`,
+    `latexdiff wrote ${outputPath} for ${base.absolutePath} -> ${revised.absolutePath}`,
   );
-  return diffPath;
 });
 
 const DISPLAY_MATH_ENVIRONMENTS = [

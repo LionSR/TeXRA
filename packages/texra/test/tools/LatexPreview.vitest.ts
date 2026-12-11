@@ -25,20 +25,20 @@ describe('previewProposedLatex', () => {
 
       yield* previewProposedLatex(
         {
-          request: {
-            path: 'paper.tex',
-            roots: createFakeWorkspaceRoots(
-              { workspaceRoot: workspace },
-              {},
-              workspace,
-            ),
-          },
+          roots: createFakeWorkspaceRoots(
+            { workspaceRoot: workspace },
+            {},
+            workspace,
+          ),
           preview: {
             originalPath: path.join(workspace, 'paper.tex'),
             proposedPath: path.join(workspace, 'proposed.tex'),
+            request: {
+              path: 'paper.tex',
+              originalContent: 'a',
+              proposedContent: 'b',
+            },
           },
-          originalContent: 'a',
-          proposedContent: 'b',
           files,
           operation: yield* Semaphore.make(1),
           onError: (message) => Effect.sync(() => errors.push(message)),
