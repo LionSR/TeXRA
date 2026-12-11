@@ -28,9 +28,8 @@ anonymous data goes to its own table.
   at cost 0 from the function's own llm-zoo pin, which stays at 2.0.
 - `log-usage`: the bearer token must authenticate (else 401) and the install
   header is never read.
-- The sign-in system is gone, so `log-usage` is a legacy path that shrinks to
-  nothing; delete it, and the legacy tables, when the owner retires old
-  releases.
+- The released 0.40 client uses `log-usage` and the editor OAuth `auth-bridge`.
+  The current app sends usage to `log-usage-v2`.
 
 ## Why a separate append-only table
 
@@ -56,68 +55,22 @@ anonymous data goes to its own table.
   subscription_usage_logs split (the route is the `usage_route` column). An
   optional reporting view over `install_usage_logs` is not included.
 
-## SQL
+## Schema and deployment
 
-- `docs/supabase/install-usage-logs.sql`: the additive migration (table, unique
-  constraint, index, RLS with no policies). Apply first.
-- `docs/supabase/install-usage-logs-retire-legacy.sql`: a LATER step, in one
-  transaction. It archives the install rows the combined function left in
-  `usage_logs` / `subscription_usage_logs` into `install_usage_logs_archive`, deletes
-  them from the old tables, drops the `*_one_owner` checks, the `*_install_*`
-  indexes and the `install_id` columns, restores `user_id SET NOT NULL`, and
-  restores the two original upsert bodies (inlined at the end of the file).
-  Run it as the second half of deploy step 4, after the JWT-only redeploy of
-  `log-usage`. Do not run it earlier: the live
-  combined function (v36) still writes install rows into the legacy tables and
-  depends on those columns.
+For a new environment, apply [the install usage schema](./install-usage-logs.sql)
+before deploying `log-usage-v2`. Deploy the function with `--no-verify-jwt` so
+its install ID check can handle unauthenticated requests. On an existing
+environment, inspect the schema and deployed function version before applying
+SQL or redeploying. A function rollback uses its previous deployed revision.
 
-Neither file has been applied; nothing in this change touches the database or
-the live functions.
+## Completed cutover
 
-## Status (2026-10-03)
-
-All four steps are done on the live project except the client release: the
-additive SQL, `log-usage-v2` (v1, write smoke test passed), `log-usage`
-redeployed JWT-only (v37), and the retire-legacy SQL (873 dev-build rows
-archived into `install_usage_logs_archive`, legacy tables back to
-`user_id NOT NULL`). `log-usage` serves released clients (login JWT) and
-`log-usage-v2` serves the anonymous client. Remote-agents functions stay live
-for previous versions; they are not part of this change.
-
-## Deploy order
-
-Until step 4 the live `log-usage` (the combined version, v36: JWT or install
-header) keeps working for every client.
-
-1. Apply `install-usage-logs.sql` (additive).
-2. Deploy `log-usage-v2` from a clean checkout:
-   `supabase functions deploy log-usage-v2 --no-verify-jwt --use-api --project-ref jntubmcgbhwtcktubelv`.
-   `--no-verify-jwt` is required: without it the gateway rejects requests that
-   carry no `Authorization` header before the function runs. Then smoke test
-   `/functions/v1/log-usage-v2` with a throwaway UUID (no credentials beyond
-   the public function URL):
-   `curl -i -X POST "$URL/functions/v1/log-usage-v2" -H 'Content-Type: application/json' -H 'X-TeXRA-Install-Id: 00000000-0000-4000-8000-000000000001' -d '{"batchId":"<uuid>","entries":[{"timestamp":"<iso>","model":"x","provider":"x","inputTokens":1,"outputTokens":1,"listCost":0}]}'`
-   expects 200 `accepted: 1`; repeat for `deduplicated`; no header and a
-   malformed ID each expect 401. Then delete the test rows
-   (`DELETE FROM public.install_usage_logs WHERE install_id = '00000000-0000-4000-8000-000000000001'`).
-3. Ship the client pointing at `log-usage-v2` (`packages/texra/src/telemetry/UsageLogService.ts`).
-4. Only after a released client version uses v2 (the owner decides when), in
-   this order:
-   1. Redeploy `log-usage` JWT-only from this tree with the same flags
-      (`supabase functions deploy log-usage --no-verify-jwt --use-api --project-ref jntubmcgbhwtcktubelv`),
-      so it serves old releases only. Anonymous clients that still post to
-      `log-usage` get a clean 401 from then on, and install rows stop landing in
-      the legacy tables.
-   2. Then run `install-usage-logs-retire-legacy.sql`. Running it first would
-      drop `install_id` and restore `user_id NOT NULL` under the live combined
-      function, which would 500 on any install request until the redeploy.
-
-## Rollback
-
-Redeploy the previous revision of the affected function. The new table is
-additive and can stay; drop it only after deleting its rows is acceptable.
-After step 4, rolling `log-usage` back to the combined version would need the
-install columns and RPC bodies restored first.
+On October 3, 2026, the production project applied the install usage schema,
+deployed `log-usage-v2`, and returned `log-usage` to JWT-only v37. The
+[archived cutover SQL](./archive/install-usage-logs-retire-legacy.sql) moved
+873 development-build rows into `install_usage_logs_archive` and restored the
+account tables and upsert functions used by 0.40. It is the record of that
+one-time cutover.
 
 ## Open risks
 
