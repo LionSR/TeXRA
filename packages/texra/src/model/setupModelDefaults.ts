@@ -22,7 +22,7 @@ export const SETUP_MODEL_BY_PROVIDER: Readonly<
   minimax: 'minimax/MiniMax-M3',
   glm: 'glm/glm-5.3',
   meta: 'meta/muse-spark-1.3',
-  kimiCode: 'moonshot/kimi-k3',
+  kimiCode: 'moonshot/kimi-k3.1-pro',
 });
 
 /** Codex-eligible setup model used to prove ChatGPT subscription access. */

@@ -29,7 +29,7 @@
  *  - **dual-backend** models (`kimi3`) also exist on the Moonshot open
  *    platform; the coding endpoint serves them only with "Kimi Code
  *    subscription" on and a Kimi Code key stored, and their wire ID differs
- *    (`kimi-k3` becomes `k3`, see {@link KIMI_CODE_WIRE_MODEL_IDS}).
+ *    (for example `kimi-k3.1-pro` becomes `k3.1-pro`).
  */
 import { Array as Arr, Option, absurd } from 'effect';
 import { ModelProvider, type ModelConfig, type ReasoningMode } from 'llm-zoo';
@@ -391,12 +391,14 @@ export function decideModelRoute(
  */
 const KIMI_CODE_WIRE_MODEL_IDS: Readonly<Record<string, string>> = {
   'kimi-k3': 'k3',
+  'kimi-k3.1-pro': 'k3.1-pro',
+  'kimi-k3.1-pro-highspeed': 'k3.1-pro-highspeed',
 };
 
 /**
  * Conservative context budget on the coding endpoint: the Moderato tier serves
- * 256K; only Allegretto+ unlocks 1M on `k3`. The open-platform registry entry
- * advertises the full 1M, so cap it here: overstating the window breaks
+ * 256K for K3 and K3.1 Pro. The open-platform registry entries
+ * advertise the full 1M, so cap them here: overstating the window breaks
  * compaction budgets for Moderato members.
  */
 const KIMI_CODE_SUBSCRIPTION_CONTEXT_WINDOW = 262_144;

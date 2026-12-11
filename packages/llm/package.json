@@ -60,7 +60,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.20.0",
     "@google/genai": "3.9.0",
-    "llm-zoo": "4.8.0",
+    "llm-zoo": "4.9.0",
     "ws": "8.23.1"
   },
   "peerDependencies": {
