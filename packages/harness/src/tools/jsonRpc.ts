@@ -29,7 +29,6 @@ import {
   type Duration,
   Effect,
   Exit,
-  Fiber,
   HashMap,
   Option,
   type PlatformError,
@@ -44,7 +43,8 @@ import type { ChildProcessSpawner } from 'effect/process';
 
 import { withLogChannel } from '@logger/effectLog';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { appendHead, appendTail } from '@utils/text/appendTail';
+import { keepStderrTail } from '@utils/system/execUtils';
+import { appendHead } from '@utils/text/appendTail';
 
 const CHANNEL = 'JsonRpcConnection';
 
@@ -469,18 +469,10 @@ export const connectJsonRpcProcess = Effect.fn('JsonRpc.process')(function* (
   handle: ChildProcessSpawner.ChildProcessHandle,
   options: JsonRpcProcessOptions,
 ) {
-  const tail = yield* Ref.make('');
-  const stderrRead = yield* Effect.forkScoped(
-    handle.stderr.pipe(
-      Stream.decodeText(),
-      Stream.runForEach((text) =>
-        Effect.andThen(
-          options.onStderr(text),
-          Ref.update(tail, (current) =>
-            appendTail(current, text, options.stderrTailLimit),
-          ),
-        ),
-      ),
+  const stderr = yield* keepStderrTail(handle.stderr, options.stderrTailLimit);
+  yield* Effect.forkScoped(
+    stderr.stream.pipe(
+      Stream.runForEach(options.onStderr),
       Effect.ignore({
         log: 'Warn',
         message:
@@ -501,10 +493,10 @@ export const connectJsonRpcProcess = Effect.fn('JsonRpc.process')(function* (
   yield* Effect.forkScoped(
     Effect.gen(function* () {
       const exit = yield* Effect.result(handle.exitCode);
-      yield* Effect.all([inputEnded, Fiber.await(stderrRead)], {
+      yield* Effect.all([inputEnded, stderr.ended], {
         concurrency: 'unbounded',
       }).pipe(Effect.timeoutOption(options.drainTimeout));
-      yield* connection.close(yield* options.end(exit, yield* Ref.get(tail)));
+      yield* connection.close(yield* options.end(exit, yield* stderr.tail));
       yield* Deferred.succeed(exited, exit);
     }),
   );

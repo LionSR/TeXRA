@@ -2,10 +2,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import {
+  Deferred,
   Duration,
   Effect,
   Fiber,
   Option,
+  Ref,
   Result,
   Schema,
   Stream,
@@ -18,6 +20,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import { inheritedEnv } from '@utils/system/envFlags';
 import { IS_WINDOWS, withCommandDirs } from '@utils/system/platformPaths';
 import { argvCommand } from '@utils/system/windowsCommandLine';
+import { appendTail } from '@utils/text/appendTail';
 import type {
   ChildProcessHandle,
   ChildProcessSpawner,
@@ -536,6 +539,33 @@ export const executeOutsideProject = Effect.fn('executeOutsideProject')(
     return yield* execute(command, { ...options, cwd: os.tmpdir() }, null);
   },
 );
+
+/**
+ * A long-lived child's stderr, decoded and passed on as it is read, with its
+ * last `limit` characters kept for the report of its exit: `tail` reads
+ * them, and `ended` waits for the stream to end, however it ends. Whoever
+ * reads `stream` drains it; the exit's report waits on `ended` for as long
+ * as it allows a descendant holding the pipe.
+ */
+export const keepStderrTail = <E>(
+  stderr: Stream.Stream<Uint8Array, E>,
+  limit: number,
+) =>
+  Effect.gen(function* () {
+    const tail = yield* Ref.make('');
+    const ended = yield* Deferred.make<void>();
+    return {
+      stream: stderr.pipe(
+        Stream.decodeText(),
+        Stream.tap((text) =>
+          Ref.update(tail, (current) => appendTail(current, text, limit)),
+        ),
+        Stream.ensuring(Deferred.succeed(ended, undefined)),
+      ),
+      tail: Ref.get(tail),
+      ended: Deferred.await(ended),
+    };
+  });
 
 /**
  * Run the version command `command` outside any project, quietly and for at

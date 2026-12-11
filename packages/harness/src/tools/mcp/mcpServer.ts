@@ -23,7 +23,6 @@
  * the failure in its transcript.
  */
 import {
-  Deferred,
   Duration,
   Effect,
   Exit,
@@ -60,9 +59,9 @@ import { inheritedEnv } from '@utils/system/envFlags';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 import { isPathName, withCommandDirs } from '@utils/system/platformPaths';
 import { argvCommand } from '@utils/system/windowsCommandLine';
+import { keepStderrTail } from '@utils/system/execUtils';
 import { truncatedHexId } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { appendTail } from '@utils/text/appendTail';
 
 const CHANNEL = 'mcp';
 
@@ -220,35 +219,24 @@ const stderrLogging = Effect.fn('stderrLogging')(function* (server: string) {
   const logging = ChildProcessSpawner.make((command) =>
     Effect.gen(function* () {
       const handle = yield* spawner.spawn(command);
-      const drained = yield* Deferred.make<void>();
-      let tail = '';
+      const stderr = yield* keepStderrTail(handle.stderr, STDERR_TAIL_LIMIT);
       yield* Effect.forkScoped(
         Effect.gen(function* () {
           const code = yield* Effect.orElseSucceed(
             handle.exitCode,
             () => 'unknown' as const,
           );
-          yield* Deferred.await(drained).pipe(
-            Effect.timeoutOption(STOP_TIMEOUT),
-          );
-          if (!stopped && tail.trim())
+          yield* stderr.ended.pipe(Effect.timeoutOption(STOP_TIMEOUT));
+          const tail = (yield* stderr.tail).trim();
+          if (!stopped && tail)
             yield* Effect.logWarning(
-              `MCP server "${server}" exited (code ${code}); its stderr:\n${tail.trim()}`,
+              `MCP server "${server}" exited (code ${code}); its stderr:\n${tail}`,
             ).pipe(withLogChannel(CHANNEL));
         }),
       );
       return ChildProcessSpawner.makeHandle({
         ...handle,
-        stderr: handle.stderr.pipe(
-          Stream.decodeText(),
-          Stream.tap((chunk) =>
-            Effect.sync(() => {
-              tail = appendTail(tail, chunk, STDERR_TAIL_LIMIT);
-            }),
-          ),
-          Stream.encodeText,
-          Stream.ensuring(Deferred.succeed(drained, undefined)),
-        ),
+        stderr: stderr.stream.pipe(Stream.encodeText),
       });
     }),
   );
