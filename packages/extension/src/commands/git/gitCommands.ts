@@ -92,7 +92,6 @@ const promptGitMissing = Effect.fnUntraced(function* () {
   yield* Effect.logError(message).pipe(withLogChannel(CHANNEL));
   const selected = yield* announce(
     vscodeUi.ask('error', message, { items: actions }),
-    undefined,
   );
   if (selected === 'Copy Command' && command) {
     yield* copyText(command).pipe(
@@ -164,7 +163,6 @@ const presentCloneOutcome = Effect.fn('gitCommands.presentCloneOutcome')(
       vscodeUi.ask(notice.level, message, {
         items: notice.links.map((link) => link.label),
       }),
-      undefined,
     );
     const link = notice.links.find(({ label }) => label === picked);
     if (link) yield* openUrl(link.url);
