@@ -192,8 +192,9 @@ type ProcessEnd =
 /** What one run of a child process read, and how it ended. */
 interface ProcessRun {
   readonly end: ProcessEnd;
-  /** What was read of stdout, untrimmed; partial when the run did not end
-   *  by an exit, and empty when `onOutput` took the output. */
+  /** What was read of stdout, untrimmed: complete only when it ended
+   *  `Exited` (an `OutputHeld` child exited with its output still open),
+   *  and empty when `onOutput` took the output. */
   readonly stdout: string;
   /** Read as `stdout` is. */
   readonly stderr: string;
