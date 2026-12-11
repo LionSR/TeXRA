@@ -35,8 +35,10 @@ as `() => void`. A form commits its selection through its own effect
 the callback only closes the one foreground form slot.
 
 So both the generic and the result were overexposure. Dropped: `onDone` is
-now the `() => void` the slot already treated it as, and the five adapters and
-the four `bindSelection` call sites pass no argument. The selection `value`
+now the `() => void` the slot already treated it as, and the twelve adapter
+call sites (eight in `registerBuiltins.tsx`, four in
+`modelAccessContribution.tsx`, across ten adapter components) and the four
+`bindSelection` call sites pass no argument. The selection `value`
 stays where it is read — the bound action and the busy title. One commit.
 
 ### A tool-availability check runs under the one probe context
