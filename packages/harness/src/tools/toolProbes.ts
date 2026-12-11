@@ -66,7 +66,7 @@ export type ToolProbeInputs = Pick<WorkspaceRoots, 'workspace' | 'config'>;
  * check returns availability and its dashboard explanation from the same
  * observations. The availability layer owns caching, refresh and deadlines.
  */
-export interface ToolAvailabilityChecks<R = ToolProbeServices> {
+export interface ToolAvailabilityChecks {
   /**
    * Check the asking workspace and return its availability with an optional
    * short badge and explanation. A failed optional detail belongs here:
@@ -79,7 +79,7 @@ export interface ToolAvailabilityChecks<R = ToolProbeServices> {
       readonly statusDetail?: string;
     },
     ToolProbeError,
-    R
+    ToolProbeServices
   >;
   /**
    * The secret-store keys this plugin's answer reads. A committed write to any

@@ -90,10 +90,10 @@ export function modelAccessContribution(): {
           }
           // The key form takes the slot this form leaves; closing first keeps
           // `takeActiveForm` from requeueing this form behind it.
-          props.onDone(undefined);
+          props.onDone();
           openRegisteredCliSlashForm(key);
         }}
-        onCancel={() => props.onDone(undefined)}
+        onCancel={() => props.onDone()}
       />
     );
   }
@@ -113,13 +113,13 @@ export function modelAccessContribution(): {
         onSave={(provider, apiKey) =>
           applyCliProviderApiKey(context.stores, provider, apiKey)
         }
-        onDone={(provider, modelNotice) => {
+        onDone={(_provider, modelNotice) => {
           // The shared key action posts the "key has been set" notice on
           // every host; only the coding-plan tip is this surface's to write.
           if (modelNotice) appendLocalNotice(modelNotice);
-          props.onDone(provider);
+          props.onDone();
         }}
-        onCancel={() => props.onDone(undefined)}
+        onCancel={() => props.onDone()}
       />
     );
   }

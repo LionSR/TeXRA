@@ -15,10 +15,11 @@ import type {
 export type SlashCommandCategory = 'session' | 'configuration' | 'account';
 
 /** A structured-form component renders inline when the user picks a slash
- *  command that declares one (e.g. `/login`). Calls `onDone(result)` to
- *  commit the user's selection or `onDone(undefined)` on cancel. */
-export interface SlashFormProps<T = unknown> {
-  readonly onDone: (result: T | undefined) => void;
+ *  command that declares one (e.g. `/login`). A form commits its selection
+ *  through its own effect; `onDone` only gives the slot up, on success or on
+ *  cancel alike. */
+export interface SlashFormProps {
+  readonly onDone: () => void;
   readonly onPersist?: () => void;
   readonly echoOnPersist: boolean;
   readonly availableRows: number;

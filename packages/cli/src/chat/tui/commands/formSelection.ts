@@ -66,7 +66,7 @@ export function bindSelection<T>(
       const close = (): void => {
         if (!currentProgress()) return;
         formProgress.set(undefined);
-        onDone(value);
+        onDone();
       };
       // The running submission IS the forked fiber below, so Escape
       // interrupts it instead of detaching from a promise that keeps running.
@@ -74,7 +74,7 @@ export function bindSelection<T>(
         if (!currentProgress()) return;
         actionFiber.interruptUnsafe();
         formProgress.set(undefined);
-        onDone(value);
+        onDone();
       };
       const title = busyTitle?.(value) ?? 'Working';
       const archiveCopyable = (): void => {
@@ -170,7 +170,7 @@ export function bindSelection<T>(
 
     if (echoOnPersist) onPersist?.();
     if (completion === 'beforeAction') {
-      onDone(value);
+      onDone();
     }
 
     chat.fork(
@@ -186,7 +186,7 @@ export function bindSelection<T>(
         Effect.ensuring(
           Effect.sync(() => {
             if (completion === 'afterAction') {
-              onDone(value);
+              onDone();
             }
           }),
         ),
