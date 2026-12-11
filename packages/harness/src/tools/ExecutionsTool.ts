@@ -441,8 +441,8 @@ const waitOver = (
 };
 
 /**
- * Block until one of `ids` (every run launched here when it names none)
- * changes status, every one of them is over, the caller's run is sent a
+ * Block until one of `ids` (every run launched here when it names none; an
+ * id no run answers to is rejected) changes status, every one of them is over, the caller's run is sent a
  * follow-up (a child's report, a peer's reply, the user breaking the wait),
  * or `timeout` seconds elapse — whichever comes first. All are read off the
  * session's view stream against the view the wait started from: a status as
@@ -461,6 +461,15 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
 ) {
   const runs = yield* RunRegistry;
   const views = yield* SessionViewAccess;
+  if (ids?.length) {
+    // An id no run answers to, in the log or launched here, would read as
+    // over and end the wait at once.
+    const { runs: known } = yield* views.read([]);
+    const unknown = ids.find(
+      (id) => !known.has(id) && runs.get(id) === undefined,
+    );
+    if (unknown !== undefined) return yield* runNotFound(unknown);
+  }
   const candidates = ids?.length ? ids : runs.get().map((r) => r.runId);
   const initial = views.current();
   const pendingIds = [...new Set(candidates)].filter(
