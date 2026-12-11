@@ -46,7 +46,6 @@ import {
   selectedPanel,
   selectedSections,
   selectSettingsPage,
-  settingsSnapshotRevisions,
 } from './settingsState';
 
 registerTeXRAWebAwesomeIcons();
@@ -285,11 +284,7 @@ export class SettingsApp extends TexraSignalElement {
           return html`<slot name="appearance"></slot>`;
         if (section === 'approval') return html`<approval-tab></approval-tab>`;
         return section === 'git'
-          ? html`
-              <git-tab
-                .toggleDisabled=${settingsSnapshotRevisions.get()['git-author'] === undefined}
-              ></git-tab>
-            `
+          ? html`<git-tab></git-tab>`
           : html`<privacy-tab></privacy-tab>`;
     }
     // Exhaustiveness guard: `activePanel` is a `SettingsTabPanelName`, so every

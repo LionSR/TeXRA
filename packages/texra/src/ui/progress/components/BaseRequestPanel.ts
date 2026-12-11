@@ -52,9 +52,8 @@ import {
 } from '@ui/wa/splitButton';
 import {
   offeredGrant,
-  type AnsweredBy,
+  type PendingRequest,
   type RequestPayload,
-  type RunId,
   type RunView,
   type RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
@@ -96,19 +95,15 @@ export abstract class BaseRequestPanel<
     requestCardHostStyles,
   ];
 
-  @property({ attribute: false }) permission!: Extract<
-    RequestPayload,
-    { kind: K }
-  >;
+  /** The pending request, as the view holds it. */
+  @property({ attribute: false }) request!: PendingRequest & {
+    readonly payload: Extract<RequestPayload, { kind: K }>;
+  };
 
-  /** The asking run's id and the request's own, as the view's pending
-   *  request names them. */
-  @property({ attribute: false }) runId!: RunId;
-  @property({ attribute: false }) requestId!: string;
-
-  /** Who answers the request, as it opened (`PendingRequest.answeredBy`):
-   *  the grant the primary's ▾ menu offers, none for a person's. */
-  @property({ attribute: false }) answeredBy: AnsweredBy = 'person';
+  /** What the request asks. */
+  protected get permission(): Extract<RequestPayload, { kind: K }> {
+    return this.request.payload;
+  }
 
   /** The asking run, as the view holds it. */
   @property({ attribute: false }) run: RunView | null = null;
@@ -119,7 +114,9 @@ export abstract class BaseRequestPanel<
 
   /** What is entered on this card and not yet sent. */
   protected get draft(): RequestDraft {
-    return this.surface.requestDrafts.get(this.requestId) ?? EMPTY_DRAFT;
+    return (
+      this.surface.requestDrafts.get(this.request.requestId) ?? EMPTY_DRAFT
+    );
   }
 
   /** Store the card's draft; an empty one is none. */
@@ -127,7 +124,7 @@ export abstract class BaseRequestPanel<
     this.dispatchEvent(
       SessionUiEvents.surface({
         kind: 'requestDraft',
-        key: this.requestId,
+        key: this.request.requestId,
         draft: Object.keys(draft).length === 0 ? null : draft,
       }),
     );
@@ -168,7 +165,7 @@ export abstract class BaseRequestPanel<
    *  request on its run (`offeredGrant`). The delegated-work grant's scope
    *  names the edits and commands it also turns on. */
   protected get grant(): RunGrant | null {
-    const kind = offeredGrant(this, this.run);
+    const kind = offeredGrant(this.request, this.run);
     if (kind === null) return null;
     return {
       label: runGrantLabel(kind),
@@ -190,15 +187,7 @@ export abstract class BaseRequestPanel<
   /** Send a decision. The draft stays until the runtime accepts it
    *  (`applyRuntimeAnswer`), so a send that fails can be sent again. */
   protected emitAction(decision: SurfaceDecision): void {
-    const delivery = approvalDecisionDelivery(
-      {
-        runId: this.runId,
-        requestId: this.requestId,
-        payload: this.permission,
-        answeredBy: this.answeredBy,
-      },
-      decision,
-    );
+    const delivery = approvalDecisionDelivery(this.request, decision);
     if ('host' in delivery)
       this.dispatchEvent(SessionUiEvents.host(delivery.host));
     else this.sendRuntimeDecision(delivery.runtime);

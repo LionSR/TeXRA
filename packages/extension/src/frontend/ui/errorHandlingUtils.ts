@@ -20,13 +20,12 @@ import { ToolMissing } from '@texra/utils/system/toolChecks';
  */
 export function announce<A>(
   notice: Effect.Effect<A, { readonly message: string }>,
-  whenNotShown: A,
-): Effect.Effect<A> {
+): Effect.Effect<A | undefined> {
   return notice.pipe(
     Effect.catch((failure) =>
       Effect.logError(
         `Could not show the notification: ${failure.message}`,
-      ).pipe(Effect.as(whenNotShown)),
+      ).pipe(Effect.as(undefined)),
     ),
   );
 }
@@ -67,7 +66,6 @@ export function showLoggedErrorMessage(
     yield* Effect.logError(message);
     const choice = yield* announce(
       vscodeUi.ask('error', message, { items: [INSTALL_GUIDE_ACTION] }),
-      undefined,
     );
     if (choice === INSTALL_GUIDE_ACTION)
       yield* openGuidePage('installation').pipe(

@@ -91,14 +91,10 @@ export class RequestPanels extends LitElement {
   override render(): TemplateResult | typeof nothing {
     if (this.requests.length === 0) return nothing;
     return html`${repeat(this.requests, requestKey, (request) => {
-      const permission = request.payload;
-      const tag = CARD_TAG[permission.kind];
+      const tag = CARD_TAG[request.payload.kind];
       return staticHtml`<${tag}
         data-request-panel
-        .permission=${permission}
-        .runId=${request.runId}
-        .requestId=${request.requestId}
-        .answeredBy=${request.answeredBy}
+        .request=${request}
         .surface=${this.surface}
         .run=${this.run}
       ></${tag}>`;
@@ -135,7 +131,7 @@ export class RequestPanels extends LitElement {
     if (!firstNew) return;
     const card = [
       ...this.renderRoot.querySelectorAll<BaseRequestPanel>(`[${CARD_MARKER}]`),
-    ].find((element) => element.permission === firstNew.payload);
+    ].find((element) => element.request === firstNew);
     if (!card) return;
     // The card was just connected in this render pass; its first Lit update
     // is a microtask that cannot run until this `updated()` returns.

@@ -8,7 +8,7 @@ import { WorkspaceFs } from '@platform/rootedFs';
 import { ToolError, type ToolResult } from '@shared/schemas';
 import {
   applyApprovedFileEdit,
-  replaceLiteralMatches,
+  replaceLiteral,
   resolveWritableTarget,
 } from '@tools/fileEditFlow';
 import { pluralize } from '@utils/text/stringUtils';
@@ -59,26 +59,25 @@ const edit = Effect.fn('EditFileTool.execute')(function* (
 
   // A missing or ambiguous match is the model's error to correct, so it stays
   // a failure the tool runner reports rather than a defect.
-  const replacement = yield* Effect.fromResult(
-    replaceLiteralMatches({
-      content: original,
-      search: old_str,
-      replacement: new_str,
-      replaceAll: replace_all ?? false,
-      notFoundError: () => `old_str not found in ${displayPath}.`,
-      multipleMatchesError: (count) =>
-        `old_str matches ${count} locations in ${displayPath}.`,
-    }),
-  );
-
-  const occurrenceWord = pluralize(replacement.count, 'occurrence');
+  const matches = original.split(old_str).length - 1;
+  if (matches === 0) {
+    return yield* new ToolError(`old_str not found in ${displayPath}.`);
+  }
+  const replaceAll = replace_all ?? false;
+  if (!replaceAll && matches > 1) {
+    return yield* new ToolError(
+      `old_str matches ${matches} locations in ${displayPath}.`,
+    );
+  }
+  const count = replaceAll ? matches : 1;
+  const occurrenceWord = pluralize(count, 'occurrence');
   return yield* applyApprovedFileEdit({
     target: prepared,
-    proposedContent: replacement.content,
+    proposedContent: replaceLiteral(original, old_str, new_str, replaceAll),
     sourceTool: 'edit_file',
     present: () => ({
-      summary: `Edited ${displayPath}: replaced ${replacement.count} ${occurrenceWord}`,
-      output: `Replaced ${replacement.count} ${occurrenceWord}.`,
+      summary: `Edited ${displayPath}: replaced ${count} ${occurrenceWord}`,
+      output: `Replaced ${count} ${occurrenceWord}.`,
     }),
   });
 });
