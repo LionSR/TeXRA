@@ -25,10 +25,13 @@ describe('bash-request-panel', () => {
     const element = await mountComponent<BashRequestPanel>(
       'bash-request-panel',
       {
-        // cast: a fixture run id; the panel only echoes it in its answer.
-        runId: 'run-1' as RunId,
-        requestId: 'bash-request-1',
-        permission: { kind: 'bash', data: { command: 'echo hi' } },
+        request: {
+          // cast: a fixture run id; the panel only echoes it in its answer.
+          runId: 'run-1' as RunId,
+          requestId: 'bash-request-1',
+          payload: { kind: 'bash', data: { command: 'echo hi' } },
+          answeredBy: 'person',
+        },
         surface: emptySurface('session-1'),
       },
     );
