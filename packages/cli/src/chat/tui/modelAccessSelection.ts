@@ -1,7 +1,9 @@
 import { Effect } from 'effect';
 
-import { providerDisplayName } from '@texra-ai/llm';
-import { getProviderKeyUrl } from '@texra/model/providerPresentation';
+import {
+  getProviderDisplayName,
+  getProviderKeyUrl,
+} from '@texra/model/providerPresentation';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { isSubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
@@ -65,7 +67,7 @@ export const updateCliModelAccess = Effect.fn(
       return ACCOUNT_OUTCOME.planDisabled(title, plan.modelFamily);
     case 'needs-key':
       // The provider API key is the plan's credential: there is no sign-in.
-      return `No ${providerDisplayName(plan.apiProvider)} API key configured — add one with /key or /config → API keys (get one at ${yield* getProviderKeyUrl(stores, plan.apiProvider)}).`;
+      return `No ${yield* getProviderDisplayName(stores, plan.apiProvider)} API key configured — add one with /key or /config → API keys (get one at ${yield* getProviderKeyUrl(stores, plan.apiProvider)}).`;
     default:
       return `${title} enabled for ${plan.modelFamily} · other models still use ${OWN_API_KEYS.inline}.`;
   }

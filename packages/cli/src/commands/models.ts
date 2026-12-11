@@ -3,11 +3,7 @@ import { Argument, Command } from 'effect/cli';
 
 import { MODELS } from '@texra-ai/llm';
 
-import {
-  getEnabledModels,
-  readModelOptions,
-  type ModelVerdict,
-} from '@texra-ai/worldline/host';
+import { readModelOptions, type ModelVerdict } from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import {
   isModelOptionAvailable,
@@ -217,8 +213,16 @@ const modelsShowCommand = cliCommand('show', {
 
 const listEnabledModels = Effect.fn('listEnabledModels')(function* () {
   const services = yield* cliPlatform;
-  const catalog = yield* listCliEnabledModelCatalog(services);
-  const enabled = yield* getEnabledModels(services);
+  const { enabled, rows } = yield* listCliEnabledModelCatalog(services);
+  // The record a script reads names a model by `id`, as every other
+  // `texra models` record does.
+  const catalog = rows.map((row) => ({
+    id: row.ref,
+    label: row.label,
+    provider: row.provider,
+    enabled: row.enabled,
+    deprecated: row.deprecated,
+  }));
   yield* emitPagedCliResult({
     json: { enabled, catalog },
     ndjson: [

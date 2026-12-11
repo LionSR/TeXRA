@@ -8,12 +8,14 @@ import {
   AGENT_SKILLS_ENABLED_SETTING,
   type SkillDisplayItem,
 } from '@texra-ai/worldline/schemas';
+import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 
 /**
  * The notice a skill listing leads with while `texra.skills.enabled` is off:
  * listed skills are then not offered to agents, and a listing must not read
- * as if they were. `undefined` when skills are on; `enableWith` names the
- * control the caller's surface has.
+ * as if they were. It names the setting as the config file and
+ * `texra config show` spell it. `undefined` when skills are on; `enableWith`
+ * names the control the caller's surface has.
  */
 export function readCliSkillsOffNotice(
   stores: SettingsStores,
@@ -24,7 +26,7 @@ export function readCliSkillsOffNotice(
     (enabled) =>
       enabled
         ? undefined
-        : `Skills are off (${AGENT_SKILLS_ENABLED_SETTING.key}); ${enableWith} turns them on for agents.`,
+        : `Skills are off (${TEXRA_SETTINGS.catalog.storedKey(AGENT_SKILLS_ENABLED_SETTING.key)}); ${enableWith} turns them on for agents.`,
   );
 }
 

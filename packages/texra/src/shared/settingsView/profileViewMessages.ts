@@ -30,6 +30,8 @@ export type ProviderSetting = typeof ProviderSettingSchema.Type;
 const ProviderKeyStatusSchema = Schema.Struct({
   provider: Schema.String,
   displayName: Schema.String,
+  /** The page that issues this provider's keys, on its region's platform. */
+  keyUrl: Schema.String,
   status: CredentialOriginSchema,
   /** The provider's endpoint setting; null when it has none to set. */
   customEndpoint: Schema.NullOr(Schema.String),

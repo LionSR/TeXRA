@@ -33,9 +33,11 @@ export function tracePositions(trace: TraceDocument): TracePosition[] {
   );
 }
 
-/** The run's display name: the same identity rule every host's run tab
- *  labels with, so the page title and the tab cannot disagree. A document
- *  with no creation row has no name, so its id is all there is to name. */
+/** The run's identity name (its agent, tool or script), which names the
+ *  page and stands where a host names its project. The run tab shows the
+ *  run's title, which a description replaces, so the two differ for a
+ *  described run. A document with no creation row has no name, so its id is
+ *  all there is to name. */
 export function traceDisplayName(trace: TraceDocument): string {
   const start = trace.events.find(
     (event): event is Extract<DisplayRow, { type: 'run.start' }> =>

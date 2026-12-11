@@ -88,7 +88,6 @@ import {
   type StateSettingValue,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
-import { getProviderKeyUrl } from '@texra/model/providerPresentation';
 import {
   CODING_PLAN_BY_API_PROVIDER,
   codingPlanForUsageSetting,
@@ -312,12 +311,6 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         keyAction(setProviderKey(bindings.dialogs, roots, message.provider)),
       removeProviderKey: (message) =>
         keyAction(removeProviderKey(bindings.dialogs, roots, message.provider)),
-      openProviderKeyUrl: (message) =>
-        getProviderKeyUrl(roots, message.provider).pipe(
-          Effect.flatMap((url) =>
-            url ? bindings.externalOpener.openExternal(url) : Effect.void,
-          ),
-        ),
       openExternalUrl: (message) =>
         bindings.externalOpener.openExternal(message.url),
       setModelEnabled: (message) =>

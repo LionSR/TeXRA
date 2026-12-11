@@ -2,13 +2,15 @@
 // lead-model picker. Distinct from `/model`, which only chooses the active
 // model among those already enabled and runnable.
 
+import { Effect } from 'effect';
+
 import { joinFacts } from '@texra-ai/worldline/schemas';
 
 import {
   listCliEnabledModelCatalog,
   setCliModelEnabled,
-  type CliEnabledModelRow,
 } from '@cli/runtime/models/enabledModels';
+import type { EnableableModelRow } from '@texra/controllers/settingsView/modelSelection';
 import { AsyncListForm } from './_shared/ListForm';
 import { enabledLabel } from '@ui/copy/format';
 import { useChatProcess } from '../chatProcess';
@@ -18,9 +20,11 @@ interface EnabledModelsFormProps {
   readonly onClose: () => void;
 }
 
-function formatEnabledModelDescription(model: CliEnabledModelRow): string {
+function formatEnabledModelDescription(model: EnableableModelRow): string {
   return joinFacts([
     enabledLabel(model.enabled),
+    // The harness refuses to switch off the last enabled model.
+    model.locked && 'the only enabled model',
     model.provider,
     model.deprecated && 'deprecated',
   ]);
@@ -31,17 +35,19 @@ export function EnabledModelsForm(
 ): React.JSX.Element {
   const { roots } = useChatProcess();
   return (
-    <AsyncListForm<readonly CliEnabledModelRow[], string>
+    <AsyncListForm<readonly EnableableModelRow[], string>
       title="/models"
       compactTitle={joinFacts([
         '/models',
         'Enable models that appear in pickers.',
       ])}
       loadingLabel="Loading models…"
-      load={() => listCliEnabledModelCatalog(roots)}
+      load={() =>
+        Effect.map(listCliEnabledModelCatalog(roots), ({ rows }) => rows)
+      }
       list={(models) => ({
         items: models.map((model) => ({
-          value: model.id,
+          value: model.ref,
           label: model.label,
           description: formatEnabledModelDescription(model),
         })),
@@ -50,10 +56,9 @@ export function EnabledModelsForm(
       description="Enable models for /model pickers. Does not change API keys or subscriptions."
       action="toggle"
       onSelect={(id, { data: models, update }) => {
-        const row = models.find((candidate) => candidate.id === id);
-        // A refused write (e.g. disabling the last remaining model) keeps the
-        // catalog as-is.
-        if (row) update(setCliModelEnabled(roots, id, !row.enabled));
+        const row = models.find((candidate) => candidate.ref === id);
+        if (row && !row.locked)
+          update(setCliModelEnabled(roots, id, !row.enabled));
       }}
       onCancel={props.onClose}
     />

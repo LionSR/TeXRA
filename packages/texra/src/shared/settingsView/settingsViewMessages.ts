@@ -376,9 +376,6 @@ const SetProviderKeyMessageSchema = providerCommand(
 const RemoveProviderKeyMessageSchema = providerCommand(
   SETTINGS_VIEW_COMMANDS.REMOVE_PROVIDER_KEY,
 );
-const OpenProviderKeyUrlMessageSchema = providerCommand(
-  SETTINGS_VIEW_COMMANDS.OPEN_PROVIDER_KEY_URL,
-);
 const OpenExternalUrlMessageSchema = Schema.Struct({
   command: Schema.Literal(SETTINGS_VIEW_COMMANDS.OPEN_EXTERNAL_URL),
   url: UrlSchema,
@@ -506,7 +503,6 @@ export const SettingsViewInboundMessageSchema = Schema.Union([
   // Profile messages
   SetProviderKeyMessageSchema,
   RemoveProviderKeyMessageSchema,
-  OpenProviderKeyUrlMessageSchema,
   OpenExternalUrlMessageSchema,
   // Model selection messages
   SetModelEnabledMessageSchema,
