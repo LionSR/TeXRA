@@ -7,7 +7,7 @@ import { ToolContext } from '@tools/core/ToolTypes';
 // Local imports - shared schemas
 import type { AppSignals } from '@platform/appSignals';
 import { WorkspaceFs } from '@platform/rootedFs';
-import { ToolError, type ToolResult } from '@shared/schemas';
+import type { ToolResult } from '@shared/schemas';
 import { resolveToolPath } from '@tools/pathResolution';
 
 // Local imports - tools
