@@ -1,4 +1,7 @@
-import { readModelOptions } from '@texra-ai/worldline/host';
+import {
+  readModelOptions,
+  SubscriptionPreference,
+} from '@texra-ai/worldline/host';
 import { Array as Arr, Effect } from 'effect';
 
 import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
@@ -21,9 +24,20 @@ export const readSetupModels = Effect.fn('readSetupModels')(function* (
     stores,
     entries.map(([, model]) => model),
   );
+  const openai = options.find(
+    ({ model }) => model === SETUP_MODEL_BY_PROVIDER.openai,
+  );
+  // An account can omit the usual probe model and still serve other models.
+  const planModel =
+    openai?.availability === 'unserved' &&
+    SubscriptionPreference.get('chatgpt', stores)
+      ? (yield* readModelOptions(stores)).find(
+          ({ usageRoute }) => usageRoute === 'chatgpt-subscription',
+        )
+      : undefined;
   return Arr.zipWith(entries, options, ([provider], option) => ({
     provider,
-    option,
+    option: provider === 'openai' ? (planModel ?? option) : option,
   }));
 });
 

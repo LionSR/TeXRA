@@ -215,6 +215,7 @@ export type {
   SubscriptionSession,
   SubscriptionSessionStatus,
 } from './oauth/subscriptionCoordinator.js';
+export type { ChatgptModel } from './oauth/chatgpt/chatgptModels.js';
 export type { ChatgptSession } from './oauth/chatgpt/chatgptProvider.js';
 export type { XaiSession } from './oauth/xai/xaiProvider.js';
 export { SubscriptionAccounts } from './oauth/subscriptionAccounts.js';

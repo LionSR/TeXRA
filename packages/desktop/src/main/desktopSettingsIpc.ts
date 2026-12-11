@@ -34,7 +34,6 @@ export interface DesktopSettingsIpcOptions {
     presentSubscriptionDeviceCode(
       prompt: SubscriptionDeviceCodePrompt,
       providerId: SubscriptionProviderId,
-      reason: string | undefined,
     ): Effect.Effect<void, Error>;
   };
   /** The roots of the project this settings surface serves. The desktop has
@@ -92,25 +91,18 @@ export function createDesktopSettingsIpc(
         ),
       );
 
-    /**
-     * The loopback browser is the normal route; the shared flow retries with
-     * a device code when the browser could not be opened, which this window
-     * shows in its own dialog.
-     */
     const signInSubscription = (providerId: SubscriptionProviderId) => {
       const provider = subscriptionProvider(providerId);
       const { label } = SUBSCRIPTION_AUTH_COPY[providerId];
       return provider.signIn({
-        transport: 'auto',
         stores: options.roots,
         present: {
-          presentDeviceCode: (prompt, reason) =>
+          presentDeviceCode: (prompt) =>
             reportPresentation(
               label,
               signInPresentation.presentSubscriptionDeviceCode(
                 prompt,
                 providerId,
-                reason,
               ),
             ),
           presentSignInUrl: (url) =>

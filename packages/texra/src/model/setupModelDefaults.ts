@@ -24,6 +24,3 @@ export const SETUP_MODEL_BY_PROVIDER: Readonly<
   meta: 'meta/muse-spark-1.3',
   kimiCode: 'moonshot/kimi-k3.1-pro',
 });
-
-/** Codex-eligible setup model used to prove ChatGPT subscription access. */
-export const CHATGPT_SETUP_MODEL = SETUP_MODEL_BY_PROVIDER.openai;

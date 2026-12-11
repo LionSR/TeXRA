@@ -47,15 +47,9 @@ export function desktopSignInPresenters(
       function* (
         prompt: SubscriptionDeviceCodePrompt,
         providerId: SubscriptionProviderId,
-        reason: string | undefined,
       ) {
         const { label, signInLabel } = SUBSCRIPTION_AUTH_COPY[providerId];
-        const detail = yield* deviceCodeDetail(
-          copyToClipboard,
-          label,
-          prompt,
-          reason,
-        );
+        const detail = yield* deviceCodeDetail(copyToClipboard, label, prompt);
         const verificationUrl = yield* choose(window, {
           type: 'info',
           message: signInLabel,

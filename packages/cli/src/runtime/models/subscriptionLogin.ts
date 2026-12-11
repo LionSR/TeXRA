@@ -45,8 +45,7 @@ export function resolveLoginTransport(
 }
 
 /**
- * One subscription sign-in program for every OAuth provider: device-code when
- * the terminal asked for it, loopback + browser otherwise. Everything
+ * One subscription sign-in program for every OAuth provider. Everything
  * provider-specific is a catalog row; this file owns only the terminal
  * rendering of the two prompts. The command action or slash handler runs it,
  * where its cancellation signal (if any) becomes fiber interruption.
@@ -65,7 +64,7 @@ export const signInCliSubscription = Effect.fn(
   // program holds is handed to the browser launch.
   const spawner = yield* ChildProcessSpawner;
   const present: SubscriptionSignInPresenter = {
-    presentDeviceCode: (prompt, reason) =>
+    presentDeviceCode: (prompt) =>
       Effect.sync(() => {
         const steps = SIGN_IN_PROMPT.deviceCodeSteps(
           label,
@@ -75,8 +74,7 @@ export const signInCliSubscription = Effect.fn(
           },
           false,
         );
-        const body = reason === undefined ? steps : `${reason}\n${steps}`;
-        writeProgress(`${body}\nWaiting for approval... (Ctrl-C cancels)`, {
+        writeProgress(`${steps}\nWaiting for approval... (Ctrl-C cancels)`, {
           copyable: true,
         });
       }),
@@ -94,10 +92,6 @@ export const signInCliSubscription = Effect.fn(
   };
 
   return yield* provider.signIn({
-    // `auto` tries the browser callback and drops to a device code when its
-    // ports are taken or no browser is reachable, so the user is never left
-    // with a bare bind error and no link.
-    transport: transport === 'device' ? 'device' : 'auto',
     present,
     stores,
   });

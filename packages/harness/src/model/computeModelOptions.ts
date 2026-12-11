@@ -9,8 +9,10 @@ import {
 
 import {
   type ApiKeyProviderId,
+  codexBackendModelId,
   decideModelRoute,
   hasUsableApiKey,
+  isCodexModel,
   isUnservedModel,
   MODEL_CONFIGS,
   modelConfig,
@@ -25,6 +27,7 @@ import {
   type RouteFacts,
   selectModel,
 } from '@texra-ai/llm';
+import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { type AppSignals, subscribeAppSignal } from '@platform/appSignals';
 import { AppState } from '@platform/interfaces';
 import { Secrets } from '@platform/secrets';
@@ -155,6 +158,7 @@ function routeVerdict({
 function routeModels(
   models: readonly string[],
   facts: RouteFacts,
+  accountModels: ReadonlyMap<string, string> | undefined,
 ): RoutedModels {
   const routed = new Map<string, RoutedModel>();
   for (const model of models) {
@@ -162,13 +166,28 @@ function routeModels(
     const selected = selectModel(model);
     if (!selected) continue;
     const rawConfig = selected.config;
-    const route = decideModelRoute(rawConfig, {
+    const chosen = decideModelRoute(rawConfig, {
       ...facts,
       mode: selected.request.mode,
     });
+    const checkingPlan =
+      chosen.kind === 'session' &&
+      chosen.plan === 'chatgpt-subscription' &&
+      accountModels !== undefined;
+    const label = checkingPlan
+      ? accountModels.get(codexBackendModelId(rawConfig))
+      : undefined;
+    const route: ModelRoute =
+      checkingPlan && label === undefined
+        ? {
+            kind: 'unserved',
+            reason: 'is not listed for the signed-in ChatGPT account',
+          }
+        : chosen;
+    const config = routeConfig(rawConfig, route);
     routed.set(model, {
       rawConfig,
-      config: routeConfig(rawConfig, route),
+      config: label === undefined ? config : { ...config, label },
       request: selected.request,
       route,
     });
@@ -566,8 +585,8 @@ function optionOf(
  * no per-model awaits. Each read fails with its own error: a settings or key
  * read as itself, a subscription session as its route (`RouteUnavailable`,
  * with whether it needs a sign-in). `models`, when given, is honored
- * verbatim, one option each, in order. Nothing is cached here: the sign-in
- * state is read live by design. `stores` are the caller's setting slots (a
+ * verbatim, one option each, in order. The current ChatGPT account supplies
+ * the list of models served by its plan. `stores` are the caller's setting slots (a
  * session's `roots`); provider keys and sign-ins come from the process
  * {@link Secrets} service.
  */
@@ -576,10 +595,28 @@ export const readModelOptions = Effect.fn('readModelOptions')(function* (
   models?: readonly string[],
 ) {
   const settings = yield* readModelSettings(stores);
-  const visible = models ?? (yield* listedModels(stores, settings.route));
-  const decided = yield* decideVerdicts(routeModels(visible, settings.route), {
-    kimiCode: settings.kimiCodeKey,
-  });
+  const chatgpt = settings.route.plans.includes('chatgpt-subscription');
+  const accountModels = chatgpt
+    ? yield* Effect.flatMap(
+        SubscriptionAccounts,
+        (accounts) => accounts.chatgptModels,
+      ).pipe(
+        Effect.map(
+          (catalog) => new Map(catalog.map(({ slug, label }) => [slug, label])),
+        ),
+        Effect.catch((error) =>
+          Effect.logWarning(
+            `Could not read the ChatGPT account's model list. Showing the bundled catalog: ${error.message}`,
+          ).pipe(Effect.as(undefined)),
+        ),
+      )
+    : undefined;
+  const visible =
+    models ?? (yield* listedModels(stores, chatgpt, accountModels));
+  const decided = yield* decideVerdicts(
+    routeModels(visible, settings.route, accountModels),
+    { kimiCode: settings.kimiCodeKey },
+  );
   return visible.map((model) =>
     optionOf(model, decided.get(model), settings.reasoningLevels),
   );
@@ -594,19 +631,34 @@ export const readModelOptions = Effect.fn('readModelOptions')(function* (
  */
 const listedModels = Effect.fnUntraced(function* (
   stores: SettingsStores,
-  facts: RouteFacts,
+  chatgpt: boolean,
+  accountModels: ReadonlyMap<string, string> | undefined,
 ) {
   const selection = yield* readSelection(stores);
-  const models = new Set(
-    enabledOrDefaults(stores.config.catalog.curatedModels, selection),
+  const enabled = enabledOrDefaults(
+    stores.config.catalog.curatedModels,
+    selection,
   );
-  if (!facts.plans.includes('chatgpt-subscription')) return [...models];
+  if (!chatgpt) return enabled;
   const off = new Set(selection.disabledDefaults);
-  for (const [model, config] of Object.entries(MODEL_CONFIGS)) {
-    if (config.deprecated || off.has(model)) continue;
-    const route = decideModelRoute(config, facts);
-    if (route.kind === 'session' && route.plan === 'chatgpt-subscription')
-      models.add(model);
+  const catalog = Object.values(MODEL_CONFIGS).filter(isCodexModel);
+  if (accountModels === undefined) {
+    return [
+      ...new Set([
+        ...enabled,
+        ...catalog
+          .filter((model) => !model.deprecated && !off.has(model.ref))
+          .map((model) => model.ref),
+      ]),
+    ];
   }
-  return [...models];
+  const bySlug = new Map(
+    catalog.map((model) => [codexBackendModelId(model), model.ref]),
+  );
+  const included = [...accountModels.keys()].flatMap((slug) => {
+    const model = bySlug.get(slug);
+    return model !== undefined && !off.has(model) ? [model] : [];
+  });
+  const planModels = new Set<string>(catalog.map((model) => model.ref));
+  return [...included, ...enabled.filter((model) => !planModels.has(model))];
 });

@@ -9,6 +9,7 @@ import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
 import { withEnv } from '@test/support/testEnv';
 import { resolveSetupLaunchModel } from '@texra/model/setupCredentialAccess';
 import { HARNESS_APP } from '@test/support/FakePlatform';
+import { noHttpClientLayer } from '@test/support/fetchTestUtils';
 
 /** A key store whose Anthropic key cannot be read; every other key is absent. */
 class UnreadableAnthropicKey extends FakeSecrets {
@@ -37,6 +38,7 @@ describe('resolveSetupLaunchModel', () => {
             Effect.provide(
               Secrets.layer(new UnreadableAnthropicKey(), HARNESS_APP.client),
             ),
+            Effect.provide(noHttpClientLayer),
           ),
         );
 

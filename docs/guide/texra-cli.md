@@ -199,7 +199,7 @@ texra auth chatgpt login              # browser sign-in
 texra auth chatgpt login --no-browser # print the loopback sign-in URL
 texra auth chatgpt status
 texra auth chatgpt logout
-texra auth grok login --device        # device code: approve from a browser on any device
+texra auth grok login                # device code: approve from a browser on any device
 ```
 
 `texra auth grok` supports the same subcommands (`login`, `status`, `logout`).
@@ -214,10 +214,9 @@ or a container, forward port 1455 from the machine with the browser. On the
 consent page, allow TeXRA to use your ChatGPT plan; without it, sign-in stops
 with an error. ChatGPT plan usage is shown in ChatGPT's own settings.
 
-Grok's `--device` flow does not require a local callback server: the CLI prints
-a short code and a verification URL. Open the URL in a browser on any device,
-including your phone, and approve the code. This is the recommended path for
-Grok on SSH, WSL2, and containers.
+Grok sign-in prints a short device code and a verification URL. Open the URL
+in a browser on any device and approve the code. The same flow works from SSH,
+WSL2, and containers.
 
 Run `texra doctor` at any time to see which dependencies are detected and which
 models the CLI can reach with the current credentials.

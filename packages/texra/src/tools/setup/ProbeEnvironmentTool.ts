@@ -9,7 +9,6 @@ import { Effect, Predicate, Schema } from 'effect';
 import { API_KEY_PROVIDER_IDS, apiKeyEntry, apiKey } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
-import { CHATGPT_SETUP_MODEL } from '@texra/model/setupModelDefaults';
 import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
   CommandDirs,
@@ -26,8 +25,10 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { probeLatexTools } from '@latex/latexToolchain';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
-import { loadModelOptions } from '@texra/model/modelOptions';
-import { hasUsableSetupCredential } from '@texra/model/setupCredentialAccess';
+import {
+  hasUsableSetupCredential,
+  readSetupModels,
+} from '@texra/model/setupCredentialAccess';
 import {
   IMAGE_LATEX_TOOLS,
   IMAGE_TOOL_LABEL,
@@ -40,6 +41,7 @@ import {
 import { findCommand } from '@texra/utils/system/binaryResolver';
 import { detectPackageManager } from '@texra/utils/system/toolChecks';
 
+import type { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local file imports
@@ -67,7 +69,7 @@ export const getChatGptSubscriptionStatus = Effect.fn(
 ): Effect.fn.Return<
   { signedIn: boolean; enabled: boolean },
   SubscriptionProbeFailed,
-  Secrets | SubscriptionAccounts
+  Secrets | SubscriptionAccounts | HttpClient.HttpClient
 > {
   const accounts = yield* SubscriptionAccounts;
   const status = yield* accounts['chatgpt-subscription'].getStatus().pipe(
@@ -81,7 +83,7 @@ export const getChatGptSubscriptionStatus = Effect.fn(
   );
   // Routing is consulted only for a signed-in account.
   if (!status.signedIn) return { signedIn: false, enabled: false };
-  const [option] = yield* loadModelOptions(stores, [CHATGPT_SETUP_MODEL]).pipe(
+  const options = yield* readSetupModels(stores).pipe(
     Effect.mapError(
       (cause) =>
         new SubscriptionProbeFailed({
@@ -92,7 +94,9 @@ export const getChatGptSubscriptionStatus = Effect.fn(
   );
   return {
     signedIn: true,
-    enabled: option?.usageRoute === 'chatgpt-subscription',
+    enabled: options.some(
+      ({ option }) => option.usageRoute === 'chatgpt-subscription',
+    ),
   };
 });
 

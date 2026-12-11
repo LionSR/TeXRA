@@ -27,11 +27,14 @@ const login = (
     Parameters<typeof loginWithLoopback<ChatgptSession>>[0],
     'loopback'
   >,
-) =>
-  loginWithLoopback({
+) => {
+  const { browser, displayName } = chatgptPolicy(CLIENT);
+  if (!browser) throw new Error('ChatGPT has no browser sign-in');
+  return loginWithLoopback({
     ...options,
-    loopback: chatgptPolicy(CLIENT).loopback,
+    loopback: { ...browser, displayName },
   }).pipe(Effect.provide(FetchHttpClient.layer));
+};
 
 // it.live throughout: the flow binds a real loopback socket on the ChatGPT
 // callback port (or any free one), answers real fetches, and its callback

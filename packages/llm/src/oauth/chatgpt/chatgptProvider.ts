@@ -329,12 +329,10 @@ export const chatgptPolicy = (
       tokenResponseSchema: SubscriptionTokenResponseSchema,
       params: Object.freeze({ resource: CHATGPT_RESOURCE }),
     }),
-    loopback: Object.freeze({
+    displayName: 'ChatGPT',
+    browser: Object.freeze({
       ports: CHATGPT_CALLBACK_PORTS,
       callbackPath: CHATGPT_CALLBACK_PATH,
-      displayName: 'ChatGPT',
-    }),
-    authorize: Object.freeze({
       url: CHATGPT_AUTHORIZE_URL,
       scope: CHATGPT_SCOPE,
       redirectUri: (port: number) =>

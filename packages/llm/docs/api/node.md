@@ -102,6 +102,17 @@ interface BindSpec {
 }
 ```
 
+## ChatgptModel
+
+A model the signed-in ChatGPT account can choose on the Responses API.
+
+```ts
+interface ChatgptModel {
+  readonly slug: string;
+  readonly label: string;
+}
+```
+
 ## ChatgptSession
 
 A stored ChatGPT session.
@@ -283,6 +294,12 @@ class SubscriptionAccounts extends Context.Service<
   {
     readonly 'chatgpt-subscription': SubscriptionCoordinator<ChatgptSession>;
     readonly 'xai-subscription': SubscriptionCoordinator<XaiSession>;
+    /** The picker catalog for the current ChatGPT account, in OpenAI's order. */
+    readonly chatgptModels: Effect.Effect<
+      readonly ChatgptModel[],
+      SubscriptionFailure,
+      HttpClient.HttpClient
+    >;
     /** The app the accounts sign in as. */
     readonly client: ClientIdentity;
   }

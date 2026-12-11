@@ -16,10 +16,7 @@ import {
 import { CLAUDE_AGENT_DEFAULT_MODEL } from '@texra/tools/agentCli/claudeAgent';
 import { CODEX_DEFAULT_MODEL } from '@texra/tools/agentCli/codexConfig';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
-import {
-  CHATGPT_SETUP_MODEL,
-  SETUP_MODEL_BY_PROVIDER,
-} from '@texra/model/setupModelDefaults';
+import { SETUP_MODEL_BY_PROVIDER } from '@texra/model/setupModelDefaults';
 
 /**
  * Every model id TeXRA ships as literal data. An llm-zoo bump that retires or
@@ -49,10 +46,10 @@ describe('pinned model ids', () => {
     expect(config?.openRouterOnly ?? false).toBe(false);
   });
 
-  // CHATGPT_SETUP_MODEL proves ChatGPT subscription access, which only a
-  // Codex-eligible model id can.
+  // The pinned OpenAI model is checked before looking up another model from
+  // the signed-in account.
   it('the ChatGPT setup model routes to the subscription', () => {
-    const config = modelConfig(CHATGPT_SETUP_MODEL);
+    const config = modelConfig(SETUP_MODEL_BY_PROVIDER.openai);
     expect(config).toBeDefined();
     if (config === undefined) return;
     expect(

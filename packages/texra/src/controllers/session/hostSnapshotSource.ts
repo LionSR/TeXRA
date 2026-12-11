@@ -171,7 +171,7 @@ export interface HostSnapshotSource {
   readonly refreshHostBanners: Effect.Effect<
     void,
     never,
-    ChildProcessSpawner | Secrets | SubscriptionAccounts
+    ChildProcessSpawner | HttpClient.HttpClient | Secrets | SubscriptionAccounts
   >;
   /** The workspace folders changed. */
   readonly refreshWorkspaceRoots: Effect.Effect<void>;
