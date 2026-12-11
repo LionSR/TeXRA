@@ -432,6 +432,16 @@ as long as both are resolved the same way by the caller.
 function isPathWithin(base: string, target: string): boolean
 ```
 
+## isSamePath
+
+True if `a` and `b` name the same path under this platform's path rules:
+both resolved, and compared without case on Windows (`path.relative`
+folds case there).
+
+```ts
+function isSamePath(a: string, b: string): boolean
+```
+
 ## isStrictlyWithin
 
 True if `target` is a strict descendant of `base` (excludes `target === base`).
