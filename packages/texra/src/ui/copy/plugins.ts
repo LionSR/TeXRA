@@ -22,15 +22,12 @@ const TOOL_DEPENDENCY_STATUS_FALLBACK_LABELS = {
 } satisfies Record<ToolDependencyStatus, string>;
 
 /** A TeXRA plugin's dependency status in words: the probe's own label when
- *  it gave one, else the status's fallback, else the raw status. */
+ *  it gave one, else the status's fallback. */
 export function toolDependencyStatusLabel(
-  status: string,
+  status: ToolDependencyStatus,
   statusLabel: string | undefined,
 ): string {
-  if (statusLabel != null) return statusLabel;
-  const labels: Readonly<Record<string, string>> =
-    TOOL_DEPENDENCY_STATUS_FALLBACK_LABELS;
-  return Object.hasOwn(labels, status) ? labels[status] : status;
+  return statusLabel ?? TOOL_DEPENDENCY_STATUS_FALLBACK_LABELS[status];
 }
 
 /** The page's own copy. */
