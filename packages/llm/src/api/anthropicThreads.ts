@@ -29,14 +29,6 @@ import type {
  * new messages and the previous response's id.
  * https://platform.claude.com/docs/en/build-with-claude/message-threads
  */
-const MESSAGE_THREADS_BETA = 'message-threads-2026-08-12';
-
-/** A request body, with the thread it creates or continues and its beta. */
-type ThreadedBody = MessageCreateParamsStreaming & {
-  readonly thread?: BetaMessageThreadParam;
-  readonly betas?: Array<typeof MESSAGE_THREADS_BETA>;
-};
-
 // The server keeps a thread 5 minutes after its last stored response; the
 // margin covers the time between storing and the next request leaving.
 const THREAD_LIFETIME_MS = 270_000;
@@ -141,9 +133,10 @@ interface MessageThreads {
  */
 export function messageThreads(options: {
   readonly endpoint: string;
-  /** Sends a threaded body (one with `thread`) on the beta endpoint. */
+  /** Sends on the beta endpoint when a thread is named. */
   readonly open: (
-    body: ThreadedBody,
+    body: MessageCreateParamsStreaming,
+    thread?: BetaMessageThreadParam,
   ) => Effect.Effect<SdkSource, ModelError, Scope.Scope>;
   /** The request body a turn lowers to. */
   readonly lower: (
@@ -152,8 +145,6 @@ export function messageThreads(options: {
 }): MessageThreads {
   const live = new Map<string, StoredThread>();
   let supported = URL.parse(options.endpoint)?.hostname === 'api.anthropic.com';
-  const betas: Array<typeof MESSAGE_THREADS_BETA> = [MESSAGE_THREADS_BETA];
-
   const prune = (nowMs: number) => {
     for (const [key, stored] of live)
       if (stored.expiresAtMs <= nowMs) live.delete(key);
@@ -202,14 +193,18 @@ export function messageThreads(options: {
 
   const send: MessageThreads['send'] = (turn, body) =>
     Effect.gen(function* () {
-      const attempt = (request: ThreadedBody, mode: Mode) =>
-        Effect.map(options.open(request), (source) => ({ source, mode }));
+      const attempt = (
+        request: MessageCreateParamsStreaming,
+        mode: Mode,
+        thread?: BetaMessageThreadParam,
+      ) =>
+        Effect.map(options.open(request, thread), (source) => ({
+          source,
+          mode,
+        }));
       const whole = attempt(body, { threaded: false });
       const create = (replayed: boolean) =>
-        attempt(
-          { ...body, thread: { type: 'create' }, betas },
-          { threaded: true, replayed },
-        );
+        attempt(body, { threaded: true, replayed }, { type: 'create' });
       const stored = supported
         ? take(body, yield* Clock.currentTimeMillis)
         : null;
@@ -225,13 +220,9 @@ export function messageThreads(options: {
             system: undefined,
             tools: undefined,
             messages: body.messages.slice(stored.length),
-            thread: {
-              type: 'continue',
-              previous_message_id: stored.responseId,
-            },
-            betas,
           },
           { threaded: true, replayed: false },
+          { type: 'continue', previous_message_id: stored.responseId },
         );
       };
       const { source, mode } = yield* first().pipe(

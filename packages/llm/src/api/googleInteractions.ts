@@ -224,10 +224,9 @@ function sdkFailure(cause: unknown): ModelError {
 /** A Google SDK request under Effect's own abort signal, without SDK
  *  retries. */
 const googleRequest = <A>(
-  request: (options: {
-    readonly maxRetries: 0;
-    readonly fetchOptions: { readonly signal: AbortSignal };
-  }) => Promise<A>,
+  request: (
+    options: NonNullable<Parameters<GoogleGenAI['interactions']['get']>[2]>,
+  ) => Promise<A>,
 ): Effect.Effect<A, ModelError> =>
   ownedAbortSafeRequest(
     (signal) => request({ maxRetries: 0, fetchOptions: { signal } }),
