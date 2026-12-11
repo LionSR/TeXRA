@@ -885,15 +885,19 @@ const userShell: Effect.Effect<string | undefined>
 
 Resolve `name` on {@link commandPath} the way a shell would, or null on a
 miss. In-process (npm `which`), and PATHEXT-aware on Windows, so a bare
-`npm` resolves to its `npm.cmd` shim without spawning `where`/`which`;
-`pathExt` narrows the extensions a Windows lookup accepts (`PATHEXT`
-when absent).
+`npm` resolves to its `npm.cmd` shim without spawning `where`/`which`.
 
 ```ts
 function whichOnExtendedPath(
   name: string,
   appDirs: readonly string[],
-  pathExt?: string,
+  options: {
+    /** The extensions a Windows lookup accepts; `PATHEXT` when absent. */
+    readonly pathExt?: string;
+    /** The PATH the command's own environment names, searched in place of
+     *  the process's: the child runs on it, so the lookup reads it too. */
+    readonly path?: string;
+  } = {},
 ): string | null
 ```
 

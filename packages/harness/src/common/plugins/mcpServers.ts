@@ -19,6 +19,9 @@ import { Settings, type SettingsStores } from '@shared/config/settings';
 import type { StateKey } from '@shared/state/stateSettings';
 import { MCP_NAME_SEPARATOR } from '@shared/tools/toolDisplayName';
 
+// Local imports - utilities
+import { isPathName } from '@utils/system/platformPaths';
+
 /** One configured stdio server, as the MCP plugin spawns it. */
 export interface McpServerConfig {
   /** The `<server>` in its tools' `mcp__<server>__<tool>` names. */
@@ -68,6 +71,17 @@ export const envDigest = (key: string, env: Readonly<Record<string, string>>) =>
   createHmac('sha256', Buffer.from(key, 'hex'))
     .update(stableStringify(env))
     .digest('hex');
+
+/**
+ * The PATH a server's entry names for itself, in any casing (the last one
+ * when it names several), or `undefined` when it names none and runs on the
+ * process's. The one reading for the spawn, which runs the command on it,
+ * and for a plugin's trust digest, which pins the binary found on it.
+ */
+export const serverOwnPath = (
+  server: Pick<McpServerConfig, 'env'>,
+): string | undefined =>
+  Object.entries(server.env).findLast(([name]) => isPathName(name))?.[1];
 
 /**
  * A server name: the `<server>` in its tools' `mcp__<server>__<tool>` names,
