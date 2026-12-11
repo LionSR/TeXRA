@@ -56,9 +56,12 @@ reader grepped. Started from the agent plugin items in
   `findCommand` reads it from probes, LaTeX builds and Lean, which no one
   plugin layer serves, so a `Cache` would need a process service every
   caller provides; concurrent misses at most run the same lookup twice.
-- `FoundImageTool` (`packages/harness/src/agent/runtime/run/img.ts:44`): a
-  `Ref` of one answer read from runs, which no layer of its own serves; the
-  same trade.
+- `FoundImageTool` was removed on 2026-12-08. Its answer depended on the
+  project's environment (a project's `.env` and command directories decide
+  which converter is on PATH), so one process-wide answer was wrong for the
+  next project. `detectImageTool`
+  (`packages/harness/src/utils/files/mediaConversion.ts`) now probes on each
+  call.
 - `HttpAgents`
   (`packages/harness/src/platform/defaults/longRunningModelTransport.ts:46`):
   a synchronous memo of a synchronous constructor, with nothing between

@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 280
+Exports: 281
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -79,6 +79,7 @@ Exports: 280
 - `FollowUpContent` — `type FollowUpContent = typeof FollowUpContentSchema.Type; ≡ { readonly control: FollowUpControl; readonly from: FollowUpSender; } | { readonly delivery: ChildRunDelivery; readonly from: FollowUpSender; } | { readonly displayText?: string | undefined; readonly from: FollowUpSender; readonly media?: readonly StoredMedia[] | undefined; readonly skills?: readonly string[] | undefined; readonly text: string; }`
 - `FollowUpControl` — `type FollowUpControl = Extract<FollowUpContent, { readonly control: unknown; }>['control']; ≡ { readonly kind: "compact"; } | { readonly kind: "model"; readonly model: string; }`
 - `FollowUpSender` — `type FollowUpSender = typeof FollowUpSenderSchema.Type; ≡ { readonly due: number; readonly kind: "self"; } | { readonly kind: "notification"; readonly source: string; } | { readonly kind: "run"; readonly runId: RunId; } | { readonly kind: "user"; }`
+- `formatBytes` — `function formatBytes: (bytes: number) => string`
 - `formatClippedList` — `function formatClippedList: (items: readonly string[], max: number) => string`
 - `formatCompactDuration` — `function formatCompactDuration: (durationMs: number) => string`
 - `formatCompactTokenCount` — `function formatCompactTokenCount: (tokens: number) => string`

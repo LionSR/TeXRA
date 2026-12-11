@@ -5,7 +5,6 @@
 // until the user enables it and trusts the version it is at (`./pluginTrust`).
 
 // Node imports
-import * as os from 'node:os';
 import * as path from 'node:path';
 
 // Third-party imports
@@ -16,6 +15,7 @@ import {
   type InstalledPlugin,
 } from '@shared/schemas';
 import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
+import { expandHome, readHomeDirectory } from '@utils/system/platformPaths';
 
 // Local imports - shared contracts
 
@@ -111,12 +111,12 @@ function parsePluginOrigin(
       `${input} is not a remote git URL (https, ssh or git). Install a local plugin by its directory path.`,
     );
   if (ref !== undefined) return refuse('--ref applies to git sources only.');
-  const expanded =
-    // `~/plugins` is an ordinary spelling on Windows too; a backslash is a
-    // separator only there.
-    input === '~' || input.startsWith('~/') || input.startsWith(`~${path.sep}`)
-      ? path.join(os.homedir(), input.slice(1))
-      : input;
+  const expanded = expandHome(
+    input,
+    Result.getOrUndefined(readHomeDirectory()),
+  );
+  if (expanded === undefined)
+    return refuse(`${input} names the home directory, which does not resolve.`);
   return Result.succeed({ kind: 'local', path: path.resolve(cwd, expanded) });
 }
 

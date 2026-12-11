@@ -16,7 +16,7 @@ import {
 import { formatFileView, LineRangeSchema } from '@tools/formatting';
 import { parseEml } from '@tools/emlParser';
 import { readNormalizedFile } from '@utils/files/fsDurability';
-import { formatCount, splitContentLines } from '@utils/text/stringUtils';
+import { formatBytes, splitContentLines } from '@utils/text/stringUtils';
 import { hasExtension, getExtensionLowercase } from '@utils/core/pathBasics';
 import {
   getMimeType,
@@ -93,7 +93,7 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
     // Guard against very large EML files exhausting memory during parsing.
     if (Number(stats.size) > ATTACHMENT_MAX_BYTES) {
       return yield* new ToolError(
-        `EML file exceeds maximum size of ${formatCount(ATTACHMENT_MAX_BYTES)} bytes.`,
+        `EML file exceeds the maximum size of ${formatBytes(ATTACHMENT_MAX_BYTES)}.`,
       );
     }
   }

@@ -25,7 +25,6 @@ import {
   Clock,
   Effect,
   type FileSystem,
-  Result,
   type Scope,
   ScopedRef,
 } from 'effect';
@@ -59,11 +58,7 @@ import {
 import { followUpDisplay } from '@shared/subagentFollowup';
 import { sha256 } from '@utils/core/idHash';
 import { formatDelivery } from './deliveryEnvelope';
-import {
-  skippedMediaPart,
-  storedMediaPart,
-  storedPdfPages,
-} from './run/mediaInput';
+import { skippedMediaPart, storedMediaParts } from './run/mediaInput';
 import type { InputPart } from '@texra-ai/llm';
 import { blobRows } from './run/recordedRequest';
 import { appendRow, positionRow } from './loop/rows';
@@ -166,25 +161,14 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
         text: note === undefined ? content.text : wakeNoteText(note, now),
       });
       const badges: MediaAttachmentKind[] = [];
-      for (const { name, mimeType, digest } of content.media ?? []) {
-        const part = storedMediaPart(mimeType, digest, blobs(digest), bound);
-        if (part !== null) {
-          parts.push(part);
-          if (part.kind === 'image' || part.kind === 'document')
-            badges.push(part.kind);
-        } else if (
-          mimeType === 'application/pdf' &&
-          bound.config.capabilities.supportsVision
-        ) {
-          const pages = yield* Effect.result(
-            storedPdfPages(name, blobs(digest)),
-          );
-          if (Result.isSuccess(pages)) {
-            parts.push(...pages.success);
-            badges.push('document');
-          } else parts.push(skippedMediaPart(name, pages.failure.message));
-        } else
-          parts.push(skippedMediaPart(name, 'the model does not accept it'));
+      for (const media of content.media ?? []) {
+        const sent = yield* storedMediaParts(media, blobs(media.digest), bound);
+        if ('notSent' in sent)
+          parts.push(skippedMediaPart(media.name, sent.notSent));
+        else {
+          parts.push(...sent.parts);
+          if (sent.kind !== undefined) badges.push(sent.kind);
+        }
       }
       kinds.push(badges);
     }

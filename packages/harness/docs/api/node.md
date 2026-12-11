@@ -301,6 +301,20 @@ nothing to show for it.
 function existsAtAbsolute(target: string): boolean
 ```
 
+## expandHome
+
+`input` with a leading `~` read as `home`, as a shell reads it: `~` alone
+or followed by a separator (`/` everywhere, a backslash on Windows too);
+any other spelling (`~vendor`) unchanged. `undefined` only when `input`
+names the home directory and none resolves.
+
+```ts
+function expandHome(
+  input: string,
+  home: string | undefined,
+): string | undefined
+```
+
 ## FileSecrets
 
 A host's handle on the credential directory. `onChanged` is told "re-read
@@ -342,15 +356,24 @@ class GlobalDatabase extends Context.Service<
 
 ## homeDirectory
 
-The user's home directory, or `undefined` where none resolves.
-`os.homedir()` throws a SystemError (UV_ENOENT) where it cannot be
-determined (a uid with no passwd entry and no `HOME`: containers, CI, some
-remote setups), and can return an empty string. Every file the caller would
-read under the home directory is then skipped, so the failure is logged at
-warn rather than read as "no such file".
+The user's home directory, or `undefined` where none resolves
+({@link readHomeDirectory}). Every file the caller would read under the
+home directory is then skipped, so the failure is logged at warn rather
+than read as "no such file".
 
 ```ts
 const homeDirectory: Effect.Effect<string | undefined>
+```
+
+## HomeDirectoryUnresolved
+
+The operating system named no home directory for this user.
+
+```ts
+class HomeDirectoryUnresolved extends Schema.TaggedError<HomeDirectoryUnresolved>()(
+  'HomeDirectoryUnresolved',
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
+)
 ```
 
 ## inheritedEnv
@@ -771,6 +794,22 @@ the paths inside its root and the process filesystem answers for the rest.
 
 ```ts
 const readEditorText: (fs: FileSystem, target: string) => Effect<EditorText, PlatformError, never>
+```
+
+## readHomeDirectory
+
+The user's home directory, read now, or why none resolves.
+`os.homedir()` throws a SystemError (UV_ENOENT) where it cannot be
+determined (a uid with no passwd entry and no `HOME`: containers, CI, some
+remote setups), and can return an empty string. The one read of it: a
+synchronous caller (a redaction, a display) reads this, an Effect caller
+{@link homeDirectory}.
+
+```ts
+function readHomeDirectory(): Result.Result<
+  string,
+  HomeDirectoryUnresolved
+>
 ```
 
 ## readNormalizedFile

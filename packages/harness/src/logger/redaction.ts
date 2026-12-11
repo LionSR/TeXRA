@@ -135,7 +135,10 @@ function redactPathPrefixes(
  */
 export function redactDiagnostics(
   text: string,
-  paths: { readonly home: string; readonly workspace: string | undefined },
+  paths: {
+    readonly home: string | undefined;
+    readonly workspace: string | undefined;
+  },
 ): string {
   return redactSecrets(
     redactEmailAddresses(redactPathPrefixes(text, paths.workspace, paths.home)),

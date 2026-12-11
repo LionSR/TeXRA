@@ -31,6 +31,7 @@ import {
   savePastedImageBuffer,
 } from '@texra/utils/files/pastedImageUtils';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
+import { formatBytes } from '@texra-ai/worldline/schemas';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { PlatformError } from 'effect/PlatformError';
 
@@ -252,7 +253,9 @@ export function attachClipboardImage(
     }
     if (read === 'none') return notAttached('No image found on the clipboard.');
     if (read === 'too-large') {
-      return notAttached('Clipboard image is too large to attach.');
+      return notAttached(
+        `Clipboard image is over the ${formatBytes(MAX_IMAGE_BYTES)} attachment limit.`,
+      );
     }
 
     const path = yield* withSessionFs(

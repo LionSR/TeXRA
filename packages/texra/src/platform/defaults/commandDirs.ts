@@ -6,8 +6,13 @@
 import * as path from 'node:path';
 
 import { globSync } from 'glob';
+import { Result } from 'effect';
 
-import { existsAtAbsolute, writeLogLine } from '@texra-ai/worldline/node';
+import {
+  existsAtAbsolute,
+  readHomeDirectory,
+  writeLogLine,
+} from '@texra-ai/worldline/node';
 import { normalizeFilePath, toErrorMessage } from '@texra-ai/worldline/schemas';
 
 // Common LaTeX tool names used across the system
@@ -62,8 +67,8 @@ function globDescending(pattern: string): string[] {
  * normally put these on PATH.
  */
 function pushHomeBinDirs(dirs: string[]): void {
-  const home = process.env.HOME;
-  if (home) {
+  const home = Result.getOrUndefined(readHomeDirectory());
+  if (home !== undefined) {
     dirs.push(path.join(home, 'bin'), path.join(home, '.local', 'bin'));
   }
 }
@@ -232,8 +237,8 @@ export function commandDirs(): readonly string[] {
           '/usr/share/texmf-dist/scripts',
         ];
 
-  const homeDir = process.env.HOME || process.env.USERPROFILE;
-  if (homeDir) {
+  const homeDir = Result.getOrUndefined(readHomeDirectory());
+  if (homeDir !== undefined) {
     const normalized = normalizeFilePath(homeDir);
     texBinPatterns.push(
       `${normalized}/texlive/*/bin/*`,

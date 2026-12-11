@@ -2,7 +2,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Context, Effect, FileSystem, Ref, Schema } from 'effect';
+import { Effect, FileSystem, Schema } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { imageSize } from 'image-size';
 
@@ -32,27 +32,18 @@ const IMAGE_TOOL_COMMANDS = {
 /** One of the two interchangeable image processors. */
 type ImageTool = keyof typeof IMAGE_TOOL_COMMANDS;
 
-/** The image processor found, kept for the process: every image resize and
- *  PDF conversion asks, and each probe spawns two processes. A miss is not
- *  kept, so a tool installed mid-session is found on the next ask. */
-const FoundImageTool = Context.Reference<Ref.Ref<ImageTool | undefined>>(
-  '@texra-ai/worldline/FoundImageTool',
-  {
-    defaultValue: () => Ref.makeUnsafe<ImageTool | undefined>(undefined),
-  },
-);
-
 /**
  * Which of the two interchangeable image processors is installed, preferring
  * ImageMagick, or `null` when neither is: the one decision PDF
- * rasterization and image resizing both make. Whether another tool is
- * installed, and how to install it, are the app's.
+ * rasterization and image resizing both make. Asked on each call, in the
+ * environment the conversion then spawns in: a project's environment (its
+ * `.env`, its command directories) decides which tool is on its PATH, so an
+ * answer kept from another project's call would name a tool this one may
+ * not have. Whether another tool is installed, and how to install it, are
+ * the app's.
  */
 const detectImageTool = Effect.fn('mediaConversion.detectImageTool')(
   function* (): Effect.fn.Return<ImageTool | null, never, ChildProcessSpawner> {
-    const found = yield* FoundImageTool;
-    const kept = yield* Ref.get(found);
-    if (kept !== undefined) return kept;
     const [hasMagick, hasGm] = yield* Effect.all(
       (['magick', 'gm'] as const).map((tool) =>
         Effect.map(
@@ -62,9 +53,7 @@ const detectImageTool = Effect.fn('mediaConversion.detectImageTool')(
       ),
       { concurrency: 'unbounded' },
     );
-    const tool = hasMagick ? 'magick' : hasGm ? 'gm' : undefined;
-    yield* Ref.set(found, tool);
-    return tool ?? null;
+    return hasMagick ? 'magick' : hasGm ? 'gm' : null;
   },
 );
 

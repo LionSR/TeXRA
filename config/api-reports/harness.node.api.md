@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 69
+Exports: 72
 
 - `AppNamespace` — `class AppNamespace extends Context.Service<AppNamespace, string>()("@texra-ai/worldline/AppNamespace") { constructor: new (_: never) => AppNamespace; static: ; instance:  }`
 - `approvalPolicyEnv` — `const approvalPolicyEnv: (namespace: string) => string`
@@ -22,9 +22,11 @@ Exports: 69
 - `ExecuteCommandBaseOptions` — `interface ExecuteCommandBaseOptions { readonly env?: Record<string, string>; readonly timeout?: number; readonly cwd: string | undefined; readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void; readonly quiet?: boolean; readonly killProcessTree?: boolean; }`
 - `executeOutsideProject` — `const executeOutsideProject: (command: string | string[], options: Omit<ExecuteCommandBaseOptions, "cwd">) => Effect<ExecResult, never, ChildProcessSpawner>`
 - `existsAtAbsolute` — `function existsAtAbsolute: (target: string) => boolean`
+- `expandHome` — `function expandHome: (input: string, home: string | undefined) => string | undefined`
 - `FileSecrets` — `class FileSecrets { constructor: new (directory: string, onChanged: (key: string) => void) => FileSecrets; static: watch: <R>(directory: string, announce: (key: string) => Effect<void, never, R>) => Effect<void, never, FileSystem | R>; instance: delete: (key: string) => Effect<void, SecretsFailed, never>; get: (key: string) => Effect<string | undefined, SecretsFailed, never>; listStoredKeys: () => Effect<readonly string[], SecretsFailed, never>; set: (key: string, value: string) => Effect<void, SecretsFailed, never> }`
 - `GlobalDatabase` — `class GlobalDatabase extends Context.Service<GlobalDatabase, { readonly inputHistory: { readonly append: (record: InputHistoryRecord) => Effect<void, DatabaseWriteFailed, never>; readonly read: Effect<readonly InputHistoryRecord[], DatabaseReadFailed, never>; }; readonly values: CurrentValues; }>()("@texra-ai/worldline/session/GlobalDatabase") { constructor: new (_: never) => GlobalDatabase; static: ; instance:  }`
 - `homeDirectory` — `const homeDirectory: Effect<string | undefined, never, never>`
+- `HomeDirectoryUnresolved` — `class HomeDirectoryUnresolved extends Schema.TaggedError<HomeDirectoryUnresolved>()("HomeDirectoryUnresolved", { message: Schema.String, cause: Schema.optional(Schema.Defect()) }) { constructor: new (props: { readonly _tag?: "HomeDirectoryUnresolved" | undefined; readonly cause?: unknown; readonly message: string; }, options?: MakeOptions | undefined) => HomeDirectoryUnresolved; static: ; instance: cause: unknown; message: string }`
 - `inheritedEnv` — `const inheritedEnv: (keep?: "anthropic" | "dashscope" | "deepseek" | "glm" | "google" | "kimiCode" | "meta" | "minimax" | "moonshot" | "openai" | "xai" | undefined) => Effect<Record<string, string>, never, never>`
 - `INPUT_HISTORY_LIMIT` — `const INPUT_HISTORY_LIMIT: 1000`
 - `IS_WINDOWS` — `const IS_WINDOWS: boolean`
@@ -55,6 +57,7 @@ Exports: 69
 - `projectValueIgnored` — `function projectValueIgnored: (row: SettingRow<unknown> | undefined, value: unknown) => boolean`
 - `readDirectoryTypedTolerant` — `const readDirectoryTypedTolerant: (target: string) => Effect<(readonly [string, Type])[], PlatformError, FileSystem | Path>`
 - `readEditorText` — `const readEditorText: (fs: FileSystem, target: string) => Effect<EditorText, PlatformError, never>`
+- `readHomeDirectory` — `function readHomeDirectory: () => Result<string, HomeDirectoryUnresolved>`
 - `readNormalizedFile` — `const readNormalizedFile: (fs: FileSystem, target: string) => Effect<string, PlatformError, never>`
 - `relativeToRoot` — `function relativeToRoot: (root: string, filePath: string) => string | undefined`
 - `removeBestEffort` — `const removeBestEffort: (fs: FileSystem, paths: readonly string[], what: string, options?: undefined | { readonly recursive?: boolean | undefined; }) => Effect<string[], never, never>`

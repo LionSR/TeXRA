@@ -8,7 +8,6 @@
  * change up at its next step, which reads the install record itself.
  */
 // Third-party imports
-import * as os from 'node:os';
 import { Effect, FileSystem, Result } from 'effect';
 
 // Local imports - agent runtime
@@ -18,7 +17,7 @@ import {
   type PluginEnv,
 } from '@texra-ai/worldline/host';
 import type { PluginTrustRequest } from '@texra-ai/worldline/schemas';
-import { pathExists } from '@texra-ai/worldline/node';
+import { homeDirectory, pathExists } from '@texra-ai/worldline/node';
 import type { PluginActionMessage } from '@texra/shared/settingsView/pluginMessages';
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
 import { pluginTrustLines } from '@ui/copy/requestCards';
@@ -53,9 +52,11 @@ export function settingsPluginCommands(ports: {
       placeholder: PLUGINS_PAGE.addPlaceholder,
     }))?.trim();
     if (!source) return;
+    // A relative source with no folder open resolves under home, or the
+    // process's directory where none resolves (logged by `homeDirectory`).
     const origin = InstalledPlugins.origin(
       source,
-      roots.workspace ?? os.homedir(),
+      roots.workspace ?? (yield* homeDirectory) ?? process.cwd(),
       undefined,
     );
     if (Result.isFailure(origin)) return yield* origin.failure;

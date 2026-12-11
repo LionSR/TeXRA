@@ -18,11 +18,11 @@ import {
   Queue,
   Result,
   Schema,
-  ByteSize,
 } from 'effect';
 import * as Worker from 'effect/workers/Worker';
 
 import { ensureError } from '@utils/errors/errorMessage';
+import { formatBytes } from '@utils/text/stringUtils';
 
 import {
   GUEST_CPU_BUDGET_MS,
@@ -171,7 +171,7 @@ const endToResult = (
     case 'MemoryExhausted':
       return Effect.fail(
         new ScriptFailed({
-          message: `The script exceeded its ${ByteSize.format(ByteSize.bytes(QUICKJS_MEMORY_LIMIT_BYTES), { system: 'binary' })} heap.`,
+          message: `The script exceeded its ${formatBytes(QUICKJS_MEMORY_LIMIT_BYTES)} heap.`,
         }),
       );
   }

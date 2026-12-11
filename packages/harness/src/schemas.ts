@@ -267,6 +267,7 @@ export {
   FACT_SEPARATOR,
   formatClippedList,
   formatCompactDuration,
+  formatBytes,
   formatCompactTokenCount,
   formatCostUsd,
   formatResetDuration,

@@ -1,5 +1,4 @@
 // Node imports
-import { homedir } from 'node:os';
 
 // Third-party imports
 import {
@@ -17,6 +16,7 @@ import {
   isModelOptionAvailable,
 } from '@texra-ai/worldline/schemas';
 import { redactDiagnostics } from '@texra-ai/worldline/host';
+import { readHomeDirectory } from '@texra-ai/worldline/node';
 import type { CliNdjsonRecord } from '@cli/schemas/cliOutput';
 import { latexToolchainHealth } from '@latex/latexToolchain';
 import {
@@ -381,7 +381,10 @@ export function writeDoctorReport(
   // The text report is what gets pasted into a bug report, so it masks what
   // the desktop's log viewer masks.
   const redact = (text: string) =>
-    redactDiagnostics(text, { home: homedir(), workspace: context.cwd });
+    redactDiagnostics(text, {
+      home: Result.getOrUndefined(readHomeDirectory()),
+      workspace: context.cwd,
+    });
   if (context.outputFormat === 'text' && !report.ok) {
     writeTextStderr(
       formatDoctorText(

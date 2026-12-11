@@ -914,7 +914,10 @@ browser bundles too and cannot ask the OS for the home directory.
 ```ts
 function redactDiagnostics(
   text: string,
-  paths: { readonly home: string; readonly workspace: string | undefined },
+  paths: {
+    readonly home: string | undefined;
+    readonly workspace: string | undefined;
+  },
 ): string
 ```
 

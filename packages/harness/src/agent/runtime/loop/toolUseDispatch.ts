@@ -92,7 +92,7 @@ import { getBasename } from '@utils/core/pathBasics';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import { AgentRun, type AgentRunShape } from '../run/AgentRun';
-import { captureAttachments, storedMediaPart } from '../run/mediaInput';
+import { captureAttachments, storedMediaParts } from '../run/mediaInput';
 import type { InputPart } from '@texra-ai/llm';
 import {
   localCallsOf,
@@ -186,49 +186,52 @@ const issuedBy = (state: RunState, scriptCallId: string) =>
  *  optimisation for later rounds; the bytes are delivered either way. */
 const UPLOAD_DEADLINE = '5 seconds';
 
-/** The model-visible content of one call's result: text, then inline media,
- *  each with its attachment's path. The run history keeps the bytes; whether
- *  a later request sends them or a file id is the bound model's upload
- *  cache's decision. The text ends with the attachments listed by path and
- *  type; one whose bytes were never captured (which its row records) or that
- *  the binding cannot carry inline reaches the model as that mention alone,
- *  which says why. It names no tool to open them: which one does is the
- *  offering step's fact. */
-function resultContent(
+/** The model-visible content of one call's result: text, then the media
+ *  the binding takes, each with its attachment's path. The run history
+ *  keeps the bytes; whether a later request sends them or a file id is the
+ *  bound model's upload cache's decision. The text ends with the
+ *  attachments listed by path and type; one whose bytes were never captured
+ *  (which its row records) or that the binding does not take reaches the
+ *  model as that mention alone, which says why. It names no tool to open
+ *  them: which one does is the offering step's fact. */
+const resultContent = Effect.fn('toolUse.resultContent')(function* (
   recorded: Pick<ToolCallResult, 'result' | 'attachments'>,
   bytes: StoredBlobs,
-  bound: Parameters<typeof storedMediaPart>[3],
-): {
-  readonly text: InputPart;
-  readonly media: readonly {
+  bound: Parameters<typeof storedMediaParts>[2],
+) {
+  const media: {
     readonly path: string;
-    readonly part: StoredMediaPart;
-  }[];
-} {
-  const media: { readonly path: string; readonly part: StoredMediaPart }[] = [];
-  const mentions = recorded.attachments.map(({ path, mimeType, content }) => {
+    readonly parts: readonly (InputPart | StoredMediaPart)[];
+  }[] = [];
+  const mentions: string[] = [];
+  for (const { path, mimeType, content } of recorded.attachments) {
     const mention = `- ${path} (${mimeType})`;
-    if (content.kind !== 'stored')
-      return `${mention}: its bytes were not captured (${content.reason})`;
-    const part = storedMediaPart(
-      mimeType,
-      content.digest,
+    if (content.kind !== 'stored') {
+      mentions.push(
+        `${mention}: its bytes were not captured (${content.reason})`,
+      );
+      continue;
+    }
+    const sent = yield* storedMediaParts(
+      { name: getBasename(path) || path, mimeType, digest: content.digest },
       bytes(content.digest),
       bound,
     );
-    if (part === null)
-      return `${mention}: the model takes no ${mimeType} inline`;
-    media.push({ path, part });
-    return mention;
-  });
+    if ('notSent' in sent) {
+      mentions.push(`${mention}: not sent, ${sent.notSent}`);
+      continue;
+    }
+    media.push({ path, parts: sent.parts });
+    mentions.push(mention);
+  }
   const text = formatToolResultAsText(
     recorded.result,
     mentions.length > 0
       ? `Attachments available:\n${mentions.join('\n')}`
       : undefined,
   );
-  return { text: { kind: 'text', text }, media };
-}
+  return { text: { kind: 'text', text } satisfies InputPart, media };
+});
 
 /** Commit rows of the call, its `script.call` first while the run holds no
  *  record of it: a script's call exists from its first row. Concurrent
@@ -847,33 +850,38 @@ const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
       ),
     ),
   );
-  const media: { readonly path: string; readonly part: StoredMediaPart }[] = [];
-  const results = recordedResults.map(({ fact, recorded }, ordinal) => {
-    const content = resultContent(recorded, bytes, bound);
-    media.push(...content.media);
-    return {
-      callOrdinal: ordinal,
-      status:
-        recorded.result.status === 'executed'
-          ? ('success' as const)
-          : ('error' as const),
-      content: [
-        content.text,
-        ...content.media.map(({ part }) => part),
-        // What the call's hooks add, after its result.
-        ...dispatch.step.hooks.callText(latestState, responseId, fact.callId),
-      ],
-    };
-  });
+  const documents: { readonly path: string; readonly part: StoredMediaPart }[] =
+    [];
+  const results = yield* Effect.forEach(
+    recordedResults,
+    Effect.fnUntraced(function* ({ fact, recorded }, ordinal) {
+      const content = yield* resultContent(recorded, bytes, bound);
+      // A batch that ends the turn keeps its documents local.
+      if (!endTurn)
+        for (const { path, parts } of content.media)
+          for (const part of parts)
+            if (part.kind === 'document' && 'digest' in part)
+              documents.push({ path, part });
+      return {
+        callOrdinal: ordinal,
+        status:
+          recorded.result.status === 'executed'
+            ? ('success' as const)
+            : ('error' as const),
+        content: [
+          content.text,
+          ...content.media.flatMap(({ parts }) => parts),
+          // What the call's hooks add, after its result.
+          ...dispatch.step.hooks.callText(latestState, responseId, fact.callId),
+        ],
+      };
+    }),
+  );
   // Offer each delivered document to the binding's upload cache, so requests
   // replaying this history can send a file id instead of the bytes: under the
   // parallel-call bound and one deadline that warns with the unfinished paths.
-  // A batch that ends the turn keeps its documents local. Ids uploaded on a
-  // binding a queued model switch then replaces are never sent: the new
-  // binding's cache starts empty and sends the bytes.
-  const documents = (endTurn ? [] : media).flatMap(({ path, part }) =>
-    part.kind === 'document' ? [{ path, part }] : [],
-  );
+  // Ids uploaded on a binding a queued model switch then replaces are never
+  // sent: the new binding's cache starts empty and sends the bytes.
   const uploadFile =
     documents.length === 0 ? undefined : bound.model.uploadFile;
   if (uploadFile !== undefined) {

@@ -1,13 +1,12 @@
 // Standard library imports
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 // Third-party imports
 import { Effect, FileSystem } from 'effect';
 
 // Local imports
 import { relativeToRoot, statIfPresent } from '@texra-ai/worldline/node';
-import { toErrorMessage, Rejected } from '@texra-ai/worldline/schemas';
+import { filePathOfFileUrl, Rejected } from '@texra-ai/worldline/schemas';
 
 /**
  * One dropped path, answered with its workspace-relative name or `null` when
@@ -29,14 +28,12 @@ const droppedWorkspaceFile = Effect.fn('droppedWorkspaceFile')(function* (
 ) {
   const trimmed = raw.trim();
   const dropped = trimmed.startsWith('file:')
-    ? yield* Effect.try({
-        try: () => fileURLToPath(trimmed),
-        catch: (cause) =>
-          new Rejected({
-            reason: `Dropped path is not a file URL: ${trimmed}: ${toErrorMessage(cause)}`,
-          }),
-      })
+    ? filePathOfFileUrl(trimmed)
     : trimmed;
+  if (dropped === null)
+    return yield* new Rejected({
+      reason: `Dropped path is not a file URL: ${trimmed}`,
+    });
   const relative = relativeToRoot(workspaceRoot, dropped);
   if (relative === undefined) return null;
   const fs = yield* FileSystem.FileSystem;

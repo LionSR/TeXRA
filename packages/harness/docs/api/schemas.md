@@ -764,6 +764,16 @@ Who sent a run a follow-up message.
 type FollowUpSender = typeof FollowUpSenderSchema.Type;
 ```
 
+## formatBytes
+
+A byte size in binary units, to two decimals (`1.5 MiB`, `1023 B`):
+how every host and every model-facing limit words a size. `bytes` is a
+whole number.
+
+```ts
+function formatBytes(bytes: number): string
+```
+
 ## formatClippedList
 
 The first `max` items of a list, then how many it leaves out

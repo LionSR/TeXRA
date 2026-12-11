@@ -58,7 +58,7 @@ Exports: 89
 - `readMcpConfig` — `const readMcpConfig: (file: string) => Effect<null | { servers: McpServerConfig[]; warnings: string[]; }, never, FileSystem>`
 - `readModelOptions` — `const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], RouteUnavailable | SecretsFailed | StateReadFailed, Secrets | SubscriptionAccounts>`
 - `readStorageInventory` — `const readStorageInventory: (storageRoot: string) => Effect<StorageInventory, DatabaseReadFailed | PlatformError, AppNamespace | FileSystem | GlobalValues>`
-- `redactDiagnostics` — `function redactDiagnostics: (text: string, paths: { readonly home: string; readonly workspace: string | undefined; }) => string`
+- `redactDiagnostics` — `function redactDiagnostics: (text: string, paths: { readonly home: string | undefined; readonly workspace: string | undefined; }) => string`
 - `redactSecrets` — `function redactSecrets: (text: string) => string`
 - `replayTrace` — `function replayTrace: <E>(session: { readonly log: { readonly drained: Effect<void, never, never>; readonly now: () => number; }; readonly view: { readonly inputs: (set: readonly TranscriptSubscription[], fromCommit: number, debug: boolean) => Stream<readonly (SessionViewInput)[], never, never>; }; }, runId: RunId, activation: number, result: Effect<unknown, E, never>) => Stream<AgentEvent, E, never>`
 - `RouteReasoning` — `interface RouteReasoning { readonly efforts: readonly ReasoningEffort[]; readonly sent: SentReasoning; readonly fallback: SentReasoning; }`
