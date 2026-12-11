@@ -50,14 +50,19 @@ export const CURATED_MODELS: readonly string[] = Object.freeze([
   'deepseek/deepseek-flash',
   'deepseek/deepseek-v4-pro',
   'moonshot/kimi-k3.1-pro',
+  'moonshot/kimi-k3.1-pro-highspeed',
   'moonshot/kimi-k3',
   'dashscope/qwen4-max',
+  'dashscope/qwen4-35b-a3b',
+  'minimax/MiniMax-M4',
   'minimax/MiniMax-M3',
   'minimax/MiniMax-M3.1-Flash',
   // Current non-retired GLM flagships.
+  'glm/glm-5.4',
   'glm/glm-5.3',
   // Current non-retired xAI flagship — API key or experimental Grok OAuth.
   'xai/grok-4.7',
   'meta/muse-wonder-1.0',
   'meta/muse-spark-1.3',
+  'meta/muse-ember-1.1',
 ]);

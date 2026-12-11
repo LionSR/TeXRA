@@ -68,13 +68,12 @@ full capabilities.
 | :------------------------------ | :----------------------------------------------- | :--- | :----- |
 | `google/gemini-4-neon`          | Fast Gemini 4 flagship, up to `@xhigh`, 1M ctx   | $$$  | Medium |
 | `google/gemini-4-carbon`        | High-depth reasoning Gemini 4, 1M context        | $$$  | Medium |
-| `google/gemini-4-argon`         | Complex coding, math & science, 1M context       | $$$  | Medium |
 | `google/gemini-4-hydrogen`      | General-purpose Gemini 4, up to `@xhigh`, 1M ctx | $$   | Fast   |
 | `google/gemini-3.8-flash`       | Flash model with 1M context                      | $$   | Fast   |
 | `google/gemini-3.5-flash-lite`  | Lightweight Flash, 1M context                    | $    | Fast   |
 | `google/gemini-3.1-pro-preview` | Previous Pro with reasoning, 1M context          | $$$  | Medium |
 
-The Gemini 4 family shares a 1M-token window across input, thinking, and output (up to 65,536 output tokens per response) with native vision, PDF, and audio support. Gemini 4 Neon ($3 / $15 per 1M tokens) and Gemini 4 Hydrogen ($1.50 / $7.50) support reasoning effort up to `@xhigh`; Gemini 4 Carbon ($2 / $10 introductory pricing through November 30, 2026) and Gemini 4 Argon ($2 / $10 introductory pricing, cached input at $0.10, until November 30, 2026, then $4 / $20) support `@low`, `@medium`, and `@high`. None of the Gemini 4 models accept `@none`. Caching is automatic; Gemini 4 Hydrogen is available on Google's Free tier, while Carbon, Neon, and Argon require the paid tier.
+The Gemini 4 family shares a 1M-token window across input, thinking, and output (up to 65,536 output tokens per response) with native vision, PDF, and audio support. Gemini 4 Neon ($3 / $15 per 1M tokens) and Gemini 4 Hydrogen ($1.50 / $7.50) support reasoning effort up to `@xhigh`. Gemini 4 Carbon ($4 / $20, with cached input at $0.20) supports `@low`, `@medium`, and `@high`. Google routes Gemini 4 Argon requests to Carbon from December 15, 2026. Caching is automatic, and Hydrogen is available on Google's Free tier. [Google pricing](https://aistudio.google.com/docs/pricing) · [Google model deprecations](https://aistudio.google.com/docs/deprecations#gemini-4-models)
 
 ## DeepSeek models
 
@@ -87,31 +86,35 @@ DeepSeek offers `low`, `high`, and `max` effort, so the medium default runs at `
 
 ## Moonshot Kimi models
 
-| Model                    | Use Case                                 | Cost | Speed  |
-| :----------------------- | :--------------------------------------- | :--- | :----- |
-| `moonshot/kimi-k3.1-pro` | K3.1 Pro flagship, 1M context ($2 / $10) | $$$  | Medium |
-| `moonshot/kimi-k3`       | K3 flagship, 1M context ($3 / $15)       | $$$  | Medium |
+| Model                              | Use Case                                             | Cost | Speed  |
+| :--------------------------------- | :--------------------------------------------------- | :--- | :----- |
+| `moonshot/kimi-k3.1-pro`           | K3.1 Pro flagship, 1M context ($2 / $10)             | $$$  | Medium |
+| `moonshot/kimi-k3.1-pro-highspeed` | K3.1 Pro at higher throughput, 1M context ($4 / $20) | $$$  | Fast   |
+| `moonshot/kimi-k3`                 | K3 flagship, 1M context ($3 / $15)                   | $$$  | Medium |
 
-Kimi Code plan keys (`KIMI_CODE_API_KEY`) also provide access to `moonshot/kimi-for-coding` and `moonshot/kimi-for-coding-highspeed` (256K context).
+Kimi Code plan keys (`KIMI_CODE_API_KEY`) can also use K3.1 Pro, K3.1 Pro Highspeed, `moonshot/kimi-for-coding`, and `moonshot/kimi-for-coding-highspeed`, subject to plan availability. [Kimi Code models](https://www.kimi.com/code/docs/en/kimi-code/models.html)
 
 ## DashScope Qwen models
 
 | Model                     | Use Case                               | Cost | Speed  |
 | :------------------------ | :------------------------------------- | :--- | :----- |
 | `dashscope/qwen4-max`     | Qwen4 Max flagship, vision, 1M context | $$   | Medium |
+| `dashscope/qwen4-35b-a3b` | Open-weight Qwen4, vision, 1M context  | $    | Fast   |
 | `dashscope/qwen3.8-max`   | Qwen 3.8 Max, vision, 1M context       | $$   | Medium |
 | `dashscope/qwen3.7-plus`  | Balanced Qwen 3.7, vision, 1M context  | $    | Medium |
 | `dashscope/qwen3.8-flash` | Fast Qwen 3.8, vision, 1M context      | $    | Fast   |
 | `dashscope/qwen-plus`     | Hybrid thinking, 1M context            | $    | Medium |
 
 TeXRA does not send a reasoning-effort parameter to Qwen models: each model uses its default reasoning behavior, and any `@effort` suffix other than `@none` is rejected.
+Qwen4 35B A3B pricing depends on the DashScope region. [Qwen4 35B A3B specifications and prices](https://help.aliyun.com/en/model-studio/qwen4-35b-a3b)
 
 ## MiniMax models
 
-| Model                        | Use Case                                       | Cost | Speed  |
-| :--------------------------- | :--------------------------------------------- | :--- | :----- |
-| `minimax/MiniMax-M3.1-Flash` | Fast M3.1 Flash, 1M context ($0.15 / $0.60)    | $    | Fast   |
-| `minimax/MiniMax-M3`         | Flagship with interleaved thinking, 1M context | $    | Medium |
+| Model                        | Use Case                                                                    | Cost | Speed  |
+| :--------------------------- | :-------------------------------------------------------------------------- | :--- | :----- |
+| `minimax/MiniMax-M4`         | Flagship with vision and configurable reasoning, 1M context ($0.80 / $3.10) | $$   | Medium |
+| `minimax/MiniMax-M3.1-Flash` | Fast M3.1 Flash, 1M context ($0.15 / $0.60)                                 | $    | Fast   |
+| `minimax/MiniMax-M3`         | Interleaved thinking, 1M context                                            | $    | Medium |
 
 MiniMax uses interleaved thinking (chain-of-thought steps interspersed within responses). API keys are region-specific: international keys (api.minimax.io) and China keys (api.minimax.cn) are not interchangeable. Expand the MiniMax row in **Models → API keys** and toggle **MiniMax China region** (GLM, Kimi/Moonshot, and Qwen have matching toggles; GLM's and Kimi/Moonshot's are on by default).
 
@@ -121,10 +124,11 @@ MiniMax uses interleaved thinking (chain-of-thought steps interspersed within re
 
 ## GLM (Zhipu AI / Z.AI) models
 
-| Model             | Use Case                                      | Cost | Speed  |
-| :---------------- | :-------------------------------------------- | :--- | :----- |
-| `glm/glm-5.3`     | Flagship, 1M context, reasoning-effort tiers  | $$   | Medium |
-| `glm/glm-5-turbo` | Fast inference, agent-optimized, 200K context | $$   | Medium |
+| Model             | Use Case                                                 | Cost | Speed  |
+| :---------------- | :------------------------------------------------------- | :--- | :----- |
+| `glm/glm-5.4`     | Flagship with vision, 1M context, reasoning-effort tiers | $$   | Medium |
+| `glm/glm-5.3`     | Text reasoning, 1M context                               | $$   | Medium |
+| `glm/glm-5-turbo` | Fast inference, agent-optimized, 200K context            | $$   | Medium |
 
 GLM models support thinking mode (reasoning is shown inline). TeXRA uses the
 regional Responses API endpoint at `/api/v1`.
@@ -139,21 +143,22 @@ regional Responses API endpoint at `/api/v1`.
 | :--------------------- | :----------------------------------------------------- | :--- | :----- |
 | `meta/muse-wonder-1.0` | Flagship reasoning + vision + PDF, 1M ($4 / $20)       | $$$  | Medium |
 | `meta/muse-spark-1.3`  | Balanced reasoning + vision + PDF, 1M ($1.25/$4.25)    | $$   | Medium |
-| `meta/muse-ember-1.0`  | Fast budget reasoning + vision + PDF, 1M ($0.10/$0.50) | $    | Fast   |
+| `meta/muse-ember-1.1`  | Fast budget reasoning + vision + PDF, 1M ($0.07/$0.35) | $    | Fast   |
 
 Muse models always reason (effort is adjustable from `@minimal` to `@max`, and they do not accept `@none`). TeXRA
 uses the Meta Model API's Responses endpoint, which preserves reasoning state across
 turns and supports tool calling. The API is in public preview for US-based
 developers.
 
+Muse Ember 1.1 charges the same token rates at every context length. [Meta pricing](https://dev.meta.ai/docs/pricing-rate-limits)
+
 - Get your API key at [dev.meta.ai](https://dev.meta.ai/) (Model API dashboard → API keys tab)
 
 ## Grok / xAI models
 
-| Model                | Use Case                                  | Cost | Speed  |
-| :------------------- | :---------------------------------------- | :--- | :----- |
-| `xai/grok-4.7`       | Flagship reasoning + vision, 500K context | $$$  | Medium |
-| `xai/grok-build-0.1` | Agentic coding, 256K context ($1 / $2)    | $$   | Fast   |
+| Model          | Use Case                                  | Cost | Speed  |
+| :------------- | :---------------------------------------- | :--- | :----- |
+| `xai/grok-4.7` | Flagship reasoning + vision, 500K context | $$$  | Medium |
 
 Direct xAI models (API key or Grok subscription) use xAI's Responses API. xAI
 keeps each response for 30 days, so each model request in a chat sends only what is new
