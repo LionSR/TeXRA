@@ -160,7 +160,6 @@ export class RunTabs extends TexraElement {
         .run=${run}
         ?active=${run.id === selected}
         ?unseen=${this.unseen.has(run.id)}
-        .unread=${run.queuedFollowUps.length}
         ?expandable=${expandable}
         ?expanded=${expanded}
         ?removable=${this.removable && run.actions.includes('delete')}
