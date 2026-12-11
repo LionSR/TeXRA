@@ -159,8 +159,8 @@ export const commandPath = (appDirs: readonly string[]): string =>
   extendEnvPath(undefined, appDirs);
 
 /**
- * Resolve `name` on {@link commandPath} the way a shell would, or null on a
- * miss. In-process (npm `which`), and PATHEXT-aware on Windows, so a bare
+ * Resolve `name` the way a shell would, or null on a miss: on
+ * {@link commandPath}, or on `options.path` extended the same way. In-process (npm `which`), and PATHEXT-aware on Windows, so a bare
  * `npm` resolves to its `npm.cmd` shim without spawning `where`/`which`.
  */
 export function whichOnExtendedPath(
