@@ -15,14 +15,7 @@ function formatResumeUsage(
   const tokens = visibleTokenStats(usage)
     .map(({ label, value }) => `${formatCount(value)} ${label.toLowerCase()}`)
     .join(', ');
-  // A task that never reached a model has no cost to state.
-  const costLine =
-    usage.cost > 0 || usage.usageRoute !== undefined
-      ? usageCostLabel(usage)
-      : undefined;
-  return costLine
-    ? `Token usage: ${tokens}\nTask cost: ${costLine}`
-    : `Token usage: ${tokens}`;
+  return `Token usage: ${tokens}\nTask cost: ${usageCostLabel(usage)}`;
 }
 
 /** The exit hint: the task's usage (the root run's and every descendant's),
