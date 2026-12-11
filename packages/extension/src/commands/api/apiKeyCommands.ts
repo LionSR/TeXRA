@@ -38,7 +38,7 @@ interface ApiProviderQuickPickItem extends vscode.QuickPickItem {
  */
 function promptForApiKey(
   displayName: string,
-  keyUrl: string | undefined,
+  keyUrl: string,
 ): Effect.Effect<string | undefined> {
   return Effect.scoped(
     Effect.gen(function* () {
@@ -59,17 +59,13 @@ function promptForApiKey(
       const openKeyPortal = eventStream(ib.onDidTriggerButton).pipe(
         Stream.filter((button) => button === getKeyButton),
         Stream.runForEach(() =>
-          keyUrl === undefined
-            ? Effect.void
-            : vscodeOpener
-                .openExternal(keyUrl)
-                .pipe(
-                  Effect.catch((error) =>
-                    Effect.logWarning(error.message).pipe(
-                      withLogChannel(CHANNEL),
-                    ),
-                  ),
-                ),
+          vscodeOpener
+            .openExternal(keyUrl)
+            .pipe(
+              Effect.catch((error) =>
+                Effect.logWarning(error.message).pipe(withLogChannel(CHANNEL)),
+              ),
+            ),
         ),
       );
       yield* Effect.forkScoped(openKeyPortal, { startImmediately: true });

@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 68
+Exports: 69
 
 - `AppNamespace` — `class AppNamespace extends Context.Service<AppNamespace, string>()("@texra-ai/worldline/AppNamespace") { constructor: new (_: never) => AppNamespace; static: ; instance:  }`
 - `approvalPolicyEnv` — `const approvalPolicyEnv: (namespace: string) => string`
@@ -30,6 +30,7 @@ Exports: 68
 - `IS_WINDOWS` — `const IS_WINDOWS: boolean`
 - `isGitRepository` — `function isGitRepository: (cwd: string | undefined) => Effect<boolean, never, ChildProcessSpawner>`
 - `isPathWithin` — `function isPathWithin: (base: string, target: string) => boolean`
+- `isSamePath` — `function isSamePath: (a: string, b: string) => boolean`
 - `isStrictlyWithin` — `function isStrictlyWithin: (base: string, target: string) => boolean`
 - `JsonConfigProvider` — `class JsonConfigProvider { constructor: new ({ workspace, global, local, catalog, }: JsonConfigProviderOptions) => JsonConfigProvider; static: ; instance: catalog: SettingsCatalog; get: <T>(key: string) => T; inspect: <T = unknown>(key: string) => Partial<Record<"globalValue" | "workspaceValue", T>>; update: <T>(key: string, value: T, target?: ConfigTarget) => Effect<void, ConfigWriteFailed, never> }`
 - `JsonConfigProviderOptions` — `interface JsonConfigProviderOptions { workspace: ConfigStore; global: ConfigStore; local: ConfigStore; catalog: SettingsCatalog; }`
@@ -65,7 +66,7 @@ Exports: 68
 - `setLogSink` — `function setLogSink: (next: LogSink | null, options?: { readonly trusted?: boolean | undefined; }) => void`
 - `statIfPresent` — `const statIfPresent: (fs: FileSystem, target: string) => Effect<Info | undefined, PlatformError, never>`
 - `userShell` — `const userShell: Effect<string | undefined, never, never>`
-- `whichOnExtendedPath` — `function whichOnExtendedPath: (name: string, appDirs: readonly string[], pathExt?: string | undefined) => null | string`
+- `whichOnExtendedPath` — `function whichOnExtendedPath: (name: string, appDirs: readonly string[], options?: { readonly path?: string | undefined; readonly pathExt?: string | undefined; }) => null | string`
 - `withCommandDirs` — `const withCommandDirs: <T extends NodeJS.ProcessEnv>(env: T) => Effect<T, never, never>`
 - `withExtendedPath` — `function withExtendedPath: <T extends NodeJS.ProcessEnv>(env: T, appDirs: readonly string[]) => T`
 - `workspaceRelativePath` — `function workspaceRelativePath: (root: string | undefined, filePath: string) => string`

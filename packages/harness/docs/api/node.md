@@ -409,6 +409,16 @@ as long as both are resolved the same way by the caller.
 function isPathWithin(base: string, target: string): boolean
 ```
 
+## isSamePath
+
+True if `a` and `b` name the same path under this platform's path rules:
+both resolved, and compared without case on Windows (`path.relative`
+folds case there).
+
+```ts
+function isSamePath(a: string, b: string): boolean
+```
+
 ## isStrictlyWithin
 
 True if `target` is a strict descendant of `base` (excludes `target === base`).
@@ -883,17 +893,21 @@ const userShell: Effect.Effect<string | undefined>
 
 ## whichOnExtendedPath
 
-Resolve `name` on {@link commandPath} the way a shell would, or null on a
-miss. In-process (npm `which`), and PATHEXT-aware on Windows, so a bare
-`npm` resolves to its `npm.cmd` shim without spawning `where`/`which`;
-`pathExt` narrows the extensions a Windows lookup accepts (`PATHEXT`
-when absent).
+Resolve `name` the way a shell would, or null on a miss: on
+{@link commandPath}, or on `options.path` extended the same way. In-process (npm `which`), and PATHEXT-aware on Windows, so a bare
+`npm` resolves to its `npm.cmd` shim without spawning `where`/`which`.
 
 ```ts
 function whichOnExtendedPath(
   name: string,
   appDirs: readonly string[],
-  pathExt?: string,
+  options: {
+    /** The extensions a Windows lookup accepts; `PATHEXT` when absent. */
+    readonly pathExt?: string;
+    /** The PATH the command's own environment names, searched in place of
+     *  the process's: the child runs on it, so the lookup reads it too. */
+    readonly path?: string;
+  } = {},
 ): string | null
 ```
 

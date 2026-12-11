@@ -57,6 +57,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         "rejects '..' path traversal in /executions/{id}/files/{path}",
         () =>
           Effect.gen(function* () {
+            // A stored run, so the path is read past the run it names.
+            yield* publishTestRunStart(
+              yield* testSessionHandle,
+              Schema.decodeSync(RunIdSchema)('abc123def456'),
+            );
             const error = yield* Effect.flip(
               callTool(ExecutionsTool, {
                 path: '/executions/abc123def456/files/../../../../../../etc/passwd',
@@ -65,6 +70,21 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
             expect(error.message).toContain("must not contain '..'");
           }).pipe(Effect.provide(toolTestCall)),
+      );
+
+      it.effect('rejects a wait on a run id no run answers to', () =>
+        Effect.gen(function* () {
+          const error = yield* Effect.flip(
+            callTool(ExecutionsTool, {
+              path: '/executions',
+              action: 'wait',
+              ids: ['abc123def456'],
+              timeout: 1,
+            }),
+          );
+
+          expect(error.message).toContain('Run not found: abc123def456');
+        }).pipe(Effect.provide(toolTestCall)),
       );
 
       it.effect('refuses unrecorded workspace file reads', () =>

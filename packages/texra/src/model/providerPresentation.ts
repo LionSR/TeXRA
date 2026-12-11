@@ -12,7 +12,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { Effect } from 'effect';
 
-import { providerDisplayName } from '@texra-ai/llm';
+import { type ApiKeyProviderId, providerDisplayName } from '@texra-ai/llm';
 import { providerRegionSetting } from '@texra-ai/worldline/schemas';
 import { KEY_PAGES, type Regional } from '@texra/shared/model/keyPages';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
@@ -73,12 +73,17 @@ export function providerKeyUrl(
   return chinaRegion ? page.china : page.international;
 }
 
-/** {@link providerKeyUrl} on the platform the provider's region toggle picks. */
+/**
+ * The page that issues a key provider's API keys, on the platform its region
+ * toggle picks. Every key provider has one.
+ */
 export function getProviderKeyUrl(
   stores: SettingsStores,
-  provider: string,
-): Effect.Effect<string | undefined, StateReadFailed> {
-  return useChinaRegion(stores, provider).pipe(
-    Effect.map((chinaRegion) => providerKeyUrl(provider, chinaRegion)),
+  provider: ApiKeyProviderId,
+): Effect.Effect<string, StateReadFailed> {
+  const page: string | Regional = KEY_PAGES[provider];
+  if (typeof page === 'string') return Effect.succeed(page);
+  return Effect.map(useChinaRegion(stores, provider), (chinaRegion) =>
+    chinaRegion ? page.china : page.international,
   );
 }

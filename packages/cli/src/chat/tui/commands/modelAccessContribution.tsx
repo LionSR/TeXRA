@@ -4,15 +4,14 @@
 
 import { Effect } from 'effect';
 
-import { apiKeyOrigins } from '@texra-ai/llm';
-
-import { Secrets } from '@texra-ai/worldline/plugins';
-
 import {
   AccountAccessForm,
   type AccountAccessFormValue,
 } from '../forms/AccountAccessForm';
-import { ProviderApiKeyForm } from '../forms/ProviderApiKeyForm';
+import {
+  loadProviderKeyChoices,
+  ProviderApiKeyForm,
+} from '../forms/ProviderApiKeyForm';
 import { useAsyncResource } from '../forms/_shared/useAsyncListForm';
 import { modelConnectionNeeded } from '../modelConnection';
 import { setTransientNotice } from '../state/cliState';
@@ -91,10 +90,10 @@ export function modelAccessContribution(): {
           }
           // The key form takes the slot this form leaves; closing first keeps
           // `takeActiveForm` from requeueing this form behind it.
-          props.onDone(undefined);
+          props.onDone();
           openRegisteredCliSlashForm(key);
         }}
-        onCancel={() => props.onDone(undefined)}
+        onCancel={() => props.onDone()}
       />
     );
   }
@@ -104,7 +103,7 @@ export function modelAccessContribution(): {
     // A failed status read is said in the transcript; the rows then read
     // "Status unavailable".
     const apiKeys = useAsyncResource({
-      load: () => Effect.flatMap(Secrets, apiKeyOrigins),
+      load: () => loadProviderKeyChoices(context.stores),
       onError: (error) => reportFormError(error),
     });
     return (
@@ -114,13 +113,13 @@ export function modelAccessContribution(): {
         onSave={(provider, apiKey) =>
           applyCliProviderApiKey(context.stores, provider, apiKey)
         }
-        onDone={(provider, modelNotice) => {
+        onDone={(_provider, modelNotice) => {
           // The shared key action posts the "key has been set" notice on
           // every host; only the coding-plan tip is this surface's to write.
           if (modelNotice) appendLocalNotice(modelNotice);
-          props.onDone(provider);
+          props.onDone();
         }}
-        onCancel={() => props.onDone(undefined)}
+        onCancel={() => props.onDone()}
       />
     );
   }

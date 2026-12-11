@@ -12,51 +12,28 @@ import { Effect } from 'effect';
 
 // Local imports
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
-import { RunRegistry } from '@agent/runtime/runRegistry';
-import { SessionViewAccess } from '@shared/session/runHistory';
 import { ToolError, type RunId } from '@shared/schemas';
+import type { RunView, SessionView } from '@shared/session/sessionView';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 import { executed } from '@tools/core/result';
 import { previewLabel } from '@utils/text/stringUtils';
 
 /**
- * The rejection for a run the view does not hold: `notFound`, unless it was
- * launched here and has not opened yet (it is born with its opening, so it
- * has no rows, but it is no unknown run).
- */
-export const missingRun = (runId: RunId, notFound: string) =>
-  Effect.flatMap(RunRegistry, (runs) =>
-    Effect.fail(
-      new ToolError(
-        runs.get(runId) !== undefined
-          ? `Run '${runId}' has not started yet; retry in a moment.`
-          : notFound,
-      ),
-    ),
-  );
-
-/**
- * Send `message` from the calling run to `target`. Any run may message any
- * run in the project, whatever their places in the supervision tree, and a
- * message to a blocked or waiting run wakes it, as it does one that ended.
- * A run's message to a run its user stopped is refused, and the sender is
- * told: only the user's own message continues that run.
+ * Send `message` from the calling run to `recipient`, a run of `view`. Any
+ * run may message any run in the project, whatever their places in the
+ * supervision tree, and a message to a blocked or waiting run wakes it, as it
+ * does one that ended. A run's message to a run its user stopped is refused,
+ * and the sender is told: only the user's own message continues that run.
  */
 export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   caller: RunId,
-  target: RunId,
+  { view, run: recipient }: { view: SessionView; run: RunView },
   message: string,
 ) {
+  const target = recipient.id;
   if (target === caller) {
     return yield* new ToolError('A run cannot send a message to itself.');
   }
-  const view = yield* (yield* SessionViewAccess).read([]);
-  const recipient = view.runs.get(target);
-  if (!recipient)
-    return yield* missingRun(
-      target,
-      `Run '${target}' not found. Use the executions tool to list runs.`,
-    );
   const sender = view.runs.get(caller)?.label ?? caller;
   const text = [
     `<run-message from="${escapeAttr(caller)}" agent="${escapeAttr(sender)}">`,

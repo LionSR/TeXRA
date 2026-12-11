@@ -26,6 +26,7 @@ import {
 
 // Local imports - common
 import { SKILL_FILE_NAME, SkillNameSchema } from '@shared/schemas';
+import { MCP_NAME_SEPARATOR } from '@shared/tools/toolDisplayName';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
 import { isPathWithin } from '@utils/core/pathCore';
@@ -404,6 +405,15 @@ const mcpServersOf = Effect.fn('mcpServersOf')(function* (
     warnings.push(...parsed.warnings);
     for (const server of parsed.servers) {
       const serverName = pluginServerName(name, server.name);
+      // A name valid on its own can still put the separator in the composed
+      // one (`_db` gives `plugin_<plugin>__db`), and its tools' names would
+      // then split at the wrong place and name a server that does not exist.
+      if (serverName.includes(MCP_NAME_SEPARATOR)) {
+        warnings.push(
+          `MCP server "${server.name}" in ${where} is skipped: a plugin's server name must not start with "_".`,
+        );
+        continue;
+      }
       if (servers.has(serverName))
         return yield* failPlugin(
           `Plugin ${name} declares ${serverName} twice.`,

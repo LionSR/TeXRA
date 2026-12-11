@@ -1,22 +1,26 @@
 import { Box, Text } from 'ink';
 
 import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
-import { loadCliModelAccessOverview } from '@cli/chat/tui/apiStatus';
 import type {
   CliLogoutTarget,
   CliLoginSlashArgs,
 } from '@cli/runtime/models/loginOptions';
 import {
-  buildCliAccountAccessRows,
-  buildCliModelAccessItems,
   CLI_ACCOUNT_ACCESS_DESCRIPTION,
-  type CliModelAccessItemsInput,
+  formatCliCodingPlanPreference,
+  formatCliSubscriptionPreference,
   type CliModelAccessSelection,
 } from '@cli/runtime/models/modelAccessRoute';
 
 import type { SelectItem } from '@cli/tui/ui/Select';
 import { LoadingIndicator } from '@cli/tui/ui/LoadingIndicator';
+import {
+  readModelAccessStatus,
+  type ModelAccessStatus,
+} from '@texra/controllers/modelAccess/modelAccessPreference';
 import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
+import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
+import { subscriptionAccountLabel } from '@texra/shared/model/subscriptionAuthStatus';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 import { OWN_API_KEYS } from '@ui/copy/modelAccess';
 import {
@@ -61,17 +65,58 @@ function signInItem(
   };
 }
 
+/**
+ * The rows of `/login`: a preference toggle per subscription and coding
+ * plan, then the account rows, one per provider by sign-in state and stored
+ * preference. A signed-in subscription gets exactly one sign-out row. A
+ * signed-out one gets a browser sign-in row only when its preference is
+ * still on (an expired or revoked session blocking the preference): with
+ * the preference off the toggle row is already the sign-in path, and a
+ * second row would be two controls for one action.
+ */
 function buildAccountAccessFormItems(
-  input: CliModelAccessItemsInput,
+  access: ModelAccessStatus | 'loading' | 'failed',
 ): ReadonlyArray<SelectItem<AccountAccessFormValue>> {
-  const toggleItems = buildCliModelAccessItems(input).map((item) => ({
-    value: { kind: 'access' as const, selection: item.value },
-    label: item.label,
-    description: item.description,
-    ...(item.disabled === true ? { disabled: true } : {}),
-  }));
-  if (input.kind !== 'loaded') {
-    if (input.state === 'failed') {
+  const status = typeof access === 'string' ? undefined : access;
+  const toggle = (
+    provider: CliModelAccessSelection['provider'],
+    label: string,
+    preferred: boolean | undefined,
+    description: string | undefined,
+  ): SelectItem<AccountAccessFormValue> => ({
+    value: {
+      kind: 'access',
+      selection: { provider, state: preferred === true ? 'off' : 'on' },
+    },
+    label,
+    description:
+      description ??
+      (access === 'loading'
+        ? 'Loading current preference'
+        : 'Current preference unavailable'),
+    ...(status === undefined ? { disabled: true } : {}),
+  });
+  const toggleItems = [
+    ...SUBSCRIPTION_AUTH_PROVIDERS.map((provider) => {
+      const subscription = status?.subscriptions[provider];
+      return toggle(
+        provider,
+        SUBSCRIPTION_AUTH_COPY[provider].subscriptionLabel,
+        subscription?.preferSubscription,
+        subscription && formatCliSubscriptionPreference(provider, subscription),
+      );
+    }),
+    ...CODING_PLAN_SUBSCRIPTIONS.map((plan) =>
+      toggle(
+        plan.usageRoute,
+        plan.preference.title,
+        status?.codingPlans[plan.usageRoute].preferred,
+        status && formatCliCodingPlanPreference(status, plan),
+      ),
+    ),
+  ];
+  if (status === undefined) {
+    if (access === 'failed') {
       // Account state is unknown, so the form keeps every provider's sign-in
       // transports — this form is where every sign-in and sign-out lives, and recovery
       // actions matter most exactly when account state failed to load.
@@ -87,20 +132,19 @@ function buildAccountAccessFormItems(
     return toggleItems;
   }
 
-  const status = input.access;
-  const accountItems: Array<SelectItem<AccountAccessFormValue>> =
-    buildCliAccountAccessRows(status).map((row) => ({
-      value:
-        row.operation === 'sign-out'
-          ? ({ kind: 'logout', target: row.provider } as const)
-          : ({
-              kind: 'login',
-              target: row.provider,
-              transport: 'auto',
-            } as const),
-      label: row.label,
-      description: row.description,
-    }));
+  const accountItems: Array<SelectItem<AccountAccessFormValue>> = [];
+  for (const provider of SUBSCRIPTION_AUTH_PROVIDERS) {
+    const subscription = status.subscriptions[provider];
+    if (subscription.signedIn) {
+      accountItems.push({
+        value: { kind: 'logout', target: provider },
+        label: SUBSCRIPTION_AUTH_COPY[provider].signOutLabel,
+        description: subscriptionAccountLabel(provider, subscription),
+      });
+    } else if (subscription.preferSubscription) {
+      accountItems.push(signInItem(provider, 'auto'));
+    }
+  }
   for (const provider of SUBSCRIPTION_AUTH_PROVIDERS) {
     if (status.subscriptions[provider].signedIn) continue;
     accountItems.push(signInItem(provider, 'device'));
@@ -149,20 +193,14 @@ export function AccountAccessForm(
   props: AccountAccessFormProps,
 ): React.JSX.Element {
   const { roots } = useChatProcess();
-  const overview = useAsyncResource({
-    load: () => loadCliModelAccessOverview(roots),
+  const { data, error } = useAsyncResource({
+    load: () => readModelAccessStatus(roots),
   });
-  const { data, error } = overview;
 
   const items = props.connecting
     ? CONNECT_ITEMS
     : buildAccountAccessFormItems(
-        data !== undefined
-          ? { kind: 'loaded', access: data.access }
-          : {
-              kind: 'pending',
-              state: error === undefined ? 'loading' : 'failed',
-            },
+        data ?? (error === undefined ? 'loading' : 'failed'),
       );
   let detailLines: readonly string[] | undefined;
   if (data !== undefined) {

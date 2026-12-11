@@ -44,7 +44,6 @@ export const confirmCleanBuild = Effect.gen(function* () {
       action: confirm,
       detail,
     }),
-    false,
   );
   if (!confirmed) return;
   const failed = yield* removeBuildDirectories(directories);

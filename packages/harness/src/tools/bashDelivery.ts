@@ -14,7 +14,7 @@ import type {
 import { escapeText } from '@shared/utils/xmlEscape';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { headTail } from '@utils/text/appendTail';
-import { formatCount, splitContentLines } from '@utils/text/stringUtils';
+import { formatCount } from '@utils/text/stringUtils';
 
 /**
  * Max chars a background `bash` run records as `process.output` rows as
@@ -30,6 +30,18 @@ export const BASH_BACKGROUND_LOG_CAP_CHARS = 200_000;
 
 /** Last N lines of output for the delivery preview. */
 const OUTPUT_PREVIEW_LINES = 20;
+
+/**
+ * The lines of captured terminal output, for the output view and for a
+ * delivery's preview alike. A bare CR is a line break: progress bars (curl,
+ * pip, docker) redraw with `\r` and no newline, so splitting on LF alone
+ * would collapse a whole build's progress into one enormous "line" and hand
+ * the reader the entire log however few lines it asked for. A trailing break
+ * ends the last line rather than opening an empty one; blank lines inside
+ * the text stay.
+ */
+export const outputLines = (text: string): string[] =>
+  text.replace(/\r\n$|[\r\n]$/, '').split(/\r\n|\r|\n/);
 /**
  * Each stream's excerpt: `tail` is the trailing window the preview is cut
  * from, and what the writer keeps of a stream past the log cap (its rows end
@@ -103,7 +115,7 @@ export function bashResultDelivery(
       }
     }
     const excerpt = outgrown ? tail : head + tail;
-    const tailLines = splitContentLines(excerpt);
+    const tailLines = outputLines(excerpt);
     const preview =
       tailLines.length <= OUTPUT_PREVIEW_LINES
         ? excerpt

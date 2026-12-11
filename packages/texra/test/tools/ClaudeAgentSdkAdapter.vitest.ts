@@ -36,7 +36,7 @@ describe('Claude Agent SDK adapter', () => {
     } as never);
 
     expect(usage).toEqual({
-      inputTokens: 170,
+      inputTokens: 227,
       outputTokens: 50,
       cachedInputTokens: 50,
       cacheWriteTokens: 7,

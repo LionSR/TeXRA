@@ -31,7 +31,7 @@ import {
   writeRawStdout,
 } from '../runtime/platform/logSinks';
 
-import { boolFlag, cliCommand } from './_helpers/cliCommand';
+import { boolFlag, cliCommand, taskIdArgument } from './_helpers/cliCommand';
 import {
   cliResult,
   emitCliResult,
@@ -227,8 +227,7 @@ const runHistoryDelete = Effect.fn('runHistoryDelete')(function* (
   return CliExitCode.Success;
 });
 
-const TASK_ID_DESCRIPTION =
-  'Task ID (or a unique prefix) from `texra history list`';
+const TASK_ID_ARG = taskIdArgument('texra history list');
 
 /** The task `given` names in this project's store. */
 const taskGiven = Effect.fn('taskGiven')(function* (given: string) {
@@ -258,9 +257,7 @@ const historyList = {
 const historyShowCommand = cliCommand('show', {
   description: 'Show one stored task',
   config: {
-    id: Argument.String('id').pipe(
-      Argument.withDescription(TASK_ID_DESCRIPTION),
-    ),
+    id: TASK_ID_ARG,
     full: boolFlag(
       'full',
       'Show the full stored conversation instead of only the final preview',
@@ -288,10 +285,7 @@ const historyShowCommand = cliCommand('show', {
 const historyDeleteCommand = cliCommand('delete', {
   description: 'Delete stored tasks',
   config: {
-    id: Argument.String('id').pipe(
-      Argument.withDescription(TASK_ID_DESCRIPTION),
-      Argument.optional,
-    ),
+    id: TASK_ID_ARG.pipe(Argument.optional),
     all: boolFlag('all', 'Delete all stored tasks (requires --yes to confirm)'),
     yes: boolFlag(
       'yes',

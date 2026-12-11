@@ -110,7 +110,7 @@ Exports: 135
 - `StreamHandle` — `interface StreamHandle { readonly id: string; append(text: string): void; finalize(finalText?: string): string; }`
 - `SubmitFollowUpResult` — `type SubmitFollowUpResult = { status: 'sent'; } | { status: 'queued'; } | { status: 'failed'; message: string; }; ≡ SubmitFollowUpResult`
 - `ToolAnswer` — `type ToolAnswer<V extends Schema.Json = Schema.Json> = Extract<ToolResult, { status: 'error'; }> | (Omit<Extract<ToolResult, { status: 'executed'; }>, 'value'> & { readonly value?: V; }); ≡ ToolAnswer<V>`
-- `ToolAvailabilityChecks` — `interface ToolAvailabilityChecks<R = ToolProbeServices> { readonly check: (inputs: ToolProbeInputs) => Effect.Effect<{ readonly available: boolean; readonly statusLabel?: string; readonly statusDetail?: string; }, ToolProbeError, R>; readonly reprobeOnSecrets?: readonly string[]; }`
+- `ToolAvailabilityChecks` — `interface ToolAvailabilityChecks { readonly check: (inputs: ToolProbeInputs) => Effect.Effect<{ readonly available: boolean; readonly statusLabel?: string; readonly statusDetail?: string; }, ToolProbeError, ToolProbeServices>; readonly reprobeOnSecrets?: readonly string[]; }`
 - `ToolCardHandle` — `interface ToolCardHandle { readonly log: ToolUseLog; update(log: ToolUseLog): void; failIfOpen(): void; }`
 - `ToolCatalog` — `interface ToolCatalog { readonly _: unique symbol; }`
 - `ToolCatalogShape` — `interface ToolCatalogShape { readonly processServices: (plugin: string) => Effect.Effect<Option.Option<PluginContext>, never, Scope.Scope>; readonly setEnabled: (plugin: string, enabled: boolean) => Effect.Effect<void, StateReadFailed | StateWriteFailed>; readonly disabled: Effect.Effect<ReadonlySet<string>, StateReadFailed>; }`

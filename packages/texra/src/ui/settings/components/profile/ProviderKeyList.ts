@@ -73,7 +73,7 @@ export class ProviderKeyList extends TexraElement {
   }
 
   private renderActions(entry: ProviderKeyStatus): TemplateResult {
-    const { displayName, provider } = entry;
+    const { displayName, provider, keyUrl } = entry;
     const removeButton =
       entry.status === 'secret'
         ? renderIconActionButton({
@@ -110,8 +110,8 @@ export class ProviderKeyList extends TexraElement {
           tooltip: 'Get API key from provider',
           onClick: () =>
             postToHost({
-              command: SETTINGS_VIEW_COMMANDS.OPEN_PROVIDER_KEY_URL,
-              provider,
+              command: SETTINGS_VIEW_COMMANDS.OPEN_EXTERNAL_URL,
+              url: keyUrl,
             }),
         })}
         ${removeButton}

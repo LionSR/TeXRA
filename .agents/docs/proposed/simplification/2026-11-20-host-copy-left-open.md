@@ -38,6 +38,10 @@ modules move into their caller. What follows needs a decision.
    forms render synchronously. Decision: whether the platform name is worth
    an Effect read in each of those sites, or whether "Bailian" should only
    appear beside the region toggle.
+   2026-12-11: the terminal's coding-plan warning reads
+   `getProviderDisplayName`, and #15456 takes its key forms. Its API
+   status and the web retry card's rejection still name the provider by
+   llm's name.
 
 ## Checked and declined
 

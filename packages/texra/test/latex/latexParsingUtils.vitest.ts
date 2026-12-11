@@ -3,9 +3,12 @@ import * as path from 'node:path';
 
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
-import { describe } from 'vitest';
+import { describe, it as test } from 'vitest';
 
-import { readUncommentedLatex } from '@latex/latexParsingUtils';
+import {
+  isInLatexComment,
+  readUncommentedLatex,
+} from '@latex/latexParsingUtils';
 
 /** `tex` as the file's readers see it: its comments removed. */
 const uncommented = (tex: string) => {
@@ -36,4 +39,11 @@ describe('readUncommentedLatex', () => {
       assert.strictEqual(text, '\\url{http://a/b%20c} \\input{real}');
     }),
   );
+
+  test('a label after a URL with a percent escape is not commented out', () => {
+    const live = '\\url{http://a.com/x%20y} \\label{sec:a}';
+    const dead = 'text % \\label{sec:a}';
+    assert.strictEqual(isInLatexComment(live, live.indexOf('\\label')), false);
+    assert.strictEqual(isInLatexComment(dead, dead.indexOf('\\label')), true);
+  });
 });

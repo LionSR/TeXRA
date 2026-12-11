@@ -438,10 +438,11 @@ export function announceSignIn<E, R, R2>(
 }
 
 /**
- * The subscription sign-in status as the settings views consume it: the
- * session status plus the current routing preference. One composer so the extension and desktop hosts post the
- * identical payload (the wire shape is validated by
- * `SubscriptionAuthStatusSchema` at each host's boundary).
+ * The subscription sign-in status as every host reports it: the session
+ * status plus the current routing preference. One composer, so the settings
+ * views post, and `texra auth <provider> status` prints, the identical
+ * payload (the wire shape is validated by `SubscriptionAuthStatusSchema` at
+ * each view's boundary).
  */
 export function subscriptionAuthStatus(
   providerId: SubscriptionProviderId,

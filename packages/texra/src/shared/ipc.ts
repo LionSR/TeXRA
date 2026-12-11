@@ -31,7 +31,6 @@ export const SETTINGS_VIEW_COMMANDS = Object.freeze({
   // Profile commands
   SET_PROVIDER_KEY: 'setProviderKey',
   REMOVE_PROVIDER_KEY: 'removeProviderKey',
-  OPEN_PROVIDER_KEY_URL: 'openProviderKeyUrl',
   OPEN_EXTERNAL_URL: 'openExternalUrl',
   // Model selection commands
   SET_MODEL_ENABLED: 'setModelEnabled',

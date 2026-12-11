@@ -15,7 +15,7 @@ import {
   signInCliSubscription,
   signOutCliSubscription,
 } from '@cli/runtime/models/subscriptionLogin';
-import { loadCliModelAccessOverview } from '@cli/chat/tui/apiStatus';
+import { loadCliModelAccessLines } from '@cli/chat/tui/apiStatus';
 import {
   LOGIN_TRANSPORT_CONFLICT_MESSAGE,
   parseChatLoginSlashArgs,
@@ -146,10 +146,10 @@ const logoutLines = Effect.fn('loginCommands.logoutLines')(function* (
     },
   );
 
-  const overviewLines = yield* loadCliModelAccessOverview(stores).pipe(
+  const overviewLines = yield* loadCliModelAccessLines(stores).pipe(
     Effect.match({
       onFailure: (error) => [toErrorMessage(error)],
-      onSuccess: (overview) => overview.lines,
+      onSuccess: (overviewLines) => overviewLines,
     }),
   );
   return [...lines.flat(), ...overviewLines];

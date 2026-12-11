@@ -1,12 +1,8 @@
-import { Result } from 'effect';
 import { describe, expect, it } from 'vitest';
 
-import { replaceLiteralMatches } from '@tools/fileEditFlow';
+import { replaceLiteral } from '@tools/fileEditFlow';
 
-describe('replaceLiteralMatches', () => {
-  const notFoundError = () => 'missing';
-  const multipleMatchesError = () => 'ambiguous';
-
+describe('replaceLiteral', () => {
   // String.prototype.replace interprets these as replacement patterns; the
   // replacement must insert them verbatim for LaTeX and code edits.
   const dollarPatterns = [
@@ -22,17 +18,8 @@ describe('replaceLiteralMatches', () => {
   it('inserts replacement patterns verbatim for a unique match', () => {
     for (const replacement of dollarPatterns) {
       expect(
-        replaceLiteralMatches({
-          content: 'before OLD after',
-          search: 'OLD',
-          replacement,
-          replaceAll: false,
-          notFoundError,
-          multipleMatchesError,
-        }),
-      ).toEqual(
-        Result.succeed({ content: `before ${replacement} after`, count: 1 }),
-      );
+        replaceLiteral('before OLD after', 'OLD', replacement, false),
+      ).toBe(`before ${replacement} after`);
     }
   });
 });

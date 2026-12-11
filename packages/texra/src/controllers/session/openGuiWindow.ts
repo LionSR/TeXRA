@@ -24,7 +24,7 @@ import {
   type ProcessServices,
   setReasoningLevel,
 } from '@texra-ai/worldline/host';
-import { workspaceRelativePath } from '@texra-ai/worldline/node';
+import { isSamePath, workspaceRelativePath } from '@texra-ai/worldline/node';
 import {
   AppSignals,
   Secrets,
@@ -537,9 +537,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           if (
             asked !== '' &&
             !folders.some(
-              (folder) =>
-                folder !== undefined &&
-                path.resolve(folder) === path.resolve(asked),
+              (folder) => folder !== undefined && isSamePath(folder, asked),
             )
           )
             return yield* new Rejected({

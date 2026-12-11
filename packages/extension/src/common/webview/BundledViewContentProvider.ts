@@ -180,7 +180,6 @@ export class BundledViewContentProvider {
             yield* Effect.logError(message);
             const choice = yield* announce(
               vscodeUi.ask('error', message, { items: [RETRY_ACTION] }),
-              undefined,
             );
             if (choice === RETRY_ACTION) yield* attempt;
           }),

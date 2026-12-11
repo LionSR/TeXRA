@@ -71,6 +71,8 @@ to that PR.
    (`packages/texra/src/controllers/settingsView/modelSelection.ts`), which
    adds the locked last model, provider names and the deprecated split.
    One projection both read, the tab grouping it, is the fix.
+   Landed 2026-12-11: `enableableModelRows` beside the page builder; the
+   tab joins its availability onto the rows, the terminal orders them.
 
 ## Checked and left
 

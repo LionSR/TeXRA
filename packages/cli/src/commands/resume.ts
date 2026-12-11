@@ -1,11 +1,10 @@
-import { Argument } from 'effect/cli';
-
 import { runResumeCommand } from './resumeRun';
 
 import {
   boolFlag,
   cliCommand,
   SKILL_SOURCES_CONFIG,
+  taskIdArgument,
 } from './_helpers/cliCommand';
 
 // Resume is dual-mode, so it takes the full run flag set: a tool-use task
@@ -15,11 +14,7 @@ export const resumeCommand = cliCommand('resume', {
   description: 'Continue a stored task where it stopped',
   config: {
     ...SKILL_SOURCES_CONFIG,
-    id: Argument.String('id').pipe(
-      Argument.withDescription(
-        'Task id (or a unique prefix) from `texra history list`',
-      ),
-    ),
+    id: taskIdArgument('texra history list'),
     fork: boolFlag(
       'fork',
       'Continue a new task holding this conversation, leaving it unchanged',

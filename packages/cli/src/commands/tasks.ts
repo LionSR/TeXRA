@@ -39,7 +39,7 @@ import { attachTask } from '../runtime/headless/taskAttach';
 import { runOutcomeExitCode } from '../runtime/headless/terminalStatus';
 import { safeTerminalText } from '../runtime/terminal/terminalText';
 
-import { cliCommand, modelFlag } from './_helpers/cliCommand';
+import { cliCommand, modelFlag, taskIdArgument } from './_helpers/cliCommand';
 import { cliResult, emitCliResult } from '../runtime/platform/output';
 import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
 
@@ -47,11 +47,7 @@ import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
  *  so a saved transcript does not depend on who saved it. */
 const PIPED_COLUMNS = 100;
 
-const TASK_ID_ARG = Argument.String('id').pipe(
-  Argument.withDescription(
-    'Task id (or a unique prefix) from `texra tasks list`',
-  ),
-);
+const TASK_ID_ARG = taskIdArgument('texra tasks list');
 
 /** The task `id` names among every task the service holds: its full id,
  *  or a prefix only one task has. Naming none or several is a usage
@@ -110,7 +106,7 @@ function requestTask<R extends RuntimeCommand>(
 function taskLine(task: TaskSummary): string {
   const live = task.live ? '*' : ' ';
   // A title is a model's or a person's text: one line of it, no control
-  // characters, as `texra history` prints a run's description.
+  // characters, as `texra history` prints a run's title.
   const label = collapseWhitespace(safeTerminalText(task.label));
   return `${live} ${task.runId}  ${runStatusLabel(task.statusKey).padEnd(12)} ${label}  (${task.workspace})`;
 }

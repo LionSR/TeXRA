@@ -159,20 +159,24 @@ export const commandPath = (appDirs: readonly string[]): string =>
   extendEnvPath(undefined, appDirs);
 
 /**
- * Resolve `name` on {@link commandPath} the way a shell would, or null on a
- * miss. In-process (npm `which`), and PATHEXT-aware on Windows, so a bare
- * `npm` resolves to its `npm.cmd` shim without spawning `where`/`which`;
- * `pathExt` narrows the extensions a Windows lookup accepts (`PATHEXT`
- * when absent).
+ * Resolve `name` the way a shell would, or null on a miss: on
+ * {@link commandPath}, or on `options.path` extended the same way. In-process (npm `which`), and PATHEXT-aware on Windows, so a bare
+ * `npm` resolves to its `npm.cmd` shim without spawning `where`/`which`.
  */
 export function whichOnExtendedPath(
   name: string,
   appDirs: readonly string[],
-  pathExt?: string,
+  options: {
+    /** The extensions a Windows lookup accepts; `PATHEXT` when absent. */
+    readonly pathExt?: string;
+    /** The PATH the command's own environment names, searched in place of
+     *  the process's: the child runs on it, so the lookup reads it too. */
+    readonly path?: string;
+  } = {},
 ): string | null {
   return which.sync(name, {
     nothrow: true,
-    path: commandPath(appDirs),
-    pathExt,
+    path: extendEnvPath(options.path, appDirs),
+    pathExt: options.pathExt,
   });
 }

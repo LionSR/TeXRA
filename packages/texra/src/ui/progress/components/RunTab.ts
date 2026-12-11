@@ -149,8 +149,6 @@ export class RunTab extends LitElement {
   @property({ type: Boolean }) expandable = false;
   /** Finished since the user last had it on screen. */
   @property({ type: Boolean }) unseen = false;
-  /** Messages queued on the run that it has not read yet. */
-  @property({ type: Number }) unread = 0;
   /** The row offers Delete (the desktop rail); set only on a run whose
    *  `actions` hold `delete`. */
   @property({ type: Boolean }) removable = false;
@@ -318,9 +316,9 @@ export class RunTab extends LitElement {
                   : nothing
               }
               ${
-                this.unread > 0
+                run.queuedFollowUps.length > 0
                   ? html`<span class="tab-rollup"
-                      >${formatResultCount(this.unread, 'unread message')}</span
+                      >${formatResultCount(run.queuedFollowUps.length, 'unread message')}</span
                     >`
                   : nothing
               }

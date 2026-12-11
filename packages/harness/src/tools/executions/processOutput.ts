@@ -11,14 +11,16 @@ import { Effect } from 'effect';
 import {
   LOG_LEVELS,
   MESSAGE_TYPES,
-  ToolError,
   type ProcessOutputStream,
-  type RunId,
   type SessionRow,
 } from '@shared/schemas';
-import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { SessionLog } from '@shared/session/runHistory';
+import type { RunView } from '@shared/session/sessionView';
 import { elidedNote } from '@shared/toolUse';
-import { BASH_BACKGROUND_LOG_CAP_CHARS } from '@tools/bashDelivery';
+import {
+  BASH_BACKGROUND_LOG_CAP_CHARS,
+  outputLines,
+} from '@tools/bashDelivery';
 import { executed } from '@tools/core/result';
 import type { LineRange } from '@tools/formatting';
 import { formatCount, formatResultCount } from '@utils/text/stringUtils';
@@ -32,14 +34,6 @@ const OUTPUT_MAX_LINES = 1_000;
 
 /** Marks a projected line that the command wrote to stderr. */
 const OUTPUT_STDERR_PREFIX = 'err: ';
-
-/**
- * Line break in captured terminal output. A bare CR counts: progress bars
- * (curl, pip, docker) redraw with `\r` and no newline, so splitting on LF
- * alone would collapse a whole build's progress into one enormous "line" and
- * hand the caller the entire log however small the requested window was.
- */
-const OUTPUT_LINE_BREAK = /\r\n|\r|\n/;
 
 interface ProcessOutputProjection {
   readonly lines: readonly string[];
@@ -65,10 +59,7 @@ function projectProcessOutput(
   let pendingStream: ProcessOutputStream | undefined;
 
   const emitText = (text: string, stderr: boolean): void => {
-    // A trailing break terminates the last line rather than opening an empty
-    // one; blank lines inside the text still survive the split.
-    const normalized = text.replace(/\r\n$|[\r\n]$/, '');
-    for (const line of normalized.split(OUTPUT_LINE_BREAK)) {
+    for (const line of outputLines(text)) {
       lines.push(stderr ? `${OUTPUT_STDERR_PREFIX}${line}` : line);
     }
   };
@@ -117,31 +108,21 @@ function projectProcessOutput(
  * This is the only route readable *while the command runs*: `/report` and
  * `/result` are written at completion, and the completion follow-up carries
  * only a 20-line preview, so without this the middle of a long build log is
- * unreachable even after the run ends. Restricted to process runs —
- * an agent run's rows are a model transcript, which `/conversation` already
- * renders properly.
+ * unreachable even after the run ends. The route serves process runs only
+ * (its `kinds`): an agent run's rows are a model transcript, which
+ * `/conversation` already renders properly.
+ *
+ * `run` is the view the tool's dispatch read as the log held it at this call,
+ * before the transcript below: the session has one publisher, so a run the
+ * view shows terminal has every output row committed, and the log read after
+ * it is complete. A status read after the log could call finished a log that
+ * misses the final chunks.
  */
 export const showOutput = Effect.fn('ExecutionsTool.showOutput')(function* (
-  runId: RunId,
+  run: RunView,
   viewRange?: LineRange,
 ) {
-  // The run as the log holds it at this call: the current view trails the
-  // log, and would not know a command launched a moment ago.
-  const run = (yield* (yield* SessionViewAccess).read([runId])).runs.get(runId);
-  if (run === undefined) {
-    return yield* new ToolError(`Run not found: ${runId}`);
-  }
-  if (run.identity.kind !== 'process') {
-    return executed(
-      `/executions/${runId}/output is only available for background commands (bash with run_in_background). ` +
-        `Use /executions/${runId}/conversation for an agent run's message history.`,
-    );
-  }
-
-  // The status is the row read before the transcript: the session has one
-  // publisher, so a run the view shows terminal has every output row
-  // committed, and the log read after it is complete. A status read after
-  // the log could call finished a log that misses the final chunks.
+  const runId = run.id;
   const { lines, chars } = projectProcessOutput(
     yield* (yield* SessionLog).display(runId),
   );

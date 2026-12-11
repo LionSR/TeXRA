@@ -36,10 +36,8 @@ import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import { shownRun, type Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import {
-  FILE_SELECT_CONFIGS,
-  LAUNCH_FILE_LISTS,
-} from '@ui/copy/fileSelectConfigs';
+import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
+import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { designTokens } from '@ui/styles';
 import {
   renderIconActionButton,
@@ -326,8 +324,8 @@ export class ProgressApp extends LitElement {
     // proposal. A chat attaches through the composer alone.
     const edited = editedProposal(surface, view);
     const documentPass = edited?.data.task === true;
-    const selectedFiles = FILE_SELECT_CONFIGS.flatMap(
-      (config) => launch[LAUNCH_FILE_LISTS[config.type]],
+    const selectedFiles = DocumentFileTypeSchema.literals.flatMap(
+      (type) => launch[LAUNCH_FILE_LISTS[type]],
     );
     const { rollup } = view;
     // An embedded shell's host lists the running tasks itself.
@@ -352,12 +350,12 @@ export class ProgressApp extends LitElement {
                   >
                   <div class="context-body">
                     ${repeat(
-                      FILE_SELECT_CONFIGS,
-                      (config) => config.type,
-                      (config) => html`
+                      DocumentFileTypeSchema.literals,
+                      (type) => type,
+                      (type) => html`
                         <file-select-group
-                          .config=${config}
-                          .files=${launch[LAUNCH_FILE_LISTS[config.type]]}
+                          .type=${type}
+                          .files=${launch[LAUNCH_FILE_LISTS[type]]}
                         ></file-select-group>
                       `,
                     )}

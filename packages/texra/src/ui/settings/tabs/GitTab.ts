@@ -1,7 +1,7 @@
 /** The identity agent commits carry. */
 
 import { html, css, nothing, type TemplateResult } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement } from 'lit/decorators.js';
 
 // Local imports - shared styles
 import {
@@ -23,7 +23,7 @@ import {
   postStateSetting,
   renderStateSettingToggleRow,
 } from '../components/shared/stateSettingRows';
-import { settingSignal } from '../settingsState';
+import { settingSignal, settingsSnapshotRevisions } from '../settingsState';
 
 /** The identity agent commits use while a field is blank: the default
  *  TeXRA's catalog gives the row (the harness names none). */
@@ -73,8 +73,6 @@ export class GitTab extends TexraSignalElement {
     `,
   ];
 
-  @property({ attribute: false }) toggleDisabled = true;
-
   private handleIdentityInputChange(
     event: Event,
     row: SettingRow<string | undefined>,
@@ -97,7 +95,8 @@ export class GitTab extends TexraSignalElement {
             icon: 'circle-dot',
           })}
           ${renderStateSettingToggleRow(GIT_MARK_COMMITS_SETTING, {
-            disabled: this.toggleDisabled,
+            disabled:
+              settingsSnapshotRevisions.get()['git-author'] === undefined,
           })}
           ${
             settingSignal(GIT_MARK_COMMITS_SETTING).get()

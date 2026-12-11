@@ -106,21 +106,24 @@ export const compileForDisplay = Effect.fn('latexPreview.compileForDisplay')(
 /** Interface for entries that support LaTeX preview operations */
 export interface LatexPreviewEntry {
   /**
-   * The request this preview belongs to. Its `roots` are the session's: the
-   * temp files are placed under that workspace and the diff reads its
-   * settings from those slots. These programs run outside the tool call, so
-   * the roots ride the request rather than being read from an ambient
-   * workspace scope.
+   * The session's roots: the temp files are placed under that workspace and
+   * the diff reads its settings from those slots. These programs run outside
+   * the tool call, so the entry carries the roots rather than reading an
+   * ambient workspace scope.
    */
-  request: { path: string; roots: WorkspaceRoots };
-  /** Where the host staged the two sides: the files a person may have
-   *  edited by hand since. */
+  readonly roots: WorkspaceRoots;
+  /** Where the host staged the two sides (the files a person may have
+   *  edited by hand since), and the request they were staged from: the
+   *  edited file's path and each side as the tool proposed it. */
   readonly preview: {
     readonly originalPath: string;
     readonly proposedPath: string;
+    readonly request: {
+      readonly path: string;
+      readonly originalContent: string;
+      readonly proposedContent: string;
+    };
   };
-  originalContent: string;
-  proposedContent: string;
   /**
    * Where the temp files the previews write are removed: each removal is a
    * finalizer of this scope, which closes once the request's previews have
@@ -241,14 +244,14 @@ const readFileWithFallback = Effect.fn('latexPreview.readFileWithFallback')(
  */
 const createTempFileWithCleanup = Effect.fn('createTempFileWithCleanup')(
   function* (entry: LatexPreviewEntry, content: string, suffix: string) {
-    const workspaceRoot = entry.request.roots.workspace;
+    const workspaceRoot = entry.roots.workspace;
     if (!workspaceRoot) {
       return yield* new PreviewWorkspaceMissing({
         message: 'No project folder open',
       });
     }
 
-    const originalPath = entry.request.path;
+    const originalPath = entry.preview.request.path;
     const ext = path.extname(originalPath);
     const basename = path.basename(originalPath, ext);
     const tempFileName = `${basename}${suffix}-${randomUUID().slice(0, TEMP_ID_LENGTH)}${ext}`;
@@ -282,7 +285,7 @@ export const previewProposedLatex = (
     Effect.gen(function* () {
       const content = yield* readFileWithFallback(
         entry.preview.proposedPath,
-        entry.proposedContent,
+        entry.preview.request.proposedContent,
       );
       const tempPath = yield* createTempFileWithCleanup(
         entry,
@@ -291,7 +294,7 @@ export const previewProposedLatex = (
       );
 
       yield* openBuildDisplay(
-        pathToLocationIn(entry.request.roots.workspace, tempPath),
+        pathToLocationIn(entry.roots.workspace, tempPath),
       );
     }),
   );
@@ -312,11 +315,11 @@ export const runLatexdiff = (
         [
           readFileWithFallback(
             entry.preview.originalPath,
-            entry.originalContent,
+            entry.preview.request.originalContent,
           ),
           readFileWithFallback(
             entry.preview.proposedPath,
-            entry.proposedContent,
+            entry.preview.request.proposedContent,
           ),
         ],
         { concurrency: 2 },
@@ -337,27 +340,20 @@ export const runLatexdiff = (
       // stem. Its removal is registered before latexdiff starts, so a
       // request finishing mid-diff, which interrupts the diff after its
       // output may already be written, still has it deleted.
-      const outputDirectory = path.dirname(originalPath);
       const outputPath = path.join(
-        outputDirectory,
+        path.dirname(originalPath),
         `${path.parse(proposedPath).name}${WORKSPACE_DIFF_SUFFIX}.tex`,
       );
       yield* removeWithEntry(entry, outputPath);
 
-      const diffPath = yield* latexdiff(
-        pathToLocationIn(entry.request.roots.workspace, originalPath),
-        pathToLocationIn(entry.request.roots.workspace, proposedPath),
-        {
-          roots: entry.request.roots,
-          cwd: entry.request.roots.workspace ?? outputDirectory,
-          outputPath,
-        },
+      const { workspace } = entry.roots;
+      yield* latexdiff(
+        pathToLocationIn(workspace, originalPath),
+        pathToLocationIn(workspace, proposedPath),
+        entry.roots,
+        outputPath,
       ).pipe(withLogChannel('ToolEditApproval'));
 
-      const diffLocation = pathToLocationIn(
-        entry.request.roots.workspace,
-        diffPath,
-      );
-      yield* openBuildDisplay(diffLocation);
+      yield* openBuildDisplay(pathToLocationIn(workspace, outputPath));
     }),
   );

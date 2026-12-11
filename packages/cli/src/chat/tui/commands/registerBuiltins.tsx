@@ -111,7 +111,7 @@ export function builtinSlashCommands(options: {
           },
           { completion: 'beforeAction' },
         )}
-        onCancel={() => props.onDone(undefined)}
+        onCancel={() => props.onDone()}
       />
     );
   }
@@ -125,7 +125,7 @@ export function builtinSlashCommands(options: {
         selectable={context.session.canSelectModel()}
         getModelSwitchDisabledReason={context.getModelSwitchDisabledReason}
         onSelect={bindSelection(context, props, applyCliModelPick)}
-        onClose={() => props.onDone(undefined)}
+        onClose={() => props.onDone()}
       />
     );
   }
@@ -138,7 +138,7 @@ export function builtinSlashCommands(options: {
         availableRows={props.availableRows}
         selectable={context.session.canSelectModel()}
         onSelect={bindSelection(context, props, applyCliEffortSelection)}
-        onClose={() => props.onDone(undefined)}
+        onClose={() => props.onDone()}
       />
     );
   }
@@ -163,7 +163,7 @@ export function builtinSlashCommands(options: {
           onSelect={bindSelection(context, props, action, {
             completion: 'beforeAction',
           })}
-          onClose={() => props.onDone(undefined)}
+          onClose={() => props.onDone()}
         />
       );
     };
@@ -181,7 +181,7 @@ export function builtinSlashCommands(options: {
         <TasksForm
           connect={connectService}
           availableRows={props.availableRows}
-          onClose={() => props.onDone(undefined)}
+          onClose={() => props.onDone()}
         />
       )
     : undefined;
@@ -195,14 +195,14 @@ export function builtinSlashCommands(options: {
   ): React.JSX.Element => (
     <EnabledModelsForm
       availableRows={props.availableRows}
-      onClose={() => props.onDone(undefined)}
+      onClose={() => props.onDone()}
     />
   );
 
   const PluginsListFormAdapter = (props: SlashFormProps): React.JSX.Element => (
     <PluginsListForm
       availableRows={props.availableRows}
-      onClose={() => props.onDone(undefined)}
+      onClose={() => props.onDone()}
     />
   );
 
@@ -245,7 +245,7 @@ export function builtinSlashCommands(options: {
   const ConfigFormAdapter = (props: SlashFormProps): React.JSX.Element => (
     <CliConfigForm
       availableRows={props.availableRows}
-      onClose={() => props.onDone(undefined)}
+      onClose={() => props.onDone()}
       onError={(error) => {
         props.onPersist?.();
         reportFormError(error);

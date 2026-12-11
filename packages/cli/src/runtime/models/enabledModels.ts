@@ -3,9 +3,9 @@
  * (`MODEL_SELECTION_KEY.key`) is owned by the harness —
  * `getEnabledModels` reads it, `setModelEnabled` writes it and enforces the
  * "at least one enabled" and "never enable an unserved model" invariants for
- * every host, and `enableableModels` is the catalog every host lists. This
- * module only resolves CLI argument spellings and shapes the rows
- * `texra models enabled` and the `/models` form print.
+ * every host, and the app's `enableableModelRows` is the catalog every host
+ * lists. This module only resolves CLI argument spellings and orders the
+ * rows `texra models enabled` and the `/models` form print.
  *
  * The global state store arrives from the caller (the CLI composition root's
  * own `CliPlatformServices`, or the `AppState` service), so the read and the
@@ -13,17 +13,14 @@
  */
 import { Effect } from 'effect';
 
-import { modelRefOf, resolveModelSource } from '@texra-ai/llm';
-import {
-  enableableModels,
-  getEnabledModels,
-  setModelEnabled,
-} from '@texra-ai/worldline/host';
+import { modelRefOf } from '@texra-ai/llm';
+import { setModelEnabled } from '@texra-ai/worldline/host';
 import type {
   SettingsStores,
   StateReadFailed,
   StateWriteFailed,
 } from '@texra-ai/worldline/plugins';
+import { enableableModelRows } from '@texra/controllers/settingsView/modelSelection';
 
 import {
   resolveKnownCliModelId,
@@ -31,35 +28,22 @@ import {
 } from '../platform/cliConfig';
 import { type CliUsageError, failUsage } from '../platform/cliContext';
 
-export interface CliEnabledModelRow {
-  readonly id: string;
-  readonly label: string;
-  readonly provider: string;
-  readonly enabled: boolean;
-  readonly deprecated: boolean;
-}
-
 /**
- * The catalog for enable/disable UIs: every model a person can switch on,
- * under the provider the Models tab groups it by, marked with whether it is
- * currently enabled.
+ * The app's enable/disable catalog ({@link enableableModelRows}) in the
+ * order a flat terminal list reads best: the enabled models first, then by
+ * label. `enabled` is the selection in stored order, from the same read.
  */
 export const listCliEnabledModelCatalog = Effect.fn(
   'listCliEnabledModelCatalog',
 )(function* (stores: Pick<SettingsStores, 'config' | 'globalState'>) {
-  const enabled = new Set(yield* getEnabledModels(stores));
-  return enableableModels()
-    .map((config) => ({
-      id: config.ref,
-      label: config.label,
-      provider: resolveModelSource(config),
-      enabled: enabled.has(config.ref),
-      deprecated: config.deprecated ?? false,
-    }))
-    .toSorted((a, b) => {
-      if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
-      return a.label.localeCompare(b.label);
-    });
+  const { enabled, rows } = yield* enableableModelRows(stores);
+  return {
+    enabled,
+    rows: rows.toSorted(
+      (a, b) =>
+        Number(b.enabled) - Number(a.enabled) || a.label.localeCompare(b.label),
+    ),
+  };
 });
 
 /**

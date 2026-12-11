@@ -34,6 +34,23 @@ export function stripLatexComments(content: string): string {
   );
 }
 
+/**
+ * Whether the text at `index` of `content` is inside a comment, by the rule
+ * {@link stripLatexComments} removes one by. For a reader that reports
+ * where something is in the source, which stripped text no longer says.
+ */
+export function isInLatexComment(content: string, index: number): boolean {
+  const lineStart = content.lastIndexOf('\n', index - 1) + 1;
+  // A comment starts on the line it is on, so the lines above say nothing.
+  for (const match of content.slice(lineStart).matchAll(COMMENT_PATTERN)) {
+    const start = lineStart + match.index;
+    if (start > index) return false;
+    // A URL argument is kept whole, so a `%` inside it starts no comment.
+    if (match[1] === undefined) return true;
+  }
+  return false;
+}
+
 /** The text of the LaTeX file at `absolutePath` without its comments. */
 export const readUncommentedLatex = Effect.fn('latex.readUncommentedLatex')(
   function* (absolutePath: string) {
