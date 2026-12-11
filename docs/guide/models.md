@@ -99,12 +99,14 @@ Kimi Code plan keys (`KIMI_CODE_API_KEY`) can also use K3.1 Pro, K3.1 Pro Highsp
 | Model                     | Use Case                               | Cost | Speed  |
 | :------------------------ | :------------------------------------- | :--- | :----- |
 | `dashscope/qwen4-max`     | Qwen4 Max flagship, vision, 1M context | $$   | Medium |
+| `dashscope/qwen4-35b-a3b` | Open-weight Qwen4, vision, 1M context  | $    | Fast   |
 | `dashscope/qwen3.8-max`   | Qwen 3.8 Max, vision, 1M context       | $$   | Medium |
 | `dashscope/qwen3.7-plus`  | Balanced Qwen 3.7, vision, 1M context  | $    | Medium |
 | `dashscope/qwen3.8-flash` | Fast Qwen 3.8, vision, 1M context      | $    | Fast   |
 | `dashscope/qwen-plus`     | Hybrid thinking, 1M context            | $    | Medium |
 
 TeXRA does not send a reasoning-effort parameter to Qwen models: each model uses its default reasoning behavior, and any `@effort` suffix other than `@none` is rejected.
+Qwen4 35B A3B pricing depends on the DashScope region. [Qwen4 35B A3B specifications and prices](https://help.aliyun.com/en/model-studio/qwen4-35b-a3b)
 
 ## MiniMax models
 
@@ -141,12 +143,14 @@ regional Responses API endpoint at `/api/v1`.
 | :--------------------- | :----------------------------------------------------- | :--- | :----- |
 | `meta/muse-wonder-1.0` | Flagship reasoning + vision + PDF, 1M ($4 / $20)       | $$$  | Medium |
 | `meta/muse-spark-1.3`  | Balanced reasoning + vision + PDF, 1M ($1.25/$4.25)    | $$   | Medium |
-| `meta/muse-ember-1.0`  | Fast budget reasoning + vision + PDF, 1M ($0.10/$0.50) | $    | Fast   |
+| `meta/muse-ember-1.1`  | Fast budget reasoning + vision + PDF, 1M ($0.07/$0.35) | $    | Fast   |
 
 Muse models always reason (effort is adjustable from `@minimal` to `@max`, and they do not accept `@none`). TeXRA
 uses the Meta Model API's Responses endpoint, which preserves reasoning state across
 turns and supports tool calling. The API is in public preview for US-based
 developers.
+
+Muse Ember 1.1 charges the same token rates at every context length. [Meta pricing](https://dev.meta.ai/docs/pricing-rate-limits)
 
 - Get your API key at [dev.meta.ai](https://dev.meta.ai/) (Model API dashboard → API keys tab)
 
