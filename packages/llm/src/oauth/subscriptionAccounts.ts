@@ -5,6 +5,8 @@
 import { Cache, Context, Effect, Exit } from 'effect';
 import type { HttpClient } from 'effect/http';
 
+import { isAuthFailureStatus } from '../errors.js';
+
 import {
   requestChatgptModels,
   type ChatgptModel,
@@ -36,9 +38,10 @@ export class SubscriptionAccounts extends Context.Service<
   {
     readonly 'chatgpt-subscription': SubscriptionCoordinator<ChatgptSession>;
     readonly 'xai-subscription': SubscriptionCoordinator<XaiSession>;
-    /** The picker catalog for the current ChatGPT account, in OpenAI's order. */
+    /** The current account's picker catalog in OpenAI's order. Undefined
+     *  when discovery fails after sign-in was confirmed. */
     readonly chatgptModels: Effect.Effect<
-      readonly ChatgptModel[],
+      readonly ChatgptModel[] | undefined,
       SubscriptionFailure,
       HttpClient.HttpClient
     >;
@@ -67,17 +70,25 @@ export class SubscriptionAccounts extends Context.Service<
           Exit.isSuccess(result) ? '1 minute' : '10 seconds',
         requireServicesAt: 'lookup',
       });
+      const catalog = (token: string) =>
+        Cache.get(models, token).pipe(
+          Effect.catchIf(
+            (error) => !isAuthFailureStatus(error.status),
+            (error) =>
+              Effect.logWarning(
+                `Could not read the ChatGPT account's model list. Showing the bundled catalog: ${error.message}`,
+              ).pipe(Effect.as(undefined)),
+          ),
+        );
       const chatgptModels = Effect.gen(function* () {
         const { accessToken } = yield* chatgpt.getFreshSession();
-        return yield* Cache.get(models, accessToken).pipe(
+        return yield* catalog(accessToken).pipe(
           Effect.catchIf(
             (error) => error.status === 401,
             () =>
               chatgpt.refreshRejected(accessToken).pipe(
                 Effect.andThen(chatgpt.getFreshSession()),
-                Effect.flatMap((session) =>
-                  Cache.get(models, session.accessToken),
-                ),
+                Effect.flatMap((session) => catalog(session.accessToken)),
               ),
           ),
         );

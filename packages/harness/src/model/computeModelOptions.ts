@@ -28,6 +28,7 @@ import {
   selectModel,
 } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
+import { RouteUnavailable } from '@common/errors/agentErrors';
 import { type AppSignals, subscribeAppSignal } from '@platform/appSignals';
 import { AppState } from '@platform/interfaces';
 import { Secrets } from '@platform/secrets';
@@ -601,13 +602,13 @@ export const readModelOptions = Effect.fn('readModelOptions')(function* (
         SubscriptionAccounts,
         (accounts) => accounts.chatgptModels,
       ).pipe(
-        Effect.map(
-          (catalog) => new Map(catalog.map(({ slug, label }) => [slug, label])),
+        Effect.map((catalog) =>
+          catalog === undefined
+            ? undefined
+            : new Map(catalog.map(({ slug, label }) => [slug, label])),
         ),
-        Effect.catch((error) =>
-          Effect.logWarning(
-            `Could not read the ChatGPT account's model list. Showing the bundled catalog: ${error.message}`,
-          ).pipe(Effect.as(undefined)),
+        Effect.mapError((error) =>
+          RouteUnavailable.ofSession('chatgpt-subscription', error),
         ),
       )
     : undefined;

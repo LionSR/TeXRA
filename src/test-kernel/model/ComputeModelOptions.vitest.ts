@@ -37,8 +37,12 @@ const readHostModelOptions = (
   models: readonly string[],
 ) =>
   readModelOptions(host.roots, models).pipe(
-    Effect.provide(Secrets.layer(host.secrets, host.app.client)),
-    Effect.provide(noHttpClientLayer),
+    Effect.provide(
+      Layer.merge(
+        Secrets.layer(host.secrets, host.app.client),
+        noHttpClientLayer,
+      ),
+    ),
   );
 
 /** Build, for the test, a host with the access state the case needs. */

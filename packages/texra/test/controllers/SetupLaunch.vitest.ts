@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { apiKeySecretName, SecretsFailed } from '@texra-ai/llm';
@@ -36,9 +36,11 @@ describe('resolveSetupLaunchModel', () => {
         const error = yield* Effect.flip(
           resolveSetupLaunchModel(makeFakeSettingsStores().stores).pipe(
             Effect.provide(
-              Secrets.layer(new UnreadableAnthropicKey(), HARNESS_APP.client),
+              Layer.merge(
+                Secrets.layer(new UnreadableAnthropicKey(), HARNESS_APP.client),
+                noHttpClientLayer,
+              ),
             ),
-            Effect.provide(noHttpClientLayer),
           ),
         );
 

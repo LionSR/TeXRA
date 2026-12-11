@@ -4,6 +4,7 @@ import { Effect, Schema } from 'effect';
 import { HttpClient, HttpClientRequest } from 'effect/http';
 
 // Local imports
+import { isAuthFailureStatus } from '../../errors.js';
 import { OPENAI_DEFAULT_ENDPOINT } from '../../providers/providerPlugins.js';
 import { SubscriptionOAuthError } from '../subscriptionOAuthError.js';
 
@@ -36,7 +37,7 @@ export const requestChatgptModels = Effect.fn('chatgpt.requestModels')(
     if (response.status < 200 || response.status >= 300)
       return yield* new SubscriptionOAuthError({
         message: `ChatGPT model discovery returned HTTP ${response.status}.`,
-        kind: 'transient',
+        kind: isAuthFailureStatus(response.status) ? 'expired' : 'transient',
         status: response.status,
       });
     const body = yield* Schema.decodeUnknownEffect(ChatgptModelsSchema)(
