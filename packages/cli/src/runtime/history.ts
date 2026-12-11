@@ -23,7 +23,6 @@ import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 import type { RunStatusKey } from '@texra/shared/session/runStatusKey';
 
 import { CliUsageError } from './platform/cliContext';
-import { safeTerminalText } from './terminal/terminalText';
 import {
   historyConversation,
   formatConversation,
@@ -271,10 +270,9 @@ export function formatCliHistoryText(
       [
         entry.id,
         entry.timestamp,
-        // A label and a title are a model's or a person's text.
-        safeTerminalText(entry.agent),
+        entry.agent,
         historyStanding(entry),
-        safeTerminalText(entry.title),
+        entry.title,
       ].join('\t'),
     )
     .join('\n');
@@ -361,8 +359,7 @@ export function formatCliHistoryDetailsText(
   }
   if (config) lines.push(`Kind: ${runKindOf(config)}`);
   if (run?.parentId) lines.push(`Parent: ${run.parentId}`);
-  if (run?.description)
-    lines.push(`Description: ${safeTerminalText(run.description)}`);
+  if (run?.description) lines.push(`Description: ${run.description}`);
   if (details.result) {
     lines.push(`Result: ${JSON.stringify(details.result)}`);
   }
