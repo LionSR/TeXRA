@@ -2650,10 +2650,36 @@ type ToolCard = typeof ToolCardSchema.Type;
 
 ## ToolDefinition
 
-Tool definition type - derived from schema
+What a tool states about itself: its name, and what the model and the transcript read of it.
 
 ```ts
-type ToolDefinition = typeof ToolDefinitionSchema.Type;
+interface ToolDefinition {
+  /** Name of the tool or function */
+  readonly name: string;
+  /** Optional description for the model */
+  readonly description?: string;
+  /** Parameter schema (JSON Schema format) */
+  readonly parameters?: { readonly [key: string]: unknown };
+  /**
+   * The tool's input schema, from which the provider converters derive JSON
+   * Schema per request.
+   */
+  readonly schema?: Schema.Codec<unknown, unknown>;
+  /**
+   * The schema of the `value` a script's call of the tool resolves to in
+   * place of `ToolOutput` (`{ output, summary }`), whose encoded form types
+   * what the tool's `execute` may return as its value. The script's
+   * declaration of the tool renders it.
+   */
+  readonly returns?: Schema.Top;
+  /**
+   * The card a call states from its input as `schema` decoded it
+   * (`ToolUseLog.card`), in place of the sections the transcript derives
+   * from the tool's name. What a plugin's tool shows that the harness knows
+   * nothing of.
+   */
+  readonly card?: (input: unknown) => ToolCard | undefined;
+}
 ```
 
 ## ToolDependencyStatus
