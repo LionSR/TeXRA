@@ -566,8 +566,9 @@ interface LogSink {
 
 Run one `git` command that may change something (a clone, a fetch, a
 checkout) under the machine git environment, with `env` added over it and
-`input` on stdin. It drains both streams to the exit and fails only when
-the process could not run; a non-zero exit is the caller's to word.
+`input` on stdin. It reads both streams to the exit and fails only when
+the process could not run or its output could not be read; a non-zero
+exit is the caller's to word.
 
 ```ts
 const machineGit: (args: readonly string[], options?: undefined | { readonly cwd?: string | undefined; readonly env?: Readonly<Record<string, string>> | undefined; readonly input?: string | undefined; }) => Effect<{ code: ExitCode; stderr: string; stdout: string; }, PlatformError, ChildProcessSpawner>

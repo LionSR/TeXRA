@@ -39,21 +39,16 @@ Landed in the PR that adds this note, one commit each:
 
 ## Open
 
-1. **Three child-process runners.** `executeCommand`
-   (`packages/harness/src/utils/system/execUtils.ts`) has no stdin, so
-   `runHook` (`packages/harness/src/common/plugins/pluginHooks.ts`) and
-   `machineGit` (`packages/harness/src/utils/system/git.ts`) spawn on their
-   own. They differ in the grace before SIGKILL (5 s, 2 s, 5 s), the output
-   cap (100M characters, 1M, none), and what an over-long output is (a
-   failure, a cut, nothing). The hook's "cut, still read" is part of the
-   hook protocol. So folding the runners means `executeCommand` takes stdin
-   and an over-limit policy, which is a design call.
-2. **A stderr tail is kept twice.** `stderrLogging`
-   (`packages/harness/src/tools/mcp/mcpServer.ts`, 2048 characters) and
-   `connectJsonRpcProcess` (`packages/harness/src/tools/jsonRpc.ts`, which
-   the Lean server calls with 4096) each tail stderr, wait for the drain
-   and report the tail on exit. The MCP client owns its transport, so
-   sharing means a helper over a process handle.
+Items 1 and 2 landed on 2026-12-11: `runProcess`
+(`packages/harness/src/utils/system/execUtils.ts`) is the one child-process
+runner under `executeCommand`, `machineGit` and `runHook`, with one kill
+grace and one output ceiling, and `keepStderrTail` there keeps the stderr
+tail the MCP client and `connectJsonRpcProcess` report. Left: how long an
+exited child's pipes are waited for. A hook waits 250 ms; a command and
+git wait for them, so a command that exits 0 while a process it started
+still holds its output is not read as failed. One bounded wait for all
+three would change that answer.
+
 3. **The terminal title decides session activity itself.**
    `packages/cli/src/chat/tui/terminalTitle.ts` counts this terminal's root
    runs and a launch in flight. `sessionActivity`

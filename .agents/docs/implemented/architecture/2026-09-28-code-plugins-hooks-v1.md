@@ -150,8 +150,9 @@ own process group.
 - The timeout is the handler's `timeout`, or the reference default (600 s, and
   30 s on `UserPromptSubmit`).
 - On a timeout, an interrupt, or scope close, the whole process group gets
-  SIGTERM, then SIGKILL two seconds later. A grandchild the script started dies
-  with it.
+  SIGTERM, then SIGKILL five seconds later (the grace every child process
+  gets, `runProcess` in `packages/harness/src/utils/system/execUtils.ts`). A
+  grandchild the script started dies with it.
 - Output is read until the hook exits, then for at most 250 ms more. A
   background child that inherited the pipes is not waited for: the scope closes
   and the group is killed whether or not the pipes reached EOF. A timeout does
