@@ -6,7 +6,11 @@ import { Effect, FileSystem } from 'effect';
 
 // Local imports
 import { relativeToRoot, statIfPresent } from '@texra-ai/worldline/node';
-import { filePathOfFileUrl, Rejected } from '@texra-ai/worldline/schemas';
+import {
+  filePathOfFileUrl,
+  hasExtension,
+  Rejected,
+} from '@texra-ai/worldline/schemas';
 
 /**
  * One dropped path, answered with its workspace-relative name or `null` when
@@ -83,24 +87,14 @@ export const attachDroppedFiles = Effect.fn('attachDroppedFiles')(function* (
   };
 });
 
-/** A file's extension as the launcher compares it: lower case, no dot. */
-function extensionOf(filePath: string): string {
-  const trimmed = filePath.trim();
-  const extension = path.extname(trimmed) || trimmed;
-  return extension.toLowerCase().replace(/^\./, '');
-}
-
 /**
- * Whether a launcher field whose files have `allowedExtensions` takes a
- * file, by its extension: the one test a drop and the editor's open files
- * apply.
+ * Whether a launcher field whose files have `allowedExtensions` (each with
+ * its dot) takes a file, by its extension as the file listing reads it: the
+ * one test a drop and the editor's open files apply.
  */
 export function fieldTakes(
   allowedExtensions: readonly string[],
 ): (filePath: string) => boolean {
-  const allowed = new Set(allowedExtensions.map(extensionOf));
-  return (filePath) => {
-    const extension = extensionOf(filePath);
-    return extension !== '' && allowed.has(extension);
-  };
+  return (filePath) =>
+    allowedExtensions.some((extension) => hasExtension(filePath, extension));
 }
