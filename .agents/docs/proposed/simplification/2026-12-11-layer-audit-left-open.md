@@ -47,6 +47,11 @@ past the app owner that already decides it.
    caller once the fallback names no page. `/login status`
    (`packages/cli/src/chat/tui/apiStatus.ts`, edited by #15455) can read
    the same rows for its "Other API keys" names.
+   Landed 2026-12-12: both key forms load `providerKeyRows`, and
+   `loadProviderKeyChoices` is gone. The in-flight fallback still names
+   the default region's page through `providerKeyUrl`, so nothing shown
+   changes; dropping that page, and `/login status` reading the rows'
+   regional names, each change what the terminal says.
 2. **The trace viewer names the page by the run's identity, the tab by its
    title.** `traceDisplayName` (`packages/trace-viewer/src/traceFrames.ts`)
    reads `runIdentityName`; the run tab paints `run.title`, which a
