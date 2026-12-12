@@ -1,6 +1,6 @@
 // Shared scaffolding for y/n approval modals — bordered frame, colored
 // title, padded body slot, key handling, and KeyHints footer. The card owns
-// the rows its own chrome takes and hands its body the rest.
+// the rows and columns its own chrome takes and hands its body the rest.
 
 import {
   type ApprovalBypassKind,
@@ -16,7 +16,7 @@ import {
   borderedPanelChromeRows,
 } from '@cli/tui/ui/BorderedPanel';
 import { KeyHints, keyHintSpans, type KeyHint } from '@cli/tui/ui/KeyHints';
-import { confirmCardContentWidth } from '@cli/tui/ui/theme';
+import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import {
   declineDecision,
@@ -61,8 +61,8 @@ interface ConfirmCardProps extends ConfirmCardHintOptions<ConfirmCardKeyRow> {
   readonly title: string;
   readonly compact?: boolean;
   /** The card's body, given the rows its title, border, key hints and open
-   *  rejection note leave. */
-  readonly children: (bodyRows: number) => React.ReactNode;
+   *  rejection note leave, and the columns its border leaves. */
+  readonly children: (bodyRows: number, bodyWidth: number) => React.ReactNode;
   readonly onDecide: (decision: SurfaceDecision) => void;
 }
 
@@ -138,12 +138,16 @@ export function ConfirmCard({
   // A compact card is its title row (and a stacked hint row) over the body,
   // which the rejection note replaces; a bordered one adds the border, the
   // wrapped title, the footer and, while open, the note under the body.
+  // A compact card has no border, so its body has every column.
+  const bodyWidth = compact
+    ? clampModalWidth(columns)
+    : confirmCardContentWidth(columns);
   const bodyRows = compact
     ? availableRows -
       confirmCardCompactChromeRows({ ...keyOptions, title, columns })
     : availableRows -
       borderedPanelChromeRows(1) -
-      wrappedRowCount(pulsedTitle, confirmCardContentWidth(columns)) -
+      wrappedRowCount(pulsedTitle, bodyWidth) -
       (feedbackMode ? feedbackRows(columns, feedback) : 0);
   return (
     <ConfirmCardFeedback value={feedbackMode}>
@@ -163,7 +167,7 @@ export function ConfirmCard({
               <Text dimColor>{keyHintSpans(hints)}</Text>
             </Text>
           )}
-          {feedbackMode ? feedbackInput(0) : children(bodyRows)}
+          {feedbackMode ? feedbackInput(0) : children(bodyRows, bodyWidth)}
         </Box>
       ) : (
         <BorderedPanel
@@ -172,7 +176,7 @@ export function ConfirmCard({
           title={pulsedTitle}
           footer={<KeyHints hints={hints} />}
         >
-          {children(bodyRows)}
+          {children(bodyRows, bodyWidth)}
           {feedbackMode ? feedbackInput(FEEDBACK_MARGIN_ROWS) : null}
         </BorderedPanel>
       )}

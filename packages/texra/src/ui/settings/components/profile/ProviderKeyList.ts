@@ -173,7 +173,7 @@ export class ProviderKeyList extends TexraElement {
     const note =
       warning === undefined && link === undefined
         ? nothing
-        : html`<span class="provider-setting-warning"
+        : html`<span class="provider-setting-warning status-mark tone-warning"
             >${warning ?? nothing}${
               link
                 ? html` ${renderProviderLink(link.label, link.url)}`

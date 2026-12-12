@@ -4,7 +4,7 @@ import { Box, Text, useWindowSize } from 'ink';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
-import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
+import { clampModalWidth } from '@cli/tui/ui/theme';
 
 import {
   ConfirmCard,
@@ -58,11 +58,12 @@ export function ToolEditRequest(
       compact={compact}
       onDecide={props.onDecide}
     >
-      {(bodyRows) =>
+      {(bodyRows, bodyWidth) =>
         tui.kind === 'preview' ? (
           <ToolEditDiff
             availableRows={props.availableRows}
             bodyRows={bodyRows}
+            bodyWidth={bodyWidth}
             compact={compact}
             content={tui.content}
             payload={props.payload}
@@ -86,12 +87,15 @@ export function ToolEditRequest(
 function ToolEditDiff({
   availableRows,
   bodyRows,
+  bodyWidth,
   compact,
   content,
   payload,
 }: {
   readonly availableRows: number;
   readonly bodyRows: number;
+  /** The columns the summary line wraps in. */
+  readonly bodyWidth: number;
   /** The card is compact: the diff takes every row it has, with no
    *  margins or scroll hints. */
   readonly compact: boolean;
@@ -112,12 +116,7 @@ function ToolEditDiff({
     formatResultCount(hunks.length, 'hunk'),
     `source: ${data.sourceTool}`,
   ]);
-  const diffRows =
-    bodyRows -
-    wrappedRowCount(
-      summary,
-      compact ? columns : confirmCardContentWidth(columns),
-    );
+  const diffRows = bodyRows - wrappedRowCount(summary, bodyWidth);
   const maxDiffLines = compact
     ? Math.max(1, diffRows)
     : scrolledBodyLines({

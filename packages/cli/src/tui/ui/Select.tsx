@@ -54,8 +54,6 @@ interface SelectProps<T> {
   readonly activeValue?: T;
   readonly onSelect: (value: T) => void;
   readonly onCancel: () => void;
-  /** Focus the Nth item on mount (defaults to the active value's index, or 0). */
-  readonly initialIndex?: number;
   readonly maxVisibleItems?: number;
   readonly showOverflow?: boolean;
   /** Whether this list currently owns terminal input. */
@@ -100,25 +98,12 @@ function firstEnabledSelectIndex<T>(
 
 function selectInitialHighlightIndex<T>({
   activeValue,
-  initialIndex,
   items,
 }: {
   readonly activeValue?: T;
-  readonly initialIndex?: number;
   readonly items: ReadonlyArray<SelectItem<T>>;
 }): number {
   if (items.length === 0) return 0;
-  if (initialIndex != null) {
-    const clampedInitialIndex = clampListIndex(initialIndex, items.length);
-    if (
-      !items[clampedInitialIndex]?.disabled ||
-      items.every((item) => item.disabled)
-    ) {
-      return clampedInitialIndex;
-    }
-    return firstEnabledSelectIndex(items);
-  }
-
   const activeIndex = items.findIndex((it) => it.value === activeValue);
   if (activeIndex >= 0 && !items[activeIndex]?.disabled) return activeIndex;
   return firstEnabledSelectIndex(items);
@@ -262,7 +247,6 @@ function selectIndexForHotkeyInput(input: string): number | undefined {
 export function Select<T>(props: SelectProps<T>): React.JSX.Element {
   const initial = selectInitialHighlightIndex({
     activeValue: props.activeValue,
-    initialIndex: props.initialIndex,
     items: props.items,
   });
   const [highlight, setHighlight] = useState(initial);

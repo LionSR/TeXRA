@@ -1,4 +1,4 @@
-import { Box, Text, useWindowSize } from 'ink';
+import { Box, Text } from 'ink';
 
 import {
   getProposalFileGroups,
@@ -6,7 +6,6 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { COLOR_ACCENT } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
-import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
 import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
@@ -213,15 +212,12 @@ function proposalText(payload: AgentProposalRequest): string {
 export function AgentProposal(
   props: RequestCardProps<AgentProposalRequest>,
 ): React.JSX.Element {
-  const { columns } = useWindowSize();
   const fileGroups = getProposalFileGroups(props.payload);
   const { script } = props.payload;
-  const instructionWidth = confirmCardContentWidth(columns);
   const metadataLines = agentProposalMetadataLines({
     fileGroups,
     payload: props.payload,
   });
-  const metadataRows = metadataLinesRows(metadataLines, instructionWidth);
 
   return (
     <ConfirmCard
@@ -232,7 +228,7 @@ export function AgentProposal(
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      {(bodyRows) => (
+      {(bodyRows, bodyWidth) => (
         <>
           <Box marginTop={METADATA_MARGIN_ROWS} flexDirection="column">
             {metadataLines.map((line, index) => (
@@ -241,10 +237,10 @@ export function AgentProposal(
           </Box>
           <ScrollableModalText
             hiddenNoun={script ? 'code row' : AGENT_PROPOSAL_HIDDEN_NOUN}
-            rows={bodyRows - metadataRows}
+            rows={bodyRows - metadataLinesRows(metadataLines, bodyWidth)}
             scrollHint={script ? 'scroll code' : 'scroll prompt'}
             text={proposalText(props.payload)}
-            width={instructionWidth}
+            width={bodyWidth}
           />
         </>
       )}

@@ -2,7 +2,6 @@ import { useContext } from 'react';
 import { Box, Text, useWindowSize } from 'ink';
 
 import { COLOR_INFO } from '@cli/tui/ui/colors';
-import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { REQUEST_ACTIONS } from '@texra/shared/session/surfaceDecision';
 import { PLAN_GOAL_COPY } from '@ui/copy/delegationApproval';
 import { REQUEST_ASK } from '@ui/copy/requestCards';
@@ -83,9 +82,10 @@ export function PlanRequest(
       extraActions={goalActionVisible ? PLAN_APPROVAL_GOAL_ACTIONS : []}
       onDecide={onDecide}
     >
-      {(bodyRows) => (
+      {(bodyRows, bodyWidth) => (
         <PlanApprovalBody
           bodyRows={bodyRows}
+          contentWidth={bodyWidth}
           compact={compact}
           goalActionVisible={goalActionVisible}
           objective={payload.plan.objective}
@@ -98,19 +98,17 @@ export function PlanRequest(
 function PlanApprovalBody({
   bodyRows,
   compact,
+  contentWidth,
   goalActionVisible,
   objective,
 }: {
   readonly bodyRows: number;
   readonly compact: boolean;
+  readonly contentWidth: number;
   readonly goalActionVisible: boolean;
   readonly objective: string;
 }): React.JSX.Element {
-  const { columns } = useWindowSize();
   const feedbackMode = useContext(ConfirmCardFeedback);
-  const contentWidth = compact
-    ? clampModalWidth(columns)
-    : confirmCardContentWidth(columns);
   const goalNoticeVisible = goalActionVisible && !feedbackMode;
   // The notice is pinned outside the scroll region in both layouts so the
   // `r run as goal` action can never outlive its scope notice; the compact

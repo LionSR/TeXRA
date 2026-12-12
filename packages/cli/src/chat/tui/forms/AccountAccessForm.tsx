@@ -14,6 +14,7 @@ import {
 
 import type { SelectItem } from '@cli/tui/ui/Select';
 import { LoadingIndicator } from '@cli/tui/ui/LoadingIndicator';
+import { ToneLine } from '@cli/tui/ui/ToneLine';
 import {
   readModelAccessStatus,
   type ModelAccessStatus,
@@ -202,13 +203,15 @@ export function AccountAccessForm(
     : buildAccountAccessFormItems(
         data ?? (error === undefined ? 'loading' : 'failed'),
       );
-  let detailLines: readonly string[] | undefined;
+  // The rows already describe each preference and account; the detail block
+  // only carries what no row says, or why nothing loaded.
+  let detail: React.JSX.Element;
   if (data !== undefined) {
-    // The rows already describe each preference and account; the detail block
-    // only carries what no row says.
-    detailLines = [`Otherwise: ${OWN_API_KEYS.label}`];
+    detail = <Text dimColor>{`Otherwise: ${OWN_API_KEYS.label}`}</Text>;
   } else if (error !== undefined) {
-    detailLines = [error];
+    detail = <ToneLine tone="danger" text={error} />;
+  } else {
+    detail = <LoadingIndicator label="Loading account access…" />;
   }
 
   return (
@@ -216,7 +219,6 @@ export function AccountAccessForm(
       title={props.connecting ? ONBOARDING_CARD_TITLE : 'Account & access'}
       availableRows={props.availableRows}
       items={items}
-      compactVisibleItems={items.length}
       description={
         props.connecting
           ? 'TeXRA needs a model to answer. Sign in to a subscription or add an API key.'
@@ -225,15 +227,7 @@ export function AccountAccessForm(
       detail={
         props.connecting ? undefined : (
           <Box marginTop={1} flexDirection="column">
-            {detailLines === undefined ? (
-              <LoadingIndicator label="Loading account access…" />
-            ) : (
-              detailLines.map((line, index) => (
-                <Text key={`${index}:${line}`} dimColor>
-                  {line}
-                </Text>
-              ))
-            )}
+            {detail}
           </Box>
         )
       }

@@ -86,7 +86,6 @@ export function EffortListForm(props: EffortListFormProps): React.JSX.Element {
         emptyMessage: `${data.modelLabel} does not offer selectable reasoning effort levels.`,
       })}
       availableRows={props.availableRows}
-      compactVisibleItems={props.availableRows - 5}
       selectMarginTop={1}
       emptyClosesOnEnter
       action={props.selectable ? 'select' : 'close'}

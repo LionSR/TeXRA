@@ -1,8 +1,7 @@
-import { Text, useWindowSize } from 'ink';
+import { Text } from 'ink';
 
 import { visibleControlText } from '@cli/runtime/terminal/terminalText';
 import { COLOR_WARNING } from '@cli/tui/ui/colors';
-import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 
 import { REQUEST_ASK, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
@@ -12,8 +11,6 @@ import type { RequestPayload } from '@texra-ai/worldline/schemas';
 export function BashRequest(
   props: RequestCardProps<Extract<RequestPayload, { kind: 'bash' }>['data']>,
 ): React.JSX.Element {
-  const { columns } = useWindowSize();
-  const commandWidth = confirmCardContentWidth(columns);
   const cwd = props.payload.cwd?.trim();
   const cwdLine = cwd ? `${WORKING_DIRECTORY_LABEL}: ${cwd}` : undefined;
 
@@ -26,7 +23,7 @@ export function BashRequest(
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      {(bodyRows) => (
+      {(bodyRows, bodyWidth) => (
         <>
           {cwdLine && (
             <Text dimColor wrap="truncate-end">
@@ -42,7 +39,7 @@ export function BashRequest(
             // Ink removes cursor and erase sequences and prints an OSC
             // sequence, which hides the part of the command inside it.
             text={visibleControlText(props.payload.command)}
-            width={commandWidth}
+            width={bodyWidth}
           />
         </>
       )}
