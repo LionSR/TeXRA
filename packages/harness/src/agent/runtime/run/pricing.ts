@@ -10,6 +10,7 @@ import { listCost, turnCost, type TurnResult } from '@texra-ai/llm';
 
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import {
+  cacheReadSplit,
   programGrants,
   programOf,
   type AgentConfig,
@@ -19,12 +20,6 @@ import {
 import type { UsageLog } from '@shared/usageLog';
 import type { SettingsStores } from '@shared/config/settings';
 import { environment } from '@utils/system/nodeWorkspace';
-
-/** The prompt tokens the cache did not serve: the reported input less its
- *  cache reads. Every protocol counts cache reads and writes inside the
- *  input, so a write is a miss. */
-const cacheMissInputTokens = (usage: NonNullable<TurnResult['usage']>) =>
-  Math.max(0, (usage.inputTokens ?? 0) - (usage.cachedInputTokens ?? 0));
 
 /**
  * The priced usage of one turn, or `null` when the provider reported none.
@@ -52,10 +47,7 @@ export function priceTurnUsage(
     }),
     usageRoute,
     ...(bound.plan !== undefined ? { usagePlan: bound.plan } : {}),
-    ...(cached !== null ? { cachedInputTokens: cached } : {}),
-    ...(cached !== null
-      ? { cacheMissInputTokens: cacheMissInputTokens(usage) }
-      : {}),
+    ...cacheReadSplit(inputTokens, cached),
     ...(cacheWriteTokens !== null ? { cacheWriteTokens } : {}),
     ...(reasoningTokens !== null ? { reasoningTokens } : {}),
     ...(toolUsePromptTokens !== null ? { toolUsePromptTokens } : {}),
@@ -105,7 +97,10 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
 ): Effect.fn.Return<void> {
   if (usage === null) return;
   const env = yield* environment;
-  const cachedInputTokens = usage.cachedInputTokens ?? 0;
+  const { cachedInputTokens = 0, cacheMissInputTokens = 0 } = cacheReadSplit(
+    usage.inputTokens ?? 0,
+    usage.cachedInputTokens ?? 0,
+  );
   yield* usageLog.log(
     {
       model: bound.catalogEntry.id,
@@ -113,7 +108,7 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
       ...(attribution.agentName !== undefined && {
         agentName: attribution.agentName,
       }),
-      inputTokens: cacheMissInputTokens(usage),
+      inputTokens: cacheMissInputTokens,
       outputTokens: usage.outputTokens ?? 0,
       listCost: Number(
         listCost(

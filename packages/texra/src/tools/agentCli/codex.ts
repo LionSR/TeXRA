@@ -34,6 +34,7 @@ import {
   type ToolEnv,
 } from '@texra-ai/worldline/plugins';
 import {
+  cacheReadSplit,
   collapseWhitespace,
   getBasename,
   MESSAGE_TYPES,
@@ -391,12 +392,11 @@ function buildCodexLiveToolLog(
 /** A Codex turn's spend in the one usage shape. The SDK reports no cost. */
 function codexTurnUsage(usage: RunResult['usage']): TokenUsageStats | null {
   if (!usage) return null;
-  const cached = usage.cached_input_tokens;
   return {
     inputTokens: usage.input_tokens,
     outputTokens: usage.output_tokens,
     cost: 0,
-    ...(cached > 0 && { cachedInputTokens: cached }),
+    ...cacheReadSplit(usage.input_tokens, usage.cached_input_tokens),
   };
 }
 

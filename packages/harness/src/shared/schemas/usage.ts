@@ -56,6 +56,23 @@ export const TokenUsageStatsSchema = Schema.Struct({
 /** A model call's token counts and cost, or a run's sum of them. */
 export type TokenUsageStats = typeof TokenUsageStatsSchema.Type;
 
+/**
+ * The cache counts of one call whose provider reports its cache reads:
+ * the reads, and the input they did not cover. Every protocol counts cache
+ * reads and writes inside the input, so a write is a miss. `null` reads are
+ * a provider that reported none, and the record carries neither count.
+ */
+export function cacheReadSplit(
+  inputTokens: number,
+  cachedInputTokens: number | null,
+): Pick<TokenUsageStats, 'cachedInputTokens' | 'cacheMissInputTokens'> {
+  if (cachedInputTokens === null) return {};
+  return {
+    cachedInputTokens,
+    cacheMissInputTokens: Math.max(0, inputTokens - cachedInputTokens),
+  };
+}
+
 /** A usage total under construction: every counter present and writable. */
 type EmptyUsageStats = Types.Mutable<
   Required<Omit<TokenUsageStats, 'usageRoute' | 'usagePlan'>> &

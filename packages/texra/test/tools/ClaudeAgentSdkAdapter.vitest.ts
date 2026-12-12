@@ -39,6 +39,7 @@ describe('Claude Agent SDK adapter', () => {
       inputTokens: 227,
       outputTokens: 50,
       cachedInputTokens: 50,
+      cacheMissInputTokens: 177,
       cacheWriteTokens: 7,
       cost: 0.03,
     });
