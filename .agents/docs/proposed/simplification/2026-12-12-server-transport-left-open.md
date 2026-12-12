@@ -62,7 +62,7 @@ This is a behavior change to confirm and fix, not a free refactor:
   reconnect, the fix is to fold both readers onto one file-local
   `linkedWatch(set, cursor, debug)` helper driven by `link.client.changes`
   (as `watch` already is) and delete the poke loop — about −30 lines and one
-  fewer reconnect mechanism. That changes *when* the listing refreshes, so it
+  fewer reconnect mechanism. That changes _when_ the listing refreshes, so it
   wants its own commit and the restart check above.
 
 ### 2. Inlining `isRpcClientError` is a type regression, not a cleanup
