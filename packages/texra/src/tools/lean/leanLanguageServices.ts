@@ -15,8 +15,9 @@ import type {
 } from './leanTypes';
 
 /**
- * The pool's operations, each run once by the native tool dispatcher. Each
- * fails with `LeanFailed`, whose message the tool reports as its failure.
+ * The pool's operations, each run once by the native tool dispatcher. The
+ * file and project operations fail with `LeanFailed`, whose message the tool
+ * reports as its failure; `inspect` answers its failure as a `Result`.
  *
  * Every call requires the `Scope` the resources it starts stay held in: the
  * calling tool provides its run's scope, so a server the pool starts for a
