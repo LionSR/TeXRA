@@ -194,7 +194,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
             Effect.mapError(
               (cause) =>
                 new PdfOpenFailed({
-                  path: location.absolutePath,
                   message: 'Could not open the PDF in VS Code.',
                   cause,
                 }),

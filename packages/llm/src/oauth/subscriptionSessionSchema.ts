@@ -15,7 +15,6 @@ import { Schema } from 'effect';
 export const SubscriptionSessionBaseSchema = Schema.Struct({
   accessToken: Schema.NonEmptyString,
   refreshToken: Schema.NonEmptyString,
-  idToken: Schema.optional(Schema.NonEmptyString),
   /**
    * The client the provider registered for this user at sign-in. Absent for
    * a provider with one fixed client id, whose grants use the policy's.

@@ -1,5 +1,11 @@
 // Third-party imports
-import { Effect, FileSystem, Result, ScopedRef } from 'effect';
+import {
+  Effect,
+  FileSystem,
+  type PlatformError,
+  Result,
+  ScopedRef,
+} from 'effect';
 import { imageSize } from 'image-size';
 import { IMAGE_LIMITS } from '@texra-ai/llm';
 import { ToolContext } from '@tools/core/ToolTypes';
@@ -26,18 +32,11 @@ function isOversizedImage(bytes: Uint8Array, limit: number): boolean {
   );
 }
 
-/**
- * Preserve a nested ToolError so its message and cause chain survive; wrap
- * anything else in one prefixed with the operation that failed.
- */
+/** A failed file operation as a ToolError that names the operation. */
 const attachmentFailure =
   (errorPrefix: string) =>
-  (error: unknown): ToolError =>
-    error instanceof ToolError
-      ? error
-      : new ToolError(`${errorPrefix}: ${toErrorMessage(error)}`, {
-          cause: error,
-        });
+  (error: PlatformError.PlatformError): ToolError =>
+    new ToolError(`${errorPrefix}: ${toErrorMessage(error)}`, { cause: error });
 
 interface BuildBytesAttachmentOptions {
   /** Display path surfaced to the model. */

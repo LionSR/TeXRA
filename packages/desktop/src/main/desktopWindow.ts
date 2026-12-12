@@ -182,9 +182,10 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   const { previewHost } = host;
   const promptController = yield* makeDesktopPrompts(host.post);
   attachRendererConsoleLog(window.webContents);
-  installDesktopNavigationPolicy(window.webContents, {
-    openExternal: host.openExternalInBackground,
-  });
+  installDesktopNavigationPolicy(
+    window.webContents,
+    host.openExternalInBackground,
+  );
   // The renderer owns editor dirtiness. This event is the main process's only
   // reading of it: Chromium emits it after the renderer's beforeunload handler
   // observes a dirty Monaco buffer and refuses the unload, so every close path

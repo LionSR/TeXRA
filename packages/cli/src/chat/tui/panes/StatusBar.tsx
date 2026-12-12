@@ -8,8 +8,6 @@ import {
   joinFacts,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
-import { isWorking } from '@texra-ai/worldline/schemas';
-import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { COLOR_BADGE_TEXT } from '@cli/tui/ui/colors';
 import { KeyHints } from '@cli/tui/ui/KeyHints';
 import { useLiveNowMsSince } from '@cli/tui/useLiveNowMs';
@@ -37,7 +35,7 @@ import { canStopRootRun as canStopRootRunSignal } from '../state/sessionRunState
 import { attentionRequests as attentionRequestsSignal } from '../state/approvalQueue';
 import { modelConnectionNeeded as modelConnectionNeededSignal } from '../modelConnection';
 import { useSignal } from '../state/useSignal';
-import { buildStatusBarDisplay, ctrlCActionFor } from './statusBarDisplay';
+import { buildStatusBarDisplay } from './statusBarDisplay';
 import {
   type ProcessServices,
   subscribeModelAccessChanges,
@@ -186,18 +184,8 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   // same list the modal and the title read.
   const attention = useSignal(attentionRequestsSignal);
 
-  // Nested-session location: the focused stream's label.
-  const focusedLabel =
-    displayRun?.parentId != null ? displayRun.label : undefined;
-
   const display = buildStatusBarDisplay(displayRun, view, {
-    turn:
-      runStartedAt === undefined
-        ? undefined
-        : {
-            elapsedMs: now - runStartedAt,
-            runningFrame: loadingFrameAt(now),
-          },
+    now,
     // Until a model is connected, the notice slot keeps saying how to connect
     // one; a real notice still wins while it shows.
     transientNotice:
@@ -211,8 +199,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     subscriptionProbeFailed,
     subscriptionQuota,
     width: columns,
-    ctrlCAction: ctrlCActionFor(displayRun, canStop),
-    locationLabel: focusedLabel,
+    canStop,
     foregroundInputActive: props.foregroundInputActive,
     childList: {
       focused: childListFocused,
@@ -221,11 +208,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     },
     shortcuts: {
       chatInputAvailable: props.chatInputAvailable,
-      holdAvailable:
-        props.chatInputAvailable && displayRun != null && isWorking(displayRun),
       childNavigationAvailable: listedRuns.length > 0,
-      parentNavigationAvailable: displayRun?.parentId != null,
-      transcriptAvailable: (displayRun?.transcript.rows.length ?? 0) > 0,
       scriptAvailable: props.scriptAvailable,
     },
   });

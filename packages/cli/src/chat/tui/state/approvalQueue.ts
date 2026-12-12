@@ -132,14 +132,9 @@ function leads(request: { readonly runId: RunId }): boolean {
   return request.runId === promoted.get();
 }
 
-/** Drop each request-keyed entry whose request is no longer in `live`. */
-export function pruneToLive(
-  live: ReadonlySet<string>,
-  ...keyed: ReadonlyArray<Set<string> | Map<string, unknown>>
-): void {
-  for (const entries of keyed) {
-    for (const id of entries.keys()) if (!live.has(id)) entries.delete(id);
-  }
+/** Drop each request id that is no longer in `live`. */
+export function pruneToLive(live: ReadonlySet<string>, ids: Set<string>): void {
+  for (const id of ids) if (!live.has(id)) ids.delete(id);
 }
 
 /**
@@ -226,7 +221,7 @@ export const currentApproval = computed<PendingApproval | undefined>(() => {
       sessionView().get().runs.get(first.request.runId),
     ),
     decide: (surface, decision) =>
-      decideRequest(surface, first.request, first.payload, decision),
+      decideRequest(surface, first.request, decision),
   };
 });
 
@@ -328,12 +323,11 @@ function issue(
 function decideRequest(
   { requests, chat, performHost }: DecisionSurface,
   request: PendingRequest,
-  payload: RequestPayload,
   decision: SurfaceDecision,
 ): void {
   markDecided(request.requestId);
   const { runId } = request;
-  const delivery = approvalDecisionDelivery({ ...request, payload }, decision);
+  const delivery = approvalDecisionDelivery(request, decision);
   if ('runtime' in delivery)
     issue(requests, chat, runId, request.requestId, delivery.runtime);
   else performHost(delivery.host);

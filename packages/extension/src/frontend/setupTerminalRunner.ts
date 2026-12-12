@@ -47,7 +47,6 @@ export const runTerminalCommand = Effect.fn('setupTerminalRunner.runCommand')(
         new TerminalRunFailed({
           reason: 'terminal-unavailable',
           message: 'Could not open an integrated terminal.',
-          command: args.command,
           cause,
         }),
     });
@@ -67,7 +66,6 @@ export const runTerminalCommand = Effect.fn('setupTerminalRunner.runCommand')(
             reason: 'terminal-unavailable',
             message:
               'The integrated terminal closed before the command was sent.',
-            command: args.command,
             cause,
           }),
       });
@@ -131,7 +129,6 @@ const captureExecution = Effect.fn('setupTerminalRunner.capture')(function* (
       new TerminalRunFailed({
         reason: 'execution-failed',
         message: 'Could not run the command in the integrated terminal.',
-        command: args.command,
         cause,
       }),
   });
@@ -175,7 +172,6 @@ const captureExecution = Effect.fn('setupTerminalRunner.capture')(function* (
         reason: 'execution-failed',
         message:
           'The integrated terminal closed before its output could be read.',
-        command: args.command,
         cause,
       }),
   });

@@ -30,63 +30,27 @@ export interface Skill {
   readonly path: string;
 }
 
-interface ExtractedFrontmatter {
-  frontmatter: unknown;
-  body: string;
-}
-
-/**
- * Raised when SKILL.md content is not well-formed frontmatter. Distinct from
- * plain read/IO errors so consumers can classify malformed frontmatter by
- * type instead of string-matching error messages.
- */
-class SkillFrontmatterError extends Schema.TaggedError<SkillFrontmatterError>()(
-  'SkillFrontmatterError',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
-
 /**
  * Extract strict YAML frontmatter from a SKILL.md file.
  *
  * Both delimiters must be `---` on their own line. The returned body is
  * trimmed because an empty skill body is not useful to the runtime.
- * Fails with {@link SkillFrontmatterError} for every malformed-frontmatter
- * case.
+ * A malformed file answers the sentence that says what is wrong with it.
  */
 function extractFrontmatter(
   content: string,
-): Result.Result<ExtractedFrontmatter, SkillFrontmatterError> {
+): Result.Result<{ frontmatter: unknown; body: string }, string> {
   const read = readFrontmatter(content);
   if (read.kind === 'no-opening-fence') {
-    return Result.fail(
-      new SkillFrontmatterError({
-        message: 'SKILL.md must start with YAML frontmatter',
-      }),
-    );
+    return Result.fail('SKILL.md must start with YAML frontmatter');
   }
   if (read.kind === 'no-closing-fence') {
-    return Result.fail(
-      new SkillFrontmatterError({
-        message: 'SKILL.md frontmatter is missing a closing delimiter',
-      }),
-    );
+    return Result.fail('SKILL.md frontmatter is missing a closing delimiter');
   }
-  if (!read.body) {
-    return Result.fail(
-      new SkillFrontmatterError({
-        message: 'SKILL.md body must be non-empty',
-      }),
-    );
-  }
+  if (!read.body) return Result.fail('SKILL.md body must be non-empty');
   if (Result.isFailure(read.frontmatter)) {
     return Result.fail(
-      new SkillFrontmatterError({
-        message: `Invalid SKILL.md frontmatter: ${read.frontmatter.failure.message}`,
-        cause: read.frontmatter.failure,
-      }),
+      `Invalid SKILL.md frontmatter: ${read.frontmatter.failure.message}`,
     );
   }
 
@@ -294,32 +258,37 @@ export function loadCommandFile(
  */
 export function loadSkillDirectory(
   skillDir: string,
-  directoryName: string,
 ): Effect.Effect<LoadedSkill, never, FileSystem.FileSystem> {
   const skillPath = path.join(skillDir, SKILL_FILE_NAME);
 
   return FileSystem.FileSystem.use((fs) =>
     readNormalizedFile(fs, skillPath),
   ).pipe(
-    Effect.flatMap((content) => Effect.fromResult(extractFrontmatter(content))),
-    Effect.flatMap(({ frontmatter, body }) => {
+    Effect.map((content): LoadedSkill => {
+      const extracted = extractFrontmatter(content);
+      if (Result.isFailure(extracted)) {
+        return {
+          errors: [issue('error', extracted.failure, { path: skillPath })],
+        };
+      }
+      const { frontmatter, body } = extracted.success;
       if (!Predicate.isObject(frontmatter)) {
-        return Effect.succeed<LoadedSkill>({
+        return {
           errors: [
             issue('error', 'SKILL.md frontmatter must be a YAML object', {
               path: skillPath,
             }),
           ],
-        });
+        };
       }
 
       const nameResult = normalizeSkillName(
         frontmatter.name,
-        directoryName,
+        path.basename(skillDir),
         skillPath,
       );
       const errors = [...nameResult.errors];
-      if (!nameResult.name) return Effect.succeed<LoadedSkill>({ errors });
+      if (!nameResult.name) return { errors };
 
       const descriptionResult = normalizeSkillDescription(
         frontmatter.description,
@@ -328,10 +297,10 @@ export function loadSkillDirectory(
       );
       errors.push(...descriptionResult.errors);
       if (!descriptionResult.description) {
-        return Effect.succeed<LoadedSkill>({ errors });
+        return { errors };
       }
 
-      return Effect.succeed<LoadedSkill>({
+      return {
         skill: {
           name: nameResult.name,
           description: descriptionResult.description,
@@ -339,19 +308,8 @@ export function loadSkillDirectory(
           path: skillPath,
         },
         errors,
-      });
+      };
     }),
-    // Malformed frontmatter is its own issue; anything else (a failed read
-    // included) is a read error.
-    Effect.catchTag('SkillFrontmatterError', (err) =>
-      Effect.succeed<LoadedSkill>({
-        errors: [
-          issue('error', err.message, {
-            path: skillPath,
-          }),
-        ],
-      }),
-    ),
     Effect.catch((err) =>
       Effect.succeed<LoadedSkill>({
         errors: [

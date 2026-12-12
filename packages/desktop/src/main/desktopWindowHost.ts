@@ -71,7 +71,7 @@ export function createDesktopWindowHost(options: {
   // failure (a session request, at its dispatcher) yields it as it is, and
   // one that leaves it to the window (a menu, a run's tool) wraps it in
   // `presented`.
-  const previewHost = createDesktopPreviewHost({ postToRenderer: post });
+  const previewHost = createDesktopPreviewHost(post);
 
   /** Run `program`, showing its failure in the window's error dialog first;
    *  the failure still reaches the caller. */

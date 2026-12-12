@@ -26,7 +26,6 @@ import type { FileLocation } from '@texra-ai/worldline/schemas';
 export class DiagnosticsReadFailed extends Schema.TaggedError<DiagnosticsReadFailed>()(
   'DiagnosticsReadFailed',
   {
-    path: Schema.String,
     message: Schema.String,
     cause: Schema.optional(Schema.Defect()),
   },
@@ -36,7 +35,6 @@ export class DiagnosticsReadFailed extends Schema.TaggedError<DiagnosticsReadFai
 export class PdfOpenFailed extends Schema.TaggedError<PdfOpenFailed>()(
   'PdfOpenFailed',
   {
-    path: Schema.String,
     message: Schema.String,
     cause: Schema.optional(Schema.Defect()),
   },

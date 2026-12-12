@@ -43,21 +43,8 @@ export class DependencyBanner extends TexraElement {
 
   override render(): TemplateResult {
     const tools = this.missingTools;
-    const either = tools.filter((tool) => tool.interchangeable);
-    // The names to list: each required tool, and the interchangeable ones as one.
-    const groups = [
-      ...tools
-        .filter((tool) => !tool.interchangeable)
-        .map((tool) => tool.label),
-      ...(either.length > 0
-        ? [
-            formatWordList(
-              either.map((tool) => tool.label),
-              'or',
-            ),
-          ]
-        : []),
-    ];
+    // The names to list: tools that satisfy one requirement as a choice.
+    const groups = tools.map((tool) => formatWordList(tool.labels, 'or'));
     const uses = [...new Set(tools.map((tool) => tool.usedFor))];
     const single = groups.length === 1 ? groups[0] : undefined;
     // One tool: its name is plain text and Install guide opens the guide.

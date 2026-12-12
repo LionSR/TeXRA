@@ -27,14 +27,12 @@ export interface ChatProcessFacts {
 
 export type StaticTranscriptItem =
   | {
-      readonly id: string;
       readonly kind: 'header';
       readonly compact: boolean;
       readonly identityLine: string;
       readonly processFacts: ChatProcessFacts;
     }
   | {
-      readonly id: string;
       readonly kind: 'entry';
       readonly entry: TranscriptRow;
     };
@@ -140,13 +138,6 @@ function sessionHeaderIdentityLine(
   return joinFacts([`agent: ${meta.chat.label || 'chat'}`, `model: ${model}`]);
 }
 
-// Dedupe `<Static>` rows by the entry's own id (a random id from the
-// stream log, or a unique `local:…` id for synthetic rows) rather than
-// pairing it with the stream id. `moveLocalTranscriptToRun` re-homes
-// pre-agent local rows onto the real stream keeping their id; a
-// stream-scoped key would treat the moved rows as new and print them
-// twice.
-const SESSION_HEADER_ID = 'session-header';
 const FULL_SESSION_HEADER_ROWS = 4;
 const COMPACT_SESSION_HEADER_ROWS = 1;
 
@@ -469,12 +460,11 @@ function ensureStaticSessionHeader({
   readonly inserted: boolean;
 } {
   const unchanged = { items, totals: current, inserted: false };
-  if (items[0]?.id === SESSION_HEADER_ID || source.waitingForChildIdentity) {
+  if (items[0]?.kind === 'header' || source.waitingForChildIdentity) {
     return unchanged;
   }
   const compact = maxRows !== undefined && maxRows < FULL_SESSION_HEADER_ROWS;
   const header: StaticTranscriptItem = {
-    id: SESSION_HEADER_ID,
     kind: 'header',
     compact,
     identityLine: sessionHeaderIdentityLine(meta, source.child),
@@ -603,7 +593,6 @@ function buildScrollback(origin: number, input: ScrollbackInput): Scrollback {
     [
       ...header.items,
       ...printable.rows.map((entry): StaticTranscriptItem => ({
-        id: entry.id,
         kind: 'entry',
         entry,
       })),
@@ -642,7 +631,7 @@ export function advanceScrollback(
   if (current.ownerKey !== ownerKey || !extendsPrinted) {
     return buildScrollback(current.origin + 1, input);
   }
-  const hasHeader = current.items[0]?.id === SESSION_HEADER_ID;
+  const hasHeader = current.items[0]?.kind === 'header';
   if (!hasHeader && source.waitingForChildIdentity) return current;
 
   let origin = current.origin;
@@ -685,7 +674,7 @@ export function advanceScrollback(
     let aboveMarginBottomRows = itemMarginBottomRows(items.at(-1));
     const appended: StaticTranscriptItem[] = [];
     for (const entry of printable.rows) {
-      const item: StaticTranscriptItem = { id: entry.id, kind: 'entry', entry };
+      const item: StaticTranscriptItem = { kind: 'entry', entry };
       const metrics = staticTranscriptItemMetrics(item, width);
       accumulator.insert(aboveMarginBottomRows, metrics, undefined);
       aboveMarginBottomRows = metrics.marginBottomRows;

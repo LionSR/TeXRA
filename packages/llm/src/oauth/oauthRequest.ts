@@ -68,35 +68,32 @@ interface OAuthResponse {
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
-interface OAuthPostOptions {
-  readonly url: string;
-  readonly headers: Record<string, string>;
-  readonly body: BodyInit;
-  /** Prefix of the network-error message (e.g. `Network error contacting …`). */
-  readonly networkErrorMessage: string;
-}
-
 /**
- * POST and read the whole response. Fails with {@link OAuthNetworkError} when
- * the request or its body cannot complete within the timeout; status handling
- * is the caller's.
+ * A form-encoded POST that expects a JSON answer, read whole. Fails with
+ * {@link OAuthNetworkError} when the request or its body cannot complete
+ * within the timeout; status handling is the caller's.
  */
-const postOAuth = Effect.fn('oauthRequest.postOAuth')(function* (
-  options: OAuthPostOptions,
-) {
+export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
+  url: string,
+  body: URLSearchParams,
+): Effect.fn.Return<OAuthResponse, OAuthNetworkError, HttpClient.HttpClient> {
   const client = yield* HttpClient.HttpClient;
+  const networkErrorMessage = `Network error contacting ${url}`;
   return yield* Effect.gen(function* () {
     const response = yield* HttpClient.withScope(client).execute(
-      HttpClientRequest.post(options.url, {
-        body: HttpBody.raw(options.body),
-      }).pipe(HttpClientRequest.setHeaders(options.headers)),
+      HttpClientRequest.post(url, { body: HttpBody.raw(body) }).pipe(
+        HttpClientRequest.setHeaders({
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+        }),
+      ),
     );
     const text = yield* response.text;
     return {
       status: response.status,
       ok: response.status >= 200 && response.status < 300,
       text,
-    } satisfies OAuthResponse;
+    };
   }).pipe(
     Effect.scoped,
     Effect.mapError((error) => {
@@ -104,7 +101,7 @@ const postOAuth = Effect.fn('oauthRequest.postOAuth')(function* (
       // retain the request body, which contains OAuth credentials.
       const cause = error.reason.cause;
       return new OAuthNetworkError({
-        message: `${options.networkErrorMessage}: ${toErrorMessage(cause)}`,
+        message: `${networkErrorMessage}: ${toErrorMessage(cause)}`,
         cause,
       });
     }),
@@ -115,29 +112,13 @@ const postOAuth = Effect.fn('oauthRequest.postOAuth')(function* (
           new OAuthNetworkError({
             // The wording `AbortSignal.timeout` produced, so the message the
             // provider error carries is unchanged.
-            message: `${options.networkErrorMessage}: The operation was aborted due to timeout`,
+            message: `${networkErrorMessage}: The operation was aborted due to timeout`,
             cause: undefined,
           }),
         ),
     }),
   );
 });
-
-/** A form-encoded POST that expects a JSON answer. */
-export function postOAuthForm(
-  url: string,
-  body: URLSearchParams,
-): Effect.Effect<OAuthResponse, OAuthNetworkError, HttpClient.HttpClient> {
-  return postOAuth({
-    url,
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    },
-    body,
-    networkErrorMessage: `Network error contacting ${url}`,
-  });
-}
 
 /** Fail with {@link OAuthHttpError} describing a non-ok response. */
 export const oauthHttpError = Effect.fn('oauthRequest.oauthHttpError')(

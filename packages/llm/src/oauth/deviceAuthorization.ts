@@ -60,6 +60,9 @@ const isPending = (error: unknown): error is DeviceAuthorizationPending =>
 const isTransient = (error: unknown): error is DeviceAuthorizationTransient =>
   error instanceof DeviceAuthorizationTransient;
 
+/** What RFC 8628 adds to the poll interval per `slow_down`. */
+const SLOW_DOWN_INCREMENT_MS = 5000;
+
 interface DeviceAuthorizationOptions<Token, E, R> {
   /** One poll of the token endpoint; pending and an unreachable endpoint
    *  are typed failures. */
@@ -72,8 +75,6 @@ interface DeviceAuthorizationOptions<Token, E, R> {
   readonly intervalMs: number;
   /** Lifetime of the user code in milliseconds. */
   readonly expiresInMs: number;
-  /** Extra milliseconds added to the interval per `slow_down` (RFC 8628). */
-  readonly slowDownIncrementMs: number;
 }
 
 /**
@@ -101,7 +102,7 @@ export const pollDeviceAuthorization = Effect.fn(
       ): Effect.fn.Return<[void, Duration.Duration], Cause.Done> {
         if (isPending(error)) {
           transients = 0;
-          if (error.slowDown) intervalMs += options.slowDownIncrementMs;
+          if (error.slowDown) intervalMs += SLOW_DOWN_INCREMENT_MS;
         } else if (isTransient(error)) {
           transients += 1;
           yield* Effect.logWarning(

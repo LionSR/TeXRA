@@ -98,7 +98,7 @@ function packagedElectronResourcesPath(): string | undefined {
  * `require()` when the specifier is a static string literal in that file, so
  * the import call itself cannot be hoisted here (see the file header). This
  * wraps everything downstream of that one foreign edge: a missing package is
- * re-stated as `notFoundMessage` with the original attached as `cause`, so
+ * re-stated as a reinstall hint with the original attached as `cause`, so
  * callers classify it off the cause chain rather than the message text.
  *
  * esbuild's CJS output for an ESM-only package can surface the named export
@@ -109,17 +109,15 @@ function packagedElectronResourcesPath(): string | undefined {
  */
 export function importForeignSdk<M, K extends keyof M & string>(opts: {
   readonly load: () => Promise<M>;
-  readonly notFoundMessage: string;
   readonly exportName: K;
   readonly specifier: string;
-  readonly errorLabel: string;
 }): Effect.Effect<M[K], VendorPackageLookupFailed> {
   return Effect.tryPromise({
     try: opts.load,
     catch: (err) =>
       isModuleNotFoundError(err)
         ? new VendorPackageLookupFailed({
-            message: opts.notFoundMessage,
+            message: `${opts.specifier} package not found. Reinstall TeXRA.`,
             cause: err,
           })
         : lookupFailed(err),
@@ -148,7 +146,7 @@ export function importForeignSdk<M, K extends keyof M & string>(opts: {
       return Effect.fail(
         new VendorPackageLookupFailed({
           message:
-            `${opts.errorLabel} not found in ${opts.specifier}. Module keys: [${keys}]. ` +
+            `${opts.exportName} not found in ${opts.specifier}. Module keys: [${keys}]. ` +
             `Ensure ${opts.specifier} is NOT in esbuild externals.`,
         }),
       );

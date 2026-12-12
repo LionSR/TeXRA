@@ -35,7 +35,6 @@ describe('pollDeviceAuthorization', () => {
           poll,
           intervalMs: 5000,
           expiresInMs: 60_000,
-          slowDownIncrementMs: 5000,
         }),
       );
 
@@ -61,7 +60,6 @@ describe('pollDeviceAuthorization', () => {
             poll,
             intervalMs: 5000,
             expiresInMs: 12_000,
-            slowDownIncrementMs: 5000,
           }),
         );
 

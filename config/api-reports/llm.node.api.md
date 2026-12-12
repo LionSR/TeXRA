@@ -8,7 +8,7 @@ Exports: 27
 - `bindModel` — `const bindModel: (spec: BindSpec) => Effect<Binding, ModelError, Scope>`
 - `BindSpec` — `interface BindSpec { readonly model: ModelConfig; readonly route: CredentialRoute; readonly bearer: string | SessionToken; readonly client: ClientIdentity; readonly options?: { readonly maxOutputTokens?: number; readonly temperature?: number; readonly reasoning?: ReasoningChoice; readonly serverState?: boolean; readonly fastTier?: boolean; readonly webSocket?: boolean; readonly background?: boolean; readonly fetch?: typeof fetch; }; }`
 - `ChatgptModel` — `interface ChatgptModel { readonly slug: string; readonly label: string; }`
-- `ChatgptSession` — `type ChatgptSession = typeof ChatgptSessionSchema.Type; ≡ { readonly accessToken: string; readonly accountId?: string | undefined; readonly clientId?: string | undefined; readonly email?: string | undefined; readonly expiresAtMs: number; readonly idToken?: string | undefined; readonly planType?: string | undefined; readonly refreshToken: string; }`
+- `ChatgptSession` — `type ChatgptSession = typeof ChatgptSessionSchema.Type; ≡ { readonly accessToken: string; readonly accountId?: string | undefined; readonly clientId?: string | undefined; readonly email?: string | undefined; readonly expiresAtMs: number; readonly planType?: string | undefined; readonly refreshToken: string; }`
 - `ClientIdentity` — `interface ClientIdentity { readonly name: string; readonly id: string; }`
 - `EndpointPlanRoute` — `type EndpointPlanRoute = { [K in PlanRoute]: (typeof PLAN_QUOTA_SOURCES)[K] extends 'endpoint' ? K : never; }[PlanRoute]; ≡ EndpointPlanRoute`
 - `fetchPlanUsage` — `function fetchPlanUsage: (route: EndpointPlanRoute, region: keyof RegionalBaseUrl, apiKey: Redacted<string>) => Effect<PlanUsage, HttpClientError | TimeoutError, HttpClient>`
@@ -30,4 +30,4 @@ Exports: 27
 - `SubscriptionSession` — `type SubscriptionSession = (typeof SubscriptionSessionBaseSchema)['Type'] & { email?: string | undefined; accountId?: string | undefined; }; ≡ SubscriptionSession`
 - `SubscriptionSessionStatus` — `interface SubscriptionSessionStatus { signedIn: boolean; email?: string; accountId?: string; }`
 - `transcribeAudio` — `const transcribeAudio: (audioPath: string, credential: { readonly bearer: string; readonly endpoint: string; }) => Effect<string, ModelError, never>`
-- `XaiSession` — `type XaiSession = typeof XaiSessionSchema.Type; ≡ { readonly accessToken: string; readonly clientId?: string | undefined; readonly email?: string | undefined; readonly expiresAtMs: number; readonly idToken?: string | undefined; readonly refreshToken: string; }`
+- `XaiSession` — `type XaiSession = typeof XaiSessionSchema.Type; ≡ { readonly accessToken: string; readonly clientId?: string | undefined; readonly email?: string | undefined; readonly expiresAtMs: number; readonly refreshToken: string; }`
