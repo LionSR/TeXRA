@@ -121,31 +121,25 @@ const scanSkillRoot = Effect.fn('skills.scanSkillRoot')(function* (
   const entries = yield* Effect.forEach(
     names.toSorted((a, b) => a.localeCompare(b)),
     (name) => {
-      const skillPath = path.join(root, name, SKILL_FILE_NAME);
+      const skillDir = path.join(root, name);
+      const skillPath = path.join(skillDir, SKILL_FILE_NAME);
       return fs.realPath(skillPath).pipe(
-        Effect.flatMap((realSkillPath) =>
-          Effect.map(
-            loadSkillDirectory(path.join(root, name), name),
-            (loaded) => ({
-              name,
-              skillPath,
-              realSkillPath,
-              loaded,
-              issue: undefined,
-            }),
-          ),
+        Effect.flatMap((realPath) =>
+          Effect.map(loadSkillDirectory(skillDir), (loaded) => ({
+            errors: loaded.errors,
+            found: loaded.skill && {
+              skill: loaded.skill,
+              realPath,
+              entryName: name,
+            },
+          })),
         ),
         Effect.catch((error) =>
           Effect.succeed({
-            name,
-            skillPath,
-            realSkillPath: undefined,
-            loaded: undefined,
-            issue: meansAbsent(error)
-              ? undefined
-              : issue('warning', error.message, {
-                  path: skillPath,
-                }),
+            errors: meansAbsent(error)
+              ? []
+              : [issue('warning', error.message, { path: skillPath })],
+            found: undefined,
           }),
         ),
       );
@@ -154,16 +148,8 @@ const scanSkillRoot = Effect.fn('skills.scanSkillRoot')(function* (
   );
 
   for (const entry of entries) {
-    if (entry.issue !== undefined) errors.push(entry.issue);
-    const { loaded, realSkillPath } = entry;
-    if (loaded === undefined) continue;
-    errors.push(...loaded.errors);
-    if (!loaded.skill) continue;
-    skills.push({
-      skill: loaded.skill,
-      realPath: realSkillPath,
-      entryName: entry.name,
-    });
+    errors.push(...entry.errors);
+    if (entry.found) skills.push(entry.found);
   }
 
   return { skills, errors };
@@ -204,22 +190,15 @@ function validateRequiredSource(
             code: 'source_error',
           }),
     ),
-    Effect.catch((error) => {
-      if (meansAbsent(error)) {
-        return Effect.succeed(
-          issue('error', 'Skill source does not exist', {
-            path: source.path,
-            code: 'source_error',
-          }),
-        );
-      }
-      return Effect.succeed(
-        issue('error', error.message, {
-          path: source.path,
-          code: 'source_error',
-        }),
-      );
-    }),
+    Effect.catch((error) =>
+      Effect.succeed(
+        issue(
+          'error',
+          meansAbsent(error) ? 'Skill source does not exist' : error.message,
+          { path: source.path, code: 'source_error' },
+        ),
+      ),
+    ),
   );
 }
 
