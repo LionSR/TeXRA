@@ -314,7 +314,7 @@ export class RunTab extends LitElement {
               ${
                 run.queuedFollowUps.length > 0
                   ? html`<span class="tab-rollup"
-                      >${formatResultCount(run.queuedFollowUps.length, 'unread message')}</span
+                      >${formatResultCount(run.queuedFollowUps.length, 'queued message')}</span
                     >`
                   : nothing
               }
