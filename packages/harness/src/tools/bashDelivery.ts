@@ -107,7 +107,7 @@ export function bashResultDelivery(
       elided > 0 || head.length + tail.length > BACKGROUND_OUTPUT.tail;
     if (outgrown) {
       if (head) lines.push(`<${name}-head>${escapeText(head)}</${name}-head>`);
-      if (elided > 0) lines.push(elidedNote(elided, stream));
+      if (elided > 0) lines.push(elidedNote(elided, name));
     }
     const excerpt = outgrown ? tail : head + tail;
     const tailLines = outputLines(excerpt);

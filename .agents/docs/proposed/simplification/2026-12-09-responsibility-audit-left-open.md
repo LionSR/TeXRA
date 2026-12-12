@@ -50,7 +50,13 @@ Landed in the PR that adds this note, one commit each:
    annotation cap (`packages/harness/src/logger/logSink.ts`,
    `… [truncated]`), which the layer order keeps from importing the text
    helpers; it wants the note moved below the logger, or the cap moved
-   above it. The retry panel is in the app's UI kit, outside that sweep.
+   above it. The subagent follow-up
+   (`packages/harness/src/shared/subagentFollowup.ts`) cuts a child's
+   response by lines and ends with `... N more lines; open the subagent
+   transcript for the full response`, which also says where the rest is;
+   it moves only with a decision on whether a line count or a character
+   count is the unit there. The retry panel is in the app's UI kit, outside
+   that sweep.
 3. **Hashed ids outside `truncatedHexId`**: the service protocol's digest
    (`packages/texra/src/controllers/server/protocol.ts`, `digest12`) and the
    service paths' tag (`packages/texra/src/controllers/server/discovery.ts`)
