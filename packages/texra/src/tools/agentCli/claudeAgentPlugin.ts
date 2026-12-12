@@ -44,11 +44,7 @@ const CLAUDE_CODE_INSTALL: InstallCommands = {
 
 export const claudeAgent: TexraPlugin = texraPlugin({
   ...definePlugin<CliBinaries, ClaudeAgentSessions>({
-    // ID kept as `claude-agent` for back-compat with persisted disabled-tool
-    // preferences. The user-facing name has been rebranded to "Claude Code CLI"
-    // and the tool name string is `claude_code`, but the persistence key is
-    // stable.
-    id: 'claude-agent',
+    id: 'claude-code',
     tools: [ClaudeAgentTool],
     toggle: 'off',
     sessionLayer: claudeAgentSessionsLayer,

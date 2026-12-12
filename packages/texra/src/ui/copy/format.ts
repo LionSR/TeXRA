@@ -24,8 +24,14 @@ export function enabledLabel(enabled: boolean): string {
   return enabled ? 'enabled' : 'disabled';
 }
 
-const relativeTimeFormat = new Intl.RelativeTimeFormat(undefined, {
-  numeric: 'auto',
+/** A relative time in a sentence or a tooltip (`3 hours ago`), and in a row
+ *  with no room for words (`3h ago`). */
+const RELATIVE_TIME_FORMATS = Object.freeze({
+  long: new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }),
+  narrow: new Intl.RelativeTimeFormat(undefined, {
+    numeric: 'auto',
+    style: 'narrow',
+  }),
 });
 const DAY_MS = 86_400_000;
 /** The mean Gregorian year, and a twelfth of it as the month. */
@@ -37,9 +43,16 @@ const MONTH_MS = YEAR_MS / 12;
  * the largest unit the distance fills: seconds, minutes and hours by elapsed
  * time, days and larger by local calendar boundaries, weeks starting Sunday.
  * `nowMs` is the moment it is measured from: the caller's own clock tick.
+ * Every surface that says how long ago something was reads this, so a row
+ * and its tooltip cannot round one moment two ways.
  */
-export function formatRelativeTime(timestamp: number, nowMs: number): string {
+export function formatRelativeTime(
+  timestamp: number,
+  nowMs: number,
+  style: keyof typeof RELATIVE_TIME_FORMATS = 'long',
+): string {
   if (!timestamp) return '';
+  const relativeTimeFormat = RELATIVE_TIME_FORMATS[style];
   const then = new Date(timestamp);
   const now = new Date(nowMs);
   const ms = timestamp - now.getTime();

@@ -7,6 +7,7 @@
 
 // Local imports
 import { CodeSandbox } from '@agent/codeSandbox/codeSandbox';
+import type { MEMORY_FILE_TOOLS } from '@agent/memory/memoryLayout';
 import { AgentTool } from '@agent/runtime/delegation/AgentTool';
 import { ProgramTool } from '@agent/runtime/delegation/ProgramTool';
 import { TaskTool } from '@agent/runtime/delegation/TaskTool';
@@ -54,6 +55,13 @@ type _CanonicalDisplayNamesAreBuiltIns = AssertNever<
     CanonicalToolDisplayName,
     | (typeof FILE_TOOLS)[number]['definition']['name']
     | (typeof SCRIPT_TOOLS)[number]['definition']['name']
+  >
+>;
+/** And every tool a memory note is read or written with is a file tool. */
+type _MemoryToolsAreFileTools = AssertNever<
+  Exclude<
+    (typeof MEMORY_FILE_TOOLS)[number],
+    (typeof FILE_TOOLS)[number]['definition']['name']
   >
 >;
 

@@ -53,6 +53,8 @@ Open, in the order worth taking:
    `runLake` (`:230`) let the bare start error through, so the same missing
    toolchain reads differently by command. Routing them through the same
    mapping changes a tool result's text, so it is its own decision.
+   Landed 2026-12-12: the pool's `lease`, which every start goes through,
+   adds the advice, so every Lean command reports a failed start alike.
 3. **latexdiff drops a preamble line that says "Here is"** (item 3 of the
    2026-11-28 note, unchanged): `PREAMBLE_SKIP_MARKERS`
    (`packages/texra/src/latex/latexdiff.ts:287`).

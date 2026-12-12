@@ -240,10 +240,11 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
     const pdflatex = runEngine('pdflatex', pdflatexArgs);
 
     // A missing latexmk falls back to pdflatex; a missing pdflatex is the
-    // caller's `ToolMissing`.
-    const result =
+    // caller's `ToolMissing`. A run that did not succeed is answered by the
+    // engine's log, even when latexmk's `-f` left a PDF behind.
+    const ran = yield* (
       compiler === 'latexmk'
-        ? yield* runEngine('latexmk', latexmkArgs).pipe(
+        ? runEngine('latexmk', latexmkArgs).pipe(
             Effect.catchTag('ToolMissing', () =>
               Effect.logWarning(
                 'latexmk not found, falling back to single-pass pdflatex: ' +
@@ -251,25 +252,29 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
               ).pipe(Effect.andThen(pdflatex)),
             ),
           )
-        : yield* pdflatex;
-
-    if (result.success) {
-      // The exit code is not the PDF: a document with no pages exits 0 and
-      // writes none, so success is a non-empty file where the engine writes.
-      const pdfPath = `${outputStem}.pdf`;
-      const written = yield* statIfPresent(fs, pdfPath);
-      if (written?.type === 'File' && Number(written.size) > 0) {
-        yield* Effect.logDebug(`Successfully compiled ${latexFile}`);
-        return { ok: true, pdfPath } as const;
-      }
+        : pdflatex
+    ).pipe(
+      Effect.as(true),
+      Effect.catchTag('ToolRunFailed', () => Effect.succeed(false)),
+    );
+    if (!ran) {
       return {
         ok: false,
-        logTail: `The LaTeX engine finished but wrote no PDF at ${pdfPath}.\n\n${yield* readCompileLogTail(`${outputStem}.log`)}`,
+        logTail: yield* readCompileLogTail(`${outputStem}.log`),
       } as const;
+    }
+
+    // The exit code is not the PDF: a document with no pages exits 0 and
+    // writes none, so success is a non-empty file where the engine writes.
+    const pdfPath = `${outputStem}.pdf`;
+    const written = yield* statIfPresent(fs, pdfPath);
+    if (written?.type === 'File' && Number(written.size) > 0) {
+      yield* Effect.logDebug(`Successfully compiled ${latexFile}`);
+      return { ok: true, pdfPath } as const;
     }
     return {
       ok: false,
-      logTail: yield* readCompileLogTail(`${outputStem}.log`),
+      logTail: `The LaTeX engine finished but wrote no PDF at ${pdfPath}.\n\n${yield* readCompileLogTail(`${outputStem}.log`)}`,
     } as const;
   });
 

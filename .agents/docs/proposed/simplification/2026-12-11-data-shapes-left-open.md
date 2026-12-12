@@ -43,7 +43,9 @@ clearly a gain.
   moves into its one tab is a kit decision.
 - `SIZE_CLASS` (`packages/texra/src/ui/wa/actionButtons.ts`) and
   `HEADING_TAGS` (`packages/texra/src/ui/wa/emptyState.ts`): each value is
-  spelled from its key.
+  spelled from its key. Landed 2026-12-12: the size class is written from
+  the size. `HEADING_TAGS` stays: a tag built from a string needs lit's
+  `unsafeStatic`, and the table of `literal` tags is what avoids it.
 - `UpdateCheckFetchResult.refreshed`
   (`packages/texra/src/utils/system/updateCheck.ts`): the desktop and npm
   producers (`packages/desktop/src/main/desktopUpdateChecker.ts`,
@@ -57,7 +59,8 @@ clearly a gain.
 - `FolderDialogOptions` (`packages/extension/src/frontend/ui/dialogs.ts`):
   an options type with one caller.
 - A comment in `packages/cli/src/chat/tui/panes/InputBar.tsx` names a
-  `foregroundOverlaySlice` that no code defines.
+  `foregroundOverlaySlice` that no code defines. Landed 2026-12-12: it
+  names the chat-state signal.
 
 ## 4. Checked and refused
 

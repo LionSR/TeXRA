@@ -7,11 +7,7 @@ import {
   providerDisplayName,
 } from '@texra-ai/llm';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { providerKeyRows } from '@texra/controllers/settingsView/providerKeyActions';
-import {
-  getProviderKeyUrl,
-  providerKeyUrl,
-} from '@texra/model/providerPresentation';
+import { providerKeyUrl } from '@texra/model/providerPresentation';
 import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import { credentialOriginLabel, PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 
@@ -22,33 +18,19 @@ import {
   runFormWrite,
   type ResourceStatus,
 } from './_shared/useAsyncListForm';
-import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
-import { Effect } from 'effect';
+import type { Secrets } from '@texra-ai/worldline/plugins';
+import type { Effect } from 'effect';
 import { useChatProcess } from '../chatProcess';
 
-/** A provider in the key list: its name and key page on the platform its
- *  region toggle picks, and where its key comes from (absent before the
- *  status is read). */
+/** A provider in the key list as `providerKeyRows` reads it: its name and
+ *  key page on the platform its region toggle picks, and where its key comes
+ *  from (absent before the status is read). */
 interface ProviderKeyChoice {
   readonly provider: ApiKeyProviderId;
   readonly displayName: string;
   readonly keyUrl: string | undefined;
   readonly status?: CredentialOrigin;
 }
-
-/** The key list's rows as every host's key list reads them
- *  (`providerKeyRows`), each with its key page. */
-export const loadProviderKeyChoices = (
-  stores: SettingsStores,
-): Effect.Effect<readonly ProviderKeyChoice[], Error, Secrets> =>
-  Effect.flatMap(providerKeyRows(stores), (rows) =>
-    Effect.forEach(rows, (row) =>
-      Effect.map(getProviderKeyUrl(stores, row.provider), (keyUrl) => ({
-        ...row,
-        keyUrl,
-      })),
-    ),
-  );
 
 type ProviderKeyChoices = ResourceStatus<readonly ProviderKeyChoice[]>;
 

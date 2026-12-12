@@ -17,7 +17,7 @@ export type ClaimThread = (
 ) => Effect.Effect<Scope.Closeable | undefined>;
 
 /**
- * The codex and claude-agent plugins' session services (their plugins'
+ * The codex and claude-code plugins' session services (their plugins'
  * `sessionLayer`): each session's claims on the threads that agent CLI has
  * a turn running on, so the claims die with their session instead of
  * living as a process singleton.

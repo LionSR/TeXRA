@@ -131,6 +131,15 @@ export function lineRangeOf(value: unknown): {
 /** The `executions` action a call that names none performs. */
 export const EXECUTIONS_DEFAULT_ACTION = 'view';
 
+/** The first segment of every path the `executions` tool serves. */
+export const EXECUTIONS_ROOT = 'executions';
+
+/** An `executions` path: its root, or a path below it. */
+export type ExecutionsPath = `/${typeof EXECUTIONS_ROOT}${'' | `/${string}`}`;
+
+/** The `{id}` an `executions` path names the calling run by. */
+export const EXECUTIONS_CURRENT_RUN = 'current';
+
 /** Default `executions wait` timeout (seconds) when the model omits `timeout`. */
 export const EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS = 300;
 

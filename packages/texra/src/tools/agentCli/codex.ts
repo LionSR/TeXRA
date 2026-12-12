@@ -607,7 +607,6 @@ export const CodexTool = defineTool({
   },
   execute: agentCliTool({
     name: CODEX_AGENT_NAME,
-    family: 'codex',
     label: 'Codex',
     threadLabel: 'Codex thread',
     idField: 'thread_id',

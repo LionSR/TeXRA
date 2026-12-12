@@ -47,6 +47,11 @@ past the app owner that already decides it.
    caller once the fallback names no page. `/login status`
    (`packages/cli/src/chat/tui/apiStatus.ts`, edited by #15455) can read
    the same rows for its "Other API keys" names.
+   Landed 2026-12-12: both key forms load `providerKeyRows`, and
+   `loadProviderKeyChoices` is gone. The in-flight fallback still names
+   the default region's page through `providerKeyUrl`, so nothing shown
+   changes; dropping that page, and `/login status` reading the rows'
+   regional names, each change what the terminal says.
 2. **The trace viewer names the page by the run's identity, the tab by its
    title.** `traceDisplayName` (`packages/trace-viewer/src/traceFrames.ts`)
    reads `runIdentityName`; the run tab paints `run.title`, which a
@@ -72,14 +77,24 @@ past the app owner that already decides it.
    (`packages/harness/src/agent/memory/memoryLayout.ts`) that the
    compile-time guard in `packages/harness/src/tools/builtinPlugins.ts`
    does not cover: a renamed file tool would switch memory off silently.
+   Landed 2026-12-12: the list is a literal tuple, and the guard beside
+   the display-name one checks each entry against the built-in file
+   tools' names.
 6. **The executions display parses the executions tool's paths itself**
    (`packages/harness/src/shared/tools/executionsDisplay.ts`: the
    `executions` root and the `current` alias, beside `EXECUTION_ROUTES` in
    `packages/harness/src/tools/ExecutionsTool.ts`).
+   Landed 2026-12-12: `EXECUTIONS_ROOT` and `EXECUTIONS_CURRENT_RUN` beside
+   `EXECUTIONS_DEFAULT_ACTION` (`packages/harness/src/shared/toolUse.ts`).
+   The display reads both, the tool resolves and describes the alias by
+   the constant, and a route's `path` is an `ExecutionsPath`, so a row
+   outside the root does not compile.
 7. **The desktop renderer assigns a session to `<progress-app>` itself**
    (`packages/desktop/src/renderer/main.ts`, `rerenderShell`) beside the
    kit's `assign` (`packages/texra/src/ui/progress/progressWebview.ts`); a
    fourth input would change both.
+   Landed 2026-12-12: `ProgressApp.showSession` takes a session, or none,
+   and both roots call it.
 8. Items 1 to 4 of the 2026-12-10 note stand.
 
 ## Checked and left

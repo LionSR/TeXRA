@@ -631,10 +631,7 @@ function rerenderShell(): void {
   if (applyingProjectList) return;
   projectRail.revealSidebarForOffScreenRequest();
   for (const project of projectWorkbenches.values()) {
-    const state = projectSessions.get(project.session);
-    project.conversationView.view = state?.view$.get() ?? null;
-    project.conversationView.surface = state?.surface$.get() ?? null;
-    project.conversationView.host = state?.host$.get() ?? null;
+    project.conversationView.showSession(projectSessions.get(project.session));
   }
   render(
     projectWorkbenches.has(shell.active)
