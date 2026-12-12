@@ -84,6 +84,11 @@ past the app owner that already decides it.
    (`packages/harness/src/shared/tools/executionsDisplay.ts`: the
    `executions` root and the `current` alias, beside `EXECUTION_ROUTES` in
    `packages/harness/src/tools/ExecutionsTool.ts`).
+   Landed 2026-12-12: `EXECUTIONS_ROOT` and `EXECUTIONS_CURRENT_RUN` beside
+   `EXECUTIONS_DEFAULT_ACTION` (`packages/harness/src/shared/toolUse.ts`).
+   The display reads both, the tool resolves and describes the alias by
+   the constant, and a route's `path` is an `ExecutionsPath`, so a row
+   outside the root does not compile.
 7. **The desktop renderer assigns a session to `<progress-app>` itself**
    (`packages/desktop/src/renderer/main.ts`, `rerenderShell`) beside the
    kit's `assign` (`packages/texra/src/ui/progress/progressWebview.ts`); a

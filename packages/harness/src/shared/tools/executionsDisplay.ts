@@ -1,6 +1,10 @@
 import { Predicate } from 'effect';
 
-import { EXECUTIONS_DEFAULT_ACTION } from '@shared/toolUse';
+import {
+  EXECUTIONS_CURRENT_RUN,
+  EXECUTIONS_DEFAULT_ACTION,
+  EXECUTIONS_ROOT,
+} from '@shared/toolUse';
 
 /** The executions action a call is performing, defaulted when absent or blank. */
 export function executionsAction(input: Record<string, unknown>): string {
@@ -25,8 +29,8 @@ interface RunPathTarget {
 function runTargetFromPath(path: unknown): RunPathTarget | undefined {
   if (typeof path !== 'string') return undefined;
   const segments = path.split('/').filter(Boolean);
-  if (segments[0] !== 'executions' || segments.length < 2) return undefined;
-  if (segments[1] === 'current') return undefined;
+  if (segments[0] !== EXECUTIONS_ROOT || segments.length < 2) return undefined;
+  if (segments[1] === EXECUTIONS_CURRENT_RUN) return undefined;
   return {
     id: segments[1],
     resourceSuffix:
