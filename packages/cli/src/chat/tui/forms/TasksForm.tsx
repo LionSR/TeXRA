@@ -157,10 +157,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
    *  closes first. */
   const attempt = useRef(0);
   const act = (
-    program: (
-      a: AttachedTaskActions,
-      say: (notice: string) => void,
-    ) => Effect.Effect<void, Error>,
+    program: (a: AttachedTaskActions) => Effect.Effect<void, Error>,
     onFailed?: () => void,
   ) => {
     const current = ++attempt.current;
@@ -174,7 +171,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       return;
     }
     chat.fork(
-      program(ready, say).pipe(
+      program(ready).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
             onFailed?.();

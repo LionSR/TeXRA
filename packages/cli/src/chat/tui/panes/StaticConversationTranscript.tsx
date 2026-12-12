@@ -230,7 +230,14 @@ export function StaticConversationTranscript({
       items={staticItems}
     >
       {(item: StaticTranscriptItem, index: number) => (
-        <Box key={item.id} flexDirection="column">
+        // A row is keyed by its own id, not paired with its stream's:
+        // `moveLocalTranscriptToRun` re-homes pre-agent local rows onto the
+        // real stream keeping their id, and a stream-scoped key would print
+        // the moved rows twice.
+        <Box
+          key={item.kind === 'header' ? 'session-header' : item.entry.id}
+          flexDirection="column"
+        >
           <StaticTranscriptItemContent
             item={item}
             previousItem={staticItems[index - 1]}
