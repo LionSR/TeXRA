@@ -452,8 +452,8 @@ importers:
         specifier: 3.9.0
         version: 3.9.0(@modelcontextprotocol/sdk@1.30.0(supports-color@11.0.0)(zod@4.6.5))(supports-color@11.0.0)
       llm-zoo:
-        specifier: 4.9.0
-        version: 4.9.0(effect@4.2.1)
+        specifier: 4.10.0
+        version: 4.10.0(effect@4.2.1)
       ws:
         specifier: 8.23.1
         version: 8.23.1
@@ -3367,8 +3367,8 @@ packages:
   lit@3.3.3:
     resolution: {integrity: sha512-fycuvZg/hkpozL00lm1pEJH5nN/lr9ZXd6mJI2HSN4+Bzc+LDNdEApJ6HFbPkdFNHLvOplIIuJvxkS4XUxqirw==}
 
-  llm-zoo@4.9.0:
-    resolution: {integrity: sha512-57m9S5ufabWfakKzky3raQTasPM+IIaKBgGY2W9/aDFOOOnfiT1M4M08KifYLD0kTYHHF+5gurtWPcL1XjM6DA==}
+  llm-zoo@4.10.0:
+    resolution: {integrity: sha512-USYJUftyvGJVT2fH3RMNxI/jthGCLbobt/ET9kGpucvIiAKIq6J6O2tw1rRKSIbNjCSbXvSQrrEtUzc4UsMCFw==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
       effect: ^4.0.0
@@ -7319,7 +7319,7 @@ snapshots:
       lit-element: 4.2.2
       lit-html: 3.3.2
 
-  llm-zoo@4.9.0(effect@4.2.1):
+  llm-zoo@4.10.0(effect@4.2.1):
     optionalDependencies:
       effect: 4.2.1
 
