@@ -13,6 +13,7 @@ import { ToolContext } from '@tools/core/ToolTypes';
 // Local imports
 import { ToolError, type ToolFileAttachment } from '@shared/schemas';
 import type { ToolPathResolution } from '@tools/pathResolution';
+import { toErrorMessage } from '@utils/errors/errorMessage';
 import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
 import { entryExists } from '@utils/files/fsEntryExists';
 import { formatBytes } from '@utils/text/stringUtils';
@@ -35,7 +36,7 @@ function isOversizedImage(bytes: Uint8Array, limit: number): boolean {
 const attachmentFailure =
   (errorPrefix: string) =>
   (error: PlatformError.PlatformError): ToolError =>
-    new ToolError(`${errorPrefix}: ${error.message}`, { cause: error });
+    new ToolError(`${errorPrefix}: ${toErrorMessage(error)}`, { cause: error });
 
 interface BuildBytesAttachmentOptions {
   /** Display path surfaced to the model. */
