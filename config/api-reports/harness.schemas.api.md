@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 282
+Exports: 283
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -114,6 +114,7 @@ Exports: 282
 - `HarnessRowKey` — `type HarnessRowKey = (typeof HARNESS_SETTINGS)[number]['key']; ≡ "approvalPolicy" | "chatgptCodex.contextWindowK" | "chatgptCodex.preferSubscription" | "childRunConcurrencyBudget" | "dashscope.useChina" | "debug.saveModelIO" | "endpoint.anthropic.anthropic-messages" | "endpoint.dashscope.openai-responses" | "endpoint.deepseek.openai-responses" | "endpoint.glm.openai-responses" | "endpoint.google.google-interactions" | "endpoint.meta.openai-responses" | "endpoint.minimax.openai-responses" | "endpoint.moonshot.openai-responses" | "endpoint.openai.openai-responses" | "endpoint.xai.openai-responses" | "git.authorEmail" | "git.authorName" | "git.markCommits" | "glm.codingPlan" | "glm.useChina" | "goal.maxCostUsd" | "goal.strategy" | "helperModel" | "kimiCode.prefer" | "logger.debugMode" | "maxImageDimension" | "memory.enabled" | "minimax.useChina" | "model.compactionThresholdPercent" | "model.openaiFastTier" | "model.retry.maxAttempts" | "model.useGoogleInteractionsServerState" | "moonshot.useChina" | "skills.disabled" | "skills.disabledSources" | "skills.enabled" | "websocket.openai" | "xaiGrok.preferSubscription"`
 - `hasExtension` — `function hasExtension: (filePath: string, extension: string) => boolean`
 - `hasSavedSteps` — `const hasSavedSteps: (run: Pick<RunView, "forkPoint" | "turn">) => boolean`
+- `headExcerpt` — `function headExcerpt: (text: string, maxChars: number) => string`
 - `HELPER_MODEL_SETTING` — `const HELPER_MODEL_SETTING: { readonly description: "Model for quick helper steps like task titles and small fixes."; readonly key: "helperModel"; readonly schema: UndefinedOr<NonEmptyString>; readonly slot: "globalState"; readonly title: "Helper model"; }`
 - `InputHistoryRecord` — `type InputHistoryRecord = typeof InputHistoryRecordSchema.Type; ≡ { readonly at: number; readonly value: string; }`
 - `InstalledPluginSchema` — `const InstalledPluginSchema: Struct<{ readonly commit: optional<String>; readonly description: optional<String>; readonly enabled: Boolean; readonly name: decodeTo<String, String, never, never>; readonly path: NonEmptyString; readonly ref: optional<NonEmptyString>; readonly skills: optional<$Array<String>>; readonly source: NonEmptyString; readonly trust: optional<Struct<{ readonly digest: String; readonly version: NullOr<String>; }>>; readonly version: optional<String>; }>`

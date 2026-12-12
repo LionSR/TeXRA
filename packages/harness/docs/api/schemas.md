@@ -1130,6 +1130,16 @@ has taken no loop step has none.
 const hasSavedSteps: (run: Pick<RunView, "forkPoint" | "turn">) => boolean
 ```
 
+## headExcerpt
+
+`text` whole when it fits in `maxChars`, else its first `maxChars`
+characters (never half a surrogate pair) followed by the note of how
+many it leaves out, `[... N characters elided ...]`.
+
+```ts
+function headExcerpt(text: string, maxChars: number): string
+```
+
 ## HELPER_MODEL_SETTING
 
 No default here: absent means none is configured, and a helper call uses
