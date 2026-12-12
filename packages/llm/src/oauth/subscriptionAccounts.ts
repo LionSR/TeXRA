@@ -84,7 +84,7 @@ export class SubscriptionAccounts extends Context.Service<
         const { accessToken } = yield* chatgpt.getFreshSession();
         return yield* catalog(accessToken).pipe(
           Effect.catchIf(
-            (error) => isAuthFailureStatus(error.status),
+            (error) => error.status === 401,
             () =>
               chatgpt.refreshRejected(accessToken).pipe(
                 Effect.andThen(chatgpt.getFreshSession()),
