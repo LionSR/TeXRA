@@ -27,6 +27,7 @@ import {
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderLoadingState } from '@ui/wa/loadingState';
+import { statusMarkStyles } from '@ui/wa/statusIcons';
 
 import { catalogDetailStyles } from '../components/shared/catalogDetailStyles';
 import { type PluginsPageData } from '../settingsState';
@@ -40,13 +41,13 @@ export class PluginsTab extends TexraSignalElement {
   static override styles = [
     TexraSignalElement.styles,
     catalogDetailStyles,
+    statusMarkStyles,
     css`
       :host {
         display: block;
       }
 
       .plugins-warnings {
-        color: var(--color-error);
         font-size: var(--font-size-sm);
         margin: 0 0 var(--wa-space-xs);
         overflow-wrap: anywhere;
@@ -116,7 +117,10 @@ export class PluginsTab extends TexraSignalElement {
         ${
           page.mcpWarnings.length === 0
             ? nothing
-            : html`<p class="plugins-warnings" role="status">
+            : html`<p
+                class="plugins-warnings status-mark tone-warning"
+                role="status"
+              >
                 ${page.mcpWarnings.join(' ')}
               </p>`
         }
