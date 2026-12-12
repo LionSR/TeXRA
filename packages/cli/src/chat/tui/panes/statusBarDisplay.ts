@@ -18,6 +18,7 @@ import {
   type KeyHint,
 } from '@cli/tui/ui/KeyHints';
 import { STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
+import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import {
@@ -130,9 +131,8 @@ interface StatusBarSegment {
  * turn clock, the session chrome, and which surface owns input.
  */
 interface StatusBarChrome {
-  /** Liveness of the running turn; undefined while the displayed run's turn
-   *  has no start time. */
-  readonly turn: StatusBarTurnInput | undefined;
+  /** The clock the running turn's elapsed time and spin frame are read at. */
+  readonly now: number;
   readonly transientNotice: TransientNotice | undefined;
   /** The kinds of the requests waiting on the user, in queue order. */
   readonly approvalKinds: readonly RequestKind[];
@@ -147,10 +147,9 @@ interface StatusBarChrome {
   readonly subscriptionQuota: PlanUsage | undefined;
   /** Terminal width in columns. */
   readonly width: number;
-  readonly ctrlCAction: CtrlCAction;
-  /** Nested-session location (the focused child's label); undefined on the
-   *  root session, where the header already names the conversation. */
-  readonly locationLabel: string | undefined;
+  /** The SIGINT handler's own predicate (`canStopRootRun`), so the Ctrl-C
+   *  hint cannot disagree with what the key does. */
+  readonly canStop: boolean;
   /** Which surface currently owns input and global chat shortcuts: a
    *  foreground surface (approval, detail, form, slash palette, reverse
    *  search; `foregroundInputActive`) or the persistent child list. Neither
@@ -160,18 +159,6 @@ interface StatusBarChrome {
   /** Availability/labels for the normal chat shortcuts row, shown when
    *  neither the foreground surface nor `childList` owns input. */
   readonly shortcuts: StatusBarShortcutsInput;
-}
-
-/** Liveness of the currently running turn, shown in the status bar's left
- *  segments so a long token-less "thinking" turn still reads as alive. */
-interface StatusBarTurnInput {
-  /** Milliseconds since the running turn began: while the run is working,
-   *  the bar shows a live `Ns` segment. */
-  readonly elapsedMs: number;
-  /** Current 1 Hz spin-cycle character (see `ui/LoadingIndicator`'s
-   *  `loadingFrameAt`) shown ahead of the status label while a turn is
-   *  active, so "running" reads as alive rather than a static word. */
-  readonly runningFrame: string;
 }
 
 interface StatusBarChildListInput {
@@ -184,15 +171,8 @@ interface StatusBarChildListInput {
 interface StatusBarShortcutsInput {
   /** True when slash commands and text entry are actionable in this view. */
   readonly chatInputAvailable: boolean;
-  /** True when the displayed run is working a turn, so Shift-Tab can send
-   *  a message it reads only once the turn ends. */
-  readonly holdAvailable: boolean;
-  /** True when bare Escape can focus the active run's immediate parent. */
-  readonly parentNavigationAvailable: boolean;
   /** True when the persistent child list has a session row. */
   readonly childNavigationAvailable: boolean;
-  /** True when the focused run has output that can be printed in full. */
-  readonly transcriptAvailable: boolean;
   readonly scriptAvailable: boolean;
 }
 
@@ -417,24 +397,24 @@ function fittingKeyHints(
 }
 
 function statusBarKeyHints(
+  run: RunView | undefined,
   {
     chatInputAvailable,
-    holdAvailable,
     childNavigationAvailable,
-    parentNavigationAvailable,
-    transcriptAvailable,
     scriptAvailable,
   }: StatusBarShortcutsInput,
   ctrlC: KeyHint,
   maxColumns: number,
 ): readonly KeyHint[] {
-  const parentBack = parentNavigationAvailable
-    ? { key: 'Esc', action: AGENT_LIST.parentAction }
-    : undefined;
+  // Bare Escape focuses the displayed run's immediate parent.
+  const parentBack =
+    run?.parentId != null
+      ? { key: 'Esc', action: AGENT_LIST.parentAction }
+      : undefined;
   const childList = childNavigationAvailable
     ? { key: 'Tab', action: AGENT_LIST.openAction }
     : undefined;
-  const fullOutput = transcriptAvailable
+  const fullOutput = run?.transcript.rows.length
     ? { key: 'Ctrl-T', action: 'transcript' }
     : undefined;
   const script = scriptAvailable
@@ -443,9 +423,12 @@ function statusBarKeyHints(
   const commands = chatInputAvailable
     ? { key: '/', action: 'commands' }
     : undefined;
-  const hold = holdAvailable
-    ? { key: 'Shift-Tab', action: 'send after turn' }
-    : undefined;
+  // While the run works a turn, Shift-Tab sends a message it reads only
+  // once the turn ends.
+  const hold =
+    chatInputAvailable && run != null && isWorking(run)
+      ? { key: 'Shift-Tab', action: 'send after turn' }
+      : undefined;
   return fittingKeyHints(
     [
       hold && [
@@ -498,24 +481,13 @@ function childListKeyHints(
   );
 }
 
-/**
- * What Ctrl-C does while the status bar describes `run`. `canStop` is the
- * SIGINT handler's own predicate (`canStopRootRun`), so the hint cannot
- * disagree with what the key does.
- */
-export function ctrlCActionFor(
-  run: RunView | undefined,
-  canStop: boolean,
-): CtrlCAction {
-  if (!canStop) return 'exit';
-  return run?.parentId ? 'stop root' : 'stop';
-}
-
 // Which text occupies the bindings row is a priority order, not a single
 // condition: a resumable exit confirmation always wins, then an actual
 // foreground surface, then the child list, and only then normal chat shortcuts.
 function resolveStatusBarBindings(
+  run: RunView | undefined,
   input: StatusBarChrome,
+  ctrlCAction: CtrlCAction,
 ): StatusBarDisplay['bindings'] {
   if (
     input.transientNotice?.kind === 'exit' &&
@@ -525,7 +497,7 @@ function resolveStatusBarBindings(
   }
 
   const maxColumns = statusBarInnerWidth(input.width);
-  const ctrlC = { key: 'Ctrl-C', action: input.ctrlCAction };
+  const ctrlC = { key: 'Ctrl-C', action: ctrlCAction };
   if (input.foregroundInputActive) {
     // The surface above prints its own keys, Esc included; only Ctrl-C,
     // which works over every surface, is the bar's to name.
@@ -534,7 +506,7 @@ function resolveStatusBarBindings(
   if (input.childList.focused) {
     return childListKeyHints(input.childList, ctrlC, maxColumns);
   }
-  return statusBarKeyHints(input.shortcuts, ctrlC, maxColumns);
+  return statusBarKeyHints(run, input.shortcuts, ctrlC, maxColumns);
 }
 
 /**
@@ -546,18 +518,24 @@ export function buildStatusBarDisplay(
   view: Pick<SessionView, 'runs'>,
   input: StatusBarChrome,
 ): StatusBarDisplay {
-  const { turn, transientNotice: notice } = input;
+  const { now, transientNotice: notice } = input;
   const active = run != null && isWorking(run);
+  // A turn with no start time yet shows no clock and no spin frame.
+  const startedAt = active ? (run.runStartedAt ?? undefined) : undefined;
+  const ctrlCAction: CtrlCAction = !input.canStop
+    ? 'exit'
+    : run?.parentId
+      ? 'stop root'
+      : 'stop';
   const queuedCount = run?.queuedFollowUps.length ?? 0;
   const elapsed =
-    active && turn !== undefined
-      ? formatCompactDuration(turn.elapsedMs)
-      : undefined;
+    startedAt === undefined
+      ? undefined
+      : formatCompactDuration(now - startedAt);
 
   // No run yet: the root keeps its status slot.
   const statusLabel = run ? runStatus(run).word : '-';
-  const spinPrefix =
-    active && turn !== undefined ? `${turn.runningFrame} ` : '';
+  const spinPrefix = startedAt === undefined ? '' : `${loadingFrameAt(now)} `;
 
   // Everything the displayed run started, directly or below, by kind, and
   // how many of them are live: the view's rollup, the count every surface
@@ -613,7 +591,7 @@ export function buildStatusBarDisplay(
             slot: 'discardWarning',
           }
         : undefined,
-      input.ctrlCAction === 'stop root' && !active
+      ctrlCAction === 'stop root' && !active
         ? {
             text: 'root active',
             color: TONE_PAINT.warning.color,
@@ -637,9 +615,11 @@ export function buildStatusBarDisplay(
           }
         : accessModeSegment(input.modelAccess),
       subscriptionQuotaSegment(input.subscriptionQuota),
-      input.locationLabel === undefined
+      // Nested-session location: on the root, the header already names the
+      // conversation.
+      run?.parentId == null
         ? undefined
-        : { text: input.locationLabel, dim: true, slot: 'location' },
+        : { text: run.label, dim: true, slot: 'location' },
       formatUsage(run?.context ?? undefined, run?.usage),
       taskCostSegment(run, view),
       queuedCount > 0
@@ -690,6 +670,6 @@ export function buildStatusBarDisplay(
 
   return {
     left: fittedLeft,
-    bindings: resolveStatusBarBindings(input),
+    bindings: resolveStatusBarBindings(run, input, ctrlCAction),
   };
 }
