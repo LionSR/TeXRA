@@ -13,6 +13,7 @@ import {
   DETAIL_SEPARATOR,
   formatClippedList,
   formatHunkLines,
+  truncateWithEllipsis,
 } from '@texra-ai/worldline/schemas';
 import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
@@ -35,7 +36,6 @@ import {
 
 import { type CliApprovalContent } from './approvalPrompts';
 
-const TRUNCATED_DIFF_LINE_MARKER = ' … [line truncated]';
 const TOOL_EDIT_APPROVAL_DIFF_MAX_CHARS = 12_000;
 const TOOL_EDIT_APPROVAL_DIFF_MAX_LINES = 80;
 const TOOL_EDIT_APPROVAL_DIFF_MAX_LINE_CHARS = 240;
@@ -87,15 +87,6 @@ function boundedLines(
   return visibleLines;
 }
 
-function truncateLineToWidth(line: string, maxChars: number): string {
-  if (line.length <= maxChars) return line;
-  const prefixLength = Math.max(
-    0,
-    maxChars - TRUNCATED_DIFF_LINE_MARKER.length,
-  );
-  return `${line.slice(0, prefixLength)}${TRUNCATED_DIFF_LINE_MARKER}`;
-}
-
 function agentProposalInstructionLines(instruction: string): readonly string[] {
   return normalizeLineEndings(instruction).split('\n');
 }
@@ -108,7 +99,7 @@ function boundedAgentProposalInstructionLines(
     maxChars: AGENT_PROPOSAL_INSTRUCTION_MAX_CHARS,
     hiddenTrailer: (count) => hiddenRowsText(count, 'instruction line'),
     truncateLine: (line) =>
-      truncateLineToWidth(line, AGENT_PROPOSAL_INSTRUCTION_MAX_LINE_CHARS),
+      truncateWithEllipsis(line, AGENT_PROPOSAL_INSTRUCTION_MAX_LINE_CHARS),
   });
 }
 
@@ -267,7 +258,7 @@ function boundedToolEditDiffLines(
     maxChars: TOOL_EDIT_APPROVAL_DIFF_MAX_CHARS,
     hiddenTrailer: (count) => hiddenRowsText(count, 'diff line'),
     truncateLine: (line) =>
-      truncateLineToWidth(line, TOOL_EDIT_APPROVAL_DIFF_MAX_LINE_CHARS),
+      truncateWithEllipsis(line, TOOL_EDIT_APPROVAL_DIFF_MAX_LINE_CHARS),
   });
 }
 
