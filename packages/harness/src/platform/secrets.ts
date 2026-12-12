@@ -6,10 +6,22 @@
  * holds; a credential that may also come from the environment is read through
  * {@link resolveCredential}, the one secret-then-env ladder.
  */
-import { Context, Effect, Layer } from 'effect';
-import { AppSignals } from '@platform/appSignals';
-import type { CredentialStore, SecretsFailed } from '@texra-ai/llm';
+// Third-party imports
+import { Context, Effect, Layer, Stream } from 'effect';
+import {
+  type CredentialStore,
+  routedApiKeyProvider,
+  type SecretsFailed,
+} from '@texra-ai/llm';
 import { type ClientIdentity, SubscriptionAccounts } from '@texra-ai/llm/node';
+
+// Local imports - process notifications
+import {
+  AppSignals,
+  emitAppSignal,
+  subscribeAppSignal,
+} from '@platform/appSignals';
+import { SUBSCRIPTION_ROUTES } from '@shared/model/subscriptionAuth';
 
 /**
  * Provider for secure secret storage (API keys, tokens).
@@ -80,6 +92,42 @@ export class Secrets extends Context.Service<Secrets, PlatformSecrets>()(
         ),
       ),
       client,
+    ).pipe(
+      // A token refresh writes a secret. Reloading the catalog on every
+      // write would start another refresh if discovery keeps getting 401.
+      // Watch the read-only account status once per store, including changes
+      // another host made and sessions a rejected refresh removed.
+      Layer.tap(
+        Effect.fnUntraced(function* (context) {
+          const accounts = Context.get(context, SubscriptionAccounts);
+          const writes = yield* subscribeAppSignal('credentialChanged');
+          const read = Effect.forEach(
+            Object.values(SUBSCRIPTION_ROUTES),
+            (route) =>
+              accounts[route]
+                .getStatus()
+                .pipe(
+                  Effect.catch((error) =>
+                    Effect.logWarning(
+                      `Could not read ${route} status (${error._tag}).`,
+                    ).pipe(Effect.as(undefined)),
+                  ),
+                ),
+          );
+          const initial = yield* read;
+          yield* writes.pipe(
+            Stream.filter(({ key }) => routedApiKeyProvider(key) === undefined),
+            Stream.mapEffect(() => read),
+            Stream.prepend([initial]),
+            Stream.changes,
+            Stream.drop(1),
+            Stream.runForEach(() =>
+              emitAppSignal('modelAccessChanged', undefined),
+            ),
+            Effect.forkScoped,
+          );
+        }),
+      ),
     );
   }
 }
