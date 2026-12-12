@@ -51,8 +51,9 @@ function spanLabel(minutes: number): string {
   return `${minutes}-minute`;
 }
 
-/** A window as a compact, stable label: its span where it is known, else
- *  read from the provider's name for it. A model prefix stays. */
+/** A window as a compact, stable label: its span where llm knows it (the
+ *  reply's, or that of a name llm mints), else the provider's own name for
+ *  it. No span is read from a name here. A model prefix stays. */
 export function subscriptionUsageWindowLabel(
   window: SubscriptionUsageWindow,
 ): string {
@@ -62,9 +63,6 @@ export function subscriptionUsageWindowLabel(
   if (window.windowMinutes !== undefined && window.windowMinutes > 0)
     return `${prefix}${spanLabel(window.windowMinutes)}`;
   const name = window.name.slice(separator + 1).toLowerCase();
-  if (/five[_ -]?hour|primary/.test(name)) return `${prefix}5-hour`;
-  if (/seven[_ -]?day|weekly|secondary/.test(name)) return `${prefix}7-day`;
-  if (/thirty[_ -]?day|monthly/.test(name)) return `${prefix}30-day`;
   return `${prefix}${name.replaceAll('_', ' ')}`;
 }
 
