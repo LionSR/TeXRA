@@ -238,7 +238,6 @@ export const makeWindowTable = () => {
           Effect.mapError(
             (failure) =>
               new DiagnosticsReadFailed({
-                path,
                 message: failure.message,
               }),
           ),
@@ -258,7 +257,6 @@ export const makeWindowTable = () => {
           Effect.mapError(
             (failure) =>
               new PdfOpenFailed({
-                path: location.absolutePath,
                 message: failure.message,
               }),
           ),

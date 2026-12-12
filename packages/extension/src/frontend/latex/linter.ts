@@ -31,14 +31,13 @@ export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
     const fileUri = vscode.Uri.file(filePath);
 
     if (isLatexFile(filePath)) {
-      yield* triggerLaTeXBuild(filePath, fileUri);
+      yield* triggerLaTeXBuild(fileUri);
     }
 
     const diagnostics = yield* Effect.try({
       try: () => vscode.languages.getDiagnostics(fileUri),
       catch: (cause) =>
         new DiagnosticsReadFailed({
-          path: filePath,
           message: 'Could not read diagnostics for this file.',
           cause,
         }),
@@ -50,7 +49,6 @@ export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
     );
     if (stray !== undefined)
       return yield* new DiagnosticsReadFailed({
-        path: filePath,
         message: `A diagnostic for this file has severity ${String(stray.severity)}, which VS Code does not define.`,
       });
     return diagnostics;
@@ -65,12 +63,10 @@ export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
  * start, and both leave the diagnostics just as stale.
  */
 const triggerLaTeXBuild = (
-  filePath: string,
   fileUri: vscode.Uri,
 ): Effect.Effect<void, DiagnosticsReadFailed> => {
   const buildFailed = (cause: unknown) =>
     new DiagnosticsReadFailed({
-      path: filePath,
       message: 'The LaTeX build that refreshes diagnostics failed.',
       cause,
     });

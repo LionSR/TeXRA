@@ -64,7 +64,6 @@ export class TerminalRunFailed extends Schema.TaggedError<TerminalRunFailed>()(
   {
     reason: TerminalRunFailureReasonSchema,
     message: Schema.String,
-    command: Schema.String,
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}
