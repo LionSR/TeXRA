@@ -44,15 +44,12 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 import { runLakeCommand } from './lakeCommands';
-import { LeanServer } from './leanServer';
+import { LeanServer, type LeanRequestError } from './leanServer';
 import { LeanLanguageServices } from '../leanLanguageServices';
 import {
   LEAN_INSPECTIONS,
-  LeanFileUnreadable,
-  LeanProjectCommandError,
-  LeanUnavailable,
+  LeanFailed,
   type LeanInspection,
-  type LeanStartError,
   type LeanInspectionReply,
   type LeanProjectCommand,
 } from '../leanTypes';
@@ -80,11 +77,17 @@ const SERVER_ENDED = [
   'JsonRpcConnectionDisposed',
 ] as const;
 
+/** Whether `error` is one of {@link SERVER_ENDED}. */
+const serverEnded = <E extends { readonly _tag: string }>(
+  error: E,
+): error is Extract<E, { readonly _tag: (typeof SERVER_ENDED)[number] }> =>
+  SERVER_ENDED.some((tag) => tag === error._tag);
+
 /** A root the map holds, with its server's start once it has finished. */
 interface HeldRoot {
   readonly root: string;
   /** Absent while the server starts. */
-  readonly start?: Exit.Exit<Context.Context<LeanServer>, LeanStartError>;
+  readonly start?: Exit.Exit<Context.Context<LeanServer>, LeanFailed>;
 }
 
 /** The started server of `held`, if its start succeeded. */
@@ -166,13 +169,25 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
   /**
    * The root's server, held for the caller's scope and, once started, in
    * `owner` too. `owner`'s reference is taken only after the start, so a
-   * failed start is released with the call.
+   * failed start is released with the call. Every call that starts a server
+   * comes through here, so a failed start carries the setup advice whatever
+   * the command.
    */
   const lease = Effect.fn('LeanServerPool.lease')(function* (
     root: string,
     owner: Scope.Scope,
   ) {
-    const server = yield* acquire(root);
+    // A server that did not start says what to install: a missing toolchain
+    // is the usual cause.
+    const server = yield* acquire(root).pipe(
+      Effect.mapError(
+        (error) =>
+          new LeanFailed({
+            message: `${error.message}\n\nInstall elan so that \`lake\` is on PATH (https://leanprover-community.github.io/install/).`,
+            cause: error,
+          }),
+      ),
+    );
     yield* RcMap.getOption(servers.rcMap, root).pipe(Scope.provide(owner));
     return server;
   });
@@ -181,9 +196,17 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     filePath: string,
   ) {
     const absolute = path.resolve(filePath);
-    const root = yield* resolveWorkspaceRoot(fs, absolute);
+    const root = yield* resolveWorkspaceRoot(fs, absolute).pipe(
+      Effect.mapError(
+        (error) =>
+          new LeanFailed({
+            message: `Could not read the folders above ${absolute}: ${error.message}`,
+            cause: error,
+          }),
+      ),
+    );
     if (!root) {
-      return yield* new LeanUnavailable({
+      return yield* new LeanFailed({
         message: `No Lean project found for ${absolute}. Lake projects need a lakefile.lean or lakefile.toml in an ancestor directory.`,
       });
     }
@@ -192,43 +215,27 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
 
   /**
    * Run `use` on the file's server, held for the call and in the caller's
-   * scope. The server ending under the call (a stop or a crash) and no
-   * server starting at all (with the setup advice) are `LeanUnavailable`;
-   * a file whose folders cannot be read is `LeanFileUnreadable`.
+   * scope. The server ending under the call (a stop or a crash) is worded
+   * here as `LeanFailed`.
    */
-  const withServer = <A, E>(
+  const withServer = <A, E extends LeanRequestError>(
     filePath: string,
     use: (server: LeanServer['Service']) => Effect.Effect<A, E>,
   ) =>
-    Effect.gen(function* () {
-      const owner = yield* Scope.Scope;
-      const root = yield* requireRoot(filePath);
-      return yield* Effect.scoped(Effect.flatMap(lease(root, owner), use));
-    }).pipe(
-      // Reading the folders above the file for its project failed (e.g.
-      // ENOENT): the file is the problem, so a tool keeps its "could not
-      // open file" framing, as a failed read of the file itself does.
-      Effect.catchTag('PlatformError', (error) =>
+    Effect.catchIf(
+      Effect.gen(function* () {
+        const owner = yield* Scope.Scope;
+        const root = yield* requireRoot(filePath);
+        return yield* Effect.scoped(Effect.flatMap(lease(root, owner), use));
+      }),
+      serverEnded,
+      (error) =>
         Effect.fail(
-          new LeanFileUnreadable({ message: error.message, cause: error }),
-        ),
-      ),
-      Effect.catchTag(SERVER_ENDED, (error) =>
-        Effect.fail(
-          new LeanUnavailable({
+          new LeanFailed({
             message: `The Lean server stopped: ${error.message}`,
             cause: error,
           }),
         ),
-      ),
-      Effect.catchTag('LeanStartError', (error) =>
-        Effect.fail(
-          new LeanUnavailable({
-            message: `${error.message}\n\nInstall elan so that \`lake\` is on PATH (https://leanprover-community.github.io/install/).`,
-            cause: error,
-          }),
-        ),
-      ),
     );
 
   const runLake = Effect.fn('LeanServerPool.runLake')(function* (
@@ -237,7 +244,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     args: readonly string[],
   ) {
     if (roots.length === 0) {
-      return yield* new LeanProjectCommandError({
+      return yield* new LeanFailed({
         message: `No Lean project session active. Run a Lean tool against a file in your project first, then retry "${args.join(' ')}".`,
       });
     }
@@ -261,7 +268,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     );
     const failed = results.filter((r) => !r.success);
     if (failed.length > 0) {
-      return yield* new LeanProjectCommandError({
+      return yield* new LeanFailed({
         message: `lake ${args.join(' ')} failed in ${formatResultCount(failed.length, 'workspace')}:\n${failed
           .map((r) => r.stderr.trim() || r.stdout.trim())
           .join('\n---\n')}`,
@@ -281,7 +288,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     switch (command) {
       case 'restart_server': {
         if (live.length === 0) {
-          return yield* new LeanProjectCommandError({
+          return yield* new LeanFailed({
             message: 'No Lean server running to restart.',
           });
         }

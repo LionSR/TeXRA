@@ -87,7 +87,7 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
   call: ToolPathCall,
   linter: EditorCapabilities['readDiagnostics'],
   input: Extract<DiagnosticsInput, { command: 'list' | 'count' }>,
-): Effect.fn.Return<ToolResult, Error> {
+): Effect.fn.Return<ToolResult, ToolError> {
   const { command, path } = input;
   const diagnosticsPath = (yield* resolveToolPath(call, path)).absolute;
   if (!linter) {
@@ -128,7 +128,7 @@ const addCriticism = Effect.fn('DiagnosticsTool.addCriticism')(function* (
   call: ToolPathCall,
   addCriticismSink: EditorCapabilities['addCriticism'],
   input: Extract<DiagnosticsInput, { command: 'add' }>,
-): Effect.fn.Return<ToolResult, Error> {
+): Effect.fn.Return<ToolResult, ToolError> {
   const { path, line, message, severity, confidence } = input;
   if (!addCriticismSink) {
     return yield* new ToolError(

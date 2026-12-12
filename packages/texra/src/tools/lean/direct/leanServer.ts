@@ -5,9 +5,9 @@
  * project root through the `ChildProcessSpawner`, runs the JSON-RPC pipeline
  * over the child's stdio, completes the `initialize` handshake racing the
  * process exit (a spawn failure or early death fails the layer with
- * {@link LeanStartError}, keeping the errno for the pool's file-table
- * retry), and handles `textDocument/didOpen` lazily on the first request
- * that touches a file. Diagnostics arrive via `publishDiagnostics` and are
+ * {@link LeanFailed}, keeping the errno for the pool's file-table retry),
+ * and handles `textDocument/didOpen` lazily on the first request that
+ * touches a file. Diagnostics arrive via `publishDiagnostics` and are
  * kept in the file's state; Lean's `$/lean/fileProgress` says when the
  * file's current version is elaborated, which diagnostics and position
  * requests wait for first.
@@ -55,8 +55,7 @@ import {
 import type { GenericDiagnostic } from '@texra/tools/diagnosticFormatting';
 import type { LeanServerInfo } from '../leanServerInfo';
 import {
-  LeanFileUnreadable,
-  LeanStartError,
+  LeanFailed,
   LspRangeSchema,
   type FetchDiagnosticsResult,
 } from '../leanTypes';
@@ -115,10 +114,11 @@ class LeanSessionNotRunning extends Schema.TaggedError<LeanSessionNotRunning>()(
 }
 
 /** A call that opens a file and sends it only notifications. */
-type LeanFileError = LeanSessionNotRunning | LeanFileUnreadable;
+type LeanFileError = LeanSessionNotRunning | LeanFailed;
 
-/** A call that also sends a request, which the server can refuse. */
-type LeanRequestError =
+/** A call that also sends a request, which the server can refuse: the
+ *  widest failure of a server's calls. */
+export type LeanRequestError =
   | LeanFileError
   | JsonRpcRequestError
   | JsonRpcConnectionDisposed;
@@ -161,7 +161,7 @@ export class LeanServer extends Context.Service<
     root: string,
   ): Layer.Layer<
     LeanServer,
-    LeanStartError,
+    LeanFailed,
     ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
   > => Layer.effect(LeanServer)(make(root));
 }
@@ -191,8 +191,8 @@ function endMessage(end: ServerEnd): string {
   return end.status === 'error' ? end.message : 'Lean server stopped';
 }
 
-function spawnFailure(error: PlatformError.PlatformError): LeanStartError {
-  return new LeanStartError({
+function spawnFailure(error: PlatformError.PlatformError): LeanFailed {
+  return new LeanFailed({
     message: `Failed to spawn 'lake env lean --server': ${toErrorMessage(error)}`,
     cause: error,
   });
@@ -226,7 +226,7 @@ const make = (
   root: string,
 ): Effect.Effect<
   LeanServer['Service'],
-  LeanStartError,
+  LeanFailed,
   ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Scope.Scope
 > =>
   Effect.gen(function* () {
@@ -345,7 +345,7 @@ const make = (
     const endedBeforeReady = ended.pipe(
       Effect.flatMap((end) =>
         Effect.fail(
-          new LeanStartError({
+          new LeanFailed({
             message: endMessage(end),
             cause: end.status === 'error' ? end.cause : undefined,
           }),
@@ -373,14 +373,14 @@ const make = (
           duration: HANDSHAKE_TIMEOUT,
           orElse: () =>
             Effect.fail(
-              new LeanStartError({ message: 'Lean LSP initialize timeout' }),
+              new LeanFailed({ message: 'Lean LSP initialize timeout' }),
             ),
         }),
         Effect.catchTag(
           ['JsonRpcRequestError', 'JsonRpcConnectionDisposed'],
           (error) =>
             Effect.fail(
-              new LeanStartError({ message: error.message, cause: error }),
+              new LeanFailed({ message: error.message, cause: error }),
             ),
         ),
       );
@@ -455,7 +455,7 @@ const make = (
       const text = yield* fs.readFileString(absolute).pipe(
         Effect.mapError(
           (cause) =>
-            new LeanFileUnreadable({
+            new LeanFailed({
               message: `Failed to read ${absolute}: ${cause.message}`,
               cause,
             }),
