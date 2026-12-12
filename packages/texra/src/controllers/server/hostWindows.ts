@@ -30,7 +30,6 @@ import {
   Layer,
   Queue,
   RcMap,
-  Schema,
   Stream,
 } from 'effect';
 import {
@@ -50,7 +49,7 @@ import {
 import {
   ASKED_WITHIN,
   WindowRpcs,
-  type HostCallFailed,
+  HostCallFailed,
   type HostCapability,
   type HostAttachFrame,
   type Notice,
@@ -70,14 +69,6 @@ const NOTICE_OF: PresentationEventHandlers<Notice> = {
   }),
   requestShowError: (payload) => ({ event: 'requestShowError', payload }),
 };
-
-/** A call a run waited on got no answer from a window: the window went
- *  before it answered, did not answer in time, or answered with its own
- *  failure, as the message says. */
-class WindowCallFailed extends Schema.TaggedError<WindowCallFailed>()(
-  'WindowCallFailed',
-  { message: Schema.String },
-) {}
 
 /** Calls the service has sent a window that its stream has not carried
  *  yet: a run that calls past them waits until the window reads. */
@@ -153,25 +144,25 @@ export const makeWindowTable = () => {
     call: (
       calls: WindowCalls,
     ) => Effect.Effect<A, HostCallFailed | RpcClientError.RpcClientError>,
-  ): Effect.Effect<A, WindowCallFailed> =>
+  ): Effect.Effect<A, HostCallFailed> =>
     Effect.suspend(() => {
       const window = target(key, kind);
       if (window === undefined)
         return Effect.fail(
-          new WindowCallFailed({
+          new HostCallFailed({
             message: 'No TeXRA window is open for this project.',
           }),
         );
       const within = ASKED_WITHIN[kind];
       return call(window.calls).pipe(
         Effect.mapError(
-          (error) => new WindowCallFailed({ message: error.message }),
+          (error) => new HostCallFailed({ message: error.message }),
         ),
         Effect.timeoutOrElse({
           duration: within,
           orElse: () =>
             Effect.fail(
-              new WindowCallFailed({
+              new HostCallFailed({
                 message: `The TeXRA window did not respond within ${within}.`,
               }),
             ),
@@ -183,10 +174,10 @@ export const makeWindowTable = () => {
           (cause) =>
             Effect.fail(
               Cause.hasDies(cause)
-                ? new WindowCallFailed({
+                ? new HostCallFailed({
                     message: `The TeXRA window returned an unexpected response for ${kind}.`,
                   })
-                : new WindowCallFailed({
+                : new HostCallFailed({
                     message: 'The TeXRA window closed before responding.',
                   }),
             ),

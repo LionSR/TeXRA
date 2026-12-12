@@ -162,6 +162,16 @@ export function chooseReasoning(
   }
   const mode = request.mode ?? null;
   const explicit = request.effort;
+  if (mode === 'persistent') {
+    if (explicit !== undefined || options.route?.kind === 'session')
+      return Result.fail(
+        new ReasoningChoiceError({
+          message:
+            'Persistent reasoning requires an OpenAI API key and no fixed effort.',
+        }),
+      );
+    return Result.succeed({ thinking: true, effort: null, mode });
+  }
   const wanted = explicit ?? options.userEffort ?? DEFAULT_EFFORT;
 
   if (reasoning === undefined) {

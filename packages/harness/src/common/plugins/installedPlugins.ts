@@ -77,13 +77,14 @@ const GITHUB_SHORTHAND =
 
 /**
  * Parse a source as a user types it: `github.com/<owner>/<repo>[@ref]`, a
- * git URL, or a local directory, relative to `cwd`. Refused before anything
+ * git URL, or a local directory, relative to `cwd`; with no `cwd` a local
+ * directory is named by its absolute path. Refused before anything
  * runs, so a bad source is the user's mistake to correct. `ref` (the CLI's
  * `--ref`) applies to git sources only.
  */
 function parsePluginOrigin(
   input: string,
-  cwd: string,
+  cwd: string | undefined,
   ref: string | undefined,
 ): Result.Result<PluginOrigin, PluginRequestError> {
   const refuse = (message: string) =>
@@ -117,7 +118,15 @@ function parsePluginOrigin(
   );
   if (expanded === undefined)
     return refuse(`${input} names the home directory, which does not resolve.`);
-  return Result.succeed({ kind: 'local', path: path.resolve(cwd, expanded) });
+  if (cwd === undefined && !path.isAbsolute(expanded))
+    return refuse(
+      'No folder is open: give the plugin folder as an absolute path.',
+    );
+  return Result.succeed({
+    kind: 'local',
+    path:
+      cwd === undefined ? path.resolve(expanded) : path.resolve(cwd, expanded),
+  });
 }
 
 const removeDir = (dir: string) =>

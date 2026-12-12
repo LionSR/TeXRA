@@ -36,6 +36,7 @@ import {
 
 import type { SettingsStores } from '@shared/config/settings';
 import { toErrorMessage } from '@utils/errors/errorMessage';
+import { collapseWhitespace } from '@utils/text/stringUtils';
 
 /** The models that can run now, in picker order. */
 const availableModelNames = (options: readonly ModelVerdict[]): string[] =>
@@ -64,10 +65,7 @@ export const readDelegationTargets = Effect.fn('readDelegationTargets')(
       name: entry.name,
       // One line per agent: a blank line in a description would otherwise
       // read as the end of the list.
-      description: (entry.description || 'No description').replaceAll(
-        /\s*\n\s*/g,
-        ' ',
-      ),
+      description: collapseWhitespace(entry.description || 'No description'),
       tools: [...(entry.tools ?? [])],
     }));
     const models = yield* readModelOptions(stores).pipe(

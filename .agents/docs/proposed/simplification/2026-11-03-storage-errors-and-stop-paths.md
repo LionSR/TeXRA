@@ -220,11 +220,30 @@ error, with no sibling to fold into: `AudioRecorderError`,
 `ChatExportInputUnreadable` (the tag over a port declared `Error`), and
 the `Effect.try` wrappers logged where they are raised
 (`ChildNotKilled`, `HomeDirectoryUnresolved`,
-`SkillDirectoryUnverified`, `CredentialFileUnchecked`). Still open,
-because open PRs hold their files: `HostCallFailed` and `WindowCallFailed`
-(`packages/texra/src/controllers/server/`), and `SettingsRequestFailed`
-and `ApiKeyPromptFailed`, raised from the CLI chat's forms and
-`openGuiWindow.ts`._
+`SkillDirectoryUnverified`, `CredentialFileUnchecked`)._
+
+_Done 2026-12-12 (`WindowCallFailed`, `TaskRecordsFailed`,
+`SettingsRequestFailed` and `ApiKeyPromptFailed`, the host-edge and service
+error kinds the earlier note left open pending open PRs): `HostCallFailed`
+(`controllers/server/hostCalls.ts`) is the service's one host-edge error.
+`WindowCallFailed` (`hostWindows.ts`), the service-side twin that `ask`
+raised when no window was open, a window did not answer in time, or it went
+before replying, is gone: `ask` fails with `HostCallFailed`, whose three
+editor consumers already read only `.message`. `TaskRecordsFailed`
+(`protocol.ts`), field-identical to `TaskFailed` and with nothing branching
+on it, is gone: the `records.*` procedures fail with `TaskFailed`, as every
+other `session.*`/`task.*` read already does (a wire change, so
+`PROTOCOL.digest` moves; the hello and stop shapes are unchanged and the
+retire-on-upgrade path handles the boundary). Kept as each subsystem's one
+error, with no sibling to fold into: `SettingsRequestFailed` (the settings
+view's and its commands' one error, about ten producers across
+`controllers/settingsView/`) and `ApiKeyPromptFailed` (the api-key-retry
+controller's one error, a port's declared channel read by the CLI and the
+progress controller). Refused: inlining `isRpcClientError`
+(`serviceSession.ts`) through `Effect.catchTag`, as `sessionTransport.ts`
+does — `callService` is generic over its error `E`, so `catchTag` cannot
+narrow the union and the handler's argument types as
+`RpcClientError | { _tag: unknown }`; the type guard is load-bearing there._
 
 **Give up.** Catching a failure by a name nobody catches it by.
 

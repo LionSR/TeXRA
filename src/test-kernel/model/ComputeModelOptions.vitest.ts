@@ -74,6 +74,28 @@ describe('model catalogue direct-route key ownership', () => {
 });
 
 describe('model availability', () => {
+  // Failure mode: ChatGPT discovery can block an unrelated helper model
+  // or rotate credentials even though the helper uses its own key.
+  it.effect('checks a direct route without contacting ChatGPT', () =>
+    Effect.gen(function* () {
+      const host = yield* installAccessPlatform({
+        config: { 'chatgptCodex.preferSubscription': true },
+        secrets: {
+          [apiKeySecretName('anthropic')]: 'test-key',
+          'auth.chatgpt': JSON.stringify({
+            accessToken: 'access',
+            refreshToken: 'refresh',
+            expiresAtMs: 3600000,
+          }),
+        },
+      });
+      const [model] = yield* readHostModelOptions(host, [
+        'anthropic/claude-sonnet-5-5',
+      ]);
+      expect(model.availability).toBe('provider-key');
+    }),
+  );
+
   it.effect('does not treat a Moonshot key as a Kimi Code credential', () =>
     Effect.gen(function* () {
       const host = yield* installAccessPlatform({

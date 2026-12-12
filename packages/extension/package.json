@@ -2,7 +2,7 @@
   "name": "texra",
   "displayName": "TeXRA",
   "description": "An open-source AI theorist for LaTeX, derivations, and Lean 4.",
-  "version": "1.0.0-preview.7",
+  "version": "1.0.0-preview.8",
   "publisher": "texra-ai",
   "engines": {
     "vscode": "^1.125.0"

@@ -69,7 +69,8 @@ export type ResponseOrigin = RemoteOperation['origin'] & {
  * identity is final and whose content is not; it is never a result.
  */
 const itemPart = (item: OutputItem): Part => {
-  const status = item.status === 'in_progress' ? 'incomplete' : item.status;
+  const rawStatus = 'status' in item ? item.status : undefined;
+  const status = rawStatus === 'in_progress' ? 'incomplete' : rawStatus;
   switch (item.type) {
     case 'message':
       return {
@@ -85,6 +86,15 @@ const itemPart = (item: OutputItem): Part => {
           status: status ?? 'completed',
           ...(item.phase !== undefined ? { phase: item.phase } : {}),
         },
+      };
+    case 'reasoning_deadline':
+    case 'current_time_reminder':
+    case 'clock_call':
+    case 'clock_call_output':
+      return {
+        kind: 'reasoning',
+        summary: [],
+        evidence: { kind: 'openai-responses-timing', item },
       };
     case 'reasoning':
       return {
@@ -160,7 +170,7 @@ function responsesUsage(
 const normalizeItem = Effect.fn('llm.responses.normalizeItem')(function* (
   item: OutputItem,
 ): Effect.fn.Return<Part, ModelError> {
-  if (item.status === 'in_progress')
+  if ('status' in item && item.status === 'in_progress')
     return yield* new ModelError({
       kind: 'provider-rejection',
       message: 'Unfinished model items cannot form a completed tool exchange.',
@@ -195,7 +205,18 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
   function* (response: ResponseValue, type: string) {
     if (response.status !== type.slice('response.'.length))
       return yield* fail('The terminal event and response status disagree.');
+    const usage = response.usage ? responsesUsage(response.usage) : undefined;
     const incomplete = response.incomplete_details?.reason;
+    if (
+      response.status === 'incomplete' &&
+      incomplete === 'reasoning_deadline_exceeded'
+    )
+      return yield* new ModelError({
+        kind: 'provider-rejection',
+        message: 'The 24-hour persistent reasoning deadline expired.',
+        usage,
+        retryable: false,
+      });
     const rejected = () =>
       new ModelError({
         kind: 'provider-rejection',
@@ -206,6 +227,7 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
           response.error == null ||
           TRANSIENT_FAILURE_CODES.has(response.error.code),
         cause: response.error,
+        usage,
       });
     if (
       response.status !== 'completed' &&
@@ -226,7 +248,7 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
       { kind: 'identity', id: response.id, model: response.model },
       {
         kind: 'usage',
-        usage: response.usage ? responsesUsage(response.usage) : null,
+        usage: usage ?? null,
       },
       {
         kind: 'finish',
@@ -282,11 +304,16 @@ export const responsesContent = Effect.fn('llm.responses.content')(function* (
       };
     }
     case 'audio':
+      return yield* new ModelError({
+        kind: 'invalid-request',
+        message:
+          'Attach audio in a user message. Responses function results cannot contain audio.',
+      });
     case 'video':
       return yield* new ModelError({
         kind: 'invalid-request',
         message:
-          'Responses takes text, images and documents, not audio or video.',
+          'TeXRA does not support video attachments on Responses routes.',
       });
   }
 });

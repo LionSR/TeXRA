@@ -26,9 +26,10 @@ export const REASONING_LEVEL_LABELS: Record<ReasoningEffort, string> =
     [ReasoningEffort.XHIGH]: 'Extra High',
     [ReasoningEffort.MAX]: 'Max',
   });
-/** What each run mode a model selection can name (`+pro`) reads as. */
+/** What each run mode a model selection can name reads as. */
 const MODE_LABELS: Readonly<Record<ReasoningMode, string>> = Object.freeze({
   pro: 'Pro',
+  persistent: 'Persistent (24h)',
 });
 /** Hint prepended to an expensive model's picker tooltip, and its badge. */
 export const EXPENSIVE_MODEL_HINT = 'Premium API pricing';
@@ -48,7 +49,9 @@ export function effectiveReasoningLevel(
       }
     | undefined,
 ): ReasoningEffort | undefined {
-  const named = selectModel(selected)?.request.effort;
+  const request = selectModel(selected)?.request;
+  if (request?.mode === 'persistent') return undefined;
+  const named = request?.effort;
   if (named === undefined) return efforts?.sent;
   return efforts === undefined ? named : nearestEffort(efforts.levels, named);
 }
@@ -78,7 +81,7 @@ export function modelChipFacts(
 }
 
 /**
- * Format `ref` at `level`, preserving any active `+mode` (such as `+pro`)
+ * Format `ref` at `level`, preserving `+pro`
  * when `currentSelected` names the same model.
  */
 export function modelChoiceWithEffort(
@@ -87,8 +90,8 @@ export function modelChoiceWithEffort(
   currentSelected?: string,
 ): string {
   const current = currentSelected ? selectModel(currentSelected) : undefined;
-  const mode = current?.config.ref === ref ? current.request.mode : undefined;
-  return `${ref}@${level}${mode ? `+${mode}` : ''}`;
+  const pro = current?.config.ref === ref && current.request.mode === 'pro';
+  return `${ref}@${level}${pro ? '+pro' : ''}`;
 }
 
 /**

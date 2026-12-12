@@ -245,7 +245,7 @@ export const isAuthFailureStatus = (status: number | undefined): boolean =>
  * credential (Google answers an invalid key with a 400;
  * `SdkHttpFailure.credentialRejected`).
  */
-export const authOrRejectionKind = (
+const authOrRejectionKind = (
   status: number | undefined,
 ): 'authentication' | 'provider-rejection' =>
   isAuthFailureStatus(status) ? 'authentication' : 'provider-rejection';

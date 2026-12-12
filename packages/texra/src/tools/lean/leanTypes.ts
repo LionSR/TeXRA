@@ -130,44 +130,15 @@ export interface FetchDiagnosticsResult {
 }
 
 /**
- * Lean cannot serve the call: no Lake project above the file, no usable
- * toolchain (no `lake` to start a server), or the
- * server stopped under the call (a crash included). The message says which,
- * and carries the setup advice where the toolchain is the cause.
+ * A Lean call could not be served: no Lake project above the file, a file
+ * that could not be read, a server that did not start (with the setup
+ * advice), a server that stopped under the call, or a project command that
+ * failed. The pool words the message once, for the model to read.
  */
-export class LeanUnavailable extends Schema.TaggedError<LeanUnavailable>()(
-  'LeanUnavailable',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
-
-/** A root's server could not be spawned or did not complete `initialize`. */
-export class LeanStartError extends Schema.TaggedError<LeanStartError>()(
-  'LeanStartError',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
-
-/** A project command had no root to run on, or `lake` reported failure. */
-export class LeanProjectCommandError extends Schema.TaggedError<LeanProjectCommandError>()(
-  'LeanProjectCommandError',
-  {
-    message: Schema.String,
-  },
-) {}
-
-/** The file could not be read or opened. */
-export class LeanFileUnreadable extends Schema.TaggedError<LeanFileUnreadable>()(
-  'LeanFileUnreadable',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
+export class LeanFailed extends Schema.TaggedError<LeanFailed>()('LeanFailed', {
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
 // Helpers
 

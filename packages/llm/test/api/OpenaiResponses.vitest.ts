@@ -25,6 +25,7 @@ const CONFIG: OpenAIResponsesConfiguration = {
     credentialScope: 'synthetic-account',
   },
   supportsDocumentInput: true,
+  supportsAudioInput: false,
   allowedReasoningEfforts: [
     'none',
     'minimal',

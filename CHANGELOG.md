@@ -248,6 +248,17 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
+- **GPT-6.3 Astra** accepts PDFs and audio recordings with an OpenAI API
+  key. For long tasks, use `openai/gpt-6.3-astra+persistent` without a
+  fixed effort. This beta gives Astra up to 24 hours per turn, including
+  time waiting for tools. It bills your OpenAI API key even if you have a
+  ChatGPT subscription and can use substantially more tokens.
+- **Subscription access.** TeXRA checks which models your signed-in ChatGPT
+  account offers. Grok sign-in uses a device code, and disconnecting asks
+  xAI to revoke the token.
+- **Model catalog.** MiniMax M4, GLM 5.4 and Kimi K3.1 Pro Highspeed are
+  available.
+
 - **A background service runs your tasks.** On macOS and Linux the desktop
   app, VS Code windows and `texra chat` run their tasks in one per-user
   TeXRA service, so a task keeps running when its window or terminal closes

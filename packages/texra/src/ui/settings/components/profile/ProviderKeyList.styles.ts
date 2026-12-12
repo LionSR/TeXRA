@@ -60,10 +60,6 @@ export const providerKeyListStyles: CSSResult = css`
     color: var(--color-text-secondary);
   }
 
-  .provider-setting-warning {
-    color: var(--color-warning);
-  }
-
   wa-button.provider-setting-link {
     margin-inline-start: var(--wa-space-2xs);
   }

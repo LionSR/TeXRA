@@ -27,6 +27,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { withLogChannel } from '@logger/effectLog';
 import {
   modelFailureMessage,
+  readsSkipped,
   type CommitOrdinal,
   type DispatchFacts,
   type InvocationRef,
@@ -233,7 +234,11 @@ function callWrites(
         statement: 'toolEnd',
         params: {
           attempt,
-          status: skipped === true ? 'skipped' : done ? 'executed' : 'failed',
+          status: readsSkipped(skipped === true, result)
+            ? 'skipped'
+            : done
+              ? 'executed'
+              : 'failed',
           output: done ? cutText(result.output ?? null) : null,
           value: done ? cutJson(result.value) : null,
           error: done ? null : cutText(result.error),

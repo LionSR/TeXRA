@@ -6,7 +6,6 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   resolveToolPath,
-  errorResult,
   executed,
   nullishWithDefault,
   ToolError,
@@ -18,15 +17,15 @@ import {
   collapseWhitespace,
   formatResultCount,
   OneBasedLineSchema,
-  toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import {
   countBySeverity,
   formatCounts,
-  formatGroupedSections,
+  formatMessageList,
 } from '@texra/tools/diagnosticFormatting';
 import {
   LEAN_INSPECTIONS,
+  type LeanFailed,
   LEAN_PROJECT_COMMANDS,
   extractHoverText,
   type LeanInspection,
@@ -199,11 +198,17 @@ type LeanDiagnosticsAnswer = ToolAnswer<
   typeof LeanDiagnosticsReturnsSchema.Encoded
 >;
 
-/** The tool's failure, worded with its summary. A defect is not one: it
- *  reaches `defineTool`, which logs it as the tool's crash. */
-const leanFailure = (message: (cause: Error) => string, summary: string) =>
-  Effect.mapError(
-    (error: Error) => new ToolError(message(error), { cause: error, summary }),
+/**
+ * The tool's failure under its message, with the tool's summary unless it
+ * carries its own: the pool's `LeanFailed`, or a path the call could not
+ * resolve. A defect is not one: it reaches `defineTool`, which logs it as
+ * the tool's crash.
+ */
+const failsWith = (summary: string) =>
+  Effect.mapError((error: LeanFailed | ToolError) =>
+    error instanceof ToolError && error.summary !== undefined
+      ? error
+      : new ToolError(error.message, { cause: error, summary }),
   );
 
 const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
@@ -213,24 +218,11 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
   const call = yield* ToolContext;
   const services = yield* LeanLanguageServices;
   const absoluteFile = yield* leanFilePath(file, call);
-  const fetched = yield* Effect.result(
-    forCallerRun(services.fetchDiagnosticsForFile(absoluteFile)),
-  );
-  if (Result.isFailure(fetched)) {
-    // Only a file that could not be opened is a "could not open file"; a
-    // Lean that cannot serve the call says why in the pool's message.
-    const failure = fetched.failure;
-    return failure._tag === 'LeanUnavailable'
-      ? errorResult(
-          `Failed to get diagnostics for ${file}: ${failure.message}`,
-          { summary: 'Failed to get diagnostics' },
-        )
-      : errorResult(
-          `Could not open file ${file}: ${failure.message}\n\nMake sure the file exists and is accessible.`,
-          { summary: 'Failed to open file' },
-        );
-  }
-  const { complete, diagnostics, text: source } = fetched.success;
+  const {
+    complete,
+    diagnostics,
+    text: source,
+  } = yield* forCallerRun(services.fetchDiagnosticsForFile(absoluteFile));
   const counts = countBySeverity(diagnostics);
   const output = (text: string, summary: string): LeanDiagnosticsAnswer => ({
     ...executed(text, summary),
@@ -253,7 +245,7 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
     const pending = `Lean has not finished elaborating ${file} yet (${formatResultCount(diagnostics.length, 'diagnostic')} so far); call again to get the complete result.`;
     return output(
       command === 'list' && diagnostics.length > 0
-        ? `${pending}\n\n${formatGroupedSections(diagnostics)}`
+        ? `${pending}\n\n${formatMessageList(diagnostics)}`
         : pending,
       'Still elaborating',
     );
@@ -263,10 +255,11 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
     return output(NO_DIAGNOSTICS_HELP, '✓ No diagnostics');
 
   const countsStr = formatCounts(counts);
+  const header = `${file}: ${countsStr}`;
   return output(
     command === 'count'
-      ? `${file}: ${countsStr}`
-      : formatGroupedSections(diagnostics),
+      ? header
+      : `${header}\n\n${formatMessageList(diagnostics)}`,
     countsStr,
   );
 });
@@ -287,12 +280,7 @@ Tips:
 - Import/dependency errors may not surface as diagnostics: check imports manually`,
   schema: LeanDiagnosticsInputSchema,
   execute: ({ file, command }) =>
-    diagnose(file, command).pipe(
-      leanFailure(
-        (cause) => `Error: ${toErrorMessage(cause)}`,
-        'Failed to get diagnostics',
-      ),
-    ),
+    diagnose(file, command).pipe(failsWith('Failed to get diagnostics')),
 });
 
 export const LeanFileTool = defineTool({
@@ -312,27 +300,14 @@ Use when diagnostics are stale or after editing imports.`,
     return Effect.gen(function* () {
       const call = yield* ToolContext;
       const services = yield* LeanLanguageServices;
-      return yield* forCallerRun(
+      yield* forCallerRun(
         services.restartFile(yield* leanFilePath(file, call)),
-      ).pipe(
-        Effect.as(
-          executed(`Restarted ${file}`, 'Restarted Lean server for this file'),
-        ),
-        // The pool's cause is the answer, whichever of its failures it is.
-        Effect.catch((failure) =>
-          Effect.succeed(
-            errorResult(`Could not restart ${file}: ${failure.message}`, {
-              summary: 'Command failed',
-            }),
-          ),
-        ),
       );
-    }).pipe(
-      leanFailure(
-        (cause) => `Error: ${toErrorMessage(cause)}`,
-        'Command failed',
-      ),
-    );
+      return executed(
+        `Restarted ${file}`,
+        'Restarted Lean server for this file',
+      );
+    }).pipe(failsWith('Command failed'));
   },
 });
 
@@ -363,12 +338,7 @@ ${PROJECT_COMMAND_PROSE}`,
       }
 
       return executed(`Executed "${command}" successfully`, description);
-    }).pipe(
-      leanFailure(
-        (cause) => `Error executing "${command}": ${toErrorMessage(cause)}`,
-        'Command failed',
-      ),
-    );
+    }).pipe(failsWith('Command failed'));
   },
 });
 
@@ -382,13 +352,15 @@ function executeLeanInspectTool(
   const location = `${file}:${line}:${column}`;
 
   // The three inspections differ only in how they render an answer that
-  // carries data. Resolving the model's file against the run and ruling on
-  // an answer that carries none is the same for all three, so it is stated
-  // here once.
+  // carries data. Resolving the model's file against the run and failing
+  // on an answer that carries none is the same for all three, so it is
+  // stated here once.
   const inspect = Effect.fn('inspect')(function* <K extends LeanInspection>(
     kind: K,
     empty: { readonly message: string; readonly summary: string },
-    render: (data: LeanInspectionReply<K>) => ToolResult,
+    render: (
+      data: LeanInspectionReply<K>,
+    ) => Effect.Effect<ToolResult, ToolError>,
   ): Effect.fn.Return<
     ToolResult,
     ToolError,
@@ -400,17 +372,16 @@ function executeLeanInspectTool(
       services.inspect(kind, yield* leanFilePath(file, call), line0, col0),
     );
     if (Result.isFailure(answer)) {
-      return errorResult(
+      return yield* new ToolError(
         `${empty.message} at ${location}\nError: ${answer.failure}`,
         { summary: empty.summary },
       );
     }
-    return render(answer.success);
+    return yield* render(answer.success);
   });
 
-  // Each dispatch composes one program, run once below: a failed
-  // language-server request finishes as this run's Exit and becomes the
-  // ToolError carrying the summary that names which inspection failed.
+  // Each dispatch composes one program, run once below; a failure that
+  // carries no summary of its own is given the one naming the inspection.
   let program: Effect.Effect<
     ToolResult,
     ToolError,
@@ -422,22 +393,24 @@ function executeLeanInspectTool(
         'goal',
         { message: 'Could not get goal state', summary: 'No goal state' },
         (goal) =>
-          goal.goals.length === 0
-            ? executed(
-                'No goals at this position. The proof may be complete here.',
-                'No goals',
-              )
-            : executed(
-                goal.rendered,
-                formatResultCount(goal.goals.length, 'goal'),
-              ),
+          Effect.succeed(
+            goal.goals.length === 0
+              ? executed(
+                  'No goals at this position. The proof may be complete here.',
+                  'No goals',
+                )
+              : executed(
+                  goal.rendered,
+                  formatResultCount(goal.goals.length, 'goal'),
+                ),
+          ),
       );
       break;
     case 'term_goal':
       program = inspect(
         'term_goal',
         { message: 'No expected type', summary: 'No term goal' },
-        (termGoal) => executed(termGoal.goal, 'Term goal'),
+        (termGoal) => Effect.succeed(executed(termGoal.goal, 'Term goal')),
       );
       break;
     case 'hover':
@@ -447,21 +420,18 @@ function executeLeanInspectTool(
         (hover) => {
           const text = extractHoverText(hover.contents);
           return text
-            ? executed(text, 'Hover info')
-            : errorResult(`Empty hover response at ${location}`, {
-                summary: 'No hover info',
-              });
+            ? Effect.succeed(executed(text, 'Hover info'))
+            : Effect.fail(
+                new ToolError(`Empty hover response at ${location}`, {
+                  summary: 'No hover info',
+                }),
+              );
         },
       );
       break;
   }
 
-  return program.pipe(
-    leanFailure(
-      (cause) => `Error: ${toErrorMessage(cause)}`,
-      `Failed to get ${type}`,
-    ),
-  );
+  return program.pipe(failsWith(`Failed to get ${type}`));
 }
 
 export const LeanInspectTool = defineTool({

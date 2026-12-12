@@ -42,7 +42,6 @@ export function ApprovalPolicyForm(
       title="/approval"
       availableRows={props.availableRows}
       items={items}
-      compactVisibleItems={items.length}
       activeValue={props.currentPolicy}
       description="Choose when commands and edits ask first. Press a on a request to approve all of its kind in this task."
       selectMarginTop={1}

@@ -46,6 +46,7 @@ import {
   type AgentTrace,
 } from '@texra-ai/worldline/plugins';
 import {
+  cacheReadSplit,
   collapseWhitespace,
   MESSAGE_TYPES,
   previewLabel,
@@ -232,7 +233,7 @@ type ClaudePermissionMode = Extract<
 // ============================================================================
 
 /**
- * The Claude counts in the one usage shape; zero cache counts are omitted.
+ * The Claude counts in the one usage shape.
  * Claude reports the input the cache did not serve apart from its cache
  * reads and writes; the usage shape counts both inside the input, as every
  * other provider's usage does.
@@ -244,11 +245,13 @@ function claudeUsageStats(
   cacheWriteTokens: number,
   cost: number,
 ): TokenUsageStats {
+  const inputTokens =
+    uncachedInputTokens + cachedInputTokens + cacheWriteTokens;
   return {
-    inputTokens: uncachedInputTokens + cachedInputTokens + cacheWriteTokens,
+    inputTokens,
     outputTokens,
     cost,
-    ...(cachedInputTokens > 0 && { cachedInputTokens }),
+    ...cacheReadSplit(inputTokens, cachedInputTokens),
     ...(cacheWriteTokens > 0 && { cacheWriteTokens }),
   };
 }
@@ -647,7 +650,6 @@ export const ClaudeAgentTool = defineTool({
   },
   execute: agentCliTool({
     name: CLAUDE_AGENT_NAME,
-    family: 'claude-agent',
     label: 'Claude Code CLI',
     threadLabel: 'Claude Code session',
     idField: 'session_id',

@@ -31,8 +31,10 @@ const NoticeSchema = Schema.Union([
 ]);
 export type Notice = typeof NoticeSchema.Type;
 
-/** Why a window could not carry out a call, in the window's words; the
- *  service reports it as the capability's own failure. */
+/** Why a host call did not complete: the window's own words when it
+ *  carried the call out and failed, or the service's when no window of the
+ *  project is open, a window did not answer in time, or it went before it
+ *  replied. The service reports it as the capability's own failure. */
 export class HostCallFailed extends Schema.TaggedError<HostCallFailed>()(
   'HostCallFailed',
   { message: Schema.String },

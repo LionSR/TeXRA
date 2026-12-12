@@ -51,6 +51,34 @@ export const agentReplacement = (text: string): HistoryMessage => ({
   content: [{ kind: 'text', text: `${AGENT_REPLACEMENT_PREFIX}${text}` }],
 });
 
+// Edits invalidate the stored response ID. If the replacement removes
+// the active deadline, replay just that item with its original identity.
+// A later deadline or a final answer ends the earlier window.
+function retainedDeadline(
+  messages: readonly HistoryMessage[],
+  from: number,
+  to: number,
+): HistoryMessage[] {
+  for (let i = messages.length - 1; i >= from; i--) {
+    const message = messages[i];
+    if (message?.role !== 'assistant') continue;
+    if (message.origin?.protocol !== 'openai-responses') return [];
+    for (const part of message.content.toReversed()) {
+      if (
+        part.evidence?.kind === 'openai-responses-message' &&
+        part.evidence.phase === 'final_answer'
+      )
+        return [];
+      if (
+        part.evidence?.kind === 'openai-responses-timing' &&
+        part.evidence.item.type === 'reasoning_deadline'
+      )
+        return i < to ? [{ ...message, content: [part] }] : [];
+    }
+  }
+  return [];
+}
+
 /** The message a `/compact` on an idle run wakes it with (`FollowUpReader.next`);
  *  the compaction at that turn's request boundary consumes the request. */
 export const COMPACTION_REQUEST =
@@ -279,18 +307,15 @@ const compact = Effect.fn('compaction.compact')(function* (
               { kind: 'text', text: `${COMPACTION_SUMMARY_PREFIX}${summary}` },
             ],
           },
+          ...retainedDeadline(state.messages, from, to),
         ],
         usage: summarized.value.usage,
       },
     },
   ]);
-  // No count measures the edited view yet: what remains is its estimate.
-  completed(
-    activity,
-    tokensBefore,
-    estimateMessageTokens(compacted.messages),
-    contextWindow,
-  );
+  // No count measures the edited view yet: what remains is its estimate,
+  // the figure the context gauge then shows.
+  completed(activity, tokensBefore, contextTokens(compacted), contextWindow);
   return compacted;
 });
 
@@ -320,7 +345,10 @@ export const agentEditsAtBoundary = Effect.fn('compaction.agentEdits')(
             payload: {
               cause: 'edit',
               range: { from, to },
-              messages: [agentReplacement(text)],
+              messages: [
+                agentReplacement(text),
+                ...retainedDeadline(state.messages, from, to),
+              ],
             },
           },
         ]);

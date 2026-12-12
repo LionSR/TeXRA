@@ -726,22 +726,17 @@ wa-input.desktop-command-palette-input {
   min-height: 28px;
   padding: 0 var(--wa-space-2xs);
   box-sizing: border-box;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
 }
 
-.desktop-editor-tree-refresh {
-  --control-size: var(--control-size-s);
-}
-
+/* The header stays put and the list scrolls under it: the tree fills its
+   dock pane, which cannot scroll a child it sizes. */
 .desktop-editor-tree-list {
-  --indent-size: var(--wa-space-s);
+  --indent-size: 14px;
   --indent-guide-width: 1px;
   --indent-guide-color: var(--border-hairline);
+  display: block;
   flex: 1 1 auto;
   min-height: 0;
-  padding: var(--wa-space-2xs);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -763,8 +758,8 @@ wa-input.desktop-command-palette-input {
 }
 
 .desktop-editor-tree-row::part(item) {
-  min-height: var(--row-height);
-  padding: var(--row-padding);
+  min-height: 28px;
+  padding: 0 var(--wa-space-2xs);
   border-radius: var(--row-radius);
   /* wa-tree-item paints a brand left-edge on its selected row; the alpha fill
      below is the whole selected affordance, so the edge is suppressed. */

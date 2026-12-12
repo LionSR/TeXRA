@@ -69,6 +69,7 @@ import { turnText } from '@shared/session/runFacts';
 import { skillActivationText } from '@skills/runtimeSkills';
 import { sentDefinitions } from '@tools/catalogEntries';
 import { sha256 } from '@utils/core/idHash';
+import { formatResultCount } from '@utils/text/stringUtils';
 
 import { AgentRun } from '../run/AgentRun';
 import {
@@ -683,7 +684,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
             });
       if (turn.outcome === RUN_OUTCOME.COMPLETED) {
         run.onProgress?.(
-          `progress: ${state.toolCalls} tool calls, ${state.edited.length} files changed`,
+          `progress: ${formatResultCount(state.toolCalls, 'tool call')}, ${formatResultCount(state.edited.length, 'file')} changed`,
         );
       }
       if (block !== null) continue;

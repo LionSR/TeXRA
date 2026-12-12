@@ -282,7 +282,7 @@ session's `WorkspaceRoots` is one), so a host acts on the record its
 process opened.
 
 ```ts
-const InstalledPlugins: Readonly<{ readonly describeHook: (hook: ConfiguredHook) => Effect<string, never, never>; readonly describeNative: (provides: readonly string[]) => string; readonly disable: (name: string, env: PluginEnv) => Effect<undefined, PluginError | PluginRequestError, never>; readonly enable: <E, R>(name: string, env: PluginEnv, confirm: (review: PluginTrustRequest) => Effect<boolean, E, R>) => Effect<"declined" | "enabled", E | PluginError | PluginRequestError, FileSystem | R>; readonly install: (origin: PluginOrigin, only: readonly string[], env: PluginEnv) => Effect<InstalledPlugin[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; readonly list: (names: readonly string[], env: PluginEnv) => Effect<PluginListing[], PluginError | PluginRequestError, FileSystem>; readonly loaded: (env: Pick<PluginEnv, "globalState">) => Effect<InstalledPlugin[], never, FileSystem>; readonly origin: (input: string, cwd: string, ref: string | undefined) => Result<PluginOrigin, PluginRequestError>; readonly remove: (name: string, env: PluginEnv) => Effect<{ leftover: boolean; local: boolean; name: string; path: string; }, PluginError | PluginRequestError, FileSystem>; readonly update: (names: readonly string[], env: PluginEnv) => Effect<PluginUpdate[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; }>
+const InstalledPlugins: Readonly<{ readonly describeHook: (hook: ConfiguredHook) => Effect<string, never, never>; readonly describeNative: (provides: readonly string[]) => string; readonly disable: (name: string, env: PluginEnv) => Effect<undefined, PluginError | PluginRequestError, never>; readonly enable: <E, R>(name: string, env: PluginEnv, confirm: (review: PluginTrustRequest) => Effect<boolean, E, R>) => Effect<"declined" | "enabled", E | PluginError | PluginRequestError, FileSystem | R>; readonly install: (origin: PluginOrigin, only: readonly string[], env: PluginEnv) => Effect<InstalledPlugin[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; readonly list: (names: readonly string[], env: PluginEnv) => Effect<PluginListing[], PluginError | PluginRequestError, FileSystem>; readonly loaded: (env: Pick<PluginEnv, "globalState">) => Effect<InstalledPlugin[], never, FileSystem>; readonly origin: (input: string, cwd: string | undefined, ref: string | undefined) => Result<PluginOrigin, PluginRequestError>; readonly remove: (name: string, env: PluginEnv) => Effect<{ leftover: boolean; local: boolean; name: string; path: string; }, PluginError | PluginRequestError, FileSystem>; readonly update: (names: readonly string[], env: PluginEnv) => Effect<PluginUpdate[], PluginError | PluginRequestError, ChildProcessSpawner | FileSystem>; }>
 ```
 
 ## listRunGeneratedFiles
@@ -1288,11 +1288,10 @@ function subscribeAppSignal<K extends AppSignal>(
 ## subscribeModelAccessChanges
 
 Subscribes now to each change in this process to what routes a model: a
-provider's API key written (`credentialChanged`; an OAuth refresh or a
-GitHub token is not one), or a model-access preference or enabled-model
-write (`modelAccessChanged`, which every sign-in and sign-out announces
-after its token write). The stream emits once per change; a caller that
-loads before reading it misses none.
+provider's API key written (`credentialChanged`), or a changed account,
+model-access preference or enabled-model write (`modelAccessChanged`).
+Token rotation alone changes none of them. A caller that loads before
+reading the stream misses no notification.
 
 ```ts
 const subscribeModelAccessChanges: Effect.Effect<

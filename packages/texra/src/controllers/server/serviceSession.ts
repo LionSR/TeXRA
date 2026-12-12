@@ -69,7 +69,6 @@ import {
   type ProjectStateFailed,
   type TaskSummary,
   type TaskFailed,
-  type TaskRecordsFailed,
 } from './protocol';
 import type { CommitOrdinal } from '@texra-ai/worldline/transcript';
 
@@ -515,7 +514,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     Object.fromEntries(
       Struct.keys(RUN_RECORDS).map((member) => [
         member,
-        callService<unknown, TaskRecordsFailed, ServiceUnavailable>(
+        callService<unknown, TaskFailed, ServiceUnavailable>(
           link,
           failedCall,
           (client) => client[`records.${member}`]({ workspace, runId }),

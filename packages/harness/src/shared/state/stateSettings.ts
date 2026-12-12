@@ -348,8 +348,14 @@ export const APPROVAL_POLICY_SETTING = {
     'Whether agents ask before running shell commands and editing files.',
   configTarget: 'local',
   choices: {
-    ask: { label: 'Ask' },
-    yolo: { label: 'Auto-approve' },
+    ask: {
+      label: 'Ask',
+      description: 'Ask before shell commands and file edits.',
+    },
+    yolo: {
+      label: 'Auto-approve',
+      description: 'Allow shell commands and file edits without asking.',
+    },
   },
 } as const satisfies SettingRow<typeof ApprovalPolicySchema.Type>;
 

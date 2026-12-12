@@ -8,6 +8,7 @@ import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
 import { readFrontmatter } from '@common/parsing/frontmatterFence';
 import { SKILL_FILE_NAME, SkillNameSchema } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
+import { readNormalizedFile } from '@utils/files/fsDurability';
 import { collapseWhitespace } from '@utils/text/stringUtils';
 
 import { appendHead } from '@utils/text/appendTail';
@@ -191,7 +192,7 @@ export function loadCommandFile(
   file: string,
 ): Effect.Effect<LoadedSkill, never, FileSystem.FileSystem> {
   const directoryName = path.basename(file, '.md');
-  return FileSystem.FileSystem.use((fs) => fs.readFileString(file)).pipe(
+  return FileSystem.FileSystem.use((fs) => readNormalizedFile(fs, file)).pipe(
     Effect.map((content): LoadedSkill => {
       const read = readFrontmatter(content);
       const parsed = read.kind === 'ok' ? read.frontmatter : undefined;
@@ -260,7 +261,9 @@ export function loadSkillDirectory(
 ): Effect.Effect<LoadedSkill, never, FileSystem.FileSystem> {
   const skillPath = path.join(skillDir, SKILL_FILE_NAME);
 
-  return FileSystem.FileSystem.use((fs) => fs.readFileString(skillPath)).pipe(
+  return FileSystem.FileSystem.use((fs) =>
+    readNormalizedFile(fs, skillPath),
+  ).pipe(
     Effect.map((content): LoadedSkill => {
       const extracted = extractFrontmatter(content);
       if (Result.isFailure(extracted)) {

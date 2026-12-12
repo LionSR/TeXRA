@@ -106,13 +106,15 @@ const original = (text, held) =>
     .trim();
 
 export default async (args, { instruction, inputFiles, contextFiles }) => {
-  // `main.TEX` is a LaTeX file too.
-  const isTex = (file) => /\.tex$/i.test(file);
+  // The extensions `isLatexFile` takes (`LATEX_EXTENSIONS`), which a named
+  // directory expands to; a program's module imports nothing of the app, so
+  // they are spelled here. `main.TEX` is a LaTeX file too.
+  const isTex = (file) => /\.(tex|ltx|latex)$/i.test(file);
   const files = inputFiles.filter(isTex);
   const skipped = inputFiles.filter((file) => !isTex(file));
   if (files.length === 0)
     throw new Error(
-      'annotate works on .tex files: pass the documents to review as inputFiles.',
+      'annotate works on LaTeX files: pass the documents to review as inputFiles.',
     );
   const held = {};
   const before = {};
@@ -156,7 +158,7 @@ export default async (args, { instruction, inputFiles, contextFiles }) => {
       : []),
     // A file the program does not work on is named, never dropped unsaid.
     ...(skipped.length > 0
-      ? ['Not .tex files, so not reviewed: ' + skipped.join(', ') + '.']
+      ? ['Not LaTeX files, so not reviewed: ' + skipped.join(', ') + '.']
       : []),
     reply.response,
   ].join('\n\n');

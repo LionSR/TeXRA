@@ -529,7 +529,7 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
     `Agent: ${run.label}`,
     `Category: ${category}`,
     ...(run.model === null ? [] : [`Model: ${run.model}`]),
-    `Timestamp: ${new Date(run.launchedAt).toISOString()}`,
+    `Timestamp: ${formatUtcSecond(run.launchedAt)}`,
     `Status: ${formatRunStatus(run)}`,
     ...(run.description ? [`Description: ${run.description}`] : []),
     ...(run.parentId === null ? [] : [`Parent: ${run.parentId}`]),

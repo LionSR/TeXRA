@@ -10,7 +10,6 @@ import { ToolError, ToolResult } from '@shared/schemas';
 import { resolveToolPath } from '@tools/pathResolution';
 import { getGitignoreMatcher } from '@tools/gitignore';
 import { executed } from '@tools/core/result';
-import { toPosixPath } from '@utils/core/pathCore';
 import { listedEntryGone } from '@utils/files/fsEntryExists';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { formatResultCount } from '@utils/text/stringUtils';
@@ -95,7 +94,8 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
       ),
     );
 
-    const relativePath = resolved.relative;
+    // `display` keeps the leading `/` of a match outside the workspace.
+    const relativePath = resolved.display;
     return yield* fs.stat(resolved.absolute).pipe(
       Effect.map((stat): GlobMatchInfo | null => ({
         relativePath,
@@ -120,7 +120,7 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
       }
       return a.relativePath.localeCompare(b.relativePath);
     })
-    .map((item) => toPosixPath(item.relativePath));
+    .map((item) => item.relativePath);
   const count = lines.length;
   const header = `Found ${formatResultCount(count, 'file')} matching "${input.pattern}" under ${display}`;
   return executed(

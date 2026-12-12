@@ -1,14 +1,13 @@
-// Interactive wizard for `texra init`. A small multi-step picker built on the
-// shared Select primitive (same pattern as runOrchestrationTui): one question
-// per screen, Esc cancels. Returns the collected answers, or `undefined` when
+// Interactive wizard for `texra init`. A small multi-step picker on the list
+// form the `/` pickers paint (as `texra config` is): one question per
+// screen, Esc cancels. Returns the collected answers, or `undefined` when
 // the user backs out. Pure config logic lives in runtime/initConfig.
 
 import { Effect } from 'effect';
-import { Box, Text, useApp } from 'ink';
+import { useApp, useWindowSize } from 'ink';
 import { useState } from 'react';
 
-import { Select, type SelectItem } from '@cli/tui/ui/Select';
-import { COLOR_HINT } from '@cli/tui/ui/colors';
+import type { SelectItem } from '@cli/tui/ui/Select';
 import { renderCliPrompt } from '@cli/tui/renderCliPrompt';
 import {
   CLI_OUTPUT_FORMATS,
@@ -18,7 +17,8 @@ import type { InitAnswers } from '../runtime/platform/initConfig';
 import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { cliModelStatus } from '../runtime/models/modelAccess';
-import { CANCEL_HINT, KeyHints, NAVIGATE_HINT } from '@cli/tui/ui/KeyHints';
+import { CANCEL_HINT } from '@cli/tui/ui/KeyHints';
+import { ListForm } from '../chat/tui/forms/_shared/ListForm';
 
 interface InitWizardOptions {
   readonly models: readonly ModelOptionData[];
@@ -75,37 +75,45 @@ interface WizardAppProps {
 
 function WizardApp(props: WizardAppProps): React.JSX.Element {
   const { exit } = useApp();
-  const stepCount = STEPS.length;
+  const { rows } = useWindowSize();
   const [state, setState] = useState<WizardState>({ step: 'model' });
-  const step = state.step;
 
   const finish = (result: InitWizardResult | undefined): void => {
     exit(result);
   };
-  const cancel = (): void => finish(undefined);
+  // One question per screen: each step is the list form the `/` pickers
+  // paint, keyed by its step so the next list opens on its own first row
+  // (a key is never spread).
+  const frame = {
+    title: 'texra init',
+    compactTitle: joinFacts(['texra init', STEP_TITLES[state.step]]),
+    description: joinFacts([
+      `Step ${STEPS.indexOf(state.step) + 1}/${STEPS.length}`,
+      STEP_TITLES[state.step],
+    ]),
+    availableRows: rows,
+    selectMarginTop: 1,
+    action: 'select',
+    escape: CANCEL_HINT,
+    onCancel: () => finish(undefined),
+  };
 
-  let picker: React.JSX.Element;
   switch (state.step) {
     case 'model':
-      picker = (
-        <Select
-          key={step}
-          initialIndex={Math.max(
-            0,
-            props.options.models.findIndex(
-              (model) => model.value === props.options.defaultModel,
-            ),
-          )}
+      return (
+        <ListForm
+          key={state.step}
+          {...frame}
+          activeValue={props.options.defaultModel}
           items={initWizardModelSelectItems(props.options.models)}
           onSelect={(model) => setState({ step: 'output', model })}
-          onCancel={cancel}
         />
       );
-      break;
     case 'output':
-      picker = (
-        <Select
-          key={step}
+      return (
+        <ListForm
+          key={state.step}
+          {...frame}
           items={CLI_OUTPUT_FORMATS.map((format) => ({
             value: format,
             label: format,
@@ -117,14 +125,13 @@ function WizardApp(props: WizardAppProps): React.JSX.Element {
               answers: { model: state.model, outputFormat },
             })
           }
-          onCancel={cancel}
         />
       );
-      break;
     case 'gitignore':
-      picker = (
-        <Select
-          key={step}
+      return (
+        <ListForm
+          key={state.step}
+          {...frame}
           items={[
             {
               value: true,
@@ -140,37 +147,9 @@ function WizardApp(props: WizardAppProps): React.JSX.Element {
           onSelect={(gitignore) =>
             finish({ answers: state.answers, gitignore })
           }
-          onCancel={cancel}
         />
       );
-      break;
   }
-
-  return (
-    <Box flexDirection="column" paddingX={1}>
-      <Text bold color={COLOR_HINT}>
-        texra init
-      </Text>
-      <Text dimColor>
-        {joinFacts([
-          `Step ${STEPS.indexOf(step) + 1}/${stepCount}`,
-          STEP_TITLES[step],
-        ])}
-      </Text>
-      <Box marginTop={1} flexDirection="column">
-        {picker}
-      </Box>
-      <Box marginTop={1}>
-        <KeyHints
-          hints={[
-            NAVIGATE_HINT,
-            { key: 'Enter', action: 'select' },
-            CANCEL_HINT,
-          ]}
-        />
-      </Box>
-    </Box>
-  );
 }
 
 export function runInitWizard(

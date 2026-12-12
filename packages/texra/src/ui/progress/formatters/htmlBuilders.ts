@@ -116,14 +116,13 @@ export function renderIconOrSpinner(
   return running ? waSpinner(className) : waIcon(iconName, { className });
 }
 
-/** Build a neutral filled badge with a leading icon, a spinner while `running`. */
+/** Build a neutral filled badge with a leading icon. */
 export function buildStatusBadge(
   iconName: IconName,
   label: string,
-  running = false,
 ): TemplateResult {
   return renderStatusBadge({
-    icon: renderIconOrSpinner(running, iconName),
+    icon: waIcon(iconName),
     label,
     appearance: 'badge',
   });

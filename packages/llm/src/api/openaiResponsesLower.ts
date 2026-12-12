@@ -92,10 +92,39 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
       continue;
     }
     if (message.role === 'user') {
-      input.push({
-        role: 'user',
-        content: yield* Effect.forEach(message.content, content),
-      });
+      // The SDK accepts audio in user messages only. Raw PCM also needs a
+      // sample rate, which the attachment does not carry.
+      const parts: OpenAI.Responses.ResponseUserInputContent[] = [];
+      for (const part of message.content) {
+        if (part.kind !== 'audio') {
+          parts.push(yield* content(part));
+          continue;
+        }
+        if (!config.supportsAudioInput)
+          return yield* invalidRequest(
+            'This Responses route cannot accept audio.',
+          );
+        const mime = part.mimeType.toLowerCase();
+        if (
+          ![
+            'audio/wav',
+            'audio/mpeg',
+            'audio/mp4',
+            'audio/webm',
+            'audio/ogg',
+          ].includes(mime)
+        )
+          return yield* invalidRequest(
+            'Use WAV, MP3, M4A, WebM or Ogg for Responses audio.',
+          );
+        const url = `data:${mime};base64,${part.base64}`;
+        if (url.length > 50 * 1024 * 1024)
+          return yield* invalidRequest(
+            'The inline audio data URL exceeds 50 MiB.',
+          );
+        parts.push({ type: 'input_audio', audio_url: url });
+      }
+      input.push({ role: 'user', content: parts });
       continue;
     }
     // The history carries reasoning and evidence only from this origin.
@@ -130,6 +159,10 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
           break;
         }
         case 'reasoning': {
+          if (part.evidence?.kind === 'openai-responses-timing') {
+            input.push(part.evidence.item);
+            break;
+          }
           if (part.evidence?.kind !== 'openai-responses-reasoning') {
             return yield* invalidRequest(
               'Responses reasoning requires its original provider evidence.',

@@ -18,7 +18,7 @@
  */
 
 // Third-party imports
-import { Duration, Effect, Schema, Stream } from 'effect';
+import { Effect, Schema, Stream } from 'effect';
 
 // Local imports
 import {
@@ -34,7 +34,9 @@ import {
   type ToolEnv,
 } from '@texra-ai/worldline/plugins';
 import {
+  cacheReadSplit,
   collapseWhitespace,
+  formatCompactDuration,
   getBasename,
   MESSAGE_TYPES,
   previewLabel,
@@ -300,11 +302,7 @@ function buildCodexTurnToolLog({
                 kind: 'text' as const,
                 label: 'Duration:',
                 // Whole seconds, at least 1s: the card's wall-time reading.
-                text: Duration.format(
-                  Duration.millis(
-                    Math.max(1000, Math.floor(roundedMs / 1000) * 1000),
-                  ),
-                ),
+                text: formatCompactDuration(Math.max(1000, roundedMs)),
               },
             ]
           : []),
@@ -391,12 +389,13 @@ function buildCodexLiveToolLog(
 /** A Codex turn's spend in the one usage shape. The SDK reports no cost. */
 function codexTurnUsage(usage: RunResult['usage']): TokenUsageStats | null {
   if (!usage) return null;
-  const cached = usage.cached_input_tokens;
   return {
     inputTokens: usage.input_tokens,
     outputTokens: usage.output_tokens,
     cost: 0,
-    ...(cached > 0 && { cachedInputTokens: cached }),
+    // The SDK passes the CLI's usage through unchecked, so a count it types
+    // as a number can be absent: then the record carries no cache counts.
+    ...cacheReadSplit(usage.input_tokens, usage.cached_input_tokens ?? null),
   };
 }
 
@@ -607,7 +606,6 @@ export const CodexTool = defineTool({
   },
   execute: agentCliTool({
     name: CODEX_AGENT_NAME,
-    family: 'codex',
     label: 'Codex',
     threadLabel: 'Codex thread',
     idField: 'thread_id',

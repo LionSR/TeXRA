@@ -111,8 +111,6 @@ type ProviderKeyStatuses = Partial<Record<ApiKeyProviderId, KeyStatus>>;
 interface RoutedModel {
   /** The registry config as published: the row's hint describes the model. */
   readonly rawConfig: ModelConfig;
-  /** The config the model runs with on its route: the row's cost and window. */
-  readonly config: ModelConfig;
   /** The effort, thinking and mode the model string asks for. */
   readonly request: ReasoningRequest;
   readonly route: ModelRoute;
@@ -123,6 +121,9 @@ interface RoutedModel {
  * one the registry does not describe; nothing else is missing from it.
  */
 type RoutedModels = ReadonlyMap<string, RoutedModel>;
+
+const billsChatgpt = ({ route }: RoutedModel) =>
+  route.kind === 'session' && route.plan === 'chatgpt-subscription';
 
 /**
  * The verdict a model's route gives on its own, or the provider whose key
@@ -159,7 +160,6 @@ function routeVerdict({
 function routeModels(
   models: readonly string[],
   facts: RouteFacts,
-  accountModels: ReadonlyMap<string, string> | undefined,
 ): RoutedModels {
   const routed = new Map<string, RoutedModel>();
   for (const model of models) {
@@ -167,38 +167,21 @@ function routeModels(
     const selected = selectModel(model);
     if (!selected) continue;
     const rawConfig = selected.config;
-    const chosen = decideModelRoute(rawConfig, {
-      ...facts,
-      mode: selected.request.mode,
-    });
-    const checkingPlan =
-      chosen.kind === 'session' &&
-      chosen.plan === 'chatgpt-subscription' &&
-      accountModels !== undefined;
-    const label = checkingPlan
-      ? accountModels.get(codexBackendModelId(rawConfig))
-      : undefined;
-    const route: ModelRoute =
-      checkingPlan && label === undefined
-        ? {
-            kind: 'unserved',
-            reason: 'is not listed for the signed-in ChatGPT account',
-          }
-        : chosen;
-    const config = routeConfig(rawConfig, route);
     routed.set(model, {
       rawConfig,
-      config: label === undefined ? config : { ...config, label },
       request: selected.request,
-      route,
+      route: decideModelRoute(rawConfig, {
+        ...facts,
+        mode: selected.request.mode,
+      }),
     });
   }
   return routed;
 }
 
-/** One routed model with its verdict: what stage 3 words. */
+/** One routed model with its verdict and the config that route serves. */
 interface DecidedModel {
-  readonly decision: RoutedModel;
+  readonly decision: RoutedModel & { readonly config: ModelConfig };
   readonly verdict: ModelAvailabilityStatus;
 }
 
@@ -214,15 +197,35 @@ interface DecidedModel {
 const decideVerdicts = Effect.fn('decideVerdicts')(function* (
   routed: RoutedModels,
   keyStatuses: ProviderKeyStatuses,
+  accountModels: ReadonlyMap<string, string> | undefined,
 ) {
   const secrets = yield* Secrets;
   const reads = new Map<ApiKeyProviderId, Effect.Effect<KeyStatus>>();
   const verdicts: [
     string,
-    RoutedModel,
+    DecidedModel['decision'],
     Effect.Effect<ModelAvailabilityStatus>,
   ][] = [];
-  for (const [model, decision] of routed) {
+  for (const [model, selected] of routed) {
+    const { rawConfig, request } = selected;
+    const checkingPlan = accountModels !== undefined && billsChatgpt(selected);
+    const label = checkingPlan
+      ? accountModels.get(codexBackendModelId(rawConfig))
+      : undefined;
+    const route: ModelRoute =
+      checkingPlan && label === undefined
+        ? {
+            kind: 'unserved',
+            reason: 'is not listed for the signed-in ChatGPT account',
+          }
+        : selected.route;
+    const config = routeConfig(rawConfig, route);
+    const decision = {
+      rawConfig,
+      request,
+      route,
+      config: label === undefined ? config : { ...config, label },
+    };
     const decided = routeVerdict(decision);
     if ('verdict' in decided) {
       verdicts.push([model, decision, Effect.succeed(decided.verdict)]);
@@ -308,11 +311,10 @@ export function modelPickerChanges(
 
 /**
  * Subscribes now to each change in this process to what routes a model: a
- * provider's API key written (`credentialChanged`; an OAuth refresh or a
- * GitHub token is not one), or a model-access preference or enabled-model
- * write (`modelAccessChanged`, which every sign-in and sign-out announces
- * after its token write). The stream emits once per change; a caller that
- * loads before reading it misses none.
+ * provider's API key written (`credentialChanged`), or a changed account,
+ * model-access preference or enabled-model write (`modelAccessChanged`).
+ * Token rotation alone changes none of them. A caller that loads before
+ * reading the stream misses no notification.
  */
 export const subscribeModelAccessChanges: Effect.Effect<
   Stream.Stream<void>,
@@ -596,7 +598,14 @@ export const readModelOptions = Effect.fn('readModelOptions')(function* (
   models?: readonly string[],
 ) {
   const settings = yield* readModelSettings(stores);
-  const chatgpt = settings.route.plans.includes('chatgpt-subscription');
+  // A full picker discovers which models the account lists. For an explicit
+  // request, only a route that bills that account needs its catalog.
+  const requested =
+    models === undefined ? undefined : routeModels(models, settings.route);
+  const chatgpt =
+    requested === undefined
+      ? settings.route.plans.includes('chatgpt-subscription')
+      : [...requested.values()].some(billsChatgpt);
   const accountModels = chatgpt
     ? yield* Effect.flatMap(
         SubscriptionAccounts,
@@ -615,8 +624,9 @@ export const readModelOptions = Effect.fn('readModelOptions')(function* (
   const visible =
     models ?? (yield* listedModels(stores, chatgpt, accountModels));
   const decided = yield* decideVerdicts(
-    routeModels(visible, settings.route, accountModels),
+    requested ?? routeModels(visible, settings.route),
     { kimiCode: settings.kimiCodeKey },
+    accountModels,
   );
   return visible.map((model) =>
     optionOf(model, decided.get(model), settings.reasoningLevels),

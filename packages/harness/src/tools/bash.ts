@@ -192,7 +192,7 @@ function backgroundBashTurn(params: {
     if (!capReached) {
       capReached = true;
       logger.warn(
-        `[Stream log truncated at ${(BASH_BACKGROUND_LOG_CAP_CHARS / 1000).toFixed(0)}k chars: each stream's first ${formatCount(BACKGROUND_OUTPUT.head)} characters are still recorded, and its last ${formatCount(BACKGROUND_OUTPUT.tail)} when the command ends]`,
+        `[Stream log truncated at ${formatCount(BASH_BACKGROUND_LOG_CAP_CHARS)} characters: each stream's first ${formatCount(BACKGROUND_OUTPUT.head)} characters are still recorded, and its last ${formatCount(BACKGROUND_OUTPUT.tail)} when the command ends]`,
       );
     }
     // The head the delivery shows, past what was recorded before the cap,
