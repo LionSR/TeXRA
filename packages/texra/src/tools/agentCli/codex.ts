@@ -396,7 +396,9 @@ function codexTurnUsage(usage: RunResult['usage']): TokenUsageStats | null {
     inputTokens: usage.input_tokens,
     outputTokens: usage.output_tokens,
     cost: 0,
-    ...cacheReadSplit(usage.input_tokens, usage.cached_input_tokens),
+    // The SDK passes the CLI's usage through unchecked, so a count it types
+    // as a number can be absent: then the record carries no cache counts.
+    ...cacheReadSplit(usage.input_tokens, usage.cached_input_tokens ?? null),
   };
 }
 

@@ -22,10 +22,14 @@ describe('attachDroppedFiles', () => {
     });
 
   it.effect(
-    'deduplicates accepted files while counting folders, missing and outside paths',
+    'deduplicates accepted files while counting folders, missing, outside and extensionless paths',
     () =>
       Effect.gen(function* () {
-        const root = yield* workspaceWith(['paper/main.tex']);
+        const root = yield* workspaceWith([
+          'paper/main.tex',
+          'paper/tex',
+          'paper/.tex',
+        ]);
         expect(
           yield* attachDroppedFiles(
             root,
@@ -35,12 +39,14 @@ describe('attachDroppedFiles', () => {
               join(root, 'paper'),
               join(root, 'paper', 'gone.tex'),
               join(root, '..', 'outside.tex'),
+              join(root, 'paper', 'tex'),
+              join(root, 'paper', '.tex'),
             ],
             ['.tex'],
           ),
         ).toEqual({
           paths: ['paper/main.tex'],
-          rejectedCount: 3,
+          rejectedCount: 5,
         });
       }).pipe(Effect.provide(nodePlatformLayer)),
   );
