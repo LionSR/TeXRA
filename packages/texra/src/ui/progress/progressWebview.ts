@@ -36,11 +36,7 @@ export function mountProgressWebview(app: ProgressApp): () => void {
 
   const stopListening = sessions.listen(app, () => sessionKey);
 
-  const assign = (): void => {
-    app.view = session.view$.get();
-    app.surface = session.surface$.get();
-    app.host = session.host$.get();
-  };
+  const assign = (): void => app.showSession(session);
   const unsubscribe = sessions.onChange(assign);
   const stopFollowingSeen = sessions.followSeen(() => sessionKey);
   assign();

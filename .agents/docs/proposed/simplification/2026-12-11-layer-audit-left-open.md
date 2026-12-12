@@ -93,6 +93,8 @@ past the app owner that already decides it.
    (`packages/desktop/src/renderer/main.ts`, `rerenderShell`) beside the
    kit's `assign` (`packages/texra/src/ui/progress/progressWebview.ts`); a
    fourth input would change both.
+   Landed 2026-12-12: `ProgressApp.showSession` takes a session, or none,
+   and both roots call it.
 8. Items 1 to 4 of the 2026-12-10 note stand.
 
 ## Checked and left

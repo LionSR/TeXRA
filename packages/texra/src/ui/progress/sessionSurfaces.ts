@@ -61,7 +61,7 @@ type Outcome = typeof OutcomeSchema.Type;
 type Answer<A> = Result.Result<A, BridgeError>;
 
 /** One open session as the root holds it: its three records as signals. */
-interface SessionSurface {
+export interface SessionSurface {
   readonly key: string;
   readonly view$: Signal.State<SessionView>;
   readonly surface$: Signal.State<Surface>;

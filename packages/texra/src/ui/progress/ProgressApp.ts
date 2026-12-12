@@ -64,6 +64,7 @@ import './components/ProjectStarter';
 import './components/WelcomePage';
 import './components/RunHeader';
 import { editedProposal } from './proposalEdit';
+import type { SessionSurface } from './sessionSurfaces';
 import { windowAction } from './windowAction';
 import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
@@ -81,6 +82,14 @@ export class ProgressApp extends LitElement {
    *  editor tab, or `embedded` in a host whose own chrome lists the tasks
    *  and owns New task, Settings and the window's commands. */
   @property() placement: 'sidebar' | 'editor' | 'embedded' = 'sidebar';
+
+  /** Show `session` as its records stand now, or nothing without one. A
+   *  host's root calls this on every change of its sessions. */
+  showSession(session: SessionSurface | undefined): void {
+    this.view = session?.view$.get() ?? null;
+    this.surface = session?.surface$.get() ?? null;
+    this.host = session?.host$.get() ?? null;
+  }
 
   private selectNew = (): void => {
     this.dispatchEvent(SessionUiEvents.surface({ kind: 'selectNew' }));
