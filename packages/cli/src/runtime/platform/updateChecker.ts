@@ -5,7 +5,6 @@ import { executeCommand, envFlag } from '@texra-ai/worldline/node';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   fetchUpdateSource,
-  isPreviewVersion,
   UPDATE_CHECK_SKIP_ENV,
   runDailyUpdateCheck,
   type UpdateCheckFetchResult,
@@ -93,10 +92,11 @@ function currentModulePath(): string {
 }
 
 /** The self-update to `version` as one unquoted shell line: run in the
- *  foreground and printed as the hint. A preview installs from the `preview`
- *  dist-tag, the channel it is published under. */
+ *  foreground and printed as the hint. It names the version offered, which
+ *  the update check parsed as semver, so the line installs what the prompt
+ *  says whichever dist-tag published it. */
 function updateCommandLine(method: InstallMethod, version: string): string {
-  const target = `${CLI_PACKAGE_NAME}@${isPreviewVersion(version) ? 'preview' : 'latest'}`;
+  const target = `${CLI_PACKAGE_NAME}@${version}`;
   switch (method) {
     case 'pnpm':
     case 'bun':

@@ -1208,8 +1208,9 @@ Landed:
   `/-/package/@texra-ai/cli/dist-tags`; the desktop app the 20 newest
   releases) and one rule in `updateCheck.ts` (`newestFor`) picks what a
   build is offered: the highest newer version, a preview only for a build
-  that is itself one. The CLI installs from the dist-tag of the version it
-  offers (`@preview` or `@latest`), never a string from the response. A
+  that is itself one. The CLI installs the version it offers by number
+  (`@texra-ai/cli@1.0.0-preview.7`), the parsed version printed again, so
+  the line installs what the prompt says whichever tag published it. A
   stable build is no longer offered a preview that `latest` points at.
 - **The grep tool lost a line's indentation when it searched one file**
   (`packages/harness/src/tools/grep.ts`). With one file ripgrep prints no

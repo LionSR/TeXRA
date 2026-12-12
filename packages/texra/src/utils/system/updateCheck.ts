@@ -25,13 +25,6 @@ const UpdateCheckRecordSchema = Schema.Struct({
 });
 type UpdateCheckRecord = typeof UpdateCheckRecordSchema.Type;
 
-/** Whether `version` is a preview (`1.0.0-preview.3`), read as semver. */
-export const isPreviewVersion = (version: string): boolean =>
-  Result.match(SemVer.parse(version.trim()), {
-    onFailure: () => false,
-    onSuccess: SemVer.isPrerelease,
-  });
-
 /**
  * The published version a build at `current` is offered: the highest one
  * strictly newer by semver precedence (a plain release outranks any
@@ -41,6 +34,8 @@ export const isPreviewVersion = (version: string): boolean =>
  * to the release that follows it. A version that does not parse is skipped,
  * so a malformed registry or release response never prompts an update.
  * Parsing is strict: the desktop strips a release tag's leading `v` first.
+ * The result is the parsed version printed again, so it holds only the
+ * letters, digits, `.`, `-` and `+` of the semver grammar.
  *
  * Shared by the CLI (`updateChecker.ts`) and desktop (`desktopUpdateChecker.ts`)
  * update checks, which poll different sources on the same daily cadence.
