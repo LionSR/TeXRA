@@ -77,6 +77,9 @@ past the app owner that already decides it.
    (`packages/harness/src/agent/memory/memoryLayout.ts`) that the
    compile-time guard in `packages/harness/src/tools/builtinPlugins.ts`
    does not cover: a renamed file tool would switch memory off silently.
+   Landed 2026-12-12: the list is a literal tuple, and the guard beside
+   the display-name one checks each entry against the built-in file
+   tools' names.
 6. **The executions display parses the executions tool's paths itself**
    (`packages/harness/src/shared/tools/executionsDisplay.ts`: the
    `executions` root and the `current` alias, beside `EXECUTION_ROUTES` in
