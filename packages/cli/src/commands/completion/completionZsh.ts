@@ -23,7 +23,9 @@ function zshFlagValueSuffix(flag: CompletionFlag): string {
   if (value.kind === 'none') return '';
   const dynamicSource = DYNAMIC_VALUE_FLAG_SOURCES[flag.name];
   if (dynamicSource) return `:${flag.name}:($(${dynamicSource.shellFunction}))`;
-  return `:${value.kind}:`;
+  if (value.kind === 'file') return ':file:_files';
+  if (value.kind === 'directory') return ':directory:_directories';
+  return ':value:';
 }
 
 /** Positional specs for the source-backed paths, plus the fixed shell list. */
@@ -74,9 +76,15 @@ export function zshCompletion(commands: readonly CompletionCommand[]): string {
         ...(positionalSpec ? [positionalSpec] : []),
       ];
       const args = specs.length ? `_arguments ${shellWords(specs)}` : 'true';
-      return `${shellWords([key])}) ${subs}; ${args} ;;`;
+      // \`_arguments\` counts positions from the word after \`words[1]\`, so
+      // the command's own words are dropped first.
+      const depth = command.path.length;
+      return `${shellWords([key])}) shift ${depth} words; (( CURRENT -= ${depth} )); ${subs}; ${args} ;;`;
     })
     .join('\n    ');
+  const commandKeys = commands
+    .filter((command) => command.path.length > 0)
+    .map((command) => shellWords([commandKey(command.path)]));
   const rootSpecs = [
     ...(root?.flags ?? []).flatMap(zshFlagSpec),
     `1:command:(${(root?.subcommands ?? []).join(' ')})`,
@@ -88,9 +96,16 @@ ${dynamicSourceFunctions()}
 _texra() {
   # Not \`path\`: in zsh that name is tied to $PATH, so a local of it would
   # hide \`texra\` and \`awk\` from the dynamic completion helpers.
-  local command_path
-  command_path="\${words[2]}"
-  [[ -n "\${words[3]}" && "\${words[3]}" != -* ]] && command_path="$command_path \${words[3]}"
+  # The longest command the finished words name; the word being completed
+  # is not one of them.
+  local command_path="" next i=2
+  while (( i < CURRENT )); do
+    next="\${command_path:+$command_path }\${words[i]}"
+    case "$next" in
+      ${commandKeys.join('|')}) command_path="$next"; (( i++ )) ;;
+      *) break ;;
+    esac
+  done
 
   case "$command_path" in
     ${pathCases}
