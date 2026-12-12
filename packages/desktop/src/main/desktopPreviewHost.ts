@@ -46,12 +46,8 @@ interface DesktopPreviewHost {
   openBuildDisplayIn(roots: WorkspaceRoots): BuildDisplayFn;
 }
 
-interface DesktopPreviewHostOptions {
-  postToRenderer(message: DesktopPush): void;
-}
-
 export function createDesktopPreviewHost(
-  options: DesktopPreviewHostOptions,
+  postToRenderer: (message: DesktopPush) => void,
 ): DesktopPreviewHost {
   /** The builds this host has shown: each tab reload names the newest. */
   let builds = 0;
@@ -138,7 +134,7 @@ export function createDesktopPreviewHost(
     // number, so its tab reloads however close in time two builds land.
     // It opens in the renderer's pdf workbench tab (an `<iframe>` on
     // Electron's built-in Chromium viewer).
-    options.postToRenderer({
+    postToRenderer({
       command: DESKTOP_PDF_COMMANDS.SHOW_PDF,
       session: roots.storage,
       title: path.basename(pdfPath),

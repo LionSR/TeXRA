@@ -23,18 +23,14 @@ export function isAllowedExternalUrl(url: string): boolean {
   return ALLOWED_HTTPS_HOSTS.has(host);
 }
 
-interface DesktopNavigationPolicyOptions {
-  /** Opens an allowed link in the browser, reporting its own failure. */
-  openExternal: (url: string) => void;
-}
-
 /**
  * The window never navigates or opens a window of its own: a link to an
- * allowed host opens in the browser, any other is dropped.
+ * allowed host opens in the browser through `openExternal`, which reports
+ * its own failure; any other is dropped.
  */
 export function installDesktopNavigationPolicy(
   webContents: WebContents,
-  { openExternal }: DesktopNavigationPolicyOptions,
+  openExternal: (url: string) => void,
 ): void {
   const openIfAllowed = (url: string): void => {
     if (isAllowedExternalUrl(url)) openExternal(url);

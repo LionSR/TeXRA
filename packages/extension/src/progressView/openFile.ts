@@ -9,17 +9,11 @@ import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
 
 const CHANNEL = 'openFileCommands';
 
-/**
- * Open `absolutePath` in the preview editor and put the cursor where `at`
- * says.
- */
-function openInEditor(
-  absolutePath: string,
-  at: (doc: vscode.TextDocument) => vscode.Position,
-) {
+/** Open `absolutePath` in the preview editor with the cursor on `line`. */
+function openInEditor(absolutePath: string, line: number) {
   return openFileInEditor(absolutePath, { preview: true }).pipe(
     Effect.map((editor) => {
-      const pos = at(editor.document);
+      const pos = new vscode.Position(line - 1, 0);
       editor.revealRange(
         new vscode.Range(pos, pos),
         vscode.TextEditorRevealType.InCenter,
@@ -32,7 +26,7 @@ function openInEditor(
 export function openFile(absolutePath: string, line?: number) {
   const opened: Effect.Effect<unknown, Error> =
     line !== undefined && line > 0
-      ? openInEditor(absolutePath, () => new vscode.Position(line - 1, 0))
+      ? openInEditor(absolutePath, line)
       : executeVscodeCommand('vscode.open', vscode.Uri.file(absolutePath));
   return opened.pipe(
     Effect.tapError((error) =>
