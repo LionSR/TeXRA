@@ -22,18 +22,6 @@ export interface EditorTreeDirectory {
 
 export type EditorTreeNode = EditorTreeDirectory | EditorTreeFile;
 
-interface MutableEditorTreeDirectory {
-  readonly kind: 'directory';
-  readonly name: string;
-  readonly path: string;
-  readonly children: Map<string, MutableEditorTreeNode>;
-}
-
-// File nodes are never mutated between the mutable build-tree and the frozen
-// result, so the frozen EditorTreeFile serves both roles.
-type MutableEditorTreeNode = MutableEditorTreeDirectory | EditorTreeFile;
-type NamedTreeNode = Pick<EditorTreeNode, 'kind' | 'name'>;
-
 /**
  * Split a workspace-relative path into its directory/file segments, normalizing
  * separators and dropping empty and `.` segments, so `./a/b`, `a//b`, `a/b/`,
@@ -52,25 +40,11 @@ const byName = new Intl.Collator(undefined, {
   sensitivity: 'base',
 });
 
-function compareTreeNodes(left: NamedTreeNode, right: NamedTreeNode): number {
+function compareTreeNodes(left: EditorTreeNode, right: EditorTreeNode): number {
   if (left.kind !== right.kind) {
     return left.kind === 'directory' ? -1 : 1;
   }
   return byName.compare(left.name, right.name);
-}
-
-function freezeNodes(
-  nodes: Iterable<MutableEditorTreeNode>,
-): readonly EditorTreeNode[] {
-  return [...nodes].toSorted(compareTreeNodes).map((node) => {
-    if (node.kind === 'file') return node;
-    return {
-      kind: node.kind,
-      name: node.name,
-      path: node.path,
-      children: freezeNodes(node.children.values()),
-    };
-  });
 }
 
 /**
@@ -84,41 +58,34 @@ function freezeNodes(
 export function buildEditorTree(
   paths: readonly string[],
 ): readonly EditorTreeNode[] {
-  const root = new Map<string, MutableEditorTreeNode>();
+  const root: EditorTreeNode[] = [];
+  // Each directory's children by its path, so a later file finds the
+  // directory an earlier one made.
+  const childrenOf = new Map<string, EditorTreeNode[]>();
 
   for (const filePath of paths) {
     const segments = workspacePathSegments(filePath);
-    if (segments.length === 0) continue;
-
     let siblings = root;
     for (const [index, name] of segments.entries()) {
-      if (index < segments.length - 1) {
-        const existing = siblings.get(name);
-        if (existing?.kind === 'directory') {
-          siblings = existing.children;
-          continue;
-        }
-
-        const directory: MutableEditorTreeDirectory = {
-          kind: 'directory',
-          name,
-          path: segments.slice(0, index + 1).join('/'),
-          children: new Map(),
-        };
-        siblings.set(name, directory);
-        siblings = directory.children;
-        continue;
+      if (index === segments.length - 1) {
+        siblings.push({ kind: 'file', name, path: filePath });
+        break;
       }
-
-      siblings.set(name, {
-        kind: 'file',
-        name,
-        path: filePath,
-      });
+      const path = segments.slice(0, index + 1).join('/');
+      let children = childrenOf.get(path);
+      if (children === undefined) {
+        children = [];
+        childrenOf.set(path, children);
+        siblings.push({ kind: 'directory', name, path, children });
+      }
+      siblings = children;
     }
   }
 
-  return freezeNodes(root.values());
+  for (const nodes of [root, ...childrenOf.values()]) {
+    nodes.sort(compareTreeNodes);
+  }
+  return root;
 }
 
 /**
