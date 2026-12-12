@@ -18,7 +18,7 @@
  */
 
 // Third-party imports
-import { Duration, Effect, Schema, Stream } from 'effect';
+import { Effect, Schema, Stream } from 'effect';
 
 // Local imports
 import {
@@ -35,6 +35,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   collapseWhitespace,
+  formatCompactDuration,
   getBasename,
   MESSAGE_TYPES,
   previewLabel,
@@ -300,11 +301,7 @@ function buildCodexTurnToolLog({
                 kind: 'text' as const,
                 label: 'Duration:',
                 // Whole seconds, at least 1s: the card's wall-time reading.
-                text: Duration.format(
-                  Duration.millis(
-                    Math.max(1000, Math.floor(roundedMs / 1000) * 1000),
-                  ),
-                ),
+                text: formatCompactDuration(Math.max(1000, roundedMs)),
               },
             ]
           : []),

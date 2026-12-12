@@ -3,10 +3,10 @@
 import { Effect, Predicate } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
-import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { type AgentRunListingEntry, isAgentRunRecord } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { topRuns } from '@shared/session/sessionView';
 
 import { deriveContinuation } from './continuation';
 const CHANNEL = 'RunListing';
@@ -30,9 +30,7 @@ export const listRuns = Effect.fn('listRuns')(function* (): Effect.fn.Return<
     log.configs(),
   ]);
   const results = yield* Effect.forEach(
-    [...view.runs.values()]
-      .filter((run) => run.identity.kind === 'agent' && run.parentId === null)
-      .toSorted(compareByNewestCreationTime),
+    topRuns(view).filter((run) => run.identity.kind === 'agent'),
     (run) =>
       Effect.gen(function* (): Effect.fn.Return<
         AgentRunListingEntry | null,
