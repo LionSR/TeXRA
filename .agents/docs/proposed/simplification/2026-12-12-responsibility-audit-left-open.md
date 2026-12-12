@@ -23,9 +23,6 @@ Landed in the PR that adds this note, one commit each:
   error by hand from the status alone, so a 429 handshake with
   `retry-after: 7` was retried on the gate's own backoff and the JSON reply
   carried no request id.
-- **A refused ChatGPT token is renewed on a 403 too.** A turn renews on 401
-  and 403; model discovery (`packages/llm/src/oauth/subscriptionAccounts.ts`)
-  renewed on 401 alone and asked for a new sign-in on 403.
 - **Transcription refuses ambient OpenAI headers**, as both Responses
   transports do (`packages/llm/src/api/openaiTranscription.ts`).
 - **A skipped call reads as skipped in the history query.** `readsSkipped`
@@ -132,6 +129,15 @@ Landed in the PR that adds this note, one commit each:
 19. **`ENTRY_TOOLS` names 25 tools by hand**
     (`packages/texra/src/agent/entryAgent.ts`); a renamed tool drops out of
     the entry agent silently.
+
+20. **Model discovery renews a refused ChatGPT token on 401 alone**
+    (`packages/llm/src/oauth/subscriptionAccounts.ts`); a turn renews on
+    401 and 403. Held: each refresh writes a token, the launcher
+    (`packages/texra/src/controllers/session/hostSnapshotSource.ts`) reads
+    that write as a reason to check credentials again, and every new
+    lookup gets its own retry, so a persistent 403 refreshes without end.
+    It lands after the notification fix that separates an account change
+    from a token rotation; `main` has the same loop on 401.
 
 ## Checked and declined
 
