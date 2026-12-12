@@ -78,7 +78,7 @@ describe('latexdiff shadow output', () => {
 
       // The failure must come from the scrubbed subprocess path, not an
       // earlier input guard.
-      expect(error.message).toContain('Failed to run');
+      expect(error.message).toContain('latexdiff exited with code 1');
       expect(error.message).not.toContain('sk-abcdefghijklmnop1234');
       expect(error.message).not.toContain('tok.en-123');
     }).pipe(Effect.provide(nodePlatformLayer)),

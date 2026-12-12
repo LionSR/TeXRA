@@ -1,21 +1,28 @@
+// Node imports
+import * as path from 'node:path';
+
 // Third-party imports
-import { Effect } from 'effect';
+import { Effect, FileSystem, type PlatformError } from 'effect';
 
-// Local imports - formatter implementations
-import { Settings, type SettingsStores } from '@texra-ai/worldline/plugins';
-
-// Local file imports
-import type { ToolMissing } from '@texra/utils/system/toolChecks';
-import { runLatexIndent } from './latexindentpt';
-import { runTexFmt } from './texfmt';
-import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
-import type { FileSystem, PlatformError } from 'effect';
+// Local imports
+import {
+  Settings,
+  withLogChannel,
+  type SettingsStores,
+} from '@texra-ai/worldline/plugins';
 import type { SettingRow } from '@texra-ai/worldline/schemas';
+import {
+  runTool,
+  type ToolMissing,
+  type ToolRunFailed,
+} from '@texra/utils/system/toolChecks';
 import {
   LATEX_FORMATTER_SETTING,
   LATEXINDENT_CONFIG_SETTING,
   TEXFMT_CONFIG_SETTING,
 } from '@texra/shared/settings/texraSettings';
+import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import { LATEX_COMMANDS_CHANNEL as CHANNEL } from '../latexLogging';
 
 /** A formatter the setting can select. */
 type LatexFormatterId = Exclude<
@@ -23,24 +30,31 @@ type LatexFormatterId = Exclude<
   'none'
 >;
 
+/** Format one file in place, or fail with why the tool did not. */
+type FormatFile = (
+  filePath: string,
+  workspaceRoot: string | undefined,
+) => Effect.Effect<
+  void,
+  ToolRunFailed | ToolMissing | PlatformError.PlatformError,
+  FileSystem.FileSystem | ChildProcessSpawner
+>;
+
 interface LatexFormatterDefinition {
   /** The row holding this formatter's optional config-file path. */
   configFile: SettingRow<string>;
-  run(
-    filePath: string,
-    workspaceRoot: string | undefined,
-    configPath: string,
-  ): Effect.Effect<
-    boolean,
-    ToolMissing | PlatformError.PlatformError,
-    FileSystem.FileSystem | ChildProcessSpawner
-  >;
+  /** The runner over the config-file path the row holds (empty for none). */
+  runner(configPath: string): FormatFile;
 }
 
-export interface LatexFormatter extends LatexFormatterDefinition {
+export interface LatexFormatter {
   /** The setting value that selected it. */
   readonly id: LatexFormatterId;
   readonly configPath: string;
+  /** Format a file, `workspaceRoot` being the cwd the tool runs in and the
+   *  root a relative `filePath` resolves against: the caller's own session
+   *  root, held as data. */
+  readonly run: FormatFile;
 }
 
 // Keyed by every selectable formatter, so the setting's validated value
@@ -48,11 +62,50 @@ export interface LatexFormatter extends LatexFormatterDefinition {
 const LATEX_FORMATTERS: Record<LatexFormatterId, LatexFormatterDefinition> = {
   'tex-fmt': {
     configFile: TEXFMT_CONFIG_SETTING,
-    run: runTexFmt,
+    runner: (configPath) =>
+      Effect.fn('latex.runTexFmt')(function* (
+        filePath: string,
+        workspaceRoot: string | undefined,
+      ) {
+        yield* runTool(
+          'tex-fmt',
+          [...(configPath ? ['--config', configPath] : ['--nowrap']), filePath],
+          { cwd: workspaceRoot },
+        );
+        yield* Effect.logInfo(`Formatted ${filePath}`);
+      }, withLogChannel(CHANNEL)),
   },
   latexindent: {
     configFile: LATEXINDENT_CONFIG_SETTING,
-    run: runLatexIndent,
+    runner: (configPath) =>
+      Effect.fn('latex.runLatexIndent')(
+        function* (filePath: string, workspaceRoot: string | undefined) {
+          const absolutePath =
+            path.isAbsolute(filePath) || !workspaceRoot
+              ? filePath
+              : path.join(workspaceRoot, filePath);
+          const fs = yield* FileSystem.FileSystem;
+          const artifacts = yield* fs.makeTempDirectoryScoped({
+            prefix: 'texra-latexindent-',
+          });
+          // latexindent's -c takes a directory with a trailing forward slash
+          // and writes both its backups and its log there.
+          yield* runTool(
+            'latexindent',
+            [
+              '-w',
+              '-s',
+              `-c=${artifacts}/`,
+              ...(configPath ? [`-l=${configPath}`] : []),
+              absolutePath,
+            ],
+            { cwd: workspaceRoot },
+          );
+          yield* Effect.logInfo(`Indented ${absolutePath}`);
+        },
+        Effect.scoped,
+        withLogChannel(CHANNEL),
+      ),
   },
 };
 
@@ -72,11 +125,12 @@ export const resolveLatexFormatter = Effect.fn('resolveLatexFormatter')(
     if (formatter === 'none') {
       return null;
     }
-    const selected = LATEX_FORMATTERS[formatter];
+    const { configFile, runner } = LATEX_FORMATTERS[formatter];
+    const configPath = yield* Settings.get(stores, configFile);
     return {
       id: formatter,
-      ...selected,
-      configPath: yield* Settings.get(stores, selected.configFile),
-    };
+      configPath,
+      run: runner(configPath),
+    } satisfies LatexFormatter;
   },
 );

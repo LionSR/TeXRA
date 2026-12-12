@@ -2,8 +2,8 @@
  * latexdiff: one run of the tool over a pair of documents, its `--flatten`
  * fallback, and the clean-up of the file it writes. A run writes the diff to
  * the path its caller names, or fails with a typed error the caller reports
- * in its own words: the tool failed ({@link LatexdiffFailed}), is not installed
- * (`ToolMissing`), or an input is no whole document
+ * in its own words: the tool wrote no diff ({@link LatexdiffFailed}), is not
+ * installed (`ToolMissing`), or an input is no whole document
  * ({@link NoDocumentEnvironment}).
  */
 
@@ -11,15 +11,14 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Duration, Effect, FileSystem, Schema, String as Str } from 'effect';
+import { Effect, FileSystem, Schema, String as Str } from 'effect';
 
 // Local imports
-import { redactSecrets } from '@texra-ai/worldline/host';
 import { Settings } from '@texra-ai/worldline/plugins';
 import { readNormalizedFile } from '@texra-ai/worldline/node';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { FileLocation } from '@texra-ai/worldline/schemas';
-import { runTool } from '@texra/utils/system/toolChecks';
+import { runTool, ToolRunFailed } from '@texra/utils/system/toolChecks';
 
 // Local file imports
 import { stripLatexComments } from './latexParsingUtils';
@@ -29,25 +28,18 @@ import {
   LATEXDIFF_TIMEOUT_SETTING,
 } from '@texra/shared/settings/latexdiffSettings';
 
-/** One latexdiff run that did not succeed. Its `stderr` is scrubbed of
- *  secrets on the way in: the message is shown to the person verbatim. */
+/** A latexdiff attempt that wrote no diff: its run failed (`run`, whose
+ *  message this restates with the attempt it was), or it exited cleanly with
+ *  nothing on stdout. */
 class LatexdiffFailed extends Schema.TaggedError<LatexdiffFailed>()(
   'LatexdiffFailed',
-  {
-    flatten: Schema.Boolean,
-    timedOut: Schema.Boolean,
-    timeoutMs: Schema.Number,
-    stderr: Schema.String,
-  },
+  { flatten: Schema.Boolean, run: Schema.optional(ToolRunFailed) },
 ) {
   override get message(): string {
     const variant = this.flatten ? '' : ' (without --flatten)';
-    if (this.timedOut) {
-      return `latexdiff operation timed out after ${Duration.format(Duration.millis(this.timeoutMs))}${variant}`;
-    }
-    return this.stderr
-      ? `Failed to run latexdiff${variant}: ${this.stderr}`
-      : `Failed to run latexdiff${variant}`;
+    return this.run
+      ? `${this.run.message}${variant}`
+      : `latexdiff produced no output${variant}`;
   }
 }
 
@@ -130,11 +122,10 @@ const markupFlags = Effect.fn('latexdiff.markupFlags')(function* (
   ];
 });
 
-const isBibliographyError = (error: LatexdiffFailed): boolean =>
-  !error.timedOut &&
-  BIBLIOGRAPHY_ERROR_PATTERNS.every((pattern) =>
-    error.stderr.includes(pattern),
-  );
+const isBibliographyError = ({ run }: LatexdiffFailed): boolean =>
+  run !== undefined &&
+  run.timeoutMs === undefined &&
+  BIBLIOGRAPHY_ERROR_PATTERNS.every((pattern) => run.stderr.includes(pattern));
 
 /**
  * Run latexdiff with the arguments `args(true)` builds, and on a bibliography
@@ -156,21 +147,16 @@ const runWithFlattenFallback = Effect.fn('latexdiff.runWithFlattenFallback')(
       yield* Effect.logDebug(
         `Running latexdiff ${flatten ? 'with' : 'without'} --flatten`,
       );
-      const result = yield* runTool('latexdiff', args(flatten), {
+      const stdout = yield* runTool('latexdiff', args(flatten), {
         timeout: timeoutMs,
         cwd,
-      });
-      if (!result.success || !result.stdout) {
-        return yield* new LatexdiffFailed({
-          flatten,
-          timedOut: result.end._tag === 'TimedOut',
-          timeoutMs,
-          stderr: redactSecrets(
-            result.success ? 'it produced no output' : result.stderr,
-          ),
-        });
-      }
-      return result.stdout;
+      }).pipe(
+        Effect.catchTag('ToolRunFailed', (run) =>
+          Effect.fail(new LatexdiffFailed({ flatten, run })),
+        ),
+      );
+      if (!stdout) return yield* new LatexdiffFailed({ flatten });
+      return stdout;
     });
     return yield* attempt(true).pipe(
       Effect.catchIf(

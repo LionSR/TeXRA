@@ -36,8 +36,8 @@ export type IndentLatexResult =
   | {
       status: 'formatted';
       count: number;
-      /** The files the formatter ran on and failed. */
-      failed: readonly string[];
+      /** The files the formatter ran on and failed, each with why. */
+      failed: readonly { readonly file: string; readonly reason: string }[];
     }
   | { status: 'disabled' }
   | { status: 'missing-config'; configPath: string }
@@ -73,7 +73,7 @@ export const indentLatexFilesInDirectory = Effect.fn(
     yield* Effect.logDebug('LaTeX formatter disabled; skipping indentation');
     return { status: 'disabled' };
   }
-  const { id, configPath: config, run: runFormatter } = formatter;
+  const { id, configPath: config, run: formatFileAt } = formatter;
   yield* Effect.logDebug(`Formatter: ${id}, Config: ${config}`);
   const progress = yield* LatexProgress;
 
@@ -89,14 +89,19 @@ export const indentLatexFilesInDirectory = Effect.fn(
     progress(`Indenting ${path.basename(fullPath)}...`, 0);
     yield* Effect.logDebug(`Processing file: ${fullPath}`);
 
-    // A failed run is `false`. A missing formatter fails the walk with its
-    // `ToolMissing`, once, rather than once per file.
-    if (yield* runFormatter(fullPath, workspaceRoot, config)) {
-      yield* Effect.logInfo(`Successfully formatted: ${fullPath}`);
-      return Result.succeed(fullPath);
-    }
-    yield* Effect.logError(`Failed to format ${fullPath}`);
-    return Result.fail(fullPath);
+    // A failed run is that file's reason. A missing formatter fails the walk
+    // with its `ToolMissing`, once, rather than once per file.
+    return yield* formatFileAt(fullPath, workspaceRoot).pipe(
+      Effect.andThen(Effect.logInfo(`Successfully formatted: ${fullPath}`)),
+      Effect.as(Result.succeed(fullPath)),
+      Effect.catchTag('ToolRunFailed', (failure) =>
+        Effect.logError(
+          `Failed to format ${fullPath}: ${failure.message}`,
+        ).pipe(
+          Effect.as(Result.fail({ file: fullPath, reason: failure.message })),
+        ),
+      ),
+    );
   });
 
   // The formatter rewrites what the walk finds, so links are skipped: it
