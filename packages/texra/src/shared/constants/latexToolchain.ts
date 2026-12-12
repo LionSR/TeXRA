@@ -490,7 +490,7 @@ export const DEPENDENCY_USE: Readonly<
  * How user-facing output names the image capability when neither candidate is
  * installed: one entry, not two, because either tool satisfies it.
  */
-export const IMAGE_TOOL_LABEL = 'gm/magick';
+export const IMAGE_TOOL_LABEL = IMAGE_LATEX_TOOLS.join('/');
 
 const IMAGE_TOOL_NAMES: ReadonlySet<string> = new Set(IMAGE_LATEX_TOOLS);
 
