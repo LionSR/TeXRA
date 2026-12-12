@@ -121,10 +121,10 @@ export const missingDependencyTools = Effect.fn('latex.missingDependencyTools')(
       ...CORE_DEPENDENCY_TOOLS,
       ...IMAGE_LATEX_TOOLS,
     ]);
-    return missingLatexTools(tools).map(({ name, interchangeable }) => ({
-      label: LATEX_TOOL_ENTRIES[name].label ?? name,
-      interchangeable,
-      usedFor: DEPENDENCY_USE[name],
+    // The tools of one requirement serve one use, so the first one's stands.
+    return missingLatexTools(tools).map((names) => ({
+      labels: names.map((name) => LATEX_TOOL_ENTRIES[name].label ?? name),
+      usedFor: DEPENDENCY_USE[names[0]],
     }));
   },
 );

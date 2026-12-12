@@ -158,17 +158,10 @@ const locateTool = Effect.fn('locateTool')(function* (
   return { name, installed: found !== null, path: found?.resolvedPath };
 });
 
-/** The names the report gives `missing` tools: the interchangeable image
- *  tools as one entry, since either one satisfies the image capability. */
-const reportedNames = (
-  missing: readonly {
-    readonly name: string;
-    readonly interchangeable: boolean;
-  }[],
-): string[] => [
-  ...missing.filter((tool) => !tool.interchangeable).map((tool) => tool.name),
-  ...(missing.some((tool) => tool.interchangeable) ? [IMAGE_TOOL_LABEL] : []),
-];
+/** The names the report gives missing requirements: the image tools as the
+ *  one entry {@link IMAGE_TOOL_LABEL}, since either one satisfies it. */
+const reportedNames = (missing: readonly string[][]): string[] =>
+  missing.map((tools) => tools.join('/'));
 
 /** Every probed tool, as the report names it when all are missing. */
 const PROBED_TOOL_NAMES = reportedNames(

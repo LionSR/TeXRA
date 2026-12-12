@@ -22,14 +22,12 @@ const WorkspaceRootOptionDataSchema = Schema.Struct({
 });
 
 /**
- * One missing dependency as the host reports it: already labeled for
- * display, and marked when another entry in the same list satisfies the same
- * requirement (GraphicsMagick vs ImageMagick) — the wire carries that
- * choose-one fact so no renderer has to decode it from an id.
+ * One missing requirement as the host reports it: the display names of the
+ * tools that would satisfy it. Any one of them does (GraphicsMagick or
+ * ImageMagick), so a renderer lists them as a choice.
  */
 const MissingToolSchema = Schema.Struct({
-  label: Schema.String,
-  interchangeable: Schema.Boolean,
+  labels: Schema.Array(Schema.String),
   /** What TeXRA can't do without it, completing "TeXRA can't …". */
   usedFor: Schema.String,
 });

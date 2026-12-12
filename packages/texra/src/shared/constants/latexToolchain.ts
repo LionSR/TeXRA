@@ -494,29 +494,20 @@ export const IMAGE_TOOL_LABEL = 'gm/magick';
 
 const IMAGE_TOOL_NAMES: ReadonlySet<string> = new Set(IMAGE_LATEX_TOOLS);
 
-/** A probed tool that is missing. */
-interface MissingLatexTool<T extends string> {
-  readonly name: T;
-  /** One of the image tools, any one of which would do. */
-  readonly interchangeable: boolean;
-}
-
 /**
- * The missing tools among `probed`. Either image tool satisfies the image
- * capability, so the image tools are missing only when none of them is
- * installed, and then all are reported, marked interchangeable.
+ * The missing requirements among `probed`, each as the tools that would
+ * satisfy it: a required tool alone, and the image tools together, since
+ * either one does, so they are missing only when none of them is installed.
  */
 export function missingLatexTools<T extends string>(
   probed: readonly { readonly name: T; readonly installed: boolean }[],
-): MissingLatexTool<T>[] {
+): T[][] {
   const missing = probed
     .filter(({ name, installed }) => !installed && !IMAGE_TOOL_NAMES.has(name))
-    .map(({ name }) => ({ name, interchangeable: false }));
+    .map(({ name }) => [name]);
   const images = probed.filter(({ name }) => IMAGE_TOOL_NAMES.has(name));
   if (images.length > 0 && !images.some(({ installed }) => installed)) {
-    missing.push(
-      ...images.map(({ name }) => ({ name, interchangeable: true })),
-    );
+    missing.push(images.map(({ name }) => name));
   }
   return missing;
 }
