@@ -83,7 +83,6 @@ export type SettingsInput =
   | 'models'
   | 'subscriptions'
   | 'usage'
-  | 'memory'
   | 'plugins'
   | 'latex';
 
