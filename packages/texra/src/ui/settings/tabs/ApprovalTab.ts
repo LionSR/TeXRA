@@ -12,18 +12,13 @@ import {
   GOAL_MAX_COST_SETTING,
   APPROVAL_POLICY_SETTING,
 } from '@texra-ai/worldline/schemas';
-import { APPROVAL_POLICY_OPTIONS } from '@ui/copy/approvalPolicy';
-import {
-  renderSettingsChoiceRow,
-  renderSettingsSectionHeading,
-} from '@ui/wa/settingsSection';
+import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
 import { TexraSignalElement } from '@ui/litBase';
 
 import {
-  postStateSetting,
+  renderStateSettingChoiceRow,
   renderStateSettingNumberRow,
 } from '../components/shared/stateSettingRows';
-import { settingSignal } from '../settingsState';
 
 @customElement('approval-tab')
 export class ApprovalTab extends TexraSignalElement {
@@ -46,13 +41,7 @@ export class ApprovalTab extends TexraSignalElement {
             description: 'Choose when agents pause for approval before acting.',
           })}
           <div class="settings-section">
-            ${renderSettingsChoiceRow({
-              label: 'Approval policy',
-              value: settingSignal(APPROVAL_POLICY_SETTING).get(),
-              choices: APPROVAL_POLICY_OPTIONS,
-              onChange: (policy) =>
-                postStateSetting(APPROVAL_POLICY_SETTING.key, policy),
-            })}
+            ${renderStateSettingChoiceRow(APPROVAL_POLICY_SETTING)}
             ${renderStateSettingNumberRow(GOAL_MAX_COST_SETTING, {
               step: 0.5,
             })}
