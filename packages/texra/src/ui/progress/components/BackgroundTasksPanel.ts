@@ -25,7 +25,6 @@ import { repeat } from 'lit/directives/repeat.js';
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
-import '@awesome.me/webawesome/dist/components/relative-time/relative-time.js';
 
 // Local imports
 import {
@@ -55,7 +54,7 @@ import { statusMark } from '@ui/wa/statusIcons';
 import { toneVariant } from '@ui/wa/waVariant';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { dispatchSummary, nestedCountsLabel } from '@ui/copy/nestedRuns';
-import { TIME_OF_DAY } from '../formatters/timestampUtils';
+import { relativeTimestamp, TIME_OF_DAY } from '../formatters/timestampUtils';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
 
@@ -337,12 +336,7 @@ function renderClock(child: RunView, nowMs: number): TemplateResult {
       >${formatCompactDuration(nowMs - child.runStartedAt)}</span
     >`;
   }
-  return html`<wa-relative-time
-    class="task-elapsed"
-    .date=${new Date(child.lastTimestamp)}
-    format="narrow"
-    sync
-  ></wa-relative-time>`;
+  return relativeTimestamp(child.lastTimestamp, nowMs, 'task-elapsed');
 }
 
 declare global {
