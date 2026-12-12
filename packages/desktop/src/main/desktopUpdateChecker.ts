@@ -1,8 +1,8 @@
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
 
 import { envFlag } from '@texra-ai/worldline/node';
 import {
-  fetchJsonStringField,
+  fetchUpdateSource,
   UPDATE_CHECK_SKIP_ENV,
   recordUpdateCheck,
   runDailyUpdateCheck,
@@ -11,16 +11,18 @@ import {
 /**
  * Lightweight desktop update check.
  *
- * Polls the public `texra-ai/texra-desktop-releases` repo's latest GitHub
- * release and, when it is newer than the running build, hands the release
- * off to a caller-supplied `notify` callback (a native dialog with a
+ * Polls the public `texra-ai/texra-desktop-releases` repo's recent GitHub
+ * releases and, when one this build is offered is newer than it, hands the
+ * release off to a caller-supplied `notify` callback (a native dialog with a
  * download link — see `announceRelease` in `desktopWindowHost.ts`). Deliberately NOT a full
  * updater: no download, no install, no feed files. Disable entirely with
  * `TEXRA_NO_UPDATE_CHECK=1`, mirroring the CLI's `updateChecker.ts`.
  */
 
+/** The newest releases, previews among them: `/releases/latest` never
+ *  answers with a pre-release, so a preview build would not see the next. */
 const RELEASES_API_URL =
-  'https://api.github.com/repos/texra-ai/texra-desktop-releases/releases/latest';
+  'https://api.github.com/repos/texra-ai/texra-desktop-releases/releases?per_page=20';
 /**
  * Known-constant releases page, always opened verbatim instead of the
  * unauthenticated API response's `html_url` — see `notify` wiring in
@@ -32,18 +34,22 @@ export const DESKTOP_RELEASES_PAGE_URL =
 const GITHUB_USER_AGENT = 'TeXRA-Desktop';
 const FETCH_TIMEOUT_MS = 5000;
 
-/** Fetch the latest release's version with any leading `v` stripped
- *  (`0.40.0`), or undefined on any failure. */
-const fetchLatestDesktopRelease = () =>
-  fetchJsonStringField({
+/** Fetch the recent releases' versions, each tag with any leading `v`
+ *  stripped (`0.40.0`), or undefined on any failure. */
+const fetchDesktopReleases = () =>
+  fetchUpdateSource({
     url: RELEASES_API_URL,
-    field: 'tag_name',
+    schema: Schema.Array(Schema.Struct({ tag_name: Schema.String })),
     timeoutMs: FETCH_TIMEOUT_MS,
     headers: {
       accept: 'application/vnd.github+json',
       'user-agent': GITHUB_USER_AGENT,
     },
-  }).pipe(Effect.map((tag) => (tag ? tag.replace(/^v/, '') : undefined)));
+  }).pipe(
+    Effect.map((releases) =>
+      releases?.map((release) => release.tag_name.replace(/^v/, '')),
+    ),
+  );
 
 interface CheckForDesktopUpdateOptions {
   currentVersion: string;
@@ -65,10 +71,10 @@ export const checkForDesktopUpdate = Effect.fn('checkForDesktopUpdate')(
     const found = yield* runDailyUpdateCheck({
       currentVersion,
       host: 'desktop',
-      fetchLatest: fetchLatestDesktopRelease().pipe(
-        Effect.map((version) => ({
-          version,
-          refreshed: version !== undefined,
+      fetchLatest: fetchDesktopReleases().pipe(
+        Effect.map((versions) => ({
+          versions,
+          refreshed: versions !== undefined,
         })),
       ),
     });
