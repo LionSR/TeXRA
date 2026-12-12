@@ -150,10 +150,9 @@ interface AgentCliLaunch {
 
 /** What a provider supplies to be an agent-CLI tool. */
 interface AgentCliProvider<I, S, R> {
-  /** The agent and its driving tool's name. */
+  /** The agent and its driving tool's name; its delivery's envelope family
+   *  is the same name with `-` for `_` (`claude_code`, `claude-code`). */
   readonly name: string;
-  /** The delivery's envelope family. */
-  readonly family: string;
   /** What the receipt and a failed registration call it ("Codex"). */
   readonly label: string;
   /** What one of its threads is called ("Codex thread"). */
@@ -239,7 +238,7 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
         description: input.prompt,
         turn: ({ logger, runId }) =>
           childTurn({
-            family: provider.family,
+            family: provider.name.replaceAll('_', '-'),
             prompt: input.prompt,
             runId,
             logger,

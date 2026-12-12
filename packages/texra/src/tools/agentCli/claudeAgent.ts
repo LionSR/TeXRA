@@ -647,7 +647,6 @@ export const ClaudeAgentTool = defineTool({
   },
   execute: agentCliTool({
     name: CLAUDE_AGENT_NAME,
-    family: 'claude-agent',
     label: 'Claude Code CLI',
     threadLabel: 'Claude Code session',
     idField: 'session_id',
