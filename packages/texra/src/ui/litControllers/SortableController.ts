@@ -34,11 +34,14 @@ type SortableReorderCallback = (result: SortableReorderResult) => void;
  */
 export class SortableController implements ReactiveController {
   private sortable: Sortable | null = null;
+  /** The element `sortable` is bound to. */
+  private bound: HTMLElement | undefined;
 
   private readonly host: ReactiveControllerHost;
   private readonly getElement: () => HTMLElement | undefined;
   private readonly getItems: () => readonly string[];
   private readonly onReorder: SortableReorderCallback;
+  /** @param getElement - The element whose child elements are the rows. */
   constructor(
     host: ReactiveControllerHost,
     getElement: () => HTMLElement | undefined,
@@ -53,32 +56,44 @@ export class SortableController implements ReactiveController {
   }
 
   hostUpdated(): void {
-    this.initialize();
+    // The list element is rendered only while there are rows, so it is a
+    // new element each time the list fills again.
+    const element = this.getElement();
+    if (element === this.bound) return;
+    this.destroy();
+    if (!element) return;
+    this.bound = element;
+    // Where the dragged row was, to put it back: the host renders the rows,
+    // and renders the new order from the items `onReorder` is given.
+    let nextSibling: Node | null = null;
+    this.sortable = new Sortable(element, {
+      animation: 150,
+      onStart: ({ item }) => {
+        nextSibling = item.nextSibling;
+      },
+      onEnd: ({ item, from, oldIndex, newIndex }) => {
+        from.insertBefore(item, nextSibling);
+        this.handleSortEnd(oldIndex, newIndex);
+      },
+    });
   }
 
   hostDisconnected(): void {
     this.destroy();
   }
 
-  private initialize(): void {
-    if (this.sortable) return;
-
-    const element = this.getElement();
-    if (!element) return;
-
-    this.sortable = new Sortable(element, {
-      animation: 150,
-      onEnd: ({ oldIndex, newIndex }) => this.handleSortEnd(oldIndex, newIndex),
-    });
-  }
-
   private destroy(): void {
     this.sortable?.destroy();
     this.sortable = null;
+    this.bound = undefined;
   }
 
   private handleSortEnd(oldIndex?: number, newIndex?: number): void {
-    if (oldIndex === undefined || newIndex === undefined) {
+    if (
+      oldIndex === undefined ||
+      newIndex === undefined ||
+      oldIndex === newIndex
+    ) {
       return;
     }
 

@@ -74,7 +74,10 @@ const CHANNEL = 'GrepTool';
 
 function buildArguments(input: GrepInput): string[] {
   const outputMode: OutputMode = input.output_mode;
-  const args: string[] = ['--color=never'];
+  // With one file to search ripgrep prints no path, so a line would begin
+  // with the file's own text: its indentation is then lost where the output
+  // is trimmed, and a blank context line where empty lines are dropped.
+  const args: string[] = ['--color=never', '--with-filename'];
 
   switch (outputMode) {
     case 'files_with_matches':

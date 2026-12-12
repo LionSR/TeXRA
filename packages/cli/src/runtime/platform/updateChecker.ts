@@ -4,7 +4,7 @@ import { Cause, Effect, Exit, Option, Result, Schema } from 'effect';
 import { executeCommand, envFlag } from '@texra-ai/worldline/node';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import {
-  fetchJsonStringField,
+  fetchUpdateSource,
   UPDATE_CHECK_SKIP_ENV,
   runDailyUpdateCheck,
   type UpdateCheckFetchResult,
@@ -91,10 +91,12 @@ function currentModulePath(): string {
   );
 }
 
-/** The self-update as one unquoted shell line: run in the foreground and
- *  printed as the hint. */
-function updateCommandLine(method: InstallMethod): string {
-  const target = `${CLI_PACKAGE_NAME}@latest`;
+/** The self-update to `version` as one unquoted shell line: run in the
+ *  foreground and printed as the hint. It names the version offered, which
+ *  the update check parsed as semver, so the line installs what the prompt
+ *  says whichever dist-tag published it. */
+function updateCommandLine(method: InstallMethod, version: string): string {
+  const target = `${CLI_PACKAGE_NAME}@${version}`;
   switch (method) {
     case 'pnpm':
     case 'bun':
@@ -110,18 +112,19 @@ function updateCommandLine(method: InstallMethod): string {
   }
 }
 
-/** Fetch the `latest` dist-tag version from the npm registry, or undefined. */
-function fetchLatestCliVersion(): Effect.Effect<
-  string | undefined,
+/** Fetch the version under each npm dist-tag (`latest`, `preview`), or
+ *  undefined. */
+function fetchCliDistTagVersions(): Effect.Effect<
+  readonly string[] | undefined,
   never,
   HttpClient.HttpClient
 > {
-  return fetchJsonStringField({
-    url: `${NPM_REGISTRY}/${CLI_PACKAGE_NAME}/latest`,
-    field: 'version',
+  return fetchUpdateSource({
+    url: `${NPM_REGISTRY}/-/package/${CLI_PACKAGE_NAME}/dist-tags`,
+    schema: Schema.Record(Schema.String, Schema.String),
     timeoutMs: REGISTRY_TIMEOUT_MS,
     headers: { accept: 'application/json' },
-  });
+  }).pipe(Effect.map((tags) => tags && Object.values(tags)));
 }
 
 const readBrewStdout = Effect.fn('readBrewStdout')(function* (
@@ -199,11 +202,12 @@ const fetchLatestHomebrewFormulaVersion = Effect.fn(
     ['info', '--json=v2', CLI_HOMEBREW_FORMULA],
     cwd,
   );
+  const version =
+    stdout == null
+      ? undefined
+      : parseHomebrewFormulaVersion(stdout, CLI_HOMEBREW_FORMULA);
   return {
-    version:
-      stdout == null
-        ? undefined
-        : parseHomebrewFormulaVersion(stdout, CLI_HOMEBREW_FORMULA),
+    versions: version === undefined ? undefined : [version],
     refreshed: refreshStdout != null,
   };
 });
@@ -261,7 +265,6 @@ export function notifyCliUpdate(
   const method = detectInstallMethod();
   if (!method) return Effect.undefined;
 
-  const updateCmd = updateCommandLine(method);
   const style = createCliStyle(context.stderrColorEnabled);
   return Effect.gen(function* () {
     // The opt-out is the user's, so a project's `.env` must not shadow it.
@@ -279,24 +282,31 @@ export function notifyCliUpdate(
       fetchLatest:
         method === 'brew'
           ? fetchLatestHomebrewFormulaVersion(context.cwd)
-          : fetchLatestCliVersion().pipe(
-              Effect.map((version) => ({
-                version,
-                refreshed: version !== undefined,
+          : fetchCliDistTagVersions().pipe(
+              Effect.map((versions) => ({
+                versions,
+                refreshed: versions !== undefined,
               })),
             ),
     }).pipe(
       Effect.flatMap(
         Effect.fnUntraced(function* (found) {
           if (found === undefined) return undefined;
+          const offer =
+            found.latest === undefined
+              ? undefined
+              : {
+                  version: found.latest,
+                  updateCmd: updateCommandLine(method, found.latest),
+                };
           let confirmed = false;
           // Asked at each daily check, not once per release.
-          if (found.latest !== undefined) {
+          if (offer !== undefined) {
             writeTextStderr(
-              `A new version of texra is available: ${context.version} → ${style.emphasis(style.success(found.latest))}`,
+              `A new version of texra is available: ${context.version} → ${style.emphasis(style.success(offer.version))}`,
             );
             confirmed = yield* confirmCliQuestion(
-              `Update now with \`${style.command(updateCmd)}\`?`,
+              `Update now with \`${style.command(offer.updateCmd)}\`?`,
               { default: true },
             );
           }
@@ -307,9 +317,7 @@ export function notifyCliUpdate(
             log: 'Warn',
             message: 'The update check time was not saved',
           }).pipe(withLogChannel(CHANNEL));
-          return found.latest
-            ? { version: found.latest, confirmed }
-            : undefined;
+          return offer && { ...offer, confirmed };
         }),
       ),
       Effect.catchCause((cause) =>
@@ -322,7 +330,7 @@ export function notifyCliUpdate(
       ),
     );
     if (!decision) return;
-    const { confirmed, version: latest } = decision;
+    const { confirmed, updateCmd, version: latest } = decision;
     if (!confirmed) {
       writeTextStderr(
         style.muted('Skipped. Update later with: ') + style.command(updateCmd),
@@ -354,7 +362,7 @@ export function notifyCliUpdate(
     // The new version is on disk, but THIS process is still the old code. We
     // intentionally do NOT re-exec the freshly installed binary: silently
     // swapping the running program mid-session is more surprising than a
-    // one-line hand-off, and the next `texra` invocation runs `latest` from a
+    // one-line hand-off, and the next `texra` invocation runs the new version from a
     // fresh process.
     writeTextStderr(
       style.success(`Updated to ${latest}.`) +

@@ -1183,3 +1183,88 @@ Items 2, 5, 12, 15 (both), 19 and 20 are unchanged.
   either.
 - **`formatCompactDuration` prints `1h 5s`** for an hour and five seconds:
   exact.
+
+## The 2026-12-12 run
+
+The fifteenth read. Since 2026-12-11 the tree changed by refactoring, two
+features (the ChatGPT and Grok subscription refresh, one child-process
+runner) and patch bumps of the provider SDKs, llm-zoo and Vite, none with a
+new export that covers hand-written code. Three read-only sweeps (the
+harness and llm; the app, the extension, the desktop app and the trace
+viewer; the CLI, the scripts, `supabase/functions/`, the workflows and test
+support) read function bodies again. No package replaces anything, the
+fifteenth run to find none; one finding is the reverse, a package that was
+installed and wired so that it did nothing. npm's download counts could
+again not be read (`api.npmjs.org`); `registry.npmjs.org` answers.
+
+Landed:
+
+- **Item 20, and the CLI with it: a preview build was never offered the
+  next preview.** The CLI read the npm `latest` dist-tag and the desktop
+  app GitHub's `/releases/latest`, which never names a pre-release. The
+  registry on this date: `latest` is `1.0.0-preview.4` and `preview` is
+  `1.0.0-preview.7`, so a build of preview 5 or 6 was told nothing. Each
+  check now reads every published version (the CLI all dist-tags, from
+  `/-/package/@texra-ai/cli/dist-tags`; the desktop app the 20 newest
+  releases) and one rule in `updateCheck.ts` (`newestFor`) picks what a
+  build is offered: the highest newer version, a preview only for a build
+  that is itself one. The CLI installs the version it offers by number
+  (`@texra-ai/cli@1.0.0-preview.7`), the parsed version printed again, so
+  the line installs what the prompt says whichever tag published it. A
+  stable build is no longer offered a preview that `latest` points at.
+- **The grep tool lost a line's indentation when it searched one file**
+  (`packages/harness/src/tools/grep.ts`). With one file ripgrep prints no
+  path, so the output began with the file's text: the first line was
+  trimmed with the command's output, and a blank context line was dropped
+  with the empty lines. `--with-filename` on every call.
+- **A hook whose code flag carries its value was reviewed as a pinned
+  program** (`pinHook`): `node --import=tsx hook.ts` and `python3 -mpkg x`
+  were compared with the flag list word for word, where `--import tsx` and
+  `-m pkg` are dynamic. The flag's name is read before `=`, and a short
+  flag by its first letter, so `sh -eu script` is reviewed as dynamic too.
+- **The zsh completion completed nothing past the first word of a
+  command** (`completionZsh.ts`). The word being typed was read as part of
+  the command (`texra models sh<TAB>` matched nothing), the command's
+  words were not dropped before `_arguments`, so `completion`'s shell and
+  `models show`'s model were never offered, and a file or directory flag
+  had no action. The script takes the longest command the finished words
+  name, at any depth, shifts those words away, and uses `_files` and
+  `_directories`. No zsh in the session: the generated script was read,
+  not run.
+- **Dragging a row in the launcher's file lists did nothing**
+  (`SortableController`, `FileSelectGroup`). **sortablejs**
+  ([npm](https://www.npmjs.com/package/sortablejs), 1.15.7) was bound to
+  the list's container, whose one child is the list, so the whole list was
+  the draggable and the order patched was the one it had; the guide says
+  "Drag a row to reorder files". It is bound to the rows' parent, again
+  when that element is rendered anew, and the dragged row is put back so
+  lit renders the new order. Run in Chromium before and after: three files,
+  the third dragged to the top, then the arrow buttons.
+
+### Open after 2026-12-12
+
+Items 2, 5, 12, 15 (both), 19 and 21 are unchanged. Item 20 is closed.
+
+22. **The grep tool counts lines as matches.** With `-C 1` one hit reads
+    "Found 3 of 3 matches", and `offset` / `head_limit` page over context
+    lines and `--` separators. Counting matches means reading ripgrep's
+    `--json`; the wording alone is the smaller change.
+23. **The LaTeX chat export under pdflatex**
+    (`chatExport/latexSpec.ts`, `templates/chatExport.tex`): the template
+    loads `inputenc` and `listings` with no `literate` table, so an arrow,
+    a check mark or CJK text in a message, or an accented letter in a
+    tool's output inside `lstlisting`, should fail or drop. Not compiled
+    here (no TeX). Naming xelatex or lualatex in the template is the
+    owner's choice.
+
+### Checked and declined on 2026-12-12
+
+- **`validateWorkflowIdentity` refuses a branch name holding `@`**
+  (`supabase/functions/github-app-token-exchange/auth.ts`). Splitting at
+  the first `@` would read the workflow file `texra.yml@x.yml` as
+  `texra.yml`; the check refuses what it cannot tell apart, on purpose.
+- **`HttpBody.urlParams` for `postOAuthForm`**: two lines, no fault.
+- **A root-level file named `pdf` read as that type** (`droppedFiles.ts`):
+  too rare to carry a rule.
+- **A lone carriage return as a line break in a command's delivery**
+  (`bashDelivery.ts`): a choice.

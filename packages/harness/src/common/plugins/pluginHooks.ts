@@ -194,7 +194,12 @@ export const pinHook = Effect.fn('pluginHooks.pin')(
       .replace(/\d[\d.]*$/, '');
     if (LAUNCHERS.has(name))
       return yield* dynamic(`${name} runs a program chosen when it runs`);
-    const inline = args.find((arg) => INLINE_CODE.has(arg));
+    // A flag may carry its value in the same word: `--import=tsx`, `-mpkg`.
+    const inline = args.find(
+      (arg) =>
+        INLINE_CODE.has(arg.split('=', 1)[0] ?? arg) ||
+        (/^-[A-Za-z]/.test(arg) && INLINE_CODE.has(arg.slice(0, 2))),
+    );
     if (INTERPRETERS.has(name)) {
       if (inline !== undefined)
         return yield* dynamic(`${name} ${inline} runs code given inline`);

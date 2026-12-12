@@ -52,7 +52,8 @@ export class FileSelectGroup extends LitElement {
   /** The group's selected files, in order (`Surface.launch`). */
   @property({ attribute: false }) files: readonly string[] = [];
 
-  @query('.multiple-files-list')
+  /** The rows' parent, present while there are files. */
+  @query('.multiple-files-list [role="list"]')
   private fileListElement?: HTMLElement;
 
   private fileDrop = new FileDropController(this, (paths) =>
