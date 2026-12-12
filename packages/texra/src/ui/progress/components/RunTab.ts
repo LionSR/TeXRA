@@ -43,7 +43,6 @@ import type { IconName } from '@ui/wa/iconNames';
 // Side-effect imports - register WA components
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
-import '@awesome.me/webawesome/dist/components/relative-time/relative-time.js';
 import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 import './WorktreeChip';
 import { statusMark } from '@ui/wa/statusIcons';
@@ -56,6 +55,7 @@ import {
 } from '@ui/copy/nestedRuns';
 import { formatRelativeTime } from '@ui/copy/format';
 import { TickerController } from '@ui/litControllers/TickerController';
+import { relativeTimestamp } from '../formatters/timestampUtils';
 import { runTabStyles } from './RunTab.styles';
 import type { RunView } from '@texra-ai/worldline/schemas';
 
@@ -184,7 +184,8 @@ export class RunTab extends LitElement {
     const notice = runNoticeText(run);
     const status = rowStatus(run);
     const runTitle = run.title;
-    const tooltip = buildTooltip(run, this.ticker.now);
+    const nowMs = this.ticker.now;
+    const tooltip = buildTooltip(run, nowMs);
     const noun = runNoun(run);
     const childCountLabel = nestedCountsLabel(run.rollup.kinds);
     const childToggleLabel = this.expanded
@@ -302,12 +303,7 @@ export class RunTab extends LitElement {
                     : nothing
                 }${runTitle}</span
               >
-              <wa-relative-time
-                class="tab-time"
-                .date=${new Date(run.lastTimestamp)}
-                format="narrow"
-                sync
-              ></wa-relative-time>
+              ${relativeTimestamp(run.lastTimestamp, nowMs, 'tab-time')}
               ${
                 showRollup
                   ? html`<span class="tab-rollup"
@@ -336,12 +332,7 @@ export class RunTab extends LitElement {
                     ></worktree-chip>`
                   : nothing
               }
-              <wa-relative-time
-                class="last-active"
-                .date=${new Date(run.lastTimestamp)}
-                format="narrow"
-                sync
-              ></wa-relative-time>
+              ${relativeTimestamp(run.lastTimestamp, nowMs, 'last-active')}
               <span class="model"
                 >${
                   run.identity.kind === 'agent' ? run.modelLabel : nothing

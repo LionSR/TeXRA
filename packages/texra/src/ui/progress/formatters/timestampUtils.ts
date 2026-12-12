@@ -4,6 +4,7 @@
 
 import { html, type TemplateResult } from 'lit';
 
+import { formatRelativeTime } from '@ui/copy/format';
 import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
 
 /** A time of day to the second, as a stage or a background task prints it. */
@@ -46,4 +47,15 @@ export function messageTimestamp(timestamp: number): TemplateResult {
   );
   // prettier-ignore
   return html`<time class="message-timestamp" datetime=${date.toISOString()} title=${tooltipTimestamp}>${timeDisplay}</time>`;
+}
+
+/** How long ago `timestamp` was, as a row's narrow `<time>` (`3h ago`),
+ *  measured from the caller's clock tick. */
+export function relativeTimestamp(
+  timestamp: number,
+  nowMs: number,
+  className: string,
+): TemplateResult {
+  // prettier-ignore
+  return html`<time class=${className} datetime=${new Date(timestamp).toISOString()}>${formatRelativeTime(timestamp, nowMs, 'narrow')}</time>`;
 }
