@@ -50,12 +50,15 @@ export function messageTimestamp(timestamp: number): TemplateResult {
 }
 
 /** How long ago `timestamp` was, as a row's narrow `<time>` (`3h ago`),
- *  measured from the caller's clock tick. */
+ *  measured from the caller's clock tick. A row's clock ticks as slowly as
+ *  every 30 seconds, so under a minute it says `now` rather than a seconds
+ *  count that tick would leave stale; the tooltip keeps the seconds. */
 export function relativeTimestamp(
   timestamp: number,
   nowMs: number,
   className: string,
 ): TemplateResult {
+  const shown = nowMs - timestamp < 60_000 ? nowMs : timestamp;
   // prettier-ignore
-  return html`<time class=${className} datetime=${new Date(timestamp).toISOString()}>${formatRelativeTime(timestamp, nowMs, 'narrow')}</time>`;
+  return html`<time class=${className} datetime=${new Date(timestamp).toISOString()}>${formatRelativeTime(shown, nowMs, 'narrow')}</time>`;
 }
