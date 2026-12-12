@@ -107,3 +107,13 @@ export function headTail(budget: {
  *  length says so with this note. */
 export const elidedNote = (elided: number, stream?: string): string =>
   `[... ${formatCount(elided)} characters elided${stream === undefined ? '' : ` from ${stream}`} ...]`;
+
+/** `text` whole when it fits in `maxChars`, else its first `maxChars`
+ *  characters (never half a surrogate pair) followed by the note of how
+ *  many it leaves out, `[... N characters elided ...]`. */
+export function headExcerpt(text: string, maxChars: number): string {
+  const head = appendHead('', text, maxChars);
+  return head.length === text.length
+    ? text
+    : `${head} ${elidedNote(text.length - head.length)}`;
+}
