@@ -1,9 +1,8 @@
 import { String as Str } from 'effect';
-import { Text, useWindowSize } from 'ink';
+import { Text } from 'ink';
 
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { COLOR_HINT, COLOR_WARNING } from '@cli/tui/ui/colors';
-import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { REQUEST_ACTIONS } from '@texra/shared/session/surfaceDecision';
 import { modelFailureText } from '@ui/copy/modelAccess';
 import { REQUEST_ASK, RETRY_OWN_KEY_LABEL } from '@ui/copy/requestCards';
@@ -16,7 +15,6 @@ const RETRY_REQUEST_HIDDEN_NOUN = 'error row';
 export function RetryRequest(
   props: RequestCardProps<RetryTuiRequest>,
 ): React.JSX.Element {
-  const { columns } = useWindowSize();
   const { data } = props.payload;
   const title = REQUEST_ASK.retry(data.model);
   const errorText = modelFailureText(data.failure);
@@ -30,14 +28,6 @@ export function RetryRequest(
   const guidanceText = canSwitchToPersonalKey
     ? 'Press k to use your own API key for this retry.'
     : undefined;
-
-  const contentWidth = confirmCardContentWidth(columns);
-  // A provider stack trace can be arbitrarily tall: the error scrolls in the
-  // rows the guidance leaves instead of pushing retry/stop task past the
-  // live region's clip.
-  const guidanceRows = guidanceText
-    ? wrappedRowCount(guidanceText, contentWidth)
-    : 0;
 
   return (
     <ConfirmCard
@@ -58,15 +48,21 @@ export function RetryRequest(
       }
       onDecide={props.onDecide}
     >
-      {(bodyRows) => (
+      {(bodyRows, bodyWidth) => (
         <>
           <ScrollableModalText
             hiddenNoun={RETRY_REQUEST_HIDDEN_NOUN}
-            rows={bodyRows - guidanceRows}
+            // A provider stack trace can be arbitrarily tall: the error
+            // scrolls in the rows the guidance leaves instead of pushing
+            // retry/stop task past the live region's clip.
+            rows={
+              bodyRows -
+              (guidanceText ? wrappedRowCount(guidanceText, bodyWidth) : 0)
+            }
             scrollHint="scroll error"
             text={errorText}
             trimWrappedLeadingWhitespace
-            width={contentWidth}
+            width={bodyWidth}
           />
           {guidanceText ? <Text color={COLOR_HINT}>{guidanceText}</Text> : null}
         </>

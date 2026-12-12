@@ -1,8 +1,7 @@
-import { Text, useWindowSize } from 'ink';
+import { Text } from 'ink';
 
 import { COLOR_WARNING } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
-import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 
 import {
   pluginTrustAsk,
@@ -19,9 +18,7 @@ import type { PluginTrustRequest as PluginTrustPayload } from '@texra-ai/worldli
 export function PluginTrustRequest(
   props: RequestCardProps<PluginTrustPayload>,
 ): React.JSX.Element {
-  const { columns } = useWindowSize();
   const { payload } = props;
-  const width = confirmCardContentWidth(columns);
   const facts = pluginTrustFacts(payload);
   return (
     <ConfirmCard
@@ -32,7 +29,7 @@ export function PluginTrustRequest(
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      {(bodyRows) => (
+      {(bodyRows, bodyWidth) => (
         <>
           {payload.native && (
             <Text color={TONE_PAINT.warning.color} wrap="truncate-end">
@@ -46,7 +43,7 @@ export function PluginTrustRequest(
             rows={bodyRows - (payload.native ? 2 : 1)}
             scrollHint="scroll review"
             text={payload.review.join('\n')}
-            width={width}
+            width={bodyWidth}
           />
         </>
       )}
