@@ -32,6 +32,7 @@ export const FILE_HANDLING_RULES = Object.freeze({
       '.heif',
       '.webp',
       '.wav',
+      '.weba',
       '.m4a',
       '.mp3',
       '.aiff',

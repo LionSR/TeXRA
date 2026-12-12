@@ -205,6 +205,7 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
   function* (response: ResponseValue, type: string) {
     if (response.status !== type.slice('response.'.length))
       return yield* fail('The terminal event and response status disagree.');
+    const usage = response.usage ? responsesUsage(response.usage) : undefined;
     const incomplete = response.incomplete_details?.reason;
     if (
       response.status === 'incomplete' &&
@@ -213,6 +214,7 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
       return yield* new ModelError({
         kind: 'provider-rejection',
         message: 'The 24-hour persistent reasoning deadline expired.',
+        usage,
         retryable: false,
       });
     const rejected = () =>
@@ -225,6 +227,7 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
           response.error == null ||
           TRANSIENT_FAILURE_CODES.has(response.error.code),
         cause: response.error,
+        usage,
       });
     if (
       response.status !== 'completed' &&
@@ -245,7 +248,7 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
       { kind: 'identity', id: response.id, model: response.model },
       {
         kind: 'usage',
-        usage: response.usage ? responsesUsage(response.usage) : null,
+        usage: usage ?? null,
       },
       {
         kind: 'finish',

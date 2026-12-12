@@ -46,7 +46,8 @@ TeXRA's reasoning-effort selector maps to Anthropic's effort levels automaticall
 
 | Model                  | Use Case                           | Cost | Speed |
 | :--------------------- | :--------------------------------- | :--- | :---- |
-| `openai/gpt-6.2-astra` | Latest flagship, 1M context        | $$$$ | Fast  |
+| `openai/gpt-6.3-astra` | Persistent reasoning and audio     | $$$$ | Fast  |
+| `openai/gpt-6.2-astra` | Complex tasks, 1M context          | $$$$ | Fast  |
 | `openai/gpt-6-astra`   | Flagship (API & Codex), 1M context | $$$$ | Fast  |
 | `openai/gpt-6.2-sol`   | Latest agentic coding, 1M context  | $$$  | Fast  |
 | `openai/gpt-6.1-sol`   | Agentic coding (default & Codex)   | $$$  | Fast  |
@@ -55,7 +56,7 @@ TeXRA's reasoning-effort selector maps to Anthropic's effort levels automaticall
 
 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) (`openai/gpt-6.3-astra`) costs $8 per million input tokens and $40 per million output tokens at standard short-context rates. Choose `@low` through `@max` for fixed effort.
 
-With an OpenAI API key, attach a WAV, MP3, M4A or Ogg recording directly to a user message. The SDK also accepts explicitly typed `audio/webm` input. [OpenAI limits](https://developers.openai.com/api/docs/guides/audio-understanding) each clip to 20 minutes and each inline data URL to 50 MiB. The 64 MiB decoded limit includes earlier audio still in context.
+With an OpenAI API key, attach a WAV, MP3, M4A, Ogg or WebM audio (`.weba`) recording directly to a user message. TeXRA treats `.webm` as video. The SDK also accepts explicitly typed `audio/webm` input. [OpenAI limits](https://developers.openai.com/api/docs/guides/audio-understanding) each clip to 20 minutes and each inline data URL to 50 MiB. The 64 MiB decoded limit includes earlier audio still in context.
 
 For [persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) (beta), use `texra chat --model=openai/gpt-6.3-astra+persistent`. This uses your **OpenAI API key** even if you have a ChatGPT subscription. It ignores saved effort preferences and can consume substantially more tokens. OpenAI sets a 24-hour deadline that includes time waiting for tools. TeXRA preserves it across tool calls and stops on expiry. Keep the client running. Local limits and network timeouts still apply.
 

@@ -135,6 +135,8 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
     protocol: 'openai-responses',
     background: !xai && config.id.toLowerCase().startsWith('gpt'),
     supportsDocumentInput: config.capabilities.supportsNativePdf,
+    // Other providers may accept audio through a different protocol. Only
+    // OpenAI documents the inline Responses audio format used here.
     supportsAudioInput:
       config.provider === ModelProvider.OPENAI &&
       config.capabilities.supportsNativeAudio,
