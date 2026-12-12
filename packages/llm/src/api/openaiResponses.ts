@@ -25,7 +25,7 @@ import {
 } from '../turn.js';
 import {
   ModelError,
-  authOrRejectionKind,
+  sdkModelError,
   fillModelError,
   remoteOperation,
 } from '../errors.js';
@@ -163,15 +163,13 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
       const code = firstNumber(body, 'code');
       const status =
         code !== undefined && code >= 400 && code < 600 ? code : undefined;
-      return yield* new ModelError({
-        kind: authOrRejectionKind(status),
-        message:
-          firstString(body, 'msg') ??
+      return yield* sdkModelError(
+        body,
+        { status, requestId: opened.request_id },
+        firstString(body, 'msg') ??
           firstString(body, 'message') ??
           'The model answered the stream with a JSON reply.',
-        ...(status === undefined ? {} : { status }),
-        cause: body,
-      });
+      );
     }
     return { turn, opened };
   });

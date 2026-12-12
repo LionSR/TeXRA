@@ -11,9 +11,6 @@
  * reaches the run at its next step; a call already running keeps the
  * version its step pinned.
  */
-// Node imports
-import * as path from 'node:path';
-
 // Third-party imports
 import { Duration, Effect, Result, Schema } from 'effect';
 
@@ -206,16 +203,9 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       );
     }
     case 'install': {
-      // A relative folder is the run's; a run with no workspace names an
-      // absolute one.
-      const { cwd } = call.env;
-      if (cwd === undefined && !path.isAbsolute(input.source))
-        return yield* new ToolError(
-          'This run has no workspace: give the plugin folder as an absolute path.',
-        );
       const origin = InstalledPlugins.origin(
         input.source,
-        cwd ?? path.parse(input.source).root,
+        call.env.cwd,
         undefined,
       );
       if (Result.isFailure(origin)) return yield* fail(origin.failure);

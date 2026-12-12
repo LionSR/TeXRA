@@ -313,13 +313,9 @@ const compact = Effect.fn('compaction.compact')(function* (
       },
     },
   ]);
-  // No count measures the edited view yet: what remains is its estimate.
-  completed(
-    activity,
-    tokensBefore,
-    estimateMessageTokens(compacted.messages),
-    contextWindow,
-  );
+  // No count measures the edited view yet: what remains is its estimate,
+  // the figure the context gauge then shows.
+  completed(activity, tokensBefore, contextTokens(compacted), contextWindow);
   return compacted;
 });
 

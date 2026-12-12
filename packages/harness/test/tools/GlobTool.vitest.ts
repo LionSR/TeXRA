@@ -139,7 +139,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               });
 
               expect(result).toMatchObject({ status: 'executed' });
-              expect(outputOf(result)).toContain('external.tex');
+              // An outside match keeps its absolute path, leading `/` included.
+              expect(outputOf(result)).toContain(
+                path
+                  .join(externalDistPath, 'external.tex')
+                  .replaceAll('\\', '/'),
+              );
             }),
           ),
         ),
