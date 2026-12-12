@@ -283,8 +283,9 @@ export {
   truncateSummary,
   truncateWithEllipsis,
 } from '@utils/text/stringUtils';
-// The last characters of a growing text, cut between characters.
-export { appendTail } from '@utils/text/appendTail';
+// The last characters of a growing text, cut between characters; a text's
+// first characters and the note of how many a cut left out.
+export { appendTail, headExcerpt } from '@utils/text/appendTail';
 // How a host that prints log entries as text words one: its line and what
 // it carries beyond it.
 export { entryDetail, entryLine } from '@logger/logSink';
