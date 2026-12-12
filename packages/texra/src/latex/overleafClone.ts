@@ -17,7 +17,7 @@ import { Effect, FileSystem, Schema } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { executeOutsideProject, machineGit } from '@texra-ai/worldline/node';
+import { machineGit, probeVersion } from '@texra-ai/worldline/node';
 import { ensureError } from '@texra-ai/worldline/schemas';
 import {
   overleafGitClone,
@@ -103,10 +103,8 @@ const checkOverleafClonePreconditions = Effect.fn(
 )(function* (
   workspaceRoot: string,
 ): Effect.fn.Return<OverleafCloneOutcome | null, never, CloneServices> {
-  const gitVersion = yield* executeOutsideProject(['git', '--version'], {
-    quiet: true,
-  });
-  if (!gitVersion.success) return { _tag: 'GitMissing' };
+  if (!(yield* probeVersion(['git', '--version'])).answered)
+    return { _tag: 'GitMissing' };
 
   const fs = yield* FileSystem.FileSystem;
   const entries = yield* Effect.result(

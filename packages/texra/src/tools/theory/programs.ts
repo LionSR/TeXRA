@@ -22,7 +22,7 @@ export const THEORY_MODULES = Object.freeze({ annotate, transcribe });
 export const THEORY_PROGRAMS = Object.freeze({
   annotate: Object.freeze({
     description:
-      'Review the `.tex` files of `inputFiles` by adding `\\criticize{comment}{severity}{confidence}` annotations in place, and report any file where something else changed; the instruction names the point of view.',
+      'Review the LaTeX files of `inputFiles` by adding `\\criticize{comment}{severity}{confidence}` annotations in place, and report any file where something else changed; the instruction names the point of view.',
     tools: Object.freeze(['agent', 'read_file']),
   }),
   transcribe: Object.freeze({

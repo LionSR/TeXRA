@@ -188,7 +188,7 @@ dropdown from a literal-list row, and the tolerant spelling belongs to
 reaches this row.
 
 ```ts
-const APPROVAL_POLICY_SETTING: { readonly choices: { readonly ask: { readonly label: "Ask"; }; readonly yolo: { readonly label: "Auto-approve"; }; }; readonly configTarget: "local"; readonly description: "Whether agents ask before running shell commands and editing files."; readonly invalidValue: "ask"; readonly key: "approvalPolicy"; readonly schema: withDecodingDefault<Literals<readonly ["ask", "yolo"]>, never>; readonly slot: "config"; readonly title: "Approval policy"; }
+const APPROVAL_POLICY_SETTING: { readonly choices: { readonly ask: { readonly description: "Ask before shell commands and file edits."; readonly label: "Ask"; }; readonly yolo: { readonly description: "Allow shell commands and file edits without asking."; readonly label: "Auto-approve"; }; }; readonly configTarget: "local"; readonly description: "Whether agents ask before running shell commands and editing files."; readonly invalidValue: "ask"; readonly key: "approvalPolicy"; readonly schema: withDecodingDefault<Literals<readonly ["ask", "yolo"]>, never>; readonly slot: "config"; readonly title: "Approval policy"; }
 ```
 
 ## ApprovalBypasser
@@ -297,6 +297,20 @@ A request to approve one shell command.
 
 ```ts
 type BashRequest = typeof BashRequestSchema.Type;
+```
+
+## cacheReadSplit
+
+The cache counts of one call whose provider reports its cache reads:
+the reads, and the input they did not cover. Every protocol counts cache
+reads and writes inside the input, so a write is a miss. `null` reads are
+a provider that reported none, and the record carries neither count.
+
+```ts
+function cacheReadSplit(
+  inputTokens: number,
+  cachedInputTokens: number | null,
+): Pick<TokenUsageStats, 'cachedInputTokens' | 'cacheMissInputTokens'>
 ```
 
 ## Cancelled

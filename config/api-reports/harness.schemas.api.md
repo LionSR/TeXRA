@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 281
+Exports: 282
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -20,7 +20,7 @@ Exports: 281
 - `APPROVAL_BYPASS_KINDS` — `const APPROVAL_BYPASS_KINDS: readonly ["bash", "toolEdit", "superYolo"]`
 - `APPROVAL_POLICIES` — `const APPROVAL_POLICIES: readonly ["ask", "yolo"]`
 - `APPROVAL_POLICY_DEFAULT` — `const APPROVAL_POLICY_DEFAULT: ApprovalPolicy`
-- `APPROVAL_POLICY_SETTING` — `const APPROVAL_POLICY_SETTING: { readonly choices: { readonly ask: { readonly label: "Ask"; }; readonly yolo: { readonly label: "Auto-approve"; }; }; readonly configTarget: "local"; readonly description: "Whether agents ask before running shell commands and editing files."; readonly invalidValue: "ask"; readonly key: "approvalPolicy"; readonly schema: withDecodingDefault<Literals<readonly ["ask", "yolo"]>, never>; readonly slot: "config"; readonly title: "Approval policy"; }`
+- `APPROVAL_POLICY_SETTING` — `const APPROVAL_POLICY_SETTING: { readonly choices: { readonly ask: { readonly description: "Ask before shell commands and file edits."; readonly label: "Ask"; }; readonly yolo: { readonly description: "Allow shell commands and file edits without asking."; readonly label: "Auto-approve"; }; }; readonly configTarget: "local"; readonly description: "Whether agents ask before running shell commands and editing files."; readonly invalidValue: "ask"; readonly key: "approvalPolicy"; readonly schema: withDecodingDefault<Literals<readonly ["ask", "yolo"]>, never>; readonly slot: "config"; readonly title: "Approval policy"; }`
 - `ApprovalBypasser` — `type ApprovalBypasser = 'goal' | 'human'; ≡ ApprovalBypasser`
 - `ApprovalBypassKind` — `type ApprovalBypassKind = (typeof APPROVAL_BYPASS_KINDS)[number]; ≡ "bash" | "superYolo" | "toolEdit"`
 - `ApprovalGrants` — `type ApprovalGrants = typeof ApprovalGrantsSchema.Type; ≡ { readonly goal: readonly (ApprovalBypassKind)[]; readonly limit?: "ask" | undefined; readonly own: { readonly bash?: "off" | "on" | "parent" | undefined; readonly superYolo?: "off" | "on" | "parent" | undefined; readonly toolEdit?: "off" | "on" | "parent" | undefined; }; }`
@@ -32,6 +32,7 @@ Exports: 281
 - `Attention` — `interface Attention<Request> { readonly requests: readonly Request[]; readonly arrived: readonly Request[]; readonly finished: readonly RunView[]; }`
 - `attentionOf` — `function attentionOf: <View extends SessionView>(view: View, previous?: undefined | SessionView) => Attention<View["requests"][number]>`
 - `BashRequest` — `type BashRequest = typeof BashRequestSchema.Type; ≡ { readonly command: string; readonly cwd?: string | undefined; }`
+- `cacheReadSplit` — `function cacheReadSplit: (inputTokens: number, cachedInputTokens: null | number) => Pick<TokenUsageStats, "cacheMissInputTokens" | "cachedInputTokens">`
 - `Cancelled` — `class Cancelled extends Schema.TaggedError<Cancelled>()("Cancelled", {}) { constructor: new (props?: undefined | { readonly _tag?: "Cancelled" | undefined; }, options?: MakeOptions | undefined) => Cancelled; static: ; instance:  }`
 - `causeChain` — `function causeChain: (err: unknown) => unknown[]`
 - `CHATGPT_CODEX_CONTEXT_WINDOW_SETTING` — `const CHATGPT_CODEX_CONTEXT_WINDOW_SETTING: { readonly description: "Input token budget (in thousands, up to 872) for ChatGPT subscription routing. Leave empty to use each model's default."; readonly key: "chatgptCodex.contextWindowK"; readonly schema: withDecodingDefault<NullOr<Int>, never>; readonly slot: "config"; readonly title: "Subscription input token budget (K tokens)"; }`

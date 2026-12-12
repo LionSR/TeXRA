@@ -315,6 +315,7 @@ export {
   AgentConfigSchema,
   type AgentProposalRequest,
   type BashRequest,
+  cacheReadSplit,
   type ContextStateData,
   fileLocationDisplayPath,
   FileLocationSchema,

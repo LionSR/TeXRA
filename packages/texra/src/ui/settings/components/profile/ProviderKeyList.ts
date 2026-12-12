@@ -138,7 +138,9 @@ export class ProviderKeyList extends TexraElement {
                 placeholder="Leave blank for default"
                 @change=${(e: Event) => {
                   if (!(e.target instanceof WaInput)) return;
-                  const value = e.target.value?.trim() ?? '';
+                  // A blank field resets the row, as `/config` does: the
+                  // default endpoint is the row's default, not a stored ''.
+                  const value = e.target.value?.trim() || null;
                   const endpoint = providerEndpointSetting(entry.provider);
                   if (endpoint) postStateSetting(endpoint.key, value);
                 }}
