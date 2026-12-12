@@ -222,7 +222,9 @@ the `Effect.try` wrappers logged where they are raised
 (`ChildNotKilled`, `HomeDirectoryUnresolved`,
 `SkillDirectoryUnverified`, `CredentialFileUnchecked`)._
 
-_Done 2026-12-12 (the four left open above): `HostCallFailed`
+_Done 2026-12-12 (`WindowCallFailed`, `TaskRecordsFailed`,
+`SettingsRequestFailed` and `ApiKeyPromptFailed`, the host-edge and service
+error kinds the earlier note left open pending open PRs): `HostCallFailed`
 (`controllers/server/hostCalls.ts`) is the service's one host-edge error.
 `WindowCallFailed` (`hostWindows.ts`), the service-side twin that `ask`
 raised when no window was open, a window did not answer in time, or it went
