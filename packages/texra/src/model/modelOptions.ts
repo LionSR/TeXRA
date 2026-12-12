@@ -16,6 +16,7 @@ import {
 } from '@texra-ai/llm';
 import {
   EXPENSIVE_MODEL_HINT,
+  modelChipFacts,
   REASONING_LEVEL_LABELS,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
@@ -110,7 +111,8 @@ function reasoningLevelLabel(
   if (reasoning === undefined) return undefined;
   const { sent } = reasoning;
   if ('refused' in sent) return sent.refused;
-  if (sent.effort === undefined) return 'Default';
+  if (sent.effort === undefined)
+    return modelChipFacts(option.model, undefined).mode ?? 'Default';
   const level = REASONING_LEVEL_LABELS[sent.effort];
   if (reasoning.efforts.length <= 1) return `${level} (fixed)`;
   if (savedEffort === undefined) return `Default (${level})`;

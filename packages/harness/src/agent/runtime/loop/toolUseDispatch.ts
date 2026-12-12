@@ -212,6 +212,15 @@ const resultContent = Effect.fn('toolUse.resultContent')(function* (
       );
       continue;
     }
+    if (
+      bound.origin.protocol === 'openai-responses' &&
+      mimeType.startsWith('audio/')
+    ) {
+      mentions.push(
+        `${mention}: not sent, Responses accepts audio only in user messages`,
+      );
+      continue;
+    }
     const sent = yield* storedMediaParts(
       { name: getBasename(path) || path, mimeType, digest: content.digest },
       bytes(content.digest),

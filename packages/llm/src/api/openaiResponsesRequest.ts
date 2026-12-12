@@ -68,7 +68,11 @@ export const responseParameters = Effect.fn('llm.responses.parameters')(
     uploads: UploadCache | null,
   ) {
     const turn = yield* boundTurn(input, origin, mode);
+    const reasoning = turn.controls.reasoning;
+    const persistent = reasoning?.mode === 'persistent';
     if (
+      persistent !== (config.defaults.reasoning?.mode === 'persistent') ||
+      (persistent && reasoning.effort !== null) ||
       (config.defaults.temperature === null &&
         turn.controls.temperature !== null) ||
       (config.defaults.maxOutputTokens === null &&
@@ -85,7 +89,6 @@ export const responseParameters = Effect.fn('llm.responses.parameters')(
         message: 'The prepared controls are unsupported by the selected route.',
       });
     const wireInput = yield* responseInput(turn, config, uploads);
-    const reasoning = turn.controls.reasoning;
     // A compatible route sends `store` only to ask for storage it defaults off.
     let storage: Pick<ResponseCreateParamsBase, 'store' | 'include'> = {};
     if (config.requestDialect.kind !== 'compatible') {
@@ -125,30 +128,37 @@ export const responseParameters = Effect.fn('llm.responses.parameters')(
               ...(reasoning.effort !== null
                 ? { effort: reasoning.effort }
                 : {}),
-              ...(reasoning.mode !== null ? { mode: reasoning.mode } : {}),
+              ...(persistent
+                ? { experimental: { persistent: { deadline: '24h' as const } } }
+                : reasoning.mode === 'pro'
+                  ? { mode: reasoning.mode }
+                  : {}),
               ...(reasoning.summary !== null
                 ? { summary: reasoning.summary }
                 : {}),
             },
           }
         : {}),
-      ...(turn.tools.length > 0
+      ...(turn.tools.length > 0 || persistent
         ? {
-            tools: groupedTools(
-              config.requestDialect,
-              turn.tools.map((tool): OpenAI.Responses.FunctionTool => {
-                if (config.requestDialect.kind !== 'compatible')
-                  return { type: 'function', ...tool, strict: false };
-                const vendorTool: Omit<
-                  OpenAI.Responses.FunctionTool,
-                  'strict'
-                > = { type: 'function', ...tool };
-                // The vendor endpoints take no `strict`, which the OpenAI
-                // typings require; the SDK sends the body as written.
-                // cast: a FunctionTool without `strict`.
-                return vendorTool as OpenAI.Responses.FunctionTool;
-              }),
-            ),
+            tools: [
+              ...(persistent ? [{ type: 'clock' as const }] : []),
+              ...groupedTools(
+                config.requestDialect,
+                turn.tools.map((tool): OpenAI.Responses.FunctionTool => {
+                  if (config.requestDialect.kind !== 'compatible')
+                    return { type: 'function', ...tool, strict: false };
+                  const vendorTool: Omit<
+                    OpenAI.Responses.FunctionTool,
+                    'strict'
+                  > = { type: 'function', ...tool };
+                  // The vendor endpoints take no `strict`, which the OpenAI
+                  // typings require; the SDK sends the body as written.
+                  // cast: a FunctionTool without `strict`.
+                  return vendorTool as OpenAI.Responses.FunctionTool;
+                }),
+              ),
+            ],
             // OpenAI's default, stated so a compatible endpoint takes it too.
             parallel_tool_calls: true,
             tool_choice:

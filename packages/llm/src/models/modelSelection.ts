@@ -1,6 +1,6 @@
 /**
  * The model a caller names, stored as one string per choice: llm-zoo's
- * selection form `provider/id[@effort][+pro]` (e.g.
+ * selection form `provider/id[@effort][+mode]` (e.g.
  * `anthropic/claude-opus-5-5@high`), which names the model by its provider's
  * own API ID and says how to run it.
  */

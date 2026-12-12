@@ -69,7 +69,7 @@ const ReasoningEffortSchema = Schema.NullOr(ReasoningEffortLevelSchema);
 const ResponsesReasoningSchema = Schema.NullOr(
   Schema.Struct({
     effort: ReasoningEffortSchema,
-    mode: Schema.NullOr(Schema.Literal('pro')),
+    mode: Schema.NullOr(Schema.Literals(['pro', 'persistent'])),
     summary: Schema.NullOr(Schema.Literal('auto')),
   }),
 );
@@ -171,6 +171,8 @@ export type ModelConfiguration =
       readonly background: boolean;
       /** The route takes input files; a document is refused locally otherwise. */
       readonly supportsDocumentInput: boolean;
+      /** User messages may include inline audio recordings on this route. */
+      readonly supportsAudioInput: boolean;
       readonly allowedReasoningEfforts: ReadonlyArray<
         typeof ReasoningEffortLevelSchema.Type
       >;

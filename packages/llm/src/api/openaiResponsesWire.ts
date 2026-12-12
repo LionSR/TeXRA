@@ -10,6 +10,7 @@
 import { Effect, Schema, SchemaGetter, Struct } from 'effect';
 import type OpenAI from 'openai';
 
+import { ResponsesTimingSchema } from '../message.js';
 import { CountSchema } from '../protocol.js';
 import { uploadedFileSchema } from './uploadCache.js';
 
@@ -26,6 +27,7 @@ const ReasoningTextSchema = Schema.Struct({
   text: Schema.String,
 });
 const OutputItemSchema = Schema.Union([
+  ResponsesTimingSchema,
   Schema.Struct({
     type: Schema.Literal('message'),
     id: Schema.NonEmptyString,
@@ -156,6 +158,7 @@ export const ResponseSchema = Schema.Struct({
         reason: Schema.Literals([
           'max_output_tokens',
           'content_filter',
+          'reasoning_deadline_exceeded',
         ] as const satisfies readonly NonNullable<
           OpenAI.Responses.Response.IncompleteDetails['reason']
         >[]),
