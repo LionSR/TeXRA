@@ -26,7 +26,8 @@ import {
 } from '@ui/progress/formatters/htmlBuilders';
 import { formatLineRange } from '@ui/copy/format';
 import { highlightLanguageForPath } from '@ui/highlighting/languageForPath';
-import { statusGlyph, TOOL_STATUS } from '@ui/copy/runStatus';
+import { TOOL_STATUS } from '@ui/copy/runStatus';
+import { renderStatusBadge, statusMark } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 import type {
@@ -199,11 +200,11 @@ function renderToolSection(
       const status = TOOL_STATUS[section.status];
       return buildToolUseSection(
         section.label,
-        buildStatusBadge(
-          statusGlyph(status),
-          status.word,
-          section.status === 'in_progress',
-        ),
+        renderStatusBadge({
+          icon: statusMark(status),
+          label: status.word,
+          appearance: 'badge',
+        }),
       );
     }
     default:

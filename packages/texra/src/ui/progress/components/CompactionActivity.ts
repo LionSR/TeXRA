@@ -2,10 +2,10 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { css, html, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
-import { COMPACTION_ACTIVITY_TONE, statusGlyph } from '@ui/copy/runStatus';
+import { COMPACTION_ACTIVITY_TONE } from '@ui/copy/runStatus';
 import { TexraElement } from '@ui/litBase';
 import { toneStyles } from '@ui/styles/toneStyles';
-import { renderIconOrSpinner } from '@ui/progress/formatters/htmlBuilders';
+import { statusMark } from '@ui/wa/statusIcons';
 import type { CompactionActivityStatus } from '@texra-ai/worldline/transcript';
 
 /** Non-collapsible transcript activity row for one context compaction. */
@@ -59,7 +59,7 @@ export class CompactionActivity extends TexraElement {
       role="status"
       aria-live="polite"
     >
-      ${renderIconOrSpinner(this.status === 'running', statusGlyph({ tone }), 'icon')}
+      ${statusMark({ tone }, 'icon')}
       <span class="label">${this.label}</span>
     </div>`;
   }

@@ -104,12 +104,6 @@ export const latexTabStyles: CSSResult = css`
     color: var(--color-text-link);
   }
 
-  /* Wide enough for the catalog's "value — description" option text. */
-  .settings-row-control wa-select {
-    width: 17rem;
-    min-width: 0;
-  }
-
   wa-tag.setting-badge {
     flex-shrink: 0;
   }
