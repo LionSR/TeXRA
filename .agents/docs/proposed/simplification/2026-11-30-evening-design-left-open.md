@@ -140,6 +140,11 @@ Open, in the order worth taking:
    compatibility 1.0 does not owe. Renaming it to the tool's name changes
    the stored plugin toggles' key and the Tools dashboard's id, so it is a
    format change for the owner.
+   Landed 2026-12-12: the plugin id and the delivery family are both
+   `claude-code`, the tool's name in kebab spelling; the agent-CLI provider
+   derives its family from its name and declares none. A stored
+   disabled-tool list that names `claude-agent` no longer switches the
+   plugin off.
 
 Checked and left:
 
