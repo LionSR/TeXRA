@@ -216,7 +216,6 @@ export function AccountAccessForm(
       title={props.connecting ? ONBOARDING_CARD_TITLE : 'Account & access'}
       availableRows={props.availableRows}
       items={items}
-      compactVisibleItems={items.length}
       description={
         props.connecting
           ? 'TeXRA needs a model to answer. Sign in to a subscription or add an API key.'

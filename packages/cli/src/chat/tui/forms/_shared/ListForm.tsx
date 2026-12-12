@@ -26,7 +26,9 @@ import { useAsyncListForm } from './useAsyncListForm';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { type Effect, Number as Num } from 'effect';
 
-/** At or below this many rows a form drops to its one-row compact layout. */
+/** At or below this many rows a form drops to its compact layout: no
+ *  description, and the list in the rows the frame, the compact detail and
+ *  the key row leave. */
 const COMPACT_FORM_MAX_ROWS = 9;
 
 /**
@@ -82,8 +84,8 @@ interface ListFormProps<T> {
   /** Anything rendered below the list and above the key hints. Measured into
    *  the select row budget alongside `detail`. */
   readonly footer?: ReactNode;
+  /** What the compact layout shows above the list, measured like `detail`. */
   readonly compactDetail?: ReactNode;
-  readonly compactVisibleItems?: number;
   readonly emptyMessage?: string;
   /** The empty picker also closes on Enter; its footer says so. */
   readonly emptyClosesOnEnter?: boolean;
@@ -127,19 +129,29 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
   };
   const escape = props.escape ?? CLOSE_HINT;
 
+  const contentWidth = formFrameContentWidth(columns);
   if (props.availableRows <= COMPACT_FORM_MAX_ROWS) {
+    const title = props.compactTitle ?? props.title;
+    // The frame paints no footer of its own here; the key row is the last
+    // body row.
+    const keyRows = 1;
     return (
-      <FormFrame title={props.compactTitle ?? props.title} hints={[]}>
-        {props.compactDetail}
+      <FormFrame title={title} hints={[]}>
+        <Box ref={detailRef} flexDirection="column" flexShrink={0}>
+          {props.compactDetail}
+        </Box>
         <Select
           items={props.items}
           activeValue={props.activeValue}
           highlightedValue={props.highlightedValue}
           onHighlightChange={props.onHighlightChange}
-          maxVisibleItems={Num.clamp(props.compactVisibleItems ?? 1, {
-            minimum: 1,
-            maximum: props.items.length,
-          })}
+          maxVisibleItems={Num.clamp(
+            props.availableRows -
+              formFrameChromeRows(title, [], contentWidth) -
+              detailRows -
+              keyRows,
+            { minimum: 1, maximum: props.items.length },
+          )}
           showOverflow={false}
           onSelect={props.onSelect}
           onCancel={props.onCancel}
@@ -150,7 +162,6 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
   }
 
   const hints = [NAVIGATE_HINT, primary, ...(props.extraHints ?? []), escape];
-  const contentWidth = formFrameContentWidth(columns);
   const selectWindow = listFormSelectWindow({
     availableRows: props.availableRows,
     itemCount: props.items.length,
