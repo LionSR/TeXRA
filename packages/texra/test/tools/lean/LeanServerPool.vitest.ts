@@ -254,7 +254,7 @@ describe('direct Lean pool', () => {
         yield* dispose;
         // A server stopped under the call is a stop, not a missing toolchain.
         const failure = yield* Effect.flip(Fiber.join(pending));
-        expect(failure._tag).toBe('LeanUnavailable');
+        expect(failure._tag).toBe('LeanFailed');
         expect(failure.message).toMatch(/^The Lean server stopped/);
         expect(yield* activeServerRoots(pool)).toEqual([]);
       }),

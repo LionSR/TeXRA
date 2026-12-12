@@ -30,15 +30,14 @@ export type GenericDiagnostic = typeof GenericDiagnosticSchema.Type;
 export type DiagnosticSeverity = GenericDiagnostic['severity'];
 
 /**
- * Each severity's label, its plural and the markdown section it belongs to,
- * indexed by severity (Error=0 … Hint=3), which is also formatting order;
- * info and hint deliberately share a section.
+ * Each severity's label and its plural, indexed by severity (Error=0 …
+ * Hint=3), which is also formatting order.
  */
 const SEVERITY_CONFIG = [
-  { label: 'error', plural: 'errors', sectionTitle: 'Errors' },
-  { label: 'warning', plural: 'warnings', sectionTitle: 'Warnings' },
-  { label: 'info', plural: 'info', sectionTitle: 'Info/Hints' },
-  { label: 'hint', plural: 'hints', sectionTitle: 'Info/Hints' },
+  { label: 'error', plural: 'errors' },
+  { label: 'warning', plural: 'warnings' },
+  { label: 'info', plural: 'info' },
+  { label: 'hint', plural: 'hints' },
 ] as const satisfies Record<DiagnosticSeverity, object>;
 
 const SEVERITIES = [0, 1, 2, 3] as const satisfies DiagnosticSeverity[];
@@ -70,7 +69,9 @@ export function formatCounts(counts: SeverityCounts): string {
 }
 
 /**
- * Format diagnostics as indented message list.
+ * Format diagnostics as an indented message list, one entry per diagnostic;
+ * a message's further lines (a Lean goal state) are indented under its
+ * first, so each entry starts where its line number is.
  * Example:
  *   10: [error] Unexpected token
  *   15: [warning] Unused variable
@@ -82,37 +83,7 @@ export function formatMessageList(
     .map((d) => {
       const line = d.range.start.line + 1;
       const label = SEVERITY_CONFIG[d.severity].label;
-      return `  ${line}: [${label}] ${d.message}`;
+      return `  ${line}: [${label}] ${d.message.replaceAll('\n', '\n    ')}`;
     })
     .join('\n');
-}
-
-/**
- * Format diagnostics grouped by severity as markdown sections.
- * Example:
- * ## Errors (2)
- *
- * **Line 10:** Unexpected token
- * **Line 20:** Missing semicolon
- */
-export function formatGroupedSections(
-  diagnostics: readonly GenericDiagnostic[],
-): string {
-  const bySectionTitle = Map.groupBy(
-    diagnostics,
-    (d) => SEVERITY_CONFIG[d.severity].sectionTitle,
-  );
-  const sections = (['Errors', 'Warnings', 'Info/Hints'] as const).map(
-    (title) => [title, bySectionTitle.get(title) ?? []] as const,
-  );
-
-  return sections
-    .filter(([, items]) => items.length > 0)
-    .map(([title, items]) => {
-      const lines = items
-        .map((d) => `**Line ${d.range.start.line + 1}:** ${d.message}`)
-        .join('\n\n');
-      return `## ${title} (${items.length})\n\n${lines}`;
-    })
-    .join('\n\n');
 }

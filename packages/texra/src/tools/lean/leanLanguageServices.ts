@@ -7,22 +7,16 @@ import { Context, type Effect, type Result, type Scope } from 'effect';
 
 import type { LeanServerInfo } from './leanServerInfo';
 import type {
-  LeanFileUnreadable,
+  LeanFailed,
   LeanInspection,
   LeanInspectionReply,
   LeanProjectCommand,
-  LeanProjectCommandError,
-  LeanStartError,
-  LeanUnavailable,
   FetchDiagnosticsResult,
 } from './leanTypes';
 
 /**
  * The pool's operations, each run once by the native tool dispatcher. Each
- * fails with the tags in `./leanTypes`: the file calls with
- * `LeanUnavailable` or `LeanFileUnreadable`, whose cause the tool reports,
- * a project command with `LeanProjectCommandError` or the `LeanStartError`
- * of a root it restarted or ran `lake` on.
+ * fails with `LeanFailed`, whose message the tool reports as its failure.
  *
  * Every call requires the `Scope` the resources it starts stay held in: the
  * calling tool provides its run's scope, so a server the pool starts for a
@@ -36,9 +30,7 @@ interface LeanLanguageServicesShape {
   /** The servers the pool holds now, for the Tools dashboard. */
   readonly listServers: Effect.Effect<readonly LeanServerInfo[]>;
   /** Close the file at its server and open it again with fresh contents. */
-  restartFile(
-    filePath: string,
-  ): Effect.Effect<void, LeanFileUnreadable | LeanUnavailable, Scope.Scope>;
+  restartFile(filePath: string): Effect.Effect<void, LeanFailed, Scope.Scope>;
   /**
    * Ask the file's server, once Lean has elaborated the file, what `kind`
    * shows at the 0-based position (`LEAN_INSPECTIONS`). A failure, or an
@@ -56,14 +48,10 @@ interface LeanLanguageServicesShape {
   >;
   fetchDiagnosticsForFile(
     file: string,
-  ): Effect.Effect<
-    FetchDiagnosticsResult,
-    LeanUnavailable | LeanFileUnreadable,
-    Scope.Scope
-  >;
+  ): Effect.Effect<FetchDiagnosticsResult, LeanFailed, Scope.Scope>;
   executeProjectCommand(
     command: LeanProjectCommand,
-  ): Effect.Effect<void, LeanProjectCommandError | LeanStartError, Scope.Scope>;
+  ): Effect.Effect<void, LeanFailed, Scope.Scope>;
 }
 
 /**

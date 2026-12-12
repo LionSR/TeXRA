@@ -113,6 +113,11 @@ Open, in the order worth taking:
    carrying the same summary gives the same result but for the message's
    trim, and lets the tool's failure mapping own every failure. Proposed
    with item 3, since both change the Lean tools' error paths.
+   Landed 2026-12-12 with item 3: the four Lean tools fail with a
+   `ToolError` carrying their summary, the pool's one `LeanFailed` replaces
+   its four error tags, and `diagnostics` and `lean_diagnostics` both print
+   `formatMessageList` under a counts header; `formatGroupedSections` is
+   gone.
 5. **`update_config`'s allowlist restates four rows' stored keys.**
    `UPDATABLE_KEY_LIST` (`packages/texra/src/tools/setup/ConfigTools.ts:34`)
    spells `texra.bib.defaultPath` and three more, and `catalogEntry`
