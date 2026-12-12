@@ -14,7 +14,7 @@ import {
   type RunView,
   type SessionView,
 } from '@shared/session/sessionView';
-import { appendHead } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/appendTail';
 
 /**
  * The tables a history query reads and their columns, in order: the public
@@ -132,13 +132,12 @@ export function statementRejection(sql: string): string | null {
 
 /** The longest text value the store holds whole: a longer one, a large
  *  tool output most often, is cut to this many characters and marked with
- *  its full length, so a long history stays within the store's memory. */
+ *  how many it left out, so a long history stays within the store's
+ *  memory. */
 const HISTORY_TEXT_LIMIT = 16 * 1024;
 /** `value`, or a text value past {@link HISTORY_TEXT_LIMIT} cut to it. */
 export const cutText = <T>(value: T): T | string =>
-  typeof value === 'string' && value.length > HISTORY_TEXT_LIMIT
-    ? `${appendHead('', value, HISTORY_TEXT_LIMIT)}… [cut: ${value.length} characters in all]`
-    : value;
+  typeof value === 'string' ? headExcerpt(value, HISTORY_TEXT_LIMIT) : value;
 /** The longest JSON cell the store holds whole, after its text values are
  *  cut: a longer one (many values, a large object) keeps only its length. */
 const HISTORY_JSON_LIMIT = 64 * 1024;
@@ -315,4 +314,4 @@ export const HISTORY_VIEW_SUMMARY = `- runs(${HISTORY_TABLES.runs.join(', ')}) -
 - run_tree(${HISTORY_TABLES.run_tree.join(', ')}) - every ancestor of every run; depth 1 is the direct parent.
 - tool_calls(${HISTORY_TABLES.tool_calls.join(', ')}) - one row per tool call a model turn or a script issued; script_call_id is the issuing script call (NULL for a model's call). input and value are JSON text (value: the structured result a script reads). status is 'pending' (its body has not started), 'running', 'unknown' (its body started and its run stopped with no result recorded: it may or may not have taken effect), or how it ended: 'executed', 'failed', 'skipped'. output is an executed call's text, error a failed one's, or why a skipped one did not run.
 - model_calls(${HISTORY_TABLES.model_calls.join(', ')}) - one row per model request a turn sent; attempt counts retries of one invocation. status is 'running', 'unknown' (sent, and its run stopped with no answer recorded), 'completed', 'failed' (error says why) or 'cancelled'. output is a completed request's reply text. A compaction's summary call is not listed; its cost is on the run's history as the edit that landed it.
-Read only: a write or a second statement is refused. Times are ISO-8601 UTC text. Within a run, position is issue order. A text value longer than ${HISTORY_TEXT_LIMIT} characters is stored cut to its first ${HISTORY_TEXT_LIMIT}, followed by '… [cut: N characters in all]'; a JSON cell still longer than ${HISTORY_JSON_LIMIT} characters is stored as {"cut": N}.`;
+Read only: a write or a second statement is refused. Times are ISO-8601 UTC text. Within a run, position is issue order. A text value longer than ${HISTORY_TEXT_LIMIT} characters is stored cut to its first ${HISTORY_TEXT_LIMIT}, followed by ' [... N characters elided ...]', N the characters left out; a JSON cell still longer than ${HISTORY_JSON_LIMIT} characters is stored as {"cut": N}.`;

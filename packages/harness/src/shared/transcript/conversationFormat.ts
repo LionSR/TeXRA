@@ -14,7 +14,7 @@
  */
 import { absurd } from 'effect';
 import type { ExportNode } from '@shared/schemas';
-import { appendHead } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/appendTail';
 import { formatResultCount } from '@utils/text/stringUtils';
 
 const HIDDEN_PROVIDER_REASONING_MARKER = '[provider reasoning hidden]';
@@ -44,19 +44,10 @@ export function stringifyConversationValue(value: unknown): string {
   }
 }
 
-// An ASCII `...` rather than `truncateWithEllipsis`'s `…`: this output feeds
-// plain-text conversation views (the ExecutionsTool endpoint, the CLI
-// transcript). The cut never splits a surrogate pair, which a provider may
-// refuse in the text a model is sent.
-function truncate(str: string, maxLen: number): string {
-  if (str.length <= maxLen) return str;
-  return `${appendHead('', str, maxLen - 3)}...`;
-}
-
 function toolUseMarker(name: string, input: unknown, reader: Reader): string {
   if (reader.kind === 'person')
     return reader.markToolCalls ? `[tool_use: ${name}]` : '';
-  const inputJson = truncate(
+  const inputJson = headExcerpt(
     typeof input === 'string' ? input : stringifyConversationValue(input),
     PAGE_TOOL_BLOCK_LIMIT,
   );
@@ -66,9 +57,9 @@ function toolUseMarker(name: string, input: unknown, reader: Reader): string {
 function formatNodeContent(node: ExportNode, reader: Reader): string {
   const forModel = reader.kind === 'model';
   const text = (raw: string) =>
-    forModel ? truncate(raw, PAGE_TEXT_LIMIT) : raw;
+    forModel ? headExcerpt(raw, PAGE_TEXT_LIMIT) : raw;
   const block = (raw: string) =>
-    forModel ? truncate(raw, PAGE_TOOL_BLOCK_LIMIT) : raw;
+    forModel ? headExcerpt(raw, PAGE_TOOL_BLOCK_LIMIT) : raw;
   switch (node.kind) {
     case 'user-message':
       return node.parts

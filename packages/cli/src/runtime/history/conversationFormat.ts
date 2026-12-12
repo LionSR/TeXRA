@@ -1,5 +1,6 @@
 import {
   formatResultCount,
+  headExcerpt,
   type ExportNode,
 } from '@texra-ai/worldline/schemas';
 import { formatConversationMessage } from '@texra-ai/worldline/host';
@@ -50,16 +51,11 @@ function toConversationPreviewMessage(
     markToolCalls: scope === 'transcript',
   });
   // Only the preview caps each message's length.
-  const truncated =
-    scope === 'preview' && content.length > CONVERSATION_PREVIEW_CONTENT_LIMIT;
-  return {
-    index,
-    role,
-    content: truncated
-      ? `${content.slice(0, CONVERSATION_PREVIEW_CONTENT_LIMIT).trimEnd()}\n...[truncated]`
-      : content,
-    truncated,
-  };
+  const shown =
+    scope === 'preview'
+      ? headExcerpt(content, CONVERSATION_PREVIEW_CONTENT_LIMIT)
+      : content;
+  return { index, role, content: shown, truncated: shown !== content };
 }
 
 export function formatConversation(

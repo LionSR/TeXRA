@@ -40,15 +40,23 @@ Landed in the PR that adds this note, one commit each:
    an Effect, and its value rule (`isEnvFlagValueOn`) is file-local; moving
    the read needs the rule exported in a synchronous form, or the constant
    turned into a value the desktop's runtime serves.
-2. **Seven spellings of "this text was cut"**: `…`, `...`, `[truncated]`,
-   `[cut: N characters in all]`, `(N more characters; …)`,
-   `[line truncated]` and `elidedNote`'s `[... N characters elided ...]`
-   (`packages/harness/src/shared/toolUse.ts`), across the history query
-   views, the executions query action, the transcript's conversation
-   format, the subagent follow-up, the CLI's history preview and approval
-   summaries, and the retry panel. Two of the CLI sites cut with a raw
-   `.slice`, which can split a surrogate pair. Which marker a model reads
-   is model-facing text, so it wants one decision before the sweep.
+2. **One spelling of "this text was cut"** is decided: a text a model or a
+   log reads carries `elidedNote`'s `[... N characters elided ...]`
+   (`packages/harness/src/utils/text/appendTail.ts`, with `headExcerpt`
+   for a head-only cut), and a one-line preview a person reads ends with
+   `truncateWithEllipsis`'s `…`. The history store, the executions query
+   page, the conversation page, the background delivery and the CLI's
+   history preview and approval lines follow it. Left: the log sink's
+   annotation cap (`packages/harness/src/logger/logSink.ts`,
+   `… [truncated]`), which the layer order keeps from importing the text
+   helpers; it wants the note moved below the logger, or the cap moved
+   above it. The subagent follow-up
+   (`packages/harness/src/shared/subagentFollowup.ts`) cuts a child's
+   response by lines and ends with `... N more lines; open the subagent
+   transcript for the full response`, which also says where the rest is;
+   it moves only with a decision on whether a line count or a character
+   count is the unit there. The retry panel is in the app's UI kit, outside
+   that sweep.
 3. **Hashed ids outside `truncatedHexId`**: the service protocol's digest
    (`packages/texra/src/controllers/server/protocol.ts`, `digest12`) and the
    service paths' tag (`packages/texra/src/controllers/server/discovery.ts`)

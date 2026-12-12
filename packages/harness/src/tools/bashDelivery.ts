@@ -13,8 +13,7 @@ import type {
 } from '@shared/schemas';
 import { escapeText } from '@shared/utils/xmlEscape';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { headTail } from '@utils/text/appendTail';
-import { formatCount } from '@utils/text/stringUtils';
+import { elidedNote, headTail } from '@utils/text/appendTail';
 
 /**
  * Max chars a background `bash` run records as `process.output` rows as
@@ -108,11 +107,7 @@ export function bashResultDelivery(
       elided > 0 || head.length + tail.length > BACKGROUND_OUTPUT.tail;
     if (outgrown) {
       if (head) lines.push(`<${name}-head>${escapeText(head)}</${name}-head>`);
-      if (elided > 0) {
-        lines.push(
-          `<${name}-elided>${formatCount(elided)} characters elided</${name}-elided>`,
-        );
-      }
+      if (elided > 0) lines.push(elidedNote(elided, name));
     }
     const excerpt = outgrown ? tail : head + tail;
     const tailLines = outputLines(excerpt);

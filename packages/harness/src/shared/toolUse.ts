@@ -8,7 +8,6 @@ import { Number as Num, Predicate, Record as EffectRecord } from 'effect';
 
 import type { FinishedToolResult, ToolCallLog } from '@shared/schemas';
 import { stringifyPayload } from '@shared/transcript/transcriptText';
-import { formatCount } from '@utils/text/stringUtils';
 
 function trimmed(value: string | undefined): string {
   return value?.trim() ?? '';
@@ -100,12 +99,6 @@ export function toolCallOutput(log: ToolCallLog): {
 
 /** Default `bash` tool timeout (ms) when the model omits `timeout`. */
 export const BASH_TOOL_DEFAULT_TIMEOUT_MS = 120_000;
-
-/** The note an excerpt shows where it left `elided` characters out: of a
- *  tool result, of a command's `stream`, or where a capped process log left
- *  part of a stream out. */
-export const elidedNote = (elided: number, stream?: string): string =>
-  `[... ${formatCount(elided)} characters elided${stream === undefined ? '' : ` from ${stream}`} ...]`;
 
 /**
  * The lines a stored file-viewing call asked for (`read_file`'s `range`, the

@@ -15,7 +15,7 @@ import type {
   HistoryCell,
   HistoryPage,
 } from '@agent/runtime/historyQuery/childSource';
-import { appendHead } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/appendTail';
 import { formatResultCount } from '@utils/text/stringUtils';
 
 const CELL_CHARACTER_LIMIT = 2000;
@@ -23,10 +23,10 @@ const CELL_CHARACTER_LIMIT = 2000;
 function formatCell(cell: HistoryCell): string {
   if (cell === null) return 'NULL';
   const text = String(cell).replaceAll(/\r?\n/g, '\\n').replaceAll('|', '\\|');
-  const head = appendHead('', text, CELL_CHARACTER_LIMIT);
-  return head.length === text.length
+  const excerpt = headExcerpt(text, CELL_CHARACTER_LIMIT);
+  return excerpt === text
     ? text
-    : `${head}… (${text.length - head.length} more characters; select a substr() to read them)`;
+    : `${excerpt} (select a substr() to read them)`;
 }
 
 function formatPage(page: HistoryPage): string {

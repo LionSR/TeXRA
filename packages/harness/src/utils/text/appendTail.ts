@@ -1,3 +1,5 @@
+import { formatCount } from '@utils/text/stringUtils';
+
 /** Append `chunk` to `current` and keep at most `maxChars` UTF-16 code
  *  units, truncating at the head. The cap holds on `current` itself, so an
  *  oversized starting value is trimmed even when `chunk` is empty. */
@@ -97,4 +99,21 @@ export function headTail(budget: {
     },
     read: (): HeadTailText => ({ head, tail, elided }),
   };
+}
+
+/** The note an excerpt shows where it left `elided` characters out: of a
+ *  tool result, of a command's `stream`, or where a capped process log left
+ *  part of a stream out. Every text a model or a log reads that was cut for
+ *  length says so with this note. */
+export const elidedNote = (elided: number, stream?: string): string =>
+  `[... ${formatCount(elided)} characters elided${stream === undefined ? '' : ` from ${stream}`} ...]`;
+
+/** `text` whole when it fits in `maxChars`, else its first `maxChars`
+ *  characters (never half a surrogate pair) followed by the note of how
+ *  many it leaves out, `[... N characters elided ...]`. */
+export function headExcerpt(text: string, maxChars: number): string {
+  const head = appendHead('', text, maxChars);
+  return head.length === text.length
+    ? text
+    : `${head} ${elidedNote(text.length - head.length)}`;
 }
