@@ -16,13 +16,13 @@ import {
 } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
 import type { RunView } from '@shared/session/sessionView';
-import { elidedNote } from '@shared/toolUse';
 import {
   BASH_BACKGROUND_LOG_CAP_CHARS,
   outputLines,
 } from '@tools/bashDelivery';
 import { executed } from '@tools/core/result';
 import type { LineRange } from '@tools/formatting';
+import { elidedNote } from '@utils/text/appendTail';
 import { formatCount, formatResultCount } from '@utils/text/stringUtils';
 import { describeRunNotice, formatRunStatus } from '../executionFormatters';
 

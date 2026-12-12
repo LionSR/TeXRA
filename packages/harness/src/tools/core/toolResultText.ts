@@ -5,8 +5,7 @@
  * evidence, never from the runtime's whole mutation vocabulary.
  */
 import type { ToolResult } from '@shared/schemas';
-import { elidedNote } from '@shared/toolUse';
-import { appendHead, headTail } from '@utils/text/appendTail';
+import { appendHead, elidedNote, headTail } from '@utils/text/appendTail';
 import { formatCount } from '@utils/text/stringUtils';
 
 /** Max character length for tool result text (200KB ~ 50-66k tokens). */

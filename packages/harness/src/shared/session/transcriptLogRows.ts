@@ -11,7 +11,7 @@ import {
   type StreamKind,
   type TraceRowFields,
 } from '@shared/schemas';
-import { elidedNote } from '@shared/toolUse';
+import { elidedNote } from '@utils/text/appendTail';
 import type { StreamingTextRow } from '@shared/transcript/transcriptRow';
 
 import { open, write, type TranscriptUpdate } from './transcriptState';

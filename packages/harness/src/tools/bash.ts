@@ -21,7 +21,7 @@ import {
   launchProcessChild,
   type ProcessTurn,
 } from '@agent/runtime/processRun';
-import { BASH_TOOL_DEFAULT_TIMEOUT_MS, elidedNote } from '@shared/toolUse';
+import { BASH_TOOL_DEFAULT_TIMEOUT_MS } from '@shared/toolUse';
 import {
   processExit,
   ToolError,
@@ -50,7 +50,7 @@ import {
   stripControlCharacters,
 } from '@utils/text/stringUtils';
 import { executeCommand } from '@utils/system/execUtils';
-import { headTail } from '@utils/text/appendTail';
+import { elidedNote, headTail } from '@utils/text/appendTail';
 
 // Local file imports
 import { defineTool } from './core/definition';
