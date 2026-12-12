@@ -50,6 +50,10 @@ Held back: a wire shape and the design-harness scenes change with it
 for the refusal in `2026-12-03-data-shapes-left-open.md` item 4, which kept
 the flag against deriving it in the banner, not against a grouped shape.
 
+Landed 2026-12-12: `missingLatexTools` answers one list of tools per missing
+requirement, and the wire `MissingTool` is that group's `labels` with its
+use; the flag and both regroupings are gone.
+
 ## 4. Smaller, each under five lines
 
 - `LatexToolchainProbe.installed` (`packages/texra/src/latex/latexToolchain.ts`)
