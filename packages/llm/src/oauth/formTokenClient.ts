@@ -7,7 +7,7 @@
  * `oauthRequest.ts`.
  */
 // Third-party imports
-import { Effect, Schema } from 'effect';
+import { Effect, type Schema } from 'effect';
 
 // Local imports
 import {
@@ -21,21 +21,24 @@ import type { SubscriptionTokenResponse } from './subscriptionCoordinator.js';
  * Provider-declared form OAuth endpoint. Data only — no methods.
  * Used for token grants (code exchange + refresh).
  */
-export interface OAuthFormEndpoint<
-  TTokens extends SubscriptionTokenResponse = SubscriptionTokenResponse,
-> {
+export interface OAuthFormEndpoint {
   readonly tokenUrl: string;
   /** The client a grant names when the session carries none of its own. */
   readonly clientId: string;
-  readonly tokenResponseSchema: Schema.Codec<TTokens, unknown>;
+  readonly tokenResponseSchema: Schema.Codec<
+    SubscriptionTokenResponse,
+    unknown
+  >;
   /** Form fields every grant sends, such as an RFC 8707 `resource`. */
   readonly params?: Readonly<Record<string, string>>;
 }
 
 /** One token grant: form POST, ok-status check, schema parse. */
-const tokenGrant = Effect.fn('formTokenClient.tokenGrant')(function* <
-  TTokens extends SubscriptionTokenResponse,
->(endpoint: OAuthFormEndpoint<TTokens>, body: URLSearchParams, label: string) {
+const tokenGrant = Effect.fn('formTokenClient.tokenGrant')(function* (
+  endpoint: OAuthFormEndpoint,
+  body: URLSearchParams,
+  label: string,
+) {
   const response = yield* postOAuthForm(endpoint.tokenUrl, body);
   if (!response.ok) return yield* oauthHttpError(response, label);
   return yield* parseOAuthJson(
@@ -48,8 +51,8 @@ const tokenGrant = Effect.fn('formTokenClient.tokenGrant')(function* <
 /** Exchange an authorization code for tokens (PKCE loopback / device). */
 export const exchangeAuthorizationCode = Effect.fn(
   'formTokenClient.exchangeAuthorizationCode',
-)(function* <TTokens extends SubscriptionTokenResponse>(
-  endpoint: OAuthFormEndpoint<TTokens>,
+)(function* (
+  endpoint: OAuthFormEndpoint,
   params: {
     code: string;
     verifier: string;
@@ -74,8 +77,8 @@ export const exchangeAuthorizationCode = Effect.fn(
 /** Refresh tokens with a refresh_token grant. */
 export const refreshOAuthTokens = Effect.fn(
   'formTokenClient.refreshOAuthTokens',
-)(function* <TTokens extends SubscriptionTokenResponse>(
-  endpoint: OAuthFormEndpoint<TTokens>,
+)(function* (
+  endpoint: OAuthFormEndpoint,
   refreshToken: string,
   clientId: string,
 ) {

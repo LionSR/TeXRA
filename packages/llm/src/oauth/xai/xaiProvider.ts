@@ -75,9 +75,6 @@ const XAI_DEVICE_DEFAULT_INTERVAL_SEC = 5;
 /** Default device-code lifetime when the endpoint omits `expires_in`. */
 const XAI_DEVICE_DEFAULT_EXPIRES_SEC = 5 * 60;
 
-/** RFC 8628 slow_down increment (seconds). */
-const XAI_DEVICE_SLOW_DOWN_INCREMENT_SEC = 5;
-
 /** A positive count of seconds as a number or its text. */
 const PositiveSeconds = Schema.Union([
   Schema.Finite,
@@ -286,7 +283,6 @@ const xaiDeviceGrant = Effect.fn('xai.deviceGrant')(function* (
     poll: pollDeviceToken(device.device_code),
     intervalMs,
     expiresInMs: (device.expires_in ?? XAI_DEVICE_DEFAULT_EXPIRES_SEC) * 1000,
-    slowDownIncrementMs: XAI_DEVICE_SLOW_DOWN_INCREMENT_SEC * 1000,
   });
 });
 
