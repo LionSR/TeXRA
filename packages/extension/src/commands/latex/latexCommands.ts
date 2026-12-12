@@ -1,14 +1,11 @@
 // Third-party imports
-import { Effect, Option, Result } from 'effect';
+import { Effect, Option } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { runGuardedLatexCommand } from '@frontend/editor/activeFileGuards';
-import {
-  showLoggedInfoMessage,
-  showLoggedMessage,
-} from '@frontend/ui/errorHandlingUtils';
+import { showLoggedInfoMessage } from '@frontend/ui/errorHandlingUtils';
 import { quickPick } from '@frontend/ui/dialogs';
 import { withVSCodeProgress } from '@frontend/ui/progress';
 import {
@@ -89,17 +86,9 @@ export function handleIndentCurrentTeX(
         return;
       }
 
-      const success = yield* formatter.run(
-        relativePath,
-        roots.workspace,
-        formatter.configPath,
-      );
-
-      if (success) {
-        yield* showLoggedInfoMessage('Formatted LaTeX file.');
-      } else {
-        yield* showLoggedMessage('Could not format LaTeX file.');
-      }
+      // A run that fails is reported by the guard, with the tool's reason.
+      yield* formatter.run(relativePath, roots.workspace);
+      yield* showLoggedInfoMessage('Formatted LaTeX file.');
     }),
   ).pipe(withLogChannel(CHANNEL));
 }
@@ -152,13 +141,7 @@ export function handleGetTeXCount(
             relativePath,
             countingMode.value,
           );
-
-          if (Result.isFailure(count)) {
-            yield* showLoggedMessage(count.failure);
-            return;
-          }
-
-          const stats = parseTeXCountStats(count.success);
+          const stats = parseTeXCountStats(count);
 
           yield* quickPick(stats, {
             placeHolder: 'Word count results (press Esc to dismiss)',

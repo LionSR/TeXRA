@@ -50,6 +50,6 @@ The subprocess and filesystem code (`texcount.ts`, `latexdiff.ts`,
 
 ## Subdirectories
 
-- **`formatter/`**: `latexindentpt.ts` (`latexindent`) and `texfmt.ts`
-  (`tex-fmt`) backends, `texFormatter.ts` (picks one from the workspace
-  setting), `indentDirectory.ts` (a whole directory).
+- **`formatter/`**: `texFormatter.ts` (the `latexindent` and `tex-fmt`
+  runners, and the one the workspace setting picks), `indentDirectory.ts`
+  (a whole directory).
