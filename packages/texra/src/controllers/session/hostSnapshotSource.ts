@@ -48,7 +48,6 @@ import {
 import { ensureError } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { isPathWithin } from '@texra-ai/worldline/node';
-import { routedApiKeyProvider } from '@texra-ai/llm';
 import type { HttpClient } from 'effect/http';
 import {
   emptyHostSnapshot,
@@ -442,16 +441,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           yield* loadUsage;
         }
       }),
-    );
-    // Any secret written (`credentialChanged`) may change the credential;
-    // only a model-access change changes the models listed, so an OAuth
-    // refresh or a GitHub token reloads no catalog.
-    yield* follow(
-      Stream.filter(
-        yield* subscribeAppSignal('credentialChanged'),
-        ({ key }) => routedApiKeyProvider(key) === undefined,
-      ),
-      loadCredential,
     );
     yield* follow(
       yield* subscribeModelAccessChanges,

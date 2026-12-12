@@ -28,6 +28,7 @@ import { SecretsFailed, type SecretsOperation } from '@texra-ai/llm';
 import { withLogChannel } from '@logger/effectLog';
 import type { PlatformSecrets } from '@platform/secrets';
 import { nodeFileServices } from '@utils/files/fsDurability';
+import { sha256Hex } from '@utils/core/idHash';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { IS_WINDOWS } from '@utils/system/platformPaths';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -42,6 +43,9 @@ const FILE_MODE = 0o600;
 /** This prefix cannot occur in an encoded key: a percent escape has two
  *  hexadecimal digits. */
 const STAGED_PREFIX = '%staged-';
+/** A watcher can see only the temporary directory's name. Identify its
+ *  target without increasing the length of a key's filename. */
+const stagingPrefix = (key: string) => STAGED_PREFIX + sha256Hex(key);
 
 /**
  * Restart schedule for an `fs.watch` stream: up to 5 retries, 1 s doubling,
@@ -159,7 +163,7 @@ export class FileSecrets implements PlatformSecrets {
           mode: DIRECTORY_MODE,
         });
         yield* Effect.acquireUseRelease(
-          fs.makeTempDirectory({ directory, prefix: STAGED_PREFIX }),
+          fs.makeTempDirectory({ directory, prefix: stagingPrefix(key) }),
           (staging) => {
             const staged = path.join(staging, 'value');
             // Write on the destination's filesystem, then replace the key's
@@ -217,12 +221,20 @@ export class FileSecrets implements PlatformSecrets {
       Effect.logWarning(
         `Stopped watching ${directory}: keys another process saves apply here after a restart (${reason})`,
       );
-    const announceAll = storedKeys(directory).pipe(
-      Effect.flatMap((keys) =>
-        Effect.forEach(keys, announce, { discard: true }),
-      ),
-      Effect.catch((error) => Effect.logWarning(error.message)),
-    );
+    const reconcile = (staging?: string) =>
+      storedKeys(directory).pipe(
+        Effect.flatMap((keys) =>
+          Effect.forEach(
+            keys,
+            (key) =>
+              staging === undefined || staging.startsWith(stagingPrefix(key))
+                ? announce(key)
+                : Effect.void,
+            { discard: true },
+          ),
+        ),
+        Effect.catch((error) => Effect.logWarning(error.message)),
+      );
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       yield* fs.makeDirectory(directory, {
@@ -242,22 +254,24 @@ export class FileSecrets implements PlatformSecrets {
             })
             .pipe(
               Stream.mergeEffect(
-                Deferred.await(ready).pipe(Effect.andThen(announceAll)),
+                Deferred.await(ready).pipe(Effect.andThen(reconcile())),
               ),
             );
         }),
       );
       yield* changes.pipe(
         Stream.retry(fileWatchRetrySchedule),
-        Stream.runForEach((event) =>
-          keyFromFileName(directory, path.basename(event.path)).pipe(
+        Stream.runForEach((event) => {
+          const name = path.basename(event.path);
+          return keyFromFileName(directory, name).pipe(
             Effect.flatMap((entry) => {
               if (Result.isSuccess(entry)) return announce(entry.success);
-              // The watcher can report just the staging name, with no key.
-              return entry.failure === 'staged' ? announceAll : Effect.void;
+              // Reporting every key here turns a token rotation into an
+              // unrelated API-key change, which can start another refresh.
+              return entry.failure === 'staged' ? reconcile(name) : Effect.void;
             }),
-          ),
-        ),
+          );
+        }),
       );
     }).pipe(
       Effect.catchCause((cause) => stopped(toErrorMessage(cause))),

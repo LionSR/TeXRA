@@ -308,11 +308,10 @@ export function modelPickerChanges(
 
 /**
  * Subscribes now to each change in this process to what routes a model: a
- * provider's API key written (`credentialChanged`; an OAuth refresh or a
- * GitHub token is not one), or a model-access preference or enabled-model
- * write (`modelAccessChanged`, which every sign-in and sign-out announces
- * after its token write). The stream emits once per change; a caller that
- * loads before reading it misses none.
+ * provider's API key written (`credentialChanged`), or a changed account,
+ * model-access preference or enabled-model write (`modelAccessChanged`).
+ * Token rotation alone changes none of them. A caller that loads before
+ * reading the stream misses no notification.
  */
 export const subscribeModelAccessChanges: Effect.Effect<
   Stream.Stream<void>,

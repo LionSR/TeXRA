@@ -49,29 +49,24 @@ export interface AppSignalPayloads {
    * The same stores hold OAuth tokens and other credentials, so a subscriber filters on `key` and ignores the rest: an
    * OAuth refresh must not repaint the profile tab.
    *
-   * Consumed by: extension and desktop (an `apiKey.*` change repaints the
-   * credential-dependent settings surfaces, and any change reloads the
-   * launcher's credential check and model catalog), the CLI chat
-   * TUI (an `apiKey.*` change re-reads the model route and quota its status
-   * bar shows), and the `ToolAvailability` process service on every
-   * host and the agent package (a key a plugin lists in `reprobeOnSecrets`,
-   * such as the Anthropic key, re-probes each workspace it holds, which the
-   * next step's tool list reads).
+   * The extension and desktop repaint credential-dependent settings on
+   * an API key change. Launchers and the CLI status bar re-read model
+   * access for a provider key. For other writes, `Secrets.announcing`
+   * checks whether the signed-in account changed. `ToolAvailability`
+   * re-probes each workspace when a plugin lists the changed key in
+   * `reprobeOnSecrets`. The next step reads that tool list.
    */
   credentialChanged: { key: string };
 
   /**
-   * A model-access preference was written in this process: a subscription's
-   * preference, the access route picked for a provider, a subscription
-   * sign-out, the enabled models, or a setting whose write re-routes models
-   * (`invalidatesModelOptions`). Keyless on purpose: a listener
-   * re-reads the routes it shows.
+   * A model route or the set of enabled models may have changed.
+   * Each listener re-reads the routes it shows.
    *
-   * Emitted by the app's writers themselves, so no caller announces for
-   * them: a subscription's sign-in, sign-out and preference write, a coding
-   * plan's toggle, and the settings write path for a row that re-routes
-   * models. The enabled-model write is the one still announced by its
-   * caller, the settings view. Consumed by: the CLI chat TUI's status bar,
+   * `Secrets.announcing` reports account changes, including sign-out in
+   * another process. The app announces sign-in, sign-out, subscription
+   * preferences, coding plan toggles and writes to settings marked
+   * `invalidatesModelOptions`. The enabled-model write is announced by
+   * the settings view. Consumed by: the CLI chat TUI's status bar,
    * which re-reads the route and quota it shows, and the extension's and
    * desktop's launchers, which re-read their credential check and model
    * catalog.
