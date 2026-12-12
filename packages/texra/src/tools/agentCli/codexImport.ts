@@ -48,10 +48,8 @@ type PlatformInfo = { pkg: string; triple: string };
 export function importCodexClass() {
   return importForeignSdk({
     load: () => import('@openai/codex-sdk'),
-    notFoundMessage: '@openai/codex-sdk package not found. Reinstall TeXRA.',
     exportName: 'Codex',
     specifier: '@openai/codex-sdk',
-    errorLabel: 'Codex class',
   });
 }
 

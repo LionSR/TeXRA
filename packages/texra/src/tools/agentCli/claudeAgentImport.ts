@@ -47,11 +47,8 @@ import {
 export function importClaudeAgentSdk() {
   return importForeignSdk({
     load: () => import('@anthropic-ai/claude-agent-sdk'),
-    notFoundMessage:
-      '@anthropic-ai/claude-agent-sdk package not found. Reinstall TeXRA.',
     exportName: 'query',
     specifier: '@anthropic-ai/claude-agent-sdk',
-    errorLabel: 'query()',
   });
 }
 
