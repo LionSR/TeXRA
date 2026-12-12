@@ -1,6 +1,6 @@
 {
   "name": "@texra-ai/llm",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "description": "One Effect contract over the OpenAI Responses, Anthropic Messages and Google Interactions wire protocols, with the llm-zoo model catalog",
   "keywords": [
