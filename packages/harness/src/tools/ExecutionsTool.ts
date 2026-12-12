@@ -42,6 +42,7 @@ import {
   serializeFilteredConfig,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { EXECUTIONS_CURRENT_RUN, type ExecutionsPath } from '@shared/toolUse';
 import {
   childRuns,
   type RunView,
@@ -141,14 +142,14 @@ type RouteActions<Target> = {
 
 /** `/executions`, which names no one run. */
 interface ListRoute {
-  readonly path: string;
+  readonly path: ExecutionsPath;
   readonly summary: string;
   readonly kinds?: undefined;
   readonly actions: RouteActions<unknown>;
 }
 /** A path below one run: it serves the runs of its `kinds`. */
 interface RunRoute {
-  readonly path: string;
+  readonly path: ExecutionsPath;
   readonly summary: string;
   readonly kinds: readonly RunDisplayCategory[];
   readonly actions: RouteActions<RunTarget>;
@@ -373,7 +374,10 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
   }
   const handle = handlerFor(route.actions, input.action);
   if (!handle) return yield* actionNotHere(input.action, route.path);
-  const runId = yield* resolveRunId(run.runId, segments[1] ?? 'current');
+  const runId = yield* resolveRunId(
+    run.runId,
+    segments[1] ?? EXECUTIONS_CURRENT_RUN,
+  );
   // A wait reads the run as the wait leaves it, so a run launched here that
   // has not opened yet is waited for rather than refused.
   if (input.action === 'wait')
@@ -396,7 +400,7 @@ function resolveRunId(
   caller: RunId,
   id: string,
 ): Effect.Effect<RunId, ToolError> {
-  if (id === 'current') return Effect.succeed(caller);
+  if (id === EXECUTIONS_CURRENT_RUN) return Effect.succeed(caller);
   if (isRunId(id)) return Effect.succeed(id);
   return Effect.fail(
     new ToolError(`Invalid run ID format: ${id}. Expected hex string.`),
@@ -734,7 +738,7 @@ export const ExecutionsTool = defineTool({
 Paths:
 ${EXECUTION_PATH_LIST}
 
-Use "current" as {id} to access the active run. A path below a run serves only the kinds of run it applies to; the run's summary lists its paths.
+Use "${EXECUTIONS_CURRENT_RUN}" as {id} to access the active run. A path below a run serves only the kinds of run it applies to; the run's summary lists its paths.
 Use offset/limit to paginate the /executions listing or conversation messages (default: offset 0, limit ${EXECUTIONS_DEFAULT_LIMIT}).
 Use view_range: [start, end] to paginate file and background-command output content.
 Use action: "wait" on ${pathsOf('wait')} to wait for a status change instead of polling.

@@ -358,8 +358,9 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
     return () => slashPaletteOpen.set(false);
   }, [showPalette]);
 
-  // reverseSearchOpen lives in foregroundOverlaySlice directly (read via
-  // useSignal above), so only the unmount reset needs an effect here.
+  // `reverseSearchOpen` is a chat-state signal (read via useSignal above)
+  // that Ctrl-R and the search's handlers set, so only the unmount reset
+  // needs an effect here.
   useEffect(() => () => reverseSearchOpenSignal.set(false), []);
 
   // Report the windowed draft height so the row allocator shrinks the

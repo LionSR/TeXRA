@@ -647,8 +647,8 @@ export interface InstallAdvice {
   readonly guide: string;
   /** One shell command over every package the platform's manager
    *  (`PLATFORM_PACKAGE_MANAGER`) has for them ("brew install ghostscript"),
-   *  or null when it has none. A host offers it to copy or run once that
-   *  manager is installed. */
+   *  or null when it has none. A host offers it through
+   *  {@link offeredInstallCommand}. */
   readonly command: string | null;
 }
 
@@ -710,4 +710,16 @@ export function installAdvice(
     `After installing, verify in a new terminal:\n${checks.join('\n')}`,
   );
   return Object.freeze({ guide: sections.join('\n\n'), command });
+}
+
+/**
+ * The install command a host offers to copy or run: the advice's command,
+ * once the package manager it is written for is installed (the host's
+ * `platformManagerInstalled` answer).
+ */
+export function offeredInstallCommand(
+  advice: InstallAdvice | null,
+  managerInstalled: boolean,
+): string | null {
+  return managerInstalled ? (advice?.command ?? null) : null;
 }

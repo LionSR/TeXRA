@@ -4,14 +4,13 @@
 
 import { Effect } from 'effect';
 
+import { providerKeyRows } from '@texra/controllers/settingsView/providerKeyActions';
+
 import {
   AccountAccessForm,
   type AccountAccessFormValue,
 } from '../forms/AccountAccessForm';
-import {
-  loadProviderKeyChoices,
-  ProviderApiKeyForm,
-} from '../forms/ProviderApiKeyForm';
+import { ProviderApiKeyForm } from '../forms/ProviderApiKeyForm';
 import { useAsyncResource } from '../forms/_shared/useAsyncListForm';
 import { modelConnectionNeeded } from '../modelConnection';
 import { setTransientNotice } from '../state/cliState';
@@ -103,7 +102,7 @@ export function modelAccessContribution(): {
     // A failed status read is said in the transcript; the rows then read
     // "Status unavailable".
     const apiKeys = useAsyncResource({
-      load: () => loadProviderKeyChoices(context.stores),
+      load: () => providerKeyRows(context.stores),
       onError: (error) => reportFormError(error),
     });
     return (

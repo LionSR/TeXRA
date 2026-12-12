@@ -21,7 +21,10 @@ import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import type { SelectItem } from '@cli/tui/ui/Select';
 import { tuiUi } from '@cli/chat/tui/hosts/tuiUiHost';
-import { commitProviderKey } from '@texra/controllers/settingsView/providerKeyActions';
+import {
+  commitProviderKey,
+  providerKeyRows,
+} from '@texra/controllers/settingsView/providerKeyActions';
 import { SettingsRequestFailed } from '@texra/controllers/settingsView/settingsHostBindings';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import { applyStateSettingUpdate } from '@texra/controllers/settingsView/stateSettingWrite';
@@ -51,7 +54,6 @@ import {
 } from './_shared/useAsyncListForm';
 import {
   formatProviderApiKeySummary,
-  loadProviderKeyChoices,
   ProviderApiKeyForm,
 } from './ProviderApiKeyForm';
 import { SkillsSettingsForm } from './SkillsSettingsForm';
@@ -417,7 +419,7 @@ export interface CliConfigFormProps {
 export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
   const apiKeys = useAsyncResource({
-    load: () => loadProviderKeyChoices(roots),
+    load: () => providerKeyRows(roots),
     onError: props.onError,
   });
 

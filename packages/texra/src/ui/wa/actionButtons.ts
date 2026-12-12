@@ -24,12 +24,6 @@ type ActionButtonKind =
  */
 type ActionButtonSize = 's' | 'm' | 'l';
 
-const SIZE_CLASS = {
-  s: 'is-size-s',
-  m: 'is-size-m',
-  l: 'is-size-l',
-} as const satisfies Record<ActionButtonSize, string>;
-
 interface ActionButtonSkin {
   readonly className?: string;
   readonly appearance: 'accent' | 'filled' | 'outlined' | 'plain';
@@ -223,7 +217,7 @@ function renderActionButtonParts({
     busy ? 'is-busy' : undefined,
     // Only meaningful on the square icon variant; a labeled button is sized by
     // its text and the shared button height.
-    text || size === undefined ? undefined : SIZE_CLASS[size],
+    text || size === undefined ? undefined : `is-size-${size}`,
     className,
   ]
     .filter(Boolean)
