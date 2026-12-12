@@ -154,9 +154,11 @@ export const TaskStarted = Schema.Struct({
   activation: CommitOrdinalSchema,
 });
 
-/** Why `task.start` or `task.resume` did not reach its run for a reason of
- *  the service's own: it is shutting down, or could not open the project.
- *  The service shows it nowhere: the window that asked presents it. */
+/** Why the service could not answer about a task for a reason of its own:
+ *  it is shutting down, could not open the project, or its store refused a
+ *  read (a `task.start`/`task.resume` that reached no run, a watch, a view,
+ *  a listing, a deletion, or a run's records). The service shows it nowhere:
+ *  the window that asked presents it. */
 export class TaskFailed extends Schema.TaggedError<TaskFailed>()('TaskFailed', {
   message: Schema.String,
 }) {}
@@ -176,13 +178,6 @@ const TaskResumeFailed = Schema.Union([
   ...TaskStartFailed.members,
   ResumeRefused,
 ]);
-
-/** Why a run's records have no answer: the service could not open the
- *  project, or its store refused the read. */
-export class TaskRecordsFailed extends Schema.TaggedError<TaskRecordsFailed>()(
-  'TaskRecordsFailed',
-  { message: Schema.String },
-) {}
 
 /** Why the project's state has no answer: the service could not open the
  *  project, or its store refused the read or the write. */
@@ -238,7 +233,7 @@ export type RecordRpc = {
     `records.${K}`,
     Schema.Struct<typeof recordPayload>,
     (typeof RUN_RECORDS)[K],
-    typeof TaskRecordsFailed
+    typeof TaskFailed
   >;
 }[RecordMember];
 // cast: `Rpc.make` over a computed tag types it `string`; each entry is
@@ -247,7 +242,7 @@ const RECORD_RPCS = Struct.keys(RUN_RECORDS).map((member) =>
   Rpc.make(`records.${member}`, {
     payload: recordPayload,
     success: RUN_RECORDS[member],
-    error: TaskRecordsFailed,
+    error: TaskFailed,
   }),
 ) as ReadonlyArray<RecordRpc>;
 

@@ -45,7 +45,6 @@ import {
   ProjectStateFailed,
   RUN_RECORDS,
   TaskFailed,
-  TaskRecordsFailed,
   TaskStarted,
   TexraRpcs,
   type RecordRpc,
@@ -218,7 +217,7 @@ export const serviceHandlers = (
         Struct.keys(RUN_RECORDS).map((member) => [
           `records.${member}`,
           ({ workspace, runId }: { workspace: string; runId: RunId }) =>
-            over((message) => new TaskRecordsFailed({ message }))(
+            over((message) => new TaskFailed({ message }))(
               workspace,
               (held): Effect.Effect<unknown, Error> =>
                 held.records(runId)[member],
