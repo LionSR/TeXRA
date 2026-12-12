@@ -90,14 +90,6 @@ interface HeldRoot {
   readonly start?: Exit.Exit<Context.Context<LeanServer>, LeanFailed>;
 }
 
-/** A server that did not start, with what to install: a missing toolchain is
- *  the usual cause. */
-const withSetupAdvice = (error: LeanFailed) =>
-  new LeanFailed({
-    message: `${error.message}\n\nInstall elan so that \`lake\` is on PATH (https://leanprover-community.github.io/install/).`,
-    cause: error,
-  });
-
 /** The started server of `held`, if its start succeeded. */
 const startedServer = ({ start }: HeldRoot) =>
   start && Exit.isSuccess(start)
@@ -185,7 +177,17 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     root: string,
     owner: Scope.Scope,
   ) {
-    const server = yield* acquire(root).pipe(Effect.mapError(withSetupAdvice));
+    // A server that did not start says what to install: a missing toolchain
+    // is the usual cause.
+    const server = yield* acquire(root).pipe(
+      Effect.mapError(
+        (error) =>
+          new LeanFailed({
+            message: `${error.message}\n\nInstall elan so that \`lake\` is on PATH (https://leanprover-community.github.io/install/).`,
+            cause: error,
+          }),
+      ),
+    );
     yield* RcMap.getOption(servers.rcMap, root).pipe(Scope.provide(owner));
     return server;
   });
