@@ -135,8 +135,8 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
 
 /**
  * Whether this platform's package manager, the one every install command is
- * written for (`installAdvice`), is installed: the one rule for offering
- * such a command.
+ * written for (`installAdvice`), is installed: what `offeredInstallCommand`
+ * offers a command on.
  */
 export function platformManagerInstalled(appDirs: readonly string[]): boolean {
   return hasPackageManager(

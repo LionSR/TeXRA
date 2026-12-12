@@ -51,6 +51,8 @@ to that PR.
    `installAdvice(...).command` on `platformManagerInstalled`. Same rule,
    same result today; one helper beside `installAdvice` would carry it.
    Small: take it with the next change to either site.
+   Landed 2026-12-12: `offeredInstallCommand` beside `installAdvice`, read
+   by both.
 3. **The extension keeps its own first-run flag** (`WELCOME_SHOWN_KEY`,
    `packages/extension/src/extension.ts`) beside the app's onboarding
    funnel (`packages/texra/src/controllers/onboarding/onboardingFunnel.ts`),

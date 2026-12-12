@@ -25,6 +25,7 @@ import {
   LATEX_RECOMMENDED_SETTINGS,
   LATEX_WORKSHOP_EXT_ID,
   LATEX_WORKSHOP_FEATURES,
+  offeredInstallCommand,
   PLATFORM_PACKAGE_MANAGER,
   type LatexDependency,
   type LatexRecommendedSettingField,
@@ -193,10 +194,10 @@ export class LaTeXTab extends TexraSignalElement {
     const guideText = advice?.guide;
     const detectedPaths = installed ? this.getDetectedPaths(dep) : [];
     const look: StatusLook = { tone: installed ? 'success' : 'danger' };
-    // The command shows once its package manager is installed.
-    const installCmd = this.settings.platformManagerInstalled
-      ? (advice?.command ?? null)
-      : null;
+    const installCmd = offeredInstallCommand(
+      advice,
+      this.settings.platformManagerInstalled,
+    );
 
     let actionSlot: TemplateResult | typeof nothing;
     if (installed) {

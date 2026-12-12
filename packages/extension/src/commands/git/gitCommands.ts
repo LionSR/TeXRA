@@ -19,6 +19,7 @@ import { parseLatexGitUrl, type OverleafRemote } from '@latex/overleafProject';
 import {
   installAdvice,
   LATEX_TOOL_ENTRIES,
+  offeredInstallCommand,
 } from '@texra/shared/constants/latexToolchain';
 import { osPlatformOf } from '@texra/shared/osPlatform';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
@@ -74,14 +75,11 @@ const promptInput = Effect.fn('promptInput')(function* (
 
 const promptGitMissing = Effect.fnUntraced(function* () {
   const platform = osPlatformOf(process.platform);
-  const advice = installAdvice('Git', ['git'], platform);
   const downloadUrl = LATEX_TOOL_ENTRIES.git.install.url?.[platform];
-  // The command is worth offering only where its package manager is
-  // installed.
-  const command =
-    advice.command && platformManagerInstalled((yield* CommandDirs)())
-      ? advice.command
-      : null;
+  const command = offeredInstallCommand(
+    installAdvice('Git', ['git'], platform),
+    platformManagerInstalled((yield* CommandDirs)()),
+  );
   const message = CLONE_COPY.gitMissing(platform);
 
   const actions = [
