@@ -225,19 +225,6 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   align-content: start;
   padding: var(--wa-space-xs);
 }
-.shell-files .desktop-editor-tree-list {
-  display: block;
-  max-height: none;
-  padding: 0;
-  overflow: visible;
-}
-.shell-files .desktop-editor-tree-row {
-  --indent-size: 14px;
-}
-.shell-files .desktop-editor-tree-row::part(item) {
-  min-height: 28px;
-  padding: 0 var(--wa-space-2xs);
-}
 .shell-editor-toolbar {
   display: flex;
   align-items: center;
