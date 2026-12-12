@@ -125,7 +125,9 @@ function describeIndent(result: IndentLatexResult): string {
     case 'formatted':
       return result.failed.length === 0
         ? `Formatted ${result.count} LaTeX files`
-        : `Formatted ${result.count} LaTeX files; ${result.failed.length} could not be formatted: ${result.failed.map(({ file, reason }) => `${path.basename(file)} (${reason})`).join(', ')}`;
+        : // One line per summary: each file's reason by its first line; the
+          // log keeps the whole message.
+          `Formatted ${result.count} LaTeX files; ${result.failed.length} could not be formatted: ${result.failed.map(({ file, reason }) => `${path.basename(file)} (${reason.split('\n', 1)[0]})`).join(', ')}`;
     case 'disabled':
       return 'LaTeX formatting is disabled; the source is left as downloaded';
     case 'missing-config':

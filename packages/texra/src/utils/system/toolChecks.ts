@@ -45,8 +45,9 @@ export class ToolMissing extends Schema.TaggedError<ToolMissing>()(
 }
 
 /** The characters of a failed run's stderr its message shows: the end,
- *  where a tool says why it stopped. */
-const STDERR_TAIL_CHARS = 4000;
+ *  where a tool says why it stopped, short enough that a notification shows
+ *  all of it. The error keeps the whole stderr. */
+const STDERR_TAIL_CHARS = 400;
 
 /**
  * A tool ran and did not succeed: which tool, how it ended (its exit code,
