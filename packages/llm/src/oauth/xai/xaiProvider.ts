@@ -361,7 +361,6 @@ export const xaiPolicy = (
       return {
         accessToken: tokens.access_token,
         refreshToken,
-        idToken: tokens.id_token ?? previous?.idToken,
         expiresAtMs,
         email: idClaims.email ?? accessClaims.email ?? previous?.email,
       };

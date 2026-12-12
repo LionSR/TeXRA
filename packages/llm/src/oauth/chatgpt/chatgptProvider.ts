@@ -370,7 +370,6 @@ export const chatgptPolicy = (
       return {
         accessToken: tokens.access_token,
         refreshToken,
-        idToken: tokens.id_token ?? previous?.idToken,
         expiresAtMs: nowMs + tokens.expires_in * 1000,
         accountId: claims.accountId ?? previous?.accountId,
         email: claims.email ?? previous?.email,
