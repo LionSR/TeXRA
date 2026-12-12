@@ -16,7 +16,7 @@ import { ResponsesWS } from 'openai/resources/responses/ws';
 
 // Local imports - canonical model contract
 import { type Model, type OpenAIResponsesConfiguration } from '../turn.js';
-import { ModelError, authOrRejectionKind } from '../errors.js';
+import { ModelError, sdkModelError } from '../errors.js';
 import { withResponsesContinuation } from './openaiResponsesLower.js';
 import { responseEvents } from './openaiResponsesCodec.js';
 import {
@@ -96,16 +96,21 @@ const connect = Effect.fnUntraced(function* (
         // The SDK's socket error does not carry the HTTP status of a refusal.
         socket.once('unexpected-response', (_request, response) => {
           const status = response.statusCode;
+          const headers = new Headers();
+          for (const [name, value] of Object.entries(response.headers))
+            if (value !== undefined)
+              headers.set(
+                name,
+                Array.isArray(value) ? value.join(', ') : value,
+              );
+          // Read as any refused HTTP request is: its status, the wait the
+          // reply asks for and its word that a retry cannot help.
           fail(
-            new ModelError({
-              kind: authOrRejectionKind(status),
-              message: `The Responses WebSocket handshake was rejected${status === undefined ? '' : ` (${status})`}.`,
-              status,
-              requestId:
-                typeof response.headers['x-request-id'] === 'string'
-                  ? response.headers['x-request-id']
-                  : undefined,
-            }),
+            sdkModelError(
+              undefined,
+              { status, headers, requestId: headers.get('x-request-id') },
+              `The Responses WebSocket handshake was rejected${status === undefined ? '' : ` (${status})`}.`,
+            ),
           );
           response.destroy();
           socket.terminate();
@@ -276,12 +281,11 @@ const connect = Effect.fnUntraced(function* (
               'The Responses connection returned a malformed error.',
               raw,
             );
-            return yield* new ModelError({
-              kind: authOrRejectionKind(rejected.status),
-              message: rejected.error.message,
-              status: rejected.status,
-              cause: rejected.error,
-            });
+            return yield* sdkModelError(
+              rejected.error,
+              { status: rejected.status },
+              rejected.error.message,
+            );
           }
           return raw;
         }),
