@@ -28,6 +28,10 @@ import {
   CliUsageError,
 } from '../runtime/platform/cliContext';
 import { CliExitCode } from '../runtime/platform/exitCodes';
+import {
+  safeTerminalText,
+  visibleControlText,
+} from '../runtime/terminal/terminalText';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import {
   confirmCliQuestion,
@@ -76,32 +80,37 @@ function formatPluginList(plugins: readonly PluginListing[]): string {
   if (plugins.length === 0) {
     return 'No plugins installed. Install one with `texra plugin install <source>`.';
   }
-  return plugins
-    .map((plugin) => {
-      // The words for a plugin's state are the Plugins page's and /plugins'.
-      const row: PluginRow = { kind: 'installed', plugin };
-      const trust = pluginRowTrust(row);
-      const header = [
-        `${plugin.name} (${pluginRowState(row)}${trust === null ? '' : `, ${trust}`})`,
-        plugin.version,
-        plugin.commit
-          ? `${plugin.source} @ ${shortPluginId(plugin.commit)}`
-          : `${plugin.source} (local)`,
-      ]
-        .filter(Boolean)
-        .join('  ');
-      const problem = pluginRowProblem(row);
-      const lines =
-        problem === null ? [header] : [header, `  problem: ${problem}`];
-      if ('problem' in plugin) return lines.join('\n');
-      const unloaded = [...plugin.code, ...plugin.ignored];
-      return [
-        ...lines,
-        `  contains: skills (${plugin.skillCount}), commands (${plugin.commandCount}), agents (${plugin.agentCount}), programs (${plugin.programs.length === 0 ? 'none' : plugin.programs.join(', ')}), MCP servers (${plugin.mcpServers.length === 0 ? 'none' : plugin.mcpServers.join(', ')}), hooks (${plugin.hooks.length}), native code (${plugin.native === null ? 'none' : InstalledPlugins.describeNative(plugin.native.provides)})`,
-        `  not loaded: ${unloaded.length === 0 ? 'none' : unloaded.join(', ')}`,
-      ].join('\n');
-    })
-    .join('\n');
+  // A plugin's version, source and the names it declares are its author's
+  // text: printed as written, a control sequence in one would reach the
+  // terminal.
+  return safeTerminalText(
+    plugins
+      .map((plugin) => {
+        // The words for a plugin's state are the Plugins page's and /plugins'.
+        const row: PluginRow = { kind: 'installed', plugin };
+        const trust = pluginRowTrust(row);
+        const header = [
+          `${plugin.name} (${pluginRowState(row)}${trust === null ? '' : `, ${trust}`})`,
+          plugin.version,
+          plugin.commit
+            ? `${plugin.source} @ ${shortPluginId(plugin.commit)}`
+            : `${plugin.source} (local)`,
+        ]
+          .filter(Boolean)
+          .join('  ');
+        const problem = pluginRowProblem(row);
+        const lines =
+          problem === null ? [header] : [header, `  problem: ${problem}`];
+        if ('problem' in plugin) return lines.join('\n');
+        const unloaded = [...plugin.code, ...plugin.ignored];
+        return [
+          ...lines,
+          `  contains: skills (${plugin.skillCount}), commands (${plugin.commandCount}), agents (${plugin.agentCount}), programs (${plugin.programs.length === 0 ? 'none' : plugin.programs.join(', ')}), MCP servers (${plugin.mcpServers.length === 0 ? 'none' : plugin.mcpServers.join(', ')}), hooks (${plugin.hooks.length}), native code (${plugin.native === null ? 'none' : InstalledPlugins.describeNative(plugin.native.provides)})`,
+          `  not loaded: ${unloaded.length === 0 ? 'none' : unloaded.join(', ')}`,
+        ].join('\n');
+      })
+      .join('\n'),
+  );
 }
 
 function formatPluginUpdate(update: PluginUpdate): string {
@@ -119,7 +128,7 @@ function formatPluginUpdate(update: PluginUpdate): string {
  *  shows the review and asks nothing. */
 const askTrust = (context: CliContext) => (review: PluginTrustRequest) => {
   // The review reads as `texra run`'s prompt for the same request.
-  writeTextStderr(formatPluginTrustSummary(review));
+  writeTextStderr(visibleControlText(formatPluginTrustSummary(review)));
   if (context.mode !== 'interactive') {
     writeTextStderr(
       'Not asked: this run takes no input. Run the command in an interactive terminal to trust it.',
