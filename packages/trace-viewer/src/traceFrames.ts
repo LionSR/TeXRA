@@ -65,8 +65,8 @@ export function traceHost(trace: TraceDocument): HostSnapshot {
  * marker, an empty local snapshot. The trace's host snapshot is its own
  * message ({@link traceHost}). A trace has no tail.
  *
- * `cut` is the scrubber's position: the index of the `run.position` the view is
- * read at, `null` for the whole document. A cut is a commit — the prefix the
+ * `cut` is the scrubber's position: the commit of the `run.position` the view
+ * is read at, `null` for the whole document. A cut is the prefix the
  * live reader would have delivered at that moment — so the phase, the progress
  * counters and the transcript are all the session view's own reading at position k, with
  * no separate rule per tier.
@@ -81,11 +81,10 @@ export function traceFrame(
   subscribe: Subscribe,
   cut: number | null = null,
 ): EventsFrame {
-  const position = cut === null ? undefined : tracePositions(trace)[cut];
   const events =
-    position === undefined
+    cut === null
       ? trace.events
-      : trace.events.filter((event) => event.commit <= position.commit);
+      : trace.events.filter((event) => event.commit <= cut);
   const named = subscribe.aggregates.some(
     (aggregate) => aggregate.id === trace.runId,
   );
