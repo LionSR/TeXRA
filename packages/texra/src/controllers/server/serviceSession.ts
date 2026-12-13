@@ -507,20 +507,12 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
           tools: tools.map((tool) => tool.definition.name),
           message: "The TeXRA service cannot run a window's own tools.",
         });
-  /** `Session.records`: each member its procedure of the service. */
-  const records = (runId: RunId): RunRecords =>
-    // cast: each entry is its member's procedure, whose answer `RUN_RECORDS`
-    // types as that member's.
-    Object.fromEntries(
-      Struct.keys(RUN_RECORDS).map((member) => [
-        member,
-        callService<unknown, TaskFailed, ServiceUnavailable>(
-          link,
-          failedCall,
-          (client) => client[`records.${member}`]({ workspace, runId }),
-        ),
-      ]),
-    ) as unknown as RunRecords;
+  /** One of `Session`'s store reads, answered by the service's session. */
+  const read = <A>(
+    call: (
+      client: ServiceClient,
+    ) => Effect.Effect<A, TaskFailed | RpcClientError.RpcClientError>,
+  ) => callService(link, failedCall, call);
   return {
     roots,
     view: {
@@ -528,18 +520,22 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       changes: view.changes,
       watch,
       read: (runIds) =>
-        callService(link, failedCall, (client) =>
-          client['session.view']({ workspace, runIds }),
-        ),
+        read((client) => client['session.view']({ workspace, runIds })),
     },
-    records,
-    listRuns: callService(link, failedCall, (client) =>
-      client['session.listRuns']({ workspace }),
-    ),
+    // cast: each entry is its member's procedure, whose answer `RUN_RECORDS`
+    // types as that member's.
+    records: (runId) =>
+      Object.fromEntries(
+        Struct.keys(RUN_RECORDS).map((member) => [
+          member,
+          read<unknown>((client) =>
+            client[`records.${member}`]({ workspace, runId }),
+          ),
+        ]),
+      ) as unknown as RunRecords,
+    listRuns: read((client) => client['session.listRuns']({ workspace })),
     deleteRuns: (target) =>
-      callService(link, failedCall, (client) =>
-        client['session.deleteRuns']({ workspace, target }),
-      ),
+      read((client) => client['session.deleteRuns']({ workspace, target })),
     request,
     start: ({ runTools, ...start }) => {
       if (!('config' in start))
