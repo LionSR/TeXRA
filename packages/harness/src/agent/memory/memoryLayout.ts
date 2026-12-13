@@ -141,7 +141,7 @@ export const memorySection = Effect.fn('memory.section')(function* ({
     )
     .join('; ');
   return `<memory>
-You have ${folders.length} folders of Markdown notes that persist across conversations: ${folderSummary}. They are ordinary files outside the workspace, which your file tools read and write by absolute path. Each folder's ${MEMORY_INDEX} is its index, shown below as it reads now, one line per note; the notes themselves are not shown.
+You have ${folders.length} folders of Markdown notes that persist across conversations: ${folderSummary}. They are ordinary files outside the workspace, which your file tools read and write by absolute path. Each folder's current ${MEMORY_INDEX} index is shown below, one line per note. The notes themselves are not shown.
 ${indexes.join('\n')}
 </memory>`;
 });

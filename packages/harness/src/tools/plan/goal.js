@@ -31,7 +31,7 @@ const roundSchema = {
       type: 'string',
       enum: ['continue', 'done', 'needs_user'],
       description:
-        '`done` only once evidence you inspected shows every requirement of the objective holds now; `needs_user` when you cannot go on without the user; `continue` otherwise.',
+        'Use `done` only once evidence you inspected shows every requirement of the objective holds now. Use `needs_user` when you cannot proceed without the user. Otherwise use `continue`.',
     },
     report: {
       type: 'string',
@@ -72,7 +72,7 @@ export const claimSchema = {
       type: 'string',
       enum: ['verified', 'failed', 'unverified'],
       description:
-        '`verified` when your check shows the requirement holds; `failed` when it shows it does not; `unverified` when you could not check it.',
+        'Use `verified` when your check shows the requirement holds, `failed` when it shows it does not, and `unverified` when you could not check it.',
     },
     check: {
       type: 'string',

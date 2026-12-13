@@ -47,16 +47,16 @@ import { nullishWithDefault, optionalInput } from '@tools/core/inputSchema';
 
 const SelfInputSchema = Schema.Struct({
   prompt: Schema.NonEmptyString.annotate({
-    description: 'What this run of you works on.',
+    description: 'The specific task for this child run.',
   }),
   fork: nullishWithDefault(
     Schema.Boolean,
     true,
-    'Continue this conversation as it stood when the script started, with `prompt` added to the message that started it; `false` starts with no earlier conversation. Either way the child is told `prompt` is the one part of the work it does.',
+    'Include conversation history through the triggering message (defaults to `true`). Set `false` to start fresh. Must be `false` inside programs.',
   ),
   schema: optionalInput(
     Schema.Record(Schema.String, Schema.Unknown),
-    'A JSON Schema object: the run finishes by submitting a value of it, returned as `structured`.',
+    'JSON Schema object for the expected output. The run finishes by submitting a value matching this schema, returned as `structured`.',
   ),
   ...CHILD_FIELDS,
 });
@@ -217,9 +217,9 @@ const runSelf = Effect.fn('self.call')(function* (
  */
 function selfTask(prompt: string, forked: boolean): string {
   const context = forked
-    ? 'The request above is the one that script is already carrying out; this run does one part of it, the task below.'
-    : 'It does one part of the work that script is carrying out, the task below.';
-  return `A script of yours started this run of you with self(). ${context} Do only that task, without taking on the rest of the work or starting further self() runs for it, and end with its result.\n\n<task>\n${prompt}\n</task>`;
+    ? 'Your script is already handling the request above.'
+    : 'Your script is handling a larger request.';
+  return `${context} It called self() to delegate the task below. Complete only that task and return the result. Do not start further self() runs for it.\n\n<task>\n${prompt}\n</task>`;
 }
 
 /** The `self` function of a script. */
@@ -233,11 +233,9 @@ export const SelfTool = defineTool({
   // Offered with the script tool: only a script calls it.
   scriptGlobal: { positional: 'prompt', withScript: true },
   returns: ChildResultSchema,
-  description: `Run yourself again on a prompt, as a child of this call, and wait for its result: \`{ response, files, structured?, runId, outcome, cost, spent }\`, as \`agent()\` resolves.
+  description: `Call \`self(prompt, opts)\` inside a script to delegate one part of your work with your instructions and tools. It waits for the result. The default fork includes history through the triggering message. Pass later findings in \`prompt\`. Set \`fork: false\` for a fresh start, required inside programs or when switching to an incompatible model.
 
-Forked (the default), the child continues this conversation as it stood when the script started (the message of the turn that started it, not that turn's work so far), with \`prompt\` added to that message; with \`fork: false\` it starts with no earlier conversation. Either way the child is told \`prompt\` is the one part of the script's work it does, and not to take on the rest. It is you with your tools, and nothing is proposed or approved again. It runs on your model unless \`model\` names another, which is how a different model checks a result with your prompt and tools; a fork takes only a model that can continue this conversation, and a model with another conversation format takes \`fork: false\`.
-
-It rejects with an Error named \`AgentFailed\`, \`TimedOut\` (past \`timeoutMs\`), \`BudgetExceeded\` (the child and the runs it started spent \`maxCostUsd\` before it finished; the cap is read after each reply, so the spend can pass it by the replies then in flight), \`Skipped\` (the user stopped it) or \`ModelUnavailable\`. Call it from a script; called directly, it runs nothing.`,
+The child uses your model unless you specify \`model\`. Failures reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\` or \`ModelUnavailable\`.`,
   schema: SelfInputSchema,
   execute: Effect.fn('SelfTool.execute')(function* (input: SelfInput) {
     return yield* inRunSession((call) =>

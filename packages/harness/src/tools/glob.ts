@@ -21,11 +21,11 @@ import { optionalInput } from './core/inputSchema';
 const GlobInputSchema = Schema.Struct({
   pattern: Schema.NonEmptyString.annotate({
     description:
-      'Glob pattern to match, such as "**/*.md" or "src/**/*.{ts,tsx}". Letter case must match.',
+      'Glob pattern under the search directory, such as "**/*.md" or "src/**/*.{ts,tsx}". Case-sensitive. Use braces for alternatives, not extended glob groups.',
   }),
   path: optionalInput(
     Schema.String,
-    'Directory to search within. Defaults to the workspace root.',
+    'Directory to search. Defaults to the run’s working directory.',
   ),
 });
 

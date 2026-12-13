@@ -115,7 +115,7 @@ export const buildWorkspaceInfoBlock = Effect.fn(function* (
   } else if (wsPath && offered.includes('bash')) {
     // Only a run that can run git is told to check before it does.
     lines.push(
-      'Git: this workspace is not a git work tree, or git could not be checked; confirm a repository exists before running git history or status checks.',
+      'Git: this workspace is not a git work tree, or git could not be checked. Confirm a repository exists before running git history or status checks.',
     );
   }
 

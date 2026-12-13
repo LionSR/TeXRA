@@ -45,7 +45,7 @@ import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { formatResultCount } from '@utils/text/stringUtils';
 
 const NameSchema = Schema.NonEmptyString.annotate({
-  description: 'The installed plugin, by the name `list` answers.',
+  description: 'Name of the installed plugin, as returned by `list`.',
 });
 
 const PluginManagerInputSchema = Schema.Union([
@@ -73,7 +73,8 @@ const PluginManagerInputSchema = Schema.Union([
   }),
   Schema.Struct({
     command: Schema.Literal('disable').annotate({
-      description: 'Stop loading a plugin; it stays installed.',
+      description:
+        'Stop loading a plugin while keeping it installed and trusted.',
     }),
     name: NameSchema,
   }),

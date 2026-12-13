@@ -44,21 +44,21 @@ import { decideDelegation } from './proposalFlow';
 const TaskInputSchema = Schema.Struct({
   prompt: Schema.NonEmptyString.annotate({
     description:
-      'The task, in plain prose, written as the person would ask it. Name the files it concerns and copy every constraint it must follow: it does not see your conversation.',
+      'The task, in plain prose, written as the person would ask it. Name the relevant files and include every constraint it must follow. The task does not see your conversation.',
   }),
   title: optionalInput(
     Schema.NonEmptyString,
-    'A short title for the task, as the person’s task list shows it. Omitted, one is written from the prompt.',
+    'A short title shown in the person’s task list. If omitted, a title is generated from the prompt.',
   ),
   system: optionalInput(
     Schema.NonEmptyString,
-    'The task’s system text, in place of yours: who it is and how it works. Omitted, it starts as you are.',
+    'System prompt replacing yours, defining its role and how it works. If omitted, the task uses your system prompt.',
   ),
   working_directory: CALL_FIELDS.working_directory,
   model: CHILD_FIELDS.model,
   maxCostUsd: optionalInput(
     SpendCapUsdSchema,
-    'A spend cap in USD on the task and every run it starts: once they have spent it, they are stopped.',
+    'Spend cap in USD across the task and all runs it starts. The task and its runs stop once the cap is reached.',
   ),
 });
 type TaskInput = typeof TaskInputSchema.Type;
@@ -155,11 +155,9 @@ export const TaskTool: DefinedTool<TaskInput, PluginToolServices> = defineTool({
   lane: 'own',
   scriptGlobal: { positional: 'prompt' },
   returns: TaskReturnsSchema,
-  description: `Start a new, independent task on a prompt: a top-level conversation like one the person starts, with your tools and, unless you give it another \`system\`, your system text. It sees none of your conversation.
+  description: `Start an independent task and return only its \`{ runId }\`. Replies stay in that task. Use \`agent\` when you need the result, or \`executions\` to inspect, wait for or message a task.
 
-Use it for work that stands on its own and that the person will follow or continue themselves: a second line of work they asked you to open, or something that should go on after this conversation ends. Use \`agent\` for a piece of your own job whose result you need: a task's result is not sent to you.
-
-The call returns \`{ runId }\` as soon as the task exists. It is a task of this project, in your working directory unless you give it another: it asks the person for its own approvals, starting from the ones they have given you, and you can look at it, wait for it or message it with \`executions\`. Stopping you does not stop a task, and its spend is not counted in yours. It cannot be started from a one-shot run, which ends before the task could.`,
+The task inherits your tools and defaults to your working directory and system text, with no conversation history. It handles its own approvals and costs and continues if you stop. Start it from a conversation, outside one-shot runs, programs and background scripts.`,
   schema: TaskInputSchema,
   execute: (input: TaskInput) =>
     inRunSession((call) => taskCall(call, input)).pipe(

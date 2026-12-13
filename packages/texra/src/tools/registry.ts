@@ -244,7 +244,7 @@ const theory: TexraPlugin = texraPlugin({
   // `program` without it reads them here.
   prompt: ({ offered }) =>
     offered.includes('program') && !offered.includes('script')
-      ? `The LaTeX programs \`program\` starts: ${Object.entries(
+      ? `LaTeX programs you can start with the \`program\` tool: ${Object.entries(
           THEORY_PROGRAMS,
         )
           .map(([name, { description }]) => `\`${name}\` (${description})`)

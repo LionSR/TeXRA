@@ -198,11 +198,11 @@ const ClaudeAgentInputSchema = Schema.Struct({
   }),
   model: optionalInput(
     Schema.String,
-    `Claude model reference, optionally with an effort suffix (e.g. 'anthropic/claude-opus-5-5' or 'anthropic/claude-opus-5-5@high'). Any non-retired Anthropic model; current ones: ${CLAUDE_AGENT_MODELS.join(', ')}. Default: ${CLAUDE_AGENT_DEFAULT_MODEL}.`,
+    `Claude model reference, optionally with an effort suffix (e.g. 'anthropic/claude-opus-5-5' or 'anthropic/claude-opus-5-5@high'). Accepts any non-retired Anthropic model, currently ${CLAUDE_AGENT_MODELS.join(', ')}. Defaults to ${CLAUDE_AGENT_DEFAULT_MODEL}.`,
   ),
   effort: optionalInput(
     AgentCliEffortSchema,
-    "Reasoning effort; overrides the model's @effort suffix. A level the model lacks becomes the nearest one it has.",
+    "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
   ),
   session_id: optionalInput(
     Schema.NonEmptyString,
@@ -641,9 +641,9 @@ export const ClaudeAgentTool = defineTool({
     'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
     "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, every permission bypassed under Auto-approve or an all-agent-work grant. " +
     'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude login` OAuth session. ' +
-    'Always async: returns immediately with a run ID; each turn is delivered back as a follow-up message (including the session_id). ' +
+    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
     'Pass session_id on a later call to continue that session with a follow-up, one turn per call. ' +
-    'Set fork_session to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
+    'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
   schema: ClaudeAgentInputSchema,
   command: {
     text: (input: ClaudeAgentInput) => `[${CLAUDE_AGENT_NAME}] ${input.prompt}`,

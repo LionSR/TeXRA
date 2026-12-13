@@ -82,7 +82,7 @@ function retainedDeadline(
 /** The message a `/compact` on an idle run wakes it with (`FollowUpReader.next`);
  *  the compaction at that turn's request boundary consumes the request. */
 export const COMPACTION_REQUEST =
-  'The user requested immediate context compaction. Do not start a new task; continue only far enough for the runtime to process any available context compaction, and do not claim that compaction has completed.';
+  'The user requested immediate context compaction. Do not start a new task. Continue only far enough for the runtime to process any available compaction, and do not claim that compaction has completed.';
 
 /** System prompt used for conversation compaction. */
 const COMPACTION_SYSTEM_PROMPT = `Summarize the conversation below. Preserve:
@@ -100,7 +100,7 @@ Write a structured summary with enough context to continue the task. Output only
 const compactionUserPrompt = (kept: number) =>
   kept === 0
     ? 'Summarize the conversation history above now. Follow the compaction instructions exactly and output only the summary.'
-    : `The conversation above opens with ${formatResultCount(kept, 'earlier summary')}, each marked "${COMPACTION_SUMMARY_PREFIX.trim()}". They stay in the conversation as they are: summarize only what comes after them, and do not repeat what they already say. Follow the compaction instructions exactly and output only the summary.`;
+    : `The conversation above opens with ${formatResultCount(kept, 'earlier summary')}, each marked "${COMPACTION_SUMMARY_PREFIX.trim()}". They remain in the conversation unchanged. Summarize only what follows them, and do not repeat what they already cover. Follow the compaction instructions exactly and output only the summary.`;
 
 /** The share of the threshold a threshold summary leaves as written: the
  *  newest messages, which the model goes on reading whole. */
