@@ -30,7 +30,8 @@ import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { RouteUnavailable } from '@common/errors/agentErrors';
 import { type AppSignals, subscribeAppSignal } from '@platform/appSignals';
 import { AppState } from '@platform/interfaces';
-import { Secrets } from '@platform/secrets';
+import { readSubscriptionStatus, Secrets } from '@platform/secrets';
+import type { SessionPlanRoute } from '@shared/model/subscriptionAuth';
 import { Settings, StateWriteFailed } from '@shared/config/settings';
 import type { SettingsStores } from '@shared/config/settings';
 import {
@@ -90,8 +91,10 @@ const UNAVAILABLE_REASON_BUILDERS: {
 } = {
   'provider-key': undefined,
   'subscription-access': undefined,
-  'needs-sign-in': ({ model }) =>
-    `Sign in to your subscription to use model "${model}".`,
+  'needs-sign-in': ({ model, source }) =>
+    `Sign in to your subscription for ${providerDisplayName(source)} models to use "${model}".`,
+  'session-unreadable': ({ model, source }) =>
+    `Could not read the subscription session for ${providerDisplayName(source)} model "${model}". Check secret storage or sign in again.`,
   'missing-key': ({ model, source }) =>
     `Model "${model}" requires your ${providerDisplayName(source)} API key. Provide it to continue.`,
   'key-unreadable': ({ model, source }) =>
@@ -101,8 +104,6 @@ const UNAVAILABLE_REASON_BUILDERS: {
 /** A provider's key as read: usable, absent, or a store that could not be
  *  read, which is not an absent key. */
 type KeyStatus = boolean | 'unreadable';
-
-type SessionPlan = Extract<ModelRoute, { kind: 'session' }>['plan'];
 
 /** What stage 1 decided for one model, which stage 2 gives its verdict. */
 interface RoutedModel {
@@ -165,7 +166,7 @@ const decideVerdicts = Effect.fn('decideVerdicts')(function* (
   kimiCodeKey: boolean,
 ) {
   const providers = new Set<ApiKeyProviderId>();
-  const plans = new Set<SessionPlan>();
+  const plans = new Set<SessionPlanRoute>();
   for (const { route } of routed.values()) {
     if (route.kind === 'api-key') providers.add(route.provider);
     if (route.kind === 'session') plans.add(route.plan);
@@ -187,7 +188,7 @@ const decideVerdicts = Effect.fn('decideVerdicts')(function* (
             ),
           ),
         );
-  const [keys, signedIn] = yield* Effect.all(
+  const [keys, sessions] = yield* Effect.all(
     [
       Effect.forEach(
         providers,
@@ -198,10 +199,10 @@ const decideVerdicts = Effect.fn('decideVerdicts')(function* (
           ),
         { concurrency: 'unbounded' },
       ),
-      Effect.filter(plans, (plan) =>
-        accounts[plan].getStatus().pipe(
-          Effect.map((status) => status.signedIn),
-          Effect.mapError((error) => RouteUnavailable.ofSession(plan, error)),
+      Effect.forEach(plans, (plan) =>
+        Effect.map(
+          readSubscriptionStatus(accounts, plan),
+          (status) => [plan, status?.signedIn] as const,
         ),
       ),
     ],
@@ -209,7 +210,8 @@ const decideVerdicts = Effect.fn('decideVerdicts')(function* (
   );
 
   const keyStatuses = new Map(keys);
-  const catalog = signedIn.includes('chatgpt-subscription')
+  const signedIn = new Map(sessions);
+  const catalog = signedIn.get('chatgpt-subscription')
     ? yield* accounts.chatgptModels.pipe(
         Effect.mapError((error) =>
           RouteUnavailable.ofSession('chatgpt-subscription', error),
@@ -236,13 +238,18 @@ const decideVerdicts = Effect.fn('decideVerdicts')(function* (
     const config = routeConfig(rawConfig, route);
     let verdict: ModelAvailabilityStatus;
     switch (route.kind) {
-      case 'session':
+      case 'session': {
+        const status = signedIn.get(route.plan);
         verdict = {
-          kind: signedIn.includes(route.plan)
-            ? 'subscription-access'
-            : 'needs-sign-in',
+          kind:
+            status === undefined
+              ? 'session-unreadable'
+              : status
+                ? 'subscription-access'
+                : 'needs-sign-in',
         };
         break;
+      }
       case 'no-api-key':
         verdict = { kind: 'missing-key' };
         break;
@@ -589,9 +596,9 @@ function optionOf(
  * them, a route fact), each model is routed once, then one status is
  * read per other key or session the routes consult; each option is finished
  * purely over them, so the settings pass over every enableable model costs
- * no per-model awaits. Each read fails with its own error: a settings or key
- * read as itself, a subscription session as its route (`RouteUnavailable`,
- * with whether it needs a sign-in). `models`, when given, is honored
+ * no per-model awaits. An unreadable key or session affects only its own
+ * models. Settings failures propagate, as do account catalog authentication
+ * failures (`RouteUnavailable`). `models`, when given, is honored
  * verbatim, one option each, in order. The current ChatGPT account supplies
  * the list of models served by its plan. `stores` are the caller's setting slots (a
  * session's `roots`); provider keys and sign-ins come from the process

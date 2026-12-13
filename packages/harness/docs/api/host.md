@@ -881,9 +881,9 @@ settings every model shares are read once (the Kimi Code key status among
 them, a route fact), each model is routed once, then one status is
 read per other key or session the routes consult; each option is finished
 purely over them, so the settings pass over every enableable model costs
-no per-model awaits. Each read fails with its own error: a settings or key
-read as itself, a subscription session as its route (`RouteUnavailable`,
-with whether it needs a sign-in). `models`, when given, is honored
+no per-model awaits. An unreadable key or session affects only its own
+models. Settings failures propagate, as do account catalog authentication
+failures (`RouteUnavailable`). `models`, when given, is honored
 verbatim, one option each, in order. The current ChatGPT account supplies
 the list of models served by its plan. `stores` are the caller's setting slots (a
 session's `roots`); provider keys and sign-ins come from the process

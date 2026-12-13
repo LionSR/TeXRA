@@ -19,6 +19,7 @@ export const ModelAvailabilityKindSchema = Schema.Literals([
   // which one is the option's `usageRoute`.
   'subscription-access',
   'needs-sign-in',
+  'session-unreadable',
   // The model id survives in a host's enabled-models list but the live
   // registry no longer describes it, so nothing can route a request for it.
   'unknown-model',
@@ -44,6 +45,7 @@ export const MODEL_AVAILABILITY_STATUS = {
   'key-unreadable': { available: false },
   'subscription-access': { available: true },
   'needs-sign-in': { available: false },
+  'session-unreadable': { available: false },
   retired: { available: false },
   unserved: { available: false },
   'unknown-model': { available: false },

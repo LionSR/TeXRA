@@ -21,7 +21,10 @@ import {
   emitAppSignal,
   subscribeAppSignal,
 } from '@platform/appSignals';
-import { SUBSCRIPTION_ROUTES } from '@shared/model/subscriptionAuth';
+import {
+  SUBSCRIPTION_ROUTES,
+  type SessionPlanRoute,
+} from '@shared/model/subscriptionAuth';
 
 /**
  * Provider for secure secret storage (API keys, tokens).
@@ -51,6 +54,24 @@ export interface PlatformSecrets extends CredentialStore {
    */
   listStoredKeys(): Effect.Effect<readonly string[], SecretsFailed>;
 }
+
+/**
+ * A read-only view for the picker and its change feed. An unreadable
+ * session is unknown. Never log the decoder's input, which can include tokens.
+ */
+export const readSubscriptionStatus = (
+  accounts: SubscriptionAccounts['Service'],
+  route: SessionPlanRoute,
+) =>
+  accounts[route]
+    .getStatus()
+    .pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(
+          `Could not read ${route} status (${error._tag}).`,
+        ).pipe(Effect.as(undefined)),
+      ),
+    );
 
 /**
  * The process's secret store as an Effect service, provided once by the composition root through
@@ -103,16 +124,7 @@ export class Secrets extends Context.Service<Secrets, PlatformSecrets>()(
           const writes = yield* subscribeAppSignal('credentialChanged');
           const read = Effect.forEach(
             Object.values(SUBSCRIPTION_ROUTES),
-            (route) =>
-              accounts[route]
-                .getStatus()
-                .pipe(
-                  Effect.catch((error) =>
-                    Effect.logWarning(
-                      `Could not read ${route} status (${error._tag}).`,
-                    ).pipe(Effect.as(undefined)),
-                  ),
-                ),
+            (route) => readSubscriptionStatus(accounts, route),
           );
           const initial = yield* read;
           yield* writes.pipe(
