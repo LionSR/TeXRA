@@ -42,6 +42,7 @@ import { attachCliSessionProgressProjection } from './sessionProgressSubscriptio
 import { createCliRuntimeHost } from './cliPresentationHost';
 import { shouldRenderRunProgress } from './runProgressRenderer';
 import { CliExitCode } from '../platform/exitCodes';
+import { taskCommand } from '../resumeCommand';
 import { writeTextStderr, writeTextStderrAndWait } from '../platform/logSinks';
 import { readCliPluginPins, runOutcomeExitCode } from './terminalStatus';
 import {
@@ -267,7 +268,7 @@ export const executeCliConfig: (
           orElse: () =>
             sayShutdownFailure(
               `Task did not finish stopping within ${Duration.format(Duration.millis(SESSION_CLOSE_DEADLINE_MS))}`,
-              `saved progress for ${runId} is intact; check \`${runContext.commandName} history show ${runId}\` to see if it can be resumed`,
+              `saved progress for ${runId} is intact; check \`${taskCommand(runContext, `history show ${runId}`)}\` to see if it can be resumed`,
             ),
         }),
         Effect.catchCause((cause) =>

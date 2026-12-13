@@ -23,6 +23,7 @@ import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 import type { RunStatusKey } from '@texra/shared/session/runStatusKey';
 
 import { CliUsageError } from './platform/cliContext';
+import { taskCommand, type TaskInvocation } from './resumeCommand';
 import { safeTerminalText } from './terminal/terminalText';
 import {
   historyConversation,
@@ -284,10 +285,13 @@ export function formatCliHistoryText(
 /** A task id this project's store has no run under, for every command and
  *  chat step that looks one up by id: tasks are kept per project, so the
  *  usual cause is the wrong project. */
-export function taskNotFoundText(id: RunId, cwd: string): string {
+export function taskNotFoundText(
+  id: RunId,
+  { commandName, cwd }: TaskInvocation,
+): string {
   return [
     `Task not found in project ${cwd}: ${id}`,
-    'Tasks are scoped by --cwd; use the project from the original task or run `texra history list --cwd <project>`.',
+    `Tasks are scoped by --cwd; use the project from the original task or run \`${commandName} history list --cwd <project>\`.`,
   ].join('\n');
 }
 
@@ -299,7 +303,7 @@ export function taskNotFoundText(id: RunId, cwd: string): string {
 export const readResumeConfig = Effect.fn('cli.readResumeConfig')(function* (
   session: Session,
   id: RunId,
-  cwd: string,
+  invocation: TaskInvocation,
 ) {
   const records = session.records(id);
   const [exists, config] = yield* Effect.all(
@@ -307,10 +311,12 @@ export const readResumeConfig = Effect.fn('cli.readResumeConfig')(function* (
     { concurrency: 2 },
   );
   if (!exists)
-    return yield* new CliUsageError({ message: taskNotFoundText(id, cwd) });
+    return yield* new CliUsageError({
+      message: taskNotFoundText(id, invocation),
+    });
   if (!config)
     return yield* new CliUsageError({
-      message: `Task ${id} has no saved configuration to resume under. Run \`texra history show ${id}\` to inspect it.`,
+      message: `Task ${id} has no saved configuration to resume under. Run \`${taskCommand(invocation, `history show ${id}`)}\` to inspect it.`,
     });
   return config;
 });

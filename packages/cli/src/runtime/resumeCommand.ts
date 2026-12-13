@@ -1,6 +1,7 @@
-// The command that resumes a stored task, as a person pastes it into a
-// shell. Every surface that names it reads it here: the chat's exit hint and
-// status bar, the headless interruption hint and `texra resume`.
+// A command about a stored task, as a person pastes it into a shell. Every
+// surface that names one reads it here: the chat's exit hint and status bar,
+// the headless interruption hint, `texra resume` and each message that
+// points at `history`.
 import { Result } from 'effect';
 import * as CommandLine from 'effect/process/CommandLine';
 
@@ -15,6 +16,10 @@ import type { CliOutputFormat } from '@texra/shared/cliOutputFormat';
 
 import { readCliCwd, type CliContext } from './platform/cliContext';
 
+/** What of this invocation a command about a task repeats: the program's
+ *  name and the project. */
+export type TaskInvocation = Pick<CliContext, 'commandName' | 'cwd'>;
+
 /** What of this invocation the resume command repeats: the program's name,
  *  the project (`--cwd`, when it is not the shell's directory) and the
  *  skill sources (`--source`). */
@@ -25,8 +30,10 @@ export type ResumeInvocation = Pick<
 
 interface ResumeCommandOptions {
   /** The policy in force now: a chat may have changed the one it was
-   *  launched with. */
-  readonly approvalPolicy: ApprovalPolicy;
+   *  launched with. None when the invocation asked for none. */
+  readonly approvalPolicy: ApprovalPolicy | undefined;
+  /** Continue as a new task holding the run's conversation. */
+  readonly fork?: boolean;
   /** A program's resume repeats how its output was asked for. */
   readonly outputFormat?: CliOutputFormat;
   readonly print?: boolean;
@@ -49,17 +56,28 @@ const SHELL_FORMAT = IS_WINDOWS ? 'powershell' : 'posix';
 const shellArgument = (value: string): string =>
   Result.getOrThrow(CommandLine.quote(value, { format: SHELL_FORMAT }));
 
+/**
+ * `words` (`history show <id>`) as a command of this invocation: under the
+ * program's name, and naming the project when it is not the shell's
+ * directory, since a task is found only in its own project.
+ */
+export function taskCommand(invocation: TaskInvocation, words: string): string {
+  const { commandName, cwd } = invocation;
+  const cwdArg = cwd !== shellDirectory() ? ` --cwd ${shellArgument(cwd)}` : '';
+  return `${commandName} ${words}${cwdArg}`;
+}
+
 export function formatResumeCommand(
   invocation: ResumeInvocation,
   runId: string,
   options: ResumeCommandOptions,
 ): string {
-  const { commandName, cwd } = invocation;
-  const cwdArg = cwd !== shellDirectory() ? ` --cwd ${shellArgument(cwd)}` : '';
   const policyFlag =
+    options.approvalPolicy !== undefined &&
     options.approvalPolicy !== APPROVAL_POLICY_DEFAULT
       ? ` --approval-policy ${options.approvalPolicy}`
       : '';
+  const forkFlag = options.fork === true ? ' --fork' : '';
   const outputFormatFlag =
     options.outputFormat && options.outputFormat !== 'text'
       ? ` --output-format ${options.outputFormat}`
@@ -68,7 +86,7 @@ export function formatResumeCommand(
   const sourceFlags = invocation.skillSourcePaths
     .map((source) => ` --source ${shellArgument(source)}`)
     .join('');
-  return `${commandName} resume ${runId}${cwdArg}${policyFlag}${outputFormatFlag}${printFlag}${sourceFlags}`;
+  return `${taskCommand(invocation, `resume ${runId}${forkFlag}`)}${policyFlag}${outputFormatFlag}${printFlag}${sourceFlags}`;
 }
 
 /** Why `run`, when it was launched to run once (a headless `texra run`)
@@ -77,10 +95,11 @@ export function formatResumeCommand(
  *  stopped mid-turn (no outcome yet) still resumes to finish it, and any
  *  other run resumes: both read undefined. */
 export function oneShotResumeNotice(
-  commandName: string,
+  invocation: ResumeInvocation,
   runId: RunId,
   run: Pick<RunView, 'takesFollowUps' | 'outcome'> | undefined,
+  approvalPolicy: ApprovalPolicy | undefined,
 ): string | undefined {
   if (run?.takesFollowUps !== false || run.outcome === null) return undefined;
-  return `Task ${runId} is a one-shot task and cannot accept follow-up messages. View it with \`${commandName} history show ${runId}\`, or fork it with \`${commandName} resume ${runId} --fork\`.`;
+  return `Task ${runId} is a one-shot task and cannot accept follow-up messages. View it with \`${taskCommand(invocation, `history show ${runId}`)}\`, or fork it with \`${formatResumeCommand(invocation, runId, { approvalPolicy, fork: true })}\`.`;
 }

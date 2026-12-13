@@ -38,8 +38,6 @@ import {
   memoryFolders,
   type AppSignal,
   type AppSignalPayloads,
-  type PerKeyLane,
-  withPerKeyLane,
 } from '@texra-ai/worldline/plugins';
 import {
   DISABLED_SKILLS_SETTING,
@@ -270,9 +268,6 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
           );
     };
 
-    // One read-modify-write at a time per list: two switches handled at once
-    // would each read the list without the other's item.
-    const skillListLanes = new Map<string, PerKeyLane>();
     const toggleSkill = (
       key: (
         | typeof DISABLED_SKILLS_SETTING
@@ -287,7 +282,6 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
           : DISABLED_SKILL_SOURCES_SETTING;
       return setSkillEnabled(row, item, enabled, roots).pipe(
         Effect.flatMap((result) => settingWritten(row, result)),
-        withPerKeyLane(skillListLanes, key),
       );
     };
 
