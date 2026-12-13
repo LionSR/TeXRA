@@ -1264,6 +1264,11 @@ Items 2, 5, 12, 15 (both), 19 and 21 are unchanged. Item 20 is closed.
   the first `@` would read the workflow file `texra.yml@x.yml` as
   `texra.yml`; the check refuses what it cannot tell apart, on purpose.
 - **`HttpBody.urlParams` for `postOAuthForm`**: two lines, no fault.
+  Taken up on 2026-12-13 beside the same file's two `Duration.millis`
+  timeouts: `HttpClientRequest.bodyUrlParams` and `acceptJson` also
+  replace the hand-set `Content-Type` and `Accept` headers, so the
+  request's shape is the platform's rather than restated; a sign-in
+  change, left for the owner to merge.
 - **A root-level file named `pdf` read as that type** (`droppedFiles.ts`):
   too rare to carry a rule.
 - **A lone carriage return as a line break in a command's delivery**
