@@ -10,8 +10,8 @@
  * render `message` at their run edge.
  */
 // Third-party imports
-import { Duration, Effect, Schema } from 'effect';
-import { HttpBody, HttpClient, HttpClientRequest } from 'effect/http';
+import { Effect, Schema } from 'effect';
+import { HttpClient, HttpClientRequest } from 'effect/http';
 
 // Local imports
 import { isAuthFailureStatus, toErrorMessage } from '../errors.js';
@@ -66,8 +66,6 @@ interface OAuthResponse {
   readonly text: string;
 }
 
-const REQUEST_TIMEOUT_MS = 30_000;
-
 /**
  * A form-encoded POST that expects a JSON answer, read whole. Fails with
  * {@link OAuthNetworkError} when the request or its body cannot complete
@@ -81,11 +79,9 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
   const networkErrorMessage = `Network error contacting ${url}`;
   return yield* Effect.gen(function* () {
     const response = yield* HttpClient.withScope(client).execute(
-      HttpClientRequest.post(url, { body: HttpBody.raw(body) }).pipe(
-        HttpClientRequest.setHeaders({
-          'Content-Type': 'application/x-www-form-urlencoded',
-          Accept: 'application/json',
-        }),
+      HttpClientRequest.post(url).pipe(
+        HttpClientRequest.bodyUrlParams(body),
+        HttpClientRequest.acceptJson,
       ),
     );
     const text = yield* response.text;
@@ -106,7 +102,7 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
       });
     }),
     Effect.timeoutOrElse({
-      duration: Duration.millis(REQUEST_TIMEOUT_MS),
+      duration: '30 seconds',
       orElse: () =>
         Effect.fail(
           new OAuthNetworkError({
