@@ -46,8 +46,9 @@ export interface SettingsHostBindings {
   /** Open a file to read or edit it. The body reports a failed open, so
    *  the host shows nothing of its own. */
   openPath(filePath: string): HostEffect;
-  /** Show a file or folder in the system file manager. */
-  revealPath(filePath: string): HostEffect;
+  /** Open a folder in the system's file manager, as the window host's
+   *  `openDirectory` does. */
+  openDirectory(directory: string): HostEffect;
   /** Run one subscription's sign-in (`SubscriptionProvider.signIn`) over
    *  this host's prompts and answer the account. The body tells the user how
    *  it ended; a user who backs out of a prompt fails with `Cancelled`,
