@@ -356,7 +356,7 @@ type ModelVerdict =
       readonly availability: ModelAvailabilityKind;
       /** Why it cannot run now, worded as a run would fail; absent when it can. */
       readonly unavailableReason?: string;
-      /** The subscription paying for the next request; absent means own keys. */
+      /** The plan paying for a runnable model, absent for unavailable models and direct keys. */
       readonly usageRoute?: DeclinableUsageRoute;
       /** The registry config as published: what the model is. */
       readonly published: ModelConfig;
@@ -878,8 +878,8 @@ const readMcpConfig: (
 Every visible model's option, in the order they are shown — the one read
 behind every model picker, run-model check and prospective route. The
 settings every model shares are read once (the Kimi Code key status among
-them, a route fact), each model is routed once, then one key status is
-read per other provider the routes consult; each option is finished
+them, a route fact), each model is routed once, then one status is
+read per other key or session the routes consult; each option is finished
 purely over them, so the settings pass over every enableable model costs
 no per-model awaits. Each read fails with its own error: a settings or key
 read as itself, a subscription session as its route (`RouteUnavailable`,

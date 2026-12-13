@@ -18,6 +18,7 @@ export const ModelAvailabilityKindSchema = Schema.Literals([
   // Access through the user's own subscription session (ChatGPT, Grok):
   // which one is the option's `usageRoute`.
   'subscription-access',
+  'needs-sign-in',
   // The model id survives in a host's enabled-models list but the live
   // registry no longer describes it, so nothing can route a request for it.
   'unknown-model',
@@ -42,6 +43,7 @@ export const MODEL_AVAILABILITY_STATUS = {
   'missing-key': { available: false },
   'key-unreadable': { available: false },
   'subscription-access': { available: true },
+  'needs-sign-in': { available: false },
   retired: { available: false },
   unserved: { available: false },
   'unknown-model': { available: false },
