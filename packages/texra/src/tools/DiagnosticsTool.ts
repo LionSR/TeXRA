@@ -89,7 +89,10 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
   input: Extract<DiagnosticsInput, { command: 'list' | 'count' }>,
 ): Effect.fn.Return<ToolResult, ToolError> {
   const { command, path } = input;
-  const diagnosticsPath = (yield* resolveToolPath(call, path)).absolute;
+  const { absolute: diagnosticsPath, display } = yield* resolveToolPath(
+    call,
+    path,
+  );
   if (!linter) {
     return yield* new ToolError(
       'Diagnostics capability unavailable: this session has no diagnostics provider.',
@@ -114,8 +117,9 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
     ),
   );
   const counts = countBySeverity(messages);
-  const header = `${diagnosticsPath}: ${formatCounts(counts)}`;
-  const summary = `Diagnostics ${command} for ${diagnosticsPath}`;
+  // The file as the file tools name it: relative to the workspace.
+  const header = `${display}: ${formatCounts(counts)}`;
+  const summary = `Diagnostics ${command} for ${display}`;
 
   if (command === 'count') return executed(header, summary);
 
@@ -136,7 +140,10 @@ const addCriticism = Effect.fn('DiagnosticsTool.addCriticism')(function* (
     );
   }
 
-  const absolutePath = (yield* resolveToolPath(call, path)).absolute;
+  const { absolute: absolutePath, display } = yield* resolveToolPath(
+    call,
+    path,
+  );
   const accepted = yield* addCriticismSink({
     absolutePath,
     line,
@@ -158,7 +165,7 @@ const addCriticism = Effect.fn('DiagnosticsTool.addCriticism')(function* (
       'Criticism not accepted',
     );
   }
-  const summary = `Added criticism for ${absolutePath}:${line} (S${severity}/C${confidence})`;
+  const summary = `Added criticism for ${display}:${line} (S${severity}/C${confidence})`;
   return executed(summary, summary);
 });
 
