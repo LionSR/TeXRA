@@ -2,16 +2,14 @@
  * The host-neutral bridge owner of a session's webview ports: one
  * `RpcServer` of the session's procedures (`SessionRpcs`) per attached
  * port. The extension attaches its sidebar webview and its editor tab as
- * two ports, the desktop attaches its renderer per open project; each port's
- * frames are cut from the same session graph and each port's transcript set
- * is one member of the union the view sees. What the host renders but does
- * not own rides every port as the `host` snapshot, one level per session
- * that the host's producers write.
+ * two ports, the desktop attaches its renderer per open project. Each port
+ * reads the transcripts it names. The host shares its own snapshot with
+ * every port.
  *
  * Ownership is scoped: `make` builds the bridge in the scope its host
  * holds and closes; `attach` forks a port scope from it, and the port's
- * server runs in that scope, so closing a port releases its transcript set
- * and tells the host before it interrupts the port's calls, and closing the
+ * server runs in that scope. Closing a port tells the host before it
+ * interrupts the port's calls, including its watch. Closing the
  * bridge closes every port the same way. A request's work runs in the
  * bridge's set of requests, not the port's scope, so a `stop` or a decision
  * sent just before a tab closes still completes: closing the bridge waits
@@ -57,7 +55,7 @@ import {
   type SessionWire,
 } from '@texra/shared/session/sessionFrames';
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
-import { frameSubscription } from '@texra/controllers/session/SessionFramer';
+import type { SessionSubscription } from '@texra-ai/worldline/transcript';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import {
   isRequestRejection,
@@ -108,8 +106,7 @@ export interface AttachedPort {
   /** One host action for this port alone (the composer's Send, the
    *  drawer), held until the port's surface takes it. */
   readonly surfaceAction: (action: HostSurfaceAction) => void;
-  /** The port went away: its transcript set leaves the union, the host
-   *  hears it, and its calls are interrupted. A second close is a no-op. */
+  /** Notify the host and interrupt the port's calls. A second close is a no-op. */
   readonly close: Effect.Effect<void>;
 }
 
@@ -223,8 +220,7 @@ export class SessionBridge {
         (client, message) =>
           Effect.sync(() => port.send({ session: this.key, client, message })),
       );
-      // The host releases the port's transcript set and recording before
-      // the server interrupts its calls.
+      // The host releases the port before the server interrupts its calls.
       yield* RpcServer.make(SessionRpcs).pipe(
         Effect.provide(SessionRpcs.toLayer(this.handlers(port.id, entry))),
         Effect.provideService(RpcServer.Protocol, protocol),
@@ -282,10 +278,10 @@ export class SessionBridge {
   private handlers(port: string, entry: PortEntry) {
     const { session, host, handleHostCommand } = this.options;
     return {
-      'session.frames': (subscribe: Parameters<typeof frameSubscription>[1]) =>
-        frameSubscription(session.view, subscribe).pipe(
-          endLogged(`Transcript frames for port ${port} stopped`),
-        ),
+      'session.frames': (subscribe: SessionSubscription) =>
+        session.view
+          .watch(subscribe)
+          .pipe(endLogged(`Transcript frames for port ${port} stopped`)),
       'session.host': () =>
         host.pipe(endLogged(`The host snapshot for port ${port} stopped`)),
       'session.actions': () => Stream.fromQueue(entry.actions),

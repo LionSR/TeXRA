@@ -78,6 +78,16 @@ export const TranscriptSubscriptionSchema = Schema.Struct({
 export type TranscriptSubscription =
   (typeof TranscriptSubscriptionSchema)['Type'];
 
+/** Where a view resumes reading. Each transcript has its own sequence
+ *  position, independent of the session's commit cursor. */
+export const SessionSubscriptionSchema = Schema.Struct({
+  debug: Schema.Boolean,
+  cursor: CommitOrdinalSchema,
+  aggregates: Schema.Array(TranscriptSubscriptionSchema),
+});
+/** The request a session, a service or a renderer makes for view inputs. */
+export type SessionSubscription = typeof SessionSubscriptionSchema.Type;
+
 /**
  * Existence for exactly the scope a finite read checked: a checked
  * aggregate absent from `present` no longer exists. `unreadable` names the

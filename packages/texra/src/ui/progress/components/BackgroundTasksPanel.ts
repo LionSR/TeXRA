@@ -184,47 +184,32 @@ export class BackgroundTasksPanel extends TexraElement {
   /** The clock a running row's elapsed time ticks on. */
   private readonly _ticker = new TickerController(this, 1000);
 
-  private childrenOf(run: RunView): RunView[] {
-    return dispatchedChildren(run, this.view);
-  }
-
-  /** Every run the card lists, nested ones included: its running badge,
-   *  its counts and its since time read this one set, so a listed child
-   *  that finishes while a listed grandchild runs leaves the badge lit and
-   *  the time standing, and a script's children (listed by its stage) count
-   *  nowhere here. */
-  private listedUnder(runs: readonly RunView[]): RunView[] {
-    return runs.flatMap((child) => [
-      child,
-      ...this.listedUnder(this.childrenOf(child)),
-    ]);
-  }
-
-  /** The card's counts over the tree it lists. */
-  private listedRollup(runs: readonly RunView[]): RunView['rollup'] {
-    return rollupOf(runs, (child) => this.listedRollup(this.childrenOf(child)));
-  }
-
   override render(): TemplateResult | typeof nothing {
     const run = this.run;
-    const children = this.childrenOf(run);
+    const children = dispatchedChildren(run, this.view);
     if (children.length === 0) return nothing;
+    const open =
+      this.surface.runs.get(run.id)?.disclosures.get(DISPATCH_GROUP_KEY) !==
+      false;
 
-    // Over the children this card lists, not every descendant the run's
-    // own `rollup` counts: a script's calls are its stage's.
-    const listed = this.listedUnder(children);
-    const rollup = this.listedRollup(children);
-    // A listed run's `approval` bubbles up from anything under it, its
-    // script's calls included: the row to open is the listed one.
+    // Count only the descendants listed here. A script's calls belong to
+    // its stage. The same walk orders the visible rows and finds the first
+    // start still on the clock, even below an already finished parent.
+    const rows: { child: RunView; depth: number }[] = [];
+    let since = Infinity;
+    const visit = (
+      runs: readonly RunView[],
+      depth: number,
+    ): RunView['rollup'] =>
+      rollupOf(runs, (child) => {
+        if (open) rows.push({ child, depth });
+        if (child.runStartedAt !== null)
+          since = Math.min(since, child.runStartedAt);
+        return visit(dispatchedChildren(child, this.view), depth + 1);
+      });
+    const rollup = visit(children, 0);
+    // Approval bubbles through a script's calls to the child to open.
     const approval = children.some((child) => child.approval !== 'none');
-    // When the fan-out began: the earliest descendant still running, over
-    // the set `rollup.running` counts. The session view clears `runStartedAt` on a
-    // terminal status, so a finished fan-out has no start to name and the
-    // line drops.
-    const starts = listed.flatMap(
-      (descendant) => descendant.runStartedAt ?? [],
-    );
-    const since = starts.length > 0 ? Math.min(...starts) : null;
     const counts = nestedCountsLabel(rollup.kinds);
     const summary = html`${waIcon('diagram-project')}
     ${dispatchSummary(counts)}${
@@ -244,16 +229,12 @@ export class BackgroundTasksPanel extends TexraElement {
           >`
         : nothing
     }${
-      since === null
+      since === Infinity
         ? nothing
         : html`<span class="dispatch-since"
             >since ${TIME_OF_DAY.format(new Date(since))}</span
           >`
     }`;
-    const open =
-      this.surface.runs.get(run.id)?.disclosures.get(DISPATCH_GROUP_KEY) !==
-      false;
-
     return html`
       <wa-details
         class="dispatch"
@@ -262,30 +243,23 @@ export class BackgroundTasksPanel extends TexraElement {
         @wa-hide=${this.handleToggle}
       >
         <span slot="summary" class="dispatch-summary">${summary}</span>
-        <div class="task-list" role="list">
-          ${this.renderChildren(children, 0)}
-        </div>
+        ${
+          open
+            ? html`<div class="task-list" role="list">
+                ${repeat(
+                  rows,
+                  ({ child }) => child.id,
+                  ({ child, depth }) => this.renderChildRow(child, depth),
+                )}
+              </div>`
+            : nothing
+        }
       </wa-details>
     `;
   }
 
   private handleToggle(event: Event): void {
     dispatchDisclosureToggle(this, event, this.run.id, DISPATCH_GROUP_KEY);
-  }
-
-  private renderChildren(
-    children: readonly RunView[],
-    depth: number,
-  ): TemplateResult {
-    return html`${repeat(
-      children,
-      (child) => child.id,
-      (child) =>
-        html`${this.renderChildRow(child, depth)}${this.renderChildren(
-          this.childrenOf(child),
-          depth + 1,
-        )}`,
-    )}`;
   }
 
   private renderChildRow(child: RunView, depth: number): TemplateResult {

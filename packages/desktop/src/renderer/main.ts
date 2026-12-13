@@ -324,8 +324,10 @@ function updateShell(next: DesktopShellState): void {
 
 function layoutChanged(session: string): void {
   if (applyingProjectList) return;
-  projectWorkbenches.get(session)?.workbench.syncState();
-  if (session === shell.active) rerenderShell();
+  const project = projectWorkbenches.get(session);
+  project?.workbench.syncState();
+  if (session === shell.active)
+    logsController.setActive(project?.workbench.isVisible('logs') ?? false);
 }
 
 function showTerminalView(): void {
@@ -594,38 +596,6 @@ function shellTemplate(): TemplateResult {
   `;
 }
 
-let surfaceLayoutFrame: number | undefined;
-const surfaceResizeObserver = new ResizeObserver(() => {
-  if (surfaceLayoutFrame !== undefined) return;
-  // Monaco/xterm mutate layout. Run outside ResizeObserver delivery so those
-  // writes cannot feed back into the observer loop in the same frame.
-  surfaceLayoutFrame = requestAnimationFrame(() => {
-    surfaceLayoutFrame = undefined;
-    const project = projectWorkbenches.get(shell.active);
-    if (!project) return;
-    project.workbench.layoutVisibleSurfaces();
-  });
-});
-const observedSurfaces = new Set<Element>();
-
-function observeSurfaceResizes(): void {
-  const surfaces = new Set(
-    document.querySelectorAll(
-      '.shell-project-workbench:not([hidden]) .shell-dock',
-    ),
-  );
-  for (const element of observedSurfaces) {
-    if (surfaces.has(element)) continue;
-    surfaceResizeObserver.unobserve(element);
-    observedSurfaces.delete(element);
-  }
-  for (const element of surfaces) {
-    if (observedSurfaces.has(element)) continue;
-    surfaceResizeObserver.observe(element);
-    observedSurfaces.add(element);
-  }
-}
-
 function rerenderShell(): void {
   shellRenderQueued = false;
   if (applyingProjectList) return;
@@ -658,10 +628,6 @@ function rerenderShell(): void {
         : noWorkspacePlaceholder,
     appRoot,
   );
-  const project = projectWorkbenches.get(shell.active);
-  project?.workbench.syncState();
-  logsController.setActive(project?.workbench.isVisible('logs') ?? false);
-  if (project) observeSurfaceResizes();
 }
 
 function reportRuntimeFailure(error: unknown): void {
@@ -685,7 +651,6 @@ window.addEventListener('unhandledrejection', (event) => {
 
 try {
   injectXtermStyles();
-  logsController.rerenderViewer();
   rerenderShell();
 } catch (error) {
   reportRuntimeFailure(error);
@@ -847,13 +812,12 @@ const routeMessage = createMessageRoutes({
       applyingProjectList = false;
     }
     rerenderShell();
+    // The active dock can restore its layout once its element is in the page.
+    layoutChanged(shell.active);
     // The page shows the open projects: what a test's launch waits for. The
     // page itself loads before the main process has opened them.
     document.body.dataset.desktopReady = 'true';
-    if (previousKey !== message.activeKey) {
-      settingsDialog.remount();
-      currentWorkbench().workbench.layoutVisibleSurfaces();
-    }
+    if (previousKey !== message.activeKey) settingsDialog.remount();
   },
 });
 
@@ -865,13 +829,6 @@ const routeHostMessage = (event: MessageEvent): void =>
   routeMessage(event.data);
 window.addEventListener('message', routeHostMessage);
 resolveDesktopPushes().listening();
-
-window.addEventListener('resize', () => {
-  const project = projectWorkbenches.get(shell.active);
-  if (!project) return;
-  project.workbench.layoutVisibleSurfaces();
-  project.terminalPane.layout();
-});
 
 // =============================================================================
 // Shell events: the identity translation of host-bridge messages
@@ -944,9 +901,6 @@ window.addEventListener(
     // arrives late (a window closed while it starts) would open a session
     // on the disposed runtime.
     window.removeEventListener('message', routeHostMessage);
-    surfaceResizeObserver.disconnect();
-    if (surfaceLayoutFrame !== undefined)
-      cancelAnimationFrame(surfaceLayoutFrame);
     shortcuts.dispose();
     for (const project of projectWorkbenches.values()) project.dispose();
     projectWorkbenches.clear();

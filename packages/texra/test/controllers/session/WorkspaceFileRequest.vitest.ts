@@ -167,6 +167,7 @@ layer(SessionGraph.hosted)('workspaceFile request', (it) => {
           } as unknown as ServiceClient;
           const state = yield* SubscriptionRef.make<Linked>({
             client,
+            lost: Effect.never,
           });
           const write = serviceFileWrite(linkOver(state));
           const onDisk = () =>
@@ -218,7 +219,10 @@ layer(SessionGraph.hosted)('workspaceFile request', (it) => {
                 ),
               ),
           } as unknown as ServiceClient; // cast: as above
-          yield* SubscriptionRef.set(state, { client: cutOff });
+          yield* SubscriptionRef.set(state, {
+            client: cutOff,
+            lost: Effect.never,
+          });
           expect(
             yield* file(
               {

@@ -10,7 +10,6 @@ import {
   Duration,
   Effect,
   Exit,
-  FiberHandle,
   Result,
   Scope,
   Stream,
@@ -354,31 +353,16 @@ export async function runChat(
     title: installTerminalTitleUpdates(context.cwd),
   });
   onChatClose(announceForegroundApprovals());
-  // The runs this terminal paints, watched on the session for as long as
-  // the set holds: the watch keeps their transcripts in the view, and a
-  // new set replaces the watch. The chat's scope ends it.
-  const transcriptWatch = chat.sync(FiberHandle.make<void, never>());
+  // The terminal renders the bound view. Keep its painted runs in that
+  // view for the chat's scope, replacing the set in place on focus changes.
+  const transcripts = chat.sync(runSession.view.subscribe([]));
   let subscribedRuns = '';
   const syncTranscriptSubscriptions = (): void => {
     const ids = paintedRunIds.get();
     const key = ids.join('\0');
     if (key === subscribedRuns) return;
     subscribedRuns = key;
-    const view = runSession.view.current();
-    chat.fork(
-      FiberHandle.run(
-        transcriptWatch,
-        Stream.runDrain(
-          runSession.view.watch(
-            ids.map((id) => ({
-              id: id,
-              fromSeq: 0,
-            })),
-            { cursor: view.cursor, debug: view.debug },
-          ),
-        ),
-      ),
-    );
+    chat.fork(transcripts.set(ids.map((id) => ({ id, fromSeq: 0 }))));
   };
   onChatClose(
     subscribeToSignalChanges([paintedRunIds], syncTranscriptSubscriptions),

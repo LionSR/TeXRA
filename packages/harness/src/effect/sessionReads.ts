@@ -5,7 +5,7 @@
  * the user's run listing and its deletion, and the notices it presents. No
  * row type the run history keeps private and no store facet leaves here.
  */
-import { Array as Arr, Context, Effect, Result, Stream } from 'effect';
+import { Array as Arr, Context, Effect, Result } from 'effect';
 
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@agent/runtime/requests';
@@ -13,15 +13,18 @@ import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { RouteUnavailable } from '@common/errors/agentErrors';
 import type { LiveRun, RunsShape } from '@agent/runtime/runs';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { deriveContinuation } from '@agent/storage/continuation';
+import {
+  continuationOf,
+  deriveContinuation,
+} from '@agent/storage/continuation';
 import { listRuns } from '@agent/storage/runListing';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { agentConfigOf, getRunRecords } from '@agent/storage/runOwnership';
 import {
   listRunWorkspaceFiles,
   readRecordedWorkspaceFiles,
 } from '@agent/storage/runWorkspaceFiles';
 import { SessionRoots } from '@platform/rootedFs';
-import type { RunId, TranscriptSubscription } from '@shared/schemas';
+import type { RunId } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { readCompletedRunConversation } from '@agent/storage/completedRunArchive';
 import { assembleTrace } from '@agent/storage/traceAssembler';
@@ -113,20 +116,13 @@ export function sessionReads(
   /** Reads over this session's services. */
   const read = <A, E>(effect: Effect.Effect<A, E, SessionServices>) =>
     Effect.provide(effect, session);
-  /** One subscription per reader, so no reader disturbs another's set; it
-   *  leaves with the caller's scope. */
-  const subscribe = (set: readonly TranscriptSubscription[]) =>
-    Effect.asVoid(view.subscribe(set));
   return {
     storeMovedAside: log.movedAside,
     view: {
       current: view.current,
       changes: view.changes,
-      watch: (set, from) =>
-        Stream.unwrap(
-          Effect.as(subscribe(set), view.inputs(set, from.cursor, from.debug)),
-        ),
-      subscribe,
+      subscribe: view.subscribe,
+      watch: view.inputs,
       read: view.read,
       head: log.now,
       events: log.tail,
@@ -134,8 +130,18 @@ export function sessionReads(
     records: (runId) => {
       const stored = getRunRecords(runId);
       return {
-        exists: read(stored.exists()),
-        readConfig: read(stored.readConfig()),
+        readSetup: Effect.map(log.facts(runId), (facts) =>
+          facts?.start == null
+            ? null
+            : {
+                config: agentConfigOf(facts),
+                launchedAt: facts.start.at,
+                takesFollowUps: facts.start.takesFollowUps,
+                description: facts.title?.description ?? null,
+                outcome: facts.end?.outcome ?? null,
+                continues: continuationOf(facts).kind === 'checkpoint',
+              },
+        ),
         readReport: read(stored.readReport()),
         readRunEnd: read(stored.readRunEnd()),
         readWorkspaceFiles: readRecordedWorkspaceFiles(runId).pipe(

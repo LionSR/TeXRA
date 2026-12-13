@@ -5,10 +5,8 @@ import { normalizeFilePath } from '@utils/core/pathBasics';
 import type { ExecEnd } from '@utils/system/execUtils';
 
 import { AgentConfigSchema, type AgentConfig } from './agentConfig';
-import { RunIdSchema } from './identifiers';
 import { ModelFailureSchema, modelFailureMessage } from './errors';
 import { RunOutcomeSchema } from './run';
-import { RunIdentitySchema } from './runIdentity';
 import { splitQualifiedName } from './skillName';
 import { TokenUsageStatsSchema } from './usage';
 
@@ -299,38 +297,6 @@ export const RunWorkspaceFileSchema = Schema.Struct({
 });
 /** A workspace file a run edited, as it stands now. */
 export type RunWorkspaceFile = typeof RunWorkspaceFileSchema.Type;
-
-/**
- * A run a person started themselves, as a history list shows it: an agent
- * run with no parent, with its record. Background processes and scripts
- * (`identity.kind`) and the runs an agent spawned, which belong to their
- * parent's transcript, are not listed; a lookup by explicit id reads the
- * run's records instead.
- */
-export const AgentRunListingEntrySchema = Schema.Struct({
-  id: RunIdSchema,
-  timestamp: Schema.String,
-  /** The run's durable outcome (its `run.end`), null while none has landed. */
-  outcome: Schema.NullOr(RunOutcomeSchema),
-  /** AI-generated summary of what the session aimed to accomplish. */
-  description: Schema.optional(Schema.String),
-  /** Whether the run continues in this process (`deriveContinuation`),
-   *  whatever its outcome: `continues` for a finished conversation, which
-   *  takes another message, as for an interrupted run; `finished` for a
-   *  program whose result is in; `blocked` with why its rows cannot be
-   *  continued in this build (they could not be read, an earlier build
-   *  wrote them, or they hold a fact of a plugin this process does not
-   *  load). Ownership and loadability are decided when the run is opened. */
-  continuation: Schema.Union([
-    Schema.Struct({ kind: Schema.Literals(['continues', 'finished']) }),
-    Schema.Struct({ kind: Schema.Literal('blocked'), cause: Schema.String }),
-  ]),
-  /** What the run is: the durable authority, stamped at registration. */
-  identity: RunIdentitySchema.members[0],
-  record: AgentConfigSchema,
-});
-/** A run a person started, as a history list shows it. */
-export type AgentRunListingEntry = typeof AgentRunListingEntrySchema.Type;
 
 /** Canonical workspace paths at the record boundary. */
 export const RunWorkspaceFilesSchema = Schema.Array(Schema.String).pipe(

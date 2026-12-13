@@ -9,7 +9,6 @@ import {
 import { useSignal } from '../state/useSignal';
 import { EntryErrorBoundary } from './EntryErrorBoundary';
 import { LiveTranscriptEntry } from './TranscriptEntry';
-import { pendingTranscriptEntries } from './transcriptEntries';
 import { selectTranscriptEntriesForViewport } from './transcriptViewport';
 import { isWorking } from '@texra-ai/worldline/schemas';
 
@@ -30,15 +29,10 @@ export function ConversationPane({
   const view = useSignal(sessionView());
   const allNotices = useSignal(noticesSignal);
   const stream = runViewOf(view, activeRunId);
-  const merged = conversationRows(stream, allNotices, activeRunId);
-  const displayEntries = pendingTranscriptEntries(
-    merged.rows,
-    merged.finalRows,
-    stream != null && isWorking(stream),
-  );
   const visibleEntries = selectTranscriptEntriesForViewport(
-    displayEntries,
-    Math.max(0, maxRows),
+    conversationRows(stream, allNotices, activeRunId),
+    stream != null && isWorking(stream),
+    maxRows,
     width,
   );
   return (

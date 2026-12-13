@@ -42,7 +42,7 @@ import {
   CliUsageError,
   launchApproval,
 } from '@cli/runtime/platform/cliContext';
-import { readResumeConfig } from '@cli/runtime/history';
+import { readResumeSetup } from '@cli/runtime/history';
 import { resumeRun } from '@texra/controllers/session/runActionPolicy';
 import { createHostRunActions } from '@texra/controllers/session/hostRunActions';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
@@ -460,8 +460,7 @@ export function createChatSessionController(
       const endWithout = (exitCode: CliExitCode) =>
         Effect.sync(() => session.endLaunch(launched, { exitCode }));
       const attemptResume = Effect.gen(function* () {
-        // The durable record carries the config the TUI adopts before the run.
-        const config = yield* readResumeConfig(
+        const setup = yield* readResumeSetup(
           init.runSession,
           id,
           init.invocation,
@@ -471,14 +470,14 @@ export function createChatSessionController(
             (unusable) => Effect.succeed(unusable),
           ),
         );
-        if (config instanceof CliUsageError) {
-          appendLocalErrorTranscript(config.message);
+        if (setup instanceof CliUsageError) {
+          appendLocalErrorTranscript(setup.message);
           yield* endWithout(CliExitCode.Usage);
           return;
         }
         // A program run takes no chat: it resumes beside this one, as
         // `/resume all` resumes it, and joins the agent list.
-        if (programOf(config) !== null) {
+        if (programOf(setup.config) !== null) {
           appendLocalNotice(`Resuming program run ${id}. Tab lists it.`);
           yield* endWithout(CliExitCode.Success);
           // Owned by the process's shutdown scope, as the chat's own
@@ -493,14 +492,10 @@ export function createChatSessionController(
           );
           return;
         }
-        // Read from the log: at startup a service window's own view has
-        // not filled yet. The notice reads listing facts only, so the
-        // listing is read without replaying the run's transcript.
-        const stored = (yield* runSession.view.read([])).runs.get(id);
         const oneShot = oneShotResumeNotice(
           init.invocation,
           id,
-          stored,
+          setup,
           init.approvalPolicy(),
         );
         if (oneShot !== undefined) {
@@ -528,9 +523,9 @@ export function createChatSessionController(
         // is the one asked for, or the parent that owns it.
         const adoptedConfig =
           run.runId === id
-            ? config
-            : yield* init.runSession.records(run.runId).readConfig;
-        if (adoptedConfig === null)
+            ? setup.config
+            : (yield* init.runSession.records(run.runId).readSetup)?.config;
+        if (!adoptedConfig)
           return yield* new Rejected({
             reason: `Run ${run.runId} has no configuration to resume`,
           });
@@ -573,7 +568,7 @@ export function createChatSessionController(
    *  chat's model and settings may not be the run's. */
   const adoptRunRecord = (runId: RunId) =>
     Effect.gen(function* () {
-      const config = yield* init.runSession.records(runId).readConfig;
+      const config = (yield* init.runSession.records(runId).readSetup)?.config;
       if (!config)
         return yield* new Rejected({
           reason: 'it has no stored configuration',

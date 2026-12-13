@@ -85,85 +85,32 @@ export function isRenderableTranscriptEntry(row: TranscriptRow): boolean {
   return !paintsNothing(stripVTControlCharacters(transcriptRowHeadline(row)));
 }
 
-/** Whether the row at `index` is inside the session view's final prefix
- *  (`transcript.finalRows`), the one rule for what append-only
- *  scrollback may print. */
-function isFinalizedTranscriptRow(index: number, finalRows: number): boolean {
-  return index < finalRows;
-}
-
-/** Callers gate on {@link isRenderableTranscriptEntry} before asking. */
-function userPromptAwaitsLiveContinuation(
+/** The final prefix goes to scrollback, except a prompt still waiting for
+ *  its first visible continuation. Only the last renderable row can be
+ *  that prompt, even when trailing control sequences paint nothing. */
+export function scrollbackEnd(
   rows: readonly TranscriptRow[],
-  index: number,
+  from: number,
+  finalRows: number,
   working: boolean,
-): boolean {
-  const row = rows[index];
-  if (row?.kind !== 'user' || !working) return false;
-  return !rows.some(
-    (later, laterIndex) =>
-      laterIndex > index && isRenderableTranscriptEntry(later),
-  );
+): number {
+  const end = Math.min(finalRows, rows.length);
+  if (from >= end) return from;
+  if (!working) return end;
+  const last = rows.findLastIndex(isRenderableTranscriptEntry);
+  return last >= from && last < end && rows[last].kind === 'user' ? last : end;
 }
 
-/**
- * The final rows from `from` on that scrollback prints, in the session
- * view's own order (its `finalRows` prefix is print order), and how far the
- * walk got: past every row printed or passed over, stopping at the end of the
- * final prefix or at a user prompt still waiting for its live continuation,
- * which the next walk starts from.
- */
+/** The new rows for append-only scrollback and the position to resume at. */
 export function printableFinalRows(
   rows: readonly TranscriptRow[],
   from: number,
   finalRows: number,
   working: boolean,
 ): { readonly rows: readonly TranscriptRow[]; readonly through: number } {
-  const printable: TranscriptRow[] = [];
-  let through = from;
-  for (; through < Math.min(finalRows, rows.length); through += 1) {
-    const row = rows[through];
-    if (!isRenderableTranscriptEntry(row)) continue;
-    if (userPromptAwaitsLiveContinuation(rows, through, working)) break;
-    printable.push(row);
-  }
-  return { rows: printable, through };
-}
-
-/**
- * Non-finalized entries in original stream order — the live pane's rows. The
- * renderer must walk this list (rather than rendering tool rows and the live
- * assistant as separate buckets) so that text emitted before a tool call
- * appears above the tool row instead of below it. Tool entries defer
- * finalization until the stream itself finalizes — promoting them earlier
- * would let a fast tool jump ahead of still-streaming assistant text in
- * `<Static>` scrollback, where insertion order is fixed. The complement (the
- * final prefix) is {@link printableFinalRows}.
- */
-export function pendingTranscriptEntries(
-  entries: readonly TranscriptRow[],
-  finalRows: number,
-  working: boolean,
-): TranscriptRow[] {
-  const showLiveAssistant = working;
-  const pending: TranscriptRow[] = [];
-  for (const [index, entry] of entries.entries()) {
-    if (!isRenderableTranscriptEntry(entry)) continue;
-    if (userPromptAwaitsLiveContinuation(entries, index, working)) {
-      pending.push(entry);
-      continue;
-    }
-    // The final prefix is scrollback's; everything past it is live, and a
-    // row behind an unfinished one stays visible here rather than vanishing
-    // between the two panes.
-    if (isFinalizedTranscriptRow(index, finalRows)) continue;
-    if (
-      (entry.kind === 'assistant' || entry.kind === 'log') &&
-      !showLiveAssistant
-    ) {
-      continue;
-    }
-    pending.push(entry);
-  }
-  return pending;
+  const through = scrollbackEnd(rows, from, finalRows, working);
+  return {
+    rows: rows.slice(from, through).filter(isRenderableTranscriptEntry),
+    through,
+  };
 }

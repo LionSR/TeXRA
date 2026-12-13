@@ -42,7 +42,10 @@
 
 // A session's view across a process boundary: built from the inputs the
 // caller's transport serves.
-export { RemoteSessionView } from '@shared/session/sessionViewService';
+export {
+  RemoteSessionView,
+  sessionViews,
+} from '@shared/session/sessionViewService';
 export type {
   SubscribeTranscripts,
   TranscriptInterest,
@@ -51,9 +54,11 @@ export { SessionInputs } from '@shared/session/sessionInputs';
 export {
   CommitOrdinalSchema,
   DisplayRowSchema,
+  SessionSubscriptionSchema,
   SessionViewInputSchema,
   TranscriptSubscriptionSchema,
   type CommitOrdinal,
+  type SessionSubscription,
   type SessionViewInput,
   type TranscriptSubscription,
 } from '@shared/schemas';

@@ -131,22 +131,18 @@ export const attachWindowHost = Effect.fn('server.attachWindowHost')(function* (
   // which.
   const attached = yield* Deferred.make<void>();
   yield* Effect.forkScoped(
-    link.client.changes.pipe(
-      Stream.switchMap((client) =>
-        client === null
-          ? Stream.empty
-          : Stream.fromEffectDrain(
-              attachTo(client, workspace, host, focused, attached),
-            ),
+    Stream.runForEach(link.connections, ({ client, lost }) =>
+      Effect.raceFirst(
+        attachTo(client, workspace, host, focused, attached),
+        lost,
       ),
-      Stream.runDrain,
     ),
   );
   // A lasting rejection also releases the caller. The window already
   // displays the link's current reason, including any later recovery.
   yield* Effect.raceFirst(
     Deferred.await(attached),
-    link.state.changes.pipe(
+    link.changes.pipe(
       Stream.filter((state) => 'away' in state && state.lasting),
       Stream.runHead,
       Effect.asVoid,

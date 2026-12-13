@@ -46,7 +46,6 @@ import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 import { editedProposal, proposalApproval } from './proposalEdit';
 import {
   installWebviewTransport,
-  transcriptAggregates,
   type WebviewTransport,
 } from './sessionTransport';
 import type {
@@ -116,7 +115,6 @@ export function createSessionSurfaces(options: {
   const transport = installWebviewTransport(options.post);
   interface Held extends SessionSurface {
     readonly persisted: PersistedState<typeof PersistedSurfaceSchema.Type>;
-    subscribedTranscript: string;
     unsubscribe(): void;
   }
   const held = new Map<string, Held>();
@@ -124,30 +122,6 @@ export function createSessionSurfaces(options: {
   const notify = () => {
     for (const listener of [...listeners]) listener();
   };
-
-  /** The transcript subscription follows the shown run. */
-  function transcriptTier(entry: Held): {
-    transcript: string;
-    aggregates: ReturnType<typeof transcriptAggregates>;
-  } {
-    const view = entry.view$.get();
-    const aggregates = transcriptAggregates(
-      view,
-      shownRun(entry.surface$.get()),
-    );
-    return {
-      transcript: aggregates.map((aggregate) => aggregate.id).join('/'),
-      aggregates,
-    };
-  }
-
-  /** Name the tier's transcripts to the session's view whenever the tier
-   *  moves; a session opens naming none. */
-  function subscribeTranscript(entry: Held): void {
-    const { transcript, aggregates } = transcriptTier(entry);
-    entry.subscribedTranscript = transcript;
-    transport.subscribe(entry.key, aggregates);
-  }
 
   function setSurface(entry: Held, next: Surface): void {
     if (next === entry.surface$.get()) return;
@@ -160,13 +134,14 @@ export function createSessionSurfaces(options: {
   }
 
   function open(key: string): void {
-    const session = transport.open(key);
     const persisted = new PersistedState(
       options.storage,
       `surface:${key}`,
       PersistedSurfaceSchema,
     );
     const surface$ = signal<Surface>(loadSurface(key, persisted.getState()));
+    let subscribed = shownRun(surface$.get());
+    const session = transport.open(key, subscribed);
     // The ref's initial value precedes listing replay. Only subsequent
     // publications have complete membership and can authorize pruning.
     const beforeReplay = session.view$.get();
@@ -176,7 +151,6 @@ export function createSessionSurfaces(options: {
       surface$,
       host$: session.host$,
       persisted,
-      subscribedTranscript: '',
       unsubscribe: () => undefined,
     };
     // The per-run maps drop what the view no longer holds, the
@@ -191,8 +165,10 @@ export function createSessionSurfaces(options: {
         if (view !== beforeReplay) next = pruneSurface(next, view);
         if (host) next = reconcileLaunch(next, host);
         setSurface(entry, next);
-        if (transcriptTier(entry).transcript !== entry.subscribedTranscript) {
-          subscribeTranscript(entry);
+        const selected = shownRun(next);
+        if (selected !== subscribed) {
+          subscribed = selected;
+          transport.subscribe(key, selected);
         }
         notify();
       },

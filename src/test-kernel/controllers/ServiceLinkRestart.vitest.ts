@@ -109,13 +109,13 @@ describe('linkService', () => {
             Effect.andThen(TestClock.withLive(Effect.sleep('5 millis'))),
             Effect.repeat({ times: 99 }),
             Effect.raceFirst(
-              link.state.changes.pipe(
+              link.changes.pipe(
                 Stream.filter((state) => 'away' in state && state.lasting),
                 Stream.runHead,
               ),
             ),
           );
-          const state = yield* link.state.get;
+          const state = yield* link.get;
           expect(state).toMatchObject({
             client: null,
             lasting: true,
@@ -166,13 +166,13 @@ describe('linkService', () => {
             Effect.andThen(TestClock.withLive(Effect.sleep('2 millis'))),
             Effect.repeat({ times: 7200 }),
             Effect.raceFirst(
-              link.state.changes.pipe(
+              link.changes.pipe(
                 Stream.filter((state) => 'away' in state && state.lasting),
                 Stream.runHead,
               ),
             ),
           );
-          const state = yield* link.state.get;
+          const state = yield* link.get;
           const { log } = servicePaths(storageRoot);
           expect(starts).toBe(3);
           expect(state).toStrictEqual({

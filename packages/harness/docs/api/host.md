@@ -943,15 +943,8 @@ up to each stream's final text.
 ```ts
 function replayTrace<E>(
   session: {
-    /** Ordered view inputs for one reader: a session handle's, or a
-     *  `Session.view.watch` with its arguments spread. */
-    readonly view: {
-      readonly inputs: (
-        set: readonly TranscriptSubscription[],
-        fromCommit: CommitOrdinal,
-        debug: boolean,
-      ) => Stream.Stream<readonly SessionViewInput[]>;
-    };
+    /** The reader of this run's own history. */
+    readonly inputs: Context.Service.Shape<typeof SessionInputs>['read'];
     /** `finished`: the view applied every write committed so far; `now()`:
      *  the head. */
     readonly log: {

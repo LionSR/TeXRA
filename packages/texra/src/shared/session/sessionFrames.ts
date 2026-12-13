@@ -7,12 +7,8 @@
  * `SessionRpcs` are the procedures a host's bridge serves per port
  * (`SessionBridge`) and a frontend calls (`sessionTransport.ts`):
  *
- * - `session.frames`: the session's view inputs from a cursor, with the
- *   transcripts named, as the runtime's reader orders them
- *   (`Session.view.watch`): a replay whole, then each tail read, each input
- *   one `EventsFrame`; the receiver puts the reads back together
- *   ({@link readsOf}). A new transcript set is a new call; the frontend's
- *   view interrupts the old one.
+ * - `session.frames`: one complete read per result. The host forwards
+ *   `Session.view.watch` directly. A new transcript set replaces the call.
  * - `session.host`: what the host renders but does not own, each time its
  *   producers write it.
  * - `session.actions`: the host acting on state the surface owns (the
@@ -26,7 +22,7 @@
  * frontend instance that sent or is answered, and one of `rpc`'s own
  * messages.
  */
-import { Schema, Stream } from 'effect';
+import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
 import {
@@ -38,8 +34,7 @@ import {
 import {
   CommitOrdinalSchema,
   SessionViewInputSchema,
-  TranscriptSubscriptionSchema,
-  type SessionViewInput,
+  SessionSubscriptionSchema,
 } from '@texra-ai/worldline/transcript';
 import {
   RpcClientMessageSchema,
@@ -49,52 +44,6 @@ import { BridgeErrorSchema } from './bridgeErrors';
 import { HostCommandSchema } from './hostRequest';
 import { HostSnapshotSchema } from './hostSnapshot';
 import { LaunchPatchSchema } from './surface';
-
-/** What a frontend asks frames for: from where its view stands. */
-export const SubscribeSchema = Schema.Struct({
-  /** The policy of the frontend's currently published view. */
-  debug: Schema.Boolean,
-  /** 0 on a cold mount; the view's cursor on a resubscribe. */
-  cursor: CommitOrdinalSchema,
-  /** The transcripts asked for: each `fromSeq` is the view's
-   *  `transcriptSeq` entry, 0 when it holds none, never the cursor. */
-  aggregates: Schema.Array(TranscriptSubscriptionSchema),
-});
-export type Subscribe = typeof SubscribeSchema.Type;
-
-/** The view inputs a subscription delivers together. */
-export const EventsFrameSchema = Schema.Struct({
-  /** The commit the reader had drained when it cut this frame. */
-  cursor: CommitOrdinalSchema,
-  inputs: Schema.Array(SessionViewInputSchema),
-});
-export type EventsFrame = typeof EventsFrameSchema.Type;
-
-/**
- * The reader's reads from a subscription's frames: inputs are held until the
- * marker that closes a read (`replay.complete` after the replay, `drained`
- * after each tail read) and released together. The sender writes one input
- * per frame so a long replay keeps the connection alive, but the view must
- * apply a read whole: a replay applied input by input publishes the listing
- * (a run's end included) before the run's transcript, and a reader that
- * stops on the run's outcome would stop with nothing. A read cut off before
- * its marker is never released, as the reader's own batches never are.
- */
-export const readsOf = <E, R>(
-  frames: Stream.Stream<EventsFrame, E, R>,
-): Stream.Stream<readonly SessionViewInput[], E, R> =>
-  frames.pipe(
-    Stream.mapAccum(
-      (): SessionViewInput[] => [],
-      (held, frame): readonly [SessionViewInput[], SessionViewInput[][]] => {
-        held.push(...frame.inputs);
-        const last = held.at(-1);
-        return last?._tag === 'replay.complete' || last?._tag === 'drained'
-          ? [[], [held]]
-          : [held, []];
-      },
-    ),
-  );
 
 /** What the host answers a `host.request` with: the pickers and
  *  the drop return the paths they accepted, a polish returns its text, a
@@ -162,8 +111,8 @@ export type HostSurfaceAction = typeof HostSurfaceActionSchema.Type;
 /** The procedures of one session's connection, served by the host. */
 export const SessionRpcs = RpcGroup.make(
   Rpc.make('session.frames', {
-    payload: SubscribeSchema,
-    success: EventsFrameSchema,
+    payload: SessionSubscriptionSchema,
+    success: Schema.Array(SessionViewInputSchema),
     stream: true,
   }),
   Rpc.make('session.host', { success: HostSnapshotSchema, stream: true }),

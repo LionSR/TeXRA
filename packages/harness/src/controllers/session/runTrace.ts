@@ -6,7 +6,14 @@
  * publishes it (`committed`). The trace's one read side is those rows and that text
  * read back (`replayTrace`).
  */
-import { Effect, Scheduler, Stream, Struct, SubscriptionRef } from 'effect';
+import {
+  type Context,
+  Effect,
+  Scheduler,
+  Stream,
+  Struct,
+  SubscriptionRef,
+} from 'effect';
 
 import { runEventDraft } from '@agent/trace/TraceEmitter';
 import { writeLogLine } from '@logger/logSink';
@@ -19,11 +26,11 @@ import {
   type SessionRow,
   type SessionViewInput,
   type TextChunk,
-  type TranscriptSubscription,
   TRACE_ROW_TYPES,
 } from '@shared/schemas';
 import { boundsLifecycle } from '@shared/session/runFacts';
 import { closesRunWindow } from '@shared/session/runRowReads';
+import type { SessionInputs } from '@shared/session/sessionInputs';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import type {
   SessionLogShape,
@@ -204,15 +211,8 @@ const ENVELOPE = ['aggregateId', 'seq', 'commit', 'at'] as const;
  */
 export function replayTrace<E>(
   session: {
-    /** Ordered view inputs for one reader: a session handle's, or a
-     *  `Session.view.watch` with its arguments spread. */
-    readonly view: {
-      readonly inputs: (
-        set: readonly TranscriptSubscription[],
-        fromCommit: CommitOrdinal,
-        debug: boolean,
-      ) => Stream.Stream<readonly SessionViewInput[]>;
-    };
+    /** The reader of this run's own history. */
+    readonly inputs: Context.Service.Shape<typeof SessionInputs>['read'];
     /** `finished`: the view applied every write committed so far; `now()`:
      *  the head. */
     readonly log: {
@@ -326,26 +326,28 @@ export function replayTrace<E>(
     Effect.andThen(Effect.sync(session.log.now)),
   );
   return Stream.suspend(() =>
-    session.view.inputs([{ id, fromSeq: 0 }], 0, false).pipe(
-      Stream.merge(Stream.fromEffect(over)),
-      Stream.mapAccum(
-        (): Reading => ({
-          history: [],
-          seq: -1,
-          kinds: new Set(),
-          text: new Map(),
-          drainedTo: -1,
-          endAt: null,
-          ended: false,
-        }),
-        (reading, next) => {
-          const events = take(reading, next);
-          return [reading, [{ events, last: done(reading) }]] as const;
-        },
+    session
+      .inputs({ aggregates: [{ id, fromSeq: 0 }], cursor: 0, debug: false })
+      .pipe(
+        Stream.merge(Stream.fromEffect(over)),
+        Stream.mapAccum(
+          (): Reading => ({
+            history: [],
+            seq: -1,
+            kinds: new Set(),
+            text: new Map(),
+            drainedTo: -1,
+            endAt: null,
+            ended: false,
+          }),
+          (reading, next) => {
+            const events = take(reading, next);
+            return [reading, [{ events, last: done(reading) }]] as const;
+          },
+        ),
+        Stream.takeUntil((read) => read.last),
+        Stream.flatMap((read) => Stream.fromIterable(read.events)),
+        Stream.onEnd(result),
       ),
-      Stream.takeUntil((read) => read.last),
-      Stream.flatMap((read) => Stream.fromIterable(read.events)),
-      Stream.onEnd(result),
-    ),
   );
 }

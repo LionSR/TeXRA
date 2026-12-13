@@ -140,15 +140,6 @@ export function createProjectWorkbench(options: {
   /** Each editor tab's pane, by tab id. */
   const editors = new Map<string, ReturnType<typeof createEditorPane>>();
   let currentTheme: Theme | undefined;
-  function editorFor(tabId: string, target: string) {
-    let editor = editors.get(tabId);
-    if (!editor) {
-      editor = createEditorPane(surfaces.runtime, target, editorCallbacks);
-      if (currentTheme) editor.setTheme(currentTheme);
-      editors.set(tabId, editor);
-    }
-    return editor;
-  }
   function openDocument(target: string): void {
     const id = workbenchTabId('editor', target);
     // An already active tab emits no activation event. Explicitly reopening it
@@ -212,13 +203,31 @@ export function createProjectWorkbench(options: {
     editor: {
       zone: 'document',
       mount: (tab, host) => {
-        mountEditor(tab.id, tab.target, host);
+        host.append(
+          createPathToolbar(tab.target, {
+            text: 'Save',
+            icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SAVE_FILE),
+            onClick: () => void editors.get(tab.id)?.save(),
+          }),
+        );
       },
-      layout: (tab) => {
-        editorFor(tab.id, tab.target).layout();
+      // Dockview mounts even the tabs behind another document on restore.
+      // Only a visible pane needs Monaco and the contents of its file.
+      layout: (tab, host) => {
+        const existing = editors.get(tab.id);
+        if (existing) return existing.layout();
+        const editor = createEditorPane(
+          surfaces.runtime,
+          tab.target,
+          editorCallbacks,
+        );
+        if (currentTheme) editor.setTheme(currentTheme);
+        editors.set(tab.id, editor);
+        host.prepend(editor.element);
+        void editor.open();
       },
       activate: (tab) => {
-        void editorFor(tab.id, tab.target).open();
+        void editors.get(tab.id)?.open();
       },
       release: (tab) => {
         editors.get(tab.id)?.dispose();
@@ -250,21 +259,13 @@ export function createProjectWorkbench(options: {
       mount: (_tab, host) => {
         if (options.isActive()) host.append(options.logsPane);
       },
-      layout: (_tab, host) => host.append(options.logsPane),
+      layout: (_tab, host) => {
+        // Moving the shared viewer also moves focus out of its controls.
+        if (options.logsPane.parentElement !== host)
+          host.append(options.logsPane);
+      },
     },
   } satisfies PaneTable;
-  function mountEditor(id: string, target: string, host: HTMLElement) {
-    const editor = editorFor(id, target);
-    host.append(editor.element);
-    host.append(
-      createPathToolbar(target, {
-        text: 'Save',
-        icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SAVE_FILE),
-        onClick: () => void editor.save(),
-      }),
-    );
-    void editor.open();
-  }
   const workbench = createWorkbenchController({
     session,
     isActive: options.isActive,
@@ -282,7 +283,9 @@ export function createProjectWorkbench(options: {
     conversationView: options.conversationView,
     async refreshFiles() {
       await Promise.all([
-        fileTree.refresh(),
+        getState().workbenchTabs.some((tab) => tab.kind === 'files')
+          ? fileTree.refresh()
+          : undefined,
         ...[...editors.values()].map((editor) => editor.refresh()),
       ]);
     },

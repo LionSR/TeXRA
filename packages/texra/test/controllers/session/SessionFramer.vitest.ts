@@ -13,22 +13,13 @@ import { Effect, Stream } from 'effect';
 import { expect } from 'vitest';
 
 // Local imports
-import type { SessionView } from '@texra-ai/worldline/schemas';
 import type { SessionViewInput } from '@texra-ai/worldline/transcript';
-import { frameSubscription } from '@texra/controllers/session/SessionFramer';
-import { readsOf } from '@texra/shared/session/sessionFrames';
+import {
+  frameSubscription,
+  readsOf,
+} from '@texra/controllers/session/SessionFramer';
 
 const existence = { checkedAggregateIds: [], present: [], unreadable: [] };
-
-const view = (cursor: number): SessionView => ({
-  runs: new Map(),
-  order: [],
-  cursor,
-  debug: false,
-  transcriptSeq: new Map(),
-  rollup: { running: 0, waiting: 0 },
-  requests: [],
-});
 
 it.effect(
   'each input of a replay batch crosses the wire as its own frame',
@@ -39,22 +30,16 @@ it.effect(
         { _tag: 'local', runsHere: [] },
         { _tag: 'drained', cursor: 7, existence },
       ];
-      const chunks = yield* frameSubscription(
-        { current: () => view(3), watch: () => Stream.make(batch) },
-        { debug: false, cursor: 0, aggregates: [] },
-      ).pipe(Stream.chunks, Stream.runCollect);
-      // The transport writes a chunk as one message: one frame of one input.
-      expect(chunks.map((chunk) => chunk.map((frame) => frame.inputs))).toEqual(
-        batch.map((input) => [[input]]),
-      );
-      const frames = chunks.flat();
-      // A frame before the drain marker carries the cursor the reader stood
-      // at; the marker's frame and the ones after carry the drained commit.
-      expect(frames.map((frame) => frame.cursor)).toEqual([3, 3, 7]);
-      // The receiver applies the read whole again.
-      const reads = yield* readsOf(Stream.fromIterable(frames)).pipe(
+      const chunks = yield* frameSubscription(Stream.make(batch)).pipe(
+        Stream.chunks,
         Stream.runCollect,
       );
+      expect(chunks).toEqual(batch.map((input) => [input]));
+      // The receiver publishes the read whole, including its cursor, and
+      // drops a partial read when the connection ends.
+      const reads = yield* readsOf(
+        Stream.fromIterable([...chunks.flat(), batch[0]]),
+      ).pipe(Stream.runCollect);
       expect(reads).toEqual([batch]);
     }),
 );

@@ -4,6 +4,7 @@ import { Effect } from 'effect';
 
 import {
   collapseWhitespace,
+  formatBytes,
   isRunId,
   programOf,
   RUN_OUTCOME,
@@ -18,9 +19,11 @@ import {
   listRunGeneratedFiles,
   type RunGeneratedFile,
 } from '@texra-ai/worldline/host';
-import { formatBytes } from '@texra-ai/worldline/schemas';
-import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
-import type { RunStatusKey } from '@texra/shared/session/runStatusKey';
+import { runStatusLabel } from '@ui/copy/runStatus';
+import {
+  runStatusKey,
+  type RunStatusKey,
+} from '@texra/shared/session/runStatusKey';
 
 import { CliUsageError } from './platform/cliContext';
 import { taskCommand, type TaskInvocation } from './resumeCommand';
@@ -41,9 +44,8 @@ export interface CliHistoryEntry {
   readonly outcome: RunOutcome | null;
   /** How the run's status reads, as `texra history show`, `texra tasks` and
    *  the windows read it from the session view: interrupted, waiting on the
-   *  user or running where `outcome` is still null. A listed run the view
-   *  holds nothing of reads as its `outcome`, so null only when that is. */
-  readonly statusKey: RunStatusKey | null;
+   *  user or running where `outcome` is still null. */
+  readonly statusKey: RunStatusKey;
   /** Whether `texra resume` continues the run, as the listing derives it;
    *  independent of `outcome`: a failed run can continue. Resume surfaces
    *  show a blocked run's cause. */
@@ -183,19 +185,21 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
  *  service's, whichever holds the runs. */
 export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
   function* (session: Session) {
-    const [listed, view] = yield* Effect.all(
-      [session.listRuns, session.view.read([])],
-      { concurrency: 2 },
-    );
-    return listed.map((entry) => {
-      const run = view.runs.get(entry.id);
-      return toCliHistoryEntry(
-        entry,
-        run ? runStatus(run).key : entry.outcome,
-        // A listed run the view holds nothing of is titled as the view
-        // would title it.
-        run?.title ?? (entry.description || entry.record.label),
-      );
+    return (yield* session.listRuns).map((entry): CliHistoryEntry => {
+      const firstInputFile = entry.inputFiles.at(0);
+      return {
+        id: entry.id,
+        timestamp: new Date(entry.launchedAt).toISOString(),
+        agent: entry.agentLabel,
+        model: entry.model,
+        outcome: entry.outcome,
+        statusKey: runStatusKey(entry),
+        continuation: entry.continuation,
+        title: collapseWhitespace(entry.title),
+        inputBasename: firstInputFile ? path.basename(firstInputFile) : '-',
+        kind: runKindOf(entry.program),
+        description: entry.description ?? undefined,
+      };
     });
   },
 );
@@ -210,37 +214,34 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
   ) {
     const records = session.records(id);
     const {
-      exists,
-      config,
+      setup,
       view,
       result,
       report,
       conversation,
       workspaceFiles,
-      rowsContinue,
       generatedFiles,
     } = yield* Effect.all(
       {
-        exists: records.exists,
-        config: records.readConfig,
+        setup: records.readSetup,
         // The listing alone: every fact read off the view is a listing fact.
         view: session.view.read([]),
         result: records.readRunEnd,
         report: records.readReport,
         conversation: records.readConversation,
         workspaceFiles: records.readWorkspaceFiles,
-        rowsContinue: records.readContinues,
         generatedFiles: listRunGeneratedFiles(id, storage),
       },
-      { concurrency: 9 },
+      { concurrency: 'unbounded' },
     );
-    if (!exists) return null;
+    if (!setup) return null;
+    const { config } = setup;
     const run = view.runs.get(id);
     // The model the run is on, as the view derives it for the listing too.
     const currentModel = config ? (run?.model ?? undefined) : undefined;
     // Whether `texra resume` takes it: its rows hold a point it continues
     // from, and its config to continue under (a run with none is corrupt).
-    const continues = config !== null && rowsContinue;
+    const continues = config !== null && setup.continues;
     return {
       id,
       outcome: run?.outcome ?? null,
@@ -250,7 +251,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
             launchedAt: run.launchedAt,
             parentId: run.parentId,
             description: run.description,
-            statusKey: runStatus(run).key,
+            statusKey: runStatusKey(run),
           }
         : null,
       config,
@@ -300,25 +301,21 @@ export function taskNotFoundText(
  * store does not list is not found, as `texra history show` says; one it
  * lists without a setup is there and cannot be resumed, and is said so.
  */
-export const readResumeConfig = Effect.fn('cli.readResumeConfig')(function* (
+export const readResumeSetup = Effect.fn('cli.readResumeSetup')(function* (
   session: Session,
   id: RunId,
   invocation: TaskInvocation,
 ) {
-  const records = session.records(id);
-  const [exists, config] = yield* Effect.all(
-    [records.exists, records.readConfig],
-    { concurrency: 2 },
-  );
-  if (!exists)
+  const setup = yield* session.records(id).readSetup;
+  if (!setup)
     return yield* new CliUsageError({
       message: taskNotFoundText(id, invocation),
     });
-  if (!config)
+  if (!setup.config)
     return yield* new CliUsageError({
       message: `Task ${id} has no saved configuration to resume under. Run \`${taskCommand(invocation, `history show ${id}`)}\` to inspect it.`,
     });
-  return config;
+  return { ...setup, config: setup.config };
 });
 
 /** What a run that continues can take: a finished conversation another
@@ -333,8 +330,7 @@ function continueNote(outcome: RunOutcome | null): string {
 export function historyStanding(
   entry: Pick<CliHistoryEntry, 'outcome' | 'statusKey' | 'continuation'>,
 ): string {
-  const status =
-    entry.statusKey === null ? 'No outcome' : runStatusLabel(entry.statusKey);
+  const status = runStatusLabel(entry.statusKey);
   return entry.continuation.kind === 'continues'
     ? `${status} (${continueNote(entry.outcome)})`
     : status;
@@ -366,7 +362,7 @@ export function formatCliHistoryDetailsText(
   ) {
     lines.push(`Startup model: ${config.model}`);
   }
-  if (config) lines.push(`Kind: ${runKindOf(config)}`);
+  if (config) lines.push(`Kind: ${runKindOf(programOf(config)?.name ?? null)}`);
   if (run?.parentId) lines.push(`Parent: ${run.parentId}`);
   if (run?.description) lines.push(`Description: ${run.description}`);
   if (details.result) {
@@ -403,30 +399,7 @@ export function formatCliHistoryDetailsText(
   return safeTerminalText(lines.join('\n'));
 }
 
-function toCliHistoryEntry(
-  entry: AgentRunListingEntry,
-  statusKey: RunStatusKey | null,
-  title: string,
-): CliHistoryEntry {
-  const config = entry.record;
-  const firstInputFile = config.inputFiles.at(0);
-  return {
-    id: entry.id,
-    timestamp: entry.timestamp,
-    agent: config.label,
-    // The listing's record is the run's newest config: the model it is on.
-    model: config.model,
-    outcome: entry.outcome,
-    statusKey,
-    continuation: entry.continuation,
-    title: collapseWhitespace(title),
-    inputBasename: firstInputFile ? path.basename(firstInputFile) : '-',
-    kind: runKindOf(config),
-    description: entry.description,
-  };
-}
-
 /** A program's run, or a chat: what its launch config ran. */
-function runKindOf(config: AgentConfig): 'task' | 'chat' {
-  return programOf(config) !== null ? 'task' : 'chat';
+function runKindOf(program: string | null): 'task' | 'chat' {
+  return program !== null ? 'task' : 'chat';
 }

@@ -22,7 +22,6 @@ import {
 
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
-  referencedAggregates,
   replayInputs,
   type RunId,
   type DisplayRow,
@@ -30,13 +29,8 @@ import {
   type SessionViewInput,
   type TextChunk,
   type TranscriptSubscription,
-  type UnreadableRun,
 } from '@shared/schemas';
-import {
-  Database,
-  type AggregateState,
-  type DatabaseReadFailed,
-} from '@shared/session/database';
+import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import {
   SessionEvents,
   type CommittedBatch,
@@ -146,41 +140,17 @@ const requiredRead = <A>(
     Effect.orDie,
   );
 
-/**
- * The replay a view starts from, read from the store as of `at`: the
- * listing, the subscribed aggregates' rows, and the existence of every
- * aggregate they name. A session's reader and a cold read of a store no
- * session holds both start here.
- */
+/** The session's view and a cold read of a project start with the same replay. */
 export const readReplay = Effect.fnUntraced(function* (
   log: Context.Service.Shape<typeof Database>,
   read: {
     readonly debug: boolean;
     readonly runsHere: readonly RunId[];
     readonly subscriptions: readonly TranscriptSubscription[];
-    readonly at: number;
   },
 ) {
-  const listing = yield* requiredRead(log.readListing());
-  const checked = new Set<RunId>(read.subscriptions.map(({ id }) => id));
-  for (const event of listing)
-    for (const id of referencedAggregates(event)) checked.add(id);
-  const aggregateRows = (yield* Effect.forEach(
-    read.subscriptions,
-    ({ id, fromSeq }) => requiredRead(log.readDisplayAggregate(id, fromSeq)),
-  )).flat();
-  const checkedIds = [...checked];
-  const replayState = yield* requiredRead(
-    log.readInputBatch([], read.at, read.at, checkedIds),
-  );
-  return replayInputs({
-    debug: read.debug,
-    runsHere: read.runsHere,
-    listing,
-    subscriptions: read.subscriptions,
-    aggregateRows,
-    existence: reconcileExistence(checkedIds, replayState),
-  });
+  const stored = yield* requiredRead(log.readReplay(read.subscriptions));
+  return replayInputs({ ...read, ...stored });
 });
 
 export const sessionInputsLayer = Layer.effect(
@@ -192,7 +162,7 @@ export const sessionInputsLayer = Layer.effect(
     const text = yield* TextChunkSource;
     const roots = yield* SessionWorkspace;
     return {
-      read: (aggregates, fromCommit, previousDebug) =>
+      read: ({ aggregates, cursor: fromCommit, debug: previousDebug }) =>
         Stream.unwrap(
           Effect.gen(function* () {
             const debug = roots.config
@@ -214,7 +184,6 @@ export const sessionInputsLayer = Layer.effect(
               debug,
               runsHere: initiallyHere,
               subscriptions: effectiveAggregates,
-              at: anchor,
             });
             const subscribed = new Set(aggregates.map(({ id }) => id));
             /** What this view reads of a committed row: a listing kind of
@@ -227,7 +196,9 @@ export const sessionInputsLayer = Layer.effect(
               [
                 Stream.flattenTake(Stream.fromSubscription(wake)),
                 SubscriptionRef.changes(local.ref),
-                SubscriptionRef.changes(text.ref),
+                subscribed.size === 0
+                  ? Stream.empty
+                  : SubscriptionRef.changes(text.ref),
               ],
               { concurrency: 3 },
             );
@@ -293,9 +264,12 @@ export const sessionInputsLayer = Layer.effect(
                             checked,
                           ),
                         )
-                      : { events: [], state: [], damaged: [] };
+                      : {
+                          events: [],
+                          existence: { present: [], unreadable: [] },
+                        };
                   const rows = [
-                    ...stored.events,
+                    ...stored.events.filter(wanted),
                     ...taken.flatMap(({ rows }) =>
                       rows.filter(
                         (row) => row.commit > readThrough && wanted(row),
@@ -311,7 +285,7 @@ export const sessionInputsLayer = Layer.effect(
                       : [],
                   );
                   const existence: ExistenceReconciliation = {
-                    ...reconcileExistence([], stored),
+                    ...stored.existence,
                     checkedAggregateIds: [...checked, ...closed],
                   };
                   // The snapshot was read before the rows: it goes before
@@ -325,6 +299,7 @@ export const sessionInputsLayer = Layer.effect(
                   const inputs: SessionViewInput[] = textChunks(
                     previous.text,
                     nextText,
+                    subscribed,
                   );
                   if (
                     changed.length > 0 ||
@@ -335,8 +310,7 @@ export const sessionInputsLayer = Layer.effect(
                     // reconciles existence but moves no cursor.
                     previous.first
                   ) {
-                    // Every nonempty batch needs its closing marker so the
-                    // webview decoder can release it as one complete read.
+                    // The marker closes the read on the service socket.
                     inputs.push({ _tag: 'drained', cursor, existence });
                   }
                   const batch: SessionViewInput[] = [
@@ -368,31 +342,17 @@ export const sessionInputsLayer = Layer.effect(
   }),
 );
 
-/** An aggregate a removal closed no longer exists, even while the
- *  `run.removed` row is still stored; the runs the read found this build
- *  cannot open (`damaged`) ride beside. */
-function reconcileExistence(
-  checkedAggregateIds: readonly RunId[],
-  read: {
-    readonly state: readonly AggregateState[];
-    readonly damaged: readonly UnreadableRun[];
-  },
-): ExistenceReconciliation {
-  return {
-    checkedAggregateIds: [...checkedAggregateIds],
-    present: read.state
-      .filter((state) => !state.closed)
-      .map(({ aggregateId }) => aggregateId),
-    unreadable: [...read.damaged],
-  };
-}
-
 /** The text each row gained since `held`, this reader's captured tail:
  *  only the appends since it, or the whole row when a replacement row
  *  started a new chain. */
-function textChunks(held: InflightText, next: InflightText): TextChunk[] {
+function textChunks(
+  held: InflightText,
+  next: InflightText,
+  subscribed: ReadonlySet<RunId>,
+): TextChunk[] {
   const chunks: TextChunk[] = [];
   for (const [runId, rows] of next) {
+    if (!subscribed.has(runId)) continue;
     const heldRows = held.get(runId);
     for (const [rowId, value] of rows) {
       const tail = heldRows?.get(rowId);

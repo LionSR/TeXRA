@@ -1,27 +1,6 @@
-/**
- * Host-neutral loader for a stored run's chat export input.
- *
- * Both the CLI (`texra history show <id> --export`) and the progress-view
- * toolbar export need to read the same run triple (config,
- * conversation, meta) and assemble the same format-agnostic
- * {@link ChatExportInput} the markdown and LaTeX formatters consume (the HTML
- * export path uses `assembleTrace` instead), so the two hosts render a stored
- * conversation identically. This module is the single place that does that
- * read + assemble. A run with nothing to export fails with the HTML path's
- * {@link TraceUnavailable}, so each host words one status in one place for
- * every format (see
- * `runHistoryExport` in
- * `packages/cli/src/commands/history.ts` and
- * `writeTranscript` in
- * `packages/texra/src/controllers/progressView/ChatExportController.ts`).
- *
- * The conversation comes from the completed-run archive facade
- * (`readCompletedRunConversation`): the canonical transcript view owns completed-run
- * display and export.
- *
- */
-
-import { Clock, Effect, Schema } from 'effect';
+/** CLI and GUI chat exports use the same stored setup and conversation.
+ *  HTML export reads a full trace through `assembleTrace`. */
+import { Effect, Schema } from 'effect';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { ChatExportInput } from '@texra/controllers/export/chatExport/formatSpec';
@@ -60,26 +39,18 @@ export const loadChatExportInput = Effect.fn('loadChatExportInput')(function* (
   ChatExportInputUnreadable | TraceUnavailable
 > {
   const records = session.records(id);
-  const [exists, config, conversation, view] = yield* Effect.all(
-    [
-      records.exists,
-      records.readConfig,
-      records.readConversation,
-      session.view.read([]),
-    ],
-    { concurrency: 4 },
+  const [setup, conversation] = yield* Effect.all(
+    [records.readSetup, records.readConversation],
+    { concurrency: 2 },
   ).pipe(Effect.mapError(unreadable));
-  if (!exists) return yield* new TraceUnavailable({ status: 'no_record' });
-  // A run that is no agent conversation (a process or a background script)
-  // has no agent config: it holds no conversation this export writes.
-  if (!config || conversation.length === 0)
+  if (!setup) return yield* new TraceUnavailable({ status: 'no_record' });
+  if (!setup.config || conversation.length === 0)
     return yield* new TraceUnavailable({ status: 'no_rows' });
 
-  const run = view.runs.get(id);
   return {
-    timestamp: run ? run.launchedAt : yield* Clock.currentTimeMillis,
-    description: run?.description ?? null,
-    config,
+    timestamp: setup.launchedAt,
+    description: setup.description,
+    config: setup.config,
     nodes: conversation,
   };
 });

@@ -86,7 +86,7 @@ const WRITES = ['appendAll', 'job'] as const;
 const READS = [
   'readRunRecord',
   'readAggregate',
-  'readInputBatch',
+  'readReplay',
   'aggregateState',
 ] as const;
 /** The store operations a fault can be armed on. */

@@ -128,7 +128,7 @@ export const writeEvidence = (
         `${end?.output.response ?? ''}\n`,
       );
     });
-    const config = yield* records.readConfig;
+    const config = (yield* records.readSetup)?.config ?? null;
     yield* Effect.promise(() =>
       writeFile(join(dir, 'config.json'), json(config)),
     );
