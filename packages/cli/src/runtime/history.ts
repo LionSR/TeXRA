@@ -214,37 +214,34 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
   ) {
     const records = session.records(id);
     const {
-      exists,
-      config,
+      setup,
       view,
       result,
       report,
       conversation,
       workspaceFiles,
-      rowsContinue,
       generatedFiles,
     } = yield* Effect.all(
       {
-        exists: records.exists,
-        config: records.readConfig,
+        setup: records.readSetup,
         // The listing alone: every fact read off the view is a listing fact.
         view: session.view.read([]),
         result: records.readRunEnd,
         report: records.readReport,
         conversation: records.readConversation,
         workspaceFiles: records.readWorkspaceFiles,
-        rowsContinue: records.readContinues,
         generatedFiles: listRunGeneratedFiles(id, storage),
       },
-      { concurrency: 9 },
+      { concurrency: 'unbounded' },
     );
-    if (!exists) return null;
+    if (!setup) return null;
+    const { config } = setup;
     const run = view.runs.get(id);
     // The model the run is on, as the view derives it for the listing too.
     const currentModel = config ? (run?.model ?? undefined) : undefined;
     // Whether `texra resume` takes it: its rows hold a point it continues
     // from, and its config to continue under (a run with none is corrupt).
-    const continues = config !== null && rowsContinue;
+    const continues = config !== null && setup.continues;
     return {
       id,
       outcome: run?.outcome ?? null,
@@ -304,25 +301,21 @@ export function taskNotFoundText(
  * store does not list is not found, as `texra history show` says; one it
  * lists without a setup is there and cannot be resumed, and is said so.
  */
-export const readResumeConfig = Effect.fn('cli.readResumeConfig')(function* (
+export const readResumeSetup = Effect.fn('cli.readResumeSetup')(function* (
   session: Session,
   id: RunId,
   invocation: TaskInvocation,
 ) {
-  const records = session.records(id);
-  const [exists, config] = yield* Effect.all(
-    [records.exists, records.readConfig],
-    { concurrency: 2 },
-  );
-  if (!exists)
+  const setup = yield* session.records(id).readSetup;
+  if (!setup)
     return yield* new CliUsageError({
       message: taskNotFoundText(id, invocation),
     });
-  if (!config)
+  if (!setup.config)
     return yield* new CliUsageError({
       message: `Task ${id} has no saved configuration to resume under. Run \`${taskCommand(invocation, `history show ${id}`)}\` to inspect it.`,
     });
-  return config;
+  return { ...setup, config: setup.config };
 });
 
 /** What a run that continues can take: a finished conversation another

@@ -100,21 +100,6 @@ export function createHostRunActions(
         ? Effect.void
         : Effect.fail(new Rejected({ reason: runActionRefusal(run, action) }));
     });
-  /** A run's saved setup, from the session that holds it; undefined when
-   *  it saved none. One the session cannot read refuses the action. */
-  const readConfig = (
-    runId: RunId,
-  ): Effect.Effect<AgentConfig | undefined, Unavailable> =>
-    session.records(runId).readConfig.pipe(
-      Effect.map((config) => config ?? undefined),
-      Effect.mapError(
-        (cause) =>
-          new Unavailable({
-            runId,
-            reason: `Its saved setup could not be read: ${toErrorMessage(cause)}`,
-          }),
-      ),
-    );
   /**
    * Every run this window starts, resumes or forks: a launch that fails
    * before its run opens has no row to show it, so it is logged and shown
@@ -147,13 +132,21 @@ export function createHostRunActions(
     action: 'resume' | 'runAgain',
   ) {
     yield* requireAction(runId, action);
-    const config = yield* readConfig(runId);
-    if (!config) {
+    const setup = yield* session.records(runId).readSetup.pipe(
+      Effect.mapError(
+        (cause) =>
+          new Unavailable({
+            runId,
+            reason: `Its saved setup could not be read: ${toErrorMessage(cause)}`,
+          }),
+      ),
+    );
+    if (!setup?.config) {
       return yield* new Rejected({
         reason: 'This task has no saved configuration.',
       });
     }
-    return config;
+    return setup.config;
   });
 
   return {

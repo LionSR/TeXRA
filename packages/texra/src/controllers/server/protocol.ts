@@ -189,7 +189,7 @@ const ServiceStartSchema = StartRequestSchema.members[1];
 type RecordMember = keyof typeof RUN_RECORDS;
 const recordPayload = { workspace, runId: RunIdSchema };
 /** `Session.records(runId)`, one procedure per member of
- *  {@link RUN_RECORDS} named `records.<member>` (`records.readConfig`). A
+ *  {@link RUN_RECORDS} named `records.<member>` (`records.readSetup`). A
  *  run the store does not hold reads as absent, as it does there. */
 export type RecordRpc = {
   readonly [K in RecordMember]: Rpc.Rpc<

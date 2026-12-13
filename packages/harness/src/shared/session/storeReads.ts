@@ -8,7 +8,6 @@
 import { type Effect, Schema } from 'effect';
 
 import {
-  AgentConfigSchema,
   AssembleTraceResultSchema,
   ExportNodeSchema,
   RunEndSchema,
@@ -16,6 +15,7 @@ import {
   RunWorkspaceFileSchema,
 } from '@shared/schemas';
 import { RequestErrorSchema } from './runtimeRequest';
+import { RunSetupSchema } from './sessionView';
 
 /**
  * One run's committed records (`Session.records`), by member: what each
@@ -23,10 +23,8 @@ import { RequestErrorSchema } from './runtimeRequest';
  * config, no end, nothing to resume.
  */
 export const RUN_RECORDS = Object.freeze({
-  /** Its `run.start` is still listed. */
-  exists: Schema.Boolean,
-  /** Its saved setup; null for a run that saved none (not an agent's). */
-  readConfig: Schema.NullOr(AgentConfigSchema),
+  /** Its setup, title and lifecycle in one read. Null for a missing run. */
+  readSetup: Schema.NullOr(RunSetupSchema),
   /** The report its agent wrote, or null. */
   readReport: Schema.NullOr(Schema.String),
   /** Its terminal fact (outcome, error, output, usage, and a process run's

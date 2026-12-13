@@ -12,6 +12,7 @@ import { Array as Arr, Iterable, Schema, Struct } from 'effect';
 
 import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
+  AgentConfigSchema,
   RunIdSchema,
   AnsweredBySchema,
   CommitOrdinalSchema,
@@ -199,14 +200,28 @@ const RunViewSchema = Schema.Struct({
 /** One stream of the {@link SessionView}. */
 export type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
 
+const RUN_SUMMARY_FIELDS = ['launchedAt', 'description', 'outcome'] as const;
+
+/** One stored run's setup and lifecycle, read together for resume and
+ *  export. A non-agent run has no agent configuration. */
+export const RunSetupSchema = Schema.Struct({
+  ...Struct.pick(RunViewSchema.fields, [
+    ...RUN_SUMMARY_FIELDS,
+    'takesFollowUps',
+  ]),
+  config: Schema.NullOr(AgentConfigSchema),
+  /** Whether the stored rows hold a point to continue from, ownership aside. */
+  continues: Schema.Boolean,
+});
+/** The saved setup of an existing run. */
+export type RunSetup = typeof RunSetupSchema.Type;
+
 /** The title, status and launch details history lists take from a run. */
 export const LISTED_RUN_FIELDS = Object.freeze([
   'id',
-  'launchedAt',
+  ...RUN_SUMMARY_FIELDS,
   'title',
-  'description',
   'position',
-  'outcome',
   'holder',
   'approval',
   'turn',

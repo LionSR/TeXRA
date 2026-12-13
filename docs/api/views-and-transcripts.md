@@ -90,7 +90,7 @@ Run state is represented by three fields on `RunView`, computed by the reducer: 
 
 ## Listing runs
 
-`session.listRuns` returns the project's top-level agent runs, newest first. Each [history entry](./harness/schemas#agentrunlistingentry) includes the title, launch time, model, input files, program, status fields and continuation decision from one snapshot. A blocked entry carries the reason. Use [`session.records(runId)`](./harness/#runrecords) for the full configuration or a child run.
+`session.listRuns` returns the project's top-level agent runs, newest first. Each [history entry](./harness/schemas#agentrunlistingentry) includes the title, launch time, model, input files, program, status fields and continuation decision from one snapshot. A blocked entry carries the reason. Use [`session.records(runId).readSetup`](./harness/#runrecords) for a single run, including a child. It returns the full agent configuration, launch time, description, follow-up policy, outcome and continuation flag. A missing run returns `null`. A process or background script has `config: null`.
 
 ## Cross-process synchronization (`RemoteSessionView`)
 

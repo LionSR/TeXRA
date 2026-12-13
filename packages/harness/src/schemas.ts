@@ -61,6 +61,7 @@ export {
   rollupOf,
   sessionActivity,
   SessionViewSchema,
+  type RunSetup,
   AgentRunListingEntrySchema,
   type AgentRunListingEntry,
   topRuns,
