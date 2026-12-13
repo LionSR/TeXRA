@@ -3,12 +3,7 @@
 // interrupted row says so; its one Resume is on the task's ended line, which
 // the row opens. `run-tabs` lays the rows out.
 import { String as Str } from 'effect';
-import {
-  getBasename,
-  formatResultCount,
-  joinFacts,
-  runNoun,
-} from '@texra-ai/worldline/schemas';
+import { getBasename, joinFacts, runNoun } from '@texra-ai/worldline/schemas';
 import {
   LitElement,
   html,
@@ -21,6 +16,7 @@ import { classMap } from 'lit/directives/class-map.js';
 
 // Local imports
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { queuedMessagesCount } from '@ui/copy/queuedMessages';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
   runNoticeText,
@@ -306,7 +302,7 @@ export class RunTab extends LitElement {
               ${
                 run.queuedFollowUps.length > 0
                   ? html`<span class="tab-rollup"
-                      >${formatResultCount(run.queuedFollowUps.length, 'queued message')}</span
+                      >${queuedMessagesCount(run.queuedFollowUps.length)}</span
                     >`
                   : nothing
               }

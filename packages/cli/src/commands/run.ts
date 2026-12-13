@@ -107,7 +107,7 @@ export const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
         context,
         init.model,
         'run',
-        services,
+        services.roots,
       );
       const launch = {
         model,
@@ -144,7 +144,12 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
     return yield* failUsage('Provide --instruction or --instruction-file.');
   }
 
-  const model = yield* selectCliRunModel(context, init.model, 'chat', services);
+  const model = yield* selectCliRunModel(
+    context,
+    init.model,
+    'chat',
+    services.roots,
+  );
 
   return yield* withExpandedRunInputs(
     init.inputFiles,

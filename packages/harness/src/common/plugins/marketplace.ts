@@ -42,6 +42,11 @@ const MarketplaceSourceSchema = Schema.Union([
   }),
 ]);
 
+/** The clone URL of a GitHub `<owner>/<repo>`, written with or without its
+ *  `.git`. */
+export const githubCloneUrl = (repo: string): string =>
+  `https://github.com/${repo.replace(/\.git$/, '')}.git`;
+
 const MarketplaceEntrySchema = Schema.Struct({
   name: Schema.String,
   source: MarketplaceSourceSchema,
@@ -91,7 +96,7 @@ const marketplaceCandidate = Effect.fn('marketplaceCandidate')(function* (
   if (typeof source !== 'string' && source.source === 'github' && source.repo) {
     return {
       kind: 'git',
-      url: `https://github.com/${source.repo}.git`,
+      url: githubCloneUrl(source.repo),
       ref: source.ref,
     } satisfies PluginCandidate;
   }

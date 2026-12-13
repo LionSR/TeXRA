@@ -19,7 +19,6 @@ import {
   type SessionOpenError,
 } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { openNodeWorkspaceRoots } from '@texra-ai/worldline/node';
 import { telemetryNoticeIfDue } from '@telemetry/telemetryNotice';
 import { openLocalSession } from '@texra/controllers/session/openProjectSession';
@@ -61,7 +60,7 @@ type CliPlatformContext = Pick<
 >;
 
 /** The platform services a command reads once its platform is up. */
-export type CliPlatformServices = SettingsStores & {
+export type CliPlatformServices = {
   /** The platform's scope: a command that must act before the sessions
    *  close registers there, in a child scope of its own. */
   readonly shutdownScope: Scope.Scope;
@@ -244,10 +243,6 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
 
   return {
     runtime: runtime(),
-    config: roots.config,
-    workspaceState: roots.workspaceState,
-    repoState: roots.repoState,
-    globalState: roots.globalState,
     session: openSession,
     service,
     runSession,

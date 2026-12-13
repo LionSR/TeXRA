@@ -73,7 +73,7 @@ export function defineSubscriptionAuthCommand(
       const services = yield* cliPlatform;
       const signInResult = yield* withCliAuthError(
         signInCliSubscription(
-          services,
+          services.roots,
           options.providerId,
           resolveLoginTransport(context, requested),
           writeProgress,
@@ -119,7 +119,7 @@ export function defineSubscriptionAuthCommand(
     run: Effect.fn('subscriptionAuthCommand.run')(function* () {
       const services = yield* cliPlatform;
       const signOutResult = yield* withCliAuthError(
-        signOutCliSubscription(services, options.providerId),
+        signOutCliSubscription(services.roots, options.providerId),
       );
       if (!signOutResult.ok) return CliExitCode.ModelOrNetworkError;
       const update = signOutResult.value;
@@ -146,7 +146,7 @@ export function defineSubscriptionAuthCommand(
       // The status every host's account surface shows: the session and
       // whether the subscription is the preferred route.
       const statusResult = yield* withCliAuthError(
-        subscriptionAuthStatus(options.providerId, services),
+        subscriptionAuthStatus(options.providerId, services.roots),
       );
       if (!statusResult.ok) return CliExitCode.ModelOrNetworkError;
       const status = statusResult.value;

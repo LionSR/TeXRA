@@ -74,7 +74,7 @@ const listModels = Effect.fn('listModels')(function* (
 ) {
   const services = yield* cliPlatform;
   const models = yield* loadModelOptions(
-    services,
+    services.roots,
     includeUnavailable ? MODELS : undefined,
   );
 
@@ -170,7 +170,7 @@ function formatCliModelDetails(model: ModelOptionData): string {
 
 const showModel = Effect.fn('showModel')(function* (id: string) {
   const services = yield* cliPlatform;
-  const verdict = yield* readShownVerdict(id, services);
+  const verdict = yield* readShownVerdict(id, services.roots);
 
   if (!verdict) {
     return yield* failUsage(unknownCliModelMessage(id));
@@ -213,7 +213,7 @@ const modelsShowCommand = cliCommand('show', {
 
 const listEnabledModels = Effect.fn('listEnabledModels')(function* () {
   const services = yield* cliPlatform;
-  const { enabled, rows } = yield* listCliEnabledModelCatalog(services);
+  const { enabled, rows } = yield* listCliEnabledModelCatalog(services.roots);
   // The record a script reads names a model by `id`, as every other
   // `texra models` record does.
   const catalog = rows.map((row) => ({
@@ -246,7 +246,7 @@ const setModelEnabled = Effect.fn('setModelEnabled')(function* (
   enabled: boolean,
 ) {
   const services = yield* cliPlatform;
-  return yield* setCliModelEnabled(services, id, enabled).pipe(
+  return yield* setCliModelEnabled(services.roots, id, enabled).pipe(
     Effect.flatMap((result) =>
       emitCliResult({
         json: result,

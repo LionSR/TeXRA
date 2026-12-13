@@ -32,6 +32,7 @@ import {
   roundedContextPercent,
 } from '@ui/copy/contextGauge';
 import { isPlanRoute } from '@ui/copy/modelAccess';
+import { queuedMessagesCount } from '@ui/copy/queuedMessages';
 import {
   limitingUsageWindow,
   planUsageName,
@@ -586,7 +587,7 @@ export function buildStatusBarDisplay(
       // confirms with the second Ctrl-C.
       notice?.kind === 'exit' && queuedCount > 0
         ? {
-            text: `${formatResultCount(queuedCount, 'queued message')} will be discarded`,
+            text: `${queuedMessagesCount(queuedCount)} will be discarded`,
             color: TONE_PAINT.danger.color,
             slot: 'discardWarning',
           }
@@ -624,7 +625,7 @@ export function buildStatusBarDisplay(
       taskCostSegment(run, view),
       queuedCount > 0
         ? {
-            text: `queued ${queuedCount}`,
+            text: queuedMessagesCount(queuedCount, 'narrow'),
             color: TONE_PAINT.warning.color,
             slot: 'queuedFollowUp',
           }

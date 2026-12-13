@@ -57,6 +57,10 @@ The PR that adds this note:
    switch binds `?checked` where the kit row binds `.checked` with `live`,
    so after a rejected write it can keep showing the stale state; that part
    is a bug whichever row draws it.
+   Landed 2026-12-13 in #15487: the provider switch is now the kit's
+   `renderSettingsToggleRow`, which binds `.checked` with `live`. The model
+   list's switch keeps `?checked`, which the desktop e2e reads as an
+   attribute.
 2. **A settings section's wrapper is spelled four ways** around
    `renderSettingsSectionHeading`: a `<section>` with the heading outside
    `.settings-section` (`PrivacyTab.ts`, `SubscriptionSection.ts`),
@@ -85,6 +89,8 @@ The PR that adds this note:
    for a missing `ResizeObserver` that Electron never takes; the source
    editor beside it sets `automaticLayout: true`. About 15 lines, and it
    needs the review pane opened, split and hidden in the real window.
+   Landed 2026-12-13, the dead branch only: the view no longer checks for
+   a missing `ResizeObserver`. The move to `automaticLayout` stays open.
 6. **The window `resize` listener repeats the dock's `ResizeObserver`**
    (`packages/desktop/src/renderer/main.ts`): both lay out the visible
    surfaces, and the listener also fits every terminal that has a box, the

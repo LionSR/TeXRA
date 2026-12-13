@@ -48,6 +48,9 @@ The PR that adds this note:
    bar's "queued 2" as its narrow form, waits for open PR #15471, which
    edits `statusBarDisplay.ts`; with only the row reading it, it would be a
    single-caller helper.
+   Landed 2026-12-13: #15471 merged; the run row, the exit warning and the
+   bar read `queuedMessagesCount`, the bar its narrow form. `/status`
+   keeps its `key: value` line.
 3. **The run row's relative time ticks every 30 seconds.** Under a minute
    `formatRelativeTime` names seconds, so the row can read "now" for up to
    half a minute; the tooltip already did. A faster tick for every row, or

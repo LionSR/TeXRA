@@ -192,7 +192,7 @@ const startCommand = cliCommand('start', {
       context,
       Option.getOrUndefined(input.model),
       'chat',
-      services,
+      services.roots,
     );
     const payload: AgentConfigPayload = {
       ...(yield* cliEntryAgent),
