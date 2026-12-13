@@ -236,8 +236,12 @@ export function settingsToolCommands(ports: {
       reported(
         `Failed to install extension "${extensionId}"`,
         Effect.gen(function* () {
-          yield* (yield* requireEditor).install(extensionId);
-          yield* notice(`Extension "${extensionId}" installed`);
+          const registered = yield* (yield* requireEditor).install(extensionId);
+          yield* notice(
+            registered
+              ? `Extension "${extensionId}" installed`
+              : `Extension "${extensionId}" install requested; reload the window if it does not appear`,
+          );
           yield* changed('latex');
         }),
       ),
