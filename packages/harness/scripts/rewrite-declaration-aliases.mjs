@@ -1,47 +1,41 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { tsconfigPaths } from '../../../scripts/aliases.mjs';
+import ts from 'typescript';
+
+import { compilerOptions } from '../../../scripts/tsProject.mjs';
 import { walkFiles } from '../../../scripts/walkFiles.mjs';
 import { isFile, parseDeclaration } from './declarations.mjs';
 
 const packageRoot = path.resolve(import.meta.dirname, '..');
 const repositoryRoot = path.resolve(packageRoot, '../..');
 const outputRoot = path.join(packageRoot, 'dist/types');
-const aliases = Object.entries(tsconfigPaths).toSorted(
-  ([left], [right]) => right.length - left.length,
+const sourceRoot = path.join(packageRoot, 'src');
+const options = compilerOptions(
+  path.join(repositoryRoot, 'tsconfig.build.json'),
+);
+const cache = ts.createModuleResolutionCache(
+  repositoryRoot,
+  (file) => file,
+  options,
 );
 
-async function resolveSource(specifier) {
-  for (const [pattern, targets] of aliases) {
-    const wildcard = pattern.endsWith('/*');
-    const prefix = wildcard ? pattern.slice(0, -1) : pattern;
-    if (wildcard ? !specifier.startsWith(prefix) : specifier !== pattern) {
-      continue;
-    }
-    const suffix = wildcard ? specifier.slice(prefix.length) : '';
-    for (const target of targets) {
-      const candidate = path.resolve(
-        repositoryRoot,
-        target.replace('*', suffix),
-      );
-      for (const source of [
-        candidate,
-        candidate.replace(/\.mjs$/u, '.mts'),
-        `${candidate}.ts`,
-        `${candidate}.tsx`,
-        `${candidate}.d.ts`,
-        path.join(candidate, 'index.ts'),
-        path.join(candidate, 'index.tsx'),
-      ]) {
-        if (await isFile(source)) return source;
-      }
-    }
-  }
-  return undefined;
+/** The source file an alias in `declaration` names, resolved as `tsc`
+ *  resolved it when it emitted the declaration; a package is not one. */
+function resolveSource(specifier, declaration) {
+  const { resolvedModule } = ts.resolveModuleName(
+    specifier,
+    path
+      .join(sourceRoot, path.relative(outputRoot, declaration))
+      .replace(/\.d\.(m?ts)$/u, '.$1'),
+    options,
+    ts.sys,
+    cache,
+  );
+  return resolvedModule && !resolvedModule.isExternalLibraryImport
+    ? path.resolve(resolvedModule.resolvedFileName)
+    : undefined;
 }
-
-const sourceRoot = path.join(packageRoot, 'src');
 
 function emittedPath(sourcePath) {
   const relative = path.relative(sourceRoot, sourcePath);
@@ -65,7 +59,7 @@ async function resolveDeclarationSpecifier(specifier, declaration) {
         ? `${candidate}.d.ts`
         : path.join(candidate, 'index.d.ts');
   } else {
-    const source = await resolveSource(specifier);
+    const source = resolveSource(specifier, declaration);
     if (!source) return undefined;
     emitted = emittedPath(source);
   }

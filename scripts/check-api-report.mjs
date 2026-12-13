@@ -28,6 +28,7 @@ import { parseArgs } from 'node:util';
 import ts from 'typescript';
 
 import { sdkEntries } from './sdk-package-entries.mjs';
+import { compilerOptions } from './tsProject.mjs';
 
 const PACKAGES = ['packages/harness', 'packages/llm'];
 
@@ -450,9 +451,7 @@ const GENERATED_DIRS = [
  *  package entry. */
 function apiReports(rootDir) {
   const list = coreEntries(rootDir);
-  const configPath = path.join(rootDir, 'tsconfig.build.json');
-  const { config } = ts.readConfigFile(configPath, ts.sys.readFile);
-  const { options } = ts.parseJsonConfigFileContent(config, ts.sys, rootDir);
+  const options = compilerOptions(path.join(rootDir, 'tsconfig.build.json'));
   const program = ts.createProgram(
     list.map(({ file }) => file),
     { ...options, noEmit: true },
