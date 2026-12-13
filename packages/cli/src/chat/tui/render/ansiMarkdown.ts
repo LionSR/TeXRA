@@ -762,9 +762,18 @@ function configureAnsi(
     let cells: string[] = [];
     let inHeader = false;
     let col = 0;
+    // The blockquotes open around the token being read.
+    let enclosingQuotes = 0;
     const pushTable = (): void => {
       const tableToken = new MarkdownIt.Token('ansi_table', '', 0);
-      tableToken.content = renderAnsiTable(head, rows, aligns, width, style);
+      // The quote bars take their columns ahead of every row.
+      tableToken.content = renderAnsiTable(
+        head,
+        rows,
+        aligns,
+        width - stringWidth(QUOTE_BAR) * enclosingQuotes,
+        style,
+      );
       collapsed.push(tableToken);
     };
     for (const token of tokens) {
@@ -778,6 +787,8 @@ function configureAnsi(
           inHeader = false;
           col = 0;
         } else {
+          if (token.type === 'blockquote_open') enclosingQuotes += 1;
+          if (token.type === 'blockquote_close') enclosingQuotes -= 1;
           collapsed.push(token);
         }
         continue;
