@@ -291,16 +291,27 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   // partial frames inside the connection that delivered them.
   const inputs: Session['view']['watch'] = (subscription) =>
     Stream.suspend(() => {
-      let { cursor } = subscription;
+      let { cursor, debug } = subscription;
       return link.client.changes.pipe(
         Stream.switchMap((client) =>
           client === null
             ? Stream.empty
             : client['task.watch']({
                 workspace,
-                subscribe: { ...subscription, cursor },
+                subscribe: { ...subscription, cursor, debug },
               }).pipe(
                 readsOf,
+                // Remember the last complete read before the next connection
+                // starts, even if the previous one is still queued for the UI.
+                // A verbosity change rebuilds every subscribed transcript.
+                Stream.tap((batch) =>
+                  Effect.sync(() => {
+                    const first = batch[0];
+                    const last = batch.at(-1);
+                    if (first?._tag === 'debug') debug = first.enabled;
+                    if (last?._tag === 'drained') cursor = last.cursor;
+                  }),
+                ),
                 Stream.catchCause((cause) =>
                   Cause.hasInterruptsOnly(cause)
                     ? Stream.empty
@@ -313,14 +324,6 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
                 ),
               ),
         ),
-        Stream.tap((batch) => {
-          const last = batch.at(-1);
-          return last?._tag === 'drained'
-            ? Effect.sync(() => {
-                cursor = last.cursor;
-              })
-            : Effect.void;
-        }),
       );
     });
   const view = yield* remoteSessionView(inputs);
