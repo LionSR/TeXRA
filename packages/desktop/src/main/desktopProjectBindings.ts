@@ -5,13 +5,11 @@
 // their own views. A binding is a scope: everything it holds is a finalizer
 // of it, and releasing a project closes that scope, awaited.
 
-import { homedir } from 'node:os';
-
 import { Effect, Exit, Queue, Scope, Stream, SubscriptionRef } from 'effect';
 
 import type { ProcessServices } from '@texra-ai/worldline/host';
+import { readHomeDirectory } from '@texra-ai/worldline/node';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
-import { fromHostSync } from '@texra/controllers/session/hostCallFailure';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import { openGuiWindow } from '@texra/controllers/session/openGuiWindow';
 import type {
@@ -79,18 +77,18 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
 
     /** Where a project's terminal opens, decided once: the project's folder;
      *  for the no-workspace session the home directory, not the app's own
-     *  process cwd (`/` when launched from the dock). `os.homedir()` throws
-     *  where no home can be determined (some containers and remote hosts);
-     *  only then does the process cwd stand, and the warning says why. */
+     *  process cwd (`/` when launched from the dock). Where no home can be
+     *  determined (some containers and remote hosts) the process cwd
+     *  stands, and the warning says why. */
     const terminalCwd = (root: string | undefined): Effect.Effect<string> =>
       root !== undefined
         ? Effect.succeed(root)
-        : fromHostSync('homedir', homedir).pipe(
+        : Effect.suspend(() => Effect.fromResult(readHomeDirectory())).pipe(
             Effect.catch((error) =>
               logFailure(
                 'desktop',
                 'No home directory could be determined; the terminal opens in the app directory.',
-              )(error.cause).pipe(Effect.as(process.cwd())),
+              )(error).pipe(Effect.as(process.cwd())),
             ),
           );
     /** Each document/project owns one auxiliary transport and its resources.
