@@ -3,8 +3,8 @@
  * are built on.
  *
  * `checked(task, launch)` starts one child, told `task.system` and given
- * `task.tools`, over the files of `launch.inputFiles` that end in
- * `task.extension`. The child works until it calls its work done; then
+ * `task.tools`, over the files of `launch.inputFiles` that `task.takes`
+ * matches (`task.extension` names them in a message). The child works until it calls its work done; then
  * `task.check(files)` answers `{ clean, report }`, and the program answers
  * with that report and the child's reply. The program runs the check, so
  * what it reports does not depend on what the child says of its own work.
@@ -15,11 +15,11 @@
  */
 
 export const checked = async (
-  { name, system, tools, extension, describes, fallback, check },
+  { name, system, tools, extension, takes, describes, fallback, check },
   { instruction, inputFiles, contextFiles },
 ) => {
-  const files = inputFiles.filter((file) => file.endsWith(extension));
-  const skipped = inputFiles.filter((file) => !file.endsWith(extension));
+  const files = inputFiles.filter((file) => takes.test(file));
+  const skipped = inputFiles.filter((file) => !takes.test(file));
   if (files.length === 0)
     throw new Error(
       name +

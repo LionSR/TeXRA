@@ -348,7 +348,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
           Effect.flatMap(FileSystem.FileSystem, (fs) =>
             Effect.andThen(
               fs.makeDirectory(path, { recursive: true }),
-              bindings.revealPath(path),
+              bindings.openDirectory(path),
             ),
           ),
         );

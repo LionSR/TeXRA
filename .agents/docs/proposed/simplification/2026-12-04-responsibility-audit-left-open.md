@@ -78,6 +78,8 @@ The PR that adds this note lands five findings, one commit each:
    (`packages/texra/src/controllers/settingsView/settingsHostBindings.ts`).
    The desktop opens a run's folder and selects the memory folder inside
    its parent; one verb means choosing which.
+   Landed 2026-12-13: both are `openDirectory`, and the desktop opens the
+   memory folder as it opens a run's.
 6. **`texra setup` and the GUI's setup assistant start the same agent on
    different models.** The GUI
    (`packages/texra/src/controllers/onboarding/setupLaunch.ts`) picks a

@@ -23,7 +23,7 @@ function createStubSettingsBindings(): DesktopSettingsIpcOptions['bindings'] {
     },
     externalOpener: { openExternal: noOpEffect },
     openPath: noOpEffect,
-    revealPath: noOpEffect,
+    openDirectory: noOpEffect,
     runInTerminal: noOpEffect,
   };
 }

@@ -100,8 +100,8 @@ export class SettingsViewProvider {
           externalOpener: vscodeOpener,
           openPath: (filePath) =>
             showDocument(() => vscode.workspace.openTextDocument(filePath)),
-          revealPath: (filePath) =>
-            executeVscodeCommand('revealFileInOS', vscode.Uri.file(filePath)),
+          openDirectory: (directory) =>
+            executeVscodeCommand('revealFileInOS', vscode.Uri.file(directory)),
           signInSubscription: (providerId) =>
             signInWithSubscription(roots, providerId),
           runInTerminal: (name, command) =>

@@ -39,17 +39,7 @@ import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 
 import { texraPlugins } from '@texra/tools/registry';
 import type { Sessions } from '@texra-ai/worldline';
-import type { ClientIdentity } from '@texra-ai/llm/node';
-
-/**
- * TeXRA as the model providers name it: the client a ChatGPT sign-in
- * registers, the referrer on a Grok sign-in, the namespace a ChatGPT
- * plan's tools sit in, and the client name an MCP server is told.
- */
-export const TEXRA_CLIENT: ClientIdentity = Object.freeze({
-  name: 'TeXRA',
-  id: 'texra',
-});
+import { TEXRA_CLIENT } from '@texra/shared/constants/texraClient';
 
 /** A host's resources directory holds no bundled plugin resources: a bundle
  *  copied without its `resources/`, or a broken checkout. */

@@ -35,6 +35,7 @@ import { withForkFailureReporting } from '@texra-ai/worldline/transcript';
 import {
   canonicalizeWorkspaceRoot,
   effectDiagnosticsLayer,
+  nodeFileServices,
   setLogSink,
 } from '@texra-ai/worldline/node';
 import { decodingDefault, type StateKey } from '@texra-ai/worldline/schemas';
@@ -81,7 +82,10 @@ import {
   ServiceUnavailable,
   type ServiceLink,
 } from '@texra/controllers/server/client';
-import { texraProcessLayer } from '@texra/controllers/texraProcessLayer';
+import {
+  checkResourcesPath,
+  texraProcessLayer,
+} from '@texra/controllers/texraProcessLayer';
 import { HostWindows } from '@texra/controllers/server/hostWindows';
 import type { GuiSession } from '@texra/controllers/session/openGuiWindow';
 
@@ -144,6 +148,11 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
   // agents run only there.
   const inlineComments =
     workspaceRoot === undefined ? undefined : yield* makeInlineComments;
+  // A bundle installed without its `resources/` fails activation by its
+  // path, not at the first skill or plugin read.
+  const resourcesPath = yield* checkResourcesPath(
+    path.join(context.extensionPath, 'resources'),
+  ).pipe(Effect.provide(nodeFileServices));
   const managed = withForkFailureReporting(
     ManagedRuntime.make(
       texraProcessLayer({
@@ -155,7 +164,7 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
         editor: vscodeEditorIntegration,
         // `~/.texra`: one history across CLI, desktop and extension.
         storageRoot: defaultNodeStorageRoot(),
-        resourcesPath: path.join(context.extensionPath, 'resources'),
+        resourcesPath,
         usageLog: {
           version: extensionVersion,
           editorType: vscode.env.appName || undefined,
