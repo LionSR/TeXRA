@@ -155,6 +155,11 @@ supervise each step. Every surface serves one of these:
 - **Drop targets.** A file drop zone takes `.is-drag-active` from its
   `FileDropController` and the one skin in `dropTargetStyles`
   (`styles/commonViewStyles.ts`); it never paints its own drag outline.
+- **Settings rows.** A control on a Settings page sits in
+  `renderSettingsRow` (`wa/settingsSection.ts`): label and help on the left,
+  the control in the control slot. The toggle, number and choice rows build
+  on it; a text field or select marked `.form-control-fill` takes the slot's
+  share of the row. A section is `.settings-section` with its heading inside.
 - **Few choices, all visible.** Two to four mutually exclusive options are a
   segmented `wa-radio-group` (`appearance="button"`), with the selected
   option's one-line description under it; on a Settings page that is

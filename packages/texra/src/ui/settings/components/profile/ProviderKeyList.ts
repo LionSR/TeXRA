@@ -30,14 +30,15 @@ import {
 import { renderLoadingState } from '@ui/wa/loadingState';
 import {
   renderDisclosureToggle,
+  renderSettingsRow,
   renderSettingsSectionHeading,
+  renderSettingsToggleRow,
 } from '@ui/wa/settingsSection';
 import { renderKeyStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 
 // Side-effect imports - register WA icon component
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/input/input.js';
-import '@awesome.me/webawesome/dist/components/switch/switch.js';
 
 // Local imports - profile view styles and events
 import { postStateSetting } from '../shared/stateSettingRows';
@@ -122,31 +123,30 @@ export class ProviderKeyList extends TexraElement {
   private renderDetails(entry: ProviderKeyStatus): TemplateResult {
     const endpointInput =
       entry.customEndpoint !== null
-        ? html`
-            <div class="provider-setting">
-              <label for=${`endpoint-${entry.provider}`}>Custom endpoint</label>
-              <wa-input
-                id=${`endpoint-${entry.provider}`}
-                class="endpoint-input form-control-fill"
-                name=${`endpoint-${entry.provider}`}
-                type="url"
-                inputmode="url"
-                autocomplete="url"
-                spellcheck="false"
-                dir="ltr"
-                .value=${entry.customEndpoint}
-                placeholder="Leave blank for default"
-                @change=${(e: Event) => {
-                  if (!(e.target instanceof WaInput)) return;
-                  // A blank field resets the row, as `/config` does: the
-                  // default endpoint is the row's default, not a stored ''.
-                  const value = e.target.value?.trim() || null;
-                  const endpoint = providerEndpointSetting(entry.provider);
-                  if (endpoint) postStateSetting(endpoint.key, value);
-                }}
-              ></wa-input>
-            </div>
-          `
+        ? renderSettingsRow({
+            label: 'Custom endpoint',
+            labelFor: `endpoint-${entry.provider}`,
+            control: html`<wa-input
+              id=${`endpoint-${entry.provider}`}
+              class="form-control-fill"
+              name=${`endpoint-${entry.provider}`}
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              spellcheck="false"
+              dir="ltr"
+              .value=${entry.customEndpoint}
+              placeholder="Leave blank for default"
+              @change=${(e: Event) => {
+                if (!(e.target instanceof WaInput)) return;
+                // A blank field resets the row, as `/config` does: the
+                // default endpoint is the row's default, not a stored ''.
+                const value = e.target.value?.trim() || null;
+                const endpoint = providerEndpointSetting(entry.provider);
+                if (endpoint) postStateSetting(endpoint.key, value);
+              }}
+            ></wa-input>`,
+          })
         : nothing;
 
     return html`
@@ -183,21 +183,15 @@ export class ProviderKeyList extends TexraElement {
             }</span
           >`;
 
-    return html`
-      <div class="provider-setting provider-setting--block">
-        <wa-switch
-          ?checked=${setting.value}
-          @change=${(e: Event) => {
-            if (e.target instanceof WaSwitch)
-              postStateSetting(setting.key, e.target.checked);
-          }}
-        >
-          ${setting.label}
-        </wa-switch>
-        <span class="provider-setting-description">${setting.description}</span>
-        ${note}
-      </div>
-    `;
+    return renderSettingsToggleRow({
+      label: setting.label,
+      description: html`${setting.description}${note}`,
+      checked: setting.value,
+      onChange: (e: Event) => {
+        if (e.target instanceof WaSwitch)
+          postStateSetting(setting.key, e.target.checked);
+      },
+    });
   }
 
   private renderRow(entry: ProviderKeyStatus): TemplateResult {
