@@ -17,8 +17,8 @@ import {
   nodePlatformServices,
   secretsDirectory,
 } from '@texra-ai/worldline/node';
+import { TEXRA_CLIENT } from '@texra/shared/constants/texraClient';
 import {
-  TEXRA_CLIENT,
   texraProcessLayer,
   type TexraProcessServices,
 } from '@texra/controllers/texraProcessLayer';
