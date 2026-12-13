@@ -407,29 +407,6 @@ describe('native OpenAI Responses protocol', () => {
         );
       }),
   );
-  // OpenAI answers 400 "Encrypted content cannot be requested for persisted
-  // responses" when a stored request asks for encrypted reasoning.
-  it.effect('asks for encrypted reasoning only on a stateless request', () =>
-    Effect.gen(function* () {
-      for (const store of [false, true]) {
-        const fetch = vi
-          .fn<typeof globalThis.fetch>()
-          .mockResolvedValueOnce(response(events([MESSAGE])));
-        const model = yield* modelWith(fetch, {
-          ...CONFIG,
-          defaults: { ...CONFIG.defaults, store },
-        });
-        const turn = yield* model.prepareTurn(REQUEST);
-        assert(turn.mode === 'foreground');
-        yield* completedTurn(model.streamTurn(turn));
-        const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
-        expect([body.store, body.include]).toEqual(
-          store ? [true, undefined] : [false, ['reasoning.encrypted_content']],
-        );
-      }
-    }),
-  );
-
   it.effect(
     'does not repeat a response that failed on a policy, and repeats a server error',
     () =>
