@@ -11,7 +11,7 @@
  */
 import http from 'node:http';
 
-import { Deferred, Effect, Option, Result, Schema } from 'effect';
+import { Deferred, Duration, Effect, Option, Result, Schema } from 'effect';
 import type { HttpClient } from 'effect/http';
 
 import { toErrorMessage } from '../errors.js';
@@ -33,7 +33,7 @@ import type {
  * Device-code flows do not use this: RFC 8628 makes the server's `expires_in`
  * authoritative there.
  */
-const AUTH_CALLBACK_TIMEOUT = '10 minutes';
+const AUTH_CALLBACK_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
  * The loopback route could never be established — the registered callback
@@ -310,7 +310,7 @@ export function loginWithLoopback<S, E = never>(
 
       const callback = yield* Deferred.await(code).pipe(
         Effect.timeoutOrElse({
-          duration: AUTH_CALLBACK_TIMEOUT,
+          duration: Duration.millis(AUTH_CALLBACK_TIMEOUT_MS),
           orElse: () =>
             Effect.fail(
               new LoopbackSignInFailed({
