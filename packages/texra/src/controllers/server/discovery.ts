@@ -12,10 +12,16 @@
  * pipe there would take the default ACL, which is not the user's alone.
  */
 import { hash } from 'node:crypto';
-import { lstatSync } from 'node:fs';
 import * as path from 'node:path';
 
-import { Effect, FileSystem, PlatformError, Result, Stream } from 'effect';
+import {
+  Effect,
+  FileSystem,
+  Option,
+  PlatformError,
+  Result,
+  Stream,
+} from 'effect';
 
 import type {
   DatabaseReadFailed,
@@ -23,7 +29,6 @@ import type {
 } from '@texra-ai/worldline';
 import { processRunning } from '@texra-ai/worldline/node';
 import { GlobalValues, logFailure } from '@texra-ai/worldline/plugins';
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
 
 import { TEXRA_SERVICE, type ServiceRecord } from './protocol';
 
@@ -83,7 +88,9 @@ export function servicePaths(storageRoot: string): ServicePaths {
 }
 
 /** Make the run directory and the socket's directory, each the user's
- *  alone; an existing one is narrowed to 0700. */
+ *  alone; an existing one is narrowed to 0700. Fails unless each is a real
+ *  directory (not a link) this user owns: one someone else made in `/tmp`
+ *  must not hold the socket. */
 export const prepareServiceDirectories = Effect.fn('prepareServiceDirectories')(
   function* (
     paths: ServicePaths,
@@ -93,46 +100,26 @@ export const prepareServiceDirectories = Effect.fn('prepareServiceDirectories')(
     FileSystem.FileSystem
   > {
     const fs = yield* FileSystem.FileSystem;
+    const uid = process.getuid?.();
     for (const directory of new Set([
       paths.runDirectory,
       paths.socketDirectory,
     ])) {
       yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
-      yield* ownDirectory(directory);
+      const info = yield* fs.lstat(directory);
+      if (
+        info.type !== 'Directory' ||
+        (uid !== undefined && Option.getOrUndefined(info.uid) !== uid)
+      )
+        return yield* PlatformError.badArgument({
+          module: 'TexraService',
+          method: 'prepareServiceDirectories',
+          description: `${directory} is not a directory this user owns; remove it and start the service again`,
+        });
       yield* fs.chmod(directory, 0o700);
     }
   },
 );
-
-/** Fails unless `directory` is a real directory (not a link) this user
- *  owns: one someone else made in `/tmp` must not hold the socket. */
-function ownDirectory(
-  directory: string,
-): Effect.Effect<void, PlatformError.PlatformError> {
-  const failure = (description: string, cause?: unknown) =>
-    PlatformError.badArgument({
-      module: 'TexraService',
-      method: 'prepareServiceDirectories',
-      description,
-      cause,
-    });
-  return Effect.try({
-    try: () => lstatSync(directory),
-    catch: (cause) => failure(toErrorMessage(cause), cause),
-  }).pipe(
-    Effect.filterOrFail(
-      (stat) => {
-        const uid = process.getuid?.();
-        return stat.isDirectory() && (uid === undefined || stat.uid === uid);
-      },
-      () =>
-        failure(
-          `${directory} is not a directory this user owns; remove it and start the service again`,
-        ),
-    ),
-    Effect.asVoid,
-  );
-}
 
 /** The family's one key: a storage root has one service. */
 const CURRENT = 'current';
