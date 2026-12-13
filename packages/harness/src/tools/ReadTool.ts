@@ -97,14 +97,16 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
       );
     }
   }
-  // The same read the edit tools make, so a line read here is a line an
-  // edit can match, a leading BOM included.
-  const content = yield* readNormalizedFile(fs, resolved.absolute);
-  // A leading BOM hides an email's headers from the MIME parser, which then
-  // reads the whole message as its body.
+  // An email goes to the MIME parser as bytes: each part names its own
+  // charset, which a UTF-8 read of the file would already have destroyed.
+  // Any other file is the read the edit tools make, so a line read here is a
+  // line an edit can match, a leading BOM included.
   const { text, images: emlImages } = isEml
-    ? yield* parseEml(content.replace(/^\uFEFF/, ''))
-    : { text: content, images: [] };
+    ? yield* parseEml(yield* fs.readFile(resolved.absolute))
+    : {
+        text: yield* readNormalizedFile(fs, resolved.absolute),
+        images: [],
+      };
   const lines = splitContentLines(text);
 
   const result = formatFileView({

@@ -48,7 +48,7 @@ class EmlParseFailed extends Schema.TaggedError<EmlParseFailed>()(
 ) {}
 
 /**
- * Parse an EML file's raw text content into a human-readable representation,
+ * Parse an EML file's bytes into a human-readable representation,
  * and extract any image attachments.
  *
  * Extracts key headers (From, To, CC, Subject, Date) and the text body.
@@ -56,10 +56,13 @@ class EmlParseFailed extends Schema.TaggedError<EmlParseFailed>()(
  * Non-image attachment filenames are listed at the end of the text.
  */
 export const parseEml = Effect.fn('parseEml')(function* (
-  rawEml: string,
+  rawEml: Uint8Array,
 ): Effect.fn.Return<EmlParseResult, EmlParseFailed> {
+  // A leading BOM hides the headers from the MIME parser, which then reads
+  // the whole message as its body.
+  const hasBom = rawEml[0] === 0xef && rawEml[1] === 0xbb && rawEml[2] === 0xbf;
   const email = yield* Effect.tryPromise({
-    try: () => PostalMime.parse(rawEml),
+    try: () => PostalMime.parse(hasBom ? rawEml.subarray(3) : rawEml),
     catch: (cause) =>
       new EmlParseFailed({
         message: 'The .eml message could not be parsed.',
