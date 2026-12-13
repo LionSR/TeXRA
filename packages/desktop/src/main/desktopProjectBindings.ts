@@ -5,11 +5,13 @@
 // their own views. A binding is a scope: everything it holds is a finalizer
 // of it, and releasing a project closes that scope, awaited.
 
+import { homedir } from 'node:os';
+
 import { Effect, Exit, Queue, Scope, Stream, SubscriptionRef } from 'effect';
 
 import type { ProcessServices } from '@texra-ai/worldline/host';
-import { homeDirectory } from '@texra-ai/worldline/node';
-import { withLogChannel } from '@texra-ai/worldline/plugins';
+import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
+import { fromHostSync } from '@texra/controllers/session/hostCallFailure';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import { openGuiWindow } from '@texra/controllers/session/openGuiWindow';
 import type {
@@ -77,12 +79,20 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
 
     /** Where a project's terminal opens, decided once: the project's folder;
      *  for the no-workspace session the home directory, not the app's own
-     *  process cwd (`/` when launched from the dock). Only where no home
-     *  resolves does the process cwd stand, and `homeDirectory` logs why. */
+     *  process cwd (`/` when launched from the dock). `os.homedir()` throws
+     *  where no home can be determined (some containers and remote hosts);
+     *  only then does the process cwd stand, and the warning says why. */
     const terminalCwd = (root: string | undefined): Effect.Effect<string> =>
       root !== undefined
         ? Effect.succeed(root)
-        : Effect.map(homeDirectory, (home) => home ?? process.cwd());
+        : fromHostSync('homedir', homedir).pipe(
+            Effect.catch((error) =>
+              logFailure(
+                'desktop',
+                'No home directory could be determined; the terminal opens in the app directory.',
+              )(error.cause).pipe(Effect.as(process.cwd())),
+            ),
+          );
     /** Each document/project owns one auxiliary transport and its resources.
      *  Callbacks capture the project before any asynchronous file or PTY work,
      *  and a released binding's late callbacks are dropped. */
