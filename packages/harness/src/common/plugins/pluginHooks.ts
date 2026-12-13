@@ -92,7 +92,7 @@ const ROOT_PLACEHOLDER = /"\$\{CLAUDE_PLUGIN_ROOT\}"|\$\{CLAUDE_PLUGIN_ROOT\}/g;
 /** Programs that run code their arguments name or hold: a script path must
  *  follow them, and none of their inline-code flags may. */
 const INTERPRETERS = new Set(
-  'sh bash zsh dash ksh fish node nodejs deno bun python ruby perl php pwsh powershell osascript tclsh lua Rscript julia'.split(
+  'sh bash zsh dash ksh fish node nodejs deno bun python ruby perl php pwsh powershell osascript tclsh lua rscript julia'.split(
     ' ',
   ),
 );
@@ -186,19 +186,22 @@ export const pinHook = Effect.fn('pluginHooks.pin')(
       words = words.map((word) => expand(word, { pluginRoot: root }));
     }
     const [program = '', ...args] = words;
-    // `python3.12`, `node22` and `npx.cmd` are the programs their bare
-    // names are.
+    // `python3.12`, `node22`, `npx.cmd` and `Node.exe` are the programs
+    // their bare names are: Windows and macOS find a program in any case.
     const name = path
       .basename(program)
-      .replace(/\.(?:exe|cmd|bat)$/i, '')
+      .toLowerCase()
+      .replace(/\.(?:exe|cmd|bat)$/, '')
       .replace(/\d[\d.]*$/, '');
     if (LAUNCHERS.has(name))
       return yield* dynamic(`${name} runs a program chosen when it runs`);
-    // A flag may carry its value in the same word: `--import=tsx`, `-mpkg`.
+    // A flag may carry its value in the same word (`--import=tsx`, `-mpkg`)
+    // or stand among other short flags (`bash -lc`, `python3 -uc`).
     const inline = args.find(
       (arg) =>
         INLINE_CODE.has(arg.split('=', 1)[0] ?? arg) ||
-        (/^-[A-Za-z]/.test(arg) && INLINE_CODE.has(arg.slice(0, 2))),
+        (/^-[A-Za-z]/.test(arg) &&
+          [...arg.slice(1)].some((letter) => INLINE_CODE.has(`-${letter}`))),
     );
     if (INTERPRETERS.has(name)) {
       if (inline !== undefined)
