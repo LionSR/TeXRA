@@ -8,6 +8,7 @@ import type { RunId, TranscriptSubscription } from '@shared/schemas';
 import type { Context, Effect, Scope, Stream } from 'effect';
 import type { SessionInputs } from './sessionInputs';
 import type { RunView, SessionView } from './sessionView';
+import type { SessionViewUpdater } from './sessionViewUpdate';
 
 /**
  * The session's view: the one state every renderer reads, the transport
@@ -30,6 +31,11 @@ export interface SessionViewAccessShape {
    *  calls) and, where a row of its history does not decode, its
    *  unreadable status; its other facts are the listing's either way. */
   read(runIds: readonly RunId[]): Effect.Effect<SessionView>;
+  /** A cold listing and the records that produced it, from one replay. */
+  readonly listing: Effect.Effect<{
+    readonly view: SessionView;
+    readonly record: SessionViewUpdater['record'];
+  }>;
   /** Ordered view inputs for one transport subscription: complete replay,
    *  then events before live text. */
   readonly inputs: Context.Service.Shape<typeof SessionInputs>['read'];

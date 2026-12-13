@@ -15,7 +15,6 @@ import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type { AgentPlatform } from '@platform/agentPlatform';
 import type { AgentEvent } from '@shared/session/agentEvent';
 import type {
-  AgentRunListingEntry,
   CommitOrdinal,
   DisplayRow,
   SessionViewInput,
@@ -35,7 +34,11 @@ import type {
   RuntimeCommand,
   StartRequestSchema,
 } from '@shared/session/runtimeRequest';
-import type { PendingRequest, SessionView } from '@shared/session/sessionView';
+import type {
+  AgentRunListingEntry,
+  PendingRequest,
+  SessionView,
+} from '@shared/session/sessionView';
 import type { SubscribeTranscripts } from '@shared/session/sessionViewAccess';
 import type { HostSkillOptions } from '@skills/skillSources';
 import type { Plugin } from '@tools/plugins';
@@ -164,8 +167,8 @@ export interface Session {
   };
   /** One run's stored records. */
   readonly records: (runId: RunId) => RunRecords;
-  /** The runs a person started (not child runs), newest first, each with
-   *  its saved setup. */
+  /** Top-level agent runs, newest first, with their title, status and
+   *  continuation. Read one run's full setup through `records`. */
   readonly listRuns: Effect.Effect<readonly AgentRunListingEntry[], Error>;
   /**
    * Delete one run, or every stored run (`'all'`), each as a `run.delete`

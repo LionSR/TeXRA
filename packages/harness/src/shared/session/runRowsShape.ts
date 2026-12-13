@@ -72,6 +72,13 @@ type PendingFollowUps = {
  */
 export type SharedRunRows = RunRowState & PendingFollowUps;
 
+/** The part of a run's record needed to decide whether it can continue.
+ *  Every one of these rows also appears in the listing. */
+export type ListedRunRecord = Pick<
+  RunRows,
+  'start' | 'end' | 'config' | 'facts'
+>;
+
 /**
  * What a run's record rows say about it, each field from the rows its
  * comment names, as `recordAfter` (`runRowReads.ts`) applies them: what

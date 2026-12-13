@@ -79,13 +79,15 @@ import {
   emptyRollup,
   rollupOf,
 } from './sessionView';
-import type { RunRows, SharedRunRows } from './runRowsShape';
+import type { ListedRunRecord, RunRows, SharedRunRows } from './runRowsShape';
 import type { SessionView, RunView, TranscriptView } from './sessionView';
 
 type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
 
 /** One session's view, and the state its updates keep beside it. */
 export interface SessionViewUpdater {
+  /** The listing facts behind this view, including unavailable plugin facts. */
+  readonly record: (id: RunId) => ListedRunRecord | undefined;
   /** The view after every input applied so far. */
   readonly current: () => SessionView;
   /**
@@ -104,6 +106,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
   let view = emptySessionView();
   let state = emptySessionState();
   return {
+    record: (id) => state.runs.get(id)?.record,
     current: () => view,
     apply: (input) => {
       const owned = new WeakSet<object>();

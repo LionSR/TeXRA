@@ -76,7 +76,6 @@ import {
   AGGREGATE,
   callCard,
   CARD_ROW_TYPES,
-  READ_LISTED_CONFIGS,
   READ_LISTING,
   READ_RUN_RECORD,
   rowReader,
@@ -570,20 +569,6 @@ export const databaseLayer = (
                 existence: yield* readExistence([...checked]),
               };
             }),
-          ),
-        readListedConfigs: () =>
-          query(
-            Effect.map(
-              decodedRows(READ_LISTED_CONFIGS, []),
-              (rows) =>
-                new Map(
-                  rows.flatMap((row) =>
-                    row.type === 'run.config'
-                      ? [[row.aggregateId, row.config] as const]
-                      : [],
-                  ),
-                ),
-            ),
           ),
         readBlobs: (digests) => query(reader.blobs(digests)),
         readRunRecord: (id) =>

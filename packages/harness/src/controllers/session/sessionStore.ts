@@ -222,7 +222,6 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
           rows.at(-1)?.type === 'run.removed' ? [] : rows,
         ),
       tail: events.all,
-      configs: database.readListedConfigs,
       movedAside: database.movedAside,
     };
     return {

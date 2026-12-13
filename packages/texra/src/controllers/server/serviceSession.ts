@@ -66,7 +66,7 @@ import {
 import { readsOf } from '@texra/controllers/session/SessionFramer';
 import { type TaskSummary, type TaskFailed } from './protocol';
 import {
-  makeSessionViewUpdater,
+  sessionViews,
   type CommitOrdinal,
   type SessionViewInput,
 } from '@texra-ai/worldline/transcript';
@@ -540,31 +540,28 @@ export function watchTask(
     new ServiceUnavailable({
       reason: `The TeXRA service stopped sending task ${runId}: ${reason}`,
     });
-  return Stream.suspend(() => {
-    const updater = makeSessionViewUpdater();
-    return client['task.watch']({
-      workspace,
-      subscribe: {
-        debug: false,
-        cursor: 0,
-        aggregates: [{ id: runId, fromSeq: 0 }],
-      },
-    }).pipe(
-      Stream.tap((input) => Effect.sync(() => onInput(input))),
-      readsOf,
-      Stream.mapError((error) => stopped(error.message)),
-      Stream.concat(Stream.fail(stopped('the service closed the watch.'))),
-      Stream.mapEffect((batch) => {
-        const view = updater.apply(batch);
-        const run = view.runs.get(runId);
-        return run === undefined
-          ? Effect.fail(
-              new ServiceUnavailable({
-                reason: 'The task is no longer in its project.',
-              }),
-            )
-          : Effect.succeed({ view, run });
-      }),
-    );
-  });
+  return client['task.watch']({
+    workspace,
+    subscribe: {
+      debug: false,
+      cursor: 0,
+      aggregates: [{ id: runId, fromSeq: 0 }],
+    },
+  }).pipe(
+    Stream.tap((input) => Effect.sync(() => onInput(input))),
+    readsOf,
+    Stream.mapError((error) => stopped(error.message)),
+    Stream.concat(Stream.fail(stopped('the service closed the watch.'))),
+    sessionViews,
+    Stream.mapEffect((view) => {
+      const run = view.runs.get(runId);
+      return run === undefined
+        ? Effect.fail(
+            new ServiceUnavailable({
+              reason: 'The task is no longer in its project.',
+            }),
+          )
+        : Effect.succeed({ view, run });
+    }),
+  );
 }

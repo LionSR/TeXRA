@@ -8,7 +8,7 @@
  * Interaction state (selection, drafts, recording, expansion, focus, scroll)
  * is never here.
  */
-import { Array as Arr, Iterable, Schema } from 'effect';
+import { Array as Arr, Iterable, Schema, Struct } from 'effect';
 
 import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
@@ -198,6 +198,45 @@ const RunViewSchema = Schema.Struct({
 });
 /** One stream of the {@link SessionView}. */
 export type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
+
+/** The title, status and launch details history lists take from a run. */
+export const LISTED_RUN_FIELDS = Object.freeze([
+  'id',
+  'launchedAt',
+  'title',
+  'description',
+  'position',
+  'outcome',
+  'holder',
+  'approval',
+  'turn',
+  'forkPoint',
+  'inputFiles',
+  'program',
+] as const);
+
+/** An agent run a person started, with the facts needed for a history
+ *  list. The full configuration is available through `Session.records`. */
+export const AgentRunListingEntrySchema = Schema.Struct({
+  ...Struct.pick(RunViewSchema.fields, LISTED_RUN_FIELDS),
+  identity: RunIdentitySchema.members[0],
+  /** The saved configuration's label, which can differ from the title. */
+  agentLabel: Schema.String,
+  model: Schema.String,
+  /** Whether the run continues in this process (`deriveContinuation`),
+   *  whatever its outcome: `continues` for a finished conversation, which
+   *  takes another message, as for an interrupted run; `finished` for a
+   *  program whose result is in; `blocked` with why its rows cannot be
+   *  continued in this build (they could not be read, an earlier build
+   *  wrote them, or they hold a fact of a plugin this process does not
+   *  load). Ownership and loadability are decided when the run is opened. */
+  continuation: Schema.Union([
+    Schema.Struct({ kind: Schema.Literals(['continues', 'finished']) }),
+    Schema.Struct({ kind: Schema.Literal('blocked'), cause: Schema.String }),
+  ]),
+});
+/** A top-level agent run as a history list shows it. */
+export type AgentRunListingEntry = typeof AgentRunListingEntrySchema.Type;
 
 /** The `rollup` of a run that started nothing, built fresh per run. */
 export const emptyRollup = () => ({

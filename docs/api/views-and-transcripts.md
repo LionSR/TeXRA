@@ -88,15 +88,24 @@ Run state is represented by three fields on `RunView`, computed by the reducer: 
 - **[`acceptsFollowUp(runView)`](./harness/schemas#acceptsfollowup)**: returns whether a composer should allow `followUp.send` on `runView`: true for a run this process holds that is running or waiting, and for a stopped agent run (not a program) with saved steps, which a resume continues from its history; false for a run launched taking no follow-ups or one this build cannot read.
 - **[`descendantRuns(view, rootRunId)`](./harness/schemas#descendantruns)** and **[`rollupOf(children)`](./harness/schemas#rollupof)**: walk a parent run's child tree.
 
+## Listing runs
+
+`session.listRuns` returns the project's top-level agent runs, newest first. Each [history entry](./harness/schemas#agentrunlistingentry) includes the title, launch time, model, input files, program, status fields and continuation decision from one snapshot. A blocked entry carries the reason. Use [`session.records(runId)`](./harness/#runrecords) for the full configuration or a child run.
+
 ## Cross-process synchronization (`RemoteSessionView`)
 
-Readers of `session.view.current()` and `session.view.changes` use the handle from `session.view.subscribe` to replace their set with `handle.set(subscriptions)`. Forwarding inputs to another view leaves the host’s own set unchanged. Across an IPC boundary (VS Code webviews, Electron renderers), the host streams `session.view.watch({ aggregates, cursor, debug })` (`Stream<readonly SessionViewInput[]>`) and the renderer feeds those batches into [`RemoteSessionView`](./harness/transcript#remotesessionview) via [`SessionInputs`](./harness/transcript#sessioninputs). Each input is one member of [`SessionViewInputSchema`](./harness/transcript#sessionviewinputschema):
+Use `session.view.subscribe` to keep transcripts in the current view. The returned handle replaces its set with `handle.set(subscriptions)`. Releasing its scope leaves other readers’ subscriptions intact.
 
-- **`event`** inputs: one [`DisplayRow`](./harness/schemas#displayrow) each, in `commit` order ([`CommitOrdinalSchema`](./harness/transcript#commitordinalschema)).
-- **`chunk`** inputs: transient streaming deltas for active assistant, thinking, and tool rows.
-- **`debug`** inputs: the verbosity the view's rows are read at.
-- **`local`**, **`replay.complete`** and **`drained`** inputs: the runs the host process holds ([`LocalRuntimeState`](./harness/schemas#localruntimestate)), and pruning of deleted runs.
-- **`subscriptions`** inputs ([`TranscriptSubscriptionSchema`](./harness/transcript#transcriptsubscriptionschema)): the `{ id, fromSeq }` set controlling which runs have their `TranscriptView` materialized.
+To forward inputs to another view, stream `session.view.watch({ aggregates, cursor, debug })`. Each [subscription](./harness/transcript#sessionsubscription) has a session commit cursor and a [starting sequence per transcript](./harness/transcript#transcriptsubscriptionschema). The host’s own set stays unchanged.
+
+For a fixed subscription, pipe the stream through [`sessionViews`](./harness/transcript#sessionviews) to get a view after each complete read. For a renderer that changes its selection, provide [`SessionInputs`](./harness/transcript#sessioninputs) to [`RemoteSessionView`](./harness/transcript#remotesessionview).
+
+Each read is an ordered batch of [view inputs](./harness/transcript#sessionviewinputschema).
+
+- `debug` sets transcript verbosity. `local` lists the runs the host process holds.
+- `event` carries a [display row](./harness/schemas#displayrow). Replay starts with listing rows in commit order, then `subscriptions` and the selected transcripts in subscription and sequence order.
+- `chunk` carries streaming text for active assistant, thinking and tool rows.
+- `replay.complete` closes the initial read. Each subsequent batch ends with `drained`, which advances the cursor. Both markers reconcile missing and unreadable runs.
 
 ## `TranscriptRow` variants and `ToolRowModel`
 
