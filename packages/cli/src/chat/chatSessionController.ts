@@ -59,7 +59,10 @@ import {
   setTransientNotice,
 } from './tui/state/cliState';
 import type { TuiSession } from './tui/state/sessionRunState';
-import { oneShotResumeNotice } from '../runtime/resumeCommand';
+import {
+  oneShotResumeNotice,
+  type ResumeInvocation,
+} from '../runtime/resumeCommand';
 import { currentView, runViewOf, sessionView } from './tui/state/sessionView';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import {
@@ -171,8 +174,8 @@ interface ChatSessionControllerInit {
    *  and the chat's host attaches to it. */
   readonly runSession: Session;
 
-  /** How the user invoked this CLI, for the resume command a notice names. */
-  readonly commandName: string;
+  /** How the user invoked this CLI, for the commands a notice names. */
+  readonly invocation: ResumeInvocation;
 
   /** The runner of the chat's scope: the host attachment and the
    *  resumed-root watch close with it, which the exit drain awaits. */
@@ -458,7 +461,11 @@ export function createChatSessionController(
         Effect.sync(() => session.endLaunch(launched, { exitCode }));
       const attemptResume = Effect.gen(function* () {
         // The durable record carries the config the TUI adopts before the run.
-        const config = yield* readResumeConfig(init.runSession, id, cwd).pipe(
+        const config = yield* readResumeConfig(
+          init.runSession,
+          id,
+          init.invocation,
+        ).pipe(
           Effect.catchIf(
             (error): error is CliUsageError => error instanceof CliUsageError,
             (unusable) => Effect.succeed(unusable),
@@ -490,7 +497,12 @@ export function createChatSessionController(
         // not filled yet. The notice reads listing facts only, so the
         // listing is read without replaying the run's transcript.
         const stored = (yield* runSession.view.read([])).runs.get(id);
-        const oneShot = oneShotResumeNotice(init.commandName, id, stored);
+        const oneShot = oneShotResumeNotice(
+          init.invocation,
+          id,
+          stored,
+          init.approvalPolicy(),
+        );
         if (oneShot !== undefined) {
           appendLocalErrorTranscript(oneShot);
           yield* endWithout(CliExitCode.Usage);

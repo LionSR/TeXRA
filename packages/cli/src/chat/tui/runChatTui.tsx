@@ -426,7 +426,7 @@ export async function runChat(
   const chatController: ChatSessionController = createChatSessionController({
     session,
     runSession,
-    commandName: context.commandName,
+    invocation: context,
     chat,
     untilShutdown,
     cwd: context.cwd,
