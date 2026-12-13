@@ -572,18 +572,10 @@ interface Run {
 
 ## RunDeletion
 
-What `Session.deleteRuns` did with the runs it was asked for.
+What `Session.deleteRuns` did ({@link RunDeletionSchema}).
 
 ```ts
-interface RunDeletion {
-  readonly deleted: readonly RunId[];
-  /** Held by a live owner: left as is. */
-  readonly active: readonly RunId[];
-  readonly failed: readonly {
-    readonly runId: RunId;
-    readonly error: RequestError;
-  }[];
-}
+type RunDeletion = typeof RunDeletionSchema.Type;
 ```
 
 ## RunEnd
@@ -611,39 +603,17 @@ class RunFailure extends Schema.TaggedError<RunFailure>()('RunFailure', {
 ## RunRecords
 
 One run's committed records (`Session.records`), read from the session's
-store as of each call. A run that never existed or was removed reads as
-absent: no config, no end, nothing to resume. A read fails with the
-store's error, or, on a session another process holds, with why that
-process did not answer.
+store as of each call ({@link RUN_RECORDS}). A read fails with the store's
+error, or, on a session another process holds, with why that process did
+not answer.
 
 ```ts
-interface RunRecords {
-  /** Its `run.start` is still listed. */
-  readonly exists: Effect.Effect<boolean, Error>;
-  /** Its saved setup; null for a run that saved none (not an agent's). */
-  readonly readConfig: Effect.Effect<AgentConfig | null, Error>;
-  /** The report its agent wrote, or null. */
-  readonly readReport: Effect.Effect<string | null, Error>;
-  /** Its terminal fact (outcome, error, output, usage, and a process run's
-   *  exit: its code, and whether it timed out), or null while it has not
-   *  ended. */
-  readonly readRunEnd: Effect.Effect<RunEnd | null, Error>;
-  /** The workspace files its finished calls edited that are still there,
-   *  under its working directory, by path. */
-  readonly readWorkspaceFiles: Effect.Effect<
-    readonly RunWorkspaceFile[],
+type RunRecords = {
+  readonly [K in keyof typeof RUN_RECORDS]: Effect.Effect<
+    (typeof RUN_RECORDS)[K]['Type'],
     Error
   >;
-  /** The skills its latest step listed. */
-  readonly readSkills: Effect.Effect<readonly string[], Error>;
-  /** Its rows hold a point it continues from, ownership aside; rows that
-   *  cannot be read (logged) hold none. */
-  readonly readContinues: Effect.Effect<boolean, Error>;
-  /** Its conversation as every conversation view renders it. */
-  readonly readConversation: Effect.Effect<readonly ExportNode[], Error>;
-  /** Its exported trace: its display rows and its record. */
-  readonly readTrace: Effect.Effect<AssembleTraceResult, Error>;
-}
+};
 ```
 
 ## RuntimePresentationEvent
