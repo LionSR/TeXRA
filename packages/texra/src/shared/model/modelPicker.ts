@@ -80,15 +80,27 @@ export function modelChipFacts(
   };
 }
 
+/** A choice in a model's reasoning row: an effort level, or persistent
+ *  reasoning, which takes no level. */
+export type ReasoningPick = ReasoningEffort | 'persistent';
+
+/** What the persistent choice reads as beside the levels. */
+export const PERSISTENT_LABEL = MODE_LABELS.persistent;
+
+/** Whether `selected` runs persistent reasoning. */
+export const runsPersistent = (selected: string): boolean =>
+  selectModel(selected)?.request.mode === 'persistent';
+
 /**
- * Format `ref` at `level`, preserving `+pro`
- * when `currentSelected` names the same model.
+ * Format `ref` at `level`, preserving `+pro` when `currentSelected` names
+ * the same model; persistent reasoning is `ref+persistent`.
  */
-export function modelChoiceWithEffort(
+export function modelChoiceAt(
   ref: string,
-  level: ReasoningEffort,
+  level: ReasoningPick,
   currentSelected?: string,
 ): string {
+  if (level === 'persistent') return `${ref}+persistent`;
   const current = currentSelected ? selectModel(currentSelected) : undefined;
   const pro = current?.config.ref === ref && current.request.mode === 'pro';
   return `${ref}@${level}${pro ? '+pro' : ''}`;

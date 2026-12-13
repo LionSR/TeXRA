@@ -24,8 +24,11 @@ import {
 import {
   effectiveReasoningLevel,
   modelChipFacts,
-  modelChoiceWithEffort,
+  modelChoiceAt,
+  PERSISTENT_LABEL,
   REASONING_LEVEL_LABELS,
+  runsPersistent,
+  type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
@@ -245,16 +248,16 @@ export class ModelPicker extends TexraElement {
     void this.panel?.hide();
   }
 
-  /** The selected model at `level`, keeping the mode it carries. */
-  /** The selected model at `level`: this task takes it now, and the model
-   *  remembers it for the next one. */
-  private setLevel(current: ModelChoice, level: ReasoningEffort): void {
+  /** The selected model at `level`: this task takes it now, even mid-run,
+   *  and the model remembers an effort level for the next one. */
+  private setLevel(current: ModelChoice, level: ReasoningPick): void {
     const ref = modelRefOf(current.value);
     this.dispatchEvent(
       new CustomEvent<string>('model-pick', {
-        detail: modelChoiceWithEffort(ref, level, this.selected),
+        detail: modelChoiceAt(ref, level, this.selected),
       }),
     );
+    if (level === 'persistent') return;
     this.dispatchEvent(
       SessionUiEvents.host({ kind: 'setReasoningLevel', model: ref, level }),
     );
@@ -297,20 +300,38 @@ export class ModelPicker extends TexraElement {
   ): TemplateResult | typeof nothing {
     const efforts = current.row?.efforts;
     if (efforts === undefined) return nothing;
+    const persistent = runsPersistent(this.selected);
+    const level = (
+      pick: ReasoningPick,
+      label: string,
+      checked: boolean,
+      title?: string,
+    ) =>
+      html`<button
+        type="button"
+        role="radio"
+        class="level"
+        aria-checked=${checked}
+        title=${title ?? ''}
+        @click=${() => this.setLevel(current, pick)}
+      >
+        ${label}
+      </button>`;
     return html`<div class="foot">
       <div class="levels" role="radiogroup" aria-label="Reasoning level">
-        ${efforts.levels.map(
-          (level) =>
-            html`<button
-              type="button"
-              role="radio"
-              class="level"
-              aria-checked=${level === sent}
-              @click=${() => this.setLevel(current, level)}
-            >
-              ${REASONING_LEVEL_LABELS[level]}
-            </button>`,
+        ${efforts.levels.map((effort) =>
+          level(effort, REASONING_LEVEL_LABELS[effort], effort === sent),
         )}
+        ${
+          efforts.persistent === true
+            ? level(
+                'persistent',
+                PERSISTENT_LABEL,
+                persistent,
+                'Works toward the goal for up to 24 hours on your OpenAI API key, with no fixed effort.',
+              )
+            : nothing
+        }
       </div>
     </div>`;
   }

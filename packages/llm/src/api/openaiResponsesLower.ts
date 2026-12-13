@@ -3,7 +3,11 @@ import { Effect, Number as Num } from 'effect';
 import OpenAI from 'openai';
 
 // Local imports - canonical model contract
-import { replayableHistory, systemUpdateText } from '../message.js';
+import {
+  replayableHistory,
+  systemUpdateText,
+  type ResponsesReasoningSettingSchema,
+} from '../message.js';
 import { sameModelOrigin } from '../protocol.js';
 import { ModelError } from '../errors.js';
 import {
@@ -31,9 +35,7 @@ import type { InputPart } from './parts.js';
  * materialized again; a count that drifts from the lowering fails the
  * continuation's `coveredItems` check loudly.
  */
-const coveredItemCount = (
-  prefix: Extract<ResolvedTurn, { protocol: 'openai-responses' }>['messages'],
-): number =>
+const coveredItemCount = (prefix: ResponsesTurn['messages']): number =>
   Num.sumAll(
     prefix.map((message) => {
       if (message.role === 'tool') return message.results.length;
@@ -41,22 +43,128 @@ const coveredItemCount = (
     }),
   );
 
+type ResponsesTurn = Extract<ResolvedTurn, { protocol: 'openai-responses' }>;
+type ReasoningSetting = typeof ResponsesReasoningSettingSchema.Type;
+type AssistantContent = Extract<
+  ResponsesTurn['messages'][number],
+  { role: 'assistant' }
+>['content'];
+
+const sameSetting = (a: ReasoningSetting, b: ReasoningSetting): boolean =>
+  a.effort === b.effort && a.mode === b.mode;
+
+/** The setting an assistant message records, if it records one. */
+const recordedSetting = (
+  content: AssistantContent,
+): ReasoningSetting | undefined => {
+  for (const part of content)
+    if (
+      part.kind === 'reasoning' &&
+      part.evidence?.kind === 'openai-responses-reasoning-setting'
+    )
+      return part.evidence.setting;
+  return undefined;
+};
+
+/**
+ * How a conversation's reasoning settings reach its requests. A request's
+ * own `reasoning` is part of the prefix the reasoning before it was made
+ * under, so changing it makes OpenAI drop that reasoning. Instead every
+ * request carries the conversation's first setting (`baseline`), and a
+ * `configuration_update` item stands where the setting changed, before the
+ * output of the response that ran under it.
+ * https://developers.openai.com/api/docs/guides/preserved-reasoning
+ */
+interface ReasoningSettings {
+  /** The setting each request's own `reasoning` carries. */
+  readonly baseline: ReasoningSetting;
+  /** The setting this turn runs under. */
+  readonly current: ReasoningSetting;
+  /** The setting recorded by the message at each history index. */
+  readonly recorded: ReadonlyMap<number, ReasoningSetting>;
+  /** Some setting is persistent, so every request offers the clock: a
+   *  change of tools would also change the prefix. */
+  readonly clock: boolean;
+}
+
+/**
+ * The turn's {@link ReasoningSettings}, or null where a request sends its
+ * own setting as it is: a model without reasoning, pro mode (which refuses
+ * `configuration_update`), and any route but OpenAI's own API.
+ */
+export function reasoningSettings(
+  config: OpenAIResponsesConfiguration,
+  turn: ResponsesTurn,
+): ReasoningSettings | null {
+  const reasoning = turn.controls.reasoning;
+  if (
+    reasoning === null ||
+    reasoning.mode === 'pro' ||
+    config.requestDialect.kind !== 'openai' ||
+    !onOpenAiEndpoint(config)
+  )
+    return null;
+  const current = { effort: reasoning.effort, mode: reasoning.mode };
+  const recorded = new Map<number, ReasoningSetting>();
+  for (const [index, message] of turn.messages.entries()) {
+    if (message.role !== 'assistant' || !sameModelOrigin(message.origin, turn))
+      continue;
+    const setting = recordedSetting(message.content);
+    if (setting !== undefined) recorded.set(index, setting);
+  }
+  const settings = [...recorded.values()];
+  return {
+    baseline: settings[0] ?? current,
+    current,
+    recorded,
+    clock: [...settings, current].some((s) => s.mode === 'persistent'),
+  };
+}
+
+/** The setting in force before history entry `index`. */
+const settingBefore = (settings: ReasoningSettings, index: number) => {
+  let inForce = settings.baseline;
+  for (const [at, setting] of settings.recorded)
+    if (at < index) inForce = setting;
+  return inForce;
+};
+
+const configurationUpdate = (
+  setting: ReasoningSetting,
+): OpenAI.Responses.ResponseConfigurationUpdateItemParam => ({
+  type: 'configuration_update',
+  reasoning:
+    setting.mode === 'persistent'
+      ? { experimental: { persistent: { deadline: '24h' } } }
+      : { effort: setting.effort },
+});
+
 /**
  * The turn's messages from entry `from` on as Responses input items. Each
  * tool result names its call, which may be one a continuation's covered
- * prefix made.
+ * prefix made. Where the reasoning setting changed, its update comes before
+ * the output of the response that ran under it, and this turn's own change
+ * comes last.
  */
 const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
-  turn: Extract<ResolvedTurn, { protocol: 'openai-responses' }>,
+  turn: ResponsesTurn,
   from: number,
   config: OpenAIResponsesConfiguration,
   documents: DocumentAccess,
+  settings: ReasoningSettings | null,
 ) {
   const dialect = config.requestDialect;
   const content = (part: InputPart) => responsesContent(part, documents);
   const invalidRequest = (message: string) =>
     new ModelError({ kind: 'invalid-request', message });
   const input: OpenAI.Responses.ResponseInput = [];
+  let inForce = settings === null ? null : settingBefore(settings, from);
+  const changeTo = (setting: ReasoningSetting | undefined) => {
+    if (inForce === null || setting === undefined) return;
+    if (!sameSetting(inForce, setting))
+      input.push(configurationUpdate(setting));
+    inForce = setting;
+  };
   for (const message of yield* replayableHistory(turn.messages, turn, from)) {
     if (message.role === 'tool') {
       for (const { call, result } of message.answered) {
@@ -128,6 +236,7 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
       continue;
     }
     // The history carries reasoning and evidence only from this origin.
+    changeTo(recordedSetting(message.content));
     for (const part of message.content) {
       switch (part.kind) {
         case 'message': {
@@ -163,6 +272,9 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
             input.push(part.evidence.item);
             break;
           }
+          // Lowered above, as an update where the setting changed.
+          if (part.evidence?.kind === 'openai-responses-reasoning-setting')
+            break;
           if (part.evidence?.kind !== 'openai-responses-reasoning') {
             return yield* invalidRequest(
               'Responses reasoning requires its original provider evidence.',
@@ -213,19 +325,44 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
       }
     }
   }
+  if (settings !== null) changeTo(settings.current);
   return input;
 });
 
 const RESPONSES_PREFIX_DOMAIN = 'texra-openai-responses-prefix-v1';
 
 /**
- * The completed turn with the stored anchor its next round chains on, if the
- * route stores and the turn ended chainable.
+ * The completed turn as the history keeps it: with the reasoning setting it
+ * ran under where it is the conversation's first or a change, and with the
+ * stored anchor its next round chains on, if the route stores and the turn
+ * ended chainable.
  */
-export function withResponsesContinuation(
-  turn: Extract<ResolvedTurn, { protocol: 'openai-responses' }>,
-  result: TurnResult,
+export function finishResponsesTurn(
+  config: OpenAIResponsesConfiguration,
+  turn: ResponsesTurn,
+  completed: TurnResult,
 ): TurnResult {
+  const settings = reasoningSettings(config, turn);
+  const last =
+    settings === null ? undefined : [...settings.recorded.values()].at(-1);
+  const result: TurnResult =
+    settings === null ||
+    (last !== undefined && sameSetting(last, settings.current))
+      ? completed
+      : {
+          ...completed,
+          content: [
+            {
+              kind: 'reasoning',
+              summary: [],
+              evidence: {
+                kind: 'openai-responses-reasoning-setting',
+                setting: settings.current,
+              },
+            },
+            ...completed.content,
+          ],
+        };
   // HTTP stored-response chaining is separate from temporary background retrieval.
   // https://developers.openai.com/api/docs/guides/conversation-state
   const responseId = anchorResponseId(result);
@@ -251,9 +388,10 @@ export function withResponsesContinuation(
 }
 
 export const responseInput = Effect.fn('llm.responses.input')(function* (
-  turn: Extract<ResolvedTurn, { protocol: 'openai-responses' }>,
+  turn: ResponsesTurn,
   config: OpenAIResponsesConfiguration,
   uploads: UploadCache | null,
+  settings: ReasoningSettings | null,
 ) {
   const documents: DocumentAccess = {
     accepted: config.supportsDocumentInput,
@@ -262,7 +400,7 @@ export const responseInput = Effect.fn('llm.responses.input')(function* (
   const continuation = turn.continuation;
   if (!continuation)
     return {
-      input: yield* lowerMessages(turn, 0, config, documents),
+      input: yield* lowerMessages(turn, 0, config, documents, settings),
     };
   const prefix = coveredPrefix(
     RESPONSES_PREFIX_DOMAIN,
@@ -287,6 +425,7 @@ export const responseInput = Effect.fn('llm.responses.input')(function* (
     continuation.coveredMessages,
     config,
     documents,
+    settings,
   );
   return {
     input,

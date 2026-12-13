@@ -4,12 +4,15 @@
 import { Text } from 'ink';
 import { Effect } from 'effect';
 
-import { selectModel, type ReasoningEffort } from '@texra-ai/llm';
+import { selectModel } from '@texra-ai/llm';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
 import {
   effectiveReasoningLevel,
+  PERSISTENT_LABEL,
   REASONING_LEVEL_LABELS,
+  runsPersistent,
+  type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import type { SelectItem } from '@cli/tui/ui/Select';
 import { CANCEL_HINT } from '@cli/tui/ui/KeyHints';
@@ -19,15 +22,15 @@ import { useChatProcess } from '../chatProcess';
 
 interface LoadedEffortChoices {
   readonly modelLabel: string;
-  readonly activeLevel: ReasoningEffort | undefined;
-  readonly items: readonly SelectItem<ReasoningEffort>[];
+  readonly activeLevel: ReasoningPick | undefined;
+  readonly items: readonly SelectItem<ReasoningPick>[];
 }
 
 interface EffortListFormProps {
   readonly currentModel: string;
   readonly availableRows: number;
   readonly selectable: boolean;
-  readonly onSelect: (level: ReasoningEffort) => void;
+  readonly onSelect: (level: ReasoningPick) => void;
   readonly onClose: () => void;
 }
 
@@ -42,7 +45,7 @@ export function EffortListForm(props: EffortListFormProps): React.JSX.Element {
       (selected.request.mode ? `+${selected.request.mode}` : '')
     : props.currentModel;
   return (
-    <AsyncListForm<LoadedEffortChoices, ReasoningEffort>
+    <AsyncListForm<LoadedEffortChoices, ReasoningPick>
       title="/effort"
       loadingLabel="Loading reasoning levels…"
       load={() =>
@@ -50,11 +53,10 @@ export function EffortListForm(props: EffortListFormProps): React.JSX.Element {
           Effect.map(([option]): LoadedEffortChoices => {
             const modelLabel = option?.label ?? fallbackLabel;
             const efforts = option?.efforts;
-            const activeLevel = effectiveReasoningLevel(
-              props.currentModel,
-              efforts,
-            );
-            const items: SelectItem<ReasoningEffort>[] = (
+            const activeLevel = runsPersistent(props.currentModel)
+              ? 'persistent'
+              : effectiveReasoningLevel(props.currentModel, efforts);
+            const items: SelectItem<ReasoningPick>[] = (
               efforts?.levels ?? []
             ).map((level) => {
               const label = REASONING_LEVEL_LABELS[level];
@@ -68,6 +70,12 @@ export function EffortListForm(props: EffortListFormProps): React.JSX.Element {
                 ...(description ? { description } : {}),
               };
             });
+            if (efforts?.persistent === true)
+              items.push({
+                value: 'persistent',
+                label: PERSISTENT_LABEL,
+                description: 'up to 24h on your OpenAI API key',
+              });
             return { modelLabel, activeLevel, items };
           }),
         )

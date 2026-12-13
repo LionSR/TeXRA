@@ -38,12 +38,15 @@ export const ModelOptionDataSchema = Schema.Struct({
   /** Current reasoning setting, including default or fixed-mode context. */
   reasoning: Schema.optional(Schema.String),
   /** The reasoning levels the model's route can carry, low to high, where
-   *  it offers a choice, and the one a run sends now. */
+   *  it offers a choice, and the one a run sends now. `persistent`: the
+   *  model can also run persistent reasoning in place of a level, on the
+   *  user's API key. */
   efforts: Schema.optional(
     Schema.Struct({
       levels: Schema.Array(ReasoningEffortSchema),
       sent: Schema.optional(ReasoningEffortSchema),
       fallback: Schema.optional(ReasoningEffortSchema),
+      persistent: Schema.optional(Schema.Boolean),
     }),
   ),
   ...ModelAvailabilityFieldsSchema.fields,

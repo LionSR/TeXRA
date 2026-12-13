@@ -367,6 +367,99 @@ describe('native OpenAI Responses protocol', () => {
   );
 
   it.effect(
+    'changes the reasoning setting mid-conversation with configuration updates, keeping the first setting on every request',
+    () =>
+      Effect.gen(function* () {
+        const at = (
+          reasoning: OpenAIResponsesConfiguration['defaults']['reasoning'],
+        ): OpenAIResponsesConfiguration => ({
+          ...CONFIG,
+          deployment: {
+            endpoint: 'https://api.openai.com/v1',
+            credentialScope: 'synthetic-account',
+          },
+          defaults: { ...CONFIG.defaults, reasoning },
+        });
+        const high = { effort: 'high', mode: null, summary: 'auto' } as const;
+        const persistent = {
+          effort: null,
+          mode: 'persistent',
+          summary: 'auto',
+        } as const;
+        const fetch = vi
+          .fn<typeof globalThis.fetch>()
+          .mockImplementation(async () => response(events([MESSAGE])));
+        const body = (call: number) =>
+          JSON.parse(String(fetch.mock.calls[call]?.[1]?.body));
+        const user = (text: string) => ({
+          role: 'user' as const,
+          content: [{ kind: 'text' as const, text }],
+        });
+        const messages: TurnRequest['messages'][number][] = [user('first')];
+        // Each turn runs on the setting's own binding, as a run's switch
+        // rebinds, and answers into the history the next one sends.
+        for (const reasoning of [high, persistent, high]) {
+          const model = yield* modelWith(fetch, at(reasoning));
+          const turn = yield* model.prepareTurn({ messages });
+          assert(turn.mode === 'foreground');
+          const result = yield* completedTurn(model.streamTurn(turn));
+          messages.push(
+            {
+              role: 'assistant',
+              origin: result.requestedOrigin,
+              content: result.content,
+            },
+            user('next'),
+          );
+        }
+        const reply = {
+          type: 'message',
+          id: MESSAGE.id,
+          role: 'assistant',
+          status: 'completed',
+          phase: 'commentary',
+          content: MESSAGE.content,
+        };
+        const toPersistent = {
+          type: 'configuration_update',
+          reasoning: { experimental: { persistent: { deadline: '24h' } } },
+        };
+        const toHigh = {
+          type: 'configuration_update',
+          reasoning: { effort: 'high' },
+        };
+        expect(body(0)).toMatchObject({
+          reasoning: { effort: 'high', summary: 'auto' },
+        });
+        expect(body(0).tools).toBeUndefined();
+        // The switch keeps the request's own setting and adds the clock.
+        expect(body(1)).toMatchObject({
+          reasoning: { effort: 'high', summary: 'auto' },
+          tools: [{ type: 'clock' }],
+        });
+        expect(body(1).input.slice(1)).toEqual([
+          reply,
+          { role: 'user', content: [{ type: 'input_text', text: 'next' }] },
+          toPersistent,
+        ]);
+        // The earlier update replays where it was sent; the change back
+        // comes last.
+        expect(body(2)).toMatchObject({
+          reasoning: { effort: 'high', summary: 'auto' },
+          tools: [{ type: 'clock' }],
+        });
+        expect(body(2).input.slice(1)).toEqual([
+          reply,
+          { role: 'user', content: [{ type: 'input_text', text: 'next' }] },
+          toPersistent,
+          reply,
+          { role: 'user', content: [{ type: 'input_text', text: 'next' }] },
+          toHigh,
+        ]);
+      }),
+  );
+
+  it.effect(
     "bills a receipt's 30-minute and 12-hour cache writes at their write rates",
     () =>
       Effect.gen(function* () {

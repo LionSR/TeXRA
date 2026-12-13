@@ -260,6 +260,13 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   fixed effort. This beta gives Astra up to 24 hours per turn, including
   time waiting for tools. It bills your OpenAI API key even if you have a
   ChatGPT subscription and can use substantially more tokens.
+- **Persistent reasoning in the picker, and effort changes that keep the
+  model's reasoning.** GPT-6.3 Astra's reasoning row in the model picker
+  and `/effort` offer **Persistent (24h)** beside the effort levels. On an
+  OpenAI API key you can switch between levels and persistent reasoning in
+  the middle of a conversation: TeXRA keeps the conversation's first
+  setting on every request and sends the change as an update, so OpenAI
+  keeps the reasoning and cached prompt from earlier turns.
 - **Subscription access.** TeXRA checks which models your signed-in ChatGPT
   account offers. Grok sign-in uses a device code, and disconnecting asks
   xAI to revoke the token.

@@ -10,8 +10,10 @@ import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import {
-  modelChoiceWithEffort,
+  modelChoiceAt,
+  PERSISTENT_LABEL,
   REASONING_LEVEL_LABELS,
+  type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import {
   rootRunId,
@@ -36,13 +38,15 @@ export function currentChatModel(
   return run?.queuedModel ?? run?.model ?? sessionMeta.get().model;
 }
 
-/** Parse a typed effort token or display label (`xhigh`, `extra high`, `extra-high`). */
-function parseCliReasoningEffort(input: string): ReasoningEffort | undefined {
+/** Parse a typed effort token or display label (`xhigh`, `extra high`,
+ *  `extra-high`), or `persistent`. */
+function parseCliReasoningEffort(input: string): ReasoningPick | undefined {
   const normalized = input
     .trim()
     .toLowerCase()
     .replaceAll(/[\s_-]+/g, '');
   if (!normalized) return undefined;
+  if (normalized === 'persistent') return 'persistent';
   for (const [effort, label] of Object.entries(REASONING_LEVEL_LABELS) as [
     ReasoningEffort,
     string,
@@ -165,7 +169,7 @@ export const applyCliModelPick = Effect.fn('applyCliModelPick')(function* (
     return;
   }
   const level = pick.effort;
-  const nextModel = modelChoiceWithEffort(ref, level, current);
+  const nextModel = modelChoiceAt(ref, level, current);
   yield* commitChatModelChange(nextModel, context, {
     messages: MODEL_SWITCH_MESSAGES,
     afterAccepted: () =>
@@ -188,13 +192,18 @@ export const applyCliEffortSelection = Effect.fn('applyCliEffortSelection')(
       });
     }
     const level = parseCliReasoningEffort(rawEffort);
-    if (level === undefined || !efforts.levels.includes(level)) {
+    const offered: readonly ReasoningPick[] = [
+      ...efforts.levels,
+      ...(efforts.persistent === true ? ['persistent' as const] : []),
+    ];
+    if (level === undefined || !offered.includes(level)) {
       return yield* new CliUsageError({
-        message: `Unsupported reasoning effort "${rawEffort.trim()}" for ${label}. Supported levels: ${efforts.levels.join(', ')}.`,
+        message: `Unsupported reasoning effort "${rawEffort.trim()}" for ${label}. Supported levels: ${offered.join(', ')}.`,
       });
     }
-    const levelLabel = REASONING_LEVEL_LABELS[level];
-    const nextModel = modelChoiceWithEffort(ref, level, current);
+    const levelLabel =
+      level === 'persistent' ? PERSISTENT_LABEL : REASONING_LEVEL_LABELS[level];
+    const nextModel = modelChoiceAt(ref, level, current);
     yield* commitChatModelChange(nextModel, context, {
       messages: {
         busy: 'Finish the active response before changing reasoning effort.',
@@ -207,11 +216,14 @@ export const applyCliEffortSelection = Effect.fn('applyCliEffortSelection')(
         switched: () =>
           `Reasoning effort set to ${levelLabel} for ${label}. Future turns will use it.`,
       },
-      afterAccepted: () =>
-        setReasoningLevel(context.stores.globalState, {
-          modelName: ref,
-          level,
-        }),
+      // Persistent reasoning is this chat's choice, not a saved level.
+      ...(level !== 'persistent' && {
+        afterAccepted: () =>
+          setReasoningLevel(context.stores.globalState, {
+            modelName: ref,
+            level,
+          }),
+      }),
     });
   },
 );
