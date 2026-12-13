@@ -1,12 +1,11 @@
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import { css, html, nothing, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import {
   AGENT_SKILLS_ENABLED_SETTING,
   ActiveSkillSourceScopeSchema,
   type ActiveSkillSourceScope,
-  type SkillDisplayIssue,
   type SkillDisplayItem,
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
@@ -27,7 +26,7 @@ import { renderSettingsToggleRow } from '@ui/wa/settingsSection';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { renderStateSettingToggleRow } from '../components/shared/stateSettingRows';
 import { catalogDetailStyles } from '../components/shared/catalogDetailStyles';
-import { settingSignal } from '../settingsState';
+import { hostState, settingSignal } from '../settingsState';
 import type { SettingsCatalogItem } from '../components/shared/SettingsCatalog';
 import '../components/shared/SettingsCatalog';
 
@@ -69,8 +68,6 @@ export class SkillsTab extends TexraSignalElement {
       }
     `,
   ];
-  @property({ attribute: false }) skills: readonly SkillDisplayItem[] = [];
-  @property({ attribute: false }) issues: readonly SkillDisplayIssue[] = [];
   @state() private selectedKey: string | null = null;
 
   private get masterEnabled(): boolean {
@@ -174,9 +171,9 @@ export class SkillsTab extends TexraSignalElement {
   }
 
   override render(): TemplateResult {
+    const { skills = [], issues = [] } = hostState.get().skills ?? {};
     const selected =
-      this.skills.find((item) => item.path === this.selectedKey) ??
-      this.skills[0];
+      skills.find((item) => item.path === this.selectedKey) ?? skills[0];
     return html`
       <div class="settings-section">
         ${renderStateSettingToggleRow(AGENT_SKILLS_ENABLED_SETTING)}
@@ -184,7 +181,7 @@ export class SkillsTab extends TexraSignalElement {
       <settings-catalog
         label="Skills"
         actionLabel="Available"
-        .items=${this.skills.map((item) => this.catalogItem(item))}
+        .items=${skills.map((item) => this.catalogItem(item))}
         .selectedKey=${this.selectedKey}
         @catalog-select=${(event: CustomEvent<string | null>) => {
           this.selectedKey = event.detail;
@@ -193,12 +190,12 @@ export class SkillsTab extends TexraSignalElement {
         ${selected ? this.renderDetail(selected) : nothing}
       </settings-catalog>
       ${
-        this.issues.length
+        issues.length
           ? html`<wa-details
               class="collapsible-quiet skill-issues"
-              summary=${skillLoadIssuesLabel(this.issues.length)}
+              summary=${skillLoadIssuesLabel(issues.length)}
               ><ul>
-                ${this.issues.map((issue) => html`<li>${issue.message}</li>`)}
+                ${issues.map((issue) => html`<li>${issue.message}</li>`)}
               </ul></wa-details
             >`
           : nothing

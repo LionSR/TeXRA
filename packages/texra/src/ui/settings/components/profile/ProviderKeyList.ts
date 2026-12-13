@@ -1,7 +1,7 @@
 /** Provider API key statuses with set/remove/get-URL actions and per-provider settings. */
 
-import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { html, nothing, type TemplateResult } from 'lit';
+import { customElement, state } from 'lit/decorators.js';
 // Local imports - shared styles
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
@@ -10,6 +10,7 @@ import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { postToHost } from '@ui/settings/messageDispatcher';
+import { hostState } from '@ui/settings/settingsState';
 import type {
   ProviderKeyStatus,
   ProviderSetting,
@@ -22,7 +23,7 @@ import {
   INSTRUCTION_ACTION_BUTTON_LABELS,
 } from '@ui/copy/instructionActions';
 import { planCreditsHint, type PlanCredits } from '@ui/copy/modelAccess';
-import { TexraElement } from '@ui/litBase';
+import { TexraSignalElement } from '@ui/litBase';
 import {
   renderIconActionButton,
   renderLabeledActionButton,
@@ -45,26 +46,27 @@ import { providerKeyListStyles } from './ProviderKeyList.styles';
 import './SubscriptionUsageRow';
 
 @customElement('provider-key-list')
-export class ProviderKeyList extends TexraElement {
+export class ProviderKeyList extends TexraSignalElement {
   static override styles = [
-    TexraElement.styles,
+    TexraSignalElement.styles,
     statusMarkStyles,
     providerKeyListStyles,
   ];
-
-  /** Absent until the profile state arrives. */
-  @property({ attribute: false })
-  providerKeyStatuses?: readonly ProviderKeyStatus[];
-
-  /** Plan usage for the coding-plan providers (Kimi Code, GLM Coding Plan). */
-  @property({ attribute: false }) usage?: readonly PlanUsage[];
 
   @state() private expandedProvider: string | null = null;
 
   private readonly ticker = new TickerController(this, 60_000);
 
-  protected override willUpdate(changedProperties: PropertyValues<this>): void {
-    if (changedProperties.has('usage')) this.ticker.refresh();
+  /** The plan usage the last update saw. A new usage page re-reads the
+   *  clock, so a just-fetched snapshot's age is not measured from an older
+   *  tick. */
+  private renderedUsage: readonly PlanUsage[] | undefined;
+
+  protected override willUpdate(): void {
+    const usage = hostState.get().subscriptionUsage;
+    if (usage === this.renderedUsage) return;
+    this.renderedUsage = usage;
+    this.ticker.refresh();
   }
 
   private toggleExpanded(provider: string): void {
@@ -163,7 +165,9 @@ export class ProviderKeyList extends TexraElement {
     const plan = CODING_PLAN_BY_API_PROVIDER.get(provider);
     if (!plan) return nothing;
     return html`<subscription-usage-row
-      .snapshot=${this.usage?.find((usage) => usage.plan === plan.usageRoute)}
+      .snapshot=${hostState
+        .get()
+        .subscriptionUsage?.find((usage) => usage.plan === plan.usageRoute)}
       .now=${this.ticker.now}
     ></subscription-usage-row>`;
   }
@@ -236,6 +240,8 @@ export class ProviderKeyList extends TexraElement {
   override render(): TemplateResult {
     const description =
       "Add a key from each provider's developer console. For ChatGPT or Grok plans, sign in under Subscriptions.";
+    // Absent until the profile page arrives.
+    const statuses = hostState.get().profile;
 
     return html`
       <div class="provider-keys-section">
@@ -245,14 +251,14 @@ export class ProviderKeyList extends TexraElement {
           icon: ACTION_ICON.apiKey,
         })}
         ${
-          this.providerKeyStatuses === undefined
+          statuses === undefined
             ? renderLoadingState('Loading key status…')
             : html`<div
                 class="settings-disclosure-list"
                 role="list"
                 aria-label="Provider API keys"
               >
-                ${this.providerKeyStatuses.map((entry) => this.renderRow(entry))}
+                ${statuses.map((entry) => this.renderRow(entry))}
               </div>`
         }
       </div>

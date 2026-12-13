@@ -13,7 +13,6 @@ import { postToHost } from '@ui/settings/messageDispatcher';
 // Local imports - shared styles
 
 // Local imports - shared schemas and constants
-import { DEFAULT_LATEX_SETTINGS_STATUS } from '@texra/shared/settingsView/settingsViewMessages';
 import type {
   SettingsSectionName,
   SettingsTabPanelName,
@@ -241,42 +240,23 @@ export class SettingsApp extends TexraSignalElement {
     section: SettingsSectionName | undefined,
     desktopHost: boolean,
   ): TemplateResult {
-    const host = hostState.get();
     switch (activePanel) {
       case 'models':
         return html`
-          <models-tab
-            .section=${section}
-            .providerKeyStatuses=${host.profile}
-            .modelSelection=${host.models}
-            .usage=${host.subscriptionUsage}
-          >
-            <subscriptions-tab
-              slot="subscriptions"
-              .subscriptionAuth=${host.subscriptionAuth ?? {}}
-            ></subscriptions-tab>
+          <models-tab .section=${section}>
+            <subscriptions-tab slot="subscriptions"></subscriptions-tab>
           </models-tab>
         `;
       case 'agents':
         return html`
           <agents-tab .section=${section}>
-            <skills-tab
-              slot="skills"
-              .skills=${host.skills?.skills ?? []}
-              .issues=${host.skills?.issues ?? []}
-            ></skills-tab>
+            <skills-tab slot="skills"></skills-tab>
           </agents-tab>
         `;
       case 'plugins':
-        return html`<plugins-tab .page=${host.plugins}></plugins-tab>`;
+        return html`<plugins-tab></plugins-tab>`;
       case 'latex':
-        return html`
-          <latex-tab
-            .section=${section}
-            .settings=${host.latex ?? DEFAULT_LATEX_SETTINGS_STATUS}
-            .loaded=${host.latex !== undefined}
-          ></latex-tab>
-        `;
+        return html` <latex-tab .section=${section}></latex-tab> `;
       case 'memory':
         return html`<memory-tab></memory-tab>`;
       case 'general':
