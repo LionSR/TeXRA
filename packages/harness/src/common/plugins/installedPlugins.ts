@@ -27,7 +27,11 @@ import {
   updateInstalled,
   type PluginEnv,
 } from './installRecord';
-import { readPluginCandidates, type PluginCandidate } from './marketplace';
+import {
+  githubCloneUrl,
+  readPluginCandidates,
+  type PluginCandidate,
+} from './marketplace';
 import { describeProvides } from './nativeEntry';
 import { pluginDataDir } from './pluginHooks';
 import {
@@ -102,7 +106,7 @@ function parsePluginOrigin(
   if (github)
     return Result.succeed({
       kind: 'git',
-      url: `https://github.com/${github[1]}/${github[2]}.git`,
+      url: githubCloneUrl(`${github[1]}/${github[2]}`),
       ...pin,
     });
   if (GIT_URL.test(input))

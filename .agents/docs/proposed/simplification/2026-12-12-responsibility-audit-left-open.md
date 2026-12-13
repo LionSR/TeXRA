@@ -92,6 +92,8 @@ Landed in the PR that adds this note, one commit each:
 10. **A marketplace `repo: "o/r.git"` becomes `…/o/r.git.git`**
     (`packages/harness/src/common/plugins/marketplace.ts`); the typed form
     strips the suffix in `parsePluginOrigin`.
+    Landed 2026-12-13: both build the URL with `githubCloneUrl`
+    (`marketplace.ts`), which drops a written `.git`.
 11. **The trust review counts `SKILL.md` files, the loader drops invalid
     ones** (`packages/harness/src/common/plugins/pluginManifest.ts`).
 12. **OAuth: expiry, transient statuses and revocation are decided per
