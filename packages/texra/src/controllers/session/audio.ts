@@ -2,7 +2,6 @@ import * as path from 'node:path';
 
 import {
   Clock,
-  Duration,
   Effect,
   FileSystem,
   PlatformError,
@@ -189,7 +188,7 @@ export const startRecording = Effect.fn('startRecording')(function* (
       stdin: 'ignore',
       stdout: 'ignore',
       detached: false,
-      forceKillAfter: Duration.millis(SOX_SHUTDOWN_TIMEOUT_MS),
+      forceKillAfter: SOX_SHUTDOWN_TIMEOUT_MS,
     },
   ).pipe(recorderFailure('startRecording'));
   // sox's stderr, line by line, for as long as it runs; the caller's scope

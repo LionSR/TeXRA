@@ -268,7 +268,7 @@ function downloadFileOnce(
     // One deadline spans the headers and the body. Closing the scope closes
     // the file handle, then aborts the request.
     Effect.scoped,
-    Effect.timeout(Duration.millis(DOWNLOAD_TIMEOUT_MS)),
+    Effect.timeout(DOWNLOAD_TIMEOUT_MS),
     Effect.catchTags({
       HttpClientError: downloadError,
       TimeoutError: downloadError,
@@ -355,7 +355,7 @@ const extractTarFile = Effect.fn('arxivProcessor.extractTarFile')(function* (
     }),
   );
   yield* extract.pipe(
-    Effect.timeout(Duration.millis(EXTRACT_TIMEOUT_MS)),
+    Effect.timeout(EXTRACT_TIMEOUT_MS),
     Effect.catch((cause) => {
       const error = Cause.isTimeoutError(cause)
         ? 'Extraction timed out'

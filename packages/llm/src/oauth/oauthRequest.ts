@@ -10,7 +10,7 @@
  * render `message` at their run edge.
  */
 // Third-party imports
-import { Duration, Effect, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 import { HttpBody, HttpClient, HttpClientRequest } from 'effect/http';
 
 // Local imports
@@ -106,7 +106,7 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
       });
     }),
     Effect.timeoutOrElse({
-      duration: Duration.millis(REQUEST_TIMEOUT_MS),
+      duration: REQUEST_TIMEOUT_MS,
       orElse: () =>
         Effect.fail(
           new OAuthNetworkError({

@@ -11,7 +11,7 @@
  */
 import http from 'node:http';
 
-import { Deferred, Duration, Effect, Option, Result, Schema } from 'effect';
+import { Deferred, Effect, Option, Result, Schema } from 'effect';
 import type { HttpClient } from 'effect/http';
 
 import { toErrorMessage } from '../errors.js';
@@ -310,7 +310,7 @@ export function loginWithLoopback<S, E = never>(
 
       const callback = yield* Deferred.await(code).pipe(
         Effect.timeoutOrElse({
-          duration: Duration.millis(AUTH_CALLBACK_TIMEOUT_MS),
+          duration: AUTH_CALLBACK_TIMEOUT_MS,
           orElse: () =>
             Effect.fail(
               new LoopbackSignInFailed({
