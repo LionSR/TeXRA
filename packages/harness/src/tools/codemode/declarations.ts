@@ -203,11 +203,7 @@ export function declarationOf(
   ].join('\n');
 }
 
-/**
- * A tool that is also a script global (`ITool.scriptGlobal`), as a function:
- * its `positional` field first, the rest of its arguments second, under the
- * tool's whole description, which names what it rejects with.
- */
+/** Show a positional call once, preserving each branch's required options. */
 export function globalDeclarationOf(
   definition: ToolDefinition,
   positional: string,
@@ -224,28 +220,22 @@ export function globalDeclarationOf(
   const optional = branches.some((branch) =>
     (branch.required ?? []).every((key: string) => key === positional),
   );
-  const member = IDENTIFIER.test(definition.name)
-    ? `tools.${definition.name}`
-    : `tools[${JSON.stringify(definition.name)}]`;
-  // Omit over a union erases the required fields unique to each branch.
-  const args =
-    branches.length === 1
-      ? `Omit<Parameters<typeof ${member}>[0], ${JSON.stringify(positional)}>`
-      : union(
-          branches.map((branch) =>
-            typeOf(
-              {
-                ...branch,
-                properties: EffectRecord.remove(branch.properties, positional),
-              },
-              root,
-              false,
-              '',
-            ),
-          ),
-        );
+  const firstOptional = branches.some((branch) => !branch.required?.length);
+  const args = union(
+    branches.map((branch) =>
+      typeOf(
+        {
+          ...branch,
+          properties: EffectRecord.remove(branch.properties, positional),
+        },
+        root,
+        false,
+        '',
+      ),
+    ),
+  );
   return [
-    ...docComment(definition.description ?? '', ''),
-    `declare function ${definition.name}(${positional}: ${first}, opts${optional ? '?' : ''}: ${args}): ReturnType<typeof ${member}>;`,
+    ...docComment(firstSentence(definition.description), ''),
+    `declare function ${definition.name}(${positional}${firstOptional ? '?' : ''}: ${first}, opts${optional ? '?' : ''}: ${args}): Promise<${returnsOf(definition, '')}>;`,
   ].join('\n');
 }

@@ -155,7 +155,7 @@ export const TaskTool: DefinedTool<TaskInput, PluginToolServices> = defineTool({
   lane: 'own',
   scriptGlobal: { positional: 'prompt' },
   returns: TaskReturnsSchema,
-  description: `Start an independent conversation for the user and return \`{ runId }\`. Its replies stay in that task. Use \`agent\` when you need the result, or \`executions\` to inspect, wait for or message a task.
+  description: `Start an independent task and return only its \`{ runId }\`. Replies stay in that task. Use \`agent\` when you need the result, or \`executions\` to inspect, wait for or message a task.
 
 The task inherits your tools and defaults to your working directory and system text, with no conversation history. It handles its own approvals and costs and continues if you stop. Start it from a conversation, outside one-shot runs, programs and background scripts.`,
   schema: TaskInputSchema,

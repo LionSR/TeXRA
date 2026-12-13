@@ -27,6 +27,8 @@ import {
   ToolError,
   type ToolFileAttachment,
   type ToolResultPayload,
+  AGENT_TOOL_NAME,
+  PROGRAM_TOOL_NAME,
   SCRIPT_TOOL_NAME,
   scriptModuleSpecifier,
 } from '@shared/schemas';
@@ -314,21 +316,14 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
 
 /** What every `script` description says, before the declarations. */
 const SURFACE = [
-  'Run a JavaScript program that calls your other tools. Write `code` as the body of an async function using top-level `await` and `return` a JSON value.',
-  [
-    'Globals:',
-    '- `tools.<name>(args)` calls an offered tool. Scripts cannot call `script` recursively. Check its declared return type. The default is `{ output, summary? }`. Catch `ToolFailed` or the errors named by the tool.',
-    '- Use `Promise.all` for concurrent reads, searches and child runs. Commands and edits wait for earlier calls and block later ones.',
-    `- \`searchTools(query, { limit })\` ranks every tool you can call, those not declared below included (MCP and plugin tools), and resolves to the best \`limit\` (default ${DEFAULT_SEARCH_LIMIT}, at most ${MAX_SEARCH_LIMIT}) as \`{ name, line }[]\`.`,
-    "- `describeTool(name)` resolves to a tool's full declaration, with the description of each field, or to the source of a module or program named `name`.",
-    '- Global functions take one positional argument and the remaining fields as options.',
-    '- `self(prompt, { fork, schema, model, timeoutMs, maxCostUsd, label })` waits for a child with your instructions and tools. It sees history through the triggering message. Include later findings in `prompt`. Read `response` or `structured` from the result. Use `fork: false` for a fresh start, required inside programs.',
-    '- For `agent` and `program`, use `timeoutMs` only when waiting. One-shot runs always wait. A child’s `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
-    `- \`section(title)\` labels the calls that follow. \`console.log\` lines stream to the card, and the last ${RUN_LOG_MAX_LINES} return with the result.`,
-  ].join('\n'),
-  '`const { name } = await import(specifier)` loads a listed module by specifier (`builtIn:<module>`, shown below when available). Static `import` statements do not parse in a function body.',
-  'Timers, `Date.now()` and `Math.random()` are unavailable. After an interruption, the script replays with the same loaded modules and reuses results from calls that already finished.',
-].join('\n\n');
+  'Write an async JavaScript function body. Await tool calls and return JSON. No recursive `script` calls.',
+  'Use `Promise.all` for parallel calls. Commands and edits wait for earlier calls and block later ones. Catch `ToolFailed` or tool-specific errors.',
+  `\`await searchTools(query, { limit })\` finds callable tools including unlisted MCP and plugin tools. It returns \`{ name, line }[]\` (default ${DEFAULT_SEARCH_LIMIT}, max ${MAX_SEARCH_LIMIT}).`,
+  '`await describeTool(name)` returns full `tools.<name>(args)` help or module/program source. For globals, pass the named positional field first and the rest as options.',
+  '`await self(prompt, { fork, schema, model, timeoutMs, maxCostUsd, label })` runs a child with your instructions, tools and history through the triggering message. Include later findings in `prompt`. Read `response` or `structured`. Set `fork: false` for a fresh start (required in programs).',
+  `\`section(title)\` labels subsequent calls. \`console.log\` streams to the card. The result includes the last ${RUN_LOG_MAX_LINES} lines.`,
+  'Use `await import(specifier)` for listed modules. No static imports, timers, `Date.now()` or `Math.random()`. Replay reuses loaded modules and completed calls.',
+].join('\n');
 
 export const ScriptTool = defineTool({
   name: SCRIPT_TOOL_NAME,
@@ -344,35 +339,45 @@ export const ScriptTool = defineTool({
     );
     return [
       SURFACE,
-      // Named only to a step that offers it.
+      ...(offered.includes(AGENT_TOOL_NAME)
+        ? [
+            '`await agent("Check main.tex", { system: "Review the derivation.", tools: ["read_file"] })` starts with no chat history. Custom agents default to no tools. For a plugin agent, pass `agentName` without `system` or `tools`.',
+          ]
+        : []),
+      ...(offered.includes(AGENT_TOOL_NAME) ||
+      offered.includes(PROGRAM_TOOL_NAME)
+        ? [
+            'In scripts, `agent` and `program` wait by default. Use `timeoutMs` only when waiting. `background: true` returns `{ runId }` and delivers a follow-up. One-shot runs ignore `background` and always wait. `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
+          ]
+        : []),
       ...(offered.includes(WAKE_TOOL_NAME)
         ? [
-            'To continue at a later time, `tools.wake({ afterSeconds, note })` returns at once and arranges a later turn of the conversation, which starts from the note.',
+            '`tools.wake({ afterSeconds, note })` schedules a later turn and returns immediately.',
           ]
         : []),
       // A module no tool's description names is found only here.
       ...(modules.length === 0
         ? []
         : [
-            `The modules you may import: ${modules.map((specifier) => `\`${specifier}\``).join(', ')}.`,
+            `Modules: ${modules.map((specifier) => `\`${specifier}\``).join(', ')}.`,
           ]),
       ...(programs.length === 0
         ? []
         : [
             [
-              'The programs `program(name, opts)` starts:',
+              'Programs for `program(name, opts)`:',
               ...programs.map(
                 ({ name, description }) => `- \`${name}\`: ${description}`,
               ),
             ].join('\n'),
           ]),
-      'The tools you declared, as TypeScript (more are callable: `searchTools` finds them):',
+      'Available signatures (TypeScript):',
       fencedBlock(
         [
           'type ToolOutput = { output: string; summary?: string };',
           'declare const tools: {',
-          ...declared.map(({ definition }) =>
-            declarationOf(definition, false, '  '),
+          ...declared.flatMap(({ definition, scriptGlobal }) =>
+            scriptGlobal ? [] : [declarationOf(definition, false, '  ')],
           ),
           '};',
           ...declared.flatMap(({ definition, scriptGlobal }) =>
@@ -385,9 +390,7 @@ export const ScriptTool = defineTool({
       ),
       ...(together.length === 0
         ? []
-        : [
-            `Of these, calls to ${together.join(', ')} run alongside the calls around them.`,
-          ]),
+        : [`Parallel calls: ${together.join(', ')}.`]),
     ].join('\n\n');
   },
   schema: ScriptInputSchema,
