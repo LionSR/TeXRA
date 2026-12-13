@@ -221,10 +221,8 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     );
     // What the user typed runs the step's UserPromptSubmit hooks, recorded
     // with the message their context joins.
-    const typed = followUps.flatMap(({ followUpId, content }) =>
-      content.from.kind === 'user' && !('delivery' in content)
-        ? [{ followUpId, text: content.text }]
-        : [],
+    const typed = followUps.filter(
+      ({ content }) => content.from.kind === 'user' && !('delivery' in content),
     );
     const hooked =
       typed.length === 0
@@ -232,7 +230,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
         : yield* (yield* hooksOf(run)).prompt(
             state,
             typed[0].followUpId,
-            typed.map(({ text }) => text).join('\n\n'),
+            typed.map(({ content }) => followUpDisplay(content)).join('\n\n'),
           );
     const message: AppendedMessage = {
       ...built.message,
