@@ -65,11 +65,7 @@ import {
   type ServiceLink,
 } from './client';
 import { type EventsFrame, readsOf } from '@texra/shared/session/sessionFrames';
-import {
-  type ProjectStateFailed,
-  type TaskSummary,
-  type TaskFailed,
-} from './protocol';
+import { type TaskSummary, type TaskFailed } from './protocol';
 import type { CommitOrdinal } from '@texra-ai/worldline/transcript';
 
 const CHANNEL = 'serviceSession';
@@ -149,11 +145,11 @@ export const serviceProjectState = (
     failed: (message: string, cause: Error) => E,
     use: (
       client: ServiceClient,
-    ) => Effect.Effect<A, ProjectStateFailed | RpcClientError.RpcClientError>,
+    ) => Effect.Effect<A, TaskFailed | RpcClientError.RpcClientError>,
   ): Effect.Effect<A, E> =>
     callService(link, failed, (client) =>
       use(client).pipe(
-        Effect.catchTag('ProjectStateFailed', (error) =>
+        Effect.catchTag('TaskFailed', (error) =>
           Effect.fail(failed(error.message, error)),
         ),
       ),

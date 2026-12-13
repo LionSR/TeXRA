@@ -153,9 +153,10 @@ export const TaskStarted = Schema.Struct({
 
 /** Why the service could not answer about a task for a reason of its own:
  *  it is shutting down, could not open the project, or its store refused a
- *  read (a `task.start`/`task.resume` that reached no run, a watch, a view,
- *  a listing, a deletion, or a run's records). The service shows it nowhere:
- *  the window that asked presents it. */
+ *  read or a write (a `task.start`/`task.resume` that reached no run, a
+ *  watch, a view, a listing, a deletion, a run's records, or the project's
+ *  state). The service shows it nowhere: the window that asked presents
+ *  it. */
 export class TaskFailed extends Schema.TaggedError<TaskFailed>()('TaskFailed', {
   message: Schema.String,
 }) {}
@@ -175,13 +176,6 @@ const TaskResumeFailed = Schema.Union([
   ...TaskStartFailed.members,
   ResumeRefused,
 ]);
-
-/** Why the project's state has no answer: the service could not open the
- *  project, or its store refused the read or the write. */
-export class ProjectStateFailed extends Schema.TaggedError<ProjectStateFailed>()(
-  'ProjectStateFailed',
-  { message: Schema.String },
-) {}
 
 /** State keys' stored values, by key: a key's `value` absent when it is
  *  unset. */
@@ -313,7 +307,7 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('state.get', {
     payload: { workspace, keys: Schema.Array(Schema.String) },
     success: StoredStatesSchema,
-    error: ProjectStateFailed,
+    error: TaskFailed,
   }),
   /** Store `next` under keys of the project's state store in one step (an
    *  absent value clears its key); with `ifCurrent`, only while the stored
@@ -325,7 +319,7 @@ export const TexraRpcs = RpcGroup.make(
       ifCurrent: Schema.NullOr(StoredStatesSchema),
     },
     success: Schema.Boolean,
-    error: ProjectStateFailed,
+    error: TaskFailed,
   }),
   /** `writeFileIfUnchanged` in the service: write the file at the absolute
    *  `path` while it is as `expected`. Answers whether it was written. The
