@@ -72,7 +72,10 @@ const GrepInputSchema = Schema.Struct({
     Schema.Boolean,
     'Enable multiline matching (pattern can span lines).',
   ),
-  literal: optionalInput(Schema.Boolean, 'Exact string, not regex.'),
+  literal: optionalInput(
+    Schema.Boolean,
+    'Match the pattern as a literal string instead of a regex.',
+  ),
 });
 
 type GrepInput = typeof GrepInputSchema.Type;
@@ -235,7 +238,7 @@ export const GrepTool = defineTool({
   replay: 'safe',
   lane: 'parallel',
   description:
-    'Search file contents using regex patterns. For surrounding lines use -C with output_mode "content".',
+    'Search file contents with a regex pattern, or set literal to true for an exact string. For surrounding lines, use -C with output_mode "content".',
   schema: GrepInputSchema,
   execute: Effect.fn('GrepTool.call')(function* (input: GrepInput) {
     return yield* runGrep((yield* ToolContext).env, input);

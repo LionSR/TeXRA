@@ -96,7 +96,7 @@ export function delegationSection(targets: DelegationTargets): string {
     targets.agents.length === 0
       ? []
       : [
-          'Agents of installed plugins (pass one as `agentName`):',
+          'Installed plugin agents (pass a listed name as `agentName`):',
           ...targets.agents.map(
             ({ name, description, tools: agentTools }) =>
               `- ${name}: ${description}${agentTools.length > 0 ? `\n  Tools: ${agentTools.join(', ')}` : ''}`,

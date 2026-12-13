@@ -738,14 +738,14 @@ export const ExecutionsTool = defineTool({
 Paths:
 ${EXECUTION_PATH_LIST}
 
-Use "${EXECUTIONS_CURRENT_RUN}" as {id} to access the active run. A path below a run serves only the kinds of run it applies to; the run's summary lists its paths.
+Use "${EXECUTIONS_CURRENT_RUN}" as {id} to access the active run. A path under a run works only for matching run types. Check the run's summary to see its available paths.
 Use offset/limit to paginate the /executions listing or conversation messages (default: offset 0, limit ${EXECUTIONS_DEFAULT_LIMIT}).
 Use view_range: [start, end] to paginate file and background-command output content.
 Use action: "wait" on ${pathsOf('wait')} to wait for a status change instead of polling.
 Use action: "wait" with ids: ["id1", "id2", ...] on /executions to wait for any of the listed runs to change.
 Use action: "kill" on ${pathsOf('kill')} to terminate a live run.
-Use action: "send" with message on ${pathsOf('send')} to message any other run in this project: a run you started (it continues from the message), the run that started you, a sibling, or any other run. It reads the message after its current turn; an idle or ended run wakes to read it. A run that takes none (a headless one-shot run, a background command, an agent-CLI turn) refuses it.
-Use action: "query" with sql on ${pathsOf('query')} to ask any question of this project's run history in one read-only SQLite statement (bind values with ? and params). In a script, query returns { columns, rows, more }; other actions return { output, summary }. Queries return at most ${HISTORY_QUERY_ROW_CAP} rows and refuse a JSON page larger than ${formatBytes(HISTORY_QUERY_PAGE_LIMIT_BYTES)}; use LIMIT or substr() to narrow it. Children: SELECT * FROM runs WHERE parent_id = ?. Views:
+Use action: "send" with message on ${pathsOf('send')} to message any other run in this project, including a child, parent, or sibling. The target reads the message after its current turn, and an idle or ended run wakes to continue from it. Headless one-shot runs, background commands, and agent-CLI turns reject messages.
+Use action: "query" with sql on ${pathsOf('query')} to run one read-only SQLite statement against this project's run history (bind values with ? and params). In a script, query returns { columns, rows, more } and other actions return { output, summary }. Queries return at most ${HISTORY_QUERY_ROW_CAP} rows and reject JSON pages larger than ${formatBytes(HISTORY_QUERY_PAGE_LIMIT_BYTES)}, so narrow results with LIMIT or substr(). To list children, run SELECT * FROM runs WHERE parent_id = ?. Views:
 ${HISTORY_VIEW_SUMMARY}
 Background results arrive as follow-ups. For an independent task, wait for a status change and read its conversation.`,
   schema: ExecutionsToolInputSchema,

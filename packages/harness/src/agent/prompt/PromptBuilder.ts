@@ -32,7 +32,7 @@ export function stepInstructions(
       ? [
           [
             'skills',
-            `<available_skills>\nEach entry gives a skill's name, its description and the path of its SKILL.md, which holds the skill's instructions; a skill's relative links resolve against its own directory.\n${skills.map(({ text }) => text).join('\n')}\n</available_skills>`,
+            `<available_skills>\nEach entry gives a skill's name, description, and the path to its SKILL.md instructions. Relative links in a skill resolve against its own directory.\n${skills.map(({ text }) => text).join('\n')}\n</available_skills>`,
           ],
         ]
       : []),
@@ -65,7 +65,7 @@ export function contextUpdate(
     lines.push(`These tools are now available: ${added.join(', ')}.`);
   if (removed.length > 0)
     lines.push(
-      `These tools are no longer available; do not call them: ${removed.join(', ')}.`,
+      `These tools are no longer available: ${removed.join(', ')}. Do not call them.`,
     );
   if (now.delegation)
     lines.push(...delegationUpdate(told.delegation, now.delegation));

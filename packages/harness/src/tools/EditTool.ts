@@ -87,7 +87,7 @@ export const EditFileTool = defineTool({
   name: 'edit_file',
   requiresApproval: 'inBody',
   description:
-    'Replace one unique, nonempty literal match or set `replace_all: true` to replace every match.',
+    'Replace one unique, nonempty literal match in an existing file, or set `replace_all: true` to replace every match.',
   schema: EditInputSchema,
   execute: edit,
 });

@@ -29,13 +29,13 @@ const SendToTerminalInputSchema = Schema.Struct({
   )
     .annotate({
       description:
-        'The command to run inside the integrated terminal. One line; no embedded newlines.',
+        'Single-line command to run in the integrated terminal. Must not contain newline or carriage-return characters.',
     })
     .pipe(Schema.decodeTo(Schema.Trim.check(Schema.isMinLength(1)))),
   label: nullishWithDefault(
     Schema.Trim,
     'setup',
-    `Short suffix for the terminal tab name; the tool prepends "${TERMINAL_NAME_PREFIX}".`,
+    `Short suffix for the terminal tab name. The tool prepends "${TERMINAL_NAME_PREFIX}".`,
   ),
   timeout: nullishWithDefault(
     Schema.Int.check(Schema.isBetween({ minimum: 1_000, maximum: 900_000 })),

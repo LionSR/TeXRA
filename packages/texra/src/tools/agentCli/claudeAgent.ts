@@ -198,11 +198,11 @@ const ClaudeAgentInputSchema = Schema.Struct({
   }),
   model: optionalInput(
     Schema.String,
-    `Claude model reference, optionally with an effort suffix (e.g. 'anthropic/claude-opus-5-5' or 'anthropic/claude-opus-5-5@high'). Any non-retired Anthropic model; current ones: ${CLAUDE_AGENT_MODELS.join(', ')}. Default: ${CLAUDE_AGENT_DEFAULT_MODEL}.`,
+    `Claude model reference, optionally with an effort suffix (e.g. 'anthropic/claude-opus-5-5' or 'anthropic/claude-opus-5-5@high'). Accepts any non-retired Anthropic model, currently ${CLAUDE_AGENT_MODELS.join(', ')}. Defaults to ${CLAUDE_AGENT_DEFAULT_MODEL}.`,
   ),
   effort: optionalInput(
     AgentCliEffortSchema,
-    "Reasoning effort; overrides the model's @effort suffix. A level the model lacks becomes the nearest one it has.",
+    "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
   ),
   session_id: optionalInput(
     Schema.NonEmptyString,

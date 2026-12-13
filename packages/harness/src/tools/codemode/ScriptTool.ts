@@ -46,7 +46,7 @@ const DEFAULT_TIMEOUT_MS = 60 * 60 * 1000;
 const ScriptInputSchema = Schema.Struct({
   code: Schema.NonEmptyString.annotate({
     description:
-      'The body of an async JavaScript function: `await` at top level, `return` the result. Inputs are literals in the code.',
+      'Body of an async JavaScript function. Top-level `await` is supported, and `return` sets the result. Write inputs as literals in the code.',
   }),
   title: optionalInput(
     Schema.String,
@@ -54,10 +54,10 @@ const ScriptInputSchema = Schema.Struct({
   ),
   run_in_background: optionalInput(
     Schema.Boolean,
-    'Run the script as a background run of its own: the call returns its run id at once, and the result and a summary arrive as one follow-up when it ends. A one-shot run runs it in the foreground.',
+    'Run the script in the background instead of waiting (defaults to `false`). When `true`, the call returns its run id immediately, and the result and a summary arrive as one follow-up when it ends. One-shot runs ignore this flag and run in the foreground.',
   ),
   timeoutMs: timeoutMsField.annotate({
-    description: `Wall-clock limit in milliseconds, tool calls included; default ${DEFAULT_TIMEOUT_MS / 60_000} min.`,
+    description: `Wall-clock limit in milliseconds, including tool calls. Defaults to ${DEFAULT_TIMEOUT_MS / 60_000} min.`,
   }),
 });
 type ScriptInput = typeof ScriptInputSchema.Type;
@@ -314,7 +314,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
 
 /** What every `script` description says, before the declarations. */
 const SURFACE = [
-  'Run a JavaScript program that calls your other tools. `code` is the body of an async function: use `await` at top level and `return` the result (JSON).',
+  'Run a JavaScript program that calls your other tools. Write `code` as the body of an async function using top-level `await` and `return` a JSON value.',
   [
     'Globals:',
     '- `tools.<name>(args)` calls an offered tool. Scripts cannot call `script` recursively. Check its declared return type. The default is `{ output, summary? }`. Catch `ToolFailed` or the errors named by the tool.',
@@ -323,11 +323,11 @@ const SURFACE = [
     "- `describeTool(name)` resolves to a tool's full declaration, with the description of each field, or to the source of a module or program named `name`.",
     '- Global functions take one positional argument and the remaining fields as options.',
     '- `self(prompt, { fork, schema, model, timeoutMs, maxCostUsd, label })` waits for a child with your instructions and tools. It sees history through the triggering message. Include later findings in `prompt`. Read `response` or `structured` from the result. Use `fork: false` for a fresh start, required inside programs.',
-    '- For `agent` and `program`, omit `timeoutMs` with `background: true`. A child’s `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
-    `- \`section(title)\` labels the calls that follow; \`console.log\` lines stream to the card and the last ${RUN_LOG_MAX_LINES} return with the result.`,
+    '- For `agent` and `program`, use `timeoutMs` only when waiting. One-shot runs always wait. A child’s `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
+    `- \`section(title)\` labels the calls that follow. \`console.log\` lines stream to the card, and the last ${RUN_LOG_MAX_LINES} return with the result.`,
   ].join('\n'),
-  '`const { name } = await import(specifier)` loads a module by its specifier (`builtIn:<module>`, listed below when you may import any); a static `import` line does not parse in a function body.',
-  'There are no timers, no `Date.now()` and no `Math.random()`: the script replays exactly after an interruption, on the modules it first loaded, and calls that finished are not run again.',
+  '`const { name } = await import(specifier)` loads a listed module by specifier (`builtIn:<module>`, shown below when available). Static `import` statements do not parse in a function body.',
+  'Timers, `Date.now()` and `Math.random()` are unavailable. After an interruption, the script replays with the same loaded modules and reuses results from calls that already finished.',
 ].join('\n\n');
 
 export const ScriptTool = defineTool({

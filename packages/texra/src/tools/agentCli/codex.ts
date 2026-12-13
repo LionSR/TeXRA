@@ -85,11 +85,11 @@ const CodexInputSchema = Schema.Struct({
   }),
   model: optionalInput(
     Schema.String,
-    `OpenAI model reference, optionally with an effort suffix (e.g. '${CODEX_DEFAULT_MODEL}@high'). Current ones: ${CODEX_MODELS.join(', ')}. Default: ${CODEX_DEFAULT_MODEL}.`,
+    `OpenAI model reference, optionally with an effort suffix (e.g. '${CODEX_DEFAULT_MODEL}@high'). Current models are ${CODEX_MODELS.join(', ')}. Defaults to ${CODEX_DEFAULT_MODEL}.`,
   ),
   effort: optionalInput(
     AgentCliEffortSchema,
-    "Reasoning effort; overrides the model's @effort suffix. A level the model or the installed Codex CLI lacks becomes the nearest one it has.",
+    "Reasoning effort. Overrides the model's @effort suffix. Levels unsupported by the model or installed Codex CLI fall back to the nearest supported level.",
   ),
   thread_id: optionalInput(
     Schema.String,

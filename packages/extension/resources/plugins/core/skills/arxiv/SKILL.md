@@ -21,9 +21,9 @@ curl -sG 'https://export.arxiv.org/api/query' \
 - `search_query` joins terms with `AND` (also `OR`, `ANDNOT`). Prefix each term with its field: `all:` (every field), `ti:` (title), `au:` (author), `abs:` (abstract), `cat:` (category). Quote a phrase.
 - Categories are spelled exactly as in https://arxiv.org/category_taxonomy, case included: `math.NT`, `cs.AI`, `cond-mat.str-el`, `quant-ph`, `hep-th`. A misspelled category matches nothing; it does not fail.
 - `start` is the zero-based offset for paging, `max_results` the page size (keep it at 50 or below).
-- `sortBy` is `relevance`, `lastUpdatedDate` or `submittedDate`; `sortOrder` is `ascending` or `descending`.
-- A known paper is fetched by id: `id_list=2404.12175` in place of `search_query`.
-- Wait 3 seconds between requests, as arXiv asks; do not send them in parallel.
+- `sortBy` accepts `relevance`, `lastUpdatedDate`, or `submittedDate`. `sortOrder` accepts `ascending` or `descending`.
+- To fetch a known paper by id, pass `id_list=2404.12175` instead of `search_query`.
+- Wait 3 seconds between requests as arXiv asks, and never send requests in parallel.
 
 The reply is an Atom feed. Each `<entry>` carries `<id>` (`http://arxiv.org/abs/<id>v<n>`; the id is what follows `/abs/`, without the version), `<title>`, `<summary>` (the abstract), one `<author><name>` per author, `<published>`, `<updated>`, `<arxiv:primary_category term="...">` and, when the paper has one, `<arxiv:doi>`. `<opensearch:totalResults>` is the total count. Cite a paper from these fields, never from memory.
 

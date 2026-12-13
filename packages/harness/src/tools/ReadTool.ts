@@ -36,7 +36,7 @@ const ReadInputSchema = Schema.Struct({
   }),
   range: optionalInput(
     LineRangeSchema,
-    'Optional inclusive line range to read.',
+    'Optional inclusive line range to read. Supported for text files only.',
   ),
 });
 
@@ -188,7 +188,7 @@ export const ReadFileTool = defineTool({
   replay: 'safe',
   lane: 'parallel',
   description:
-    'Read a text file or an inclusive line range. PDFs, images and office documents are attachments. Usable formats depend on the model and access route.',
+    'Read a text file, optionally with an inclusive line range. PDFs, images, and office documents are returned as attachments without line ranges. Supported formats depend on the model and access route.',
   schema: ReadInputSchema,
   execute: read,
 });

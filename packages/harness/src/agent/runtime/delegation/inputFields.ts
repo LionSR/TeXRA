@@ -69,7 +69,7 @@ export const rejectUnusableWorkingDirectory = Effect.fn(function* (
  */
 const workingDirectoryField = optionalInput(
   Schema.String,
-  'Absolute path of an existing directory for the new run to work in: a copy of the project you made, or a git worktree you added. Its tool calls take it as their root directory. Defaults to your own working directory.',
+  'Absolute path of an existing directory for the new run, such as a project copy or git worktree you created. Its tool calls use this directory as their root. Defaults to your own working directory.',
 ).pipe(
   Schema.decodeTo(Schema.optional(Schema.String), {
     decode: SchemaGetter.transformOptionalEffect((value) => {
@@ -104,21 +104,25 @@ export const fileList = (
 export const CHILD_FIELDS = Object.freeze({
   model: optionalInput(
     Schema.String,
-    'Model reference, `@effort` suffix allowed (`@low` … `@max`, `@none`). Defaults to your current model when available.',
+    'Model reference with an optional `@effort` suffix (`@low` … `@max`, `@none`). Defaults to your current model when available.',
   ),
   label: optionalInput(
     Schema.String,
-    'A short name for the child: its card’s title and its run’s name.',
+    'Short name for the child, used as its card title and run name.',
   ),
   timeoutMs: timeoutMsField.annotate({
     description:
-      'Stops the child after this many milliseconds: `TimedOut`. Only for a call that waits for its child.',
+      'Time limit in milliseconds before stopping the child with `TimedOut`. Valid only for calls that wait, including one-shot runs.',
   }),
   maxCostUsd: optionalInput(
     SpendCapUsdSchema,
-    'A spend cap in USD on the child and every run it starts, for as long as the child exists: once they have spent it, they are stopped. A call that waits for the child rejects with `BudgetExceeded`; a background child reports it as its result.',
+    'Spend cap in USD across the child and every run it starts. Reaching the cap stops them. Waiting calls reject with `BudgetExceeded`, while background children report it as their result.',
   ),
 });
+
+/** How agent and program calls deliver results in each run mode. */
+export const CHILD_TIMING =
+  'One-shot runs ignore `background` and always wait. Otherwise, direct calls run in the background. In scripts, set `background: true` to get `{ runId }` immediately. Background results arrive as follow-ups. Use `timeoutMs` only when waiting.';
 
 /** The fields an `agent` or `program` launch takes beside its own: those of
  *  every child, the call's reuse id, and whether a script waits. */
@@ -126,12 +130,12 @@ export const CALL_FIELDS = Object.freeze({
   working_directory: workingDirectoryField,
   id: optionalInput(
     Schema.String,
-    'Tells apart two otherwise identical calls: a completed call is reused by a later one with the same prompt, options and files.',
+    'Distinguishes otherwise identical calls. Completed calls are reused when a later call has the same prompt, options and files.',
   ),
   ...CHILD_FIELDS,
   background: optionalInput(
     Schema.Boolean,
-    'In a script: return `{ runId }` at once; the result arrives as a follow-up. A direct call always runs in the background, except in a one-shot run. A background child takes no `timeoutMs`.',
+    'In scripts, set true to receive a follow-up instead of waiting. Defaults to false. Ignored in one-shot runs.',
   ),
 });
 

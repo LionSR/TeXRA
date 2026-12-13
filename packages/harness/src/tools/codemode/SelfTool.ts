@@ -47,16 +47,16 @@ import { nullishWithDefault, optionalInput } from '@tools/core/inputSchema';
 
 const SelfInputSchema = Schema.Struct({
   prompt: Schema.NonEmptyString.annotate({
-    description: 'What this run of you works on.',
+    description: 'The specific task for this child run.',
   }),
   fork: nullishWithDefault(
     Schema.Boolean,
     true,
-    'Include history through the triggering message. Set `false` to start fresh, required inside programs.',
+    'Include conversation history through the triggering message (defaults to `true`). Set `false` to start fresh. Must be `false` inside programs.',
   ),
   schema: optionalInput(
     Schema.Record(Schema.String, Schema.Unknown),
-    'A JSON Schema object: the run finishes by submitting a value of it, returned as `structured`.',
+    'JSON Schema object for the expected output. The run finishes by submitting a value matching this schema, returned as `structured`.',
   ),
   ...CHILD_FIELDS,
 });
@@ -217,9 +217,9 @@ const runSelf = Effect.fn('self.call')(function* (
  */
 function selfTask(prompt: string, forked: boolean): string {
   const context = forked
-    ? 'The request above is the one that script is already carrying out; this run does one part of it, the task below.'
-    : 'It does one part of the work that script is carrying out, the task below.';
-  return `A script of yours started this run of you with self(). ${context} Do only that task, without taking on the rest of the work or starting further self() runs for it, and end with its result.\n\n<task>\n${prompt}\n</task>`;
+    ? 'Your script is already handling the request above.'
+    : 'Your script is handling a larger request.';
+  return `${context} It called self() to delegate the task below. Complete only that task and return the result. Do not start further self() runs for it.\n\n<task>\n${prompt}\n</task>`;
 }
 
 /** The `self` function of a script. */

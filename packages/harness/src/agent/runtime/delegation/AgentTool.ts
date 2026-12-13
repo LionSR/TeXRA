@@ -67,6 +67,7 @@ import {
 } from './childLaunch';
 import {
   CALL_FIELDS,
+  CHILD_TIMING,
   fileList,
   rejectUnusableWorkingDirectory,
   resolveInvocationFileList,
@@ -82,11 +83,11 @@ import {
 const LAUNCH_FIELDS = {
   prompt: Schema.NonEmptyString.annotate({
     description:
-      'The task, in plain prose. Name the files it concerns and copy every constraint the agent must follow: it does not see your conversation.',
+      'The task in plain prose. Name the files it concerns and include every constraint the agent must follow because it cannot see your conversation.',
   }),
   schema: optionalInput(
     Schema.Record(Schema.String, Schema.Unknown),
-    'A JSON Schema object: the agent finishes by submitting a value of it, returned as `structured`.',
+    'A JSON Schema object. The agent finishes by submitting a matching value, returned as `structured`.',
   ),
   mediaFiles: fileList(
     'Images, figures, PDFs or audio attached to the prompt.',
@@ -104,7 +105,7 @@ const AgentInputSchema = Schema.Union([
     }),
     tools: optionalInput(
       Schema.Array(Schema.NonEmptyString),
-      'The tools the child gets, by name (`mcp__<server>__*` for every tool of a server). Omitted, none: it answers in text only.',
+      'Tool names granted to the child (`mcp__<server>__*` for all tools on a server). Defaults to none, so the child answers in text only.',
     ),
     agentName: Schema.optional(Schema.Null),
     ...CALL_FIELDS,
@@ -113,7 +114,7 @@ const AgentInputSchema = Schema.Union([
     ...LAUNCH_FIELDS,
     agentName: Schema.NonEmptyString.annotate({
       description:
-        'Use only a listed plugin agent (`<plugin>:<name>`). It supplies its own system text and tools.',
+        'Use only a listed plugin agent (`<plugin>:<name>`). Omit `system` and `tools` because the plugin supplies both.',
     }),
     system: Schema.optional(Schema.Null),
     tools: Schema.optional(Schema.Null),
@@ -564,7 +565,7 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
     returns: ChildReturnsSchema,
     description: `Give each child a \`prompt\` and either \`system\` or a listed plugin's \`agentName\`. Include all task constraints in the prompt because the child cannot see your conversation. For a custom agent, set its role in \`system\` and grant \`tools\` as needed (default none). A plugin supplies both fields, so omit them.
 
-In a script, \`await agent("Check main.tex", { system: "Review the derivation.", tools: ["read_file"] })\` waits for the result. Add \`timeoutMs\` to limit the wait. With \`background: true\`, omit \`timeoutMs\`. You get \`{ runId }\` immediately and a follow-up when finished. Direct calls run in the background. One-shot runs always wait.
+In a script, \`await agent("Check main.tex", { system: "Review the derivation.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
 
 Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`. Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
     schema: AgentInputSchema,

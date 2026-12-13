@@ -56,7 +56,7 @@ function cleanSessionDescription(text: string): string {
   return cleaned;
 }
 
-const SYSTEM_PROMPT = `Generate a short session label from the run's name and the user's instruction. Use at most 10 words and no trailing period. Be specific but terse. Use no full sentences, meta-commentary, or quotes. Use present-tense verb phrases (e.g. "Reviewing introduction for clarity", "Refactoring the retry logic").`;
+const SYSTEM_PROMPT = `Write a specific session label from the run's name and the user's instruction. Start with an -ing verb, as in "Reviewing the introduction" or "Refactoring retry logic". Use at most 10 words. Return only the phrase without quotes or a final period.`;
 
 /**
  * Build a user prompt for session description generation.

@@ -55,7 +55,7 @@ const WakeInputSchema = Schema.Union([
     }),
     afterSeconds: optionalInput(
       PositiveIntSchema,
-      `Seconds from now, at least ${MIN_DELAY_SECONDS}. Give this or \`at\`.`,
+      `Delay in seconds from now (at least ${MIN_DELAY_SECONDS}). Provide either \`afterSeconds\` or \`at\`, not both.`,
     ),
     at: optionalInput(
       Schema.String.check(
@@ -63,7 +63,7 @@ const WakeInputSchema = Schema.Union([
           /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/,
         ),
       ),
-      'A time as ISO 8601 with its UTC offset (`2030-01-31T09:00:00Z`, `2030-01-31T09:00:00+01:00`), without the zone name in brackets that times are shown with. Give this or `afterSeconds`.',
+      'ISO 8601 timestamp with UTC offset (`2030-01-31T09:00:00Z` or `2030-01-31T09:00:00+01:00`), without a bracketed time zone name. Provide either `at` or `afterSeconds`, not both.',
     ),
   }),
   Schema.Struct({
@@ -76,7 +76,7 @@ const WakeInputSchema = Schema.Union([
       description: 'Drop one pending wake.',
     }),
     id: Schema.NonEmptyString.annotate({
-      description: 'The id of the wake to drop, as `set` and `list` answer it.',
+      description: 'ID of the wake to cancel, as returned by `set` or `list`.',
     }),
   }),
 ]);
@@ -218,16 +218,16 @@ export const WakeTool = defineTool({
   // the grant they gave this run's work, approves the call.
   requiresApproval: true,
   returns: WakeReturnsSchema,
-  description: `Arrange to be continued at a later time, with a note you write to yourself now. The call returns at once; nothing waits. When the time comes the note joins your input, marked as your own note with when you asked for it, when it was due and when it is delivered, and you take a turn from it as you would from a message. What you do then is yours to decide. A repeating job is a wake whose turn arranges the next one.
+  description: `Schedule a future turn with a note to yourself. This call returns immediately without waiting. When due, the note is delivered as input marked with its creation, due, and delivery times, and you take a turn as if receiving a message. To repeat a job, schedule the next wake during that turn.
 
 Commands:
-- \`set\` (the default) takes \`note\` and either \`afterSeconds\` or \`at\`, at least ${MIN_DELAY_SECONDS} seconds from now. It answers the wake's \`id\` and \`due\` time. A run holds at most ${MAX_PENDING} pending wakes.
-- \`list\` answers the pending wakes.
-- \`cancel\` drops the pending wake \`id\` names.
+- \`set\` (default) requires \`note\` and either \`afterSeconds\` or \`at\` (not both), at least ${MIN_DELAY_SECONDS} seconds from now. It returns the wake's \`id\` and \`due\` time. A run can hold at most ${MAX_PENDING} pending wakes.
+- \`list\` returns all pending wakes.
+- \`cancel\` requires \`id\` and removes that pending wake.
 
-Every command answers the pending wakes after it, as \`pending\`.
+Every command also returns the updated pending list in \`pending\`.
 
-The time is kept by the process that holds this project. If none is running when a wake is due, its note is delivered once, late, when one next opens the project. A stop of this run cancels its pending wakes. From a background script the note goes to the conversation the script belongs to. A run that takes no later message (a one-shot run, a program) cannot be continued later, and the call fails.`,
+Timers are tracked by the process hosting this project. If no process is running when a wake is due, the note is delivered once, late, when the project next opens. Stopping this run cancels its pending wakes. When called from a background script, the note goes to the script's parent conversation. One-shot runs and programs do not accept follow-up messages, so the call fails.`,
   schema: WakeInputSchema,
   execute: (input: WakeInput) => inRunSession((call) => runWake(call, input)),
 });

@@ -19,7 +19,7 @@ The same folder may also carry `skills/`, `agents/`, `programs/` and `.mcp.json`
 
 ## harness.mjs
 
-The file begins with two declarations, each a literal, which the trust review reads without running the file:
+The file must begin with two static literal exports (`description` as a string literal and `provides` as an array of string literals) so trust review can read them without running the file.
 
 ```js
 export const description = 'Counts the words in a text.';

@@ -15,7 +15,7 @@ Everything here is the GitHub CLI run through `bash`. Nothing watches GitHub for
 gh auth status
 ```
 
-If it reports no login, tell the user what to run and stop; do not ask for a token in the conversation. Inside a clone, `gh` takes the repository from the `origin` remote; elsewhere pass `-R OWNER/REPO`.
+If `gh auth status` reports no login, tell the user to run `gh auth login` and stop. Never ask for a token in the conversation. Use `-R OWNER/REPO` outside a clone or when the target repository is ambiguous.
 
 ## A pull request
 
@@ -54,12 +54,12 @@ gh api repos/{owner}/{repo}/pulls/123/comments --paginate \
 To follow something over time, end your turn with `wake`: a note to yourself and a delay (at least 60 seconds; a few minutes is right for CI, longer for reviews). The note is all you will have, so write what to check, what you have already handled, and when to stop (merged, closed, checks green and no open comments). Each wake's turn arranges the next one. Tell the user that you are following the pull request and how to stop it (stopping the task cancels its pending wakes).
 
 - A wake is kept by the running TeXRA process for the project. If none is running when it is due, it is delivered once, late, the next time the project is opened.
-- A one-shot run (`texra run`, a program) takes no later message, so `wake` fails there. Check once and report; or wait inside the run with `gh pr checks 123 --watch --fail-fast` under a `bash` timeout.
-- To wait on CI alone within a turn, `gh pr checks 123 --watch` returns when every check has finished. Run it with `run_in_background: true` and a `timeout` that fits, and its result arrives as a message.
+- In a one-shot run (such as `texra run` or a program), later messages are not delivered and `wake` fails. Either check once and report, or wait inside the run with `gh pr checks 123 --watch --fail-fast` and a `bash` timeout.
+- In a conversation that accepts follow-ups, run `gh pr checks 123 --watch` in `bash` with `run_in_background: true` and a matching `timeout`. It exits once every check finishes, and its result arrives as a message.
 
 ## Acting
 
-Replying, reviewing, pushing fixes and merging change things other people see: do them when the user asked for that, and say what you did.
+Replying, reviewing, pushing fixes, and merging are visible to others. Perform them only when the user asks, and report what you did.
 
 ```bash
 gh pr comment 123 --body-file reply.md

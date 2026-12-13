@@ -278,7 +278,7 @@ const executeUpdate = Effect.fn('PlanTool.executeUpdate')(function* (
 export const PlanTool = defineTool({
   name: PLAN,
   requiresApproval: 'inBody',
-  description: `Propose or replace the plan: \`objective\` is a plain document stating what to achieve, the intended approach, and a verifiable stopping condition. Where the user's approval settings ask, the user may approve it, run it as a goal (a goal run then works on it in rounds until it verifies the stopping condition), or reject it; otherwise it is approved as proposed. Propose a new plan only when the objective or approach genuinely changes.`,
+  description: `Propose or replace the current plan. Pass \`objective\` as a plain document stating what to achieve, the intended approach, and a verifiable stopping condition. When approval is required, the user may approve the plan, run it as a goal (working in rounds until the stopping condition is verified), or reject it. Otherwise, it is approved as proposed. Propose a new plan only when the objective or approach genuinely changes.`,
   schema: PlanToolInputSchema,
   // A plan run as a goal answers a script the goal's run.
   returns: Schema.Union([LaunchedSchema, ToolOutputSchema]),

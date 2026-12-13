@@ -44,21 +44,21 @@ import { decideDelegation } from './proposalFlow';
 const TaskInputSchema = Schema.Struct({
   prompt: Schema.NonEmptyString.annotate({
     description:
-      'The task, in plain prose, written as the person would ask it. Name the files it concerns and copy every constraint it must follow: it does not see your conversation.',
+      'The task, in plain prose, written as the person would ask it. Name the relevant files and include every constraint it must follow. The task does not see your conversation.',
   }),
   title: optionalInput(
     Schema.NonEmptyString,
-    'A short title for the task, as the person’s task list shows it. Omitted, one is written from the prompt.',
+    'A short title shown in the person’s task list. If omitted, a title is generated from the prompt.',
   ),
   system: optionalInput(
     Schema.NonEmptyString,
-    'The task’s system text, in place of yours: who it is and how it works. Omitted, it starts as you are.',
+    'System prompt replacing yours, defining its role and how it works. If omitted, the task uses your system prompt.',
   ),
   working_directory: CALL_FIELDS.working_directory,
   model: CHILD_FIELDS.model,
   maxCostUsd: optionalInput(
     SpendCapUsdSchema,
-    'A spend cap in USD on the task and every run it starts: once they have spent it, they are stopped.',
+    'Spend cap in USD across the task and all runs it starts. The task and its runs stop once the cap is reached.',
   ),
 });
 type TaskInput = typeof TaskInputSchema.Type;
