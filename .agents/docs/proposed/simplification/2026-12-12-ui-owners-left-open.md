@@ -89,6 +89,8 @@ The PR that adds this note:
    for a missing `ResizeObserver` that Electron never takes; the source
    editor beside it sets `automaticLayout: true`. About 15 lines, and it
    needs the review pane opened, split and hidden in the real window.
+   Landed 2026-12-13, the dead branch only: the view no longer checks for
+   a missing `ResizeObserver`. The move to `automaticLayout` stays open.
 6. **The window `resize` listener repeats the dock's `ResizeObserver`**
    (`packages/desktop/src/renderer/main.ts`): both lay out the visible
    surfaces, and the listener also fits every terminal that has a box, the

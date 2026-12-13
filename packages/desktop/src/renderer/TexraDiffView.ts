@@ -193,10 +193,6 @@ export class TexraDiffView extends LitElement {
       const { clientWidth: width, clientHeight: height } = container;
       if (width > 0 && height > 0) this.editor?.layout({ width, height });
     };
-    if (typeof ResizeObserver === 'undefined') {
-      layout();
-      return;
-    }
     this.resizeObserver?.disconnect();
     this.resizeObserver = new ResizeObserver(layout);
     this.resizeObserver.observe(container);
