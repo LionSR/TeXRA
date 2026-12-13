@@ -132,14 +132,9 @@ Landed in the PR that adds this note, one commit each:
     (`packages/texra/src/agent/entryAgent.ts`); a renamed tool drops out of
     the entry agent silently.
 
-20. **Model discovery renews a refused ChatGPT token on 401 alone**
-    (`packages/llm/src/oauth/subscriptionAccounts.ts`); a turn renews on
-    401 and 403. Held: each refresh writes a token, the launcher
-    (`packages/texra/src/controllers/session/hostSnapshotSource.ts`) reads
-    that write as a reason to check credentials again, and every new
-    lookup gets its own retry, so a persistent 403 refreshes without end.
-    It lands after the notification fix that separates an account change
-    from a token rotation; `main` has the same loop on 401.
+20. **Resolved after #15476.** ChatGPT model discovery renews a rejected
+    token once on either 401 or 403. The launcher now watches account
+    changes, so token rotation does not start another lookup.
 
 ## Checked and declined
 

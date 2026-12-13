@@ -84,13 +84,13 @@ export class SubscriptionAccounts extends Context.Service<
       const chatgptModels = Effect.gen(function* () {
         const { accessToken } = yield* chatgpt.getFreshSession();
         return yield* catalog(accessToken).pipe(
-          Effect.catchIf(
-            (error) => error.status === 401,
-            () =>
-              chatgpt.refreshRejected(accessToken).pipe(
-                Effect.andThen(chatgpt.getFreshSession()),
-                Effect.flatMap((session) => catalog(session.accessToken)),
-              ),
+          // Only an authentication failure escapes catalog. Renew once
+          // and let a second rejection reach the caller.
+          Effect.catch(() =>
+            chatgpt.refreshRejected(accessToken).pipe(
+              Effect.andThen(chatgpt.getFreshSession()),
+              Effect.flatMap((session) => catalog(session.accessToken)),
+            ),
           ),
         );
       });
