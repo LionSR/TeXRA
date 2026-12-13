@@ -14,8 +14,10 @@ import {
   toErrorMessage,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
+import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { previousRowsText } from '@cli/tui/overflowText';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
+import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import {
   approvalDecisionDelivery,
   type SurfaceDecision,
@@ -28,7 +30,7 @@ import type { TaskSummary } from '@texra/controllers/server/protocol';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 
-import { PromptInput } from '../input/TextInput';
+import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
 import { ApprovalModal } from '../modals/ApprovalModal';
 import {
   followAttachedTask,
@@ -282,14 +284,18 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const lines = level.run
     ? transcriptToLines(level.run.transcript.rows, contentWidth)
     : [];
-  // The transcript gets what the frame, the composer, the notice line and a
+  // The notice wraps, so it takes the rows its words need at this width.
+  const noticeRows = notice
+    ? wrappedRowCount(`${TONE_PAINT.warning.marker} ${notice}`, contentWidth)
+    : 0;
+  // The transcript gets what the frame, the composer, the notice and a
   // request's card leave.
   const budget = Math.max(
     3,
     props.availableRows -
       formFrameChromeRows(title, hints, contentWidth) -
       (composing ? COMPOSER_ROWS : 0) -
-      (notice ? 1 : 0) -
+      noticeRows -
       (presentable ? REQUEST_CARD_ROWS : 0),
   );
   // The newest rows, under a marker counting the older ones they leave out.
@@ -310,6 +316,9 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
         {composing && (
           <PromptInput
             marginTop={1}
+            // One row, as the budget counts it: a long draft scrolls.
+            displayWidth={Math.max(1, contentWidth - PROMPT_PREFIX_COLUMNS)}
+            maxDisplayRows={1}
             value={draft}
             placeholder="Message this task"
             onChange={setDraft}
