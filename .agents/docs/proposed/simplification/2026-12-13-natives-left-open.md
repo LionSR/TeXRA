@@ -25,10 +25,9 @@ this note.
   only by the inbox itself, are gone.
 - llm reads reply fields with `Predicate.isObject` (and
   `Predicate.isObjectOrArray` where an array body is read on purpose),
-  not its own `isFields`; OAuth forms are sent with
-  `HttpClientRequest.bodyUrlParams` and `acceptJson`.
+  not its own `isFields`.
 - A `Duration.millis(n)` passed where a `Duration.Input` is taken is the
-  number itself, or a duration string where the constant had one reader.
+  number itself.
 - The CLI joins its approval answers and the `--approval-policy` help with
   `formatWordList`, so a two-answer prompt no longer reads `a, or b`.
 
@@ -42,6 +41,13 @@ this note.
    throws: a bigint or a cycle. The swap needs `safe-stable-stringify` added
    to `@texra-ai/llm`'s published dependencies, which is the owner's call;
    stored continuation anchors hash this text, so it must stay byte-identical.
+
+2. **The OAuth requests** (`packages/llm/src/oauth/oauthRequest.ts`,
+   `packages/llm/src/oauth/loopbackLogin.ts`) build their form body and
+   `Accept` header by hand and wrap their timeouts in `Duration.millis`;
+   `HttpClientRequest.bodyUrlParams`, `acceptJson` and duration strings do
+   the same. They are sign-in code, so the change is its own pull request,
+   left for the owner.
 
 ## Checked and left
 
