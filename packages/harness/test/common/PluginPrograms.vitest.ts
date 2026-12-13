@@ -46,21 +46,27 @@ const pluginWith = (files: Readonly<Record<string, string>>) =>
   });
 
 it.layer(nodePlatformLayer)('an installed plugin’s programs', (it) => {
-  it.effect('reads a description and tools from the text of the file', () =>
+  it.effect('reads qualified programs without evaluating their source', () =>
     Effect.gen(function* () {
-      const dir = yield* pluginWith({ 'hello.js': GOOD, 'notes.md': 'x' });
+      const source = `${GOOD}globalThis.__pluginProgramRan = true;\nthrow new Error('ran at import');\n`;
+      const dir = yield* pluginWith({ 'edit.js': source, 'notes.md': 'x' });
       const read = yield* readPluginPrograms(dir, 'kit');
       expect(read).toEqual({
         loaded: [
           {
-            name: 'kit:hello',
+            name: 'kit:edit',
             description: 'Say hello.',
             tools: ['read_file', 'agent'],
-            source: GOOD,
+            source,
           },
         ],
         refused: [],
       });
+      expect('__pluginProgramRan' in globalThis).toBe(false);
+      // Built-in modules cannot take a qualified program's name.
+      expect(() =>
+        toolTable([{ id: 'app', scriptModules: { 'kit:edit': GOOD } }]),
+      ).toThrow(/script module kit:edit has a colon in its name/);
     }),
   );
 
@@ -109,29 +115,6 @@ it.layer(nodePlatformLayer)('an installed plugin’s programs', (it) => {
               ),
             ),
           ).toHaveLength(1);
-      }),
-  );
-
-  it.effect('never runs a file: code after the declarations is not read', () =>
-    Effect.gen(function* () {
-      const source = `${GOOD}globalThis.__pluginProgramRan = true;\nthrow new Error('ran at import');\n`;
-      const dir = yield* pluginWith({ 'hello.js': source });
-      const read = yield* readPluginPrograms(dir, 'kit');
-      expect(read.loaded.map(({ source: text }) => text)).toEqual([source]);
-      expect('__pluginProgramRan' in globalThis).toBe(false);
-    }),
-  );
-
-  it.effect(
-    'names a program for its plugin, so none takes a built-in program’s name',
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* pluginWith({ 'edit.js': GOOD });
-        const read = yield* readPluginPrograms(dir, 'kit');
-        expect(read.loaded.map(({ name }) => name)).toEqual(['kit:edit']);
-        expect(() =>
-          toolTable([{ id: 'app', scriptModules: { 'kit:edit': GOOD } }]),
-        ).toThrow(/script module kit:edit has a colon in its name/);
       }),
   );
 
