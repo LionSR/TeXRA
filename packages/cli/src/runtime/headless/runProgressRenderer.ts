@@ -47,25 +47,10 @@ import type { Session } from '@texra-ai/worldline';
 const CLEAR_LINE = '\r\x1b[2K';
 const ACTIVE_CHILD_DESCRIPTION_MAX_LENGTH = 48;
 
-/** What the status line reads of a session: its view, followed level by
- *  level. */
-interface RunProgressSession {
-  readonly view: Pick<Session['view'], 'changes'>;
-}
-
-interface RunProgressRenderer {
-  /** Follow the session's view until the scope closes, describing `runId`. */
-  attach(
-    session: RunProgressSession,
-    runId: RunId,
-  ): Effect.Effect<void, never, Scope.Scope>;
-  clear(): void;
-  preserve(): void;
-  /** {@link preserve}, held: no paint and no heartbeat until the returned
-   *  release is called. A prompt owns the terminal while it is open; a view
-   *  level landing meanwhile must not repaint the status line over it. */
-  suspend(): () => void;
-}
+/** The least time between two paints that nothing forces. */
+const MIN_PAINT_INTERVAL_MS = 100;
+/** How often the live line's elapsed clock is repainted. */
+const HEARTBEAT_INTERVAL_MS = 1000;
 
 export function shouldRenderRunProgress(
   context: Pick<CliContext, 'outputFormat' | 'minimumLogLevel'>,
@@ -76,24 +61,14 @@ export function shouldRenderRunProgress(
 export function createRunProgressRenderer(
   context: CliContext,
 ): RunProgressRenderer | undefined {
-  if (!shouldRenderRunProgress(context)) return undefined;
-  return new DefaultRunProgressRenderer({
-    colorEnabled: context.stderrColorEnabled,
-    getColumns: () => {
-      const columns = getStderrColumns();
-      return context.stderrIsTty && columns != null && columns > 0
-        ? columns
-        : undefined;
-    },
-  });
+  return shouldRenderRunProgress(context)
+    ? new RunProgressRenderer(context)
+    : undefined;
 }
-class DefaultRunProgressRenderer implements RunProgressRenderer {
-  private readonly write: (text: string) => void = writeRawStderr;
-  private readonly nowMs: () => number = Date.now;
-  private readonly minIntervalMs = 100;
-  private readonly heartbeatIntervalMs = 1000;
+
+class RunProgressRenderer {
   private readonly ansi: boolean;
-  private readonly getColumns: () => number | undefined;
+  private readonly stderrIsTty: boolean;
   private lastRenderAt = 0;
   private lastLine = '';
   private liveLine = false;
@@ -108,16 +83,14 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
   /** Open prompts holding the line ({@link suspend}). */
   private suspended = 0;
 
-  constructor(init: {
-    readonly colorEnabled: boolean;
-    readonly getColumns: () => number | undefined;
-  }) {
-    this.ansi = init.colorEnabled;
-    this.getColumns = init.getColumns;
+  constructor(context: Pick<CliContext, 'stderrColorEnabled' | 'stderrIsTty'>) {
+    this.ansi = context.stderrColorEnabled;
+    this.stderrIsTty = context.stderrIsTty;
   }
 
+  /** Follow the session's view until the scope closes, describing `runId`. */
   attach(
-    session: RunProgressSession,
+    session: Pick<Session, 'view'>,
     runId: RunId,
   ): Effect.Effect<void, never, Scope.Scope> {
     return Effect.suspend(() => {
@@ -136,7 +109,7 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
                 const heartbeat = yield* FiberHandle.make<number>();
                 this.heartbeat = heartbeat;
                 const beat = Effect.sync(() => this.render(true)).pipe(
-                  Effect.schedule(Schedule.spaced(this.heartbeatIntervalMs)),
+                  Effect.schedule(Schedule.spaced(HEARTBEAT_INTERVAL_MS)),
                 );
                 yield* Stream.runForEach(
                   session.view.changes,
@@ -165,7 +138,7 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
   clear(): void {
     this.stopHeartbeat();
     if (this.ansi && this.liveLine) {
-      this.write(CLEAR_LINE);
+      writeRawStderr(CLEAR_LINE);
       this.liveLine = false;
     }
   }
@@ -173,11 +146,14 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
   preserve(): void {
     this.stopHeartbeat();
     if (this.ansi && this.liveLine) {
-      this.write('\n');
+      writeRawStderr('\n');
       this.liveLine = false;
     }
   }
 
+  /** {@link preserve}, held: no paint and no heartbeat until the returned
+   *  release is called. A prompt owns the terminal while it is open; a view
+   *  level landing meanwhile must not repaint the status line over it. */
   suspend(): () => void {
     this.preserve();
     this.suspended += 1;
@@ -187,6 +163,14 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
       released = true;
       this.suspended -= 1;
     };
+  }
+
+  /** The terminal's width, when stderr is one that reports it. */
+  private getColumns(): number | undefined {
+    const columns = getStderrColumns();
+    return this.stderrIsTty && columns != null && columns > 0
+      ? columns
+      : undefined;
   }
 
   private root(): RunView | undefined {
@@ -224,8 +208,8 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
 
   private render(force = false): void {
     if (this.suspended > 0) return;
-    const now = this.nowMs();
-    if (!force && now - this.lastRenderAt < this.minIntervalMs) return;
+    const now = Date.now();
+    if (!force && now - this.lastRenderAt < MIN_PAINT_INTERVAL_MS) return;
     const { line, state } = this.formatLine(now);
     if (!line) return;
     if (this.ansi) {
@@ -237,14 +221,14 @@ class DefaultRunProgressRenderer implements RunProgressRenderer {
       const fitted =
         columns == null ? line : truncateSummaryToWidth(line, columns - 1);
       if (fitted === this.lastLine) return;
-      this.write(`${CLEAR_LINE}${fitted}`);
+      writeRawStderr(`${CLEAR_LINE}${fitted}`);
       this.liveLine = true;
       this.lastLine = fitted;
     } else {
       // Off a TTY every line is permanent, so one is written per change of
       // state; the elapsed clock alone ticking over is not a change.
       if (state === this.lastLine) return;
-      this.write(`${line}\n`);
+      writeRawStderr(`${line}\n`);
       this.lastLine = state;
     }
     this.lastRenderAt = now;
