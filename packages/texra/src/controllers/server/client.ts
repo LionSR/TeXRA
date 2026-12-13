@@ -740,13 +740,12 @@ const ensureService = Effect.fn('server.ensureService')(function* (
 });
 
 /** What a call made while the link reconnects is told. */
-export const SERVICE_OFFLINE =
-  'The TeXRA service is offline; TeXRA is reconnecting to it.';
+export const SERVICE_OFFLINE = 'Reconnecting to the TeXRA service…';
 
 /** What a window is told when a newer TeXRA's service replaced the one it
  *  spoke to: it cannot reconnect until it is reloaded or updated. */
 const WINDOW_OUTDATED =
-  'The running TeXRA service uses a different protocol. Reopen this terminal session or reload the window using the updated build.';
+  'This TeXRA build can’t connect to the service. Restart the CLI or reload the editor with a matching build.';
 
 /** A value as its readers follow it: what it is now, and each value from
  *  the current one on. */
@@ -777,15 +776,11 @@ export interface ServiceLink {
   readonly state: Followed<Linked>;
   /** The client of `state`, null while it holds none. */
   readonly client: Followed<ServiceClient | null>;
-  /** Whether a window was told of the rejection the link is away for: once
-   *  per link, however many projects' windows attached through it. */
-  readonly rejectionTold: Ref.Ref<boolean>;
 }
 
 /** A link over the one value its holder sets; its readers only follow it. */
 export const linkOver = (
   state: SubscriptionRef.SubscriptionRef<Linked>,
-  rejectionTold: Ref.Ref<boolean>,
 ): ServiceLink => ({
   state: {
     get: SubscriptionRef.get(state),
@@ -798,7 +793,6 @@ export const linkOver = (
       Stream.changes,
     ),
   },
-  rejectionTold,
 });
 
 /** The service's client through `link` now; a link that holds none fails
@@ -819,17 +813,6 @@ export const linkOutage = (link: ServiceLink): Stream.Stream<string | null> =>
   link.state.changes.pipe(
     Stream.map((state) => ('away' in state ? state.away : null)),
     Stream.changes,
-  );
-
-/** Each reason `link` is away for good ({@link Linked}'s `lasting`): what
- *  ends a wait on the link, and what a window says once as an error. */
-export const linkRejections = (link: ServiceLink): Stream.Stream<string> =>
-  link.state.changes.pipe(
-    Stream.map((state) =>
-      'away' in state && state.lasting ? state.away : null,
-    ),
-    Stream.changes,
-    Stream.filter(Predicate.isNotNull),
   );
 
 /** Between attempts to reach a service that went away: from half a second,
@@ -908,7 +891,6 @@ export const linkService = Effect.fn('server.linkService')(function* (
   });
   const awayFor = (away: string, lasting = false) =>
     SubscriptionRef.set(state, { client: null, away, lasting });
-  const rejectionTold = yield* Ref.make(false);
   yield* Effect.addFinalizer(() =>
     Effect.suspend(() => Scope.close(current.scope, Exit.void)),
   );
@@ -968,9 +950,6 @@ export const linkService = Effect.fn('server.linkService')(function* (
     const next = reached ?? (yield* reconnect);
     reached = null;
     current = next;
-    // Reached: whatever kept it away no longer holds, so a host that
-    // attaches later is not told it, and a later rejection is told.
-    yield* Ref.set(rejectionTold, false);
     yield* SubscriptionRef.set(state, { client: next.connection.client });
     yield* Deferred.await(next.lost);
     yield* awayFor(SERVICE_OFFLINE);
@@ -996,5 +975,5 @@ export const linkService = Effect.fn('server.linkService')(function* (
       }),
     ),
   );
-  return linkOver(state, rejectionTold);
+  return linkOver(state);
 });

@@ -463,6 +463,9 @@ const DEFAULT_TRANSIENT_NOTICE_TTL_MS = 4_000;
 /** Single status-bar notice slot; later notices replace earlier ones. */
 export const transientNotice = chatField('notice');
 
+/** Service availability follows the link across turns and conversation resets. */
+export const serviceOutage = signal<string | null>(null);
+
 /** Why the session view stopped updating (the session view died), once it has: the
  *  composer is closed on it, since nothing typed could be shown again. */
 export const sessionViewFailure = signal<string | undefined>(undefined);

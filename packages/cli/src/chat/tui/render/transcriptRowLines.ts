@@ -5,6 +5,7 @@
 // — a head/tail line slice with a `N lines hidden` marker, and a terminal-safe pass
 // over text a producer wrote. Nothing here truncates the model.
 
+import { providerDisplayName } from '@texra-ai/llm';
 import {
   elideText,
   transcriptText,
@@ -84,6 +85,24 @@ export function transcriptRowBodyLines(
       case 'thinking':
         return elidedTextLines(row.text, elide);
       case 'error':
+        // The reader keeps the full diagnostic, including the request ID.
+        if (
+          elide &&
+          row.failure?.source === 'model' &&
+          row.failure.status !== undefined &&
+          row.failure.status >= 500 &&
+          row.failure.status < 600 &&
+          row.failure.quota === undefined
+        ) {
+          const { provider, status, message } = row.failure;
+          const name = provider ? providerDisplayName(provider) : 'Provider';
+          return elidedTextLines(
+            transcriptText(
+              `${name} returned HTTP ${status}.${message ? ' ' + message : ''}\nCtrl-T for details.`,
+            ),
+            true,
+          );
+        }
         return elidedTextLines(errorRowText(row).detailText, elide);
       case 'contextManagement':
         return row.items.map((item) => `${item.label}: ${item.value}`);

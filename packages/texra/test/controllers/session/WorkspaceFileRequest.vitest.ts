@@ -9,7 +9,7 @@ import {
 import { join } from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Effect, Exit, Ref, SubscriptionRef } from 'effect';
+import { Effect, Exit, SubscriptionRef } from 'effect';
 import { RpcClientError } from 'effect/rpc';
 import { beforeEach, expect } from 'vitest';
 
@@ -168,9 +168,7 @@ layer(SessionGraph.hosted)('workspaceFile request', (it) => {
           const state = yield* SubscriptionRef.make<Linked>({
             client,
           });
-          const write = serviceFileWrite(
-            linkOver(state, yield* Ref.make(false)),
-          );
+          const write = serviceFileWrite(linkOver(state));
           const onDisk = () =>
             readFileSync(join(workspaceRoot, 'paper.tex'), 'utf8');
           const save = file(
