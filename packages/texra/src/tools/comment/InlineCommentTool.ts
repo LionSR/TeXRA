@@ -106,7 +106,7 @@ const InlineCommentInputSchema = Schema.Union([
       description: 'Open a new comment thread on a file range.',
     }),
     path: describedString(
-      'File the comment anchors to. Workspace-relative or absolute.',
+      'File the comment anchors to. Absolute or relative to the run’s working directory.',
     ),
     line: OneBasedLineSchema.annotate({
       description: '1-based start line the comment anchors to.',
@@ -162,7 +162,7 @@ const InlineCommentInputSchema = Schema.Union([
     }),
     path: optionalInput(
       Schema.Trim.check(Schema.isMinLength(1)),
-      'Restrict to one file (omit for all threads). Workspace-relative or absolute.',
+      'Restrict to one file (omit for all threads). Absolute or relative to the run’s working directory.',
     ),
   }),
 ]);

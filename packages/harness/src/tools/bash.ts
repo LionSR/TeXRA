@@ -375,8 +375,7 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
 
 export const BashTool = defineTool({
   name: 'bash',
-  description:
-    'Execute shell commands in the working directory (the project root, or the worktree the run is rooted in). Available environment variables: $PROJECT_DIR (that directory), $PROJECT_NAME (project name). Returns stdout on success, throws error with stderr on failure. Use run_in_background for long-running commands, with `timeout` raised to what they need.',
+  description: `Run a shell command with an optional \`timeout\` in milliseconds, including with \`run_in_background: true\`. The working directory is \`$PROJECT_DIR\` and its basename is \`$PROJECT_NAME\`. Foreground calls return stdout or fail with available stderr and stdout. Background output arrives as a follow-up. One-shot runs always wait.`,
   schema: BashInputSchema,
   // The command this call runs; the loop gets it approved before the body.
   command: {

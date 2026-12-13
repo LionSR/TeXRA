@@ -25,7 +25,7 @@ const GlobInputSchema = Schema.Struct({
   }),
   path: optionalInput(
     Schema.String,
-    'Directory to search within. Defaults to the workspace root.',
+    'Directory to search. Defaults to the run’s working directory.',
   ),
 });
 

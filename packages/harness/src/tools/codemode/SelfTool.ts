@@ -52,7 +52,7 @@ const SelfInputSchema = Schema.Struct({
   fork: nullishWithDefault(
     Schema.Boolean,
     true,
-    'Continue this conversation as it stood when the script started, with `prompt` added to the message that started it; `false` starts with no earlier conversation. Either way the child is told `prompt` is the one part of the work it does.',
+    'Include history through the triggering message. Set `false` to start fresh, required inside programs.',
   ),
   schema: optionalInput(
     Schema.Record(Schema.String, Schema.Unknown),
@@ -233,11 +233,9 @@ export const SelfTool = defineTool({
   // Offered with the script tool: only a script calls it.
   scriptGlobal: { positional: 'prompt', withScript: true },
   returns: ChildResultSchema,
-  description: `Run yourself again on a prompt, as a child of this call, and wait for its result: \`{ response, files, structured?, runId, outcome, cost, spent }\`, as \`agent()\` resolves.
+  description: `Call \`self(prompt, opts)\` inside a script to delegate one part of your work with your instructions and tools. It waits for the result. The default fork includes history through the triggering message. Pass later findings in \`prompt\`. Set \`fork: false\` for a fresh start, required inside programs or when switching to an incompatible model.
 
-Forked (the default), the child continues this conversation as it stood when the script started (the message of the turn that started it, not that turn's work so far), with \`prompt\` added to that message; with \`fork: false\` it starts with no earlier conversation. Either way the child is told \`prompt\` is the one part of the script's work it does, and not to take on the rest. It is you with your tools, and nothing is proposed or approved again. It runs on your model unless \`model\` names another, which is how a different model checks a result with your prompt and tools; a fork takes only a model that can continue this conversation, and a model with another conversation format takes \`fork: false\`.
-
-It rejects with an Error named \`AgentFailed\`, \`TimedOut\` (past \`timeoutMs\`), \`BudgetExceeded\` (the child and the runs it started spent \`maxCostUsd\` before it finished; the cap is read after each reply, so the spend can pass it by the replies then in flight), \`Skipped\` (the user stopped it) or \`ModelUnavailable\`. Call it from a script; called directly, it runs nothing.`,
+The child uses your model unless you specify \`model\`. Failures reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\` or \`ModelUnavailable\`.`,
   schema: SelfInputSchema,
   execute: Effect.fn('SelfTool.execute')(function* (input: SelfInput) {
     return yield* inRunSession((call) =>

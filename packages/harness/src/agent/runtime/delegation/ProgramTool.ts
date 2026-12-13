@@ -53,7 +53,9 @@ export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> =
 
 A file you write at \`${PROGRAMS_DIRECTORY}/<name>.js\` in the project memory folder, when your instructions list one, is the program \`${OWN_PROGRAM_PREFIX}:<name>\` from your next step, and in later conversations in this project. It begins with \`export const description = '...';\` and \`export const uses = ['...'];\` (the tools it is offered), each a quoted literal, and its \`export default async (args, { instruction, inputFiles, contextFiles, mediaFiles }) => { ... }\` calls those tools as a script does and returns the program's result.
 
-From a script, \`program(name, opts)\` waits for the program and resolves to its result: \`{ response, files, structured?, runId, outcome, cost, spent }\`, where \`cost\` is what the program spent and \`spent\` what this run has spent in all so far. It rejects with an Error named \`AgentFailed\`, \`TimedOut\` (past \`timeoutMs\`), \`BudgetExceeded\` (the program and the runs it started spent \`maxCostUsd\` before it finished), \`Skipped\`, \`DuplicateCall\` (a second identical call in one script) or \`ModelUnavailable\`. With \`background: true\` it resolves to \`{ runId }\` at once and the result arrives as a follow-up. Called directly, the program runs in the background and its result arrives as a follow-up message; in a one-shot run the call waits for it.`,
+In scripts, \`await program(name, opts)\` waits for the result. Use \`timeoutMs\` only when waiting. With \`background: true\` you get \`{ runId }\` immediately and a follow-up when finished. Direct calls run in the background. One-shot runs always wait.
+
+\`cost\` covers the program and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`.`,
     schema: ProgramInputSchema,
     execute: ({
       name,

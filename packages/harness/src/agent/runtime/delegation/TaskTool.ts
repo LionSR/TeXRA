@@ -155,11 +155,9 @@ export const TaskTool: DefinedTool<TaskInput, PluginToolServices> = defineTool({
   lane: 'own',
   scriptGlobal: { positional: 'prompt' },
   returns: TaskReturnsSchema,
-  description: `Start a new, independent task on a prompt: a top-level conversation like one the person starts, with your tools and, unless you give it another \`system\`, your system text. It sees none of your conversation.
+  description: `Start an independent conversation for the user and return \`{ runId }\`. Its replies stay in that task. Use \`agent\` when you need the result, or \`executions\` to inspect, wait for or message a task.
 
-Use it for work that stands on its own and that the person will follow or continue themselves: a second line of work they asked you to open, or something that should go on after this conversation ends. Use \`agent\` for a piece of your own job whose result you need: a task's result is not sent to you.
-
-The call returns \`{ runId }\` as soon as the task exists. It is a task of this project, in your working directory unless you give it another: it asks the person for its own approvals, starting from the ones they have given you, and you can look at it, wait for it or message it with \`executions\`. Stopping you does not stop a task, and its spend is not counted in yours. It cannot be started from a one-shot run, which ends before the task could.`,
+The task inherits your tools and defaults to your working directory and system text, with no conversation history. It handles its own approvals and costs and continues if you stop. Start it from a conversation, outside one-shot runs, programs and background scripts.`,
   schema: TaskInputSchema,
   execute: (input: TaskInput) =>
     inRunSession((call) => taskCall(call, input)).pipe(

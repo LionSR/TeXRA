@@ -562,17 +562,11 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
     scriptGlobal: { positional: 'prompt' },
     // A script awaits the child's envelope, or `{ runId }` in the background.
     returns: ChildReturnsSchema,
-    description: `Give every child a \`prompt\` and either a \`system\` role or a listed plugin's \`agentName\`. The prompt is the task. Include the files and constraints because the child cannot see your conversation. A \`label\` only names the card.
+    description: `Give each child a \`prompt\` and either \`system\` or a listed plugin's \`agentName\`. Include all task constraints in the prompt because the child cannot see your conversation. For a custom agent, set its role in \`system\` and grant \`tools\` as needed (default none). A plugin supplies both fields, so omit them.
 
-For a custom agent, set \`system\` and list the \`tools\` it needs. Without tools it can only answer in text. For a plugin agent, use its listed \`agentName\` and omit both \`system\` and \`tools\`.
+In a script, \`await agent("Check main.tex", { system: "Review the derivation.", tools: ["read_file"] })\` waits for the result. Add \`timeoutMs\` to limit the wait. With \`background: true\`, omit \`timeoutMs\`. You get \`{ runId }\` immediately and a follow-up when finished. Direct calls run in the background. One-shot runs always wait.
 
-In a script, \`agent(prompt, opts)\` is equivalent to \`tools.agent({ prompt, ...opts })\`. Choose how to collect the result:
-- Wait for a result: \`await agent("Check the units in Eq. 1 of main.tex", { system: "Check dimensions and report inconsistencies.", tools: ["read_file"], timeoutMs: 120000 })\`. Use \`Promise.all\` to wait for several calls in parallel.
-- Keep working: \`await agent("Check citations in main.tex", { system: "Flag unresolved references.", tools: ["read_file"], background: true })\`. Omit \`timeoutMs\`. You get \`{ runId }\` immediately and the result arrives as a follow-up. Direct calls also run in the background except in one-shot runs, which always wait.
-
-A call that waits returns \`{ response, files, structured?, runId, outcome, cost, spent }\`. Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers this run so far. Failure rejects with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\` (user stop), \`DuplicateCall\` or \`ModelUnavailable\`. The \`maxCostUsd\` cap applies in either mode and is checked after each reply, so concurrent replies can exceed it. Background failures arrive as follow-ups.
-
-A later call in this run with the same prompt, options and file contents reuses its completed result. Give identical calls within one script distinct \`id\`s.`,
+Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`. Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
     schema: AgentInputSchema,
     execute: (input: AgentInput) =>
       launchChildAgent({ ...input, program: null }),

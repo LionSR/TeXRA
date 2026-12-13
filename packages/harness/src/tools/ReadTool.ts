@@ -31,7 +31,8 @@ import { optionalInput } from './core/inputSchema';
 
 const ReadInputSchema = Schema.Struct({
   path: Schema.String.annotate({
-    description: 'Workspace-relative or absolute file path to read.',
+    description:
+      'Absolute path or path relative to the run’s working directory.',
   }),
   range: optionalInput(
     LineRangeSchema,
@@ -56,7 +57,7 @@ const ATTACHMENT_COPY: Record<
     label: 'PDF',
     plural: 'PDFs',
     coreOutput:
-      'Returned the PDF as a file attachment. Vision-capable models can analyze each page with text and visual context.',
+      'Returned the PDF as an attachment. Inspect its pages if PDF input is supported.',
   },
   image: {
     label: 'Image',
@@ -187,7 +188,7 @@ export const ReadFileTool = defineTool({
   replay: 'safe',
   lane: 'parallel',
   description:
-    'Read and return files. For text files you can supply an optional line range. PDFs (.pdf) and common image formats are returned as attachments so vision-capable models can inspect their pages or visual content.',
+    'Read a text file or an inclusive line range. PDFs, images and office documents are attachments. Usable formats depend on the model and access route.',
   schema: ReadInputSchema,
   execute: read,
 });

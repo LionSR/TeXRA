@@ -19,7 +19,8 @@ import { optionalInput } from './core/inputSchema';
 
 const EditInputSchema = Schema.Struct({
   path: Schema.String.annotate({
-    description: 'Workspace-relative or absolute file path to edit.',
+    description:
+      'Absolute path or path relative to the run’s working directory.',
   }),
   old_str: Schema.String.annotate({
     description:
@@ -86,7 +87,7 @@ export const EditFileTool = defineTool({
   name: 'edit_file',
   requiresApproval: 'inBody',
   description:
-    'Performs exact string replacements in files using literal matching.',
+    'Replace one unique, nonempty literal match or set `replace_all: true` to replace every match.',
   schema: EditInputSchema,
   execute: edit,
 });

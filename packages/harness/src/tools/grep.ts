@@ -28,7 +28,10 @@ const GrepInputSchema = Schema.Struct({
   pattern: Schema.NonEmptyString.annotate({
     description: 'Regex pattern.',
   }),
-  path: optionalInput(Schema.String, 'File or directory to search in.'),
+  path: optionalInput(
+    Schema.String,
+    'File or directory to search. Defaults to the run’s working directory.',
+  ),
   glob: optionalInput(
     Schema.String,
     'Glob filter for file names (e.g. "*.md").',
@@ -36,7 +39,7 @@ const GrepInputSchema = Schema.Struct({
   output_mode: nullishWithDefault(
     Schema.Literals(OUTPUT_MODES),
     'content',
-    'Must be "content", "files_with_matches", or "count". For context lines around matches, use -C instead.',
+    'Choose "content" for matching lines, "files_with_matches" for paths or "count" for totals.',
   ),
   '-B': optionalInput(
     NonNegativeIntSchema,

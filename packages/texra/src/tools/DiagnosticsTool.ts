@@ -41,7 +41,7 @@ import {
 const CHANNEL = 'DiagnosticsTool';
 
 const DiagnosticsPathSchema = describedString(
-  'Workspace-relative or absolute file path.',
+  'Absolute path or path relative to the run’s working directory.',
 );
 
 const DiagnosticsInputSchema = Schema.Union([
@@ -117,7 +117,7 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
     ),
   );
   const counts = countBySeverity(messages);
-  // The file as the file tools name it: relative to the workspace.
+  // Use the same display path as the file tools.
   const header = `${display}: ${formatCounts(counts)}`;
   const summary = `Diagnostics ${command} for ${display}`;
 

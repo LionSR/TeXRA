@@ -17,7 +17,8 @@ import { defineTool } from './core/definition';
 
 const WriteInputSchema = Schema.Struct({
   path: Schema.String.annotate({
-    description: 'The file path to write, workspace-relative or absolute.',
+    description:
+      'Absolute path or path relative to the run’s working directory.',
   }),
   content: Schema.String.annotate({
     description: 'The full file contents to write.',
