@@ -173,8 +173,8 @@ const RunViewSchema = Schema.Struct({
    *  same figure here. */
   usage: TokenUsageStatsSchema,
   /** The spend of this run and every run under it, finished or not: its own
-   *  `usage` plus each child's `treeUsage`, summed once per change on the
-   *  walk to the root. The one task total every host shows (footer, script
+   *  `usage` plus each child's `treeUsage`, summed once per batch from
+   *  children to parents. The one task total every host shows (footer, script
    *  card, status line), so no host sums a tree. */
   treeUsage: TokenUsageStatsSchema,
   /** The spend cap the run was started with (`run.start.maxCostUsd`),
