@@ -29,7 +29,7 @@ layer(SessionGraph.hosted)('GrepTool run', (it) => {
           });
 
           expect(outputOf(result)).toBe(
-            'two\nthree\n\n[Showing 2 of 4 results. Use offset=3 to see more.]',
+            'two\nthree\n\n[Showing 2 of 4 matching lines. Use offset=3 to see more.]',
           );
         }).pipe(
           Effect.provide(
