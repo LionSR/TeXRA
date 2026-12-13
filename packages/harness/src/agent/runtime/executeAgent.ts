@@ -92,17 +92,56 @@ const identityOf = (config: AgentConfig): RunIdentity => {
 };
 
 /**
- * The launch of a run accepted to open (`RunLaunch`), fresh (its opening
- * registers it) or resumed: its working directory, whether it ends after
- * one cycle, and how it enters (`LaunchEntry`), its trace held until then:
- * the opening's batch carries it up to its first stream (the prompt line and
- * the run's stage commit with the opening), the rest is published once that
- * finished. One that never enters drops it. A run that exists is refused.
+ * `effect` in the run's environment with the launch's keys in it
+ * (`LaunchKeys`, which the registry carries onto the run's fiber): the
+ * project's `.env` first, then the keys, then this process's, for the
+ * model binding (`ModelAccess`, which captures the config provider where
+ * its layer is built) and for what a child process inherits
+ * (`ProjectEnvironment`). Without keys, the environment as it is.
  */
-const enterRun = Effect.fn('enterRun')(function* (
-  definition: PreparedAgentDefinition,
+const withLaunchKeys = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
+  Effect.flatMap(Effect.service(LaunchKeys), (apiKeys) => {
+    if (Record.isEmptyRecord(apiKeys)) return effect;
+    return Effect.flatMap(ProjectEnvironment, (project) => {
+      const variables = { ...apiKeys, ...project };
+      return effect.pipe(
+        Effect.provideService(ProjectEnvironment, variables),
+        Effect.updateService(ConfigProvider.ConfigProvider, (ambient) =>
+          ConfigProvider.orElse(
+            ConfigProvider.fromEnvRecord(variables),
+            ambient,
+          ),
+        ),
+      );
+    });
+  });
+
+/** What a launch hands the agent run before it opens: the definition it
+ *  resolved and the options it runs with. */
+export interface AgentLaunch {
+  readonly definition: PreparedAgentDefinition;
+  readonly options: ExecuteAgentOptions;
+}
+
+/**
+ * The opening of an agent run, on the run's own fiber: its launch
+ * (`RunLaunch`), fresh (its opening registers it; a run that exists is
+ * refused) or resumed, its per-run layer (its `AgentRun` and the invoker,
+ * over the session's services the fiber carries) built into the fiber's
+ * scope, and the commit of its entry, so a launch that fails before the
+ * run exists fails here with no run behind it. Its trace is held until
+ * the run enters: the opening's batch carries it up to its first stream
+ * (the prompt line and the run's stage commit with the opening), the rest
+ * is published once that finished; one that never enters drops it.
+ * Interruptible: every acquisition finishes atomically inside its own
+ * `acquireRelease`, so an interruption lands between steps and the scope's
+ * finalizers release whatever was acquired.
+ */
+const openAgent = Effect.fn('executeAgent.open')(function* (
+  { definition, options }: AgentLaunch,
   runId: RunId,
-  options: ExecuteAgentOptions,
 ) {
   const log = yield* SessionLog;
   const { config } = definition;
@@ -179,59 +218,6 @@ const enterRun = Effect.fn('enterRun')(function* (
     logger,
     entry: { ...entered, enter },
   };
-  return launch;
-});
-
-/**
- * `effect` in the run's environment with the launch's keys in it
- * (`LaunchKeys`, which the registry carries onto the run's fiber): the
- * project's `.env` first, then the keys, then this process's, for the
- * model binding (`ModelAccess`, which captures the config provider where
- * its layer is built) and for what a child process inherits
- * (`ProjectEnvironment`). Without keys, the environment as it is.
- */
-const withLaunchKeys = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
-  Effect.flatMap(Effect.service(LaunchKeys), (apiKeys) => {
-    if (Record.isEmptyRecord(apiKeys)) return effect;
-    return Effect.flatMap(ProjectEnvironment, (project) => {
-      const variables = { ...apiKeys, ...project };
-      return effect.pipe(
-        Effect.provideService(ProjectEnvironment, variables),
-        Effect.updateService(ConfigProvider.ConfigProvider, (ambient) =>
-          ConfigProvider.orElse(
-            ConfigProvider.fromEnvRecord(variables),
-            ambient,
-          ),
-        ),
-      );
-    });
-  });
-
-/** What a launch hands the agent run before it opens: the definition it
- *  resolved and the options it runs with. */
-export interface AgentLaunch {
-  readonly definition: PreparedAgentDefinition;
-  readonly options: ExecuteAgentOptions;
-}
-
-/**
- * The opening of an agent run, on the run's own fiber: it resolves the
- * run's context and its per-run layer (its `AgentRun` and the invoker,
- * over the session's services the fiber carries) into the fiber's scope,
- * and commits the run's entry (a fresh run registers with its opening,
- * `options.entry`; a resume activates the run its rows hold), so a
- * launch that fails before the run exists fails here with no run behind
- * it. Interruptible: every acquisition finishes atomically inside its own
- * `acquireRelease`, so an interruption lands between steps and the scope's
- * finalizers release whatever was acquired.
- */
-const openAgent = Effect.fn('executeAgent.open')(function* (
-  { definition, options }: AgentLaunch,
-  runId: RunId,
-) {
-  const launch = yield* enterRun(definition, runId, options);
   // Said as the launch opens, before the model binds: a host's e2e reads
   // the service's log for it, and a launch refused for want of a key
   // still names the run it was asked for.

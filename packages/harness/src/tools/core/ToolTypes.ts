@@ -200,7 +200,7 @@ export interface CallRequests {
 /**
  * Where a call works: the session's roots (its workspace folder, the
  * setting slots and its storage) and the run's working directory, both
- * decided once where the run is launched (`enterRun`, `executeAgent.ts`).
+ * decided once where the run is launched (`openAgent`, `executeAgent.ts`).
  */
 export interface ToolEnv {
   readonly roots: WorkspaceRoots;
