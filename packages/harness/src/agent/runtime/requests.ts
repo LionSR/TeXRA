@@ -306,7 +306,7 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
   runId,
   entry,
 }: Pick<AgentRunShape, 'runId'> & {
-  readonly entry: Pick<AgentRunShape['entry'], 'fresh'>;
+  readonly entry: Pick<AgentRunShape['entry'], 'start' | 'opening'>;
 }): Effect.fn.Return<
   Pick<StepToolInputs, 'approvalPromptsUnavailable'>,
   never,
@@ -314,7 +314,7 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
 > {
   const owners = yield* policyOwners;
   const view = (yield* SessionViewAccess).current();
-  const start = entry.fresh?.registration.start ?? null;
+  const start = entry.opening.kind === 'register' ? entry.start : null;
   const parent = start?.parent?.id ?? null;
   const source =
     start === null ? view : withUnborn(view, runId, parent, start.grants);

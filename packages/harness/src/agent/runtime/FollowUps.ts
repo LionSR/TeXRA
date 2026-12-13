@@ -306,7 +306,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     reader,
     // A child takes no more input once its loop ends: its parent resumes it.
     release: (terminal) => {
-      if (terminal || run.entry.parent !== null) inbox.ended(runId);
+      if (terminal || run.entry.start.parent !== null) inbox.ended(runId);
     },
     consume,
   };

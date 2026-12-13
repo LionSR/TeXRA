@@ -634,15 +634,16 @@ applies it.
 The loop holds no copy of the conversation. It reads every branch off the fold,
 so the live path and the resume path are the same steps
 (`agent/runtime/loop/runLoop.ts#loopBody`, `#runTurn`). A resume enters the
-same program, `runToolUse`, with `resume: true`, through the same run program as
-a fresh launch, `executeAgent` without a registration
+same program, `runToolUse`, opening with an activation instead of a
+registration (`agent/runtime/loop/runLoop.ts#openToolUse`), through the same
+run program as a fresh launch, `executeAgent`
 (`agent/runtime/executeAgent.ts#executeAgent`), reached from `resumeRun`
 (`agent/runtime/resumeRun.ts#resumeRun`).
 
 A resume MUST be refused when the rows hold no opened run
 (`agent/runtime/loop/runLoop.ts#NOT_RESUMABLE_MESSAGE`). A fresh launch MUST
-be refused when the run already holds history state
-(`agent/runtime/loop/runLoop.ts#already has run history state`).
+be refused when the run already exists
+(`agent/storage/runLifecycle.ts#already exists; resume it`).
 
 ## 6. Retry
 

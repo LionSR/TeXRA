@@ -53,10 +53,10 @@ const CHANNEL = 'executeAgent';
 export interface ExecuteAgentOptions {
   /** How the run is entered: fresh, with the registration its opening
    *  batch commits (the run is born with its opening or not at all), or
-   *  resumed, from the facts its resume read: its parent as its rows hold
-   *  it (less one the store no longer lists) and its `run.start`. What the
-   *  run is and whether it takes messages follow from its config and its
-   *  place, so a launch site's registration leaves them out. */
+   *  resumed, from the `run.start` its resume read, less a parent the
+   *  store no longer lists. What the run is and whether it takes messages
+   *  follow from its config and its place, so a launch site's
+   *  registration leaves them out. */
   readonly entry:
     | {
         readonly kind: 'fresh';
@@ -67,8 +67,7 @@ export interface ExecuteAgentOptions {
       }
     | {
         readonly kind: 'resume';
-        readonly parentId: RunId | undefined;
-        readonly start: RunRows['start'];
+        readonly start: NonNullable<RunRows['start']>;
       };
   /** Run-scoped tools added to the agent without mutating the default registry. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
@@ -93,17 +92,56 @@ const identityOf = (config: AgentConfig): RunIdentity => {
 };
 
 /**
- * The launch of a run accepted to open (`RunLaunch`), fresh (its opening
- * registers it) or resumed: its working directory, whether it ends after
- * one cycle, and how it enters (`LaunchEntry`), its trace held until then:
- * the opening's batch carries it up to its first stream (the prompt line and
- * the run's stage commit with the opening), the rest is published once that
- * finished. One that never enters drops it. A run that exists is refused.
+ * `effect` in the run's environment with the launch's keys in it
+ * (`LaunchKeys`, which the registry carries onto the run's fiber): the
+ * project's `.env` first, then the keys, then this process's, for the
+ * model binding (`ModelAccess`, which captures the config provider where
+ * its layer is built) and for what a child process inherits
+ * (`ProjectEnvironment`). Without keys, the environment as it is.
  */
-const enterRun = Effect.fn('enterRun')(function* (
-  definition: PreparedAgentDefinition,
+const withLaunchKeys = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
+  Effect.flatMap(Effect.service(LaunchKeys), (apiKeys) => {
+    if (Record.isEmptyRecord(apiKeys)) return effect;
+    return Effect.flatMap(ProjectEnvironment, (project) => {
+      const variables = { ...apiKeys, ...project };
+      return effect.pipe(
+        Effect.provideService(ProjectEnvironment, variables),
+        Effect.updateService(ConfigProvider.ConfigProvider, (ambient) =>
+          ConfigProvider.orElse(
+            ConfigProvider.fromEnvRecord(variables),
+            ambient,
+          ),
+        ),
+      );
+    });
+  });
+
+/** What a launch hands the agent run before it opens: the definition it
+ *  resolved and the options it runs with. */
+export interface AgentLaunch {
+  readonly definition: PreparedAgentDefinition;
+  readonly options: ExecuteAgentOptions;
+}
+
+/**
+ * The opening of an agent run, on the run's own fiber: its launch
+ * (`RunLaunch`), fresh (its opening registers it; a run that exists is
+ * refused) or resumed, its per-run layer (its `AgentRun` and the invoker,
+ * over the session's services the fiber carries) built into the fiber's
+ * scope, and the commit of its entry, so a launch that fails before the
+ * run exists fails here with no run behind it. Its trace is held until
+ * the run enters: the opening's batch carries it up to its first stream
+ * (the prompt line and the run's stage commit with the opening), the rest
+ * is published once that finished; one that never enters drops it.
+ * Interruptible: every acquisition finishes atomically inside its own
+ * `acquireRelease`, so an interruption lands between steps and the scope's
+ * finalizers release whatever was acquired.
+ */
+const openAgent = Effect.fn('executeAgent.open')(function* (
+  { definition, options }: AgentLaunch,
   runId: RunId,
-  options: ExecuteAgentOptions,
 ) {
   const log = yield* SessionLog;
   const { config } = definition;
@@ -116,36 +154,31 @@ const enterRun = Effect.fn('enterRun')(function* (
   );
   const cwd = workingDirectory ?? (yield* SessionRoots).workspace;
   const { entry } = options;
-  const asked = entry.kind === 'fresh' ? entry.registration : null;
-  const parent =
-    (entry.kind === 'fresh' ? asked?.parent?.id : entry.parentId) ?? null;
-  // A resumed run's `run.start`: whether its parent's call awaits it, and
-  // whether its launch let it take input.
-  const start = entry.kind === 'resume' ? entry.start : null;
-  // Whether the parent's call awaits the child: a fresh run's
-  // registration says; a resumed run's rows do.
-  const awaited =
-    asked !== null
-      ? asked.parent?.call?.awaited === true
-      : (start?.parent?.call?.awaited ?? false);
+  // A script's run (its call is its only turn) and a root its caller asks
+  // to end after one cycle.
+  const oneShot = runsScript(config) || options.stopAfterCycle === true;
+  // The run's `run.start` and how it opens: a fresh run's registration (a
+  // child takes a message as its resume, a one-shot root none), or a
+  // resume's activation of the start its rows hold.
+  const entered: Pick<RunLaunch['entry'], 'start' | 'opening'> =
+    entry.kind === 'resume'
+      ? { start: entry.start, opening: { kind: 'activate' } }
+      : yield* Effect.map(
+          registrationRows(runId, config, {
+            ...entry.registration,
+            identity: identityOf(config),
+            takesFollowUps: entry.registration.parent !== undefined || !oneShot,
+          }),
+          ({ rows, start }): Pick<RunLaunch['entry'], 'start' | 'opening'> => ({
+            start,
+            opening: { kind: 'register', rows, seed: entry.registration.seed },
+          }),
+        );
   // Whether the run ends after one cycle, decided once: every child does
-  // (a message to it is a resume), a script's run (its call is its only
-  // turn), a root its caller asks to, and a root launched to run once,
-  // which no message may reach, whoever resumes it.
+  // (a message to it is a resume), a one-shot run, and a root launched to
+  // run once, which no message may reach, whoever resumes it.
   const stopAfterCycle =
-    parent !== null ||
-    runsScript(config) ||
-    options.stopAfterCycle === true ||
-    start?.takesFollowUps === false;
-  const registration =
-    asked === null
-      ? null
-      : yield* registrationRows(runId, config, {
-          ...asked,
-          identity: identityOf(config),
-          // A child takes a message as its resume; a one-shot root none.
-          takesFollowUps: !stopAfterCycle || parent !== null,
-        });
+    entered.start.parent !== null || oneShot || !entered.start.takesFollowUps;
   let held: AgentEvent[] | null = [];
   const publish = (event: AgentEvent) => log.publish(runId, event);
   const buffer = (event: AgentEvent) =>
@@ -183,70 +216,12 @@ const enterRun = Effect.fn('enterRun')(function* (
     config,
     toolPolicy: { stopAfterCycle },
     logger,
-    entry: {
-      parent,
-      awaited,
-      fresh: registration === null ? null : { registration, seed: asked?.seed },
-      enter,
-    },
+    entry: { ...entered, enter },
   };
-  return launch;
-});
-
-/**
- * `effect` in the run's environment with the launch's keys in it
- * (`LaunchKeys`, which the registry carries onto the run's fiber): the
- * project's `.env` first, then the keys, then this process's, for the
- * model binding (`ModelAccess`, which captures the config provider where
- * its layer is built) and for what a child process inherits
- * (`ProjectEnvironment`). Without keys, the environment as it is.
- */
-const withLaunchKeys = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
-  Effect.flatMap(Effect.service(LaunchKeys), (apiKeys) => {
-    if (Record.isEmptyRecord(apiKeys)) return effect;
-    return Effect.flatMap(ProjectEnvironment, (project) => {
-      const variables = { ...apiKeys, ...project };
-      return effect.pipe(
-        Effect.provideService(ProjectEnvironment, variables),
-        Effect.updateService(ConfigProvider.ConfigProvider, (ambient) =>
-          ConfigProvider.orElse(
-            ConfigProvider.fromEnvRecord(variables),
-            ambient,
-          ),
-        ),
-      );
-    });
-  });
-
-/** What a launch hands the agent run before it opens: the definition it
- *  resolved and the options it runs with. */
-export interface AgentLaunch {
-  readonly definition: PreparedAgentDefinition;
-  readonly options: ExecuteAgentOptions;
-}
-
-/**
- * The opening of an agent run, on the run's own fiber: it resolves the
- * run's context and its per-run layer (its `AgentRun` and the invoker,
- * over the session's services the fiber carries) into the fiber's scope,
- * and commits the run's entry (a fresh run registers with its opening,
- * `options.entry`; a resume activates the run its rows hold), so a
- * launch that fails before the run exists fails here with no run behind
- * it. Interruptible: every acquisition finishes atomically inside its own
- * `acquireRelease`, so an interruption lands between steps and the scope's
- * finalizers release whatever was acquired.
- */
-const openAgent = Effect.fn('executeAgent.open')(function* (
-  { definition, options }: AgentLaunch,
-  runId: RunId,
-) {
-  const launch = yield* enterRun(definition, runId, options);
   // Said as the launch opens, before the model binds: a host's e2e reads
   // the service's log for it, and a launch refused for want of a key
   // still names the run it was asked for.
-  if (launch.entry.fresh !== null)
+  if (launch.entry.opening.kind === 'register')
     yield* Effect.logInfo(`Starting run (runId: ${runId})`).pipe(
       Effect.annotateLogs({
         data: {
@@ -300,21 +275,22 @@ const runAgent = Effect.fn('executeAgent.run')(function* ({
   opening,
 }: OpenedAgent) {
   const { runId, config } = launch;
-  const { parent, awaited } = launch.entry;
+  const { start, opening: entered } = launch.entry;
+  const { parent } = start;
   // A root its launcher titled keeps that title.
-  const titled = launch.entry.fresh?.registration.rows.some(
-    (row) => row.type === 'run.description',
-  );
+  const titled =
+    entered.kind === 'register' &&
+    entered.rows.some((row) => row.type === 'run.description');
   const labelled = parent === null && !titled && (yield* LabelsRootRuns);
   const flow = runToolUse(opening).pipe(Effect.provide(services));
   const budgeted =
-    parent === null || awaited
+    parent === null || parent.call?.awaited === true
       ? flow
       : Effect.flatMap(ChildRunBudget, (budget) => budget.withPermits(1)(flow));
   // A labelled run is a root, so its flow takes no budget permit.
   return yield* labelled
     ? budgeted.pipe(
-        withSessionDescription(runId, config, launch.entry.fresh === null),
+        withSessionDescription(runId, config, entered.kind === 'activate'),
       )
     : budgeted;
 });

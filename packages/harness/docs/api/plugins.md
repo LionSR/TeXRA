@@ -2348,7 +2348,7 @@ interface ToolEditProposal {
 
 Where a call works: the session's roots (its workspace folder, the
 setting slots and its storage) and the run's working directory, both
-decided once where the run is launched (`enterRun`, `executeAgent.ts`).
+decided once where the run is launched (`openAgent`, `executeAgent.ts`).
 
 ```ts
 interface ToolEnv {
@@ -2520,12 +2520,17 @@ What only the harness's built-in tools read stays internal.
 interface ToolRun {
   readonly runId: RunId;
   readonly toolPolicy: ToolPolicy;
-  /** The parent this activation runs under (null for a root), and
-   *  whether the parent's call awaits it: with the policy, what
-   *  `noLaterTurn` reads. */
+  /** The parent edge this activation runs under, as the run's
+   *  `run.start` holds it less a parent the store no longer lists (null for
+   *  a root, or a resumed child whose parent is gone), and whether the
+   *  parent's call awaits it: with the policy, what `noLaterTurn` reads. */
   readonly entry: {
-    readonly parent: RunId | null;
-    readonly awaited: boolean;
+    readonly start: {
+      readonly parent: {
+        readonly id: RunId;
+        readonly call: { readonly awaited: boolean } | null;
+      } | null;
+    };
   };
   readonly config: AgentConfig;
   readonly model: ScopedRef.ScopedRef<BoundModel>;

@@ -185,7 +185,7 @@ export const endRun = Effect.fn('endRun')(function* <E>(
       });
     // A root's failure is logged here; a child's is delivered to its
     // orchestrator, so a second wrapper error would blame the parent.
-    if (ctx.entry.parent === null)
+    if (ctx.entry.start.parent === null)
       yield* logSdkError(
         ctx.logger,
         runEndErrorMessage(error),
