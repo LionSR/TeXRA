@@ -29,6 +29,7 @@ import type {
   SessionStoreMovedAside,
 } from '@shared/session/database';
 import type { RequestError } from '@shared/session/runtimeRequest';
+import type { RunDeletion, RunRecords } from '@shared/session/storeReads';
 import type {
   OutcomeOf,
   RuntimeCommand,
@@ -41,7 +42,7 @@ import type { Effect, Stream, Scope, SubscriptionRef } from 'effect';
 import type { ClientIdentity } from '@texra-ai/llm/node';
 
 import type { LaunchError, ResumeRefused, RunFailure } from './errors.js';
-import type { HeldRun, RunDeletion, RunRecords } from './sessionReads.js';
+import type { HeldRun } from './sessionReads.js';
 
 /** What an embedder composes the process from: its platform, its plugins
  *  (the harness's built-ins among them), the app it is, and its skill

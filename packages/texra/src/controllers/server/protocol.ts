@@ -40,7 +40,7 @@
  */
 import { hash } from 'node:crypto';
 
-import { type Effect, Order, Schema, Struct } from 'effect';
+import { Order, Schema, Struct } from 'effect';
 import { Rpc, RpcGroup, RpcSchema } from 'effect/rpc';
 
 import {
@@ -48,16 +48,14 @@ import {
   ResumeRefused,
   RunFailure,
   ToolsRefused,
-  type RunRecords,
 } from '@texra-ai/worldline';
 import {
-  AgentConfigSchema,
   PROJECT_STORE_FORMAT,
-  AssembleTraceResultSchema,
   AgentRunListingEntrySchema,
+  RUN_RECORDS,
+  RunDeletionSchema,
   RunEndSchema,
   RunIdSchema,
-  RunWorkspaceFileSchema,
   OutcomeSchema,
   Rejected,
   RequestErrorSchema,
@@ -65,7 +63,6 @@ import {
   SessionViewSchema,
   StartRequestSchema,
   NonNegativeIntSchema,
-  ExportNodeSchema,
   PositiveIntSchema,
 } from '@texra-ai/worldline/schemas';
 import { RpcServerMessageSchema } from '@texra/shared/rpcOverMessages';
@@ -201,33 +198,11 @@ const workspace = Schema.String;
  *  configuration, which the service takes and resolves nothing for. */
 const ServiceStartSchema = StartRequestSchema.members[1];
 
-/**
- * `Session.records(runId)`, one procedure per member named `records.<member>`
- * (`records.readConfig`): what each answers with. A run the store does not
- * hold reads as absent, as it does there.
- */
-export const RUN_RECORDS = Object.freeze({
-  exists: Schema.Boolean,
-  readConfig: Schema.NullOr(AgentConfigSchema),
-  readReport: Schema.NullOr(Schema.String),
-  readRunEnd: Schema.NullOr(RunEndSchema),
-  readWorkspaceFiles: Schema.Array(RunWorkspaceFileSchema),
-  readSkills: Schema.Array(Schema.String),
-  readContinues: Schema.Boolean,
-  /** The run's conversation as every conversation view renders it. */
-  readConversation: Schema.Array(ExportNodeSchema),
-  /** What the HTML transcript export reads: the run's display rows and its
-   *  record (`assembleTrace`), or why it has none. */
-  readTrace: AssembleTraceResultSchema,
-}) satisfies {
-  readonly [K in keyof RunRecords]: Schema.Codec<
-    Effect.Success<RunRecords[K]>,
-    unknown
-  >;
-};
 type RecordMember = keyof typeof RUN_RECORDS;
 const recordPayload = { workspace, runId: RunIdSchema };
-/** The procedure of each member of {@link RUN_RECORDS}. */
+/** `Session.records(runId)`, one procedure per member of
+ *  {@link RUN_RECORDS} named `records.<member>` (`records.readConfig`). A
+ *  run the store does not hold reads as absent, as it does there. */
 export type RecordRpc = {
   readonly [K in RecordMember]: Rpc.Rpc<
     `records.${K}`,
@@ -321,13 +296,7 @@ export const TexraRpcs = RpcGroup.make(
       workspace,
       target: Schema.Union([RunIdSchema, Schema.Literal('all')]),
     },
-    success: Schema.Struct({
-      deleted: Schema.Array(RunIdSchema),
-      active: Schema.Array(RunIdSchema),
-      failed: Schema.Array(
-        Schema.Struct({ runId: RunIdSchema, error: RequestErrorSchema }),
-      ),
-    }),
+    success: RunDeletionSchema,
     error: TaskFailed,
   }),
   ...RECORD_RPCS,

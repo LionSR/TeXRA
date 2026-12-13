@@ -166,6 +166,9 @@ export {
   type RequestError,
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
+// What a session's store reads answer with: each member of
+// `Session.records(runId)`, and what `Session.deleteRuns` did.
+export { RUN_RECORDS, RunDeletionSchema } from '@shared/session/storeReads';
 // A model's display name.
 export { getModelLabel } from '@shared/model/modelLabel';
 // Error messages.
