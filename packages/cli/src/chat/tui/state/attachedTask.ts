@@ -86,9 +86,7 @@ export function followAttachedTask(
             }),
           );
         seen ||= run !== undefined;
-        const tree = new Set<string>(
-          descendantRuns(view, task.runId, { includeRoot: true }),
-        );
+        const tree = new Set<string>(descendantRuns(view, task.runId));
         onLevel({
           run,
           runs: view.runs,

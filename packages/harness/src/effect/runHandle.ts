@@ -49,8 +49,7 @@ export function activationView(
     Effect.gen(function* () {
       // The run itself even before the view holds it.
       const idsOf = (level: SessionView) => [
-        runId,
-        ...descendantRuns(level, runId, { includeRoot: false }),
+        ...new Set([runId, ...descendantRuns(level, runId)]),
       ];
       const setOf = (ids: readonly RunId[]) =>
         ids.map((id) => ({ id: id, fromSeq: 0 }));

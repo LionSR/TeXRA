@@ -97,7 +97,7 @@ export const attachScriptPlainOutput = Effect.fn('attachScriptPlainOutput')(
           const rootedIds =
             root === undefined
               ? undefined
-              : new Set(descendantRuns(view, root, { includeRoot: true }));
+              : new Set(descendantRuns(view, root));
           // The runs a script can run in: the launched run itself and the
           // background script runs under it.
           const scriptRuns =

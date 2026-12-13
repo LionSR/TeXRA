@@ -121,15 +121,13 @@ export class RunTabs extends TexraElement {
 
   /** A run is listed when it or any run under it matches the filter. */
   private matchesSearch(run: RunView, query: string): boolean {
-    return descendantRuns(this.view, run.id, { includeRoot: true }).some(
-      (id) => {
-        const shown = this.view.runs.get(id);
-        return (
-          shown !== undefined &&
-          matchesQuery(`${shown.label} ${shown.description ?? ''}`, query)
-        );
-      },
-    );
+    return descendantRuns(this.view, run.id).some((id) => {
+      const shown = this.view.runs.get(id);
+      return (
+        shown !== undefined &&
+        matchesQuery(`${shown.label} ${shown.description ?? ''}`, query)
+      );
+    });
   }
 
   private isExpanded(run: RunView): boolean {

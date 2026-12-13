@@ -86,7 +86,7 @@ Run state is represented by three fields on `RunView`, computed by the reducer: 
 - **[`sessionActivity(view)`](./harness/schemas#sessionactivity)**: returns `'approval' | 'running' | 'idle'` for window titles and status indicators.
 - **[`attentionOf(view, previous?)`](./harness/schemas#attentionof)**: returns the pending [`PendingRequest`](./harness/schemas#pendingrequest)s (`requests`) and, since `previous`, newly arrived requests (`arrived`) and runs whose turn finished, waiting for the next message or at their outcome (`finished`).
 - **[`acceptsFollowUp(runView)`](./harness/schemas#acceptsfollowup)**: returns whether a composer should allow `followUp.send` on `runView`: true for a run this process holds that is running or waiting, and for a stopped agent run (not a program) with saved steps, which a resume continues from its history; false for a run launched taking no follow-ups or one this build cannot read.
-- **[`descendantRuns(view, rootRunId, { includeRoot })`](./harness/schemas#descendantruns)** and **[`rollupOf(children)`](./harness/schemas#rollupof)**: walk a parent run's child tree.
+- **[`descendantRuns(view, rootRunId)`](./harness/schemas#descendantruns)** and **[`rollupOf(children)`](./harness/schemas#rollupof)**: walk a parent run's child tree.
 
 ## Cross-process synchronization (`RemoteSessionView`)
 

@@ -314,7 +314,7 @@ export const rootRunId = chatField('rootRunId');
 
 /** The root run and every run under it. */
 export const rootRunIds = computed(() =>
-  descendantRuns(sessionView().get(), rootRunId.get(), { includeRoot: true }),
+  descendantRuns(sessionView().get(), rootRunId.get()),
 );
 
 /** The current conversation and all runs this terminal still owns,
