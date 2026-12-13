@@ -272,6 +272,14 @@ const fetchAsMarkdown = Effect.fn('WebFetchTool.execute')(function* ({
 }: WebFetchInput) {
   const { rawBody, mediaType, unsupportedCharset } = yield* fetchPage(url);
 
+  // A PDF, an image or an archive decodes to text of a kind, and its NUL
+  // characters are what tell it from a page: text holds none.
+  if (rawBody.includes('\0')) {
+    return yield* new ToolError(
+      `${url} is not text (${mediaType ?? 'no content type'}): web_fetch reads pages and text files only.`,
+    );
+  }
+
   // HTML or XML by its type, compared whole: a substring test reads an
   // Office document (`…openxmlformats…`) as XML. An untyped body is guessed
   // from its first character.
