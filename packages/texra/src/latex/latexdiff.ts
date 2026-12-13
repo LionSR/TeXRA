@@ -420,7 +420,14 @@ function processLineByLine(content: string): string {
       return [];
     }
 
-    if (DOCUMENT_START_MARKERS.some((marker) => line.includes(marker))) {
+    // latexdiff's own header holds a skip marker (`%DIF ADD <file>`), so
+    // the skip is on by the header's third line: a command ahead of the
+    // class (`\pdfoutput=1`, `\PassOptionsToPackage`, `\RequirePackage`)
+    // starts the document as the class does.
+    if (
+      DOCUMENT_START_MARKERS.some((marker) => line.includes(marker)) ||
+      (skippingPreambleBlock && /^\s*\\/.test(line))
+    ) {
       documentStarted = true;
       skippingPreambleBlock = false;
     } else if (
