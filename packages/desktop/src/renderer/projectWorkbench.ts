@@ -29,6 +29,7 @@ import {
 } from '../shared/desktopWorkspaceMessages';
 import { createPathToolbar } from './editorFileNotice';
 import { createEditorPane, EditorPaneError } from './editorPane';
+import { createFileTree } from './fileTree';
 import { createPdfPane } from './pdfPane';
 import { createReviewPane } from './reviewPane';
 import { createTerminalPane } from './terminalPane';
@@ -98,13 +99,21 @@ export function createProjectWorkbench(options: {
             }),
         ),
       );
-  const editorCallbacks = {
+  const onError = (error: unknown): void => {
+    // Closing a project rejects its pending I/O as part of disposal.
+    if (!disposed) console.error('TeXRA editor pane', error);
+  };
+  const fileTree = createFileTree(surfaces.runtime, {
     listFiles: (directory) =>
       Effect.flatMap(workspaceFile({ kind: 'list', directory }), (outcome) =>
         outcome.kind === 'entries'
           ? Effect.succeed(outcome.entries)
           : unexpected(outcome),
       ),
+    onRequestOpen: openDocument,
+    onError,
+  });
+  const editorCallbacks = {
     readFile: (path) =>
       Effect.flatMap(workspaceFile({ kind: 'read', path }), (outcome) =>
         outcome.kind === 'contents'
@@ -125,21 +134,17 @@ export function createProjectWorkbench(options: {
           }
         },
       ),
-    onRequestOpen: openDocument,
     onDirtyChange: (path) =>
       workbench.redrawTab(workbenchTabId('editor', path)),
-    onError: (error) => {
-      // Closing a project rejects its pending I/O as part of disposal.
-      if (!disposed) console.error('TeXRA editor pane', error);
-    },
-  } satisfies Parameters<typeof createEditorPane>[1];
-  const fileTree = createEditorPane(surfaces.runtime, editorCallbacks);
+    onError,
+  } satisfies Parameters<typeof createEditorPane>[2];
+  /** Each editor tab's pane, by tab id. */
   const editors = new Map<string, ReturnType<typeof createEditorPane>>();
   let currentTheme: Theme | undefined;
-  function editorFor(tabId: string) {
+  function editorFor(tabId: string, target: string) {
     let editor = editors.get(tabId);
     if (!editor) {
-      editor = createEditorPane(surfaces.runtime, editorCallbacks);
+      editor = createEditorPane(surfaces.runtime, target, editorCallbacks);
       if (currentTheme) editor.setTheme(currentTheme);
       editors.set(tabId, editor);
     }
@@ -149,7 +154,7 @@ export function createProjectWorkbench(options: {
     const id = workbenchTabId('editor', target);
     // An already active tab emits no activation event. Explicitly reopening it
     // still checks disk, while preserving unsaved edits through the pane's guard.
-    if (workbench.activeTabId() === id) void editors.get(id)?.open(target);
+    if (workbench.activeTabId() === id) void editors.get(id)?.open();
     updateState(openWorkbenchTab(getState(), { kind: 'editor', target }));
   }
   const terminalPane = createTerminalPane({
@@ -201,7 +206,7 @@ export function createProjectWorkbench(options: {
       size: { width: 220 },
       mount: (_tab, host) => {
         host.classList.add('shell-files');
-        host.append(fileTree.treeElement);
+        host.append(fileTree.element);
         void fileTree.refresh();
       },
     },
@@ -211,10 +216,10 @@ export function createProjectWorkbench(options: {
         if (tab.target) mountEditor(tab.id, tab.target, host);
       },
       layout: (tab) => {
-        if (tab.target) editorFor(tab.id).layout();
+        if (tab.target) editorFor(tab.id, tab.target).layout();
       },
       activate: (tab) => {
-        if (tab.target) void editorFor(tab.id).open(tab.target);
+        if (tab.target) void editorFor(tab.id, tab.target).open();
       },
       release: (tab) => {
         editors.get(tab.id)?.dispose();
@@ -250,7 +255,7 @@ export function createProjectWorkbench(options: {
     },
   } satisfies Record<WorkbenchKind, PaneKind>;
   function mountEditor(id: string, target: string, host: HTMLElement) {
-    const editor = editorFor(id);
+    const editor = editorFor(id, target);
     host.append(editor.element);
     host.append(
       createPathToolbar(target, {
@@ -259,7 +264,7 @@ export function createProjectWorkbench(options: {
         onClick: () => void editor.save(),
       }),
     );
-    void editor.open(target);
+    void editor.open();
   }
   const workbench = createWorkbenchController({
     session,

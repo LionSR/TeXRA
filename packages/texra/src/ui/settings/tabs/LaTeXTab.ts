@@ -57,6 +57,7 @@ import {
   renderStateSettingChoiceRow,
   renderStateSettingToggleRow,
 } from '../components/shared/stateSettingRows';
+import { hostState } from '../settingsState';
 import { latexTabStyles } from './LaTeXTab.styles';
 import {
   INLINE_CRITICISM_SETTING,
@@ -142,12 +143,17 @@ export class LaTeXTab extends TexraSignalElement {
     latexTabStyles,
   ];
 
-  @property({ attribute: false })
-  settings: LatexSettingsStatus = { ...DEFAULT_LATEX_SETTINGS_STATUS };
-
   @property({ attribute: false }) section: SettingsSectionName<'latex'> =
     'dependencies';
-  @property({ type: Boolean }) loaded = false;
+
+  /** The host's LaTeX status, or the defaults until it arrives. */
+  private get settings(): LatexSettingsStatus {
+    return hostState.get().latex ?? DEFAULT_LATEX_SETTINGS_STATUS;
+  }
+
+  private get loaded(): boolean {
+    return hostState.get().latex !== undefined;
+  }
 
   private handleApply(
     field?: LatexRecommendedSettingField,

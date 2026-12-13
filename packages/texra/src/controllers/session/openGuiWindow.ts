@@ -515,7 +515,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           const attached = yield* attachDroppedFiles(
             roots.workspace,
             request.paths,
-            getIncludedExtensions(request.category),
+            getIncludedExtensions(request.fileType),
           );
           if (attached.paths.length > 0 && attached.rejectedCount > 0) {
             yield* host.notify(
@@ -582,8 +582,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             bridge.surfaceAction({
               kind: 'draft',
               runId: forked,
-              text: [draft, ...chips].join(' '),
-              images,
+              patch: { text: [draft, ...chips].join(' '), images },
             });
           }
           bridge.surfaceAction({ kind: 'select', runId: forked });

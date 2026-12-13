@@ -1,7 +1,7 @@
 /** Checkbox list of models grouped by provider, with deprecated toggles and helper-model picker. */
 
 import { html, nothing, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, state } from 'lit/decorators.js';
 
 // Local imports - shared styles
 import {
@@ -11,7 +11,7 @@ import {
   formatResultCount,
 } from '@texra-ai/worldline/schemas';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
-import { settingSignal } from '@ui/settings/settingsState';
+import { hostState, settingSignal } from '@ui/settings/settingsState';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import type {
@@ -19,7 +19,6 @@ import type {
   ModelSelectionItem,
   ModelSelectionPage,
 } from '@texra/shared/settingsView/settingsViewMessages';
-import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMessages';
 import { EXPENSIVE_MODEL_HINT } from '@texra/shared/model/modelPicker';
 import { factDot } from '@ui/wa/factDot';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -62,12 +61,6 @@ export class ModelSelectionList extends TexraSignalElement {
     statusMarkStyles,
     modelSelectionListStyles,
   ];
-
-  /** Absent until the host sends the page. */
-  @property({ attribute: false }) page?: ModelSelectionPage;
-  /** Absent until the profile state arrives; a group then shows no key icon. */
-  @property({ attribute: false })
-  providerKeyStatuses?: readonly ProviderKeyStatus[];
 
   @state() private expandedProvider: string | null = null;
   @state() private expandedDeprecated: Set<string> = new Set();
@@ -169,9 +162,10 @@ export class ModelSelectionList extends TexraSignalElement {
     const isExpanded = this.expandedProvider === group.provider;
     const enabledCount = group.current.filter((m) => m.enabled).length;
     const totalCount = group.current.length;
-    const keyStatus = this.providerKeyStatuses?.find(
-      (entry) => entry.provider === group.provider,
-    );
+    // Absent until the profile page arrives; the group then shows no key icon.
+    const keyStatus = hostState
+      .get()
+      .profile?.find((entry) => entry.provider === group.provider);
     // Key status is read-only here. Setting, fetching, and removing keys all
     // live in the API Configuration section above; mirroring those actions in
     // this list produced two competing key UIs.
@@ -271,7 +265,7 @@ export class ModelSelectionList extends TexraSignalElement {
   }
 
   override render(): TemplateResult {
-    const { groups = [], helperChoices = [] } = this.page ?? {};
+    const { groups = [], helperChoices = [] } = hostState.get().models ?? {};
     return html`
       <div class="model-selection-section">
         ${renderSettingsSectionHeading({

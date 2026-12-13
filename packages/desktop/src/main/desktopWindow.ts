@@ -32,6 +32,10 @@ import {
 } from '../shared/desktopShellMessages.js';
 import { DESKTOP_WORKSPACE_INBOUND_COMMANDS } from '../shared/desktopWorkspaceMessages.js';
 import {
+  DESKTOP_DOCS_URL,
+  DESKTOP_LOCAL_COMMANDS,
+} from '../shared/desktopCommandSurface.js';
+import {
   DESKTOP_PDF_COMMANDS,
   DesktopPdfLoadFailedMessageSchema,
 } from '../shared/desktopPdfMessages.js';
@@ -235,13 +239,18 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     }).pipe(Effect.catch(host.reportBackgroundError)),
   );
 
-  const shellCommands = createDesktopShellCommands(host.post, {
-    openExternalUrl: previewHost.openExternal,
-    openLogFolder: () => previewHost.openPath(getDesktopLogDirectory()),
-    openWorkspaceFolder: () => navigation.openFolder(),
-    onAsyncError: host.reportAsyncError,
-    spawn,
-  });
+  const shellCommands = createDesktopShellCommands(
+    host.post,
+    {
+      [DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS]: () =>
+        previewHost.openExternal(DESKTOP_DOCS_URL),
+      [DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER]: () =>
+        previewHost.openPath(getDesktopLogDirectory()),
+      [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: () =>
+        navigation.openFolder(),
+    },
+    (program) => spawn(program.pipe(Effect.catch(host.reportAsyncError))),
+  );
 
   const bindings: ProjectBindings = yield* openProjectBindings({
     host,

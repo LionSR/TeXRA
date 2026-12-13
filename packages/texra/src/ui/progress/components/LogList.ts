@@ -78,7 +78,6 @@ export class LogList extends LitElement {
             .surface=${this.surface}
             .tools=${this.tools}
             .transcript=${run.transcript}
-            .expanded=${this.surface.runs.get(id)?.disclosures}
             ?terminal=${terminal}
           ></stage-list>
         `;

@@ -7,7 +7,7 @@
  */
 
 import { html, css, nothing, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, state } from 'lit/decorators.js';
 
 import '@awesome.me/webawesome/dist/components/option/option.js';
 import '@awesome.me/webawesome/dist/components/select/select.js';
@@ -30,7 +30,7 @@ import { renderLoadingState } from '@ui/wa/loadingState';
 import { statusMarkStyles } from '@ui/wa/statusIcons';
 
 import { catalogDetailStyles } from '../components/shared/catalogDetailStyles';
-import { type PluginsPageData } from '../settingsState';
+import { hostState } from '../settingsState';
 
 import '../components/plugins/PluginCard';
 import '../components/shared/SettingsCatalog';
@@ -56,9 +56,6 @@ export class PluginsTab extends TexraSignalElement {
   ];
 
   @state() private selectedKey: string | null = null;
-
-  /** Absent until the host's first rows arrive. */
-  @property({ attribute: false }) page?: PluginsPageData;
 
   private renderToolbar(): TemplateResult {
     return html`
@@ -104,7 +101,8 @@ export class PluginsTab extends TexraSignalElement {
   }
 
   override render(): TemplateResult {
-    const { page } = this;
+    // Absent until the host's first rows arrive.
+    const page = hostState.get().plugins;
     if (page === undefined) {
       return html`
         <div class="tab-content-container">

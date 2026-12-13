@@ -14,8 +14,6 @@ import type { IconName } from '@ui/wa/iconNames';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 interface Notice {
-  /** The file it is about; none for the editor itself failing to load. */
-  readonly path: string | undefined;
   readonly message: string;
   /** The answers it offers, each a button. */
   readonly actions: readonly { readonly label: string; run(): void }[];
@@ -53,12 +51,16 @@ export function createPathToolbar(
   return footer;
 }
 
-export function createEditorFileNotice(options: {
-  /** The log sink; every reported failure goes there as well. */
-  onError(error: unknown): void;
-  /** Saves `path` again, even if another file is showing by now. */
-  retrySave(path: string): void;
-}) {
+/** The notice of the editor of the file at `path`. */
+export function createEditorFileNotice(
+  path: string,
+  options: {
+    /** The log sink; every reported failure goes there as well. */
+    onError(error: unknown): void;
+    retrySave(): void;
+  },
+) {
+  const name = getBasename(path);
   const element = document.createElement('div');
   element.className = 'desktop-editor-notice';
   let notice: Notice | undefined;
@@ -88,13 +90,8 @@ export function createEditorFileNotice(options: {
   return {
     element,
 
-    report(
-      path: string | undefined,
-      action: 'load' | 'open' | 'reload' | 'save',
-      error: unknown,
-    ): void {
+    report(action: 'load' | 'open' | 'reload' | 'save', error: unknown): void {
       options.onError(error);
-      const name = path === undefined ? '' : getBasename(path);
       const detail = extractErrorMessage(error);
       const headline = {
         load: "The editor couldn't load. Open a file to try again.",
@@ -103,24 +100,19 @@ export function createEditorFileNotice(options: {
         save: `Couldn't save ${name}. Your changes are still in the editor.`,
       }[action];
       show({
-        path,
         message: detail ? `${headline} ${detail}` : headline,
         actions:
-          action === 'save' && path !== undefined
-            ? [{ label: 'Try again', run: () => options.retrySave(path) }]
+          action === 'save'
+            ? [{ label: 'Try again', run: options.retrySave }]
             : [],
       });
     },
 
     /** A save found the file rewritten since the editor read it (a run, or
      *  another editor): nothing was written, and the user picks a side. */
-    changedOnDisk(
-      path: string,
-      answers: { overwrite(): void; reload(): void },
-    ): void {
+    changedOnDisk(answers: { overwrite(): void; reload(): void }): void {
       show({
-        path,
-        message: `${getBasename(path)} changed on disk since it was opened. Your changes are still in the editor.`,
+        message: `${name} changed on disk since it was opened. Your changes are still in the editor.`,
         actions: [
           { label: 'Overwrite', run: answers.overwrite },
           { label: 'Reload from disk', run: answers.reload },
@@ -128,12 +120,9 @@ export function createEditorFileNotice(options: {
       });
     },
 
-    /** A later success on the same file, or any file once the editor
-     *  loads, retires the notice. */
-    clear(path: string): void {
-      if (notice !== undefined && (notice.path ?? path) === path) {
-        show(undefined);
-      }
+    /** A later success retires the notice. */
+    clear(): void {
+      if (notice !== undefined) show(undefined);
     },
   };
 }

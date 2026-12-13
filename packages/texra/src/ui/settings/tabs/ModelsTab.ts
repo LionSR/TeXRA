@@ -8,9 +8,6 @@ import { html, css, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
 // Local imports - shared styles
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
-import type { ModelSelectionPage } from '@texra/shared/settingsView/settingsViewMessages';
-import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMessages';
 import type { SettingsSectionName } from '@texra/shared/settingsView/settingsTarget';
 import { TexraElement } from '@ui/litBase';
 
@@ -33,25 +30,15 @@ export class ModelsTab extends TexraElement {
 
   @property({ attribute: false }) section: SettingsSectionName<'models'> =
     'keys';
-  @property({ attribute: false })
-  providerKeyStatuses?: readonly ProviderKeyStatus[];
-  @property({ attribute: false }) modelSelection?: ModelSelectionPage;
-  @property({ attribute: false }) usage?: readonly PlanUsage[];
 
   private renderSection(): TemplateResult {
     switch (this.section) {
       case 'keys':
-        return html`<provider-key-list
-          .providerKeyStatuses=${this.providerKeyStatuses}
-          .usage=${this.usage}
-        ></provider-key-list>`;
+        return html`<provider-key-list></provider-key-list>`;
       case 'subscriptions':
         return html`<slot name="subscriptions"></slot>`;
       case 'models':
-        return html`<model-selection-list
-          .page=${this.modelSelection}
-          .providerKeyStatuses=${this.providerKeyStatuses}
-        ></model-selection-list>`;
+        return html`<model-selection-list></model-selection-list>`;
     }
   }
 

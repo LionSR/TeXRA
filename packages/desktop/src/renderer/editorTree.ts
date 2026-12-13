@@ -13,7 +13,7 @@ interface EditorTreeFile {
   readonly path: string;
 }
 
-export interface EditorTreeDirectory {
+interface EditorTreeDirectory {
   readonly kind: 'directory';
   readonly name: string;
   readonly path: string;
@@ -40,7 +40,18 @@ const byName = new Intl.Collator(undefined, {
   sensitivity: 'base',
 });
 
-function compareTreeNodes(left: EditorTreeNode, right: EditorTreeNode): number {
+/** One row of a folder's listing; a directory's own rows are listed when
+ *  it is opened. */
+export interface EditorDirectoryEntry {
+  readonly kind: 'directory' | 'file';
+  readonly name: string;
+  readonly path: string;
+}
+
+function compareTreeNodes(
+  left: EditorDirectoryEntry,
+  right: EditorDirectoryEntry,
+): number {
   if (left.kind !== right.kind) {
     return left.kind === 'directory' ? -1 : 1;
   }
@@ -97,8 +108,8 @@ export function buildEditorTree(
  */
 export function buildEditorDirectoryEntries(
   entries: readonly EditorFileEntry[],
-): readonly EditorTreeNode[] {
-  const nodes: EditorTreeNode[] = [];
+): readonly EditorDirectoryEntry[] {
+  const nodes: EditorDirectoryEntry[] = [];
 
   for (const entry of entries) {
     // The stored path is the normalized segments re-joined, so a node keys
@@ -108,17 +119,11 @@ export function buildEditorDirectoryEntries(
     const segments = workspacePathSegments(entry.path);
     const name = segments.at(-1);
     if (!name) continue;
-    const normalizedPath = segments.join('/');
-    if (entry.isDirectory) {
-      nodes.push({
-        kind: 'directory',
-        name,
-        path: normalizedPath,
-        children: [],
-      });
-    } else {
-      nodes.push({ kind: 'file', name, path: normalizedPath });
-    }
+    nodes.push({
+      kind: entry.isDirectory ? 'directory' : 'file',
+      name,
+      path: segments.join('/'),
+    });
   }
 
   return nodes.toSorted(compareTreeNodes);
