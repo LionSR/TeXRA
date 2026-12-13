@@ -203,6 +203,8 @@ _texra_completion_path() {
     token="\${COMP_WORDS[i]}"
     case "$token" in
       ${valueFlagPattern})
+        # Readline splits \`--flag=value\` into three words.
+        [[ "\${COMP_WORDS[i+1]}" == "=" ]] && ((i++))
         ((i+=2)); continue ;;
       --*=*|-*) ((i++)); continue ;;
     esac
@@ -221,6 +223,13 @@ _texra() {
   COMPREPLY=()
   cur="\${COMP_WORDS[COMP_CWORD]}"
   prev="\${COMP_WORDS[COMP_CWORD-1]}"
+  # Readline splits \`--flag=value\` at the \`=\`: the flag is the word
+  # before it, and a lone \`=\` is a value not yet begun.
+  if [[ "$cur" == "=" ]]; then
+    cur=""
+  elif [[ "$prev" == "=" ]] && (( COMP_CWORD >= 2 )); then
+    prev="\${COMP_WORDS[COMP_CWORD-2]}"
+  fi
 
   case "$prev" in
     ${dynamicValueCases}

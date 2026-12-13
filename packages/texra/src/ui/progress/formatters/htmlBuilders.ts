@@ -72,9 +72,13 @@ function getDiffLineClass(line: string): string | null {
 /** Check if text appears to be diff output. */
 function isDiffContent(text: string): boolean {
   const lines = text.split('\n').slice(0, DIFF_DETECTION_LINE_LIMIT);
+  // A file header or a hunk header as a unified diff writes them, with the
+  // space: a bare `---` is a Markdown rule or a frontmatter fence.
   const diffMarkers = lines.filter(
     (line) =>
-      line.startsWith('@@') || line.startsWith('+++') || line.startsWith('---'),
+      line.startsWith('@@ ') ||
+      line.startsWith('+++ ') ||
+      line.startsWith('--- '),
   );
   return diffMarkers.length >= DIFF_MARKER_THRESHOLD;
 }

@@ -2,7 +2,7 @@
 import { Command, Completions } from 'effect/cli';
 
 // Local imports - CLI
-import { CLI_GLOBAL_FLAG_DESCRIPTORS } from '@cli/commands/_helpers/cliCommand';
+import { CLI_BUILT_IN_FLAGS } from '@cli/commands/_helpers/cliCommand';
 
 export const CLI_COMPLETION_SHELLS = Object.freeze([
   'bash',
@@ -57,8 +57,18 @@ function completionFlagValue(
   return { kind: PATH_VALUE_FLAGS[flag.name] ?? 'value' };
 }
 
-/** A flag as the shells complete it, followed by its `--no-` form when it
- *  is a switch that has one: a flag of its own, with no aliases. */
+/** `--help` and `--version` as the descriptors name them. They are actions,
+ *  not switches: `--no-help` shows the help too, so neither has a negated
+ *  form to offer. */
+const BUILT_IN_FLAG_NAMES: ReadonlySet<string> = new Set(
+  Completions.fromCommand(Command.make('texra'), {
+    builtIns: CLI_BUILT_IN_FLAGS,
+  }).flags.map((flag) => flag.name),
+);
+
+/** A flag as the shells complete it, followed by its negated form when it
+ *  is a switch that has one: a flag of its own, with no aliases. A switch
+ *  that names no negation takes `--no-<name>`, as effect/cli parses it. */
 function completionFlags(flag: Completions.FlagDescriptor): CompletionFlag[] {
   const description = flag.description ?? '';
   const named: CompletionFlag = {
@@ -67,27 +77,29 @@ function completionFlags(flag: Completions.FlagDescriptor): CompletionFlag[] {
     description,
     value: completionFlagValue(flag),
   };
-  return flag.type._tag === 'Boolean' && typeof flag.negation === 'string'
-    ? [
-        named,
-        {
-          name: flag.negation,
-          aliases: [],
-          description,
-          value: { kind: 'none' },
-        },
-      ]
-    : [named];
+  if (
+    flag.type._tag !== 'Boolean' ||
+    flag.negation === false ||
+    BUILT_IN_FLAG_NAMES.has(flag.name)
+  )
+    return [named];
+  return [
+    named,
+    {
+      name: flag.negation ?? `no-${flag.name}`,
+      aliases: [],
+      description,
+      value: { kind: 'none' },
+    },
+  ];
 }
 
 export function completionFlagTokens(flag: CompletionFlag): string[] {
   return [`--${flag.name}`, ...flag.aliases.map((alias) => `-${alias}`)];
 }
 
-const GLOBAL_COMPLETION_FLAGS =
-  CLI_GLOBAL_FLAG_DESCRIPTORS.flatMap(completionFlags);
-
-/** Every command of the tree, root first, each with the global flags. */
+/** Every command of the tree, root first. effect/cli lists the global and
+ *  built-in flags among each command's own. */
 export function collectCommands(
   root: Command.Command.Any,
 ): CompletionCommand[] {
@@ -99,16 +111,16 @@ export function collectCommands(
       path,
       description: descriptor.description ?? '',
       subcommands: descriptor.subcommands.map((child) => child.name),
-      flags: [
-        ...descriptor.flags.flatMap(completionFlags),
-        ...GLOBAL_COMPLETION_FLAGS,
-      ],
+      flags: descriptor.flags.flatMap(completionFlags),
     },
     ...descriptor.subcommands.flatMap((child) =>
       walk(child, [...path, child.name]),
     ),
   ];
-  return walk(Completions.fromCommand(root), []);
+  return walk(
+    Completions.fromCommand(root, { builtIns: CLI_BUILT_IN_FLAGS }),
+    [],
+  );
 }
 
 export function commandKey(path: readonly string[]): string {

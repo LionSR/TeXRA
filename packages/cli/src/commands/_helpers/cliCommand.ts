@@ -187,7 +187,12 @@ export const CLI_GLOBAL_FLAGS = [
   NoInput,
 ] as const;
 
-/** The global flags as completion and the root's shortcuts read them. */
+/** The flags of effect/cli's own the CLI takes on every command: `--help`
+ *  and `--version`. Completion is `texra completion`'s and the log level is
+ *  `--quiet`/`--verbose`'s. */
+export const CLI_BUILT_IN_FLAGS = [GlobalFlag.Help, GlobalFlag.Version];
+
+/** The global flags as the root's shortcuts read them. */
 export const CLI_GLOBAL_FLAG_DESCRIPTORS = Completions.fromCommand(
   Command.make(
     'texra',
@@ -476,9 +481,7 @@ const selectCommandLine = Effect.fn('selectCommandLine')(function* <
       Layer.mergeAll(
         NodeServices.layer,
         cliPresenterLayer(colors),
-        // `--help` and `--version`; completion is `texra completion`'s and
-        // the log level is `--quiet`/`--verbose`'s.
-        CliConfig.layer({ builtIns: [GlobalFlag.Help, GlobalFlag.Version] }),
+        CliConfig.layer({ builtIns: CLI_BUILT_IN_FLAGS }),
       ),
     ),
   );
