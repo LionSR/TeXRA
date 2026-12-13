@@ -407,6 +407,13 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Bug Fixes
 
+- **A lost ChatGPT or Grok sign-in no longer bills your API key.** With
+  the subscription switched on, a session that was missing or unreadable
+  turned the subscription off without a word, and OpenAI or xAI models ran
+  on your API key. They now stop with "Not signed in with ChatGPT. Run
+  sign-in first." Sign in again, or turn the subscription off to use your
+  key. Models the subscription does not serve are unaffected.
+
 - **The Claude Code tool asks the CLI whether it is signed in.** A launch
   used to look for the CLI's credential file or macOS keychain entry itself
   to decide whether a `claude login` session should win over an API key.

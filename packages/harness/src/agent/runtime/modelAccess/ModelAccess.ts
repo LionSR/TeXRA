@@ -106,12 +106,9 @@ export class ModelAccess extends Context.Service<
   }
 >()('@texra-ai/worldline/ModelAccess') {}
 
-/** The settings one binding reads; a subscription session that cannot be
- *  read already fails as its route. */
+/** The settings one binding reads. */
 const settingsOf = (stores: SettingsStores) =>
-  Effect.mapError(readModelSettings(stores), (error) =>
-    error instanceof RouteUnavailable ? error : RouteUnavailable.of(error),
-  );
+  Effect.mapError(readModelSettings(stores), RouteUnavailable.of);
 
 /**
  * Model access over `stores` (a session's setting slots), the process
