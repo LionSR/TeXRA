@@ -34,14 +34,14 @@ const WorkbenchTabSchema = Schema.Union([
   Schema.Struct({
     ...TAB_FIELDS,
     kind: Schema.Literal('editor'),
-    target: Schema.String,
+    target: Schema.NonEmptyString,
   }),
   /** `target` is the PDF's `file:` URL; `build` reloads the frame when a
    *  rebuild changes it. */
   Schema.Struct({
     ...TAB_FIELDS,
     kind: Schema.Literal('pdf'),
-    target: Schema.String,
+    target: Schema.NonEmptyString,
     build: Schema.Number,
   }),
 ]);
