@@ -4,7 +4,6 @@
  * webview renders the same words the hosts build rows with.
  */
 import {
-  formatModelSelection,
   nearestEffort,
   ReasoningEffort,
   selectModel,
@@ -92,11 +91,7 @@ export function modelChoiceWithEffort(
 ): string {
   const current = currentSelected ? selectModel(currentSelected) : undefined;
   const pro = current?.config.ref === ref && current.request.mode === 'pro';
-  return formatModelSelection({
-    ref,
-    effort: level,
-    mode: pro ? 'pro' : undefined,
-  });
+  return `${ref}@${level}${pro ? '+pro' : ''}`;
 }
 
 /**

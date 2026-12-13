@@ -4,12 +4,7 @@
  * `anthropic/claude-opus-5-5@high`), which names the model by its provider's
  * own API ID and says how to run it.
  */
-import {
-  formatModelRef,
-  lookup,
-  parseModelRef,
-  type ModelConfig,
-} from 'llm-zoo';
+import { lookup, parseModelRef, type ModelConfig } from 'llm-zoo';
 
 import type { ReasoningRequest } from './reasoningChoice.js';
 
@@ -30,14 +25,6 @@ export function selectModel(id: string): SelectedModel | undefined {
   const { ref: _ref, ...request } = selection;
   return { id, config, request };
 }
-
-/**
- * A model reference with the effort and mode to run it at, written as the
- * stored string {@link selectModel} reads back.
- */
-export const formatModelSelection: (
-  selection: ReasoningRequest & { readonly ref: string },
-) => string = formatModelRef;
 
 /** The registry entry a stored model string names. */
 export function modelConfig(id: string): ModelConfig | undefined {
