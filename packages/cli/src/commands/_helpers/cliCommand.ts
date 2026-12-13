@@ -287,6 +287,13 @@ export interface CliCommandOptions<
   ) => Effect.Effect<CliCommandOutcome, E, NoInfer<R> | CliInvocation>;
 }
 
+/** A usage error exits 2 with its message on stderr, whether the argument
+ *  parser or the program raised it. */
+function usageExit(error: CliUsageError): CliExitCode {
+  writeTextStderr(error.message);
+  return CliExitCode.Usage;
+}
+
 /**
  * Build the command's runtime, run `program` on it, mount the chat it names,
  * and dispose the runtime: the code it answers is the process exit code.
@@ -308,10 +315,7 @@ async function launchCliCommand<E, R extends CliRuntimeServices>(
     if (Cause.hasInterruptsOnly(cause)) return CliExitCode.Interrupted;
     const error = Cause.squash(cause);
     // A usage error the program raises exits 2 like one the parse raises.
-    if (error instanceof CliUsageError) {
-      writeTextStderr(error.message);
-      return CliExitCode.Usage;
-    }
+    if (error instanceof CliUsageError) return usageExit(error);
     if (options.catchExitCode === undefined) throw error;
     if (typeof options.catchExitCode === 'function') {
       return options.catchExitCode(error);
@@ -460,10 +464,7 @@ const selectCommandLine = Effect.fn('selectCommandLine')(function* <
         );
       }
       if (error instanceof CliUsageError) {
-        return Effect.sync(() => {
-          writeTextStderr(error.message);
-          return CliExitCode.Usage;
-        });
+        return Effect.sync(() => usageExit(error));
       }
       return Effect.fail(error);
     }),
