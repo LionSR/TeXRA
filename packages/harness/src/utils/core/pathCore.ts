@@ -84,10 +84,6 @@ export function isSamePath(a: string, b: string): boolean {
  * True if `target` is a strict descendant of `base` (excludes `target === base`).
  */
 export function isStrictlyWithin(base: string, target: string): boolean {
-  const relativePath = path.relative(base, target);
-  return (
-    relativePath !== '' &&
-    !escapesRoot(relativePath) &&
-    !path.isAbsolute(relativePath)
-  );
+  const relativePath = relativeWithin(base, target);
+  return relativePath !== undefined && relativePath !== '';
 }
