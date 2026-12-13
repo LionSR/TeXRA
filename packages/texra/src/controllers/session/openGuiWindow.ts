@@ -17,7 +17,6 @@ import { Effect, Exit, FileSystem, Layer, Scope, Stream } from 'effect';
 
 import type { Session, WorkspaceRoots } from '@texra-ai/worldline';
 import {
-  PlanQuotas,
   presenterOn,
   sessionFsLayer,
   workspaceEnvironmentLayer,
@@ -28,7 +27,6 @@ import { isSamePath, workspaceRelativePath } from '@texra-ai/worldline/node';
 import {
   AppSignals,
   Secrets,
-  type StorageFs,
   WorkspaceFs,
   runDirUnder,
 } from '@texra-ai/worldline/plugins';
@@ -62,13 +60,15 @@ import {
   ApiKeyPromptFailed,
   ProgressApiKeyRetryController,
 } from '@texra/controllers/progressView/ProgressApiKeyRetryController';
-import { linkOutage, type ServiceLink } from '@texra/controllers/server/client';
 import type { WindowHost } from '@texra/controllers/server/windowHost';
 import { texraGuideUrl } from '@ui/copy/guide';
-import { HISTORY_SOURCES } from '@ui/copy/onboarding';
 import { pickLauncherFiles, type OpenFilesDialog } from './launcherFilePicker';
 import { createHostRunActions, type HostRunActions } from './hostRunActions';
-import { openHostSnapshotSource } from './hostSnapshotSource';
+import {
+  openHostSnapshotSource,
+  type ProjectOpener,
+  type RunsWhere,
+} from './hostSnapshotSource';
 import { SessionBridge } from './SessionBridge';
 import { findLabelInWorkspace } from './workspaceFileOptions';
 import { windowNotices, type AskNotice } from './windowNotices';
@@ -93,6 +93,7 @@ import {
   hostFailure,
   openLink,
   type HostCommandFailure,
+  type HostVerb,
 } from '@texra/controllers/session/hostCallFailure';
 
 /** A window's runs: its project's session, wherever its runs run (here,
@@ -108,13 +109,8 @@ export interface GuiSession {
     window: WindowHost,
     focused: Stream.Stream<void>,
   ) => Effect.Effect<void, never, Scope.Scope>;
-  /** Where the runs run, decided once at open: in the service, through
-   *  its link, or in this process with why when the window has a folder
-   *  the service would hold (it was out of reach); null for a window with
-   *  no folder, which the service never holds. */
-  readonly where:
-    | { readonly service: ServiceLink }
-    | { readonly local: string | null };
+  /** Where the runs run, decided once at open. */
+  readonly where: RunsWhere;
   /** The write of a project file on a person's word (the editor's save, an
    *  accept), run where the runs run: one process reads, decides and writes
    *  a file, under one write lane. */
@@ -128,14 +124,6 @@ const bound = <A>(verb: A | undefined, label: string) =>
         new Rejected({ reason: `${label} is not available in this app.` }),
       )
     : Effect.succeed(verb);
-
-/** A verb a host binds: it runs on the fiber the window's dispatch owns, and
- *  its failure is the value the case answers with. */
-type HostVerb<A> = Effect.Effect<
-  A,
-  HostCommandFailure,
-  ProcessServices | StorageFs | WorkspaceFs
->;
 
 /**
  * What a host does for its window: the verbs behind the `host.request` body,
@@ -196,10 +184,7 @@ export interface GuiWindowHost {
   /** The window's other projects, where it holds several: open a folder as
    *  one, and show one it has open. The welcome page offers the folders
    *  other agents' history names only on a host with them. */
-  readonly projects?: {
-    open(root: string): HostVerb<void>;
-    show(root: string): HostVerb<void>;
-  };
+  readonly projects?: ProjectOpener;
   /** What the window's editor does for its project's runs, here or in the
    *  service. Announcing the files a service task wrote is the same on
    *  every host, so the window's opening adds it. */
@@ -268,14 +253,13 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   const snapshot = yield* openHostSnapshotSource({
     workspaceRoots: ports.workspaceRoots,
     roots,
-    opensProjects: host.projects !== undefined,
+    projects: host.projects,
     // A host with no getting-started page has setup surfaces of its own.
     setupNotices: host.gettingStarted !== undefined,
+    where: runs.where,
+    recording: ports.draftRequests.recording,
   });
   const draftRequests = yield* ports.draftRequests.attach(roots);
-  yield* Effect.forkScoped(
-    Stream.runForEach(ports.draftRequests.recording, snapshot.setRecording),
-  );
   const bridge = yield* SessionBridge.make({
     session,
     host: snapshot.changes,
@@ -317,22 +301,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   };
   const present = presenterOn(window);
   yield* Effect.forkScoped(runs.attachHost(window, ports.focus.gained));
-  // The banner says where the window's tasks run when it is not where the
-  // user expects: a folder's tasks running here, because the service was
-  // out of reach at open; or, while a service window's link holds no
-  // service, why (reaching it again, or refused by a newer TeXRA), so the
-  // view never sits frozen without saying so.
-  const { where } = runs;
-  if ('service' in where)
-    yield* Effect.forkScoped(
-      Stream.runForEach(linkOutage(where.service), (reason) =>
-        snapshot.setServiceBanner(
-          reason === null ? null : { kind: 'offline', reason },
-        ),
-      ),
-    );
-  else if (where.local !== null)
-    yield* snapshot.setServiceBanner({ kind: 'local', reason: where.local });
 
   const toolEditApprovals = new ToolEditApprovalController({
     host: ports.toolEdits,
@@ -596,12 +564,10 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'savePastedImage':
           return yield* draftRequests.handle(request, port);
         case 'refreshUsage':
-          if (request.force)
-            yield* PlanQuotas.use((quotas) => quotas.invalidate());
-          yield* snapshot.refreshUsage;
-          return done;
         case 'dismissBanner':
-          yield* snapshot.dismissBanner(request.banner);
+        case 'recheckDependencies':
+        case 'openFoundProjects':
+          yield* snapshot.answer(request);
           return done;
         case 'toolEdit':
           yield* toolEditApprovals.handleAction(request);
@@ -645,9 +611,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             texraGuideUrl('installation', 'setting-up-api-keys'),
           );
           return done;
-        case 'recheckDependencies':
-          yield* snapshot.refreshHostBanners;
-          return done;
         case 'openInstallGuide':
           // Every dependency the banner lists installs from the one guide
           // page.
@@ -674,40 +637,13 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               yield* host.onboarding.openGettingStarted;
               return done;
             case 'findProjects':
-              // Only a host that can open what is found reads the history.
-              yield* bound(host.projects, 'Opening another project');
-              yield* snapshot.findProjects.pipe(
-                Effect.mapError(
-                  (cause) =>
-                    new Rejected({
-                      reason: `Your ${HISTORY_SOURCES} history could not be read: ${cause.message}`,
-                    }),
-                ),
-              );
+              yield* snapshot.answer({
+                kind: 'onboarding',
+                action: 'findProjects',
+              });
               return done;
           }
           return done;
-        case 'openFoundProjects': {
-          const projects = yield* bound(
-            host.projects,
-            'Opening another project',
-          );
-          const opened: string[] = [];
-          const outcome = yield* Effect.exit(
-            snapshot.openFoundProjects(request.paths, (path) =>
-              Effect.andThen(
-                projects.open(path),
-                Effect.sync(() => opened.push(path)),
-              ),
-            ),
-          );
-          // The window shows the first folder that opened, also when a
-          // later one did not open.
-          const [first] = opened;
-          if (first !== undefined) yield* projects.show(first);
-          yield* outcome;
-          return done;
-        }
       }
     });
   }

@@ -16,15 +16,14 @@
  * derived from several inputs (the funnel, a banner's visibility) is never
  * stored. The model options follow the shared picker preferences. The model
  * options and credentials also follow changes announced by this process.
+ * The window's requests that change what the snapshot shows are answered
+ * here (`answer`), beside the inputs they change.
  */
 import {
   Array as Arr,
   Effect,
   Equal,
-  type FileSystem,
   Option,
-  type Path,
-  type Scope,
   Semaphore,
   Sink,
   Stream,
@@ -40,15 +39,12 @@ import {
 } from '@texra-ai/worldline/host';
 import {
   logFailure,
-  type AppSignals,
-  type Secrets,
   AppState,
   ToolRegistry,
 } from '@texra-ai/worldline/plugins';
-import { ensureError } from '@texra-ai/worldline/schemas';
+import { ensureError, Rejected } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { isPathWithin } from '@texra-ai/worldline/node';
-import type { HttpClient } from 'effect/http';
 import {
   emptyHostSnapshot,
   projectDisplayOf,
@@ -73,9 +69,9 @@ import {
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
 import { findAgentHistoryProjects } from '@texra/controllers/onboarding/agentHistoryProjects';
-import type { PlatformError } from 'effect/PlatformError';
-import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
-import type { SubscriptionAccounts } from '@texra-ai/llm/node';
+import { linkOutage, type ServiceLink } from '@texra/controllers/server/client';
+import type { HostVerb } from '@texra/controllers/session/hostCallFailure';
+import { HISTORY_SOURCES } from '@ui/copy/onboarding';
 
 const CHANNEL = 'Host Snapshot';
 
@@ -91,6 +87,38 @@ type DismissibleBanner = Extract<
   HostCommand,
   { kind: 'dismissBanner' }
 >['banner'];
+
+/** The window's requests the snapshot source answers: each changes what the
+ *  snapshot shows. */
+type SnapshotCommand =
+  | Extract<
+      HostCommand,
+      {
+        kind:
+          | 'refreshUsage'
+          | 'dismissBanner'
+          | 'recheckDependencies'
+          | 'openFoundProjects';
+      }
+    >
+  | (Extract<HostCommand, { kind: 'onboarding' }> & {
+      readonly action: 'findProjects';
+    });
+
+/** Where a window's runs run, decided once at open: in the service, through
+ *  its link, or in this process with why when the window has a folder the
+ *  service would hold (it was out of reach); null for a window with no
+ *  folder, which the service never holds. */
+export type RunsWhere =
+  | { readonly service: ServiceLink }
+  | { readonly local: string | null };
+
+/** The window's other projects, where it holds several: open a folder as
+ *  one, and show one it has open. */
+export interface ProjectOpener {
+  open(root: string): HostVerb<void>;
+  show(root: string): HostVerb<void>;
+}
 
 interface HostSnapshotSourceOptions {
   /**
@@ -111,9 +139,14 @@ interface HostSnapshotSourceOptions {
    *  sample, an Overleaf clone, an arXiv download) while the folder has no
    *  LaTeX files. A host with its own setup surfaces shows none of them. */
   setupNotices: boolean;
-  /** Whether the host's window can open another folder as a project: the
-   *  welcome page then offers the folders other agents' history names. */
-  opensProjects: boolean;
+  /** The host's verbs over the window's other projects, where it has them:
+   *  the welcome page then offers the folders other agents' history names. */
+  projects?: ProjectOpener;
+  /** Where the window's runs run, for the banner that says so when the user
+   *  should be told. */
+  where: RunsWhere;
+  /** The one recorder per process, as it starts and stops. */
+  recording: Stream.Stream<HostSnapshot['recording']>;
 }
 
 /** What the producers write; the snapshot is {@link snapshotOf} of it. */
@@ -144,87 +177,14 @@ interface Inputs {
     | undefined;
 }
 
-export interface HostSnapshotSource {
-  /** The snapshot as the inputs change, from the first read on. */
-  readonly changes: Stream.Stream<HostSnapshot>;
-  /** Whether a usable credential exists, as each check answers. */
-  readonly credentialUsable: Stream.Stream<boolean>;
-  /** The project's files changed on disk outside TeXRA. TeXRA's own writes
-   *  (`workspaceFilesWritten`) are followed by the source itself. */
-  readonly refreshFiles: Effect.Effect<
-    void,
-    never,
-    FileSystem.FileSystem | Path.Path
-  >;
-  /** Each write TeXRA made inside the project, for a host view of the
-   *  project's files beside the launcher (the desktop's file tree). */
-  readonly filesWritten: Stream.Stream<void, never, AppSignals>;
-  /** Read the plans' quotas again, each as the process knows it now. */
-  readonly refreshUsage: Effect.Effect<
-    void,
-    never,
-    PlanQuotas | HttpClient.HttpClient | Secrets
-  >;
-  /** A tool may have been installed: the missing tools are checked again,
-   *  with the credential. */
-  readonly refreshHostBanners: Effect.Effect<
-    void,
-    never,
-    ChildProcessSpawner | HttpClient.HttpClient | Secrets | SubscriptionAccounts
-  >;
-  /** The workspace folders changed. */
-  readonly refreshWorkspaceRoots: Effect.Effect<void>;
-  /** The one recorder per process started or stopped. */
-  setRecording(recording: HostSnapshot['recording']): Effect.Effect<void>;
-  /** The user dismissed a notice for the rest of this session. */
-  dismissBanner(banner: DismissibleBanner): Effect.Effect<void>;
-  /** Where the window's tasks run, when the user should be told: its
-   *  service link holds no service (`ServiceLink.away`), or its folder's
-   *  tasks run in this process; null otherwise. */
-  setServiceBanner(
-    banner: HostSnapshot['banners']['service'],
-  ): Effect.Effect<void>;
-  /** Read Claude Code's and Codex's session history for the folders worked
-   *  in, on the user's ask. A read that fails leaves the offer as it was. */
-  readonly findProjects: Effect.Effect<
-    void,
-    PlatformError,
-    FileSystem.FileSystem | Path.Path
-  >;
-  /** Open the found folders among `paths` with `open`, one after another,
-   *  each leaving the list as it opens: a folder that fails to open leaves
-   *  the ones before it open and off the list. A path the list does not
-   *  hold is not opened: the list is what the user was shown. */
-  openFoundProjects<E, R>(
-    paths: readonly string[],
-    open: (path: string) => Effect.Effect<void, E, R>,
-  ): Effect.Effect<void, E, R>;
-}
-
 /**
  * The project's display record, the process's tool table and the model
  * options, assembled per session for the caller's scope: the scope holds the
  * followers of the onboarding flags, the model options and the credential.
  */
 export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
-  function* (
-    options: HostSnapshotSourceOptions,
-  ): Effect.fn.Return<
-    HostSnapshotSource,
-    never,
-    | Scope.Scope
-    | AppState
-    | AppSignals
-    | Secrets
-    | SubscriptionAccounts
-    | PlanQuotas
-    | HttpClient.HttpClient
-    | FileSystem.FileSystem
-    | Path.Path
-    | ChildProcessSpawner
-    | ToolRegistry
-  > {
-    const { roots } = options;
+  function* (options: HostSnapshotSourceOptions) {
+    const { roots, where } = options;
     const root = roots.workspace;
     const appState = yield* AppState;
     const project = projectDisplayOf(roots.storage, root);
@@ -247,10 +207,15 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       inputFiles: [],
       missingTools: [],
       recording: null,
-      service: null,
+      // A folder's tasks running here, because the service was out of reach
+      // at open, is said from the first snapshot on.
+      service:
+        'local' in where && where.local !== null
+          ? { kind: 'local', reason: where.local }
+          : null,
       dismissed: new Set(),
       setup: undefined,
-      foundProjects: options.opensProjects ? { status: 'idle' } : null,
+      foundProjects: options.projects === undefined ? null : { status: 'idle' },
       flags: undefined,
     });
     /** Write `patch` when it changes a field's value, so an unchanged write
@@ -480,6 +445,20 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       ),
       Effect.forkScoped,
     );
+    yield* Effect.forkScoped(
+      Stream.runForEach(options.recording, (recording) => write({ recording })),
+    );
+    // While a service window's link holds no service, the banner says why
+    // (reaching it again, or refused by a newer TeXRA), so the view never
+    // sits frozen without saying so.
+    if ('service' in where)
+      yield* Effect.forkScoped(
+        Stream.runForEach(linkOutage(where.service), (reason) =>
+          write({
+            service: reason === null ? null : { kind: 'offline', reason },
+          }),
+        ),
+      );
 
     /** The welcome page's band before the first check answers. */
     const uncheckedSetup = emptyHostSnapshot(project).setup;
@@ -532,40 +511,24 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       Effect.forkScoped,
     );
 
-    return {
-      changes: SubscriptionRef.changes(inputs).pipe(
-        Stream.filter((s) => s.loaded),
-        Stream.map(snapshotOf),
-      ),
-      credentialUsable: SubscriptionRef.changes(inputs).pipe(
-        Stream.map((s) => s.setup?.ready),
-        Stream.filter((ready) => ready !== undefined),
-        Stream.changes,
-      ),
-      refreshFiles: loadFiles,
-      filesWritten: appSignalStream('workspaceFilesWritten').pipe(
-        Stream.filter(writtenInProject),
-        Stream.as(undefined),
-      ),
-      refreshUsage: loadUsage,
-      refreshHostBanners: hostBanners,
-      refreshWorkspaceRoots: Effect.suspend(() =>
-        write({ workspaceRoots: options.workspaceRoots() }),
-      ),
-      setRecording: (recording) => write({ recording }),
-      dismissBanner: (banner) =>
-        SubscriptionRef.updateSome(inputs, (s) =>
-          s.dismissed.has(banner)
-            ? Option.none()
-            : Option.some({
-                ...s,
-                dismissed: new Set([...s.dismissed, banner]),
-              }),
-        ),
-      setServiceBanner: (service) => write({ service }),
-      // One read at a time: a second ask waits for the first, so the offer
-      // a failed read puts back is never another read's `reading`.
-      findProjects: Effect.gen(function* () {
+    /** The host's opener, or the rejection of a host without one. */
+    const opener =
+      options.projects === undefined
+        ? Effect.fail(
+            new Rejected({
+              reason: 'Opening another project is not available in this app.',
+            }),
+          )
+        : Effect.succeed(options.projects);
+
+    /** Read Claude Code's and Codex's session history for the folders worked
+     *  in, on the user's ask, where the host can open what is found. A read
+     *  that fails leaves the offer as it was. One read at a time: a second
+     *  ask waits for the first, so the offer a failed read puts back is never
+     *  another read's `reading`. */
+    const findProjects = Effect.gen(function* () {
+      yield* opener;
+      yield* Effect.gen(function* () {
         const before = (yield* SubscriptionRef.get(inputs)).foundProjects;
         yield* write({ foundProjects: { status: 'reading' } });
         const projects = yield* findAgentHistoryProjects().pipe(
@@ -578,31 +541,114 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
             projects: projects.filter(({ path }) => path !== root),
           },
         });
-      }).pipe(findProjectsLane.withPermit),
-      openFoundProjects: (paths, open) =>
-        Effect.gen(function* () {
-          const { foundProjects } = yield* SubscriptionRef.get(inputs);
-          if (foundProjects?.status !== 'read') return;
-          const listed = foundProjects.projects.flatMap(({ path }) =>
-            paths.includes(path) ? [path] : [],
-          );
-          for (const opened of listed) {
-            yield* open(opened);
-            yield* SubscriptionRef.update(inputs, (s): Inputs =>
-              s.foundProjects?.status === 'read'
-                ? {
+      }).pipe(
+        findProjectsLane.withPermit,
+        Effect.mapError(
+          (cause) =>
+            new Rejected({
+              reason: `Your ${HISTORY_SOURCES} history could not be read: ${cause.message}`,
+            }),
+        ),
+      );
+    });
+
+    /** Open the found folders among `paths`, one after another, each leaving
+     *  the list as it opens: a folder that fails to open leaves the ones
+     *  before it open and off the list. A path the list does not hold is not
+     *  opened: the list is what the user was shown. The window shows the
+     *  first folder that opened, also when a later one did not open. */
+    const openFoundProjects = Effect.fnUntraced(function* (
+      paths: readonly string[],
+    ) {
+      const projects = yield* opener;
+      const { foundProjects } = yield* SubscriptionRef.get(inputs);
+      if (foundProjects?.status !== 'read') return;
+      const listed = foundProjects.projects.flatMap(({ path }) =>
+        paths.includes(path) ? [path] : [],
+      );
+      const opened: string[] = [];
+      const outcome = yield* Effect.exit(
+        Effect.forEach(
+          listed,
+          (path) =>
+            projects.open(path).pipe(
+              Effect.andThen(Effect.sync(() => opened.push(path))),
+              Effect.andThen(
+                SubscriptionRef.update(inputs, (s): Inputs =>
+                  s.foundProjects?.status === 'read'
+                    ? {
+                        ...s,
+                        foundProjects: {
+                          status: 'read',
+                          projects: s.foundProjects.projects.filter(
+                            (found) => found.path !== path,
+                          ),
+                        },
+                      }
+                    : s,
+                ),
+              ),
+            ),
+          { discard: true },
+        ),
+      );
+      const [first] = opened;
+      if (first !== undefined) yield* projects.show(first);
+      yield* outcome;
+    });
+
+    return {
+      /** The snapshot as the inputs change, from the first read on. */
+      changes: SubscriptionRef.changes(inputs).pipe(
+        Stream.filter((s) => s.loaded),
+        Stream.map(snapshotOf),
+      ),
+      /** Whether a usable credential exists, as each check answers. */
+      credentialUsable: SubscriptionRef.changes(inputs).pipe(
+        Stream.map((s) => s.setup?.ready),
+        Stream.filter((ready) => ready !== undefined),
+        Stream.changes,
+      ),
+      /** The project's files changed on disk outside TeXRA. TeXRA's own
+       *  writes (`workspaceFilesWritten`) are followed by the source itself. */
+      refreshFiles: loadFiles,
+      /** Each write TeXRA made inside the project, for a host view of the
+       *  project's files beside the launcher (the desktop's file tree). */
+      filesWritten: appSignalStream('workspaceFilesWritten').pipe(
+        Stream.filter(writtenInProject),
+        Stream.as(undefined),
+      ),
+      /** The workspace folders changed. */
+      refreshWorkspaceRoots: Effect.suspend(() =>
+        write({ workspaceRoots: options.workspaceRoots() }),
+      ),
+      /** Answer a window's request that changes what the snapshot shows. */
+      answer: Effect.fnUntraced(function* (request: SnapshotCommand) {
+        switch (request.kind) {
+          case 'refreshUsage':
+            // A person's refresh drops the kept quotas, so each read asks.
+            if (request.force)
+              yield* PlanQuotas.use((quotas) => quotas.invalidate());
+            return yield* loadUsage;
+          case 'dismissBanner':
+            return yield* SubscriptionRef.updateSome(inputs, (s) =>
+              s.dismissed.has(request.banner)
+                ? Option.none()
+                : Option.some({
                     ...s,
-                    foundProjects: {
-                      status: 'read',
-                      projects: s.foundProjects.projects.filter(
-                        ({ path }) => path !== opened,
-                      ),
-                    },
-                  }
-                : s,
+                    dismissed: new Set([...s.dismissed, request.banner]),
+                  }),
             );
-          }
-        }),
+          case 'recheckDependencies':
+            // A tool may have been installed: the missing tools are checked
+            // again, with the credential.
+            return yield* hostBanners;
+          case 'onboarding':
+            return yield* findProjects;
+          case 'openFoundProjects':
+            return yield* openFoundProjects(request.paths);
+        }
+      }),
     };
   },
 );
