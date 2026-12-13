@@ -27,8 +27,7 @@ import {
   type TurnRequest,
 } from '@texra-ai/llm';
 
-import { contextUpdate } from '@agent/prompt/PromptBuilder';
-import { delegationSection } from '@agent/runtime/delegation/delegationAvailability';
+import { promptLines } from '@agent/prompt/PromptBuilder';
 import {
   PromptSectionsSchema,
   Sha256Schema,
@@ -162,29 +161,26 @@ export function systemTextAt(
   state: RunState,
   base: string | undefined,
   context: PromptSections,
-): { readonly system: string | undefined; readonly update: string } {
+) {
+  const contextDigest = sha256(context);
   if (state.offeredContext === null)
     return {
-      system:
-        base &&
-        [
-          base,
-          ...Object.values(context.sections),
-          ...(context.delegation
-            ? [delegationSection(context.delegation)]
-            : []),
-        ].join('\n'),
+      contextDigest,
+      system: base && [base, ...promptLines(context)].join('\n'),
       update: '',
     };
+  // Verify the stored record even if its address is still current.
+  const told = stored(state, state.offeredContext, PromptSectionsSchema);
   return {
+    contextDigest,
     system:
       state.offeredSystem === null
         ? undefined
         : stored(state, state.offeredSystem, Schema.String),
-    update: contextUpdate(
-      stored(state, state.offeredContext, PromptSectionsSchema),
-      context,
-    ),
+    update:
+      state.offeredContext === contextDigest
+        ? ''
+        : promptLines(context, told).join('\n'),
   };
 }
 

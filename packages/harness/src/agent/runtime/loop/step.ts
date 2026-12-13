@@ -533,7 +533,8 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   const delegation = yield* readDelegationTargets(tools, step.installed, roots);
   const offered = tools.definitions.map(({ name }) => name);
   const context = {
-    ...stepInstructions(step.contributing, step.listed, step.memory, {
+    tools: offered,
+    sections: stepInstructions(step.contributing, step.listed, step.memory, {
       offered,
       config: roots.config,
     }),
@@ -545,12 +546,12 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
       : opening === undefined
         ? undefined
         : yield* opening(offered);
-  const { system, update } = systemTextAt(state, base, context);
+  const { contextDigest, system, update } = systemTextAt(state, base, context);
   const modules = Record.map(tools.modules, sha256);
   const changed =
     step.changed ||
     stableStringify(modules) !== stableStringify(state.offeredWith.modules) ||
-    state.offeredContext !== sha256(context) ||
+    state.offeredContext !== contextDigest ||
     stableStringify(tools.hooks.pinned) !==
       stableStringify(state.offeredWith.hooks);
   return {
@@ -575,7 +576,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
               tools: tools.offered,
               skills,
               system: system === undefined ? null : sha256(system),
-              context: sha256(context),
+              context: contextDigest,
               hooks: tools.hooks.pinned,
               modules,
             },

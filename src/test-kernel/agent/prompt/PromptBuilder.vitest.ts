@@ -5,14 +5,62 @@ import { join } from 'node:path';
 // Third-party imports
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
-import { describe, expect } from 'vitest';
+import { assert, describe, expect } from 'vitest';
 
 // Local imports
 import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
+import { systemTextAt } from '@agent/runtime/run/recordedRequest';
+import { freshRunState } from '@shared/session/runState';
+import { sha256 } from '@utils/core/idHash';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 
 describe('PromptBuilder', () => {
+  // A changed agent can keep its name. Repeating the whole catalog would
+  // bury the change, and rewriting the opening would break the cached prefix.
+  it('updates the description and tools of a named agent in place', () => {
+    const agent = {
+      name: 'notes:index',
+      description: 'List notes',
+      tools: ['list'],
+    };
+    const kept = {
+      name: 'notes:format',
+      description: 'Format notes',
+      tools: [],
+    };
+    const told = {
+      sections: {},
+      tools: ['agent'],
+      delegation: { agents: [agent, kept], models: ['demo'] },
+    };
+    const fresh = freshRunState(0);
+    const { system } = systemTextAt(fresh, 'Base instructions', told);
+    assert(system !== undefined);
+    const offeredSystem = sha256(system);
+    const offeredContext = sha256(told);
+    const state = {
+      ...fresh,
+      offeredSystem,
+      offeredContext,
+      contents: { [offeredSystem]: system, [offeredContext]: told },
+    };
+    const changed = {
+      ...agent,
+      description: 'Index notes by subject',
+      tools: ['lookup'],
+    };
+    const next = systemTextAt(state, 'Base instructions', {
+      ...told,
+      delegation: { ...told.delegation, agents: [changed, kept] },
+    });
+    expect(next.system).toBe(system);
+    expect(next.update).toContain(agent.name);
+    expect(next.update).toContain(changed.description);
+    expect(next.update).toContain('lookup');
+    expect(next.update).not.toContain(kept.name);
+  });
+
   it.effect(
     "leaves the run's system text and the workspace's own facts as written",
     () =>
