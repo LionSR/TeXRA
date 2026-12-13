@@ -251,13 +251,9 @@ export function createSessionSurfaces(options: {
       case 'addOpenedFiles':
       case 'attachDroppedFiles': {
         if (outcome.kind !== 'files') return;
-        const fileType =
-          request.kind === 'attachDroppedFiles'
-            ? request.category
-            : request.fileType;
         act(entry, {
           kind: 'launch',
-          patch: withPickedPaths(launch, fileType, outcome.paths),
+          patch: withPickedPaths(launch, request.fileType, outcome.paths),
         });
         return;
       }
@@ -557,12 +553,6 @@ export function createSessionSurfaces(options: {
     const entry = held.get(key);
     if (!entry) return;
     if (action.kind === 'submit') submit(entry);
-    else if (action.kind === 'draft')
-      act(entry, {
-        kind: 'draft',
-        runId: action.runId,
-        patch: { text: action.text, images: action.images },
-      });
     else if (action.kind !== 'showSessions') act(entry, action);
     // Show Sessions opens the newest session only from the New-task state,
     // and not over a run the window just started that is still on its way.
