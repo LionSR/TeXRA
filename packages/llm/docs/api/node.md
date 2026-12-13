@@ -295,7 +295,8 @@ class SubscriptionAccounts extends Context.Service<
     readonly 'chatgpt-subscription': SubscriptionCoordinator<ChatgptSession>;
     readonly 'xai-subscription': SubscriptionCoordinator<XaiSession>;
     /** The current account's picker catalog in OpenAI's order. Undefined
-     *  when discovery fails after sign-in was confirmed. */
+     *  when no account is signed in (the bind that follows asks for the
+     *  sign-in), or when discovery fails after sign-in was confirmed. */
     readonly chatgptModels: Effect.Effect<
       readonly ChatgptModel[] | undefined,
       SubscriptionFailure,

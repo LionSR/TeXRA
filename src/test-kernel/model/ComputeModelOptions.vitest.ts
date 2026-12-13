@@ -9,7 +9,6 @@ import {
   MODEL_CONFIGS,
   OWN_KEY_ROUTE_FACTS,
 } from '@texra-ai/llm';
-import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
 import { readModelOptions } from '@texra-ai/worldline/host';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { CURATED_MODELS } from '@texra/model/curatedModels';
@@ -111,22 +110,5 @@ describe('model availability', () => {
         availability: 'missing-key',
       });
     }),
-  );
-
-  it.effect(
-    'does not disable API-key access when ChatGPT subscription is preferred but signed out',
-    () =>
-      Effect.gen(function* () {
-        const host = yield* installAccessPlatform({
-          config: { 'chatgptCodex.preferSubscription': true },
-        });
-
-        const [model] = modelOptionsFrom(
-          yield* readHostModelOptions(host, [GPT55]),
-        );
-
-        expect(model.availability).toBe('provider-key');
-        expect(isModelOptionAvailable(model)).toBe(true);
-      }),
   );
 });

@@ -20,6 +20,13 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   each command and edit as before. A policy you already chose is kept, except
   Block, which is gone: a saved Block policy is read as Ask, with a warning.
 
+- **A lost ChatGPT or Grok sign-in no longer bills your API key.** With
+  the subscription switched on, a session that was missing or unreadable
+  turned the subscription off without a word, and OpenAI or xAI models ran
+  on your API key. They now stop with "Not signed in with ChatGPT. Run
+  sign-in first." Sign in again, or turn the subscription off to use your
+  key. Models the subscription does not serve are unaffected.
+
 - **Memory is two folders of Markdown files, with no memory tool.** An
   agent reads and writes its notes with its ordinary file tools, and is
   shown each folder's index, `MEMORY.md`, at every request, so nothing has
