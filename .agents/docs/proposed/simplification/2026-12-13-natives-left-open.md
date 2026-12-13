@@ -32,6 +32,17 @@ this note.
 - The CLI joins its approval answers and the `--approval-policy` help with
   `formatWordList`, so a two-answer prompt no longer reads `a, or b`.
 
+## Open
+
+1. **llm's `sortedJson`** (`packages/llm/src/api/continuation.ts`, read by
+   `continuation.ts` and `failureReply.ts`) is a hand-written stable
+   stringify. `safe-stable-stringify`, which the harness already depends
+   on, gives the same text for every JSON value (it sorts keys by code
+   unit, as `Order.String` does), and differs only where the current code
+   throws: a bigint or a cycle. The swap needs `safe-stable-stringify` added
+   to `@texra-ai/llm`'s published dependencies, which is the owner's call;
+   stored continuation anchors hash this text, so it must stay byte-identical.
+
 ## Checked and left
 
 - **The WebSocket frame buffer**
@@ -53,13 +64,9 @@ this note.
   drops, so redacted Effect errors would log differently.
 - **`Record.mapKeys` in `packages/harness/src/controllers/session/rowCodec.ts`**:
   exact, but longer than the loop it replaces.
-- **llm's `sortedJson`** (`packages/llm/src/api/continuation.ts`): the
-  harness's `safe-stable-stringify` gives the same text for JSON values, but
-  llm does not depend on it, and adding a published dependency for eight
-  lines is the owner's call.
 - **`path.posix.normalize(normalizeFilePath(x))`**
   (`packages/harness/src/common/storage/storageLayout.ts`,
-  `packages/texra/src/common/files/fileLocation.ts`): pathe's `normalize`
+  `packages/harness/src/common/storage/fileLocation.ts`): pathe's `normalize`
   also uppercases a drive letter, so it is not exact.
 - **The chat export's local date**
   (`packages/texra/src/controllers/export/chatExport/filenames.ts`):
