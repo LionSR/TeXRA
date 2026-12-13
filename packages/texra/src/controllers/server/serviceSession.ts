@@ -276,7 +276,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   /** The client, once the link has one; or why it is away for good (a
    *  newer TeXRA's service refused this window, or the service keeps
    *  failing to start), which no wait undoes. */
-  const connected = link.state.changes.pipe(
+  const connected = link.changes.pipe(
     Stream.filter((state) => !('away' in state) || state.lasting),
     Stream.runHead,
     Effect.map(Option.getOrThrow),
@@ -286,43 +286,61 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
         : Effect.succeed(state.client),
     ),
   );
-  // Every reader follows the link. A new service replays the listing and
-  // the named transcripts, then tails from the last complete read. Keep
-  // partial frames inside the connection that delivered them.
+  // Read connections in order. Switching on the next client can interrupt
+  // a buffered batch after recording its cursor but before handing it on.
   const inputs: Session['view']['watch'] = (subscription) =>
     Stream.suspend(() => {
       let { cursor, debug } = subscription;
-      return link.client.changes.pipe(
-        Stream.switchMap((client) =>
-          client === null
-            ? Stream.empty
-            : client['task.watch']({
-                workspace,
-                subscribe: { ...subscription, cursor, debug },
-              }).pipe(
-                readsOf,
-                // Remember the last complete read before the next connection
-                // starts, even if the previous one is still queued for the UI.
-                // A verbosity change rebuilds every subscribed transcript.
-                Stream.tap((batch) =>
-                  Effect.sync(() => {
-                    const first = batch[0];
-                    const last = batch.at(-1);
-                    if (first?._tag === 'debug') debug = first.enabled;
-                    if (last?._tag === 'drained') cursor = last.cursor;
-                  }),
-                ),
-                Stream.catchCause((cause) =>
-                  Cause.hasInterruptsOnly(cause)
-                    ? Stream.empty
-                    : Stream.fromEffectDrain(
-                        logFailure(
-                          CHANNEL,
-                          `The TeXRA service stopped sending ${workspace}. The watch resumes when the service is back.`,
-                        )(cause),
-                      ),
-                ),
-              ),
+      const positions = new Map(
+        subscription.aggregates.map(({ id, fromSeq }) => [id, fromSeq]),
+      );
+      return link.connections.pipe(
+        Stream.flatMap(({ client, lost }) =>
+          client['task.watch']({
+            workspace,
+            subscribe: {
+              cursor,
+              debug,
+              aggregates: Array.from(positions, ([id, fromSeq]) => ({
+                id,
+                fromSeq,
+              })),
+            },
+          }).pipe(
+            readsOf,
+            Stream.interruptWhen(lost),
+            Stream.catchCause((cause) =>
+              Cause.hasInterruptsOnly(cause)
+                ? Stream.empty
+                : Stream.fromEffectDrain(
+                    logFailure(
+                      CHANNEL,
+                      `The TeXRA service stopped sending ${workspace}. The watch resumes when the service is back.`,
+                    )(cause),
+                  ),
+            ),
+          ),
+        ),
+        // Only a whole read delivered downstream can advance the next
+        // connection. A verbosity change restarts the transcripts at zero.
+        Stream.tap((batch) =>
+          Effect.sync(() => {
+            const first = batch[0];
+            const last = batch.at(-1);
+            if (first?._tag === 'debug') debug = first.enabled;
+            if (last?._tag === 'drained') cursor = last.cursor;
+            if (!positions.size) return;
+            for (const input of batch) {
+              if (input._tag === 'subscriptions')
+                for (const { id, fromSeq } of input.set)
+                  positions.set(id, fromSeq);
+              if (input._tag !== 'event' || input.read === 'listing') continue;
+              const { aggregateId, seq } = input.event;
+              const held = positions.get(aggregateId);
+              if (held !== undefined && seq > held)
+                positions.set(aggregateId, seq);
+            }
+          }),
         ),
       );
     });
@@ -345,7 +363,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
               CHANNEL,
               `The TeXRA service stopped before task ${runId} ended`,
             )(error).pipe(
-              Effect.andThen(link.state.get),
+              Effect.andThen(link.get),
               // Why the link is away, or offline when it has not heard yet.
               Effect.flatMap((state) =>
                 Effect.fail(
