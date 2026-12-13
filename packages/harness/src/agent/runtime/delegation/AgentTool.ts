@@ -101,11 +101,11 @@ const AgentInputSchema = Schema.Union([
     ...LAUNCH_FIELDS,
     system: Schema.NonEmptyString.annotate({
       description:
-        'Required for a custom agent. Give its role and working rules here, even when the prompt is detailed.',
+        'Required role and rules for a custom agent. Omit or set to null when using `agentName`.',
     }),
     tools: optionalInput(
       Schema.Array(Schema.NonEmptyString),
-      'Tool names granted to the child (`mcp__<server>__*` for all tools on a server). Defaults to none, so the child answers in text only.',
+      'Custom agent tools (default none). Use `mcp__<server>__*` for all tools on a server. Omit or set to null for plugin agents.',
     ),
     agentName: Schema.optional(Schema.Null),
     ...CALL_FIELDS,
@@ -114,7 +114,7 @@ const AgentInputSchema = Schema.Union([
     ...LAUNCH_FIELDS,
     agentName: Schema.NonEmptyString.annotate({
       description:
-        'Use only a listed plugin agent (`<plugin>:<name>`). Omit `system` and `tools` because the plugin supplies both.',
+        'Required when `system` is absent or null. Choose a listed plugin agent (`<plugin>:<name>`). Omit or set to null for custom agents.',
     }),
     system: Schema.optional(Schema.Null),
     tools: Schema.optional(Schema.Null),
@@ -563,7 +563,7 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
     scriptGlobal: { positional: 'prompt' },
     // A script awaits the child's envelope, or `{ runId }` in the background.
     returns: ChildReturnsSchema,
-    description: `Give each child a \`prompt\` and either \`system\` or a listed plugin's \`agentName\`. Include all task constraints in the prompt because the child cannot see your conversation. For a custom agent, set its role in \`system\` and grant \`tools\` as needed (default none). A plugin supplies both fields, so omit them.
+    description: `Give each child a \`prompt\` and either \`system\` or a listed plugin's \`agentName\`. Include all task constraints in the prompt because the child cannot see your conversation. For a custom agent, set its role in \`system\` and grant \`tools\` as needed (default none). A plugin supplies both fields. Omit them or set them to null.
 
 In a script, \`await agent("Check main.tex", { system: "Review the derivation.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
 
