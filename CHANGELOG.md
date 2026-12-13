@@ -413,6 +413,18 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   It now asks Claude Code, without sending a request to Anthropic, so a
   credential kept anywhere the CLI knows of is found.
 
+- **Preview updates reach the CLI and Desktop.** Preview builds now check
+  for newer previews as well as stable releases. Stable builds stay on
+  the stable channel.
+
+- **Refreshing a sign-in no longer restarts model discovery.** The model
+  list still updates when you change accounts or sign out.
+
+- **The model picker respects your enabled models.** Signing in to ChatGPT
+  narrows the list to the subscription models your account can use without
+  adding models you left off. New chats default to GPT-6.2 Sol when you
+  haven't picked a model. You can enable other models in Settings.
+
 - **Your own `AGENTS.md` applies in every project.** `~/.texra/AGENTS.md`
   was read only when the project had no `AGENTS.md` of its own. Agents now
   read both, yours first and the project's after it.
