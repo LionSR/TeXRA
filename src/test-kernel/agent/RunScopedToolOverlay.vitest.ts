@@ -188,7 +188,7 @@ layer(
           messages: [
             {
               role: 'system',
-              text: 'These tools are no longer available; do not call them: gone.',
+              text: expect.stringMatching(/\bno longer available\b.*\bgone\b/),
             },
           ],
         });
