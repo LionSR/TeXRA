@@ -1,7 +1,7 @@
 /**
  * The dispatch card: what a run has fanned out, in its
  * conversation prelude. A `<wa-details>` headed by the counts of what it
- * lists, each kind by its noun ("3 agents, 4 commands in the background"),
+ * lists and their outcomes ("5 scripts · 4 completed · 1 failed"),
  * with how many of them still run as a badge and "since <time>" from the
  * earliest child still running (the session view clears `runStartedAt` when
  * a run ends, so a finished fan-out carries no since), one row per
@@ -28,6 +28,7 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports
 import {
+  isLive,
   rollupOf,
   type RunId,
   formatCompactDuration,
@@ -53,7 +54,7 @@ import {
 import { statusMark } from '@ui/wa/statusIcons';
 import { toneVariant } from '@ui/wa/waVariant';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-import { dispatchSummary, nestedCountsLabel } from '@ui/copy/nestedRuns';
+import { dispatchSummary } from '@ui/copy/nestedRuns';
 import { relativeTimestamp, TIME_OF_DAY } from '../formatters/timestampUtils';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
@@ -86,6 +87,7 @@ export class BackgroundTasksPanel extends TexraElement {
 
       .dispatch-summary {
         display: inline-flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--wa-space-2xs);
         min-width: 0;
@@ -196,6 +198,7 @@ export class BackgroundTasksPanel extends TexraElement {
     // its stage. The same walk orders the visible rows and finds the first
     // start still on the clock, even below an already finished parent.
     const rows: { child: RunView; depth: number }[] = [];
+    const outcomes = { completed: 0, failed: 0, cancelled: 0 };
     let since = Infinity;
     const visit = (
       runs: readonly RunView[],
@@ -203,16 +206,16 @@ export class BackgroundTasksPanel extends TexraElement {
     ): RunView['rollup'] =>
       rollupOf(runs, (child) => {
         if (open) rows.push({ child, depth });
-        if (child.runStartedAt !== null)
+        if (child.outcome !== null) outcomes[child.outcome] += 1;
+        if (isLive(child) && child.runStartedAt !== null)
           since = Math.min(since, child.runStartedAt);
         return visit(dispatchedChildren(child, this.view), depth + 1);
       });
     const rollup = visit(children, 0);
     // Approval bubbles through a script's calls to the child to open.
     const approval = children.some((child) => child.approval !== 'none');
-    const counts = nestedCountsLabel(rollup.kinds);
     const summary = html`${waIcon('diagram-project')}
-    ${dispatchSummary(counts)}${
+    ${dispatchSummary(rollup.kinds, outcomes)}${
       rollup.running > 0
         ? html`<wa-badge variant=${toneVariant(RUNNING.tone)} pill
             >${sectionCountLabel('running', String(rollup.running))}</wa-badge
