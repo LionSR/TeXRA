@@ -482,7 +482,7 @@ const execute = Effect.fnUntraced(function* (
 
   const timeout = options.timeout ?? 0;
   const run = yield* runProcess(buildCommand(command, options, env), {
-    ...(timeout > 0 && { timeout: Duration.millis(timeout) }),
+    ...(timeout > 0 && { timeout: timeout }),
     ...(options.onOutput !== undefined && { onOutput: options.onOutput }),
   });
   const result = resultFromOutcome(run, command, options);

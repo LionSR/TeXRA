@@ -128,10 +128,14 @@ export class SessionInbox {
       Effect.acquireRelease(
         Effect.sync(() => {
           const reader = new FollowUpReader(runId, this.port.log);
-          const detach = this.onClosed(runId, () => reader.end());
-          return { reader, detach };
+          const observer = (closed: InboxClosed) => {
+            if (closed.kind === 'session' || closed.runId === runId)
+              reader.end();
+          };
+          this.observers.add(observer);
+          return { reader, observer };
         }),
-        ({ detach }) => Effect.sync(detach),
+        ({ observer }) => Effect.sync(() => this.observers.delete(observer)),
       ),
       ({ reader }) => reader,
     );
@@ -222,16 +226,6 @@ export class SessionInbox {
    *  its input; or closed): the observers hear it, its reader among them. */
   forget(runId: RunId): void {
     this.notify({ kind: 'run', runId });
-  }
-
-  /** Hear `runId` take no more input, or the inbox's own close; returns
-   *  the detach. */
-  onClosed(runId: RunId, listener: () => void): () => void {
-    const observer = (closed: InboxClosed) => {
-      if (closed.kind === 'session' || closed.runId === runId) listener();
-    };
-    this.observers.add(observer);
-    return () => this.observers.delete(observer);
   }
 
   /** The session closes: the observers hear it once. */

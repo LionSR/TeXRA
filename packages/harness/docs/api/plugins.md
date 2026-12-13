@@ -466,7 +466,7 @@ interface ChildRunsShape {
   readonly launchProcess: (
     launch: ProcessChildLaunch,
   ) => Effect.Effect<RunId, Error, ToolContext | RunServices>;
-  /** The run's input: what a tool sends it, and when it takes no more. */
+  /** The run's input: what a tool sends it. */
   readonly inbox: (runId: RunId) => Effect.Effect<RunInbox, Error>;
   /** Its records: whether the store still lists it, and its terminal
    *  result (null before it ends). */
@@ -1910,8 +1910,7 @@ class RunHistoryRefused extends Schema.TaggedError<RunHistoryRefused>()(
 ## RunInbox
 
 One run's input, as a plugin reaches it: what it sends the run (routed,
-accepted and woken as {@link submitFollowUp} does), and when the run
-takes no more.
+accepted and woken as {@link submitFollowUp} does).
 
 ```ts
 interface RunInbox {
@@ -1919,9 +1918,6 @@ interface RunInbox {
   readonly send: (
     item: InboxItem,
   ) => Effect.Effect<SubmitFollowUpResult, Error>;
-  /** Hear the run take no more input, or its session's inbox close;
-   *  returns the detach. */
-  readonly onClosed: (listener: () => void) => () => void;
 }
 ```
 

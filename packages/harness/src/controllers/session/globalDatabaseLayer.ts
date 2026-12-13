@@ -24,7 +24,6 @@ import {
   INPUT_HISTORY_LIMIT,
   InputHistoryRecordSchema,
 } from '@shared/session/database';
-import { ensureError } from '@utils/errors/errorMessage';
 import { AppNamespace } from '@utils/system/appNamespace';
 import { changeRead, currentValues } from './currentValues';
 import { storeFile } from './databaseLayer';
@@ -62,10 +61,9 @@ export const globalDatabaseLayer = (
       const path = join(storage, name);
       const openFailed = (cause: unknown) =>
         new DatabaseOpenFailed({ path, cause });
-      const filename = yield* Effect.try({
-        try: () => storeFile(storage, name, true),
-        catch: (cause) => openFailed(ensureError(cause)),
-      });
+      const filename = yield* storeFile(storage, name, true).pipe(
+        Effect.mapError(openFailed),
+      );
       // The driver waits out another process's lock while the file is
       // prepared; `openStore` then leaves a 25 ms slice, and the
       // connection's retries wait on the fiber's schedule instead of inside
