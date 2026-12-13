@@ -91,7 +91,9 @@ interface SettingsRowOptions {
    *  for the eye only. */
   readonly labelFor?: string;
   readonly help?: string | TemplateResult;
-  /** An id for the help text, for a control it describes. */
+  /** An id for the help text, for a self-labelled control it describes;
+   *  one that gives none carries its own hint, and the help is for the eye
+   *  only. */
   readonly helpId?: string;
   /** A switch row keeps its switch beside its text in a narrow view. */
   readonly toggle?: boolean;
@@ -108,9 +110,12 @@ export function renderSettingsRow(options: SettingsRowOptions): TemplateResult {
   const label = options.labelFor
     ? html`<label class="settings-row-label" for=${options.labelFor}>${options.label}</label>`
     : html`<span class="settings-row-label" aria-hidden="true">${options.label}</span>`;
+  // A control that names itself and is not described by this text carries
+  // its own hint too, so the visible help would be read a second time.
+  const helpForEyeOnly = !options.labelFor && !options.helpId;
   // prettier-ignore
   const help = options.help
-    ? html`<span class="settings-row-help" id=${options.helpId ?? nothing}>${options.help}</span>`
+    ? html`<span class="settings-row-help" id=${options.helpId ?? nothing} aria-hidden=${helpForEyeOnly ? 'true' : nothing}>${options.help}</span>`
     : nothing;
   return html`
     <div class="settings-row ${options.toggle ? 'is-toggle' : ''}">

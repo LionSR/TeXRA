@@ -150,7 +150,7 @@ export class ProviderKeyList extends TexraElement {
         : nothing;
 
     return html`
-      <div class="settings-disclosure-content provider-settings">
+      <div class="settings-disclosure-content">
         ${endpointInput}
         ${entry.providerSettings.map((s) => this.renderProviderSetting(s))}
         ${this.renderPlanUsage(entry.provider)}
