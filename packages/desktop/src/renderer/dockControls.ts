@@ -11,7 +11,7 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 import {
   WORKBENCH_KIND_META,
-  type WorkbenchKind,
+  type BareWorkbenchKind,
   type WorkbenchTab,
 } from '../shared/desktopShellState';
 import { unsavedDot } from './paneChrome';
@@ -28,7 +28,7 @@ const GROUP_OPEN_KINDS = [
   'files',
   'terminal',
   'logs',
-] as const satisfies readonly WorkbenchKind[];
+] as const satisfies readonly BareWorkbenchKind[];
 
 /** Where a tab's menu moves it into a new group. */
 const TAB_MOVE_POSITIONS = ['left', 'right', 'top', 'bottom'] as const;
@@ -37,7 +37,7 @@ interface DockActions {
   api(): DockviewApi;
   tab(id: string): WorkbenchTab | undefined;
   isDirty(id: string): boolean;
-  open(kind: WorkbenchKind, group?: DockviewGroupPanel): void;
+  open(kind: BareWorkbenchKind, group?: DockviewGroupPanel): void;
   close(id: string): void;
 }
 
@@ -133,7 +133,7 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
         ${waIcon(WORKBENCH_KIND_META[tab.kind].icon)}
         <span
           class="shell-dock-tab-label truncate"
-          title=${tab.target ?? tab.title}
+          title=${'target' in tab ? tab.target : tab.title}
           >${tab.title}</span
         >
         ${actions.isDirty(id) ? unsavedDot() : nothing}

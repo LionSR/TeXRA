@@ -17,9 +17,11 @@ import {
   closeWorkbenchTab,
   openWorkbenchTab,
   workbenchTabId,
+  type BareWorkbenchKind,
   type DesktopShellState,
   type WorkbenchKind,
   type WorkbenchTab,
+  type WorkbenchTabOf,
 } from '../shared/desktopShellState';
 import { dockGroupActions, dockTab } from './dockControls';
 import type { createTerminalPane } from './terminalPane';
@@ -29,30 +31,35 @@ import type { createTerminalPane } from './terminalPane';
  * of its kind is open: `edge` at the dock's left edge, `navigator` left of the
  * documents, `document` with them, `bottom` below them.
  */
-export interface PaneKind {
+export interface PaneKind<T extends WorkbenchTab = WorkbenchTab> {
   readonly zone: 'edge' | 'navigator' | 'document' | 'bottom';
   /** The panel's size when its tab is first added. */
   readonly size?: { readonly width?: number; readonly height?: number };
   /** Fill the panel's element, once per tab. */
-  mount(tab: WorkbenchTab, host: HTMLElement): void;
+  mount(tab: T, host: HTMLElement): void;
   /** Each layout while the panel is visible. */
-  layout?(tab: WorkbenchTab, host: HTMLElement): void;
+  layout?(tab: T, host: HTMLElement): void;
   /** When the panel becomes the dock's active one. */
-  activate?(tab: WorkbenchTab): void;
+  activate?(tab: T): void;
   /** Each state update, for a tab whose record changed in place. */
-  update?(tab: WorkbenchTab): void;
+  update?(tab: T): void;
   /** The tab closed: release what `mount` acquired. */
-  release?(tab: WorkbenchTab): void;
+  release?(tab: T): void;
   /** Whether the tab holds unsaved changes; the pane owns the answer. */
-  isDirty?(tab: WorkbenchTab): boolean;
+  isDirty?(tab: T): boolean;
 }
+
+/** Each kind's pane, handed only tabs of its kind. */
+export type PaneTable = {
+  readonly [K in WorkbenchKind]: PaneKind<WorkbenchTabOf<K>>;
+};
 
 interface WorkbenchControllerDeps {
   session: string;
   isActive(): boolean;
   /** Asks before discarding a dirty tab; runs `discard` only on consent. */
   confirmDiscard(title: string, discard: () => void): void;
-  panes: { readonly [K in WorkbenchKind]: PaneKind };
+  panes: PaneTable;
   terminalPane: ReturnType<typeof createTerminalPane>;
   getState(): DesktopShellState;
   updateShell(next: DesktopShellState): void;
@@ -92,15 +99,19 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
   let lastRequestedTab: string | undefined;
   const mounted = new Map<string, HTMLElement>();
   const subscriptions: { dispose(): void }[] = [];
+  /** A tab's pane, typed for the tab's kind. */
+  const paneOf = <K extends WorkbenchKind>(
+    kind: K,
+  ): PaneKind<WorkbenchTabOf<K>> => panes[kind];
   const tabFor = (id: string) =>
     getState().workbenchTabs.find((tab) => tab.id === id);
   const isDirty = (id: string) => {
     const tab = tabFor(id);
-    return tab !== undefined && (panes[tab.kind].isDirty?.(tab) ?? false);
+    return tab !== undefined && (paneOf(tab.kind).isDirty?.(tab) ?? false);
   };
   const zoneOf = (id: string) => {
     const tab = tabFor(id);
-    return tab && panes[tab.kind].zone;
+    return tab && paneOf(tab.kind).zone;
   };
 
   function persist() {
@@ -160,7 +171,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
         }
         const tab = tabFor(panel.id);
         const host = tab && mounted.get(tab.id);
-        if (tab && host) panes[tab.kind].layout?.(tab, host);
+        if (tab && host) paneOf(tab.kind).layout?.(tab, host);
       }
     });
   }
@@ -170,14 +181,14 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
     host.className = `shell-dock-surface shell-dock-${tab.kind}`;
     host.dataset.kind = tab.kind;
     host.dataset.panelId = tab.id;
-    panes[tab.kind].mount(tab, host);
+    paneOf(tab.kind).mount(tab, host);
     mounted.set(tab.id, host);
     return host;
   }
 
   function release(tab: WorkbenchTab) {
     mounted.delete(tab.id);
-    panes[tab.kind].release?.(tab);
+    paneOf(tab.kind).release?.(tab);
   }
 
   function disposeWorkbenchTab(id: string) {
@@ -208,7 +219,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
     layoutVisibleSurfaces();
   }
 
-  function openKind(kind: WorkbenchKind, group?: DockviewGroupPanel) {
+  function openKind(kind: BareWorkbenchKind, group?: DockviewGroupPanel) {
     openingGroup = group;
     updateShell(openWorkbenchTab(getState(), { kind }));
     syncState();
@@ -231,7 +242,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       (panel) => zoneOf(panel.id) === 'document',
     );
     const fallback = dock.activePanel ?? firstPanel;
-    switch (panes[tab.kind].zone) {
+    switch (paneOf(tab.kind).zone) {
       case 'edge':
         return { direction: 'left' };
       case 'bottom':
@@ -365,7 +376,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
     subscriptions.push(
       dock.onDidActivePanelChange(() => {
         const tab = dock?.activePanel && tabFor(dock.activePanel.id);
-        if (tab) panes[tab.kind].activate?.(tab);
+        if (tab) paneOf(tab.kind).activate?.(tab);
         persist();
         layoutVisibleSurfaces();
       }),
@@ -424,7 +435,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
             minimumWidth: 160,
             minimumHeight: 100,
           });
-          const pane = panes[tab.kind];
+          const pane = paneOf(tab.kind);
           if (pane.size) panel.api.setSize(pane.size);
           // The first document narrows the agent and the file tree to give
           // it room.
@@ -443,7 +454,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
           }
         }
         if (panel.title !== tab.title) panel.api.setTitle(tab.title);
-        panes[tab.kind].update?.(tab);
+        paneOf(tab.kind).update?.(tab);
       }
       const requested = getState().activeTabId;
       if (requested !== lastRequestedTab) {
@@ -462,7 +473,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
     element,
     syncState,
     openKind,
-    showKind(kind: WorkbenchKind) {
+    showKind(kind: BareWorkbenchKind) {
       const existing = getState().workbenchTabs.findLast(
         (tab) => tab.kind === kind,
       );
