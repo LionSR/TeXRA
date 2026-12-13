@@ -229,8 +229,9 @@ export interface ToolRun {
   readonly runId: RunId;
   readonly toolPolicy: ToolPolicy;
   /** The parent edge this activation runs under, as the run's
-   *  `run.start` holds it (null for a root), and whether the parent's call
-   *  awaits it: with the policy, what `noLaterTurn` reads. */
+   *  `run.start` holds it less a parent the store no longer lists (null for
+   *  a root, or a resumed child whose parent is gone), and whether the
+   *  parent's call awaits it: with the policy, what `noLaterTurn` reads. */
   readonly entry: {
     readonly start: {
       readonly parent: {
