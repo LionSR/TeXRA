@@ -11,7 +11,7 @@
  */
 // Third-party imports
 import { Effect, Schema } from 'effect';
-import { HttpBody, HttpClient, HttpClientRequest } from 'effect/http';
+import { HttpClient, HttpClientRequest } from 'effect/http';
 
 // Local imports
 import { isAuthFailureStatus, toErrorMessage } from '../errors.js';
@@ -81,11 +81,9 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
   const networkErrorMessage = `Network error contacting ${url}`;
   return yield* Effect.gen(function* () {
     const response = yield* HttpClient.withScope(client).execute(
-      HttpClientRequest.post(url, { body: HttpBody.raw(body) }).pipe(
-        HttpClientRequest.setHeaders({
-          'Content-Type': 'application/x-www-form-urlencoded',
-          Accept: 'application/json',
-        }),
+      HttpClientRequest.post(url).pipe(
+        HttpClientRequest.bodyUrlParams(body),
+        HttpClientRequest.acceptJson,
       ),
     );
     const text = yield* response.text;
