@@ -139,12 +139,6 @@ export class StageList extends LitElement {
   /** The run's script stages by id (`scriptStages`). */
   private scripts: ReadonlyMap<string, ScriptStageView> = new Map();
 
-  /** `RunSurface.disclosures` for this stream: true is expanded, false collapsed,
-   *  a missing key expanded. Toggles go out as surface actions. */
-  @property({ attribute: false }) expanded:
-    | ReadonlyMap<string, boolean>
-    | undefined = undefined;
-
   /**
    * Render log output in terminal style (monospace, no bullets/timestamps).
    * Reflected to the host attribute so scoped CSS can target it.
@@ -259,7 +253,8 @@ export class StageList extends LitElement {
     scope: string;
     kind: 'timeline' | 'rows';
     label: string;
-  }): TemplateResult {
+  }): TemplateResult | typeof nothing {
+    if (options.hiddenCount <= 0) return nothing;
     const step =
       options.kind === 'timeline' ? TIMELINE_ITEM_WINDOW : STAGE_ROW_WINDOW;
     const revealCount = Math.min(options.hiddenCount, step);
@@ -284,16 +279,12 @@ export class StageList extends LitElement {
     const hiddenCount = hiddenAbove(rows.length, this.rowWindow(scope));
     const visibleRows = hiddenCount > 0 ? rows.slice(hiddenCount) : rows;
 
-    return html`${
-      hiddenCount > 0
-        ? this.renderRevealButton({
-            hiddenCount,
-            scope,
-            kind: 'rows',
-            label: 'message',
-          })
-        : nothing
-    }${repeat(
+    return html`${this.renderRevealButton({
+      hiddenCount,
+      scope,
+      kind: 'rows',
+      label: 'message',
+    })}${repeat(
       visibleRows,
       (row) => row.id,
       (row) => this.renderLogEntry(row),
@@ -377,7 +368,7 @@ export class StageList extends LitElement {
     summary: TemplateResult,
     body: () => TemplateResult,
   ): TemplateResult {
-    const open = this.expanded?.get(key) === true;
+    const open = this.disclosures?.get(key) === true;
     const onToggle = (event: Event) =>
       dispatchDisclosureToggle(this, event, this.run.id, key);
     return html`
@@ -429,23 +420,25 @@ export class StageList extends LitElement {
           work.items.length,
           this.rowWindow(scope),
         );
-        return html`${
-          hiddenCount > 0
-            ? this.renderRevealButton({
-                hiddenCount,
-                scope,
-                kind: 'rows',
-                label: 'item',
-              })
-            : nothing
-        }${this.renderItems(work.items.slice(hiddenCount))}`;
+        return html`${this.renderRevealButton({
+          hiddenCount,
+          scope,
+          kind: 'rows',
+          label: 'item',
+        })}${this.renderItems(work.items.slice(hiddenCount))}`;
       },
     );
   }
 
-  /** Whether a stage is expanded. */
+  /** `RunSurface.disclosures` for this stream: true is expanded, false
+   *  collapsed. Toggles go out as surface actions. */
+  private get disclosures(): ReadonlyMap<string, boolean> | undefined {
+    return this.surface.runs.get(this.run.id)?.disclosures;
+  }
+
+  /** Whether a stage is expanded; a stage with no entry is. */
   private isExpanded(stageId: string): boolean {
-    return this.expanded?.get(stageId) !== false;
+    return this.disclosures?.get(stageId) !== false;
   }
 
   private isNearBottom(threshold: number): boolean {
@@ -517,16 +510,12 @@ export class StageList extends LitElement {
     const scope = `stage:${node.stage.id}`;
     const cardRows = node.rows.filter((row) => cards.has(row.id));
     const hiddenCount = Math.max(0, cardRows.length - this.rowWindow(scope));
-    return html`${
-        hiddenCount > 0
-          ? this.renderRevealButton({
-              hiddenCount,
-              scope,
-              kind: 'rows',
-              label: 'call',
-            })
-          : nothing
-      }<script-stage
+    return html`${this.renderRevealButton({
+        hiddenCount,
+        scope,
+        kind: 'rows',
+        label: 'call',
+      })}<script-stage
         .stage=${script}
         .view=${this.view}
         .surface=${this.surface}
@@ -625,16 +614,12 @@ export class StageList extends LitElement {
     const hiddenCount = this.layout.length - visible.length;
 
     return html`
-      ${
-        hiddenCount > 0
-          ? this.renderRevealButton({
-              hiddenCount,
-              scope: 'timeline',
-              kind: 'timeline',
-              label: 'item',
-            })
-          : nothing
-      }
+      ${this.renderRevealButton({
+        hiddenCount,
+        scope: 'timeline',
+        kind: 'timeline',
+        label: 'item',
+      })}
       ${this.renderItems(visible)}
     `;
   }
