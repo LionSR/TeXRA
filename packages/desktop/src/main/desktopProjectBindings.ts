@@ -26,7 +26,6 @@ import {
 import { createDesktopHostRequests } from './desktopHostRequests.js';
 import { createDesktopPtyHost } from './desktopPtyHost.js';
 import { desktopToolEditApprovalHost } from './desktopToolEditApproval.js';
-import { createDesktopWorkspaceIpc } from './desktopWorkspaceIpc.js';
 import { parsedRoute, type DesktopCommandRoute } from './desktopIpcTypes.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type {
@@ -39,8 +38,8 @@ interface ProjectBinding {
   readonly bridge: SessionBridge;
   /** This window's port on the project's bridge. */
   readonly port: AttachedPort;
-  /** The settings view's verbs on the project's runs. */
-  readonly workspace: ReturnType<typeof createDesktopWorkspaceIpc>;
+  /** The project's terminals, which answer its workspace messages. */
+  readonly terminals: ReturnType<typeof createDesktopPtyHost>;
   /** The binding's lifetime; closing it releases everything above. */
   readonly scope: Scope.Closeable;
 }
@@ -52,7 +51,7 @@ export interface ProjectBindings {
   /** Release every binding: a navigation destroys the document's request
    *  correlations and recording ownership, new ports on the same sessions. */
   readonly releaseAll: Effect.Effect<void>;
-  /** Answer a project's workspace message (files, terminals).
+  /** Answer a project's workspace message (its terminals).
    *  A closed project's request is dropped, not routed to a stranger. */
   readonly workspaceRoute: DesktopCommandRoute;
 }
@@ -100,29 +99,18 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       let released = false;
       const post = (message: DesktopWorkspaceReply) =>
         !released && host.post({ ...message, session: project.key });
-      const ptyHost = createDesktopPtyHost({
+      const terminals = createDesktopPtyHost({
         cwd,
-        onData: (sessionId, data) =>
-          post({
-            command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_DATA,
-            sessionId,
-            data,
-          }),
-        onExit: (sessionId, exitCode) =>
-          post({
-            command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_EXIT,
-            sessionId,
-            exitCode,
-          }),
+        post,
         onError: host.reportTerminalError,
       });
-      const workspace = createDesktopWorkspaceIpc(post, ptyHost);
       return {
-        workspace,
-        /** Stop posting, then release the terminals. */
+        post,
+        terminals,
+        /** Stop posting, then end the terminals. */
         release: Effect.sync(() => {
           released = true;
-          workspace.disposeRendererResources();
+          terminals.disposeAll();
         }),
       };
     };
@@ -130,7 +118,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
     const bindProject = Effect.fn('desktop.bindProject')(function* (
       project: DesktopProject,
     ) {
-      const { workspace, release } = createProjectWorkspace(
+      const { post, terminals, release } = createProjectWorkspace(
         project,
         yield* terminalCwd(project.roots.workspace),
       );
@@ -187,7 +175,14 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       });
       const { bridge, snapshot } = gui;
       yield* Effect.forkScoped(
-        Stream.runForEach(snapshot.filesWritten, () => workspace.filesChanged),
+        // A tool's edits and a service task's files go straight to disk, past
+        // the editor's own write path, and the file tree caches its listing
+        // with no watcher behind it: each write tells it to list again.
+        Stream.runForEach(snapshot.filesWritten, () =>
+          Effect.sync(() =>
+            post({ command: DESKTOP_WORKSPACE_COMMANDS.FILES_CHANGED }),
+          ),
+        ),
         { startImmediately: true },
       );
       // Registered after the host requests, so a port's release (its map
@@ -201,7 +196,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         (attached) => attached.close,
       ).pipe(Effect.orDie);
       yield* Effect.addFinalizer(() => release);
-      return { bridge, port, workspace };
+      return { bridge, port, terminals };
     });
 
     const bind = Effect.fn('bind')(function* (project: DesktopProject) {
@@ -250,7 +245,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
               `Dropped a workspace request for closed project ${message.session}`,
             ).pipe(withLogChannel('desktop'));
           }
-          return binding.workspace.handle(message);
+          return binding.terminals.handle(message);
         },
       ),
     };
