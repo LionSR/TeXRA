@@ -71,7 +71,7 @@ export interface ChildRunsShape {
   readonly launchProcess: (
     launch: ProcessChildLaunch,
   ) => Effect.Effect<RunId, Error, ToolContext | RunServices>;
-  /** The run's input: what a tool sends it, and when it takes no more. */
+  /** The run's input: what a tool sends it. */
   readonly inbox: (runId: RunId) => Effect.Effect<RunInbox, Error>;
   /** Its records: whether the store still lists it, and its terminal
    *  result (null before it ends). */
