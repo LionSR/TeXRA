@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import { Effect, Schema } from 'effect';
 
 import { AppState, Settings } from '@texra-ai/worldline/plugins';
@@ -24,6 +22,8 @@ const INSTALL_ID_KEY = {
 export const readOrCreateInstallId = Effect.fn('UsageLogService.installId')(
   function* () {
     const state = yield* AppState;
-    return yield* Settings.stateOrCreate(state, INSTALL_ID_KEY, randomUUID);
+    return yield* Settings.stateOrCreate(state, INSTALL_ID_KEY, () =>
+      crypto.randomUUID(),
+    );
   },
 );

@@ -13,7 +13,6 @@
  */
 
 // Node imports
-import { randomUUID } from 'node:crypto';
 import * as nodeFs from 'node:fs/promises';
 import * as nodePath from 'node:path';
 
@@ -311,7 +310,7 @@ export const writeEditorText = Effect.fn('fsDurability.writeEditorText')(
       existing === null ? undefined : (yield* fs.stat(real)).mode & 0o7777;
     const staged = nodePath.join(
       nodePath.dirname(real),
-      `.${nodePath.basename(real)}.${randomUUID()}.tmp`,
+      `.${nodePath.basename(real)}.${crypto.randomUUID()}.tmp`,
     );
 
     yield* fs

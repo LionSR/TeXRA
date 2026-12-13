@@ -16,7 +16,6 @@
  * kept beyond the attachments themselves, and a call's answer reaches the
  * run's history only through the tool result that used it.
  */
-import { randomUUID } from 'node:crypto';
 import { type PresentationEventHandlers } from '@texra-ai/worldline/host';
 import { isPathWithin } from '@texra-ai/worldline/node';
 
@@ -315,7 +314,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
     reply?: Window['reply'],
   ) {
     const window: Window = {
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       key: session.roots.storage,
       project: projectOf(session),
       capabilities: new Set(capabilities),

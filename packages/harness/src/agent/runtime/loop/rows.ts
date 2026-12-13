@@ -8,8 +8,6 @@
  * and failures) is applied from that row and never restated here.
  */
 
-import { randomUUID } from 'node:crypto';
-
 import { Effect, ScopedRef } from 'effect';
 
 import {
@@ -145,7 +143,7 @@ export const handedDown = Effect.fn('rows.handedDown')(function* (
     aggregateId: runId,
     payload: {
       kind: 'handed-down',
-      responseId: randomUUID(),
+      responseId: crypto.randomUUID(),
       call: facts,
       argumentsText,
     },
