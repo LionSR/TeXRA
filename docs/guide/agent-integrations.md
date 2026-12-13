@@ -58,7 +58,7 @@ TeXRA spawns each CLI binary directly in the same environment as the extension h
 
 | Setting              | Options                                                      | Default       | What it controls                                                                                                                                                                       |
 | -------------------- | ------------------------------------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Model**            | the current OpenAI models your ChatGPT plan can use in Codex | `GPT-6.1 Sol` | Which model Codex runs.                                                                                                                                                                |
+| **Model**            | the current OpenAI models your ChatGPT plan can use in Codex | `GPT-6.2 Sol` | Which model Codex runs.                                                                                                                                                                |
 | **Reasoning effort** | `Low`, `Medium`, `High`, `Extra high`, `Maximum`             | `Medium`      | Reasoning effort level for Codex. If the model or installed Codex version does not support the selected level, the nearest supported level is used; older installs support up to High. |
 
 Providers, MCP servers, and custom instructions come from Codex's own `~/.codex/config.toml`.

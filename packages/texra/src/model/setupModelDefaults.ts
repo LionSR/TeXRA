@@ -1,4 +1,11 @@
+// Third-party imports
 import type { ApiKeyProviderId, ModelRef } from '@texra-ai/llm';
+
+// Local imports - model defaults
+import {
+  DEFAULT_AGENT_MODEL,
+  CLI_CHEAP_START_MODEL,
+} from '@texra/model/curatedModels';
 
 /**
  * Provider-specific models the setup assistant can use when that provider is
@@ -12,15 +19,15 @@ import type { ApiKeyProviderId, ModelRef } from '@texra-ai/llm';
 export const SETUP_MODEL_BY_PROVIDER: Readonly<
   Record<ApiKeyProviderId, ModelRef>
 > = Object.freeze({
-  openai: 'openai/gpt-6.1-sol',
+  openai: DEFAULT_AGENT_MODEL,
   anthropic: 'anthropic/claude-opus-5-5',
   google: 'google/gemini-4-neon',
   xai: 'xai/grok-4.7',
-  deepseek: 'deepseek/deepseek-v4-pro',
+  deepseek: CLI_CHEAP_START_MODEL,
   moonshot: 'moonshot/kimi-k3.1-pro',
   dashscope: 'dashscope/qwen4-max',
-  minimax: 'minimax/MiniMax-M3',
-  glm: 'glm/glm-5.3',
+  minimax: 'minimax/MiniMax-M4',
+  glm: 'glm/glm-5.4',
   meta: 'meta/muse-spark-1.3',
   kimiCode: 'moonshot/kimi-k3.1-pro',
 });

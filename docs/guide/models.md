@@ -49,8 +49,8 @@ TeXRA's reasoning-effort selector maps to Anthropic's effort levels automaticall
 | `openai/gpt-6.3-astra` | Persistent reasoning and audio     | $$$$ | Fast  |
 | `openai/gpt-6.2-astra` | Complex tasks, 1M context          | $$$$ | Fast  |
 | `openai/gpt-6-astra`   | Flagship (API & Codex), 1M context | $$$$ | Fast  |
-| `openai/gpt-6.2-sol`   | Latest agentic coding, 1M context  | $$$  | Fast  |
-| `openai/gpt-6.1-sol`   | Agentic coding (default & Codex)   | $$$  | Fast  |
+| `openai/gpt-6.2-sol`   | Agentic coding (default & Codex)   | $$$  | Fast  |
+| `openai/gpt-6.1-sol`   | Previous Sol, 1M context           | $$$  | Fast  |
 | `openai/gpt-6.1-terra` | Lower-cost reasoning               | $$   | Fast  |
 | `openai/gpt-6-luna`    | Budget reasoning                   | $    | Fast  |
 
@@ -62,7 +62,7 @@ For [persistent reasoning](https://developers.openai.com/api/docs/guides/persist
 
 GPT-6.2 Astra (`openai/gpt-6.2-astra`, $8 / $40 per 1M tokens) and GPT-6 Astra (`openai/gpt-6-astra`, $10 / $50) are OpenAI's flagship models for complex end-to-end tasks; both support reasoning effort up to `@max`. GPT-6 Astra is also available in Codex for Pro, Enterprise, and Business Premium subscribers. Note the long-context pricing across the GPT-6 series: prompts above 272K input tokens bill at 2x input/cache and 1.5x output for the full request.
 
-GPT-6.2 Sol (`openai/gpt-6.2-sol`, $2 / $10), GPT-6.1 Sol (`openai/gpt-6.1-sol`, $2 / $10), GPT-6.1 Terra (`openai/gpt-6.1-terra`, $1 / $5), and GPT-6 Luna (`openai/gpt-6-luna`, $0.10 / $0.50) provide faster, lower-cost tiers with reasoning effort up to `@max` and the same 272K long-context threshold. `openai/gpt-6.1-sol` is the default model in VS Code and the desktop app (the CLI defaults to `deepseek/deepseek-v4-pro`) and the default for the [Codex integration](./agent-integrations.md#openai-codex).
+GPT-6.2 Sol (`openai/gpt-6.2-sol`, $2 / $10), GPT-6.1 Sol (`openai/gpt-6.1-sol`, $2 / $10), GPT-6.1 Terra (`openai/gpt-6.1-terra`, $1 / $5), and GPT-6 Luna (`openai/gpt-6-luna`, $0.10 / $0.50) provide faster, lower-cost tiers with reasoning effort up to `@max` and the same 272K long-context threshold. `openai/gpt-6.2-sol` is the default model in VS Code and the desktop app (the CLI defaults to `deepseek/deepseek-v4-pro`) and the default for the [Codex integration](./agent-integrations.md#openai-codex).
 
 **Pro mode.** Add `+pro` to a supported GPT model (for example `openai/gpt-6.1-sol+pro`) to run it in the Responses API's pro reasoning mode, billed at standard token rates
 rather than a premium tier, for complex planning and long-horizon tasks.
@@ -216,7 +216,7 @@ above what your plan allows fails and triggers compaction recovery.
 
 ## Customizing the model list
 
-Choose which models appear in the model picker from **Settings → Models → Models**: toggle them on or off per provider (this selection is stored in TeXRA's user-wide state rather than a settings file and applies across the extension, desktop app, CLI `/model`, and assistant delegation). With ChatGPT subscription routing enabled, TeXRA shows the models listed for your signed-in account that this build supports. If OpenAI’s model list is temporarily unavailable, TeXRA uses its bundled catalog. [OpenAI account model discovery](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
+Choose which models appear in the model picker from **Settings → Models → Models**: toggle them on or off per provider (this selection is stored in TeXRA's user-wide state rather than a settings file and applies across the extension, desktop app, CLI `/model`, and assistant delegation). Qwen models are off by default. For models routed through ChatGPT, the picker shows only enabled models listed for your signed-in account. If OpenAI’s model list is temporarily unavailable, TeXRA uses its bundled catalog. [OpenAI account model discovery](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
 
 In the CLI TUI, run `/model` after a chat starts to see the models your current credentials can run. Mid-session switching is limited to models that share the active model's provider family; other entries are shown disabled with a reason, and the switch takes effect after the current response finishes. To change family, start a new chat with `--model`.
 
