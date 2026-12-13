@@ -12,32 +12,17 @@ rendering code; and infrastructure or provider knowledge the app writes
 beside a lower layer's owner. Each candidate was checked against
 `.agents/docs/refuted-candidates.json` and the earlier notes.
 
-The PR that adds this note lands nine findings, one commit each. Their
+The PR that adds this note lands seven findings, one commit each. Their
 theme: a status surface, a sibling tool or another host already answers
 the question through a lower layer's owner, and one site answered it
 again, differently.
 
-- **A LaTeX tool runs where its probe finds it.** `probeCommand`
-  (`packages/texra/src/utils/system/toolChecks.ts`) falls back to
-  `findCommand` (`packages/texra/src/utils/system/binaryResolver.ts`: a
-  TeX Live `.pl` script, a `kpsewhich` hit, a Windows build under another
-  name) and reports the tool installed; `runTool` spawned the bare name
-  alone. A tool only the fallback finds showed as installed on the doctor,
-  the setup assistant, the settings tab and the banner, and failed every
-  run with "did not finish", which is not the `ToolMissing` the pdflatex
-  fallback in `packages/texra/src/latex/texTools.ts` waits for. `runTool`
-  launches what `findCommand` answers when the name does not start, and a
-  tool found nowhere is missing with no second probe.
 - **The extension checks its resources root.** The desktop and the
   terminal call `checkResourcesPath`
   (`packages/texra/src/controllers/texraProcessLayer.ts`) before building
   the process layer; `packages/extension/src/extension.ts` passed its path
   unchecked, so a bundle without `resources/` failed at the first skill or
   plugin read instead of at activation, by its path.
-- **The desktop terminal's home directory is `homeDirectory`'s**
-  (`packages/desktop/src/main/desktopProjectBindings.ts`). It read
-  `os.homedir()` itself and took an empty string as a home. The 2026-12-08
-  note listed this site as taken by #15425, which did not touch it.
 - **The settings view opens a folder as the window does.** The settings
   bindings' `revealPath` is `openDirectory`
   (`packages/texra/src/controllers/settingsView/settingsHostBindings.ts`),
@@ -116,6 +101,12 @@ again, differently.
    2026-12-11 note and items 1, 3 and 4 of the 2026-12-10 note stand.
 
 ## Checked and left
+
+- **Two findings this run verified are in PRs opened the same morning**
+  and were dropped here: `runTool` launching what `findCommand` answers
+  (#15483; a tool only the probe's fallback found showed as installed and
+  failed every run) and the desktop terminal's home directory read through
+  the harness (#15484).
 
 - **The harness's import direction**: `scripts/check-import-boundaries.mjs`
   holds, and no `shared/` module reads `agent/`. `processExit`
