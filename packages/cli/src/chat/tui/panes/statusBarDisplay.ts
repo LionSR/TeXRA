@@ -3,10 +3,8 @@ import stringWidth from 'string-width';
 import {
   runBypasses,
   type ContextStateData,
-  type TokenUsageStats,
   type UsageRoute,
   formatCompactDuration,
-  formatCompactTokenCount,
   formatCostUsd,
   formatResultCount,
 } from '@texra-ai/worldline/schemas';
@@ -216,25 +214,15 @@ function subscriptionQuotaSegment(
   };
 }
 
-// The gauge renders `RunView.context` — the run's own reading of the window it
-// served the last response under, which is the only value that stays right
-// across subscription caps and compaction. The `usage` fallback covers the
-// pre-first-response window, where the run has reported no occupancy yet: show
-// the input-token count bare rather than substituting a registry window the run
-// may never have used.
-function formatUsage(
+// The gauge renders `RunView.context`, the run's own reading of the window it
+// served the last response under, which stays right across subscription caps
+// and compaction. Before the first response there is no reading and no
+// segment: the run's billed tokens (a description call's, say) are not
+// context, and the task's cost already reports them.
+function contextGaugeSegment(
   contextState: ContextStateData | undefined,
-  usage: TokenUsageStats | undefined,
 ): StatusBarSegment | undefined {
-  if (!contextState) {
-    const reported = usage?.inputTokens ?? 0;
-    if (reported <= 0) return undefined;
-    return {
-      text: formatCompactTokenCount(reported),
-      dim: true,
-      slot: 'usage',
-    };
-  }
+  if (!contextState) return undefined;
 
   // Occupancy is the run's `contextTokens` (the last response's input plus
   // output, then an estimate of what was added since), carried in the wire
@@ -621,7 +609,7 @@ export function buildStatusBarDisplay(
       run?.parentId == null
         ? undefined
         : { text: run.label, dim: true, slot: 'location' },
-      formatUsage(run?.context ?? undefined, run?.usage),
+      contextGaugeSegment(run?.context ?? undefined),
       taskCostSegment(run, view),
       queuedCount > 0
         ? {
