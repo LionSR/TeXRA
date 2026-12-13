@@ -239,12 +239,16 @@ const formatPluginShow = Effect.fn('formatPluginShow')(function* (
   return [
     listed,
     plugin.hooks.length === 0 ? '  hooks: none' : '  hooks:',
-    ...hooks.map((line) => `    ${line}`),
+    // A hook's command is the plugin's text, shown to be read: its control
+    // characters are written out, as the trust review writes them.
+    ...hooks.map((line) => `    ${visibleControlText(line)}`),
     ...(plugin.unsupportedHooks.length === 0
       ? []
       : [
           '  unsupported hooks (not run):',
-          ...plugin.unsupportedHooks.map((line) => `    ${line}`),
+          ...plugin.unsupportedHooks.map(
+            (line) => `    ${visibleControlText(line)}`,
+          ),
         ]),
   ].join('\n');
 });
@@ -358,7 +362,7 @@ const pluginUpdateCommand = cliCommand('update', {
             text:
               updates.length === 0
                 ? 'No plugins installed.'
-                : updates.map(formatPluginUpdate).join('\n'),
+                : safeTerminalText(updates.map(formatPluginUpdate).join('\n')),
           }),
         ),
       ),
