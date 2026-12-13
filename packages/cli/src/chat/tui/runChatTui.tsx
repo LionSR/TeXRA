@@ -168,10 +168,10 @@ export async function runChat(
       // Without a usable credential the chat still opens: the "Connect a
       // model" panel takes the first foreground slot, and model resolution
       // waits for the connection instead of ending the process.
-      const credential = yield* checkModelConnection(services);
+      const credential = yield* checkModelConnection(services.roots);
       if (credential.notice) startupNotices.push(credential.notice);
       const defaults = resolveChatDefaults({
-        stores: services,
+        stores: services.roots,
         modelOverride: initialResume?.config.model ?? init.modelOverride,
         envModel: context.envModel,
       });
@@ -186,7 +186,7 @@ export async function runChat(
           : chatOf(resumed);
       const modelSelectionExit = yield* Effect.exit(
         credential.ready
-          ? selectCliRunnableModel([defaults], { stores: services })
+          ? selectCliRunnableModel([defaults], { stores: services.roots })
           : Effect.succeed({ model: defaults.model, notice: undefined }),
       );
       if (Exit.isFailure(modelSelectionExit)) {
@@ -430,7 +430,7 @@ export async function runChat(
     chat,
     untilShutdown,
     cwd: context.cwd,
-    stores: services,
+    stores: services.roots,
     runtime,
     approvalPolicy: () => chatPolicy,
     draft,
@@ -475,7 +475,7 @@ export async function runChat(
     cliContext: context,
     session,
     runSession,
-    stores: services,
+    stores: services.roots,
     chat,
     // The exit controller is built after Ink mounts; `/exit` runs later.
     requestInputExit: () => void exitController.exit(),
@@ -487,7 +487,9 @@ export async function runChat(
     activateSkill: chatController.activateSkill,
     getModelSwitchDisabledReason,
   };
-  chat.fork(followModelConnection(services, defaults.reason, modelConnection));
+  chat.fork(
+    followModelConnection(services.roots, defaults.reason, modelConnection),
+  );
 
   // Ink owns the terminal from here: a diagnostic line would land inside
   // the frame it redraws, so the chat's diagnostics go nowhere.

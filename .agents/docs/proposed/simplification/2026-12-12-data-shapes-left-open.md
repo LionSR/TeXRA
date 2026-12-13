@@ -44,6 +44,10 @@ wanted and would pass `services.roots`.
 
 Not taken: five lines for twenty edited call sites.
 
+Landed 2026-12-13: `CliPlatformServices` carries the stores once, as
+`roots`; the eighteen sites pass `services.roots`, and
+`checkModelConnection` takes the stores as `followModelConnection` does.
+
 ## 4. `processFacts` passes through five holders
 
 `packages/cli/src/chat/tui/panes/staticTranscriptRing.ts`: the chat's

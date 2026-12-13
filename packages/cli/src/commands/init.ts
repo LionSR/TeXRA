@@ -133,7 +133,7 @@ const runInit = Effect.fn('runInit')(function* (
 
   // The default is the model a launch with nothing configured takes, so
   // accepting it changes no run.
-  const { decision, rows: models } = yield* chooseLaunchModel(services, [
+  const { decision, rows: models } = yield* chooseLaunchModel(services.roots, [
     CLI_DEFAULT_MODEL_CANDIDATE,
   ]);
   const defaultModel = decision?.model ?? CLI_DEFAULT_MODEL_CANDIDATE.model;

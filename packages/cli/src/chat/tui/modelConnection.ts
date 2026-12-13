@@ -17,7 +17,6 @@ import {
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import type { CliPlatformServices } from '@cli/runtime/platform/initPlatform';
 import { hasUsableSetupCredential } from '@texra/model/setupCredentialAccess';
 
 import {
@@ -77,8 +76,8 @@ export function makeModelConnection(
  * notice, and the chat's model is resolved when a run asks for it.
  */
 export const checkModelConnection = Effect.fn('checkModelConnection')(
-  function* (services: CliPlatformServices) {
-    const probe = yield* Effect.result(hasUsableSetupCredential(services));
+  function* (stores: SettingsStores) {
+    const probe = yield* Effect.result(hasUsableSetupCredential(stores));
     if (probe._tag === 'Failure') {
       yield* Effect.logWarning(
         `Setup credential check failed: ${probe.failure.message}`,
