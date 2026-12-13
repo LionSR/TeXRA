@@ -41,7 +41,6 @@ import {
 
 import { childAnswer } from './toolRowSections';
 import type { ToolRow as AppliedToolRow, TranscriptRow } from './transcriptRow';
-import { transcriptTimeline } from './transcriptTimeline';
 
 /** A child call's plugin agent or program as the card shows it. */
 const nameOf = (input: Readonly<Record<string, unknown>>): string | undefined =>
@@ -197,16 +196,12 @@ function statusOf(
 
 function callView(
   row: ToolRow,
-  run: RunView,
+  child: RunView | undefined,
   view: Pick<SessionView, 'runs' | 'requests'>,
 ): ScriptCallView {
   const toolName = row.log.toolName.trim();
   const agent = childRunOf(toolName) !== undefined;
   const input = Predicate.isObject(row.log.input) ? row.log.input : {};
-  // The newest child this card launched: a re-run attempt launches its own.
-  const child = childRuns(view, run).findLast(
-    (candidate) => candidate.launch?.card === row.id,
-  );
   const status = statusOf(row, agent, child);
   const asking = child === undefined ? undefined : askingRun(view, child);
   const request =
@@ -296,6 +291,13 @@ export function isScriptCall(row: ReadonlyDeep<TranscriptRow>): row is Extract<
   return row.kind === 'tool' && row.stageId !== undefined;
 }
 
+/** The script calls a launch can name, in issue order. */
+function scriptCards(run: RunView) {
+  return new Map(
+    run.transcript.rows.filter(isScriptCall).map((row) => [row.id, row]),
+  );
+}
+
 /**
  * The runs `run` launched that are not a script's calls: what its dispatch
  * card lists (a direct `agent` call that detached, a background script's
@@ -306,12 +308,10 @@ export function dispatchedChildren<Run extends RunView>(
   run: Run,
   view: { readonly runs: ReadonlyMap<RunId, Run> },
 ): Run[] {
-  const scriptCards = new Set(
-    run.transcript.rows.filter(isScriptCall).map((row) => row.id),
-  );
+  if (run.childIds.length === 0) return [];
+  const cards = scriptCards(run);
   return childRuns(view, run).filter(
-    (child) =>
-      child.launch?.card == null || !scriptCards.has(child.launch.card),
+    (child) => child.launch?.card == null || !cards.has(child.launch.card),
   );
 }
 
@@ -324,19 +324,30 @@ export function scriptStages(
   run: RunView,
   view: Pick<SessionView, 'runs' | 'requests'>,
 ): ScriptStageView[] {
-  return transcriptTimeline(run.transcript).flatMap((entry) => {
-    if (entry.kind !== 'stage') return [];
-    const { stage } = entry;
-    const calls = entry.rows
-      .filter(isScriptCall)
-      .map((row) => callView(row, run, view));
-    if (calls.length === 0) return [];
-    const cards = new Set(calls.map((call) => call.id));
-    let costUsd = 0;
-    for (const child of childRuns(view, run)) {
-      if (child.launch?.card != null && cards.has(child.launch.card))
-        costUsd += child.treeUsage.cost;
-    }
+  const { stages } = run.transcript;
+  if (stages.length === 0) return [];
+  const cards = scriptCards(run);
+  const byStage = Map.groupBy(cards.values(), (row) => row.stageId);
+  // A retry launches another child. The card shows the last matching
+  // child, while the stage pays for all attempts in the view's order.
+  const childByCard = new Map<string, RunView>();
+  const costs = new Map<string, number>();
+  for (const child of childRuns(view, run)) {
+    const id = child.launch?.card;
+    const card = id == null ? undefined : cards.get(id);
+    if (!card) continue;
+    childByCard.set(card.id, child);
+    costs.set(
+      card.stageId,
+      (costs.get(card.stageId) ?? 0) + child.treeUsage.cost,
+    );
+  }
+  return stages.flatMap((stage) => {
+    const rows = byStage.get(stage.id);
+    if (!rows) return [];
+    const calls = rows.map((row) =>
+      callView(row, childByCard.get(row.id), view),
+    );
     return [
       {
         id: stage.id,
@@ -348,7 +359,7 @@ export function scriptStages(
           (call) => childRunOf(call.toolName) !== undefined,
         ),
         needsYou: Arr.countBy(calls, (call) => call.detail?.kind === 'request'),
-        costUsd,
+        costUsd: costs.get(stage.id) ?? 0,
       },
     ];
   });
