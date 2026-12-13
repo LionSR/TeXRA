@@ -30,17 +30,16 @@ import {
   viewDiagnosticsLayer,
   withForkFailureReporting,
   type TranscriptInterest,
+  type SessionSubscription,
 } from '@texra-ai/worldline/transcript';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
-  readsOf,
   ServerEnvelopeSchema,
   SessionRpcs,
   type HostOutcome,
   type HostSurfaceAction,
   type SessionWire,
-  type Subscribe,
 } from '@texra/shared/session/sessionFrames';
 import type { SurfaceAction } from '@texra/shared/session/surface';
 import { toSignal, type StreamSignal } from '@texra/shared/signals';
@@ -70,10 +69,10 @@ export interface WebviewTransport {
   /** One message from the host's session channel. */
   receive(data: unknown): void;
   /** Open (or reuse) a session's graph. */
-  open(session: string): WebviewSession;
+  open(session: string, selected: RunId | null): WebviewSession;
   /** Name the transcripts the session's view holds; the view asks the host
    *  again from where it stands. */
-  subscribe(session: string, aggregates: Subscribe['aggregates']): void;
+  subscribe(session: string, selected: RunId | null): void;
   /** One runtime command, answered with its outcome. Run it with
    *  {@link run}: closing the session interrupts it. */
   runtimeRequest(message: {
@@ -192,14 +191,8 @@ export function installWebviewTransport(
   /** A frame the host sent malformed loses its events until the view
    *  reopens: said on the surface's notice, and the read ends. */
   const framesOf =
-    (key: string, client: SessionClient) =>
-    (
-      aggregates: Subscribe['aggregates'],
-      cursor: Subscribe['cursor'],
-      debug: boolean,
-    ) =>
-      client['session.frames']({ aggregates, cursor, debug }).pipe(
-        readsOf,
+    (key: string, client: SessionClient) => (subscribe: SessionSubscription) =>
+      client['session.frames'](subscribe).pipe(
         Stream.catchCause((cause) => {
           // Ended either way, and never the view's updates with it; only a
           // failure is the host's defect, not the host ending the call (its
@@ -231,7 +224,7 @@ export function installWebviewTransport(
   return {
     runtime,
     receive,
-    open(key) {
+    open(key, selected) {
       const held = sessions.get(key);
       if (held) return held;
       const opened = runtime.runSync(
@@ -250,7 +243,7 @@ export function installWebviewTransport(
             Scope.provide(scope),
           );
           const shell = yield* view
-            .subscribe([])
+            .subscribe(transcriptAggregates(selected))
             .pipe(Effect.provideService(Scope.Scope, scope));
           yield* Effect.forkIn(
             client['session.actions']().pipe(
@@ -280,10 +273,10 @@ export function installWebviewTransport(
       sessions.set(key, session);
       return session;
     },
-    subscribe(key, aggregates) {
+    subscribe(key, selected) {
       const open = sessions.get(key);
       if (!open) throw new Error(`Session ${key} is not open`);
-      runtime.runFork(open.shell.set(aggregates));
+      runtime.runFork(open.shell.set(transcriptAggregates(selected)));
     },
     runtimeRequest: ({ session, request }) =>
       call(session, (client) => client['session.request']({ request })),
@@ -318,15 +311,8 @@ export function installWebviewTransport(
   };
 }
 
-/** The aggregate a surface names for a selected run: the
- *  run's own, from the seq the view retained for it. */
-export function transcriptAggregates(
-  view: SessionView,
-  runId: RunId | null,
-): Subscribe['aggregates'] {
-  if (runId === null) return [];
-  const run = view.runs.get(runId);
-  if (!run) return [];
-  const id = run.id;
-  return [{ id, fromSeq: view.transcriptSeq.get(id) ?? 0 }];
+function transcriptAggregates(
+  id: RunId | null,
+): SessionSubscription['aggregates'] {
+  return id === null ? [] : [{ id, fromSeq: 0 }];
 }

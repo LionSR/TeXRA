@@ -4,7 +4,7 @@
 
 ## Observing `SessionView` and formatting `TranscriptRow`s
 
-Every [`Run`](./harness/#run) exposes `run.view` (`Stream<SessionView>`), which subscribes to the run's transcript through completion. On a [`LocalSession`](./harness/#localsession), call `session.view.subscribe([{ id: runId, fromSeq: 0 }])` (a run's aggregate id is its `RunId`) for scoped transcript materialization or `session.view.read([runId])` for a cold snapshot (see [`06-views-and-transcript.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/06-views-and-transcript.ts)):
+Every [`Run`](./harness/#run) exposes `run.view` (`Stream<SessionView>`), which subscribes to the run's transcript through completion. On any [`Session`](./harness/#session), call `session.view.subscribe([{ id: runId, fromSeq: 0 }])` (a run's aggregate id is its `RunId`) for scoped transcript materialization or `session.view.read([runId])` for a cold snapshot (see [`06-views-and-transcript.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/06-views-and-transcript.ts)):
 
 ```ts
 import { Effect } from 'effect';
@@ -90,7 +90,7 @@ Run state is represented by three fields on `RunView`, computed by the reducer: 
 
 ## Cross-process synchronization (`RemoteSessionView`)
 
-In-process callers read `session.view.current()` and `session.view.changes`. Across an IPC boundary (VS Code webviews, Electron renderers), the host streams `session.view.watch(subscriptions, { cursor, debug })` (`Stream<readonly SessionViewInput[]>`) and the renderer feeds those batches into [`RemoteSessionView`](./harness/transcript#remotesessionview) via [`SessionInputs`](./harness/transcript#sessioninputs). Each input is one member of [`SessionViewInputSchema`](./harness/transcript#sessionviewinputschema):
+Readers of `session.view.current()` and `session.view.changes` use the handle from `session.view.subscribe` to replace their set with `handle.set(subscriptions)`. Forwarding inputs to another view leaves the host’s own set unchanged. Across an IPC boundary (VS Code webviews, Electron renderers), the host streams `session.view.watch({ aggregates, cursor, debug })` (`Stream<readonly SessionViewInput[]>`) and the renderer feeds those batches into [`RemoteSessionView`](./harness/transcript#remotesessionview) via [`SessionInputs`](./harness/transcript#sessioninputs). Each input is one member of [`SessionViewInputSchema`](./harness/transcript#sessionviewinputschema):
 
 - **`event`** inputs: one [`DisplayRow`](./harness/schemas#displayrow) each, in `commit` order ([`CommitOrdinalSchema`](./harness/transcript#commitordinalschema)).
 - **`chunk`** inputs: transient streaming deltas for active assistant, thinking, and tool rows.

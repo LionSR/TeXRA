@@ -4,7 +4,7 @@
  * derives nothing the session view already states; it keeps only what it last
  * printed.
  */
-import { Effect, Scope, ScopedRef, Stream } from 'effect';
+import { Effect, Scope, Stream } from 'effect';
 
 import {
   type RunId,
@@ -85,8 +85,7 @@ export const attachScriptPlainOutput = Effect.fn('attachScriptPlainOutput')(
           options.writeLine(collapseWhitespace(safeTerminalText(line)));
       }
     };
-    /** Holds the current subscription's interest; released with this scope. */
-    const interest = yield* ScopedRef.make<void>(() => undefined);
+    const interest = yield* session.view.subscribe([]);
     yield* Effect.forkScoped(
       Stream.runForEach(
         session.view.changes,
@@ -116,16 +115,8 @@ export const attachScriptPlainOutput = Effect.fn('attachScriptPlainOutput')(
           const key = scriptRuns.map((run) => run.id).join('\0');
           if (key !== subscribed) {
             subscribed = key;
-            // ScopedRef.set holds the new set before it lets the old one go,
-            // so no run printed in both leaves the session view in between.
-            yield* ScopedRef.set(
-              interest,
-              session.view.subscribe(
-                scriptRuns.map((run) => ({
-                  id: run.id,
-                  fromSeq: 0,
-                })),
-              ),
+            yield* interest.set(
+              scriptRuns.map(({ id }) => ({ id, fromSeq: 0 })),
             );
           }
           for (const run of scriptRuns) printRun(run, view);

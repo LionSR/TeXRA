@@ -8,7 +8,6 @@ import { Effect, type Scope, Stream } from 'effect';
 import {
   type RuntimeCommand,
   Rejected,
-  Unavailable,
   attentionOf,
   descendantRuns,
   type RunView,
@@ -71,21 +70,8 @@ export function followAttachedTask(
           ),
         ),
     });
-    const aggregate = task.runId;
-    let seen = false;
-    yield* Stream.runForEach(watchTask(client, task), (view) =>
-      Effect.suspend(() => {
-        const run = view.runs.get(task.runId);
-        // Gone: held once and dropped since (deleted), or its history read
-        // and no run in it.
-        if (run === undefined && (seen || view.transcriptSeq.has(aggregate)))
-          return Effect.fail(
-            new Unavailable({
-              runId: task.runId,
-              reason: 'The task is no longer in its project.',
-            }),
-          );
-        seen ||= run !== undefined;
+    yield* Stream.runForEach(watchTask(client, task), ({ run, view }) =>
+      Effect.sync(() => {
         const tree = new Set<string>(descendantRuns(view, task.runId));
         onLevel({
           run,
@@ -97,7 +83,6 @@ export function followAttachedTask(
             tree.has(request.runId),
           ),
         });
-        return Effect.void;
       }),
     );
   }).pipe(

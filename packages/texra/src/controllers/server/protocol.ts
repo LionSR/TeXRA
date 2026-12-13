@@ -5,11 +5,8 @@
  * embeds the engine. Every window is a client of it; the service owns
  * every task it starts.
  *
- * The payloads are the runtime's own wire schemas (the session channel's
- * `Subscribe` and `EventsFrame`, `RuntimeCommand`, `StartRequestSchema`,
- * `AgentConfig`), used as
- * they are; a procedure's error is the error class the handler fails with,
- * which the client receives as that class. The procedures:
+ * The procedures use the runtime's schemas. A client receives the error
+ * class its handler failed with.
  *
  * - `service.hello`: the handshake; a client compares `protocol` (the
  *   digest of the procedure shapes and project store format, {@link PROTOCOL})
@@ -17,9 +14,7 @@
  * - `service.stop`: stop now (`drain: false`), or stop taking new work and
  *   exit once the running tasks end (`drain: true`, the upgrade path).
  * - `tasks.list`: every task in every project this storage root holds.
- * - `task.watch`: a project's session feed (a stream of `EventsFrame`s)
- *   from a cursor, with the transcripts named, the frames the webview
- *   bridge already carries.
+ * - `task.watch`: a project's session feed, one view input per message.
  * - `task.request`: one `RuntimeCommand` (send, approve, stop, fork, a
  *   model switch, a pending tool edit's preview, …).
  * - `task.start` / `task.resume`: launch or continue a task in the service,
@@ -67,12 +62,11 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { RpcServerMessageSchema } from '@texra/shared/rpcOverMessages';
 import { RunStatusKeySchema } from '@texra/shared/session/runStatusKey';
-import { CommitOrdinalSchema } from '@texra-ai/worldline/transcript';
-
 import {
-  EventsFrameSchema,
-  SubscribeSchema,
-} from '@texra/shared/session/sessionFrames';
+  CommitOrdinalSchema,
+  SessionSubscriptionSchema,
+  SessionViewInputSchema,
+} from '@texra-ai/worldline/transcript';
 import { Internal } from '@texra/shared/session/bridgeErrors';
 import { ExpectedFileSchema } from '@texra/controllers/session/projectFileWrite';
 import {
@@ -229,8 +223,8 @@ export const TexraRpcs = RpcGroup.make(
   }),
   Rpc.make('task.watch', {
     // `workspace` names the project.
-    payload: { workspace, subscribe: SubscribeSchema },
-    success: EventsFrameSchema,
+    payload: { workspace, subscribe: SessionSubscriptionSchema },
+    success: SessionViewInputSchema,
     error: TaskFailed,
     stream: true,
   }),

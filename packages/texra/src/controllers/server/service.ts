@@ -3,9 +3,8 @@
  * from the session of the project it names, opened on first use through
  * the service's {@link ServiceProjects}; a task it starts or resumes is a
  * run of that session, on its own fiber, so a client that disconnects never
- * stops it. The feed a client watches is the session bridge's framer over
- * that session, one port per watch, and a request is the session's one
- * request handler.
+ * stops it. The service streams the inputs each client requests directly
+ * from the session.
  */
 
 import {
@@ -239,7 +238,7 @@ export const serviceHandlers = (
                 () => SubscriptionRef.update(control.watching, (n) => n - 1),
               );
               const session = yield* open(workspace);
-              return frameSubscription(session.view, subscribe);
+              return frameSubscription(session.view.watch(subscribe));
             }),
           ),
         'task.result': ({ workspace, runId, activation }) =>

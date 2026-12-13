@@ -192,7 +192,7 @@ export const sessionInputsLayer = Layer.effect(
     const text = yield* TextChunkSource;
     const roots = yield* SessionWorkspace;
     return {
-      read: (aggregates, fromCommit, previousDebug) =>
+      read: ({ aggregates, cursor: fromCommit, debug: previousDebug }) =>
         Stream.unwrap(
           Effect.gen(function* () {
             const debug = roots.config
@@ -227,7 +227,9 @@ export const sessionInputsLayer = Layer.effect(
               [
                 Stream.flattenTake(Stream.fromSubscription(wake)),
                 SubscriptionRef.changes(local.ref),
-                SubscriptionRef.changes(text.ref),
+                subscribed.size === 0
+                  ? Stream.empty
+                  : SubscriptionRef.changes(text.ref),
               ],
               { concurrency: 3 },
             );
@@ -295,7 +297,7 @@ export const sessionInputsLayer = Layer.effect(
                         )
                       : { events: [], state: [], damaged: [] };
                   const rows = [
-                    ...stored.events,
+                    ...stored.events.filter(wanted),
                     ...taken.flatMap(({ rows }) =>
                       rows.filter(
                         (row) => row.commit > readThrough && wanted(row),
@@ -325,6 +327,7 @@ export const sessionInputsLayer = Layer.effect(
                   const inputs: SessionViewInput[] = textChunks(
                     previous.text,
                     nextText,
+                    subscribed,
                   );
                   if (
                     changed.length > 0 ||
@@ -335,8 +338,7 @@ export const sessionInputsLayer = Layer.effect(
                     // reconciles existence but moves no cursor.
                     previous.first
                   ) {
-                    // Every nonempty batch needs its closing marker so the
-                    // webview decoder can release it as one complete read.
+                    // The marker closes the read on the service socket.
                     inputs.push({ _tag: 'drained', cursor, existence });
                   }
                   const batch: SessionViewInput[] = [
@@ -390,9 +392,14 @@ function reconcileExistence(
 /** The text each row gained since `held`, this reader's captured tail:
  *  only the appends since it, or the whole row when a replacement row
  *  started a new chain. */
-function textChunks(held: InflightText, next: InflightText): TextChunk[] {
+function textChunks(
+  held: InflightText,
+  next: InflightText,
+  subscribed: ReadonlySet<RunId>,
+): TextChunk[] {
   const chunks: TextChunk[] = [];
   for (const [runId, rows] of next) {
+    if (!subscribed.has(runId)) continue;
     const heldRows = held.get(runId);
     for (const [rowId, value] of rows) {
       const tail = heldRows?.get(rowId);

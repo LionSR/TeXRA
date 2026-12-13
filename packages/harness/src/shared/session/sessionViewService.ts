@@ -20,7 +20,6 @@ import {
   Cause,
   Context,
   Effect,
-  Equivalence,
   Exit,
   Fiber,
   Layer,
@@ -64,9 +63,6 @@ export class TranscriptSubscriptions extends Context.Service<
       const ref = yield* SubscriptionRef.make<
         readonly TranscriptSubscription[]
       >([]);
-      const sameInterest = Equivalence.Array<TranscriptSubscription>(
-        (left, right) => left.id === right.id && left.fromSeq === right.fromSeq,
-      );
       // One entry per subscriber, keyed by the token its scope holds.
       const ports = new Map<object, readonly TranscriptSubscription[]>();
       const write = (
@@ -84,11 +80,13 @@ export class TranscriptSubscriptions extends Context.Service<
               if (!held || entry.fromSeq < held.fromSeq)
                 byId.set(entry.id, entry);
             }
-          // Unchanged interest does not restart the underlying read.
-          const next = [...byId.values()];
-          return sameInterest(current, next)
+          // Reordering a set or releasing a duplicate interest needs no replay.
+          return current.length === byId.size &&
+            current.every(
+              ({ id, fromSeq }) => byId.get(id)?.fromSeq === fromSeq,
+            )
             ? Option.none()
-            : Option.some(next);
+            : Option.some([...byId.values()]);
         });
       return {
         ref,
@@ -107,7 +105,7 @@ export class SessionViewService extends Context.Service<
   {
     readonly ref: SubscriptionRef.SubscriptionRef<SessionView>;
     /**
-     * `ref` as a level stream: the current view on subscribe, then every
+     * From the first complete replay: the current view on subscribe, then every
      * later one, ending as the update fiber does. A reader waiting on a view
      * that will never be published must not wait forever: the stream dies
      * with the fiber's defect, and ends when the graph closes under it.
@@ -123,22 +121,23 @@ export class SessionViewService extends Context.Service<
       // Each replay begins with the process reader's sampled verbosity. The
       // transport carries that same policy to the webview's view.
       const updater = makeSessionViewUpdater();
-      const ref = yield* SubscriptionRef.make(updater.current());
+      const initial = updater.current();
+      const ref = yield* SubscriptionRef.make(initial);
       const updating = yield* Effect.forkScoped(
         SubscriptionRef.changes(subscriptions.ref).pipe(
           Stream.switchMap((set) =>
             Stream.unwrap(
               SubscriptionRef.get(ref).pipe(
                 Effect.map((view) =>
-                  inputs.read(
-                    set.map((entry) => ({
+                  inputs.read({
+                    aggregates: set.map((entry) => ({
                       ...entry,
                       fromSeq:
                         view.transcriptSeq.get(entry.id) ?? entry.fromSeq,
                     })),
-                    view.cursor,
-                    view.debug,
-                  ),
+                    cursor: view.cursor,
+                    debug: view.debug,
+                  }),
                 ),
               ),
             ),
@@ -161,6 +160,9 @@ export class SessionViewService extends Context.Service<
       // every reader of `changes` at the boundary that named it once above;
       // the graph closing, an interrupt, ends them cleanly.
       const changes = SubscriptionRef.changes(ref).pipe(
+        // The first complete replay is the baseline. Comparing it to the
+        // empty placeholder would announce every past completion as new.
+        Stream.dropWhile((view) => view === initial),
         Stream.interruptWhen(
           Effect.flatMap(Fiber.await(updating), (exit) =>
             Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
@@ -248,14 +250,11 @@ export const makeSessionViewAccess = Effect.fn(
     run: (runId) => SubscriptionRef.getUnsafe(ref).runs.get(runId),
     read: (runIds) =>
       inputs
-        .read(
-          runIds.map((id) => ({
-            id: id,
-            fromSeq: 0,
-          })),
-          0,
-          false,
-        )
+        .read({
+          aggregates: runIds.map((id) => ({ id, fromSeq: 0 })),
+          cursor: 0,
+          debug: false,
+        })
         .pipe(
           Stream.runHead,
           Effect.flatMap(

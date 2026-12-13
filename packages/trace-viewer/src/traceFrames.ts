@@ -1,9 +1,9 @@
 /**
  * An exported trace answered through the live reader's own vocabulary: the document already IS the run aggregate's
  * display events, so this file only splits them into the two reads a
- * `Subscribe` is answered with — the cold listing, and the named aggregate's
+ * `SessionSubscription` is answered with — the cold listing, and the named aggregate's
  * history. No synthetic envelope and no reconstruction: the export authored
- * the rows (`assembleTrace`). The document is immutable, so every `Subscribe`
+ * the rows (`assembleTrace`). The document is immutable, so every `SessionSubscription`
  * is answered from these rows in full.
  */
 import {
@@ -19,9 +19,9 @@ import {
   type HostSnapshot,
 } from '@texra/shared/session/hostSnapshot';
 import type {
-  EventsFrame,
-  Subscribe,
-} from '@texra/shared/session/sessionFrames';
+  SessionSubscription,
+  SessionViewInput,
+} from '@texra-ai/worldline/transcript';
 
 /** One position of the run's loop: the row the scrubber cuts the trace at. */
 export type TracePosition = Extract<DisplayRow, { type: 'run.position' }>;
@@ -60,7 +60,7 @@ export function traceHost(trace: TraceDocument): HostSnapshot {
 }
 
 /**
- * The one frame that answers a `Subscribe` over an exported trace: the
+ * The one frame that answers a `SessionSubscription` over an exported trace: the
  * listing facts, the whole aggregate when the subscriber named the run, the
  * marker, an empty local snapshot. The trace's host snapshot is its own
  * message ({@link traceHost}). A trace has no tail.
@@ -78,9 +78,9 @@ export function traceHost(trace: TraceDocument): HostSnapshot {
  */
 export function traceFrame(
   trace: TraceDocument,
-  subscribe: Subscribe,
+  subscribe: SessionSubscription,
   cut: number | null = null,
-): EventsFrame {
+): readonly SessionViewInput[] {
   const events =
     cut === null
       ? trace.events
@@ -92,20 +92,17 @@ export function traceFrame(
   const checkedAggregateIds = [
     ...new Set(listing.flatMap(referencedAggregates)),
   ];
-  return {
-    cursor: events.at(-1)?.commit ?? 0,
-    inputs: replayInputs({
-      debug: subscribe.debug,
-      // Nothing of an exported trace runs here.
-      runsHere: [],
-      listing,
-      subscriptions: subscribe.aggregates,
-      aggregateRows: named ? events : [],
-      existence: {
-        checkedAggregateIds,
-        present: checkedAggregateIds,
-        unreadable: [],
-      },
-    }),
-  };
+  return replayInputs({
+    debug: subscribe.debug,
+    // Nothing of an exported trace runs here.
+    runsHere: [],
+    listing,
+    subscriptions: subscribe.aggregates,
+    aggregateRows: named ? events : [],
+    existence: {
+      checkedAggregateIds,
+      present: checkedAggregateIds,
+      unreadable: [],
+    },
+  });
 }

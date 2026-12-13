@@ -22,7 +22,7 @@ import type {
   RequestDecision,
   RunEnd,
   RunId,
-  TranscriptSubscription,
+  SessionSubscription,
 } from '@shared/schemas';
 import type {
   DatabaseReadFailed,
@@ -36,6 +36,7 @@ import type {
   StartRequestSchema,
 } from '@shared/session/runtimeRequest';
 import type { PendingRequest, SessionView } from '@shared/session/sessionView';
+import type { SubscribeTranscripts } from '@shared/session/sessionViewAccess';
 import type { HostSkillOptions } from '@skills/skillSources';
 import type { Plugin } from '@tools/plugins';
 import type { Effect, Stream, Scope, SubscriptionRef } from 'effect';
@@ -147,14 +148,13 @@ export interface Session {
     readonly current: () => SessionView;
     /** Every new snapshot, as the session changes. */
     readonly changes: Stream.Stream<SessionView>;
-    /**
-     * What a remote reader needs to build the view itself: a full replay of
-     * the runs `set` names, then every change after `from.cursor`. Those
-     * runs' transcripts stay up to date while the stream is read.
-     */
+    /** Keep the named transcripts in this view for the caller's scope.
+     *  The handle replaces this caller's set without disturbing other readers. */
+    readonly subscribe: SubscribeTranscripts;
+    /** A separate reader's inputs. Replay the named transcripts and send
+     *  subsequent changes from its cursor, without changing this view. */
     readonly watch: (
-      set: readonly TranscriptSubscription[],
-      from: { readonly cursor: CommitOrdinal; readonly debug: boolean },
+      subscription: SessionSubscription,
     ) => Stream.Stream<readonly SessionViewInput[]>;
     /** A one-off snapshot built from the store: every run's summary, and
      *  the full transcript of the runs named. */
@@ -227,11 +227,6 @@ export interface LocalSession extends Session {
    *  fresh; tell the person once. */
   readonly storeMovedAside: SessionStoreMovedAside | null;
   readonly view: Session['view'] & {
-    /** Keep the transcripts of the runs `set` names in the view until the
-     *  caller's scope closes. */
-    readonly subscribe: (
-      set: readonly TranscriptSubscription[],
-    ) => Effect.Effect<void, never, Scope.Scope>;
     /** The position of the store's latest write. Pass it to
      *  {@link events} to see only what is written from now on. */
     readonly head: () => CommitOrdinal;
