@@ -161,9 +161,13 @@ export interface RunCallShape {
  */
 export const noLaterTurn = (
   run: Pick<ToolRun, 'toolPolicy' | 'entry'>,
-): boolean =>
-  run.toolPolicy.stopAfterCycle === true &&
-  (run.entry.parent === null || run.entry.awaited);
+): boolean => {
+  const { parent } = run.entry.start;
+  return (
+    run.toolPolicy.stopAfterCycle === true &&
+    (parent === null || parent.call?.awaited === true)
+  );
+};
 
 /** The current call's place in its run, which the run loop provides beside
  *  each call. */

@@ -53,10 +53,10 @@ const CHANNEL = 'executeAgent';
 export interface ExecuteAgentOptions {
   /** How the run is entered: fresh, with the registration its opening
    *  batch commits (the run is born with its opening or not at all), or
-   *  resumed, from the facts its resume read: its parent as its rows hold
-   *  it (less one the store no longer lists) and its `run.start`. What the
-   *  run is and whether it takes messages follow from its config and its
-   *  place, so a launch site's registration leaves them out. */
+   *  resumed, from the `run.start` its resume read, less a parent the
+   *  store no longer lists. What the run is and whether it takes messages
+   *  follow from its config and its place, so a launch site's
+   *  registration leaves them out. */
   readonly entry:
     | {
         readonly kind: 'fresh';
@@ -67,8 +67,7 @@ export interface ExecuteAgentOptions {
       }
     | {
         readonly kind: 'resume';
-        readonly parentId: RunId | undefined;
-        readonly start: RunRows['start'];
+        readonly start: NonNullable<RunRows['start']>;
       };
   /** Run-scoped tools added to the agent without mutating the default registry. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
@@ -116,36 +115,31 @@ const enterRun = Effect.fn('enterRun')(function* (
   );
   const cwd = workingDirectory ?? (yield* SessionRoots).workspace;
   const { entry } = options;
-  const asked = entry.kind === 'fresh' ? entry.registration : null;
-  const parent =
-    (entry.kind === 'fresh' ? asked?.parent?.id : entry.parentId) ?? null;
-  // A resumed run's `run.start`: whether its parent's call awaits it, and
-  // whether its launch let it take input.
-  const start = entry.kind === 'resume' ? entry.start : null;
-  // Whether the parent's call awaits the child: a fresh run's
-  // registration says; a resumed run's rows do.
-  const awaited =
-    asked !== null
-      ? asked.parent?.call?.awaited === true
-      : (start?.parent?.call?.awaited ?? false);
+  // A script's run (its call is its only turn) and a root its caller asks
+  // to end after one cycle.
+  const oneShot = runsScript(config) || options.stopAfterCycle === true;
+  // The run's `run.start` and how it opens: a fresh run's registration (a
+  // child takes a message as its resume, a one-shot root none), or a
+  // resume's activation of the start its rows hold.
+  const entered: Pick<RunLaunch['entry'], 'start' | 'opening'> =
+    entry.kind === 'resume'
+      ? { start: entry.start, opening: { kind: 'activate' } }
+      : yield* Effect.map(
+          registrationRows(runId, config, {
+            ...entry.registration,
+            identity: identityOf(config),
+            takesFollowUps: entry.registration.parent !== undefined || !oneShot,
+          }),
+          ({ rows, start }): Pick<RunLaunch['entry'], 'start' | 'opening'> => ({
+            start,
+            opening: { kind: 'register', rows, seed: entry.registration.seed },
+          }),
+        );
   // Whether the run ends after one cycle, decided once: every child does
-  // (a message to it is a resume), a script's run (its call is its only
-  // turn), a root its caller asks to, and a root launched to run once,
-  // which no message may reach, whoever resumes it.
+  // (a message to it is a resume), a one-shot run, and a root launched to
+  // run once, which no message may reach, whoever resumes it.
   const stopAfterCycle =
-    parent !== null ||
-    runsScript(config) ||
-    options.stopAfterCycle === true ||
-    start?.takesFollowUps === false;
-  const registration =
-    asked === null
-      ? null
-      : yield* registrationRows(runId, config, {
-          ...asked,
-          identity: identityOf(config),
-          // A child takes a message as its resume; a one-shot root none.
-          takesFollowUps: !stopAfterCycle || parent !== null,
-        });
+    entered.start.parent !== null || oneShot || !entered.start.takesFollowUps;
   let held: AgentEvent[] | null = [];
   const publish = (event: AgentEvent) => log.publish(runId, event);
   const buffer = (event: AgentEvent) =>
@@ -183,12 +177,7 @@ const enterRun = Effect.fn('enterRun')(function* (
     config,
     toolPolicy: { stopAfterCycle },
     logger,
-    entry: {
-      parent,
-      awaited,
-      fresh: registration === null ? null : { registration, seed: asked?.seed },
-      enter,
-    },
+    entry: { ...entered, enter },
   };
   return launch;
 });
@@ -246,7 +235,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   // Said as the launch opens, before the model binds: a host's e2e reads
   // the service's log for it, and a launch refused for want of a key
   // still names the run it was asked for.
-  if (launch.entry.fresh !== null)
+  if (launch.entry.opening.kind === 'register')
     yield* Effect.logInfo(`Starting run (runId: ${runId})`).pipe(
       Effect.annotateLogs({
         data: {
@@ -300,21 +289,22 @@ const runAgent = Effect.fn('executeAgent.run')(function* ({
   opening,
 }: OpenedAgent) {
   const { runId, config } = launch;
-  const { parent, awaited } = launch.entry;
+  const { start, opening: entered } = launch.entry;
+  const { parent } = start;
   // A root its launcher titled keeps that title.
-  const titled = launch.entry.fresh?.registration.rows.some(
-    (row) => row.type === 'run.description',
-  );
+  const titled =
+    entered.kind === 'register' &&
+    entered.rows.some((row) => row.type === 'run.description');
   const labelled = parent === null && !titled && (yield* LabelsRootRuns);
   const flow = runToolUse(opening).pipe(Effect.provide(services));
   const budgeted =
-    parent === null || awaited
+    parent === null || parent.call?.awaited === true
       ? flow
       : Effect.flatMap(ChildRunBudget, (budget) => budget.withPermits(1)(flow));
   // A labelled run is a root, so its flow takes no budget permit.
   return yield* labelled
     ? budgeted.pipe(
-        withSessionDescription(runId, config, launch.entry.fresh === null),
+        withSessionDescription(runId, config, entered.kind === 'activate'),
       )
     : budgeted;
 });

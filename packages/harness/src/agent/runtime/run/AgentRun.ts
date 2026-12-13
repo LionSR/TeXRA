@@ -58,25 +58,28 @@ const sessionModelAccess = Layer.unwrap(
 );
 
 /**
- * How a launch enters its run's cell: a fresh run's registration rides
- * its opening batch, on the history a fork is born with when it has a
- * `seed`, and `enter` commits that batch with the trace held until then.
+ * How a launch enters its run's cell: the run's `run.start`, how its
+ * opening enters (a fresh run's registration rides its opening batch, on
+ * the history a fork is born with when it has a `seed`; a resume
+ * activates the run its rows hold), and `enter`, which commits that batch
+ * with the trace held until then.
  */
 interface LaunchEntry {
-  /** The parent this activation runs under, read once as it starts (a
-   *  fresh run's launch, else its rows' edge). */
-  readonly parent: RunId | null;
-  /** The parent's call awaits the child and reads its end itself: the
-   *  end delivers nothing to the parent's input, and the run takes no
-   *  permit of the child-run budget (it rides its parent's). */
-  readonly awaited: boolean;
-  /** A fresh run's registration, the run it gives birth to, and the
-   *  history a fork is seeded with; null on a resume, whose cell activates
-   *  the run its rows hold. */
-  readonly fresh: {
-    readonly registration: Registration;
-    readonly seed?: RegisterRunOptions['seed'];
-  } | null;
+  /** A fresh run's `run.start` as its registration builds it, or a
+   *  resumed run's as its rows hold it, less a parent the store no longer
+   *  lists. Its `parent` is the edge this activation runs under; its
+   *  `parent.call.awaited`, that the parent's call awaits the child and
+   *  reads its end itself: the end delivers nothing to the parent's input,
+   *  and the run takes no permit of the child-run budget (it rides its
+   *  parent's). */
+  readonly start: Registration['start'];
+  readonly opening:
+    | {
+        readonly kind: 'register';
+        readonly rows: Registration['rows'];
+        readonly seed?: RegisterRunOptions['seed'];
+      }
+    | { readonly kind: 'activate' };
   /** Run `commit`, the batch that enters the run, uninterruptibly: the
    *  trace events held up to the first stream ride it as its alongside
    *  (a resume's activation takes none), and the rest publish once it
@@ -230,7 +233,7 @@ export const agentRunLayer = (
       // A run that declares no tools writes text only: the injected tools
       // stay out, and its turns get the model's whole output budget.
       const textOnly = script === null && config.tools.length === 0;
-      const root = launch.entry.parent === null;
+      const root = launch.entry.start.parent === null;
       // A resumed run rebinds what its rows fold to (its model is its
       // newest config's); a fresh run binds the launch model under today's
       // default route.
@@ -265,7 +268,9 @@ export const agentRunLayer = (
         held,
       };
       // A fork binds as its source was bound at the cut (its seed's binding).
-      const fromSeed = launch.entry.fresh?.seed?.binding ?? null;
+      const { opening } = launch.entry;
+      const fromSeed =
+        opening.kind === 'register' ? (opening.seed?.binding ?? null) : null;
       const persisted = loaded?.backend != null ? loaded : fromSeed;
       const backend = persisted?.backend ?? undefined;
       const modelId = config.model;

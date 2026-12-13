@@ -123,7 +123,16 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
             Context.get(session, RunRegistry),
             runId,
             endRun(
-              { ...ctx, entry: { ...ctx.entry, parent: PARENT_RUN_ID } },
+              {
+                ...ctx,
+                entry: {
+                  ...ctx.entry,
+                  start: {
+                    ...ctx.entry.start,
+                    parent: { id: PARENT_RUN_ID, call: null },
+                  },
+                },
+              },
               Exit.succeed({
                 outcome: RUN_OUTCOME.COMPLETED,
                 output: { response: '', files: [] },

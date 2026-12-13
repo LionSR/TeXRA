@@ -225,7 +225,7 @@ const cwdOf = (run: AgentRunShape) => run.cwd ?? '';
  *  its approvals decide, and for a child its own id and agent, as the
  *  reference gives a subagent's hooks. */
 const inputBase = Effect.fn('inputBase')(function* (run: AgentRunShape) {
-  const { parent } = run.entry;
+  const parent = run.entry.start.parent?.id ?? null;
   const log = yield* SessionLog;
   // The top of the line its rows record: a removed run at the top still
   // names the session.
@@ -292,7 +292,7 @@ export function stepHooks(
     key: string,
     text: string,
   ): Effect.fn.Return<PromptPoint, never, Services> {
-    if (run.entry.parent !== null) return { rows: [], parts: [] };
+    if (run.entry.start.parent !== null) return { rows: [], parts: [] };
     const submit = yield* at(
       state,
       `UserPromptSubmit:${key}`,
@@ -320,7 +320,7 @@ export function stepHooks(
       state: RunState,
       text: string,
     ): Effect.fn.Return<PromptPoint, never, Services> {
-      if (run.entry.parent !== null) return { rows: [], parts: [] };
+      if (run.entry.start.parent !== null) return { rows: [], parts: [] };
       const model = (yield* ScopedRef.get(run.model)).modelId;
       const start = yield* at(
         state,
@@ -365,7 +365,7 @@ export function stepHooks(
           runsScript(run.config) || blocked.some((o) => o.context !== null),
         last_assistant_message: lastMessage,
       } as const;
-      const root = run.entry.parent === null;
+      const root = run.entry.start.parent === null;
       const { rows, context: text } = yield* at(
         state,
         `Stop:${state.turn}`,

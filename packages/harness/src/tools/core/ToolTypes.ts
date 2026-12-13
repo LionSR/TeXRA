@@ -228,12 +228,16 @@ export interface ToolEnv {
 export interface ToolRun {
   readonly runId: RunId;
   readonly toolPolicy: ToolPolicy;
-  /** The parent this activation runs under (null for a root), and
-   *  whether the parent's call awaits it: with the policy, what
-   *  `noLaterTurn` reads. */
+  /** The parent edge this activation runs under, as the run's
+   *  `run.start` holds it (null for a root), and whether the parent's call
+   *  awaits it: with the policy, what `noLaterTurn` reads. */
   readonly entry: {
-    readonly parent: RunId | null;
-    readonly awaited: boolean;
+    readonly start: {
+      readonly parent: {
+        readonly id: RunId;
+        readonly call: { readonly awaited: boolean } | null;
+      } | null;
+    };
   };
   readonly config: AgentConfig;
   readonly model: ScopedRef.ScopedRef<BoundModel>;

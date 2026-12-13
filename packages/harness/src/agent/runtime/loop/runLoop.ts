@@ -169,8 +169,8 @@ const openRun = Effect.fn('toolUse.openRun')(function* (
 > {
   const runHistory = yield* RunHistory;
   const run = yield* AgentRun;
-  const { fresh } = run.entry;
-  const resume = fresh === null;
+  const { opening } = run.entry;
+  const resume = opening.kind === 'activate';
   // The activation's rows are read in its publisher job, outside this fiber.
   const owners = Context.pick(
     SessionLog,
@@ -214,7 +214,7 @@ const openRun = Effect.fn('toolUse.openRun')(function* (
           }),
         }
       : {
-          registration: Effect.succeed(fresh.registration.rows),
+          registration: Effect.succeed(opening.rows),
         },
   );
   // A resume enters with its activation, with no alongside: its held
@@ -341,7 +341,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
     // kinds of the media its opening inserts (a conversation's; a fork's
     // history or a script's call inserts none).
     // A child's instruction is its parent's message, not the person's.
-    const { parent } = run.entry;
+    const parent = run.entry.start.parent?.id ?? null;
     const echo = (attachments: readonly MediaAttachmentKind[] = []) => {
       const text = getDisplayedInstruction(run.config);
       if (text)
@@ -370,7 +370,8 @@ export const openToolUse = Effect.fn('toolUse.open')(
     // A fork is born on the history it was cut from; a script's run and a
     // conversation on the prompt their first step renders, the preparation
     // interruptible inside the masked acquire. Either way its turn is ready.
-    const seed = run.entry.fresh?.seed;
+    const { opening: entered } = run.entry;
+    const seed = entered.kind === 'register' ? entered.seed : undefined;
     if (seed !== undefined) echo();
     const { lead, handed } =
       seed !== undefined
@@ -392,7 +393,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
               }
               // A resume renders nothing again: the run's rows hold its
               // opening.
-              if (run.entry.fresh === null)
+              if (entered.kind === 'activate')
                 return yield* Effect.die(new Error(`${runId}: no opening`));
               // The first step renders the prompt over the tools it offers,
               // and stores its base text.
@@ -480,7 +481,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const access = yield* ModelAccess;
   const { runId } = run;
   const log = yield* SessionLog;
-  const isChild = () => run.entry.parent !== null;
+  const isChild = () => run.entry.start.parent !== null;
   // A conversation claims its own input lease, never a parent's (FollowUps).
   const followUps = yield* claimFollowUps(run);
 
@@ -607,7 +608,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // ------------------------------------------------------------- the loop
   const loopBody = Effect.fn('loopBody')(function* (cell: RunCell) {
     // A resumed run first finishes what its children were left as.
-    if (run.entry.fresh === null) yield* resumeLeftoverChildren();
+    if (run.entry.opening.kind === 'activate') yield* resumeLeftoverChildren();
     for (;;) {
       let state = yield* cell.current;
       const waiting = state.at === 'waiting' || state.at === 'turn.end';

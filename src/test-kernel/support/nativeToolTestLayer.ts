@@ -122,7 +122,7 @@ export function nativeToolTestLayer(
         scope: yield* Effect.scope,
         awaitedCalls: Semaphore.makeUnsafe(Number.MAX_SAFE_INTEGER),
         // A root unless the fixture names its parent edge.
-        entry: { parent: null, awaited: false },
+        entry: { start: { parent: null } },
         ...runFields,
         runId: run.runId,
         toolPolicy: run.toolPolicy,
