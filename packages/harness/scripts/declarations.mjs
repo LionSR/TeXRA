@@ -3,6 +3,8 @@ import path from 'node:path';
 
 import ts from 'typescript';
 
+import { moduleReference } from '../../../scripts/tsProject.mjs';
+
 export async function isFile(filePath) {
   try {
     return (await stat(filePath)).isFile();
@@ -17,17 +19,7 @@ export function parseDeclaration(file, source) {
   const syntax = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
   const imports = [];
   function visit(node) {
-    let literal;
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      literal = node.moduleSpecifier;
-    } else if (
-      ts.isImportTypeNode(node) &&
-      ts.isLiteralTypeNode(node.argument)
-    ) {
-      literal = node.argument.literal;
-    } else if (ts.isExternalModuleReference(node)) {
-      literal = node.expression;
-    }
+    const literal = moduleReference(node);
     if (literal && ts.isStringLiteral(literal)) {
       imports.push({
         specifier: literal.text,

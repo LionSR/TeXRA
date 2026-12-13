@@ -1,4 +1,4 @@
-import { Array as Arr, Cause, Context, Effect, Exit, Order } from 'effect';
+import { Cause, Context, Effect, Exit } from 'effect';
 /** Tool-use follow-up routing and continuation ownership. */
 
 import { checkpointRefusal } from '@agent/storage/continuation';
@@ -11,7 +11,7 @@ import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import { withPerKeyLane } from '@utils/core/perKeyQueue';
 import { sleepUntil, type SendVerdict } from './FollowUpReader';
-import { wakeNotes } from './followUpMessages';
+import { nextWakeDue } from './followUpMessages';
 import { Inbox, type InboxItem } from './Inbox';
 
 /** What a follow-up's acceptance and its wake read of the session. */
@@ -146,11 +146,9 @@ export const waitForWakeNotes = Effect.fn('waitForWakeNotes')(function* (
       // the resume it started, or waits for the run's next one.
       let woken = -Infinity;
       for (;;) {
-        const later = wakeNotes((yield* inbox.read(runId)).followUps)
-          .map(({ due }) => due)
-          .filter((due) => due > woken);
-        if (!Arr.isArrayNonEmpty(later)) return;
-        woken = Arr.min(later, Order.Number);
+        const next = nextWakeDue((yield* inbox.read(runId)).followUps, woken);
+        if (next === undefined) return;
+        woken = next;
         yield* sleepUntil(woken);
         yield* wakeIfOwed(runId);
       }

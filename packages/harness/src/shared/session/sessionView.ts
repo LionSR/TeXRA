@@ -456,14 +456,13 @@ export function emptySessionView(debug = false): SessionView {
 }
 
 /**
- * Every run under `rootRunId`, parents first: the topology `childIds`
+ * `rootRunId` and every run under it, parents first: the topology `childIds`
  * (root to leaf) and `ancestors` (leaf to root) already state on every row,
  * so a host walks the view's own facts instead of re-deriving them.
  */
 export function descendantRuns(
   view: Pick<SessionView, 'runs'>,
   rootRunId: RunId | undefined,
-  { includeRoot }: { includeRoot: boolean },
 ): readonly RunId[] {
   if (rootRunId === undefined) return [];
   const out: RunId[] = [];
@@ -475,7 +474,7 @@ export function descendantRuns(
     const run = view.runs.get(id);
     if (!run || seen.has(id)) continue;
     seen.add(id);
-    if (includeRoot || id !== rootRunId) out.push(id);
+    out.push(id);
     pending.push(...run.childIds);
   }
   return out;

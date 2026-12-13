@@ -41,7 +41,7 @@ function taskStatus(view: SessionView): TaskStatus {
   const liveTreeRoots = runs.filter(
     (run) =>
       run.parentId === null &&
-      descendantRuns(view, run.id, { includeRoot: true }).some((id) => {
+      descendantRuns(view, run.id).some((id) => {
         const member = view.runs.get(id);
         return member !== undefined && member.holder === 'here';
       }),

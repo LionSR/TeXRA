@@ -118,8 +118,11 @@ const resizeImageIfNeeded = Effect.fn('mediaConversion.resizeImageIfNeeded')(
 
     const ext = path.extname(imagePath);
     return yield* Effect.acquireUseRelease(
-      fs.makeTempFile({ prefix: 'resized-image-', suffix: ext }),
-      Effect.fnUntraced(function* (tempPath) {
+      // A directory of its own, as a PDF conversion has: `makeTempFile` makes
+      // one around its file too, and removing only the file leaves it behind.
+      fs.makeTempDirectory({ prefix: 'resized-image-' }),
+      Effect.fnUntraced(function* (tempDir) {
+        const tempPath = path.join(tempDir, `resized${ext}`);
         // ImageMagick v7+: magick input -resize ... output
         // GraphicsMagick: gm convert input -resize ... output
         const convertArgs = [
@@ -143,10 +146,10 @@ const resizeImageIfNeeded = Effect.fn('mediaConversion.resizeImageIfNeeded')(
         ).pipe(withLogChannel(CHANNEL));
         return yield* fs.readFile(tempPath);
       }),
-      (tempPath) =>
-        removeBestEffort(fs, [tempPath], 'temporary file').pipe(
-          withLogChannel(CHANNEL),
-        ),
+      (tempDir) =>
+        removeBestEffort(fs, [tempDir], 'temporary directory', {
+          recursive: true,
+        }).pipe(withLogChannel(CHANNEL)),
     );
   },
 );

@@ -53,7 +53,7 @@ Exports: 284
 - `DeclinableUsageRouteSchema` — `const DeclinableUsageRouteSchema: Literals<("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[]>`
 - `decodingDefault` — `function decodingDefault: <S extends Schema.Top>(schema: S, value: S["Encoded"]) => withDecodingDefault<S, never>`
 - `decodingDefaultType` — `function decodingDefaultType: <S extends Schema.Top>(schema: S, value: S["Type"]) => withDecodingDefaultType<S, never>`
-- `descendantRuns` — `function descendantRuns: (view: Pick<SessionView, "runs">, rootRunId: (RunId) | undefined, { includeRoot }: { includeRoot: boolean; }) => readonly (RunId)[]`
+- `descendantRuns` — `function descendantRuns: (view: Pick<SessionView, "runs">, rootRunId: (RunId) | undefined) => readonly (RunId)[]`
 - `DETAIL_SEPARATOR` — `const DETAIL_SEPARATOR: " — "`
 - `DISABLED_SKILL_SOURCES_SETTING` — `const DISABLED_SKILL_SOURCES_SETTING: { readonly description: "Enable or disable skill folders in this project. Imported folders (.agents, .claude, .codex, .gemini) start off."; readonly key: "skills.disabledSources"; readonly schema: withDecodingDefault<$Array<Literals<readonly ["bundled", "user", "project", "interop", "custom"]>>, never>; readonly slot: "config"; readonly title: "Skill sources"; }`
 - `DISABLED_SKILLS_SETTING` — `const DISABLED_SKILLS_SETTING: { readonly description: "Enable or disable individual skills in this project."; readonly key: "skills.disabled"; readonly schema: withDecodingDefault<$Array<String>, never>; readonly slot: "config"; readonly title: "Skills"; }`

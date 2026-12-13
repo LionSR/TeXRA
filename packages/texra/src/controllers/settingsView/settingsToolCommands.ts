@@ -230,13 +230,18 @@ export function settingsToolCommands(ports: {
     // The rows follow the results the re-probe publishes.
     recheckToolStatus: () => refresh,
     // The LaTeX page reads which extensions are installed; no plugin probe
-    // or row does, so only that page is rebuilt.
+    // or row does, so only that page is rebuilt, once the install has
+    // waited for the editor to register the extension.
     installExtension: ({ extensionId }) =>
       reported(
         `Failed to install extension "${extensionId}"`,
         Effect.gen(function* () {
-          yield* (yield* requireEditor).install(extensionId);
-          yield* notice(`Extension "${extensionId}" installed`);
+          const registered = yield* (yield* requireEditor).install(extensionId);
+          yield* notice(
+            registered
+              ? `Extension "${extensionId}" installed`
+              : `Extension "${extensionId}" install requested; reload the window if it does not appear`,
+          );
           yield* changed('latex');
         }),
       ),

@@ -1,3 +1,5 @@
+import { Array as Arr, Order } from 'effect';
+
 import type { FollowUpContent } from '@shared/schemas';
 import { isInstruction } from '@shared/session/runFacts';
 import type { WithBlobs } from '@shared/session/historyTurns';
@@ -77,6 +79,18 @@ export const wakeNoteOf = ({
 /** The wake notes among a run's pending input, in the order it asked. */
 export const wakeNotes = (rows: readonly QueuedFollowUp[]): WakeNote[] =>
   rows.flatMap((row) => wakeNoteOf(row) ?? []);
+
+/** The earliest time after `after` a wake note among `rows` is due, or
+ *  undefined when none is due later. */
+export const nextWakeDue = (
+  rows: readonly QueuedFollowUp[],
+  after: number,
+): number | undefined => {
+  const later = wakeNotes(rows)
+    .map(({ due }) => due)
+    .filter((due) => due > after);
+  return Arr.isArrayNonEmpty(later) ? Arr.min(later, Order.Number) : undefined;
+};
 
 /**
  * A wake note as its run's model reads it, rendered where the row becomes

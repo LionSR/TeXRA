@@ -10,15 +10,7 @@
  * the next message queued for its run, for the time a note the run wrote to
  * itself is due, or for the inbox to end it.
  */
-import {
-  Array as Arr,
-  Clock,
-  Effect,
-  Latch,
-  Option,
-  Order,
-  Stream,
-} from 'effect';
+import { Clock, Effect, Latch, Option, Stream } from 'effect';
 
 import { COMPACTION_REQUEST } from '@agent/runtime/run/compaction';
 import type { CommitOrdinal, RunId } from '@shared/schemas';
@@ -30,7 +22,7 @@ import {
 } from '@shared/session/runRows';
 import type { RunRowsRead } from '@shared/session/runRowReads';
 import type { SessionLogShape } from '@shared/session/sessionLog';
-import { wakeNoteOf } from './followUpMessages';
+import { nextWakeDue, wakeNoteOf } from './followUpMessages';
 
 /** Where in its loop a run reads its input: before a model request inside
  *  a turn, at the turn's end, or while it waits for input. */
@@ -187,18 +179,12 @@ const inputOf = (
     return { kind: 'followUps', followUps };
   };
   const compacting = compact !== undefined;
-  const later = rows.flatMap((f) => {
-    const due = dueOf(f);
-    return due !== undefined && due > now ? [due] : [];
-  });
   return {
     controls: rows.filter((f) => !isMessage(f)),
     batch,
     pending: (at) => compacting || batch(at) !== null,
     from,
-    nextDue: Arr.isArrayNonEmpty(later)
-      ? Arr.min(later, Order.Number)
-      : undefined,
+    nextDue: nextWakeDue(rows, now),
   };
 };
 

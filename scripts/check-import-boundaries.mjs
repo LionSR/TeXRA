@@ -6,6 +6,7 @@ import ts from 'typescript';
 
 import packageImportZones from '../config/package-import-zones.json' with { type: 'json' };
 import { rootDir } from './aliases.mjs';
+import { compilerOptions, moduleReference } from './tsProject.mjs';
 import { walkFiles } from './walkFiles.mjs';
 
 const layers = [
@@ -19,13 +20,7 @@ const layers = [
   ['controllers'],
   ['effect'],
 ];
-const { config, error } = ts.readConfigFile(
-  path.join(rootDir, 'tsconfig.json'),
-  ts.sys.readFile,
-);
-if (error)
-  throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
-const { options } = ts.parseJsonConfigFileContent(config, ts.sys, rootDir);
+const options = compilerOptions(path.join(rootDir, 'tsconfig.json'));
 const canonical = ts.sys.useCaseSensitiveFileNames
   ? (file) => file
   : (file) => file.toLowerCase();
@@ -76,21 +71,6 @@ function crossesHarnessLayer(from, to) {
   );
 }
 
-/** Literal module references only. The native plugin loader also imports a URL
- * supplied at runtime, which has no source-tree destination. */
-function moduleReference(node) {
-  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
-    return node.moduleSpecifier;
-  if (ts.isExternalModuleReference(node)) return node.expression;
-  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument))
-    return node.argument.literal;
-  if (
-    ts.isCallExpression(node) &&
-    node.expression.kind === ts.SyntaxKind.ImportKeyword
-  )
-    return node.arguments[0];
-}
-
 function importTarget(specifier, from) {
   const { resolvedModule } = ts.resolveModuleName(
     specifier,
@@ -116,6 +96,8 @@ for (const from of files) {
   );
   function visit(node) {
     ts.forEachChild(node, visit);
+    // Literal references only. The native plugin loader also imports a URL
+    // supplied at runtime, which has no source-tree destination.
     const reference = moduleReference(node);
     if (!reference || !ts.isStringLiteralLike(reference)) return;
     const destination = importTarget(reference.text, from.absolutePath);

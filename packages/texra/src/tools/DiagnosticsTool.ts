@@ -28,7 +28,7 @@ import {
 import {
   countBySeverity,
   formatCounts,
-  formatMessageList,
+  withMessageList,
 } from '@texra/tools/diagnosticFormatting';
 
 // Local file imports
@@ -121,11 +121,10 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
   const header = `${display}: ${formatCounts(counts)}`;
   const summary = `Diagnostics ${command} for ${display}`;
 
-  if (command === 'count') return executed(header, summary);
-
-  const messageDetails =
-    messages.length > 0 ? `\n\n${formatMessageList(messages)}` : '';
-  return executed(`${header}${messageDetails}`, summary);
+  return executed(
+    command === 'count' ? header : withMessageList(header, messages),
+    summary,
+  );
 });
 
 const addCriticism = Effect.fn('DiagnosticsTool.addCriticism')(function* (

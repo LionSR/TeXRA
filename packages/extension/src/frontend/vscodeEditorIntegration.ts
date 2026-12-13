@@ -4,7 +4,13 @@
  * root passes it to the process layer (the setup tools) and to the settings
  * view.
  */
-import { Effect, Predicate, Record as EffectRecord } from 'effect';
+import {
+  Effect,
+  Option,
+  Predicate,
+  Record as EffectRecord,
+  Schedule,
+} from 'effect';
 import * as vscode from 'vscode';
 
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
@@ -72,14 +78,29 @@ function resolveUpdateValue(
   return { ...remaining, ...setting.value };
 }
 
+const installed = (extensionId: string): boolean =>
+  vscode.extensions.getExtension(extensionId) !== undefined;
+
 export const vscodeEditorIntegration: EditorIntegrationShape = {
-  installed: (extensionId) =>
-    vscode.extensions.getExtension(extensionId) !== undefined,
+  installed,
+  // VS Code registers a new extension asynchronously after the install
+  // command resolves, so the registry is polled for it.
   install: (extensionId) =>
     executeVscodeCommand(
       'workbench.extensions.installExtension',
       extensionId,
-    ).pipe(Effect.asVoid),
+    ).pipe(
+      Effect.andThen(
+        Effect.sync(() => installed(extensionId)).pipe(
+          Effect.repeat({
+            schedule: Schedule.spaced('100 millis'),
+            until: (registered) => registered,
+          }),
+          Effect.timeoutOption('3 seconds'),
+        ),
+      ),
+      Effect.map(Option.getOrElse(() => false)),
+    ),
   recommendedSettings: () => ({
     outDir: isRecommendedValueSet('outDir'),
     autoRevealExclude: isRecommendedValueSet('autoRevealExclude'),

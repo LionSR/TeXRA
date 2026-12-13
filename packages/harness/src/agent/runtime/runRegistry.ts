@@ -44,7 +44,7 @@ import type {
 } from '@shared/schemas';
 import { boundsLifecycle } from '@shared/session/runFacts';
 import { SessionLog } from '@shared/session/runHistory';
-import { ancestorIds } from './runRelation';
+import { ancestorIds, storedParent } from './runRelation';
 import { ensureError } from '@utils/errors/errorMessage';
 
 import type { LiveRun, RunControls, RunsShape } from './runs';
@@ -357,13 +357,9 @@ export class SessionRunRegistry implements RunsShape {
 
   /** The run's attached parent, as the store holds it at this call (the
    *  view trails the log, and would not know a child launched a moment
-   *  ago, which a stop must still reach). A store that cannot be read is a
-   *  defect: no cascade can be decided without it. */
+   *  ago, which a stop must still reach). */
   attachedParent(runId: RunId): Effect.Effect<RunId | null> {
-    return this.init.log.facts(runId).pipe(
-      Effect.orDie,
-      Effect.map((facts) => facts?.start?.parent?.id ?? null),
-    );
+    return storedParent(this.init.log, runId);
   }
 
   /** The runs held here under `runId`, at any depth, by the stored parent
@@ -371,9 +367,8 @@ export class SessionRunRegistry implements RunsShape {
    *  what keeps a run's input open and its rows in place. */
   private heldUnder(runId: RunId): Effect.Effect<readonly RunId[]> {
     return this.heldWhere((id) =>
-      Effect.map(
-        ancestorIds((up) => this.attachedParent(up), id),
-        (line) => line.includes(runId),
+      Effect.map(ancestorIds(this.init.log, id), (line) =>
+        line.includes(runId),
       ),
     );
   }

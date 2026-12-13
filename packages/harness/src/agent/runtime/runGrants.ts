@@ -110,10 +110,7 @@ const approvalsUnder = Effect.fn('approvalsUnder')(function* (
   );
   if (turnedOn.length === 0) return [];
   // The run and its descendants, by their standing parent edges.
-  const reached = new Set([
-    runId,
-    ...descendantRuns(view, runId, { includeRoot: false }),
-  ]);
+  const reached = new Set([runId, ...descendantRuns(view, runId)]);
   // The grants as they will be once `next` is recorded, over each reached
   // run's committed grants, not the view's, which can lag a grant a run
   // turned off a moment ago.
@@ -214,9 +211,7 @@ export const sessionApprovals: Effect.Effect<
         runId,
       ),
     activationRows: Effect.fn('activationRows')(function* (runId) {
-      const source = grantSource(
-        yield* ancestryRows((id) => log.facts(id), runId),
-      );
+      const source = grantSource(yield* ancestryRows(log, runId));
       const next = afterActivation(
         source,
         runId,

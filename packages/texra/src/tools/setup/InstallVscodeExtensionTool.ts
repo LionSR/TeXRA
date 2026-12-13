@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, Option, Schedule, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
 // Local imports
 import { executed, ToolError, defineTool } from '@texra-ai/worldline/plugins';
@@ -11,12 +11,6 @@ import {
   EDITOR_EXTENSIONS_CAPABILITY,
   EditorIntegration,
 } from '@texra/hosts/editorIntegration';
-
-/**
- * How long to poll the extension registry after an install. VS Code registers
- * a new extension asynchronously after the install command resolves.
- */
-const REGISTRATION_TIMEOUT = '3 seconds';
 
 const InstallVscodeExtensionInputSchema = Schema.Struct({
   // The extensions the setup agent may install: the install flows the
@@ -46,7 +40,7 @@ const installExtension = Effect.fn('InstallVscodeExtensionTool.execute')(
       );
     }
 
-    yield* extensions
+    const installed = yield* extensions
       .install(id)
       .pipe(
         Effect.mapError(
@@ -56,18 +50,6 @@ const installExtension = Effect.fn('InstallVscodeExtensionTool.execute')(
             ),
         ),
       );
-
-    // Poll until VS Code registers the new extension, up to the timeout.
-    const installed = Option.getOrElse(
-      yield* Effect.sync(() => extensions.installed(id)).pipe(
-        Effect.repeat({
-          schedule: Schedule.spaced('100 millis'),
-          until: (registered) => registered,
-        }),
-        Effect.timeoutOption(REGISTRATION_TIMEOUT),
-      ),
-      () => false,
-    );
 
     return executed(
       installed

@@ -526,7 +526,7 @@ function decodingDefaultType<S extends Schema.Top>(
 
 ## descendantRuns
 
-Every run under `rootRunId`, parents first: the topology `childIds`
+`rootRunId` and every run under it, parents first: the topology `childIds`
 (root to leaf) and `ancestors` (leaf to root) already state on every row,
 so a host walks the view's own facts instead of re-deriving them.
 
@@ -534,7 +534,6 @@ so a host walks the view's own facts instead of re-deriving them.
 function descendantRuns(
   view: Pick<SessionView, 'runs'>,
   rootRunId: RunId | undefined,
-  { includeRoot }: { includeRoot: boolean },
 ): readonly RunId[]
 ```
 
