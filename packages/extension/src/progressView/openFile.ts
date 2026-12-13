@@ -3,11 +3,8 @@ import { Effect } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports
-import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
-
-const CHANNEL = 'openFileCommands';
 
 /** Open `absolutePath` in the preview editor with the cursor on `line`. */
 function openInEditor(absolutePath: string, line: number) {
@@ -23,17 +20,12 @@ function openInEditor(absolutePath: string, line: number) {
   );
 }
 
+/** Open `absolutePath`, at `line` when one is named. A failure is the
+ *  caller's to log: the host request that asked names it once. */
 export function openFile(absolutePath: string, line?: number) {
   const opened: Effect.Effect<unknown, Error> =
     line !== undefined && line > 0
       ? openInEditor(absolutePath, line)
       : executeVscodeCommand('vscode.open', vscode.Uri.file(absolutePath));
-  return opened.pipe(
-    Effect.tapError((error) =>
-      Effect.logError(`Could not open ${absolutePath}: ${error.message}`).pipe(
-        withLogChannel(CHANNEL),
-      ),
-    ),
-    Effect.asVoid,
-  );
+  return Effect.asVoid(opened);
 }
