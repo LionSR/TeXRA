@@ -263,11 +263,9 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
                       operation.providerResponseId,
                       // From the stream's start: the operation records no
                       // position, and the replayed opening events only
-                      // restate the identity.
-                      {
-                        stream: true,
-                        include: ['reasoning.encrypted_content'],
-                      },
+                      // restate the identity. A background response is
+                      // stored, so its reasoning is not asked for encrypted.
+                      { stream: true },
                       { signal, headers: bearerHeaders(token) },
                     )
                     .withResponse(),

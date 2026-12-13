@@ -89,16 +89,16 @@ export const responseParameters = Effect.fn('llm.responses.parameters')(
         message: 'The prepared controls are unsupported by the selected route.',
       });
     const wireInput = yield* responseInput(turn, config, uploads);
-    // A compatible route sends `store` only to ask for storage it defaults off.
-    let storage: Pick<ResponseCreateParamsBase, 'store' | 'include'> = {};
-    if (config.requestDialect.kind !== 'compatible') {
-      storage = {
-        store: turn.controls.store,
-        include: ['reasoning.encrypted_content'],
-      };
-    } else if (turn.controls.store) {
-      storage = { store: true };
-    }
+    // A stored response keeps its reasoning, which the next request names by
+    // id; OpenAI refuses to return it encrypted as well. A stateless request
+    // carries its reasoning back encrypted. A compatible route sends `store`
+    // only to ask for storage it defaults off.
+    const storage: Pick<ResponseCreateParamsBase, 'store' | 'include'> = turn
+      .controls.store
+      ? { store: true }
+      : config.requestDialect.kind === 'compatible'
+        ? {}
+        : { store: false, include: ['reasoning.encrypted_content'] };
     const parameters: ResponseCreateParamsBase = {
       model: turn.requestedModel,
       ...wireInput,
