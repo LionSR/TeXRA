@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import {
   Cause,
   Context,
@@ -411,7 +409,7 @@ export const usageLogLayer = (
 
             batch = {
               entries,
-              batchId: randomUUID(),
+              batchId: crypto.randomUUID(),
             };
           }
 

@@ -13,7 +13,6 @@
  * module owns the envelope: the publish clock, and the `seq` and `commit`
  * ordinals, none of which a caller supplies.
  */
-import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
 import * as Reactivity from 'effect/reactivity/Reactivity';
@@ -382,7 +381,10 @@ export const databaseLayer = (
       ) {
         const edges = edgesOf(draft);
         const columns = aggregateColumns(draft.aggregateId);
-        const next = yield* execOne(NEXT_SEQ, [...columns, randomUUID()]);
+        const next = yield* execOne(NEXT_SEQ, [
+          ...columns,
+          crypto.randomUUID(),
+        ]);
         const seq = next?.seq;
         const aggregate = next?.id;
         if (typeof seq !== 'number' || typeof aggregate !== 'number') {

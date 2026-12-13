@@ -7,7 +7,6 @@
  * that session, one port per watch, and a request is the session's one
  * request handler.
  */
-import { randomUUID } from 'node:crypto';
 
 import {
   Array as Arr,
@@ -125,7 +124,7 @@ export const runningTasks = Effect.fn('server.runningTasks')(function* (
 const internal = Effect.fn('handlers.internal')(function* (
   cause: Cause.Cause<unknown>,
 ) {
-  const ref = randomUUID();
+  const ref = crypto.randomUUID();
   yield* Effect.logError(`Service request ${ref} failed`, cause);
   return new Internal({ ref });
 });
