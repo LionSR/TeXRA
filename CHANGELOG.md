@@ -407,6 +407,12 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Bug Fixes
 
+- **The terminal's context gauge shows only context.** Before a task's
+  first reply, the status bar showed a bare token count, such as `96`,
+  which counted the call that names the session, not the context. It now
+  shows the gauge (`17k / 1M (2%)`) once a reply reports it, as the
+  desktop app and VS Code do.
+
 - **The Claude Code tool asks the CLI whether it is signed in.** A launch
   used to look for the CLI's credential file or macOS keychain entry itself
   to decide whether a `claude login` session should win over an API key.
