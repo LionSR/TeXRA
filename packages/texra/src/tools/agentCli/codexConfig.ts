@@ -11,6 +11,7 @@ import {
 } from 'effect';
 
 // Local imports - agent config
+import { DEFAULT_AGENT_MODEL } from '@texra/model/curatedModels';
 import {
   codexBackendModelId,
   EFFORT_SCALE,
@@ -53,12 +54,8 @@ const CODEX_MODEL_RULE: AgentCliModelRule = {
 /** The current models the `codex` tool's `model` input lists. */
 export const CODEX_MODELS = listedAgentCliModels(CODEX_MODEL_RULE);
 
-/**
- * The model a Codex call runs when it names none: the newest Codex model. llm-zoo records no release
- * date, so "newest" is not derivable from the registry;
- * `PinnedModels.vitest.ts` checks it is live.
- */
-export const CODEX_DEFAULT_MODEL: ModelRef = 'openai/gpt-6.1-sol';
+/** Codex starts on the same subscription-eligible model as the launcher. */
+export const CODEX_DEFAULT_MODEL: ModelRef = DEFAULT_AGENT_MODEL;
 
 // ============================================================================
 // Model and effort

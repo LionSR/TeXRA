@@ -12,7 +12,6 @@ import {
   codexBackendModelId,
   decideModelRoute,
   hasUsableApiKey,
-  isCodexModel,
   isUnservedModel,
   MODEL_CONFIGS,
   modelConfig,
@@ -409,8 +408,8 @@ const readSelection = (stores: Pick<SettingsStores, 'globalState'>) =>
 /**
  * The models a person has switched on: the list the Models tab and
  * `texra models enabled` edit — the single reader of
- * `MODEL_SELECTION_KEY` for every host. What a picker lists is
- * `readModelOptions`' default list, which adds what a subscription serves.
+ * `MODEL_SELECTION_KEY` for every host. The picker also checks which of
+ * these models the signed-in account serves.
  */
 export const getEnabledModels = Effect.fn('getEnabledModels')(function* (
   stores: Pick<SettingsStores, 'config' | 'globalState'>,
@@ -598,14 +597,9 @@ export const readModelOptions = Effect.fn('readModelOptions')(function* (
   models?: readonly string[],
 ) {
   const settings = yield* readModelSettings(stores);
-  // A full picker discovers which models the account lists. For an explicit
-  // request, only a route that bills that account needs its catalog.
-  const requested =
-    models === undefined ? undefined : routeModels(models, settings.route);
-  const chatgpt =
-    requested === undefined
-      ? settings.route.plans.includes('chatgpt-subscription')
-      : [...requested.values()].some(billsChatgpt);
+  const visible = models ?? (yield* getEnabledModels(stores));
+  const requested = routeModels(visible, settings.route);
+  const chatgpt = [...requested.values()].some(billsChatgpt);
   const accountModels = chatgpt
     ? yield* Effect.flatMap(
         SubscriptionAccounts,
@@ -621,55 +615,23 @@ export const readModelOptions = Effect.fn('readModelOptions')(function* (
         ),
       )
     : undefined;
-  const visible =
-    models ?? (yield* listedModels(stores, chatgpt, accountModels));
   const decided = yield* decideVerdicts(
-    requested ?? routeModels(visible, settings.route),
+    requested,
     { kimiCode: settings.kimiCodeKey },
     accountModels,
   );
-  return visible.map((model) =>
-    optionOf(model, decided.get(model), settings.reasoningLevels),
-  );
-});
-
-/**
- * The models every picker lists, the launcher's, the terminal's and a
- * delegation's alike: the enabled models, plus every model the ChatGPT
- * subscription serves once signed in, so each Codex model need not be
- * enabled by hand. A default a person switched off stays off: that is the
- * one stored "off" there is, and a model that was never enabled has none.
- */
-const listedModels = Effect.fnUntraced(function* (
-  stores: SettingsStores,
-  chatgpt: boolean,
-  accountModels: ReadonlyMap<string, string> | undefined,
-) {
-  const selection = yield* readSelection(stores);
-  const enabled = enabledOrDefaults(
-    stores.config.catalog.curatedModels,
-    selection,
-  );
-  if (!chatgpt) return enabled;
-  const off = new Set(selection.disabledDefaults);
-  const catalog = Object.values(MODEL_CONFIGS).filter(isCodexModel);
-  if (accountModels === undefined) {
-    return [
-      ...new Set([
-        ...enabled,
-        ...catalog
-          .filter((model) => !model.deprecated && !off.has(model.ref))
-          .map((model) => model.ref),
-      ]),
-    ];
-  }
-  const bySlug = new Map(
-    catalog.map((model) => [codexBackendModelId(model), model.ref]),
-  );
-  const included = [...accountModels.keys()].flatMap((slug) => {
-    const model = bySlug.get(slug);
-    return model !== undefined && !off.has(model) ? [model] : [];
+  // Account discovery narrows the picker. Explicit requests still need a
+  // verdict for each model, including those missing from the account.
+  return visible.flatMap((model) => {
+    const selected = requested.get(model);
+    const result = decided.get(model);
+    if (
+      models === undefined &&
+      selected &&
+      billsChatgpt(selected) &&
+      result?.verdict.kind === 'unserved'
+    )
+      return [];
+    return [optionOf(model, result, settings.reasoningLevels)];
   });
-  const planModels = new Set<string>(catalog.map((model) => model.ref));
-  return [...included, ...enabled.filter((model) => !planModels.has(model))];
 });
