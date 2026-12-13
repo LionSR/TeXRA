@@ -2,6 +2,7 @@
 
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 // Local imports - shared styles
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
@@ -186,7 +187,7 @@ export class ProviderKeyList extends TexraElement {
     return html`
       <div class="provider-setting provider-setting--block">
         <wa-switch
-          ?checked=${setting.value}
+          .checked=${live(setting.value)}
           @change=${(e: Event) => {
             if (e.target instanceof WaSwitch)
               postStateSetting(setting.key, e.target.checked);
