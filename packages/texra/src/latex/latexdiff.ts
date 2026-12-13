@@ -175,9 +175,11 @@ const requireDocument = Effect.fn('latexdiff.requireDocument')(function* (
   file: string,
   content: string,
 ) {
+  // The environment the file reads, not one it has commented out.
+  const read = stripLatexComments(content);
   if (
-    !content.includes('\\begin{document}') ||
-    !content.includes('\\end{document}')
+    !read.includes('\\begin{document}') ||
+    !read.includes('\\end{document}')
   ) {
     return yield* new NoDocumentEnvironment({ file });
   }
