@@ -122,15 +122,6 @@ export class SessionComposer extends TexraElement {
       .composer:focus-within {
         ${fieldFocusDeclarations}
       }
-      /* Follow-ups keep a writing area above the same action row as launch.
-         Controls never move into the text line or appear only on focus. */
-      .composer.is-compact textarea {
-        --textarea-min-height: calc(2lh + 2 * var(--wa-space-2xs));
-        --textarea-max-height: clamp(var(--textarea-min-height), 24vh, 200px);
-      }
-      .composer.is-compact .row {
-        width: 100%;
-      }
       .tools .action-icon-button {
         --control-size: var(--control-size-l);
       }
@@ -139,6 +130,8 @@ export class SessionComposer extends TexraElement {
          ring, so the field carries no chrome of its own (scoped, to out-rank
          the shared :focus-visible ring) and grows between the two heights. */
       .composer textarea {
+        --textarea-min-height: calc(2lh + 2 * var(--wa-space-2xs));
+        --textarea-max-height: clamp(var(--textarea-min-height), 24vh, 200px);
         display: block;
         width: 100%;
         min-width: 0;
@@ -158,17 +151,18 @@ export class SessionComposer extends TexraElement {
         color: var(--color-text-secondary);
       }
       .composer:not(.is-compact) textarea {
-        --textarea-min-height: calc(3lh + 2 * var(--wa-space-2xs));
         --textarea-max-height: clamp(var(--textarea-min-height), 32vh, 240px);
       }
 
       .row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--wa-space-3xs);
         min-width: 0;
       }
       .tools {
+        margin-inline-start: auto;
         display: flex;
         align-items: center;
         flex: 0 0 auto;
@@ -180,7 +174,8 @@ export class SessionComposer extends TexraElement {
         align-items: center;
         gap: var(--wa-space-2xs);
         min-width: 0;
-        flex: 1 1 auto;
+        /* Wrap the tools only when the model name would be unreadable. */
+        flex: 1 1 9em;
       }
       .recording::part(base) {
         color: var(--color-error);
@@ -191,22 +186,17 @@ export class SessionComposer extends TexraElement {
         margin-bottom: var(--wa-space-2xs);
       }
 
-      /* A narrow chat pane gives the model choice its own full row.
-         Keeping tools beside a wrapping chip column squeezes every label. */
-      @container (max-width: 440px) {
-        .composer:not(.is-compact) .row {
-          flex-direction: column;
-          align-items: stretch;
-          gap: var(--wa-space-2xs);
+      @container (width > 440px) {
+        .composer:not(.is-compact) textarea {
+          --textarea-min-height: calc(3lh + 2 * var(--wa-space-2xs));
         }
-
-        .composer:not(.is-compact) .chips {
-          flex: none;
-          width: 100%;
+      }
+      @container (width <= 340px) {
+        .composer {
+          padding: var(--wa-space-xs);
         }
-
-        .composer:not(.is-compact) .tools {
-          justify-content: flex-end;
+        .tools .action-icon-button {
+          --control-size: var(--control-size-s);
         }
       }
     `,
