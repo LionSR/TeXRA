@@ -136,39 +136,14 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
         dock.height !== element.clientHeight
       )
         dock.layout(element.clientWidth, element.clientHeight);
+      // The overflow menu can take room from the active tab after
+      // Dockview selects it, including on restore.
+      for (const tab of element.querySelectorAll(
+        '.dv-tabs-container .dv-active-tab',
+      ))
+        tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       for (const panel of dock.panels) {
         if (!panel.api.isVisible) continue;
-        // The library reveals tabs chosen from its overflow menu, but API
-        // activations also need the complete
-        // tab (including Close) inside the available strip.
-        const tabElement = element
-          .querySelector<HTMLElement>(
-            `.dv-tabs-container .shell-dock-tab[data-tab-id="${CSS.escape(panel.id)}"]`,
-          )
-          ?.closest<HTMLElement>('.dv-tab');
-        const strip = tabElement?.closest<HTMLElement>('.dv-tabs-container');
-        const header = strip?.closest<HTMLElement>(
-          '.dv-tabs-and-actions-container',
-        );
-        if (tabElement && strip && header && strip.clientWidth) {
-          const controlsWidth = [
-            ...header.querySelectorAll<HTMLElement>(
-              ':scope > .dv-pre-actions-container, :scope > .dv-left-actions-container, :scope > .dv-right-actions-container',
-            ),
-          ].reduce((width, control) => width + control.offsetWidth, 0);
-          // Measure the available header, not the current tab's shrink-wrapped
-          // strip, or repeated layouts gradually truncate even short titles.
-          // dockStyles.css caps the tab at its widest.
-          tabElement.style.setProperty(
-            '--dock-tab-room',
-            `${Math.max(56, header.clientWidth - controlsWidth)}px`,
-          );
-          const left = tabElement.offsetLeft;
-          const right = left + tabElement.offsetWidth;
-          if (right > strip.scrollLeft + strip.clientWidth)
-            strip.scrollLeft = right - strip.clientWidth;
-          else if (left < strip.scrollLeft) strip.scrollLeft = left;
-        }
         const tab = tabFor(panel.id);
         const host = tab && mounted.get(tab.id);
         if (tab && host) paneOf(tab.kind).layout?.(tab, host);
@@ -282,6 +257,9 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       },
       disableFloatingGroups: true,
       defaultRenderer: 'always',
+      // Keep a single scroll position. The custom scrollbar can restore
+      // an older offset after the browser has revealed the selected tab.
+      scrollbars: 'native',
       dndStrategy: 'pointer',
       // Outer-edge drops make a column/row beside the entire workspace.
       // Give that target a usable hit area and preview its resulting size.
