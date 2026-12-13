@@ -218,7 +218,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       facts: (runId) => database.readRunRecord(runId),
       // A removed run's rows end with its deletion marker: none to show.
       display: (runId) =>
-        Effect.map(database.readDisplayAggregate(runId, 1), (rows) =>
+        Effect.map(database.readDisplayAggregate(runId), (rows) =>
           rows.at(-1)?.type === 'run.removed' ? [] : rows,
         ),
       tail: events.all,

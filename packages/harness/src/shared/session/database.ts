@@ -23,7 +23,8 @@ import type {
   RunRecord,
   SessionRow,
   SessionRowDraft,
-  UnreadableRun,
+  ExistenceReconciliation,
+  TranscriptSubscription,
 } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import type { WithBlobs } from './historyTurns';
@@ -237,11 +238,16 @@ export class Database extends Context.Service<
     readonly readDisplay: (
       fromCommit: CommitOrdinal,
     ) => Stream.Stream<DisplayRow, DatabaseReadFailed>;
-    /** The cold listing: the display rows the listing index holds, the
-     *  newest per aggregate and listing type with the open requests and
-     *  queued input, and each run's spend, in commit order. */
-    readonly readListing: () => Effect.Effect<
-      readonly DisplayRow[],
+    /** A replay from one snapshot. The listing is in commit order, the
+     *  transcripts in subscription order and then by sequence. */
+    readonly readReplay: (
+      subscriptions: readonly TranscriptSubscription[],
+    ) => Effect.Effect<
+      {
+        readonly listing: readonly DisplayRow[];
+        readonly aggregateRows: readonly DisplayRow[];
+        readonly existence: ExistenceReconciliation;
+      },
       DatabaseReadFailed
     >;
     /** Each run's latest configuration, as the listing indexes its
@@ -277,7 +283,6 @@ export class Database extends Context.Service<
      *  what a renderer replays. */
     readonly readDisplayAggregate: (
       id: RunId,
-      fromSeq: number,
     ) => Effect.Effect<readonly DisplayRow[], DatabaseReadFailed>;
     /** The job that removes a run tree (`SessionEvents.removeRun`): reread
      *  it, refuse one already closed (`DatabaseAggregateClosed`) or started
@@ -312,8 +317,7 @@ export class Database extends Context.Service<
     ) => Effect.Effect<
       {
         readonly events: readonly DisplayRow[];
-        readonly state: readonly AggregateState[];
-        readonly damaged: readonly UnreadableRun[];
+        readonly existence: ExistenceReconciliation;
       },
       DatabaseReadFailed
     >;
