@@ -210,6 +210,10 @@ interface GuiWindowPorts {
   readonly roots: WorkspaceRoots;
   /** The folders this host has open, which only it can answer. */
   readonly workspaceRoots: () => HostSnapshot['workspaceRoots'];
+  /** Emits when the host's folders change. */
+  readonly workspaceRootsChanged: Stream.Stream<unknown>;
+  /** Emits when the project's files change on disk outside TeXRA. */
+  readonly filesChanged: Stream.Stream<unknown>;
   readonly toolEdits: ToolEditApprovalHost;
   /** Whether the user works in this window: only a focused window opens a
    *  new tool edit's diff on its own, and the project's calls go first to
@@ -252,6 +256,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   );
   const snapshot = yield* openHostSnapshotSource({
     workspaceRoots: ports.workspaceRoots,
+    workspaceRootsChanged: ports.workspaceRootsChanged,
+    filesChanged: ports.filesChanged,
     roots,
     projects: host.projects,
     // A host with no getting-started page has setup surfaces of its own.

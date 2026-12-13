@@ -134,6 +134,12 @@ interface HostSnapshotSourceOptions {
   roots: WorkspaceRoots;
   /** The launcher's root picker; empty where a session has exactly one. */
   workspaceRoots(): HostSnapshot['workspaceRoots'];
+  /** Emits when the host's folders change; each change reads them and the
+   *  project's files again. */
+  workspaceRootsChanged: Stream.Stream<unknown>;
+  /** Emits when the project's files change on disk outside TeXRA. TeXRA's
+   *  own writes (`workspaceFilesWritten`) are followed by the source itself. */
+  filesChanged: Stream.Stream<unknown>;
   /** Whether this host shows the setup notices: the lost-credential banner,
    *  the tools this machine lacks, and the offer to start a project (a
    *  sample, an Overleaf clone, an arXiv download) while the folder has no
@@ -415,7 +421,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     );
     // A write TeXRA made inside the project (an accepted edit, a service
     // task's file) can add a file the launcher lists, on every host alike;
-    // a host may also follow edits made outside TeXRA (`refreshFiles`).
+    // a host may also follow edits made outside TeXRA (`filesChanged`).
     const writtenInProject = ({
       absolutePaths,
     }: {
@@ -447,6 +453,16 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     );
     yield* Effect.forkScoped(
       Stream.runForEach(options.recording, (recording) => write({ recording })),
+    );
+    yield* Effect.forkScoped(
+      Stream.runForEach(options.workspaceRootsChanged, () =>
+        Effect.suspend(() =>
+          write({ workspaceRoots: options.workspaceRoots() }),
+        ).pipe(Effect.andThen(loadFiles)),
+      ),
+    );
+    yield* Effect.forkScoped(
+      Stream.runForEach(options.filesChanged, () => loadFiles),
     );
     // While a service window's link holds no service, the banner says why
     // (reaching it again, or refused by a newer TeXRA), so the view never
@@ -609,18 +625,11 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         Stream.filter((ready) => ready !== undefined),
         Stream.changes,
       ),
-      /** The project's files changed on disk outside TeXRA. TeXRA's own
-       *  writes (`workspaceFilesWritten`) are followed by the source itself. */
-      refreshFiles: loadFiles,
       /** Each write TeXRA made inside the project, for a host view of the
        *  project's files beside the launcher (the desktop's file tree). */
       filesWritten: appSignalStream('workspaceFilesWritten').pipe(
         Stream.filter(writtenInProject),
         Stream.as(undefined),
-      ),
-      /** The workspace folders changed. */
-      refreshWorkspaceRoots: Effect.suspend(() =>
-        write({ workspaceRoots: options.workspaceRoots() }),
       ),
       /** Answer a window's request that changes what the snapshot shows. */
       answer: Effect.fnUntraced(function* (request: SnapshotCommand) {
