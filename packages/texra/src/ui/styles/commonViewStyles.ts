@@ -507,10 +507,6 @@ export const commonViewStyles: CSSResult = css`
     margin-inline-start: auto;
   }
 
-  .category-section {
-    margin-bottom: var(--wa-space-s);
-  }
-
   @container settings (max-width: 520px) {
     .settings-section-heading-row {
       flex-wrap: wrap;
