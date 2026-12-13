@@ -220,17 +220,6 @@ const transcriptBody = (project: RailProject, run: RunView) =>
     ></log-list>`;
 
 const pdfPane = createPdfPane({ openExternally: () => undefined });
-const tab = (
-  kind: WorkbenchTab['kind'],
-  title: string,
-  target?: string,
-): WorkbenchTab => ({
-  id: target ? `workbench:${kind}:${target}` : `workbench:${kind}`,
-  kind,
-  title,
-  ...(target ? { target } : {}),
-});
-
 // The static board embeds the real docking controls; Electron journeys own
 // resource and persistence verification for this layout.
 const workbench = (
@@ -318,16 +307,28 @@ function sceneDesktopProjects(): TemplateResult {
     project(TN, fanOutView()),
   ];
   const run = lp.view.runs.get(CHILD);
-  const tabs = [
-    tab('pdf', 'main.pdf', 'file:///paper/main.pdf'),
-    tab('editor', 'section2.tex', '/paper/section2.tex'),
-    tab('terminal', 'Terminal', '/paper'),
+  const pdf = {
+    id: 'workbench:pdf:file:///paper/main.pdf',
+    kind: 'pdf',
+    title: 'main.pdf',
+    target: 'file:///paper/main.pdf',
+    build: 1,
+  } as const satisfies WorkbenchTab;
+  const tabs: readonly WorkbenchTab[] = [
+    pdf,
+    {
+      id: 'workbench:editor:/paper/section2.tex',
+      kind: 'editor',
+      title: 'section2.tex',
+      target: '/paper/section2.tex',
+    },
+    { id: 'workbench:terminal:1', kind: 'terminal', title: 'Terminal' },
   ];
   return desktopFrame(
     '288px minmax(0,1fr) 440px',
     rail(projects, shellOf('LP', ['LP', 'CT', 'TN'])),
     conversationPane(lp, run, run ? transcriptBody(lp, run) : nothing),
-    workbench(lp.display.key, tabs, tabs[0].id, pdfPane.elementFor(tabs[0])),
+    workbench(lp.display.key, tabs, pdf.id, pdfPane.elementFor(pdf)),
     html`<div style="grid-column:1/-1">
       ${shellStatusBarTemplate({
         active: lp.display.key,

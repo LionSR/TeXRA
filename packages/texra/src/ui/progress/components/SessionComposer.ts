@@ -509,9 +509,7 @@ export class SessionComposer extends TexraElement {
   override render(): TemplateResult | typeof nothing {
     const run = this.run;
     const compact = this.compact;
-    const queued = (run?.queuedFollowUps ?? []).map(
-      (followUp) => followUp.text,
-    );
+    const queued = run?.queuedFollowUps ?? [];
     const text = this.text;
     const hasText = text.trim() !== '';
     // Send and Cmd+Alt+E share `canSendFollowUp`; the launcher needs text.
@@ -525,7 +523,7 @@ export class SessionComposer extends TexraElement {
       ${run ? this.renderRouting(run) : nothing}
       ${
         queued.length > 0
-          ? html`<queued-follow-ups .messages=${queued}></queued-follow-ups>`
+          ? html`<queued-follow-ups .followUps=${queued}></queued-follow-ups>`
           : nothing
       }
       <div

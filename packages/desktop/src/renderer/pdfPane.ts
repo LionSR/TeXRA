@@ -6,7 +6,7 @@ import { nothing, render } from 'lit';
 
 import { filePathOfFileUrl } from '@texra-ai/worldline/schemas';
 
-import type { WorkbenchTab } from '../shared/desktopShellState';
+import type { WorkbenchTabOf } from '../shared/desktopShellState';
 import { createPathToolbar, renderNoticeCallout } from './editorFileNotice';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 
@@ -33,15 +33,15 @@ export function createPdfPane(options: {
     );
   }
 
-  function load(view: PdfView, tab: WorkbenchTab): void {
+  function load(view: PdfView, tab: WorkbenchTabOf<'pdf'>): void {
     report(view, undefined);
     view.frame.dataset.build = String(tab.build);
-    view.frame.src = tab.target ?? '';
+    view.frame.src = tab.target;
   }
 
   /** The pane for a `pdf` tab, created on first render of that tab and
    *  reloaded when the tab names another build: a rebuild keeps the URL. */
-  function elementFor(tab: WorkbenchTab): HTMLElement {
+  function elementFor(tab: WorkbenchTabOf<'pdf'>): HTMLElement {
     const existing = views.get(tab.id);
     if (existing) {
       if (existing.frame.dataset.build !== String(tab.build))
@@ -65,9 +65,9 @@ export function createPdfPane(options: {
     // around a PDF, which shares the app page's origin and process: that it
     // runs no script is Chromium's behavior, which nothing here enforces.
     const view: PdfView = { element, frame, notice };
-    // The main process built the URL from the path. A saved tab that names
-    // no URL, or a damaged one, has no path, as its frame has no page.
-    const path = filePathOfFileUrl(tab.target ?? '') ?? '';
+    // The main process built the URL from the path. A damaged saved URL has
+    // no path, as its frame has no page.
+    const path = filePathOfFileUrl(tab.target) ?? '';
     const footer = createPathToolbar(path, {
       text: 'Open externally',
       icon: ACTION_ICON.openExternal,

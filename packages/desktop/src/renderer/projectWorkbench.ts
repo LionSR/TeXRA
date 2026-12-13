@@ -17,7 +17,6 @@ import {
   openWorkbenchTab,
   workbenchTabId,
   type DesktopShellState,
-  type WorkbenchKind,
 } from '../shared/desktopShellState';
 import {
   DESKTOP_LOCAL_COMMANDS,
@@ -35,7 +34,7 @@ import { createReviewPane } from './reviewPane';
 import { createTerminalPane } from './terminalPane';
 import {
   createWorkbenchController,
-  type PaneKind,
+  type PaneTable,
 } from './workbenchController';
 
 const FILE_REQUEST_TIMEOUT_MS = 60_000;
@@ -213,13 +212,13 @@ export function createProjectWorkbench(options: {
     editor: {
       zone: 'document',
       mount: (tab, host) => {
-        if (tab.target) mountEditor(tab.id, tab.target, host);
+        mountEditor(tab.id, tab.target, host);
       },
       layout: (tab) => {
-        if (tab.target) editorFor(tab.id, tab.target).layout();
+        editorFor(tab.id, tab.target).layout();
       },
       activate: (tab) => {
-        if (tab.target) void editorFor(tab.id, tab.target).open();
+        void editorFor(tab.id, tab.target).open();
       },
       release: (tab) => {
         editors.get(tab.id)?.dispose();
@@ -253,7 +252,7 @@ export function createProjectWorkbench(options: {
       },
       layout: (_tab, host) => host.append(options.logsPane),
     },
-  } satisfies Record<WorkbenchKind, PaneKind>;
+  } satisfies PaneTable;
   function mountEditor(id: string, target: string, host: HTMLElement) {
     const editor = editorFor(id, target);
     host.append(editor.element);

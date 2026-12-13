@@ -20,16 +20,36 @@ export const WORKBENCH_KIND_META = Object.freeze({
 } as const satisfies Record<string, { icon: IconName; label: string }>);
 
 export type WorkbenchKind = keyof typeof WORKBENCH_KIND_META;
-const WorkbenchTabSchema = Schema.Struct({
-  id: Schema.String,
-  // cast: Object.keys forgets the literal keys of the const table.
-  kind: Schema.Literals(Object.keys(WORKBENCH_KIND_META) as WorkbenchKind[]),
-  title: Schema.String,
-  target: Schema.optional(Schema.String),
-  /** A `pdf` tab's build: its frame reloads when a rebuild changes it. */
-  build: Schema.optional(Schema.Number),
-});
+/** The kinds opened bare, one tab each (a terminal one per serial). The
+ *  editor and PDF tabs are each opened on the file they show. */
+export type BareWorkbenchKind = Exclude<WorkbenchKind, 'editor' | 'pdf'>;
+// cast: Object.keys forgets the literal keys of the const table.
+const BARE_KINDS = (Object.keys(WORKBENCH_KIND_META) as WorkbenchKind[]).filter(
+  (kind): kind is BareWorkbenchKind => kind !== 'editor' && kind !== 'pdf',
+);
+const TAB_FIELDS = { id: Schema.String, title: Schema.String };
+const WorkbenchTabSchema = Schema.Union([
+  Schema.Struct({ ...TAB_FIELDS, kind: Schema.Literals(BARE_KINDS) }),
+  /** `target` is the document's path. */
+  Schema.Struct({
+    ...TAB_FIELDS,
+    kind: Schema.Literal('editor'),
+    target: Schema.NonEmptyString,
+  }),
+  /** `target` is the PDF's `file:` URL; `build` reloads the frame when a
+   *  rebuild changes it. */
+  Schema.Struct({
+    ...TAB_FIELDS,
+    kind: Schema.Literal('pdf'),
+    target: Schema.NonEmptyString,
+    build: Schema.Number,
+  }),
+]);
 export type WorkbenchTab = typeof WorkbenchTabSchema.Type;
+/** A tab of kind `K` (a bare tab's kind narrowed to `K`). */
+export type WorkbenchTabOf<K extends WorkbenchKind> = WorkbenchTab & {
+  readonly kind: K;
+};
 
 // Dockview validates the complete grid when restoring it. Keep its interchange
 // format intact instead of maintaining a competing tree schema.
@@ -78,53 +98,51 @@ export function workbenchTabId(
 
 export function openWorkbenchTab(
   state: DesktopShellState,
-  request: {
-    kind: WorkbenchKind;
-    target?: string;
-    title?: string;
-    build?: number;
-  },
+  request:
+    | { readonly kind: BareWorkbenchKind }
+    | Omit<WorkbenchTabOf<'editor'>, 'id' | 'title'>
+    | Omit<WorkbenchTabOf<'pdf'>, 'id'>,
 ): DesktopShellState {
-  const { kind, target, build } = request;
-  const meta = WORKBENCH_KIND_META[kind];
-  // Only the editor and PDF tabs are opened on a target, one tab each;
-  // every other kind is opened bare, as its one tab.
+  const serial = state.nextTerminalSerial;
   const id =
-    kind === 'terminal'
-      ? workbenchTabId(kind, state.nextTerminalSerial)
-      : workbenchTabId(kind, target || undefined);
+    request.kind === 'terminal'
+      ? workbenchTabId(request.kind, serial)
+      : workbenchTabId(
+          request.kind,
+          'target' in request ? request.target : undefined,
+        );
   const existing = state.workbenchTabs.find((tab) => tab.id === id);
   if (existing) {
     return {
       ...state,
       activeTabId: id,
       workbenchTabs:
-        build === undefined || existing.build === build
+        request.kind !== 'pdf' ||
+        existing.kind !== 'pdf' ||
+        existing.build === request.build
           ? state.workbenchTabs
           : state.workbenchTabs.map((tab) =>
-              tab === existing ? { ...tab, build } : tab,
+              tab === existing ? { ...existing, build: request.build } : tab,
             ),
     };
   }
-  let title: string = meta.label;
-  if (kind === 'terminal') title = `Terminal ${state.nextTerminalSerial}`;
-  else if (target && (kind === 'editor' || kind === 'pdf'))
-    title = getBasename(target);
+  let tab: WorkbenchTab;
+  if (request.kind === 'editor')
+    tab = { id, ...request, title: getBasename(request.target) };
+  else if (request.kind === 'pdf') tab = { id, ...request };
+  else if (request.kind === 'terminal')
+    tab = { id, kind: request.kind, title: `Terminal ${serial}` };
+  else
+    tab = {
+      id,
+      kind: request.kind,
+      title: WORKBENCH_KIND_META[request.kind].label,
+    };
   return {
     ...state,
     activeTabId: id,
-    workbenchTabs: [
-      ...state.workbenchTabs,
-      {
-        id,
-        kind,
-        title: request.title ?? title,
-        ...(target ? { target } : {}),
-        ...(build === undefined ? {} : { build }),
-      },
-    ],
-    nextTerminalSerial:
-      state.nextTerminalSerial + (kind === 'terminal' ? 1 : 0),
+    workbenchTabs: [...state.workbenchTabs, tab],
+    nextTerminalSerial: serial + (request.kind === 'terminal' ? 1 : 0),
   };
 }
 

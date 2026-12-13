@@ -1,9 +1,13 @@
 // Third-party imports
-import { truncateWithEllipsis } from '@texra-ai/worldline/schemas';
+import {
+  truncateWithEllipsis,
+  type RunView,
+} from '@texra-ai/worldline/schemas';
 import { queuedMessagesTitle } from '@ui/copy/queuedMessages';
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import { customElement, property } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 
 // Side-effect imports - register WA icon component
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
@@ -86,7 +90,8 @@ export class QueuedFollowUps extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) messages: string[] = [];
+  /** The run's queued follow-ups, in order, each under its own id. */
+  @property({ attribute: false }) followUps: RunView['queuedFollowUps'] = [];
 
   private truncateMessage(message: string): {
     display: string;
@@ -110,33 +115,36 @@ export class QueuedFollowUps extends TexraElement {
     // which only mounts this element when messages exist — Lit's `nothing`
     // clears shadow content but the host stays in the parent's layout, so a
     // mounted-but-empty host would still consume the parent's flex gap.
-    if (this.messages.length === 0) return nothing;
-    const messageCount = this.messages.length;
-    const summary = queuedMessagesTitle(messageCount);
+    if (this.followUps.length === 0) return nothing;
+    const summary = queuedMessagesTitle(this.followUps.length);
     return html`
       <wa-details class="queued-collapsible" summary=${summary} open>
         <ol class="queued-follow-ups-list" aria-label="Queued messages">
-          ${this.messages.map((message, index) => {
-            const { display, full } = this.truncateMessage(message);
-            const itemId = `queued-follow-up-${index}`;
-            return html`
-              <li
-                id=${itemId}
-                class="queued-follow-up-item"
-                tabindex=${full ? '0' : nothing}
-              >
-                ${waIcon('comment', { className: 'queued-follow-up-icon' })}
-                <bdi class="queued-follow-up-text">${display}</bdi>
-              </li>
-              ${
-                full
-                  ? html`<wa-tooltip for=${itemId} dir="auto"
-                      >${full}</wa-tooltip
-                    >`
-                  : nothing
-              }
-            `;
-          })}
+          ${repeat(
+            this.followUps,
+            ({ followUpId }) => followUpId,
+            ({ followUpId, text }) => {
+              const { display, full } = this.truncateMessage(text);
+              const itemId = `queued-follow-up-${followUpId}`;
+              return html`
+                <li
+                  id=${itemId}
+                  class="queued-follow-up-item"
+                  tabindex=${full ? '0' : nothing}
+                >
+                  ${waIcon('comment', { className: 'queued-follow-up-icon' })}
+                  <bdi class="queued-follow-up-text">${display}</bdi>
+                </li>
+                ${
+                  full
+                    ? html`<wa-tooltip for=${itemId} dir="auto"
+                        >${full}</wa-tooltip
+                      >`
+                    : nothing
+                }
+              `;
+            },
+          )}
         </ol>
       </wa-details>
     `;
