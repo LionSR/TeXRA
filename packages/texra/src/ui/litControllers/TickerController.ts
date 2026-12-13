@@ -1,9 +1,8 @@
-import type { ReactiveController, ReactiveControllerHost } from 'lit';
+import type { ReactiveController, ReactiveElement } from 'lit';
 
 /**
- * Lit reactive controller that re-renders its host on a fixed interval,
- * exposing the timestamp of the last tick for relative/elapsed-time
- * rendering.
+ * Reading `now` while rendering schedules the next tick. A host that
+ * stops rendering its clocks stops ticking too.
  *
  * ```typescript
  * private readonly ticker = new TickerController(this, 1000);
@@ -16,11 +15,11 @@ import type { ReactiveController, ReactiveControllerHost } from 'lit';
  */
 export class TickerController implements ReactiveController {
   private _now = Date.now();
-  private _timer: ReturnType<typeof setInterval> | undefined;
+  private _timer: ReturnType<typeof setTimeout> | undefined;
 
-  private readonly host: ReactiveControllerHost;
+  private readonly host: ReactiveElement;
   private readonly intervalMs: number;
-  constructor(host: ReactiveControllerHost, intervalMs: number) {
+  constructor(host: ReactiveElement, intervalMs: number) {
     this.host = host;
     this.intervalMs = intervalMs;
     host.addController(this);
@@ -28,16 +27,22 @@ export class TickerController implements ReactiveController {
 
   /** Timestamp (ms) as of the last tick or `refresh()` call. */
   get now(): number {
+    if (this._timer === undefined && this.host.isConnected) {
+      this._now = Date.now();
+      this._timer = setTimeout(() => {
+        this._timer = undefined;
+        this.host.requestUpdate();
+      }, this.intervalMs);
+    }
     return this._now;
   }
 
   hostConnected(): void {
     this.refresh();
-    this._timer = setInterval(() => this.refresh(), this.intervalMs);
   }
 
   hostDisconnected(): void {
-    if (this._timer !== undefined) clearInterval(this._timer);
+    if (this._timer !== undefined) clearTimeout(this._timer);
     this._timer = undefined;
   }
 
