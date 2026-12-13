@@ -407,12 +407,6 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Bug Fixes
 
-- **The terminal's context gauge shows only context.** Before a task's
-  first reply, the status bar showed a bare token count, such as `96`,
-  which counted the call that names the session, not the context. It now
-  shows the gauge (`17k / 1M (2%)`) once a reply reports it, as the
-  desktop app and VS Code do.
-
 - **The Claude Code tool asks the CLI whether it is signed in.** A launch
   used to look for the CLI's credential file or macOS keychain entry itself
   to decide whether a `claude login` session should win over an API key.
@@ -422,6 +416,12 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 - **Your own `AGENTS.md` applies in every project.** `~/.texra/AGENTS.md`
   was read only when the project had no `AGENTS.md` of its own. Agents now
   read both, yours first and the project's after it.
+
+- **The terminal's context gauge shows only context.** Before a task's
+  first reply, the status bar showed a bare token count, such as `96`,
+  which counted the call that names the session, not the context. It now
+  shows the gauge (`17k / 1M (2%)`) once a reply reports it, as the
+  desktop app and VS Code do.
 
 - **A project's files can no longer run code when an agent starts in it.**
   A branch or folder name written as a template expression was evaluated
