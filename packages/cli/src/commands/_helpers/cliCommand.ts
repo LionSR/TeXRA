@@ -189,7 +189,7 @@ export const CLI_GLOBAL_FLAGS = [
  *  `--quiet`/`--verbose`'s. */
 export const CLI_BUILT_IN_FLAGS = [GlobalFlag.Help, GlobalFlag.Version];
 
-/** The global flags as completion and the root's shortcuts read them. */
+/** The global flags as the root's shortcuts read them. */
 export const CLI_GLOBAL_FLAG_DESCRIPTORS = Completions.fromCommand(
   Command.make(
     'texra',

@@ -116,7 +116,7 @@ const TABLE_CELL_PADDING = 2;
 // even split — capping the total so the trailing `wrapAnsiToWidth` hard-wrap
 // can't shred the box-drawing borders. cli-table3's total width is the sum of
 // the column widths plus one border column per boundary (numCols + 1). Returns
-// undefined when there isn't room to cap, letting cli-table3 size to content.
+// no widths when there isn't room to cap, letting cli-table3 size to content.
 function tableColWidths(
   head: readonly string[],
   rows: readonly (readonly string[])[],
