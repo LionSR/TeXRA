@@ -5,8 +5,9 @@
  *
  * Only where a session ran is read, never what was said in it: a session
  * file's first records name its working directory, and the rest of the file
- * is left unread. The read happens once the user asks for it
- * (`HostSnapshotSource.findProjects`).
+ * is left unread. The read happens once the user asks for it (the
+ * onboarding `findProjects` request, which the host snapshot source
+ * answers).
  */
 import {
   Clock,
