@@ -4,7 +4,11 @@
 import { Text } from 'ink';
 import { Effect } from 'effect';
 
-import { selectModel, type ReasoningEffort } from '@texra-ai/llm';
+import {
+  formatModelSelection,
+  selectModel,
+  type ReasoningEffort,
+} from '@texra-ai/llm';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
 import {
@@ -38,8 +42,10 @@ export function EffortListForm(props: EffortListFormProps): React.JSX.Element {
   // mode still belongs to the route, since it can change which one serves it.
   const selected = selectModel(props.currentModel);
   const routeModel = selected
-    ? selected.config.ref +
-      (selected.request.mode ? `+${selected.request.mode}` : '')
+    ? formatModelSelection({
+        ref: selected.config.ref,
+        mode: selected.request.mode,
+      })
     : props.currentModel;
   return (
     <AsyncListForm<LoadedEffortChoices, ReasoningEffort>
