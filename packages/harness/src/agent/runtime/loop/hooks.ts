@@ -229,19 +229,7 @@ const inputBase = Effect.fn('inputBase')(function* (run: AgentRunShape) {
   const log = yield* SessionLog;
   // The top of the line its rows record: a removed run at the top still
   // names the session.
-  const above =
-    parent === null
-      ? []
-      : yield* ancestorIds(
-          (id) =>
-            Effect.orDie(
-              Effect.map(
-                log.facts(id),
-                (facts) => facts?.start?.parent?.id ?? null,
-              ),
-            ),
-          parent,
-        );
+  const above = parent === null ? [] : yield* ancestorIds(log, parent);
   const root = above.at(-1) ?? parent ?? run.runId;
   return {
     session_id: root,

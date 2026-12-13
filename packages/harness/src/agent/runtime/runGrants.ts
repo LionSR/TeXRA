@@ -214,9 +214,7 @@ export const sessionApprovals: Effect.Effect<
         runId,
       ),
     activationRows: Effect.fn('activationRows')(function* (runId) {
-      const source = grantSource(
-        yield* ancestryRows((id) => log.facts(id), runId),
-      );
+      const source = grantSource(yield* ancestryRows(log, runId));
       const next = afterActivation(
         source,
         runId,
