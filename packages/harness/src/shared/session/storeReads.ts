@@ -50,7 +50,8 @@ export const RUN_RECORDS = Object.freeze({
 
 /**
  * One run's committed records (`Session.records`), read from the session's
- * store as of each call ({@link RUN_RECORDS}). A read fails with the store's
+ * store as of each call (`RUN_RECORDS` in `@texra-ai/worldline/schemas`).
+ * A read fails with the store's
  * error, or, on a session another process holds, with why that process did
  * not answer.
  */
@@ -70,5 +71,6 @@ export const RunDeletionSchema = Schema.Struct({
     Schema.Struct({ runId: RunIdSchema, error: RequestErrorSchema }),
   ),
 });
-/** What `Session.deleteRuns` did ({@link RunDeletionSchema}). */
+/** What `Session.deleteRuns` did (`RunDeletionSchema` in
+ *  `@texra-ai/worldline/schemas`). */
 export type RunDeletion = typeof RunDeletionSchema.Type;
