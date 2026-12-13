@@ -1,4 +1,4 @@
-import { Clock, Duration, Effect, Result, Schema, SemVer } from 'effect';
+import { Clock, Effect, Result, Schema, SemVer } from 'effect';
 import {
   HttpClient,
   HttpClientResponse,
@@ -184,7 +184,7 @@ export const fetchUpdateSource = <A>({
   HttpClient.get(url, { headers }).pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
     Effect.flatMap(HttpIncomingMessage.schemaBodyJson(schema)),
-    Effect.timeout(Duration.millis(timeoutMs)),
+    Effect.timeout(timeoutMs),
     Effect.catch(
       (
         error:

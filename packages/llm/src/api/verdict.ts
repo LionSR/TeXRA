@@ -9,7 +9,14 @@
  * SDK error (a terminal event's own error object) is judged on its message
  * and status alone.
  */
-import { Array as Arr, Effect, Option, Stream, Struct } from 'effect';
+import {
+  Array as Arr,
+  Effect,
+  Option,
+  Predicate,
+  Stream,
+  Struct,
+} from 'effect';
 
 import {
   isRetryableStatus,
@@ -21,7 +28,6 @@ import {
   envelopes,
   firstNumber,
   firstString,
-  isFields,
   numberField,
   readReply,
   stringField,
@@ -55,8 +61,8 @@ const phrasesOverflow = (message: string): boolean =>
 function overflowsWindow(error: ModelError, reply: Reply): boolean {
   const { source, body } = reply;
   if (
-    (isFields(source) && source.code === CONTEXT_LENGTH_CODE) ||
-    (isFields(body) && body.code === CONTEXT_LENGTH_CODE)
+    (Predicate.isObject(source) && source.code === CONTEXT_LENGTH_CODE) ||
+    (Predicate.isObject(body) && body.code === CONTEXT_LENGTH_CODE)
   )
     return true;
   if (source instanceof Error && phrasesOverflow(source.message)) return true;
@@ -139,7 +145,7 @@ function sharedHostPlanLimit(
   return (reply, onRoute) => {
     const message =
       firstString(reply.body, 'message') ??
-      (isFields(reply.source)
+      (Predicate.isObject(reply.source)
         ? stringField(reply.source, 'message')
         : undefined);
     if (!onRoute || message === undefined || !phrase.test(message))
@@ -189,7 +195,7 @@ const creditDepleted = (body: unknown): boolean =>
     return (
       [stringField(candidate, 'code'), type].includes('insufficient_quota') ||
       type === 'insufficient_balance_error' ||
-      (isFields(details) &&
+      (Predicate.isObject(details) &&
         ANTHROPIC_BILLING_STOPPED.has(
           stringField(details, 'error_code') ?? '',
         )) ||
@@ -253,7 +259,7 @@ const NETWORK_CODES: ReadonlySet<string> = new Set([
 function causeChain(error: unknown): Fields[] {
   const chain: Fields[] = [];
   let link = error;
-  while (isFields(link) && !chain.includes(link)) {
+  while (Predicate.isObject(link) && !chain.includes(link)) {
     chain.push(link);
     link = link.cause;
   }
@@ -264,7 +270,7 @@ function causeChain(error: unknown): Fields[] {
 function classNames(value: Fields): string[] {
   const names: string[] = [];
   let prototype: unknown = Object.getPrototypeOf(value);
-  while (isFields(prototype) && prototype !== Object.prototype) {
+  while (Predicate.isObject(prototype) && prototype !== Object.prototype) {
     const { constructor } = prototype;
     if (typeof constructor === 'function' && constructor.name !== '')
       names.push(constructor.name);

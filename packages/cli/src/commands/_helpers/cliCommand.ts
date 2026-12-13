@@ -129,10 +129,13 @@ const OutputFormat = GlobalFlag.Setting('output-format')({
 const ApprovalPolicy = GlobalFlag.Setting('approval-policy')({
   flag: Flag.Literals('approval-policy', APPROVAL_POLICIES).pipe(
     Flag.withDescription(
-      `Approval policy: ${APPROVAL_POLICIES.map(
-        (policy) =>
-          `${policy} (${approvalPolicyLabel(policy)}${policy === APPROVAL_POLICY_DEFAULT ? '; default' : ''})`,
-      ).join(' or ')}`,
+      `Approval policy: ${formatWordList(
+        APPROVAL_POLICIES.map(
+          (policy) =>
+            `${policy} (${approvalPolicyLabel(policy)}${policy === APPROVAL_POLICY_DEFAULT ? '; default' : ''})`,
+        ),
+        'or',
+      )}`,
     ),
     Flag.optional,
   ),

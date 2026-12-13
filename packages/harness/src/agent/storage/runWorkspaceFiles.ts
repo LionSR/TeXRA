@@ -1,11 +1,11 @@
 import * as path from 'node:path';
 
-import { Effect, Predicate } from 'effect';
+import { Effect, FileSystem, Predicate } from 'effect';
 
 import { SessionRoots } from '@platform/rootedFs';
 import type { RunId, RunWorkspaceFile } from '@shared/schemas';
 import { relativeWithin } from '@utils/core/pathCore';
-import { entryMetadataAt } from '@utils/files/fsDurability';
+import { nodeFileServices } from '@utils/files/fsDurability';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 
 import { getRunRecords } from './runOwnership';
@@ -58,13 +58,29 @@ export const listRunWorkspaceFiles = Effect.fn('storage.listRunWorkspaceFiles')(
     // A path recorded for the run that is no longer there — or whose parent
     // is not a directory any more — is simply not listed; every other failure
     // propagates, so an unreadable entry is never reported as a missing one.
+    // A link that resolves reports its target's type and size; a dangling or
+    // circular one (ELOOP) has no target to describe and reports itself.
+    const fs = yield* FileSystem.FileSystem;
     const entries = yield* Effect.forEach(
       resolvedByPath.values(),
       (resolved) =>
-        entryMetadataAt(resolved.absolutePath).pipe(
+        fs.lstat(resolved.absolutePath).pipe(
+          Effect.flatMap((link) =>
+            link.type === 'SymbolicLink'
+              ? fs.stat(resolved.absolutePath).pipe(
+                  Effect.catchIf(
+                    (error) =>
+                      meansAbsent(error) ||
+                      (Predicate.hasProperty(error.reason.cause, 'code') &&
+                        error.reason.cause.code === 'ELOOP'),
+                    () => Effect.succeed(link),
+                  ),
+                )
+              : Effect.succeed(link),
+          ),
           Effect.map((entry): RunWorkspaceFile => ({
             path: resolved.path,
-            size: entry.size,
+            size: Number(entry.size),
             isDirectory: entry.type === 'Directory',
           })),
           Effect.catchIf(meansAbsent, () => Effect.undefined),
@@ -74,4 +90,5 @@ export const listRunWorkspaceFiles = Effect.fn('storage.listRunWorkspaceFiles')(
     const files = entries.filter(Predicate.isNotUndefined);
     return files.toSorted((a, b) => a.path.localeCompare(b.path));
   },
+  Effect.provide(nodeFileServices),
 );
