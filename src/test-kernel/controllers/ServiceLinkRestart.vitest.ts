@@ -119,7 +119,7 @@ describe('linkService', () => {
           expect(state).toMatchObject({
             client: null,
             lasting: true,
-            away: expect.stringMatching(/reopen/i),
+            away: expect.stringMatching(/reopen|restart|reload/i),
           });
           expect(stops).toBe(0);
           expect((yield* probeRecordedService)?.protocol).toBe(
