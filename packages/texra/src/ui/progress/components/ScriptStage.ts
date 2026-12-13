@@ -223,10 +223,7 @@ export class ScriptStage extends LitElement {
   private renderCall(call: ScriptCallView): TemplateResult {
     if (call.childRunId === undefined)
       return html`<div role="listitem"><slot name=${call.id}></slot></div>`;
-    const child =
-      call.childRunId === undefined
-        ? undefined
-        : this.view.runs.get(call.childRunId);
+    const child = this.view.runs.get(call.childRunId);
     // A row opens the run that is asking, else its child: for an agent,
     // its conversation, where the composer talks to it.
     const target = call.askingRunId ?? child?.id;
