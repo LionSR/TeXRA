@@ -11,6 +11,8 @@ import {
 } from '@texra-ai/llm';
 import { readModelOptions } from '@texra-ai/worldline/host';
 import { Secrets } from '@texra-ai/worldline/plugins';
+import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
+import { SETUP_MODEL_BY_PROVIDER } from '@texra/model/setupModelDefaults';
 import { CURATED_MODELS } from '@texra/model/curatedModels';
 import { FakeHost } from '@test/support/testKernel';
 import { modelOptionsFrom } from '@texra/model/modelOptions';
@@ -73,6 +75,36 @@ describe('model catalogue direct-route key ownership', () => {
 });
 
 describe('model availability', () => {
+  // Losing a session must neither advertise a working plan nor spend a stored API key.
+  it.effect(
+    'requires sign-in for preferred ChatGPT and Grok routes even with keys',
+    () =>
+      Effect.gen(function* () {
+        const host = yield* installAccessPlatform({
+          config: {
+            'chatgptCodex.preferSubscription': true,
+            'xaiGrok.preferSubscription': true,
+          },
+          secrets: {
+            ...OPENAI_KEY_SECRETS,
+            [apiKeySecretName('xai')]: 'test-key',
+          },
+        });
+        const options = yield* readHostModelOptions(host, [
+          SETUP_MODEL_BY_PROVIDER.openai,
+          SETUP_MODEL_BY_PROVIDER.xai,
+        ]);
+        expect(options.map(isModelOptionAvailable)).toStrictEqual([
+          false,
+          false,
+        ]);
+        for (const option of options) {
+          expect(option.usageRoute).toBeUndefined();
+          expect(option.unavailableReason).toMatch(/sign in/i);
+        }
+      }),
+  );
+
   // Failure mode: ChatGPT discovery can block an unrelated helper model
   // or rotate credentials even though the helper uses its own key.
   it.effect('checks a direct route without contacting ChatGPT', () =>

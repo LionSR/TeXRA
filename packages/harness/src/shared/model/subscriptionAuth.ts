@@ -8,7 +8,10 @@ import { Struct } from 'effect';
 import type { CredentialRoute } from '@texra-ai/llm';
 
 /** A plan that bills a signed-in subscription session. */
-type SessionPlanRoute = Extract<CredentialRoute, { kind: 'session' }>['plan'];
+export type SessionPlanRoute = Extract<
+  CredentialRoute,
+  { kind: 'session' }
+>['plan'];
 
 /**
  * The route each provider's session bills, which names its account

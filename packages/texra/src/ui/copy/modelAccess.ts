@@ -73,6 +73,8 @@ const SESSION_ACCOUNTS = Object.freeze({
 const AVAILABILITY_LABEL = Object.freeze({
   'provider-key': 'API key set',
   'missing-key': 'Missing API key',
+  'needs-sign-in': 'Sign in required',
+  'session-unreadable': 'Session unreadable',
   'key-unreadable': 'API key unreadable',
   retired: 'Retired',
   unserved: 'Unavailable',

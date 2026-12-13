@@ -47,9 +47,9 @@ interface KeyCredential {
 }
 
 /**
- * The OAuth session a subscription route bills. The decision already found the preference on, the model eligible
- * and a session signed in; this reads the session once, for its plan and so
- * a signed-out session fails here, and hands the transport the session's
+ * The OAuth session a subscription route bills. The preference and model
+ * eligibility chose the route. Binding reads the plan, fails here if the
+ * session is missing and otherwise hands the transport the session's
  * token, which llm reads before each request and renews once when the
  * provider rejects it. A session failure inside a request is llm's
  * `authentication` failure, its cause this route's {@link RouteUnavailable}.
