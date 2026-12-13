@@ -1646,6 +1646,15 @@ limit, a millisecond timestamp.
 const PositiveIntSchema: Int
 ```
 
+## PREFER_SUBSCRIPTION_SETTINGS
+
+Each sign-in provider's "prefer my subscription" switch: the row its
+read, its write and its settings section name.
+
+```ts
+const PREFER_SUBSCRIPTION_SETTINGS: Readonly<{ chatgpt: { readonly description: "Route supported OpenAI models through your signed-in ChatGPT subscription instead of an API key (experimental)."; readonly key: "chatgptCodex.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "ChatGPT subscription"; }; grok: { readonly description: "Route xAI models through your signed-in Grok subscription instead of an API key (experimental)."; readonly key: "xaiGrok.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Grok subscription"; }; }>
+```
+
 ## previewLabel
 
 Truncate `text` to a fixed preview width. Unlike {@link truncateSummary},

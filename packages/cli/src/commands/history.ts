@@ -15,6 +15,7 @@ import {
 
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { CliExitCode } from '../runtime/platform/exitCodes';
+import { taskCommand } from '../runtime/resumeCommand';
 import {
   formatCliHistoryDetailsText,
   taskNotFoundText,
@@ -76,7 +77,7 @@ const runHistoryShow = Effect.fn('runHistoryShow')(function* (
     scope,
   );
   if (!details) {
-    return yield* failUsage(taskNotFoundText(id, context.cwd));
+    return yield* failUsage(taskNotFoundText(id, context));
   }
 
   yield* emitCliResult(
@@ -111,8 +112,8 @@ const runHistoryExport = Effect.fn('runHistoryExport')(function* (
   const unavailable = ({ status }: TraceUnavailable) =>
     failUsage(
       status === 'no_record'
-        ? taskNotFoundText(id, context.cwd)
-        : `Task ${id} has no saved conversation to export. Run \`texra history show ${id}\` to inspect it.`,
+        ? taskNotFoundText(id, context)
+        : `Task ${id} has no saved conversation to export. Run \`${taskCommand(context, `history show ${id}`)}\` to inspect it.`,
     );
   if (format === 'md') {
     const input = yield* loadChatExportInput(id, session).pipe(
@@ -208,7 +209,7 @@ const runHistoryDelete = Effect.fn('runHistoryDelete')(function* (
   // found" usefully.
   if (context.outputFormat === 'text') {
     if (status === 'not-found') {
-      return yield* failUsage(taskNotFoundText(id, context.cwd));
+      return yield* failUsage(taskNotFoundText(id, context));
     }
     if (status === 'active') {
       return yield* failUsage(

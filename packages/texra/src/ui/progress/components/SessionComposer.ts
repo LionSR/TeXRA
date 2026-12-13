@@ -213,7 +213,7 @@ export class SessionComposer extends TexraElement {
   ];
 
   @property({ attribute: false }) view: SessionView | null = null;
-  @property({ attribute: false }) surface: Surface | null = null;
+  @property({ attribute: false }) surface!: Surface;
   /** The run a follow-up goes to; null is the expanded launch state. */
   @property({ attribute: false }) run: RunView | null = null;
   @property({ attribute: false }) host: HostSnapshot | null = null;
@@ -229,13 +229,12 @@ export class SessionComposer extends TexraElement {
   private get draft(): FollowUpDraft {
     const run = this.run;
     if (!run) return EMPTY_DRAFT;
-    return this.surface ? runSurface(this.surface, run.id).draft : EMPTY_DRAFT;
+    return runSurface(this.surface, run.id).draft;
   }
 
   private get text(): string {
-    const launch = this.surface?.launch;
     if (this.compact) return this.draft.text;
-    return launch?.instruction ?? '';
+    return this.surface.launch.instruction;
   }
 
   private get recordingTarget(): RunId | 'launch' {
@@ -246,7 +245,7 @@ export class SessionComposer extends TexraElement {
     const recording = this.host?.recording;
     return (
       recording != null &&
-      recording.session === this.surface?.session &&
+      recording.session === this.surface.session &&
       recording.target === this.recordingTarget
     );
   }
@@ -422,10 +421,10 @@ export class SessionComposer extends TexraElement {
    *  run's launch, so that run's directory applies and only the model is
    *  offered. */
   private chipMenus(): ChipMenu[] {
-    const launch = this.surface?.launch;
+    const launch = this.surface.launch;
     const host = this.host;
-    if (this.run || !launch || !host) return [];
-    if (this.surface?.shown._tag === 'Proposal') return [];
+    if (this.run || !host) return [];
+    if (this.surface.shown._tag === 'Proposal') return [];
     return launcherChipMenus(launch, host, {
       setLaunch: (patch) => this.setLaunch(patch),
     });
@@ -439,7 +438,7 @@ export class SessionComposer extends TexraElement {
   private renderModelPicker(): TemplateResult | typeof nothing {
     const host = this.host;
     const run = this.run;
-    const selected = run ? run.model : this.surface?.launch.model;
+    const selected = run ? run.model : this.surface.launch.model;
     if (!host || selected == null) return nothing;
     return html`<model-picker
       .options=${host.modelOptions}
@@ -518,9 +517,9 @@ export class SessionComposer extends TexraElement {
     // Send and Cmd+Alt+E share `canSendFollowUp`; the launcher needs text.
     const canSend = run ? canSendFollowUp(run, this.draft) : hasText;
     let sendLabel = compact ? 'Send follow-up' : 'Start task';
-    if (!compact && this.surface?.shown._tag === 'Proposal')
+    if (!compact && this.surface.shown._tag === 'Proposal')
       sendLabel = 'Approve';
-    const sending = this.surface?.sending.has(run?.id ?? 'launch') ?? false;
+    const sending = this.surface.sending.has(run?.id ?? 'launch');
 
     return html`
       ${run ? this.renderRouting(run) : nothing}
@@ -564,7 +563,7 @@ export class SessionComposer extends TexraElement {
               icon: 'wand-magic-sparkles',
               label: 'Polish',
               tooltip: 'Polish with AI',
-              busy: this.surface?.polishing.has(this.run?.id ?? 'launch'),
+              busy: this.surface.polishing.has(this.run?.id ?? 'launch'),
               disabled: !hasText,
               onClick: this.polish,
             })}

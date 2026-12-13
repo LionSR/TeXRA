@@ -5,6 +5,7 @@ import PostalMime from 'postal-mime';
 
 // Local imports
 import { createHtmlToMarkdown } from '@tools/web/htmlToMarkdown';
+import { isViewableImageMimeType } from '@utils/files/mimeUtils';
 
 import type { Address, Attachment, Email } from 'postal-mime';
 
@@ -30,8 +31,6 @@ interface AttachmentPartition {
   otherNames: string[];
 }
 
-const IMAGE_MIME_PREFIX = 'image/';
-
 const turndownService = createHtmlToMarkdown();
 
 /**
@@ -48,7 +47,7 @@ class EmlParseFailed extends Schema.TaggedError<EmlParseFailed>()(
 ) {}
 
 /**
- * Parse an EML file's raw text content into a human-readable representation,
+ * Parse an EML file's bytes into a human-readable representation,
  * and extract any image attachments.
  *
  * Extracts key headers (From, To, CC, Subject, Date) and the text body.
@@ -56,10 +55,13 @@ class EmlParseFailed extends Schema.TaggedError<EmlParseFailed>()(
  * Non-image attachment filenames are listed at the end of the text.
  */
 export const parseEml = Effect.fn('parseEml')(function* (
-  rawEml: string,
+  rawEml: Uint8Array,
 ): Effect.fn.Return<EmlParseResult, EmlParseFailed> {
+  // A leading BOM hides the headers from the MIME parser, which then reads
+  // the whole message as its body.
+  const hasBom = rawEml[0] === 0xef && rawEml[1] === 0xbb && rawEml[2] === 0xbf;
   const email = yield* Effect.tryPromise({
-    try: () => PostalMime.parse(rawEml),
+    try: () => PostalMime.parse(hasBom ? rawEml.subarray(3) : rawEml),
     catch: (cause) =>
       new EmlParseFailed({
         message: 'The .eml message could not be parsed.',
@@ -144,7 +146,8 @@ function partitionAttachments(attachments: Attachment[]): AttachmentPartition {
   let unnamedCounter = 0;
 
   for (const att of attachments) {
-    if (!att.mimeType.startsWith(IMAGE_MIME_PREFIX)) {
+    // An SVG part is listed by name, as `read_file` reads one as text.
+    if (!isViewableImageMimeType(att.mimeType.toLowerCase())) {
       if (att.filename) otherNames.push(att.filename);
       continue;
     }
@@ -154,7 +157,7 @@ function partitionAttachments(attachments: Attachment[]): AttachmentPartition {
 
     const filename =
       att.filename ||
-      `image-${++unnamedCounter}.${mime.extension(att.mimeType) || att.mimeType.slice(IMAGE_MIME_PREFIX.length)}`;
+      `image-${++unnamedCounter}.${mime.extension(att.mimeType) || att.mimeType.slice('image/'.length)}`;
     images.push({ filename, mimeType: att.mimeType, bytes });
   }
 

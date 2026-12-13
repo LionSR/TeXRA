@@ -144,9 +144,12 @@ export const probeTool = Effect.fn('toolChecks.probeTool')(function* (
 /**
  * Run a catalog tool and succeed with its stdout. No probe precedes the run,
  * so an installed tool costs one spawn and nothing is cached. A run that
- * could not start is asked the version probe: a tool that does not answer
- * fails with {@link ToolMissing}. Every other run that did not exit with
- * code 0 fails with {@link ToolRunFailed}.
+ * could not start under the tool's name is launched as `findCommand` finds
+ * it, which is how the version probe reaches a tool off the PATH or a Perl
+ * script: a tool the status surfaces report installed is one that runs.
+ * One that still does not start, and does not answer the probe, fails with
+ * {@link ToolMissing}. Every other run that did not exit with code 0 fails
+ * with {@link ToolRunFailed}.
  *
  * Interruption tears the spawned process down: `executeCommand` is an Effect
  * whose own finalizer terminates the child, so there is nothing to thread.
@@ -156,8 +159,18 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
   args: readonly string[],
   options: ExecuteCommandBaseOptions,
 ): Effect.fn.Return<string, ToolMissing | ToolRunFailed, ChildProcessSpawner> {
-  const result = yield* executeCommand([tool, ...args], options);
+  let result = yield* executeCommand([tool, ...args], options);
   if (result.success) return result.stdout;
+  if (result.end._tag === 'NotStarted') {
+    const found = yield* findCommand(tool);
+    if (found !== null) {
+      result = yield* executeCommand(
+        [found.command, ...found.args, ...args],
+        options,
+      );
+      if (result.success) return result.stdout;
+    }
+  }
   if (result.end._tag === 'NotStarted' && !(yield* probeTool(tool))) {
     return yield* new ToolMissing({
       tool,

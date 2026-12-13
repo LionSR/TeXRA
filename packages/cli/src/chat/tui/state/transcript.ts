@@ -7,7 +7,6 @@
  * two inputs ordered by the same transcript seq, so a row the session view's
  * residency cap drops never shifts a notice.
  */
-import { randomUUID } from 'node:crypto';
 
 import { computed } from '@lit-labs/signals';
 import { Array as Arr, Cause, Effect } from 'effect';
@@ -124,7 +123,7 @@ function appendLocalTranscriptEntry(
       runId,
       row: localTranscriptRow(
         kind,
-        `local:${randomUUID()}`,
+        `local:${crypto.randomUUID()}`,
         last === undefined ? 0 : rowSeq(last),
         normalized,
       ),

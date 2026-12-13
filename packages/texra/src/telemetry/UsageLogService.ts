@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import {
   Cause,
   Context,
@@ -411,7 +409,7 @@ export const usageLogLayer = (
 
             batch = {
               entries,
-              batchId: randomUUID(),
+              batchId: crypto.randomUUID(),
             };
           }
 
@@ -591,7 +589,7 @@ export const usageLogLayer = (
         // wait is reported, not abandoned. The warning is withdrawn the
         // moment the sender has stopped.
         const warning = yield* Effect.forkChild(
-          Effect.sleep(Duration.millis(DISPOSE_WARNING_TIMEOUT_MS)).pipe(
+          Effect.sleep(DISPOSE_WARNING_TIMEOUT_MS).pipe(
             Effect.andThen(
               Effect.logWarning(
                 'Dispose timeout waiting for in-flight flush',

@@ -95,7 +95,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
   const runSession = yield* stores.runSession;
   const id = yield* resolveTaskId(runSession, given);
   const configResult = yield* Effect.result(
-    readResumeConfig(runSession, id, context.cwd),
+    readResumeConfig(runSession, id, context),
   );
   if (Result.isFailure(configResult))
     return resumeFailureExit(id, configResult.failure);
@@ -105,7 +105,11 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
   // chat continues the new task.
   if (fork) {
     const terminalRejection = interactiveTerminalRejection(context, 'resume', {
-      headlessMessage: `Forking continues the new task in an interactive chat: run \`${context.commandName} resume ${id} --fork\` in a terminal.`,
+      headlessMessage: `Forking continues the new task in an interactive chat: run \`${formatResumeCommand(
+        context,
+        id,
+        { approvalPolicy: context.approvalPolicy, fork: true },
+      )}\` in a terminal.`,
     });
     if (terminalRejection) return yield* failUsage(terminalRejection);
     const forked = yield* Effect.result(forkRun(runSession, id));
@@ -126,9 +130,10 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
     const stored = yield* Effect.result(runSession.view.read([]));
     if (Result.isFailure(stored)) return resumeFailureExit(id, stored.failure);
     const oneShot = oneShotResumeNotice(
-      context.commandName,
+      context,
       id,
       stored.success.runs.get(id),
+      context.approvalPolicy,
     );
     if (oneShot !== undefined) {
       return yield* failUsage(oneShot);

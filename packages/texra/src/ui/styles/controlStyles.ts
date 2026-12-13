@@ -776,6 +776,12 @@ export const settingsRowStyles: CSSResult = css`
     max-width: 100%;
   }
 
+  /* A text field or a select has no width of its own: the slot gives it
+     the share of the row a control may take. */
+  .settings-row-control:has(> .form-control-fill) {
+    flex-basis: 52%;
+  }
+
   .settings-row.is-toggle wa-switch::part(label) {
     margin-inline-start: 0;
   }
@@ -797,6 +803,12 @@ export const settingsRowStyles: CSSResult = css`
       align-self: flex-start;
       max-width: 100%;
       flex-wrap: wrap;
+    }
+
+    .settings-row:not(.is-toggle)
+      .settings-row-control:has(> .form-control-fill) {
+      align-self: stretch;
+      flex-basis: auto;
     }
   }
 

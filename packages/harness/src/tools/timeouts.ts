@@ -19,7 +19,7 @@
  * scope's end aborts it.
  */
 
-import { Cause, Duration, Effect, Schedule, Scope } from 'effect';
+import { Cause, Effect, Schedule, Scope } from 'effect';
 import { HttpClient, HttpClientError } from 'effect/http';
 
 import { ToolError } from '@shared/schemas';
@@ -103,7 +103,7 @@ export const scopedOkClient = Effect.map(
  */
 export const withRequestTimeout = Effect.fn('timeouts.withRequestTimeout')(
   <T, E, R>(timeoutMs: number, request: Effect.Effect<T, E, R | Scope.Scope>) =>
-    Effect.scoped(request).pipe(Effect.timeout(Duration.millis(timeoutMs))),
+    Effect.scoped(request).pipe(Effect.timeout(timeoutMs)),
 );
 
 /** How {@link retryTransientFetch} retries: its retry count, base backoff,
@@ -154,9 +154,7 @@ export const retryTransientFetch = Effect.fn('timeouts.retryTransientFetch')(
         }),
       ),
       Effect.retry({
-        schedule: randomizedExponentialBackoff(
-          Duration.millis(options.minTimeout),
-        ),
+        schedule: randomizedExponentialBackoff(options.minTimeout),
         times: options.retries,
         while: isTransientRequestError,
       }),

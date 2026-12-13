@@ -18,4 +18,12 @@ describe('parseCriticismAnnotations', () => {
       },
     ]);
   });
+
+  it('skips a commented-out call and keeps one after an escaped percent', () => {
+    const annotations = parseCriticismAnnotations(
+      '% \\criticize{fixed}{3}{4}\n50\\% \\criticize{open}{2}{3}\n',
+    );
+
+    expect(annotations).toMatchObject([{ message: 'open', line: 1 }]);
+  });
 });

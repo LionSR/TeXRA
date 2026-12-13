@@ -120,7 +120,7 @@ export const HostCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('attachDroppedFiles'),
     paths: Schema.Array(Schema.String),
-    category: DocumentFileTypeSchema,
+    fileType: DocumentFileTypeSchema,
   }),
   /** The launcher's Send: the surface's selections, the composer's
    *  instruction among them; the host validates them and runs. */

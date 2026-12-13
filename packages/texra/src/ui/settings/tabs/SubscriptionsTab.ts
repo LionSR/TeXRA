@@ -5,15 +5,15 @@
  */
 
 import { html, css, type TemplateResult } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement } from 'lit/decorators.js';
 
 // Local imports - shared styles, schemas, and templates
 import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
-import type { SubscriptionAuthStatuses } from '@texra/shared/model/subscriptionAuthStatus';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { postToHost } from '@ui/settings/messageDispatcher';
-import { TexraElement } from '@ui/litBase';
+import { hostState } from '@ui/settings/settingsState';
+import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
 
@@ -25,9 +25,9 @@ import '@awesome.me/webawesome/dist/components/button/button.js';
 import { SUBSCRIPTION_SECTIONS } from '../components/profile/SubscriptionSection';
 
 @customElement('subscriptions-tab')
-export class SubscriptionsTab extends TexraElement {
+export class SubscriptionsTab extends TexraSignalElement {
   static override styles = [
-    TexraElement.styles,
+    TexraSignalElement.styles,
     css`
       :host {
         display: block;
@@ -36,9 +36,6 @@ export class SubscriptionsTab extends TexraElement {
       /* max-width and centering provided by .tab-content-container */
     `,
   ];
-
-  @property({ attribute: false }) subscriptionAuth: SubscriptionAuthStatuses =
-    {};
 
   // The coding plans' usage meters on the provider rows above read this
   // request's snapshots.
@@ -51,6 +48,7 @@ export class SubscriptionsTab extends TexraElement {
   }
 
   override render(): TemplateResult {
+    const auth = hostState.get().subscriptionAuth;
     return html`
       <div class="subscriptions-container">
         ${renderSettingsSectionHeading({
@@ -73,7 +71,7 @@ export class SubscriptionsTab extends TexraElement {
           (provider) =>
             html`<subscription-section
               .provider=${SUBSCRIPTION_SECTIONS[provider]}
-              .auth=${this.subscriptionAuth[provider]}
+              .auth=${auth?.[provider]}
             ></subscription-section>`,
         )}
       </div>

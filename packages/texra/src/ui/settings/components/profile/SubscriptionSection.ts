@@ -4,7 +4,8 @@
  * ChatGPT (Codex) and Grok (xAI) render the identical section — a "prefer this
  * subscription" switch plus a sign-in/sign-out account row — so the markup is
  * written once. Its words are the account copy every host shows
- * (`SUBSCRIPTION_AUTH_COPY`) and the switch's setting row; the descriptor
+ * (`SUBSCRIPTION_AUTH_COPY`) and the switch's setting row
+ * (`PREFER_SUBSCRIPTION_SETTINGS`); the descriptor
  * ({@link SubscriptionSectionProvider}) holds only what differs otherwise.
  */
 
@@ -16,10 +17,8 @@ import { customElement, property } from 'lit/decorators.js';
 // Local imports - shared styles
 import {
   CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
-  CHATGPT_PREFER_SUBSCRIPTION_SETTING,
-  type SettingRow,
+  PREFER_SUBSCRIPTION_SETTINGS,
   type SubscriptionAuthProvider,
-  XAI_PREFER_SUBSCRIPTION_SETTING,
 } from '@texra-ai/worldline/schemas';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import {
@@ -58,8 +57,6 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 interface SubscriptionSectionProvider {
   /** Caveat shown under the heading (client registration, …). */
   readonly note?: string;
-  /** The routing switch, whose title and description the switch shows. */
-  readonly preference: SettingRow<boolean>;
   /** The provider the section's sign-in, sign-out and preference commands address. */
   readonly providerId: SubscriptionAuthProvider;
   /** Optional advanced input-budget control for this subscription route. */
@@ -108,6 +105,7 @@ export class SubscriptionSection extends TexraSignalElement {
   override render(): TemplateResult {
     const provider = this.provider;
     const copy = SUBSCRIPTION_AUTH_COPY[provider.providerId];
+    const preference = PREFER_SUBSCRIPTION_SETTINGS[provider.providerId];
     const sectionId = `${provider.providerId}-subscription`;
     const headingId = `${sectionId}-heading`;
     const contextWindowSetting = provider.contextWindowSetting;
@@ -136,8 +134,8 @@ export class SubscriptionSection extends TexraSignalElement {
         }
         <div class="settings-section">
           ${renderSettingsToggleRow({
-            label: provider.preference.title,
-            description: provider.preference.description,
+            label: preference.title,
+            description: preference.description,
             checked: preferSubscription,
             onChange: this.handlePreferSubscriptionChange,
           })}
@@ -217,7 +215,6 @@ export const SUBSCRIPTION_SECTIONS = Object.freeze({
    */
   chatgpt: Object.freeze({
     contextWindowSetting: CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
-    preference: CHATGPT_PREFER_SUBSCRIPTION_SETTING,
     providerId: 'chatgpt',
   }),
 
@@ -228,7 +225,6 @@ export const SUBSCRIPTION_SECTIONS = Object.freeze({
    */
   grok: Object.freeze({
     note: 'Uses the public Grok CLI OAuth client, which xAI may change or revoke.',
-    preference: XAI_PREFER_SUBSCRIPTION_SETTING,
     providerId: 'grok',
   }),
 } satisfies {

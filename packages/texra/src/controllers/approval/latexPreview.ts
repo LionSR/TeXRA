@@ -7,7 +7,6 @@
  * nothing here runs one.
  */
 
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 import {
@@ -254,7 +253,7 @@ const createTempFileWithCleanup = Effect.fn('createTempFileWithCleanup')(
     const originalPath = entry.preview.request.path;
     const ext = path.extname(originalPath);
     const basename = path.basename(originalPath, ext);
-    const tempFileName = `${basename}${suffix}-${randomUUID().slice(0, TEMP_ID_LENGTH)}${ext}`;
+    const tempFileName = `${basename}${suffix}-${crypto.randomUUID().slice(0, TEMP_ID_LENGTH)}${ext}`;
 
     // Beside the file it stands in for, where its relative inputs resolve.
     const tempDir = path.dirname(

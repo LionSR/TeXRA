@@ -4,7 +4,6 @@
  * gate and pricing that writes no row (its usage rides the edit its caller
  * lands).
  */
-import { randomUUID } from 'node:crypto';
 
 import {
   Clock,
@@ -150,7 +149,7 @@ interface AttemptFailure {
 /** The next attempt's reference: the invocation's next, or a new one. */
 const nextRef = (invocation: Invocation | null): InvocationRef =>
   invocation === null
-    ? { invocationId: randomUUID(), attempt: 1 }
+    ? { invocationId: crypto.randomUUID(), attempt: 1 }
     : {
         invocationId: invocation.current.ref.invocationId,
         attempt: invocation.current.ref.attempt + 1,
@@ -331,7 +330,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         trace.output.finalize(text);
         yield* saveDebug(turn, 'response', invocation, bound);
         const usage = priceTurnUsage(bound, turn.usage);
-        const responseId = randomUUID();
+        const responseId = crypto.randomUUID();
         const registry = (yield* ScopedRef.get(run.steps))?.tools.registry;
         const calls = localCallsOf(turn.content).map((call) =>
           dispatchFact(call, registry),
@@ -574,7 +573,7 @@ export const modelInvokerLayer = (): Layer.Layer<
               (error.retryable || error.quota !== undefined),
           },
           retries,
-          `retry-${randomUUID()}`,
+          `retry-${crypto.randomUUID()}`,
         );
         const failure = modelFailureOf(error, bound.config.provider);
         if (!resendsAlone(next))

@@ -38,7 +38,7 @@ const login = (
 
 // it.live throughout: the flow binds a real loopback socket on the ChatGPT
 // callback port (or any free one), answers real fetches, and its callback
-// wait sits under the live AUTH_CALLBACK_TIMEOUT_MS.
+// wait sits under the live AUTH_CALLBACK_TIMEOUT.
 describe('ChatGPT loopback login', () => {
   it.live(
     'ignores stale callback errors and accepts a later valid callback',

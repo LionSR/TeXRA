@@ -79,7 +79,8 @@ ago in place of the session meta.
 - `buildEditorDirectoryEntries`
   (`packages/desktop/src/renderer/editorTree.ts`) gives each directory a
   `children: []` the explorer never reads: part of the editor pane split
-  (`2026-12-09-data-shapes-left-open.md` item 1).
+  (`2026-12-09-data-shapes-left-open.md` item 1). Landed 2026-12-13 with
+  that split: a listing's row carries no children.
 
 ## 6. Checked and refused
 

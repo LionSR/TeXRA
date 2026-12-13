@@ -25,7 +25,6 @@
  * text (`rpc` would send a defect's text). A message `rpc` cannot read it
  * answers itself, under the request's id.
  */
-import { randomUUID } from 'node:crypto';
 
 import {
   Cause,
@@ -324,7 +323,7 @@ export class SessionBridge {
       Effect.exit(
         work.pipe(
           Effect.catchDefect((defect) => {
-            const ref = randomUUID();
+            const ref = crypto.randomUUID();
             return Effect.logError(
               `Request ${ref} from port ${port} failed: ${toErrorMessage(defect)}`,
             ).pipe(

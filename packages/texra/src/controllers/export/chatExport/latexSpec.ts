@@ -6,6 +6,8 @@
  * formatter stays pure.
  */
 
+import { stripVTControlCharacters } from 'node:util';
+
 import {
   ATTACHMENT_LABELS,
   type ChatExportInput,
@@ -35,13 +37,32 @@ const LATEX_ESCAPE_MAP: Record<string, string> = {
 
 const LATEX_ESCAPE_RE = /[\\#$%&_{}~^]/g;
 
+/**
+ * `text` without its terminal sequences and control characters, tab and
+ * line break kept. TeX stops at one ("Text line contains an invalid
+ * character"), and a coloured command's output holds an ESC per colour.
+ */
+function printable(text: string): string {
+  return stripVTControlCharacters(text).replaceAll(
+    // eslint-disable-next-line no-control-regex -- control characters are the subject
+    /[\u0000-\u0008\u000b-\u001f\u007f]/g,
+    '',
+  );
+}
+
 function escapeLatex(text: string): string {
-  return text.replaceAll(LATEX_ESCAPE_RE, (ch) => LATEX_ESCAPE_MAP[ch]);
+  return printable(text).replaceAll(
+    LATEX_ESCAPE_RE,
+    (ch) => LATEX_ESCAPE_MAP[ch],
+  );
 }
 
 /** Wrap text in lstlisting, handling nested end markers. */
 function latexListing(text: string): string {
-  const safeText = text.replaceAll('\\end{lstlisting}', '\\end {lstlisting}');
+  const safeText = printable(text).replaceAll(
+    '\\end{lstlisting}',
+    '\\end {lstlisting}',
+  );
   return `\\begin{lstlisting}\n${safeText}\n\\end{lstlisting}`;
 }
 

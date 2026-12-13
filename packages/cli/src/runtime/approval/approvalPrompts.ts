@@ -2,6 +2,7 @@ import { Effect } from 'effect';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
+  formatWordList,
   type RequestDecision,
   type RequestPayload,
   toErrorMessage,
@@ -120,11 +121,7 @@ export const askApproval = Effect.fn('approvalPrompts.askApproval')(function* (
         ...(content.details ? ['v view full'] : []),
         ...(takesNote ? ['n <feedback>'] : []),
       ];
-      const prompt = `${requestPrimaryLabel(kind)}? [${
-        answers.length > 1
-          ? `${answers.slice(0, -1).join(', ')}, or ${answers.at(-1)}`
-          : answers[0]
-      }] `;
+      const prompt = `${requestPrimaryLabel(kind)}? [${formatWordList(answers, 'or')}] `;
       const answer = yield* whilePrompting(
         hold,
         askCliApprovalQuestion({ summary: content.summary, prompt }),

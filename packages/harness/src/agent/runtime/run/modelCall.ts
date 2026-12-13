@@ -96,10 +96,7 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
         // line is never said for a call that ends.
         Schedule.modifyDelay(({ input }) => {
           const delayMs = resendDelayMs(input);
-          return Effect.as(
-            call.debug(resendWaitMessage(delayMs)),
-            Duration.millis(delayMs),
-          );
+          return Effect.as(call.debug(resendWaitMessage(delayMs)), delayMs);
         }),
       ),
     ),

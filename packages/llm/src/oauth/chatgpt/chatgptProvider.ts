@@ -15,7 +15,6 @@
  */
 
 // Node imports
-import { randomUUID } from 'node:crypto';
 
 // Third-party imports
 import {
@@ -303,7 +302,7 @@ const hostId = Effect.fn('chatgpt.hostId')(function* (
 ): Effect.fn.Return<string, SecretsFailed> {
   const stored = yield* secrets.get(CHATGPT_HOST_ID_SECRET_KEY);
   if (stored) return stored;
-  const created = `urn:uuid:${randomUUID()}`;
+  const created = `urn:uuid:${crypto.randomUUID()}`;
   yield* secrets.set(CHATGPT_HOST_ID_SECRET_KEY, created);
   return created;
 });

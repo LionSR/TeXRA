@@ -8,12 +8,14 @@ import { Effect, Scope, ScopedRef, Stream } from 'effect';
 
 import {
   type RunId,
+  collapseWhitespace,
   descendantRuns,
   type RunView,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
 import { scriptStages } from '@texra-ai/worldline/transcript';
 import { STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
+import { safeTerminalText } from '../terminal/terminalText';
 import { runStatus } from '@ui/copy/runStatus';
 import { scriptCallLine, scriptStageSummary } from '@ui/copy/scriptStage';
 
@@ -77,7 +79,10 @@ export const attachScriptPlainOutput = Effect.fn('attachScriptPlainOutput')(
       const lines = scriptPlainLines(run, view);
       previous.set(run.id, lines);
       for (const [id, line] of lines) {
-        if (before?.get(id) !== line) options.writeLine(line);
+        // A section, a call's label and a script's title are a script's own
+        // text: each prints as one line, without its control sequences.
+        if (before?.get(id) !== line)
+          options.writeLine(collapseWhitespace(safeTerminalText(line)));
       }
     };
     /** Holds the current subscription's interest; released with this scope. */

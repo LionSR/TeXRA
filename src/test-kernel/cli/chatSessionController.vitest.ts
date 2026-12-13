@@ -150,7 +150,11 @@ const openChat = (
     const ctrl = createChatSessionController({
       session: tui,
       runSession: session,
-      commandName: 'chat',
+      invocation: {
+        commandName: 'chat',
+        cwd: roots.workspace ?? roots.storage,
+        skillSourcePaths: [],
+      },
       chat: scopeRunner(runtime, yield* scope()),
       untilShutdown: scopeRunner(runtime, yield* scope()),
       cwd: roots.workspace ?? roots.storage,

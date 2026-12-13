@@ -116,16 +116,18 @@ const TABLE_CELL_PADDING = 2;
 // even split — capping the total so the trailing `wrapAnsiToWidth` hard-wrap
 // can't shred the box-drawing borders. cli-table3's total width is the sum of
 // the column widths plus one border column per boundary (numCols + 1). Returns
-// undefined when there isn't room to cap, letting cli-table3 size to content.
+// no widths when there isn't room to cap, letting cli-table3 size to content.
 function tableColWidths(
   head: readonly string[],
   rows: readonly (readonly string[])[],
   numCols: number,
   width: number,
-): number[] | undefined {
+): number[] {
   const total = Math.floor(width);
   const usable = total - (numCols + 1);
-  if (usable < numCols * TABLE_MIN_COL_WIDTH) return undefined;
+  // No widths: cli-table3 sizes each column to its content. An `undefined`
+  // in their place would replace its default list and fail the layout.
+  if (usable < numCols * TABLE_MIN_COL_WIDTH) return [];
 
   // Natural width per column = widest cell content + padding (clamped to the
   // minimum). `stringWidth` strips ANSI and counts wide glyphs as 2 cells.
@@ -177,7 +179,7 @@ function renderAnsiTable(
   const colWidths = tableColWidths(head, rows, numCols, width);
   const styledHead = head
     .map(style.bold)
-    .map((cell, col) => tableCell(cell, colWidths?.[col]));
+    .map((cell, col) => tableCell(cell, colWidths[col]));
   const table = new Table({
     head: styledHead,
     colWidths,
@@ -188,7 +190,7 @@ function renderAnsiTable(
     style: { head: [], border: [] },
   });
   for (const row of rows) {
-    table.push(row.map((cell, col) => tableCell(cell, colWidths?.[col])));
+    table.push(row.map((cell, col) => tableCell(cell, colWidths[col])));
   }
   return table.toString();
 }
@@ -741,7 +743,8 @@ function configureAnsi(
   // `ansi_table` token before the default render loop runs — otherwise the
   // in-cell `inline` tokens would stream into the output and the table tags
   // would fall through to markdown-it's default HTML renderer.
-  r.ansi_table = (tokens, idx) => `${tokens[idx]?.content ?? ''}\n\n`;
+  r.ansi_table = (tokens, idx) =>
+    `${withQuoteGutter(tokens, idx, tokens[idx]?.content ?? '')}\n\n`;
 
   const renderInline = md.renderer.renderInline.bind(md.renderer);
   const render = md.renderer.render.bind(md.renderer);
@@ -759,9 +762,18 @@ function configureAnsi(
     let cells: string[] = [];
     let inHeader = false;
     let col = 0;
+    // The blockquotes open around the token being read.
+    let enclosingQuotes = 0;
     const pushTable = (): void => {
       const tableToken = new MarkdownIt.Token('ansi_table', '', 0);
-      tableToken.content = renderAnsiTable(head, rows, aligns, width, style);
+      // The quote bars take their columns ahead of every row.
+      tableToken.content = renderAnsiTable(
+        head,
+        rows,
+        aligns,
+        width - stringWidth(QUOTE_BAR) * enclosingQuotes,
+        style,
+      );
       collapsed.push(tableToken);
     };
     for (const token of tokens) {
@@ -775,6 +787,8 @@ function configureAnsi(
           inHeader = false;
           col = 0;
         } else {
+          if (token.type === 'blockquote_open') enclosingQuotes += 1;
+          if (token.type === 'blockquote_close') enclosingQuotes -= 1;
           collapsed.push(token);
         }
         continue;
