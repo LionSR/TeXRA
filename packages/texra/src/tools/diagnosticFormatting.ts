@@ -76,9 +76,7 @@ export function formatCounts(counts: SeverityCounts): string {
  *   10: [error] Unexpected token
  *   15: [warning] Unused variable
  */
-export function formatMessageList(
-  diagnostics: readonly GenericDiagnostic[],
-): string {
+function formatMessageList(diagnostics: readonly GenericDiagnostic[]): string {
   return diagnostics
     .map((d) => {
       const line = d.range.start.line + 1;
@@ -86,4 +84,15 @@ export function formatMessageList(
       return `  ${line}: [${label}] ${d.message.replaceAll('\n', '\n    ')}`;
     })
     .join('\n');
+}
+
+/** `header` over the list of `diagnostics`, or `header` alone when there
+ *  are none. */
+export function withMessageList(
+  header: string,
+  diagnostics: readonly GenericDiagnostic[],
+): string {
+  return diagnostics.length > 0
+    ? `${header}\n\n${formatMessageList(diagnostics)}`
+    : header;
 }

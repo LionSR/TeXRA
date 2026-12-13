@@ -21,7 +21,7 @@ import {
 import {
   countBySeverity,
   formatCounts,
-  formatMessageList,
+  withMessageList,
 } from '@texra/tools/diagnosticFormatting';
 import {
   LEAN_INSPECTIONS,
@@ -244,9 +244,7 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
     // read as a clean file, nor a partial one as all its errors.
     const pending = `Lean has not finished elaborating ${file} yet (${formatResultCount(diagnostics.length, 'diagnostic')} so far); call again to get the complete result.`;
     return output(
-      command === 'list' && diagnostics.length > 0
-        ? `${pending}\n\n${formatMessageList(diagnostics)}`
-        : pending,
+      command === 'list' ? withMessageList(pending, diagnostics) : pending,
       'Still elaborating',
     );
   }
@@ -257,9 +255,7 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
   const countsStr = formatCounts(counts);
   const header = `${file}: ${countsStr}`;
   return output(
-    command === 'count'
-      ? header
-      : `${header}\n\n${formatMessageList(diagnostics)}`,
+    command === 'count' ? header : withMessageList(header, diagnostics),
     countsStr,
   );
 });
