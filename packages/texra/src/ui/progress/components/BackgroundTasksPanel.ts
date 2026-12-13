@@ -1,23 +1,11 @@
 /**
- * The dispatch card: what a run has fanned out, in its
- * conversation prelude. A `<wa-details>` headed by the counts of what it
- * lists and their outcomes ("5 scripts · 4 completed · 1 failed"),
- * with how many of them still run as a badge and "since <time>" from the
- * earliest child still running (the session view clears `runStartedAt` when
- * a run ends, so a finished fan-out carries no since), one row per
- * dispatched child run (`dispatchedChildren`: a script's calls are listed by
- * its stage; nested children indented under theirs). Every row is a
- * child of the session view: label, status, tone, latest line, and clock
- * facts come from `view.runs`; the host paints the glyph and the time. The
- * card's open state is the surface's (`RunSurface.disclosures`, key
- * {@link DISPATCH_GROUP_KEY}); a toggle goes out as a `group` action.
- * Selecting a row is the navigation.
+ * Show dispatched runs and their outcomes. Calls inside a script appear
+ * in that script's stage, so the counts cover only the rows listed here.
  */
 
 // Third-party imports
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { classMap } from 'lit/directives/class-map.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
@@ -27,12 +15,7 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports
-import {
-  isLive,
-  rollupOf,
-  type RunId,
-  formatCompactDuration,
-} from '@texra-ai/worldline/schemas';
+import { rollupOf, formatCompactDuration } from '@texra-ai/worldline/schemas';
 import { dispatchedChildren } from '@texra-ai/worldline/transcript';
 import type { Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
@@ -176,8 +159,6 @@ export class BackgroundTasksPanel extends TexraElement {
     `,
   ];
 
-  /** The dispatching run: the children it dispatched are the rows
-   *  (`dispatchedChildren`: a script's calls live in its stage). */
   @property({ attribute: false }) run!: RunView;
   @property({ attribute: false }) view!: SessionView;
   /** The card's open state lives here (`groups`, key `dispatch`). */
@@ -194,9 +175,7 @@ export class BackgroundTasksPanel extends TexraElement {
       this.surface.runs.get(run.id)?.disclosures.get(DISPATCH_GROUP_KEY) !==
       false;
 
-    // Count only the descendants listed here. A script's calls belong to
-    // its stage. The same walk orders the visible rows and finds the first
-    // start still on the clock, even below an already finished parent.
+    // A descendant can still be running after its parent finishes.
     const rows: { child: RunView; depth: number }[] = [];
     const outcomes = { completed: 0, failed: 0, cancelled: 0 };
     let since = Infinity;
@@ -207,7 +186,7 @@ export class BackgroundTasksPanel extends TexraElement {
       rollupOf(runs, (child) => {
         if (open) rows.push({ child, depth });
         if (child.outcome !== null) outcomes[child.outcome] += 1;
-        if (isLive(child) && child.runStartedAt !== null)
+        if (child.runStartedAt !== null)
           since = Math.min(since, child.runStartedAt);
         return visit(dispatchedChildren(child, this.view), depth + 1);
       });
@@ -267,34 +246,26 @@ export class BackgroundTasksPanel extends TexraElement {
 
   private renderChildRow(child: RunView, depth: number): TemplateResult {
     const status = runStatus(child);
-    // A run with nothing to say beyond its name is its name once.
-    const said = child.latestLine ?? child.description ?? '';
-    const latest = said === child.label ? '' : said;
-    const label = `Open ${child.label}: ${status.word}`;
+    const latest = child.latestLine ?? child.description;
     return html`
       <button
         type="button"
         role="listitem"
-        class=${classMap({
-          'task-row': true,
-          'focus-ring-inset': true,
-          [`tone-${status.tone}`]: true,
-        })}
+        class="task-row focus-ring-inset tone-${status.tone}"
         style=${styleMap({ '--tree-depth': String(depth) })}
-        aria-label=${label}
-        @click=${() => this.navigateToRun(child.id)}
+        aria-label=${`Open ${child.label}: ${status.word}`}
+        @click=${() =>
+          this.dispatchEvent(
+            SessionUiEvents.surface({ kind: 'select', runId: child.id }),
+          )}
       >
         ${statusMark(status, 'task-icon')}
         <span class="task-name">${child.label}</span>
-        ${latest ? html`<span class="task-latest">${latest}</span>` : nothing}
+        ${latest && latest !== child.label ? html`<span class="task-latest">${latest}</span>` : nothing}
         ${renderClock(child, this._ticker.now)}
         ${waIcon('chevron-right', { className: 'task-chevron' })}
       </button>
     `;
-  }
-
-  private navigateToRun(runId: RunId): void {
-    this.dispatchEvent(SessionUiEvents.surface({ kind: 'select', runId }));
   }
 }
 
