@@ -61,7 +61,11 @@ function splitField(schema: JSONSchemaObject): {
   const { description, anyOf, ...rest } = schema;
   const members = anyOf?.filter((member) => member.type !== 'null');
   const acceptsNull = anyOf?.some((member) => member.type === 'null') ?? false;
-  if (members === undefined || members.length === 0) {
+  // An unused field on one branch can accept only null. Add null once
+  // when combining the branches, alongside the other branch's value.
+  if (schema.type === 'null' || members?.length === 0)
+    return { description, shape: { type: 'null' }, nullable: true };
+  if (members === undefined) {
     return {
       description,
       shape: anyOf ? { ...rest, anyOf } : rest,
@@ -206,7 +210,13 @@ function flattenTopLevelUnion(schema: JSONSchemaObject): JSONSchemaObject {
           )
           .join(' | ') || undefined;
     } else {
-      const shapes = distinct(Iterable.map(copies, ({ shape }) => shape));
+      const shapes = distinct(
+        copies
+          .map(({ shape }) => shape)
+          .filter((shape) => shape.type !== 'null'),
+      );
+      if (shapes.length === 0)
+        return { type: 'null', description: describe(copies) };
       value = shapes.length === 1 ? shapes[0] : { anyOf: shapes };
       description = describe(copies);
     }
