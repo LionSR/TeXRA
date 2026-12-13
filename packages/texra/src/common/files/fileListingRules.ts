@@ -70,6 +70,32 @@ function containsExcludedDirectory(
   });
 }
 
+const WORD_CHARACTER = /[\p{L}\p{N}]/u;
+
+/**
+ * Whether `name` holds `keyword` as a word of its own: where the keyword
+ * begins or ends with a letter or digit, the name has none against it. So
+ * `_diff` hides `main_diff.tex` and not `reaction_diffusion.tex`, and `draw`
+ * hides `draw.py` and not `drawbacks.md`.
+ */
+function nameHasWord(name: string, keyword: string): boolean {
+  for (
+    let at = name.indexOf(keyword);
+    at !== -1;
+    at = name.indexOf(keyword, at + 1)
+  ) {
+    const before = name.charAt(at - 1);
+    const after = name.charAt(at + keyword.length);
+    const openStart =
+      WORD_CHARACTER.test(keyword.charAt(0)) && WORD_CHARACTER.test(before);
+    const openEnd =
+      WORD_CHARACTER.test(keyword.charAt(keyword.length - 1)) &&
+      WORD_CHARACTER.test(after);
+    if (!openStart && !openEnd) return true;
+  }
+  return false;
+}
+
 export function passesFileFilters(
   relativePath: string,
   filters: FileFilterConfig,
@@ -89,7 +115,7 @@ export function passesFileFilters(
   }
   if (filters.excludeExtensions.some((ext) => lowerPath.endsWith(ext)))
     return false;
-  if (filters.excludeKeywords.some((kw) => fileNameLower.includes(kw))) {
+  if (filters.excludeKeywords.some((kw) => nameHasWord(fileNameLower, kw))) {
     return false;
   }
   return true;
