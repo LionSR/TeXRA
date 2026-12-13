@@ -25,8 +25,8 @@ and `generateRunId` uses the global there. Fifteen files instead carried
 the import was one spelling of the convention per file. All fifteen now call
 the global the convention names; `installId.ts` passed the minter to
 `Settings.stateOrCreate` by reference and now passes `() => crypto.randomUUID()`.
-Fifteen import lines gone, twenty call sites plus the one thunk read from the
-convention. One commit. (cli `formSlot.ts`, `transcript.ts`; harness
+Fifteen import lines gone, seventeen call sites plus the one thunk read from
+the convention. One commit. (cli `formSlot.ts`, `transcript.ts`; harness
 `databaseLayer.ts`, `ModelInvoker.ts`, `loop/rows.ts`, `followUpMessages.ts`,
 `WakeTool.ts`, `fsDurability.ts`; llm `chatgptProvider.ts`; texra
 `service.ts`, `hostWindows.ts`, `SessionBridge.ts`, `latexPreview.ts`,
