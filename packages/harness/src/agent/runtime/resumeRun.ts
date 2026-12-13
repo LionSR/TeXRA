@@ -260,6 +260,8 @@ export const openResume = Effect.fn('resumeRun.open')(function* (
   if (continuation.kind !== 'checkpoint')
     return yield* refuse({ failed: continuation });
   const stored = facts?.start;
+  // Never taken: `continuationOf` answers `finished` for a run with no
+  // `run.start`, so a checkpoint has one. It narrows the type alone.
   if (stored == null) return yield* refuse({ failed: { kind: 'finished' } });
   // Its parent, less one the store no longer lists: the run's edge for
   // this activation, taken from its rows, never from its caller.
