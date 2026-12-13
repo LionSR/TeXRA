@@ -176,6 +176,11 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
     });
   }
 
+  // Monaco and xterm can resize their containers. Queue their measurements
+  // with the dock's other layout work, outside ResizeObserver delivery.
+  const observer = new ResizeObserver(layoutVisibleSurfaces);
+  observer.observe(element);
+
   function mount(tab: WorkbenchTab): HTMLElement {
     const host = document.createElement('section');
     host.className = `shell-dock-surface shell-dock-${tab.kind}`;
@@ -222,7 +227,6 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
   function openKind(kind: BareWorkbenchKind, group?: DockviewGroupPanel) {
     openingGroup = group;
     updateShell(openWorkbenchTab(getState(), { kind }));
-    syncState();
     if (group) {
       const panel = dock?.getPanel(getState().activeTabId ?? '');
       if (panel && panel.group !== group) panel.api.moveTo({ group });
@@ -479,14 +483,12 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       );
       if (!existing) return openKind(kind);
       updateShell({ ...getState(), activeTabId: existing.id });
-      syncState();
     },
     disposeWorkbenchTab,
     /** Redraw a tab whose pane's state changed (its unsaved mark). */
     redrawTab(id: string) {
       dock?.getPanel(id)?.api.updateParameters({});
     },
-    layoutVisibleSurfaces,
     activeTabId: () => dock?.activePanel?.id,
     isVisible: (kind: WorkbenchKind) =>
       dock?.panels.some(
@@ -497,11 +499,11 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       if (next.activeTabId)
         terminalPane.holdInput(next.activeTabId, `${initialCommand}\r`);
       updateShell(next);
-      syncState();
       if (!isActive() && next.activeTabId)
         terminalPane.activate(next.activeTabId, true);
     },
     dispose() {
+      observer.disconnect();
       disposed = true;
       if (persistFrame !== undefined) cancelAnimationFrame(persistFrame);
       if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);
