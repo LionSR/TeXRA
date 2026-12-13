@@ -152,84 +152,6 @@ const foreignProtocol = (
   });
 };
 
-/**
- * The run's entry: its cell. A fresh run's registration rides the cell's
- * first append, its opening, so the run exists with its opening or not at
- * all. A resume commits its activation, in one batch, and is refused when
- * the rows hold nothing to continue from. A fresh launch onto a run that
- * already holds history state is refused.
- * The caller opens a cell whose state has no position.
- */
-const openRun = Effect.fn('toolUse.openRun')(function* (
-  runId: RunId,
-): Effect.fn.Return<
-  RunCell,
-  CellError | LaunchRefused | Schema.SchemaError,
-  RunHistory | AgentRun | ActivationServices
-> {
-  const runHistory = yield* RunHistory;
-  const run = yield* AgentRun;
-  const { opening } = run.entry;
-  const resume = opening.kind === 'activate';
-  // The activation's rows are read in its publisher job, outside this fiber.
-  const owners = Context.pick(
-    SessionLog,
-    Approvals,
-  )(yield* Effect.context<ActivationServices>());
-  const runs = yield* RunRegistry;
-  const opened = runHistory.open(
-    runId,
-    resume
-      ? {
-          activation: Effect.fn('activation')(function* (
-            state: RunState | null,
-          ) {
-            if (state?.at == null)
-              return yield* new LaunchRefused({
-                message: NOT_RESUMABLE_MESSAGE,
-              });
-            const refused = foreignProtocol(
-              runId,
-              state,
-              yield* ScopedRef.get(run.model),
-            );
-            if (refused !== null) return yield* refused;
-            const rows = yield* activationRows(runId, run.config).pipe(
-              Effect.provide(owners),
-            );
-            // Each answer a person gave while no process held the run, for a
-            // request still open: after the `run.activate`, so the call that
-            // asked reads it as not yet seen and takes it (`resumedAttempt`).
-            const answered: SessionRowDraft[] = [];
-            for (const [requestId, decision] of runs.takeAnswers(runId)) {
-              if (state.requests[requestId]?.decided !== null) continue;
-              answered.push({
-                type: 'request.decided',
-                aggregateId: runId,
-                requestId,
-                decision,
-              });
-            }
-            return [...rows, ...answered];
-          }),
-        }
-      : {
-          registration: Effect.succeed(opening.rows),
-        },
-  );
-  // A resume enters with its activation, with no alongside: its held
-  // trace publishes once the activation commits. A fresh run enters with
-  // its opening batch later (`openToolUse`); a stop lands before or after.
-  const cell = yield* resume
-    ? run.entry.enter(() => opened)
-    : Effect.uninterruptible(opened);
-  if (!resume && (yield* cell.current).at !== null)
-    return yield* new LaunchRefused({
-      message: `Run ${runId} already has run history state; resume it instead.`,
-    });
-  return cell;
-});
-
 /** What a run program, and each of its turns, returns. */
 type RunExit = {
   readonly state: RunState;
@@ -322,21 +244,70 @@ const afterTextResponse = Effect.fn('toolUse.afterTextResponse')(function* (
 
 /**
  * Open the run's cell and commit what opens it, as the run's fiber opens
- * the run: a fresh run's opening batch (its registration, its prompt, its
- * first step), a fork's history, or a resume's activation. The loop
- * ({@link runToolUse}) then runs over what this answered.
+ * the run. A resume commits its activation, in one batch, and is refused
+ * when the rows hold nothing to continue from. A fresh run's registration
+ * rides the cell's first append, its opening batch (its prompt and first
+ * step, a fork's history, or a script's call), so the run exists with its
+ * opening or not at all. The loop ({@link runToolUse}) then runs over what
+ * this answered.
  */
 export const openToolUse = Effect.fn('toolUse.open')(
   function* (): Effect.fn.Return<ToolUseOpening, OpeningError, TurnServices> {
     const run = yield* AgentRun;
     const { runId, logger } = run;
-    const roots = yield* SessionRoots;
-    const cell = yield* openRun(runId);
-    const loaded = yield* cell.current;
-    if (loaded.at !== null) {
+    const runHistory = yield* RunHistory;
+    const { opening: entered } = run.entry;
+    if (entered.kind === 'activate') {
+      // The activation's rows are read in its publisher job, outside this
+      // fiber.
+      const owners = Context.pick(
+        SessionLog,
+        Approvals,
+      )(yield* Effect.context<ActivationServices>());
+      const runs = yield* RunRegistry;
+      const activation = Effect.fn('activation')(function* (
+        state: RunState | null,
+      ) {
+        if (state?.at == null)
+          return yield* new LaunchRefused({ message: NOT_RESUMABLE_MESSAGE });
+        const refused = foreignProtocol(
+          runId,
+          state,
+          yield* ScopedRef.get(run.model),
+        );
+        if (refused !== null) return yield* refused;
+        const rows = yield* activationRows(runId, run.config).pipe(
+          Effect.provide(owners),
+        );
+        // Each answer a person gave while no process held the run, for a
+        // request still open: after the `run.activate`, so the call that
+        // asked reads it as not yet seen and takes it (`resumedAttempt`).
+        const answered: SessionRowDraft[] = [];
+        for (const [requestId, decision] of runs.takeAnswers(runId)) {
+          if (state.requests[requestId]?.decided !== null) continue;
+          answered.push({
+            type: 'request.decided',
+            aggregateId: runId,
+            requestId,
+            decision,
+          });
+        }
+        return [...rows, ...answered];
+      });
+      // A resume enters with its activation, with no alongside: its held
+      // trace publishes once the activation commits.
+      const cell = yield* run.entry.enter(() =>
+        runHistory.open(runId, { activation }),
+      );
       logger.debug('Resuming tool-use run from the run history.');
       return { cell, activation: cell.opened.commit };
     }
+    // A fresh run enters with its opening batch below; a stop lands before
+    // or after.
+    const cell = yield* Effect.uninterruptible(
+      runHistory.open(runId, { registration: Effect.succeed(entered.rows) }),
+    );
+    const roots = yield* SessionRoots;
     // A fresh run's transcript opens with the user's instruction, with the
     // kinds of the media its opening inserts (a conversation's; a fork's
     // history or a script's call inserts none).
@@ -370,8 +341,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
     // A fork is born on the history it was cut from; a script's run and a
     // conversation on the prompt their first step renders, the preparation
     // interruptible inside the masked acquire. Either way its turn is ready.
-    const { opening: entered } = run.entry;
-    const seed = entered.kind === 'register' ? entered.seed : undefined;
+    const { seed } = entered;
     if (seed !== undefined) echo();
     const { lead, handed } =
       seed !== undefined
@@ -391,10 +361,6 @@ export const openToolUse = Effect.fn('toolUse.open')(
                   handed: [yield* handedDown(run, script)],
                 };
               }
-              // A resume renders nothing again: the run's rows hold its
-              // opening.
-              if (entered.kind === 'activate')
-                return yield* Effect.die(new Error(`${runId}: no opening`));
               // The first step renders the prompt over the tools it offers,
               // and stores its base text.
               const step = yield* stepFor(run, opening, false, (offered) =>
