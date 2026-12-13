@@ -4,7 +4,6 @@
 // lives in a child of the window's scope, closed and replaced, awaited, when
 // the window switches projects.
 
-import { shell } from 'electron';
 import { Effect, Exit, Scope } from 'effect';
 
 import { DESKTOP_WORKSPACE_COMMANDS } from '../shared/desktopWorkspaceMessages.js';
@@ -95,8 +94,7 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
           openExternal: host.openExternalUrl,
         },
         openPath: (filePath) => previewHost.openPath(filePath),
-        revealPath: (filePath) =>
-          Effect.sync(() => shell.showItemInFolder(filePath)),
+        openDirectory: (directory) => previewHost.openPath(directory),
         runInTerminal: (_name, command) =>
           Effect.sync(() => {
             if (bindings.get(project.key) !== documentBinding) return;

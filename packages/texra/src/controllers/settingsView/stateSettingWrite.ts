@@ -19,7 +19,9 @@ import {
   Settings,
   type AppSignals,
   type Secrets,
+  type PerKeyLane,
   type SettingsStores,
+  withPerKeyLane,
 } from '@texra-ai/worldline/plugins';
 import {
   APPROVAL_POLICY_SETTING,
@@ -158,11 +160,15 @@ type SkillListRow =
   | typeof DISABLED_SKILLS_SETTING
   | typeof DISABLED_SKILL_SOURCES_SETTING;
 
+/** The lists being written now. A lane leaves the map with its last
+ *  writer, so the map is empty whenever no switch is in flight. */
+const skillListLanes = new Map<string, PerKeyLane>();
+
 /**
  * Switch `item` on or off in a disabled-skills list, over the list as stored
- * now rather than as a surface last read it. Two writes to one list that
- * overlap still each read without the other's item, so a surface that can
- * issue them at once serializes them per list.
+ * now rather than as a surface last read it. One read and write at a time
+ * per list: two switches a surface issues at once would each read the list
+ * without the other's item, and the later write would drop the earlier one.
  */
 export function setSkillEnabled(
   row: SkillListRow,
@@ -182,5 +188,6 @@ export function setSkillEnabled(
     ),
     // A list that cannot be read is a failed write: nothing was changed.
     Effect.catch((error) => Effect.succeed(writeFailed(row, error))),
+    withPerKeyLane(skillListLanes, row.key),
   );
 }

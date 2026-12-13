@@ -6,7 +6,7 @@
  */
 import { Layer } from 'effect';
 
-import { TEXRA_CLIENT } from '@texra/controllers/texraProcessLayer';
+import { TEXRA_CLIENT } from '@texra/shared/constants/texraClient';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import { texraPlugins } from '@texra/tools/registry';
 import { ToolRegistry, toolTable } from '@tools/toolTable';

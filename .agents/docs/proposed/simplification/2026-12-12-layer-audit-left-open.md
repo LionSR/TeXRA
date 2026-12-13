@@ -77,6 +77,8 @@ answers differed.
    and `PREFER_SUBSCRIPTION`
    (`packages/harness/src/model/subscriptionAccess.ts`), both total over
    the sign-in providers. The harness would export the row by provider.
+   Landed 2026-12-13: `PREFER_SUBSCRIPTION_SETTINGS` beside the rows
+   (`packages/harness/src/shared/state/stateSettings.ts`), read by both.
 4. **`annotate` carries its own copy of the brace-balanced macro scan**
    (`withoutAnnotations`, beside
    `packages/texra/src/latex/braceBalancedMacro.ts`). A program's module

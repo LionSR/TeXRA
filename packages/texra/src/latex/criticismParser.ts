@@ -8,6 +8,7 @@
 import { Schema } from 'effect';
 
 import { findBraceBalancedMacroCalls } from '@latex/braceBalancedMacro';
+import { isInLatexComment } from '@latex/latexParsingUtils';
 
 /**
  * The `\\criticize` scale, which the `CRITICIZE` text of
@@ -77,8 +78,13 @@ export function parseCriticismAnnotations(
     const [message, severityText, confidenceText] = call.args;
     const severity = parseIntegerOrNaN(severityText.trim());
     const confidence = parseIntegerOrNaN(confidenceText.trim());
-    // A call outside the scale is not decorated.
-    if (isSeverity(severity) && isConfidence(confidence)) {
+    // A call outside the scale is not decorated, and neither is one the
+    // author commented out.
+    if (
+      isSeverity(severity) &&
+      isConfidence(confidence) &&
+      !isInLatexComment(source, call.start)
+    ) {
       const { line, column } = cursor.advanceTo(call.start);
       out.push({
         message,

@@ -40,6 +40,10 @@ export default async (args, launch) => {
         'web_fetch',
       ],
       extension: '.tex',
+      // The extensions `isLatexFile` takes (`LATEX_EXTENSIONS`), which a
+      // named directory expands to; a program's module imports nothing of
+      // the app, so they are spelled here.
+      takes: /\.(tex|ltx|latex)$/i,
       describes:
         "the blueprint's .tex files (a project without one starts with leanblueprint new)",
       fallback: 'Bring this blueprint up to date with the Lean project.',

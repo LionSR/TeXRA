@@ -83,7 +83,8 @@ function installScrubber(loaded: TraceDocument, remount: () => void): void {
   slider.addEventListener('input', () => show(Number(slider.value)));
   slider.addEventListener('change', () => {
     const index = Number(slider.value);
-    setTraceCut(index === last ? null : index);
+    // The last position shows the whole document, the rows after it included.
+    setTraceCut(index === last ? null : (positions[index]?.commit ?? null));
     remount();
   });
   scrubber.hidden = false;

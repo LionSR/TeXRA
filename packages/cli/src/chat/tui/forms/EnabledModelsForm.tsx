@@ -25,7 +25,7 @@ function formatEnabledModelDescription(model: EnableableModelRow): string {
     enabledLabel(model.enabled),
     // The harness refuses to switch off the last enabled model.
     model.locked && 'the only enabled model',
-    model.provider,
+    model.providerLabel,
     model.deprecated && 'deprecated',
   ]);
 }

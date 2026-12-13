@@ -26,7 +26,7 @@ describe('parseEml', () => {
     'converts an HTML-only body to Markdown without leaking style/script content',
     () =>
       Effect.gen(function* () {
-        const { text } = yield* parseEml(HTML_ONLY_EML);
+        const { text } = yield* parseEml(Buffer.from(HTML_ONLY_EML));
 
         assert.match(text, /Hello \*\*world\*\*,/);
         assert.match(text, /Item one/);

@@ -29,6 +29,7 @@ import {
   ToolResult,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
+import { TEXRA_CLIENT } from '@texra/shared/constants/texraClient';
 
 const LOOGLE_TIMEOUT_MS = 10_000; // 10 s
 const LOOGLE_CHANNEL = 'lean_loogle';
@@ -136,7 +137,8 @@ const fetchLoogle = Effect.fn('LoogleTool.fetchLoogle')((query: string) =>
       const client = yield* scopedOkClient;
       const response = yield* client.get(LOOGLE_API_URL, {
         urlParams: { q: query },
-        headers: { 'User-Agent': 'TeXRA-VSCode-Extension' },
+        // Every host asks as TeXRA, not only the editor extension.
+        headers: { 'User-Agent': TEXRA_CLIENT.name },
         acceptJson: true,
       });
       // Validate the body at the boundary. A malformed shape is not

@@ -175,9 +175,11 @@ const requireDocument = Effect.fn('latexdiff.requireDocument')(function* (
   file: string,
   content: string,
 ) {
+  // The environment the file reads, not one it has commented out.
+  const read = stripLatexComments(content);
   if (
-    !content.includes('\\begin{document}') ||
-    !content.includes('\\end{document}')
+    !read.includes('\\begin{document}') ||
+    !read.includes('\\end{document}')
   ) {
     return yield* new NoDocumentEnvironment({ file });
   }
@@ -420,7 +422,14 @@ function processLineByLine(content: string): string {
       return [];
     }
 
-    if (DOCUMENT_START_MARKERS.some((marker) => line.includes(marker))) {
+    // latexdiff's own header holds a skip marker (`%DIF ADD <file>`), so
+    // the skip is on by the header's third line: a command ahead of the
+    // class (`\pdfoutput=1`, `\PassOptionsToPackage`, `\RequirePackage`)
+    // starts the document as the class does.
+    if (
+      DOCUMENT_START_MARKERS.some((marker) => line.includes(marker)) ||
+      (skippingPreambleBlock && /^\s*\\/.test(line))
+    ) {
       documentStarted = true;
       skippingPreambleBlock = false;
     } else if (

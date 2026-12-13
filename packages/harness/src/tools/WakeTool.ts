@@ -9,7 +9,6 @@
  * when it reads the note.
  */
 // Node imports
-import { randomUUID } from 'node:crypto';
 
 // Third-party imports
 import { Clock, DateTime, Effect, Option, Schema } from 'effect';
@@ -185,7 +184,7 @@ const runWake = Effect.fn('wake.call')(function* (
     return yield* new ToolError(
       `This run already has ${held} wakes pending, the most it may hold. Cancel one first; \`list\` answers them.`,
     );
-  const id = randomUUID();
+  const id = crypto.randomUUID();
   const sent = yield* submitFollowUp(
     runId,
     {

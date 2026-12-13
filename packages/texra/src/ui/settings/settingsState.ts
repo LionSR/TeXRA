@@ -146,8 +146,6 @@ export function selectSettingsPage(
  *  which its tab renders as loading, never as empty. */
 export const hostState = trackedSignal<Partial<SettingsHostState>>(() => ({}));
 
-export type PluginsPageData = SettingsHostState['plugins'];
-
 /**
  * Each catalog snapshot's acknowledgement generation, keyed by snapshot name
  * and bumped on every snapshot message of that kind, including a rebroadcast

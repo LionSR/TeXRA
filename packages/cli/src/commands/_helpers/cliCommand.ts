@@ -129,10 +129,13 @@ const OutputFormat = GlobalFlag.Setting('output-format')({
 const ApprovalPolicy = GlobalFlag.Setting('approval-policy')({
   flag: Flag.Literals('approval-policy', APPROVAL_POLICIES).pipe(
     Flag.withDescription(
-      `Approval policy: ${APPROVAL_POLICIES.map(
-        (policy) =>
-          `${policy} (${approvalPolicyLabel(policy)}${policy === APPROVAL_POLICY_DEFAULT ? '; default' : ''})`,
-      ).join(' or ')}`,
+      `Approval policy: ${formatWordList(
+        APPROVAL_POLICIES.map(
+          (policy) =>
+            `${policy} (${approvalPolicyLabel(policy)}${policy === APPROVAL_POLICY_DEFAULT ? '; default' : ''})`,
+        ),
+        'or',
+      )}`,
     ),
     Flag.optional,
   ),
@@ -184,7 +187,12 @@ export const CLI_GLOBAL_FLAGS = [
   NoInput,
 ] as const;
 
-/** The global flags as completion and the root's shortcuts read them. */
+/** The flags of effect/cli's own the CLI takes on every command: `--help`
+ *  and `--version`. Completion is `texra completion`'s and the log level is
+ *  `--quiet`/`--verbose`'s. */
+export const CLI_BUILT_IN_FLAGS = [GlobalFlag.Help, GlobalFlag.Version];
+
+/** The global flags as the root's shortcuts read them. */
 export const CLI_GLOBAL_FLAG_DESCRIPTORS = Completions.fromCommand(
   Command.make(
     'texra',
@@ -287,6 +295,13 @@ export interface CliCommandOptions<
   ) => Effect.Effect<CliCommandOutcome, E, NoInfer<R> | CliInvocation>;
 }
 
+/** A usage error exits 2 with its message on stderr, whether the argument
+ *  parser or the program raised it. */
+function usageExit(error: CliUsageError): CliExitCode {
+  writeTextStderr(error.message);
+  return CliExitCode.Usage;
+}
+
 /**
  * Build the command's runtime, run `program` on it, mount the chat it names,
  * and dispose the runtime: the code it answers is the process exit code.
@@ -308,10 +323,7 @@ async function launchCliCommand<E, R extends CliRuntimeServices>(
     if (Cause.hasInterruptsOnly(cause)) return CliExitCode.Interrupted;
     const error = Cause.squash(cause);
     // A usage error the program raises exits 2 like one the parse raises.
-    if (error instanceof CliUsageError) {
-      writeTextStderr(error.message);
-      return CliExitCode.Usage;
-    }
+    if (error instanceof CliUsageError) return usageExit(error);
     if (options.catchExitCode === undefined) throw error;
     if (typeof options.catchExitCode === 'function') {
       return options.catchExitCode(error);
@@ -460,10 +472,7 @@ const selectCommandLine = Effect.fn('selectCommandLine')(function* <
         );
       }
       if (error instanceof CliUsageError) {
-        return Effect.sync(() => {
-          writeTextStderr(error.message);
-          return CliExitCode.Usage;
-        });
+        return Effect.sync(() => usageExit(error));
       }
       return Effect.fail(error);
     }),
@@ -472,9 +481,7 @@ const selectCommandLine = Effect.fn('selectCommandLine')(function* <
       Layer.mergeAll(
         NodeServices.layer,
         cliPresenterLayer(colors),
-        // `--help` and `--version`; completion is `texra completion`'s and
-        // the log level is `--quiet`/`--verbose`'s.
-        CliConfig.layer({ builtIns: [GlobalFlag.Help, GlobalFlag.Version] }),
+        CliConfig.layer({ builtIns: CLI_BUILT_IN_FLAGS }),
       ),
     ),
   );

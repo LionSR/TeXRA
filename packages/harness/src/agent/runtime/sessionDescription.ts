@@ -33,6 +33,7 @@ import type { HttpClient } from 'effect/http';
 
 const CHANNEL = 'SessionDescription';
 const MAX_DESCRIPTION_WORDS = 12;
+const TRAILING_PUNCTUATION = /[.!?…]+$/;
 
 /**
  * Normalize a model-generated session description: collapse newlines,
@@ -44,7 +45,11 @@ function cleanSessionDescription(text: string): string {
   const cleaned = text
     .trim()
     .replaceAll(/\s*\n\s*/g, ' ')
-    .replaceAll(/^["'`]+|["'`.!?…]+$/g, '')
+    .replace(TRAILING_PUNCTUATION, '')
+    // One pair of quotes around the whole label, not the quote that closes
+    // a term at its end: "Renaming the key to `apiKey`" keeps both.
+    .replace(/^(["'`])((?:(?!\1).)*)\1$/, '$2')
+    .replace(TRAILING_PUNCTUATION, '')
     .trim();
   if (!cleaned) return '';
   if (cleaned.split(/\s+/).length > MAX_DESCRIPTION_WORDS) return '';

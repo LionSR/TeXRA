@@ -2,18 +2,16 @@
  * The filesystem primitives the repo must keep that the standard library's
  * `FileSystem` does not provide: crash-safe replace, and a workspace text
  * file read and written as an editor holds it.
- * Directory listings add policy over `FileSystem` operations. Recorded run
- * paths also need metadata without a process filesystem in scope.
+ * Directory listings add policy over `FileSystem` operations.
  *
  * Nothing here re-implements an operation `FileSystem` already has — an
  * append, for instance, is `fs.writeFile(path, data, { flag: 'a' })` and gets
- * no wrapper. The Node calls made here (a native `realPath`, the
- * `write-file-atomic` package and the metadata probes) classify their errno
- * as `@effect/platform-node` does.
+ * no wrapper. The Node calls made here (a native `realPath` and the
+ * `write-file-atomic` package) classify their errno as
+ * `@effect/platform-node` does.
  */
 
 // Node imports
-import { randomUUID } from 'node:crypto';
 import * as nodeFs from 'node:fs/promises';
 import * as nodePath from 'node:path';
 
@@ -32,7 +30,6 @@ import {
 import writeFileAtomicLib from 'write-file-atomic';
 
 import { withLogChannel } from '@logger/effectLog';
-import { meansAbsent } from './fsEntryExists';
 
 const CHANNEL = 'fsDurability';
 
@@ -133,54 +130,6 @@ export const writeFileAtomic = Effect.fn('fsDurability.writeFileAtomic')(
       try: () => writeFileAtomicLib(target, Buffer.from(data)),
       catch: (cause) => systemErrorFrom('writeFileAtomic', target, cause),
     });
-  },
-);
-
-/** A raw metadata probe reports the entry at the path, including a link. */
-function entryTypeOf(
-  entry: Awaited<ReturnType<typeof nodeFs.lstat>>,
-): FileSystem.File.Type {
-  if (entry.isSymbolicLink()) return 'SymbolicLink';
-  if (entry.isFile()) return 'File';
-  if (entry.isDirectory()) return 'Directory';
-  if (entry.isBlockDevice()) return 'BlockDevice';
-  if (entry.isCharacterDevice()) return 'CharacterDevice';
-  if (entry.isFIFO()) return 'FIFO';
-  if (entry.isSocket()) return 'Socket';
-  return 'Unknown';
-}
-
-/**
- * The entry type and size at `target`, `lstat` first and then `stat` when the
- * entry is a link: a link that resolves reports its target's type and size,
- * and a dangling or circular one reports the link itself.
- *
- * Absence is not recovered here; the caller decides what a missing path
- * means.
- */
-export const entryMetadataAt = Effect.fn('fsDurability.entryMetadataAt')(
-  function* (target: string) {
-    const link = yield* Effect.tryPromise({
-      try: () => nodeFs.lstat(target),
-      catch: (cause) => systemErrorFrom('entryMetadataAt', target, cause),
-    });
-    const stats = link.isSymbolicLink()
-      ? // A dangling link (its target absent) or a circular one (ELOOP) has no
-        // target to describe, so report the link's own metadata.
-        yield* Effect.tryPromise({
-          try: () => nodeFs.stat(target),
-          catch: (cause) => systemErrorFrom('entryMetadataAt', target, cause),
-        }).pipe(
-          Effect.catchIf(
-            (error) =>
-              meansAbsent(error) ||
-              (Predicate.hasProperty(error.reason.cause, 'code') &&
-                error.reason.cause.code === 'ELOOP'),
-            () => Effect.succeed(link),
-          ),
-        )
-      : link;
-    return { type: entryTypeOf(stats), size: stats.size };
   },
 );
 
@@ -311,7 +260,7 @@ export const writeEditorText = Effect.fn('fsDurability.writeEditorText')(
       existing === null ? undefined : (yield* fs.stat(real)).mode & 0o7777;
     const staged = nodePath.join(
       nodePath.dirname(real),
-      `.${nodePath.basename(real)}.${randomUUID()}.tmp`,
+      `.${nodePath.basename(real)}.${crypto.randomUUID()}.tmp`,
     );
 
     yield* fs

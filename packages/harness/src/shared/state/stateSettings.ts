@@ -20,6 +20,7 @@ import {
   PROVIDER_REGION_SETTINGS,
 } from '@shared/state/providerSettings';
 import type { ConfigTarget } from '@shared/config/settings';
+import type { SubscriptionAuthProvider } from '@shared/model/subscriptionAuth';
 
 /**
  * The settings catalog, by owner. This module declares the row shape and the
@@ -286,6 +287,13 @@ export const XAI_PREFER_SUBSCRIPTION_SETTING = {
   description:
     'Route xAI models through your signed-in Grok subscription instead of an API key (experimental).',
 } as const satisfies SettingRow<boolean>;
+
+/** Each sign-in provider's "prefer my subscription" switch: the row its
+ *  read, its write and its settings section name. */
+export const PREFER_SUBSCRIPTION_SETTINGS = Object.freeze({
+  chatgpt: CHATGPT_PREFER_SUBSCRIPTION_SETTING,
+  grok: XAI_PREFER_SUBSCRIPTION_SETTING,
+}) satisfies Readonly<Record<SubscriptionAuthProvider, SettingRow<boolean>>>;
 
 export const MAX_IMAGE_DIMENSION_SETTING = {
   key: 'maxImageDimension',

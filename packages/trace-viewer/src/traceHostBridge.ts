@@ -86,15 +86,16 @@ const loadTrace = Effect.fn('traceViewer.loadTrace')(function* () {
   });
 });
 
-/** The `run.position` index the view is read at; null is the whole document. */
+/** The commit of the `run.position` the view is read at; null is the whole
+ *  document. */
 let cut: number | null = null;
 
 /**
- * Move the scrubber: frames are cut at `index` from here on, and the next
+ * Move the scrubber: frames are cut at `commit` from here on, and the next
  * mount opens the run again.
  */
-export function setTraceCut(index: number | null): void {
-  cut = index;
+export function setTraceCut(commit: number | null): void {
+  cut = commit;
 }
 
 /** The procedures over the trace. A call made before the document loads

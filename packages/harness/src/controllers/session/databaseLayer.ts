@@ -13,8 +13,6 @@
  * module owns the envelope: the publish clock, and the `seq` and `commit`
  * ordinals, none of which a caller supplies.
  */
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
 import * as Reactivity from 'effect/reactivity/Reactivity';
@@ -22,7 +20,7 @@ import { isSqlError } from 'effect/sql/SqlError';
 import {
   Clock,
   Effect,
-  type FileSystem,
+  FileSystem,
   Layer,
   Option,
   Schema,
@@ -30,7 +28,6 @@ import {
   SubscriptionRef,
 } from 'effect';
 import { SessionWorkspace } from './sessionWorkspace';
-import { ensureError } from '@utils/errors/errorMessage';
 import {
   DISPLAY_ROW_TYPES,
   edgesOf,
@@ -93,14 +90,15 @@ import {
 } from './storeSchema';
 /** The store file `name` under `storage`, by the directory's real path.
  *  SQLite makes only the file, so `create` makes the directory first. */
-export const storeFile = (
+export const storeFile = Effect.fn('storeFile')(function* (
   storage: string,
   name: string,
   create: boolean,
-): string => {
-  if (create) mkdirSync(storage, { recursive: true });
-  return join(realpathSync.native(storage), name);
-};
+) {
+  const fs = yield* FileSystem.FileSystem;
+  if (create) yield* fs.makeDirectory(storage, { recursive: true });
+  return join(yield* fs.realPath(storage), name);
+});
 /** A row or draft that contradicts the store's own protocol: a defect. */
 const invariant = (message: string) => Effect.die(new Error(message));
 /** First append creates the aggregate and mints its uid; a closed one
@@ -215,10 +213,9 @@ export const databaseLayer = (
       const filename =
         mode === 'ephemeral'
           ? IN_MEMORY_STORE
-          : yield* Effect.try({
-              try: () => storeFile(roots.storage, name, create),
-              catch: (cause) => openFailed(ensureError(cause)),
-            });
+          : yield* storeFile(roots.storage, name, create).pipe(
+              Effect.mapError(openFailed),
+            );
       // A project store has one holder, this process, so the driver opens
       // it with no busy wait: a lock another process holds refuses the open
       // instead of waiting out the driver's timeout. The exclusive lock
@@ -384,7 +381,10 @@ export const databaseLayer = (
       ) {
         const edges = edgesOf(draft);
         const columns = aggregateColumns(draft.aggregateId);
-        const next = yield* execOne(NEXT_SEQ, [...columns, randomUUID()]);
+        const next = yield* execOne(NEXT_SEQ, [
+          ...columns,
+          crypto.randomUUID(),
+        ]);
         const seq = next?.seq;
         const aggregate = next?.id;
         if (typeof seq !== 'number' || typeof aggregate !== 'number') {

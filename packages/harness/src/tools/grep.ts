@@ -56,10 +56,14 @@ const GrepInputSchema = Schema.Struct({
     Schema.String,
     'Ripgrep file type filter (e.g. "md", "py").',
   ),
-  offset: nullishWithDefault(NonNegativeIntSchema, 0, 'Skip first N results.'),
+  offset: nullishWithDefault(
+    NonNegativeIntSchema,
+    0,
+    'Skip first N output lines.',
+  ),
   head_limit: optionalInput(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-    'Limit to first N results.',
+    'Limit to first N output lines.',
   ),
   multiline: optionalInput(
     Schema.Boolean,
@@ -104,6 +108,20 @@ function buildArguments(input: GrepInput): string[] {
   }
 
   return args;
+}
+
+/**
+ * What one line of ripgrep's output is, which is what the tool counts and
+ * pages over: a file in the two listing modes, and in `content` a matching
+ * line unless context lines or a match spanning lines are printed with it.
+ */
+function countedUnit(input: GrepInput): string {
+  if (input.output_mode !== 'content') return 'file';
+
+  const context =
+    (input['-A'] ?? 0) + (input['-B'] ?? 0) + (input['-C'] ?? 0) > 0;
+
+  return context || input.multiline ? 'line' : 'matching line';
 }
 
 const runGrep = Effect.fn('GrepTool.execute')(function* (
@@ -199,10 +217,11 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   const paginatedLines = allLines.slice(offset, end);
   const returnedCount = paginatedLines.length;
 
-  const summary = `Found ${returnedCount} of ${formatResultCount(totalCount, 'match')} for "${input.pattern}" in ${display}`;
+  const unit = countedUnit(input);
+  const summary = `Found ${returnedCount} of ${formatResultCount(totalCount, unit)} for "${input.pattern}" in ${display}`;
   const hasMore = offset + returnedCount < totalCount;
   const output = hasMore
-    ? `${paginatedLines.join('\n')}\n\n[Showing ${returnedCount} of ${totalCount} results. Use offset=${offset + returnedCount} to see more.]`
+    ? `${paginatedLines.join('\n')}\n\n[Showing ${returnedCount} of ${formatResultCount(totalCount, unit)}. Use offset=${offset + returnedCount} to see more.]`
     : paginatedLines.join('\n');
 
   return executed(output, summary);

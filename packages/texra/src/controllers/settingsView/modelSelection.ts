@@ -40,12 +40,15 @@ export const enableableModelRows = Effect.fn('enableableModelRows')(function* (
   const enabledSet = new Set(enabled);
   const rows = enableableModels().map((config) => {
     const isEnabled = enabledSet.has(config.ref);
+    const provider = resolveModelSource(config);
     return {
       ref: config.ref,
       label: config.label,
       // Catalogue placement is a stable registry fact, not the route a
       // request takes, which may change with credentials.
-      provider: resolveModelSource(config),
+      provider,
+      /** The provider's name as a person reads it. */
+      providerLabel: providerDisplayName(provider),
       deprecated: config.deprecated ?? false,
       enabled: isEnabled,
       // The harness refuses to switch off the last enabled model.

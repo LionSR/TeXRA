@@ -25,7 +25,6 @@ import {
 import { statusIndicatorStyles } from '@ui/styles/statusIndicatorStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
-import { inlineRenameField } from '@ui/wa/inlineRename';
 import { statusMark } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import '@ui/progress/components/ToolTimer';
@@ -37,6 +36,7 @@ import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
 import { RUN_MENU_ACTIONS, type RunMenuTarget } from '../constants';
 import { renderRunGrantChips, runGrantStyles } from './runGrantChips';
+import { renameRunField } from './runRename';
 import type {
   SessionView,
   RunView,
@@ -218,18 +218,10 @@ export class RunHeader extends TexraElement {
 
   private renderTitle(run: RunView): TemplateResult {
     if (this.renaming)
-      return inlineRenameField({
-        value: run.title,
-        label: 'Task title',
+      return renameRunField(this, {
+        runId: run.id,
+        title: run.title,
         className: 'rename-input',
-        onRename: (title) =>
-          this.dispatchEvent(
-            SessionUiEvents.runtime({
-              kind: 'run.rename',
-              runId: run.id,
-              title,
-            }),
-          ),
         onClose: () => (this.renaming = false),
       });
     return html`<h1 id="activeRunName" data-run=${run.id}>${run.title}</h1>

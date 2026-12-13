@@ -14,27 +14,18 @@ import {
   type StateWriteFailed,
 } from '@shared/config/settings';
 import type { SubscriptionAuthProvider } from '@shared/model/subscriptionAuth';
-import {
-  CHATGPT_PREFER_SUBSCRIPTION_SETTING,
-  XAI_PREFER_SUBSCRIPTION_SETTING,
-  type SettingRow,
-} from '@shared/state/stateSettings';
+import { PREFER_SUBSCRIPTION_SETTINGS } from '@shared/state/stateSettings';
 import type { Effect } from 'effect';
-
-/** Each provider's "prefer my subscription" switch. */
-const PREFER_SUBSCRIPTION: Readonly<
-  Record<SubscriptionAuthProvider, SettingRow<boolean>>
-> = {
-  chatgpt: CHATGPT_PREFER_SUBSCRIPTION_SETTING,
-  grok: XAI_PREFER_SUBSCRIPTION_SETTING,
-};
 
 /** Whether the user has switched on "prefer my subscription" for `provider`. */
 function isPreferSubscription(
   provider: SubscriptionAuthProvider,
   stores: SettingsStores,
 ): boolean {
-  return Settings.getConfig(stores.config, PREFER_SUBSCRIPTION[provider]);
+  return Settings.getConfig(
+    stores.config,
+    PREFER_SUBSCRIPTION_SETTINGS[provider],
+  );
 }
 
 /**
@@ -49,7 +40,7 @@ function setPreferSubscription(
   stores: SettingsStores,
   enabled: boolean,
 ): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed> {
-  const row = PREFER_SUBSCRIPTION[provider];
+  const row = PREFER_SUBSCRIPTION_SETTINGS[provider];
   // The scope that currently controls the value: a project that already
   // names the preference keeps owning it, everyone else writes the user
   // file. Passed to the catalog write path as the explicit target, so the

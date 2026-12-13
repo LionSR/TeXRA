@@ -28,6 +28,7 @@ export default async (args, launch) => {
         'lean_loogle',
       ],
       extension: '.lean',
+      takes: /\.lean$/,
       describes: 'the .lean files to complete',
       fallback:
         'Complete every proof in these files: replace each sorry with a proof and fix every error.',

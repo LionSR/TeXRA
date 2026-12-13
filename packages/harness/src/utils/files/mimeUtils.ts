@@ -58,6 +58,14 @@ export function isImageMimeType(mimeType: string | null | undefined): boolean {
   return mimeType?.startsWith('image/') ?? false;
 }
 
+/** An image a model can be shown. An SVG is XML no model takes as an image,
+ *  so it is read as the text it is. */
+export function isViewableImageMimeType(
+  mimeType: string | null | undefined,
+): boolean {
+  return isImageMimeType(mimeType) && mimeType !== 'image/svg+xml';
+}
+
 /** File extensions for binary office document formats (case-insensitive, with leading dot). */
 export const OFFICE_EXTENSIONS: readonly string[] = Object.freeze([
   // Word processing

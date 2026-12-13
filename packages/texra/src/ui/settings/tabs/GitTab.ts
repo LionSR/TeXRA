@@ -12,7 +12,10 @@ import {
 } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
-import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
+import {
+  renderSettingsRow,
+  renderSettingsSectionHeading,
+} from '@ui/wa/settingsSection';
 import { TexraSignalElement } from '@ui/litBase';
 
 // Web Awesome icon bundle (side-effect import)
@@ -48,18 +51,6 @@ export class GitTab extends TexraSignalElement {
         display: flex;
         flex-direction: column;
         gap: var(--wa-space-xs);
-      }
-
-      .input-row {
-        display: flex;
-        align-items: center;
-        gap: var(--wa-space-2xs);
-        margin-top: var(--wa-space-2xs);
-      }
-
-      .input-row label {
-        min-width: 80px;
-        font-size: var(--font-size-sm);
       }
 
       .identity-fields {
@@ -102,9 +93,10 @@ export class GitTab extends TexraSignalElement {
             settingSignal(GIT_MARK_COMMITS_SETTING).get()
               ? html`
                   <div class="identity-fields">
-                    <div class="input-row">
-                      <label for="git-author-name">Name</label>
-                      <wa-input
+                    ${renderSettingsRow({
+                      label: 'Name',
+                      labelFor: 'git-author-name',
+                      control: html`<wa-input
                         id="git-author-name"
                         class="form-control-fill"
                         name="git-author-name"
@@ -117,11 +109,12 @@ export class GitTab extends TexraSignalElement {
                             event,
                             GIT_AUTHOR_NAME_SETTING,
                           )}
-                      ></wa-input>
-                    </div>
-                    <div class="input-row">
-                      <label for="git-author-email">Email</label>
-                      <wa-input
+                      ></wa-input>`,
+                    })}
+                    ${renderSettingsRow({
+                      label: 'Email',
+                      labelFor: 'git-author-email',
+                      control: html`<wa-input
                         id="git-author-email"
                         class="form-control-fill"
                         name="git-author-email"
@@ -138,8 +131,8 @@ export class GitTab extends TexraSignalElement {
                             event,
                             GIT_AUTHOR_EMAIL_SETTING,
                           )}
-                      ></wa-input>
-                    </div>
+                      ></wa-input>`,
+                    })}
                   </div>
                 `
               : nothing

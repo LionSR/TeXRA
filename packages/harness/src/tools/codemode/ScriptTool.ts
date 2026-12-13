@@ -7,7 +7,7 @@
  * back what they already finished. This tool names no other tool and writes
  * no row.
  */
-import { Duration, Effect, Predicate, Result, Schema } from 'effect';
+import { Effect, Predicate, Result, Schema } from 'effect';
 
 import {
   CodeSandbox,
@@ -245,7 +245,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
         ...[...globals.values()].map(({ tool }) => tool),
       ],
       modules: scriptCalls.modules,
-      timeout: Duration.millis(input.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+      timeout: input.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       call: (op: ScriptOp) => {
         const global = globals.get(op.name);
         if (global !== undefined) {

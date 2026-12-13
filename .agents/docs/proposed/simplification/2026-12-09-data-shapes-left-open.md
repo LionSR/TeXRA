@@ -38,6 +38,12 @@ decides: wire them to the workbench or delete them. New evidence against
 the refusal in `2026-11-25-ad-hoc-implementation-scan.md`, which called the
 pane cohesive over one model: each instance uses half of it.
 
+Landed 2026-12-13: `createFileTree`
+(`packages/desktop/src/renderer/fileTree.ts`) and a one-file
+`createEditorPane`. The tree's open path and unsaved set, which nothing
+wrote, are deleted and not wired; whether the tree marks the open file is in
+`2026-12-13-data-shapes-left-open.md` item 1.
+
 ## 2. `AssemblyOptions.provider` restates the protocol
 
 `packages/llm/src/api/assembleTurn.ts`: each codec passes a fixed label per

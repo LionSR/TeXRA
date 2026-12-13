@@ -26,15 +26,13 @@ export class PrivacyTab extends TexraSignalElement {
   override render(): TemplateResult {
     return html`
       <div class="tab-content-container">
-        <section>
+        <div class="settings-section">
           ${renderSettingsSectionHeading({
             title: 'Privacy',
             icon: 'shield',
           })}
-          <div class="settings-section">
-            ${renderStateSettingToggleRow(TELEMETRY_ENABLED_SETTING)}
-          </div>
-        </section>
+          ${renderStateSettingToggleRow(TELEMETRY_ENABLED_SETTING)}
+        </div>
       </div>
     `;
   }

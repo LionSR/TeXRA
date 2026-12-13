@@ -7,8 +7,6 @@
 // both go through the owner below, which keeps the forms that did not get the
 // slot in arrival order and hands it on as each closes.
 
-import { randomUUID } from 'node:crypto';
-
 import { computed } from '@lit-labs/signals';
 
 import { chatField } from './cliState';
@@ -46,7 +44,7 @@ type FormRequest = Omit<ActiveSlashForm, 'id'>;
  * working in, so it waits its turn behind whatever is there.
  */
 export function openActiveForm(request: FormRequest): ActiveSlashForm {
-  const form = { ...request, id: randomUUID() };
+  const form = { ...request, id: crypto.randomUUID() };
   const { active, queued } = slot.get();
   slot.set(
     active === undefined
@@ -65,7 +63,7 @@ export function openActiveForm(request: FormRequest): ActiveSlashForm {
 export function takeActiveForm(request: FormRequest): void {
   const { active, queued } = slot.get();
   slot.set({
-    active: { ...request, id: randomUUID() },
+    active: { ...request, id: crypto.randomUUID() },
     queued: active === undefined ? queued : [active, ...queued],
   });
 }

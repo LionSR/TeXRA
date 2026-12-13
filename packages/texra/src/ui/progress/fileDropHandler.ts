@@ -160,7 +160,7 @@ export class FileDropController implements ReactiveController {
 export function postDroppedFiles(
   host: EventTarget,
   paths: string[],
-  category: DocumentFileType,
+  fileType: DocumentFileType,
 ): void {
   // `extractDroppedFilePaths` accumulates into a Set of non-empty paths, and
   // the host re-resolves, re-filters and re-dedupes anyway
@@ -169,6 +169,6 @@ export function postDroppedFiles(
   if (paths.length === 0) return;
 
   host.dispatchEvent(
-    SessionUiEvents.host({ kind: 'attachDroppedFiles', paths, category }),
+    SessionUiEvents.host({ kind: 'attachDroppedFiles', paths, fileType }),
   );
 }

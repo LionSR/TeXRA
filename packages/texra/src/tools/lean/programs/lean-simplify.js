@@ -32,6 +32,7 @@ export default async (args, launch) => {
         'lean_loogle',
       ],
       extension: '.lean',
+      takes: /\.lean$/,
       describes: 'the .lean files to simplify',
       fallback:
         'Simplify these files toward Mathlib quality without changing what they prove.',

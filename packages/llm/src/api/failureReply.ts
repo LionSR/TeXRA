@@ -26,10 +26,6 @@ export interface Reply {
   readonly message: string;
 }
 
-/** Whether `value` is an object whose fields can be read. */
-export const isFields = (value: unknown): value is Fields =>
-  typeof value === 'object' && value !== null;
-
 /** A non-blank string field. */
 export const stringField = (value: Fields, key: string): string | undefined => {
   const field = value[key];
@@ -46,7 +42,7 @@ export const numberField = (value: Fields, key: string): number | undefined => {
 
 /** The body and its `{ error }` envelope, as objects: SDKs keep one or the other. */
 export const envelopes = (body: unknown): Fields[] =>
-  isFields(body) ? [body, body.error].filter(isFields) : [];
+  Predicate.isObject(body) ? [body, body.error].filter(Predicate.isObject) : [];
 
 /** The first non-blank string `key` across the body and its envelope. */
 export const firstString = (body: unknown, key: string): string | undefined =>
@@ -101,7 +97,7 @@ const statusFromBody = (body: unknown): number | undefined =>
 function serializes(text: string, body: unknown): boolean {
   if (typeof body === 'string')
     return text === body || text.includes(JSON.stringify(body));
-  if (!isFields(body)) return false;
+  if (!Predicate.isObjectOrArray(body)) return false;
   try {
     const serialized = JSON.stringify(body);
     if (serialized.length > 2 && text.includes(serialized)) return true;
@@ -125,8 +121,8 @@ export function readReply(error: ModelError): Reply {
   // The SDKs expose decoded bodies as `error`; Google also keeps a raw
   // `body` when it could not decode one. Terminal events are plain objects.
   const body =
-    (isFields(source) ? (source.error ?? source.body) : undefined) ??
-    (isFields(error.cause) ? error.cause : undefined);
+    (Predicate.isObject(source) ? (source.error ?? source.body) : undefined) ??
+    (Predicate.isObjectOrArray(error.cause) ? error.cause : undefined);
   // The adapter owns HTTP status. SSE errors may carry only a body type;
   // that type also outranks a non-error HTTP status such as the stream's 200.
   const status =

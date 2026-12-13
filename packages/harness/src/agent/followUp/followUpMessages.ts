@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import { Array as Arr, Order } from 'effect';
 
 import type { FollowUpContent } from '@shared/schemas';
@@ -35,7 +33,7 @@ export function queuedRow(
   const { from, deliveryId } = item;
   const holdUntil = hold ?? (from.kind === 'notification' ? 'turn' : undefined);
   const row = {
-    followUpId: deliveryId ?? randomUUID(),
+    followUpId: deliveryId ?? crypto.randomUUID(),
     ...(holdUntil ? { holdUntil } : {}),
   };
   if ('delivery' in item)

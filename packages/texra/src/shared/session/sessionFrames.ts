@@ -146,10 +146,12 @@ const HostSurfaceActionSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('draft'),
     runId: RunIdSchema,
-    text: Schema.String,
-    images: Schema.Array(
-      Schema.Struct({ fileName: Schema.String, media: StoredMediaSchema }),
-    ),
+    patch: Schema.Struct({
+      text: Schema.String,
+      images: Schema.Array(
+        Schema.Struct({ fileName: Schema.String, media: StoredMediaSchema }),
+      ),
+    }),
   }),
   /** A change to the launcher's form the host makes: the run Run again…
    *  opens it on. */
