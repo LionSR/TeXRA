@@ -18,6 +18,7 @@ import { loadModelOptions } from '@texra/model/modelOptions';
 import { modelChipFacts } from '@texra/shared/model/modelPicker';
 
 import {
+  serviceOutage,
   transientNotice as transientNoticeSignal,
   selectedRunId as selectedRunIdSignal,
   sessionMeta as sessionMetaSignal,
@@ -100,6 +101,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const view = useSignal(sessionView());
   const sessionMeta = useSignal(sessionMetaSignal);
   const transientNotice = useSignal(transientNoticeSignal);
+  const outage = useSignal(serviceOutage);
   const modelConnectionNeeded = useSignal(modelConnectionNeededSignal);
   const childListFocused = useSignal(childListFocusedSignal);
   const highlightedChild = runViewOf(view, useSignal(childListHighlight));
@@ -190,9 +192,14 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     // one; a real notice still wins while it shows.
     transientNotice:
       transientNotice ??
-      (modelConnectionNeeded
-        ? { kind: 'message', text: joinFacts(['No model connected', '/login']) }
-        : undefined),
+      (outage !== null
+        ? { kind: 'message', text: 'Offline' }
+        : modelConnectionNeeded
+          ? {
+              kind: 'message',
+              text: joinFacts(['No model connected', '/login']),
+            }
+          : undefined),
     approvalKinds: attention.map((request) => request.payload.kind),
     modelChip,
     modelAccess,

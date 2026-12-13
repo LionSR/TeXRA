@@ -52,6 +52,7 @@ import {
 import { activeForm, closeActiveForm } from './state/formSlot';
 import {
   selectedRunId as selectedRunIdSignal,
+  serviceOutage,
   sessionViewFailure as sessionViewFailureSignal,
   closeInfoPane,
   closeForegroundReader,
@@ -125,6 +126,7 @@ export function App(props: AppProps): React.JSX.Element {
   // The selection and the reader arrive already resolved against the view
   // (their signals own that rule), so render derives from finished values.
   const activeRunId = useSignal(selectedRunIdSignal);
+  const outage = useSignal(serviceOutage);
   const sessionViewFailure = useSignal(sessionViewFailureSignal);
   const foregroundForm = useSignal(activeForm);
   const formProgress = useSignal(formProgressSignal);
@@ -159,18 +161,17 @@ export function App(props: AppProps): React.JSX.Element {
     activeRun.parentId !== null &&
     !acceptsFollowUp(activeRun);
   const unavailableDetail =
-    activeRun !== undefined && isUnreadable(activeRun)
+    sessionViewFailure ??
+    outage ??
+    (activeRun !== undefined && isUnreadable(activeRun)
       ? (runNoticeText(activeRun) ?? runStatus(activeRun).word)
-      : undefined;
+      : undefined);
   const appInputDisabled = foregroundOpen || childListFocused;
   const inputDisabledMessage = childListFocused
     ? AGENT_LIST.choosing
-    : (sessionViewFailure ?? unavailableDetail);
+    : unavailableDetail;
   const inputDisabled =
-    appInputDisabled ||
-    childInputHidden ||
-    unavailableDetail !== undefined ||
-    sessionViewFailure !== undefined;
+    appInputDisabled || childInputHidden || unavailableDetail !== undefined;
   // One gate for "the App owns the keyboard": focus shortcuts and bare Escape
   // both derive from these same three facts.
   const focusShortcutsActive =

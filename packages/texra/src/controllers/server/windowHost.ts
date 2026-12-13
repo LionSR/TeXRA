@@ -6,7 +6,7 @@
  * of a session its own process opened serves the same handlers to that
  * process's windows directly (`HostWindows.attachLocal`).
  */
-import { Cause, Deferred, Effect, Ref, type Scope, Stream } from 'effect';
+import { Cause, Deferred, Effect, type Scope, Stream } from 'effect';
 import { RpcServer } from 'effect/rpc';
 
 import type { HostInteractions } from '@texra-ai/worldline';
@@ -14,7 +14,7 @@ import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { EditorCapabilities } from '@texra/tools/editorHost';
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
-import { linkRejections, type ServiceClient, type ServiceLink } from './client';
+import type { ServiceClient, ServiceLink } from './client';
 
 import {
   HostCallFailed,
@@ -130,34 +130,6 @@ export const attachWindowHost = Effect.fn('server.attachWindowHost')(function* (
   // refused or ended it: the caller goes on either way, and the logs say
   // which.
   const attached = yield* Deferred.make<void>();
-  // A link away for good (a newer TeXRA's service refused this window, or
-  // the service keeps failing to start) finishes the wait (no attachment
-  // comes) and is said once per rejection and link, in the first
-  // window that hears it (a reconnect resets `rejectionTold`, so a later
-  // rejection is said again): every call it makes says it too.
-  yield* Effect.forkScoped(
-    linkRejections(link).pipe(
-      Stream.runForEach((message) =>
-        Deferred.succeed(attached, undefined).pipe(
-          Effect.andThen(Ref.getAndSet(link.rejectionTold, true)),
-          Effect.flatMap((told) =>
-            told
-              ? Effect.void
-              : Effect.suspend(
-                  () =>
-                    host.emit?.('requestShowError', { message }) ?? Effect.void,
-                ).pipe(
-                  Effect.catch((error) =>
-                    Effect.logWarning(
-                      `${message} (not shown: ${error.message})`,
-                    ).pipe(withLogChannel(CHANNEL)),
-                  ),
-                ),
-          ),
-        ),
-      ),
-    ),
-  );
   yield* Effect.forkScoped(
     link.client.changes.pipe(
       Stream.switchMap((client) =>
@@ -170,7 +142,16 @@ export const attachWindowHost = Effect.fn('server.attachWindowHost')(function* (
       Stream.runDrain,
     ),
   );
-  yield* Deferred.await(attached);
+  // A lasting rejection also releases the caller. The window already
+  // displays the link's current reason, including any later recovery.
+  yield* Effect.raceFirst(
+    Deferred.await(attached),
+    link.state.changes.pipe(
+      Stream.filter((state) => 'away' in state && state.lasting),
+      Stream.runHead,
+      Effect.asVoid,
+    ),
+  );
 });
 
 /** One attachment to the service `client` reaches, until it ends; what it

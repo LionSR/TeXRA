@@ -78,6 +78,7 @@ import {
   rootRunId,
   selectedRunId as selectedRunIdSignal,
   startChat,
+  serviceOutage,
   sessionViewFailure as sessionViewFailureSignal,
   sessionMeta as sessionMetaSignal,
   setTransientNotice,
@@ -324,17 +325,9 @@ export async function runChat(
   for (const notice of startupNotices) appendLocalNotice(notice);
   if (link !== undefined)
     chat.fork(
-      // The service went away (retired by a newer build, or it died) and
-      // the link reaches it again: the chat says so, rather than going
-      // quiet.
-      linkOutage(link).pipe(
-        Stream.drop(1),
-        Stream.runForEach((outage) =>
-          Effect.sync(() =>
-            appendLocalNotice(outage ?? 'Reconnected to the TeXRA service.'),
-          ),
-        ),
-      ),
+      Stream.runForEach(linkOutage(link), (reason) =>
+        Effect.sync(() => serviceOutage.set(reason)),
+      ).pipe(Effect.ensuring(Effect.sync(() => serviceOutage.set(null)))),
     );
   // A write to the project's approval policy in this process (`/config`, a
   // settings view) is said in the transcript.
