@@ -5,6 +5,7 @@ import PostalMime from 'postal-mime';
 
 // Local imports
 import { createHtmlToMarkdown } from '@tools/web/htmlToMarkdown';
+import { isViewableImageMimeType } from '@utils/files/mimeUtils';
 
 import type { Address, Attachment, Email } from 'postal-mime';
 
@@ -29,8 +30,6 @@ interface AttachmentPartition {
   images: EmlImageAttachment[];
   otherNames: string[];
 }
-
-const IMAGE_MIME_PREFIX = 'image/';
 
 const turndownService = createHtmlToMarkdown();
 
@@ -144,7 +143,8 @@ function partitionAttachments(attachments: Attachment[]): AttachmentPartition {
   let unnamedCounter = 0;
 
   for (const att of attachments) {
-    if (!att.mimeType.startsWith(IMAGE_MIME_PREFIX)) {
+    // An SVG part is listed by name, as `read_file` reads one as text.
+    if (!isViewableImageMimeType(att.mimeType.toLowerCase())) {
       if (att.filename) otherNames.push(att.filename);
       continue;
     }
@@ -154,7 +154,7 @@ function partitionAttachments(attachments: Attachment[]): AttachmentPartition {
 
     const filename =
       att.filename ||
-      `image-${++unnamedCounter}.${mime.extension(att.mimeType) || att.mimeType.slice(IMAGE_MIME_PREFIX.length)}`;
+      `image-${++unnamedCounter}.${mime.extension(att.mimeType) || att.mimeType.slice('image/'.length)}`;
     images.push({ filename, mimeType: att.mimeType, bytes });
   }
 

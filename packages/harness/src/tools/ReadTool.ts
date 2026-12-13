@@ -20,7 +20,7 @@ import { formatBytes, splitContentLines } from '@utils/text/stringUtils';
 import { hasExtension, getExtensionLowercase } from '@utils/core/pathBasics';
 import {
   getMimeType,
-  isImageMimeType,
+  isViewableImageMimeType,
   OFFICE_EXTENSIONS,
   OFFICE_MIME_TYPES,
 } from '@utils/files/mimeUtils';
@@ -87,7 +87,7 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
 
   // EML files use complex MIME encoding (multipart, base64, quoted-printable).
   // Parse into readable text and extract image attachments for vision models.
-  const isEml = hasExtension(input.path, '.eml');
+  const isEml = hasExtension(resolved.absolute, '.eml');
   if (isEml) {
     const stats = yield* fs.stat(resolved.absolute);
     // Guard against very large EML files exhausting memory during parsing.
@@ -136,8 +136,7 @@ function getAttachmentConfig(filePath: string): AttachmentKind | null {
     return 'pdf';
   }
 
-  // An SVG is XML no model takes as an image, so it is read as the text it is.
-  if (isImageMimeType(mimeType) && mimeType !== 'image/svg+xml') {
+  if (isViewableImageMimeType(mimeType)) {
     return 'image';
   }
 
