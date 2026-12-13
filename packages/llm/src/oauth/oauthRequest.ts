@@ -66,8 +66,6 @@ interface OAuthResponse {
   readonly text: string;
 }
 
-const REQUEST_TIMEOUT_MS = 30_000;
-
 /**
  * A form-encoded POST that expects a JSON answer, read whole. Fails with
  * {@link OAuthNetworkError} when the request or its body cannot complete
@@ -104,7 +102,7 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
       });
     }),
     Effect.timeoutOrElse({
-      duration: REQUEST_TIMEOUT_MS,
+      duration: '30 seconds',
       orElse: () =>
         Effect.fail(
           new OAuthNetworkError({
