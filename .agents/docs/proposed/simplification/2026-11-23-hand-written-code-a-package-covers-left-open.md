@@ -1268,3 +1268,145 @@ Items 2, 5, 12, 15 (both), 19 and 21 are unchanged. Item 20 is closed.
   too rare to carry a rule.
 - **A lone carriage return as a line break in a command's delivery**
   (`bashDelivery.ts`): a choice.
+
+## The 2026-12-13 run
+
+The sixteenth read. Since 2026-12-12 the tree changed by refactoring and one
+feature (a new OpenAI model and its reasoning option), with no dependency
+bump that exports something hand-written code restates. Three read-only
+sweeps (the harness and llm; the app, the extension, the desktop app and the
+trace viewer; the CLI, the scripts and the workflows) read function bodies
+again. No package replaces anything, the sixteenth run to find none; three
+findings are a package handed the wrong thing (**cli-table3** an `undefined`
+width list, **postal-mime** text where it wants bytes, effect/cli's
+completion descriptors read for half of what they say). npm's download
+counts could again not be read (`api.npmjs.org`); `registry.npmjs.org`
+answers.
+
+Landed:
+
+- **Item 22, the grep tool's count.** A line of ripgrep's output was called
+  a match. The summary and the paging hint name a file (both listing
+  modes), a matching line, or a line when context or a multi-line match is
+  printed; `offset` and `head_limit` say they count output lines. Counting
+  matches under `-C` still means `--json`, and nothing asks for it.
+- **A markdown table wider than the pane threw** (`renderAnsiTable`,
+  `packages/cli/src/chat/tui/render/ansiMarkdown.ts`). `tableColWidths`
+  returned `undefined` to let **cli-table3**
+  ([npm](https://www.npmjs.com/package/cli-table3), 0.6.5, published
+  2024-05-12) size to content, but an explicit `colWidths: undefined`
+  replaces the package's default `[]` and its layout reads index 0 of it:
+  8 columns at width 30, 14 at 80. The reply was replaced by the error
+  marker. It returns `[]`. A table inside a blockquote also had the quote
+  bar on its first line only; it goes through `withQuoteGutter` as a fence
+  does.
+- **`texra plugin` printed a plugin's own text with its control sequences**
+  (`packages/cli/src/commands/plugin.ts`). The trust review of `install`,
+  `enable` and `update` wrote a hook's command as written, so a carriage
+  return and an erase-line in it showed another command; it goes through
+  `visibleControlText`, as `texra run`'s prompt for the same request does.
+  The listing strips them from a version, a source and declared names.
+- **`texra run` printed a script's labels as written**
+  (`scriptPlainOutput.ts`): a section, a call's label and a background
+  script's title, control sequences and line breaks included. Each is one
+  clean line, as the TUI and the status line already print them.
+- **Completion left out flags the parser takes and listed the global ones
+  twice** (`completionCommandTree.ts`). In effect/cli's descriptor an
+  absent `negation` is `no-<name>` and `false` is none; only a string was
+  read, so `--no-color`, `--no-pr`, `--no-gitignore` and `--no-browser` were
+  in no script. `Completions.fromCommand` already lists the global flags
+  among each command's own, and they were appended again (the fish script
+  falls from 959 lines to 798). `--help` and `-h` come from passing the
+  built-ins, one list (`CLI_BUILT_IN_FLAGS`) the parser's config reads too;
+  the built-ins get no negated form, since `--no-help` shows the help.
+- **bash completed nothing for `--flag=value`** (`completionBash.ts`):
+  readline splits the word at `=`, so the flag was never the previous word
+  and the command scan stopped at the value. Run with the split bash makes:
+  `--output-format=js`, `--model=x run --in`, `--cwd=/tmp models sh`.
+- **`read_file` garbled an email's 8-bit body** (`ReadTool.ts`,
+  `emlParser.ts`). The file was decoded as UTF-8 before **postal-mime**
+  ([npm](https://www.npmjs.com/package/postal-mime), 4.2.1, published
+  2026-11-10) saw it, so a part in ISO-8859-1, GB2312 or Shift_JIS arrived
+  with its bytes already replaced. The parser takes the bytes and decodes
+  each part by its charset.
+- **`web_fetch` returned a binary response as text** (`WebFetchTool.ts`): a
+  PDF or an image decoded to mojibake under "Fetched". A body holding a NUL
+  character is refused, the error naming its media type; no table of types.
+- **A session label lost the quote closing its last term**
+  (`cleanSessionDescription`): quotes and sentence punctuation were one
+  trailing class. Only a pair around the whole label goes.
+- **A hook's launcher or inline code in another spelling was reviewed as a
+  pinned program** (`pinHook`): `Npx`, `NPX.CMD` and `Node.exe -e` (Windows
+  and macOS run them), and a code flag among bundled short flags
+  (`bash -lc`, `python3 -uc`).
+- **The file list hid a name for a substring** (`passesFileFilters`,
+  `packages/texra/src/common/files/fileListingRules.ts`): `_diff` hid
+  `reaction_diffusion.tex`, `versions` hid `unit_conversions.tex`, `draw`
+  hid `drawbacks.md`, in the launcher's lists and in the label search. A
+  keyword matches as a word of the name.
+- **A cleaned latexdiff lost the commands ahead of `\documentclass`**
+  (`processLineByLine`, `packages/texra/src/latex/latexdiff.ts`):
+  latexdiff's own `%DIF ADD <file>` header line is a skip marker, so
+  `\pdfoutput=1`, `\PassOptionsToPackage` and `\RequirePackage` before the
+  class were dropped. Not run against latexdiff here (not installed).
+- **A tool card painted Markdown as a diff** (`isDiffContent`): two lines
+  beginning `---` (frontmatter, two rules) made every bullet a removed
+  line. A diff is told by `--- `, `+++ ` and `@@ ` as a unified diff writes
+  them.
+- **The LaTeX chat export kept control characters** (`latexSpec.ts`): one
+  ESC from a coloured command stops TeX. Not compiled here (no TeX). Item
+  23 is unchanged.
+
+### Open after 2026-12-13
+
+Items 2, 5, 12, 15 (both), 19, 21 and 23 are unchanged. Item 22 is closed.
+
+24. **zsh completes nothing for a command after a global flag**
+    (`completionZsh.ts`): the command scan stops at the first word that is
+    not a command name, so `texra --cwd /x models show <TAB>` falls to the
+    root's arguments. bash skips flags and their values in the same scan.
+    The repeatable flags (`--source`, `--input`, `--context`) also carry no
+    `*`, so zsh offers each once. No zsh in the session; yesterday's zsh
+    change was read and not run either, so this wants a run before more is
+    written on it.
+25. **A stable release cut from `release/0.40` would open a PR that sets
+    `main` to that version** (`.github/workflows/version-bump.yml`: it
+    checks out and targets `main` for any tag without a `-`).
+    `node scripts/bump-workspace-version.mjs --from v0.40.3 --check`
+    reports `expected 0.40.4, found 1.0.0-preview.8`. A person merges the
+    PR, so the harm is a wrong PR; the target branch is the owner's call.
+26. **`read_file` sends a text `.key` file as a Keynote document**
+    (`OFFICE_EXTENSIONS`): a PEM or GPG key. A Keynote file is a zip, so
+    its first bytes would tell them apart.
+27. **One CRLF line makes an edit rewrite every line ending**
+    (`readEditorText` / `writeEditorText`): a file of mixed endings is
+    written back all CRLF. Counting which ending is the majority is the
+    editors' rule; whether to keep each line's own is a choice.
+28. **A custom endpoint on `http:` is called over `https:`** (`hostPath`,
+    `packages/harness/src/model/modelSettings.ts`), pinned by
+    `CodingPlanSubscriptionsRuntime.vitest.ts`. A local OpenAI-compatible
+    server speaks plain HTTP. Same family as item 15 (Overleaf).
+29. **The line break before `.**Heading`** is a `replaceAll` over the whole
+    source (`createMarkdownProcessor.ts`), so it also edits a fenced block
+    holding `a.**B` and the text the copy button copies. A core rule over
+    text tokens would confine it. Rare input.
+30. **Needs a Mac or the desktop editor**: Cmd+Option+E may report `Dead`
+    (a dead key on the US layout), which `latinKey` passes through and the
+    shortcut registry drops; the Monaco BibTeX and LaTeX grammars read `%`
+    inside a URL as a comment; a `\criticize` call spanning lines is
+    underlined on its first line only (`inlineCriticism.ts`).
+
+### Checked and declined on 2026-12-13
+
+- **`--no-<name>` for every switch.** The parser takes it only where the
+  descriptor leaves the negation open; a flag declared with none is not
+  offered one, and the built-ins are held back by name.
+- **A media-type table for `web_fetch`.** An allow-list of text types
+  misses the next one (`application/x-ndjson`, `application/toml`); the
+  body's own NUL characters decide.
+- **`drawings`, `conversions` and `mytemplate` as excluded names.** They
+  were hidden by accident of spelling; nothing says they should be.
+- **`firstSentence` cutting a tool description at `e.g. `**: a heuristic
+  over third-party text, too small to carry a rule.
+- **An arXiv DOI and a pasted `git clone https://git@git.overleaf.com/…`**
+  are refused where they could be read: feature gaps, not faults.
