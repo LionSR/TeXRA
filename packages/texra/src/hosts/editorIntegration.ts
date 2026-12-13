@@ -11,8 +11,11 @@ import type { LatexRecommendedSettingField } from '@texra/shared/constants/latex
 export interface EditorIntegrationShape {
   /** Whether extension `extensionId` is installed; a registry read. */
   installed(extensionId: string): boolean;
-  /** Install `extensionId` from the editor's marketplace. */
-  install(extensionId: string): Effect.Effect<void, Error>;
+  /** Install `extensionId` from the editor's marketplace. The editor
+   *  registers a new extension some time after it accepts the install, so
+   *  this waits a few seconds for {@link installed} to say so and answers
+   *  whether it did. */
+  install(extensionId: string): Effect.Effect<boolean, Error>;
   /** Which recommended settings hold their recommended value. */
   recommendedSettings(): {
     readonly [Field in LatexRecommendedSettingField]: boolean;

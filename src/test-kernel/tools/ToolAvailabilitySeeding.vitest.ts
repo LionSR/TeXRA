@@ -83,7 +83,7 @@ layer(SessionGraph.hosted)('external tool availability probes', (it) => {
         // An editor that reports every extension installed.
         editor: {
           installed: () => true,
-          install: () => Effect.void,
+          install: () => Effect.succeed(true),
           recommendedSettings: () => ({
             outDir: true,
             autoRevealExclude: true,
