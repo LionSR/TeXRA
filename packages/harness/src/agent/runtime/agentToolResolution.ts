@@ -64,12 +64,14 @@ import {
 } from '@shared/schemas';
 import { Settings } from '@shared/config/settings';
 import {
-  toolDigests,
+  toolDeclaration,
+  toolEntry,
   type HeldPlugins,
   type ToolEntry,
 } from '@tools/catalogEntries';
 import { ToolAvailability } from '@tools/toolAvailabilityService';
 import { ToolRegistry } from '@tools/toolTable';
+import { sha256 } from '@utils/core/idHash';
 
 /** Whether `tool` may ask a person, so a run nobody can ask withholds it. */
 export const asksApproval = <E, R>(
@@ -214,10 +216,9 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     return [name];
   };
 
-  const definitions: ToolDefinition[] = [];
-  const resolvedNames = new Set<string>();
+  const selected = new Map<string, ToolEntry>();
   const offer = (name: string, declared: boolean): void => {
-    if (resolvedNames.has(name)) return;
+    if (selected.has(name)) return;
     // A missing dependency says so where the run declared the tool, before
     // any other gate, so an approval-gated tool's reason is not lost to the
     // approval notice.
@@ -246,8 +247,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     }
     // The contract the model is shown is the catalog's own: a declaration
     // names a tool, it does not redefine it.
-    definitions.push(entry.tool.definition);
-    resolvedNames.add(name);
+    selected.set(name, entry);
   };
   for (const name of [...new Set(input.tools)].flatMap(expandDeclared))
     offer(name, true);
@@ -255,57 +255,38 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     if (!(input.directToolCalls && name === SCRIPT_TOOL_NAME))
       offer(name, false);
   // A script's functions come with the script tool.
-  if (resolvedNames.has(SCRIPT_TOOL_NAME))
+  const hasScript = selected.has(SCRIPT_TOOL_NAME);
+  if (hasScript)
     for (const name of enabled.keys()) if (scriptOnly(name)) offer(name, false);
 
-  const overlay = new Map<string, ITool<Error, PluginToolServices>>();
+  // Replacing a key preserves its position in the offer.
   for (const tool of input.runTools) {
     const { name } = tool.definition;
-    const index = definitions.findIndex((entry) => entry.name === name);
-    if (overlay.has(name) || table.get(name) || index !== -1) {
+    if (selected.has(name) || table.get(name)) {
       warnings.push(`Run-scoped tool "${name}" shadows an existing tool.`);
     }
-    overlay.set(name, tool);
-    if (index === -1) definitions.push(tool.definition);
-    else definitions[index] = tool.definition;
+    selected.set(name, toolEntry(RUN_TOOLS_PLUGIN, tool, RUN_TOOLS_PLUGIN));
   }
-  // Which tools the requests send (`OfferedTool.sent`), recorded per tool.
-  const scriptAlone =
-    !input.directToolCalls && resolvedNames.has(SCRIPT_TOOL_NAME);
-  // Dispatch answers only the names the model was offered.
-  const offeredTools = new Map<string, ITool<Error, PluginToolServices>>();
+  const scriptAlone = !input.directToolCalls && hasScript;
+  const definitions: ToolDefinition[] = [];
+  const registry = new Map<string, ToolEntry['tool']>();
   const offered: OfferedTool[] = [];
-  // Recorded as shown: the definition sent.
-  for (const definition of definitions) {
-    const { name } = definition;
-    const own = overlay.get(name);
-    const entry = enabled.get(name);
-    if (own) {
-      // A tool only this run holds; `definition` is its own.
-      offeredTools.set(name, own);
-      offered.push({
-        name,
-        ...toolDigests(own),
-        plugin: RUN_TOOLS_PLUGIN,
-        revision: RUN_TOOLS_PLUGIN,
-        sent: true,
-      });
-    } else if (entry) {
-      offeredTools.set(name, entry.tool);
-      offered.push({
-        name,
-        digest: entry.digest,
-        shown: toolDigests({ definition }).shown,
-        plugin: entry.plugin,
-        revision: entry.revision,
-        // A script's own function (`self`) is reached from a script alone.
-        sent: !scriptOnly(name) && (!scriptAlone || name === SCRIPT_TOOL_NAME),
-      });
-    }
+  for (const [name, { tool, ...entry }] of selected) {
+    const { definition } = tool;
+    definitions.push(definition);
+    registry.set(name, tool);
+    offered.push({
+      name,
+      ...entry,
+      shown: sha256(toolDeclaration(definition)),
+      sent:
+        entry.plugin === RUN_TOOLS_PLUGIN ||
+        (!scriptOnly(name) && (!scriptAlone || name === SCRIPT_TOOL_NAME)),
+    });
   }
   return {
     definitions,
-    registry: offeredTools,
+    registry,
     offered,
     warnings,
     withheldForApproval,

@@ -43,7 +43,6 @@ import {
   ScopedRef,
 } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
-import stableStringify from 'safe-stable-stringify';
 
 import {
   MEMORY_FILE_TOOLS,
@@ -71,6 +70,7 @@ import {
   type OfferedTool,
   type PinnedHook,
   SCRIPT_TOOL_NAME,
+  ToolsOfferedPayloadSchema,
 } from '@shared/schemas';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
@@ -78,7 +78,7 @@ import {
   loadRuntimeSkillCatalog,
   type SkillCatalogEntry,
 } from '@skills/runtimeSkills';
-import { toolDefinitionsFor, toolDigests } from '@tools/catalogEntries';
+import { toolDeclaration } from '@tools/catalogEntries';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import type { SessionTools } from '@tools/sessionTools';
 import { ToolRegistry } from '@tools/toolTable';
@@ -154,14 +154,13 @@ export interface OpenStep {
   readonly contributing: readonly Plugin[];
 }
 
-/** Whether `b` is the set `a` records: the same tools, as the same
- *  definitions, sent as recorded. A description change is a new set to
- *  record, though it leaves every tool's identity as it was. */
-const sameSet = (
-  a: readonly OfferedTool[] | null,
-  b: readonly OfferedTool[],
-): boolean => a !== null && stableStringify(a) === stableStringify(b);
-
+// Compare the whole offer, including the displayed declaration. A change
+// to its wording leaves the tool's identity alone but needs a new record.
+const equalTools = Schema.toEquivalence(ToolsOfferedPayloadSchema.fields.tools);
+const equalModules = Schema.toEquivalence(
+  ToolsOfferedPayloadSchema.fields.modules,
+);
+const equalHooks = Schema.toEquivalence(ToolsOfferedPayloadSchema.fields.hooks);
 const equalNames = Equivalence.Array(Equivalence.String);
 const RecordedDescription = Schema.Struct({ description: Schema.String });
 
@@ -204,7 +203,7 @@ function describedAtFreeze<T extends ResolvedTools>(
       ? stored(state, previous.shown, RecordedDescription).description
       : describe(declared, modules, programs, offered);
     const described = { ...definition, description };
-    shown.set(definition.name, toolDigests({ definition: described }).shown);
+    shown.set(definition.name, sha256(toolDeclaration(described)));
     return described;
   });
   return {
@@ -431,7 +430,9 @@ const openStep = Effect.fn('Step.open')(function* (
   const step = yield* ScopedRef.get(run.steps);
   if (step === null) return yield* Effect.die('the step just opened is gone');
   const { listed, tools } = step;
-  const toolsChanged = !sameSet(state.offeredTools, tools.offered);
+  const toolsChanged =
+    state.offeredTools === null ||
+    !equalTools(state.offeredTools, tools.offered);
   const skills = listed.map(({ name }) => name);
   const skillsChanged = !equalNames(skills, state.offeredWith.skills);
   // What is withheld can change while the offered set does not (a plugin
@@ -550,10 +551,9 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   const modules = Record.map(tools.modules, sha256);
   const changed =
     step.changed ||
-    stableStringify(modules) !== stableStringify(state.offeredWith.modules) ||
     state.offeredContext !== contextDigest ||
-    stableStringify(tools.hooks.pinned) !==
-      stableStringify(state.offeredWith.hooks);
+    !equalModules(modules, state.offeredWith.modules) ||
+    !equalHooks(tools.hooks.pinned, state.offeredWith.hooks);
   return {
     tools,
     base,
@@ -566,7 +566,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
             ...(base === undefined ? [] : [base]),
             ...(system === undefined ? [] : [system]),
             context,
-            ...toolDefinitionsFor(tools.definitions),
+            ...tools.definitions.map(toolDeclaration),
             ...Object.values(tools.modules),
           ]),
           {
