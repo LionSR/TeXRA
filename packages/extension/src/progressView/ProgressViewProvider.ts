@@ -40,7 +40,6 @@ import {
 } from '@texra/controllers/session/hostCallFailure';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
-import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import {
@@ -213,14 +212,8 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         Stream.filter((state) => state.focused),
         Stream.as(undefined),
       );
-      // Watch exactly the file types the launcher file lists are built from
-      // (fileListingRules), so the watched set cannot drift from what the
-      // lists display.
-      const extensions = new Set(
-        DocumentFileTypeSchema.literals.flatMap(getFilterExtensions),
-      );
-      const filePattern =
-        extensions.size === 0 ? '**/*' : `**/*.{${[...extensions].join(',')}}`;
+      // Only input files affect the project starter.
+      const filePattern = `**/*.{${getFilterExtensions('input').join(',')}}`;
       const gui = yield* openGuiWindow({
         runs: windowSession,
         roots,

@@ -282,7 +282,9 @@ export function createProjectWorkbench(options: {
     conversationView: options.conversationView,
     async refreshFiles() {
       await Promise.all([
-        fileTree.refresh(),
+        getState().workbenchTabs.some((tab) => tab.kind === 'files')
+          ? fileTree.refresh()
+          : undefined,
         ...[...editors.values()].map((editor) => editor.refresh()),
       ]);
     },

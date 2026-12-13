@@ -4,8 +4,8 @@
  * follows a change and on every subscribe, so a surface never asks for a
  * catalog and never holds a stale one. Every producer is a read the host
  * already owns; nothing here is a fact about a run (`SessionView`) or a
- * choice of the user's (`Surface`). The model options, the file lists, the recent
- * commits and the onboarding funnel are host-neutral; the host injects its
+ * choice of the user's (`Surface`). The model options and the onboarding funnel
+ * are host-neutral. The host injects its
  * workspace-root picker and which notices it shows (a VS Code window shows
  * the lost-credential banner and offers to start a project; the desktop
  * keeps the first in Settings).
@@ -54,7 +54,8 @@ import {
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { TexraPlugin } from '@texra/tools/registry';
 import { planUsageOf } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
-import { workspaceInputFiles } from '@texra/controllers/session/workspaceFileOptions';
+import { getFileListConfig } from '@texra/common/files/fileListingRules';
+import { listWorkspaceFiles } from '@texra/common/files/workspaceFileListing';
 import { getProviderDisplayName } from '@texra/model/providerPresentation';
 import {
   readSetupModels,
@@ -163,9 +164,8 @@ interface Inputs {
   readonly modelOptions: HostSnapshot['modelOptions'];
   readonly planUsage: HostSnapshot['planUsage'];
   readonly workspaceRoots: HostSnapshot['workspaceRoots'];
-  /** The project's files a program can take as input; a project with
-   *  none is offered the project starter. */
-  readonly inputFiles: readonly string[];
+  /** The project starter is offered when no file can be used as input. */
+  readonly hasInputFiles: boolean;
   readonly missingTools: readonly MissingTool[];
   readonly recording: HostSnapshot['recording'];
   readonly service: HostSnapshot['banners']['service'];
@@ -210,7 +210,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       modelOptions: [],
       planUsage: [],
       workspaceRoots: options.workspaceRoots(),
-      inputFiles: [],
+      hasInputFiles: false,
       missingTools: [],
       recording: null,
       // A folder's tasks running here, because the service was out of reach
@@ -305,12 +305,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         });
       }).pipe(underProjectEnv),
     );
-    const loadFiles = yield* producer(
-      'the project files',
-      Effect.flatMap(workspaceInputFiles(root), (inputFiles) =>
-        write({ inputFiles }),
-      ),
-    );
     const loadDependencies = yield* producer(
       'the missing tools',
       options.setupNotices
@@ -366,11 +360,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       discard: true,
     });
 
-    // The flags are user-scoped and may be written by another process.
-    yield* appState.changes(ONBOARDING_FLAG_KEYS).pipe(
-      Stream.runForEach(() => loadFlags),
-      Effect.forkScoped,
-    );
     /** Run `load` after each element of `signals`, a subscription the
      *  source's scope already holds (`subscribeAppSignal`), so no signal
      *  published after the source opens is missed. Signals that arrive
@@ -391,8 +380,13 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         ),
         Effect.forkScoped,
       );
-    // Establish the preferences baseline before the first refresh reads the
-    // catalog. A write during that read stays on the same subscription.
+    // Both streams emit on subscribe. Establish their baselines before the
+    // initial reads so a write during a read stays on the same subscription.
+    const [, flagChanges] = yield* Stream.peel(
+      appState.changes(ONBOARDING_FLAG_KEYS),
+      Sink.head(),
+    );
+    yield* follow(flagChanges, loadFlags);
     const [, pickerChanges] = yield* Stream.peel(
       modelPickerChanges('enabled-and-reasoning'),
       Sink.head(),
@@ -419,9 +413,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         Effect.andThen(loadUsage),
       ),
     );
-    // A write TeXRA made inside the project (an accepted edit, a service
-    // task's file) can add a file the launcher lists, on every host alike;
-    // a host may also follow edits made outside TeXRA (`filesChanged`).
     const writtenInProject = ({
       absolutePaths,
     }: {
@@ -429,13 +420,33 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     }) =>
       root !== undefined &&
       absolutePaths.some((written) => isPathWithin(root, written));
-    yield* follow(
-      Stream.filter(
-        yield* subscribeAppSignal('workspaceFilesWritten'),
-        writtenInProject,
-      ),
-      loadFiles,
-    );
+    // Only the project starter needs to know whether any input file
+    // exists. Desktop refreshes its own file tree from `filesWritten`.
+    const starterRoot = options.setupNotices ? root : undefined;
+    const loadFiles = starterRoot
+      ? yield* producer(
+          'the project files',
+          Effect.flatMap(
+            listWorkspaceFiles({
+              root: starterRoot,
+              configs: [getFileListConfig('input')],
+              links: 'follow',
+            }),
+            ([inputs]) => write({ hasInputFiles: inputs.files.length > 0 }),
+          ),
+        )
+      : Effect.void;
+    if (starterRoot)
+      yield* follow(
+        Stream.merge(
+          options.filesChanged,
+          Stream.filter(
+            yield* subscribeAppSignal('workspaceFilesWritten'),
+            writtenInProject,
+          ),
+        ),
+        loadFiles,
+      );
     // Configuring a credential clears a previous "Skip for now", so a user
     // who later loses every credential sees the picker again.
     yield* SubscriptionRef.changes(inputs).pipe(
@@ -460,9 +471,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           write({ workspaceRoots: options.workspaceRoots() }),
         ).pipe(Effect.andThen(loadFiles)),
       ),
-    );
-    yield* Effect.forkScoped(
-      Stream.runForEach(options.filesChanged, () => loadFiles),
     );
     // While a service window's link holds no service, the banner says why
     // (reaching it again, or refused by a newer TeXRA), so the view never
@@ -498,7 +506,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
             : null,
         gettingStarted:
           options.setupNotices &&
-          s.inputFiles.length === 0 &&
+          !s.hasInputFiles &&
           !s.dismissed.has('gettingStarted'),
         service: s.service,
       },

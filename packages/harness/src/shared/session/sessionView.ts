@@ -280,7 +280,7 @@ export function needsUser(
   runs: ReadonlyMap<RunId, RunView>,
 ): boolean {
   if (run.approval !== 'none' || isInterrupted(run)) return true;
-  return childRuns({ runs }, run).some((child) => needsUser(child, runs));
+  return run.childIds.some((id) => needsUser(requireRun({ runs }, id), runs));
 }
 
 /** Whether this build cannot read the run's rows (`RunNoticeSchema`). */
