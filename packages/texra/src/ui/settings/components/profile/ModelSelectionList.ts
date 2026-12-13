@@ -29,6 +29,7 @@ import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { statusGlyph } from '@ui/copy/runStatus';
 import {
   renderDisclosureToggle,
+  renderSettingsRow,
   renderSettingsSectionHeading,
 } from '@ui/wa/settingsSection';
 
@@ -245,12 +246,13 @@ export class ModelSelectionList extends TexraSignalElement {
     // The control reads its setting row's words, as every setting row does.
     const { title, description } = HELPER_MODEL_SETTING;
 
-    return html`
-      <div class="helper-model-row">
-        <span class="helper-model-label" aria-hidden="true">${title}</span>
+    return renderSettingsRow({
+      label: title,
+      help: description,
+      control: html`
         <wa-select
           id="helper-model-select"
-          class="helper-model-select form-control-fill"
+          class="form-control-fill"
           .value=${helperModel}
           @change=${this.handleHelperModelChange}
         >
@@ -264,9 +266,8 @@ export class ModelSelectionList extends TexraSignalElement {
             `,
           )}
         </wa-select>
-        <span class="helper-model-help" aria-hidden="true">${description}</span>
-      </div>
-    `;
+      `,
+    });
   }
 
   override render(): TemplateResult {

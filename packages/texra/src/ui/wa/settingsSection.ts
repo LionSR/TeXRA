@@ -84,9 +84,50 @@ export function renderDisclosureToggle(
   `;
 }
 
+interface SettingsRowOptions {
+  readonly label: string;
+  /** The id of the control the label names. A control that carries its own
+   *  label (a radio group, a select) gives none, and the row's label is then
+   *  for the eye only. */
+  readonly labelFor?: string;
+  readonly help?: string | TemplateResult;
+  /** An id for the help text, for a self-labelled control it describes;
+   *  one that gives none carries its own hint, and the help is for the eye
+   *  only. */
+  readonly helpId?: string;
+  /** A switch row keeps its switch beside its text in a narrow view. */
+  readonly toggle?: boolean;
+  readonly control: TemplateResult;
+}
+
+/**
+ * The one row of a Settings page: label and help on the left, the control in
+ * the control slot. Every settings control sits in this row, so its label
+ * width, type and spacing are decided once (`settingsRowStyles`).
+ */
+export function renderSettingsRow(options: SettingsRowOptions): TemplateResult {
+  // prettier-ignore
+  const label = options.labelFor
+    ? html`<label class="settings-row-label" for=${options.labelFor}>${options.label}</label>`
+    : html`<span class="settings-row-label" aria-hidden="true">${options.label}</span>`;
+  // A control that names itself and is not described by this text carries
+  // its own hint too, so the visible help would be read a second time.
+  const helpForEyeOnly = !options.labelFor && !options.helpId;
+  // prettier-ignore
+  const help = options.help
+    ? html`<span class="settings-row-help" id=${options.helpId ?? nothing} aria-hidden=${helpForEyeOnly ? 'true' : nothing}>${options.help}</span>`
+    : nothing;
+  return html`
+    <div class="settings-row ${options.toggle ? 'is-toggle' : ''}">
+      <div class="settings-row-text">${label}${help}</div>
+      <div class="settings-row-control">${options.control}</div>
+    </div>
+  `;
+}
+
 interface SettingsToggleRowOptions {
   readonly label: string;
-  readonly description?: string;
+  readonly description?: string | TemplateResult;
   readonly checked: boolean;
   readonly disabled?: boolean;
   readonly onChange: (event: Event) => void;
@@ -119,29 +160,20 @@ export function renderSettingsToggleRow(
   options: SettingsToggleRowOptions,
 ): TemplateResult {
   const id = settingsRowId('toggle', options.label);
-  return html`
-    <div class="settings-row is-toggle">
-      <div class="settings-row-text">
-        <label class="settings-row-label" for=${id}>${options.label}</label>
-        ${
-          options.description
-            ? html`<span class="settings-row-help"
-                >${options.description}</span
-              >`
-            : nothing
-        }
-      </div>
-      <div class="settings-row-control">
-        <wa-switch
-          id=${id}
-          .checked=${live(options.checked)}
-          ?disabled=${options.disabled}
-          @change=${options.onChange}
-          ><span class="visually-hidden">${options.label}</span></wa-switch
-        >
-      </div>
-    </div>
-  `;
+  return renderSettingsRow({
+    label: options.label,
+    labelFor: id,
+    help: options.description,
+    toggle: true,
+    // prettier-ignore
+    control: html`<wa-switch
+      id=${id}
+      .checked=${live(options.checked)}
+      ?disabled=${options.disabled}
+      @change=${options.onChange}
+      ><span class="visually-hidden">${options.label}</span></wa-switch
+    >`,
+  });
 }
 
 export interface SettingsNumberRowOptions {
@@ -225,37 +257,34 @@ export function renderSettingsNumberRow(
     commit(input, raw);
   };
 
-  return html`
-    <div class="settings-row">
-      <div class="settings-row-text">
-        <label class="settings-row-label" for=${id}>${options.label}</label>
-        <span class="settings-row-help">${options.description}</span>
-      </div>
-      <div class="settings-row-control">
-        <wa-input
-          id=${id}
-          class="setting-number-input"
-          type="number"
-          .value=${
-            // Only a new value or an acknowledgement repaints the field: any
-            // other re-render (a ticker, an unrelated row) would erase digits
-            // typed but not yet committed.
-            guard([shown, options.ackGeneration], () => live(shown))
-          }
-          placeholder=${options.placeholder ?? nothing}
-          min=${options.min ?? nothing}
-          max=${options.max ?? nothing}
-          step=${options.step ?? nothing}
-          @change=${handleChange}
-        ></wa-input>
-        ${
-          options.unit
-            ? html`<span class="setting-unit">${options.unit}</span>`
-            : nothing
+  return renderSettingsRow({
+    label: options.label,
+    labelFor: id,
+    help: options.description,
+    control: html`
+      <wa-input
+        id=${id}
+        class="setting-number-input"
+        type="number"
+        .value=${
+          // Only a new value or an acknowledgement repaints the field: any
+          // other re-render (a ticker, an unrelated row) would erase digits
+          // typed but not yet committed.
+          guard([shown, options.ackGeneration], () => live(shown))
         }
-      </div>
-    </div>
-  `;
+        placeholder=${options.placeholder ?? nothing}
+        min=${options.min ?? nothing}
+        max=${options.max ?? nothing}
+        step=${options.step ?? nothing}
+        @change=${handleChange}
+      ></wa-input>
+      ${
+        options.unit
+          ? html`<span class="setting-unit">${options.unit}</span>`
+          : nothing
+      }
+    `,
+  });
 }
 
 interface SettingsChoiceRowOptions<T extends string> {
@@ -288,45 +317,34 @@ export function renderSettingsChoiceRow<T extends string>(
   const help = [options.description, chosen?.description]
     .filter(Boolean)
     .join(' ');
-  return html`
-    <div class="settings-row">
-      <div class="settings-row-text">
-        <span class="settings-row-label" aria-hidden="true"
-          >${options.label}</span
-        >
-        ${
-          help
-            ? html`<span class="settings-row-help" id="${id}-help"
-                >${help}</span
-              >`
-            : nothing
-        }
-      </div>
-      <div class="settings-row-control">
-        <wa-radio-group
-          id=${id}
-          class="settings-choice"
-          label=${options.label}
-          orientation="horizontal"
-          aria-describedby=${help ? `${id}-help` : nothing}
-          .value=${live(options.value)}
-          @change=${(event: Event) => {
-            const group = event.currentTarget;
-            const picked =
-              group instanceof WaRadioGroup
-                ? options.choices.find((choice) => choice.value === group.value)
-                : undefined;
-            if (picked) options.onChange(picked.value);
-          }}
-        >
-          ${options.choices.map(
-            (choice) =>
-              html`<wa-radio appearance="button" value=${choice.value}
-                >${choice.label}</wa-radio
-              >`,
-          )}
-        </wa-radio-group>
-      </div>
-    </div>
-  `;
+  return renderSettingsRow({
+    label: options.label,
+    help,
+    helpId: `${id}-help`,
+    control: html`
+      <wa-radio-group
+        id=${id}
+        class="settings-choice"
+        label=${options.label}
+        orientation="horizontal"
+        aria-describedby=${help ? `${id}-help` : nothing}
+        .value=${live(options.value)}
+        @change=${(event: Event) => {
+          const group = event.currentTarget;
+          const picked =
+            group instanceof WaRadioGroup
+              ? options.choices.find((choice) => choice.value === group.value)
+              : undefined;
+          if (picked) options.onChange(picked.value);
+        }}
+      >
+        ${options.choices.map(
+          (choice) =>
+            html`<wa-radio appearance="button" value=${choice.value}
+              >${choice.label}</wa-radio
+            >`,
+        )}
+      </wa-radio-group>
+    `,
+  });
 }

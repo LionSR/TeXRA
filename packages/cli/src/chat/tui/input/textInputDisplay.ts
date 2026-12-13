@@ -217,7 +217,9 @@ export function textInputDisplayWindow({
     return { value, cursor: clampCursor(cursor, value.length) };
   }
   const rowCount = Math.max(1, maxDisplayRows);
-  const columnCount = Math.max(1, width);
+  // A one-row window has no second row for the caret past a full row, so it
+  // keeps the last column for it.
+  const columnCount = Math.max(1, rowCount === 1 ? width - 1 : width);
 
   const sourceCursor = clampCursor(cursor, value.length);
   const rows = textInputDisplayRows(value, columnCount);

@@ -34,18 +34,16 @@ export class ApprovalTab extends TexraSignalElement {
   override render(): TemplateResult {
     return html`
       <div class="tab-content-container">
-        <div class="category-section">
+        <div class="settings-section">
           ${renderSettingsSectionHeading({
             icon: 'shield',
             title: 'Approval & safety',
             description: 'Choose when agents pause for approval before acting.',
           })}
-          <div class="settings-section">
-            ${renderStateSettingChoiceRow(APPROVAL_POLICY_SETTING)}
-            ${renderStateSettingNumberRow(GOAL_MAX_COST_SETTING, {
-              step: 0.5,
-            })}
-          </div>
+          ${renderStateSettingChoiceRow(APPROVAL_POLICY_SETTING)}
+          ${renderStateSettingNumberRow(GOAL_MAX_COST_SETTING, {
+            step: 0.5,
+          })}
         </div>
       </div>
     `;
