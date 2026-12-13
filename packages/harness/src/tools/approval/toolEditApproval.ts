@@ -101,7 +101,11 @@ export const requestToolEditApproval = (
       const answer = yield* operationPermission(runId, 'toolEdit', hook);
       if (answer !== 'present' && answer !== 'allow') return answer;
 
-      const { originalContent, proposedContent, path, sourceTool } = request;
+      const { originalContent, path, sourceTool } = request;
+      // The file is written from LF text, which restores the line ending
+      // the file has, so a proposal a model wrote with CRLF is read as LF
+      // here, whoever approves it.
+      const proposedContent = toLf(request.proposedContent);
       let reviewed = yield* reviewEdit(originalContent, proposedContent);
       let lineChanges = countLineChanges(reviewed.hunks);
       let appliedContent = proposedContent;
@@ -128,9 +132,9 @@ export const requestToolEditApproval = (
           added: payload.data.addedLines,
           removed: payload.data.removedLines,
         };
-        appliedContent = (
-          decision.edit?.content ?? reviewed.proposedContent
-        ).replaceAll('\r\n', '\n');
+        appliedContent = toLf(
+          decision.edit?.content ?? reviewed.proposedContent,
+        );
       }
 
       let firstLine = reviewed.firstChangedLine;
@@ -152,6 +156,8 @@ export const requestToolEditApproval = (
       };
     }),
   );
+
+const toLf = (text: string): string => text.replaceAll('\r\n', '\n');
 
 /**
  * Append the unified user-adjustment diff note to a base output message, or
