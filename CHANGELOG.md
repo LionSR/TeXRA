@@ -407,6 +407,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Bug Fixes
 
+- **OpenAI API models answer again.** With an OpenAI API key, GPT models
+  failed on the first message with "400 Encrypted content cannot be
+  requested for persisted responses". OpenAI keeps the reasoning of a
+  stored response, and TeXRA no longer asks for an encrypted copy of it.
+
 - **The Claude Code tool asks the CLI whether it is signed in.** A launch
   used to look for the CLI's credential file or macOS keychain entry itself
   to decide whether a `claude login` session should win over an API key.
