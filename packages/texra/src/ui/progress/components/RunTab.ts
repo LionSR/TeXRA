@@ -37,7 +37,6 @@ import {
 } from '@ui/styles/controlStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
-import { inlineRenameField } from '@ui/wa/inlineRename';
 import type { IconName } from '@ui/wa/iconNames';
 
 // Side-effect imports - register WA components
@@ -57,6 +56,7 @@ import { formatRelativeTime } from '@ui/copy/format';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { relativeTimestamp } from '../formatters/timestampUtils';
 import { runTabStyles } from './RunTab.styles';
+import { renameRunField } from './runRename';
 import type { RunView } from '@texra-ai/worldline/schemas';
 
 /** How the row reads: a request anywhere under the run (its own, or a
@@ -255,18 +255,10 @@ export class RunTab extends LitElement {
         <div class="tab-select-tooltip-anchor">
           ${
             this.renaming
-              ? inlineRenameField({
-                  value: runTitle,
-                  label: 'Task title',
+              ? renameRunField(this, {
+                  runId: run.id,
+                  title: runTitle,
                   className: 'tab-rename',
-                  onRename: (title) =>
-                    this.dispatchEvent(
-                      SessionUiEvents.runtime({
-                        kind: 'run.rename',
-                        runId: run.id,
-                        title,
-                      }),
-                    ),
                   onClose: () => this.closeRename(),
                 })
               : nothing
