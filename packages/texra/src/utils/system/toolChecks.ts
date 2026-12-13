@@ -143,10 +143,12 @@ export const probeTool = Effect.fn('toolChecks.probeTool')(function* (
 
 /**
  * Run a catalog tool and succeed with its stdout. No probe precedes the run,
- * so an installed tool costs one spawn and nothing is cached. A run that
- * could not start is asked the version probe: a tool that does not answer
- * fails with {@link ToolMissing}. Every other run that did not exit with
- * code 0 fails with {@link ToolRunFailed}.
+ * so an installed tool costs one spawn. A name the child's PATH does not
+ * start is launched where {@link probeCommand} finds it (`findCommand`: a
+ * TeX Live script through `perl`, a Windows build under its other name), so
+ * a tool the status surfaces report installed is one that runs; a tool
+ * found nowhere fails with {@link ToolMissing}. Every other run that did not
+ * exit with code 0 fails with {@link ToolRunFailed}.
  *
  * Interruption tears the spawned process down: `executeCommand` is an Effect
  * whose own finalizer terminates the child, so there is nothing to thread.
@@ -156,18 +158,24 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
   args: readonly string[],
   options: ExecuteCommandBaseOptions,
 ): Effect.fn.Return<string, ToolMissing | ToolRunFailed, ChildProcessSpawner> {
-  const result = yield* executeCommand([tool, ...args], options);
-  if (result.success) return result.stdout;
-  if (result.end._tag === 'NotStarted' && !(yield* probeTool(tool))) {
-    return yield* new ToolMissing({
-      tool,
-      guide: installAdvice(
-        LATEX_TOOL_ENTRIES[tool].label ?? tool,
-        [tool],
-        osPlatformOf(process.platform),
-      ).guide,
-    });
+  let result = yield* executeCommand([tool, ...args], options);
+  if (result.end._tag === 'NotStarted') {
+    const found = yield* findCommand(tool);
+    if (found === null)
+      return yield* new ToolMissing({
+        tool,
+        guide: installAdvice(
+          LATEX_TOOL_ENTRIES[tool].label ?? tool,
+          [tool],
+          osPlatformOf(process.platform),
+        ).guide,
+      });
+    result = yield* executeCommand(
+      [found.command, ...found.args, ...args],
+      options,
+    );
   }
+  if (result.success) return result.stdout;
   const { end } = result;
   return yield* new ToolRunFailed({
     tool,
