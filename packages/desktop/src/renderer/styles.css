@@ -804,6 +804,15 @@ wa-input.desktop-command-palette-input {
   color: var(--color-text-secondary);
 }
 
+.desktop-editor-tree-row[expanded]
+  > .desktop-editor-tree-icon
+  wa-icon[name='folder'],
+.desktop-editor-tree-row:not([expanded])
+  > .desktop-editor-tree-icon
+  wa-icon[name='folder-open'] {
+  display: none;
+}
+
 .desktop-editor-tree-icon wa-icon {
   width: 1em;
   min-width: 1em;

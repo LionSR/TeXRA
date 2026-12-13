@@ -317,10 +317,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   });
   yield* Effect.forkScoped(toolEditApprovals.follow);
 
-  /** One program per request, over this session's rooted filesystems and
-   *  its project's `.env`: the root a request writes under is chosen here,
-   *  at the window's edge, once for the whole dispatch. */
-  const requestLayer = Layer.merge(sessionFsLayer(roots), env);
+  const files = sessionFsLayer(roots);
+  const requestLayer = Layer.merge(files, env);
   const runActions = createHostRunActions({
     // A run this window started is in the window's view before it is in a
     // surface's, whose frames are cut from the session after it: each
@@ -398,8 +396,18 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
    * already owns and finishes nothing, so its failure reaches the bridge's
    * view as the value the port carried.
    */
-  function answer(request: HostCommand, port: string): HostVerb<HostOutcome> {
-    return Effect.gen(function* () {
+  function handle(
+    request: HostCommand,
+    port: string,
+  ): Effect.Effect<HostOutcome, HostCommandFailure, ProcessServices> {
+    // The editor only needs the rooted filesystem. Listing folders and
+    // reading or saving files need no synchronous read of the project's .env.
+    if (request.kind === 'workspaceFile')
+      return Effect.provide(
+        answerWorkspaceFile(request.action, runs.writeFile),
+        files,
+      );
+    const answer: HostVerb<HostOutcome> = Effect.gen(function* () {
       switch (request.kind) {
         case 'pickFiles': {
           const paths = yield* pickLauncherFiles(
@@ -423,8 +431,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           yield* host.openPath(absolutePath, request.line);
           return done;
         }
-        case 'workspaceFile':
-          return yield* answerWorkspaceFile(request.action, runs.writeFile);
         case 'openLabel': {
           // The search is the body's; the host only opens the match.
           const opened = yield* findLabelInWorkspace(
@@ -652,12 +658,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           return done;
       }
     });
-  }
-  function handle(
-    request: HostCommand,
-    port: string,
-  ): Effect.Effect<HostOutcome, HostCommandFailure, ProcessServices> {
-    return Effect.provide(answer(request, port), requestLayer);
+    return Effect.provide(answer, requestLayer);
   }
 
   return {
