@@ -156,17 +156,17 @@ A run's next step comes strictly from committed SQLite rows (live stream chunks
 are never recovery input). The crash-conformance suite slices real stores back
 to every commit point and verifies ([`docs/spec.md`](./docs/spec.md)):
 
-| ID     | Guarantee                                                                                                                   |
-| :----- | :-------------------------------------------------------------------------------------------------------------------------- |
-| **I1** | Recovery reaches the clean run's outcome: committed answers, tool results, owned children, and context edits are preserved. |
-| **I2** | A tool call finishes once; committed results are reused and never re-executed.                                              |
-| **I3** | A model invocation has at most one committed response.                                                                      |
-| **I4** | Approval-gated commands run only after approval; unfinished commands with unknown outcome retry only after human choice.    |
-| **I5** | Cleanly ended owned children answer their awaiting call on recovery; relaunching requires a retry decision.                 |
-| **I6** | Child result delivery commits atomically with the turn that produced it and is consumed once.                               |
-| **I7** | Compaction and fork preserve committed context; forks recover with their registered history.                                |
-| **I8** | A stopped run's halt and terminal outcome commit together; recovery cannot continue an acknowledged stop.                   |
-| **I9** | Disabling a shell approval bypass is acknowledged only after the policy row is durable.                                     |
+| ID     | Guarantee                                                                                                                |
+| :----- | :----------------------------------------------------------------------------------------------------------------------- |
+| **I1** | Recovery reaches the clean run's outcome: committed answers, tool results, children, and context edits are preserved.    |
+| **I2** | A tool call finishes once; committed results are reused and never re-executed.                                           |
+| **I3** | A model invocation has at most one committed response.                                                                   |
+| **I4** | Approval-gated commands run only after approval; unfinished commands with unknown outcome retry only after human choice. |
+| **I5** | A child the crash left unfinished ends with an unknown outcome when its parent resumes; nothing relaunches it.           |
+| **I6** | Child result delivery commits atomically with the turn that produced it and is consumed once.                            |
+| **I7** | Compaction and fork preserve committed context; forks recover with their registered history.                             |
+| **I8** | A stopped run's halt and terminal outcome commit together; recovery cannot continue an acknowledged stop.                |
+| **I9** | Disabling a shell approval bypass is acknowledged only after the policy row is durable.                                  |
 
 ## Storage failures
 

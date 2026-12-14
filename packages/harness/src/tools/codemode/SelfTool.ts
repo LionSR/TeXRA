@@ -23,13 +23,11 @@ import {
 import { getRunRecords } from '@agent/storage/runOwnership';
 import { childModel, childResult } from '@agent/runtime/delegation/AgentTool';
 import {
-  agentChildRunId,
   ChildResultSchema,
   childOutputSchema,
   countLaunch,
   failedResult,
   printSubagentProgress,
-  recoverAgentChild,
   withinTime,
 } from '@agent/runtime/delegation/agentChild';
 import { executeSubagentInBand } from '@agent/runtime/delegation/childLaunch';
@@ -37,6 +35,7 @@ import { CHILD_FIELDS } from '@agent/runtime/delegation/inputFields';
 import {
   AgentConfigSchema,
   backgroundScriptOf,
+  generateRunId,
   runsScript,
   SELF_TOOL_NAME,
   ToolError,
@@ -141,13 +140,6 @@ const runSelf = Effect.fn('self.call')(function* (
   const name = config.label;
   const outputSchema = yield* childOutputSchema(input.schema);
   const notify = printSubagentProgress(name, call.emit);
-  // An earlier attempt's child answers the call, or continues under its id.
-  const recovered = yield* Effect.result(
-    recoverAgentChild(call, { notify, timeoutMs: input.timeoutMs }),
-  );
-  if (Result.isFailure(recovered)) return failedResult(name, recovered.failure);
-  if (recovered.success !== null)
-    return yield* childResult(call, name, recovered.success, undefined);
 
   // A model the call names is chosen as `agent()` chooses one: it runs, or
   // the call fails. None named, the child runs on the conversation's.
@@ -156,7 +148,7 @@ const runSelf = Effect.fn('self.call')(function* (
   if (model !== undefined && typeof model !== 'string') return model;
   const limited = yield* countLaunch(script, name);
   if (limited !== null) return limited;
-  const runId = agentChildRunId(call);
+  const runId = generateRunId();
   const { script: _script, ...launch } = config;
   // Forked, the child is born on the conversation's history; fresh, on its
   // framed prompt alone. Either way it is launched, never resumed, so it starts
@@ -225,9 +217,6 @@ function selfTask(prompt: string, forked: boolean): string {
 /** The `self` function of a script. */
 export const SelfTool = defineTool({
   name: SELF_TOOL_NAME,
-  // A resumed call finds the child its earlier attempt launched and takes
-  // its result, or resumes it under its own id: it never launches a second one.
-  replay: 'safe',
   // A script's calls run beside each other.
   lane: 'own',
   // Offered with the script tool: only a script calls it.

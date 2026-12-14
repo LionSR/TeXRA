@@ -27,7 +27,7 @@ and `tools/` are the single cross-directory exception). Controllers compose
 the session stores and the SDK exposes `Sessions` and `processLayer`.
 
 The lint gate checks runtime import cycles in all packages' source files.
-Eight imports in the existing agent resume loop have line-level exemptions.
+Six imports in the existing agent resume loop have line-level exemptions.
 The rest of those modules are checked, including new imports between them.
 The [governance record](../../docs/architecture/2026-11-29-governance-progress.md)
 tracks the unresolved ownership of resume. Keep the plugin-facing catalog

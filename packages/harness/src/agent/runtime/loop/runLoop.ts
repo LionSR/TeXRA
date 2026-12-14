@@ -86,7 +86,7 @@ import type { CallFailure } from '../modelAccess/failureInfo';
 import type { InputPart } from '@texra-ai/llm';
 import { claimFollowUps, type FollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
-import { resumeLeftoverChildren } from '../leftoverChildren'; // oxlint-disable-line import/no-cycle
+import { endLeftoverChildren } from '../leftoverChildren';
 import {
   appendRow,
   configRow,
@@ -572,8 +572,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
 
   // ------------------------------------------------------------- the loop
   const loopBody = Effect.fn('loopBody')(function* (cell: RunCell) {
-    // A resumed run first finishes what its children were left as.
-    if (run.entry.opening.kind === 'activate') yield* resumeLeftoverChildren();
+    // A resumed run first ends what a dead process left of its children.
+    if (run.entry.opening.kind === 'activate') yield* endLeftoverChildren();
     for (;;) {
       let state = yield* cell.current;
       const waiting = state.at === 'waiting' || state.at === 'turn.end';

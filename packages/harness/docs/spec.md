@@ -687,9 +687,8 @@ not ended and is not among them is interrupted
 
 A resume is one launch of the run on the session's registry
 (`agent/runtime/resumeRun.ts#resumeRun`, `agent/runtime/runRegistry.ts#start`),
-on the run's own fiber: its opening reads the run's records, its queued input,
-whether an open call of its parent owns it, and whether its rows can be
-continued, then commits the run's activation
+on the run's own fiber: its opening reads the run's records, its queued input
+and whether its rows can be continued, then commits the run's activation
 (`agent/runtime/resumeRun.ts#openResume`). A run whose records are gone, or
 deleted or whose input closed while those reads ran, is refused, as the
 opening's failure, and the fiber ends with nothing opened
@@ -700,11 +699,11 @@ its row, interrupts the fiber and refuses the resume
 (`agent/runtime/runRegistry.ts#RunStopped`); rows of the run with no end,
 the previous process's or the activation that was committing as the stop
 landed, end cancelled with the stop's reason
-(`agent/runtime/runRegistry.ts#endUnopened`). A child an open call of its parent
-owns resumes through that parent (`agent/runtime/resumeRun.ts#owningCall`),
-which one function follows for every resume that asks for the run
-(`agent/runtime/resumeRun.ts#resumeOwner`: a wake's, a person's answer's and
-the package's, whose handle is the parent's).
+(`agent/runtime/runRegistry.ts#endUnopened`). A child resumes as itself,
+whoever asks. A resumed run first ends each child a dead process left with
+no end, failed, with a notice that its outcome is unknown, which its end
+delivers (`agent/runtime/leftoverChildren.ts#endLeftoverChildren`): no child
+is resumed or reattached by its parent.
 
 The activation is one transaction: it folds the stored rows and commits a
 `request.decided` `cancel` for every request the previous process left open,
@@ -796,8 +795,8 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
 - A request is a row, so it outlives its process. A resume cancels every open
   one (section 7.2), and the call that asked asks again
   (`shared/session/inFlight.ts#resumedAttempt`). A decision for a request
-  while no process holds its run MUST resume the run, itself or through the
-  parent whose open call owns it, and commit with that run's activation; a
+  while no process holds its run MUST resume the run and commit with that
+  run's activation; a
   resume that is refused rejects the decision with the resume's reason
   (`controllers/session/SessionRequests.ts#decideSurfaceRequest`).
 
@@ -822,7 +821,7 @@ commit point (`src/test-kernel/support/crashConformance.ts#violations`) of
 unless the item names another test:
 
 - **I1**: Under the suite's deterministic model, recovery reaches the clean
-  run's outcome: its answers, view edits, call results, owned children and fork.
+  run's outcome: its answers, view edits, call results, children and fork.
 - **I2**: A call settled before the crash is not executed again, and no call
   settles twice.
 - **I3**: One model invocation has at most one committed response.
@@ -830,9 +829,9 @@ unless the item names another test:
   unfinished call that is not replay-safe and that recovery classifies as
   outcome-unknown runs again only after a person's retry (a call that was
   waiting on a request nobody answered runs again and asks again, section 9).
-- **I5**: An owned child that ended cleanly answers its call; it is not launched
-  again without a person's retry; no child is left without a terminal row. Also
-  asserted by
+- **I5**: A child a crash left with no end is ended, with an unknown outcome,
+  when its parent resumes; nothing launches it again for its call; no child is
+  left without a terminal row. Also asserted by
   `src/test-kernel/support/crashConformance.ts#'reads every child result settled before the crash, exactly once'`.
 - **I6**: A child's result is delivered to each run it works for at most
   once; a result a recipient cannot take stays in the child's run report

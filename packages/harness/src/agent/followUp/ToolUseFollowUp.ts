@@ -2,7 +2,7 @@ import { Cause, Context, Effect, Exit } from 'effect';
 /** Tool-use follow-up routing and continuation ownership. */
 
 import { checkpointRefusal } from '@agent/storage/continuation';
-import { resumeOwner } from '@agent/runtime/resumeRun'; // oxlint-disable-line import/no-cycle
+import { resumeRun } from '@agent/runtime/resumeRun'; // oxlint-disable-line import/no-cycle
 import { LaunchKeys, RunRegistry } from '@agent/runtime/runRegistry';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { describeRefusal, type RunId } from '@shared/schemas';
@@ -58,8 +58,8 @@ const CHANNEL = 'ToolUseFollowUp';
 /**
  * Resume `runId` for the input it holds (a wake, an interrupted task), with
  * no caller to hand the run to: a refused wake is logged, and the queued
- * row waits for the next explicit resume; an owning parent is followed; a
- * run the store no longer holds is not resumed. Never fails.
+ * row waits for the next explicit resume; a run the store no longer holds
+ * is not resumed. Never fails.
  */
 const wakeRun = Effect.fn('wakeRun')(function* (
   runId: RunId,
@@ -77,7 +77,7 @@ const wakeRun = Effect.fn('wakeRun')(function* (
       ),
     );
   if (facts === null) return;
-  const resumed = yield* Effect.exit(resumeOwner(runId));
+  const resumed = yield* Effect.exit(resumeRun(runId, {}));
   if (Exit.isFailure(resumed)) {
     if (Cause.hasInterruptsOnly(resumed.cause)) return;
     yield* Effect.logError(`Failed to resume run ${runId}`).pipe(
