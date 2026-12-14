@@ -239,7 +239,9 @@ account pays.
 
 Read for this note: the opencode, Dictator and tvbox-silicon fixes as
 diffs, opencode's `auth switch` command and credential API, Orca's account
-modules at `stablyai/orca` `main`, and OpenAI's profiles-and-sessions page.
+modules at `stablyai/orca` `main`, cc-switch's provider and Codex OAuth
+modules at `farion1231/cc-switch` `main`, and OpenAI's profiles-and-sessions
+page.
 
 - **Orca** runs vendors' own CLIs (Claude Code, Codex, Antigravity, opencode,
   Devin), so an account there is a separate login folder for that CLI
@@ -274,6 +276,23 @@ modules at `stablyai/orca` `main`, and OpenAI's profiles-and-sessions page.
 - **tvbox-silicon** keeps one client id after sign-out and drops it when a
   sign-in with it gets neither a code nor `access_denied`. Its comment records
   that the denial "never calls back".
+- **cc-switch** (`farion1231/cc-switch`) keeps two things apart. A
+  provider card per app (Claude Code, Codex, Gemini, Grok and others) is a row
+  with the config it writes into that CLI, `is_current` and `sort_index`. A
+  sign-in account (Codex OAuth, xAI OAuth, GitHub Copilot) lives in a manager
+  per sign-in provider: all of one provider's accounts and a
+  `default_account_id` in one JSON file, with one refresh lock per account.
+  A card names its account through `meta.authBinding`
+  (`authProvider`, `accountId`), and no `accountId` means the provider's
+  default account, which is this note's active pointer. An account's local
+  id is stable, and `chatgpt_account_id` names its workspace; a record
+  without a workspace or ID token must sign in again. Its proxy retries a
+  failed request on the next card in a failover queue, but never on a
+  sign-in account's card, because that "would cross the account boundary".
+  It signs in to Codex with the Codex CLI's own client id and device code,
+  which [a subscription is a credential](./2026-11-17-subscriptions-as-credentials.md)
+  rules out for TeXRA. It runs as one process, so one file per provider
+  loses no writes there.
 - **Hermes Agent** keeps credential pools per provider with a priority and
   rotates on limits (per the 2026-11-17 note, not re-read).
 
@@ -292,5 +311,8 @@ modules at `stablyai/orca` `main`, and OpenAI's profiles-and-sessions page.
   <https://github.com/stablyai/orca/blob/main/src/main/providers/accounts/provider-account-services.ts>,
   <https://github.com/stablyai/orca/blob/main/src/main/runtime/rpc/methods/accounts/accounts.ts>,
   <https://github.com/stablyai/orca/blob/main/docs/site/content/docs/agents/usage-tracking.mdx>.
+- cc-switch: <https://github.com/farion1231/cc-switch/blob/main/src-tauri/src/provider.rs>,
+  <https://github.com/farion1231/cc-switch/blob/main/src-tauri/src/proxy/providers/codex_oauth_auth.rs>,
+  <https://github.com/farion1231/cc-switch/blob/main/src-tauri/src/proxy/provider_router.rs>.
 - OpenAI, profiles and sessions for open-source clients:
   <https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions>.
