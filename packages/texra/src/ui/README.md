@@ -152,6 +152,10 @@ supervise each step. Every surface serves one of these:
 - **Layout written once.** An icon's one-`em` square is
   `iconBoxDeclarations`; a column between a view's root and its scroller is
   `fillColumnDeclarations` (`styles/commonViewStyles.ts`).
+- **Icons that point along the line.** A chevron that says "opens", a
+  breadcrumb separator or a nested row's marker carries `.mirror-in-rtl`
+  (`styles/controlStyles.ts`), which turns it in a right-to-left view; no
+  component writes its own `:dir(rtl)` flip.
 - **Drop targets.** A file drop zone takes `.is-drag-active` from its
   `FileDropController` and the one skin in `dropTargetStyles`
   (`styles/commonViewStyles.ts`); it never paints its own drag outline.
