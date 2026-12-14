@@ -17,6 +17,7 @@ import {
 import type { WorkbenchTab } from '@desktop/shared/desktopShellState.js';
 import type { Shell } from '@desktop/renderer/shell';
 import {
+  attentionOf,
   MESSAGE_TYPES,
   type RunId,
   type RunView,
@@ -128,7 +129,12 @@ function project(
     shown:
       selected === null ? { _tag: 'New' } : { _tag: 'Run', runId: selected },
   };
-  return { display: displayRecord, view, surface };
+  return {
+    display: displayRecord,
+    view,
+    surface,
+    pending: attentionOf(view).requests,
+  };
 }
 
 const LP = display('LP', 'LDT-Lean-Paper');

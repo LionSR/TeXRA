@@ -10,7 +10,7 @@ import '@awesome.me/webawesome/dist/components/button/button.js';
 import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import { html, nothing, type TemplateResult } from 'lit';
 
-import { attentionOf, type SessionView } from '@texra-ai/worldline/schemas';
+import type { SessionView } from '@texra-ai/worldline/schemas';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import {
   projectName,
@@ -39,6 +39,7 @@ import type { Shell } from './shell';
 export interface RailProject {
   readonly display: ProjectDisplay;
   readonly view: SessionView;
+  readonly pending: SessionView['requests'];
   readonly surface: Surface;
 }
 
@@ -176,7 +177,7 @@ function projectSection(
     >
       ${revealButton(
         collapsed ? `Show ${name}'s tasks` : `Hide ${name}'s tasks`,
-        collapsed && attentionOf(project.view).requests.length > 0,
+        collapsed && project.pending.length > 0,
         (label) =>
           renderIconActionButton({
             id: `${idBase}-toggle`,
