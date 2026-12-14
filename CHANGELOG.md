@@ -414,6 +414,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Bug Fixes
 
+- **Sign in with ChatGPT works with another account or workspace.** After
+  a first sign-in, every later one reused the client OpenAI had registered
+  for that account. Choosing a different account or workspace then stopped
+  on OpenAI's page with "This app is only available to members of its
+  workspace", and retrying failed the same way. Each sign-in now registers
+  for the account you choose. Your ChatGPT settings may list TeXRA once per
+  sign-in.
+
 - **OpenAI API models answer again.** With an OpenAI API key, GPT models
   failed on the first message with "400 Encrypted content cannot be
   requested for persisted responses". OpenAI keeps the reasoning of a

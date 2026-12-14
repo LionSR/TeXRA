@@ -48,11 +48,6 @@ export interface SubscriptionAuthorizeRequest {
   redirectUri: string;
   /** The client this attempt authorizes as. */
   clientId: string;
-  /**
-   * The attempt registers a new client for the user: the callback names the
-   * client the provider issued, and the grant and the session use that one.
-   */
-  registering: boolean;
 }
 
 /** What a loopback callback delivered: the code, and any client it named. */
@@ -158,28 +153,21 @@ export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
     HttpClient.HttpClient
   >;
   /**
-   * A provider that registers a client per user and keeps that registration
-   * beside the session, so it outlives sign-out: the client this attempt
-   * authorizes as, and the parameters a registration needs. Absent: every
-   * attempt authorizes as `tokenEndpoint.clientId`.
+   * A provider that registers a new client at every browser sign-in, through
+   * `tokenEndpoint.clientId`: the parameters the registration needs. The
+   * callback names the client the provider issued, and the grant and the
+   * session use that one. Absent: every grant uses `tokenEndpoint.clientId`.
    */
-  readonly registration?: (secrets: CredentialStore) => Effect.Effect<
-    {
-      readonly clientId: string;
-      readonly registering: boolean;
-      readonly params: Readonly<Record<string, string>>;
-    },
-    SubscriptionFailure
-  >;
+  readonly registration?: (
+    secrets: CredentialStore,
+  ) => Effect.Effect<Readonly<Record<string, string>>, SubscriptionFailure>;
   /**
-   * Check a code grant before its session is stored, and record what the
-   * registration keeps. `attempt` names the client the grant was issued to.
-   * Absent: no check, and no nonce is sent.
+   * Check a code grant before its session is stored. `attempt` names the
+   * client the grant was issued to. Absent: no check, and no nonce is sent.
    */
   readonly acceptGrant?: (
     tokens: SubscriptionTokenResponse,
     attempt: SubscriptionAuthorizeRequest,
-    secrets: CredentialStore,
   ) => Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient>;
   /**
    * End a session at the provider before sign-out deletes it (token

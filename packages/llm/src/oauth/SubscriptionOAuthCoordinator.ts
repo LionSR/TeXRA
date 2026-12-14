@@ -180,10 +180,11 @@ export class SubscriptionOAuthCoordinator<
     port: number,
   ) {
     const { registration, acceptGrant, tokenEndpoint } = this.policy;
-    const client = registration
-      ? yield* registration(this.secrets)
-      : { clientId: tokenEndpoint.clientId, registering: false, params: {} };
-    return authorizeRequest(browser, acceptGrant !== undefined, port, client);
+    const params = registration ? yield* registration(this.secrets) : {};
+    return authorizeRequest(browser, acceptGrant !== undefined, port, {
+      clientId: tokenEndpoint.clientId,
+      params,
+    });
   });
 
   /** Whether `session` needs a refresh at `now`, a `Clock` reading. */
@@ -287,8 +288,9 @@ export class SubscriptionOAuthCoordinator<
 
   /**
    * The code exchange, yielded by the loopback login so its interruption
-   * reaches the exchange and the store. A registering attempt takes the
-   * client the callback names; a returning one rejects any other.
+   * reaches the exchange and the store. A registering provider's attempt
+   * takes the client the callback names; any other rejects a callback that
+   * names a client but its own.
    */
   private readonly loginWithCode = Effect.fn(
     'SubscriptionOAuthCoordinator.loginWithCode',
@@ -297,7 +299,9 @@ export class SubscriptionOAuthCoordinator<
     request: SubscriptionAuthorizeRequest,
     callback: SubscriptionCallback,
   ) {
-    const clientId = request.registering ? callback.clientId : request.clientId;
+    const clientId = this.policy.registration
+      ? callback.clientId
+      : request.clientId;
     if (
       clientId === undefined ||
       (callback.clientId !== undefined && callback.clientId !== clientId)
@@ -317,11 +321,7 @@ export class SubscriptionOAuthCoordinator<
       grantFailure,
     );
     if (this.policy.acceptGrant)
-      yield* this.policy.acceptGrant(
-        tokens,
-        { ...request, clientId },
-        this.secrets,
-      );
+      yield* this.policy.acceptGrant(tokens, { ...request, clientId });
     return yield* this.storeTokens(tokens, clientId);
   });
 
