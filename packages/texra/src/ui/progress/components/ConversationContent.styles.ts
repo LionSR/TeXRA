@@ -5,11 +5,6 @@ import { css, type CSSResult } from 'lit';
 import { fillColumnDeclarations } from '@ui/styles/commonViewStyles';
 import { readingColumnStyles } from '@ui/styles/surfaceStyles';
 
-/**
- * Keeps the transcript as the primary reading surface while preserving the
- * existing component boundaries and event flow. Panels remain outside
- * `<log-list>` so their keyboard shortcuts and lifecycle are unchanged.
- */
 export const conversationContentStyles: CSSResult = css`
   :host {
     ${fillColumnDeclarations}
@@ -76,7 +71,7 @@ export const conversationContentStyles: CSSResult = css`
     overflow: hidden;
   }
 
-  .conversation-log log-list {
+  .conversation-log stage-list {
     display: flex;
     flex: 1 1 auto;
     min-width: 0;

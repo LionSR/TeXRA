@@ -18,6 +18,7 @@ import {
 import type { WorkbenchTab } from '@desktop/shared/desktopShellState.js';
 import type { Shell } from '@desktop/renderer/shell';
 import {
+  attentionOf,
   MESSAGE_TYPES,
   type RunId,
   type RunView,
@@ -129,7 +130,12 @@ function project(
     shown:
       selected === null ? { _tag: 'New' } : { _tag: 'Run', runId: selected },
   };
-  return { display: displayRecord, view, surface };
+  return {
+    display: displayRecord,
+    view,
+    surface,
+    pending: attentionOf(view).requests,
+  };
 }
 
 const LP = display('LP', 'LDT-Lean-Paper');
@@ -214,11 +220,12 @@ const conversationPane = (
  *  (label, ancestors path, status) over its transcript. */
 const transcriptBody = (project: RailProject, run: RunView) =>
   html`<run-header .run=${run} .view=${project.view}></run-header>
-    <log-list
+    <stage-list
       .run=${run}
+      .view=${project.view}
       .surface=${project.surface}
       .tools=${{ icons: {}, terminalOutput: [] }}
-    ></log-list>`;
+    ></stage-list>`;
 
 const pdfPane = createPdfPane({ openExternally: () => undefined });
 // The static board embeds the real docking controls; Electron journeys own
@@ -395,7 +402,18 @@ function sceneDesktopNarrow(): TemplateResult {
 // The Review pane over three pending edits in two folders, the
 // last opened (proofs.tex) selected: the changed-files tree beside the diff.
 function sceneDesktopReview(): TemplateResult {
-  const pane = createReviewPane();
+  const frame = document.createElement('div');
+  frame.id = 'frame';
+  frame.style.cssText = 'width:900px;height:420px';
+  const draw = (): void => {
+    render(
+      html`<section class="desktop-review-pane">
+        ${pane.content(undefined)}
+      </section>`,
+      frame,
+    );
+  };
+  const pane = createReviewPane(draw);
   const review = (path: string, original: string, proposed: string) => ({
     session: 'LP',
     command: 'desktop:showDiff' as const,
@@ -421,9 +439,7 @@ function sceneDesktopReview(): TemplateResult {
   pane.open(
     review('sections/appendix/proofs.tex', 'Proof.\n', 'Proof sketch.\n'),
   );
-  return html`<div id="frame" style="width:900px;height:420px">
-    ${pane.element}
-  </div>`;
+  return html`${frame}`;
 }
 
 export const desktopScenes: Record<string, () => TemplateResult> = {

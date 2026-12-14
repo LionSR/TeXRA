@@ -73,52 +73,21 @@ test('application menu releases a closed window and binds once to its replacemen
     app.emit('activate');
   });
   const windowB = await windowBPromise;
-  await windowB.waitForSelector('#app', { state: 'attached' });
-
-  await windowB.evaluate(() => {
-    document.body.dataset.menuWorkbenchMessageCount = '0';
-    window.addEventListener('message', (event) => {
-      const message = event.data as { command?: unknown; id?: unknown };
-      if (
-        message.command !== 'desktop:runCommand' ||
-        message.id !== 'texra.desktop.showLogs'
-      ) {
-        return;
-      }
-      const current = Number.parseInt(
-        document.body.dataset.menuWorkbenchMessageCount ?? '0',
-        10,
-      );
-      document.body.dataset.menuWorkbenchMessageCount = String(current + 1);
-    });
+  await dismissOnboarding(windowB);
+  const windowBId = await launched.app.evaluate(({ BrowserWindow, Menu }) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    if (!window) throw new Error('Window B was not created');
+    const commands = (Menu.getApplicationMenu()?.items ?? [])
+      .flatMap((item) => item.submenu?.items ?? [])
+      .filter((item) => item.label === 'Show Logs');
+    const [showLogs] = commands;
+    if (!showLogs || commands.length !== 1)
+      throw new Error('Expected one Show Logs command for window B');
+    showLogs.click(showLogs, window, { triggeredByAccelerator: false });
+    return window.id;
   });
-
-  const replacementProbe = await launched.app.evaluate(
-    ({ BrowserWindow, Menu }, closedWindowId) => {
-      const window = BrowserWindow.getAllWindows()[0];
-      if (!window) throw new Error('Window B was not created');
-      const menu = Menu.getApplicationMenu();
-      const showLogs = (menu?.items ?? [])
-        .flatMap((item) => item.submenu?.items ?? [])
-        .find((item) => item.label === 'Show Logs');
-      if (!showLogs) throw new Error('Window B menu command was not installed');
-      showLogs.click(showLogs, window, { triggeredByAccelerator: false });
-      return {
-        closedWindowReused: window.id === closedWindowId,
-        windowBId: window.id,
-      };
-    },
-    windowAId,
-  );
-  expect(replacementProbe.closedWindowReused).toBe(false);
-  expect(replacementProbe.windowBId).not.toBe(windowAId);
-  await expect
-    .poll(() =>
-      windowB.evaluate(
-        () => document.body.dataset.menuWorkbenchMessageCount ?? '0',
-      ),
-    )
-    .toBe('1');
+  expect(windowBId).not.toBe(windowAId);
+  await expect(windowB.locator('.desktop-log-viewer-header')).toBeVisible();
 });
 
 test('a closed project is offered in the empty rail and reopens from it', async ({

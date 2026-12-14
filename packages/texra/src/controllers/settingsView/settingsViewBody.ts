@@ -366,16 +366,15 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         }),
       );
 
-    /** Each change, after the follower subscribed, to `view` or to an input
-     *  of `follows`. The counts the subscription starts from are the
-     *  baseline, so a change made before it subscribed is not one. */
+    /** Build the first snapshot when the view is ready, then follow its
+     *  inputs. A catalog change before first open has no receiver. */
     const moved = (follows: readonly SettingsInput[]) =>
       SubscriptionRef.changes(inputs).pipe(
+        Stream.dropWhile((counts) => counts.view === undefined),
         Stream.map((counts) =>
           ['view' as const, ...follows].map((key) => counts[key] ?? 0).join(),
         ),
         Stream.changes,
-        Stream.drop(1),
       );
 
     /** Rebuild and send `page` each time an input it follows changes, one

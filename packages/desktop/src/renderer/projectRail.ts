@@ -2,7 +2,6 @@
 // actions, the Files toggle, and reopening a collapsed rail when a request
 // lands off screen.
 
-import { attentionOf } from '@texra-ai/worldline/schemas';
 import { postToMain } from './messageRoutes';
 import { shownRun } from '@texra/shared/session/surface';
 import type { createSessionSurfaces } from '@ui/progress/sessionSurfaces';
@@ -15,7 +14,6 @@ import type { createProjectWorkbench } from './projectWorkbench';
 
 export function createProjectRail(deps: {
   shell(): Shell;
-  projects(): readonly RailProject[];
   sessions: ReturnType<typeof createSessionSurfaces>;
   workbenches: ReadonlyMap<string, ReturnType<typeof createProjectWorkbench>>;
 }) {
@@ -52,11 +50,9 @@ export function createProjectRail(deps: {
           });
           return;
         case 'new-task':
-          project?.workbench.openKind('agent');
           sessions.act(key, { kind: 'selectNew' });
-          break;
+          return;
       }
-      selectProject(key);
     },
 
     /**
@@ -68,29 +64,26 @@ export function createProjectRail(deps: {
      * child run, not the one the user is watching). The preference belongs
      * to the shown project's surface.
      */
-    revealSidebarForOffScreenRequest(): void {
-      const { active } = deps.shell();
-      const offScreen = deps.projects().flatMap((project) =>
-        attentionOf(project.view)
-          .requests.filter(
-            (request) =>
-              project.display.key !== active ||
-              request.runId !== shownRun(project.surface),
-          )
-          .map((request) => request.requestId),
-      );
-      if (offScreen.length === 0) {
-        sidebarRevealedForRequestIds = new Set();
-        return;
+    revealSidebarForOffScreenRequest(
+      projects: readonly RailProject[],
+      visible: string | undefined,
+    ): void {
+      const offScreen = new Set<string>();
+      let isNewRequest = false;
+      for (const project of projects) {
+        const selected =
+          project.display.key === visible ? shownRun(project.surface) : null;
+        for (const { runId, requestId } of project.pending) {
+          if (runId === selected) continue;
+          offScreen.add(requestId);
+          if (!sidebarRevealedForRequestIds.has(requestId)) isNewRequest = true;
+        }
       }
-      const isNewRequest = offScreen.some(
-        (id) => !sidebarRevealedForRequestIds.has(id),
-      );
-      sidebarRevealedForRequestIds = new Set(offScreen);
+      sidebarRevealedForRequestIds = offScreen;
+      if (!isNewRequest) return;
       const project = shown();
       const state = project?.getState();
-      if (isNewRequest && state?.sidebarCollapsed)
-        project?.updateState(toggleSidebar(state));
+      if (state?.sidebarCollapsed) project?.updateState(toggleSidebar(state));
     },
   };
 }

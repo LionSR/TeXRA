@@ -9,7 +9,7 @@ import { when } from 'lit/directives/when.js';
 import {
   runExpanded,
   shownRun,
-  unseenRuns,
+  isRunUnseen,
   type Surface,
 } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
@@ -74,9 +74,6 @@ export class RunTabs extends TexraElement {
     `,
   ];
 
-  /** Runs that finished since the surface last showed them, read once per
-   *  render and marked on their rows. */
-  private unseen: ReadonlySet<RunId> = new Set();
   @property({ attribute: false }) view!: SessionView;
   @property({ attribute: false }) surface!: Surface;
   /** Only top-level rows, no tree: the Active-now strip and the desktop
@@ -143,7 +140,7 @@ export class RunTabs extends TexraElement {
       <run-tab
         .run=${run}
         ?active=${run.id === selected}
-        ?unseen=${this.unseen.has(run.id)}
+        ?unseen=${isRunUnseen(this.surface, run)}
         ?expandable=${expandable}
         ?expanded=${expanded}
         ?removable=${this.removable && run.actions.includes('delete')}
@@ -196,7 +193,6 @@ export class RunTabs extends TexraElement {
     const view = this.view;
     const surface = this.surface;
     const selected = shownRun(surface);
-    this.unseen = unseenRuns(surface, view);
     const query = surface.search;
     const top = topRuns(view).filter(
       (run) =>

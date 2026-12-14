@@ -27,6 +27,20 @@ export const logEntryStyles = css`
     overscroll-behavior: contain;
   }
 
+  /* The scroll origin is the bottom. Keep the rows in a single block in
+     reading order so the browser anchors the visible text as it grows.
+     The auto margin keeps a short conversation at the top. */
+  .log-container:not(.terminal) {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+
+  .log-rows {
+    flex: none;
+    min-width: 0;
+    margin-block-end: auto;
+  }
+
   .log-line {
     line-height: var(--line-height-normal);
     margin: 0;
@@ -233,7 +247,7 @@ export const logEntryStyles = css`
   /* Terminal-style output: monospace font, tighter spacing, no log bullets.
      Applied to runs that proxy raw process output (e.g. bash child runs)
      so their stdout/stderr reads like a terminal instead of a logger. */
-  :host([terminal]) .log-container {
+  .log-container.terminal {
     font-family: var(--wa-font-family-mono);
     font-size: var(--wa-editor-font-size);
     background-color: var(--wa-color-terminal-background);

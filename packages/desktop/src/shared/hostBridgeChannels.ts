@@ -11,23 +11,19 @@ export const ELECTRON_SESSION_PUSH_CHANNEL = 'texra:session-push';
 /** Global key where the preload exposes the session channel to the renderer. */
 export const SESSION_WIRE_API_KEY = '__texraDesktopSessionWire';
 
-/** The renderer's end of the session channel: a pipe, no decoding. */
-export interface SessionWireApi {
-  post(message: unknown): void;
-  /** Replaces the previous listener; the renderer's one transport reads it.
-   *  Pushes that arrived before the first listener reach it, in order. */
+/** The preload delivers pushes in order, including ones sent before the
+ *  renderer connected. Each channel has one listener. */
+export interface DesktopPushesApi {
   onMessage(listener: (message: unknown) => void): void;
 }
 
-/** Global key where the preload exposes the shell's push readiness. */
-export const DESKTOP_PUSHES_API_KEY = '__texraDesktopPushes';
-
-/** Main connects a window before its page has evaluated, so the preload holds
- *  every webview push until the shell's window listener exists. */
-export interface DesktopPushesApi {
-  /** The shell listens: post the held pushes, in order, then every later one. */
-  listening(): void;
+/** The renderer's end of the session channel: a pipe, no decoding. */
+export interface SessionWireApi extends DesktopPushesApi {
+  post(message: unknown): void;
 }
+
+/** Global key where the preload exposes the shell's push channel. */
+export const DESKTOP_PUSHES_API_KEY = '__texraDesktopPushes';
 
 // What the preload exposes on the page's global (`contextBridge`).
 declare global {
