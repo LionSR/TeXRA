@@ -147,7 +147,7 @@ export interface RunSurface {
    *  card, its plan), by key: true open, false closed, absent the
    *  disclosure's default. Persisted as `groups`. */
   readonly disclosures: ReadonlyMap<string, boolean>;
-  /** For a top-level run, the `lastTimestamp` this surface last showed. */
+  /** The first visit to a top-level run, advanced when a finish is seen. */
   readonly seen: number | undefined;
   /** The error the runtime answered this surface's last request on the run
    *  with, until the next request on it. Never persisted. */
@@ -386,9 +386,12 @@ export function pruneSurface(
   }
   // An id is never reused, so a run's entry can never become valid again
   // once it leaves the view.
-  const retained = [...surface.runs].filter(([id]) => view.runs.has(id));
-  const runs =
-    retained.length === surface.runs.size ? surface.runs : new Map(retained);
+  let retained: Map<RunId, RunSurface> | undefined;
+  for (const id of surface.runs.keys()) {
+    if (view.runs.has(id)) continue;
+    retained ??= new Map(surface.runs);
+    retained.delete(id);
+  }
   const { shown } = surface;
   let next: Shown = shown;
   if (shown._tag === 'Proposal') {
@@ -405,8 +408,8 @@ export function pruneSurface(
     const selected = select(shownRun(surface));
     if (selected !== shownRun(surface)) next = shownOf(selected);
   }
-  if (next === shown && runs === surface.runs) return surface;
-  return { ...surface, runs, shown: next };
+  if (next === shown && !retained) return surface;
+  return { ...surface, runs: retained ?? surface.runs, shown: next };
 }
 
 /**
@@ -535,26 +538,14 @@ export function updateRun(
 }
 
 /**
- * The top-level runs that finished after this surface last showed them. A
+ * Whether a top-level run finished after this surface last showed it. A
  * run it never recorded was never shown here (it predates the record, or
  * another host launched it), so it is not news either.
  */
-export function unseenRuns(
-  surface: Surface,
-  view: SessionView,
-): ReadonlySet<RunId> {
-  const unseen = new Set<RunId>();
-  for (const run of view.runs.values()) {
-    const seen = surface.runs.get(run.id)?.seen;
-    if (
-      run.parentId === null &&
-      run.outcome !== null &&
-      seen !== undefined &&
-      seen < run.lastTimestamp
-    )
-      unseen.add(run.id);
-  }
-  return unseen;
+export function isRunUnseen(surface: Surface, run: RunView): boolean {
+  if (run.parentId !== null || run.outcome === null) return false;
+  const seen = surface.runs.get(run.id)?.seen;
+  return seen !== undefined && seen < run.lastTimestamp;
 }
 
 export function applySurfaceAction(
@@ -634,10 +625,12 @@ export function applySurfaceAction(
     case 'seen': {
       const shown = shownRun(surface);
       const run = shown === null ? undefined : action.view.runs.get(shown);
+      if (!run || run.parentId !== null) return surface;
+      // Remember the first visit so a later offscreen finish counts. Live
+      // progress between visits has no badge and needs no persisted write.
       if (
-        run === undefined ||
-        run.parentId !== null ||
-        (surface.runs.get(run.id)?.seen ?? -Infinity) >= run.lastTimestamp
+        surface.runs.get(run.id)?.seen !== undefined &&
+        !isRunUnseen(surface, run)
       )
         return surface;
       return updateRun(surface, run.id, (record) => ({

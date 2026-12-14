@@ -125,9 +125,7 @@ export class ToolEditRequestPanel extends BaseRequestPanel<'toolEdit'> {
   }
 
   private renderDiffMeta(): TemplateResult {
-    // `NonNegativeIntSchema` makes both counts required nonnegative integers.
-    const { addedLines: added, removedLines: removed } = this.permission.data;
-    return buildLineChangeStats({ added, removed });
+    return buildLineChangeStats(this.permission.data.lineChanges);
   }
 
   // ===========================================================================

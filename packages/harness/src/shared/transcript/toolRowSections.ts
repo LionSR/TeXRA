@@ -21,6 +21,7 @@ import {
   TASK_TOOL_NAME,
   McpToolOutputSchema,
   getProposalFileGroups,
+  type LineChanges,
   type ProposalFileGroup,
 } from '@shared/schemas';
 import {
@@ -114,7 +115,7 @@ function outputEdits(output: unknown): readonly unknown[] {
  */
 export function outputLineChanges(
   output: unknown,
-): ReadonlyMap<string, typeof LineChangesSchema.Type> {
+): ReadonlyMap<string, LineChanges> {
   return new Map(
     Arr.filterMap(outputEdits(output), (raw) => {
       const edit = Option.getOrUndefined(decodeOutputEdit(raw));

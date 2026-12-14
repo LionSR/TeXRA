@@ -55,7 +55,6 @@ interface TerminalPane {
    *  an open terminal would otherwise keep the palette it was created in. */
   refreshTheme(): void;
   dispose(sessionId: string): void;
-  disposeAll(): void;
 }
 
 interface TerminalSession {
@@ -193,6 +192,7 @@ export function createTerminalPane(
     },
 
     refreshTheme() {
+      if (!sessions.size) return;
       const { theme } = resolveXtermTheme(document.body, reportedTokens);
       for (const { terminal } of sessions.values())
         terminal.options.theme = theme;
@@ -248,11 +248,5 @@ export function createTerminalPane(
     },
 
     dispose: disposeSession,
-
-    disposeAll() {
-      for (const sessionId of [...sessions.keys()]) {
-        disposeSession(sessionId);
-      }
-    },
   };
 }

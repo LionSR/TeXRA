@@ -9,6 +9,7 @@ import {
   TaskProposalFieldsSchema,
 } from './proposalFields';
 import { DeclinableUsageRouteSchema } from './usage';
+import { LineChangesSchema } from './lineChanges';
 import { NonNegativeIntSchema } from './nonNegativeInt';
 
 // A request's payload is what it asks. Which run asks and under which id
@@ -18,8 +19,7 @@ export const ToolEditRequestSchema = Schema.Struct({
   path: Schema.String,
   relativePath: Schema.String,
   sourceTool: Schema.String,
-  addedLines: NonNegativeIntSchema,
-  removedLines: NonNegativeIntSchema,
+  lineChanges: LineChangesSchema,
   /** The address of the proposal's content (`ToolEditContent`: the
    *  original and proposed text with their diff) in the session's blob
    *  store, stored with the request's row; `request.preview` reads it. */

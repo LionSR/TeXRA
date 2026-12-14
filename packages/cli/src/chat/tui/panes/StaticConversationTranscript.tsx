@@ -16,7 +16,10 @@ import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 
-import { sessionMeta as sessionMetaSignal } from '../state/cliState';
+import {
+  sessionMeta as sessionMetaSignal,
+  type SessionMeta,
+} from '../state/cliState';
 import { sessionView, runLabelOf, runViewOf } from '../state/sessionView';
 import {
   conversationRows,
@@ -30,14 +33,14 @@ import {
   advanceScrollback,
   type ChatProcessFacts,
   type ChatScrollback,
-  type ChildHeader,
   type StaticScrollbackSource,
   type StaticTranscriptItem,
 } from './staticTranscriptRing';
 import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
 import type { SessionView, RunId } from '@texra-ai/worldline/schemas';
-import { isWorking, runNoun } from '@texra-ai/worldline/schemas';
+import { isWorking, joinFacts, runNoun } from '@texra-ai/worldline/schemas';
+import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import { readHomeDirectory } from '@texra-ai/worldline/node';
 
 function shortenCwd(cwd: string): string {
@@ -52,19 +55,33 @@ function shortenCwd(cwd: string): string {
   return cwd;
 }
 
-function childHeaderFor(
+/** The header's identity line for the run the scrollback shows: the
+ *  session's agent and model, or a child's name, parent and model. A child
+ *  agent whose model the session view has not applied yet has none: only an
+ *  agent identity carries a model (the view's `run.config` rule), so a
+ *  process or workflow child paints at once. */
+function headerIdentityLine(
   view: SessionView,
   runId: RunId | undefined,
-): ChildHeader | undefined {
+  meta: SessionMeta,
+): string | undefined {
   const child = runViewOf(view, runId);
-  if (!child?.parentId) return undefined;
+  if (!child?.parentId) {
+    const model = meta.model ? modelSelectionLabel(meta.model) : '-';
+    return joinFacts([
+      `agent: ${meta.chat.label || 'chat'}`,
+      `model: ${model}`,
+    ]);
+  }
+  if (child.identity.kind === 'agent' && child.model === null) return undefined;
   const parent = runViewOf(view, child.parentId);
-  return {
-    label: child.label,
-    modelLabel: child.modelLabel,
-    noun: runNoun(child),
-    parentLabel: parent === undefined ? 'main' : runLabelOf(parent),
-  };
+  // A child the view gives no model (a process) names none: the session's
+  // model is another run's.
+  return joinFacts([
+    `${runNoun(child)}: ${child.label}`,
+    `parent: ${parent === undefined ? 'main' : runLabelOf(parent)}`,
+    child.modelLabel !== null && `model: ${child.modelLabel}`,
+  ]);
 }
 
 function SessionHeaderBlock({
@@ -190,21 +207,15 @@ export function StaticConversationTranscript({
       entries: merged.rows,
       finalRows: merged.finalRows,
       working: stream != null && isWorking(stream),
-      waitingForChildIdentity:
-        stream !== undefined &&
-        stream.parentId !== null &&
-        stream.identity.kind === 'agent' &&
-        stream.model === null,
-      child: childHeaderFor(view, scrollbackRunId),
+      identityLine: headerIdentityLine(view, scrollbackRunId, sessionMeta),
     };
-  }, [allNotices, scrollbackRunId, view]);
+  }, [allNotices, scrollbackRunId, sessionMeta, view]);
   // Advance before committing the render, so a tick never commits stale rows
   // first; the advanced record is stored once the render commits.
   const mount = useMountScope();
   const current = useSubscriptionRef(mount, scrollback.ref);
   const next = advanceScrollback(current, {
     maxRows,
-    meta: sessionMeta,
     ownerKey,
     processFacts: scrollback.processFacts,
     source,

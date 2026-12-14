@@ -2,7 +2,6 @@ import { Cause, Effect } from 'effect';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 
-import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import { setTransientNotice } from '../state/cliState';
 import { appendLocalErrorTranscript } from '../state/transcript';
 import {
@@ -81,37 +80,21 @@ export const handleTuiSlashCommand = Effect.fn('handleTuiSlashCommand')(
 
     const rest = parsed.remainder.trim();
     const registered = commands.find(parsed.name) ?? redactedIntent;
-    if (
-      registered?.formComponent !== undefined &&
-      (!rest || registered.formRemainders?.includes(rest.toLowerCase()))
-    ) {
-      openRegisteredCliSlashForm(registered, () =>
-        appendSlashCommandEcho(commands, line),
-      );
-      return true;
-    }
-    const handler = registered?.handler;
-    if (registered && handler) {
-      yield* runGuardedSlashCommand(commands, line, registered, () =>
-        handler(rest, context),
-      );
-      return true;
-    }
     if (registered) {
+      const { handler } = registered;
       if (
+        handler === undefined ||
+        (registered.formComponent !== undefined &&
+          (!rest || registered.formRemainders?.includes(rest.toLowerCase())))
+      ) {
         openRegisteredCliSlashForm(registered, () =>
           appendSlashCommandEcho(commands, line),
-        )
-      ) {
-        return true;
+        );
+      } else {
+        yield* runGuardedSlashCommand(commands, line, registered, () =>
+          handler(rest, context),
+        );
       }
-      yield* runGuardedSlashCommand(commands, line, registered, () =>
-        Effect.fail(
-          new CliUsageError({
-            message: `/${parsed.name} is registered but is not available in this CLI view yet.`,
-          }),
-        ),
-      );
       return true;
     }
 

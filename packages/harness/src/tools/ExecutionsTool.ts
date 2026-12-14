@@ -38,6 +38,7 @@ import {
   EXECUTIONS_TOOL_NAME,
   isRunId,
   ToolError,
+  type RunFileEntry,
   type RunId,
   serializeFilteredConfig,
 } from '@shared/schemas';
@@ -89,19 +90,9 @@ import { listExecutions } from './executions/executionListing';
 import { sendToRun } from './executions/send';
 import { scriptCallsView } from './executions/scriptCallsView';
 
-interface SizedEntry {
-  readonly path: string;
-  readonly size: number;
-  readonly isDirectory: boolean;
-}
-
-/**
- * Format entries as right-aligned "<size>  <path>" lines (`<dir>` for
- * directories). `/files` and `/workspace-files` render the same shape, and
- * both source listings already carry these fields, so each passes its entries
- * straight through.
- */
-function formatSizedEntryLines(entries: readonly SizedEntry[]): string[] {
+/** Format entries as right-aligned "<size>  <path>" lines (`<dir>` for
+ *  directories), for `/files` and `/workspace-files` alike. */
+function formatSizedEntryLines(entries: readonly RunFileEntry[]): string[] {
   return entries.map(({ isDirectory, size, path }) => {
     const bytes = `${formatCount(size)} bytes`;
     return `${(isDirectory ? '<dir>' : bytes).padStart(8)}  ${path}`;

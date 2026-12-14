@@ -8,9 +8,6 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports - shared webview
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
-import { postToHost } from '@ui/settings/messageDispatcher';
-
-// Local imports - shared styles
 
 // Local imports - shared schemas and constants
 import type {
@@ -38,7 +35,7 @@ import './tabs/GitTab';
 import './tabs/LaTeXTab';
 
 // Local imports - module-scope settings state + composed message handlers
-import { applyOutboundMessage } from './messageDispatcher';
+import { applyOutboundMessage, postToHost } from './messageDispatcher';
 import {
   hostState,
   resetSettingsState,
@@ -61,23 +58,22 @@ export class SettingsApp extends TexraSignalElement {
     resetSettingsState();
   }
 
-  private readonly messageListener = (event: MessageEvent): void => {
-    const raw: unknown = event.data;
+  /** Apply a settings push from the Electron bridge or VS Code webview. */
+  receive(raw: unknown): void {
+    const applied = applyOutboundMessage(raw);
+    if (Result.isSuccess(applied)) return;
     const command =
       raw && typeof raw === 'object' && 'command' in raw
         ? String(raw.command)
         : 'unknown';
-    // On the desktop this element shares the window with the whole shell,
-    // so every `desktop:*` push reaches this listener too: another
-    // surface's, not a defect.
-    if (this.isDesktopHost && command.startsWith('desktop:')) return;
-    const applied = applyOutboundMessage(raw);
-    if (Result.isFailure(applied))
-      console.warn(
-        `[SettingsApp] Message validation failed for command "${command}".`,
-        applied.failure,
-      );
-  };
+    console.warn(
+      `[SettingsApp] Message validation failed for command "${command}".`,
+      applied.failure,
+    );
+  }
+
+  private readonly messageListener = (event: MessageEvent): void =>
+    this.receive(event.data);
 
   /** True when the Electron desktop renderer mounted this webview. */
   private get isDesktopHost(): boolean {
@@ -86,7 +82,8 @@ export class SettingsApp extends TexraSignalElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    window.addEventListener('message', this.messageListener);
+    if (!this.isDesktopHost)
+      window.addEventListener('message', this.messageListener);
     postToHost({ command: SETTINGS_VIEW_COMMANDS.WEBVIEW_READY });
   }
 

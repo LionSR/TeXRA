@@ -211,7 +211,6 @@ type ConfigFormMode =
   | {
       readonly kind: 'text';
       readonly entry: TexraSettingRow;
-      readonly isNumber: boolean;
       readonly category: CliConfigGroup;
     };
 
@@ -302,7 +301,8 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
   }
 
   if (mode.kind === 'text') {
-    const { entry, isNumber } = mode;
+    const { entry } = mode;
+    const isNumber = settingEditKind(entry) === 'number';
     const current = effective(entry);
     return (
       <TextEntryForm
@@ -382,10 +382,8 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
         setMode({ kind: 'enum', entry, category });
         return;
       case 'string':
-        setMode({ kind: 'text', entry, isNumber: false, category });
-        return;
       case 'number':
-        setMode({ kind: 'text', entry, isNumber: true, category });
+        setMode({ kind: 'text', entry, category });
         return;
       case 'readonly':
         // Read-only rows are disabled in the list and never reach here.

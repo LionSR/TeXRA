@@ -129,6 +129,7 @@ export type {
   ToolDefinition,
   ToolEditContent,
   ToolEditRequest,
+  LineChanges,
   ToolUseLog,
   UsageRoute,
 } from '@shared/schemas';
@@ -381,8 +382,8 @@ export {
   RunOutcomeSchema,
   RunPositionSchema,
   type ProcessExit,
-  RunWorkspaceFileSchema,
-  type RunWorkspaceFile,
+  RunFileEntrySchema,
+  type RunFileEntry,
   type SkillDisplayIssue,
   SkillDisplayIssueSchema,
   type SkillDisplayItem,

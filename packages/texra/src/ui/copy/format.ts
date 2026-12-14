@@ -1,3 +1,5 @@
+import type { LineChanges } from '@texra-ai/worldline/schemas';
+
 /**
  * How a renderer words a size, a change, a moment and a switch: English
  * copy every host prints the same way.
@@ -15,7 +17,7 @@ export function formatLineRange(
 }
 
 /** A change's line counts as a diff prints them (`+3 -1`). */
-export function formatLineChanges(added: number, removed: number): string {
+export function formatLineChanges({ added, removed }: LineChanges): string {
   return `+${added} -${removed}`;
 }
 

@@ -10,7 +10,7 @@ import {
   type PropertyValues,
   type TemplateResult,
 } from 'lit';
-import { customElement, property, query, state } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 
@@ -22,6 +22,7 @@ import {
   runNoun,
 } from '@texra-ai/worldline/schemas';
 import {
+  isScriptCall,
   scriptStages,
   transcriptTimeline,
   type ScriptStageView,
@@ -31,6 +32,7 @@ import {
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
 import { stageStatus, TOOL_STATUS } from '@ui/copy/runStatus';
+import { scriptStageSummary } from '@ui/copy/scriptStage';
 import { toolRunFailed, toolRunSentence, workedFor } from '@ui/copy/toolRun';
 import { designTokens } from '@ui/styles';
 
@@ -43,7 +45,10 @@ import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { statusMark } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
-// Local imports - progress view constants
+// Local imports - transcript links
+import { SessionUiEvents } from '@ui/progress/uiEvents';
+import { delegateKeyActivation, getComposedPathElement } from './composedPath';
+import { FILE_LINK, fileLinkTarget } from '../formatters/htmlBuilders';
 
 // Local imports - progress view styles
 import { logStyles } from '../styles/logStyles';
@@ -53,23 +58,19 @@ import { formatLogEntry } from '../formatters';
 import { TIME_OF_DAY } from '../formatters/timestampUtils';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import {
+  groupToolRuns,
   turnLayout,
   type LayoutItem,
   type ToolRunItem,
   type WorkItem,
 } from '../turnLayout';
-import type {
-  RunView,
-  SessionView,
-  TranscriptView,
-} from '@texra-ai/worldline/schemas';
+import type { RunView, SessionView } from '@texra-ai/worldline/schemas';
 
 // Local imports - sibling helpers
 // Side-effect import: registers <terminal-output>, which the terminal-stream
 // render path below instantiates.
 import './TerminalOutput';
 import './ScriptStage';
-import type { TerminalOutput } from './TerminalOutput';
 
 /** The timeline items shown at first, and how many more each reveal shows. */
 const TIMELINE_ITEM_WINDOW = 120;
@@ -107,46 +108,21 @@ type Entry = TimelineEntry<TranscriptRow>;
 type StageEntry = Extract<Entry, { kind: 'stage' }>;
 
 @customElement('stage-list')
-export class StageList extends LitElement {
+class StageList extends LitElement {
   static override styles = [designTokens, ...logStyles, stageListStyles];
 
-  /**
-   * The stream's transcript slice. The session view appends rows and stages in
-   * place and replaces the slice on every change, so the slice, never one
-   * of its arrays, is the property Lit compares.
-   */
-  @property({ attribute: false }) transcript!: TranscriptView;
-
-  private get stages(): TranscriptView['stages'] {
-    return this.transcript.stages;
-  }
-
-  private get rows(): TranscriptView['rows'] {
-    return this.transcript.rows;
-  }
-
-  /** The run these rows belong to (every stage toggle names it), and the
-   *  session and the surface a script stage reads and acts through. The
-   *  log list hands the session only to the list on screen; without it, a
-   *  script stage paints as a plain section. */
   @property({ attribute: false }) run!: RunView;
-  @property({ attribute: false }) view: SessionView | null = null;
+  @property({ attribute: false }) view!: SessionView;
   @property({ attribute: false }) surface!: Surface;
-  /** How the host paints tool calls (`HostSnapshot.tools`), set by the
-   *  log list. */
   @property({ attribute: false }) tools!: HostSnapshot['tools'];
 
-  /** The run's script stages by id (`scriptStages`). */
-  private scripts: ReadonlyMap<string, ScriptStageView> = new Map();
+  private get rows() {
+    return this.run.transcript.rows;
+  }
 
-  /**
-   * Render log output in terminal style (monospace, no bullets/timestamps).
-   * Reflected to the host attribute so scoped CSS can target it.
-   */
-  @property({ type: Boolean, reflect: true }) terminal = false;
-
-  /** This is the run on screen; the others are cached hidden. */
-  @property({ type: Boolean }) shown = false;
+  private get terminal(): boolean {
+    return this.run.identity.kind === 'process';
+  }
 
   /** The transcript laid out for render (`transcriptTimeline`, grouped by
    *  `turnLayout`), rebuilt when the transcript or the run changes. */
@@ -160,92 +136,21 @@ export class StageList extends LitElement {
    *  (never mutated in place) so the reactive update cycle picks up changes. */
   @state() private stageRowWindows = new Map<string, number>();
 
-  /** Reference to the scroll container */
-  @query('#logContent')
-  private scrollContainer?: HTMLElement;
-
-  /** xterm renderer for terminal-mode runs; owns its own viewport. */
-  @query('terminal-output')
-  private terminalOutput?: TerminalOutput;
-
-  /**
-   * Sticky scroll state: when true, new content auto-scrolls to bottom.
-   * Flips false when user scrolls away, true when user scrolls back to bottom.
-   */
-  private isSticky = true;
-
-  /** Threshold for detecting "near bottom" in scroll listener (px) */
-  private static readonly STICKY_THRESHOLD = 150;
-
-  /** Handle native scroll events from the log container to track user intent */
-  private handleScroll = (): void => {
-    this.isSticky = this.isNearBottom(StageList.STICKY_THRESHOLD);
-  };
-
-  private scrollToBottom(): void {
-    if (this.terminal) {
-      // xterm owns the viewport for terminal runs. Being shown is also the
-      // first moment this tree is unhidden and can measure itself — every
-      // fit attempted while hidden was skipped.
-      this.terminalOutput?.refitIfVisible();
-      this.terminalOutput?.scrollToBottom();
-      return;
-    }
-    if (this.scrollContainer) {
-      this.scrollContainer.scrollTop = this.scrollContainer.scrollHeight;
-    }
-  }
-
-  /**
-   * Follow the tail: a list that has just been shown sticks and scrolls to
-   * its end once laid out (it measures after the frame); a shown list
-   * scrolls only while the user has not scrolled away. A terminal run keeps
-   * its own viewport pinned, and its outer container never overflows.
-   */
-  protected override updated(changedProperties: PropertyValues<this>): void {
-    if (!this.shown) return;
-    if (changedProperties.has('shown')) {
-      requestAnimationFrame(() => {
-        this.isSticky = true;
-        this.scrollToBottom();
-      });
-    } else if (!this.terminal && this.isSticky) {
-      this.scrollToBottom();
-    }
-  }
-
-  override willUpdate(changedProperties: PropertyValues<this>): void {
-    if (changedProperties.has('shown')) this.hidden = !this.shown;
-    if (changedProperties.has('run') || changedProperties.has('view')) {
-      this.scripts = this.view
-        ? new Map(
-            scriptStages(this.run, this.view).map((stage) => [stage.id, stage]),
-          )
-        : new Map();
-    }
-    const transcriptChanged = changedProperties.has('transcript');
-    if (this.terminal) return;
-    // Whether the last turn folds depends on the run still working.
-    if (transcriptChanged || changedProperties.has('run'))
+  override willUpdate(changed: PropertyValues<this>): void {
+    if (this.terminal || !changed.has('run')) return;
+    const previous = changed.get('run');
+    const { transcript, position } = this.run;
+    // The last turn stays open while a run is working. Sibling updates
+    // and changes to other run metadata leave this layout alone.
+    if (previous?.transcript !== transcript || previous.position !== position)
       this.layout = turnLayout(
-        transcriptTimeline(this.transcript),
-        this.run.position === 'running',
+        transcriptTimeline(transcript),
+        position === 'running',
       );
-    if (!transcriptChanged) return;
-    // The windows count from the tail; a transcript that shrank (a
-    // replaced history) or a fresh mount no longer lines up with them.
-    const previous = changedProperties.get('transcript');
-    if (
-      changedProperties.get('terminal') === true ||
-      (previous != null && this.rows.length < previous.rows.length)
-    ) {
-      this.resetRenderWindows();
+    if (previous && this.rows.length < previous.transcript.rows.length) {
+      this.timelineItemWindow = TIMELINE_ITEM_WINDOW;
+      this.stageRowWindows = new Map();
     }
-  }
-
-  private resetRenderWindows(): void {
-    this.timelineItemWindow = TIMELINE_ITEM_WINDOW;
-    this.stageRowWindows = new Map();
   }
 
   private renderRevealButton(options: {
@@ -337,6 +242,24 @@ export class StageList extends LitElement {
   /** One item of the layout; the key names its kind, since a script's
    *  stage has its `script` card's id and a group has its first row's. */
   private renderItems(items: readonly LayoutItem[]): TemplateResult {
+    // Only the stages in this window need call summaries. An active script
+    // can follow many older ones behind closed work disclosures.
+    const stages = items.filter((item) => item.kind === 'stage');
+    const scripts =
+      stages.length === 0
+        ? undefined
+        : new Map(
+            scriptStages(
+              {
+                childIds: this.run.childIds,
+                transcript: {
+                  stages: stages.map((item) => item.stage),
+                  rows: stages.flatMap((item) => item.rows),
+                },
+              },
+              this.view,
+            ).map((script) => [script.id, script]),
+          );
     return html`${repeat(
       items,
       (item) =>
@@ -350,7 +273,7 @@ export class StageList extends LitElement {
           case 'row':
             return this.renderLogEntry(item.row);
           case 'stage':
-            return this.renderStage(item);
+            return this.renderStage(item, scripts?.get(item.stage.id));
           case 'toolRun':
             return this.renderToolRun(item);
           case 'work':
@@ -416,16 +339,14 @@ export class StageList extends LitElement {
         // Bounded like a stage's rows: a long turn opens on its recent
         // items, the rest behind the reveal control.
         const scope = `work:${work.id}`;
-        const hiddenCount = hiddenAbove(
-          work.items.length,
-          this.rowWindow(scope),
-        );
+        const items = groupToolRuns(work.entries);
+        const hiddenCount = hiddenAbove(items.length, this.rowWindow(scope));
         return html`${this.renderRevealButton({
           hiddenCount,
           scope,
           kind: 'rows',
           label: 'item',
-        })}${this.renderItems(work.items.slice(hiddenCount))}`;
+        })}${this.renderItems(items.slice(hiddenCount))}`;
       },
     );
   }
@@ -439,15 +360,6 @@ export class StageList extends LitElement {
   /** Whether a stage is expanded; a stage with no entry is. */
   private isExpanded(stageId: string): boolean {
     return this.disclosures?.get(stageId) !== false;
-  }
-
-  private isNearBottom(threshold: number): boolean {
-    if (!this.scrollContainer) return false;
-    const remaining =
-      this.scrollContainer.scrollHeight -
-      this.scrollContainer.scrollTop -
-      this.scrollContainer.clientHeight;
-    return remaining <= threshold;
   }
 
   /** A section's header: its status, title, start and duration. */
@@ -493,34 +405,45 @@ export class StageList extends LitElement {
    *  that view's row, and any other call's own card is slotted in at its place
    *  in the list, so its disclosure opens its output where its row is. A
    *  row of the stage that is no call follows the list. */
-  private renderStageBody(node: StageEntry): TemplateResult {
-    const script = this.scripts.get(node.stage.id);
-    if (!script || !this.view)
-      return this.renderRowEntries(node.rows, `stage:${node.stage.id}`);
-    const cards = new Set(
-      script.calls.flatMap((call) =>
-        call.childRunId === undefined ? [call.id] : [],
-      ),
+  private renderStageBody(
+    node: StageEntry,
+    script: ScriptStageView,
+  ): TemplateResult {
+    // Keep every child (including its Review action) and the recent tool
+    // cards. An older card needs neither a slot nor an empty list item.
+    const children = new Set(
+      script.calls
+        .filter((call) => call.childRunId !== undefined)
+        .map((call) => call.id),
     );
-    const calls = new Set(script.calls.map((call) => call.id));
-    // Bounded like any stage's rows: a card mounts its sections (a
-    // terminal, a diff) whether or not it is open, so a script with
-    // thousands of calls shows its recent cards and reveals the rest. An
-    // older call's place in the list stays, empty, until then.
     const scope = `stage:${node.stage.id}`;
-    const cardRows = node.rows.filter((row) => cards.has(row.id));
+    const cardRows = node.rows.filter(
+      (row) => isScriptCall(row) && !children.has(row.id),
+    );
     const hiddenCount = Math.max(0, cardRows.length - this.rowWindow(scope));
+    const visible = cardRows.slice(hiddenCount);
+    let sections = script.sections;
+    if (hiddenCount) {
+      const slots = new Set(visible.map((row) => row.id));
+      sections = sections.flatMap(({ title, calls }) => {
+        const shown = calls.filter(
+          (call) => call.childRunId !== undefined || slots.has(call.id),
+        );
+        return shown.length ? [{ title, calls: shown }] : [];
+      });
+    }
     return html`${this.renderRevealButton({
         hiddenCount,
         scope,
         kind: 'rows',
         label: 'call',
       })}<script-stage
-        .stage=${script}
+        .summary=${scriptStageSummary(script)}
+        .sections=${sections}
         .view=${this.view}
         .surface=${this.surface}
         >${repeat(
-          cardRows.slice(hiddenCount),
+          visible,
           (row) => row.id,
           (row) =>
             html`<div slot=${row.id} class="script-call">
@@ -528,7 +451,7 @@ export class StageList extends LitElement {
             </div>`,
         )}</script-stage
       >${repeat(
-        node.rows.filter((row) => !calls.has(row.id)),
+        node.rows.filter((row) => !isScriptCall(row)),
         (row) => row.id,
         (row) => this.renderLogEntry(row),
       )}`;
@@ -536,17 +459,18 @@ export class StageList extends LitElement {
 
   /** Render a stage: a script stage as a plain container, its script-stage
    *  view heading it; any other as a collapsible section with a header. */
-  private renderStage(node: StageEntry): TemplateResult {
+  private renderStage(
+    node: StageEntry,
+    script: ScriptStageView | undefined,
+  ): TemplateResult {
     const { stage } = node;
 
-    if (this.scripts.has(stage.id)) {
+    if (script)
       return html`
         <div class="stage stage-script">
-          <div class="stage-content">${this.renderStageBody(node)}</div>
+          <div class="stage-content">${this.renderStageBody(node, script)}</div>
         </div>
       `;
-    }
-
     // Collapsed sections contribute zero DOM nodes for their content.
     const expanded = this.isExpanded(stage.id);
     // wa-show and wa-hide both: `dispatchDisclosureToggle` owns the bubble guard
@@ -565,7 +489,7 @@ export class StageList extends LitElement {
           ${this.renderStageHeader(node)}
         </div>
         <div class="stage-content">
-          ${expanded ? this.renderStageBody(node) : nothing}
+          ${expanded ? this.renderRowEntries(node.rows, `stage:${stage.id}`) : nothing}
         </div>
       </wa-details>
     `;
@@ -575,16 +499,53 @@ export class StageList extends LitElement {
   private renderTerminalOutput(): TemplateResult {
     return html`<terminal-output
       fill
-      .text=${this.rows
-        .map((row) => (row.kind === 'log' ? row.text.full : ''))
-        .join('')}
+      .text=${guard([this.rows], () =>
+        this.rows
+          .map((row) => (row.kind === 'log' ? row.text.full : ''))
+          .join(''),
+      )}
     ></terminal-output>`;
+  }
+
+  private handleKeyEvent = (event: Event): void => {
+    if (!(event instanceof KeyboardEvent)) return;
+    delegateKeyActivation(event, `${FILE_LINK}, .latex-ref`, () =>
+      this.activateLinkFromEvent(event),
+    );
+  };
+
+  private activateLinkFromEvent(event: Event): void {
+    const file = fileLinkTarget(event);
+    if (file) {
+      this.dispatchEvent(SessionUiEvents.host({ kind: 'openFile', ...file }));
+      return;
+    }
+    const latexRef = getComposedPathElement(event, '.latex-ref', HTMLElement);
+    if (latexRef?.dataset.label) {
+      this.dispatchEvent(
+        SessionUiEvents.host({
+          kind: 'openLabel',
+          label: latexRef.dataset.label,
+        }),
+      );
+    }
   }
 
   override render(): TemplateResult {
     return html`
-      <div id="logContent" class="log-container" @scroll=${this.handleScroll}>
-        ${this.renderLogContent()}
+      <div
+        class=${this.terminal ? 'log-container terminal' : 'log-container'}
+        role=${this.terminal ? nothing : 'log'}
+        aria-label=${this.terminal ? nothing : `Activity for ${this.run.label}`}
+        aria-relevant=${this.terminal ? nothing : 'additions'}
+        @click=${this.activateLinkFromEvent}
+        @keydown=${this.handleKeyEvent}
+      >
+        ${
+          this.terminal
+            ? this.renderLogContent()
+            : html`<div class="log-rows">${this.renderLogContent()}</div>`
+        }
       </div>
     `;
   }
@@ -593,7 +554,7 @@ export class StageList extends LitElement {
     // Pre-output placeholder, including terminal-mode (process-agent) runs:
     // with no output the terminal buffer is empty and would render a blank
     // pane, so show the same "Task is starting" / idle text instead.
-    if (this.rows.length === 0 && this.stages.length === 0) {
+    if (this.rows.length === 0 && this.run.transcript.stages.length === 0) {
       const active = isWorking(this.run);
       const noun = runNoun(this.run);
       return renderEmptyMessage(
