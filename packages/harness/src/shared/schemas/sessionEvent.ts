@@ -278,9 +278,8 @@ const DisplayRowDraftSchema = Schema.Union([
   }),
   /**
    * The answer, whatever surface gave it and whatever its provenance. The
-   * decision is the durable recovery fact: a model retry (the `failed`
-   * row that asks) reads its consent off this row, never off a snapshot
-   * alone, and an automatic close names its cause here.
+   * decision is the durable recovery fact, never a snapshot alone, and an
+   * automatic close names its cause here.
    */
   durable('request.decided', {
     requestId: Schema.NonEmptyString,

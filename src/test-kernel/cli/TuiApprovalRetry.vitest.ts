@@ -88,14 +88,12 @@ const tui = Effect.gen(function* () {
   // A fresh conversation: the chat's root decides where this file's runs
   // hang, and an earlier suite in the worker may have left its own.
   startChat();
-  const { roots } = yield* FakeHost;
   const cliContext = createTuiCliContext();
   yield* setTestApprovalPolicy(cliContext.approvalPolicy);
   const session = yield* testSessionHandle;
   yield* Effect.addFinalizer(() => cancelOpenRequests);
   const interactions = createTuiHostInteractions({
     requests: yield* TestSession,
-    settings: roots,
     chat: scopeRunner(yield* SessionGraph.runtime, yield* Effect.scope),
   });
   yield* Effect.addFinalizer(() => Effect.sync(interactions.dispose));

@@ -187,11 +187,8 @@ interface ChatSessionControllerInit {
   readonly untilShutdown: ScopeRunner;
 
   readonly cwd: string;
-  /**
-   * The three setting slots a retry's credential work reads, threaded from
-   * the `CliPlatformServices` the chat entry point already holds rather than
-   * looked up again here.
-   */
+  /** The setting slots, threaded from the `CliPlatformServices` the chat
+   *  entry point already holds rather than looked up again here. */
   readonly stores: SettingsStores;
   /** The process runtime, for a stop alone: Ctrl-C asks for one, and a
    *  second Ctrl-C leaves the process at once, closing the shutdown scope
@@ -289,7 +286,6 @@ export function createChatSessionController(
   // approval path after its root finalizes, with no per-turn generation.
   const interactions = createTuiHostInteractions({
     requests: runSession,
-    settings: stores,
     chat,
   });
   // Attached to the chat's session for its lifetime: here, its requests'

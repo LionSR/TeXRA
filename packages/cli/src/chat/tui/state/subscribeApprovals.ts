@@ -11,10 +11,7 @@
 import { Effect } from 'effect';
 
 import type { PresentationEventHandlers } from '@texra-ai/worldline/host';
-import {
-  withLogChannel,
-  type SettingsStores,
-} from '@texra-ai/worldline/plugins';
+import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { followToolEditPreviews } from '@texra/controllers/approval/ToolEditApprovalController';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
@@ -40,10 +37,9 @@ import type { ScopeRunner } from '../../scopeRunner';
 
 /**
  * What this host holds for its lifetime: the session its denial notices read
- * the policy from and its decisions land on, the settings slots a retry's
- * key prompt goes through, and the chat's runner, under which its own work
- * runs. All three come from the chat session's caller, which holds them
- * already.
+ * the policy from and its decisions land on, and the chat's runner, under
+ * which its own work runs. Both come from the chat session's caller, which
+ * holds them already.
  */
 interface TuiApprovalStores {
   /** Where its decisions land and its pending requests are read: the
@@ -51,10 +47,6 @@ interface TuiApprovalStores {
   readonly requests: Pick<Session, 'request'> & {
     readonly view: Pick<Session['view'], 'changes' | 'current'>;
   };
-  /** The settings slots a key prompt reads a provider's display name and key
-   *  URL from, so a retry that has to ask for a credential words the ask the
-   *  same way `/key` does. */
-  readonly settings: SettingsStores;
   /** The chat's runner: this attachment's work runs in a scope under the
    *  chat's, which ends with `dispose` or with the chat. */
   readonly chat: ScopeRunner;
@@ -65,7 +57,7 @@ interface TuiApprovalStores {
 interface TuiHostInteractions extends HostInteractions {
   readonly performHost: (command: HostCommand) => void;
   /** Close what the host runs for its attachment: the pending-request
-   *  follower and the own-key switches in flight. */
+   *  follower. */
   readonly dispose: () => void;
 }
 

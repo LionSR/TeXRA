@@ -28,11 +28,13 @@ export const outOfOrder = (
 ): Result.Result<never, RowRejection> =>
   Result.fail({ reason: 'out-of-order', detail });
 
-/** What a request sent, by address: its recorded context and the binding's
- *  origin (`recordedRequest.ts`). */
+/** What a request sent, by address: its recorded context, the binding's
+ *  origin (`recordedRequest.ts`), and whether it went without the
+ *  continuation the vendor had lost. */
 export type SentRequest = {
   readonly request: string;
   readonly origin: ModelOrigin;
+  readonly unchained?: true;
 };
 
 /** An accepted background operation, as its `accepted` row left it: a

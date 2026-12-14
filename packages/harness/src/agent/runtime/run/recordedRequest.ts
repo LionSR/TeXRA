@@ -119,14 +119,15 @@ function recorded(run: Pick<AgentRunShape, 'config'>, resolved: ResolvedTurn) {
 
 /**
  * The context of a request that sends `resolved`, the turn the bound model
- * prepared: what it sends by address (its recorded context and the
- * binding's origin), which an `accepted` row records, and the blobs a
- * `state` does not hold yet, written before it goes out.
+ * prepared, `chained` on the run's continuation or not (the resend after a
+ * lost chain): what it sends by address, which an `accepted` row records,
+ * and the blobs a `state` does not hold yet, written before it goes out.
  */
 export function requestContext(
   run: Pick<AgentRunShape, 'runId' | 'config'>,
   origin: ModelOrigin,
   resolved: ResolvedTurn,
+  chained: boolean,
 ): {
   readonly sent: SentRequest;
   readonly rows: (state: RunState) => RunHistoryDraft[];
@@ -139,7 +140,11 @@ export function requestContext(
     request,
   ];
   return {
-    sent: { request: sha256(request), origin },
+    sent: {
+      request: sha256(request),
+      origin,
+      ...(!chained && { unchained: true as const }),
+    },
     rows: (state) => blobRows(run.runId, state, blobs),
   };
 }
@@ -201,10 +206,9 @@ function blob(state: RunState, digest: string): unknown {
  * What a request at `state` sent (`open`), rebuilt from the rows and their
  * blobs alone: its recorded context, the history the rows fold to, and the
  * continuation it carried when the binding it recorded still matched and it
- * chained (`chained`: false for the resend after a lost chain). Throws on a
- * record that cannot rebuild it.
+ * was not sent unchained. Throws on a record that cannot rebuild it.
  */
-function recordedTurn(state: RunState, open: SentRequest, chained = true) {
+function recordedTurn(state: RunState, open: SentRequest) {
   const recorded = Schema.decodeUnknownSync(RecordedRequestSchema)(
     blob(state, open.request),
   );
@@ -222,7 +226,7 @@ function recordedTurn(state: RunState, open: SentRequest, chained = true) {
         Schema.decodeUnknownSync(DeclarationSchema)(blob(state, digest)),
       ),
       controls: recorded.controls,
-      ...(chained ? chainedContinuation(state, open.origin) : {}),
+      ...(open.unchained ? {} : chainedContinuation(state, open.origin)),
     },
   };
 }
@@ -273,9 +277,8 @@ function mismatch(
   state: RunState,
   sent: ResolvedTurn,
   open: SentRequest,
-  chained: boolean,
 ): string | null {
-  const { recorded, turn } = recordedTurn(state, open, chained);
+  const { recorded, turn } = recordedTurn(state, open);
   // A tool-use request sends the declarations its step recorded as sent:
   // no adapter rewrites them on the way out.
   if (
@@ -328,7 +331,6 @@ export const checkRecordedRequest = Effect.fn('recordedRequest.check')(
     run: Pick<AgentRunShape, 'runId'>,
     sent: ResolvedTurn,
     open: SentRequest,
-    chained: boolean,
   ) {
     if (!(yield* envFlag('HARNESS_INTERNAL_VALIDATE_REQUEST_CONTEXT'))) return;
     const runHistory = yield* RunHistory;
@@ -336,9 +338,7 @@ export const checkRecordedRequest = Effect.fn('recordedRequest.check')(
     const problem = Result.merge(
       Result.try({
         try: () =>
-          state === null
-            ? 'the run has no rows'
-            : mismatch(state, sent, open, chained),
+          state === null ? 'the run has no rows' : mismatch(state, sent, open),
         catch: toErrorMessage,
       }),
     );
