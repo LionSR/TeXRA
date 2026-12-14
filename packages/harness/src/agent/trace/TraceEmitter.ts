@@ -23,7 +23,6 @@ import {
   type RunId,
   type ToolCallStatus,
   type ToolCardEnd,
-  type LogLevel,
   type ProcessOutputStream,
   type StreamKind,
   type ToolUseLog,
@@ -79,10 +78,6 @@ export class TraceEmitter implements AgentTrace {
 
   // ─── Plain logging ─────────────────────────────────────────────────
 
-  debug(message: string, options: LogOptions = {}): void {
-    this.emitLog('debug', message, options);
-  }
-
   info(message: string, options: LogOptions = {}): void {
     this.emitLog('info', message, options);
   }
@@ -100,7 +95,11 @@ export class TraceEmitter implements AgentTrace {
     this.emitLog('error', message, options);
   }
 
-  private emitLog(level: LogLevel, message: string, options: LogOptions): void {
+  private emitLog(
+    level: Extract<AgentEvent, { type: 'log' }>['level'],
+    message: string,
+    options: LogOptions,
+  ): void {
     this.emit({
       type: 'log',
       level,
@@ -115,11 +114,21 @@ export class TraceEmitter implements AgentTrace {
 
   // ─── Streams ───────────────────────────────────────────────────────
 
-  openStream(kind: StreamKind): StreamHandle {
-    const id = crypto.randomUUID();
-    return new StreamHandleImpl(this, id, () =>
-      this.emit({ type: 'stream.start', id, kind }),
-    );
+  openStream(kind: StreamKind, id: string): StreamHandle {
+    let started = false;
+    let ended = false;
+    return {
+      append: (text) => {
+        if (ended || !text) return;
+        if (!started) this.emit({ type: 'stream.start', id, kind });
+        started = true;
+        this.emit({ type: 'stream.chunk', id, text });
+      },
+      end: () => {
+        if (!ended && started) this.emit({ type: 'stream.end', id });
+        ended = true;
+      },
+    };
   }
 
   // ─── Tool cards ────────────────────────────────────────────────────
@@ -219,67 +228,20 @@ class ToolCardHandleImpl implements ToolCardHandle {
   }
 }
 
-class StreamHandleImpl implements StreamHandle {
-  // Chunks are buffered in an array and joined once at finalize so a long
-  // stream costs O(n) instead of repeated full-buffer string copies.
-  private readonly chunks: string[] = [];
-  private finalText: string | undefined;
-
-  private readonly trace: TraceEmitter;
-  readonly id: string;
-  /**
-   * The `stream.start` emission, waiting for content (`openStream`); null once
-   * started. A stream finalized without content emits no events at all,
-   * while a finalize that carries text emits the start/end pair so
-   * reasoning that only arrives in the final response still lands as a
-   * single entry.
-   */
-  private pendingStart: (() => void) | null;
-  constructor(trace: TraceEmitter, id: string, pendingStart: () => void) {
-    this.trace = trace;
-    this.id = id;
-    this.pendingStart = pendingStart;
-  }
-
-  private start(): void {
-    const pending = this.pendingStart;
-    this.pendingStart = null;
-    pending?.();
-  }
-
-  append(text: string): void {
-    if (this.finalText !== undefined || !text) return;
-    this.start();
-    this.chunks.push(text);
-    this.trace.emit({ type: 'stream.chunk', id: this.id, text });
-  }
-
-  finalize(finalText?: string): string {
-    if (this.finalText !== undefined) return this.finalText;
-    this.finalText =
-      typeof finalText === 'string' ? finalText : this.chunks.join('');
-    // Not started and nothing to say: the phase never happened, so the
-    // stream leaves no trace at all.
-    if (this.pendingStart !== null && this.finalText.length === 0) {
-      return this.finalText;
-    }
-    this.start();
-    this.trace.emit({
-      type: 'stream.end',
-      id: this.id,
-      finalText: this.finalText,
-    });
-    return this.finalText;
-  }
-}
-
-/** A source trace fact on its run aggregate. Streaming chunks remain transient. */
+/** A source trace fact on its run aggregate; a stream's events are live
+ *  only, never a row. */
 export function runEventDraft(
   runId: RunId,
   event: AgentEvent,
 ): NonStateDraft | null {
-  if (event.type === 'stream.chunk') return null;
-  return { ...event, aggregateId: runId };
+  switch (event.type) {
+    case 'stream.start':
+    case 'stream.chunk':
+    case 'stream.end':
+      return null;
+    default:
+      return { ...event, aggregateId: runId };
+  }
 }
 
 /**
@@ -289,36 +251,29 @@ export function runEventDraft(
  * A `stream.chunk` names only its stream, and a run streams more than its
  * answer: the model's thinking and what a running tool prints are chunks
  * too. This keeps the chunks of the streams that opened as a model response
- * and drops the rest. A response that arrives whole, with no chunks (a
- * background or non-streaming model call), comes out as its `stream.end`'s
- * final text. A model call that fails and is retried has already streamed
- * its partial answer; the retry's answer follows it.
+ * and drops the rest. A response read back after it streamed (`Run.events`
+ * of a run that has answered) arrives as one chunk of its text. A model
+ * call that fails and is retried has already streamed its partial answer;
+ * the retry's answer follows it.
  */
 export const responseText = <E, R>(
   events: Stream.Stream<AgentEvent, E, R>,
 ): Stream.Stream<string, E, R> =>
   events.pipe(
     Stream.mapAccum(
-      // Each open response stream, and whether it has streamed a chunk.
-      () => new Map<string, boolean>(),
-      (answers, event): readonly [Map<string, boolean>, readonly string[]] => {
+      // Each open response stream.
+      () => new Set<string>(),
+      (answers, event): readonly [Set<string>, readonly string[]] => {
         switch (event.type) {
           case 'stream.start':
             if (event.kind === MESSAGE_TYPES.MODEL_RESPONSE)
-              answers.set(event.id, false);
+              answers.add(event.id);
             return [answers, []];
           case 'stream.chunk':
-            if (!answers.has(event.id)) return [answers, []];
-            answers.set(event.id, true);
-            return [answers, [event.text]];
-          case 'stream.end': {
-            const streamed = answers.get(event.id);
+            return [answers, answers.has(event.id) ? [event.text] : []];
+          case 'stream.end':
             answers.delete(event.id);
-            return [
-              answers,
-              streamed === false && event.finalText ? [event.finalText] : [],
-            ];
-          }
+            return [answers, []];
           default:
             return [answers, []];
         }

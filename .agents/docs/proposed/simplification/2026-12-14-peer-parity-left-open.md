@@ -64,16 +64,23 @@ Left by these cuts, each a format change for a later step:
 - `tools.offered.modules` only feeds a resumed step held to its record;
   with no script replay that step could offer the current modules.
 
+## Landed after this run: the rest of step 2
+
+- **Stream markers and `response.finalized`.** A run stores no
+  `stream.start`, `stream.end` or `response.finalized` row: the display
+  read shows each committed `model.message` response as a `response` row
+  (`controllers/session/rowReader.ts#responseRow`), whose reasoning and
+  text fill the transcript rows their streams wrote live
+  (`responseStreamId`). The start, chunk and end are live only, carried on
+  the session's transient text. An attempt cut off mid-stream leaves
+  nothing stored, as in Codex.
+- **Debug log rows.** A diagnostic is `Effect.logDebug`, which the process
+  log takes, never a session row: `AgentTrace` has no `debug`, a `log` row's
+  level is never `debug`, and the verbose transcript setting that showed
+  debug rows is gone.
+
 ## Open: next steps of the storage plan
 
-- **Stream markers and `response.finalized`** (about −55 lines, four fewer
-  rows per attempt): the transcript's thinking and answer rows and the final
-  answer can be read from the committed `response` row in the display read
-  (`controllers/session/databaseLayer.ts#shown`), as tool cards and usage
-  rows already are. The start, chunk and end stay live-only. This is the rest
-  of step 2.
-- **Debug log rows**: send debug-level entries to the process log and keep
-  them out of the session store, as Codex and opencode do.
 - **Step 3**, approval requests in memory, and **step 4**, no record copying
   another, as the storage note plans them.
 - **`process.exit` folded into `run.end`** (about −15 lines): `RunEndSchema`

@@ -2,10 +2,9 @@
  * What a run answers and what it produced, read from the rows that record
  * them: its input (system text, activated skills, memory misses),
  * the files its calls read and edited and how many ran, its structured output,
- * and where its turn policy stands (the final-tool nudge, the finalized
- * answer). The row handlers in `runState.ts` and `turnRowHandlers.ts` set these
- * fields, so the loop reads them off the same state on the live path and on
- * resume. The consumed follow-up is here too, as its writers commit it; the
+ * and where its turn policy stands (the final-tool nudge). The row handlers
+ * in `runState.ts` and `turnRowHandlers.ts` set these fields, so the loop
+ * reads them off the same state on the live path and on resume. The consumed follow-up is here too, as its writers commit it; the
  * rules for which pending rows a run reads are the reader's
  * (`agent/followUp/FollowUpReader.ts`).
  */
@@ -31,17 +30,44 @@ import {
 } from '@shared/schemas';
 
 import { byId } from './runRows';
-import type { TurnResult } from '@texra-ai/llm';
 import type { RunHistoryDraft, RunInputDraft } from './runState';
 import type { PendingResponse } from './inFlight';
 
+/** A turn's parts as the package's turn and its stored copy both carry
+ *  them. */
+interface TurnParts {
+  readonly content: readonly (
+    | {
+        readonly kind: 'message';
+        readonly content: readonly { readonly text: string }[];
+      }
+    | {
+        readonly kind: 'reasoning';
+        readonly summary: readonly { readonly text: string }[];
+        readonly content?: readonly { readonly text: string }[];
+      }
+    | { readonly kind: 'local-call' }
+  )[];
+}
+
 /** The text a completed model turn or assistant message contains, in order. */
-export const turnText = (turn: Pick<TurnResult, 'content'>): string =>
+export const turnText = (turn: TurnParts): string =>
   turn.content
     .flatMap((part) =>
       part.kind === 'message' ? part.content.map((piece) => piece.text) : [],
     )
     .join('');
+
+/** The reasoning a completed model turn shows, its content or else its
+ *  summary, one part to a line. */
+export const turnReasoning = (turn: TurnParts): string =>
+  turn.content
+    .flatMap((part) =>
+      part.kind === 'reasoning'
+        ? (part.content ?? part.summary).map((piece) => piece.text)
+        : [],
+    )
+    .join('\n');
 
 /** The key of a call among a run's calls: its id within the response that
  *  issued it, as a provider reuses call ids across responses. */
@@ -73,8 +99,6 @@ export type RunFacts = {
     readonly turn: number;
     readonly owed: boolean;
   } | null;
-  /** The latest response's answer was finalized for display. */
-  readonly answerFinalized: boolean;
   /** The replacements the agent asked for with its `context` tool, each
    *  waiting for the next request boundary, where its `context.edit`
    *  (cause `edit`) takes it off: highest range first, so none applied
@@ -102,7 +126,6 @@ export const NO_FACTS: RunFacts = Object.freeze({
   structured: null,
   handedDown: null,
   finalTool: null,
-  answerFinalized: false,
   contextEdits: Object.freeze([]),
   calls: Object.freeze<RunFacts['calls']>(byId([])),
 });

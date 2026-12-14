@@ -27,6 +27,7 @@ import {
   type DisplayRow,
   type ExistenceReconciliation,
   type SessionViewInput,
+  type StreamKind,
   type TextChunk,
   type TranscriptSubscription,
 } from '@shared/schemas';
@@ -36,10 +37,7 @@ import {
   type CommittedBatch,
 } from '@shared/session/sessionEvents';
 import { SessionInputs } from '@shared/session/sessionInputs';
-import { Settings } from '@shared/config/settings';
 import { LISTED_KINDS } from './projections';
-import { SessionWorkspace } from './sessionWorkspace';
-import { DEBUG_MODE_SETTING } from '@shared/state/stateSettings';
 
 /**
  * What this process knows that the events cannot say: the runs a launch
@@ -62,10 +60,14 @@ export class LocalRuntimeSource extends Context.Service<
 }
 
 /** An immutable append and its preceding text, shared by successive reads. */
-interface InflightTextChunk {
+export interface InflightTextChunk {
   readonly previous: InflightTextChunk | undefined;
   readonly text: string;
   readonly length: number;
+  /** A model's stream: what its row shows; a card's output has none. */
+  readonly kind?: StreamKind;
+  /** The stream ended with nothing to fill its row (`stream.end`). */
+  readonly ended?: true;
 }
 
 /** Each run's streaming rows, by row id, each at its current chunk tail. */
@@ -144,7 +146,6 @@ const requiredRead = <A>(
 export const readReplay = Effect.fnUntraced(function* (
   log: Context.Service.Shape<typeof Database>,
   read: {
-    readonly debug: boolean;
     readonly runsHere: readonly RunId[];
     readonly subscriptions: readonly TranscriptSubscription[];
   },
@@ -160,30 +161,20 @@ export const sessionInputsLayer = Layer.effect(
     const events = yield* SessionEvents;
     const local = yield* LocalRuntimeSource;
     const text = yield* TextChunkSource;
-    const roots = yield* SessionWorkspace;
     return {
-      read: ({ aggregates, cursor: fromCommit, debug: previousDebug }) =>
+      read: ({ aggregates, cursor: fromCommit }) =>
         Stream.unwrap(
           Effect.gen(function* () {
-            const debug = roots.config
-              ? Settings.getConfig(roots.config, DEBUG_MODE_SETTING)
-              : false;
-            const reset = debug !== previousDebug;
-            const effectiveAggregates = reset
-              ? aggregates.map((entry) => ({ ...entry, fromSeq: 0 }))
-              : aggregates;
-            const effectiveCommit = reset ? 0 : fromCommit;
             // Both before the head is read: every batch past it reaches
             // them, one to wake this reader, one to take the batches from.
             const wake = yield* events.subscribe;
             const batches = yield* events.subscribe;
             const head = events.head();
-            const anchor = effectiveCommit === 0 ? head : effectiveCommit;
+            const anchor = fromCommit === 0 ? head : fromCommit;
             const initiallyHere = yield* SubscriptionRef.get(local.ref);
             const replay = yield* readReplay(log, {
-              debug,
               runsHere: initiallyHere,
-              subscriptions: effectiveAggregates,
+              subscriptions: aggregates,
             });
             const subscribed = new Set(aggregates.map(({ id }) => id));
             /** What this view reads of a committed row: a listing kind of
@@ -344,7 +335,7 @@ export const sessionInputsLayer = Layer.effect(
 
 /** The text each row gained since `held`, this reader's captured tail:
  *  only the appends since it, or the whole row when a replacement row
- *  started a new chain. */
+ *  started a new chain; with a stream's kind, and its end once it ended. */
 function textChunks(
   held: InflightText,
   next: InflightText,
@@ -358,14 +349,17 @@ function textChunks(
       const tail = heldRows?.get(rowId);
       if (value === tail) continue;
       const { from, text } = textSince(value, tail);
-      if (value.length <= from) continue;
+      const { length: to, kind, ended } = value;
+      if (to === 0 || (to <= from && ended === undefined)) continue;
       chunks.push({
         _tag: 'chunk',
         runId,
         rowId,
         from,
-        to: value.length,
+        to,
         text,
+        ...(kind === undefined ? {} : { kind }),
+        ...(ended === undefined ? {} : { ended }),
       });
     }
   }

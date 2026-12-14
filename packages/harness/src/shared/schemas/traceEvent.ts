@@ -3,7 +3,12 @@
 import { Schema } from 'effect';
 
 import { ContextStateDataSchema } from './contextManagement';
-import { LogLevelSchema, LogMessageTypeSchema, StreamKindSchema } from './log';
+import {
+  LogMessageTypeSchema,
+  LogRowLevelSchema,
+  MESSAGE_TYPES,
+  type StreamKind,
+} from './log';
 import {
   ToolCallStatusSchema,
   ToolCardEndSchema,
@@ -31,14 +36,14 @@ const ProcessOutputStreamSchema = Schema.Literals(['stdout', 'stderr']);
 export type ProcessOutputStream = typeof ProcessOutputStreamSchema.Type;
 
 const ResponseCutSchema = Schema.Literals(['length', 'content-filter']);
-/** The limit that ended an answer early: the model's output budget
+/** The limit that ended a response early: the model's output budget
  *  (`length`), or the provider's content filter. */
 export type ResponseCut = typeof ResponseCutSchema.Type;
 
 /** Durable transcript vocabulary; session events extend each case. */
 export const TraceRowFieldsSchema = Schema.Union([
   trace('log', {
-    level: LogLevelSchema,
+    level: LogRowLevelSchema,
     message: Schema.String,
     data: Schema.optional(Schema.Json),
     messageType: Schema.optional(LogMessageTypeSchema),
@@ -105,35 +110,53 @@ export const TraceRowFieldsSchema = Schema.Union([
     inputTokens: ContextStateDataSchema.fields.inputTokens,
     contextWindow: ContextStateDataSchema.fields.contextWindow,
   }),
-  trace('stream.start', {
-    id: Schema.String,
-    kind: StreamKindSchema,
-  }),
-  trace('stream.end', {
-    id: Schema.String,
-    finalText: Schema.optional(Schema.String),
-  }),
-  /** The answer shown as final for a text-only response, written once per
-   *  turn as a row of the run's history (`finalizedRows`). The response's
-   *  MODEL_RESPONSE stream carries the provider's chunks, so a reader closes
-   *  that stream's row with this text rather than assume the two match.
-   *  `cut` names the limit that ended it early: the model's output budget,
-   *  or the provider's content filter. */
-  trace('response.finalized', {
-    text: Schema.String,
-    cut: Schema.optional(ResponseCutSchema),
-  }),
 ]);
 
 export type TraceRowFields = typeof TraceRowFieldsSchema.Type;
 
-const TRANSCRIPT_EVENT_TYPES = new Set<string>(
-  TraceRowFieldsSchema.members.map((schema) => schema.fields.type.literal),
-);
+/**
+ * A model's response as a transcript shows it, which no row stores: a
+ * display read shows each `model.message` response that has reasoning or
+ * text as this row (`responseRow`). Each part fills the transcript row its
+ * stream wrote live ({@link responseStreamId}), or opens it when nothing
+ * streamed; `cut` names the limit that ended the response early.
+ */
+export const ResponseRowFieldsSchema = trace('response', {
+  responseId: Schema.String,
+  reasoning: Schema.optional(Schema.String),
+  text: Schema.optional(Schema.String),
+  cut: Schema.optional(ResponseCutSchema),
+});
 
-/** Trace rows the transcript projection reads, listing cases included. */
+/** The transcript row a response's `kind` stream writes: its stream's id
+ *  live, and the row its response row fills once committed. */
+export const responseStreamId = (responseId: string, kind: StreamKind) =>
+  `${responseId}/${kind}`;
+
+/** A response row's parts, each with the stream kind that carried it. */
+export const responseParts = ({
+  reasoning,
+  text,
+}: typeof ResponseRowFieldsSchema.Type) =>
+  [
+    [MESSAGE_TYPES.THINKING, reasoning],
+    [MESSAGE_TYPES.MODEL_RESPONSE, text],
+  ] as const;
+
+/** What the transcript projection reads: the trace rows, listing cases
+ *  included, and the response a display read shows. */
+export type TranscriptEvent =
+  | TraceRowFields
+  | typeof ResponseRowFieldsSchema.Type;
+
+const TRANSCRIPT_EVENT_TYPES = new Set<string>([
+  ...TraceRowFieldsSchema.members.map((schema) => schema.fields.type.literal),
+  ResponseRowFieldsSchema.fields.type.literal,
+]);
+
+/** Rows the transcript projection reads ({@link TranscriptEvent}). */
 export function isTranscriptEvent<T extends { type: string }>(
   event: T,
-): event is Extract<T, { type: TraceRowFields['type'] }> {
+): event is Extract<T, { type: TranscriptEvent['type'] }> {
   return TRANSCRIPT_EVENT_TYPES.has(event.type);
 }

@@ -7,7 +7,6 @@
  */
 import { Result } from 'effect';
 import type { ResolvedTools } from '@agent/runtime/agentToolResolution';
-import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { safeParseJson } from '@common/parsing/safeParseJson';
 import type { DispatchFacts } from '@shared/schemas';
 import type { HistoryMessage } from '@shared/session/historyTurns';
@@ -37,19 +36,10 @@ export function localCallsOf(
  * object; bytes that are not JSON stay a string the tool's own schema will
  * refuse with a diagnostic the model can act on.
  */
-export function parseCallArguments(
-  call: LocalCall,
-  logger: Pick<AgentTrace, 'debug'>,
-): unknown {
+export function parseCallArguments(call: LocalCall): unknown {
   if (call.argumentsText.trim() === '') return {};
   const parsed = safeParseJson(call.argumentsText);
-  if (Result.isFailure(parsed)) {
-    logger.debug(
-      `Tool call ${call.callId}: Failed to parse input as JSON, using raw string`,
-    );
-    return call.argumentsText;
-  }
-  return parsed.success;
+  return Result.isFailure(parsed) ? call.argumentsText : parsed.success;
 }
 
 /**

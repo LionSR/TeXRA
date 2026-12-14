@@ -12,6 +12,7 @@ import {
   DisplayRowSchema,
   type DisplayRow,
 } from './sessionEvent';
+import { StreamKindSchema } from './log';
 import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
 /**
@@ -29,7 +30,9 @@ const EventInputSchema = Schema.TaggedStruct('event', {
  * The view ignores a chunk whose `to` is not past the text it holds,
  * otherwise truncates at `from` and appends, so a redelivery in any order is
  * a no-op, a `from: 0` chunk replaces the row, and two adjacent chunks merge
- * into one exactly. Never durable, never a seq.
+ * into one exactly. A model's stream names its `kind`, which opens its row,
+ * and `ended` once it ended with nothing to fill that row, which closes it
+ * on the text it holds. Never durable, never a seq.
  */
 const TextChunkSchema = Schema.TaggedStruct('chunk', {
   runId: RunIdSchema,
@@ -37,6 +40,8 @@ const TextChunkSchema = Schema.TaggedStruct('chunk', {
   from: NonNegativeIntSchema,
   to: PositiveIntSchema,
   text: Schema.String,
+  kind: Schema.optional(StreamKindSchema),
+  ended: Schema.optional(Schema.Literal(true)),
 });
 export type TextChunk = typeof TextChunkSchema.Type;
 
@@ -69,7 +74,6 @@ export type TranscriptSubscription =
 /** Where a view resumes reading. Each transcript has its own sequence
  *  position, independent of the session's commit cursor. */
 export const SessionSubscriptionSchema = Schema.Struct({
-  debug: Schema.Boolean,
   cursor: CommitOrdinalSchema,
   aggregates: Schema.Array(TranscriptSubscriptionSchema),
 });
@@ -92,7 +96,6 @@ export type ExistenceReconciliation =
 export const SessionViewInputSchema = Schema.Union([
   EventInputSchema,
   TextChunkSchema,
-  Schema.TaggedStruct('debug', { enabled: Schema.Boolean }),
   /** What this process knows that the rows cannot say: the runs a launch
    *  here holds, written by the session's run registry. A run that has not
    *  ended and is not among them is interrupted. */
@@ -114,15 +117,14 @@ export const SessionViewInputSchema = Schema.Union([
 export type SessionViewInput = typeof SessionViewInputSchema.Type;
 
 /**
- * A cold read as the view's inputs, in the reader's order: the debug
- * policy; the local snapshot, before the rows it describes (a run applied
+ * A cold read as the view's inputs, in the reader's order: the local
+ * snapshot, before the rows it describes (a run applied
  * before it reads as held by nothing, and the transcript rows an unheld run
  * finishes stay finished once it is known held); the listing; the
  * subscription set; the subscribed aggregates' rows; and the marker. The live
  * reader and an exported trace both answer a subscribe with it.
  */
 export function replayInputs(read: {
-  readonly debug: boolean;
   readonly runsHere: readonly RunId[];
   readonly listing: readonly DisplayRow[];
   readonly subscriptions: readonly TranscriptSubscription[];
@@ -133,7 +135,6 @@ export function replayInputs(read: {
   >['existence'];
 }): SessionViewInput[] {
   return [
-    { _tag: 'debug', enabled: read.debug },
     { _tag: 'local', runsHere: read.runsHere },
     ...read.listing.map((event) => ({
       _tag: 'event' as const,

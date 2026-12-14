@@ -4,7 +4,8 @@
  * Discriminated-event channel for an agent run. Every {@link AgentEvent}
  * reaches the sink the trace was built with ({@link AgentTraceSink}). Every
  * other method on this interface is sugar over `emit()` so the trace channel
- * remains a single source of truth.
+ * remains a single source of truth. A diagnostic is no event: it is
+ * `Effect.logDebug`, which the process log takes.
  *
  * App-specific helpers (`logSdkError`, `logUserMessage`, …) are plain
  * functions in `traceLogs.ts` that operate on this interface — there is no
@@ -24,16 +25,17 @@ import type { AgentEvent } from '@shared/session/agentEvent';
  *  the trace until the trace closes. */
 export type AgentTraceSink = (event: AgentEvent) => void;
 
-/** Handle returned by `openStream` — append chunks then finalize. */
+/** Handle returned by `openStream`: the stream's text, live only. */
 export interface StreamHandle {
-  readonly id: string;
-  /** Append a chunk of text; emits `stream.chunk`. */
+  /** Append text (`stream.chunk`); the first non-empty text opens the
+   *  stream (`stream.start`). */
   append(text: string): void;
   /**
-   * Close the stream and emit its complete text in `stream.end`. Idempotent.
-   * Returns that text to the caller as well.
+   * End the stream when nothing will fill its row (`stream.end`): its row
+   * closes on the text it streamed. A stream that had no text emits
+   * nothing. Idempotent.
    */
-  finalize(finalText?: string): string;
+  end(): void;
 }
 
 /**
@@ -66,7 +68,6 @@ export interface AgentTrace {
   emit(event: AgentEvent): void;
 
   // ─── Plain logging (sugar over emit) ────────────────────────────────
-  debug(message: string, options?: LogOptions): void;
   info(message: string, options?: LogOptions): void;
   warn(message: string, options?: LogOptions): void;
   error(message: string, options?: LogOptions): void;
@@ -75,14 +76,15 @@ export interface AgentTrace {
 
   // ─── Stream handles ─────────────────────────────────────────────────
   /**
-   * Open a streaming message. Its `stream.start` waits for the first
-   * non-empty chunk (or a finalize that carries text): subscribers read
-   * `stream.start` as "this phase began" (a thinking stream drives a "model
-   * is thinking" indicator), so a stream opened at request setup announces
-   * no phase that never happens. A stream that ends without content emits
-   * nothing at all.
+   * Open a live stream on the transcript row `id`: a model's thinking or its
+   * answer. Nothing of it is stored; what a run keeps of a model's text is
+   * its response row, which fills the same row (`responseStreamId`). Its
+   * `stream.start` waits for the first non-empty chunk: subscribers read
+   * it as "this phase began" (a thinking stream drives a "model is
+   * thinking" indicator), so a stream opened at request setup announces no
+   * phase that never happens.
    */
-  openStream(kind: StreamKind): StreamHandle;
+  openStream(kind: StreamKind, id: string): StreamHandle;
   /**
    * Open a tool call's card with its first log (`tool.start`). A log whose
    * status is already terminal opens and closes the card at once; one without

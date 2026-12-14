@@ -902,7 +902,6 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   step: StepTools,
 ): Effect.fn.Return<RunState, InvokeError, AgentRun | AgentRunServices> {
   const run = yield* AgentRun;
-  const { logger } = run;
   const initial = yield* cell.current;
   const pending = initial.pendingResponse;
   if (pending === null) return initial;
@@ -921,7 +920,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   const inputOf = new Map(
     localCallsOf(pending.assistant.content).map((call) => [
       call.callId,
-      parseCallArguments(call, logger),
+      parseCallArguments(call),
     ]),
   );
   // One call of the response, with the door its guest's calls go through.

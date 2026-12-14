@@ -17,6 +17,7 @@
 import { Cause, Effect, Exit, ScopedRef } from 'effect';
 
 import { startCompactionActivity } from '@agent/trace/traceLogs';
+import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { Settings } from '@shared/config/settings';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
@@ -35,6 +36,8 @@ import {
 } from './contextTokens';
 import { ModelInvoker } from '../ModelInvoker';
 import { MODEL_COMPACTION_THRESHOLD_SETTING } from '@shared/state/stateSettings';
+
+const CHANNEL = 'compaction';
 
 /** Prepended to a summary applied back into the conversation as a user
  *  message, so the model tells it from what the user wrote: the same
@@ -217,9 +220,10 @@ const compact = Effect.fn('compaction.compact')(function* (
   // one long message (a file read whole) is worth its summary. A `/compact`
   // or an overflow of a prompt and its reply has nothing to summarize.
   if (trigger === 'context-limit' ? to === from : to - from <= 2) {
-    if (trigger !== 'context-limit') {
-      logger.debug('Conversation too short for compaction, skipping');
-    }
+    if (trigger !== 'context-limit')
+      yield* Effect.logDebug(
+        'Conversation too short for compaction, skipping',
+      ).pipe(withLogChannel(CHANNEL));
     return yield* cell.current; // nothing landed
   }
   // The summarizer reads the summaries the view keeps, for what came
@@ -227,16 +231,21 @@ const compact = Effect.fn('compaction.compact')(function* (
   const conversation = state.messages.slice(0, to);
   const contextWindow = bound.config.contextWindow;
   const tokensBefore = contextTokens(state);
-  logger.debug(`Compacting conversation (${TRIGGER_DEBUG[trigger]})`, {
-    data: {
-      inputTokens: tokensBefore,
-      utilizationPercent: roundedUtilizationPercent(
-        tokensBefore,
+  yield* Effect.logDebug(
+    `Compacting conversation (${TRIGGER_DEBUG[trigger]})`,
+  ).pipe(
+    Effect.annotateLogs({
+      data: {
+        inputTokens: tokensBefore,
+        utilizationPercent: roundedUtilizationPercent(
+          tokensBefore,
+          contextWindow,
+        ),
         contextWindow,
-      ),
-      contextWindow,
-    },
-  });
+      },
+    }),
+    withLogChannel(CHANNEL),
+  );
   const activity = startCompactionActivity(logger);
   // Its output fits what its input leaves of the window (`outputBudget`), up
   // to the model's whole limit: the summary sends no tools, so it is sized

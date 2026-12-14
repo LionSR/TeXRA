@@ -47,7 +47,11 @@ import {
   ToolResultPayloadSchema,
 } from './runHistoryEvent';
 import { ContextBlobSchema, ToolsOfferedPayloadSchema } from './offeredTools';
-import { CardStageIdSchema, TraceRowFieldsSchema } from './traceEvent';
+import {
+  CardStageIdSchema,
+  ResponseRowFieldsSchema,
+  TraceRowFieldsSchema,
+} from './traceEvent';
 import {
   NonNegativeIntSchema,
   PositiveFiniteSchema,
@@ -345,8 +349,9 @@ export const SessionRowDraftSchema = Schema.Union([
 ]);
 /** Every member of a draft union with the envelope columns added. */
 const withEnvelope = Tuple.map(Schema.fieldsAssign(envelope));
-/** A displayable row as read from the store: a display case with its
- *  envelope columns. */
+/** A displayable row as a display read shows it: a display case with its
+ *  envelope columns, or a model's response on its `model.message` row's
+ *  envelope, which no row stores. */
 export const DisplayRowSchema = Schema.Union([
   RunStartEventSchema.mapFields(Struct.assign(envelope)),
   RunRemovedEventSchema.mapFields(Struct.assign(envelope)),
@@ -356,6 +361,7 @@ export const DisplayRowSchema = Schema.Union([
     Struct.assign({ ...envelope, unavailable: Schema.optional(Schema.String) }),
   ),
   ...DisplayRowDraftSchema.mapMembers(withEnvelope).members,
+  onRunAggregate(ResponseRowFieldsSchema).mapFields(Struct.assign(envelope)),
 ]);
 /** A displayable row as read (`DisplayRowSchema`). */
 export type DisplayRow = typeof DisplayRowSchema.Type;
@@ -397,7 +403,7 @@ interface AggregateEdges {
   readonly closes: boolean;
 }
 
-export function edgesOf(draft: SessionRowDraft): AggregateEdges {
+export function edgesOf(draft: SessionRowDraft | SessionRow): AggregateEdges {
   switch (draft.type) {
     case 'run.start':
       return {
@@ -422,9 +428,6 @@ export function edgesOf(draft: SessionRowDraft): AggregateEdges {
     case 'tool.end':
     case 'usage':
     case 'context.state':
-    case 'stream.start':
-    case 'stream.end':
-    case 'response.finalized':
     case 'process.output':
     case 'run.report':
     case 'process.exit':
@@ -437,6 +440,7 @@ export function edgesOf(draft: SessionRowDraft): AggregateEdges {
     case 'tools.offered':
     case 'context.blob':
     case 'plugin.fact':
+    case 'response':
       return { parent: null, closes: false };
   }
 }
@@ -530,9 +534,9 @@ export function pricedUsage(event: SessionRow): TokenUsageStats | null {
   return priced ?? null;
 }
 
-/** Every `AgentEvent` case but the chunk: each is stored as a row of its run. */
+/** Every `AgentEvent` case but a stream's: each is stored as a row of its run. */
 // prettier-ignore
-export const TRACE_ROW_TYPES = Object.freeze(['log', 'process.output', 'tool.start', 'tool.end', 'usage', 'context.state', 'stream.start', 'stream.end'] as const satisfies readonly DisplayRow['type'][]);
+export const TRACE_ROW_TYPES = Object.freeze(['log', 'process.output', 'tool.start', 'tool.end', 'usage', 'context.state'] as const satisfies readonly DisplayRow['type'][]);
 
 export const DISPLAY_ROW_TYPES: readonly string[] = Object.freeze(
   DisplaySessionEventDraftSchema.members.map(

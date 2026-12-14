@@ -10,7 +10,7 @@
  * from the rest: bump a kind's version when an older build's row would read
  * wrong, and delete a kind outright. Nothing converts a stored row.
  */
-import type { SessionRowDraft } from './sessionEvent';
+import type { SessionRow, SessionRowDraft } from './sessionEvent';
 
 interface RowKind {
   /** The version this build writes and reads. */
@@ -80,15 +80,12 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v2: no `fileList` message; a script delivery's files are paths.
     // v3: no `toolUse` message; a tool card is its call's rows.
     // v4: a user message marks a script delivery, not its summary.
+    // No level is `debug`: an earlier build's debug row does not decode.
     log: Object.freeze({ version: 4, listing: 'none' }),
     'tool.start': Object.freeze({ ...V1, listing: 'none' }),
     'tool.end': Object.freeze({ ...V1, listing: 'none' }),
     usage: Object.freeze({ ...V1, listing: 'none' }),
     'context.state': Object.freeze({ ...V1, listing: 'own' }),
-    // v2: a stream is a model's thinking or its answer.
-    'stream.start': Object.freeze({ version: 2, listing: 'none' }),
-    'stream.end': Object.freeze({ ...V1, listing: 'none' }),
-    'response.finalized': Object.freeze({ ...V1, listing: 'none' }),
     // v2: a report is its text, never null.
     'run.report': Object.freeze({ version: 2, listing: 'own' }),
     'process.output': Object.freeze({ ...V1, listing: 'none' }),
@@ -125,13 +122,15 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
 
 /**
  * The listing type the session view keys `latest` by, from the kind's listing
- * class, or null for a kind the listing leaves out. `plugin.fact` holds several
+ * class, or null for a kind the listing leaves out, and for a response a
+ * display read shows, which no row stores. `plugin.fact` holds several
  * kinds on one type, so it is read grouped by kind as well (`listingKeyOf`,
  * `Database`).
  */
 export function listingTypeOf(
-  event: Pick<SessionRowDraft, 'type'>,
+  event: Pick<SessionRowDraft | SessionRow, 'type'>,
 ): string | null {
+  if (event.type === 'response') return null;
   const { listing } = ROW_KINDS[event.type];
   if (listing === 'none') return null;
   return listing === 'own' ? event.type : listing;

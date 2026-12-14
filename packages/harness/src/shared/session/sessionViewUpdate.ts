@@ -127,13 +127,6 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
 
 function applyInput(u: Update, input: SessionViewInput): boolean {
   switch (input._tag) {
-    case 'debug':
-      // A new verbosity rebuilds the view from the replay that follows.
-      if (u.view.debug === input.enabled) return false;
-      u.view = emptySessionView(input.enabled);
-      u.state = emptySessionState();
-      u.affected.clear();
-      return true;
     case 'event':
       if (input.read === 'listing') {
         u.state.listed.add(input.event.aggregateId);
@@ -305,7 +298,6 @@ function transcriptWork(u: Update, run: RunView): TranscriptWork {
   return {
     ix: work.transcript,
     owned: u.owned,
-    debug: u.view.debug,
     runLabels: u.view.runs,
     interrupted: turnIsOver(run),
   };
@@ -576,13 +568,16 @@ function withTranscript(
 }
 
 /** Apply one live chunk to its run's transcript; a chunk for a run the view
- *  does not hold is dropped. Returns whether the chunk changed anything. */
+ *  does not hold is dropped. A row it opens stands at the run's latest
+ *  time until its response gives it its own. Returns whether the chunk
+ *  changed anything. */
 function applyTextChunk(u: Update, chunk: TextChunk): boolean {
   const run = u.view.runs.get(chunk.runId);
   if (!run) return false;
-  const applied = applyLiveText(run.transcript, transcriptWork(u, run), chunk);
+  const work = transcriptWork(u, run);
+  const applied = applyLiveText(run.transcript, work, chunk, run.lastTimestamp);
   if (applied.outcome === 'repainted')
-    setRun(u, { ...run, transcript: applied.transcript });
+    setRun(u, withTranscript(work, run, applied.transcript));
   return applied.outcome !== 'ignored';
 }
 
@@ -605,9 +600,7 @@ function applyRunEvent(
     case 'process.output':
     case 'tool.start':
     case 'tool.end':
-    case 'stream.start':
-    case 'stream.end':
-    case 'response.finalized':
+    case 'response':
     case 'run.start':
     case 'approval.policy':
     case 'run.removed':

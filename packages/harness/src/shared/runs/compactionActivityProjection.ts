@@ -5,7 +5,7 @@ import {
   MESSAGE_TYPES,
   type CompactionActivityData,
   type CompactionActivityOutcome,
-  type TraceRowFields,
+  type TranscriptEvent,
 } from '@shared/schemas';
 
 /** Where a compaction stands: running, its outcome, or interrupted when
@@ -101,7 +101,7 @@ function interruptRunningBlocks(
  */
 export function applyCompactionActivityEvent(
   projection: CompactionActivityProjection,
-  event: TraceRowFields,
+  event: TranscriptEvent,
   position: number,
   at: number,
 ): readonly number[] {
