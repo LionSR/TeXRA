@@ -62,18 +62,20 @@ export const OpenPdfTool = defineTool({
       path.isAbsolute(input.path) && isPathWithin(runDirectory, input.path)
         ? normalizeFilePath(path.relative(runDirectory, input.path))
         : '';
-    const location: FileLocation = runRelative
-      ? {
-          kind: 'runStorage',
-          absolutePath: input.path,
-          relativePath: runRelative,
-          runId,
-        }
-      : pathToLocationIn(
-          env.roots.workspace,
-          (yield* resolveToolPath(env, input.path)).absolute,
-        );
-    const displayPath = fileLocationDisplayPath(location);
+    const resolved = runRelative
+      ? undefined
+      : yield* resolveToolPath(env, input.path);
+    const location: FileLocation =
+      resolved === undefined
+        ? {
+            kind: 'runStorage',
+            absolutePath: input.path,
+            relativePath: runRelative,
+            runId,
+          }
+        : pathToLocationIn(env.roots.workspace, resolved.absolute);
+    // A tool path is named as the file tools name it.
+    const displayPath = resolved?.display ?? fileLocationDisplayPath(location);
 
     if (!hasExtension(location.absolutePath, '.pdf')) {
       return yield* new ToolError(
