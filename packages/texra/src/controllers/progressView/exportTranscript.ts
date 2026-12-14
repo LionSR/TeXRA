@@ -6,19 +6,21 @@
 
 // Node imports
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // Third-party imports
-import { Effect, type FileSystem, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
 // Local imports - export presentation
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import type { Dialogs, HostFailed } from '@texra/hosts/uiHosts';
+import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
+import type { HostVerb } from '@texra/controllers/session/hostCallFailure';
 import type { RunId } from '@texra-ai/worldline/schemas';
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import type { writeTranscript } from './ChatExportController';
 
-type TranscriptExportFormat = Parameters<typeof writeTranscript>[1];
+export type TranscriptExportFormat = Parameters<typeof writeTranscript>[1];
 
 /**
  * A step of the transcript export could not be carried out: the writer's
@@ -37,26 +39,18 @@ export class TranscriptExportFailed extends Schema.TaggedError<TranscriptExportF
   },
 ) {}
 
-export type TranscriptExportOpenKind = 'text' | 'pdf' | 'external';
-
-/** What a host does for a transcript export: ask for a format and open
- *  what was written, over the export's own filesystem. */
-export interface TranscriptExportHost {
+type TranscriptExportPorts = Parameters<typeof writeTranscript>[2] & {
   /** A cancelled format picker answers `undefined`. */
   readonly pickFormat: Effect.Effect<
     TranscriptExportFormat | undefined,
     HostFailed
   >;
-  openPath(
-    filePath: string,
-    kind: TranscriptExportOpenKind,
-  ): Effect.Effect<void, HostFailed, FileSystem.FileSystem>;
-}
-
-type TranscriptExportPorts = Parameters<typeof writeTranscript>[2] &
-  TranscriptExportHost & {
-    notify: Dialogs['notify'];
-  };
+  /** A written file, in the window's viewer for it. */
+  readonly openPath: (filePath: string) => HostVerb<void>;
+  /** A written page, in the browser. */
+  readonly openExternal: ExternalOpener['openExternal'];
+  readonly notify: Dialogs['notify'];
+};
 
 /** Ask for a format, write the export, and open it using the host's viewer. */
 export const exportRunTranscript = Effect.fn('exportRunTranscript')(function* (
@@ -75,10 +69,10 @@ export const exportRunTranscript = Effect.fn('exportRunTranscript')(function* (
   });
   const result = yield* writer.writeTranscript(runId, format, ports);
   if (result.format !== 'tex') {
-    yield* ports.openPath(
-      result.absolutePath,
-      result.format === 'html' ? 'external' : 'text',
-    );
+    // A page opens in the browser; the other formats are files to read.
+    yield* result.format === 'html'
+      ? ports.openExternal(pathToFileURL(result.absolutePath).href)
+      : ports.openPath(result.absolutePath);
     yield* ports.notify(
       'info',
       TRANSCRIPT_EXPORT_COPY.exported(path.basename(result.storagePath)),
@@ -86,7 +80,7 @@ export const exportRunTranscript = Effect.fn('exportRunTranscript')(function* (
     return;
   }
   if (result.pdfPath) {
-    yield* ports.openPath(result.pdfPath, 'pdf');
+    yield* ports.openPath(result.pdfPath);
     yield* ports.notify(
       'info',
       TRANSCRIPT_EXPORT_COPY.compiled(path.basename(result.pdfPath)),
@@ -103,6 +97,6 @@ export const exportRunTranscript = Effect.fn('exportRunTranscript')(function* (
       withLogChannel('ExportTranscript'),
     );
   }
-  yield* ports.openPath(result.absolutePath, 'text');
+  yield* ports.openPath(result.absolutePath);
   yield* ports.notify('warning', TRANSCRIPT_EXPORT_COPY.compileFailed);
 });

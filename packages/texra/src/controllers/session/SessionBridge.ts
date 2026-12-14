@@ -58,7 +58,7 @@ import { serveOverMessages } from '@texra/shared/rpcOverMessages';
 import type { SessionSubscription } from '@texra-ai/worldline/transcript';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import {
-  isRequestRejection,
+  hostAnswer,
   type HostCommandFailure,
 } from '@texra/controllers/session/hostCallFailure';
 import { Internal, type BridgeError } from '@texra/shared/session/bridgeErrors';
@@ -80,8 +80,9 @@ interface SessionBridgeOptions {
   /** The host's capabilities, performed on the surface's behalf, as
    *  one program per request over the process services `attach` ran with.
    *  A handler cancels with `Cancelled` or refuses with `Unavailable` or
-   *  `Rejected`; anything else it fails or dies with is a defect, logged
-   *  here and answered `Internal`. The channel is
+   *  `Rejected`; a capability's `HostFailed` is answered as a rejection in
+   *  its words, and anything else it fails or dies with is a defect, logged
+   *  here and answered `Internal` (`hostAnswer`). The channel is
    *  {@link HostCommandFailure}: each host lifts a Promise-faced capability
    *  once, under the member's name, so every case fails with a tag and a
    *  bare rejection value can no longer reach this channel. */
@@ -294,11 +295,8 @@ export class SessionBridge {
         this.answer(
           port,
           handleHostCommand(request, port).pipe(
-            Effect.catch((error) =>
-              isRequestRejection(error)
-                ? Effect.fail(error)
-                : Effect.die(error),
-            ),
+            Effect.catch(hostAnswer),
+            withLogChannel(CHANNEL),
           ),
         ),
     };

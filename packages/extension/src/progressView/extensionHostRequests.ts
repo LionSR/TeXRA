@@ -10,8 +10,6 @@ import { Effect } from 'effect';
 
 import { type WorkspaceRoots } from '@texra-ai/worldline';
 import { type ProcessServices } from '@texra-ai/worldline/host';
-import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { setApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
@@ -19,7 +17,6 @@ import { createSampleProject } from '@commands/system/sampleProjectCommands';
 import { openGettingStarted } from '@commands/system/walkthroughCommands';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
-import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
 import { askNotice, vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { openFilesDialog, quickPick } from '@frontend/ui/dialogs';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
@@ -27,10 +24,8 @@ import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subs
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import type { HostFailed, NoticeLevel } from '@texra/hosts/uiHosts';
 
-import type { TranscriptExportOpenKind } from '@texra/controllers/progressView/exportTranscript';
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import {
-  hostFailed,
   hostFailure,
   type RequestRejection,
 } from '@texra/controllers/session/hostCallFailure';
@@ -38,8 +33,6 @@ import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 
 // Local file imports
 import { openFile } from './openFile';
-
-const CHANNEL = 'ExtensionHostRequests';
 
 export interface ExtensionHostRequestsOptions {
   readonly roots: WorkspaceRoots;
@@ -85,19 +78,12 @@ const openedFiles = Effect.sync(() =>
 );
 
 /** One of this extension's own command handlers, or a VS Code command, run
- *  in the handler's fiber: a typed failure or a defect is named and logged. */
+ *  in the handler's fiber, its failure named for the command. */
 function runHandler<A, E, R>(
   command: string,
   handler: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, HostFailed | RequestRejection, R> {
-  const log = (failure: unknown) =>
-    Effect.logError(`Command ${command} failed: ${toErrorMessage(failure)}`);
-  return handler.pipe(
-    Effect.mapError((cause) => hostFailure(command, cause)),
-    Effect.tapError(log),
-    Effect.tapDefect(log),
-    withLogChannel(CHANNEL),
-  );
+  return Effect.mapError(handler, (cause) => hostFailure(command, cause));
 }
 
 /** Reveal `fsPath` in the OS file manager, with the command's own result
@@ -110,30 +96,6 @@ function revealFileInOS(fsPath: string) {
     ),
   );
 }
-
-/** The export's open verb. The editor APIs behind it are thenables, so this
- *  is where they are lifted -- once, at the host boundary. */
-const openExportPath = (
-  filePath: string,
-  kind: TranscriptExportOpenKind,
-): Effect.Effect<void, HostFailed> => {
-  const failed = (cause: unknown) => hostFailed('openPath', cause);
-  const uri = vscode.Uri.file(filePath);
-  if (kind === 'external') {
-    // The opener also fails when VS Code declines the file.
-    return vscodeOpener.openExternal(uri.toString());
-  }
-  if (kind === 'pdf') {
-    return executeVscodeCommand('vscode.open', uri).pipe(
-      Effect.asVoid,
-      Effect.mapError(failed),
-    );
-  }
-  return openFileInEditor(filePath).pipe(
-    Effect.asVoid,
-    Effect.mapError(failed),
-  );
-};
 
 /** This window's half of its `openGuiWindow`, for the view's scope: every
  *  verb mapped onto a VS Code command or an editor API. The verbs that act
@@ -192,13 +154,10 @@ export function createExtensionHostRequests(
       Effect.asVoid(runHandler(action, gettingStarted(action))),
     // Each command is named, so a failure carries a tag, never a rejection.
     openDirectory: revealFileInOS,
-    export: {
-      pickFormat: quickPick(TRANSCRIPT_EXPORT_COPY.formats, {
-        title: TRANSCRIPT_EXPORT_COPY.pick.title,
-        placeHolder: TRANSCRIPT_EXPORT_COPY.pick.prompt,
-        ignoreFocusOut: true,
-      }).pipe(Effect.map((choice) => choice?.format)),
-      openPath: openExportPath,
-    },
+    pickExportFormat: quickPick(TRANSCRIPT_EXPORT_COPY.formats, {
+      title: TRANSCRIPT_EXPORT_COPY.pick.title,
+      placeHolder: TRANSCRIPT_EXPORT_COPY.pick.prompt,
+      ignoreFocusOut: true,
+    }).pipe(Effect.map((choice) => choice?.format)),
   };
 }

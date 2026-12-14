@@ -39,7 +39,7 @@ import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import { imageChip } from '@texra/shared/utils/pastedImageName';
-import type { Dialogs, ExternalOpener } from '@texra/hosts/uiHosts';
+import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
 import {
   ToolEditApprovalController,
   type ToolEditApprovalHost,
@@ -54,7 +54,7 @@ import {
 } from '@texra/controllers/session/surfaceLaunch';
 import {
   exportRunTranscript,
-  type TranscriptExportHost,
+  type TranscriptExportFormat,
 } from '@texra/controllers/progressView/exportTranscript';
 import {
   ApiKeyPromptFailed,
@@ -91,7 +91,6 @@ import {
 import { openWindowSetup } from '@texra/controllers/onboarding/setupLaunch';
 import {
   hostFailure,
-  openLink,
   type HostCommandFailure,
   type HostVerb,
 } from '@texra/controllers/session/hostCallFailure';
@@ -152,8 +151,8 @@ export interface GuiWindowHost {
   setApiKey(
     provider?: ApiKeyProviderId,
   ): Effect.Effect<void, HostCommandFailure, Secrets>;
-  /** Open a web address in the browser. A failed open is answered, in the
-   *  body below, as a rejection naming the address. */
+  /** Open a web address in the browser. A failed open reaches the surface
+   *  as a rejection naming the address. */
   readonly openExternal: ExternalOpener['openExternal'];
   /** The welcome page's verbs a host performs. "Set an API key" is
    *  {@link GuiWindowHost.setApiKey}, the same verb the banner
@@ -201,8 +200,12 @@ export interface GuiWindowHost {
   };
   /** Show a directory in the host's file manager. */
   openDirectory(directory: string): HostVerb<void>;
-  /** The transcript export's format picker and opener. */
-  readonly export: TranscriptExportHost;
+  /** The transcript export's format picker; a cancelled pick answers
+   *  `undefined`. The export opens what it wrote with the verbs above. */
+  readonly pickExportFormat: Effect.Effect<
+    TranscriptExportFormat | undefined,
+    HostFailed
+  >;
 }
 
 interface GuiWindowPorts {
@@ -591,7 +594,9 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               reason: 'The run is no longer open.',
             });
           yield* exportRunTranscript(request.runId, {
-            ...host.export,
+            pickFormat: host.pickExportFormat,
+            openPath: (file) => host.openPath(file, undefined),
+            openExternal: host.openExternal,
             notify: host.notify,
             roots,
             session,
@@ -618,15 +623,14 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           });
           return done;
         case 'openKeyGuide':
-          yield* openLink(
-            host.openExternal,
+          yield* host.openExternal(
             texraGuideUrl('installation', 'setting-up-api-keys'),
           );
           return done;
         case 'openInstallGuide':
           // Every dependency the banner lists installs from the one guide
           // page.
-          yield* openLink(host.openExternal, texraGuideUrl('installation'));
+          yield* host.openExternal(texraGuideUrl('installation'));
           return done;
         case 'onboarding':
           switch (request.action) {
