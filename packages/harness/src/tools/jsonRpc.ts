@@ -1,11 +1,13 @@
 /**
- * JSON-RPC 2.0 over a byte stream and a byte sink, in LSP's
- * `Content-Length: <n>\r\n\r\n<json>` framing (a language server).
+ * JSON-RPC 2.0 over a byte stream and a byte sink, in the framing the peer's
+ * protocol names: LSP's `Content-Length: <n>\r\n\r\n<json>` (a language
+ * server) or one message a line (an Agent Client Protocol agent).
  *
  * Inbound bytes run through the frame decoder (`Stream.mapAccumEffect` over a
  * byte buffer) and are routed: responses complete the `Deferred` registered
  * per request id, notifications go to the owner's handler, and a request the
- * peer sends us is refused with JSON-RPC's method-not-found error. A request
+ * peer sends us is answered by the owner's `onRequest`, or refused with
+ * JSON-RPC's method-not-found error when the owner answers none. A request
  * whose caller is interrupted before its answer is cancelled on the peer
  * with LSP's `$/cancelRequest`. Outbound frames are queued to the sink by a
  * writer fiber. Both fibers live in the connection's scope.
@@ -76,7 +78,7 @@ class JsonRpcFrameError extends Schema.TaggedError<JsonRpcFrameError>()(
   { message: Schema.String },
 ) {}
 
-/** A JSON-RPC peer over LSP framing (`connectJsonRpcProcess`). */
+/** A JSON-RPC peer (`connectJsonRpcProcess`). */
 export interface JsonRpcConnection {
   /** Send a request and wait for its answer; fails with the peer's error
    *  or once the connection has closed. */
@@ -97,10 +99,20 @@ export interface JsonRpcConnectionOptions {
   readonly input: Stream.Stream<Uint8Array, Error>;
   /** The peer's input: bytes we encode. */
   readonly output: Sink.Sink<void, Uint8Array, never, Error>;
+  /** How the peer's protocol separates messages: LSP's `Content-Length`
+   *  header, or a line each. */
+  readonly framing: 'content-length' | 'lines';
   readonly onNotification: (
     method: string,
     params: unknown,
   ) => Effect.Effect<void>;
+  /** The answer to a request the peer sends; none refuses it as a method
+   *  nobody here serves. Read in the order the input arrives, so the next
+   *  message waits for it. */
+  readonly onRequest?: (
+    method: string,
+    params: unknown,
+  ) => Effect.Effect<Option.Option<unknown>>;
 }
 
 type PendingError = JsonRpcRequestError | JsonRpcConnectionDisposed;
@@ -148,7 +160,12 @@ type JsonRpcMessage = typeof JsonRpcBodySchema.Type;
 const CONTENT_LENGTH = /Content-Length:\s*(\d+)/i;
 const HEADER_END = '\r\n\r\n';
 
-function encodeFrame(message: object): Uint8Array {
+function encodeFrame(
+  message: object,
+  framing: JsonRpcConnectionOptions['framing'],
+): Uint8Array {
+  if (framing === 'lines')
+    return Buffer.from(`${JSON.stringify(message)}\n`, 'utf8');
   const body = Buffer.from(JSON.stringify(message), 'utf8');
   return Buffer.concat([
     Buffer.from(`Content-Length: ${body.length}${HEADER_END}`, 'ascii'),
@@ -261,7 +278,7 @@ export const makeJsonRpcConnection = Effect.fn('JsonRpc.make')(function* (
 
   /** Queue a frame; a frame offered after the queue ended is dropped. */
   const send = (message: object): Effect.Effect<void> =>
-    Effect.asVoid(Queue.offer(outbound, encodeFrame(message)));
+    Effect.asVoid(Queue.offer(outbound, encodeFrame(message, options.framing)));
 
   const takePending = (id: number) =>
     Ref.modify(state, (current) => {
@@ -304,14 +321,20 @@ export const makeJsonRpcConnection = Effect.fn('JsonRpc.make')(function* (
       return;
     }
     if (message.id != null) {
-      // A request from the peer: nothing here answers one.
+      const answer = options.onRequest
+        ? yield* options.onRequest(message.method, message.params)
+        : Option.none();
       yield* send({
         jsonrpc: '2.0',
         id: message.id,
-        error: {
-          code: METHOD_NOT_FOUND,
-          message: `Method not found: ${message.method}`,
-        },
+        ...(Option.isSome(answer)
+          ? { result: answer.value }
+          : {
+              error: {
+                code: METHOD_NOT_FOUND,
+                message: `Method not found: ${message.method}`,
+              },
+            }),
       });
       return;
     }
@@ -334,23 +357,33 @@ export const makeJsonRpcConnection = Effect.fn('JsonRpc.make')(function* (
       ),
     ),
   );
+  const messages: Stream.Stream<JsonRpcMessage, Error> =
+    options.framing === 'lines'
+      ? options.input.pipe(
+          Stream.decodeText(),
+          Stream.splitLines,
+          Stream.filter((line) => line.trim() !== ''),
+          Stream.mapEffect(parseBody),
+        )
+      : options.input.pipe(
+          Stream.concat(Stream.succeed(null)),
+          Stream.mapAccumEffect(
+            (): PendingInput => ({ chunks: [], size: 0, frameEnd: 0 }),
+            (input, chunk) => {
+              if (chunk !== null) return takeFrames(input, chunk);
+              // The final marker is reached only after normal end of input.
+              return input.size === 0
+                ? Effect.succeed([input, []] as const)
+                : Effect.fail(
+                    new JsonRpcFrameError({
+                      message: 'JSON-RPC input ended in the middle of a frame.',
+                    }),
+                  );
+            },
+          ),
+        );
   yield* Effect.forkScoped(
-    options.input.pipe(
-      Stream.concat(Stream.succeed(null)),
-      Stream.mapAccumEffect(
-        (): PendingInput => ({ chunks: [], size: 0, frameEnd: 0 }),
-        (input, chunk) => {
-          if (chunk !== null) return takeFrames(input, chunk);
-          // The final marker is reached only after normal end of input.
-          return input.size === 0
-            ? Effect.succeed([input, []] as const)
-            : Effect.fail(
-                new JsonRpcFrameError({
-                  message: 'JSON-RPC input ended in the middle of a frame.',
-                }),
-              );
-        },
-      ),
+    messages.pipe(
       Stream.runForEach(dispatch),
       Effect.catch(
         Effect.fnUntraced(function* (error) {

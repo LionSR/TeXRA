@@ -35,6 +35,7 @@ import {
 } from './theory/programs';
 
 // Local file imports
+import { antigravity } from './agentCli/antigravityPlugin';
 import { claudeAgent } from './agentCli/claudeAgentPlugin';
 import { codex } from './agentCli/codexPlugin';
 import {
@@ -328,6 +329,7 @@ export const texraPlugins = (host: {
     },
     codex,
     claudeAgent,
+    antigravity,
     core(editors, host.inlineComments),
     { ...codemode, icons: { script: 'code' } },
     setup(host.setup ?? {}, host.name, host.editor),

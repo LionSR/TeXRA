@@ -296,6 +296,7 @@ const make = (
     // The connection closes with the server's end as its reason once the
     // server is gone, and `exited` holds that end from then on.
     const { connection: rpc, exited } = yield* connectJsonRpcProcess(handle, {
+      framing: 'content-length',
       stderrTailLimit: STDERR_TAIL_LIMIT,
       onStderr: (text) =>
         Effect.logWarning(`[${root}] ${text.trimEnd()}`).pipe(
