@@ -117,10 +117,10 @@ const RUN_DECORATORS = Object.freeze({
 /** The mark of the company whose model a run calls, by the model's
  *  provider. A provider with no mark in the icon set shows none. */
 const MAKER_ICON: Partial<Record<ModelProvider, IconName>> = Object.freeze({
-  anthropic: 'claude',
-  google: 'google',
-  meta: 'meta',
-  openai: 'openai',
+  anthropic: 'brand-claude',
+  google: 'brand-google',
+  meta: 'brand-meta',
+  openai: 'brand-openai',
 });
 
 /** A program's run is a document task; any other agent run is a chat. */

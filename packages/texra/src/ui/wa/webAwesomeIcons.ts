@@ -223,10 +223,10 @@ const icons = {
   'table-columns': faTableColumns,
   wrench: faWrench,
   xmark: faXmark,
-  claude: faClaude,
-  google: faGoogle,
-  meta: faMeta,
-  openai: faOpenai,
+  'brand-claude': faClaude,
+  'brand-google': faGoogle,
+  'brand-meta': faMeta,
+  'brand-openai': faOpenai,
 } as const satisfies Record<
   (typeof ICON_NAMES)[number],
   FontAwesomeIconDefinition
