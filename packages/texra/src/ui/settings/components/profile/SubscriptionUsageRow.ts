@@ -16,6 +16,7 @@ import {
   subscriptionUsageWindowLabel,
 } from '@ui/copy/subscriptionUsage';
 import { TexraElement } from '@ui/litBase';
+import { TickerController } from '@ui/litControllers/TickerController';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { quotaBarStyles, renderMeterBar } from '@ui/wa/quotaBar';
@@ -101,7 +102,14 @@ export class SubscriptionUsageRow extends TexraElement {
   ];
 
   @property({ attribute: false }) snapshot?: PlanUsage;
-  @property({ attribute: false }) now = 0;
+
+  private readonly ticker = new TickerController(this, 60_000);
+
+  /** A new snapshot re-reads the clock, so a just-read window's age is not
+   *  measured from an older tick. */
+  protected override willUpdate(changed: Map<PropertyKey, unknown>): void {
+    if (changed.has('snapshot')) this.ticker.refresh();
+  }
 
   override render(): TemplateResult | typeof nothing {
     const snapshot = this.snapshot;
@@ -125,6 +133,7 @@ export class SubscriptionUsageRow extends TexraElement {
       `;
     }
 
+    const now = this.ticker.now;
     const planName = planUsageName(snapshot);
     // An account's windows sit under its row, which names it.
     return html`
@@ -138,13 +147,10 @@ export class SubscriptionUsageRow extends TexraElement {
                   >`
                 : nothing
             }
-            ${currentUsageWindows(snapshot, this.now).map((window) => {
+            ${currentUsageWindows(snapshot, now).map((window) => {
               const label = subscriptionUsageWindowLabel(window);
               const percent = subscriptionQuotaUsed(window);
-              const reset = formatSubscriptionUsageReset(
-                window.resetAt,
-                this.now,
-              );
+              const reset = formatSubscriptionUsageReset(window.resetAt, now);
               return html`
                 <div class="usage-window">
                   <span class="usage-label"
@@ -161,7 +167,7 @@ export class SubscriptionUsageRow extends TexraElement {
               `;
             })}
             <span class="usage-updated">
-              ${formatSubscriptionUsageUpdated(snapshot.at, this.now)}
+              ${formatSubscriptionUsageUpdated(snapshot.at, now)}
             </span>
           </div>
         </div>

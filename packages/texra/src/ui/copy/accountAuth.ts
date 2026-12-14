@@ -12,8 +12,11 @@
  * preference among them: a session that cannot be read fails the run and
  * asks the user to sign in again, so a "Prefer …" label would promise a
  * fallback to the API key that routing does not perform. One noun also keeps
- * the switch recognizable in the row that toggles it and in the messages
- * that quote it back (a used-up plan's, `@ui/copy/modelAccess`).
+ * the switch recognizable in the messages that quote it back (a used-up
+ * plan's, `@ui/copy/modelAccess`). Inside the subscription's own Settings
+ * card, whose heading is that noun, the switch's row says what it routes
+ * instead (`ACCOUNT_LIST.routeLabel`), so the card does not read as two
+ * headings.
  *
  * Wire identifiers (`chatgpt`, `grok`) stay internal.
  */
@@ -101,17 +104,14 @@ export const ACCOUNT_LIST = Object.freeze({
   moreLabel: (account: string): string => `More actions for ${account}`,
   usagePage: (providerDisplayName: string): string =>
     `See usage on ${providerDisplayName}`,
-  inUseHelp: 'New runs of these models bill this account.',
-  signedInHelp: 'Signed in.',
-  signedOutHelp: 'Signed out. Sign in again to use it.',
+  /** The subscription switch's row in its own card: what it routes. */
+  routeLabel: (modelFamily: string): string => `Use for ${modelFamily}`,
   use: 'Use',
   useLabel: (account: string): string => `Use ${account}`,
   signOut: 'Sign out',
-  signOutLabel: (account: string): string => `Sign out of ${account}`,
   signIn: 'Sign in',
   signInLabel: (account: string): string => `Sign in to ${account} again`,
   remove: 'Remove',
-  removeLabel: (account: string): string => `Remove ${account}`,
   add: 'Add account',
   addHelp: (providerDisplayName: string): string =>
     `Sign in to another ${providerDisplayName} account.`,

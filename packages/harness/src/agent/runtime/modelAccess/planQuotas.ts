@@ -7,8 +7,7 @@
  * request shared by the readers that ask meanwhile. A plan whose replies
  * state their quota windows in their headers has them handed here as each
  * reply arrives ({@link PlanQuotasShape.observing}), so what is known is
- * the last reply's word for each account and when it came: `read` gives the
- * active account's, `readAccount` any account's.
+ * the last reply's word for each account and when it came.
  */
 import { Cache, Cause, Clock, Context, Duration, Effect, Layer } from 'effect';
 import { HttpClientError } from 'effect/http';
@@ -102,24 +101,18 @@ export interface PlanQuotasShape {
   /** What is known of `route`'s quota now, asked of its endpoint with the
    *  key and settings `stores` hold when the cached answer has expired. A
    *  failure is the answer's `failed` state, logged here, never the
-   *  read's. */
+   *  read's. A plan whose replies state its quota is asked nothing: its
+   *  quota is the last word of the replies billed to `account`, the plan's
+   *  active account when omitted. An endpoint plan's key has no accounts. */
   readonly read: (
     route: PlanRoute,
     stores: SettingsStores,
+    account?: string,
   ) => Effect.Effect<
     PlanQuota,
     never,
     HttpClient.HttpClient | Secrets | SubscriptionAccounts
   >;
-  /** What the replies billed to `account` on `plan` said of its quota in
-   *  this process: `observed`, or `unobserved` before one did. `unread` for
-   *  a plan whose replies state none, an endpoint plan among them (its key
-   *  has no accounts). It asks nothing: a session plan's quota is learned
-   *  only from its replies. */
-  readonly readAccount: (
-    plan: PlanRoute,
-    account: string,
-  ) => Effect.Effect<PlanQuota>;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
    *  a person's refresh. A reader already waiting still gets its answer,
@@ -159,15 +152,19 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
           requireServicesAt: 'lookup',
         },
       );
-      const readAccount: PlanQuotasShape['readAccount'] = (plan, account) =>
-        Effect.sync((): PlanQuota => {
-          if (!isReplyPlan(plan)) return { state: 'unread' };
-          const seen = observed.get(observedKey(plan, account));
-          return seen === undefined
-            ? { state: 'unobserved' }
-            : { state: 'observed', ...seen };
-        });
-      const read: PlanQuotasShape['read'] = (route, stores) => {
+      const observedFor = (
+        plan: ReplyPlanRoute,
+        account: string | undefined,
+      ): PlanQuota => {
+        const seen =
+          account === undefined
+            ? undefined
+            : observed.get(observedKey(plan, account));
+        return seen === undefined
+          ? { state: 'unobserved' }
+          : { state: 'observed', ...seen };
+      };
+      const read: PlanQuotasShape['read'] = (route, stores, account) => {
         if (isEndpointPlan(route))
           return planRegion(route, stores).pipe(
             Effect.matchCauseEffect({
@@ -177,20 +174,14 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
             }),
           );
         if (!isReplyPlan(route)) return Effect.succeed({ state: 'unread' });
+        if (account !== undefined)
+          return Effect.succeed(observedFor(route, account));
         return SubscriptionAccounts.use((accounts) =>
           readSubscriptionStatus(accounts, route),
-        ).pipe(
-          Effect.flatMap((status) => {
-            const active = status?.active?.key;
-            return active === undefined
-              ? Effect.succeed<PlanQuota>({ state: 'unobserved' })
-              : readAccount(route, active);
-          }),
-        );
+        ).pipe(Effect.map((status) => observedFor(route, status?.active?.key)));
       };
       return PlanQuotas.of({
         read,
-        readAccount,
         invalidate: Effect.fn('PlanQuotas.invalidate')(function* (route) {
           for (const key of [...(yield* Cache.keys(cache))])
             if (route === undefined || key.route === route)

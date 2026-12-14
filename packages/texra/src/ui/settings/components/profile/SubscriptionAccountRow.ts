@@ -1,8 +1,8 @@
 /**
- * One account of a subscription in Settings: its initial, its name, whether
- * it is the one in use and whether it needs a sign-in, the one action it
- * offers (use it, or sign in to it again), the rest behind its menu, and
- * what its replies said of its quota.
+ * One account of a subscription in Settings: its initial and name, badges
+ * for the one in use and one that needs a sign-in, the one action it offers
+ * (use it, or sign in to it again), the rest behind its menu, and what its
+ * replies said of its quota.
  */
 
 import { css, html, nothing, type TemplateResult } from 'lit';
@@ -14,7 +14,7 @@ import {
   subscriptionAccountLabel,
   type SubscriptionAuthStatus,
 } from '@texra/shared/model/subscriptionAuthStatus';
-import type { KnownPlanUsage } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import { ACCOUNT_LIST } from '@ui/copy/accountAuth';
@@ -52,7 +52,9 @@ export class SubscriptionAccountRow extends TexraElement {
       }
 
       .settings-row-label {
+        flex: 1 1 auto;
         flex-wrap: wrap;
+        min-width: 0;
       }
     `,
   ];
@@ -61,8 +63,7 @@ export class SubscriptionAccountRow extends TexraElement {
   @property({ attribute: false }) account!: Account;
   @property({ type: Boolean }) inUse = false;
   /** What this account's replies said of its quota, when one did. */
-  @property({ attribute: false }) usage?: KnownPlanUsage;
-  @property({ attribute: false }) now = 0;
+  @property({ attribute: false }) usage?: PlanUsage;
 
   /** Post an account command for this row's account. */
   private post(
@@ -115,22 +116,11 @@ export class SubscriptionAccountRow extends TexraElement {
           initials=${name.slice(0, 1).toUpperCase()}
           label=${name}
         ></wa-avatar>
-        <div class="settings-row-text">
-          <span class="settings-row-label">
-            <bdi dir="auto">${name}</bdi>
-            ${this.inUse ? renderStatusBadge({ label: ACCOUNT_LIST.inUse }) : nothing}
-            ${account.signedIn ? nothing : signInNeeded}
-          </span>
-          <span class="settings-row-help">
-            ${
-              !account.signedIn
-                ? ACCOUNT_LIST.signedOutHelp
-                : this.inUse
-                  ? ACCOUNT_LIST.inUseHelp
-                  : ACCOUNT_LIST.signedInHelp
-            }
-          </span>
-        </div>
+        <span class="settings-row-label">
+          <bdi dir="auto">${name}</bdi>
+          ${this.inUse ? renderStatusBadge({ label: ACCOUNT_LIST.inUse }) : nothing}
+          ${account.signedIn ? nothing : signInNeeded}
+        </span>
         <div class="settings-row-control">
           ${this.renderPrimary(name)}
           ${renderActionMenu({
@@ -163,7 +153,6 @@ export class SubscriptionAccountRow extends TexraElement {
         this.usage
           ? html`<subscription-usage-row
               .snapshot=${this.usage}
-              .now=${this.now}
             ></subscription-usage-row>`
           : nothing
       }`;

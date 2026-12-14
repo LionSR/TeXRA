@@ -483,24 +483,18 @@ interface PlanQuotasShape {
   /** What is known of `route`'s quota now, asked of its endpoint with the
    *  key and settings `stores` hold when the cached answer has expired. A
    *  failure is the answer's `failed` state, logged here, never the
-   *  read's. */
+   *  read's. A plan whose replies state its quota is asked nothing: its
+   *  quota is the last word of the replies billed to `account`, the plan's
+   *  active account when omitted. An endpoint plan's key has no accounts. */
   readonly read: (
     route: PlanRoute,
     stores: SettingsStores,
+    account?: string,
   ) => Effect.Effect<
     PlanQuota,
     never,
     HttpClient.HttpClient | Secrets | SubscriptionAccounts
   >;
-  /** What the replies billed to `account` on `plan` said of its quota in
-   *  this process: `observed`, or `unobserved` before one did. `unread` for
-   *  a plan whose replies state none, an endpoint plan among them (its key
-   *  has no accounts). It asks nothing: a session plan's quota is learned
-   *  only from its replies. */
-  readonly readAccount: (
-    plan: PlanRoute,
-    account: string,
-  ) => Effect.Effect<PlanQuota>;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
    *  a person's refresh. A reader already waiting still gets its answer,

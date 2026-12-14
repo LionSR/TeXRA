@@ -70,7 +70,6 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
 
   await expect(row('alice@example.com')).toContainText('In use');
   await expect(row('bob@example.com')).toBeVisible();
-  await expect(row('carol@example.com')).toContainText('Signed out');
   await expect(row('carol@example.com')).toContainText('Sign-in needed');
   await expect(
     row('carol@example.com').getByRole('button', {
@@ -156,10 +155,22 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   await expect(
     account('carol@example.com').locator('wa-progress-bar'),
   ).toHaveCount(0);
-  // No hint from the menu the test opened stays on screen.
+  // No hint from the menu the test opened stays on screen: focus leaves
+  // its trigger, and so does the pointer.
+  await chatgpt.getByRole('heading', { name: 'ChatGPT subscription' }).click();
   await launched.page.mouse.move(0, 0);
   await launched.page.screenshot({
     path: test.info().outputPath('subscription-accounts.png'),
+    animations: 'disabled',
+  });
+  // The switch says what it routes; the card's heading names the plan.
+  const routeSwitch = chatgpt.getByRole('switch', {
+    name: 'Use for OpenAI models',
+  });
+  await routeSwitch.scrollIntoViewIfNeeded();
+  await expect(routeSwitch).toBeVisible();
+  await launched.page.screenshot({
+    path: test.info().outputPath('subscription-accounts-switch.png'),
     animations: 'disabled',
   });
 });

@@ -29,7 +29,6 @@ import { postToHost } from '@ui/settings/messageDispatcher';
 import { ACCOUNT_LIST, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { TexraSignalElement } from '@ui/litBase';
-import { TickerController } from '@ui/litControllers/TickerController';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import {
   renderSettingsSectionHeading,
@@ -94,14 +93,6 @@ export class SubscriptionSection extends TexraSignalElement {
    *  accounts' entries. */
   @property({ attribute: false }) usage?: readonly PlanUsage[];
 
-  private readonly ticker = new TickerController(this, 60_000);
-
-  /** A new usage page re-reads the clock, so a just-read window's age is
-   *  not measured from an older tick. */
-  protected override willUpdate(changed: Map<PropertyKey, unknown>): void {
-    if (changed.has('usage')) this.ticker.refresh();
-  }
-
   private readonly handlePreferSubscriptionChange = (event: Event): void => {
     if (!(event.target instanceof WaSwitch)) return;
     const enabled = event.target.checked;
@@ -123,8 +114,6 @@ export class SubscriptionSection extends TexraSignalElement {
     const preferSubscription = this.auth?.preferSubscription ?? false;
     const accounts = this.auth?.accounts ?? [];
     const active = this.auth?.active?.key;
-    const usageOf = (key: string) =>
-      this.usage?.find((usage) => 'windows' in usage && usage.account === key);
     const addAccount = renderLabeledActionButton({
       icon: ACTION_ICON.add,
       text: ACCOUNT_LIST.add,
@@ -163,20 +152,19 @@ export class SubscriptionSection extends TexraSignalElement {
                       >${ACCOUNT_LIST.none(copy.label)}</span
                     >
                   </div>`
-                : accounts.map((account) => {
-                    const usage = usageOf(account.key);
-                    return html`<subscription-account-row
-                      .provider=${provider.providerId}
-                      .account=${account}
-                      ?inUse=${account.key === active}
-                      .usage=${usage !== undefined && 'windows' in usage ? usage : undefined}
-                      .now=${this.ticker.now}
-                    ></subscription-account-row>`;
-                  })
+                : accounts.map(
+                    (account) =>
+                      html`<subscription-account-row
+                        .provider=${provider.providerId}
+                        .account=${account}
+                        ?inUse=${account.key === active}
+                        .usage=${this.usage?.find((usage) => 'account' in usage && usage.account === account.key)}
+                      ></subscription-account-row>`,
+                  )
             }
           </div>
           ${renderSettingsToggleRow({
-            label: preference.title,
+            label: ACCOUNT_LIST.routeLabel(copy.modelFamily),
             description: preference.description,
             checked: preferSubscription,
             onChange: this.handlePreferSubscriptionChange,

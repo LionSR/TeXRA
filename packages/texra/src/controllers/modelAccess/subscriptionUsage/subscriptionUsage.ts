@@ -14,6 +14,7 @@ import {
   SUBSCRIPTION_AUTH_PROVIDERS,
   SUBSCRIPTION_ROUTES,
   type DeclinableUsageRoute,
+  type SubscriptionAuthProvider,
 } from '@texra-ai/worldline/schemas';
 import type { HttpClient } from 'effect/http';
 
@@ -77,46 +78,39 @@ export const subscriptionUsage = (
   );
 
 /**
- * What the replies billed to each account of the signed-in subscriptions
- * said of its quota in this process, for that account's row in Settings.
- * An account none has said it of has no entry; a subscription whose replies
- * state no quota (Grok) has none. A subscription whose accounts cannot be
- * listed has none either: its own section says why.
+ * What the replies billed to each of `provider`'s accounts said of its quota
+ * in this process, for that account's row in Settings. An account none has
+ * said it of has no entry, and neither has a subscription whose replies state
+ * no quota (Grok). Accounts that cannot be listed have none: the
+ * subscription's own section says why.
  */
-const accountUsage = (): Effect.Effect<
-  readonly PlanUsage[],
-  never,
-  PlanQuotas | SubscriptionAccounts
-> =>
-  Effect.forEach(
-    SUBSCRIPTION_AUTH_PROVIDERS,
-    (provider) => {
-      const plan = SUBSCRIPTION_ROUTES[provider];
-      return SubscriptionAccounts.use((accounts) =>
-        accounts[plan].getStatus(),
-      ).pipe(
-        Effect.flatMap(({ accounts }) =>
-          Effect.forEach(accounts, ({ key }) =>
-            PlanQuotas.use((quotas) => quotas.readAccount(plan, key)).pipe(
-              Effect.map((quota) => {
-                const usage = planUsageOf(plan, quota);
-                return usage === undefined || 'unknown' in usage
-                  ? []
-                  : [{ ...usage, account: key }];
-              }),
-            ),
-          ),
-        ),
-        Effect.map((usages) => usages.flat()),
-        Effect.catch((error) =>
-          Effect.logWarning(
-            `Could not list the ${plan} accounts for their usage: ${error.message}`,
-          ).pipe(Effect.as([])),
-        ),
-      );
-    },
-    { concurrency: 'unbounded' },
-  ).pipe(Effect.map((usages) => usages.flat()));
+const accountUsage = (
+  stores: SettingsStores,
+  provider: SubscriptionAuthProvider,
+) => {
+  const plan = SUBSCRIPTION_ROUTES[provider];
+  return Effect.gen(function* () {
+    const quotas = yield* PlanQuotas;
+    const { accounts } = yield* SubscriptionAccounts.use((all) =>
+      all[plan].getStatus(),
+    );
+    const usages = yield* Effect.forEach(accounts, ({ key }) =>
+      Effect.map(quotas.read(plan, stores, key), (quota) => {
+        const usage = planUsageOf(plan, quota);
+        return usage === undefined || 'unknown' in usage
+          ? []
+          : [{ ...usage, account: key }];
+      }),
+    );
+    return usages.flat();
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning(
+        `Could not list the ${plan} accounts for their usage: ${error.message}`,
+      ).pipe(Effect.as([])),
+    ),
+  );
+};
 
 /** Every coding plan's usage and each subscription account's, for a
  *  settings-view refresh. */
@@ -134,7 +128,11 @@ export const allSubscriptionUsage = (
         (plan) => subscriptionUsage(stores, plan.usageRoute),
         { concurrency: 'unbounded' },
       ),
-      accountUsage(),
+      Effect.forEach(
+        SUBSCRIPTION_AUTH_PROVIDERS,
+        (provider) => accountUsage(stores, provider),
+        { concurrency: 'unbounded' },
+      ),
     ],
     { concurrency: 'unbounded' },
-  ).pipe(Effect.map(([plans, accounts]) => [...plans, ...accounts]));
+  ).pipe(Effect.map(([plans, accounts]) => [...plans, ...accounts.flat()]));
