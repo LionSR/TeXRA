@@ -172,7 +172,11 @@ const MESSAGE_HANDLERS: {
       ...state,
       accepted: {
         ref: p.invocation,
-        sent: { request: p.request, origin: p.origin },
+        sent: {
+          request: p.request,
+          origin: p.origin,
+          ...(p.unchained && { unchained: p.unchained }),
+        },
         operation: p.operation,
         deadlineAtMs: p.deadlineAtMs,
       },

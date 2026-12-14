@@ -5,10 +5,9 @@
  * surface answers it (`RequestDecision`, the decision of
  * `request.decided`); pending is a request opened and not yet decided. Every
  * kind of request is answered with a case of the decision union, so the
- * frontend action vocabulary, the runtime's reading, and the recovery
- * bindings (a model retry's `failed` row) read one word. The kinds are a
+ * frontend action vocabulary and the runtime's reading read one word. The kinds are a
  * closed set the harness declares, each with the answers it takes
- * ({@link REQUEST_ANSWERS}); every request blocks the call or turn that
+ * ({@link REQUEST_ANSWERS}); every request blocks the call that
  * opened it, and one decision answers it and lets that one waiting call go
  * on.
  *
@@ -172,7 +171,7 @@ export type DecisionOf<K extends RequestKind> =
  * that records the grant. Decided once as the request opens
  * (`openRequest`), from the operation it asks about and what the call's
  * hooks said, and stored on its `request.opened`: a request a hook asked
- * about, a question and a retry are a person's.
+ * about and a question are a person's.
  */
 export const AnsweredBySchema = Schema.Union([
   Schema.Literal('person'),

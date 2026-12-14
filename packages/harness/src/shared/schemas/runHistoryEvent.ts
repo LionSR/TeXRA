@@ -111,6 +111,9 @@ export const ModelMessagePayloadSchema = Schema.Union([
      *  (`recordedRequest.ts`), a blob, and the binding's origin. */
     request: Sha256Schema,
     origin: StoredOriginSchema,
+    /** Sent without the provider continuation, which the vendor had lost:
+     *  the resend after a lost chain. */
+    unchained: Schema.optional(Schema.Literal(true)),
     operation: StoredOperationSchema,
     deadlineAtMs: PositiveIntSchema,
   }),

@@ -384,9 +384,14 @@ export const modelInvokerLayer = (): Layer.Layer<
         });
         // The context the request sends, which the rows alone must rebuild:
         // the blobs they do not hold yet, before it goes out.
-        const { sent, rows } = requestContext(run, bound.origin, resolved);
+        const { sent, rows } = requestContext(
+          run,
+          bound.origin,
+          resolved,
+          chained,
+        );
         yield* cell.append(rows);
-        yield* checkRecordedRequest(run, resolved, sent, chained);
+        yield* checkRecordedRequest(run, resolved, sent);
         const started = yield* monotonicMillis;
         attemptStarts.set(invocation, started);
         return yield* consume(
@@ -579,6 +584,9 @@ export const modelInvokerLayer = (): Layer.Layer<
           // The pause before an automatic resend, unchained or not.
           const delayMs = yield* resendDelayMs(error, retried + 1);
           if (next === 'unchain') {
+            // For this turn only: a turn that fails after it leaves the lost
+            // continuation on the rows, and the next turn's first send finds
+            // it gone again and unchains, as this one did.
             chained = false;
             logger.warn(
               `Chained response gone (${error.message}); retrying once with the full transcript.`,

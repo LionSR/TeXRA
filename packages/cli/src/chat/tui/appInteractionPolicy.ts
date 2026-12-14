@@ -24,7 +24,6 @@ export const APPROVAL_FOREGROUND_MAX_ROWS: Record<
   proposal: FORM_FOREGROUND_MAX_ROWS,
   pluginTrust: FORM_FOREGROUND_MAX_ROWS,
   planApproval: undefined,
-  retry: undefined,
   userQuestion: undefined,
 });
 
