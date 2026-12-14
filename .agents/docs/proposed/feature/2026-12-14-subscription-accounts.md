@@ -84,8 +84,8 @@ pointer and never rewrites a session.
 ### Which account is active
 
 The active account is the account `auth.<plan>.active` names, if it is
-stored. Otherwise it is the stored account with the latest `signedInAt`.
-Otherwise there is none. Computing it this way means a pointer can never
+stored. Otherwise it is the signed-in account with the latest
+`signedInAt`. Otherwise there is none. Computing it this way means a pointer can never
 name a missing account: sign-out deletes one record and touches nothing
 else, and a pointer left dangling by another process reads correctly.
 
@@ -95,8 +95,12 @@ else, and a pointer left dangling by another process reads correctly.
   record. If it was active, the latest remaining account is active. When none
   remains, the sign-out program turns the plan's preference off, as it does
   today.
-- A refresh the provider rejects deletes that account's record, as today.
-  The next account takes over by the same rule.
+- A refresh the provider rejects keeps the account's record without its
+  tokens, marked as needing sign-in. If it was active it stays active, so the
+  plan's binds fail with "Sign in to a@example.com again" and the bill does
+  not move to another account unasked. Signing in again or switching ends
+  that state. The record is a union of two cases, signed in and needing
+  sign-in, so a session without tokens cannot be read as usable.
 
 ### The coordinator's interface
 
@@ -156,8 +160,8 @@ account pays.
 
 ## Order of work
 
-1. **Fix the ChatGPT sign-in alone, first.** Every browser sign-in registers a
-   new client. This deletes the registration record and the code that reads
+1. **Fix the ChatGPT sign-in alone, first** (#15524). Every browser sign-in
+   registers a new client. This deletes the registration record and the code that reads
    it (the first four rows of the table above). It stands without the
    account list, and it ends the lockout for people hitting it now. One
    regression test, written to fail first: a stored registration, then a
@@ -173,7 +177,8 @@ account pays.
    status output after each step. The coordinator suite
    (`packages/llm/test/auth/ChatgptSessionCoordinator.vitest.ts`) gains the
    cases its failure-mode list names: two accounts refreshing at once, a
-   dangling pointer, and the last account signing out.
+   dangling pointer, a rejected refresh of the active account, and the last
+   account signing out.
 
 ## Needs your eye
 
@@ -188,7 +193,7 @@ account pays.
 ## Decisions
 
 1. **Do the API-key plans (Kimi Code, GLM coding plan) get accounts too?**
-   Recommend no. They hold one provider key each (`apiKey.<provider>`), read
+   Answered on 2026-12-14: not yet. They hold one provider key each (`apiKey.<provider>`), read
    through the env ladder in `resolveCredential`. A list of keys touches the
    key settings, the environment fallback and every key surface, for a case
    nobody has raised. The account records are per plan, so a key plan can
@@ -198,9 +203,10 @@ account pays.
    in the sign-out message. Waiting adds a state (accounts stored, none
    active) in which the preference is on and every bind fails.
 3. **Does an account whose refresh was rejected stay listed as "needs
-   sign-in"?** Recommend no: delete it, as today. opencode keeps such a
-   credential so a new sign-in can reconnect it. Here a new sign-in
-   registers anyway, so the extra state buys nothing.
+   sign-in"?** Recommend yes. With several accounts, deleting it would make
+   the next account active without anyone choosing it, which moves the bill.
+   opencode and Orca both keep such an account listed until it signs in
+   again (Orca's `signedOutAt` and `needsSignIn`).
 4. **Is the active account per machine or per project?** Recommend per
    machine, beside the sessions in the shared credential directory, so the
    CLI, the desktop app and VS Code agree. A per-project account (work
@@ -213,7 +219,10 @@ account pays.
   changes who pays without a person deciding, which
   [a subscription is a credential](./2026-11-17-subscriptions-as-credentials.md)
   already rules out. Spreading use across accounts to get around a plan's
-  limits may also break the provider's terms.
+  limits may also break the provider's terms. Orca offers it as an opt-in
+  setting (below). It would need the per-account records and the bind
+  pinning this note adds, and nothing more in storage, so it can be
+  reconsidered later without a format change.
 - **Reusing a ChatGPT client for the same account.** OpenAI's guide asks a
   client to reuse a registration for the same account on the same host. A
   client cannot know which account the person will choose before OpenAI's
@@ -229,8 +238,28 @@ account pays.
 ## Prior art
 
 Read for this note: the opencode, Dictator and tvbox-silicon fixes as
-diffs, opencode's `auth switch` command and credential API, and OpenAI's
-profiles-and-sessions page.
+diffs, opencode's `auth switch` command and credential API, Orca's account
+modules at `stablyai/orca` `main`, and OpenAI's profiles-and-sessions page.
+
+- **Orca** runs vendors' own CLIs (Claude Code, Codex, Antigravity, opencode,
+  Devin), so an account there is a separate login folder for that CLI
+  (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`), and `activeAccountId: null` means the
+  CLI's own login. Each vendor has its own account service and its own
+  select and remove methods (`accounts.selectClaude`,
+  `accounts.selectCodex`). What is shared is small: one `accounts.list`
+  snapshot across vendors, one host sign-in flow (start, wait, submit a code,
+  cancel), a user-set account order, and an adapter per vendor for automatic
+  switching. An account's identity includes its workspace (Codex
+  `workspaceAccountId`, Claude `organizationUuid`). An account whose sign-in
+  failed stays listed with `signedOutAt` until it signs in again. On a
+  switch, a chat keeps the account it launched with, and idle chats restart
+  on the new one. "Switch accounts automatically" is an opt-in setting that
+  moves a session to the next saved account in the user's order after a
+  confirmed limit, once the current turn ends. Many more vendors (Kimi Code,
+  GLM Coding Plan, DeepSeek, MiniMax, Grok, Cursor, Copilot) get a usage
+  readout only, from the vendor's own login or a key, in one usage list
+  sorted by the tightest limit. TeXRA owns its sign-ins, so one coordinator
+  serves every sign-in plan where Orca needs a service per vendor.
 
 - **opencode** keeps a list of credentials per integration with one active
   (`credential.list`, `credential.create`, `credential.activate`,
@@ -258,5 +287,10 @@ profiles-and-sessions page.
   `18271f4`.
 - tvbox-silicon: <https://github.com/jo32/tvbox-silicon/pull/3197>.
 - openleo: <https://github.com/ancs21/openleo/issues/4>.
+- Orca: <https://github.com/stablyai/orca/blob/main/src/shared/agent-accounts/managed-account-types.ts>,
+  <https://github.com/stablyai/orca/blob/main/src/main/providers/accounts/automatic-switch-adapter.ts>,
+  <https://github.com/stablyai/orca/blob/main/src/main/providers/accounts/provider-account-services.ts>,
+  <https://github.com/stablyai/orca/blob/main/src/main/runtime/rpc/methods/accounts/accounts.ts>,
+  <https://github.com/stablyai/orca/blob/main/docs/site/content/docs/agents/usage-tracking.mdx>.
 - OpenAI, profiles and sessions for open-source clients:
   <https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions>.
