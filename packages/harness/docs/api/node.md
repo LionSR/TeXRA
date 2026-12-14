@@ -115,8 +115,8 @@ function currentBranch(
 ## EditorText
 
 A text file as an editor holds it: `text` has every line ending as LF and
-keeps a leading BOM, and `crlf` says whether the file writes its line
-endings as CRLF, which {@link writeEditorText} restores.
+keeps a leading BOM, and `crlf` says whether most of the file's line
+endings are CRLF, which {@link writeEditorText} then writes for every line.
 
 ```ts
 interface EditorText {
