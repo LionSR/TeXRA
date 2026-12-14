@@ -7,6 +7,8 @@ import {
 
 const SubscriptionUsageWindowSchema = Schema.Struct({
   name: Schema.NonEmptyString,
+  /** The model the window limits; absent for a window of the whole plan. */
+  model: Schema.optional(Schema.NonEmptyString),
   percentUsed: Schema.Number.check(
     Schema.isBetween({ minimum: 0, maximum: 100 }),
   ),

@@ -136,6 +136,7 @@ const modelsNow = Effect.fn('resources.models')(function* (call: RunToolCall) {
 
 const windowOf = (window: PlanUsageWindow) => ({
   name: window.name,
+  ...(window.model !== undefined && { model: window.model }),
   remainingPercent: 100 - window.percentUsed,
   ...(window.resetAt !== undefined && {
     resetsAt: formatLocalTime(window.resetAt),
@@ -150,7 +151,7 @@ const windowsText = (windows: readonly ReturnType<typeof windowOf>[]) =>
   windows
     .map(
       (w) =>
-        `${w.name} ${w.remainingPercent}% left${'resetsAt' in w ? `, resets ${w.resetsAt}` : ''}`,
+        `${'model' in w ? `${w.model} ` : ''}${w.name} ${w.remainingPercent}% left${'resetsAt' in w ? `, resets ${w.resetsAt}` : ''}`,
     )
     .join('; ');
 

@@ -33,6 +33,7 @@ export const planUsageOf = (
         at: quota.at,
         windows: quota.windows.map((window) => ({
           name: window.name,
+          model: window.model,
           percentUsed: window.percentUsed,
           resetAt: window.resetAt,
           windowMinutes: window.windowMinutes,

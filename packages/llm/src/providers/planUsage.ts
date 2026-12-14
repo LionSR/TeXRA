@@ -33,8 +33,11 @@ import {
 
 /** One quota window of a plan, as a share of its limit. */
 export interface PlanUsageWindow {
-  /** The provider's own name for the window (`five_hour`, `glm-4.6:weekly`). */
+  /** The provider's own name for the window (`five_hour`, `weekly`). */
   readonly name: string;
+  /** The model the window limits, when the plan meters one model on its
+   *  own; absent for a window of the whole plan. */
+  readonly model?: string;
   readonly percentUsed: number;
   /** When the window resets, in epoch milliseconds. */
   readonly resetAt?: number;
@@ -254,9 +257,8 @@ function timestampField(
   return pickField(timestampMsField, object, keys);
 }
 
-/** How long the windows this module names are, in minutes: the name after
- *  a model prefix (`glm-4.6:weekly`) is one this module mints, so its span
- *  is known here and nowhere else. */
+/** How long the windows this module names are, in minutes: a name this
+ *  module mints, so its span is known here and nowhere else. */
 const NAMED_WINDOW_MINUTES: Readonly<Record<string, number>> = Object.freeze({
   five_hour: 5 * 60,
   seven_day: 7 * 24 * 60,
@@ -279,8 +281,7 @@ function usageWindow(
       100 - Num.clamp(usage.remaining, { minimum: 0, maximum: 100 });
   }
   if (percentUsed === undefined) return undefined;
-  const windowMinutes =
-    stated ?? NAMED_WINDOW_MINUTES[name.slice(name.lastIndexOf(':') + 1)];
+  const windowMinutes = stated ?? NAMED_WINDOW_MINUTES[name];
   return {
     name,
     percentUsed,
@@ -432,68 +433,76 @@ function classifyGlmLimits(values: readonly unknown[]): {
   return { fiveHour, weekly };
 }
 
+/** A window's key in a reply's windows: one per model and name, so a
+ *  model's window never replaces the plan's of the same name. */
+const windowKey = ({ name, model }: PlanUsageWindow): string =>
+  model === undefined ? name : `${model}:${name}`;
+
 function addRemainingWindows(
   windows: Map<string, PlanUsageWindow>,
   value: unknown,
-  prefix = '',
+  model?: string,
 ): void {
   const object = asObject(value);
   if (!object) return;
-  const interval = usageWindow(
-    `${prefix}five_hour`,
-    {
-      remaining: numberField(
+  const add = (window: PlanUsageWindow | undefined) => {
+    if (window === undefined) return;
+    const scoped = model === undefined ? window : { ...window, model };
+    windows.set(windowKey(scoped), scoped);
+  };
+  add(
+    usageWindow(
+      'five_hour',
+      {
+        remaining: numberField(
+          object,
+          'current_interval_remaining_percent',
+          'currentIntervalRemainingPercent',
+        ),
+      },
+      timestampField(
         object,
-        'current_interval_remaining_percent',
-        'currentIntervalRemainingPercent',
+        'current_interval_end_time',
+        'currentIntervalEndTime',
+        'interval_end_time',
       ),
-    },
-    timestampField(
-      object,
-      'current_interval_end_time',
-      'currentIntervalEndTime',
-      'interval_end_time',
     ),
   );
-  if (interval) windows.set(interval.name, interval);
-
-  const weekly = usageWindow(
-    `${prefix}weekly`,
-    {
-      remaining: numberField(
+  add(
+    usageWindow(
+      'weekly',
+      {
+        remaining: numberField(
+          object,
+          'current_weekly_remaining_percent',
+          'currentWeeklyRemainingPercent',
+        ),
+      },
+      timestampField(
         object,
-        'current_weekly_remaining_percent',
-        'currentWeeklyRemainingPercent',
+        'weekly_end_time',
+        'weeklyEndTime',
+        'current_weekly_end_time',
       ),
-    },
-    timestampField(
-      object,
-      'weekly_end_time',
-      'weeklyEndTime',
-      'current_weekly_end_time',
     ),
   );
-  if (weekly) windows.set(weekly.name, weekly);
 
   const modelRemains = object.model_remains ?? object.modelRemains;
   if (Array.isArray(modelRemains)) {
     for (const modelRemain of modelRemains) {
+      // An entry that names no model still limits one model, not the plan.
       const modelName = stringField(
         asObject(modelRemain),
         'model_name',
         'modelName',
       );
-      addRemainingWindows(
-        windows,
-        modelRemain,
-        modelName ? `${modelName}:` : 'model:',
-      );
+      addRemainingWindows(windows, modelRemain, modelName ?? 'model');
     }
   } else {
     for (const [modelName, remains] of Object.entries(
       asObject(modelRemains) ?? {},
     )) {
-      addRemainingWindows(windows, remains, `${modelName}:`);
+      addRemainingWindows(windows, remains, modelName);
     }
   }
 }
