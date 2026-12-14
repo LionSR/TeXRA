@@ -4,7 +4,7 @@ import { Duration, Effect, Number as Num } from 'effect';
 
 // Local imports - common
 import { withLogChannel } from '@logger/effectLog';
-import { formatHunkLines } from '@shared/schemas';
+import { formatHunkLines, type LineChanges } from '@shared/schemas';
 import { countLines } from '@utils/text/stringUtils';
 
 const CHANNEL = 'unifiedDiff';
@@ -202,10 +202,7 @@ export type Hunk = Readonly<Omit<StructuredPatchHunk, 'lines'>> & {
 };
 
 /** Added/removed line counts applied over hunks a caller already holds. */
-export function countLineChanges(hunks: readonly Hunk[]): {
-  added: number;
-  removed: number;
-} {
+export function countLineChanges(hunks: readonly Hunk[]): LineChanges {
   let added = 0;
   let removed = 0;
   for (const hunk of hunks) {

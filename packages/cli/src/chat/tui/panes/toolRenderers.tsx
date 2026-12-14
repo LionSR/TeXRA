@@ -179,7 +179,7 @@ function labeled(label: string, value: string): string {
 function sectionFileLine(file: ToolSectionFile): string {
   const note = file.note ? ` (${file.note})` : '';
   const changes = file.lineChanges
-    ? ` (${formatLineChanges(file.lineChanges.added, file.lineChanges.removed)})`
+    ? ` (${formatLineChanges(file.lineChanges)})`
     : '';
   return `${file.path}${note}${changes}`;
 }

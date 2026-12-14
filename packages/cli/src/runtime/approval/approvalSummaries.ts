@@ -235,7 +235,7 @@ export function formatPluginTrustSummary(payload: PluginTrustRequest): string {
  *  relative to the workspace, the line counts), and the diff. */
 type ToolEditPrompt = Pick<
   ToolEditRequest,
-  'relativePath' | 'sourceTool' | 'addedLines' | 'removedLines'
+  'relativePath' | 'sourceTool' | 'lineChanges'
 > &
   Pick<ToolEditContent, 'hunks'>;
 

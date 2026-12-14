@@ -129,6 +129,7 @@ export type {
   ToolDefinition,
   ToolEditContent,
   ToolEditRequest,
+  LineChanges,
   ToolUseLog,
   UsageRoute,
 } from '@shared/schemas';
