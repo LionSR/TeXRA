@@ -1488,7 +1488,7 @@ function parseApprovalPolicy(input: string): ApprovalPolicy | undefined
 
 A request a run waits on a person for, as `SessionView` lists it:
 which run asks, the request's id, and its payload (`payload.kind` is
-what is asked: a command, an edit, a plan, a retry, a question).
+what is asked: a command, an edit, a plan, a question).
 
 ```ts
 type PendingRequest = SessionView['requests'][number];

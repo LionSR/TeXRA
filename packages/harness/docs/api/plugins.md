@@ -360,10 +360,10 @@ function buildDiffHunks(oldText: string, newText: string): DiffHunks
 ## CallRequests
 
 The requests one tool call raises, opened through its run's loop, each
-under an id its attempt derives. A request still open when its run
-stops is cancelled, and the resumed call asks again under a new id. One a
-person answers while no process holds the run resumes the run, and the
-call takes that answer when it asks the same thing again.
+under an id the call derives (`<responseId>/<callId>:<n>`). A request
+waits in the session's memory, is listed only while its call waits, and
+leaves with it: nothing answers it once the call stops waiting, and an
+answer for it then is rejected.
 
 ```ts
 interface CallRequests {

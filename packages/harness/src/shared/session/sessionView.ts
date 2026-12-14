@@ -385,7 +385,7 @@ export const SessionViewSchema = Schema.Struct({
 export type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
 /** A request a run waits on a person for, as `SessionView` lists it:
  *  which run asks, the request's id, and its payload (`payload.kind` is
- *  what is asked: a command, an edit, a plan, a retry, a question). */
+ *  what is asked: a command, an edit, a plan, a question). */
 export type PendingRequest = SessionView['requests'][number];
 
 /** The run under `id`, which the view holds: an id in `order` or a run's
