@@ -207,8 +207,8 @@ account pays.
    the next account active without anyone choosing it, which moves the bill.
    opencode and Orca both keep such an account listed until it signs in
    again (Orca's `signedOutAt` and `needsSignIn`).
-4. **Is the active account per machine or per project?** Recommend per
-   machine, beside the sessions in the shared credential directory, so the
+4. **Is the active account per machine or per project?** Agreed on
+   2026-12-14: per machine, beside the sessions in the shared credential directory, so the
    CLI, the desktop app and VS Code agree. A per-project account (work
    account in one project) would put account keys in a project's settings
    file. Deferred until someone asks.
