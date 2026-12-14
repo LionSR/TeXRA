@@ -67,7 +67,6 @@ describe('ChatGPT loopback login', () => {
               nonce: 'nonce',
               redirectUri,
               clientId: 'dynamic_agent_client',
-              registering: true,
             };
             return Effect.succeed(request);
           },
@@ -133,6 +132,56 @@ describe('ChatGPT loopback login', () => {
         ),
       ).pipe(Effect.provide(FetchHttpClient.layer));
       expect(failure.message).toBe('No browser here.');
+    }),
+  );
+
+  // OpenAI refuses a client for any account or workspace but the one that
+  // registered it, on its own page and with no callback, so a sign-in that
+  // reused one could never pick another account.
+  it.live('registers a new client at every sign-in', () =>
+    Effect.gen(function* () {
+      // A machine signed in before: its session and the client record an
+      // earlier build kept beside it.
+      const secrets = new Map<string, string>([
+        [
+          'auth.chatgpt',
+          JSON.stringify({
+            accessToken: 'access-earlier',
+            refreshToken: 'refresh-earlier',
+            clientId: 'oaiapp_earlier',
+            expiresAtMs: 0,
+          }),
+        ],
+        [
+          'auth.chatgpt.registration',
+          JSON.stringify({ clientId: 'oaiapp_earlier', subject: 'user-1' }),
+        ],
+      ]);
+      const store: CredentialStore = {
+        get: (key) => Effect.sync(() => secrets.get(key)),
+        set: (key, value) =>
+          Effect.sync(() => {
+            secrets.set(key, value);
+          }),
+        delete: (key) =>
+          Effect.sync(() => {
+            secrets.delete(key);
+          }),
+      };
+      const accounts = yield* SubscriptionAccounts.make(store, CLIENT);
+      let opened: URL | undefined;
+      yield* Effect.flip(
+        accounts['chatgpt-subscription'].signInWithBrowser((url) => {
+          opened = new URL(url);
+          return Effect.fail(
+            new LoopbackTransportUnavailableError({ message: 'Stop here.' }),
+          );
+        }),
+      ).pipe(Effect.provide(FetchHttpClient.layer));
+      expect(opened?.searchParams.get('client_id')).toBe(
+        'dynamic_agent_client',
+      );
+      expect(opened?.searchParams.get('agent_name_hint')).toBe(CLIENT.name);
     }),
   );
 });

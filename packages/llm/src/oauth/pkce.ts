@@ -14,10 +14,10 @@ import type {
 const randomToken = (): string => randomBytes(32).toString('base64url');
 
 /**
- * The authorize request for a loopback bind on `port`, as `client` (the
- * policy's fixed client when absent), with its parameters beyond the code
- * flow's own. CSRF is covered by `state` on the loopback callback. The
- * `nonce` goes on the URL only when the policy checks the ID token against it.
+ * The authorize request for a loopback bind on `port`, as `client`, with its
+ * parameters beyond the code flow's own. CSRF is covered by `state` on the
+ * loopback callback. The `nonce` goes on the URL only when the policy checks
+ * the ID token against it.
  */
 export function authorizeRequest(
   authorize: NonNullable<SubscriptionOAuthPolicy<never>['browser']>,
@@ -25,7 +25,6 @@ export function authorizeRequest(
   port: number,
   client: {
     readonly clientId: string;
-    readonly registering: boolean;
     readonly params: Readonly<Record<string, string>>;
   },
 ): SubscriptionAuthorizeRequest {
@@ -52,6 +51,5 @@ export function authorizeRequest(
     nonce,
     redirectUri,
     clientId: client.clientId,
-    registering: client.registering,
   };
 }
