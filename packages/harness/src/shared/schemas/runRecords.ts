@@ -253,6 +253,15 @@ export const ProcessExitSchema = Schema.Struct({
  *  whether it timed out. */
 export type ProcessExit = typeof ProcessExitSchema.Type;
 
+/** Why an exit is a failure, as a short phrase (`timed out`, `no exit
+ *  code`, `exit 2`); none for a clean exit. A timeout or a lost status has
+ *  no code, so the phrase names which. */
+export const exitFailure = (exit: ProcessExit): string | undefined => {
+  if (exit.timedOut) return 'timed out';
+  if (exit.code === null) return 'no exit code';
+  return exit.code === 0 ? undefined : `exit ${exit.code}`;
+};
+
 /** How a command's `end` is recorded: only an exit has a code. */
 export const processExit = (end: ExecEnd): ProcessExit => ({
   code: end._tag === 'Exited' ? end.code : null,

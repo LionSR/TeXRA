@@ -2,6 +2,7 @@ import { Box, Text } from 'ink';
 
 import {
   getProposalFileGroups,
+  proposalOptionFlags,
   type AgentProposalRequest,
 } from '@texra-ai/worldline/schemas';
 import { COLOR_ACCENT } from '@cli/tui/ui/colors';
@@ -18,7 +19,11 @@ import {
   scriptRequestCallLine,
   scriptRequestFirstAgentLine,
 } from '@ui/copy/scriptRequest';
-import { proposalAsk, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
+import {
+  PROGRAM_OPTIONS_LABEL,
+  proposalAsk,
+  WORKING_DIRECTORY_LABEL,
+} from '@ui/copy/requestCards';
 
 import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
 import { ScrollableModalText } from './ScrollableModalText';
@@ -144,6 +149,15 @@ function agentProposalMetadataLines({
       segments: [
         { text: `${WORKING_DIRECTORY_LABEL}: `, bold: true },
         { text: payload.workingDirectory },
+      ],
+    });
+  }
+  const flags = proposalOptionFlags(payload);
+  if (flags.length > 0) {
+    lines.push({
+      segments: [
+        { text: `${PROGRAM_OPTIONS_LABEL}: `, bold: true },
+        { text: flags.join(', ') },
       ],
     });
   }

@@ -8,10 +8,11 @@
 // vscode, no Ink/React) so the browser-safe transcript entry can carry it.
 
 import { DELIVERY_ATTRIBUTE, DELIVERY_FAMILY } from '@shared/deliveryTags';
-import type {
-  ChildRunDelivery,
-  FollowUpMessageContent,
-  ScriptDeliverySummary,
+import {
+  exitFailure,
+  type ChildRunDelivery,
+  type FollowUpMessageContent,
+  type ScriptDeliverySummary,
 } from '@shared/schemas';
 import { formatScriptTally, tallyTotal } from '@shared/transcript/scriptCall';
 import {
@@ -101,16 +102,11 @@ function deliverySummary(delivery: ChildRunDelivery): string {
       stripControlCharacters(
         (attribute(name) ?? '').split('\n')[0] ?? '',
       ).trim();
-    const failed =
-      message !== undefined || (exit !== undefined && exit.code !== 0);
-    // A timeout or a lost exit status has no code; name which.
-    let outcome: string | undefined;
-    if (exit?.timedOut) outcome = 'timed out';
-    else if (exit?.code === null) outcome = 'no exit code';
-    else if (exit !== undefined) outcome = `exit ${exit.code}`;
+    const outcome = exit === undefined ? undefined : exitFailure(exit);
+    const failed = message !== undefined || outcome !== undefined;
     const head = joinFacts([
       `${failed ? '✗' : '✓'} ${label(DELIVERY_ATTRIBUTE.description) || `$ ${label(DELIVERY_ATTRIBUTE.command) || 'background command'}`}`,
-      ...(failed && outcome !== undefined ? [outcome] : []),
+      ...(outcome === undefined ? [] : [outcome]),
       ...(message === undefined ? [] : ['failed']),
       wallTime,
     ]);

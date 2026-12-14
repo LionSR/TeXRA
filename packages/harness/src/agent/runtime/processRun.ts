@@ -32,6 +32,7 @@ import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { classifyAgentError } from './agentErrorClassification';
 import {
+  exitFailure,
   generateRunId,
   runEndErrorMessage,
   RUN_OUTCOME,
@@ -139,10 +140,10 @@ const endProcessChild = Effect.fnUntraced(
 
 /** A returned turn's failure: its exit's, or the one its report carries. */
 const failureOf = ({ exit, report }: ProcessReport): string | undefined => {
-  if (exit === undefined || exit.code === 0) return report.message;
-  if (exit.timedOut) return 'The command timed out.';
-  if (exit.code === null) return 'The command ended with no exit code.';
-  return `The command failed with exit code ${exit.code}.`;
+  const failure = exit === undefined ? undefined : exitFailure(exit);
+  return failure === undefined
+    ? report.message
+    : `The command failed: ${failure}.`;
 };
 
 /** What the turn's exit puts on the run's end: a returned turn's report,

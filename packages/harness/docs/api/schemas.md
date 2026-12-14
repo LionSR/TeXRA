@@ -1693,6 +1693,17 @@ interface ProposalFileGroup {
 }
 ```
 
+## proposalOptionFlags
+
+A program's arguments that are switched on, by name, as every approval
+surface lists them; a chat delegation has none.
+
+```ts
+function proposalOptionFlags(data: {
+  readonly options?: Readonly<Record<string, unknown>> | null;
+}): string[]
+```
+
 ## PROVIDER_ENDPOINT_SETTINGS
 
 The custom-endpoint row of every backend provider, in catalog order.

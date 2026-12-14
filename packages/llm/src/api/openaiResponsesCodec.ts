@@ -312,8 +312,7 @@ export const responsesContent = Effect.fn('llm.responses.content')(function* (
     case 'video':
       return yield* new ModelError({
         kind: 'invalid-request',
-        message:
-          'TeXRA does not support video attachments on Responses routes.',
+        message: 'Video attachments are not supported on Responses routes.',
       });
   }
 });

@@ -4,6 +4,7 @@
 import {
   getBasename,
   getProposalFileGroups,
+  proposalOptionFlags,
   type AgentProposalRequest,
 } from '@texra-ai/worldline/schemas';
 import { html, nothing, type TemplateResult } from 'lit';
@@ -234,10 +235,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
   private renderOptionBadges(
     data: AgentProposalRequest,
   ): TemplateResult | typeof nothing {
-    // A program's arguments that are switched on, by name.
-    const flags = Object.entries(data.options ?? {}).flatMap(([key, value]) =>
-      value === true ? [key] : [],
-    );
+    const flags = proposalOptionFlags(data);
     if (flags.length === 0) return nothing;
     return html`<div class="workflow-proposal__option-badges">
       ${repeat(

@@ -7,7 +7,6 @@ import { LaunchRefused } from '@texra-ai/worldline';
 import type { RunModelCandidate } from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
-import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { chooseLaunchModel } from '@texra/model/modelOptions';
 
@@ -60,15 +59,6 @@ export function cliModelStatus(model: ModelOptionData): string {
   return modelAvailabilityLabel(model).toLowerCase();
 }
 
-/**
- * The picker row's access, naming the coding plan when one pays for the next
- * request (the option's `usageRoute`, decided by the picker).
- */
-function formatModelStatusForCli(model: ModelOptionData): string {
-  const plan = codingPlanForUsageRoute(model.usageRoute);
-  return `api: ${plan?.displayName ?? cliModelStatus(model)}`;
-}
-
 // Reason a given model id cannot be switched to right now, or undefined if it can.
 export type GetModelSwitchDisabledReason = (
   model: string,
@@ -85,7 +75,7 @@ export function cliModelItemDescription(
   reasoning: string | undefined = model.reasoning,
 ): string {
   const status = joinFacts([
-    formatModelStatusForCli(model),
+    `api: ${cliModelStatus(model)}`,
     reasoning && `reasoning setting: ${reasoning}`,
   ]);
   return disabledReason ? `${disabledReason}; ${status}` : status;
