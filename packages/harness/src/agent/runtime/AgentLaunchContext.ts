@@ -17,6 +17,7 @@ import {
   type AgentConfig,
 } from '@shared/schemas';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
+import { pluralize } from '@utils/text/stringUtils';
 import { ToolRegistry } from '@tools/toolTable';
 
 const validateModelExists = Effect.fn('AgentLaunchContext.validateModelExists')(
@@ -53,7 +54,7 @@ export const prepareAgentDefinition = Effect.fn('prepareAgentDefinition')(
     );
     if (unknown.length > 0)
       return yield* new LaunchRefused({
-        message: `Run '${config.label}' declares ${unknown.length === 1 ? 'a tool' : 'tools'} this build does not have: ${unknown.join(', ')}.`,
+        message: `Run '${config.label}' declares ${pluralize(unknown.length, 'a tool', 'tools')} this build does not have: ${unknown.join(', ')}.`,
       });
 
     // Validated before registration, so a typo'd model name registers no

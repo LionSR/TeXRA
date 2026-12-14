@@ -99,10 +99,7 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
     return yield* fs.stat(resolved.absolute).pipe(
       Effect.map((stat): GlobMatchInfo | null => ({
         relativePath,
-        mtime: Option.match(stat.mtime, {
-          onNone: () => 0,
-          onSome: (modified) => modified.getTime(),
-        }),
+        mtime: Option.getOrUndefined(stat.mtime)?.getTime() ?? 0,
       })),
       Effect.catchIf(listedEntryGone, () => Effect.succeed(null)),
     );

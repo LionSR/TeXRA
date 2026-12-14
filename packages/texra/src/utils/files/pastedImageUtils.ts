@@ -64,10 +64,7 @@ export const sweepStaleFiles = Effect.fn('sweepStaleFiles')(function* (
           // The stat follows links: a link to a file is swept by its
           // target's age, a link to a directory is not swept at all.
           if (stats.type !== 'File') return Effect.void;
-          const mtime = Option.match(stats.mtime, {
-            onNone: () => 0,
-            onSome: (modified) => modified.getTime(),
-          });
+          const mtime = Option.getOrUndefined(stats.mtime)?.getTime() ?? 0;
           return mtime <= cutoff ? fs.remove(filePath) : Effect.void;
         }),
         Effect.catch((error) =>

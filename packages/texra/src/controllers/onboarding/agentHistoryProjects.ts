@@ -150,10 +150,7 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
             ? [
                 {
                   file,
-                  modifiedMs: Option.match(info.mtime, {
-                    onNone: () => 0,
-                    onSome: (mtime) => mtime.getTime(),
-                  }),
+                  modifiedMs: Option.getOrUndefined(info.mtime)?.getTime() ?? 0,
                 },
               ]
             : [],
