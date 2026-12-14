@@ -11,7 +11,7 @@ export const RunIdentitySchema = Schema.Union([
     kind: Schema.Literal('agent'),
     /** The run's display name: the same value `AgentConfig.label` carries. */
     agent: Schema.NonEmptyString,
-    /** External CLI driving this agent ("codex", "claude_code"); absent for native. */
+    /** External CLI driving this agent ("codex", "claude_code", "antigravity"); absent for native. */
     tool: Schema.optional(Schema.NonEmptyString),
   }),
   Schema.Struct({

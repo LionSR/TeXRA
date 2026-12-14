@@ -186,7 +186,7 @@ export class RunTab extends LitElement {
     // run shows one, as its tooltip does.
     const provider =
       run.identity.kind === 'agent' && run.model !== null
-        ? modelConfig(run.model)?.provider
+        ? (modelConfig(run.model)?.provider ?? run.model.split('/')[0])
         : undefined;
     const mark = provider && makerIcon(provider);
     const nowMs = this.ticker.now;

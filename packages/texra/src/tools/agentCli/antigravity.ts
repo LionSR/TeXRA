@@ -1,0 +1,559 @@
+/**
+ * Antigravity tool — spin off a Google Antigravity agent through the
+ * Antigravity CLI's Agent Client Protocol server (`agy acp`).
+ *
+ * Like `codex` and `claude_code`, every call is one turn, run as one child
+ * run that ends with its result delivered as a follow-up to the parent.
+ * Without a session_id a new Antigravity session starts; with one, the
+ * prompt continues that session.
+ *
+ * The protocol is ACP version 1: JSON-RPC 2.0, one message a line, over the
+ * CLI's stdin and stdout. Two things here are the CLI's own and not the
+ * stable protocol's: `session/set_model` with the model list a session
+ * reports, and the mode id `accept-edits`, which is set only when the
+ * session lists it. Each turn starts its own `agy acp` process and ends it;
+ * the session lives in the CLI's own store, so a later process resumes it.
+ * The CLI handles its own sign-in.
+ */
+
+// Third-party imports
+import { Effect, Option, Schema } from 'effect';
+import * as ChildProcess from 'effect/process/ChildProcess';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+
+// Local imports
+import {
+  CommandDirs,
+  inheritedEnv,
+  whichOnExtendedPath,
+} from '@texra-ai/worldline/node';
+import {
+  asToolError,
+  ChildRuns,
+  connectJsonRpcProcess,
+  defineTool,
+  optionalInput,
+  ToolContext,
+  ToolError,
+  type AgentTrace,
+} from '@texra-ai/worldline/plugins';
+import {
+  cacheReadSplit,
+  collapseWhitespace,
+  MESSAGE_TYPES,
+  previewLabel,
+  type ToolCallStatus,
+  type ToolCard,
+  type ToolUseLog,
+} from '@texra-ai/worldline/schemas';
+
+// Local file imports
+import { AntigravitySessions } from './agentCliSessionStores';
+import {
+  agentCliTool,
+  buildAgentWorkspaceOptions,
+  StreamedToolCards,
+  type AgentCliTurn,
+} from './agentCliShared';
+
+// ============================================================================
+// Schema
+// ============================================================================
+
+const AntigravityInputSchema = Schema.Struct({
+  prompt: Schema.String.annotate({
+    description:
+      'Instruction for the Antigravity agent. For a new session, describe the task. For a resume (session_id set), describe the follow-up.',
+  }),
+  model: optionalInput(
+    Schema.String,
+    "One of the Antigravity CLI's own model ids, which carry the thinking level (e.g. 'gemini-4-neon-high'). An id the signed-in plan does not serve is refused with the ids it does. Defaults to the model the CLI is set to.",
+  ),
+  session_id: optionalInput(
+    Schema.String,
+    'Continue an existing Antigravity session with a follow-up instruction, as its next turn. A session whose turn is still running refuses another until that turn is delivered.',
+  ),
+});
+
+type AntigravityInput = typeof AntigravityInputSchema.Type;
+
+/** The tool's name, and the agent and driving tool its runs carry. */
+const ANTIGRAVITY_AGENT_NAME = 'antigravity';
+
+/** The card name of an Antigravity tool call that is not a command. */
+const ANTIGRAVITY_STEP_TOOL = 'antigravity_step';
+
+/** The CLI's mode that edits files in the workspace without asking. */
+const EDITS_MODE = 'accept-edits';
+
+/** The ACP version this tool speaks. */
+const ACP_VERSION = 1;
+
+function antigravityCallCard(input: {
+  readonly prompt: string;
+  readonly session_id?: string | null;
+}): ToolCard {
+  return {
+    title: ANTIGRAVITY_AGENT_NAME,
+    sections: [
+      ...(input.prompt
+        ? [{ kind: 'text' as const, label: 'Prompt:', text: input.prompt }]
+        : []),
+      ...(input.session_id
+        ? [{ kind: 'badges' as const, label: 'Mode:', badges: ['follow-up'] }]
+        : []),
+    ],
+  };
+}
+
+// ============================================================================
+// Protocol
+// ============================================================================
+
+const InitializedSchema = Schema.Struct({ protocolVersion: Schema.Finite });
+
+/** What `session/new` and `session/resume` answer. The protocol's resume
+ *  answer names no session: the caller sent its id. */
+const SessionSchema = Schema.Struct({
+  sessionId: Schema.optional(Schema.String),
+  modes: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        availableModes: Schema.Array(Schema.Struct({ id: Schema.String })),
+      }),
+    ),
+  ),
+  models: Schema.optional(
+    Schema.Struct({
+      availableModels: Schema.optional(
+        Schema.Array(Schema.Struct({ modelId: Schema.String })),
+      ),
+    }),
+  ),
+});
+
+const PromptResultSchema = Schema.Struct({
+  stopReason: Schema.String,
+  usage: Schema.optional(
+    Schema.Struct({
+      inputTokens: Schema.Finite,
+      outputTokens: Schema.Finite,
+      cachedReadTokens: Schema.optional(Schema.Finite),
+    }),
+  ),
+});
+
+const ToolCallUpdateSchema = Schema.Struct({
+  sessionUpdate: Schema.Literals(['tool_call', 'tool_call_update']),
+  toolCallId: Schema.String,
+  title: Schema.optional(Schema.NullOr(Schema.String)),
+  kind: Schema.optional(Schema.NullOr(Schema.String)),
+  status: Schema.optional(Schema.NullOr(Schema.String)),
+  rawInput: Schema.optional(Schema.Unknown),
+  content: Schema.optional(
+    Schema.NullOr(
+      Schema.Array(
+        Schema.Struct({
+          content: Schema.optional(
+            Schema.Struct({ text: Schema.optional(Schema.String) }),
+          ),
+        }),
+      ),
+    ),
+  ),
+});
+type ToolCallUpdate = typeof ToolCallUpdateSchema.Type;
+
+/** What a session reports while a turn runs. Only text and tool calls are
+ *  shown; every other update (usage, title, commands, modes) is the CLI's
+ *  own bookkeeping. */
+const SessionUpdateSchema = Schema.Struct({
+  update: Schema.Union([
+    Schema.Struct({
+      sessionUpdate: Schema.Literals([
+        'agent_message_chunk',
+        'agent_thought_chunk',
+      ]),
+      content: Schema.Struct({ text: Schema.optional(Schema.String) }),
+      messageId: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+    ToolCallUpdateSchema,
+    Schema.Struct({ sessionUpdate: Schema.String }),
+  ]),
+});
+const decodeSessionUpdate = Schema.decodeUnknownOption(SessionUpdateSchema);
+
+const PermissionRequestSchema = Schema.Struct({
+  toolCall: Schema.Struct({
+    title: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+  options: Schema.Array(
+    Schema.Struct({ optionId: Schema.String, kind: Schema.String }),
+  ),
+});
+const decodePermissionRequest = Schema.decodeUnknownOption(
+  PermissionRequestSchema,
+);
+
+// ============================================================================
+// Streamed turn
+// ============================================================================
+
+/** A tool call as its card: a command as the native bash card, anything
+ *  else by its title. */
+function antigravityToolLog(call: ToolCallUpdate): ToolUseLog {
+  let status: ToolCallStatus = 'in_progress';
+  if (call.status === 'completed') status = 'completed';
+  if (call.status === 'failed') status = 'failed';
+  const output = (call.content ?? [])
+    .flatMap((part) => part.content?.text ?? [])
+    .join('\n')
+    .trimEnd();
+  const title = call.title ?? call.kind ?? 'tool';
+  const shared = {
+    summary: previewLabel(collapseWhitespace(title)),
+    ...(output && { output }),
+    status,
+  };
+  return call.kind === 'execute'
+    ? {
+        toolName: 'bash',
+        input: { command: title },
+        ...shared,
+        ...(status === 'failed' && { error: 'Command failed' }),
+      }
+    : { toolName: ANTIGRAVITY_STEP_TOOL, input: call.rawInput, ...shared };
+}
+
+interface AntigravityLaunch {
+  readonly binary: string;
+  readonly cwd: string;
+  readonly additionalDirectories: readonly string[];
+  readonly sessionId: string | undefined;
+  readonly model: string | undefined;
+  readonly prompt: string;
+  /** Whether the run's work is auto-approved: the agent's requests are then
+   *  granted, and otherwise it edits files and is refused anything it asks
+   *  about. */
+  readonly autoApproved: boolean;
+}
+
+/** Run one turn on an `agy acp` process, showing its text and tool calls on
+ *  the child's trace. */
+function runTurn(
+  launch: AntigravityLaunch,
+  logger: AgentTrace,
+): Effect.Effect<AgentCliTurn, ToolError, ChildProcessSpawner> {
+  return Effect.gen(function* () {
+    const cards = yield* StreamedToolCards.make(logger);
+    logger.info(launch.prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
+
+    // Text arrives in chunks under a message id; a message is logged whole
+    // when the next one, a tool call or the turn's end follows it.
+    const responses: string[] = [];
+    let open:
+      | { readonly thought: boolean; readonly id: string; text: string }
+      | undefined;
+    const closeMessage = () => {
+      if (open === undefined) return;
+      const { thought, text } = open;
+      open = undefined;
+      if (text.trim() === '') return;
+      logger.info(text, {
+        messageType: thought
+          ? MESSAGE_TYPES.THINKING
+          : MESSAGE_TYPES.MODEL_RESPONSE,
+      });
+      if (!thought) responses.push(text);
+    };
+    // An update names only the fields that changed, so each call's card is
+    // built from everything said about it so far.
+    const calls = new Map<string, ToolCallUpdate>();
+    const refused: string[] = [];
+
+    // The agent's one request: may it run this tool call.
+    const onRequest = (method: string, params: unknown) =>
+      Effect.sync((): Option.Option<unknown> => {
+        if (method !== 'session/request_permission') return Option.none();
+        {
+          const request = Option.getOrUndefined(
+            decodePermissionRequest(params),
+          );
+          const wanted = launch.autoApproved ? 'allow_once' : 'reject_once';
+          const option = request?.options.find(({ kind }) => kind === wanted);
+          if (!launch.autoApproved) {
+            const title = request?.toolCall.title ?? 'a tool';
+            refused.push(title);
+            logger.warn(
+              `Antigravity asked to run "${title}" and was refused: this launch was not auto-approved.`,
+            );
+          }
+          return Option.some({
+            outcome: option
+              ? { outcome: 'selected', optionId: option.optionId }
+              : { outcome: 'cancelled' },
+          });
+        }
+      });
+    const onNotification = (method: string, params: unknown) =>
+      Effect.sync(() => {
+        if (method !== 'session/update') return;
+        const update = Option.getOrUndefined(
+          decodeSessionUpdate(params),
+        )?.update;
+        if (update === undefined) return;
+        if ('toolCallId' in update) {
+          closeMessage();
+          const call = { ...calls.get(update.toolCallId), ...update };
+          const log = antigravityToolLog(call);
+          if (log.status === 'in_progress') {
+            calls.set(update.toolCallId, call);
+            cards.openOrUpdate(update.toolCallId, log);
+          } else {
+            calls.delete(update.toolCallId);
+            // A call first heard of as it ends still gets its card.
+            if (cards.get(update.toolCallId) === undefined)
+              cards.open(update.toolCallId, log);
+            cards.close(update.toolCallId, log);
+          }
+        } else if ('content' in update) {
+          const thought = update.sessionUpdate === 'agent_thought_chunk';
+          const id = update.messageId ?? '';
+          if (open?.thought !== thought || open.id !== id) {
+            closeMessage();
+            open = { thought, id, text: '' };
+          }
+          open.text += update.content.text ?? '';
+        }
+      });
+
+    const handle = yield* (yield* ChildProcessSpawner)
+      .spawn(
+        ChildProcess.make(
+          launch.binary,
+          [
+            'acp',
+            ...launch.additionalDirectories.flatMap((dir) => [
+              '--add-dir',
+              dir,
+            ]),
+          ],
+          {
+            cwd: launch.cwd,
+            stdin: 'pipe',
+            stdout: 'pipe',
+            stderr: 'pipe',
+            // Other providers' keys never reach the CLI or what it prints.
+            // An update mid-turn would replace the binary under the session.
+            env: {
+              ...(yield* inheritedEnv('google')),
+              AGY_CLI_DISABLE_AUTO_UPDATE: 'true',
+            },
+            extendEnv: false,
+          },
+        ),
+      )
+      .pipe(Effect.mapError(asToolError));
+    const { connection } = yield* connectJsonRpcProcess(handle, {
+      framing: 'lines',
+      onNotification,
+      onRequest,
+      stderrTailLimit: 2000,
+      onStderr: () => Effect.void,
+      drainTimeout: '2 seconds',
+      end: (_exit, tail) =>
+        Effect.succeed(
+          `The Antigravity CLI exited before it answered.${tail ? `\n${tail}` : ''}`,
+        ),
+    });
+    const ask = <S extends Schema.Top>(
+      method: string,
+      params: object,
+      answer: S,
+    ): Effect.Effect<S['Type'], ToolError, S['DecodingServices']> =>
+      connection
+        .request(method, params)
+        .pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(answer)),
+          Effect.mapError(asToolError),
+        );
+
+    const { protocolVersion } = yield* ask(
+      'initialize',
+      {
+        protocolVersion: ACP_VERSION,
+        clientCapabilities: {},
+        clientInfo: { name: 'texra', title: 'TeXRA', version: '1' },
+      },
+      InitializedSchema,
+    );
+    if (protocolVersion !== ACP_VERSION) {
+      return yield* new ToolError(
+        `The Antigravity CLI speaks Agent Client Protocol version ${protocolVersion}; TeXRA speaks version ${ACP_VERSION}. Update TeXRA or the CLI.`,
+      );
+    }
+    const session = yield* ask(
+      launch.sessionId === undefined ? 'session/new' : 'session/resume',
+      {
+        ...(launch.sessionId !== undefined && { sessionId: launch.sessionId }),
+        cwd: launch.cwd,
+        mcpServers: [],
+      },
+      SessionSchema,
+    ).pipe(
+      Effect.mapError((error) =>
+        /authenticat/i.test(error.message)
+          ? new ToolError(
+              `${error.message}. Sign in to the Antigravity CLI by running \`agy\` in a terminal.`,
+              { cause: error },
+            )
+          : error,
+      ),
+    );
+    const sessionId = session.sessionId ?? launch.sessionId;
+    if (sessionId === undefined) {
+      return yield* new ToolError(
+        'The Antigravity CLI started a session without naming it.',
+      );
+    }
+    // Without the mode the session asks before an edit too, and is refused.
+    if (
+      !launch.autoApproved &&
+      session.modes?.availableModes.some(({ id }) => id === EDITS_MODE)
+    ) {
+      yield* ask(
+        'session/set_mode',
+        { sessionId, modeId: EDITS_MODE },
+        Schema.Unknown,
+      );
+    }
+    if (launch.model !== undefined) {
+      const served = (session.models?.availableModels ?? []).map(
+        ({ modelId }) => modelId,
+      );
+      yield* ask(
+        'session/set_model',
+        { sessionId, modelId: launch.model },
+        Schema.Unknown,
+      ).pipe(
+        Effect.mapError(
+          (error) =>
+            new ToolError(
+              `Antigravity refused the model '${launch.model}' (${error.message}). It serves: ${served.join(', ')}.`,
+              { cause: error },
+            ),
+        ),
+      );
+    }
+    const { stopReason, usage } = yield* ask(
+      'session/prompt',
+      { sessionId, prompt: [{ type: 'text', text: launch.prompt }] },
+      PromptResultSchema,
+    );
+    closeMessage();
+
+    // The CLI counts cache reads beside the input; the usage record counts
+    // them inside it.
+    const cached = usage?.cachedReadTokens ?? null;
+    const input = (usage?.inputTokens ?? 0) + (cached ?? 0);
+    return {
+      response: responses.join('\n\n'),
+      usage: usage
+        ? {
+            inputTokens: input,
+            outputTokens: usage.outputTokens,
+            cost: 0,
+            ...cacheReadSplit(input, cached),
+          }
+        : null,
+      attributes: [{ name: 'session-id', value: sessionId }],
+      lines: [
+        ...(stopReason === 'end_turn'
+          ? []
+          : [`The turn stopped early: ${stopReason}.`]),
+        ...refused.map(
+          (title) => `Refused, as this launch was not auto-approved: ${title}`,
+        ),
+      ],
+    };
+  }).pipe(Effect.scoped);
+}
+
+// ============================================================================
+// Tool
+// ============================================================================
+
+/** The `agy` binary on the search path, the CLI's own installer's folder
+ *  included. */
+export const findAntigravityBinary = Effect.map(
+  CommandDirs,
+  (dirs) =>
+    whichOnExtendedPath('agy', dirs(), { pathExt: '.EXE' }) ?? undefined,
+);
+
+const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
+  input: AntigravityInput,
+) {
+  const binary = yield* findAntigravityBinary;
+  if (binary === undefined) {
+    return yield* new ToolError(
+      'The Antigravity CLI (`agy`) was not found. Install it from https://antigravity.google and sign in by running `agy` once.',
+    );
+  }
+  const { env } = yield* ToolContext;
+  const workspace = buildAgentWorkspaceOptions(env.roots.workspace, env.cwd);
+  if (workspace.workingDirectory === undefined) {
+    return yield* new ToolError(
+      'antigravity needs a working directory, and this run has none.',
+    );
+  }
+  const autoApproved = yield* (yield* ChildRuns).autoApproved.pipe(
+    Effect.mapError(asToolError),
+  );
+  const model = input.model ?? undefined;
+  const launch: AntigravityLaunch = {
+    binary,
+    cwd: workspace.workingDirectory,
+    additionalDirectories: workspace.additionalDirectories ?? [],
+    sessionId: input.session_id ?? undefined,
+    model,
+    prompt: input.prompt,
+    autoApproved,
+  };
+  const spawner = yield* ChildProcessSpawner;
+  return {
+    // The CLI serves other makers' models too; the reference names the
+    // CLI's own id under Google, whose plan pays for the turn.
+    modelRef: `google/${model ?? ANTIGRAVITY_AGENT_NAME}`,
+    launchedLine: `Antigravity agent launched (model: ${model ?? "the CLI's current model"}, permission: ${autoApproved ? 'every request granted' : 'file edits only'}).`,
+    turn: (logger: AgentTrace) =>
+      runTurn(launch, logger).pipe(
+        Effect.provideService(ChildProcessSpawner, spawner),
+      ),
+  };
+});
+
+export const AntigravityTool = defineTool({
+  name: ANTIGRAVITY_AGENT_NAME,
+  description:
+    'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
+    "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
+    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
+    'Pass session_id on a later call to continue that session with a follow-up instruction, one turn per call.',
+  schema: AntigravityInputSchema,
+  card: antigravityCallCard,
+  command: {
+    text: (input: AntigravityInput) =>
+      `[${ANTIGRAVITY_AGENT_NAME}] ${input.prompt}`,
+    cwd: 'unknown',
+  },
+  execute: agentCliTool({
+    name: ANTIGRAVITY_AGENT_NAME,
+    label: 'Antigravity',
+    threadLabel: 'Antigravity session',
+    idField: 'session_id',
+    store: AntigravitySessions,
+    resumeId: (input: AntigravityInput) => input.session_id ?? undefined,
+    prepare: prepareLaunch,
+  }),
+});
