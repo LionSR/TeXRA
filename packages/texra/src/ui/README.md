@@ -178,10 +178,36 @@ supervise each step. Every surface serves one of these:
   height).
 - **One home per action** (AGENTS.md "UI anti-patterns"). Before adding a
   control, find the existing home of that action and cut the duplicate.
+- **Color says state.** The chrome is neutral: surfaces, borders and text
+  come from the neutral steps. Color is for the one accent (what is
+  selected, focused or the view's primary action), a status's tone, and the
+  red text of an action that loses work. A new surface gets no color of its
+  own.
+- **Backing out is quiet.** Cancel, Close and Dismiss are `.btn-ghost` or
+  `.btn-secondary`: no color and no shortcut hint, though Esc still works.
+  `.is-danger` is only for an action that loses work: deleting what is
+  stored, or discarding unsaved edits.
+- **Feedback follows the wait.** A control that starts work is disabled at
+  once, so a second click cannot send twice. What it shows next depends on
+  how long the work takes: under 100 ms nothing; up to a second, only the
+  disabled state; from one to three seconds, a spinner as well; longer, or
+  in several steps, the step it is on. It keeps its width when its label or
+  icon changes. A region waiting for its content is a different case: its
+  `.loading-state` line (`wa/emptyState.ts`) stays hidden for 200 ms, spinner
+  and label together, so content that is already there never flashes one.
+- **Neighbours read as one design.** Two components a person meets in the
+  same flow share their icons, their shortcut conventions and what Enter
+  does. One differs only for a difference in its role; otherwise change
+  both.
 - **Words come from `copy/`.**
   - One name per concept across hosts.
   - No internal identifiers (run ids, camelCase agent names, "child") on
     the main surface.
+  - A result word ("saved", "deleted", "verified", "skipped") is shown only
+    from a result the code holds. While the work runs, the words name the
+    work ("Saving…"), and no line says TeXRA did, decided or saw something
+    it has no record of.
+  - No filler: "please", "simply", "just", "successfully".
 - **Keep files small.** New UI lands as its own component, not as growth in
   an already large file.
 - **Inline templates stay on one line.** Lit keeps a template's whitespace,
