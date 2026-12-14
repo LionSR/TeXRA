@@ -402,8 +402,7 @@ export const modelInvokerLayer = (): Layer.Layer<
 
       /**
        * A resumed attempt whose background operation the rows hold: observe
-       * the turn they recorded under its recorded deadline, never resubmit;
-       * unbilled, so outside the route gate.
+       * the turn they recorded under its recorded deadline, never resubmit.
        */
       const observeAccepted = Effect.fn('ModelInvoker.observeAccepted')(
         function* (

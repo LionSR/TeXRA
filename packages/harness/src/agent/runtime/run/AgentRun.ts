@@ -33,7 +33,6 @@ import { SessionRoots } from '@platform/rootedFs';
 import type { Secrets } from '@platform/secrets';
 import type { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import {
-  type DeclinableUsageRoute,
   type RunId,
   type SubagentProgressNotify,
   type AgentConfig,
@@ -274,11 +273,6 @@ export const agentRunLayer = (
       const persisted = loaded?.backend != null ? loaded : fromSeed;
       const backend = persisted?.backend ?? undefined;
       const modelId = config.model;
-      // The routes this run declines: a resumed run replays the set its rows
-      // record; a fresh run declines none. Nothing here reads or writes the
-      // user's stored preferences.
-      const declinedRoutes: readonly DeclinableUsageRoute[] =
-        persisted?.declinedRoutes ?? [];
       // The ref masks its acquisition; a stop must still cut a bind in
       // progress.
       const model = yield* ScopedRef.fromAcquire(
@@ -286,7 +280,6 @@ export const agentRunLayer = (
           .bind({
             modelId,
             backend,
-            declinedRoutes,
             textOnly,
           })
           .pipe(Effect.interruptible),

@@ -5,8 +5,8 @@
  * non-streaming turn, text in, text out, on a binding `ModelAccess` makes for
  * the helper.
  *
- * A helper call is gated, priced and reported to the usage log like every
- * model call; it writes no run history row, because it belongs to no run's history.
+ * A helper call is priced and reported to the usage log like every model
+ * call; it writes no run history row, because it belongs to no run's history.
  */
 import { Effect, type Scope } from 'effect';
 
@@ -37,9 +37,8 @@ export interface HelperPrompt {
 
 /**
  * One helper call: bind the configured helper model (else `runModel`) for
- * this call alone and run one completion off the run's rows,
- * gated on the process's retry gate, priced and reported to the usage log
- * as `attribution`. No row is written. Returns the
+ * this call alone and run one completion off the run's rows, priced and
+ * reported to the usage log as `attribution`. No row is written. Returns the
  * turn's assistant text and its priced usage (`null`: the provider reported
  * none), for a caller whose row records what the call cost. `stores` are the
  * asking session's setting slots: the binding, the retry limit and the usage
@@ -84,7 +83,6 @@ export const helperCall = Effect.fn('helperCall')(
     // Its bind decides whether it can serve now, as a run's does.
     const bound = yield* access.bind({
       modelId,
-      declinedRoutes: [],
       textOnly: true,
       temperature: 0,
     });

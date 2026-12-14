@@ -239,7 +239,6 @@ export const forkRun = Effect.fn('forkRun')(function* (
       : configRow(runId, record, {
           modelId: record.model,
           backend: state.backend,
-          declinedRoutes: state.declinedRoutes,
         }),
     positionRow(runId, state, 'waiting'),
   ]);
@@ -283,15 +282,12 @@ export const forkSeed = Effect.fn('forkSeed')(function* (
           { ...last, content: [...last.content, text] },
         ]
       : [...state.messages, { role: 'user' as const, content: [text] }];
-  // Bound as the source was when it issued the call, not at the cut: a
-  // route its turn declined since stays declined (`AgentRun` binds a seeded
-  // launch on it, and its opening records the binding).
+  // Bound as the source was when it issued the call, not at the cut
+  // (`AgentRun` binds a seeded launch on it, and its opening records the
+  // binding).
   const bound = (yield* (yield* RunHistory).load(from, boundAt)) ?? state;
   const model = bound.modelId ?? record.model;
-  const binding =
-    bound.backend === null
-      ? null
-      : { backend: bound.backend, declinedRoutes: bound.declinedRoutes };
+  const binding = bound.backend === null ? null : { backend: bound.backend };
   return {
     record: { ...record, model },
     seed: {

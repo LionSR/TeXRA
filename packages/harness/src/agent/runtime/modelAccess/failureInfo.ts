@@ -1,9 +1,9 @@
 /**
- * What a failed model call means to the person and to the retry gate. llm
- * judges every vendor failure (`ModelError`'s kind, `retryable`, `scope`,
- * `retryAfterMs`, `quota`); model access fails with `RouteUnavailable`.
- * A run records either as its verdict (`modelFailureOf`); this module reads
- * the route's own failure out of llm's and the scope the gate cools.
+ * What a failed model call means to the person. llm judges every vendor
+ * failure (`ModelError`'s kind, `retryable`, `retryAfterMs`, `quota`);
+ * model access fails with `RouteUnavailable`. A run records either as its
+ * verdict (`modelFailureOf`); this module reads the route's own failure out
+ * of llm's.
  */
 import { ModelError } from '@texra-ai/llm';
 

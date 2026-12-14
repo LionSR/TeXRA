@@ -27,7 +27,7 @@ A host supplies [`AgentPlatform`](./harness/#agentplatform) ports at startup ([`
 
 Neither package calls `Effect.runPromise`, `runSync`, or `runFork`; the host or embedding program runs the Effect at its entry point. Resources belong to five nested scopes:
 
-1. **Process** ([`Sessions.layer`](./harness/#sessions) / [`processLayer`](./harness/host#processlayer)): platform ports, [`ToolRegistry`](./harness/plugins#toolregistry), route-scoped model retry gates, and open sessions.
+1. **Process** ([`Sessions.layer`](./harness/#sessions) / [`processLayer`](./harness/host#processlayer)): platform ports, [`ToolRegistry`](./harness/plugins#toolregistry), and open sessions.
 2. **Session** ([`sessions.open`](./harness/#sessions)): one SQLite store, the single-writer publisher, [`SessionView`](./harness/schemas#sessionview), [`session.request`](./harness/#session), and the run registry.
 3. **Run** ([`session.start`](./harness/#session) / [`session.resume`](./harness/#session)): one run's fiber, its place in the session's run registry, and its trace stream. Top-level runs and delegated child runs alike start on the session scope; parentage is row data (`run.start.parent`), not fiber nesting.
 4. **Step**: pins the current tool catalog generation and approval policy for one model round.

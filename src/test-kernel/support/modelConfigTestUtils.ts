@@ -80,7 +80,6 @@ export function testBinding(
     catalogEntry: config,
     config,
     backend: 'deepseek',
-    declinedRoutes: [],
     model,
     origin: TEST_ORIGIN,
     route: {

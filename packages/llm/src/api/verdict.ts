@@ -24,7 +24,15 @@ import {
   type BillingRoute,
   type PlanRoute,
 } from '../errors.js';
-import { envelopes, firstNumber, firstString, numberField, readReply, stringField, type Reply } from './failureReply.js';
+import {
+  envelopes,
+  firstNumber,
+  firstString,
+  numberField,
+  readReply,
+  stringField,
+  type Reply,
+} from './failureReply.js';
 import type { Model, ResolvedTurn } from '../turn.js';
 
 type Quota = NonNullable<ModelError['quota']>;
