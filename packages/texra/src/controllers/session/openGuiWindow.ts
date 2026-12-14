@@ -76,7 +76,6 @@ import { answerWorkspaceFile } from './workspaceFileRequest';
 import type { WriteProjectFile } from '@texra/controllers/session/projectFileWrite';
 import type { AgentConfig } from '@texra-ai/worldline/schemas';
 import {
-  toErrorMessage,
   formatResultCount,
   Cancelled,
   Rejected,
@@ -90,6 +89,7 @@ import {
 } from '@texra/controllers/onboarding/onboardingFunnel';
 import { openWindowSetup } from '@texra/controllers/onboarding/setupLaunch';
 import {
+  hostFailed,
   hostFailure,
   type HostCommandFailure,
   type HostVerb,
@@ -484,11 +484,12 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           yield* (yield* FileSystem.FileSystem)
             .makeDirectory(runDirectory, { recursive: true })
             .pipe(
-              Effect.mapError(
-                (cause) =>
-                  new Rejected({
-                    reason: `Failed to open run folder: ${toErrorMessage(cause)}`,
-                  }),
+              Effect.mapError((cause) =>
+                hostFailed(
+                  'openRunStorage',
+                  cause,
+                  'Failed to open run folder',
+                ),
               ),
             );
           yield* host.openDirectory(runDirectory);
