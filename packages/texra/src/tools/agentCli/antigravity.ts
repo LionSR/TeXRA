@@ -8,9 +8,12 @@
  * prompt continues that session.
  *
  * The protocol is ACP version 1: JSON-RPC 2.0, one message a line, over the
- * CLI's stdin and stdout. Each turn starts its own `agy acp` process and
- * ends it; the session lives in the CLI's own store, so a later process
- * resumes it. The CLI handles its own sign-in.
+ * CLI's stdin and stdout. Two things here are the CLI's own and not the
+ * stable protocol's: `session/set_model` with the model list a session
+ * reports, and the mode id `accept-edits`, which is set only when the
+ * session lists it. Each turn starts its own `agy acp` process and ends it;
+ * the session lives in the CLI's own store, so a later process resumes it.
+ * The CLI handles its own sign-in.
  */
 
 // Third-party imports
@@ -19,7 +22,11 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
-import { CommandDirs, whichOnExtendedPath } from '@texra-ai/worldline/node';
+import {
+  CommandDirs,
+  inheritedEnv,
+  whichOnExtendedPath,
+} from '@texra-ai/worldline/node';
 import {
   asToolError,
   ChildRuns,
@@ -76,6 +83,9 @@ const ANTIGRAVITY_AGENT_NAME = 'antigravity';
 /** The card name of an Antigravity tool call that is not a command. */
 const ANTIGRAVITY_STEP_TOOL = 'antigravity_step';
 
+/** The CLI's mode that edits files in the workspace without asking. */
+const EDITS_MODE = 'accept-edits';
+
 /** The ACP version this tool speaks. */
 const ACP_VERSION = 1;
 
@@ -102,8 +112,17 @@ function antigravityCallCard(input: {
 
 const InitializedSchema = Schema.Struct({ protocolVersion: Schema.Finite });
 
+/** What `session/new` and `session/resume` answer. The protocol's resume
+ *  answer names no session: the caller sent its id. */
 const SessionSchema = Schema.Struct({
-  sessionId: Schema.String,
+  sessionId: Schema.optional(Schema.String),
+  modes: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        availableModes: Schema.Array(Schema.Struct({ id: Schema.String })),
+      }),
+    ),
+  ),
   models: Schema.optional(
     Schema.Struct({
       availableModels: Schema.optional(
@@ -324,9 +343,13 @@ function runTurn(
             stdin: 'pipe',
             stdout: 'pipe',
             stderr: 'pipe',
+            // Other providers' keys never reach the CLI or what it prints.
             // An update mid-turn would replace the binary under the session.
-            env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
-            extendEnv: true,
+            env: {
+              ...(yield* inheritedEnv('google')),
+              AGY_CLI_DISABLE_AUTO_UPDATE: 'true',
+            },
+            extendEnv: false,
           },
         ),
       )
@@ -387,11 +410,20 @@ function runTurn(
           : error,
       ),
     );
-    const { sessionId } = session;
-    if (!launch.autoApproved) {
+    const sessionId = session.sessionId ?? launch.sessionId;
+    if (sessionId === undefined) {
+      return yield* new ToolError(
+        'The Antigravity CLI started a session without naming it.',
+      );
+    }
+    // Without the mode the session asks before an edit too, and is refused.
+    if (
+      !launch.autoApproved &&
+      session.modes?.availableModes.some(({ id }) => id === EDITS_MODE)
+    ) {
       yield* ask(
         'session/set_mode',
-        { sessionId, modeId: 'accept-edits' },
+        { sessionId, modeId: EDITS_MODE },
         Schema.Unknown,
       );
     }
