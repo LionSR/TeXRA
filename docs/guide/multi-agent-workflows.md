@@ -71,8 +71,8 @@ the reply (`response`), the files it edited (`files`), a value it submitted
 (`structured`), and what it spent. Besides `agent(...)` and `program(...)`,
 a script can call `self(...)` (the assistant again, for example with a
 second model as an independent check) and any other tool the assistant
-has. TeXRA records every call, so an interrupted
-script resumes without repeating finished work.
+has. TeXRA records every call, so when the assistant runs an interrupted
+script again, the helper agents that had finished are reused.
 
 For independent work, the assistant can start a new **task** (`task(...)`),
 creating a separate top-level conversation in the same project. It appears in
@@ -130,19 +130,21 @@ Stopping that background run stops the script and its children. In a one-shot
 
 ## Resume
 
-Every call a script makes is recorded as it finishes. If the app restarts or
-the run is interrupted, the script re-executes from the beginning against those
-records: completed calls return their cached results without re-running or
-incurring additional cost, and only unfinished calls execute.
+Every call a script makes is recorded as it finishes. If the app restarts
+while a script runs, the script is not run again when you resume the task: it
+is shown as interrupted, with an unknown outcome, and so are the calls it left
+running and the helper agents it was waiting for. The assistant reads that and
+decides what to run again.
 
-A finished call is also reused by a later identical call in the same run,
-matched on its prompt, options, and the contents of its files. If a script
-fails partway through and the assistant submits a fixed script, all previously
-completed calls return their cached results as **Reused** at no additional
-cost. Editing one of a call's files causes that call to run again.
+A finished helper agent is reused by a later identical `agent` or `program`
+call in a script of the same run, matched on its prompt, options, and the contents of its
+files. If a script fails or is interrupted partway through and the assistant
+submits a script again, the helper agents that had completed return their
+cached results as **Reused** at no additional cost. Editing one of a call's
+files causes that call to run again.
 
-In the CLI, `texra resume <id>` continues a stopped task, including a background
-script. See [Task history](./texra-cli.md#task-history).
+In the CLI, `texra resume <id>` continues an interrupted task. See
+[Task history](./texra-cli.md#task-history).
 
 ## Limits
 
