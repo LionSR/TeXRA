@@ -136,20 +136,28 @@ async function activeSession(): Promise<string> {
   return session;
 }
 
-test('desktop:showDiff opens the in-app Review workbench', async () => {
+test('Review keeps other pending edits when one preview closes', async () => {
   const session = await activeSession();
-  await pushToRenderer(launched, {
-    command: 'desktop:showDiff',
-    session,
-    previewId: 'trajectory-review',
-    title: 'Compare paper.tex',
-    displayPath: 'paper.tex',
-    originalText: '\\documentclass{article}\nold body\n',
-    proposedText: '\\documentclass{article}\nnew body\n',
-    additions: 1,
-    deletions: 1,
-    language: 'latex',
-  });
+  const show = (previewId: string, body: string) =>
+    pushToRenderer(launched, {
+      command: 'desktop:showDiff',
+      session,
+      previewId,
+      title: 'Compare paper.tex',
+      displayPath: 'paper.tex',
+      originalText: '\\documentclass{article}\nold body\n',
+      proposedText: `\\documentclass{article}\n${body}\n`,
+      additions: 1,
+      deletions: 1,
+      language: 'latex',
+    });
+  const close = (previewId: string) =>
+    pushToRenderer(launched, {
+      command: 'desktop:closeDiff',
+      previewId,
+      session,
+    });
+  await show('first', 'new body');
 
   const reviewTab = launched.page.locator(
     '.shell-dock-tab[data-kind="review"]',
@@ -171,26 +179,15 @@ test('desktop:showDiff opens the in-app Review workbench', async () => {
   await expect(diff).toContainText('old body');
   await expect(diff).toContainText('new body');
 
-  // A close for a diff the pane no longer holds leaves the tab standing.
-  await pushToRenderer(launched, {
-    command: 'desktop:closeDiff',
-    previewId: 'a-superseded-preview',
-    session,
-  });
-  await expect(
-    launched.page.locator('.shell-dock-tab[data-kind="review"]'),
-  ).toHaveCount(1);
-
-  // Close via desktop:closeDiff naming the diff it opened — the Review tab
-  // should close.
-  await pushToRenderer(launched, {
-    command: 'desktop:closeDiff',
-    previewId: 'trajectory-review',
-    session,
-  });
-  await expect(
-    launched.page.locator('.shell-dock-tab[data-kind="review"]'),
-  ).toHaveCount(0);
+  await show('second', 'another edit');
+  await expect(diff).toContainText('another edit');
+  await close('second');
+  await expect(diff).toContainText('new body');
+  // A repeated close must leave the other edit alone.
+  await close('second');
+  await expect(reviewTab).toHaveCount(1);
+  await close('first');
+  await expect(reviewTab).toHaveCount(0);
 });
 
 /** A PDF of `pages` blank pages, generated so no real document is a fixture. */
