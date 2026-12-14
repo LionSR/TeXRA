@@ -24,11 +24,13 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
         description: 'Add an API key',
         category: 'account',
         redactInput: true,
+        formComponent: () => null,
       },
       {
         name: 'model',
         description: 'Choose a model',
         category: 'configuration',
+        formComponent: () => null,
       },
     ]);
 

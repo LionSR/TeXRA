@@ -25,7 +25,7 @@ export interface SlashFormProps {
   readonly availableRows: number;
 }
 
-export interface SlashCommand {
+interface SlashCommandBase {
   /** Command name without the leading `/`. */
   readonly name: string;
   readonly description: string;
@@ -36,23 +36,8 @@ export interface SlashCommand {
   /** Echo the typed line to the scrollback when the command runs (a form
    *  echoes it when it persists); a failure echoes it either way. */
   readonly echo?: true;
-  /**
-   * Run the command. The trimmed remainder is empty for a bare `/name`; a
-   * command that also declares `formComponent` only reaches its handler with
-   * a remainder the form does not claim.
-   */
-  readonly handler?: (
-    remainder: string,
-    context: SlashCommandContext,
-  ) => SlashCommandEffect;
   /** Additional exact remainders that open the canonical form. */
   readonly formRemainders?: readonly string[];
-  /**
-   * Canonical structured form: opened when the remainder is empty (or matches
-   * `formRemainders`), and mounted instead of routing through the input when
-   * the command is picked from the palette.
-   */
-  readonly formComponent?: React.ComponentType<SlashFormProps>;
   /**
    * Keep the raw command line out of transcripts and persistent input history.
    * Use for commands whose remainder could contain a credential even when the
@@ -60,6 +45,31 @@ export interface SlashCommand {
    */
   readonly redactInput?: boolean;
 }
+
+/**
+ * Run the command. The trimmed remainder is empty for a bare `/name`; a
+ * command that also declares a form only reaches its handler with a
+ * remainder the form does not claim.
+ */
+type SlashHandler = (
+  remainder: string,
+  context: SlashCommandContext,
+) => SlashCommandEffect;
+
+/**
+ * Canonical structured form: opened when the remainder is empty (or matches
+ * `formRemainders`), and mounted instead of routing through the input when
+ * the command is picked from the palette.
+ */
+type SlashForm = React.ComponentType<SlashFormProps>;
+
+/** A slash command runs a handler, opens a form, or both; a command with no
+ *  handler opens its form whatever the remainder. */
+export type SlashCommand = SlashCommandBase &
+  (
+    | { readonly handler: SlashHandler; readonly formComponent?: SlashForm }
+    | { readonly handler?: undefined; readonly formComponent: SlashForm }
+  );
 
 export type SlashPickIntent = 'complete' | 'submit';
 
