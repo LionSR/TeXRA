@@ -54,7 +54,6 @@ type RunHistoryDraftType =
   | 'tool.intent'
   | 'script.call'
   | 'tool.result'
-  | 'response.finalized'
   | 'run.config'
   | 'tools.offered'
   | 'context.blob'
@@ -315,10 +314,6 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
           : {}),
       });
     },
-  },
-  'response.finalized': {
-    requires: 'existing',
-    apply: (state) => Result.succeed({ ...state, answerFinalized: true }),
   },
   'context.edit': {
     // A fork's seed is its run's first view: it comes before the opening

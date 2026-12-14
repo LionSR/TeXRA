@@ -74,4 +74,4 @@ Exports: 71
 - `workspaceRelativePath` — `function workspaceRelativePath: (root: string | undefined, filePath: string) => string`
 - `writeEditorText` — `const writeEditorText: (fs: FileSystem, target: string, text: string, existing: EditorText | null) => Effect<void, PlatformError, never>`
 - `writeFileAtomic` — `const writeFileAtomic: (target: string, data: Uint8Array<ArrayBufferLike>) => Effect<void, PlatformError, never>`
-- `writeLogLine` — `function writeLogLine: (channel: string, message: string) => void`
+- `writeLogLine` — `function writeLogLine: (channel: string, message: string, level?: "DEBUG" | "ERROR" | "FATAL" | "INFO" | "TRACE" | "WARN", data?: unknown) => void`

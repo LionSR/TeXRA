@@ -12,6 +12,7 @@ import {
   DisplayRowSchema,
   type DisplayRow,
 } from './sessionEvent';
+import { StreamKindSchema } from './log';
 import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
 /**
@@ -29,7 +30,9 @@ const EventInputSchema = Schema.TaggedStruct('event', {
  * The view ignores a chunk whose `to` is not past the text it holds,
  * otherwise truncates at `from` and appends, so a redelivery in any order is
  * a no-op, a `from: 0` chunk replaces the row, and two adjacent chunks merge
- * into one exactly. Never durable, never a seq.
+ * into one exactly. A model's stream names its `kind`, which opens its row,
+ * and `ended` once it ended with nothing to fill that row, which closes it
+ * on the text it holds. Never durable, never a seq.
  */
 const TextChunkSchema = Schema.TaggedStruct('chunk', {
   runId: RunIdSchema,
@@ -37,6 +40,8 @@ const TextChunkSchema = Schema.TaggedStruct('chunk', {
   from: NonNegativeIntSchema,
   to: PositiveIntSchema,
   text: Schema.String,
+  kind: Schema.optional(StreamKindSchema),
+  ended: Schema.optional(Schema.Literal(true)),
 });
 export type TextChunk = typeof TextChunkSchema.Type;
 

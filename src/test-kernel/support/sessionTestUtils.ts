@@ -134,9 +134,6 @@ export function createTestRunTrace(runId: RunId) {
     );
   return {
     trace,
-    /** The run history's final-answer row (`response.finalized`), recorded
-     *  in its place beside the trace. */
-    finalize: (text: string) => record({ type: 'response.finalized', text }),
     /** A lifecycle row (`run.end`, `run.activate`) in its place beside the
      *  trace's rows. */
     lifecycle: record,

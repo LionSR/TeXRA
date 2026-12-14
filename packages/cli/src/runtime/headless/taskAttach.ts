@@ -13,7 +13,7 @@
  */
 import { stripVTControlCharacters } from 'node:util';
 
-import { Effect, LogLevel, Option, Stream } from 'effect';
+import { Effect, Option, Stream } from 'effect';
 
 import { type RunOutcome } from '@texra-ai/worldline/schemas';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
@@ -51,7 +51,6 @@ export const attachTask = Effect.fn('attachTask')(function* (
   task: TaskSummary,
   output: TaskAttachOutput,
 ): Effect.fn.Return<RunOutcome | null, ServiceUnavailable> {
-  const includeDebugLogs = yield* LogLevel.isEnabled('Debug');
   const aggregate = task.runId;
   let printed = 0;
   // The row printed last: the next one's top margin collapses against its
@@ -84,7 +83,7 @@ export const attachTask = Effect.fn('attachTask')(function* (
       input.read !== 'listing' &&
       input.event.aggregateId === aggregate
     )
-      writeProgressRow(input.event, includeDebugLogs);
+      writeProgressRow(input.event);
   }).pipe(
     Stream.map(({ run }) => run),
     Stream.takeUntil((run) => run.outcome !== null || run.holder === 'none'),

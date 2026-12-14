@@ -1,10 +1,10 @@
 /**
- * Each run's trace sink (the session log's `publish`, `lost` and `closure`): its rows in the publisher's order, the
- * transient text of what it streams, and what it left open. A row the store
- * refused is the run's own to hear at its end (`lost`), never another
- * writer's; the text a committed row closes is dropped as the publisher
- * publishes it (`committed`). The trace's one read side is those rows and that text
- * read back (`replayTrace`).
+ * Each run's trace sink (the session log's `publish` and `lost`): its rows
+ * in the publisher's order, and the transient text of what it streams. A
+ * row the store refused is the run's own to hear at its end (`lost`), never
+ * another writer's; the text a committed row fills or closes is dropped as
+ * the publisher publishes it (`committed`). The trace's one read side is
+ * those rows and that text read back (`replayTrace`).
  */
 import {
   type Context,
@@ -17,9 +17,16 @@ import {
 
 import { runEventDraft } from '@agent/trace/TraceEmitter';
 import { writeLogLine } from '@logger/logSink';
-import type { AgentEvent } from '@shared/session/agentEvent';
+import type {
+  AgentEvent,
+  StreamChunkEvent,
+  StreamEndEvent,
+  StreamStartEvent,
+} from '@shared/session/agentEvent';
 import {
   TOOL_CALL_STATUS,
+  responseParts,
+  responseStreamId,
   type RunId,
   type CommitOrdinal,
   type DisplayRow,
@@ -32,22 +39,17 @@ import { boundsLifecycle } from '@shared/session/runFacts';
 import { closesRunWindow } from '@shared/session/runRowReads';
 import type { SessionInputs } from '@shared/session/sessionInputs';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
-import type {
-  SessionLogShape,
-  StreamClosure,
-} from '@shared/session/sessionLog';
+import type { SessionLogShape } from '@shared/session/sessionLog';
 import { ensureError } from '@utils/errors/errorMessage';
 
-import { textSince, type InflightText } from './sessionInputsLayer';
+import type { InflightText, InflightTextChunk } from './sessionInputsLayer';
 
 /** A session's trace sink, and the hand-off of each published row. */
-interface RunTraceSink extends Pick<
-  SessionLogShape,
-  'publish' | 'lost' | 'closure'
-> {
-  /** Drop the transient text a committed row closes: a stream's final text
-   *  or a card's terminal result its own, a phase change that rests or ends
-   *  the run, and its removal, every chunk of the run. */
+interface RunTraceSink extends Pick<SessionLogShape, 'publish' | 'lost'> {
+  /** Drop the transient text a committed row is done with: the streams a
+   *  response fills, a card's output at its terminal result, and every
+   *  chunk of the run at a phase change that rests or ends it, or at its
+   *  removal. */
   readonly committed: (row: SessionRow) => Effect.Effect<void>;
 }
 
@@ -56,7 +58,7 @@ interface RunTraceInit {
   /** The root, named in what the sink logs. */
   readonly storage: string;
   /** The session's publisher: past its close, a row writes nothing. */
-  readonly events: Pick<SessionEventsShape, 'detach' | 'openWork' | 'closed'>;
+  readonly events: Pick<SessionEventsShape, 'detach' | 'closed'>;
   /** The transient text the session's view folds beside its rows. */
   readonly text: SubscriptionRef.SubscriptionRef<InflightText>;
   /** Run one update of the transient text now, from synchronous code. */
@@ -89,10 +91,6 @@ export function makeRunTrace({
     }
     return true;
   };
-  const readText = (runId: RunId, id: string): string | undefined => {
-    const chunk = SubscriptionRef.getUnsafe(text).get(runId)?.get(id);
-    return chunk === undefined ? undefined : textSince(chunk).text;
-  };
   /** One update of the transient text as one uninterrupted turn: the ref's
    *  permit is never held while another update asks for it, so an update
    *  run from the synchronous door has landed when the call returns. */
@@ -102,47 +100,62 @@ export function makeRunTrace({
       Scheduler.PreventSchedulerYield,
       true,
     );
-  const appendText = (runId: RunId, id: string, chunk: string) =>
+  /** Move one row's text to what `next` makes of its tail; nothing when it
+   *  makes nothing. */
+  const moveText = (
+    runId: RunId,
+    id: string,
+    next: (tail: InflightTextChunk | undefined) => InflightTextChunk | null,
+  ) =>
     updateText((held) => {
-      const rows = new Map(held.get(runId));
-      const previous = rows.get(id);
-      rows.set(id, {
-        previous,
-        text: chunk,
-        length: (previous?.length ?? 0) + chunk.length,
-      });
-      return new Map(held).set(runId, rows);
+      const rows = held.get(runId);
+      const moved = next(rows?.get(id));
+      if (moved === null) return held;
+      return new Map(held).set(runId, new Map(rows).set(id, moved));
     });
-  const closure = (runId: RunId): StreamClosure[] => {
-    const aggregateId = runId;
-    return events.openWork(aggregateId).map((id) => ({
-      type: 'stream.end',
-      aggregateId,
-      id,
-      finalText: readText(runId, id),
-    }));
+  /** A stream's event as its text: a start begins a new chain, a chunk
+   *  extends it, and an end marks it ended, which its readers close on. */
+  const streamText = (
+    runId: RunId,
+    event: StreamStartEvent | StreamChunkEvent | StreamEndEvent,
+  ) => {
+    switch (event.type) {
+      case 'stream.start':
+        return moveText(runId, event.id, () => ({
+          previous: undefined,
+          text: '',
+          length: 0,
+          kind: event.kind,
+        }));
+      case 'stream.chunk':
+        return moveText(runId, event.id, (tail) => ({
+          previous: tail,
+          text: event.text,
+          length: (tail?.length ?? 0) + event.text.length,
+          ...(tail?.kind === undefined ? {} : { kind: tail.kind }),
+        }));
+      case 'stream.end':
+        return moveText(runId, event.id, (tail) =>
+          tail === undefined
+            ? null
+            : { ...tail, previous: tail, text: '', ended: true },
+        );
+    }
   };
   return {
     publish: (runId, event) => {
       if (refusedAfterClose()) return;
-      if (event.type === 'stream.chunk') {
-        run(appendText(runId, event.id, event.text));
-        return;
+      switch (event.type) {
+        case 'stream.start':
+        case 'stream.chunk':
+        case 'stream.end':
+          run(streamText(runId, event));
+          return;
       }
-      // Every chunk published before this call has reached the text, so a
-      // `stream.end` with no final text of its own closes on the complete
-      // streamed text. The first lost row's error is kept.
+      // The first lost row's error is kept.
       events.detach(
         (append) => {
-          const draft = runEventDraft(
-            runId,
-            event.type === 'stream.end'
-              ? {
-                  ...event,
-                  finalText: event.finalText ?? readText(runId, event.id),
-                }
-              : event,
-          );
+          const draft = runEventDraft(runId, event);
           return draft === null ? Effect.void : append([draft]);
         },
         // A refused row, or its transaction failing (a busy lock past the
@@ -162,40 +175,40 @@ export function makeRunTrace({
               message: `Rows this run published were not written: ${failure.message}`,
             };
       }),
-    closure,
     committed: (row) => {
-      // The row whose text is done with (null: every row of the run), or
+      // The rows whose text is done with (null: every row of the run), or
       // nothing to drop.
-      let closes: { readonly row: string | null } | undefined;
-      if (row.type === 'stream.end') closes = { row: row.id };
+      let closes: readonly string[] | null | undefined;
+      if (row.type === 'response')
+        closes = responseParts(row).map(([kind]) =>
+          responseStreamId(row.responseId, kind),
+        );
       else if (
         row.type === 'tool.end' &&
         row.status !== TOOL_CALL_STATUS.IN_PROGRESS
       )
-        closes = { row: row.logId };
+        closes = [row.logId];
       else if (row.type === 'run.removed' || closesRunWindow(row))
-        closes = { row: null };
+        closes = null;
       const dropping = closes;
       if (dropping === undefined) return Effect.void;
       return updateText((held) => {
         const rows = held.get(row.aggregateId);
-        const { row: dropped } = dropping;
-        if (rows === undefined || (dropped !== null && !rows.has(dropped)))
-          return held;
+        if (rows === undefined) return held;
+        const remaining = new Map(rows);
+        if (dropping === null) remaining.clear();
+        else for (const id of dropping) remaining.delete(id);
+        if (remaining.size === rows.size) return held;
         const next = new Map(held);
-        if (dropped === null || rows.size === 1) next.delete(row.aggregateId);
-        else {
-          const remaining = new Map(rows);
-          remaining.delete(dropped);
-          next.set(row.aggregateId, remaining);
-        }
+        if (remaining.size === 0) next.delete(row.aggregateId);
+        else next.set(row.aggregateId, remaining);
         return next;
       });
     },
   };
 }
 
-/** The rows a trace event is stored as: every one but the chunk's. */
+/** The rows a trace event is stored as: every one but a stream's. */
 const STORED_TRACE: ReadonlySet<string> = new Set(TRACE_ROW_TYPES);
 /** The columns the store adds to a trace event's row. */
 const ENVELOPE = ['aggregateId', 'seq', 'commit', 'at'] as const;
@@ -205,9 +218,10 @@ const ENVELOPE = ['aggregateId', 'seq', 'commit', 'at'] as const;
  * of `Run.events`: the rows of the reader's activation, then each as it
  * commits with the text streamed between them, until its `run.end` (or,
  * with none stored, every row committed when the run was over);
- * then `result`'s failure. A stream that ended before the reader came
- * arrives as one chunk of its final text, so a reader's chunks always add
- * up to each stream's final text.
+ * then `result`'s failure. A model's streams are read off the live text and
+ * the response that fills them: one that ended before the reader came
+ * arrives as one chunk of its response's text, so a reader's chunks always
+ * add up to each response's text.
  */
 export function replayTrace<E>(
   session: {
@@ -249,16 +263,54 @@ export function replayTrace<E>(
   }
   const done = ({ ended, endAt, drainedTo }: Reading) =>
     ended || (endAt !== null && drainedTo >= endAt);
-  /** A live text input as the chunk it extends its stream with, if any. */
+  /** A live text input as the events of its stream: its start when a
+   *  model's stream first shows, the chunk it extends it with, and its end
+   *  when it ended. */
   const chunkOf = ({ text }: Reading, input: TextChunk): AgentEvent[] => {
-    const held = text.get(input.rowId);
+    const { rowId: id, kind, ended } = input;
+    const held = text.get(id);
     if (input.runId !== runId || held === null) return [];
     const at = held?.length ?? 0;
-    if (input.to <= at || input.from > at) return [];
-    const chunk = input.text.slice(at - input.from);
-    text.set(input.rowId, (held ?? '') + chunk);
-    return [{ type: 'stream.chunk', id: input.rowId, text: chunk }];
+    const events: AgentEvent[] =
+      held === undefined && kind !== undefined
+        ? [{ type: 'stream.start', id, kind }]
+        : [];
+    if (input.to > at && input.from <= at) {
+      const chunk = input.text.slice(at - input.from);
+      text.set(id, (held ?? '') + chunk);
+      events.push({ type: 'stream.chunk', id, text: chunk });
+    }
+    if (ended === true) {
+      text.set(id, null);
+      events.push({ type: 'stream.end', id });
+    }
+    return events;
   };
+  /** A response's parts as the streams they fill: each one's start if no
+   *  chunk of it came, the text no chunk carried, and its end. */
+  const responseOf = (
+    { text }: Reading,
+    row: Extract<DisplayRow, { type: 'response' }>,
+  ): AgentEvent[] =>
+    responseParts(row).flatMap(([kind, final]): AgentEvent[] => {
+      const id = responseStreamId(row.responseId, kind);
+      const held = text.get(id);
+      if (held === null || (held === undefined && !final)) return [];
+      text.set(id, null);
+      const streamed = held ?? '';
+      const missing = final?.startsWith(streamed)
+        ? final.slice(streamed.length)
+        : '';
+      return [
+        ...(held === undefined
+          ? [{ type: 'stream.start' as const, id, kind }]
+          : []),
+        ...(missing
+          ? [{ type: 'stream.chunk' as const, id, text: missing }]
+          : []),
+        { type: 'stream.end', id },
+      ];
+    });
   /** A row of the run as the trace events it stands for. */
   const eventsOf = (reading: Reading, row: DisplayRow): AgentEvent[] => {
     const { seq, kinds, text } = reading;
@@ -268,22 +320,13 @@ export function replayTrace<E>(
     kinds.add(row.type);
     // Its end, the next activation, or the run's removal ends the read.
     reading.ended ||= row.type === 'run.removed' || boundsLifecycle(row, runId);
+    if (row.type === 'response') return responseOf(reading, row);
     if (!STORED_TRACE.has(row.type)) return [];
-    // cast: a stored trace row is its trace event plus the envelope the store and `runEventDraft` add.
-    const event = Struct.omit(row, ENVELOPE) as AgentEvent;
     // A closed card's output text is done with, as the session drops it.
     if (row.type === 'tool.end' && row.status !== TOOL_CALL_STATUS.IN_PROGRESS)
       text.set(row.logId, null);
-    if (row.type !== 'stream.end') return [event];
-    // A stream that ends with text no chunk carried gets it as one chunk.
-    const held = text.get(row.id) ?? '';
-    text.set(row.id, null);
-    const missing = row.finalText?.startsWith(held)
-      ? row.finalText.slice(held.length)
-      : '';
-    return missing
-      ? [{ type: 'stream.chunk', id: row.id, text: missing }, event]
-      : [event];
+    // cast: a stored trace row is its trace event plus the envelope the store and `runEventDraft` add.
+    return [Struct.omit(row, ENVELOPE) as AgentEvent];
   };
   /** One batch of inputs, or the store's head once the run is over. */
   const take = (

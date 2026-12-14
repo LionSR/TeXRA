@@ -27,6 +27,7 @@ import {
   type DisplayRow,
   type ExistenceReconciliation,
   type SessionViewInput,
+  type StreamKind,
   type TextChunk,
   type TranscriptSubscription,
 } from '@shared/schemas';
@@ -62,10 +63,14 @@ export class LocalRuntimeSource extends Context.Service<
 }
 
 /** An immutable append and its preceding text, shared by successive reads. */
-interface InflightTextChunk {
+export interface InflightTextChunk {
   readonly previous: InflightTextChunk | undefined;
   readonly text: string;
   readonly length: number;
+  /** A model's stream: what its row shows; a card's output has none. */
+  readonly kind?: StreamKind;
+  /** The stream ended with nothing to fill its row (`stream.end`). */
+  readonly ended?: true;
 }
 
 /** Each run's streaming rows, by row id, each at its current chunk tail. */
@@ -344,7 +349,7 @@ export const sessionInputsLayer = Layer.effect(
 
 /** The text each row gained since `held`, this reader's captured tail:
  *  only the appends since it, or the whole row when a replacement row
- *  started a new chain. */
+ *  started a new chain; with a stream's kind, and its end once it ended. */
 function textChunks(
   held: InflightText,
   next: InflightText,
@@ -358,14 +363,17 @@ function textChunks(
       const tail = heldRows?.get(rowId);
       if (value === tail) continue;
       const { from, text } = textSince(value, tail);
-      if (value.length <= from) continue;
+      const { length: to, kind, ended } = value;
+      if (to === 0 || (to <= from && ended === undefined)) continue;
       chunks.push({
         _tag: 'chunk',
         runId,
         rowId,
         from,
-        to: value.length,
+        to,
         text,
+        ...(kind === undefined ? {} : { kind }),
+        ...(ended === undefined ? {} : { ended }),
       });
     }
   }

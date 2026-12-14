@@ -77,6 +77,7 @@ import {
   CARD_ROW_TYPES,
   READ_LISTING,
   READ_RUN_RECORD,
+  responseRow,
   rowReader,
 } from './rowReader';
 import { isBusy, isDamaged, mapDatabaseFailure } from './storeAside';
@@ -153,16 +154,17 @@ const EventSeqSchema = NonNegativeIntSchema;
 const DISPLAY_PAGE_END = `SELECT "commit" AS through FROM event
   WHERE "commit" > ? ORDER BY "commit" LIMIT 1 OFFSET ${DISPLAY_PAGE_ROWS - 1}`;
 
-/** What a display read shows of one decoded row: a display row itself or a
- *  call row's tool card, then the `usage` row of a priced one; nothing else
- *  of a private row. A committed batch's display rows and every cold read
- *  are this function over their rows. */
+/** What a display read shows of one decoded row: a display row itself, a
+ *  call row's tool card or a response's text, then the `usage` row of a
+ *  priced one; nothing else of a private row. A committed batch's display
+ *  rows and every cold read are this function over their rows. */
 const shown = (row: SessionRow): readonly DisplayRow[] => [
-  ...(isDisplayRow(row) ? [row] : callCard(row)),
+  ...(isDisplayRow(row) ? [row] : [...callCard(row), ...responseRow(row)]),
   ...usageRows(row),
 ];
 /** The kinds a display read selects, as the JSON list it binds: the display
- *  rows, and the rows {@link shown} shows something of. */
+ *  rows, and the rows {@link shown} shows something of (a response is a
+ *  priced row). */
 const DISPLAY_READ_TYPES = JSON.stringify([
   ...DISPLAY_ROW_TYPES,
   ...CARD_ROW_TYPES,

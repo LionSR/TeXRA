@@ -156,7 +156,10 @@ const PROJECTORS = {
 } as const satisfies Record<ProjectionName, Projector>;
 
 const PROJECTION_INPUTS = new Map(
-  PROJECTION_NAMES.map((name) => [name, new Set(PROJECTORS[name].inputs)]),
+  PROJECTION_NAMES.map((name) => [
+    name,
+    new Set<string>(PROJECTORS[name].inputs),
+  ]),
 );
 /** The listing's input kinds and the `usage` kind: what a view reads of
  *  every aggregate, beside its subscribed aggregates' rows. */

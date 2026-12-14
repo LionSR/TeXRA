@@ -2,9 +2,9 @@
 
 Generated from `packages/harness/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 44
+Exports: 46
 
-- `AgentEvent` — `type AgentEvent = TraceRow<(typeof TRACE_ROW_TYPES)[number]> | StreamChunkEvent; ≡ AgentEvent`
+- `AgentEvent` — `type AgentEvent = TraceRow<(typeof TRACE_ROW_TYPES)[number]> | StreamStartEvent | StreamChunkEvent | StreamEndEvent; ≡ AgentEvent`
 - `AgentPlatform` — `interface AgentPlatform { readonly roots: WorkspaceRoots; readonly secrets: CredentialStore; }`
 - `AgentRuntimeEmitOptions` — `interface AgentRuntimeEmitOptions { readonly fallbackMessage?: string; }`
 - `ApprovalHandler` — `type ApprovalHandler = (request: PendingRequest) => Effect.Effect<RequestDecision, Error>; ≡ ApprovalHandler`
@@ -46,5 +46,7 @@ Exports: 44
 - `Sessions` — `class Sessions extends Context.Service<Sessions, { readonly close: (roots: WorkspaceRoots) => Effect<void, never, never>; readonly closeAll: Effect<void, never, never>; readonly list: Effect<readonly LocalSession[], never, never>; readonly open: (roots: WorkspaceRoots, options?: OpenOptions | undefined) => Effect<LocalSession, SessionOpenError, never>; readonly projects: Effect<readonly ProjectView[], DatabaseReadFailed, never>; }>()("@texra-ai/worldline/Sessions") { constructor: new (_: never) => Sessions; static: layer: ({ platform, plugins, client, skills, }: Composition) => Layer<Sessions, PluginsRefused, never>; instance:  }`
 - `StartInput` — `type StartInput = typeof StartRequestSchema.Type & { readonly runTools?: readonly ITool[]; }; ≡ StartInput`
 - `StreamChunkEvent` — `interface StreamChunkEvent { readonly type: 'stream.chunk'; readonly id: string; readonly text: string; }`
+- `StreamEndEvent` — `interface StreamEndEvent { readonly type: 'stream.end'; readonly id: string; }`
+- `StreamStartEvent` — `interface StreamStartEvent { readonly type: 'stream.start'; readonly id: string; readonly kind: StreamKind; }`
 - `ToolsRefused` — `class ToolsRefused extends Schema.TaggedError<ToolsRefused>()("ToolsRefused", { tools: Schema.Array(Schema.String), message: Schema.String, }) { constructor: new (props: { readonly _tag?: "ToolsRefused" | undefined; readonly message: string; readonly tools: readonly string[]; }, options?: MakeOptions | undefined) => ToolsRefused; static: ; instance: message: string; tools: readonly string[] }`
 - `WorkspaceRoots` — `interface WorkspaceRoots { readonly workspace: string | undefined; readonly storageRoot: string; readonly storage: string; readonly globalStorage: string; readonly config: ConfigProvider; readonly workspaceState: StateStore; readonly repoState: StateStore; readonly globalState: StateStore; }`

@@ -658,27 +658,6 @@ function violations(
       ? ['answers', 'edits', 'returned', 'children', 'childAnswers']
       : [],
   );
-  // Every run's committed answers, each finalized once. A child the cut
-  // left running is ended as outcome unknown, not continued, so an answer
-  // it had not finalized stays as the cut left it.
-  const endedUnknown = new Set(
-    final
-      .filter(
-        (row) =>
-          row.commit > n &&
-          row.type === 'run.end' &&
-          row.data.includes('outcome is unknown'),
-      )
-      .map((row) => row.run),
-  );
-  const unfinalized = [...new Set(final.map((row) => row.run))].filter(
-    (run) =>
-      !endedUnknown.has(run) &&
-      answers(final, run).length !==
-        final.filter(
-          (row) => row.run === run && row.type === 'response.finalized',
-        ).length,
-  );
   const expectedFields = new Map(Object.entries(expected));
   return [
     ...Object.entries(got).map(([field, value]) =>
@@ -713,7 +692,6 @@ function violations(
     )
       ? null
       : 'a child was left without a terminal row',
-    unfinalized.length === 0 ? null : 'an answer was never finalized',
   ].filter((violation) => violation !== null);
 }
 

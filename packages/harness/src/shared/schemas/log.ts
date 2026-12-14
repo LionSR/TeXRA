@@ -8,8 +8,13 @@ export const LOG_LEVELS = {
 } as const;
 
 export const LogLevelSchema = Schema.Enum(LOG_LEVELS);
-/** A log row's level. */
+/** A log entry's level. */
 export type LogLevel = typeof LogLevelSchema.Type;
+
+/** The levels a `log` row carries: a debug entry goes to the process log,
+ *  never to the session store. */
+const { DEBUG: _debug, ...ROW_LOG_LEVELS } = LOG_LEVELS;
+export const LogRowLevelSchema = Schema.Enum(ROW_LOG_LEVELS);
 
 /** What a trace row's message is, which decides how a transcript shows it. */
 export const MESSAGE_TYPES = {

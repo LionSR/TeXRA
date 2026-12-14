@@ -23,7 +23,6 @@ import {
 import { withLogChannel } from '@logger/effectLog';
 import { writeLogLine } from '@logger/logSink';
 import {
-  type RunId,
   type CommitOrdinal,
   type DisplayRow,
   type SessionRow,
@@ -33,7 +32,6 @@ import {
   type DatabaseReadFailed,
   type DatabaseWriteFailed,
 } from '@shared/session/database';
-import { closesRunWindow } from '@shared/session/runRowReads';
 import {
   InPublisherJob,
   SessionEvents,
@@ -56,47 +54,6 @@ export const SESSION_CLOSE_DEADLINE_MS = 5_000;
  *  so past this the oldest batch is dropped; the reader sees the gap in the
  *  next batch's `from` and reads the commits between from the store. */
 const KEPT_BATCHES = 1024;
-
-/** What the publisher keeps per aggregate: its open streams, so closing
- *  them at a wait, an end or a host exit reads no rows. They close at a
- *  phase change that rests or ends the run. An earlier process's streams are
- *  not here: they close at that same change. A stage is no work of the
- *  publisher's: one left open closes on the run's outcome when the view's
- *  transcript applies its `run.end`. */
-type OpenWorkByAggregate = Map<RunId, Set<string>>;
-
-/** What the publisher keeps open per aggregate, from the rows it commits:
- *  `track` folds a committed batch in, `openWork` reads one aggregate's. */
-function openWorkTracker(): {
-  readonly track: (rows: readonly SessionRow[]) => void;
-  readonly openWork: SessionEventsShape['openWork'];
-} {
-  const aggregates: OpenWorkByAggregate = new Map();
-  const track = (rows: readonly SessionRow[]) => {
-    for (const row of rows) {
-      if (row.type === 'run.removed') {
-        aggregates.delete(row.aggregateId);
-        continue;
-      }
-      const work = aggregates.get(row.aggregateId) ?? new Set();
-      if (closesRunWindow(row)) {
-        work.clear();
-      } else if (row.type === 'stream.start') {
-        work.add(row.id);
-      } else if (row.type === 'stream.end') {
-        work.delete(row.id);
-      } else {
-        continue;
-      }
-      if (work.size > 0) aggregates.set(row.aggregateId, work);
-      else aggregates.delete(row.aggregateId);
-    }
-  };
-  return {
-    track,
-    openWork: (id) => [...(aggregates.get(id) ?? [])],
-  };
-}
 
 /** A job that opened another would publish the inner one's rows before its
  *  own transaction committed. */
@@ -124,19 +81,17 @@ export const sessionEventsLayer = Layer.effect(
   SessionEvents,
   Effect.gen(function* () {
     const log = yield* Database;
-    const { track, openWork } = openWorkTracker();
     const committed =
       yield* PubSub.sliding<Take.Take<CommittedBatch>>(KEPT_BATCHES);
     let head = yield* log.currentCommit;
     let closed = false;
-    /** What a committed job wrote, tracked and published in commit order:
+    /** What a committed job wrote, published in commit order:
      *  `head` moves first, so a reader that subscribes between the two
      *  steps reads the batch from the store and drops its copy. */
     const publish = (rows: readonly SessionRow[]) =>
       Effect.suspend(() => {
         const last = rows.at(-1);
         if (last === undefined) return Effect.void;
-        track(rows);
         const from = head;
         head = last.commit;
         return PubSub.publish(committed, [
@@ -292,7 +247,6 @@ export const sessionEventsLayer = Layer.effect(
         closed = true;
       }),
       closed: () => closed,
-      openWork,
       head: () => head,
       subscribe: PubSub.subscribe(committed),
       batches,

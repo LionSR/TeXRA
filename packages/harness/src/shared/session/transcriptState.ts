@@ -50,7 +50,7 @@ export type RowState =
       /** The durable text; live text is held apart (`live`). */
       text: string;
       running: boolean;
-      /** The limit that ended an answer early (`response.finalized`). */
+      /** The limit that ended an answer early, from its response. */
       cut?: StreamingTextRow['cut'];
     }
   | {
@@ -86,8 +86,6 @@ export interface TranscriptIndexes {
    *  appearance) and `finalSeqNo` (became printable) handed out. */
   appended: number;
   finalized: number;
-  /** This turn's model-response stream, which `response.finalized` closes. */
-  pendingModelResponseId: string | undefined;
   /** The run is waiting or ended: cards and streams stay closed until it
    *  runs again. */
   closed: boolean;
@@ -116,7 +114,6 @@ export function emptyTranscriptIndexes(): TranscriptIndexes {
     slots: new Map(),
     appended: 0,
     finalized: 0,
-    pendingModelResponseId: undefined,
     closed: false,
     live: new Map(),
     lastWait: null,
@@ -249,7 +246,7 @@ export interface TranscriptUpdate extends TranscriptWork {
 /** A new slot's envelope: the next first-appearance position, and the next
  *  result position when it is printable on arrival. */
 export function open(
-  d: TranscriptUpdate,
+  d: Pick<TranscriptUpdate, 'ix' | 'at' | 'debug'>,
   id: string,
   final: boolean,
   level: LogLevel = 'info',

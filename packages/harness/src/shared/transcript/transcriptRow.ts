@@ -80,7 +80,7 @@ export interface StreamingTextRow extends TranscriptRowBase {
   /** True while the producer is still appending to `text`. */
   readonly streaming: boolean;
   /** The limit that ended an assistant's answer early, from its
-   *  `response.finalized` row; each reader words it. */
+   *  response; each reader words it. */
   readonly cut?: ResponseCut;
 }
 

@@ -69,7 +69,6 @@ import {
   isResuming,
   type RunState,
 } from '@shared/session/runState';
-import { turnText } from '@shared/session/runFacts';
 import { skillActivationText } from '@skills/runtimeSkills';
 import { sentDefinitions } from '@tools/catalogEntries';
 import { sha256 } from '@utils/core/idHash';
@@ -93,7 +92,6 @@ import {
   configRow,
   consumedRows,
   handedDown,
-  finalizedRows,
   positionRow,
 } from './rows';
 import { dispatchPendingResponse } from './toolUseDispatch'; // oxlint-disable-line import/no-cycle
@@ -210,23 +208,19 @@ export type OpeningError =
 export type LoopError = CellError | StateReadFailed | CallFailure | EndError;
 
 /**
- * The policy a committed text-only response runs: its text is the answer
- * shown as final, the terminal tool gets one forced turn per turn, else the
- * turn ends with this text. Each step is a row (a resume finds it); `done`
- * ends the turn.
+ * The policy a committed text-only response runs: the terminal tool gets
+ * one forced turn per turn, else the turn ends with its text. Each step is a
+ * row (a resume finds it); `done` ends the turn.
  */
 const afterTextResponse = Effect.fn('toolUse.afterTextResponse')(function* (
   cell: RunCell,
   at: RunState,
-  text: string,
 ): Effect.fn.Return<
   { readonly state: RunState; readonly done: boolean },
   CellError,
   AgentRun | RunHistory
 > {
   const { runId, config } = yield* AgentRun;
-  if (text && !at.answerFinalized)
-    at = yield* cell.append(finalizedRows(runId, text, at.lastTurn));
   if (
     config.outputSchema != null &&
     at.finalTool?.turn !== at.turn &&
@@ -437,7 +431,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const invoker = yield* ModelInvoker;
   const access = yield* ModelAccess;
   const { runId } = run;
-  const log = yield* SessionLog;
   const isChild = () => run.entry.start.parent !== null;
   // A conversation claims its own input lease, never a parent's (FollowUps).
   const followUps = yield* claimFollowUps(run);
@@ -498,8 +491,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           ? state.messages.at(-1)
           : undefined;
       if (last?.role === 'assistant') {
-        const text = turnText(last);
-        const processed = yield* afterTextResponse(cell, state, text);
+        const processed = yield* afterTextResponse(cell, state);
         state = processed.state;
         if (processed.done) return completeTurn(state);
         continue;
@@ -619,8 +611,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       if (turn.outcome === RUN_OUTCOME.CANCELLED) {
         return { state, outcome: RUN_OUTCOME.CANCELLED };
       }
-      // The turn boundary, in one batch: the steps (`waiting` closes open
-      // streams), and a Stop hook's block or input already queued.
+      // The turn boundary, in one batch: the steps, and a Stop hook's
+      // block or input already queued.
       const reply = turnResponse(turn.state);
       const block: FollowUpBatch | null = yield* (yield* hooksOf(run)).stop(
         turn.outcome,
@@ -633,7 +625,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         turn.outcome === RUN_OUTCOME.COMPLETED;
       const ending = [
         positionRow(runId, state, 'turn.end'),
-        ...log.closure(runId),
         positionRow(runId, state, 'waiting'),
       ];
       const next =

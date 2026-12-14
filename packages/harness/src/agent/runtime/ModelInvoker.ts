@@ -41,13 +41,14 @@ import { SessionRoots } from '@platform/rootedFs';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import {
   MESSAGE_TYPES,
+  responseStreamId,
   type InvocationRef,
   type ModelFailure,
+  type StreamKind,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import type { HistoryMessage } from '@shared/session/historyTurns';
 import type { AcceptedOperation } from '@shared/session/inFlight';
-import { turnText } from '@shared/session/runFacts';
 import { readCause } from './causeReading';
 import {
   SessionLog,
@@ -197,9 +198,10 @@ export const modelInvokerLayer = (): Layer.Layer<
 
       /**
        * One attempt from its first event to its `response` row. Deltas
-       * stream into the run's thinking and output handles, and the
-       * completed result is kept. Then the handles close, a failed stream
-       * classifies, an empty one is a malformed output, and a completed
+       * stream live into the transcript rows the response fills once
+       * committed (`responseStreamId`), and the completed result is kept.
+       * A failed stream classifies and an empty one is a malformed output,
+       * each ending the streams with nothing stored of them; a completed
        * turn is priced and committed as the `response` row before any
        * local tool runs. `started` is when the request went out, on
        * {@link monotonicMillis}.
@@ -215,9 +217,17 @@ export const modelInvokerLayer = (): Layer.Layer<
         ModelError | InvokeError,
         FileSystem.FileSystem | SessionLog
       > {
+        const responseId = crypto.randomUUID();
+        const stream = (kind: StreamKind) =>
+          logger.openStream(kind, responseStreamId(responseId, kind));
         const trace = {
-          thinking: logger.openStream(MESSAGE_TYPES.THINKING),
-          output: logger.openStream(MESSAGE_TYPES.MODEL_RESPONSE),
+          thinking: stream(MESSAGE_TYPES.THINKING),
+          output: stream(MESSAGE_TYPES.MODEL_RESPONSE),
+        };
+        /** No response fills what the attempt streamed: it was only shown. */
+        const endStreams = () => {
+          trace.thinking.end();
+          trace.output.end();
         };
         // What the events leave behind: the completed turn if it arrived.
         const completed: { value: TurnResult | null } = { value: null };
@@ -242,8 +252,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           });
         const streamed = yield* Effect.exit(Stream.runForEach(events, onEvent));
         if (Exit.isFailure(streamed)) {
-          trace.thinking.finalize(undefined);
-          trace.output.finalize();
+          endStreams();
           const failed = readCause(runId, streamed.cause);
           switch (failed.kind) {
             case 'interrupted':
@@ -259,26 +268,14 @@ export const modelInvokerLayer = (): Layer.Layer<
         const responseTimeMs = (yield* monotonicMillis) - started;
         const turn = completed.value;
         if (turn === null) {
-          trace.thinking.finalize(undefined);
-          trace.output.finalize();
+          endStreams();
           return yield* new ModelError({
             kind: 'provider-rejection',
             message: EMPTY_RESPONSE_ERROR_MESSAGE,
           });
         }
-        const text = turnText(turn);
-        const reasoning = turn.content
-          .flatMap((part) =>
-            part.kind === 'reasoning'
-              ? (part.content ?? part.summary).map((piece) => piece.text)
-              : [],
-          )
-          .join('\n');
-        trace.thinking.finalize(reasoning === '' ? undefined : reasoning);
-        trace.output.finalize(text);
         yield* saveDebug(turn, 'response', invocation, bound);
         const usage = priceTurnUsage(bound, turn.usage);
-        const responseId = crypto.randomUUID();
         const registry = (yield* ScopedRef.get(run.steps))?.tools.registry;
         const calls = localCallsOf(turn.content).map((call) =>
           dispatchFact(call, registry),

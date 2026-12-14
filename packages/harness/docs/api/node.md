@@ -1006,10 +1006,16 @@ const writeFileAtomic: (target: string, data: Uint8Array<ArrayBufferLike>) => Ef
 
 ## writeLogLine
 
-One `WARN` channel line, for the few synchronous publication points with no
-fiber to run `Effect.log*` on (the trace emitter, pre-runtime and shutdown
-paths). The entry has the shape the logger layer writes.
+One channel line at `level`, `WARN` unless given, with `data` as its
+payload, for the few synchronous publication points with no fiber to run
+`Effect.log*` on (the trace emitter, pre-runtime and shutdown paths). The
+entry has the shape the logger layer writes.
 
 ```ts
-function writeLogLine(channel: string, message: string): void
+function writeLogLine(
+  channel: string,
+  message: string,
+  level: LogEntry['level'] = 'WARN',
+  data?: unknown,
+): void
 ```

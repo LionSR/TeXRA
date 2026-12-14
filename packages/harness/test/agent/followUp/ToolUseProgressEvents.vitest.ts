@@ -1,6 +1,6 @@
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Effect, Context, Schema } from 'effect';
+import { Effect, Context, Schema, Stream } from 'effect';
 import { assert, describe, expect } from 'vitest';
 import { ModelError } from '@texra-ai/llm';
 
@@ -9,7 +9,12 @@ import { MESSAGE_TYPES, RUN_OUTCOME } from '@texra-ai/worldline/schemas';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import type { AgentEvent } from '@shared/session/agentEvent';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
-import { RunHistory, SessionLog } from '@shared/session/runHistory';
+import {
+  RunHistory,
+  SessionLog,
+  SessionViewAccess,
+} from '@shared/session/runHistory';
+import type { TranscriptRow } from '@shared/transcript/transcriptRow';
 import { ContextTool } from '@tools/codemode/ContextTool';
 import {
   scriptedInvokerLayer,
@@ -22,6 +27,7 @@ import {
   type ScriptedAttempt,
 } from '@test/support/scriptedRunLayers';
 import { buildTestModelConfig } from '@test/support/modelConfigTestUtils';
+import { captureLogEntries } from '@test/support/logSinkCapture';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
 
 // ---------------------------------------------------------------------------
@@ -269,7 +275,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         Effect.gen(function* () {
           const session = yield* quietSession();
           const runId = yield* startedRun(session);
-          const events: AgentEvent[] = [];
+          // The compaction's debug entry goes to the process log.
+          const log = yield* captureLogEntries;
           const asked: number[] = [];
           const scripted = scriptedModel([
             ...Array.from({ length: 8 }, (_, i) =>
@@ -293,7 +300,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 runId,
                 session,
                 model,
-                logger: new TraceEmitter((event) => events.push(event)),
                 // A model whose whole output does not fit beside the
                 // threshold's input.
                 bound: {
@@ -312,16 +318,27 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               }),
             ),
           );
-          const compacting = events.flatMap((event) =>
-            event.type === 'log' &&
-            event.message.startsWith('Compacting conversation (')
-              ? [event.data]
-              : [],
-          );
+          const compacting = log
+            .at('DEBUG')
+            .flatMap((entry) =>
+              entry.message.startsWith('Compacting conversation (')
+                ? [entry.annotations.data]
+                : [],
+            )
+            .map((data) =>
+              Schema.decodeUnknownSync(
+                Schema.fromJsonString(
+                  Schema.Struct({
+                    inputTokens: Schema.Finite,
+                    contextWindow: Schema.Finite,
+                  }),
+                ),
+              )(data),
+            );
           expect(compacting).toMatchObject([{ contextWindow: 200_000 }]);
-          const { inputTokens } = Schema.decodeUnknownSync(
-            Schema.Struct({ inputTokens: Schema.Finite }),
-          )(compacting[0]);
+          const [compacted] = compacting;
+          assert(compacted !== undefined);
+          const { inputTokens } = compacted;
           expect(asked).toHaveLength(1);
           const [limit] = asked;
           assert(limit !== undefined);
@@ -418,7 +435,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       );
 
       // Failure mode: a turn the model's output limit ended early was
-      // finalized as a complete answer, and nothing shown said so.
+      // shown as a complete answer, and nothing shown said so.
       it.effect('names the limit that ended an answer early', () =>
         Effect.gen(function* () {
           const session = yield* quietSession();
@@ -430,12 +447,87 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             script: [textTurn('The proof begins with the', 'length')],
           });
           expect(result.outcome).toBe(RUN_OUTCOME.COMPLETED);
-          const finalized = (yield* Context.get(session, SessionLog).history(
+          const shown = (yield* Context.get(session, SessionLog).display(
             runId,
-          )).filter((row) => row.type === 'response.finalized');
-          expect(finalized).toMatchObject([
-            { type: 'response.finalized', cut: 'length' },
+          )).filter((row) => row.type === 'response');
+          expect(shown).toMatchObject([
+            { text: 'The proof begins with the', cut: 'length' },
           ]);
+        }),
+      );
+
+      // Failure mode: a response's committed text opened rows beside the
+      // ones its streams wrote live, so the transcript showed the turn's
+      // thinking and answer twice until it was read again.
+      it.effect('fills the rows its streams wrote with its response', () =>
+        Effect.gen(function* () {
+          const session = yield* quietSession();
+          const runId = yield* startedRun(session);
+          const log = Context.get(session, SessionLog);
+          const view = Context.get(session, SessionViewAccess);
+          yield* view.subscribe([{ id: runId, fromSeq: 0 }]);
+          const answer = textTurn('The answer.');
+          const { model } = scriptedModel([
+            {
+              ...answer,
+              content: [
+                {
+                  kind: 'reasoning',
+                  summary: [{ kind: 'text', text: 'Weighing it.' }],
+                  evidence: null,
+                },
+                ...answer.content,
+              ],
+            },
+          ]);
+          const texts = (rows: readonly TranscriptRow[] = []) =>
+            rows.flatMap((row) =>
+              row.kind === 'thinking' || row.kind === 'assistant'
+                ? [{ id: row.id, text: row.text.full, open: row.streaming }]
+                : [],
+            );
+          // The response commits once the view shows both streams.
+          const streaming = view.changes.pipe(
+            Stream.takeUntil(
+              (current) =>
+                texts(current.runs.get(runId)?.transcript.rows).filter(
+                  ({ open }) => open,
+                ).length === 2,
+            ),
+            Stream.drain,
+          );
+          yield* Effect.flatMap(openToolUse(), runToolUse).pipe(
+            Effect.provide(
+              toolUseLoopLayer({
+                stopAfterCycle: true,
+                runId,
+                session,
+                tools: {},
+                logger: new TraceEmitter((event) => log.publish(runId, event)),
+                model: {
+                  ...model,
+                  streamTurn: (turn) =>
+                    Stream.make(
+                      { kind: 'delta', part: 'reasoning', text: 'Weighing' },
+                      { kind: 'delta', part: 'text', text: 'The ans' },
+                    ).pipe(
+                      Stream.concat(streaming),
+                      Stream.concat(model.streamTurn(turn)),
+                    ),
+                },
+              }),
+            ),
+          );
+          yield* log.drained;
+          const live = texts(view.run(runId)?.transcript.rows);
+          expect(live).toMatchObject([
+            { text: 'Weighing it.', open: false },
+            { text: 'The answer.', open: false },
+          ]);
+          const cold = yield* view.read([runId]);
+          expect(texts(cold.runs.get(runId)?.transcript.rows)).toStrictEqual(
+            live,
+          );
         }),
       );
     });

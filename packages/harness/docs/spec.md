@@ -201,11 +201,10 @@ Above the publisher, the session's own door (`SessionLog.transact`) SHALL return
 only after the session's view has applied every commit the job made
 (`controllers/session/sessionStore.ts#viewApplied`).
 A trace row emitted on its own reaches the publisher through
-`SessionLog.publish` (`shared/session/sessionLog.ts#SessionLogShape`); a turn's
-closing rows commit inside the run's own batches instead
-(`agent/runtime/loop/runLoop.ts#log.closure`), and a call's card is no row of
-its own: a display read shows the call's `tool.intent` and `tool.result` as it
-(`controllers/session/rowReader.ts#callCard`). `SessionLog.drained` returns
+`SessionLog.publish` (`shared/session/sessionLog.ts#SessionLogShape`). A call's
+card is no row of its own: a display read shows the call's `tool.intent` and
+`tool.result` as it (`controllers/session/rowReader.ts#callCard`), and a
+model's text is its `response` (`controllers/session/rowReader.ts#responseRow`). `SessionLog.drained` returns
 once the terminal-result presenter has run over the view's rows past every
 commit made so far
 (`controllers/session/sessionStore.ts#drained`).
@@ -370,13 +369,12 @@ The transcript tier is display rows too
 `log`, `tool.start` (a call's card opens; a script's call names
 the `script` card that issued it as its `stageId`, the script's stage),
 `tool.end` (it closes, with the call's output and the files it edited),
-`usage` (one priced turn; a run with a run history stores none),
-`context.state`, `stream.start`, `stream.end`, and
-`response.finalized` (the final text of one provider response; a loop turn that
-asks for its final tool may record another,
-`agent/runtime/loop/runLoop.ts#afterTextResponse`). `response.finalized` is read
-by the fold, which marks that response's answer final
-(`shared/session/runState.ts#answerFinalized`).
+`usage` (one priced turn; a run with a run history stores none), and
+`context.state`. A display read also shows each `model.message` response
+with reasoning or text as a `response` row, which no row stores
+(`controllers/session/rowReader.ts#responseRow`): its reasoning and its text
+fill the transcript rows their streams wrote live, and it names the limit
+that ended the response early.
 
 A run with a run history stores no `tool.end`, and a `tool.start` only for a
 call that ends before its body starts: a display read shows a call's
@@ -384,8 +382,12 @@ call that ends before its body starts: a display read shows a call's
 (section 4, W3 and W4). A run without one (an agent-CLI child) stores both
 (`agent/trace/TraceEmitter.ts#openToolCard`).
 
-Streamed text (`stream.chunk`) is transient. It is not an arm of the vocabulary
-and never a row (`agent/runtime/loop/toolUseDispatch.ts#'stream.chunk'`).
+A stream (`stream.start`, `stream.chunk`, `stream.end`) is transient: a
+model's thinking or answer as it arrives, or a running tool's output. It is
+not an arm of the stored vocabulary and never a row
+(`agent/trace/TraceEmitter.ts#runEventDraft`); what a run keeps of a model's
+text is its response. An attempt that fails mid-stream leaves nothing of what
+it streamed.
 
 ## 4. Write points
 

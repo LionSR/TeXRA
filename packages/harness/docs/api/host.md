@@ -944,9 +944,10 @@ A run's trace read back from its session's view inputs, for every reader
 of `Run.events`: the rows of the reader's activation, then each as it
 commits with the text streamed between them, until its `run.end` (or,
 with none stored, every row committed when the run was over);
-then `result`'s failure. A stream that ended before the reader came
-arrives as one chunk of its final text, so a reader's chunks always add
-up to each stream's final text.
+then `result`'s failure. A model's streams are read off the live text and
+the response that fills them: one that ended before the reader came
+arrives as one chunk of its response's text, so a reader's chunks always
+add up to each response's text.
 
 ```ts
 function replayTrace<E>(

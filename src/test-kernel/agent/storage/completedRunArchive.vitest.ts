@@ -94,9 +94,11 @@ layer(texraHosted, { excludeTestServices: true })(
                 message: 'Prove the first lemma.',
               },
               {
-                type: 'response.finalized',
+                type: 'log',
                 aggregateId: runId,
-                text: 'First proof.',
+                level: 'info',
+                messageType: MESSAGE_TYPES.MODEL_RESPONSE,
+                message: 'First proof.',
               },
             ]);
 
@@ -119,9 +121,11 @@ layer(texraHosted, { excludeTestServices: true })(
                 message: 'Now prove the second lemma.',
               },
               {
-                type: 'response.finalized',
+                type: 'log',
                 aggregateId: runId,
-                text: 'Second proof.',
+                level: 'info',
+                messageType: MESSAGE_TYPES.MODEL_RESPONSE,
+                message: 'Second proof.',
               },
             ]);
 

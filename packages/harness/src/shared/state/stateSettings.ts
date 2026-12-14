@@ -308,17 +308,18 @@ export const MAX_IMAGE_DIMENSION_SETTING = {
 } as const satisfies SettingRow<number>;
 
 /**
- * Transcript verbosity, its one meaning: the debug tier of the transcript
- * view and the detail of the payloads it shows. A log surface's own level
- * filter decides what that surface prints, so no producer reads this row to
- * widen or narrow a log; only a view build does.
+ * Transcript verbosity, its one meaning: the detail of the payloads the
+ * transcript view shows (`TranscriptRowBase.verbose`). A debug entry is no
+ * transcript row: it goes to the process log, whose surface's own level
+ * filter decides what it prints, so no producer reads this row to widen or
+ * narrow a log; only a view build does.
  */
 export const DEBUG_MODE_SETTING = {
   key: 'logger.debugMode',
   slot: 'config',
   schema: booleanWithDefault(false),
   title: 'Verbose transcript',
-  description: 'Show debug entries and full tool payloads in task transcripts.',
+  description: 'Show full tool payloads in task transcripts.',
 } as const satisfies SettingRow<boolean>;
 
 export const SAVE_MODEL_IO_SETTING = {

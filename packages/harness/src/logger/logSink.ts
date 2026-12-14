@@ -219,18 +219,27 @@ export function writeLogEntry(entry: LogEntry): void {
 }
 
 /**
- * One `WARN` channel line, for the few synchronous publication points with no
- * fiber to run `Effect.log*` on (the trace emitter, pre-runtime and shutdown
- * paths). The entry has the shape the logger layer writes.
+ * One channel line at `level`, `WARN` unless given, with `data` as its
+ * payload, for the few synchronous publication points with no fiber to run
+ * `Effect.log*` on (the trace emitter, pre-runtime and shutdown paths). The
+ * entry has the shape the logger layer writes.
  */
-export function writeLogLine(channel: string, message: string): void {
+export function writeLogLine(
+  channel: string,
+  message: string,
+  level: LogEntry['level'] = 'WARN',
+  data?: unknown,
+): void {
   writeLogEntry({
-    level: 'WARN',
+    level,
     fiberId: '',
     timestamp: new Date().toISOString(),
     message,
     cause: undefined,
-    annotations: { [LOG_CHANNEL]: channel },
+    annotations: {
+      [LOG_CHANNEL]: channel,
+      ...(data === undefined ? {} : { data }),
+    },
     spans: {},
   });
 }

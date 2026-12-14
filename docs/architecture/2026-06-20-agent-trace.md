@@ -24,8 +24,8 @@ history (`RunCell.append`), never through the trace.
                                       ▼
             ┌───────────────────────────────────────────────────┐
             │ AgentTrace (interface, AgentTrace.ts)              │
-            │ emit · debug/info/warn/error · openStage ·         │
-            │ openRun · openToolCard                             │
+            │ emit · debug/info/warn/error · output ·            │
+            │ openStream · openToolCard                          │
             └─────────────────────────┬─────────────────────────┘
                                       │ implemented by
                                       ▼
@@ -37,7 +37,7 @@ history (`RunCell.append`), never through the trace.
             ┌───────────────────────────────────────────────────┐
             │ session.log.publish                                │
             │ a display row on the session event table          │
-            │ (a chunk: transient text, never a row)            │
+            │ (a stream: transient text, never a row)           │
             └───────────────────────────────────────────────────┘
 ```
 
@@ -66,7 +66,7 @@ packages/harness/src/agent/trace/        ← agent-general (no TeXRA)
 
 packages/harness/src/controllers/session/runTrace.ts
                        ← each run's trace sink: rows in publisher order,
-                         transient streamed text, what the run left open
+                         transient streamed text
 
 packages/harness/src/logger/             ← host diagnostics, not the trace
 ├── logSink.ts         ← the host sink: entry shape, rendering, writeLogEntry
@@ -92,9 +92,11 @@ sinks, so an event emitted afterwards reaches nobody. A log entry belongs to
 the stage named in its `stageId` option, or to no stage; the emitter keeps no
 implicit stage stack.
 
-`runEventDraft` turns an event into its row on the run's aggregate.
-`stream.chunk` is the one transient arm: it has no row, and the session graph
-carries its text instead.
+`runEventDraft` turns an event into its row on the run's aggregate. A
+stream's arms (`stream.start`, `stream.chunk`, `stream.end`) are transient:
+they have no row, and the session graph carries their text instead. What a
+run keeps of a model's text is its response, which a display read shows as
+the rows its streams wrote. `debug` is no event: it goes to the process log.
 
 ## Adding a new event case
 
