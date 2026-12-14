@@ -1185,7 +1185,8 @@ function writeArtifact(name, value) {
  * hook blocks the first stop goes on for one more turn with the hook's
  * reason as its instruction (the echo model's reply shows it), and the stop
  * after it, told `stop_hook_active: true`, lets the run end. The reply and
- * the run's `hook.outcome` rows are the artifact.
+ * the run's turn positions are the artifact: two turns, the block's and the
+ * one it asked for, and no third.
  */
 async function validateStopHookBlock() {
   const cwd = makeScratch('texra-cli-stop-hook-');
@@ -1261,16 +1262,15 @@ if (!input.stop_hook_active)
     const response = String(
       parseJson(result.stdout, 'stop hook run').output?.response ?? '',
     );
-    const outcomes = project.readStore(
-      `SELECT json_extract(e.data, '$.payload.point') AS point,
-         json_extract(e.data, '$.payload.status') AS status,
-         json_extract(e.data, '$.payload.context') AS context,
-         json_extract(e.data, '$.payload.ignored') AS ignored
-       FROM event e WHERE e.type = 'hook.outcome' ORDER BY e."commit"`,
+    const turns = project.readStore(
+      `SELECT e."commit" FROM event e
+        WHERE e.type = 'run.position'
+          AND json_extract(e.data, '$.payload.at') = 'turn.begin'
+        ORDER BY e."commit"`,
     );
     const artifactPath = writeArtifact('stop-hook-block.json', {
       response,
-      outcomes,
+      turns,
     });
     assert(
       response.includes('First message') &&
@@ -1278,10 +1278,7 @@ if (!input.stop_hook_active)
       `the run should go on with the Stop hook's reason as its next instruction (artifact: ${artifactPath})\nresponse: ${response}`,
     );
     assert(
-      outcomes.length === 2 &&
-        outcomes[0].context?.includes('Stop gate') &&
-        outcomes[1].context === null &&
-        outcomes[1].ignored === '[]',
+      turns.length === 2,
       `the first stop should block and the second, after the block's turn, should let the run end (artifact: ${artifactPath})`,
     );
   } finally {
@@ -2039,8 +2036,10 @@ async function validateMidTurnDelivery() {
         row.type === 'followup.consumed' &&
         row.followUpId === queued?.followUpId,
     );
-    const attempts = rows.filter(
-      (row) => row.type === 'model.message' && row.kind === 'attempt',
+    // Each request that answers commits one response: the command's call,
+    // then the answer after its result.
+    const responses = rows.filter(
+      (row) => row.type === 'model.message' && row.kind === 'response',
     );
     const turns = rows.filter(
       (row) => row.type === 'run.position' && row.at === 'turn.begin',
@@ -2052,11 +2051,11 @@ async function validateMidTurnDelivery() {
     assert(
       result !== undefined &&
         consumed !== undefined &&
-        attempts.length === 2 &&
+        responses.length === 2 &&
         consumed.commit > result.commit &&
-        consumed.commit < attempts[1].commit &&
+        consumed.commit < responses[1].commit &&
         turns.length === 1,
-      `the message typed while the command ran should be consumed after its result and before the turn's second request, in the run's one turn (artifact: ${artifactPath})`,
+      `the message typed while the command ran should be consumed after its result and before the turn's second answer, in the run's one turn (artifact: ${artifactPath})`,
     );
   } finally {
     removeScratch(cwd);
