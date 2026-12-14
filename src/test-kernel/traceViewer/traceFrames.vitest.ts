@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Schema } from 'effect';
 import { RunIdSchema, type TraceDocument } from '@texra-ai/worldline/schemas';
-import { DisplayRowSchema } from '@texra-ai/worldline/transcript';
+import { DisplayRowSchema } from '@shared/schemas';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
 import { runStart } from '@test/support/sessionRows';
 import { traceFrame } from '../../../packages/trace-viewer/src/traceFrames';

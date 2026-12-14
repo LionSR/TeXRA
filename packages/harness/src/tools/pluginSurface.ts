@@ -185,13 +185,8 @@ export type {
 export type { LogOptions } from '@shared/schemas/logPayload';
 export type { ProcessOutputStream } from '@shared/schemas/traceEvent';
 export type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-// A run's directory under a storage root, and one entry of it read without
-// following a link.
-export {
-  runDirUnder,
-  runEntryUnder,
-  type RunStorageEntry,
-} from '@common/storage/storageLayout';
+// A run's directory under a storage root.
+export { runDirUnder } from '@common/storage/storageLayout';
 // A path's `FileLocation` against the workspace root a caller holds: workspace
 // or external.
 export { pathToLocationIn } from '@common/storage/fileLocation';
@@ -202,15 +197,14 @@ export {
   cappedBackoff,
   randomizedExponentialBackoff,
 } from '@utils/core/backoffSchedule';
-// A tool's requests: which HTTP statuses are worth retrying, one attempt
-// under a deadline, the transient-failure retry, and the scoped client an
-// attempt's scope aborts.
+// A tool's requests: which HTTP statuses are worth retrying, the
+// transient-failure retry (each attempt under a deadline), and the scoped
+// client an attempt's scope aborts.
 export {
   isTransientHttpStatus,
   retryTransientFetch,
   type RetryTransientFetchOptions,
   scopedOkClient,
-  withRequestTimeout,
 } from '@tools/timeouts';
 // What a native plugin's entry module (`harness.mjs`) is: its default
 // export, and what the harness calls it with.

@@ -39,7 +39,7 @@ export const AssembleTraceResultSchema = Schema.Union([
   Schema.Struct({ status: TraceMissingSchema }),
 ]);
 
-/** What a run's trace export answers ({@link AssembleTraceResultSchema}). */
+/** What a run's trace export answers (`AssembleTraceResultSchema`). */
 export type AssembleTraceResult = typeof AssembleTraceResultSchema.Type;
 
 /**

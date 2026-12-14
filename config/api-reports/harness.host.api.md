@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/host.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 87
+Exports: 86
 
 - `activationView` — `function activationView: (source: ActivationViewSource, runId: RunId, activation: number) => Stream<SessionView, never, never>`
 - `ActivationViewSource` — `interface ActivationViewSource { readonly current: () => SessionView; readonly changes: Stream.Stream<SessionView>; readonly subscribe: SubscribeTranscripts; }`
@@ -62,7 +62,6 @@ Exports: 87
 - `redactSecrets` — `function redactSecrets: (text: string) => string`
 - `replayTrace` — `function replayTrace: <E>(session: { readonly inputs: (subscription: SessionSubscription) => Stream<readonly (SessionViewInput)[], never, never>; readonly log: { readonly drained: Effect<void, never, never>; readonly now: () => number; }; }, runId: RunId, activation: number, result: Effect<unknown, E, never>) => Stream<AgentEvent, E, never>`
 - `RouteReasoning` — `interface RouteReasoning { readonly efforts: readonly ReasoningEffort[]; readonly sent: SentReasoning; readonly fallback: SentReasoning; }`
-- `RouteUnavailable` — `class RouteUnavailable extends Schema.TaggedError<RouteUnavailable>()("RouteUnavailable", { ...RouteFailureFieldsSchema.fields, cause: Schema.optional(Schema.Defect()), }) { constructor: new (props: { readonly _tag?: "RouteUnavailable" | undefined; readonly cause?: unknown; readonly message: string; readonly missingApiKey?: true | undefined; readonly session?: undefined | { readonly needsReauth: boolean; readonly route: "chatgpt-subscription" | "xai-subscription"; }; }, options?: MakeOptions | undefined) => RouteUnavailable; static: of: (cause: Error) => RouteUnavailable; ofSession: (route: "chatgpt-subscription" | "xai-subscription", error: SubscriptionFailure) => RouteUnavailable; instance: cause: unknown; message: string; missingApiKey: true | undefined; session: undefined | { readonly needsReauth: boolean; readonly route: "chatgpt-subscription" | "xai-subscription"; } }`
 - `RunModelCandidate` — `interface RunModelCandidate { readonly model?: string | null; readonly reason: RunModelDecisionReason; }`
 - `RunModelDecision` — `type RunModelDecision = Data.TaggedEnum<{ Chosen: { readonly model: string; readonly reason: RunModelDecisionReason; }; Fallback: { readonly model: string; readonly reason: RunModelDecisionReason; readonly from: string; readonly notice: string; }; Unavailable: { readonly model: string; readonly reason: RunModelDecisionReason; }; }>; ≡ { readonly _tag: "Chosen"; readonly model: string; readonly reason: RunModelDecisionReason; } | { readonly _tag: "Fallback"; readonly from: string; readonly model: string; readonly notice: string; readonly reason: RunModelDecisionReason; } | { readonly _tag: "Unavailable"; readonly model: string; readonly reason: RunModelDecisionReason; }`
 - `RunModelDecisionReason` — `type RunModelDecisionReason = keyof typeof RUN_MODEL_REASONS; ≡ "access-list-default" | "builtin-default" | "command-config" | "environment" | "explicit-override" | "history" | "parent-run"`

@@ -38,8 +38,9 @@ Landed in the PR that adds this note, one commit each:
    (`packages/harness/src/tools/timeouts.ts`), and each caller words its
    timeout message with `Duration.format(Duration.millis(...))` of the same
    constant (WebFetch, WebSearch, Loogle). Taking a `Duration.Input` would let
-   each caller hold one `Duration`; it is a change to the plugins entry's
-   public signature, so it waits on a decision about that surface.
+   each caller hold one `Duration`; it is a change to `retryTransientFetch`'s
+   signature on the plugins entry (`withRequestTimeout` left that entry on
+   2026-12-14), so it waits on a decision about that surface.
 2. **Reading a string field from an untyped tool input** is written in each
    transcript and preview module (`asString` and `toStringArray` in
    `shared/transcript/toolRowSections.ts`, `stringOf` in

@@ -359,7 +359,7 @@ export const DisplayRowSchema = Schema.Union([
   ),
   ...DisplayRowDraftSchema.mapMembers(withEnvelope).members,
 ]);
-/** A displayable row as read ({@link DisplayRowSchema}). */
+/** A displayable row as read (`DisplayRowSchema`). */
 export type DisplayRow = typeof DisplayRowSchema.Type;
 export const SessionRowSchema = Schema.Union([
   ...DisplayRowSchema.members,

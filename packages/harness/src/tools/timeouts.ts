@@ -1,6 +1,6 @@
 /**
  * Shared request programs for tool implementations: one attempt under a
- * deadline ({@link withRequestTimeout}), the transient-failure retry every
+ * deadline (`withRequestTimeout`), the transient-failure retry every
  * network-boundary tool repeats ({@link retryTransientFetch}), and the
  * classification of a failed request into a `ToolError`
  * ({@link toFetchToolError}). Each tool defines its own timeout constant
@@ -74,7 +74,7 @@ function isTransientRequestError(error: Error): boolean {
 }
 
 /**
- * The process client for one attempt under {@link withRequestTimeout}: the
+ * The process client for one attempt under `withRequestTimeout`: the
  * attempt's scope aborts its requests. Every tool request takes its client
  * from here or {@link scopedOkClient}.
  */
@@ -84,7 +84,7 @@ export const scopedClient = Effect.map(
 );
 
 /**
- * The process client for one attempt under {@link withRequestTimeout}, where
+ * The process client for one attempt under `withRequestTimeout`, where
  * a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
  * its requests.
  */

@@ -9,7 +9,7 @@
  * ### Key exports by role
  *
  * - **Turn contract**: [`Model`](#model) (`prepareTurn`, `streamTurn`),
- *   [`TurnRequest`](#turnrequest) ([`TurnRequestSchema`](#turnrequestschema)),
+ *   [`TurnRequest`](#turnrequest),
  *   [`ResolvedTurn`](#resolvedturn), [`TurnEvent`](#turnevent),
  *   [`TurnResult`](#turnresult), and [`completedTurn`](#completedturn).
  * - **Model & provider catalogs**: [`selectModel`](#selectmodel),
@@ -29,7 +29,6 @@ export {
   assistantMessageFromResult,
   completedTurn,
   ResolvedTurnSchema,
-  TurnRequestSchema,
   TurnResultSchema,
 } from './turn.js';
 export type {
