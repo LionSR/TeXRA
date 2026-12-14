@@ -15,8 +15,10 @@ import { customElement, property } from 'lit/decorators.js';
 import '@awesome.me/webawesome/dist/components/popover/popover.js';
 
 // Local imports
+import { PLAN_ROUTES } from '@texra-ai/llm';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { makerIcon } from '@ui/copy/makerIcons';
 import {
   currentUsageWindows,
   formatSubscriptionUsageReset,
@@ -38,6 +40,7 @@ import { toneStyles } from '@ui/styles/toneStyles';
 import { buttonResetDeclarations } from '@ui/styles/controlStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { quotaBarStyles, renderMeterBar } from '@ui/wa/quotaBar';
+import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 @customElement('plan-usage-meters')
 export class PlanUsageMeters extends TexraElement {
@@ -135,12 +138,13 @@ export class PlanUsageMeters extends TexraElement {
   private renderChip(usage: PlanUsage): TemplateResult {
     const window =
       'unknown' in usage ? undefined : limitingUsageWindow(usage.windows);
-    if (window === undefined)
-      return html`<span class="chip">${planUsageName(usage)}</span>`;
+    const mark = makerIcon(PLAN_ROUTES[usage.plan].provider);
+    const name = html`${mark ? waIcon(mark) : nothing}${planUsageName(usage)}`;
+    if (window === undefined) return html`<span class="chip">${name}</span>`;
     const tone = subscriptionQuotaTone(window);
     const toneClass = tone === undefined ? '' : `tone-${tone}`;
     return html`<span class="chip ${toneClass}">
-      ${planUsageName(usage)} ${renderMeterBar(window.percentUsed, tone)}
+      ${name} ${renderMeterBar(window.percentUsed, tone)}
       <span class="chip-percent">${subscriptionQuotaPercent(window)}%</span>
     </span>`;
   }
