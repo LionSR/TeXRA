@@ -8,7 +8,7 @@
  * in-process over a persistent store: a response with two calls (a read and
  * a command), an approved edit of the file the read returned, a script whose
  * nested calls run a read, a command and an
- * awaited `agent()` call that owns its child, a script that replaces the
+ * awaited `agent()` call, a script that replaces the
  * edit's call and result in the run's view (`context`, applied as a
  * `context.edit` at the next request), the echo's answer, then a
  * compaction (`context.edit`) and a fork, and the bash
@@ -25,30 +25,31 @@
  * a process there today. The model switch, the
  * compaction, the fork and the bypass changes are a user's requests, which
  * a crash loses: they are issued again when their rows are not in the
- * prefix. Every request is approved, and an unfinished call whose outcome
- * is unknown is retried.
+ * prefix. Every request is approved. A call a crash cut short settles as
+ * outcome unknown, as in Codex and opencode, and the model goes on to its
+ * next step.
  *
  * Failure modes, each checked at every point:
  * - invariant I1: the conversation comes to another end than the clean one: the root's
  *   answers, its view edits (an agent's replacement lost or applied twice
  *   when a crash falls between its request and the boundary that applies
- *   it), what each executed call returned, its owned
- *   children and their answers, its fork;
+ *   it), what each executed call returned, its
+ *   children and their answers, its fork. Where the cut fell inside a call's
+ *   body, what follows that call is the model's choice, and only the user's
+ *   requests, the model and the fork are compared;
  * - invariant I2: a call finished before the crash finishes again, or any call
  *   twice;
- * - invariant I4: a command runs before its approval, or an unfinished one again
- *   without a person's retry;
+ * - invariant I4: a command runs before its approval, or a call a crash cut
+ *   short runs again by itself instead of settling as outcome unknown;
  * - a command's side effect (the line it appends) happens during the resume
  *   with no newly executed command to account for it, or one is missing;
  * - invariant I3: one model invocation has two committed responses;
- * - invariant I5: an owned child launches again for its call without a person choosing
- *   to retry it, or a child is left without a terminal row;
+ * - invariant I5: a child launches again for its call, or a child is left
+ *   without a terminal row;
  * - invariant I7: a fork is left without the history it was registered with;
  * - a text answer any run committed is never finalized for display;
  * - invariant I8: a run's halt commits apart from its end (a stopped run that reads as
  *   interrupted, which an automatic resume carries on);
- * - a person is asked whether to run again an awaited child that had
- *   ended cleanly before the crash;
  * - a person is asked whether a command ran that the crash stopped before
  *   its body started (before its approval);
  * - approvals durable: a request a crash left pending stays offered after
@@ -576,19 +577,14 @@ function violations(
       decidedIn(final, requestIdOf(row))?.data.includes('"action":"cancel"') !==
         true,
   );
-  // A call whose body changes the world outside the store: a command, or
-  // the edit of the notes.
-  const isEffectful = (callId: unknown) =>
-    isCommand(callId) || /validation-edit_file-\d+$/.test(String(callId));
-  // An unfinished command never runs again, whatever a second run would
-  // have returned: its outcome is unknown, and the model decides. A body
-  // that starts again is a second intent of the call.
+  // An unfinished call never runs again, whatever a second run would have
+  // returned: its outcome is unknown, and the model decides. A body that
+  // starts again is a second intent of the call.
   const reruns = final.filter(
     (row) =>
       row.commit > n &&
       row.type === 'tool.intent' &&
-      Number(payload(row).attempt) > 1 &&
-      isCommand(payload(row).callId),
+      Number(payload(row).attempt) > 1,
   );
   // A command runs only once a person approved it, before its result.
   const approvals = final.flatMap((row) => {
@@ -608,8 +604,8 @@ function violations(
           approval.commit < row.commit,
       ),
   );
-  // A call's child never launches again: one an earlier attempt left
-  // answers the call or resumes under its own id.
+  // A call's child never launches again: a call a crash cut short settles
+  // as outcome unknown, and its child is ended with the same notice.
   const children = final.filter(
     (row) => row.type === 'run.start' && row.parent !== null,
   );
@@ -620,9 +616,9 @@ function violations(
     ),
   );
   const got = outcome(final, root);
-  // A command or an edit whose body the prefix started and never finished is
+  // A call of the root whose body the prefix started and never finished is
   // not run again: it finishes as outcome unknown, and the model decides.
-  // What the conversation returned from there on is then the model's choice,
+  // What the conversation came to from there on is then the model's choice,
   // not the clean pass's, so those fields are not compared. The exception
   // is a body whose own request still stands (opened in the prefix and
   // undecided there): its attempt re-enters that request and finishes.
@@ -642,8 +638,8 @@ function violations(
   };
   const cutShort = prefix.filter(
     (row) =>
+      row.run === root &&
       row.type === 'tool.intent' &&
-      isEffectful(payload(row).callId) &&
       !isFinished(payload(row).callId) &&
       !standing(row),
   );
@@ -658,11 +654,26 @@ function violations(
       ),
   );
   const modelDecides = new Set(
-    cutShort.length > 0 ? ['returned', 'children', 'childAnswers'] : [],
+    cutShort.length > 0
+      ? ['answers', 'edits', 'returned', 'children', 'childAnswers']
+      : [],
   );
-  // Every run's committed answers, each finalized once.
+  // Every run's committed answers, each finalized once. A child the cut
+  // left running is ended as outcome unknown, not continued, so an answer
+  // it had not finalized stays as the cut left it.
+  const endedUnknown = new Set(
+    final
+      .filter(
+        (row) =>
+          row.commit > n &&
+          row.type === 'run.end' &&
+          row.data.includes('outcome is unknown'),
+      )
+      .map((row) => row.run),
+  );
   const unfinalized = [...new Set(final.map((row) => row.run))].filter(
     (run) =>
+      !endedUnknown.has(run) &&
       answers(final, run).length !==
       final.filter(
         (row) => row.run === run && row.type === 'response.finalized',
@@ -678,7 +689,7 @@ function violations(
     ),
     unknownOutcomes.length === 0
       ? null
-      : 'an interrupted command did not finish as outcome unknown',
+      : 'an interrupted call did not finish as outcome unknown',
     resumed.some((row) => finishedBefore.has(key(row)))
       ? 'a call finished before the crash finished again'
       : null,
@@ -691,7 +702,7 @@ function violations(
     new Set(invocations).size === invocations.length
       ? null
       : 'an invocation was answered twice',
-    reruns.length === 0 ? null : 'an unfinished command ran again',
+    reruns.length === 0 ? null : 'an unfinished call ran again',
     unapproved.length === 0 ? null : 'a command ran before its approval',
     pendingKept.length === 0
       ? null
@@ -1000,10 +1011,9 @@ export function crashConformanceSuite(
          * that child again for its call (I5).
          *
          * A child the cut left unfinished (no end) is a background run whose
-         * process died: the parent's resume finishes it, resuming an agent or
-         * a script under its own id, and ending a command with a notice that
-         * its outcome is unknown. A child left as the cut found it, never
-         * resumed and its parent never told, is the failure.
+         * process died: the parent's resume ends it with a notice that its
+         * outcome is unknown. A child left as the cut found it, never ended
+         * and its parent never told, is the failure.
          *
          */
         if (runs('child-results'))
@@ -1168,7 +1178,7 @@ export function crashConformanceSuite(
                       finished(final, child, n),
                     )
                       ? null
-                      : 'a child the crash cut short was neither resumed nor reported',
+                      : 'a child the crash cut short was not reported',
                     twice('followup.queued').length === 0
                       ? null
                       : 'a child result was queued twice',

@@ -822,13 +822,17 @@ unless the item names another test:
 
 - **I1**: Under the suite's deterministic model, recovery reaches the clean
   run's outcome: its answers, view edits, call results, children and fork.
+  Where the cut fell inside a call's body, that call settles as outcome
+  unknown and what follows is the model's choice, so those fields are not
+  compared.
 - **I2**: A call settled before the crash is not executed again, and no call
   settles twice.
 - **I3**: One model invocation has at most one committed response.
-- **I4**: A command subject to approval runs only after its approval; an
-  unfinished call that is not replay-safe and that recovery classifies as
-  outcome-unknown runs again only after a person's retry (a call that was
-  waiting on a request nobody answered runs again and asks again, section 9).
+- **I4**: A command subject to approval runs only after its approval; no
+  call whose body started and did not finish runs again by itself: it
+  settles as outcome unknown, and only a new call the model or a person makes
+  runs it (a call that was waiting on a request nobody answered runs again
+  and asks again, section 9).
 - **I5**: A child a crash left with no end is ended, with an unknown outcome,
   when its parent resumes; nothing launches it again for its call; no child is
   left without a terminal row. Also asserted by
@@ -872,11 +876,11 @@ What survives at each commit point follows from sections 2 to 8:
   on it: it runs again from its start and asks again
   (`shared/session/inFlight.ts#resumedAttempt`). One answered after the run's
   latest activation was answered while no process held the run: the call runs
-  again from its start and takes that decision. Otherwise it is re-run only if
-  both the stored and the current tool declare `replay: 'safe'` and the stored
-  arguments validate, however often it started before; else settled as outcome
-  unknown (`agent/runtime/loop/toolUseDispatch.ts#skipCall`,
-  `agent/runtime/run/tools.ts#replayable`).
+  again from its start and takes that decision. Otherwise it may have run, and
+  it settles as outcome unknown, whatever its tool, as Codex (aborted) and
+  opencode (errored) settle it; a `script` call ends the calls it left
+  without a result with it
+  (`agent/runtime/loop/toolUseDispatch.ts#skipCall`, `#endScriptCalls`).
 - `tool.result`: The settlement is reused; the call is not run again
   (`agent/runtime/loop/toolUseDispatch.ts#finishCall`).
 - **delivery `append`**: The loop continues to the next step from

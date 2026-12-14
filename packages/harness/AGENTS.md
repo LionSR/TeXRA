@@ -116,9 +116,9 @@ failed import), and the revision of that plugin the table held before it
 stays in use, in memory only, until the plugin is fixed, disabled or
 removed (`previous`); with none, the plugin is withheld. Either way the
 step says why. A call's tool is its
-plugin's revision as its step recorded it (`sameIdentity`), so a resume
-after a replacement or a disable runs no unfinished call of the old
-revision again: it ends with its outcome unknown. Trusting a native
+plugin's revision as its step recorded it (`sameIdentity`), and a resume
+runs no started call again, of any revision: it ends with its outcome
+unknown. Trusting a native
 module is a person's own answer whatever the policy, and so is enabling
 again one a person trusted and then disabled: `plugin_manager` opens that
 request, a `pluginTrust` request (what the plugin is, where, what it

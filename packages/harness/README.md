@@ -116,7 +116,6 @@ const echo = defineTool({
   name: 'echo',
   description: 'Return supplied text.',
   lane: 'parallel',
-  replay: 'safe',
   schema: Schema.Struct({ text: Schema.String }),
   execute: ({ text }) => Effect.succeed(text),
 });

@@ -708,7 +708,6 @@ type DefineToolOptions<
     | 'hostCapability'
     | 'lane'
     | 'scriptGlobal'
-    | 'replay'
     | 'requiresApproval'
     | 'describe'
   > & {
@@ -982,16 +981,6 @@ interface ITool<E = Error, R = never> {
     readonly positional: string;
     readonly withScript?: true;
   };
-  /**
-   * Whether a call recorded as started, with no result, may run again on
-   * resume without asking: `'safe'` only for a read-only or idempotent tool,
-   * whose second run changes nothing the first did not. Omitted is
-   * `'unsafe'`. Independent of `lane`, which is about concurrency.
-   * The response row saves the declaration with each call, and a resume
-   * re-runs a call only when that saved word and the current one both say
-   * `'safe'`.
-   */
-  readonly replay?: DispatchFacts['replay'];
   /**
    * Whether a call needs a person's approval, and who asks. `true` (implied
    * by `command`): the run loop, before the body runs. `'inBody'`: the

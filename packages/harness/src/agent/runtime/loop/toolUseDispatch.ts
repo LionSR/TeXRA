@@ -94,7 +94,6 @@ import type { InputPart } from '@texra-ai/llm';
 import {
   localCallsOf,
   parseCallArguments,
-  replayable,
   SKIPPED_AFTER_END_TURN,
   SKIPPED_NOT_STARTED,
   SKIPPED_OUTCOME_UNKNOWN,
@@ -336,11 +335,12 @@ const skipCall = (
 /**
  * Finish one call from where its rows left it, under `place`: the script
  * that issued it, or the door a `script` call issues its own through. A
- * finished call keeps its result; a call after a group that `ended` the turn, one untouched in a
- * recovered response, and a started body that may have run and may not be
- * replayed are skipped, closing their cards; any other runs at the attempt
- * `resumedAttempt` names, asking again whatever it asked. A throwing tool
- * is an error result; interruption leaves none.
+ * finished call keeps its result; a call after a group that `ended` the
+ * turn, one untouched in a recovered response, and a started body that may
+ * have run (outcome unknown, as in Codex and opencode) are skipped, closing
+ * their cards; any other runs at the attempt `resumedAttempt` names, asking
+ * again whatever it asked. A throwing tool is an error result; interruption
+ * leaves none.
  */
 const finishCall = Effect.fn('toolUse.finishCall')(function* (
   call: CardCall,
@@ -349,7 +349,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
 ): Effect.fn.Return<void, InvokeError, AgentRunServices> {
   const { dispatch, fact, input } = call;
   const { run, cell, step, responseId, session } = dispatch;
-  const { runId, logger } = run;
+  const { runId } = run;
   const log = yield* SessionLog;
   const roots = yield* SessionRoots;
   const script = scriptOf(fact);
@@ -364,27 +364,26 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
   }
   const at = { responseId, callId: fact.callId };
   const entered = resumedAttempt(state, at, status);
-  // Untouched in a recovered response: reported, not run; a script's calls run.
+  // Started and past what it asked: it may have run, so it is not run
+  // again. A script cut short ends the calls it issued with it.
+  if (entered === null) {
+    yield* endScriptCalls(dispatch, fact);
+    yield* skipCall(call, status, SKIPPED_OUTCOME_UNKNOWN);
+    return;
+  }
+  // Untouched in a recovered response: reported, not run; a script's calls
+  // run (its script asked first and runs again for that answer).
   const untouched = status.kind === 'issued' && entered.raised === 0;
   if (untouched && dispatch.recovered && script === null) {
     yield* skipCall(call, status, SKIPPED_NOT_STARTED);
     return;
   }
-  // The input read once by its tool's schema: what the replay check, the
-  // hooks, the guard, the card and the body read of it.
+  // The input read once by its tool's schema: what the hooks, the guard,
+  // the card and the body read of it.
   const registered = step.registry.get(fact.toolName);
   const issued: CallInput = registered
     ? readCallInput(registered.definition, input)
     : { raw: input, decoded: Exit.succeed(input) };
-  if (
-    entered.mayHaveRun &&
-    !replayable(fact, registered?.replay, issued.decoded, logger)
-  ) {
-    // A script cut short ends the calls it issued with it.
-    yield* endScriptCalls(dispatch, fact);
-    yield* skipCall(call, status, SKIPPED_OUTCOME_UNKNOWN);
-    return;
-  }
   const { attempt } = entered;
   // Whether this attempt's intent is committed: one that runs again at the
   // attempt it started (it was waiting on a person) has it.
@@ -612,11 +611,9 @@ const endScriptCalls = Effect.fn('toolUse.endScriptCalls')(function* (
       input: fact.input,
       stage: script.logId,
     };
-    const { last } = resumedAttempt(
-      state,
-      { responseId, callId: fact.callId },
-      status,
-    );
+    const last =
+      resumedAttempt(state, { responseId, callId: fact.callId }, status)
+        ?.last ?? null;
     if (last !== null && last.request.decided === null)
       yield* decideRequest(run.runId, last.requestId, {
         action: 'cancel',
@@ -727,7 +724,6 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
       callId,
       toolName: op.name,
       input,
-      replay: answer !== undefined ? 'safe' : (tool?.replay ?? 'unsafe'),
       section: op.section,
     } satisfies Omit<ScriptCallPayload, 'logId'>;
     if (answer !== undefined) {

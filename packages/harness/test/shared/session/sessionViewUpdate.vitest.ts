@@ -393,7 +393,6 @@ describe('applyRunRows', () => {
             callId: 'call-a/0',
             toolName: 'submit_output',
             input: {},
-            replay: 'unsafe',
             logId: 'log-s0',
             stageId: 'stage-s',
             section: null,

@@ -22,7 +22,6 @@ const countEquationsTool = defineTool({
   name: 'count_equations',
   description: 'Count display equations in a LaTeX snippet.',
   lane: 'parallel',
-  replay: 'safe',
   schema: Schema.Struct({
     tex: Schema.String.annotate({ description: 'LaTeX source snippet.' }),
     includeUnnumbered: nullishWithDefault(

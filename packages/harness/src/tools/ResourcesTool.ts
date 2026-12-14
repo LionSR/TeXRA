@@ -318,7 +318,6 @@ const runResources = Effect.fn('resources.call')(function* (call: RunToolCall) {
 /** The `resources` tool. */
 export const ResourcesTool = defineTool({
   name: 'resources',
-  replay: 'safe',
   lane: 'parallel',
   returns: ResourcesReturnsSchema,
   description: `Read the resources you have now. Takes no arguments and changes nothing.

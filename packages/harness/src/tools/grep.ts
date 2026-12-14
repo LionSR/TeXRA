@@ -235,7 +235,6 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
 
 export const GrepTool = defineTool({
   name: 'grep',
-  replay: 'safe',
   lane: 'parallel',
   description:
     'Search file contents with a regex pattern, or set literal to true for an exact string. For surrounding lines, use -C with output_mode "content".',

@@ -45,7 +45,6 @@ const crashing = mode === 'crash';
 const holdTool = defineTool({
   name: 'hold',
   description: 'Wait for the reviewer.',
-  replay: 'safe',
   schema: Schema.Struct({}),
   execute: () =>
     crashing ? Effect.never : Effect.succeed(executed('released', 'released')),

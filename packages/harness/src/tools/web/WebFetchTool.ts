@@ -318,7 +318,6 @@ const fetchAsMarkdown = Effect.fn('WebFetchTool.execute')(function* ({
 
 export const WebFetchTool = defineTool({
   name: 'web_fetch',
-  replay: 'safe',
   lane: 'parallel',
   description:
     'Fetch a public HTTP or HTTPS web page or text file and return clean text. HTML is converted to Markdown locally. Non-text responses are rejected.',

@@ -86,10 +86,6 @@ const DispatchFactsSchema = Schema.Struct({
   callId: CallIdSchema,
   toolName: Schema.NonEmptyString,
   lane: Schema.Literals(['parallel', 'barrier', 'own']),
-  /** The tool's replay declaration when the call was committed: a resume
-   *  re-runs an unfinished call unasked only when this and the tool's
-   *  current declaration both say `safe`. */
-  replay: Schema.Literals(['safe', 'unsafe']),
   /** The call's card id, minted with the response: the card opens under it
    *  when the call's body starts, and its result closes that card, a
    *  resumed call's too. */
@@ -281,8 +277,7 @@ export const scriptCallId = (script: string, seq: number): string =>
 /**
  * One call a `script` call's guest issued: its arguments, which no response
  * carries, and the facts its dispatch needs, committed with the call's first
- * `tool.intent`. A resume replays the script against these rows: the call at
- * `seq` must be this `toolName` with this `input`, or the script diverged.
+ * row.
  */
 export const ScriptCallPayloadSchema = Schema.Struct({
   /** The `script` call of the pending response that issued this one. */
@@ -293,8 +288,6 @@ export const ScriptCallPayloadSchema = Schema.Struct({
   callId: CallIdSchema,
   toolName: Schema.NonEmptyString,
   input: Schema.Json,
-  /** As a response's dispatch fact records it. */
-  replay: DispatchFactsSchema.fields.replay,
   /** The card the call opens as its body starts; null for a call of one of
    *  the script's host functions (`searchTools()`, `describeTool()`), which
    *  answers from the catalog and opens none. */
@@ -327,9 +320,9 @@ const ToolIntentOriginSchema = Schema.Union([
 export const ToolIntentPayloadSchema = Schema.Struct({
   origin: ToolIntentOriginSchema,
   callId: CallIdSchema,
-  /** Increases only after a re-run decision: a person's, or the replay rule
-   *  for a call whose saved and current declarations both say `safe`. An
-   *  earlier approval never authorizes another attempt implicitly. */
+  /** The attempt the body runs under. A resume runs a started call again
+   *  only at the attempt it started (it was waiting on a request), so this
+   *  build writes 1. */
   attempt: PositiveIntSchema,
   /** The call's card id and tool, as its dispatch fact or `script.call`
    *  names them: the row shows its card with no other row read. */

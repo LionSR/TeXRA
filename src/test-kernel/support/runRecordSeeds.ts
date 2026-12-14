@@ -63,7 +63,6 @@ export const seedEditedFiles = (
             callId,
             toolName: 'write_file',
             lane: 'barrier',
-            replay: 'unsafe',
             logId: callId,
           },
           argumentsText: '{}',
