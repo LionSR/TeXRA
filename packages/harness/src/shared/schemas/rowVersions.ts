@@ -89,6 +89,8 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v2: a call's dispatch fact names no duplicate, and no append is a
     // blank-turn continuation.
     // v3: a priced row's usage has no surface or response time.
+    // A response's dispatch facts name no call id or tool, which its call
+    // parts hold: an earlier build's facts, which restate them, read right.
     'model.message': Object.freeze({ version: 3, listing: 'none' }),
     // v2: a union on its cause. v3: a compaction's usage has no surface or
     // response time. v4: a summary or an agent's replacement is marked by

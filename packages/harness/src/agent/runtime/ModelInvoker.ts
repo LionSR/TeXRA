@@ -281,7 +281,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         const usage = priceTurnUsage(bound, turn.usage);
         const registry = (yield* ScopedRef.get(run.steps))?.tools.registry;
         const calls = localCallsOf(turn.content).map((call) =>
-          dispatchFact(call, registry),
+          dispatchFact(call.name, registry),
         );
         // The completed turn, committed once before any local tool runs; it
         // ends an accepted background operation in the run state.

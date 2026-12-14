@@ -32,6 +32,7 @@ import {
   type InvocationRef,
   type TokenUsageStats,
   type RunId,
+  responseCalls,
   type SessionRow,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
@@ -148,9 +149,6 @@ function modelWrites(
         .flatMap((part) => (part.kind === 'message' ? part.content : []))
         .map((part) => part.text)
         .join('');
-      const args = parts.flatMap((part) =>
-        part.kind === 'local-call' ? [part.argumentsText] : [],
-      );
       return [
         // A background request's accepted row opened it already.
         modelAttempt(
@@ -163,9 +161,11 @@ function modelWrites(
           output: cutText(text),
           usage: p.usage,
         }),
-        // The payload's schema binds each dispatch fact to its local call,
-        // one to one and in order, so the pairs are exact.
-        ...Arr.zip(p.calls, args).map(([call, input]) => issue(call, input)),
+        ...Arr.zipWith(
+          responseCalls(p),
+          parts.filter((part) => part.kind === 'local-call'),
+          (call, part) => issue(call, part.argumentsText),
+        ),
       ];
     }
     case 'handed-down':
