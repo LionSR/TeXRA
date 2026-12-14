@@ -354,10 +354,10 @@ const CHATGPT_CODEX_CONTEXT_WINDOW_SETTING: { readonly description: "Input token
 
 ## CHATGPT_PREFER_SUBSCRIPTION_SETTING
 
-Route supported OpenAI models through your signed-in ChatGPT subscription instead of an API key (experimental).
+Run supported OpenAI models on your signed-in ChatGPT subscription. Turn off to bill your API key instead.
 
 ```ts
-const CHATGPT_PREFER_SUBSCRIPTION_SETTING: { readonly description: "Route supported OpenAI models through your signed-in ChatGPT subscription instead of an API key (experimental)."; readonly key: "chatgptCodex.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "ChatGPT subscription"; }
+const CHATGPT_PREFER_SUBSCRIPTION_SETTING: { readonly description: "Run supported OpenAI models on your signed-in ChatGPT subscription. Turn off to bill your API key instead."; readonly key: "chatgptCodex.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "ChatGPT subscription"; }
 ```
 
 ## CHILD_RUN_CONCURRENCY_BUDGET_SETTING
@@ -1634,7 +1634,7 @@ Each sign-in provider's "prefer my subscription" switch: the row its
 read, its write and its settings section name.
 
 ```ts
-const PREFER_SUBSCRIPTION_SETTINGS: Readonly<{ chatgpt: { readonly description: "Route supported OpenAI models through your signed-in ChatGPT subscription instead of an API key (experimental)."; readonly key: "chatgptCodex.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "ChatGPT subscription"; }; grok: { readonly description: "Route xAI models through your signed-in Grok subscription instead of an API key (experimental)."; readonly key: "xaiGrok.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Grok subscription"; }; }>
+const PREFER_SUBSCRIPTION_SETTINGS: Readonly<{ chatgpt: { readonly description: "Run supported OpenAI models on your signed-in ChatGPT subscription. Turn off to bill your API key instead."; readonly key: "chatgptCodex.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "ChatGPT subscription"; }; grok: { readonly description: "Run xAI models on your signed-in Grok subscription. Turn off to bill your API key instead."; readonly key: "xaiGrok.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Grok subscription"; }; }>
 ```
 
 ## previewLabel
@@ -2950,8 +2950,8 @@ const WEBSOCKET_OPENAI_SETTING: { readonly description: "Experimental: send Open
 
 ## XAI_PREFER_SUBSCRIPTION_SETTING
 
-Route xAI models through your signed-in Grok subscription instead of an API key (experimental).
+Run xAI models on your signed-in Grok subscription. Turn off to bill your API key instead.
 
 ```ts
-const XAI_PREFER_SUBSCRIPTION_SETTING: { readonly description: "Route xAI models through your signed-in Grok subscription instead of an API key (experimental)."; readonly key: "xaiGrok.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Grok subscription"; }
+const XAI_PREFER_SUBSCRIPTION_SETTING: { readonly description: "Run xAI models on your signed-in Grok subscription. Turn off to bill your API key instead."; readonly key: "xaiGrok.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Grok subscription"; }
 ```

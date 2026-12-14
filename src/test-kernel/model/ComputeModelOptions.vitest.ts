@@ -77,17 +77,18 @@ describe('model catalogue direct-route key ownership', () => {
 describe('model availability', () => {
   // Losing a session must neither advertise a working plan nor spend a stored API key.
   it.effect(
-    'requires sign-in for preferred ChatGPT and Grok routes even with keys',
+    'requires sign-in for a plan whose account in use lost its session, even with keys',
     () =>
       Effect.gen(function* () {
+        const ended = JSON.stringify({ signedOut: true });
         const host = yield* installAccessPlatform({
-          config: {
-            'chatgptCodex.preferSubscription': true,
-            'xaiGrok.preferSubscription': true,
-          },
           secrets: {
             ...OPENAI_KEY_SECRETS,
             [apiKeySecretName('xai')]: 'test-key',
+            'auth.chatgpt.active': 'k1',
+            'auth.chatgpt.account.k1': ended,
+            'auth.xai-grok.active': 'k1',
+            'auth.xai-grok.account.k1': ended,
           },
         });
         const options = yield* readHostModelOptions(host, [

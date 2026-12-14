@@ -13,7 +13,12 @@ import {
   type RouteFacts,
   type SecretsFailed,
 } from '@texra-ai/llm';
-import { Secrets } from '@platform/secrets';
+import { SubscriptionAccounts } from '@texra-ai/llm/node';
+import { readSubscriptionStatus, Secrets } from '@platform/secrets';
+import {
+  SUBSCRIPTION_ROUTES,
+  type SubscriptionAuthProvider,
+} from '@shared/model/subscriptionAuth';
 import {
   Settings,
   StateReadFailed,
@@ -134,15 +139,31 @@ function baseUrl(input: string): string {
 
 /**
  * Read every model-access setting from `stores` and the process
- * {@link Secrets}, once. A subscription is on when its preference is: its
- * sign-in is the route's credential, read when a model binds there, so a
- * missing or unreadable session fails that bind with a sign-in prompt
- * rather than reading as off, which would bill the user's API key unasked.
+ * {@link Secrets}, once. A subscription is on when it names an account in
+ * use and its preference is not turned off. The account's session is the
+ * route's credential, read when a model binds there, so a session the
+ * provider ended, or an account list that cannot be read, fails that bind
+ * with a sign-in prompt rather than reading as off, which would bill the
+ * user's API key unasked.
  */
 export const readModelSettings = Effect.fn('readModelSettings')(function* (
   stores: SettingsStores,
-): Effect.fn.Return<ModelSettings, StateReadFailed | SecretsFailed, Secrets> {
+): Effect.fn.Return<
+  ModelSettings,
+  StateReadFailed | SecretsFailed,
+  Secrets | SubscriptionAccounts
+> {
   const secrets = yield* Secrets;
+  const accounts = yield* SubscriptionAccounts;
+  const subscriptionOn = (provider: SubscriptionAuthProvider) =>
+    SubscriptionPreference.get(provider, stores)
+      ? Effect.map(
+          readSubscriptionStatus(accounts, SUBSCRIPTION_ROUTES[provider]),
+          (status) => status === undefined || status.active !== undefined,
+        )
+      : Effect.succeed(false);
+  const chatgpt = yield* subscriptionOn('chatgpt');
+  const grok = yield* subscriptionOn('grok');
   // One read decides both the route and how an unreadable key fails.
   const preferKimiCode = yield* Settings.get(stores, KIMI_CODE_PREFER_SETTING);
   const [{ glm, kimiCodeKey, endpoints, ...route }, rest, wire] =
@@ -196,8 +217,8 @@ export const readModelSettings = Effect.fn('readModelSettings')(function* (
       { concurrency: 'unbounded' },
     );
   const on = {
-    'chatgpt-subscription': SubscriptionPreference.get('chatgpt', stores),
-    'xai-subscription': SubscriptionPreference.get('grok', stores),
+    'chatgpt-subscription': chatgpt,
+    'xai-subscription': grok,
     'kimi-code-subscription': preferKimiCode && kimiCodeKey,
     'glm-coding-plan-subscription': glm,
   } satisfies Record<PlanRoute, boolean>;

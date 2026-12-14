@@ -12,6 +12,8 @@ import { getChatGptSubscriptionStatus } from '@texra/tools/setup/ProbeEnvironmen
 const perTest = Layer.provideMerge(
   SessionGraph.layer,
   FakeHost.layer({
+    // The plan is turned off, so the status is read without routing to it.
+    config: { 'chatgptCodex.preferSubscription': false },
     secrets: {
       'auth.chatgpt.active': 'k1',
       'auth.chatgpt.account.k1': JSON.stringify({
