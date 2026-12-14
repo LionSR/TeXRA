@@ -61,63 +61,52 @@ const rowsOf = (rows: readonly StoredRow[], runId: string, type: string) =>
     .filter((row) => row.run === runId && row.type === type)
     .map((row) => decodeRow(row.data));
 
-/**
- * Run the limits script to its root's end. Returns the store's rows, the
- * root, and its two children in the order the script started them.
- */
-const limitsRun = Effect.gen(function* () {
-  const { roots } = yield* FakeHost;
-  const session = yield* persistentTestSession();
-  const root: RunId = generateRunId();
-  yield* rootRun({
-    runId: root,
-    config: Schema.decodeUnknownSync(AgentConfigSchema)({
-      label: 'golden_limits',
-      system: 'GOLDEN-LIMITS: one script, two self() children.',
-      tools: ['script', 'executions'],
-      model: VALIDATION_MODEL_ID,
-      instruction: 'Run the limits script.',
-    }),
-  }).pipe(Effect.provide(session));
-  yield* untilStored(roots.storage, (rows) =>
-    rows.some((row) => row.run === root && row.type === 'run.end'),
-  );
-  const rows = storedRows(roots.storage);
-  const [capped, named] = rows
-    .filter((row) => row.parent === root && row.type === 'run.start')
-    .map((row) => row.run);
-  assert(capped !== undefined && named !== undefined, 'two children started');
-  return { rows, root, capped, named };
-});
-
 describe("a script's self() children", { timeout: REAL_RUN_TIMEOUT }, () => {
   layer(SessionGraph.hosted, { excludeTestServices: true })((it) => {
-    it.layer(validationHost('texra-self-limits-'), { buildPerTest: true })(
-      (it) => {
-        it.effect(
-          'stops a child at its spend cap and rejects its call as BudgetExceeded',
-          () =>
-            Effect.gen(function* () {
-              const { rows, root, capped } = yield* limitsRun;
-              expect(rowsOf(rows, capped, 'run.stop')).toMatchObject([
-                { reason: 'cap' },
-              ]);
-              expect(rowsOf(rows, capped, 'run.end')).toMatchObject([
-                { outcome: 'cancelled' },
-              ]);
-              const returned = rowsOf(rows, root, 'tool.result').map(
-                (row) => row.payload?.result?.value,
-              );
-              expect(returned).toContainEqual({
-                capped: 'BudgetExceeded',
-                named: 'Named model answered.',
-              });
-            }),
-        );
-
-        it.effect('runs a child on the model its call names', () =>
+    it.layer(validationHost('texra-self-limits-'))((it) => {
+      it.effect(
+        'stops one child at its spend cap and runs the other on its named model',
+        () =>
           Effect.gen(function* () {
-            const { rows, root, named } = yield* limitsRun;
+            const { roots } = yield* FakeHost;
+            const session = yield* persistentTestSession();
+            const root: RunId = generateRunId();
+            yield* rootRun({
+              runId: root,
+              config: Schema.decodeUnknownSync(AgentConfigSchema)({
+                label: 'golden_limits',
+                system: 'GOLDEN-LIMITS: one script, two self() children.',
+                tools: ['script', 'executions'],
+                model: VALIDATION_MODEL_ID,
+                instruction: 'Run the limits script.',
+              }),
+            }).pipe(Effect.provide(session));
+            yield* untilStored(roots.storage, (rows) =>
+              rows.some((row) => row.run === root && row.type === 'run.end'),
+            );
+            const rows = storedRows(roots.storage);
+            const [capped, named] = rows
+              .filter((row) => row.parent === root && row.type === 'run.start')
+              .map((row) => row.run);
+            assert(
+              capped !== undefined && named !== undefined,
+              'two children started',
+            );
+
+            expect(rowsOf(rows, capped, 'run.stop')).toMatchObject([
+              { reason: 'cap' },
+            ]);
+            expect(rowsOf(rows, capped, 'run.end')).toMatchObject([
+              { outcome: 'cancelled' },
+            ]);
+            const returned = rowsOf(rows, root, 'tool.result').map(
+              (row) => row.payload?.result?.value,
+            );
+            expect(returned).toContainEqual({
+              capped: 'BudgetExceeded',
+              named: 'Named model answered.',
+            });
+
             expect(
               rowsOf(rows, root, 'run.config').map((row) => row.config?.model),
             ).toStrictEqual([VALIDATION_MODEL_ID]);
@@ -129,8 +118,7 @@ describe("a script's self() children", { timeout: REAL_RUN_TIMEOUT }, () => {
               { outcome: 'completed' },
             ]);
           }),
-        );
-      },
-    );
+      );
+    });
   });
 });

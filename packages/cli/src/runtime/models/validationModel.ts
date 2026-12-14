@@ -103,24 +103,30 @@ const [notes, shell] = await Promise.all([
 const child = await agent('Answer the conformance child task.', { ${GOLDEN_CHILD_OPTIONS}, label: 'Child' })
 return { notes: notes.output, shell: shell.output, child: child.response }`;
 
+// Recognize the tasks these scripts send, independent of how the harness
+// introduces a self() child. The parent sees the script as a tool call.
+const CAPPED_TASK = 'Spend past the cap, then hold.';
+const NAMED_TASK = 'Answer on the named model.';
+const RESOURCES_TASK = 'Report the spend cap in your resources.';
+
 /** The limits run's script: a `self()` child held to a spend cap its first
  *  reply passes, then a fork of the conversation on a model the call names,
  *  under a cap it never reaches. */
 const GOLDEN_LIMITS_SOURCE = `section('Limits')
 let capped
 try {
-  await self('Spend past the cap, then hold.', { fork: false, label: 'Capped', maxCostUsd: 1e-9 })
+  await self(${JSON.stringify(CAPPED_TASK)}, { fork: false, label: 'Capped', maxCostUsd: 1e-9 })
   capped = 'finished'
 } catch (error) {
   capped = error.name
 }
-const named = await self('Answer on the named model.', { label: 'Named', model: 'openai/gpt-6.1-sol', maxCostUsd: 100 })
+const named = await self(${JSON.stringify(NAMED_TASK)}, { label: 'Named', model: 'openai/gpt-6.1-sol', maxCostUsd: 100 })
 return { capped, named: named.response }`;
 
 /** The resources run's script: what the run's resources are, then what a
  *  child under a spend cap says of its own. */
 const GOLDEN_RESOURCES_SOURCE = `const own = await tools.resources({})
-const child = await self('Read your resources.', { fork: false, label: 'Capped', maxCostUsd: 100 })
+const child = await self(${JSON.stringify(RESOURCES_TASK)}, { fork: false, label: 'Capped', maxCostUsd: 100 })
 return { own, child: child.response }`;
 
 /** The program the own-program run writes for itself: it asks a child and
@@ -227,16 +233,20 @@ function child({ said, results, call }: GoldenTurn) {
   );
 }
 
-/** The fork: each reply names its view's user messages by their last
- *  lines, so the store records what the edit left. */
-function fork({ turn }: GoldenTurn) {
-  const users = turn.messages.flatMap((message) =>
+/** User text only. A task in a script's source belongs to the caller. */
+const userTexts = (turn: ResolvedTurn) =>
+  turn.messages.flatMap((message) =>
     message.role === 'user'
       ? message.content.flatMap((part) =>
-          part.kind === 'text' ? [part.text.trim().split('\n').at(-1)] : [],
+          part.kind === 'text' ? [part.text] : [],
         )
       : [],
   );
+
+/** The fork: each reply names its view's user messages by their last
+ *  lines, so the store records what the edit left. */
+function fork({ turn }: GoldenTurn) {
+  const users = userTexts(turn).map((part) => part.trim().split('\n').at(-1));
   return Effect.succeed(text(`Saw: ${users.join(' | ')}`));
 }
 
@@ -310,18 +320,19 @@ function crash({ said, results, call }: GoldenTurn) {
 /** The limits run: its script's `self()` children, told apart by their
  *  tasks. One spends (a priced reply that calls a tool) and then is never
  *  answered, so only its call's cap ends it; the other answers at once. */
-function limits({ said, results, call }: GoldenTurn) {
-  if (!said.includes('started this run of you with self()'))
-    return Effect.succeed(
-      results.length === 0
-        ? [call('script', { title: 'Limits', code: GOLDEN_LIMITS_SOURCE })]
-        : text('Limits done.'),
-    );
-  if (!said.includes('Spend past the cap, then hold.'))
+function limits({ turn, results, call }: GoldenTurn) {
+  const tasks = userTexts(turn);
+  if (tasks.some((task) => task.includes(CAPPED_TASK)))
+    return results.length === 0
+      ? Effect.succeed([call('executions', { path: '/executions' })])
+      : Effect.never;
+  if (tasks.some((task) => task.includes(NAMED_TASK)))
     return Effect.succeed(text('Named model answered.'));
-  return results.length === 0
-    ? Effect.succeed([call('executions', { path: '/executions' })])
-    : Effect.never;
+  return Effect.succeed(
+    results.length === 0
+      ? [call('script', { title: 'Limits', code: GOLDEN_LIMITS_SOURCE })]
+      : text('Limits done.'),
+  );
 }
 
 /** The own-program run: it writes itself a program into the project
@@ -464,8 +475,8 @@ function nativePlugin(t: GoldenTurn) {
 /** The resources run: its script reads the run's resources, then those of
  *  a `self()` child held to a spend cap, which reads them directly and
  *  answers with the cap line they named. */
-function resources({ said, results, call }: GoldenTurn) {
-  if (said.includes('started this run of you with self()'))
+function resources({ turn, said, results, call }: GoldenTurn) {
+  if (userTexts(turn).some((task) => task.includes(RESOURCES_TASK)))
     return Effect.succeed(
       results.length === 0
         ? [call('resources', {})]
@@ -521,6 +532,16 @@ const GOLDEN_SCENARIOS: ReadonlyArray<{
   { marker: 'GOLDEN-OWN', play: ownProgram },
   { marker: 'GOLDEN-WAKE', play: wake },
   { marker: 'GOLDEN-TASK', play: task },
+  {
+    marker: 'GOLDEN-PROGRAMS',
+    play: ({ turn }) =>
+      Effect.succeed(
+        text(
+          turn.tools.find(({ name }) => name === 'script')?.description ??
+            'No script tool offered.',
+        ),
+      ),
+  },
   { marker: 'GOLDEN-NATIVE', play: nativePlugin },
   { marker: 'GOLDEN-RESOURCES', play: resources },
   { marker: 'GOLDEN-PARENT', play: parent },
@@ -544,8 +565,10 @@ function goldenTurn(
     return Effect.succeed(text('The golden chat so far.'));
   // The golden parent's session label: its `run.description`.
   if (
-    system.startsWith('Generate a short session label') &&
-    said.includes('<agent>golden_parent</agent>')
+    turn.messages.length === 1 &&
+    userTexts(turn)[0]?.startsWith(
+      `<agent>${GOLDEN_AGENTS.golden_parent.label}</agent>\n<instruction>`,
+    )
   )
     return Effect.succeed(text('Working through the golden parent task'));
   const gate = (name: string) => {
@@ -619,13 +642,7 @@ function cannedTurn(
   if (echo) {
     // The user messages the request carries, in order, each by its last
     // 60 characters: what a fork or a compaction left of the model's view.
-    const seen = turn.messages.flatMap((message) =>
-      message.role === 'user'
-        ? message.content.flatMap((part) =>
-            part.kind === 'text' ? [part.text.slice(-60)] : [],
-          )
-        : [],
-    );
+    const seen = userTexts(turn).map((part) => part.slice(-60));
     return text(`Model saw: ${seen.join(' | ')}`);
   }
   if (scriptFanout && toolNames.has('submit_output'))

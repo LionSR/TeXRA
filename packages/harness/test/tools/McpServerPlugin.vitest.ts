@@ -42,7 +42,7 @@ import {
 } from '@test/support/scriptedRunLayers';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
-import { toolDefinitionsFor } from '@tools/catalogEntries';
+import { toolDeclaration } from '@tools/catalogEntries';
 import { ToolCatalogOwner, toolCatalogLayer } from '@tools/liveTools';
 import { mcpPluginLoader } from '@tools/mcp/mcpConfig';
 import { toolTable } from '@tools/toolTable';
@@ -232,7 +232,7 @@ describe('MCP server plugins', () => {
             // A property is not a keyword: on the wire the array property
             // named `default` names its `items`, as OpenAI requires.
             expect(
-              toolDefinitionsFor(resolved.tools.definitions)[0]?.parameters,
+              toolDeclaration(resolved.tools.definitions[0]).parameters,
             ).toMatchObject({
               properties: { default: { type: 'array', items: {} } },
             });
