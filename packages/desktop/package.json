@@ -25,7 +25,7 @@
     "test:appearance": "playwright test --project=appearance"
   },
   "devDependencies": {
-    "@awesome.me/webawesome": "^3.15.0",
+    "@awesome.me/webawesome": "^3.16.0",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@lit-labs/signals": "^0.3.0",
