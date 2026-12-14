@@ -17,7 +17,11 @@
 import { Result } from 'effect';
 
 import { assistantMessageFromResult } from '@texra-ai/llm';
-import { type DispatchFacts, type ScriptCallPayload } from '@shared/schemas';
+import {
+  type DispatchFacts,
+  responseCalls,
+  type ScriptCallPayload,
+} from '@shared/schemas';
 import { formatResultCount } from '@utils/text/stringUtils';
 import { byId, copyById, ownCopy, type BatchCopies } from './runRows';
 import { callKey, resultFacts, turnText, withInput } from './runFacts';
@@ -40,7 +44,7 @@ import type {
 function pendingResponseOf(
   p: Extract<ModelMessagePayload, { kind: 'response' | 'handed-down' }>,
 ): PendingResponse {
-  const calls = p.kind === 'response' ? p.calls : [p.call];
+  const calls = p.kind === 'response' ? responseCalls(p) : [p.call];
   const opened = {
     responseId: p.responseId,
     calls,
@@ -265,7 +269,9 @@ export const TURN_ROW_HANDLERS: {
       const next = applyMessage(p.kind, state, p, copies);
       if (p.kind !== 'response') return next;
       const at = { responseId: p.responseId, commit, seq };
-      return Result.map(next, (s) => withIssued(copies, s, p.calls, at));
+      return Result.map(next, (s) =>
+        withIssued(copies, s, responseCalls(p), at),
+      );
     },
   },
   'script.call': {

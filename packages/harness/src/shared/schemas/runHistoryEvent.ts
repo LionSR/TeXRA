@@ -14,7 +14,7 @@
  * assigned, `RunCell.append` needs no intra-batch reference resolution, and this
  * module needs no import from `sessionEvent.ts` (which imports it).
  */
-import { Schema } from 'effect';
+import { Array as Arr, Schema, Struct } from 'effect';
 
 import { Sha256Schema } from './identifiers';
 import { RunInputSchema } from './runInput';
@@ -79,18 +79,26 @@ export const RunPositionPayloadSchema = Schema.Struct({
 
 /* ---------------------------------------------------------- model.message */
 
-/** Per-call dispatch facts, stamped at append time so the run state and the
- *  resume rule stay data-only and need no tool registry. One entry per
- *  local-call part of the response, in content order. */
-const DispatchFactsSchema = Schema.Struct({
-  callId: CallIdSchema,
-  toolName: Schema.NonEmptyString,
+/** What a response row stamps for each of its local calls at append time,
+ *  so the run state and the resume rule stay data-only and need no tool
+ *  registry. One entry per local-call part of the response, in content
+ *  order; the call's id and tool are that part's ({@link responseCalls}). */
+const CallDispatchSchema = Schema.Struct({
   lane: Schema.Literals(['parallel', 'barrier', 'own']),
   /** The call's card id, minted with the response: the card opens under it
    *  when the call's body starts, and its result closes that card, a
    *  resumed call's too. */
   logId: Schema.NonEmptyString,
 });
+/** What a response row stamps for one call ({@link CallDispatchSchema}). */
+export type CallDispatch = typeof CallDispatchSchema.Type;
+
+/** One call's dispatch facts: its id and tool with what was stamped for
+ *  it. A `handed-down` row stores them whole, having no turn to name the
+ *  call. */
+const DispatchFactsSchema = CallDispatchSchema.mapFields(
+  Struct.assign({ callId: CallIdSchema, toolName: Schema.NonEmptyString }),
+);
 /** How one tool call of a response is dispatched ({@link DispatchFactsSchema}). */
 export type DispatchFacts = typeof DispatchFactsSchema.Type;
 
@@ -133,7 +141,7 @@ export const ModelMessagePayloadSchema = Schema.Union([
     responseId: ResponseIdSchema,
     invocation: InvocationRefSchema,
     turn: StoredTurnSchema,
-    calls: Schema.Array(DispatchFactsSchema),
+    calls: Schema.Array(CallDispatchSchema),
     /**
      * The run's priced usage for this turn, stamped by the writer at append
      * beside `calls`, exactly as the dispatch facts are. `turn.usage` is the
@@ -184,29 +192,44 @@ export const ModelMessagePayloadSchema = Schema.Union([
           'Every local call of the response has exactly one dispatch fact.',
       };
     }
-    const issues: Schema.FilterIssue[] = [];
-    const ids = new Set(p.calls.map((c) => c.callId));
-    p.calls.forEach((call, index) => {
-      // Order, identity and tool: a fact that names another tool than the
-      // part it stands for is the one the resume rule would dispatch, so the
-      // provider's requested tool is bound here, not only its call id.
-      if (
-        call.callId !== local[index]?.providerCallId ||
-        call.toolName !== local[index]?.name
-      ) {
-        issues.push({
-          path: ['calls', index],
-          issue:
-            'Dispatch facts follow the response call order, identity and tool.',
-        });
-      }
-    });
-    if (ids.size !== p.calls.length) {
-      issues.push({ path: ['calls'], issue: 'Duplicate call id.' });
+    const ids = new Set(local.map((part) => part.providerCallId));
+    if (ids.size !== local.length) {
+      return { path: ['turn', 'content'], issue: 'Duplicate call id.' };
     }
-    return issues;
+    return undefined;
   }),
 );
+
+/** A turn's local-call part, as far as its dispatch facts read it. */
+interface LocalCallPart {
+  readonly kind: 'local-call';
+  readonly providerCallId: string;
+  readonly name: string;
+}
+
+/** The dispatch facts of a response's calls, in content order: each
+ *  local-call part's id and tool with what the row stamped for it, which
+ *  the payload's schema pairs one to one. */
+export const responseCalls = ({
+  turn,
+  calls,
+}: {
+  readonly turn: {
+    readonly content: readonly ({ readonly kind: string } | LocalCallPart)[];
+  };
+  readonly calls: readonly CallDispatch[];
+}): readonly DispatchFacts[] =>
+  Arr.zipWith(
+    turn.content.filter(
+      (part): part is LocalCallPart => part.kind === 'local-call',
+    ),
+    calls,
+    (part, stamped) => ({
+      callId: part.providerCallId,
+      toolName: part.name,
+      ...stamped,
+    }),
+  );
 
 /* ----------------------------------------------------------- context.edit */
 

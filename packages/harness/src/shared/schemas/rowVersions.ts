@@ -59,6 +59,8 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v3: nor output files or the launching app's own record.
     'run.config': Object.freeze({ version: 3, listing: 'own' }),
     'run.stop': Object.freeze({ ...V1, listing: 'own' }),
+    // A process run's exit is on its end (`exit`, optional), never a row
+    // of its own: an earlier build's end, which has none, reads right.
     'run.end': Object.freeze({ ...V1, listing: 'own' }),
     'run.removed': Object.freeze({ ...V1, listing: 'lifecycle' }),
     // v2: a priced title's usage has no surface or response time.
@@ -83,11 +85,12 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v2: a report is its text, never null.
     'run.report': Object.freeze({ version: 2, listing: 'own' }),
     'process.output': Object.freeze({ ...V1, listing: 'none' }),
-    'process.exit': Object.freeze({ ...V1, listing: 'own' }),
     'followup.closed': Object.freeze({ ...V1, listing: 'own' }),
     // v2: a call's dispatch fact names no duplicate, and no append is a
     // blank-turn continuation.
     // v3: a priced row's usage has no surface or response time.
+    // A response's dispatch facts name no call id or tool, which its call
+    // parts hold: an earlier build's facts, which restate them, read right.
     'model.message': Object.freeze({ version: 3, listing: 'none' }),
     // v2: a union on its cause. v3: a compaction's usage has no surface or
     // response time. v4: a summary or an agent's replacement is marked by

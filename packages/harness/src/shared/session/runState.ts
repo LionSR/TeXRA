@@ -148,11 +148,10 @@ export type RunState = Omit<RunRowState, 'at'> &
 
 /** The rows a batch commits beside run history rows, which the run state
  *  does not read: the card of a call that ended before its body started, a
- *  run's report and process exit, its input's close, and a plugin's fact. */
+ *  run's report, its input's close, and a plugin's fact. */
 type UnreadRowType =
   | 'tool.start'
   | 'run.report'
-  | 'process.exit'
   | 'followup.closed'
   | 'plugin.fact';
 /** The row types the run state reads, each with a handler in

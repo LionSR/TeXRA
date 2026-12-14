@@ -314,7 +314,7 @@ The `model.message` arms:
 ### 3.2 Run records (private to the runtime)
 
 `run.report` holds the run's report text (a child's delivery, written with its
-`run.end`), `process.exit` how a process run's command exited, and
+`run.end`, which also carries how a process run's command exited), and
 `followup.closed` marks its input closed until the run's next `run.activate`
 reopens it (`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`,
 `shared/session/runRowReads.ts#recordAfter`, `agent/followUp/Inbox.ts#acceptance`).
@@ -437,9 +437,10 @@ a loop turn may hold none, or several as the loop calls the model again after
 tool results) MUST commit once, as one `response` row with a fresh `responseId`,
 which puts the loop at `response.ready` without a position of its own
 (`shared/session/turnRowHandlers.ts#'response.ready'`). It carries one
-dispatch fact per local call (`agent/runtime/run/tools.ts#dispatchFact`)
+dispatch fact per local call (`agent/runtime/run/tools.ts#dispatchFact`):
+its lane and card id, the call's id and tool being its part's
 (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`,
-`shared/schemas/runHistoryEvent.ts#DispatchFactsSchema`). The loop MUST dispatch
+`shared/schemas/runHistoryEvent.ts#responseCalls`). The loop MUST dispatch
 only the pending response its fold holds
 (`agent/runtime/loop/runLoop.ts#dispatchPendingResponse`). W2 does not cover a
 compaction summary, whose answer its caller lands as a `context.edit`, or a

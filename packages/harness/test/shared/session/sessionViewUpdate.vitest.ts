@@ -321,7 +321,7 @@ describe('applyRunRows', () => {
                   },
                 ],
               },
-              calls: [{ ...toolTurn.calls[0], callId: '__proto__' }],
+              calls: [toolTurn.calls[0]],
               usage: null,
             }),
             {
@@ -431,13 +431,9 @@ describe('applyRunRows', () => {
         calls,
         usage: null,
       });
-    // A dispatch fact stands for one local call: its order, its id, and the
-    // tool the provider asked for. Recovery dispatches what the fact names.
+    // A dispatch fact stands for one local call, in order: its id and tool
+    // are the call's own, so a response stamps one fact per call.
     expect(rowAccepted(response(toolTurn.calls))).toBe(true);
-    expect(
-      rowAccepted(
-        response([{ ...toolTurn.calls[0], toolName: 'rm' }, toolTurn.calls[1]]),
-      ),
-    ).toBe(false);
+    expect(rowAccepted(response([toolTurn.calls[0]]))).toBe(false);
   });
 });
