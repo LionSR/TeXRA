@@ -30,24 +30,39 @@ export type Failure = {
   readonly next: StepAfterFailure;
 };
 
-/** One attempt, as its rows left it. */
-export type Attempt = {
-  readonly ref: InvocationRef;
-  /** What its `attempt` row recorded before the request was billed: the
-   *  recorded request's address and the binding's origin. Null for an
-   *  attempt that failed before it was sent, which no provider billed. */
-  readonly sent: {
-    readonly request: string;
-    readonly origin: ModelOrigin;
-  } | null;
-  /** The background operation a resume observes; `cancelled` retires it. */
-  readonly accepted: {
-    readonly operation: RemoteOperation;
-    readonly deadlineAtMs: number;
-  } | null;
-  /** Its `failed` row, or null while its outcome is unknown. */
-  readonly failed: Failure | null;
+/** What an attempt's `attempt` row recorded before the request was billed:
+ *  the recorded request's address and the binding's origin. */
+export type SentRequest = {
+  readonly request: string;
+  readonly origin: ModelOrigin;
 };
+
+/**
+ * One attempt, as its rows left it: `sent` while its outcome is unknown,
+ * `accepted` while the background operation a resume observes runs (a
+ * `cancelled` row retires it, back to `sent`), or `failed` by its `failed`
+ * row, `sent` null for an attempt that failed before it was sent, which no
+ * provider billed. No row moves a failed attempt.
+ */
+export type Attempt = { readonly ref: InvocationRef } & (
+  | { readonly kind: 'sent'; readonly sent: SentRequest }
+  | {
+      readonly kind: 'accepted';
+      readonly sent: SentRequest;
+      readonly accepted: {
+        readonly operation: RemoteOperation;
+        readonly deadlineAtMs: number;
+      };
+    }
+  | {
+      readonly kind: 'failed';
+      readonly sent: SentRequest | null;
+      readonly failed: Failure;
+    }
+);
+
+/** An attempt whose background operation a resume observes. */
+export type AcceptedAttempt = Extract<Attempt, { readonly kind: 'accepted' }>;
 
 /**
  * A model invocation: the attempt its rows last opened and the recorded
@@ -80,7 +95,7 @@ export function failuresBefore(
 ): readonly Failure[] {
   if (invocation === null) return [];
   const { current, earlier } = invocation;
-  return sameRef(current.ref, ref) || current.failed === null
+  return sameRef(current.ref, ref) || current.kind !== 'failed'
     ? earlier
     : [...earlier, current.failed];
 }
@@ -121,14 +136,17 @@ function openedBy(
     return outOfOrder(
       `${p.kind} ${attempt} of ${invocationId} does not follow ${prior?.attempt ?? 'no attempt'}`,
     );
+  const ref = p.invocation;
   return Result.succeed({
-    current: {
-      ref: p.invocation,
-      sent:
-        p.kind === 'attempt' ? { request: p.request, origin: p.origin } : null,
-      accepted: null,
-      failed: p.kind === 'failed' ? { error: p.error, next: p.next } : null,
-    },
+    current:
+      p.kind === 'attempt'
+        ? { kind: 'sent', ref, sent: { request: p.request, origin: p.origin } }
+        : {
+            kind: 'failed',
+            ref,
+            sent: null,
+            failed: { error: p.error, next: p.next },
+          },
     earlier: failuresBefore(invocation, p.invocation),
   });
 }
@@ -140,30 +158,36 @@ function movedBy(
 ): Result.Result<Invocation | null, RowRejection> {
   const current = invocation?.current;
   if (
-    invocation == null ||
+    invocation === null ||
     current === undefined ||
-    current.failed !== null ||
+    current.kind === 'failed' ||
     !sameRef(current.ref, p.invocation)
   )
     return outOfOrder(`${p.kind} names no open attempt`);
-  const moved = (patch: Partial<Attempt>) =>
-    Result.succeed<Invocation>({
-      ...invocation,
-      current: { ...current, ...patch },
-    });
+  const { ref, sent } = current;
+  const moved = (next: Attempt) =>
+    Result.succeed<Invocation>({ ...invocation, current: next });
   switch (p.kind) {
     case 'attempt':
       return outOfOrder('an attempt row moves no attempt');
     case 'accepted':
       return moved({
+        kind: 'accepted',
+        ref,
+        sent,
         accepted: { operation: p.operation, deadlineAtMs: p.deadlineAtMs },
       });
     case 'cancelled':
-      return current.accepted === null
-        ? outOfOrder('cancelled names no accepted operation')
-        : moved({ accepted: null });
+      return current.kind === 'accepted'
+        ? moved({ kind: 'sent', ref, sent })
+        : outOfOrder('cancelled names no accepted operation');
     case 'failed':
-      return moved({ failed: { error: p.error, next: p.next } });
+      return moved({
+        kind: 'failed',
+        ref,
+        sent,
+        failed: { error: p.error, next: p.next },
+      });
     case 'response':
       return Result.succeed(null);
   }
@@ -185,12 +209,7 @@ export interface RetryCredentials {
  */
 export type NextAttempt =
   | { readonly kind: 'send'; readonly retry: RetryCredentials | null }
-  | {
-      readonly kind: 'observe';
-      readonly attempt: Attempt & {
-        readonly accepted: NonNullable<Attempt['accepted']>;
-      };
-    }
+  | { readonly kind: 'observe'; readonly attempt: AcceptedAttempt }
   | { readonly kind: 'await'; readonly requestId: string }
   | { readonly kind: 'fail'; readonly error: ModelFailure }
   | { readonly kind: 'cancel' };
@@ -215,11 +234,11 @@ export function nextAttempt(
 ): NextAttempt {
   if (invocation === null) return SEND;
   const { current } = invocation;
-  const { failed, accepted } = current;
-  if (failed === null)
-    return accepted === null
-      ? SEND
-      : { kind: 'observe', attempt: { ...current, accepted } };
+  if (current.kind !== 'failed')
+    return current.kind === 'accepted'
+      ? { kind: 'observe', attempt: current }
+      : SEND;
+  const { failed } = current;
   switch (failed.next.kind) {
     case 'retry':
     case 'unchain':

@@ -861,6 +861,7 @@ function removeRun(u: Update, runId: RunId): boolean {
   if (!run) return false;
   view.runs = without(u, view.runs, run.id);
   state.runs.delete(run.id);
+  state.unreadable.delete(run.id);
   u.affected.add(run.id);
   const aggregateId = run.id;
   view.transcriptSeq = without(u, view.transcriptSeq, aggregateId);

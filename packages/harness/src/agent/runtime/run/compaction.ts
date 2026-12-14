@@ -403,7 +403,8 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
 export const compactAfterOverflow = Effect.fn('compaction.afterOverflow')(
   function* (cell: RunCell) {
     const state = yield* cell.current;
-    const error = state.invocation?.current.failed?.error;
+    const current = state.invocation?.current;
+    const error = current?.kind === 'failed' ? current.failed.error : undefined;
     if (
       state.overflowCompacted ||
       error?.source !== 'model' ||

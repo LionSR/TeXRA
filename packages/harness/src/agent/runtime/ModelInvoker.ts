@@ -53,7 +53,7 @@ import {
   failedNext,
   failuresBefore,
   nextAttempt,
-  type Attempt,
+  type AcceptedAttempt,
   type Invocation,
   type NextAttempt,
   type RetryCredentials,
@@ -463,9 +463,8 @@ export const modelInvokerLayer = (): Layer.Layer<
       const observeAccepted = Effect.fn('ModelInvoker.observeAccepted')(
         function* (
           cell: RunCell,
-          invocation: InvocationRef,
           bound: BoundModel,
-          accepted: NonNullable<Attempt['accepted']>,
+          { ref, sent, accepted }: AcceptedAttempt,
         ): Effect.fn.Return<
           InvocationResponse,
           ModelError | InvokeError,
@@ -479,20 +478,17 @@ export const modelInvokerLayer = (): Layer.Layer<
                 'The run resumed onto a model that cannot observe its accepted background operation.',
             });
           }
-          const resolved = yield* acceptedTurn(yield* cell.current, log.blobs);
+          const resolved = yield* acceptedTurn(
+            yield* cell.current,
+            sent,
+            log.blobs,
+          );
           return yield* consume(
             cell,
-            invocation,
+            ref,
             bound,
             yield* monotonicMillis,
-            observeBackground(
-              run,
-              cell,
-              background,
-              resolved,
-              invocation,
-              accepted,
-            ),
+            observeBackground(run, cell, background, resolved, ref, accepted),
           );
         },
       );
@@ -669,7 +665,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             ? gate.withRoutes(bound.routes)(
                 attemptOnce(cell, ref, request, bound),
               )
-            : observeAccepted(cell, ref, bound, step.attempt.accepted),
+            : observeAccepted(cell, bound, step.attempt),
         ).pipe(
           Effect.flatMap(
             (

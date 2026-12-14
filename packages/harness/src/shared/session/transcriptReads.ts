@@ -7,6 +7,7 @@ import { finalizeCompactionActivities } from '@shared/runs/compactionActivityPro
 
 import {
   slotRow,
+  takesLiveText,
   upsertCompactionRows,
   upsertRow,
   type TranscriptDraft,
@@ -42,8 +43,8 @@ export function applyLiveText(
   chunk: TextChunk,
 ): LiveTextOutcome {
   const { ix } = work;
-  const slot = ix.active.get(chunk.rowId);
-  if (!slot && ix.slots.has(chunk.rowId)) return IGNORED;
+  const slot = ix.slots.get(chunk.rowId);
+  if (slot && !takesLiveText(slot)) return IGNORED;
   const held = ix.live.get(chunk.rowId) ?? '';
   if (chunk.to <= held.length) return IGNORED;
   if (chunk.from > held.length) {
@@ -77,8 +78,8 @@ export function repaintOpenCards(
 ): TranscriptView {
   const { ix } = work;
   let next: TranscriptDraft | undefined;
-  for (const slot of ix.active.values()) {
-    if (slot.kind !== 'tool') continue;
+  for (const slot of ix.slots.values()) {
+    if (slot.kind !== 'tool' || !takesLiveText(slot)) continue;
     const row = slotRow(slot, ix.live.get(slot.base.id), work);
     if (row === undefined) continue;
     next ??= { ...transcript };

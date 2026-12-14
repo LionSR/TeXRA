@@ -36,6 +36,7 @@ import {
   type RunId,
 } from '@shared/schemas';
 import type { DatabaseReadFailed, StoredBlobs } from '@shared/session/database';
+import type { SentRequest } from '@shared/session/inFlight';
 import { RunHistory } from '@shared/session/runHistory';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import { sha256 } from '@utils/core/idHash';
@@ -204,14 +205,12 @@ function blob(state: RunState, digest: string): unknown {
 }
 
 /**
- * What the open attempt at `state` sent, rebuilt from the rows and their
- * blobs alone: its recorded context, the history the rows fold to, and the
- * continuation it carried when the binding it recorded still matched.
- * Throws on a record that cannot rebuild it.
+ * What the open attempt at `state` sent (`open`, its `attempt` row), rebuilt
+ * from the rows and their blobs alone: its recorded context, the history the
+ * rows fold to, and the continuation it carried when the binding it recorded
+ * still matched. Throws on a record that cannot rebuild it.
  */
-function recordedTurn(state: RunState) {
-  const open = state.invocation?.current.sent;
-  if (open == null) throw new Error('no sent attempt to rebuild');
+function recordedTurn(state: RunState, open: SentRequest) {
   const recorded = Schema.decodeUnknownSync(RecordedRequestSchema)(
     blob(state, open.request),
   );
@@ -256,13 +255,14 @@ export interface InvokeRequest {
  */
 export const acceptedTurn = (
   state: RunState,
+  sent: SentRequest,
   blobs: ReadBlobs,
 ): Effect.Effect<
   Extract<ResolvedTurn, { mode: 'background' }>,
   DatabaseReadFailed
 > =>
   Effect.map(providerMessages(state.messages, blobs), (messages) => {
-    const { origin, turn } = recordedTurn(state);
+    const { origin, turn } = recordedTurn(state, sent);
     const resolved = Schema.decodeUnknownSync(ResolvedTurnSchema)({
       ...origin,
       ...turn,
@@ -275,7 +275,9 @@ export const acceptedTurn = (
 
 /** Why the rows at `state` do not rebuild `sent`, or null when they do. */
 function mismatch(state: RunState, sent: ResolvedTurn): string | null {
-  const { recorded, turn } = recordedTurn(state);
+  const open = state.invocation?.current.sent;
+  if (open == null) return 'no sent attempt to rebuild';
+  const { recorded, turn } = recordedTurn(state, open);
   // A tool-use request sends the declarations its step recorded as sent:
   // no adapter rewrites them on the way out.
   if (
