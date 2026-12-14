@@ -2,6 +2,7 @@
 
 import { css, type CSSResult } from 'lit';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 
 export const proposalRequestPanelStyles: CSSResult = css`
   .request-card__actions {
@@ -39,7 +40,7 @@ export const proposalRequestPanelStyles: CSSResult = css`
   }
 
   .workflow-proposal__instruction pre {
-    white-space: pre-wrap;
+    ${preservedTextDeclarations}
   }
 
   /* A script request shows the whole source and the calls it issued. */
