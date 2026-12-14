@@ -10,11 +10,7 @@ import { Predicate, Result, Schema, Struct } from 'effect';
 
 // Local imports
 import { safeParseJson } from '@common/parsing/safeParseJson';
-import type {
-  HookEvent,
-  HookOutcomePayload,
-  HookStatus,
-} from '@shared/schemas';
+import type { HookEvent, HookOutcome, HookStatus } from '@shared/schemas';
 import { NonNegativeIntSchema } from '@shared/schemas';
 import { appendHead } from '@utils/text/appendTail';
 import { firstLine } from '@utils/text/stringUtils';
@@ -217,10 +213,10 @@ type HookAsked = Pick<HookInput, 'hook_event_name'> & {
   readonly stop_hook_active?: boolean;
 };
 
-/** What one hook invocation does in v1, before it is recorded (the
- *  recorded fields are `HookOutcomePayloadSchema`'s). */
+/** What one hook invocation does in v1 (the fields its point keeps are
+ *  `HookOutcome`'s). */
 interface HookVerdict extends Pick<
-  HookOutcomePayload,
+  HookOutcome,
   'decision' | 'reason' | 'updatedInput' | 'context' | 'ignored'
 > {
   readonly status: HookStatus;

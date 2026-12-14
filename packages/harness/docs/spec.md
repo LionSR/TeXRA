@@ -288,14 +288,16 @@ The private rows themselves are never sent to a renderer
 - `tool.result` (folded: yes): A call's one settlement and its disposition,
   naming the card it closes, or none
   (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`).
-- `tools.offered` (folded: yes): The step's offered tools, system text and
-  hooks, when they changed
+- `tools.offered` (folded: yes): The step's offered tools, skills, system
+  text and script modules, when they changed
   (`shared/schemas/offeredTools.ts#ToolsOfferedPayloadSchema`).
 - `context.blob` (folded: yes): Model-facing content stored by sha256 address
   (`shared/schemas/offeredTools.ts#ContextBlobSchema`).
-- `hook.outcome` (folded: yes): A hook point's recorded outcome; a recorded
-  point never runs again (`shared/schemas/hookOutcome.ts#HookOutcomePayloadSchema`,
-  `agent/runtime/loop/hooks.ts#hooksAt`).
+
+No row records a hook: a hook runs when its point is reached, and what it
+said is kept in memory for that point, so after a restart a point whose
+effect had not committed runs its hooks again
+(`agent/runtime/loop/hooks.ts#hooksAt`).
 
 The `model.message` arms:
 

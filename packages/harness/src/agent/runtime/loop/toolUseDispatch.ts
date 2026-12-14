@@ -415,16 +415,14 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
     at,
     entered,
   });
-  // Its step's PreToolUse hooks, recorded before the chain decides.
+  // Its step's PreToolUse hooks, run before the chain decides.
   const pre =
     tool &&
     (yield* step.hooks.preToolUse(
-      cell,
       fact,
       responseId,
       Exit.isSuccess(issued.decoded) ? issued.decoded.value : input,
     ));
-  if (pre && pre.rows.length > 0) yield* commit(call, pre.rows);
   let result: ToolResult;
   if (!tool || !pre) {
     result = {
@@ -565,9 +563,9 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
           ...(attempt > 1 ? { attempt } : {}),
         },
       ];
-  // An executed call's PostToolUse rows (its hooks read the stored result),
-  // the follow-ups its result answers and its facts about the run commit too.
-  const post = pre ? yield* pre.after(stored) : [];
+  // An executed call's PostToolUse hooks read the stored result; the
+  // follow-ups its result answers and its facts about the run commit too.
+  if (pre) yield* pre.after(stored);
   const answered = executedResult?.consumedFollowUps ?? [];
   yield* commit(
     call,
@@ -583,7 +581,6 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
         true,
         blobs,
       ),
-      ...post,
       ...answered.map((id) => consumedRow(runId, id, 'answered')),
     ],
     Effect.succeed(factRows(executedResult?.facts ?? [], runId)),
@@ -842,7 +839,7 @@ const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
           content.text,
           ...content.media.flatMap(({ parts }) => parts),
           // What the call's hooks add, after its result.
-          ...dispatch.step.hooks.callText(latestState, responseId, fact.callId),
+          ...dispatch.step.hooks.callText(responseId, fact.callId),
         ],
       };
     }),

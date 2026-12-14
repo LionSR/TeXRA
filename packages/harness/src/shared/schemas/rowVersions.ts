@@ -113,15 +113,14 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v7: a submitted output is marked `submitsOutput`, not read off the
     // `submit_output` tool's name.
     'tool.result': Object.freeze({ version: 7, listing: 'none' }),
-    // v2: a pinned hook states its plugin, revision, id and event, not one
-    // string the resume parsed.
+    // v2: a pinned hook stated its plugin, revision, id and event, not one
+    // string the resume parsed (hooks are no longer pinned).
     'tools.offered': Object.freeze({ version: 2, listing: 'none' }),
     // The recorded request a blob holds is part of this kind's shape, its
     // controls as each protocol prepares them: a resumed background turn is
     // rebuilt from it, so a change to it is a version, never only new
     // digests.
     'context.blob': Object.freeze({ ...V1, listing: 'none' }),
-    'hook.outcome': Object.freeze({ ...V1, listing: 'none' }),
   });
 
 /**
