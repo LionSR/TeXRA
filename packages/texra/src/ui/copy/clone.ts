@@ -4,8 +4,8 @@
  * the terminal names its command, its destination and the next step to
  * type, the editor offers buttons.
  */
-import type { OverleafCloneOutcome } from '@latex/overleafClone';
-import type { OverleafRemote } from '@latex/overleafProject';
+import type { OverleafCloneOutcome } from '@texra/latex/overleafClone';
+import type { OverleafRemote } from '@texra/latex/overleafProject';
 import { installAdvice } from '@texra/shared/constants/latexToolchain';
 import type { OsPlatform } from '@texra/shared/osPlatform';
 

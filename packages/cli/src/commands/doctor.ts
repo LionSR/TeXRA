@@ -4,7 +4,7 @@ import { Command, Flag } from 'effect/cli';
 import { withProcessServices } from '@texra-ai/worldline/host';
 import { ensureError } from '@texra-ai/worldline/schemas';
 import { nodePlatformServices, setLogSink } from '@texra-ai/worldline/node';
-import { usageLoggingOptOut } from '@telemetry/UsageLogService';
+import { usageLoggingOptOut } from '@texra/telemetry/UsageLogService';
 import {
   buildDoctorReport,
   writeDoctorReport,

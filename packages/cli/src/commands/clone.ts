@@ -10,8 +10,11 @@ import {
   cloneOverleafProject,
   type OverleafCloneOutcome,
   type OverleafCloneWorkflowPorts,
-} from '@latex/overleafClone';
-import { parseLatexGitUrl, type OverleafRemote } from '@latex/overleafProject';
+} from '@texra/latex/overleafClone';
+import {
+  parseLatexGitUrl,
+  type OverleafRemote,
+} from '@texra/latex/overleafProject';
 import { osPlatformOf } from '@texra/shared/osPlatform';
 import { CLONE_COPY, overleafCloneNotice } from '@ui/copy/clone';
 

@@ -14,8 +14,11 @@ import {
   cloneOverleafProject as runOverleafClone,
   type OverleafCloneOutcome,
   type OverleafCloneWorkflowPorts,
-} from '@latex/overleafClone';
-import { parseLatexGitUrl, type OverleafRemote } from '@latex/overleafProject';
+} from '@texra/latex/overleafClone';
+import {
+  parseLatexGitUrl,
+  type OverleafRemote,
+} from '@texra/latex/overleafProject';
 import {
   installAdvice,
   LATEX_TOOL_ENTRIES,
@@ -111,7 +114,7 @@ const promptGitMissing = Effect.fnUntraced(function* () {
 /** Wire the shared Overleaf/ShareLaTeX clone workflow to the secret store
  *  and VS Code's input prompts and progress UI. All decision logic (token
  *  validation, precondition checks, auth-failure handling) lives in
- *  `@latex/overleafClone`. */
+ *  `@texra/latex/overleafClone`. */
 function buildOverleafClonePorts(
   secrets: PlatformSecrets,
   remote: OverleafRemote,

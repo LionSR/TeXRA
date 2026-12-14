@@ -198,7 +198,7 @@ interface LatexToolEntry {
  * The one catalog of external LaTeX and image dependencies TeXRA runs, how
  * each is probed and installed, and what each one means to each consumer that
  * probes it. The runner (`@texra/utils/system/toolChecks`) and the one probe
- * (`probeLatexTools` in `@latex/latexToolchain`) read it, and so do the four
+ * (`probeLatexTools` in `@texra/latex/latexToolchain`) read it, and so do the four
  * surfaces that report from that probe, none restating a name: the health
  * report (`latexToolchainHealth`, beside the probe), the setup assistant
  * (`probe_environment`), the settings view's LaTeX status

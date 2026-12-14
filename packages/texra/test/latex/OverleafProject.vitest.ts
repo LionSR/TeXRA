@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { overleafGitClone, parseLatexGitUrl } from '@latex/overleafProject';
+import {
+  overleafGitClone,
+  parseLatexGitUrl,
+} from '@texra/latex/overleafProject';
 
 const ID = '0123456789abcdef01234567';
 

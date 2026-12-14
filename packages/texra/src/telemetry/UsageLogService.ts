@@ -33,7 +33,7 @@ import {
   toErrorMessage,
   NonNegativeIntSchema,
 } from '@texra-ai/worldline/schemas';
-import { readOrCreateInstallId } from '@telemetry/installId';
+import { readOrCreateInstallId } from '@texra/telemetry/installId';
 import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
 
 const CHANNEL = 'UsageLogService';
