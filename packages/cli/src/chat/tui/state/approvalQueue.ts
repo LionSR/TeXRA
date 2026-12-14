@@ -18,7 +18,6 @@ import {
   type ApprovalBypassKind,
   type PendingRequest,
   type RequestPayload,
-  type RequestKind,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -39,29 +38,27 @@ import type { Session } from '@texra-ai/worldline';
 import type { ScopeRunner } from '../../scopeRunner';
 import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
 
-interface TuiApprovalAdornments {
-  /** What a tool edit's card shows: the preview staged for it, or why there
-   *  is none to show. */
-  readonly toolEdit: ToolEditPreviewRead;
-}
+/** A tool edit as its card shows it: the wire payload and the preview
+ *  staged for it, or why there is none to show. */
+export type ToolEditTuiRequest = Extract<
+  RequestPayload,
+  { kind: 'toolEdit' }
+> & {
+  readonly tui: ToolEditPreviewRead;
+};
 
 /**
- * The presented payload IS the wire {@link RequestPayload}, with the
- * TUI-only adornments above carried beside its `data`. Derivation is the
- * point: a kind added to the wire union appears here without an edit, so
- * every `switch` below and in the modal dispatcher stops compiling until the
- * TUI handles it.
+ * The presented payload IS the wire {@link RequestPayload}, a tool edit with
+ * its staged preview beside its `data`. A kind added to the wire union
+ * appears here without an edit, so every `switch` below and in the modal
+ * dispatcher stops compiling until the TUI handles it.
  */
-export type TuiRequest = {
-  [K in RequestKind]: Extract<RequestPayload, { kind: K }> &
-    (K extends keyof TuiApprovalAdornments
-      ? { readonly tui: TuiApprovalAdornments[K] }
-      : { readonly tui?: never });
-}[RequestKind];
+export type TuiRequest =
+  | Exclude<RequestPayload, { kind: 'toolEdit' }>
+  | ToolEditTuiRequest;
 
-/** The two kinds their modals read by name. */
-export type ToolEditTuiRequest = Extract<TuiRequest, { kind: 'toolEdit' }>;
-export type RetryTuiRequest = Extract<TuiRequest, { kind: 'retry' }>;
+/** The retry kind, which its modal reads by name. */
+export type RetryTuiRequest = Extract<RequestPayload, { kind: 'retry' }>;
 
 /** Where a decision lands: the chat's session, here or in the service. */
 export type SessionRequests = Pick<Session, 'request'>;
