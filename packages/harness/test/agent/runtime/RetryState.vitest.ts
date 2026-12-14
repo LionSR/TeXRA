@@ -1,10 +1,9 @@
 /**
  * The invoker's retries, over the run history.
  *
- * Automatic resends are route-scoped: llm's `ModelError` verdict decides
- * whether an attempt repeats at all, and `routePolicies` what the process's
- * recovery gate is told about the wire route. Past the budget the turn
- * fails; the attempts and their failures are never written to the run.
+ * llm's `ModelError` verdict decides whether an attempt repeats at all, and
+ * each call counts its own backoff. Past the budget the turn fails; the
+ * attempts and their failures are never written to the run.
  */
 
 // Third-party imports
@@ -66,8 +65,8 @@ import {
 
 import type { BoundModel } from '@texra-ai/worldline/plugins';
 
-/** A draw at the middle of [0, 1): the gate's ±20 % jitter scales by exactly
- *  1, so a cooled route waits out its exact backoff (1 s, doubling). */
+/** A draw at the middle of [0, 1): the backoff's ±20 % jitter scales by
+ *  exactly 1, so a resend waits its exact backoff (1 s, doubling). */
 const MIDPOINT_RANDOM: Random.Random = {
   nextDoubleUnsafe: () => 0.5,
   nextIntUnsafe: () => 0,

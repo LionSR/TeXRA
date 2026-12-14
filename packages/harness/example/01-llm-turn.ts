@@ -8,7 +8,7 @@
  *    takes `anthropic-messages`), prepares a turn (`prepareTurn`), streams
  *    `TurnEvent`s (`streamTurn`), and computes the turn's USD cost (`turnCost`).
  * 3. Binds against a 401 `fetch` to show how transport failures classify into
- *    a single typed `ModelError` (`kind`, `retryable`, `scope`, `status`).
+ *    a single typed `ModelError` (`kind`, `retryable`, `status`).
  */
 import { Effect, Stream } from 'effect';
 import {
@@ -147,7 +147,7 @@ const program = Effect.gen(function* () {
     completedTurn(badBinding.model.streamTurn(badTurn)),
   );
   console.log(
-    `[01] turn failed: ModelError kind=${failure.kind} status=${failure.status} retryable=${failure.retryable} scope=${failure.scope}`,
+    `[01] turn failed: ModelError kind=${failure.kind} status=${failure.status} retryable=${failure.retryable}`,
   );
 }).pipe(Effect.scoped);
 

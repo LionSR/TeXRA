@@ -330,10 +330,6 @@ interface BoundModel extends Binding {
   readonly catalogEntry: ModelConfig;
   /** The backend its `run.config` records. */
   readonly backend: ModelBackend;
-  /** The subscription routes the run had declined when this binding was
-   *  decided; its `run.config` records them, and the run state unions them with
-   *  every route a retry declines after. */
-  readonly declinedRoutes: readonly DeclinableUsageRoute[];
   /** The route decision this binding carries out, or the validation model. */
   readonly route: ModelRoute | { readonly kind: 'validation' };
   /** Automatic retries after a failed attempt, read with the binding. */
@@ -343,8 +339,6 @@ interface BoundModel extends Binding {
   readonly textOnly: boolean;
   /** The ChatGPT plan the subscription's token names; display-only. */
   readonly plan?: string;
-  /** The retry gate's routes: the model on its wire route, then the wire route. */
-  readonly routes: readonly [RoutePolicy, RoutePolicy];
 }
 ```
 
@@ -1198,19 +1192,6 @@ none.
 const memoryFolders: (roots: Pick<WorkspaceRoots, "storage" | "storageRoot">) => { readonly project: MemoryFolder; readonly user: MemoryFolder; }
 ```
 
-## ModelRetryGate
-
-Gate `attempt` on every route in `routes`, narrowest first. The tuple is
-non-empty because an empty list would run the attempt ungated.
-
-```ts
-interface ModelRetryGate {
-  readonly withRoutes: (
-    routes: readonly [RoutePolicy, ...RoutePolicy[]],
-  ) => <A, E, R>(attempt: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
-}
-```
-
 ## NativeEntryModule
 
 A native entry module (`harness.mjs`): its default export returns the
@@ -1769,18 +1750,6 @@ interface RootedFileSystem extends FileSystem.FileSystem {
     ReadonlyArray<readonly [string, FileSystem.File.Type]>,
     PlatformError.PlatformError
   >;
-}
-```
-
-## RoutePolicy
-
-One route a binding's calls go through: its key, and the scope of the
-failures that cool it.
-
-```ts
-interface RoutePolicy {
-  readonly key: string;
-  readonly scope: NonNullable<ModelError['scope']>;
 }
 ```
 

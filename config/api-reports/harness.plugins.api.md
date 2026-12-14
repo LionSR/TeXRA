@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/plugins.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 134
+Exports: 132
 
 - `AgentTrace` — `interface AgentTrace { emit(event: AgentEvent): void; debug(message: string, options?: LogOptions): void; info(message: string, options?: LogOptions): void; warn(message: string, options?: LogOptions): void; error(message: string, options?: LogOptions): void; output(stream: ProcessOutputStream, text: string): void; openStream(kind: StreamKind): StreamHandle; openToolCard(log: ToolUseLog): ToolCardHandle; }`
 - `ApprovedEditConflictError` — `class ApprovedEditConflictError extends ToolError { constructor: new (path: string) => ApprovedEditConflictError; static: ; instance: cause: unknown; message: string; summary: string | undefined }`
@@ -14,7 +14,7 @@ Exports: 134
 - `AppState` — `class AppState extends Context.Service<AppState, AppStateStore>()("@texra-ai/worldline/platform/AppState") { constructor: new (_: never) => AppState; static: layer: (store: StateStore) => Layer<AppState, never, never>; instance:  }`
 - `AppStateStore` — `interface AppStateStore extends StateStore { changes(keys: readonly string[]): Stream.Stream<void>; }`
 - `asToolError` — `const asToolError: (cause: unknown) => ToolError`
-- `BoundModel` — `interface BoundModel extends Binding { readonly modelId: string; readonly catalogEntry: ModelConfig; readonly backend: ModelBackend; readonly declinedRoutes: readonly DeclinableUsageRoute[]; readonly route: ModelRoute | { readonly kind: 'validation'; }; readonly automaticRetries: number; readonly textOnly: boolean; readonly plan?: string; readonly routes: readonly [ RoutePolicy, RoutePolicy ]; }`
+- `BoundModel` — `interface BoundModel extends Binding { readonly modelId: string; readonly catalogEntry: ModelConfig; readonly backend: ModelBackend; readonly route: ModelRoute | { readonly kind: 'validation'; }; readonly automaticRetries: number; readonly textOnly: boolean; readonly plan?: string; }`
 - `buildDiffHunks` — `function buildDiffHunks: (oldText: string, newText: string) => DiffHunks`
 - `CallRequests` — `interface CallRequests { readonly open: <P extends RequestPayload>(payload: P, opening?: { readonly blobs?: readonly DraftBlob[]; readonly operation?: 'bash' | 'call'; readonly requestId?: string; }) => Effect.Effect<{ readonly payload: Extract<RequestPayload, { kind: P['kind']; }>; readonly decision: DecisionOf<P['kind']>; }, DatabaseAggregateClosed | CellError>; readonly present: <K extends RuntimePresentationEvent>(event: K, payload: RuntimePresentationEventPayloads[K]) => Effect.Effect<void>; }`
 - `cappedBackoff` — `function cappedBackoff: <E = never, R = never>(inner: Schedule<Duration, unknown, E, R>, cap: Input) => Schedule<Duration, unknown, E, R>`
@@ -56,7 +56,6 @@ Exports: 134
 - `LogOptions` — `type LogOptions = { readonly messageType?: undefined; readonly data?: unknown; } | { [K in LogMessageType]: undefined extends (typeof LOG_PAYLOAD_SCHEMAS)[K]['Encoded'] ? { readonly messageType: K; readonly data?: (typeof LOG_PAYLOAD_SCHEMAS)[K]['Encoded']; } : { readonly messageType: K; readonly data: (typeof LOG_PAYLOAD_SCHEMAS)[K]['Encoded']; }; }[LogMessageType]; ≡ LogOptions`
 - `MemoryFolder` — `interface MemoryFolder { readonly path: string; readonly label: string; readonly holds: string; }`
 - `memoryFolders` — `const memoryFolders: (roots: Pick<WorkspaceRoots, "storage" | "storageRoot">) => { readonly project: MemoryFolder; readonly user: MemoryFolder; }`
-- `ModelRetryGate` — `interface ModelRetryGate { readonly withRoutes: (routes: readonly [ RoutePolicy, ...RoutePolicy[] ]) => <A, E, R>(attempt: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>; }`
 - `NativeEntryModule` — `interface NativeEntryModule { readonly default: (harness: NativePluginHost) => Plugin; }`
 - `NativePlugin` — `interface NativePlugin { readonly plugin: Plugin; readonly revision: string; }`
 - `NativePluginHost` — `interface NativePluginHost { readonly plugins: typeof plugins; readonly effect: typeof EFFECT; }`
@@ -87,7 +86,6 @@ Exports: 134
 - `retryTransientFetch` — `const retryTransientFetch: <T, E extends Error, R>(request: Effect<T, E, R | Scope>, options: RetryTransientFetchOptions<E>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>`
 - `RetryTransientFetchOptions` — `interface RetryTransientFetchOptions<E> { readonly retries: number; readonly minTimeout: number; readonly timeoutMs: number; readonly onFailedAttempt?: (error: E | Cause.TimeoutError, retriesLeft: number) => Effect.Effect<void>; }`
 - `RootedFileSystem` — `interface RootedFileSystem extends FileSystem.FileSystem { readonly root: string | undefined; readonly resolve: (target: string) => Effect.Effect<string, PlatformError.PlatformError>; readonly writeFileAtomic: (target: string, data: Uint8Array) => Effect.Effect<void, PlatformError.PlatformError>; readonly readDirectoryTyped: (target: string) => Effect.Effect<ReadonlyArray<readonly [ string, FileSystem.File.Type ]>, PlatformError.PlatformError>; }`
-- `RoutePolicy` — `interface RoutePolicy { readonly key: string; readonly scope: NonNullable<ModelError['scope']>; }`
 - `runDirUnder` — `function runDirUnder: (storageRoot: string, id: RunId) => string`
 - `runEntryUnder` — `const runEntryUnder: (storageRoot: string, runId: RunId, relativePath: string) => Effect<RunStorageEntry, PlatformError, FileSystem>`
 - `RunHistoryInconsistent` — `class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>()("RunHistoryInconsistent", { reason: Schema.Literals([ 'out-of-order', // commits not strictly increasing, or a row before the row it needs 'orphan-settlement', // a tool.result for no pending call 'unknown-run-row', // an unrecognized type on the run aggregate 'mismatched-delivery', // a delivering append does not match its response's results 'unreadable-turn', // a stored turn this build of the package cannot parse ]), detail: Schema.String, commit: Schema.NullOr(CommitOrdinalSchema), }) { constructor: new (props: { readonly _tag?: "RunHistoryInconsistent" | undefined; readonly commit: null | number; readonly detail: string; readonly reason: "mismatched-delivery" | "orphan-settlement" | "out-of-order" | "unknown-run-row" | "unreadable-turn"; }, options?: MakeOptions | undefined) => RunHistoryInconsistent; static: ; instance: commit: null | number; detail: string; reason: "mismatched-delivery" | "orphan-settlement" | "out-of-order" | "unknown-run-row" | "unreadable-turn" }`

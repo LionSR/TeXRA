@@ -3,7 +3,7 @@
  * model switch's acceptance, the helper model and the picker's route facts
  * take a {@link ModelSettings}; nothing beneath them reads a store.
  */
-import { Array as Arr, Effect, Struct } from 'effect';
+import { Effect, Struct } from 'effect';
 
 import {
   hasUsableApiKey,
@@ -24,7 +24,6 @@ import {
   StateReadFailed,
   type SettingsStores,
 } from '@shared/config/settings';
-import { type DeclinableUsageRoute } from '@shared/schemas';
 import {
   PROVIDER_ENDPOINT_SETTINGS,
   PROVIDER_REGION_SETTINGS,
@@ -233,18 +232,3 @@ export const readModelSettings = Effect.fn('readModelSettings')(function* (
     ...rest,
   };
 });
-
-/**
- * The host route facts under the routes a run declined (a retry the user
- * answered with their own key): a declined plan reads as off for that run
- * without touching the user's preference.
- */
-export function routeFactsFor(
-  settings: Pick<ModelSettings, 'route'>,
-  declined: readonly DeclinableUsageRoute[],
-): RouteFacts {
-  return {
-    ...settings.route,
-    plans: Arr.difference(settings.route.plans, declined),
-  };
-}

@@ -1,7 +1,7 @@
 /**
  * The one service that touches the llm `Model` for a run: `invoke`, a turn
- * on the run's rows, and `call`, a compaction summary on the same binding,
- * gate and pricing that writes no row (its usage rides the edit its caller
+ * on the run's rows, and `call`, a compaction summary on the same binding
+ * and pricing that writes no row (its usage rides the edit its caller
  * lands).
  */
 
@@ -58,12 +58,7 @@ import type { StateReadFailed } from '@shared/config/settings';
 import type { RunState } from '@shared/session/runState';
 import { UsageLog } from '@shared/usageLog';
 
-import {
-  resendDelayMs,
-  resendWaitMessage,
-  RouteAnswered,
-  RouteRetries,
-} from './ModelRetryGate';
+import { resendDelayMs, resendWaitMessage } from './resend';
 import { AgentRun } from './run/AgentRun';
 import { callModel, type ModelCallResult } from './run/modelCall';
 import { observeBackground, submitAndObserve } from './run/backgroundTurn';
@@ -136,8 +131,8 @@ export class ModelInvoker extends Context.Service<
      * One turn. It answers with the turn's `response`, already committed
      * with its dispatch facts and priced usage before any tool runs, or
      * with `failed`, its error and the run's state once no attempt follows.
-     * A failed attempt is resent automatically under the process's
-     * `ModelRetryGate` while the turn's budget lasts, then the turn ends;
+     * A failed attempt is resent automatically, under a backoff the turn
+     * counts for itself, while its budget lasts, then the turn ends;
      * the attempts and their failures are kept in memory, as Codex and
      * opencode keep them, so a resume sends the turn anew. An accepted
      * background operation is the one part the rows hold: a resume observes
@@ -165,7 +160,7 @@ export class ModelInvoker extends Context.Service<
 export const modelInvokerLayer = (): Layer.Layer<
   ModelInvoker,
   never,
-  AgentRun | UsageLog | ModelAccess | RouteRetries | SessionServices
+  AgentRun | UsageLog | ModelAccess | SessionServices
 > =>
   Layer.effect(
     ModelInvoker,
@@ -179,7 +174,6 @@ export const modelInvokerLayer = (): Layer.Layer<
       /** When each attempt was sent, by its reference, for pricing a failure
        *  the provider billed by the time it took. */
       const attemptStarts = new WeakMap<InvocationRef, number>();
-      const gate = yield* RouteRetries;
       const attribution = {
         agentName: usageAgentName(run.config),
         runId,
@@ -400,25 +394,20 @@ export const modelInvokerLayer = (): Layer.Layer<
         yield* checkRecordedRequest(run, resolved, sent);
         const started = yield* monotonicMillis;
         attemptStarts.set(invocation, started);
-        // The response's first event is the route's answer: a recovery
-        // probe opens its route there, not at the end of the turn.
-        const answered = yield* RouteAnswered;
         return yield* consume(
           cell,
           invocation,
           bound,
           started,
-          (resolved.mode === 'foreground'
+          resolved.mode === 'foreground'
             ? bound.model.streamTurn(resolved)
-            : submitAndObserve(run, cell, resolved, invocation, bound, sent)
-          ).pipe(Stream.onFirst(() => answered)),
+            : submitAndObserve(run, cell, resolved, invocation, bound, sent),
         );
       });
 
       /**
        * A resumed attempt whose background operation the rows hold: observe
-       * the turn they recorded under its recorded deadline, never resubmit;
-       * unbilled, so outside the route gate.
+       * the turn they recorded under its recorded deadline, never resubmit.
        */
       const observeAccepted = Effect.fn('ModelInvoker.observeAccepted')(
         function* (
@@ -491,9 +480,8 @@ export const modelInvokerLayer = (): Layer.Layer<
       });
 
       /**
-       * Make one attempt on `bound`: a send under the process's route gate,
-       * so every run on one credential shares cooling, or the observation of
-       * the accepted operation, unbilled, outside it. An interruption stays
+       * Make one attempt on `bound`: a send, or the observation of the
+       * accepted operation, unbilled. An interruption stays
        * the run's and a refused write its own; anything else is a defect.
        */
       const tryAttempt = (
@@ -510,9 +498,7 @@ export const modelInvokerLayer = (): Layer.Layer<
       > =>
         Effect.exit(
           accepted === null
-            ? gate.withRoutes(bound.routes)(
-                attemptOnce(cell, ref, request, bound, chained),
-              )
+            ? attemptOnce(cell, ref, request, bound, chained)
             : observeAccepted(cell, bound, accepted),
         ).pipe(
           Effect.flatMap(
@@ -596,7 +582,7 @@ export const modelInvokerLayer = (): Layer.Layer<
               error: failure,
             };
           // The pause before an automatic resend, unchained or not.
-          const delayMs = resendDelayMs(error);
+          const delayMs = yield* resendDelayMs(error, retried + 1);
           if (next === 'unchain') {
             // For this turn only: a turn that fails after it leaves the lost
             // continuation on the rows, and the next turn's first send finds
@@ -620,16 +606,15 @@ export const modelInvokerLayer = (): Layer.Layer<
         Effect.flatMap(
           providerMessages(request.messages, log.blobs),
           (messages) =>
-            callModel({
-              binding: ScopedRef.get(run.model),
-              request: { ...request, messages },
-              settings: roots,
-              attribution,
-              debug: (message) => Effect.sync(() => logger.debug(message)),
-            }).pipe(
-              Effect.provideService(UsageLog, usageLog),
-              Effect.provideService(RouteRetries, gate),
-            ),
+            Effect.flatMap(ScopedRef.get(run.model), (bound) =>
+              callModel({
+                bound,
+                request: { ...request, messages },
+                settings: roots,
+                attribution,
+                debug: (message) => Effect.sync(() => logger.debug(message)),
+              }),
+            ).pipe(Effect.provideService(UsageLog, usageLog)),
         );
 
       return { invoke, call };

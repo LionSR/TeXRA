@@ -4,10 +4,9 @@
  * a wire model `@texra-ai/llm` binds
  * with the route's one credential and the vendor knobs the settings hold.
  * Also the facts the run reads beside the `Model`: the config it runs and
- * bills with (the media its route carries included), the retry gate's
- * routes, and how each turn is delivered.
+ * bills with (the media its route carries included), and how each turn is
+ * delivered.
  */
-import { hash } from 'node:crypto';
 
 import { Effect, Option, type Scope } from 'effect';
 import {
@@ -28,7 +27,7 @@ import type { Secrets } from '@platform/secrets';
 
 import { routeCredential } from './credentials';
 import { PlanQuotas } from './planQuotas';
-import { routePolicies, type CallFailure } from './failureInfo';
+import type { CallFailure } from './failureInfo';
 import {
   decideRoute,
   ValidationModel,
@@ -43,10 +42,8 @@ const TOOL_USE_MAX_OUTPUT_FACTOR = 0.5;
 /** What a binding carries out: the request, as decided over one settings read. */
 interface BindPlan {
   readonly request: BindRequest;
-  /** The catalog config, or the route overlay the request keeps. */
+  /** The catalog entry the model string names. */
   readonly requested: ModelConfig;
-  /** The catalog entry the model string names, whatever `requested` is. */
-  readonly catalogEntry: ModelConfig;
   /** The effort, thinking and mode the model string asks for. */
   readonly ask: ReasoningRequest;
   readonly settings: ModelSettings;
@@ -73,11 +70,10 @@ const reasoningOf = Effect.fn('binding.reasoning')(function* (plan: BindPlan) {
 });
 
 /** What every binding of `plan` shares. */
-const commonOf = ({ request, catalogEntry, decision, settings }: BindPlan) => ({
+const commonOf = ({ request, requested, decision, settings }: BindPlan) => ({
   modelId: request.modelId,
-  catalogEntry,
+  catalogEntry: requested,
   backend: decision.backend,
-  declinedRoutes: request.declinedRoutes,
   automaticRetries: settings.automaticRetries,
   textOnly: request.textOnly,
 });
@@ -101,7 +97,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   | PlanQuotas
 > {
   const selected = selectModel(request.modelId);
-  const requested = request.config ?? selected?.config;
+  const requested = selected?.config;
   if (requested === undefined) {
     return yield* new RouteUnavailable({
       message: `Model ${request.modelId} is not registered`,
@@ -116,9 +112,6 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   const plan: BindPlan = {
     request,
     requested,
-    // A rebind that keeps the route's overlay as `request.config` still
-    // reports its usage under the catalog entry.
-    catalogEntry: selected?.config ?? requested,
     ask,
     settings,
     decision,
@@ -149,7 +142,6 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
       serviceTier: null,
       forcedToolChoice: true,
       route: { kind: 'validation' },
-      routes: routePolicies([requested.provider, 'validation'], requested.id),
     };
   }
   const { route } = decision;
@@ -159,9 +151,6 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     });
   }
   const credential = yield* routeCredential(route);
-  // What the credential is: a provider key (a key plan's included), or the
-  // session plan it signs in to.
-  const credentialKind = route.kind === 'session' ? route.plan : route.kind;
   const reasoning = yield* reasoningOf(plan);
   const bound = yield* bindWireModel({
     model: requested,
@@ -202,22 +191,5 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     ...('plan' in credential && credential.plan
       ? { plan: credential.plan }
       : {}),
-    routes: routePolicies(
-      [
-        bound.config.provider,
-        credentialKind,
-        route.endpoint,
-        // A key cools its own route, and a session its account's, whose
-        // token rotates under it: another account of the plan is not cooled.
-        'account' in credential
-          ? credential.account
-          : hash(
-              'sha256',
-              `${credentialKind}\0${credential.bearer}`,
-              'base64url',
-            ),
-      ],
-      bound.config.id,
-    ),
   };
 });

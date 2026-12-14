@@ -12,7 +12,7 @@ import {
   routeConfig,
 } from '@texra-ai/llm';
 import { Secrets } from '@texra-ai/worldline/plugins';
-import { readModelSettings, routeFactsFor } from '@model/modelSettings';
+import { readModelSettings } from '@model/modelSettings';
 import { FakeHost } from '@test/support/testKernel';
 import type { HostRecord } from '@test/support/fakeHost';
 
@@ -27,7 +27,7 @@ const chatgptConfig = (host: HostRecord, config: ModelConfig) =>
       routeConfig(
         config,
         decideModelRoute(config, {
-          ...routeFactsFor(settings, []),
+          ...settings.route,
           plans: ['chatgpt-subscription'],
         }),
       ),

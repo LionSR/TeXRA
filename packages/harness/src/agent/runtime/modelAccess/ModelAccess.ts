@@ -16,12 +16,11 @@ import { HttpClient } from 'effect/http';
 import { type ModelConfig, type ModelRoute, selectModel } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
-import type { RoutePolicy } from '@agent/runtime/ModelRetryGate';
 import { RouteUnavailable } from '@common/errors/agentErrors';
 import { readModelSettings } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
 import type { SettingsStores } from '@shared/config/settings';
-import type { DeclinableUsageRoute, ModelBackend } from '@shared/schemas';
+import type { ModelBackend } from '@shared/schemas';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { bindRoute } from './binding';
@@ -44,10 +43,6 @@ export interface BoundModel extends Binding {
   readonly catalogEntry: ModelConfig;
   /** The backend its `run.config` records. */
   readonly backend: ModelBackend;
-  /** The subscription routes the run had declined when this binding was
-   *  decided; its `run.config` records them, and the run state unions them with
-   *  every route a retry declines after. */
-  readonly declinedRoutes: readonly DeclinableUsageRoute[];
   /** The route decision this binding carries out, or the validation model. */
   readonly route: ModelRoute | { readonly kind: 'validation' };
   /** Automatic retries after a failed attempt, read with the binding. */
@@ -57,8 +52,6 @@ export interface BoundModel extends Binding {
   readonly textOnly: boolean;
   /** The ChatGPT plan the subscription's token names; display-only. */
   readonly plan?: string;
-  /** The retry gate's routes: the model on its wire route, then the wire route. */
-  readonly routes: readonly [RoutePolicy, RoutePolicy];
 }
 
 /**
@@ -75,13 +68,9 @@ export const keepsDirectToolCalls = (bound: Pick<BoundModel, 'route'>) =>
 export interface BindRequest {
   /** The run's model string; it also carries the effort, thinking and mode. */
   readonly modelId: string;
-  /** A route's overlay to keep, else the catalog entry the string names. */
-  readonly config?: ModelConfig;
   /** A resumed run's backend, as its rows name it, wins over today's
    *  default route. */
   readonly backend?: string;
-  /** The routes the run declined, as its rows record them. */
-  readonly declinedRoutes: readonly DeclinableUsageRoute[];
   readonly textOnly: boolean;
   /** The temperature of a call that must not be sampled (a helper's
    *  one-shot text). A run names none: its model samples at its own. */
@@ -101,7 +90,6 @@ export class ModelAccess extends Context.Service<
     readonly switchRejection: (
       modelId: string,
       current: BoundModel,
-      declinedRoutes: readonly DeclinableUsageRoute[],
     ) => Effect.Effect<string | null, RouteUnavailable>;
   }
 >()('@texra-ai/worldline/ModelAccess') {}
@@ -143,7 +131,7 @@ export const modelAccessLayer = (
         );
       return {
         bind: (request) => inProject(bindRoute(request, settingsOf(stores))),
-        switchRejection: (modelId, current, declined) => {
+        switchRejection: (modelId, current) => {
           if (current.modelId === modelId) return Effect.succeed(null);
           const selected = selectModel(modelId);
           if (!selected) {
@@ -151,7 +139,7 @@ export const modelAccessLayer = (
           }
           return inProject(
             Effect.flatMap(settingsOf(stores), (settings) =>
-              acceptSwitch(selected, current.backend, settings, declined),
+              acceptSwitch(selected, current.backend, settings),
             ),
           );
         },

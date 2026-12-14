@@ -84,13 +84,13 @@ file, so `npm run gate:docs` fails when one moves.
   from their stored shapes, `shared/schemas/storedTurn.ts`);
   [`runtimePresentationEvents`](runtimePresentationEvents.ts);
   [`HostInteractions`](HostInteractions.ts) (`Interactions`, the session's
-  host port: diagnostics, approvals, retries, user questions, plugin
+  host port: diagnostics, approvals, user questions, plugin
   requests, and other notices, and what a failed run presents on it).
 - **Per-run and per-call services**: [`FollowUps`](FollowUps.ts) (pending
   follow-up input, consumed one batch at a time);
   [`ModelInvoker`](ModelInvoker.ts) (the one caller of the llm `Model`);
-  [`ModelRetryGate`](ModelRetryGate.ts) (process-shared recovery probes per
-  model route); [`RunCall`](RunCall.ts) and
+  [`resend`](resend.ts) (the pause before a call's automatic resend);
+  [`RunCall`](RunCall.ts) and
   [`ToolServices`](ToolServices.ts) (one tool invocation's capabilities).
 - **Child runs**: [`processRun`](processRun.ts) (a process child: the one
   turn an external process is, and its end; a native child is
