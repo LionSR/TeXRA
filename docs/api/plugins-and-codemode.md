@@ -130,5 +130,5 @@ return { matches: matches.output, proofCheck, proseReview };
 ```
 
 - **Standard tool pipeline per nested call**: every `await tools.<name>(...)` or `await agent(...)` inside `script` goes through the same schema validation, workspace path guard, approval prompt, `tool.intent`, and `tool.result` rows as a direct model tool call.
-- **Deterministic crash replay**: QuickJS runs with non-deterministic globals (`Date.now()`, `Math.random()`) removed, and the host delivers tool results into the worker one at a time in SQLite `commit` order, draining microtasks after each delivery. On `session.resume(runId)`, QuickJS re-enters the script from the top: calls with committed `tool.result` rows resolve immediately from storage in commit order, and in-flight calls reattach or re-run according to their `replay` contract.
+- **Crashes**: a script is not run again after a crash. On `session.resume(runId)`, a `script` call the dead process cut short settles as outcome unknown, as an interrupted call does in Codex and opencode; the calls it finished keep their results, the ones it left running settle the same way, and the model decides what to run again.
 - **On-demand tool discovery**: scripts can search the pinned tool catalog with `searchTools(query)` and inspect a tool's parameter schema with `describeTool(name)`.

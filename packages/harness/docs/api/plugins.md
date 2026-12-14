@@ -8,7 +8,7 @@ plugin is written with. The built-in plugins are
 
 > **Guide:** Read [Plugins, Tools & Codemode](/api/plugins-and-codemode) for
 > how to author tools and plugins, how step-pinned catalogs work, and how the
-> `script` (Codemode) sandbox replays across crashes.
+> `script` (Codemode) sandbox runs.
 
 ### Key exports by role
 

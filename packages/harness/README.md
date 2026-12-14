@@ -25,13 +25,13 @@ Worldline is an embeddable agent runtime built on Effect 4 and SQLite. Write mul
 Worldline is the embeddable agent runtime powering [TeXRA](https://texra.ai) across VS Code,
 Electron Desktop, and the terminal.
 
-| Challenge                                        | How Worldline handles it                                                                                                                                                                                   |
-| :----------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Crashes waste spend & duplicate side effects** | Every turn, tool result, approval, and child run commits to SQLite. A crash-conformance suite slices real stores back to every commit point and verifies 9 invariants ([I1–I9](#durable-invariants)).      |
-| **Graph DSLs break on real workflows**           | With `codemode`, agents write plain JavaScript (`Promise.all`, loops, `try`/`catch`) in a QuickJS worker calling `agent()`, `self()`, `program()`, and tools. Calls journal to SQLite and replay on crash. |
-| **Linear history blocks branching**              | Every settled turn records a `forkPoint`. Fork any run (`run.fork`), steer live runs (`followUp.send`), or let agents rewrite their own context (`context`) without losing the transcript.                 |
-| **Agent loops are hard to test cleanly**         | Native Effect 4: scoped lifetimes, typed tagged errors, zero internal `Effect.runPromise`, and one-line `ModelFetch` swapping for zero-key offline tests.                                                  |
-| **UI hosts rebuild state from scratch**          | Immutable copy-on-touch `SessionView`, `RunView`, and `TranscriptView` snapshots with browser-safe `./schemas` and `./transcript` entries.                                                                 |
+| Challenge                                        | How Worldline handles it                                                                                                                                                                              |
+| :----------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Crashes waste spend & duplicate side effects** | Every turn, tool result, approval, and child run commits to SQLite. A crash-conformance suite slices real stores back to every commit point and verifies 9 invariants ([I1–I9](#durable-invariants)). |
+| **Graph DSLs break on real workflows**           | With `codemode`, agents write plain JavaScript (`Promise.all`, loops, `try`/`catch`) in a QuickJS worker calling `agent()`, `self()`, `program()`, and tools. Every call is recorded in SQLite.       |
+| **Linear history blocks branching**              | Every settled turn records a `forkPoint`. Fork any run (`run.fork`), steer live runs (`followUp.send`), or let agents rewrite their own context (`context`) without losing the transcript.            |
+| **Agent loops are hard to test cleanly**         | Native Effect 4: scoped lifetimes, typed tagged errors, zero internal `Effect.runPromise`, and one-line `ModelFetch` swapping for zero-key offline tests.                                             |
+| **UI hosts rebuild state from scratch**          | Immutable copy-on-touch `SessionView`, `RunView`, and `TranscriptView` snapshots with browser-safe `./schemas` and `./transcript` entries.                                                            |
 
 ## Quick start
 
@@ -98,7 +98,8 @@ const resumed = yield * session.resume(runId);
 ```
 
 **Multi-agent workflows in plain JavaScript** (`codemode` QuickJS sandbox,
-journaled and crash-replayed; see [`example/08-crash-and-resume.ts`](./example/08-crash-and-resume.ts)):
+each call recorded; a script a crash cut short settles as outcome unknown, see
+[`example/08-crash-and-resume.ts`](./example/08-crash-and-resume.ts)):
 
 ```js
 const [a, b] = await Promise.all([

@@ -167,7 +167,7 @@ const runWake = Effect.fn('wake.call')(function* (
   if ((afterSeconds == null) === (at == null))
     return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
   // The host's clock, read once: the due time is recorded with the call's
-  // result, so a script that replays reads the same answer.
+  // result.
   const now = yield* Clock.currentTimeMillis;
   // The schema has made sure `at` names its offset. None: past the last
   // time a date holds.

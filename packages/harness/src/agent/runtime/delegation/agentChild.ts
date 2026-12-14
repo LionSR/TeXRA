@@ -105,8 +105,7 @@ const AgentLaunches = Context.Service<Deferred.Deferred<{ count: number }>>(
 /**
  * Counts the child `script` is about to launch, or returns the error result
  * once it has launched `AGENT_CALL_LIMIT`. Called just before a launch: a
- * reused or rejected call launches none, and a resume's replayed calls
- * never reach it.
+ * reused or rejected call launches none.
  */
 export const countLaunch = (
   script: ScriptScope,
@@ -231,9 +230,9 @@ const spentBy = (call: RunToolCall) =>
     (view) => treeCostOf(view, call.run.runId),
   );
 
-/** The key of the reuse keys a script's calls claimed, each with the call
- *  that claimed it (`ScriptScope.shared`). */
-const AgentKeys = Context.Service<Deferred.Deferred<Map<string, string>>>(
+/** The key of the reuse keys a script's calls claimed
+ *  (`ScriptScope.shared`). */
+const AgentKeys = Context.Service<Deferred.Deferred<Set<string>>>(
   '@texra-ai/worldline/agent/AgentKeys',
 );
 
@@ -248,40 +247,25 @@ export const reusable = Effect.fn('agent.reusable')(function* (
   script: ScriptScope,
   key: string,
 ) {
-  const siblings = yield* script.shared(
+  const claimed = yield* script.shared(
     AgentKeys,
-    Effect.sync(() => new Map<string, string>()),
-  );
-  const { callId } = call;
-  const duplicate = errorResult(
-    'Another agent call of this script has the same prompt, options and files. Give each a distinct `id` to run both.',
-    { name: 'DuplicateCall' },
+    Effect.sync(() => new Set<string>()),
   );
   // Claimed before the read yields, so two calls at once cannot both pass.
-  const claimed = siblings.get(key);
-  if (claimed !== undefined && claimed !== callId) return duplicate;
-  siblings.set(key, callId);
+  if (claimed.has(key))
+    return errorResult(
+      'Another agent call of this script has the same prompt, options and files. Give each a distinct `id` to run both.',
+      { name: 'DuplicateCall' },
+    );
+  claimed.add(key);
   const log = yield* SessionLog;
   const results = yield* Effect.forEach(yield* reuseScope(call), (runId) =>
     log.runRows(runId, 'results'),
   );
-  // The calling response, its calls each with the `script.call` row of the
-  // script that issued it.
-  const { pendingResponse } = yield* call.state;
   let origin: ToolResultPayload | undefined;
-  for (const row of Iterable.flatMap(results, (run) => run.results)) {
-    if (row.result.status !== 'executed' || row.result.reuseKey !== key)
-      continue;
-    // A sibling a resume handed back from its row never ran here to claim.
-    if (
-      row.responseId === pendingResponse?.responseId &&
-      row.callId !== callId &&
-      pendingResponse.records[row.callId]?.script?.scriptCallId ===
-        script.callId
-    )
-      return duplicate;
-    origin = row;
-  }
+  for (const row of Iterable.flatMap(results, (run) => run.results))
+    if (row.result.status === 'executed' && row.result.reuseKey === key)
+      origin = row;
   if (origin?.result.status !== 'executed') return null;
   const { result } = origin;
   const from = result.reusedFrom ?? origin.callId;

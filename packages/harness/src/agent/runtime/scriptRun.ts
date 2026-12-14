@@ -1,11 +1,12 @@
 /**
  * A background script's run: the `script` call a parent sent to the
  * background, made by a child run of its own (`AgentConfig.script`). The run
- * is the native tool-use program whose one response is that call, so it
- * replays from its rows as a foreground script does. This is what it tells
- * its parent at its end (`childEndReport`): the reading of its rows that
- * summarizes it (its calls, the files they wrote, what its children spent),
- * as its result, its failure, or the notice a person's stop leaves.
+ * is the native tool-use program whose one response is that call, which a
+ * resume settles as outcome unknown as it does a foreground script's. This
+ * is what it tells its parent at its end (`childEndReport`): the reading of
+ * its rows that summarizes it (its calls, the files they wrote, what its
+ * children spent), as its result, its failure, or the notice a person's stop
+ * leaves.
  */
 import { Clock, Effect, Result, Schema } from 'effect';
 

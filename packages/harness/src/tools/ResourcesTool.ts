@@ -3,9 +3,8 @@
  * knows them. The time, the models that can run now with how each is
  * billed and its listed prices, what is known of each subscription plan's
  * quota and when it was learned, and what the run has spent with any cap
- * it or a run above it was started with. It reads and changes nothing else; its
- * result is journaled with the call, so a script that replays reads the
- * same answer.
+ * it or a run above it was started with. It reads and changes nothing
+ * else.
  */
 // Third-party imports
 import { Clock, Effect, Result, Schema, Struct } from 'effect';

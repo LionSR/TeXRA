@@ -22,8 +22,6 @@
  * rows are the call's card as well: a display read shows the intent as the
  * card's opening and the result as its close.
  */
-import { isDeepStrictEqual } from 'node:util';
-
 import {
   Cause,
   Context,
@@ -49,7 +47,6 @@ import { ToolContext } from '@tools/core/ToolTypes';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import {
   RunCall,
-  ScriptDiverged,
   type RunCallShape,
   type ScriptDoor,
   type ScriptScope,
@@ -157,7 +154,6 @@ type CardCall = Call & {
     | DispatchFacts
     | (ScriptCallPayload & { readonly logId: string });
 };
-const opensCard = (call: Call): call is CardCall => call.fact.logId !== null;
 
 /** The `script.call` a call carries, or null for a response's own. */
 const scriptOf = (fact: Call['fact']): ScriptCallPayload | null =>
@@ -384,6 +380,8 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
     entered.mayHaveRun &&
     !replayable(fact, registered?.replay, issued.decoded, logger)
   ) {
+    // A script cut short ends the calls it issued with it.
+    yield* endScriptCalls(dispatch, fact);
     yield* skipCall(call, status, SKIPPED_OUTCOME_UNKNOWN);
     return;
   }
@@ -594,44 +592,64 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
 });
 
 /**
+ * Finish as skipped every call the `script` call `script` issued that has
+ * no result: the script ended first, by its own end, or cut short by a
+ * process that exited and settled as outcome unknown at the resume. A
+ * request one was waiting on is withdrawn with it; one a surface answered
+ * meanwhile stands.
+ */
+const endScriptCalls = Effect.fn('toolUse.endScriptCalls')(function* (
+  dispatch: Dispatch,
+  script: Pick<DispatchFacts, 'callId' | 'logId'>,
+) {
+  const { run, cell, responseId, session } = dispatch;
+  const state = yield* cell.current;
+  for (const { call: fact, status } of issuedBy(state, script.callId)) {
+    if (status.kind === 'finished') continue;
+    const call: Call = {
+      dispatch,
+      fact,
+      input: fact.input,
+      stage: script.logId,
+    };
+    const { last } = resumedAttempt(
+      state,
+      { responseId, callId: fact.callId },
+      status,
+    );
+    if (last !== null && last.request.decided === null)
+      yield* decideRequest(run.runId, last.requestId, {
+        action: 'cancel',
+        cause: 'The script ended before this call finished.',
+      }).pipe(
+        Effect.provideService(SessionLog, Context.get(session, SessionLog)),
+        Effect.orDie,
+      );
+    yield* skipCall(call, status, skippedByScriptEnd(attemptOf(status) > 0));
+  }
+});
+
+/**
  * The door a `script` call's guest issues calls through: the same per-call
- * program, each call's card under the script's own card. A resumed script
- * is handed back what its rows finished, in commit order, before any call
- * runs again; a call at a recorded `seq` that differs is a divergence. Built
- * in the call body's scope, which owns the calls the guest issues and ends
- * them (`RunCallShape.scriptCalls`). `source` is the program the call runs.
+ * program, each call's card under the script's own card. Built in the call
+ * body's scope, which owns the calls the guest issues and ends them
+ * (`RunCallShape.scriptCalls`). `source` is the program the call runs.
  */
 const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
   dispatch: Dispatch,
   script: DispatchFacts,
   source: ScriptSource,
 ) {
-  const { run, cell, step, responseId, session } = dispatch;
-  // What its rows finished reaches the guest in commit order, first: each waits
-  // until the guest holds the one before it; a call that runs, until the last.
-  const replay = issuedBy(yield* cell.current, script.callId)
-    .flatMap(({ call, status }) =>
-      status.kind === 'finished' ? [[status.at, call.seq] as const] : [],
-    )
-    .toSorted(([a], [b]) => a - b)
-    .map(([, seq]) => seq);
-  const slot = (map: Map<number, Deferred.Deferred<void>>, seq: number) => {
-    const made = map.get(seq) ?? Deferred.makeUnsafe<void>();
-    map.set(seq, made);
-    return made;
-  };
-  const handed = new Map<number, Deferred.Deferred<void>>();
-  const handedBack = (seq: number) => {
-    const at = replay.indexOf(seq);
-    const before = at === -1 ? replay.at(-1) : replay[at - 1];
-    return before === undefined
-      ? Effect.void
-      : Deferred.await(slot(handed, before));
-  };
+  const { cell, step } = dispatch;
   // The calls take their places in issue order (`seq`), whatever order their
   // fibers arrive in. A barrier then follows every call placed before it, a
   // parallel or own call the last barrier; a parallel call runs under the window.
   const places = new Map<number, Deferred.Deferred<void>>();
+  const place = (seq: number) => {
+    const made = places.get(seq) ?? Deferred.makeUnsafe<void>();
+    places.set(seq, made);
+    return made;
+  };
   let barrier: Deferred.Deferred<void> | null = null;
   let since: Deferred.Deferred<void>[] = [];
   const window = yield* Semaphore.make(MAX_PARALLEL_TOOL_CALLS);
@@ -641,17 +659,14 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
     lane: DispatchFacts['lane'] | null,
     body: Effect.Effect<void, E, R>,
   ): Effect.fn.Return<void, E, R> {
-    if (seq > 0) yield* Deferred.await(slot(places, seq - 1));
+    if (seq > 0) yield* Deferred.await(place(seq - 1));
     const after = lane === 'barrier' ? [barrier, ...since] : [barrier];
     const done = lane === null ? null : Deferred.makeUnsafe<void>();
     if (done !== null && lane === 'barrier') [barrier, since] = [done, []];
     else if (done !== null) since.push(done);
-    yield* Deferred.succeed(slot(places, seq), undefined);
-    if (done !== null)
-      for (const call of after) if (call !== null) yield* Deferred.await(call);
-    // Nothing runs again until the guest holds all that finished.
-    yield* handedBack(seq);
+    yield* Deferred.succeed(place(seq), undefined);
     if (done === null) return;
+    for (const call of after) if (call !== null) yield* Deferred.await(call);
     // A call that did not finish (a stop, a durable write that failed)
     // lets nothing after it run: what follows it is interrupted too.
     yield* (lane === 'parallel' ? window.withPermits(1)(body) : body).pipe(
@@ -665,39 +680,7 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
   yield* Effect.addFinalizer((exit) =>
     Exit.hasInterrupts(exit)
       ? Effect.void
-      : Effect.flatMap(cell.current, (state) =>
-          Effect.forEach(
-            issuedBy(state, script.callId),
-            ({ call: fact, status }) => {
-              if (status.kind === 'finished') return Effect.void;
-              const call: Call = {
-                dispatch,
-                fact,
-                input: fact.input,
-                stage: script.logId,
-              };
-              const at = { responseId, callId: fact.callId };
-              // A request the call was waiting on is withdrawn with it;
-              // one a surface answered meanwhile stands.
-              const { last } = resumedAttempt(state, at, status);
-              const withdrawn =
-                last === null || last.request.decided !== null
-                  ? Effect.void
-                  : decideRequest(run.runId, last.requestId, {
-                      action: 'cancel',
-                      cause: 'The script ended before this call finished.',
-                    }).pipe(
-                      Effect.provideService(
-                        SessionLog,
-                        Context.get(session, SessionLog),
-                      ),
-                    );
-              const reason = skippedByScriptEnd(attemptOf(status) > 0);
-              return Effect.andThen(withdrawn, skipCall(call, status, reason));
-            },
-            { discard: true },
-          ),
-        ).pipe(Effect.orDie),
+      : endScriptCalls(dispatch, script).pipe(Effect.orDie),
   );
   // Made after that finalizer, so it closes first: no call the guest
   // issued still runs when the finalizer reads what it left.
@@ -728,62 +711,46 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
     shared,
   };
 
-  /** Finishes `op`: from its rows when they finished it; else by `answer`,
-   *  one of the script's host functions, recorded with no card (its
-   *  `script.call` names none); else by running its tool through the
-   *  per-call program. */
+  /** Finishes `op`: by `answer`, one of the script's host functions,
+   *  recorded with no card (its `script.call` names none); else by running
+   *  its tool through the per-call program. */
   const answerScriptCall = Effect.fn('toolUse.scriptCall')(function* (
     op: ScriptOp,
     answer?: () => ToolResultPayload['result'],
   ) {
     const callId = scriptCallId(script.callId, op.seq);
     const input = toJsonValue(op.input);
-    const known = recordOf(dispatch, yield* cell.current, callId);
-    const recorded = known?.script;
-    if (
-      recorded != null &&
-      !isDeepStrictEqual([recorded.toolName, recorded.input], [op.name, input])
-    ) {
-      return yield* new ScriptDiverged({
-        seq: op.seq,
-        recorded: `${recorded.toolName}(${JSON.stringify(recorded.input)})`,
-        issued: `${op.name}(${JSON.stringify(input)})`,
-      });
-    }
     const tool = step.registry.get(op.name);
-    const fact: ScriptCallPayload = recorded ?? {
+    const fact = {
       scriptCallId: script.callId,
       seq: op.seq,
       callId,
       toolName: op.name,
       input,
       replay: answer !== undefined ? 'safe' : (tool?.replay ?? 'unsafe'),
-      logId: answer === undefined ? crypto.randomUUID() : null,
       section: op.section,
-    };
-    const call: Call = { dispatch, fact, input, stage: script.logId };
-    if (known?.status.kind === 'finished') {
-      // Replayed from its row: it takes no lane and does not run.
-      yield* inLane(op.seq, null, Effect.void);
-    } else if (answer !== undefined) {
+    } satisfies Omit<ScriptCallPayload, 'logId'>;
+    if (answer !== undefined) {
       // Reads the pinned catalog only and runs no tool: no lane, one commit.
       yield* inLane(op.seq, null, Effect.void);
-      const result = answer();
-      yield* commitResult(call, 1, {
-        result,
+      const call = { dispatch, fact: { ...fact, logId: null }, input };
+      yield* commitResult({ ...call, stage: script.logId }, 1, {
+        result: answer(),
         attachments: [],
       });
-    } else if (!opensCard(call)) {
-      // A host function's call commits with its answer, so its rows
-      // never leave it unfinished.
-      return yield* Effect.die(
-        new Error(`Script call ${callId} names no card and has no result.`),
-      );
     } else
       yield* inLane(
         op.seq,
         tool?.lane ?? 'barrier',
-        finishCall(call, { script: scope, scriptCalls: null }),
+        finishCall(
+          {
+            dispatch,
+            fact: { ...fact, logId: crypto.randomUUID() },
+            input,
+            stage: script.logId,
+          },
+          { script: scope, scriptCalls: null },
+        ),
       );
     const finished = finishedCall(dispatch, yield* cell.current, callId);
     if (finished === null)
@@ -815,8 +782,6 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
           Fiber.interrupt(fiber),
         );
       }),
-    delivered: (seq: number): Effect.Effect<void> =>
-      Effect.asVoid(Deferred.succeed(slot(handed, seq), undefined)),
   } satisfies ScriptDoor;
 });
 

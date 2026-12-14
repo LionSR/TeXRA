@@ -7,7 +7,7 @@
  * contract every tool reads, the run included, is `ToolContext`; an app's
  * tool reads nothing else.
  */
-import { Context, type Deferred, Effect, Schema } from 'effect';
+import { Context, type Deferred, Effect } from 'effect';
 
 import type { ScriptOp } from '@agent/codeSandbox/codeSandbox';
 import { type ToolDefinition, type ToolResultPayload } from '@shared/schemas';
@@ -23,20 +23,6 @@ import type { SessionServices } from './rootLaunch';
 import type { PluginToolServices } from './ToolServices';
 import type { AgentRunShape } from './run/AgentRun';
 
-/** A resumed script issued another call at `seq` than its rows recorded. */
-export class ScriptDiverged extends Schema.TaggedError<ScriptDiverged>()(
-  'ScriptDiverged',
-  {
-    seq: Schema.Number,
-    recorded: Schema.String,
-    issued: Schema.String,
-  },
-) {
-  override get message(): string {
-    return `The resumed script diverged at call ${this.seq}: it recorded ${this.recorded} and now issued ${this.issued}.`;
-  }
-}
-
 /** The program a `script` call runs, as its call's arguments carry it. */
 export interface ScriptSource {
   readonly source: string;
@@ -46,8 +32,7 @@ export interface ScriptSource {
 /**
  * How a `script` call's guest reaches the run's tools: through the run
  * loop's per-call program, which commits each call's rows (`script.call`,
- * `tool.intent`, its card, `tool.result`) and on a resume hands back what
- * the rows already finished instead of running it again.
+ * `tool.intent`, its card, `tool.result`).
  */
 export interface ScriptDoor {
   /** The tools the guest may call, as the step that offered the script
@@ -67,18 +52,15 @@ export interface ScriptDoor {
    * the attachment bytes that commit captured. With `answer`, the call is
    * one of the script's own host functions (`searchTools`, `describeTool`),
    * which `answer` finishes reading nothing but {@link catalog} and
-   * {@link modules}: it is recorded as a call with no card or tool, so a
-   * resume hands the recorded answer back as it hands back a tool's.
+   * {@link modules}: it is recorded as a call with no card or tool.
    */
   readonly call: (
     op: ScriptOp,
     answer?: () => ToolResultPayload['result'],
   ) => Effect.Effect<
     Pick<ToolResultPayload, 'result' | 'attachments'>,
-    ScriptDiverged | InvokeError
+    InvokeError
   >;
-  /** The sandbox delivered `seq`'s result to the guest. */
-  readonly delivered: (seq: number) => Effect.Effect<void>;
 }
 
 /**
@@ -138,7 +120,8 @@ export interface RunCallShape {
    *  that yields it, which owns the calls the guest issues: an end of it
    *  other than an interrupt finishes each still without a result as
    *  skipped, before the script's own result commits; an interrupt leaves
-   *  the rows for the resume. Null for any other call. */
+   *  them to the resume, which settles them with the script as outcome
+   *  unknown. Null for any other call. */
   readonly scriptCalls:
     | ((
         script: ScriptSource,
