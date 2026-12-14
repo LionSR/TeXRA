@@ -19,6 +19,7 @@ import { customElement, property } from 'lit/decorators.js';
 import {
   CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
   PREFER_SUBSCRIPTION_SETTINGS,
+  SUBSCRIPTION_ROUTES,
   type SubscriptionAuthProvider,
 } from '@texra-ai/worldline/schemas';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
@@ -158,7 +159,13 @@ export class SubscriptionSection extends TexraSignalElement {
                         .provider=${provider.providerId}
                         .account=${account}
                         ?inUse=${account.key === active}
-                        .usage=${this.usage?.find((usage) => 'account' in usage && usage.account === account.key)}
+                        .usage=${this.usage?.find(
+                          (usage) =>
+                            usage.plan ===
+                              SUBSCRIPTION_ROUTES[provider.providerId] &&
+                            'account' in usage &&
+                            usage.account === account.key,
+                        )}
                       ></subscription-account-row>`,
                   )
             }
