@@ -101,10 +101,12 @@ function declinedProposalResult(
     }
     case 'reject': {
       const feedback = decision.feedback?.trim();
-      const feedbackLine = feedback ? `\nUser feedback: ${feedback}` : '';
       return errorResult(
-        `Delegation to '${agentName}' was rejected.\nYour delegation was: ${echo}${feedbackLine}`,
-        { summary: `User rejected delegation to '${agentName}'` },
+        `Delegation to '${agentName}' was rejected.\nYour delegation was: ${echo}`,
+        {
+          summary: `User rejected delegation to '${agentName}'`,
+          ...(feedback && { userInstruction: feedback }),
+        },
       );
     }
   }
