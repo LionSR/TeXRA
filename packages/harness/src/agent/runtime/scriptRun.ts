@@ -105,16 +105,17 @@ function deliveredFiles(
   return [...paths];
 }
 
-const resumeHint = (runId: RunId): string =>
-  `Nothing continues it on its own. Resuming run ${runId} hands its finished calls back from its rows and runs the rest.`;
+/** What a script that did not finish leaves the conversation to do: a
+ *  resume would settle it as outcome unknown, so only a new call runs it. */
+const RUN_AGAIN_HINT =
+  'Nothing continues it on its own. Call the script again if its work is still needed.';
 
 /**
  * What a background script's run delivers at its end: its calls' result
  * and summary when the script ran to its result; its failure otherwise
  * (the script call's error, the run's own, or a run that ended with no
  * result); and, stopped, the notice a person's stop leaves (what it had
- * done, and the run to resume), or nothing when the call awaiting it
- * released it.
+ * done), or nothing when the call awaiting it released it.
  */
 export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   runId: RunId,
@@ -180,7 +181,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
     return {
       ...delivery,
       summary: stopped,
-      message: `The script '${title}' was stopped after ${stopped.tally.ok} of ${tallyTotal(stopped.tally)} calls. ${resumeHint(runId)}`,
+      message: `The script '${title}' was stopped after ${stopped.tally.ok} of ${tallyTotal(stopped.tally)} calls. ${RUN_AGAIN_HINT}`,
     };
   }
   if (outcome === RUN_OUTCOME.COMPLETED && script?.result.status === 'executed')
@@ -196,6 +197,6 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   return {
     ...delivery,
     summary: summary('failed', cause),
-    message: failure === null ? cause : `${cause}\n${resumeHint(runId)}`,
+    message: failure === null ? cause : `${cause}\n${RUN_AGAIN_HINT}`,
   };
 });

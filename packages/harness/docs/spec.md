@@ -702,10 +702,12 @@ its row, interrupts the fiber and refuses the resume
 the previous process's or the activation that was committing as the stop
 landed, end cancelled with the stop's reason
 (`agent/runtime/runRegistry.ts#endUnopened`). A child resumes as itself,
-whoever asks. A resumed run first ends each child a dead process left with
-no end, failed, with a notice that its outcome is unknown, which its end
-delivers (`agent/runtime/leftoverChildren.ts#endLeftoverChildren`): no child
-is resumed or reattached by its parent.
+whoever asks. A resumed run first ends each run below it (a child, or a
+child's child) that a dead process left with no end and no fiber here
+drives, deepest first, failed, with a notice that its outcome is unknown,
+which its end delivers
+(`agent/runtime/leftoverChildren.ts#endLeftoverChildren`): no child is
+resumed or reattached by its parent.
 
 The activation is one transaction: it folds the stored rows and commits a
 `request.decided` `cancel` for every request the previous process left open,

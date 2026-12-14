@@ -36,8 +36,9 @@ and 5 landed together.
   `recoverAgentChild`, `standingOf`, `resumeOwnedChild`,
   `resumeSubagentInBand`, `owningCall`, `openCallChildren`, the derived ids
   and the `ownedBy` redirect (`resumeOwner`) are gone. A resumed parent
-  ends each child a dead process left with no end with the "outcome is
-  unknown" notice (`endLeftoverChildren`, `agent/runtime/leftoverChildren.ts`).
+  ends each run below it a dead process left with no end, deepest first,
+  with the "outcome is unknown" notice (`endLeftoverChildren`,
+  `agent/runtime/leftoverChildren.ts`).
 - **Script replay from the top** (item 2). Reverses the 2026-10-01
   direction that journal replay is our edge. `ScriptDiverged`, the
   commit-order hand-back, the sandbox's delivery handshake and

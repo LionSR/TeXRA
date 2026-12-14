@@ -1,15 +1,15 @@
 /**
- * What a process that exited left of a run's children, ended as the parent
- * resumes (`endLeftoverChildren`): a child left with no end is reported to
- * the parent once, as an unknown outcome, and can be continued with a
- * message like any ended child. Left alone: a run live here, and one that
- * ended.
+ * What a process that exited left below a run, ended as the run resumes
+ * (`endLeftoverChildren`): a child, or a child's child, left with no end is
+ * reported to its parent once, as an unknown outcome, and can be continued
+ * with a message like any ended run. Left alone: a run live here, with what
+ * is below it, and one that ended.
  */
 import { Effect } from 'effect';
 
 import { endRunRows } from '@agent/storage/runLifecycle';
 import { DELIVERY_ATTRIBUTE, DELIVERY_FAMILY } from '@shared/deliveryTags';
-import { NESTED_NOUNS, RUN_OUTCOME } from '@shared/schemas';
+import { NESTED_NOUNS, RUN_OUTCOME, type RunId } from '@shared/schemas';
 import type { RunView } from '@shared/session/sessionView';
 import { SessionViewAccess, SessionLog } from '@shared/session/runHistory';
 
@@ -50,9 +50,9 @@ const reportInterrupted = Effect.fn('reportInterrupted')(function* (
   });
 });
 
-/** The one closer of what a process that exited left of `run`, a child of
- *  the resuming run: one with no end, and no fiber here driving it, is
- *  reported interrupted. */
+/** The one closer of what a process that exited left of `run`, a run
+ *  below the resuming one: one with no end, and no fiber here driving it,
+ *  is reported interrupted. */
 const closeLeftoverRun = Effect.fn('closeLeftoverRun')(function* (
   run: RunView,
 ) {
@@ -62,14 +62,27 @@ const closeLeftoverRun = Effect.fn('closeLeftoverRun')(function* (
   yield* reportInterrupted(run);
 });
 
-/** {@link closeLeftoverRun} of the resuming run's children (`AgentRun`). */
+/** {@link closeLeftoverRun} of every run below the resuming one
+ *  (`AgentRun`), each after the runs below it, so a child the dead process
+ *  left takes its own children's ends with it. A run a fiber here holds is
+ *  left with what is below it: its own activation ended those. */
 export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
   function* () {
     const parent = yield* AgentRun;
+    const registry = yield* RunRegistry;
     // The listing with this run's activation applied.
     yield* (yield* SessionLog).drained;
     const { runs } = yield* (yield* SessionViewAccess).read([]);
-    for (const child of runs.values())
-      if (child.parentId === parent.runId) yield* closeLeftoverRun(child);
+    const childrenOf = Map.groupBy(runs.values(), (run) => run.parentId);
+    const below: RunView[] = [];
+    const visit = (id: RunId): void => {
+      for (const child of childrenOf.get(id) ?? []) {
+        if (registry.get(child.id) !== undefined) continue;
+        visit(child.id);
+        below.push(child);
+      }
+    };
+    visit(parent.runId);
+    for (const run of below) yield* closeLeftoverRun(run);
   },
 );

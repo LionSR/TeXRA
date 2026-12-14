@@ -128,7 +128,7 @@ after each one (section 9):
 
 ### Child runs and `context.edit`
 
-- **Children**: a child's `runId` is minted like any run's, and `run.start.parent.call` names the call that launched it. A parent's call that a crash cut short settles as outcome unknown, as Codex (aborted) and opencode (errored) settle it: the parent never reattaches to the child or resumes it. When the parent resumes, each child the dead process left with no end is ended failed with a notice that its outcome is unknown. Calling `session.resume(childRunId)` resumes the child itself.
+- **Children**: a child's `runId` is minted like any run's, and `run.start.parent.call` names the call that launched it. A parent's call that a crash cut short settles as outcome unknown, as Codex (aborted) and opencode (errored) settle it: the parent never reattaches to the child or resumes it. When the parent resumes, each run below it (a child, or a child's child) that the dead process left with no end is ended failed with a notice that its outcome is unknown. Calling `session.resume(childRunId)` resumes the child itself.
 - **Context edits (`context.edit`) and forks (`run.fork`)**: compaction and forking both write `context.edit` rows that replace a message slice `[from, to)` against a recorded `base` edit. `run.fork` creates a new run whose `run.start.provenance` is `{ from, at }` (the source run's `id` and `uid`, and the cut's `seq`), seeded with a `context.edit` snapshot at `at`.
 
 ## Crash-conformance invariants (`I1`–`I9`)

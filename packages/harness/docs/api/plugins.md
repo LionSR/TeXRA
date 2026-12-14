@@ -1746,16 +1746,6 @@ A run's directory under `storageRoot`.
 function runDirUnder(storageRoot: string, id: RunId): string
 ```
 
-## runEntryUnder
-
-Inspect one run-relative entry of run `runId`'s storage under
-`storageRoot` without following a workspace-mirror symlink, the entry's
-own or an ancestor directory's.
-
-```ts
-const runEntryUnder: (storageRoot: string, runId: RunId, relativePath: string) => Effect<RunStorageEntry, PlatformError, FileSystem>
-```
-
 ## RunHistoryInconsistent
 
 A run's stored rows break the order or shape its history keeps; the
@@ -1840,20 +1830,9 @@ interface RunInbox {
 }
 ```
 
-## RunStorageEntry
-
-One run-relative entry of a run's storage, read without following a link.
-
-```ts
-type RunStorageEntry =
-  | { readonly kind: 'file'; readonly location: RunStorageFileLocation }
-  | { readonly kind: 'symlink' | 'notFile' | 'missing' }
-  | { readonly kind: 'invalid'; readonly reason: string };
-```
-
 ## scopedOkClient
 
-The process client for one attempt under {@link withRequestTimeout}, where
+The process client for one attempt under `withRequestTimeout`, where
 a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
 its requests.
 
@@ -2564,19 +2543,6 @@ function withPerKeyLane<Key>(
   lanes: PerKeyLanes<Key>,
   key: Key,
 ): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
-```
-
-## withRequestTimeout
-
-One request under a deadline of `timeoutMs` that spans the whole of
-`request` — connection and body read. The attempt's scope stays open
-through the body read, so the request (see {@link scopedOkClient}) aborts
-when the whole attempt ends. Fails with `Cause.TimeoutError` on the deadline
-and otherwise with the request's own failure. Defects and interruption are
-not converted into request failures.
-
-```ts
-const withRequestTimeout: <T, E, R>(timeoutMs: number, request: Effect<T, E, R | Scope>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>
 ```
 
 ## WorkspaceFs

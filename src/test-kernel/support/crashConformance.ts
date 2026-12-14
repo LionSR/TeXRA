@@ -1012,8 +1012,9 @@ export function crashConformanceSuite(
          *
          * A child the cut left unfinished (no end) is a background run whose
          * process died: the parent's resume ends it with a notice that its
-         * outcome is unknown. A child left as the cut found it, never ended
-         * and its parent never told, is the failure.
+         * outcome is unknown, and so is a child's child it left, the
+         * background script's own `agent()` child. A run left as the cut
+         * found it, never ended and its parent never told, is the failure.
          *
          */
         if (runs('child-results'))
@@ -1067,10 +1068,24 @@ export function crashConformanceSuite(
                   const consumed = new Set(ids(rows, 'followup.consumed'));
                   return delivered(rows).every((id) => consumed.has(id));
                 };
-                /** The root's children a cut at `n` left unfinished: no end
-                 *  in the rows up to `n`. */
+                /** Every run below the root: its children, and theirs (the
+                 *  background script's own `agent()` child). */
+                const below = (rows: readonly Row[]) => {
+                  const found = new Set<string>([root]);
+                  for (const row of rows)
+                    if (
+                      row.type === 'run.start' &&
+                      row.parent !== null &&
+                      found.has(row.parent)
+                    )
+                      found.add(row.run);
+                  found.delete(root);
+                  return [...found];
+                };
+                /** The runs below the root a cut at `n` left unfinished: no
+                 *  end in the rows up to `n`. */
                 const cutShort = (rows: readonly Row[], n: number) =>
-                  children(rows.filter((row) => row.commit <= n)).filter(
+                  below(rows.filter((row) => row.commit <= n)).filter(
                     (child) =>
                       !rows.some(
                         (row) =>
@@ -1091,8 +1106,9 @@ export function crashConformanceSuite(
                       row.commit > after &&
                       row.type === 'run.end',
                   );
-                /** Every result read, every held child ended, every child the
-                 *  cut left unfinished finished after it, and every child the
+                /** Every result read, every held child ended, every run the
+                 *  cut left unfinished below the root finished after it, and
+                 *  every child the
                  *  resume launched (a command it re-ran after its outcome was
                  *  unknown) finished. */
                 const quiet = (rows: readonly Row[], n: number) =>
@@ -1138,9 +1154,18 @@ export function crashConformanceSuite(
                   ),
                 ).toHaveLength(1);
 
+                // From the first result, or the start of the first run below
+                // a child (the background script's own child), if that comes
+                // first: a cut there leaves it running under its parent.
                 const first = Math.min(
                   ...cleanRows
-                    .filter((row) => delivered([row]).length > 0)
+                    .filter(
+                      (row) =>
+                        delivered([row]).length > 0 ||
+                        (row.type === 'run.start' &&
+                          row.parent !== null &&
+                          row.parent !== root),
+                    )
                     .map((row) => row.commit),
                 );
                 const broken: string[] = [];
@@ -1178,7 +1203,7 @@ export function crashConformanceSuite(
                       finished(final, child, n),
                     )
                       ? null
-                      : 'a child the crash cut short was not reported',
+                      : 'a run the crash cut short below the root was not ended',
                     twice('followup.queued').length === 0
                       ? null
                       : 'a child result was queued twice',
