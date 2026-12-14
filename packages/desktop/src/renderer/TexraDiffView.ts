@@ -69,7 +69,6 @@ export class TexraDiffView extends LitElement {
   private monaco?: MonacoModule;
   private originalModel?: TextModel;
   private proposedModel?: TextModel;
-  private resizeObserver?: ResizeObserver;
   private readonly editorContainer = document.createElement('div');
   private disposeCommandTooltips: (() => void) | undefined;
 
@@ -88,7 +87,6 @@ export class TexraDiffView extends LitElement {
     // Disconnecting abandons the load in flight: no longer current, its
     // completion changes nothing.
     this.editorLoad = undefined;
-    this.resizeObserver?.disconnect();
     this.disposeMonacoObjects();
     super.disconnectedCallback();
   }
@@ -153,7 +151,9 @@ export class TexraDiffView extends LitElement {
       this.applyTheme();
       this.editor = monaco.editor.createDiffEditor(container, {
         ...monacoPresentationOptions(this),
-        automaticLayout: false,
+        // Monaco measures its own container, as the source editor's does:
+        // the Review pane is resized by splits and divider drags.
+        automaticLayout: true,
         enableSplitViewResizing: true,
         originalEditable: false,
         readOnly: true,
@@ -161,7 +161,6 @@ export class TexraDiffView extends LitElement {
         renderSideBySide: true,
       });
       this.syncModels();
-      this.observeResize(container);
     } catch (error) {
       if (current())
         this.errorMessage = extractErrorMessage(error) ?? 'Unknown error.';
@@ -186,17 +185,6 @@ export class TexraDiffView extends LitElement {
       original: this.originalModel,
       modified: this.proposedModel,
     });
-  }
-
-  private observeResize(container: HTMLElement): void {
-    const layout = () => {
-      const { clientWidth: width, clientHeight: height } = container;
-      if (width > 0 && height > 0) this.editor?.layout({ width, height });
-    };
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = new ResizeObserver(layout);
-    this.resizeObserver.observe(container);
-    layout();
   }
 
   private applyTheme(): void {
