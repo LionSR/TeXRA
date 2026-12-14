@@ -11,12 +11,10 @@ import {
   type RequestDecline,
 } from '@texra/shared/session/surfaceDecision';
 import {
-  getModelLabel,
   shortPluginId,
   type AgentProposalRequest,
   type PluginTrustRequest,
   type RequestPayload,
-  type RetryRequest,
 } from '@texra-ai/worldline/schemas';
 import { pluginNameWithVersion } from '@ui/copy/plugins';
 import { SCRIPT_REQUEST_COPY } from '@ui/copy/scriptRequest';
@@ -25,14 +23,12 @@ import { SCRIPT_REQUEST_COPY } from '@ui/copy/scriptRequest';
  *  form (a question) submits it. */
 const PRIMARY_LABEL = Object.freeze({
   approve: 'Approve',
-  retry: 'Retry',
 } as const);
 
 /** The decline's word, by how the kind declines. */
 const DECLINE_LABEL = Object.freeze({
   reject: 'Reject',
   skip: 'Skip',
-  stop: 'Stop task',
 } as const satisfies Record<RequestDecline, string>);
 
 /** The word on a `kind` request's primary action (its `y`). */
@@ -75,7 +71,6 @@ export const REQUEST_NOUN = Object.freeze({
   toolEdit: 'edit',
   planApproval: 'plan',
   proposal: 'proposal',
-  retry: 'retry',
   userQuestion: 'question',
   pluginTrust: 'plugin',
 } as const satisfies Record<RequestPayload['kind'], string>);
@@ -83,9 +78,6 @@ export const REQUEST_NOUN = Object.freeze({
 /** What the note sent with a rejection is for: the card's note box, the
  *  terminal card's note field and the headless prompt. */
 export const REJECTION_NOTE_PROMPT = 'What should the agent change?';
-
-/** A retry's offer to run again on the user's own API key (its `k`). */
-export const RETRY_OWN_KEY_LABEL = 'Retry with your own API key';
 
 /** The label of the directory a command, a proposed agent or a new task
  *  runs in. */
@@ -119,9 +111,6 @@ export const REQUEST_ASK = Object.freeze({
   /** A request's questions, by how many it asks. */
   questions: (count: number): string =>
     count === 1 ? 'Answer a question' : `Answer ${count} questions`,
-  /** A failed model call the user may retry, naming its model. */
-  retry: (model: string): string =>
-    `The request to ${getModelLabel(model)} failed`,
 });
 
 /** A proposal's ask as plain text: a script's request names the script,
@@ -138,42 +127,3 @@ export const proposalAsk = (
  *  notes 1.2.0`. */
 export const pluginTrustAsk = (request: PluginTrustRequest): string =>
   `${REQUEST_ASK.pluginTrust} ${pluginTrustFacts(request).plugin}`;
-
-/** How much of a failed reply's text a retry card shows, in graphemes. */
-const PARTIAL_OUTPUT_TAIL = 1024;
-
-/**
- * A retry's failure details as every host shows them under its error: the
- * provider, the request id and the tail of what the model wrote before it
- * failed, so a person sees the progress was not lost. Null when the failure
- * carries none.
- */
-export function retryFailureDetails(
-  failure: RetryRequest['failure'],
-): string | null {
-  const model = failure.source === 'model' ? failure : undefined;
-  const lines = [
-    failure.provider && `provider: ${failure.provider}`,
-    model?.requestId && `requestId: ${model.requestId}`,
-  ].filter((line) => typeof line === 'string' && line !== '');
-  const partialText = model?.partialText;
-  if (partialText) {
-    // Counted in grapheme clusters, so the cut never tears one. A text one
-    // grapheme over the tail is shown whole: the "…" would take that slot.
-    const graphemes = Array.from(
-      new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
-        partialText,
-      ),
-      (s) => s.segment,
-    );
-    const total = graphemes.length;
-    const cut = total > PARTIAL_OUTPUT_TAIL + 1;
-    lines.push(
-      cut
-        ? `--- Partial Output (last ${PARTIAL_OUTPUT_TAIL} of ${total} chars) ---`
-        : `--- Partial Output (${total} chars) ---`,
-      cut ? `…${graphemes.slice(-PARTIAL_OUTPUT_TAIL).join('')}` : partialText,
-    );
-  }
-  return lines.length > 0 ? lines.join('\n') : null;
-}

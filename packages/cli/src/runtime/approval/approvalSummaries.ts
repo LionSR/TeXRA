@@ -6,7 +6,6 @@ import {
   type AgentProposalRequest,
   type BashRequest,
   type PluginTrustRequest,
-  type RetryRequest,
   type ToolEditContent,
   type ToolEditRequest,
   type UserQuestionPrompt,
@@ -20,14 +19,12 @@ import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import { hiddenRowsText } from '@cli/tui/overflowText';
 import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
-import { modelFailureText } from '@ui/copy/modelAccess';
 import {
   pluginTrustAsk,
   pluginTrustLines,
   proposalAsk,
-  PROGRAM_OPTIONS_LABEL,
   REQUEST_ASK,
-  retryFailureDetails,
+  PROGRAM_OPTIONS_LABEL,
   WORKING_DIRECTORY_LABEL,
 } from '@ui/copy/requestCards';
 import { toolEditDiffLabel } from '@ui/copy/toolEditPreview';
@@ -219,17 +216,6 @@ export function buildAgentProposalApprovalContent(
           ),
       }
     : { summary };
-}
-
-/** A retry's ask and its error, with the failure's details on request. */
-export function retryApprovalContent(
-  payload: RetryRequest,
-): CliApprovalContent {
-  const summary = `${REQUEST_ASK.retry(payload.model)}: ${modelFailureText(payload.failure)}`;
-  const details = retryFailureDetails(payload.failure);
-  return details === null
-    ? { summary }
-    : { summary, details: () => `${summary}\n\n${details}` };
 }
 
 export function formatBashApprovalSummary(payload: BashRequest): string {

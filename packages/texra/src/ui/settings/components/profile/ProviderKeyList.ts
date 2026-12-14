@@ -6,7 +6,6 @@ import { customElement, state } from 'lit/decorators.js';
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { postToHost } from '@ui/settings/messageDispatcher';
@@ -16,7 +15,6 @@ import type {
   ProviderSetting,
 } from '@texra/shared/settingsView/profileViewMessages';
 import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
-import { TickerController } from '@ui/litControllers/TickerController';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 import {
   INSTRUCTION_ACTION,
@@ -55,20 +53,6 @@ export class ProviderKeyList extends TexraSignalElement {
   ];
 
   @state() private expandedProvider: string | null = null;
-
-  private readonly ticker = new TickerController(this, 60_000);
-
-  /** The plan usage the last update saw. A new usage page re-reads the
-   *  clock, so a just-fetched snapshot's age is not measured from an older
-   *  tick. */
-  private renderedUsage: readonly PlanUsage[] | undefined;
-
-  protected override willUpdate(): void {
-    const usage = hostState.get().subscriptionUsage;
-    if (usage === this.renderedUsage) return;
-    this.renderedUsage = usage;
-    this.ticker.refresh();
-  }
 
   private toggleExpanded(provider: string): void {
     this.expandedProvider =
@@ -168,7 +152,6 @@ export class ProviderKeyList extends TexraSignalElement {
       .snapshot=${hostState
         .get()
         .subscriptionUsage?.find((usage) => usage.plan === plan.usageRoute)}
-      .now=${this.ticker.now}
     ></subscription-usage-row>`;
   }
 

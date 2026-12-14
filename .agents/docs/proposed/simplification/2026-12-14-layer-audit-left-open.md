@@ -11,7 +11,8 @@ renderers derive, and knowledge sitting in the wrong one of llm, the
 harness and the app. Each candidate was checked against
 `.agents/docs/refuted-candidates.json` and the earlier notes.
 
-The PR that adds this note lands nine findings, one commit each. Their
+The PR that adds this note lands eight findings, one commit each (a ninth, a retry's failure details on
+every host, went with the retry request #15534 removed). Their
 theme is that a lower layer already owns the fact, and a site above it
 either parsed it back out of a string, or only one surface read it.
 
@@ -36,10 +37,6 @@ either parsed it back out of a string, or only one surface read it.
   `modelAvailabilityLabel` names the plan for any `usageRoute`, so the
   settings list, the welcome page and `texra models list` no longer say
   "API key set" where the terminal picker named the plan.
-- **A retry's failure details reach the terminal and headless prompts.**
-  `retryFailureDetails` (`packages/texra/src/ui/copy/requestCards.ts`)
-  builds the provider, the request id and the partial reply's tail for all
-  three hosts.
 - **A proposed program's switched-on options show everywhere.**
   `proposalOptionFlags` sits beside `getProposalFileGroups`. The terminal
   and headless summaries list the options on an "Options" line.

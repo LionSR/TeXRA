@@ -938,9 +938,9 @@ account the plan bills; a route names its plan as `plan`, so it bills
 it signs in with an OAuth session and renews its token once on a 401, and
 a resumed run keeps it only on the backend it ran on. A `key` plan is the
 `plan` of an `api-key` route on a provider console key (`null` for a key
-paid per token). For either kind a used-up quota asks before moving the
-run to the model's own key: the retry request offers the move, and only
-the person's answer takes it, because it starts spending API credit.
+paid per token). For either kind a used-up quota never moves the run to
+the model's own key, because that starts spending API credit: the turn
+ends, and the person turns the plan off to use the key.
 Hosts store these spellings, so a key is never renamed.
 
 ```ts

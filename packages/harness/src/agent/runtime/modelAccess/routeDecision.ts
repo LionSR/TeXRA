@@ -11,10 +11,8 @@ import {
   decideModelRoute,
   type Model,
   type ModelConfig,
-  type ModelError,
   type ModelOrigin,
   type ModelRoute,
-  OWN_KEY_ROUTE_FACTS,
   PLAN_ROUTES,
   type ReasoningMode,
   type SelectedModel,
@@ -22,14 +20,9 @@ import {
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
 import { routeFactsFor, type ModelSettings } from '@model/modelSettings';
-import {
-  decideReasoning,
-  type RunRoute,
-  servingBackend,
-} from '@model/reasoningLevel';
+import { decideReasoning, servingBackend } from '@model/reasoningLevel';
 import {
   ModelBackendSchema,
-  type CredentialSwitch,
   type DeclinableUsageRoute,
   type ModelBackend,
 } from '@shared/schemas';
@@ -169,39 +162,3 @@ export const acceptSwitch = Effect.fn('acceptSwitch')(
     Effect.succeed(error.message),
   ),
 );
-
-/**
- * The move onto the user's own credential a used-up `quota` (llm's verdict
- * on the failed attempt) offers, carried on the retry request so no host
- * re-derives it.
- *
- * - A used-up plan falls back to the route the model takes with every
- *   preference off, when that is a plain key route.
- * - A key whose upstream account ran out of credit needs a changed key.
- *
- * Every move is the person's to take: the retry request offers it, and
- * nothing switches a run onto a key that spends API credit unasked.
- */
-export function credentialSwitch(
-  failed: { readonly config: ModelConfig; readonly route: RunRoute },
-  quota: ModelError['quota'],
-): CredentialSwitch | null {
-  if (quota === undefined) return null;
-  const { route } = failed;
-  // The account's own credit: the key the route bound is itself the broken
-  // credential, so only a new one helps.
-  if (quota.plan === null)
-    return route.kind === 'api-key'
-      ? { kind: 'new-key', provider: route.provider }
-      : null;
-  const declined = quota.plan;
-  const fallback = decideModelRoute(failed.config, OWN_KEY_ROUTE_FACTS);
-  if (fallback.kind !== 'api-key' || fallback.plan !== null) {
-    return null;
-  }
-  return {
-    kind: 'decline-route',
-    route: declined,
-    provider: fallback.provider,
-  };
-}

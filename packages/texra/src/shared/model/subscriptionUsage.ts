@@ -36,6 +36,10 @@ const KnownPlanUsageSchema = Schema.Struct({
   windows: Schema.Array(SubscriptionUsageWindowSchema),
   /** When the windows were learned, in epoch milliseconds. */
   at: NonNegativeIntSchema,
+  /** The signed-in account the windows are of, where a subscription holds
+   *  several: Settings shows each under its account. Absent for a plan's
+   *  active account and for a coding plan, which its key bills. */
+  account: Schema.optional(Schema.String),
 });
 /** A plan whose windows are known ({@link PlanUsage}). */
 export type KnownPlanUsage = typeof KnownPlanUsageSchema.Type;
