@@ -286,7 +286,7 @@ export class RunTab extends LitElement {
                 >${
                   run.parentId
                     ? waIcon('chevron-right', {
-                        className: 'nested-run-icon',
+                        className: 'nested-run-icon mirror-in-rtl',
                       })
                     : nothing
                 }${runTitle}</span

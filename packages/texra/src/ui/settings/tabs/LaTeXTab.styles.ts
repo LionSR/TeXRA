@@ -2,6 +2,8 @@
 
 import { css, type CSSResult } from 'lit';
 
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
+
 export const latexTabStyles: CSSResult = css`
   :host {
     display: block;
@@ -50,7 +52,7 @@ export const latexTabStyles: CSSResult = css`
     font-size: var(--font-size-sm);
     color: var(--wa-color-text-normal);
     line-height: var(--line-height-normal);
-    white-space: pre-wrap;
+    ${preservedTextDeclarations}
   }
 
   .dependency-path {

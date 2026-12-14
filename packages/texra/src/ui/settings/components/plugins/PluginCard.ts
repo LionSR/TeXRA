@@ -30,6 +30,7 @@ import type {
 } from '@texra/shared/settingsView/settingsViewMessages';
 import { DetailsOpenController } from '@ui/litControllers/DetailsOpenController';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import {
   PLUGINS_PAGE,
   pluginRowName,
@@ -117,7 +118,7 @@ export class PluginCard extends TexraElement {
         font-size: var(--font-size-sm);
         color: var(--wa-color-text-normal);
         line-height: var(--line-height-normal);
-        white-space: pre-wrap;
+        ${preservedTextDeclarations}
       }
 
       .plugin-actions {

@@ -285,7 +285,7 @@ class ScriptStage extends LitElement {
         target === undefined
           ? nothing
           : waIcon(talk ? 'comments' : 'chevron-right', {
-              className: 'row-open',
+              className: talk ? 'row-open' : 'row-open mirror-in-rtl',
               label: talk ? TALK_TO_AGENT : undefined,
             })
       }
