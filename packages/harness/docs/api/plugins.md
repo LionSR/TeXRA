@@ -1020,7 +1020,7 @@ interface ITool<E = Error, R = never> {
 
 ## JsonRpcConnection
 
-A JSON-RPC peer over LSP framing (`connectJsonRpcProcess`).
+A JSON-RPC peer (`connectJsonRpcProcess`).
 
 ```ts
 interface JsonRpcConnection {
@@ -1059,10 +1059,20 @@ interface JsonRpcConnectionOptions {
   readonly input: Stream.Stream<Uint8Array, Error>;
   /** The peer's input: bytes we encode. */
   readonly output: Sink.Sink<void, Uint8Array, never, Error>;
+  /** How the peer's protocol separates messages: LSP's `Content-Length`
+   *  header, or a line each. */
+  readonly framing: 'content-length' | 'lines';
   readonly onNotification: (
     method: string,
     params: unknown,
   ) => Effect.Effect<void>;
+  /** The answer to a request the peer sends; none refuses it as a method
+   *  nobody here serves. Read in the order the input arrives, so the next
+   *  message waits for it. */
+  readonly onRequest?: (
+    method: string,
+    params: unknown,
+  ) => Effect.Effect<Option.Option<unknown>>;
 }
 ```
 
