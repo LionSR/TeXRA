@@ -45,6 +45,7 @@ import {
   Ref,
   Schema,
   type Scope,
+  Stream,
 } from 'effect';
 import { vi } from 'vitest';
 
@@ -77,6 +78,7 @@ import {
 
 import { generateRunId } from '@shared/schemas';
 import type { SessionMap } from '@controllers/session/sessionLayer';
+import { SessionViewAccess } from '@shared/session/runHistory';
 import type { TestApp } from './FakePlatform';
 import { createTempDirPlatform } from './tempDirPlatform';
 import { FakeHost, sessionHandleOf, TestSession } from './testKernel';
@@ -642,8 +644,11 @@ export const approvalRunAfterCrash = (roots: WorkspaceRoots, command: string) =>
         }),
         runId,
       }).pipe(Effect.provide(session));
-      yield* untilStored(roots.storage, (rows) =>
-        rows.some((row) => row.run === runId && row.type === 'request.opened'),
+      yield* Context.get(session, SessionViewAccess).changes.pipe(
+        Stream.filter((view) =>
+          view.requests.some((request) => request.runId === runId),
+        ),
+        Stream.runHead,
       );
       const storage = crashedCopy(roots.storage);
       yield* Sessions.use((sessions) => sessions.close(roots));

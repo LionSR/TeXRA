@@ -24,33 +24,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const child = Schema.decodeUnknownSync(RunIdSchema)('bb0002');
             yield* publishTestRunStart(session, parent);
             yield* publishTestRunStart(session, child, { parent });
-            yield* publishTestRows(session, [
-              {
-                type: 'request.opened',
-                aggregateId: parent,
-                requestId: 'question:removed-parent',
-                payload: {
-                  kind: 'userQuestion',
-                  data: {
-                    questions: [
-                      {
-                        question: 'Which normalization should be used?',
-                        options: [
-                          { label: 'Unit volume' },
-                          { label: 'Unit mass' },
-                        ],
-                        multiSelect: false,
-                        allowFreeText: false,
-                      },
-                    ],
-                  },
-                },
-                answeredBy: 'person',
-              },
-            ]);
-            expect(
-              Context.get(session, SessionViewAccess).current().requests,
-            ).toHaveLength(1);
             const before = Context.get(session, SessionLog).now();
             yield* publishTestRows(session, [
               {
@@ -58,9 +31,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 aggregateId: parent,
               },
             ]);
-            expect(
-              Context.get(session, SessionViewAccess).current().requests,
-            ).toEqual([]);
             expect(
               Context.get(session, SessionViewAccess).run(child)?.parentId,
             ).not.toBe(parent);

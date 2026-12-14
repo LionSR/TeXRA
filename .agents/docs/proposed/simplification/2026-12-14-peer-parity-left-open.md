@@ -79,10 +79,23 @@ Left by these cuts, each a format change for a later step:
   level is never `debug`, and the verbose transcript setting that showed
   debug rows is gone.
 
+## Landed after this run: step 3
+
+- **Approval requests in memory.** A pending request lives in the session's
+  approvals (`SessionApprovals.ask`, `agent/runtime/runGrants.ts`), listed
+  in the session view's local snapshot beside the runs held there, and is
+  never written: the `request.opened` and `request.decided` kinds, the
+  registry's held answers, the resume-to-answer path, the activation's and
+  the end's cancellations, the run state's requests and the trace export's
+  decision redaction are gone. A grant stays the `approval.policy` row. A
+  call that was waiting when its process exited is reported to the model as
+  not started (before its body) or settles as outcome unknown (inside it),
+  and the model calls it again; an answer for a request nothing waits on is
+  rejected.
+
 ## Open: next steps of the storage plan
 
-- **Step 3**, approval requests in memory, and **step 4**, no record copying
-  another, as the storage note plans them.
+- **Step 4**, no record copying another, as the storage note plans it.
 - **`process.exit` folded into `run.end`** (about −15 lines): `RunEndSchema`
   already has `exit`, and the row is written in the end's batch.
 - **`run.report` derived** (about −20 lines) from `run.end`, `run.config` and

@@ -103,8 +103,7 @@ export interface RunCallShape {
    *  A provider's call ids are unique within one response only. */
   readonly responseId: string;
   /** The intent attempt this execution of the call runs under. A resume
-   *  runs a started call again only at the attempt it started (it was
-   *  waiting on a request), so this build writes 1. */
+   *  runs no started call again, so this build writes 1. */
   readonly attempt: number;
   /** The card this call's rows open under: what a run the call launches
    *  names as its `parent.call.card`. */

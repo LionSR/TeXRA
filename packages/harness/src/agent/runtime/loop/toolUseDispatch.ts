@@ -14,10 +14,10 @@
  * calls, whose calls take their lanes as the guest issues them. A call's rows
  * are its only facts: the `script.call` that issues a script's call commits
  * with the call's first row, its card under the script's own card (the
- * script's stage, which the transcript projects from those cards); its
- * requests, under ids the attempt derives (`callRequestId`); `tool.intent`
- * as the body starts, after the PreToolUse hooks, the guard and its
- * approval; `tool.result`; and the delivering `append` with the complete
+ * script's stage, which the transcript projects from those cards);
+ * `tool.intent` as the body starts, after the PreToolUse hooks, the guard
+ * and its approval, whose request waits in memory and writes nothing;
+ * `tool.result`; and the delivering `append` with the complete
  * tool group once, when every call of the response has its result. Those two
  * rows are the call's card as well: a display read shows the intent as the
  * card's opening and the result as its close.
@@ -76,7 +76,6 @@ import {
   callResultOf,
   deliveryEndsTurn,
   endsTurn,
-  resumedAttempt,
   type ToolCallResult,
   type CallStatus,
 } from '@shared/session/inFlight';
@@ -99,7 +98,6 @@ import {
   SKIPPED_OUTCOME_UNKNOWN,
   skippedByScriptEnd,
 } from '../run/tools';
-import { decideRequest } from '../requests';
 import {
   callRequests,
   guardedToolCall,
@@ -336,11 +334,11 @@ const skipCall = (
  * Finish one call from where its rows left it, under `place`: the script
  * that issued it, or the door a `script` call issues its own through. A
  * finished call keeps its result; a call after a group that `ended` the
- * turn, one untouched in a recovered response, and a started body that may
- * have run (outcome unknown, as in Codex and opencode) are skipped, closing
- * their cards; any other runs at the attempt `resumedAttempt` names, asking
- * again whatever it asked. A throwing tool is an error result; interruption
- * leaves none.
+ * turn, one unstarted in a recovered response (whatever it was waiting
+ * on: an approval waits in memory, so the model asks again), and a
+ * started body that may have run (outcome unknown, as in Codex and
+ * opencode) are skipped, closing their cards; any other runs. A throwing
+ * tool is an error result; interruption leaves none.
  */
 const finishCall = Effect.fn('toolUse.finishCall')(function* (
   call: CardCall,
@@ -362,19 +360,15 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
     yield* skipCall(call, status, SKIPPED_AFTER_END_TURN);
     return;
   }
-  const at = { responseId, callId: fact.callId };
-  const entered = resumedAttempt(state, at, status);
-  // Started and past what it asked: it may have run, so it is not run
-  // again. A script cut short ends the calls it issued with it.
-  if (entered === null) {
+  // Started: it may have run, so it is not run again. A script cut short
+  // ends the calls it issued with it.
+  if (status.kind === 'started') {
     yield* endScriptCalls(dispatch, fact);
     yield* skipCall(call, status, SKIPPED_OUTCOME_UNKNOWN);
     return;
   }
-  // Untouched in a recovered response: reported, not run; a script's calls
-  // run (its script asked first and runs again for that answer).
-  const untouched = status.kind === 'issued' && entered.raised === 0;
-  if (untouched && dispatch.recovered && script === null) {
+  // Unstarted in a recovered response: reported, not run.
+  if (dispatch.recovered && script === null) {
     yield* skipCall(call, status, SKIPPED_NOT_STARTED);
     return;
   }
@@ -384,10 +378,10 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
   const issued: CallInput = registered
     ? readCallInput(registered.definition, input)
     : { raw: input, decoded: Exit.succeed(input) };
-  const { attempt } = entered;
-  // Whether this attempt's intent is committed: one that runs again at the
-  // attempt it started (it was waiting on a person) has it.
-  let bodyStarted = status.kind === 'started' && status.attempt === attempt;
+  // A call's one attempt: a resume runs no started call again.
+  const attempt = 1;
+  // Whether the call's intent is committed, which opened its card.
+  let bodyStarted = false;
   // A tool the step offers but did not send (a script's own function, or any
   // tool beside `script`) is reached from inside a script alone: a
   // response's call to it has no body.
@@ -411,9 +405,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
   const requests = callRequests({
     run,
     session,
-    commit: (rows) => commit(call, rows),
-    at,
-    entered,
+    at: { responseId, callId: fact.callId },
   });
   // Its step's PreToolUse hooks, run before the chain decides.
   const pre =
@@ -433,25 +425,24 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
     };
   } else {
     // From here the call may have run: its intent commits now, which opens
-    // its card, unless this attempt's body already started (a re-entry).
+    // its card.
     const bodyStarts = Effect.fn('bodyStarts')(function* (on: CallInput) {
-      if (!bodyStarted)
-        yield* commit(call, [
-          {
-            type: 'tool.intent',
-            aggregateId: runId,
-            ...stagedOf(call),
-            payload: {
-              origin:
-                script === null
-                  ? { kind: 'response', responseId }
-                  : { kind: 'script', scriptCallId: script.scriptCallId },
-              callId: fact.callId,
-              attempt,
-              ...cardOf(call, on),
-            },
+      yield* commit(call, [
+        {
+          type: 'tool.intent',
+          aggregateId: runId,
+          ...stagedOf(call),
+          payload: {
+            origin:
+              script === null
+                ? { kind: 'response', responseId }
+                : { kind: 'script', scriptCallId: script.scriptCallId },
+            callId: fact.callId,
+            attempt,
+            ...cardOf(call, on),
           },
-        ]);
+        },
+      ]);
       bodyStarted = true;
       accepting = true;
       yield* pre.bodyStarts;
@@ -560,7 +551,6 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
           aggregateId: runId,
           ...stagedOf(call),
           ...cardOf(call, issued),
-          ...(attempt > 1 ? { attempt } : {}),
         },
       ];
   // An executed call's PostToolUse hooks read the stored result; the
@@ -591,14 +581,13 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
  * Finish as skipped every call the `script` call `script` issued that has
  * no result: the script ended first, by its own end, or cut short by a
  * process that exited and settled as outcome unknown at the resume. A
- * request one was waiting on is withdrawn with it; one a surface answered
- * meanwhile stands.
+ * request one was waiting on went with its fiber.
  */
 const endScriptCalls = Effect.fn('toolUse.endScriptCalls')(function* (
   dispatch: Dispatch,
   script: Pick<DispatchFacts, 'callId' | 'logId'>,
 ) {
-  const { run, cell, responseId, session } = dispatch;
+  const { cell } = dispatch;
   const state = yield* cell.current;
   for (const { call: fact, status } of issuedBy(state, script.callId)) {
     if (status.kind === 'finished') continue;
@@ -608,17 +597,6 @@ const endScriptCalls = Effect.fn('toolUse.endScriptCalls')(function* (
       input: fact.input,
       stage: script.logId,
     };
-    const last =
-      resumedAttempt(state, { responseId, callId: fact.callId }, status)
-        ?.last ?? null;
-    if (last !== null && last.request.decided === null)
-      yield* decideRequest(run.runId, last.requestId, {
-        action: 'cancel',
-        cause: 'The script ended before this call finished.',
-      }).pipe(
-        Effect.provideService(SessionLog, Context.get(session, SessionLog)),
-        Effect.orDie,
-      );
     yield* skipCall(call, status, skippedByScriptEnd(attemptOf(status) > 0));
   }
 });

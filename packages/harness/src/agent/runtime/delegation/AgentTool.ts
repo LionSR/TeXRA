@@ -18,7 +18,6 @@ import { programLaunch } from '@agent/runtime/programRun';
 import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
 import { getRunRecords } from '@agent/storage/runOwnership';
 import { inRunSession, noLaterTurn } from '@agent/runtime/RunCall';
-import { decisionOf } from '@agent/runtime/requests';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
@@ -33,7 +32,6 @@ import {
   generateRunId,
   SKIPPED_RESULT_NAME,
 } from '@shared/schemas';
-import { attemptRequests, callRequestId } from '@shared/session/inFlight';
 import { childOf } from '@shared/session/runFacts';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
@@ -146,57 +144,34 @@ type ChildFiles = {
 };
 
 /**
- * One request shared by a script's `agent` calls and all its attempts
- * (attempt 0), read from the run's rows: the script's calls wait together
- * on the one that is open (`decisionOf`) and take the answer a person gave
- * it, one given while no process held the run included (the resume's
- * activation commits it); a stop or a resume cancels an open one, and the
- * next request takes the next ordinal through the call's requests.
+ * One request shared by a script's `agent` calls: the first call to ask
+ * opens it showing the script's source and calls, and every other call of
+ * the script takes its answer (`ScriptScope.shared`), for as long as the
+ * script runs here.
  */
 const scriptRequest = Effect.fn('AgentTool.scriptRequest')(function* (
   call: RunToolCall,
   script: ScriptScope,
   proposal: AgentProposalRequest,
 ) {
-  const { runId } = call.run;
-  const shared = {
-    responseId: call.responseId,
-    callId: script.callId,
-    attempt: 0,
-  };
-  const log = yield* SessionLog;
-  const from = log.now();
-  // The run's request rows alone, as a decision reads them.
-  const { requests } = yield* log.runRows(runId, 'requests');
-  const { raised, last } = attemptRequests(requests, shared);
-  if (last !== null) {
-    const { decided } = last.request;
-    if (decided === null) return yield* decisionOf(runId, last.requestId, from);
-    if (decided.decision.action !== 'cancel') return decided.decision;
-  }
   const calls = yield* script.calls;
-  return yield* call.requests
-    .open(
-      {
-        kind: 'proposal',
-        data: {
-          ...proposal,
-          script: {
-            title: script.title,
-            source: script.source,
-            calls: calls.map(({ toolName, input }) => ({
-              toolName,
-              // A tool the preview does not know shows its arguments.
-              preview:
-                deriveToolInputPreview(toolName, input) ||
-                truncateWithEllipsis(JSON.stringify(input) ?? '', 200),
-            })),
-          },
-        },
+  return yield* call.requests.open({
+    kind: 'proposal',
+    data: {
+      ...proposal,
+      script: {
+        title: script.title,
+        source: script.source,
+        calls: calls.map(({ toolName, input }) => ({
+          toolName,
+          // A tool the preview does not know shows its arguments.
+          preview:
+            deriveToolInputPreview(toolName, input) ||
+            truncateWithEllipsis(JSON.stringify(input) ?? '', 200),
+        })),
       },
-      { requestId: callRequestId(shared, raised + 1) },
-    )
-    .pipe(Effect.map(({ decision }) => decision));
+    },
+  });
 });
 
 /** What an ended child becomes for its call: the report its end stored,

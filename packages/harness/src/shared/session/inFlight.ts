@@ -18,7 +18,6 @@ import type {
 import { Result } from 'effect';
 
 import type { ModelOrigin, RemoteOperation } from '@texra-ai/llm';
-import type { RunRowState } from './runRowsShape';
 import type { HistoryMessage } from './historyTurns';
 import type { RowRejection, RunState } from './runState';
 
@@ -75,89 +74,6 @@ export type PendingCall = {
 /** The attempt a call's rows started: 0 before any started. */
 export const attemptOf = (status: CallStatus): number =>
   status.kind === 'issued' ? 0 : status.attempt;
-
-/** A call's attempt; 0 holds what its attempts share (a script's `agent` ask). */
-export type CallAttempt = Pick<
-  ToolResultPayload,
-  'responseId' | 'callId' | 'attempt'
->;
-
-/** The id of the `ordinal`-th request (from 1) `at` raises: derived, never
- *  drawn, so a call's requests are found from its rows. */
-export const callRequestId = (at: CallAttempt, ordinal: number): string =>
-  `${at.responseId}/${at.callId}:${at.attempt}:${ordinal}`;
-
-/** What one attempt asked: `raised` requests (ordinals 1..raised), and the
- *  `last` of them. A request is asked once: one a stop or a resume
- *  cancelled is asked again under the next ordinal. */
-export interface AttemptRequests {
-  readonly raised: number;
-  readonly last: {
-    readonly requestId: string;
-    readonly request: RunRowState['requests'][string];
-  } | null;
-}
-
-/** The attempt a call runs at and what it asked; `answer`, the last
- *  request when a person answered it while no process held the run, which
- *  the attempt takes when it asks the same again. */
-type ResumedAttempt = AttemptRequests & {
-  readonly attempt: number;
-  readonly answer: AttemptRequests['last'];
-};
-
-/** What `at` has asked, read off the run's `requests` by derived id. */
-export function attemptRequests(
-  requests: RunRowState['requests'],
-  at: CallAttempt,
-): AttemptRequests {
-  let last: AttemptRequests['last'] = null;
-  for (let raised = 0; ; raised += 1) {
-    const requestId = callRequestId(at, raised + 1);
-    const request = requests[requestId];
-    if (request === undefined) return { raised, last };
-    last = { requestId, request };
-  }
-}
-
-/** The attempt a resume runs an unfinished call at, or null for one it
- *  does not run again. An unstarted body runs at its first attempt, and a
- *  started one whose last request no asker read an answer to was waiting on
- *  it, so it runs again from its start and asks again. Such a request is
- *  open, cancelled when its run stopped or resumed, or answered after the
- *  run's latest activation: a person's answer to a run no process held,
- *  which that activation commits behind its `run.activate` (an asker that
- *  was waiting read its decision before any later activation). Any other
- *  started body may have run: null, and the call settles as outcome
- *  unknown. */
-export function resumedAttempt(
-  state: {
-    readonly requests: RunRowState['requests'];
-    readonly activatedAt: number | null;
-  },
-  at: Omit<CallAttempt, 'attempt'>,
-  status: Exclude<CallStatus, { kind: 'finished' }>,
-): ResumedAttempt | null {
-  const asked = (attempt: number) => {
-    const requests = attemptRequests(state.requests, { ...at, attempt });
-    const decided = requests.last?.request.decided ?? null;
-    const unread =
-      decided !== null &&
-      decided.decision.action !== 'cancel' &&
-      state.activatedAt !== null &&
-      decided.at > state.activatedAt;
-    return { attempt, answer: unread ? requests.last : null, ...requests };
-  };
-  if (status.kind === 'issued') return asked(1);
-  const started = asked(status.attempt);
-  const decision = started.last?.request.decided?.decision ?? null;
-  const waiting =
-    started.last !== null &&
-    (decision === null ||
-      decision.action === 'cancel' ||
-      started.answer !== null);
-  return waiting ? started : null;
-}
 
 /** A response whose calls are not yet all finished and delivered. */
 export type PendingResponse = {

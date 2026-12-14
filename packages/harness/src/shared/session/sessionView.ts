@@ -14,10 +14,9 @@ import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
   RunIdSchema,
-  AnsweredBySchema,
   CommitOrdinalSchema,
   ContextStateDataSchema,
-  RequestPayloadSchema,
+  PendingRequestSchema,
   RunActionSchema,
   RunEndSchema,
   RunIdentitySchema,
@@ -358,16 +357,6 @@ export function acceptsFollowUp(run: RunView): boolean {
   return run.identity.kind === 'agent' && !run.program && hasSavedSteps(run);
 }
 
-/** A pending request: which run asks, the payload the UI shows and who
- *  answers it. The list is a set keyed by `requestId`: opened without
- *  decided. */
-const PendingRequestSchema = Schema.Struct({
-  runId: RunIdSchema,
-  requestId: Schema.String,
-  payload: RequestPayloadSchema,
-  answeredBy: AnsweredBySchema,
-});
-
 /** One session's view at one moment: its runs and requests. */
 export const SessionViewSchema = Schema.Struct({
   runs: Schema.ReadonlyMap(RunIdSchema, RunViewSchema),
@@ -388,13 +377,15 @@ export const SessionViewSchema = Schema.Struct({
     running: NonNegativeIntSchema,
     waiting: NonNegativeIntSchema,
   }),
+  /** The requests the runs held here wait on a person for, as the process
+   *  that runs them lists them (the `local` input). */
   requests: Schema.Array(PendingRequestSchema),
 });
 /** One published level of the session's view: an immutable value. */
 export type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
 /** A request a run waits on a person for, as `SessionView` lists it:
  *  which run asks, the request's id, and its payload (`payload.kind` is
- *  what is asked: a command, an edit, a plan, a retry, a question). */
+ *  what is asked: a command, an edit, a plan, a question). */
 export type PendingRequest = SessionView['requests'][number];
 
 /** The run under `id`, which the view holds: an id in `order` or a run's

@@ -65,11 +65,7 @@ import {
   type CellError,
   type RunCell,
 } from '@shared/session/runHistory';
-import {
-  decisionRows,
-  isResuming,
-  type RunState,
-} from '@shared/session/runState';
+import { isResuming, type RunState } from '@shared/session/runState';
 import { skillActivationText } from '@skills/runtimeSkills';
 import { sentDefinitions } from '@tools/catalogEntries';
 import { sha256 } from '@utils/core/idHash';
@@ -120,7 +116,7 @@ const turnResponse = ({ handedDown, answer }: RunState): string => {
 };
 
 /** What a resume's activation rows read of the session. */
-type ActivationServices = SessionLog | Approvals | RunRegistry;
+type ActivationServices = SessionLog | Approvals;
 
 /** Why a run its rows never opened cannot be continued. */
 const NOT_RESUMABLE_MESSAGE =
@@ -264,7 +260,6 @@ export const openToolUse = Effect.fn('toolUse.open')(
         SessionLog,
         Approvals,
       )(yield* Effect.context<ActivationServices>());
-      const runs = yield* RunRegistry;
       const activation = Effect.fn('activation')(function* (
         state: RunState | null,
       ) {
@@ -276,17 +271,9 @@ export const openToolUse = Effect.fn('toolUse.open')(
           yield* ScopedRef.get(run.model),
         );
         if (refused !== null) return yield* refused;
-        const rows = yield* activationRows(runId, run.config).pipe(
+        return yield* activationRows(runId, run.config).pipe(
           Effect.provide(owners),
         );
-        // Each answer a person gave while no process held the run, for a
-        // request still open: after the `run.activate`, so the call that
-        // asked reads it as not yet seen and takes it (`resumedAttempt`).
-        const answered = [...runs.takeAnswers(runId)].flatMap(
-          ([requestId, decision]) =>
-            decisionRows(runId, state.requests, requestId, decision),
-        );
-        return [...rows, ...answered];
       });
       // A resume enters with its activation, with no alongside: its held
       // trace publishes once the activation commits.

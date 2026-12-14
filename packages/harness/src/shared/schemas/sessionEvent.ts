@@ -30,11 +30,6 @@ import {
   RunStopReasonSchema,
 } from './runRecords';
 import { FollowUpDispositionSchema, FollowUpRequestSchema } from './followUp';
-import {
-  AnsweredBySchema,
-  RequestPayloadSchema,
-  RequestDecisionSchema,
-} from './request';
 import { RunIdentitySchema } from './runIdentity';
 import { RunBindingSchema } from './runInput';
 import { TokenUsageStatsSchema, type TokenUsageStats } from './usage';
@@ -272,22 +267,6 @@ const DisplayRowDraftSchema = Schema.Union([
     followUpId: Schema.NonEmptyString,
     disposition: FollowUpDispositionSchema,
   }),
-  /** A run asking a person: what the UI shows, never host handles, and
-   *  who answers it (`answeredBy`). Pending is opened without decided. */
-  durable('request.opened', {
-    requestId: Schema.NonEmptyString,
-    payload: RequestPayloadSchema,
-    answeredBy: AnsweredBySchema,
-  }),
-  /**
-   * The answer, whatever surface gave it and whatever its provenance. The
-   * decision is the durable recovery fact, never a snapshot alone, and an
-   * automatic close names its cause here.
-   */
-  durable('request.decided', {
-    requestId: Schema.NonEmptyString,
-    decision: RequestDecisionSchema,
-  }),
   durable('approval.policy', { snapshot: ApprovalGrantsSchema }),
   /**
    * The loop's position: `at`, and its coordinates. The one run-history row
@@ -419,8 +398,6 @@ export function edgesOf(draft: SessionRowDraft | SessionRow): AggregateEdges {
     case 'run.description':
     case 'followup.queued':
     case 'followup.consumed':
-    case 'request.opened':
-    case 'request.decided':
     case 'approval.policy':
     case 'run.position':
     case 'log':
@@ -452,8 +429,8 @@ export function edgesOf(draft: SessionRowDraft | SessionRow): AggregateEdges {
  * cold read delivers nothing but those newest rows, so every fact the view
  * shows from a listed row must be the newest row of some key:
  *
- * - a request and a queued follow-up are keys of their own, by id
- *   ({@link pendingKeyOf}): one closing never hides another still open;
+ * - a queued follow-up is a key of its own, by id ({@link pendingKeyOf}):
+ *   one closing never hides another still open;
  * - a `run.position` is keyed by where it stands (`at`): the newest wait is
  *   the point a fork cuts at and the newest turn start times the turn, and
  *   neither is the newest position once a later turn runs;
@@ -477,18 +454,14 @@ export function listingKeyOf(event: SessionRow): string | null {
 }
 
 /**
- * The listing key of an open request or a queued follow-up, and whether
- * the row opens it: the store drops the key when its pair closes it.
+ * The listing key of a queued follow-up, and whether the row opens it: the
+ * store drops the key when its pair closes it.
  */
 export function pendingKeyOf(
   event: SessionRow,
 ): { readonly key: string; readonly open: boolean } | null {
-  const open =
-    event.type === 'request.opened' || event.type === 'followup.queued';
+  const open = event.type === 'followup.queued';
   switch (event.type) {
-    case 'request.opened':
-    case 'request.decided':
-      return { key: `request/${event.requestId}`, open };
     case 'followup.queued':
     case 'followup.consumed':
       return { key: `followup/${event.followUpId}`, open };

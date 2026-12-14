@@ -6,7 +6,7 @@ A run's state in [`@texra-ai/worldline`](./harness/) is the reduction of the app
 
 ### Attaching an approval handler and resuming interrupted runs
 
-Attach a [`SessionHost`](./harness/#sessionhost) with [`session.attach({ approve })`](./harness/#session) to answer pending requests (`bash`, `toolEdit`, `pluginTrust`, `proposal`, `planApproval`, `retry`, `userQuestion`: a closed set; a plugin opens none of its own), and call [`session.resume(runId)`](./harness/#session) to continue an interrupted run (see [`04-approvals-and-requests.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts) and [`05-durable-resume-and-fork.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts)):
+Attach a [`SessionHost`](./harness/#sessionhost) with [`session.attach({ approve })`](./harness/#session) to answer pending requests (`bash`, `toolEdit`, `pluginTrust`, `proposal`, `planApproval`, `userQuestion`: a closed set; a plugin opens none of its own), and call [`session.resume(runId)`](./harness/#session) to continue an interrupted run (see [`04-approvals-and-requests.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts) and [`05-durable-resume-and-fork.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts)):
 
 ```ts
 import { Effect } from 'effect';
@@ -23,9 +23,6 @@ const resumeInterruptedRuns = Effect.gen(function* () {
   yield* session.attach({
     approve: (request: PendingRequest) =>
       Effect.sync(() => {
-        if (request.payload.kind === 'retry') {
-          return { action: 'retry' as const };
-        }
         if (request.payload.kind === 'bash') {
           return { action: 'approve' as const };
         }
@@ -60,7 +57,7 @@ const manageRun = Effect.gen(function* () {
     text: 'Check Lemma 2 and update the appendix.',
   });
 
-  // Answer a pending request by id:
+  // Answer a pending request by id, while the process that runs it waits:
   yield* session.request({
     kind: 'request.decide',
     runId: run.runId,
@@ -103,22 +100,27 @@ Each project store is locked exclusively by the process that opened it for the l
 - When a process terminates unexpectedly, its SQLite lock is released. The next session that opens the store marks unfinished runs with no active owner as interrupted in [`SessionView`](./harness/schemas#sessionview), allowing `session.resume(runId)` to continue them.
 - `sessions.close(roots)` interrupts the session's runs and waits up to `SESSION_CLOSE_DEADLINE_MS` for them, writing nothing for them: each is left as its rows stand and reads as interrupted, resumable, at the next open, as after a crash. Runs still live past the deadline are reported in `abandoned`.
 
-## Write points (`W1`–`W7`)
+## Write points (`W1`–`W6`)
 
 The run loop commits a row before each step that depends on it. These are the
-seven write points of the [spec](https://github.com/LionSR/TeXRA/blob/main/packages/harness/docs/spec.md)
+six write points of the [spec](https://github.com/LionSR/TeXRA/blob/main/packages/harness/docs/spec.md)
 (section 4), along with the recovery behavior if the process stops immediately
 after each one (section 9):
 
-| Write point                         | Committed row(s)                                                                                                                    | Recovery behavior on resume                                                                                                                                                                                                                                                                         |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **W1 — Request context**            | `context.blob` rows before the request leaves the process; `model.message` (`accepted`) before accepted background work is observed | The turn has no recorded outcome, so it is sent again. An operation the provider accepted is observed rather than resubmitted.                                                                                                                                                                      |
-| **W2 — Model response**             | `model.message` (`response`)                                                                                                        | Reuses the committed response; the model is not called again for it.                                                                                                                                                                                                                                |
-| **W3 — Tool intent**                | `tool.intent`, after pre-call hooks and the guard, before the body                                                                  | A call waiting on an unanswered request restarts and re-issues its request. Any other in-flight call is not run again: it settles with an unknown outcome, as in Codex and opencode, and the model decides.                                                                                         |
-| **W4 — Tool result**                | `tool.result`, before the delivery that continues the loop                                                                          | Reuses the result; the tool is not run again.                                                                                                                                                                                                                                                       |
-| **W5 — Position**                   | `run.position` at every wait and every halt                                                                                         | Continues from the recorded position. At a halt (`run.end`), a program's run remains finished (`resume` returns `finished`), whereas any other loop-driven run continues in a new activation.                                                                                                       |
-| **W6 — Operation retired**          | `model.message` (`retired`), when an accepted operation will not be observed again                                                  | The turn is sent anew instead of observing work that is gone.                                                                                                                                                                                                                                       |
-| **W7 — Request opened and decided** | `request.opened`, then one `request.decided`                                                                                        | On reactivation, any open request left behind by the previous process is cancelled, and the waiting call or turn asks again under a new ID. If a user answers an open request while no process owns the run, the answer resumes the run, commits the decision, and delivers it to the waiting call. |
+| Write point                | Committed row(s)                                                                                                                    | Recovery behavior on resume                                                                                                                                                                                                                                                |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **W1 — Request context**   | `context.blob` rows before the request leaves the process; `model.message` (`accepted`) before accepted background work is observed | The turn has no recorded outcome, so it is sent again. An operation the provider accepted is observed rather than resubmitted.                                                                                                                                             |
+| **W2 — Model response**    | `model.message` (`response`)                                                                                                        | Reuses the committed response; the model is not called again for it.                                                                                                                                                                                                       |
+| **W3 — Tool intent**       | `tool.intent`, after pre-call hooks and the guard, before the body                                                                  | An in-flight call is not run again, even one that was waiting on a request: it settles with an unknown outcome, as in Codex and opencode, and the model decides. A call of the response with no intent (one that was waiting for its approval) is reported as not started. |
+| **W4 — Tool result**       | `tool.result`, before the delivery that continues the loop                                                                          | Reuses the result; the tool is not run again.                                                                                                                                                                                                                              |
+| **W5 — Position**          | `run.position` at every wait and every halt                                                                                         | Continues from the recorded position. At a halt (`run.end`), a program's run remains finished (`resume` returns `finished`), whereas any other loop-driven run continues in a new activation.                                                                              |
+| **W6 — Operation retired** | `model.message` (`retired`), when an accepted operation will not be observed again                                                  | The turn is sent anew instead of observing work that is gone.                                                                                                                                                                                                              |
+
+### Approval requests
+
+- A pending request lives in the process that runs the call asking it, for as long as the call waits, as in Codex and opencode: it is listed in the session view (which every window attached to the background service receives) and nothing of it is written. Its outcome reaches the model as the call's result; a grant ("approve all in this task") stays durable as the run's `approval.policy` row.
+- A run that stops, or a process that exits, takes its waiting requests with it. After a restart the call that was waiting asks again only if it runs again: a call waiting for its approval before its body started is reported to the model as not started, and one waiting inside its body (an edit's review, a question, a plan) settles with an unknown outcome.
+- An answer to a request that does not wait in the running process (answered already, or of a run that is not running) is rejected with the reason.
 
 ### Model retries
 
@@ -140,7 +142,7 @@ after each one (section 9):
 | **I1** | **Outcome equivalence**: recovery from any commit point reaches the clean run's outcome, preserving committed answers, tool results, children, and context edits.                                                                                                             |
 | **I2** | **Single tool result**: a tool call with a committed `tool.result` is never executed a second time.                                                                                                                                                                           |
 | **I3** | **At most one response per model invocation**: recovery never appends a second `response` row to an invocation that already committed one.                                                                                                                                    |
-| **I4** | **Approval and uncertain side effects**: an approval-gated call never runs before its approval commits, and an interrupted call never re-runs unprompted.                                                                                                                     |
+| **I4** | **Approval and uncertain side effects**: an approval-gated call never runs before it is approved in the process that runs it, and an interrupted call never re-runs unprompted.                                                                                               |
 | **I5** | **Children end**: a child the crash left unfinished ends with an unknown outcome when its parent resumes; nothing launches it again for its call; every child receives a terminal row.                                                                                        |
 | **I6** | **At-most-once child delivery**: a child's result reaches each run it works for at most once; a result a recipient cannot take remains recorded in the child's run report.                                                                                                    |
 | **I7** | **Context edit and fork preservation**: committed compactions and forks recover with the exact message history they committed.                                                                                                                                                |

@@ -159,9 +159,7 @@ const trusted = Effect.fn('plugin_manager.trusted')(function* (
       `Trusting the native module of ${review.plugin} takes the user's own answer, and this run cannot ask them: ${answer.reason.replace(/\.$/, '')}. The user must enable ${review.plugin} themselves, outside this run.`,
     );
   const decision =
-    answer === 'present'
-      ? (yield* call.requests.open(payload)).decision
-      : answer;
+    answer === 'present' ? yield* call.requests.open(payload) : answer;
   if (decision.action === 'approve') return true;
   const copy = refusalCopy('Plugin change', decision);
   return yield* new ToolError(

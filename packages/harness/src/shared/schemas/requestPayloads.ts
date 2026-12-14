@@ -1,4 +1,4 @@
-import { Effect, Schema, Struct } from 'effect';
+import { Schema, Struct } from 'effect';
 
 import { Sha256Schema } from './identifiers';
 import { PlanSchema } from './plan';
@@ -10,17 +10,16 @@ import { LineChangesSchema } from './lineChanges';
 import { NonNegativeIntSchema } from './nonNegativeInt';
 
 // A request's payload is what it asks. Which run asks and under which id
-// are its row's (`request.opened`) and the view's pending request's.
+// are the view's pending request's.
 
+/** A tool's edit of one file, as its request lists it; its content (the
+ *  original and proposed text with their diff) is what `request.preview`
+ *  answers while the request waits. */
 export const ToolEditRequestSchema = Schema.Struct({
   path: Schema.String,
   relativePath: Schema.String,
   sourceTool: Schema.String,
   lineChanges: LineChangesSchema,
-  /** The address of the proposal's content (`ToolEditContent`: the
-   *  original and proposed text with their diff) in the session's blob
-   *  store, stored with the request's row; `request.preview` reads it. */
-  content: Sha256Schema,
 });
 /** A request to approve a tool's edit of one file. */
 export type ToolEditRequest = typeof ToolEditRequestSchema.Type;
@@ -39,10 +38,8 @@ const DiffHunkSchema = Schema.Struct({
  *  content a host shows beside the request's path and line counts, and
  *  the diff between them, computed once where the request is built: its
  *  hunks and the 0-based line of the proposed text a diff view reveals
- *  first (null when nothing changed). `request.preview` reads the stored
- *  proposal named by `ToolEditRequest.content` and renders a missing
- *  original file as empty text. The stored proposal distinguishes absence
- *  from an empty file so applying it detects concurrent creation. */
+ *  first (null when nothing changed). A missing original file reads as
+ *  empty text. `request.preview` answers it while the request waits. */
 export const ToolEditContentSchema = Schema.Struct({
   originalContent: Schema.String,
   proposedContent: Schema.String,
@@ -64,26 +61,6 @@ export function formatHunkLines(hunks: ToolEditContent['hunks']): string[] {
     ...hunk.lines,
   ]);
 }
-
-// Null records a missing file; an empty string records an existing empty one.
-// The preview wire contract renders either as empty text.
-const StoredToolEditContentSchema = ToolEditContentSchema.mapFields(
-  Struct.assign({ originalContent: Schema.NullOr(Schema.String) }),
-);
-
-/** Read the proposal named by a durable edit request. A missing or malformed
- *  blob is a corrupt store, never permission to use a recomputed proposal. */
-export const readToolEditContent = (
-  readBlobs: (
-    digests: readonly string[],
-  ) => Effect.Effect<(digest: string) => string, Error>,
-  address: ToolEditRequest['content'],
-): Effect.Effect<typeof StoredToolEditContentSchema.Type> =>
-  Effect.map(Effect.orDie(readBlobs([address])), (held) =>
-    Schema.decodeUnknownSync(
-      Schema.fromJsonString(StoredToolEditContentSchema),
-    )(held(address)),
-  );
 
 export const BashRequestSchema = Schema.Struct({
   command: Schema.String,

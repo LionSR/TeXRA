@@ -42,16 +42,9 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // ── fixtures: three projects, three folded views ────────────────────────────
 
-/** The fan-out with nothing waiting: the same replay minus the request. */
+/** The fan-out with nothing waiting: the same replay with no request. */
 function runningOnlyView(): SessionView {
-  const scenario = buildScenario();
-  return viewOf([
-    ...scenario.pending.filter(
-      (input) =>
-        !(input._tag === 'event' && input.event.type === 'request.opened'),
-    ),
-    local(ALL_RUNS),
-  ]);
+  return viewOf([...buildScenario().pending, local(ALL_RUNS)]);
 }
 
 /**
@@ -112,7 +105,11 @@ function withConversation(): SessionView {
       'since it blocks the resubmission.',
   });
   const chat = log.events.slice(before).map(tail);
-  return viewOf([...scenario.pending, ...chat, local(ALL_RUNS)]);
+  return viewOf([
+    ...scenario.pending,
+    ...chat,
+    local(ALL_RUNS, scenario.requests),
+  ]);
 }
 
 const display = (key: string, name: string): ProjectDisplay => ({

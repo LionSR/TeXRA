@@ -31,7 +31,6 @@ import {
   Approvals,
   type CellError,
   RunHistory,
-  unusableRows,
   SessionLog,
 } from '@shared/session/runHistory';
 import {
@@ -40,10 +39,7 @@ import {
 } from '@shared/session/runFacts';
 import { reportRecipients } from '@shared/session/runRowReads';
 import type { RunRows } from '@shared/session/runRowsShape';
-import {
-  cancelRequestRows,
-  type RunInputDraft,
-} from '@shared/session/runState';
+import type { RunInputDraft } from '@shared/session/runState';
 import type { Append, NonStateDraft } from '@shared/session/sessionEvents';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import { getRunRecords } from './runOwnership';
@@ -201,7 +197,7 @@ export interface RunEnding {
 type EndedRun = Omit<RunEnd, 'usage'> | null;
 
 /** What a run's end reads of its session. */
-type EndServices = SessionLog | Inbox | RunHistory;
+type EndServices = SessionLog | Inbox;
 
 /** What a run's end fails with: its rows' read or commit. */
 export type EndError = CellError | LogWriteError;
@@ -212,10 +208,7 @@ export const RUN_LIFECYCLE_CHANNEL = 'agentRunLifecycle';
 /** The caller's {@link EndServices}, for the end's transaction job. Picked
  *  when asked: the inbox's module and this one import each other. */
 const endServices = Effect.suspend(() =>
-  Effect.map(
-    Effect.context<EndServices>(),
-    Context.pick(SessionLog, Inbox, RunHistory),
-  ),
+  Effect.map(Effect.context<EndServices>(), Context.pick(SessionLog, Inbox)),
 );
 
 const endOf = (end: Omit<RunEnd, 'usage'>): Omit<RunEnd, 'usage'> => ({
@@ -298,14 +291,12 @@ export const lastReportRecipients = Effect.fn('lastReportRecipients')(
 
 /**
  * A run's end in a transaction's job (its `append`), decided from what it reads under the lock:
- * the requests it leaves open cancelled, a root's pending controls dropped
- * (its queued messages stay for its resume, and so does all of a child's
- * input), its `run.end`, its report with the delivery to the run it
- * works for ({@link replyDelivery}), and `leading` rows ahead of them (a stop's
- * `run.stop`, a process run's exit). A run never created has nothing to
- * end; one that ended in its current lifecycle keeps that end. A run whose
- * rows this build cannot load ends unloaded, with a warning, requests
- * uncancelled.
+ * a root's pending controls dropped (its queued messages stay for its
+ * resume, and so does all of a child's input), its `run.end`, its report
+ * with the delivery to the run it works for ({@link replyDelivery}), and
+ * `leading` rows ahead of them (a stop's `run.stop`, a process run's exit).
+ * A run never created has nothing to end; one that ended in its current
+ * lifecycle keeps that end.
  */
 const endIn = Effect.fn('endIn')(function* (
   append: Append,
@@ -353,23 +344,7 @@ const endIn = Effect.fn('endIn')(function* (
     end,
     ...report,
   ];
-  const cell = yield* Effect.result(
-    (yield* RunHistory).open(runId, { within: append }),
-  );
-  if (Result.isSuccess(cell)) {
-    const cancels = cancelRequestRows(
-      runId,
-      yield* cell.success.current,
-      'The run ended.',
-    );
-    yield* cell.success.append(cancels, Effect.succeed(beside));
-  } else {
-    if (!unusableRows(cell.failure)) return yield* cell.failure;
-    yield* Effect.logWarning(
-      `Run ${runId} ends unloaded: ${cell.failure.message}`,
-    );
-    yield* append(beside);
-  }
+  yield* append(beside);
   return endOf(end);
 }, withLogChannel(RUN_LIFECYCLE_CHANNEL));
 

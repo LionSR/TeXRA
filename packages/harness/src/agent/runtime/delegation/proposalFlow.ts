@@ -23,12 +23,7 @@ import type {
   ProposalEdit,
   RequestDecision,
 } from '@shared/schemas';
-import type {
-  DatabaseAggregateClosed,
-  DatabaseReadFailed,
-  DatabaseWriteFailed,
-} from '@shared/session/database';
-import { Approvals, type RunHistoryRefused } from '@shared/session/runHistory';
+import { Approvals } from '@shared/session/runHistory';
 import { refusalResult } from '@tools/approval/refusalCopy';
 import { errorResult } from '@tools/core/result';
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
@@ -82,17 +77,11 @@ interface DelegationProposalDecision {
   readonly childApproval: DelegatedChildApproval;
 }
 
-type ProposalRequestError =
-  | DatabaseAggregateClosed
-  | DatabaseReadFailed
-  | DatabaseWriteFailed
-  | RunHistoryRefused;
-
 /** The key of the request the `agent` calls of one script share
  *  (`ScriptScope.shared`): the `ask` {@link decideDelegation} takes. */
-export const AgentRequest = Context.Service<
-  Deferred.Deferred<RequestDecision, ProposalRequestError>
->('@texra-ai/worldline/agent/AgentRequest');
+export const AgentRequest = Context.Service<Deferred.Deferred<RequestDecision>>(
+  '@texra-ai/worldline/agent/AgentRequest',
+);
 
 /** How a child records an approval the run's delegated-work grant gave. */
 const GRANTED_CHILD = {
@@ -108,12 +97,8 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
   function* (
     proposal: AgentProposalRequest,
     parent: RunToolCall,
-    ask?: Effect.Effect<RequestDecision, ProposalRequestError, SessionServices>,
-  ): Effect.fn.Return<
-    DelegationProposalDecision,
-    ProposalRequestError,
-    SessionServices
-  > {
+    ask?: Effect.Effect<RequestDecision, never, SessionServices>,
+  ): Effect.fn.Return<DelegationProposalDecision, never, SessionServices> {
     const { runId, config } = parent.run;
     const { hook } = parent;
     // The delegation of a program a plugin ships is approved unless a hook
@@ -136,15 +121,14 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
       const childApproval = granted ? GRANTED_CHILD[granted] : 'inherit';
       return { result: { action: 'approve' }, childApproval };
     }
-    // The script's shared request may answer from its recorded row.
+    // The script's calls share one request.
     if (ask !== undefined) {
       const result = yield* recordedDecision({ kind: 'proposal' }, yield* ask);
       return { result, childApproval: 'inherit' };
     }
 
     // A call made under a run opens its requests through the loop's door.
-    const { requests } = parent;
-    const { decision: result } = yield* requests.open({
+    const result = yield* parent.requests.open({
       kind: 'proposal',
       data: proposal,
     });
@@ -200,7 +184,7 @@ interface ApprovedDelegation {
 export const decideDelegation = Effect.fn('decideDelegation')(function* (
   parent: RunToolCall,
   proposal: AgentProposalRequest,
-  ask?: Effect.Effect<RequestDecision, ProposalRequestError, SessionServices>,
+  ask?: Effect.Effect<RequestDecision, never, SessionServices>,
 ) {
   const decision = yield* requestDelegationProposal(proposal, parent, ask);
   if (decision.childApproval !== 'inherit') {

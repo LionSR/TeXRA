@@ -24,7 +24,6 @@ import {
 import {
   applyRunRows,
   freshRunState,
-  cancelRequestRows,
   isRunStateRow,
   RunHistoryInconsistent,
   type RunHistoryDraft,
@@ -291,16 +290,7 @@ export function makeRunHistory(
     read(run, through),
   );
 
-  /**
-   * A resume's one transaction, over one read: the cancellation of every
-   * request a dead process left waiting on a person, so no surface outlives
-   * the process that asked and the call or turn that asked asks again, then
-   * the activation's rows. The cancellations come first: a decision before
-   * the activation is not one its owner was given. A request the
-   * activation's own rows decide (a person's answer held for this resume)
-   * is not cancelled: its decision lands behind the activation, for the
-   * owner it starts.
-   */
+  /** A resume's one transaction, over one read: the activation's rows. */
   const activate = <E>(
     run: RunId,
     activation: (
@@ -314,18 +304,7 @@ export function makeRunHistory(
             run,
             applyStored(null, yield* stored(run)),
           );
-          const opening = yield* activation(before);
-          const answered = new Set(
-            opening.flatMap((row) =>
-              row.type === 'request.decided' ? [row.requestId] : [],
-            ),
-          );
-          const cancels = cancelRequestRows(
-            run,
-            before,
-            'The process that asked exited.',
-          ).filter(({ requestId }) => !answered.has(requestId));
-          const rows: readonly SessionRowDraft[] = [...cancels, ...opening];
+          const rows = yield* activation(before);
           const written =
             rows.length === 0 ? [] : yield* runStateAppend(append)(rows);
           const history = written.filter(isRunStateRow);
@@ -370,13 +349,6 @@ export function makeRunHistory(
             within,
           ).pipe(Effect.tap(() => Effect.sync(() => (registration = none)))),
         ).pipe(Effect.uninterruptible),
-      refresh: SynchronizedRef.updateAndGetEffect(ref, () =>
-        Effect.flatMap(load(run), (state) =>
-          state === null
-            ? Effect.die(new Error(`Run ${run} lost its rows.`))
-            : Effect.succeed(state),
-        ),
-      ).pipe(Effect.uninterruptible),
     };
     return cell;
   });

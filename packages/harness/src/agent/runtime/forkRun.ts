@@ -47,18 +47,16 @@ import { ToolRegistry } from '@tools/toolTable';
 import { configRow, positionRow } from './loop/rows';
 import { addressedMessages } from './providerMessages';
 
-/** Whether nothing is in flight: no invocation, response or undecided
- *  request. A turn's beginning is quiet (its input is in,
- *  nothing answered it yet), so a child can be forked there. */
+/** Whether nothing is in flight: no invocation or response (a request
+ *  waits only inside a response's call). A turn's beginning is quiet (its
+ *  input is in, nothing answered it yet), so a child can be forked there. */
 const isQuiet = (state: RunState): boolean =>
-  state.accepted === null &&
-  state.pendingResponse === null &&
-  Object.values(state.requests).every((request) => request.decided !== null);
+  state.accepted === null && state.pendingResponse === null;
 
 /**
  * Whether the run stands at a finished position: at a turn boundary,
- * with no invocation (nor its retry), response (nor its calls) or undecided
- * request. A cut anywhere else would carry a result nobody produced.
+ * with no invocation or response (nor its calls). A cut anywhere else
+ * would carry a result nobody produced.
  */
 const isAtTurnBoundary = (state: RunState): boolean =>
   // Input taken for a turn that has not run (`turn.ready`) is inside it.

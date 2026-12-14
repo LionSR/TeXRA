@@ -23,6 +23,7 @@ import {
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
   replayInputs,
+  type LocalSnapshot,
   type RunId,
   type DisplayRow,
   type ExistenceReconciliation,
@@ -41,21 +42,24 @@ import { LISTED_KINDS } from './projections';
 
 /**
  * What this process knows that the events cannot say: the runs a launch
- * here holds (`runsHere`, written by the session's run registry). A level
- * in a `SubscriptionRef`, which replays its current value on subscribe, so
- * this reader loses nothing between a snapshot and its changes.
+ * here holds (`runsHere`, written by the session's run registry) and the
+ * requests they wait on a person for (`requests`, written by the session's
+ * approvals). A level in a `SubscriptionRef`, which replays its current
+ * value on subscribe, so this reader loses nothing between a snapshot and
+ * its changes.
  */
 export class LocalRuntimeSource extends Context.Service<
   LocalRuntimeSource,
   {
-    readonly ref: SubscriptionRef.SubscriptionRef<readonly RunId[]>;
+    readonly ref: SubscriptionRef.SubscriptionRef<LocalSnapshot>;
   }
 >()('@texra-ai/worldline/session/LocalRuntimeSource') {
   static readonly layer = Layer.effect(
     LocalRuntimeSource,
-    Effect.map(SubscriptionRef.make<readonly RunId[]>([]), (ref) => ({
-      ref,
-    })),
+    Effect.map(
+      SubscriptionRef.make<LocalSnapshot>({ runsHere: [], requests: [] }),
+      (ref) => ({ ref }),
+    ),
   );
 }
 
@@ -146,7 +150,7 @@ const requiredRead = <A>(
 export const readReplay = Effect.fnUntraced(function* (
   log: Context.Service.Shape<typeof Database>,
   read: {
-    readonly runsHere: readonly RunId[];
+    readonly local: LocalSnapshot;
     readonly subscriptions: readonly TranscriptSubscription[];
   },
 ) {
@@ -171,9 +175,9 @@ export const sessionInputsLayer = Layer.effect(
             const batches = yield* events.subscribe;
             const head = events.head();
             const anchor = fromCommit === 0 ? head : fromCommit;
-            const initiallyHere = yield* SubscriptionRef.get(local.ref);
+            const initially = yield* SubscriptionRef.get(local.ref);
             const replay = yield* readReplay(log, {
-              runsHere: initiallyHere,
+              local: initially,
               subscriptions: aggregates,
             });
             const subscribed = new Set(aggregates.map(({ id }) => id));
@@ -202,7 +206,7 @@ export const sessionInputsLayer = Layer.effect(
                   cursor: anchor,
                   first: true,
                   text: new Map() as InflightText,
-                  runsHere: initiallyHere,
+                  local: initially,
                   // Every aggregate this view was handed a row of.
                   shown: new Set(
                     replay.flatMap((input) =>
@@ -214,7 +218,7 @@ export const sessionInputsLayer = Layer.effect(
                   // Text first, then the batches: a row committed before a
                   // chunk was published before the chunk reached the text.
                   const nextText = yield* SubscriptionRef.get(text.ref);
-                  const runsHere = yield* SubscriptionRef.get(local.ref);
+                  const here = yield* SubscriptionRef.get(local.ref);
                   const from = previous.first
                     ? Math.max(anchor, head)
                     : previous.cursor;
@@ -282,11 +286,11 @@ export const sessionInputsLayer = Layer.effect(
                   // The snapshot was read before the rows: it goes before
                   // them, as in the replay.
                   const changed: SessionViewInput[] = isDeepStrictEqual(
-                    previous.runsHere,
-                    runsHere,
+                    previous.local,
+                    here,
                   )
                     ? []
-                    : [{ _tag: 'local', runsHere }];
+                    : [{ _tag: 'local', ...here }];
                   const inputs: SessionViewInput[] = textChunks(
                     previous.text,
                     nextText,
@@ -318,7 +322,7 @@ export const sessionInputsLayer = Layer.effect(
                       cursor,
                       first: false,
                       text: nextText,
-                      runsHere,
+                      local: here,
                       shown: previous.shown,
                     },
                     batch.length === 0 ? [] : [batch],

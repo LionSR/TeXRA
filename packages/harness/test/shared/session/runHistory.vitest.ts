@@ -39,19 +39,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     });
     const refusalOf = (error: unknown): RunHistoryRefused | null =>
       error instanceof RunHistoryRefused ? error : null;
-    /** The approval a barrier call waits on. */
-    const approvalRequested: RunHistoryDraft = {
-      type: 'request.opened',
-      aggregateId: AGGREGATE,
-      requestId: 'req-1',
-      payload: {
-        kind: 'bash',
-        data: {
-          command: 'ls',
-        },
-      },
-      answeredBy: 'bash',
-    };
     /** The batches of one turn, in order, up to and excluding the delivery. */
     const openTurn = (cell: RunCell) =>
       Effect.gen(function* () {
@@ -117,8 +104,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             .pipe(Effect.flip);
           expect(refusalOf(orphanGroup)?.reason).toBe('unprepared-history');
           expect(yield* committed).toBe(written);
-          state = yield* cell.append([approvalRequested]);
-          expect(state.requests['req-1']?.decided).toBeNull();
           expect(state.pendingResponse?.records['call-a']?.status).toEqual({
             kind: 'started',
             attempt: 1,

@@ -10,8 +10,8 @@
  *
  * - `listing`: per aggregate and listing key (`listingKeyOf`), the newest
  *   row: what a cold listing delivers, and what a run's record is read from
- *   (`READ_RUN_RECORD`); the key of an open request or a queued follow-up
- *   is deleted when its pair closes it.
+ *   (`READ_RUN_RECORD`); the key of a queued follow-up is deleted when its
+ *   pair closes it.
  * - `usage`: each run's spend, summed by `sumUsageStats` over its priced
  *   rows: a `model.message` response or failure, a `context.edit` summary
  *   and a model's `run.description` label (a run with a run history stores
@@ -108,14 +108,16 @@ const PROJECTORS = {
   listing: {
     // v3: a `run.position` is listed by where it stands (`listingKeyOf`).
     // v4: a row a catch-up cannot read is skipped, never listed.
-    version: 4,
+    // v5: requests are not rows, so a request an earlier build left open
+    // is listed no more.
+    version: 5,
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
     prior: null,
     table: 'listing_entry',
     // Every input has a listing key (`inputs`); the row that closes a
-    // request or a follow-up drops its key.
+    // follow-up drops its key.
     project: (event) => {
       const key = listingKeyOf(event);
       if (key === null) return [];

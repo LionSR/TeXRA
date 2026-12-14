@@ -360,38 +360,31 @@ function buildDiffHunks(oldText: string, newText: string): DiffHunks
 ## CallRequests
 
 The requests one tool call raises, opened through its run's loop, each
-under an id its attempt derives. A request still open when its run
-stops is cancelled, and the resumed call asks again under a new id. One a
-person answers while no process holds the run resumes the run, and the
-call takes that answer when it asks the same thing again.
+under an id the call derives (`<responseId>/<callId>:<n>`). A request
+waits in the session's memory, is listed only while its call waits, and
+leaves with it: nothing answers it once the call stops waiting, and an
+answer for it then is rejected.
 
 ```ts
 interface CallRequests {
-  /** Open the request and wait for its decision. The returned payload is
-   *  the request as it opened.
-   *  `blobs` are the strings the payload names by address, stored with its
-   *  row. `operation` is what a command (`bash`) asks permission for: the
-   *  shell's (`'bash'`, which the run's command grant answers) or another
-   *  tool's call (`'call'`, which only the delegated-work grant answers).
-   *  An edit, a plan, a proposal or a plugin's trust asks about its own
-   *  kind (`operationOf`); with the call's hooks, the operation decides who
-   *  answers the request, and a request about none is a person's.
-   *  `requestId` is the id a script's calls share for the one request they
-   *  ask together; every other request opens under the attempt's next. */
+  /** Open the request and wait for its decision. It waits in the session's
+   *  memory and writes nothing: its outcome reaches the model as the
+   *  call's result.
+   *  `preview` is what `request.preview` shows of it: a tool edit's
+   *  content. `operation` is what a command (`bash`) asks permission for:
+   *  the shell's (`'bash'`, which the run's command grant answers) or
+   *  another tool's call (`'call'`, which only the delegated-work grant
+   *  answers). An edit, a plan, a proposal or a plugin's trust asks about
+   *  its own kind (`operationOf`); with the call's hooks, the operation
+   *  decides who answers the request, and a request about none is a
+   *  person's. */
   readonly open: <P extends RequestPayload>(
     payload: P,
     opening?: {
-      readonly blobs?: readonly DraftBlob[];
+      readonly preview?: ToolEditContent;
       readonly operation?: 'bash' | 'call';
-      readonly requestId?: string;
     },
-  ) => Effect.Effect<
-    {
-      readonly payload: Extract<RequestPayload, { kind: P['kind'] }>;
-      readonly decision: DecisionOf<P['kind']>;
-    },
-    DatabaseAggregateClosed | CellError
-  >;
+  ) => Effect.Effect<DecisionOf<P['kind']>>;
   /** Show the person something on the session's host (a file opened
    *  beside what they are looking at, a notice), answered by nothing. */
   readonly present: <K extends RuntimePresentationEvent>(
@@ -1634,16 +1627,15 @@ function reportDiffTimeout(
 ## requestToolEditApproval
 
 Ask the person for an edit when the session's policy, given what the
-call's hooks said, asks: a `request.opened` on the run
-that names the proposal's content (the original and proposed text with
-their diff) by its address in the session's blob store, stored with the
-row, so every process the request reaches shows the same diff
-(`request.preview`); answered by a surface's `request.decide`, or by the
-edit grant turned on meanwhile. An approve applies the file as the
-person left it: the approval's tool edit, else the proposal.
+call's hooks said, asks: a `toolEdit` request of the run whose preview
+is the proposal's content (the original and proposed text with their
+diff), which every surface reads through `request.preview`; answered by
+a surface's `request.decide`, or by the edit grant turned on meanwhile.
+An approve applies the file as the person left it: the approval's tool
+edit, else the proposal.
 
 ```ts
-const requestToolEditApproval: (request: ToolEditProposal) => Effect<ToolEditApprovalResult, CellError | DatabaseAggregateClosed, ToolContext>
+const requestToolEditApproval: (request: ToolEditProposal) => Effect<ToolEditApprovalResult, never, ToolContext>
 ```
 
 ## resolveToolPath

@@ -20,8 +20,8 @@ import { layer } from '@effect/vitest';
 import { Effect, Schema } from 'effect';
 import { assert, describe, expect } from 'vitest';
 
-import { decideRequest } from '@agent/runtime/requests';
 import { rootRun } from '@agent/runtime/rootLaunch';
+import { autoDecideRequests } from '@test/agent/progressTestUtils';
 import {
   generateRunId,
   RunIdSchema,
@@ -41,13 +41,8 @@ import { FakeHost, SessionGraph } from '@test/support/testKernel';
 const decodeRow = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
-      requestId: Schema.optional(Schema.String),
       payload: Schema.optional(
         Schema.Struct({
-          kind: Schema.optional(Schema.String),
-          data: Schema.optional(
-            Schema.Struct({ label: Schema.optional(Schema.String) }),
-          ),
           tools: Schema.optional(
             Schema.Array(Schema.Struct({ name: Schema.String })),
           ),
@@ -97,6 +92,12 @@ describe(
                 const { storage } = roots;
                 const session = yield* persistentTestSession();
                 const root: RunId = generateRunId();
+                // Every request is approved: the program's file is written
+                // with the file tool, an edit like any other, which this
+                // host's policy asks about.
+                const { opened } = yield* autoDecideRequests(session, () => ({
+                  action: 'approve',
+                }));
                 yield* rootRun({
                   runId: root,
                   config: validationConfig({
@@ -119,43 +120,6 @@ describe(
                         (row.type === 'run.end' && row.run === root),
                     ),
                   );
-                /** The request `runId` opened after `earlier` others, once
-                 *  it has, and its last so far. */
-                const requestOf = (runId: RunId, earlier = 0) =>
-                  Effect.gen(function* () {
-                    yield* untilStored(
-                      storage,
-                      (rows) =>
-                        rowsOf(rows, runId, 'request.opened').length >
-                          earlier ||
-                        rows.some(
-                          (row) => row.type === 'run.end' && row.run === root,
-                        ),
-                    );
-                    const opened = rowsOf(
-                      storedRows(storage),
-                      runId,
-                      'request.opened',
-                    );
-                    const request = opened[earlier];
-                    assert(
-                      request?.requestId !== undefined &&
-                        opened.length === earlier + 1,
-                      `request ${earlier + 1} of ${runId}`,
-                    );
-                    return { ...request, requestId: request.requestId };
-                  });
-                const approve = (runId: RunId, requestId: string) =>
-                  decideRequest(runId, requestId, { action: 'approve' }).pipe(
-                    Effect.provide(session),
-                  );
-
-                // The program's file is written with the file tool, an edit
-                // like any other, which this host's policy asks about.
-                const write = yield* requestOf(root);
-                expect(write.payload).toMatchObject({ kind: 'toolEdit' });
-                expect(yield* approve(root, write.requestId)).toBe(true);
-
                 yield* untilRow('run.end', (row) => row.run === root);
                 const rows = storedRows(storage);
                 // The script's `program('own:greet')` and the program's
@@ -167,10 +131,8 @@ describe(
                   )?.run,
                 );
                 expect(
-                  rowsOf(rows, root, 'request.opened').map(
-                    (row) => row.payload?.kind,
-                  ),
-                ).toStrictEqual(['toolEdit']);
+                  opened.map(({ runId, payload }) => [runId, payload.kind]),
+                ).toStrictEqual([[root, 'toolEdit']]);
 
                 // The program ran in its own run, offered its script, the
                 // script's own function and the two tools `uses` names, and

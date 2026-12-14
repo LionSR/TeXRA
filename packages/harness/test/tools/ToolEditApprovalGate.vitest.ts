@@ -18,7 +18,6 @@ import {
   WorkspaceFs,
 } from '@texra-ai/worldline/plugins';
 import { SessionRequests } from '@agent/runtime/requests';
-import { SessionLog } from '@shared/session/runHistory';
 import { seedEditedFiles } from '@test/support/runRecordSeeds';
 import {
   setTestApprovalPolicy,
@@ -92,7 +91,7 @@ const setUp = (
       runId,
       approvalPolicy,
       writes,
-      // The tool edits the run opened, as their rows reached the log.
+      // The tool edits the run asked, as the session view listed them.
       openedEdits: () =>
         decisions.opened.filter((event) => event.payload.kind === 'toolEdit'),
       // Seeds the file a tool edits: on disk for the edit flow's own read,
@@ -186,63 +185,44 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       }),
     );
 
-    it.effect(
-      "stores a pending edit's proposal with its request, where any process reads it",
-      () =>
-        Effect.gen(function* () {
-          // Left pending: the proposal must be readable while nothing but the
-          // rows holds it, as it is after the process that opened it is gone.
-          const editOpened = yield* Deferred.make<void>();
-          const { session, runId, inRun, openedEdits } = yield* setUp(() => {
-            Deferred.doneUnsafe(editOpened, Effect.void);
-            return null;
-          });
-          const request = yield* Effect.forkChild(
-            inRun(
-              requestToolEditApproval({
-                path: 'draft.txt',
-                originalContent: 'alpha\n',
-                proposedContent: 'beta\n',
-                sourceTool: 'write_file',
-              }),
-            ),
-          );
-          yield* Deferred.await(editOpened);
-          const opened = openedEdits()[0];
-          const address =
-            opened.payload.kind === 'toolEdit'
-              ? opened.payload.data.content
-              : undefined;
-          assert.ok(address, 'the request names its proposal by address');
-          const stored = (yield* Context.get(session, SessionLog).blobs([
-            address,
-          ]))(address);
-          const content: unknown = JSON.parse(stored);
-          assert.ok(typeof content === 'object' && content !== null);
-          assert.strictEqual(
-            Reflect.get(content, 'originalContent'),
-            'alpha\n',
-          );
-          assert.strictEqual(Reflect.get(content, 'proposedContent'), 'beta\n');
-          // The door a surface reads the diff through answers from the store,
-          // for a request its view lists: the log's tail above can see the
-          // row before the view applies it.
-          yield* Context.get(session, SessionLog).drained;
-          const { preview } = yield* Context.get(session, SessionRequests)
-            .request({
-              kind: 'request.preview',
-              runId,
-              requestId: opened.requestId,
-            })
-            .pipe(Effect.provide(session));
-          assert.deepStrictEqual(preview, content);
-          yield* decideRequest(
-            session,
-            { runId, requestId: opened.requestId },
-            { action: 'reject' },
-          );
-          assert.strictEqual((yield* Fiber.join(request)).action, 'reject');
-        }),
+    it.effect("answers a pending edit's preview while its request waits", () =>
+      Effect.gen(function* () {
+        // Left pending: a surface reads the diff through the session while
+        // the edit waits.
+        const editOpened = yield* Deferred.make<void>();
+        const { session, runId, inRun, openedEdits } = yield* setUp(() => {
+          Deferred.doneUnsafe(editOpened, Effect.void);
+          return null;
+        });
+        const request = yield* Effect.forkChild(
+          inRun(
+            requestToolEditApproval({
+              path: 'draft.txt',
+              originalContent: 'alpha\n',
+              proposedContent: 'beta\n',
+              sourceTool: 'write_file',
+            }),
+          ),
+        );
+        yield* Deferred.await(editOpened);
+        const opened = openedEdits()[0];
+        assert.ok(opened, 'the edit waits on a person');
+        const { preview } = yield* Context.get(session, SessionRequests)
+          .request({
+            kind: 'request.preview',
+            runId,
+            requestId: opened.requestId,
+          })
+          .pipe(Effect.provide(session));
+        assert.strictEqual(preview?.originalContent, 'alpha\n');
+        assert.strictEqual(preview?.proposedContent, 'beta\n');
+        yield* decideRequest(
+          session,
+          { runId, requestId: opened.requestId },
+          { action: 'reject' },
+        );
+        assert.strictEqual((yield* Fiber.join(request)).action, 'reject');
+      }),
     );
   },
 );

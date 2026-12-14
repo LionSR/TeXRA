@@ -30,6 +30,7 @@ import {
   sumUsageStats,
   type RunId,
   type SessionViewInput,
+  type LocalSnapshot,
   type ExistenceReconciliation,
   type DisplayRow,
   type TextChunk,
@@ -135,7 +136,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
     case 'chunk':
       return applyTextChunk(u, input);
     case 'local':
-      applyLocal(u, input.runsHere);
+      applyLocal(u, input);
       return true;
     case 'subscriptions':
       applySubscriptions(u, input.set);
@@ -207,7 +208,7 @@ function updateTotals(u: Update): void {
 
 /** What the updates keep for one run beside its `RunView`. */
 interface RunWork {
-  /** What the rows `runRows.ts` reads say about the run: `view.requests`,
+  /** What the rows `runRows.ts` reads say about the run:
    *  `RunView.queuedFollowUps` and `RunView.turn` are built from it. */
   rows: SharedRunRows;
   /** The run's record (`recordAfter`): its title, its attached parent and
@@ -441,8 +442,8 @@ function updateRun(u: Update, run: RunView): void {
   setRun(u, withTranscript(work, next, transcript));
 }
 
-/** A run waits on a request only while held here. Without a holder,
- *  nothing listens for an answer, and a resume can ask again. */
+/** A run waits on a request only while held here: the process that
+ *  holds it lists the requests its calls wait on. */
 function withAggregates(u: Update, run: RunView): RunView {
   const { view } = u;
   const waiting =
@@ -665,11 +666,8 @@ function applyRunEvent(
   }
 }
 
-/** One shared row, applied by `runRows.ts` and projected onto the session's
- *  containers and the run. `unresolved` is the partial read, not a defect: a
- *  cold listing delivers only the requests still open, so the opening a
- *  decision answers may never have reached this view. A replayed row is
- *  below its `latest` entry and never reaches here. */
+/** One shared row, applied by `runRows.ts` and projected onto the run. A
+ *  replayed row is below its `latest` entry and never reaches here. */
 function applyRowFacts(u: Update, run: RunView, event: SharedRunRow): RunView {
   const work = runWork(u, run.id);
   const before = work.rows;
@@ -681,18 +679,6 @@ function applyRowFacts(u: Update, run: RunView, event: SharedRunRow): RunView {
   const moved = verdict.rows;
   const after: SharedRunRows = { ...before, ...moved };
   work.rows = after;
-  // Only an accepted opening adds a request. Keep the order across runs
-  // and match a decision by both ids, without revisiting past decisions.
-  if (event.type === 'request.opened') {
-    const { requestId, payload, answeredBy } = event;
-    const pending = ownCopy(u.owned, u.view.requests, (open) => [...open]);
-    pending.push({ runId: run.id, requestId, payload, answeredBy });
-    u.view.requests = pending;
-  } else if (event.type === 'request.decided') {
-    u.view.requests = u.view.requests.filter(
-      (r) => r.runId !== run.id || r.requestId !== event.requestId,
-    );
-  }
   const queued =
     moved.followUps === undefined
       ? run
@@ -709,7 +695,7 @@ function applyRowFacts(u: Update, run: RunView, event: SharedRunRow): RunView {
     : { ...queued, turn: after.turn };
 }
 
-/** The run's untaken messages (not its own requests), as the view shows them. */
+/** The run's untaken messages (not its own controls), as the view shows them. */
 const queuedMessages = (rows: SharedRunRows): RunView['queuedFollowUps'] =>
   rows.followUps.filter(isMessage).map((f) => ({
     followUpId: f.followUpId,
@@ -846,9 +832,6 @@ function removeRun(u: Update, runId: RunId): boolean {
   u.affected.add(run.id);
   const aggregateId = run.id;
   view.transcriptSeq = without(u, view.transcriptSeq, aggregateId);
-  if (view.requests.some((r) => r.runId === run.id)) {
-    view.requests = view.requests.filter((r) => r.runId !== run.id);
-  }
   const parent =
     run.parentId === null ? undefined : view.runs.get(run.parentId);
   if (parent) {
@@ -864,13 +847,25 @@ function removeRun(u: Update, runId: RunId): boolean {
   return true;
 }
 
-/** Only a run that gained or lost its holder and its ancestors can change. */
-function applyLocal(u: Update, runsHere: readonly RunId[]): void {
+/** Only a run that gained or lost its holder or a waiting request, and its
+ *  ancestors, can change. */
+function applyLocal(u: Update, { runsHere, requests }: LocalSnapshot): void {
   const previous = u.state.runsHere;
   u.state.runsHere = new Set(runsHere);
-  for (const id of new Set([...previous, ...runsHere])) {
+  const asking = (list: SessionView['requests']) =>
+    list.map((request) => request.runId);
+  const askedBefore = asking(u.view.requests);
+  if (!Equal.equals(u.view.requests, requests)) u.view.requests = requests;
+  for (const id of new Set([
+    ...previous,
+    ...runsHere,
+    ...askedBefore,
+    ...asking(requests),
+  ])) {
     const run = u.view.runs.get(id);
-    if (run) updateRun(u, run);
+    if (!run) continue;
+    updateRun(u, run);
+    u.affected.add(id);
   }
 }
 

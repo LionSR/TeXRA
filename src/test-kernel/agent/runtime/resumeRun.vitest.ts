@@ -9,6 +9,9 @@
  * - input sent while a resume reads the run is lost or left unread;
  * - a host that cannot answer approval prompts has approval-gated tools
  *   offered to the run it resumed;
+ * - an answer to a request a dead process left (a window still showing its
+ *   prompt) is taken, or runs what it approved: the request went with that
+ *   process;
  * - a run another live process holds is resumed here, or the host
  *   rearranges itself before the refusal;
  * - a model switch asked of a run no process holds is refused instead of
@@ -23,7 +26,7 @@
  *   wrote it is still leaving, is answered with the ended activation and
  *   resumes nothing.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { layer } from '@effect/vitest';
@@ -189,7 +192,7 @@ describe(
         );
 
         it.effect(
-          "a person's answer to a request a dead process left resumes the run, and the call that asked takes it",
+          "a person's answer to a request a dead process left is rejected, and nothing runs on it",
           () =>
             Effect.gen(function* () {
               yield* setTestApprovalPolicy('ask');
@@ -198,20 +201,14 @@ describe(
               assert(workspace !== undefined);
               const effects = join(workspace, 'effects.log');
               // The run asks to run a command, and its process dies while
-              // the request waits.
+              // the request waits: the request went with it.
               const { runId, storage } = yield* approvalRunAfterCrash(
                 roots,
                 `echo ran >> ${effects}`,
               );
-              const requests = (type: string) =>
-                storedRows(storage)
-                  .filter((row) => row.run === runId && row.type === type)
-                  // cast: a request row's data names its request.
-                  .map((row) => JSON.parse(row.data) as { requestId: string });
-              const [asked] = requests('request.opened');
-              assert(asked !== undefined);
 
-              // A fresh process holds no run: the answer alone continues it.
+              // A fresh process holds no run: a window still showing the
+              // dead process's prompt answers nothing.
               const session = yield* persistentTestSession({
                 ...roots,
                 storage,
@@ -220,28 +217,16 @@ describe(
                 .request({
                   kind: 'request.decide',
                   runId,
-                  requestId: asked.requestId,
+                  requestId: 'asked-before-the-crash',
                   decision: { action: 'approve' },
                 })
-                .pipe(Effect.provide(session));
-              expect(answered).toEqual({ kind: 'done' });
-              yield* untilStored(storage, (rows) =>
-                rows.some(
-                  (row) => row.run === runId && row.type === 'tool.result',
-                ),
-              );
+                .pipe(Effect.provide(session), Effect.flip);
+              expect(answered.message).toContain('is not running');
               yield* Sessions.use((sessions) =>
                 sessions.close({ ...roots, storage }),
               );
-
-              // The command ran once on that answer: the request was never
-              // asked again, and its one decision is the person's.
-              expect(activations(storage, runId)).toBe(2);
-              expect(requests('request.opened')).toEqual([asked]);
-              expect(requests('request.decided')).toMatchObject([
-                { requestId: asked.requestId, decision: { action: 'approve' } },
-              ]);
-              expect(readFileSync(effects, 'utf8').trimEnd()).toBe('ran');
+              expect(activations(storage, runId)).toBe(1);
+              expect(existsSync(effects)).toBe(false);
             }),
         );
 
