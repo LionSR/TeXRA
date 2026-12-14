@@ -6,9 +6,9 @@ import { apiKeySecretName } from '@texra-ai/llm';
 import { selectAvailableDelegationModel } from '@agent/runtime/delegation/delegationAvailability';
 import { decideDelegation } from '@agent/runtime/delegation/proposalFlow';
 import { RunCall } from '@agent/runtime/RunCall';
-import { decideRequest } from '@agent/runtime/requests';
 import type { AgentProposalRequest } from '@shared/schemas';
-import { SessionLog } from '@shared/session/runHistory';
+import { SessionViewAccess } from '@shared/session/runHistory';
+import { decideRequest } from '@test/agent/progressTestUtils';
 import { ToolContext } from '@tools/core/ToolTypes';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import {
@@ -98,12 +98,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         yield* setTestApprovalPolicy('ask');
         const session = yield* isolatedTestSession();
         const runId = yield* publishTestRunStart(session);
-        const log = Context.get(session, SessionLog);
         const opened = yield* Effect.forkScoped(
           Stream.runHead(
             Stream.filter(
-              log.tail(log.now()),
-              (event) => event.type === 'request.opened',
+              Context.get(session, SessionViewAccess).changes,
+              (view) => view.requests.length > 0,
             ),
           ),
         );
@@ -132,14 +131,14 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ),
           ),
         );
-        const request = yield* Fiber.join(opened);
-        assert(
-          request._tag === 'Some' && request.value.type === 'request.opened',
-        );
-        yield* decideRequest(runId, request.value.requestId, {
+        const view = yield* Fiber.join(opened);
+        const request =
+          view._tag === 'Some' ? view.value.requests[0] : undefined;
+        assert(request !== undefined);
+        yield* decideRequest(session, request, {
           action: 'reject',
           feedback: 'Review the appendix first.',
-        }).pipe(Effect.provideContext(session));
+        });
 
         expect(yield* Fiber.join(decided)).toMatchObject({
           status: 'error',

@@ -92,9 +92,9 @@ interface AgentRuntimeEmitOptions {
 ## ApprovalHandler
 
 A host's answer to each request a run of the session waits on: an
-approval, a denial with its reason, or for a retry, `retry` or `cancel`.
-The session records it as the request's `request.decided`, through the
-same `request.decide` a {@link Session.request} sends. A handler that
+approval, or a denial with its reason. The session gives it to the
+waiting call through the same `request.decide` a {@link Session.request}
+sends. A handler that
 fails, throws, or answers with a decision the request's kind does not
 take is a denial, with the cause logged; it may take as long as it needs.
 
@@ -190,9 +190,9 @@ const HISTORY_TABLES: Readonly<{ model_calls: readonly ["position", "run_id", "i
 
 The host's presentation surface for a session: what a host
 can show or do on the runtime's behalf. It answers nothing. Every request a
-run makes of a person is a `request.opened` row the session view lists and a
-`request.decide` command a surface sends, so
-there is no queue behind this port and no method returns a decision.
+run makes of a person is one the session view lists and a `request.decide`
+command a surface sends, so there is no queue behind this port and no
+method returns a decision.
 
 ```ts
 interface HostInteractions {

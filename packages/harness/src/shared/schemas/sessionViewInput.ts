@@ -6,7 +6,8 @@
  */
 import { Schema } from 'effect';
 
-import { RunIdSchema, type RunId } from './identifiers';
+import { RunIdSchema } from './identifiers';
+import { PendingRequestSchema } from './request';
 import {
   CommitOrdinalSchema,
   DisplayRowSchema,
@@ -91,15 +92,26 @@ const ExistenceReconciliationSchema = Schema.Struct({
 export type ExistenceReconciliation =
   (typeof ExistenceReconciliationSchema)['Type'];
 
+/**
+ * What the process that runs a session knows that the rows cannot say: the
+ * runs a launch there holds, written by the session's run registry (a run
+ * that has not ended and is not among them is interrupted), and the
+ * requests their calls wait on a person for, written by the session's
+ * approvals. Neither is stored.
+ */
+const LocalInputSchema = Schema.TaggedStruct('local', {
+  runsHere: Schema.Array(RunIdSchema),
+  requests: Schema.Array(PendingRequestSchema),
+});
+/** The local snapshot ({@link LocalInputSchema}) without its tag. */
+export type LocalSnapshot = Omit<typeof LocalInputSchema.Type, '_tag'>;
+
 /** One input of the session view, as the reader orders them: what a frame
  *  carries across a wire. */
 export const SessionViewInputSchema = Schema.Union([
   EventInputSchema,
   TextChunkSchema,
-  /** What this process knows that the rows cannot say: the runs a launch
-   *  here holds, written by the session's run registry. A run that has not
-   *  ended and is not among them is interrupted. */
-  Schema.TaggedStruct('local', { runsHere: Schema.Array(RunIdSchema) }),
+  LocalInputSchema,
   Schema.TaggedStruct('subscriptions', {
     set: Schema.Array(TranscriptSubscriptionSchema),
   }),
@@ -125,7 +137,7 @@ export type SessionViewInput = typeof SessionViewInputSchema.Type;
  * reader and an exported trace both answer a subscribe with it.
  */
 export function replayInputs(read: {
-  readonly runsHere: readonly RunId[];
+  readonly local: Omit<Extract<SessionViewInput, { _tag: 'local' }>, '_tag'>;
   readonly listing: readonly DisplayRow[];
   readonly subscriptions: readonly TranscriptSubscription[];
   readonly aggregateRows: readonly DisplayRow[];
@@ -135,7 +147,7 @@ export function replayInputs(read: {
   >['existence'];
 }): SessionViewInput[] {
   return [
-    { _tag: 'local', runsHere: read.runsHere },
+    { _tag: 'local', ...read.local },
     ...read.listing.map((event) => ({
       _tag: 'event' as const,
       read: 'listing' as const,

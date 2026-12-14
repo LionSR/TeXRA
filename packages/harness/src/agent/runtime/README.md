@@ -101,10 +101,11 @@ file, so `npm run gate:docs` fails when one moves.
   [`childDelivery`](childDelivery.ts) (what a child's end delivers, typed)
   and [`deliveryEnvelope`](deliveryEnvelope.ts) (the one renderer of a
   delivery's XML envelope).
-- **Control**: [`runGrants`](runGrants.ts) (a run's grants);
-  [`requests`](requests.ts) (a run's questions to a person: opened through
-  its cell with the policy's answer, decided once, cancelled with the run's
-  end).
+- **Control**: [`runGrants`](runGrants.ts) (a run's grants, and the
+  requests waiting on a person here, held in memory and published to the
+  view); [`requests`](requests.ts) (a run's questions to a person: the
+  policy's answer as one opens, else a person's, decided once, gone with
+  the call that asked).
 - **Helper model**: [`helperModel`](helperModel.ts) (`helperCall`, the
   gated, priced and logged one-shot path through `ModelAccess`);
   [`helperModelName`](helperModelName.ts) (the configured helper model,

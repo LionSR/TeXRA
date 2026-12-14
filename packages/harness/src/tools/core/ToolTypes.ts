@@ -23,11 +23,9 @@ import type {
   DecisionOf,
   RunId,
   ToolDefinition,
+  ToolEditContent,
   ToolResult,
 } from '@shared/schemas';
-import type { DatabaseAggregateClosed } from '@shared/session/database';
-import type { DraftBlob } from '@shared/session/historyTurns';
-import type { CellError } from '@shared/session/runHistory';
 
 /**
  * The command a call runs, declared on the tool instead of asked about
@@ -154,31 +152,24 @@ export interface ITool<E = Error, R = never> {
  * call takes that answer when it asks the same thing again.
  */
 export interface CallRequests {
-  /** Open the request and wait for its decision. The returned payload is
-   *  the request as it opened.
-   *  `blobs` are the strings the payload names by address, stored with its
-   *  row. `operation` is what a command (`bash`) asks permission for: the
-   *  shell's (`'bash'`, which the run's command grant answers) or another
-   *  tool's call (`'call'`, which only the delegated-work grant answers).
-   *  An edit, a plan, a proposal or a plugin's trust asks about its own
-   *  kind (`operationOf`); with the call's hooks, the operation decides who
-   *  answers the request, and a request about none is a person's.
-   *  `requestId` is the id a script's calls share for the one request they
-   *  ask together; every other request opens under the attempt's next. */
+  /** Open the request and wait for its decision. It waits in the session's
+   *  memory and writes nothing: its outcome reaches the model as the
+   *  call's result.
+   *  `preview` is what `request.preview` shows of it: a tool edit's
+   *  content. `operation` is what a command (`bash`) asks permission for:
+   *  the shell's (`'bash'`, which the run's command grant answers) or
+   *  another tool's call (`'call'`, which only the delegated-work grant
+   *  answers). An edit, a plan, a proposal or a plugin's trust asks about
+   *  its own kind (`operationOf`); with the call's hooks, the operation
+   *  decides who answers the request, and a request about none is a
+   *  person's. */
   readonly open: <P extends RequestPayload>(
     payload: P,
     opening?: {
-      readonly blobs?: readonly DraftBlob[];
+      readonly preview?: ToolEditContent;
       readonly operation?: 'bash' | 'call';
-      readonly requestId?: string;
     },
-  ) => Effect.Effect<
-    {
-      readonly payload: Extract<RequestPayload, { kind: P['kind'] }>;
-      readonly decision: DecisionOf<P['kind']>;
-    },
-    DatabaseAggregateClosed | CellError
-  >;
+  ) => Effect.Effect<DecisionOf<P['kind']>>;
   /** Show the person something on the session's host (a file opened
    *  beside what they are looking at, a notice), answered by nothing. */
   readonly present: <K extends RuntimePresentationEvent>(

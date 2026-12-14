@@ -52,9 +52,9 @@
  *   interrupted, which an automatic resume carries on);
  * - a person is asked whether a command ran that the crash stopped before
  *   its body started (before its approval);
- * - approvals durable: a request a crash left pending stays offered after
- *   it (the next activation cancels it and its asker asks again), or a
- *   crash between an answer and the body it admits loses that answer;
+ * - a command a crash left waiting for its approval runs on a decision the
+ *   crash lost: an approval lives in the process that asked, so after the
+ *   crash the call asks again and runs only once approved again;
  * - an edit of a file the run read before the crash is refused after it as
  *   unread: what a run has read is a fact of its rows, not of the process
  *   that ran the read (#14479);
@@ -85,7 +85,7 @@ import { describe, expect } from 'vitest';
 import { Sessions } from '@texra-ai/worldline';
 import { resumeRun } from '@agent/runtime/resumeRun';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
-import { decideRequest, SessionRequests } from '@agent/runtime/requests';
+import { SessionRequests } from '@agent/runtime/requests';
 import { SessionRowSchema, type RunId } from '@shared/schemas';
 import {
   type DatabaseOpenFailed,
@@ -107,6 +107,7 @@ import {
   validationHost,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
+import { autoDecideRequests } from '@test/agent/progressTestUtils';
 import { linesOf } from '@test/support/fsTestUtils';
 import { runStart } from '@test/support/sessionRows';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
@@ -151,19 +152,6 @@ const policyOf = Schema.decodeUnknownSync(
 const invocationOf = Schema.decodeUnknownSync(
   Schema.Struct({
     invocation: Schema.Struct({ invocationId: Schema.String }),
-  }),
-);
-const decisionOf = Schema.decodeUnknownSync(
-  Schema.Struct({
-    requestId: Schema.String,
-    decision: Schema.Struct({ action: Schema.String }),
-  }),
-);
-const intentOf = Schema.decodeUnknownSync(
-  Schema.Struct({
-    origin: Schema.Struct({ responseId: Schema.optional(Schema.String) }),
-    callId: Schema.String,
-    attempt: Schema.Number,
   }),
 );
 const ownerOf = Schema.decodeUnknownSync(
@@ -319,23 +307,28 @@ const takeSnapshot = (roots: WorkspaceRoots, n: number): void => {
   }
 };
 
-/** Approve every request the runs open above commit `after`. */
-const approveAll = (session: Context.Context<SessionServices>, after = 0) =>
-  Stream.runForEach(
-    Context.get(session, SessionLog)
-      .tail(0)
-      .pipe(
-        Stream.filter(
-          (event) => event.type === 'request.opened' && event.commit > after,
-        ),
-      ),
-    (event) => {
-      if (event.type !== 'request.opened') return Effect.void;
-      return decideRequest(event.aggregateId, event.requestId, {
-        action: 'approve',
-      }).pipe(Effect.provide(session), Effect.ignore);
-    },
-  ).pipe(Effect.forkScoped);
+/** An approval the suite gave: the call it answered and the commit the
+ *  store held as it was given. */
+interface Approval {
+  readonly callId: string | undefined;
+  readonly commit: number;
+}
+
+/** A call's request ids are `<responseId>/<callId>:<n>`. */
+const callOfRequest = (requestId: string) =>
+  /^[^/]+\/(.+):\d+$/.exec(requestId)?.[1];
+
+/** Approve every request the session's runs wait on, recording each. */
+const approveAll = (session: Context.Context<SessionServices>) =>
+  Effect.gen(function* () {
+    const approvals: Approval[] = [];
+    const log = Context.get(session, SessionLog);
+    yield* autoDecideRequests(session, ({ requestId }) => {
+      approvals.push({ callId: callOfRequest(requestId), commit: log.now() });
+      return { action: 'approve' };
+    });
+    return approvals;
+  });
 
 /** Every row type: a run's rows are read whole. */
 const ALL_TYPES = SessionRowSchema.members.map(
@@ -525,6 +518,7 @@ function violations(
   root: string,
   expected: ReturnType<typeof outcome>,
   effects: readonly string[],
+  approvals: readonly Approval[],
 ): string[] {
   const key = (row: Row) =>
     `${row.run}/${String(payload(row).responseId)}/${String(payload(row).callId)}`;
@@ -555,28 +549,6 @@ function violations(
   const invocations = final
     .filter(isResponse)
     .map((row) => invocationOf(payload(row)).invocation.invocationId);
-  // A call's requests carry ids its attempt derives,
-  // `<responseId>/<callId>:<attempt>:<ordinal>`: the attempt is the id
-  // without its ordinal.
-  const requestIdOf = (row: Row) => String(json(row).requestId);
-  const attemptOfRequest = (requestId: string) =>
-    requestId.replace(/:\d+$/, '');
-  const callOfRequest = (requestId: string) =>
-    /^[^/]+\/(.+):\d+:\d+$/.exec(requestId)?.[1];
-  // Whatever was in flight at a crash counts as not done: a request the
-  // crash left pending is cancelled when the run is next activated, so no
-  // surface keeps offering it, and the call that asked asks again.
-  const decidedIn = (rows: readonly Row[], requestId: string) =>
-    rows.find(
-      (row) => row.type === 'request.decided' && requestIdOf(row) === requestId,
-    );
-  const pendingKept = prefix.filter(
-    (row) =>
-      row.type === 'request.opened' &&
-      decidedIn(prefix, requestIdOf(row)) === undefined &&
-      decidedIn(final, requestIdOf(row))?.data.includes('"action":"cancel"') !==
-        true,
-  );
   // An unfinished call never runs again, whatever a second run would have
   // returned: its outcome is unknown, and the model decides. A body that
   // starts again is a second intent of the call.
@@ -586,14 +558,8 @@ function violations(
       row.type === 'tool.intent' &&
       Number(payload(row).attempt) > 1,
   );
-  // A command runs only once a person approved it, before its result.
-  const approvals = final.flatMap((row) => {
-    if (row.type !== 'request.decided') return [];
-    const decided = decisionOf(json(row));
-    return decided.decision.action === 'approve'
-      ? [{ callId: callOfRequest(decided.requestId), commit: row.commit }]
-      : [];
-  });
+  // A command runs only once a person approved it in this process, before
+  // its result: an approval the crash cut off is not one.
   const unapproved = resumed.filter(
     (row) =>
       executedResult(row) &&
@@ -617,31 +583,19 @@ function violations(
   );
   const got = outcome(final, root);
   // A call of the root whose body the prefix started and never finished is
-  // not run again: it finishes as outcome unknown, and the model decides.
-  // What the conversation came to from there on is then the model's choice,
-  // not the clean pass's, so those fields are not compared. The exception
-  // is a body whose own request still stands (opened in the prefix and
-  // undecided there): its attempt re-enters that request and finishes.
+  // not run again, even one waiting on a person (an edit's review): it
+  // finishes as outcome unknown, and the model decides. What the
+  // conversation came to from there on is then the model's choice, not the
+  // clean pass's, so those fields are not compared.
   const isFinished = (callId: unknown) =>
     prefix.some(
       (row) => row.type === 'tool.result' && payload(row).callId === callId,
     );
-  const standing = (intent: Row) => {
-    const { origin, callId, attempt } = intentOf(payload(intent));
-    const own = `${origin.responseId ?? ''}/${callId}:${attempt}`;
-    return prefix.some(
-      (row) =>
-        row.type === 'request.opened' &&
-        attemptOfRequest(requestIdOf(row)) === own &&
-        decidedIn(prefix, requestIdOf(row)) === undefined,
-    );
-  };
   const cutShort = prefix.filter(
     (row) =>
       row.run === root &&
       row.type === 'tool.intent' &&
-      !isFinished(payload(row).callId) &&
-      !standing(row),
+      !isFinished(payload(row).callId),
   );
   const unknownOutcomes = cutShort.filter(
     (intent) =>
@@ -683,9 +637,6 @@ function violations(
       : 'an invocation was answered twice',
     reruns.length === 0 ? null : 'an unfinished call ran again',
     unapproved.length === 0 ? null : 'a command ran before its approval',
-    pendingKept.length === 0
-      ? null
-      : 'a request the crash left pending was not cancelled after it',
     relaunches.length === 0 ? null : 'a child launched again',
     children.every((child) =>
       final.some((row) => row.run === child.run && row.type === 'run.end'),
@@ -729,7 +680,7 @@ const cleanPass = (
           ),
           Effect.forkScoped,
         );
-        yield* approveAll(session);
+        const approvals = yield* approveAll(session);
         const run = yield* launch(session).pipe(Effect.forkChild);
         yield* steps(session);
         // Closed before the last commit is read, so what the close commits
@@ -742,19 +693,23 @@ const cleanPass = (
         );
         while (!commits.includes(last))
           yield* Effect.sleep(Duration.millis(10));
-        return [...new Set(commits)].filter((commit) => commit > 0);
+        return {
+          points: [...new Set(commits)].filter((commit) => commit > 0),
+          approvals,
+        };
       }),
     );
     const clean = join(roots.storage, 'clean.db');
     readStoreSnapshot(roots.storage, (db) => db.exec(`VACUUM INTO '${clean}'`));
-    return { points, clean };
+    return { ...points, clean };
   });
 
 /**
  * A crash after commit `n` of the clean store and its resume: a fresh
  * session over the truncated copy resumes `root` unless it had ended, and
  * `steps` play the user's part again. Resolves to the prefix's rows, the
- * resumed store's, and why the resume was refused or stalled, if it was.
+ * resumed store's, the approvals the resume gave, and why the resume was
+ * refused or stalled, if it was.
  */
 const resumeFrom = (
   roots: WorkspaceRoots,
@@ -783,40 +738,13 @@ const resumeFrom = (
     const effectsLog = join(workspaceOf(roots), 'effects.log');
     const effectsBefore = linesOf(effectsLog).length;
     const prefix = rowsOf(storage);
+    let approvals: readonly Approval[] = [];
     const refused = yield* Effect.scoped(
       Effect.gen(function* () {
         const session = yield* persistentTestSession({ ...roots, storage });
-        yield* approveAll(session, n);
-        // What the prefix left pending is answered once the resume has
-        // activated the request's run: a resume that retired it instead does
-        // so as it loads the run, so the answer then finds it cancelled.
-        const pending = prefix.filter(
-          (row) =>
-            row.type === 'request.opened' &&
-            !prefix.some(
-              (decided) =>
-                decided.type === 'request.decided' &&
-                json(decided).requestId === json(row).requestId,
-            ),
-        );
-        yield* Effect.forEach(pending, (row) =>
-          until(storage, (rows) =>
-            rows.some(
-              (activate) =>
-                activate.commit > n &&
-                activate.run === row.run &&
-                activate.type === 'run.activate',
-            ),
-          ).pipe(
-            Effect.andThen(
-              // cast: the store's logical id of a run aggregate is its RunId.
-              decideRequest(row.run as RunId, String(json(row).requestId), {
-                action: 'approve',
-              }).pipe(Effect.provide(session)),
-            ),
-            Effect.ignore,
-          ),
-        ).pipe(Effect.forkScoped);
+        // Nothing the crash left asks on its own: a call that was waiting
+        // asks again only if it runs again.
+        approvals = yield* approveAll(session);
         if (!prefix.some((row) => row.run === root && row.type === 'run.end')) {
           const resumed = yield* resumeRun(root, {}).pipe(
             Effect.provide(session),
@@ -835,7 +763,7 @@ const resumeFrom = (
     );
     // What the resume's commands appended after the cut's effects.
     const effects = linesOf(effectsLog).slice(effectsBefore);
-    return { prefix, final: rowsOf(storage), refused, effects };
+    return { prefix, final: rowsOf(storage), refused, effects, approvals };
   });
 
 /**
@@ -889,7 +817,7 @@ export function crashConformanceSuite(
                 const { roots } = yield* FakeHost;
                 const root = generateRunId();
 
-                const { points, clean } = yield* cleanPass(
+                const { points, clean, approvals } = yield* cleanPass(
                   roots,
                   (session) =>
                     rootRun({
@@ -941,34 +869,45 @@ export function crashConformanceSuite(
                 // the trimming script, each finished.
                 expect(expected.returned).toHaveLength(8);
                 expect(
-                  [
-                    'tool.intent',
-                    'tool.result',
-                    'script.call',
-                    'request.decided',
-                  ].filter(
+                  ['tool.intent', 'tool.result', 'script.call'].filter(
                     (type) => !cleanRows.some((row) => row.type === type),
                   ),
                 ).toEqual([]);
+                // The run asked a person, and was approved.
+                expect(approvals.length).toBeGreaterThan(0);
                 expect(
-                  violations([], cleanRows, 0, root, expected, [
-                    'batch',
-                    'script',
-                  ]),
+                  violations(
+                    [],
+                    cleanRows,
+                    0,
+                    root,
+                    expected,
+                    ['batch', 'script'],
+                    approvals,
+                  ),
                 ).toEqual([]);
 
                 const broken: string[] = [];
                 for (const n of mine(points)) {
-                  const { prefix, final, refused, effects } = yield* resumeFrom(
+                  const resumed = yield* resumeFrom(
                     roots,
                     clean,
                     n,
                     root,
                     (session, storage) => userSteps(session, storage, root),
                   );
+                  const { prefix, final, refused, effects } = resumed;
                   const found = [
                     ...(refused === null ? [] : [refused]),
-                    ...violations(prefix, final, n, root, expected, effects),
+                    ...violations(
+                      prefix,
+                      final,
+                      n,
+                      root,
+                      expected,
+                      effects,
+                      resumed.approvals,
+                    ),
                   ];
                   if (found.length > 0)
                     broken.push(`after commit ${n}: ${found.join('; ')}`);

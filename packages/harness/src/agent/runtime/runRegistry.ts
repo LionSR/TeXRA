@@ -36,12 +36,7 @@ import { getRunRecords } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
-import type {
-  CommitOrdinal,
-  RequestDecision,
-  RunId,
-  RunStopReason,
-} from '@shared/schemas';
+import type { CommitOrdinal, RunId, RunStopReason } from '@shared/schemas';
 import { boundsLifecycle } from '@shared/session/runFacts';
 import { SessionLog } from '@shared/session/runHistory';
 import { ancestorIds, storedParent } from './runRelation';
@@ -229,10 +224,6 @@ export class SessionRunRegistry implements RunsShape {
     return this.session !== 'open';
   }
 
-  /** Each answer a person gave a request of a run no fiber here drives, by
-   *  run and request, held until that run's next activation takes it. */
-  private readonly answers = new Map<RunId, Map<string, RequestDecision>>();
-
   private readonly init: RunRegistryInit;
   constructor(init: RunRegistryInit) {
     this.init = init;
@@ -252,28 +243,6 @@ export class SessionRunRegistry implements RunsShape {
    *  waits for it, and the session's close interrupts it. */
   background(effect: Effect.Effect<void, never, AgentRunServices>): void {
     this.init.background(this.provided(effect));
-  }
-
-  /** Hold a person's `decision` on request `requestId` of a run no fiber here
-   *  drives, for the run's next activation: it commits the decision behind
-   *  its `run.activate`, so the call that asked reads it as not yet seen. */
-  holdAnswer(runId: RunId, requestId: string, decision: RequestDecision): void {
-    const held = this.answers.get(runId) ?? new Map<string, RequestDecision>();
-    this.answers.set(runId, held.set(requestId, decision));
-  }
-
-  /** Take every answer held for `runId` ({@link holdAnswer}): its
-   *  activation commits those of requests still open. */
-  takeAnswers(runId: RunId): ReadonlyMap<string, RequestDecision> {
-    const held = this.answers.get(runId) ?? new Map<string, RequestDecision>();
-    this.answers.delete(runId);
-    return held;
-  }
-
-  /** Stop holding an answer: its decision's caller withdrew it, or decides
-   *  it itself. False when it was not held. */
-  dropAnswer(runId: RunId, requestId: string): boolean {
-    return this.answers.get(runId)?.delete(requestId) ?? false;
   }
 
   /** `effect` with this registry as its session's runs. */

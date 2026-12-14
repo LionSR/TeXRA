@@ -77,8 +77,7 @@ export function followAttachedTask(
           run,
           runs: view.runs,
           // Only what the service can take an answer for now (the rule
-          // every window reads): an interrupted run's request waits for a
-          // resume, and is not offered here.
+          // every window reads): the requests its held runs wait on.
           requests: attentionOf(view).requests.filter((request) =>
             tree.has(request.runId),
           ),

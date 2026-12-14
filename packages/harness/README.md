@@ -228,8 +228,9 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
   branch) reaches the model as text and never runs.
 - **Approvals:** Default policy is `yolo`; narrow with
   `approval: 'ask'` or `Settings.set`. Under `ask`, attach
-  `session.attach({ approve })` (requests are durable rows; questions never
-  auto-answer).
+  `session.attach({ approve })` (a request waits in the process that runs
+  its call and is never stored, so one left open when the process exits asks
+  again only if its call runs again; questions never auto-answer).
 - **Platform (`nodePlatform`):** Reads `<storageDir>/mcp.json` (stdio MCP,
   revision `2025-11-25` only), loads `<storageDir>/AGENTS.md` then `<workspace>/AGENTS.md`,
   exposes writable Markdown memory folders (`MEMORY.md`, first 16,000 chars),

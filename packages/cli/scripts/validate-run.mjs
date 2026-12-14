@@ -1677,151 +1677,6 @@ function validateSdkInlineRun() {
 }
 
 /**
- * An SDK approval that outlives its process: an embedder on a persistent
- * session starts a run whose custom tool asks for approval, and its handler
- * receives the request and leaves it pending; the process is killed there.
- * A second embedder reopens the session's store and resumes the run with the
- * same custom tool: the request the dead process left is cancelled, the call
- * asks again and its handler approves that one, so the tool runs once and the
- * run completes. Both phases' output, the run's request
- * and tool rows and the file the tool wrote are the artifact.
- */
-async function validateSdkResumeApproval() {
-  const cwd = makeScratch('texra-sdk-resume-');
-  try {
-    const home = path.join(cwd, 'home');
-    const work = path.join(cwd, 'work');
-    const storage = path.join(cwd, 'storage');
-    mkdirSync(work, { recursive: true });
-    const validationFlagPath = path.join(work, validationFlagName);
-    writeFileSync(validationFlagPath, validationFlagContent);
-    const golden = { [VALIDATION_SCENARIOS.golden]: '1' };
-    const asking = spawn(
-      process.execPath,
-      [sdkHarnessPath, work, storage, 'ask', 'Run the command'],
-      {
-        cwd: work,
-        env: {
-          ...process.env,
-          CI: '1',
-          ...isolatedCliHomeEnv(home, golden),
-          ...validationModelEnv(validationFlagPath),
-        },
-      },
-    );
-    liveChildren.add(asking);
-    let asked = '';
-    asking.stdout.on('data', (chunk) => (asked += chunk));
-    asking.stderr.on('data', () => {});
-    const exited = once(asking, 'close');
-    const line = (key) =>
-      asked
-        .split('\n')
-        .filter((text) => text.startsWith(`{"${key}"`))
-        .map((text) => JSON.parse(text)[key])
-        .at(0);
-    // Both lines, in either order: the run's `started` can print after the
-    // handler's `asked`, and the resume below needs the run id.
-    await waitFor(
-      'the SDK run to start and its approval handler to be asked',
-      () => line('asked') !== undefined && line('started') !== undefined,
-    );
-    asking.kill('SIGKILL');
-    await exited;
-    liveChildren.delete(asking);
-    const runId = line('started');
-    const resumed = run(
-      process.execPath,
-      [sdkHarnessPath, work, storage, 'resume', runId],
-      {
-        cwd: work,
-        validationModel: true,
-        validationFlagPath,
-        env: isolatedCliHomeEnv(home, golden),
-      },
-    );
-    assertSuccess(resumed, 'the resuming SDK harness');
-    const { answered, result } = parseJson(
-      resumed.stdout.trim().split('\n').at(-1),
-      'resuming SDK harness',
-    );
-    // The workspace's store: the global one beside it holds no runs.
-    const store = readdirSync(storage, { recursive: true }).find(
-      (file) =>
-        file.endsWith('.project-v1.db') &&
-        file.split(path.sep).includes('workspace-storage'),
-    );
-    const rows = storeRows(
-      path.join(storage, store),
-      `SELECT e.type, json_extract(e.data, '$.requestId') AS requestId,
-         json_extract(e.data, '$.decision.action') AS decision,
-         json_extract(e.data, '$.payload.callId') AS callId
-       FROM event e JOIN event_sequence s ON s.id = e.aggregate
-       WHERE s.logical_id = ? AND e.type IN
-         ('request.opened', 'request.decided', 'tool.result', 'run.end')
-       ORDER BY e."commit"`,
-      runId,
-    );
-    const approvedPath = path.join(work, 'approved.txt');
-    const approved = existsSync(approvedPath)
-      ? readFileSync(approvedPath, 'utf8')
-      : null;
-    // Ids differ per run, so the artifact names each request by whether
-    // it is the one asked before the kill: the file diffs across runs.
-    const { requestId: askedId, kind } = line('asked');
-    const sameRequest = (row) =>
-      row.requestId === null ? null : row.requestId === askedId;
-    const artifactPath = writeArtifact('sdk-resume-approval.json', {
-      asked: kind,
-      answered: answered.map((request) => ({
-        kind: request.kind,
-        sameRequest: sameRequest(request),
-      })),
-      outcome: result?.outcome,
-      response: result?.output?.response,
-      rows: rows.map((row) => ({
-        type: row.type,
-        sameRequest: sameRequest(row),
-        decision: row.decision,
-        callId: row.callId,
-      })),
-      approved,
-    });
-    const requests = rows.filter((row) => row.requestId !== null);
-    const [left, cancelled, again, decided] = requests;
-    assert(
-      answered.length === 1 &&
-        !sameRequest(answered[0]) &&
-        requests.length === 4 &&
-        left.type === 'request.opened' &&
-        sameRequest(left) &&
-        cancelled.type === 'request.decided' &&
-        sameRequest(cancelled) &&
-        cancelled.decision === 'cancel' &&
-        again.type === 'request.opened' &&
-        !sameRequest(again) &&
-        decided.type === 'request.decided' &&
-        decided.requestId === again.requestId &&
-        decided.decision === 'approve',
-      `the resume should cancel the request asked before the kill and ask again, approved once (artifact: ${artifactPath})`,
-    );
-    assert(
-      result?.outcome === 'completed' &&
-        result?.output?.response === 'The approved command ran.' &&
-        rows.some(
-          (row) =>
-            row.type === 'tool.result' &&
-            row.callId === 'validation-record_approval-1',
-        ) &&
-        approved === 'approved\n',
-      `the resumed run should run the embedder's approved tool once and complete (artifact: ${artifactPath})`,
-    );
-  } finally {
-    removeScratch(cwd);
-  }
-}
-
-/**
  * Fork end to end (durable harness H5): a headless run answers one message,
  * and `texra resume --fork` continues a new task holding that conversation.
  * The store's `run.start` and `context.edit` rows are kept as the artifact.
@@ -2871,8 +2726,9 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
  * task must then wait for approval: nothing window A held replaced Ask.
  * A launch may narrow its own task for good: `tasks start
  * --approval-policy ask`, then the project widened to Auto-approve, still
- * asks. The tasks'
- * rows, the setting and window A's output are the artifacts.
+ * asks. A task waits on a person while the service lists it so (`tasks
+ * list`); the request is held there, not stored. The tasks' rows, the
+ * setting and window A's output are the artifacts.
  */
 async function validateServicePolicyOwner() {
   const cwd = makeScratch('texra-cli-service-policy-');
@@ -2899,6 +2755,15 @@ async function validateServicePolicyOwner() {
       runId,
       through,
     ).map((row) => row.type);
+  /** Whether the service lists `runId` as waiting on a person. */
+  const asksPerson = (runId) =>
+    parseJson(
+      texra(['tasks', 'list', '--output-format', 'json'], 'texra tasks list')
+        .stdout,
+      'tasks list',
+    ).some(
+      (task) => task.runId === runId && task.statusKey === 'waitingOnUser',
+    );
   let windowA;
   let firstWatch;
   let narrowWatch;
@@ -2947,11 +2812,10 @@ async function validateServicePolicyOwner() {
     );
     const runId = started.stdout.trim();
     firstWatch = watchTask(project, runId, env);
-    await waitFor('the command to wait for approval', () =>
-      firstWatch.events().some((row) => row.type === 'request.opened'),
-    );
+    await waitFor('the command to wait for approval', () => asksPerson(runId));
     // Long enough for an Auto-approve run to have run its command.
     await sleep(3_000);
+    const firstStillAsks = asksPerson(runId);
     const approved = path.join(project.work, 'approved.txt');
     const setting = JSON.parse(
       readFileSync(path.join(project.storage, 'config.json'), 'utf8'),
@@ -2985,9 +2849,10 @@ async function validateServicePolicyOwner() {
     );
     setPolicy('yolo');
     await waitFor('the narrowed command to wait for approval', () =>
-      narrowWatch.events().some((row) => row.type === 'request.opened'),
+      asksPerson(narrowed),
     );
     await sleep(3_000);
+    const narrowedStillAsks = asksPerson(narrowed);
     const narrowedCommandRan = existsSync(approved);
     const narrowPrefix = narrowWatch.events();
     const narrowThrough = Math.max(...narrowPrefix.map((row) => row.commit));
@@ -2996,8 +2861,8 @@ async function validateServicePolicyOwner() {
     windowA.child.kill('SIGTERM');
     await windowA.exited;
     project.stopService();
-    // Stop may add cancellation decisions. Verify the durable prefixes
-    // observed while both commands were still waiting, not teardown rows.
+    // The prefixes observed while both commands were still waiting, not
+    // the stops' rows.
     const rows = rowTypes(runId, firstThrough);
     const narrowedRows = rowTypes(narrowed, narrowThrough);
     const artifactPath = writeArtifact('service-policy-owner.json', {
@@ -3010,8 +2875,7 @@ async function validateServicePolicyOwner() {
     });
     assert(
       !firstCommandRan &&
-        rows.includes('request.opened') &&
-        !rows.includes('request.decided') &&
+        firstStillAsks &&
         !started.stderr.includes('approval policy'),
       `after a restart the service should follow the project's Ask setting, not a policy window A held (artifact: ${artifactPath})`,
     );
@@ -3031,10 +2895,7 @@ async function validateServicePolicyOwner() {
       commandRan: narrowedCommandRan,
     });
     assert(
-      limit === 'ask' &&
-        !narrowedCommandRan &&
-        narrowedRows.includes('request.opened') &&
-        !narrowedRows.includes('request.decided'),
+      limit === 'ask' && !narrowedCommandRan && narrowedStillAsks,
       'a task started with --approval-policy ask should still ask after the project is widened to Auto-approve',
     );
   } finally {
@@ -3054,7 +2915,7 @@ async function validateServicePolicyOwner() {
  * `/tasks` in the chat (D1–D4): a task started in the service under the
  * `ask` policy opens a command approval; `texra chat` lists it with
  * `/tasks`, attaches, approves the command in place and sends a follow-up,
- * and the service runs both. The task's request and tool rows, the file
+ * and the service runs both. The task's rows, the file
  * the command wrote and the attached view's last lines are the artifact.
  */
 async function validateServiceTasksInTui() {
@@ -3159,7 +3020,6 @@ async function validateServiceTasksInTui() {
     assert(
       phase === 'done' &&
         existsSync(approved) &&
-        rows.some((row) => row.type === 'request.decided') &&
         rows.some((row) => row.ping) &&
         answered() >= 2 &&
         stripVTControlCharacters(chat.output).includes('› Ping'),
@@ -3640,7 +3500,6 @@ async function validateCliRunArtifacts() {
   await validatePluginProgram();
   await validateNativePlugin();
   validateSdkInlineRun();
-  await validateSdkResumeApproval();
   await validateFork();
   await validateTuiFork();
   await validateMidTurnDelivery();

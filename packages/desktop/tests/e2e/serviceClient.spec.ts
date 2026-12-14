@@ -17,7 +17,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 
 import { serviceRunning } from '../../../../scripts/texra-services.mjs';
 import {
@@ -36,7 +35,7 @@ import {
   validationRun,
   serviceStatus,
 } from './serviceFixture.js';
-import { cleanupDirectory, withStoreCopy } from './workspaceStorageFixture.js';
+import { cleanupDirectory } from './workspaceStorageFixture.js';
 
 test.skip(process.platform === 'win32', 'no service runs on Windows yet');
 
@@ -297,40 +296,12 @@ test('startup shows the old service finishing its tasks before reopening the pro
   }
 });
 
-/** The tool edit `runId` asked for, as the project's store records it. */
-async function openedToolEdit(
-  storage: string,
-  runId: string,
-): Promise<string | undefined> {
-  if (!existsSync(storage)) return undefined;
-  // The service holds the store: its rows are read from a copy.
-  return withStoreCopy(storage, (copy) => {
-    const file = join(copy, 'texra.project-v1.db');
-    if (!existsSync(file)) return undefined;
-    const db = new DatabaseSync(file, { readOnly: true });
-    try {
-      const row = db
-        .prepare(
-          `SELECT json_extract(e.data, '$.requestId') AS requestId FROM event e
-           JOIN event_sequence s ON s.id = e.aggregate
-           WHERE s.logical_id = ? AND e.type = 'request.opened'
-             AND json_extract(e.data, '$.payload.kind') = 'toolEdit'`,
-        )
-        .get(runId) as { readonly requestId: string } | undefined;
-      return row?.requestId;
-    } finally {
-      db.close();
-    }
-  });
-}
-
 test('a tool edit the app changed keeps its changes when another window answers it in the service, and a later answer is refused', async ({
   profile,
   launch,
 }) => {
   test.setTimeout(300_000);
   const { home, dataRoot, workspaceRoot: work } = profile;
-  const storage = await findWorkspaceStoragePath(profile);
   // A task that asks to write a file the project does not have yet.
   const edit = validationRun({
     label: 'edit_validation',
@@ -419,10 +390,6 @@ test('a tool edit the app changed keeps its changes when another window answers 
           { ...scripted, ...edit },
         ),
       ) as { readonly runId: string };
-      await expect
-        .poll(() => openedToolEdit(storage, task.runId), { timeout: 60_000 })
-        .toBeDefined();
-      const requestId = (await openedToolEdit(storage, task.runId)) ?? '';
       // The app lists the task and stages the proposal; the user edits its
       // copy in the editor the app opens it in, which saves it to disk.
       const row = launched.page
@@ -432,6 +399,14 @@ test('a tool edit the app changed keeps its changes when another window answers 
       await row.click();
       const card = launched.page.locator('tool-edit-request-panel');
       await expect(card).toHaveCount(1, { timeout: 30_000 });
+      // The request lives in the service that runs the task: the card the
+      // app renders from its view names it.
+      const requestId = await card.evaluate(
+        (panel) =>
+          // cast: a request card holds the pending request it renders.
+          (panel as unknown as { request: { requestId: string } }).request
+            .requestId,
+      );
       await expect.poll(stagedCopies, { timeout: 60_000 }).toHaveLength(1);
       const [copy] = stagedCopies();
       kept = copy;
@@ -463,7 +438,7 @@ test('a tool edit the app changed keeps its changes when another window answers 
       expect(notice).toContain(copy);
       expect(readFileSync(copy, 'utf8')).toBe(edited);
       // A later answer from another window, with its own changes, is
-      // refused: the recorded answer stands.
+      // refused: the first answer stands, and nothing waits any more.
       const stale = approveElsewhere(
         task.runId,
         requestId,

@@ -1,7 +1,7 @@
 // The TUI's request surface.
 //
 // Which requests are pending is a session view fact: `view.requests` holds every
-// `request.opened` no `request.decided` has answered. This module owns only
+// request a run waits on in the process that runs it. This module owns only
 // what the session view cannot: the presentation a host stages beside the fact (a
 // tool edit's before and after text), the "decided here, not yet applied
 // there" gap, and the jump-to-waiting order.

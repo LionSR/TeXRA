@@ -1,16 +1,18 @@
 /**
- * The session's approvals: a run's grants, and the policy its requests are
- * decided under.
+ * The session's approvals: a run's grants, the policy its requests are
+ * decided under, and the requests waiting on a person here.
  *
  * A run's grants have one owner, its `approval.policy` rows: a change is an
  * awaited commit of the run's next grants, read back from the rows, never a
  * value held here and published after. What a run's prompts bypass is read
  * from the session view on every check (`resolveBypass`), its own grants
  * first and then its ancestry's while the parent edge stands, so a toggle on
- * a parent reaches every descendant without a row of theirs. One value per
- * session, served as its `Approvals`.
+ * a parent reaches every descendant without a row of theirs. A request
+ * waiting on a person is held here alone, in memory, and published to the
+ * session view's local snapshot. One value per session, served as its
+ * `Approvals`.
  */
-import { Array as Arr, Effect } from 'effect';
+import { Array as Arr, Deferred, Effect, Exit, SubscriptionRef } from 'effect';
 import { SessionRoots } from '@platform/rootedFs';
 import {
   ancestry,
@@ -24,19 +26,18 @@ import {
   grantSource,
 } from '@shared/approvalBypassKind';
 import type { ApprovalPolicy } from '@shared/approvalPolicy';
-import { grantAnswering, type RunId } from '@shared/schemas';
+import {
+  grantAnswering,
+  type LocalSnapshot,
+  type RequestDecision,
+  type RunId,
+  type ToolEditContent,
+} from '@shared/schemas';
 import type { SessionApprovals } from '@shared/session/sessionApprovals';
-import { decisionRows } from '@shared/session/runState';
-import type { SessionRowDraft } from '@shared/schemas';
+import type { PendingRequest } from '@shared/session/sessionView';
 import { Settings } from '@shared/config/settings';
 import { ancestryRows } from './runRelation';
-import { descendantRuns, type SessionView } from '@shared/session/sessionView';
-import {
-  runStateAppend,
-  SessionLog,
-  SessionViewAccess,
-} from '@shared/session/runHistory';
-import type { SessionLogShape } from '@shared/session/sessionLog';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { APPROVAL_POLICY_SETTING } from '@shared/state/stateSettings';
 
 /**
@@ -81,85 +82,6 @@ const policyRow = (runId: RunId, snapshot: ApprovalGrants) => ({
   snapshot,
 });
 
-/** Whether `grants` turn `kind`'s bypass on by the run's own value or its
- *  goal's; a kind that follows the ancestry is read live, not here. */
-const grantsOn = (grants: ApprovalGrants, kind: ApprovalBypassKind): boolean =>
-  grants.own[kind] === 'on' || grants.goal.includes(kind);
-
-/**
- * The approval of every open request a grant `next` of `runId` turns on
- * covers: the run's own, and those of the descendants whose edge stands
- * and whose grants follow its (`resolveBypass` over the grants as they
- * will be once `next` is recorded); decided in the transaction that
- * records the grant, so a person who answers "approve and stop asking"
- * answers what waits behind it too, down the tree. A request is covered
- * by the grant that answers it as it opens (its `answeredBy`), so a grant
- * answers a waiting request exactly when it would have approved it at
- * open; one only a person answers is left as it is.
- */
-const approvalsUnder = Effect.fn('approvalsUnder')(function* (
-  log: Pick<SessionLogShape, 'runRows' | 'facts'>,
-  view: SessionView,
-  runId: RunId,
-  recorded: ApprovalGrants,
-  next: ApprovalGrants,
-  /** The request the same batch decides on its own. */
-  except?: string,
-) {
-  const turnedOn = APPROVAL_BYPASS_KINDS.filter(
-    (kind) => grantsOn(next, kind) && !grantsOn(recorded, kind),
-  );
-  if (turnedOn.length === 0) return [];
-  // The run and its descendants, by their standing parent edges.
-  const reached = new Set([runId, ...descendantRuns(view, runId)]);
-  // The grants as they will be once `next` is recorded, over each reached
-  // run's committed grants, not the view's, which can lag a grant a run
-  // turned off a moment ago.
-  const runs = new Map(view.runs);
-  for (const id of reached) {
-    const grants = id === runId ? next : (yield* log.facts(id))?.grants;
-    const run = runs.get(id);
-    if (grants != null && run !== undefined) runs.set(id, { ...run, grants });
-  }
-  const after: ApprovalGrantSource = { runs };
-  const rows = yield* Effect.forEach(
-    reached,
-    Effect.fnUntraced(function* (id) {
-      const covering = turnedOn.filter(
-        (kind) => id === runId || resolveBypass(after, id, kind) !== null,
-      );
-      if (covering.length === 0) return [];
-      const { requests } = yield* log.runRows(id, 'requests');
-      return Object.entries(requests).flatMap(([requestId, request]) =>
-        !(id === runId && requestId === except) &&
-        grantAnswering((kind) => covering.includes(kind), request.answeredBy)
-          ? decisionRows(id, requests, requestId, { action: 'approve' })
-          : [],
-      );
-    }),
-  );
-  return rows.flat();
-});
-
-/** The rows a change of `runId`'s grants writes: none when `edit` leaves
- *  them as recorded; else the `approval.policy` row and the approvals it
- *  answers ({@link approvalsUnder}). Read under the transaction's lock. */
-const grantRows = Effect.fn('grantRows')(function* (
-  log: Pick<SessionLogShape, 'runRows' | 'facts'>,
-  view: SessionView,
-  runId: RunId,
-  edit: (grants: ApprovalGrants) => ApprovalGrants,
-  except?: string,
-) {
-  const recorded = (yield* log.facts(runId))?.grants ?? NO_APPROVAL_GRANTS;
-  const next = edit(recorded);
-  if (sameGrants(recorded, next)) return [];
-  return [
-    policyRow(runId, next),
-    ...(yield* approvalsUnder(log, view, runId, recorded, next, except)),
-  ];
-});
-
 /** A run's policy: the project's (`project`), narrowed by the strictest
  *  launch limit on its ancestry; without a run, the project's. */
 export function runPolicy(
@@ -182,63 +104,143 @@ function policyLimit(
   return undefined;
 }
 
+/** A request waiting on a person here: what the view lists, what its
+ *  preview shows, and the answer its asker waits on. */
+interface Waiting {
+  readonly request: PendingRequest;
+  readonly preview: ToolEditContent | undefined;
+  readonly answer: Deferred.Deferred<RequestDecision>;
+}
+
+const waitingKey = (runId: RunId, requestId: string): string =>
+  `${runId}\0${requestId}`;
+
 /** The session's approvals over its view, its record door and its
- *  config. */
-export const sessionApprovals: Effect.Effect<
+ *  config, publishing the requests waiting here to `local`, the session
+ *  view's local snapshot. */
+export const sessionApprovals = (
+  local: SubscriptionRef.SubscriptionRef<LocalSnapshot>,
+): Effect.Effect<
   SessionApprovals,
   never,
   SessionViewAccess | SessionLog | SessionRoots
-> = Effect.gen(function* () {
-  const { current: view } = yield* SessionViewAccess;
-  const log = yield* SessionLog;
-  const roots = yield* SessionRoots;
-  const bypass: SessionApprovals['bypass'] = (runId, kind) =>
-    resolveBypass(view(), runId, kind);
-  return {
-    bypass,
-    policy: (runId) =>
-      runPolicy(
-        Settings.getConfig(roots.config, APPROVAL_POLICY_SETTING),
-        view(),
-        runId,
-      ),
-    activationRows: Effect.fn('activationRows')(function* (runId) {
-      const source = grantSource(yield* ancestryRows(log, runId));
-      const next = afterActivation(
-        source,
-        runId,
-        source.runs.get(runId)?.grants ?? NO_APPROVAL_GRANTS,
+> =>
+  Effect.gen(function* () {
+    const { current: view } = yield* SessionViewAccess;
+    const log = yield* SessionLog;
+    const roots = yield* SessionRoots;
+    const bypass: SessionApprovals['bypass'] = (runId, kind) =>
+      resolveBypass(view(), runId, kind);
+    /** Whether a grant the run holds now answers `request`. */
+    const granted = (request: PendingRequest): boolean =>
+      grantAnswering(
+        (kind) => bypass(request.runId, kind) !== null,
+        request.answeredBy,
       );
-      return next === null ? [] : [policyRow(runId, next)];
-    }),
-    change: (runId, edit, except) => {
-      // The view has applied every change by the time it returns, so a
-      // change the view already shows writes nothing.
-      const shown = view().runs.get(runId)?.grants;
-      if (shown !== undefined && sameGrants(shown, edit(shown)))
-        return Effect.void;
-      return log.transact((append) =>
-        Effect.gen(function* () {
-          const rows = yield* grantRows(log, view(), runId, edit, except);
-          if (rows.length > 0) yield* runStateAppend(append)(rows);
-        }),
+    // In the order they were asked; each one leaves as its asker stops
+    // waiting.
+    const waiting = new Map<string, Waiting>();
+    const publish = SubscriptionRef.update(local, (snapshot) => ({
+      ...snapshot,
+      requests: [...waiting.values()].map(({ request }) => request),
+    }));
+    const answer: SessionApprovals['answer'] = (runId, requestId, decision) => {
+      const held = waiting.get(waitingKey(runId, requestId));
+      return (
+        held !== undefined &&
+        Deferred.doneUnsafe(held.answer, Exit.succeed(decision))
       );
-    },
-    decideUnder: (runId, requestId, decision, edit) =>
-      log.transact((append) =>
-        Effect.gen(function* () {
-          const { requests } = yield* log.runRows(runId, 'requests');
-          const decided = decisionRows(runId, requests, requestId, decision);
-          const all: readonly SessionRowDraft[] = [
-            ...decided,
-            ...(yield* grantRows(log, view(), runId, edit, requestId)),
-          ];
-          if (all.length > 0) yield* runStateAppend(append)(all);
-          return decided.length > 0;
-        }),
-      ),
-  };
-});
+    };
+    return {
+      bypass,
+      policy: (runId) =>
+        runPolicy(
+          Settings.getConfig(roots.config, APPROVAL_POLICY_SETTING),
+          view(),
+          runId,
+        ),
+      activationRows: Effect.fn('activationRows')(function* (runId) {
+        const source = grantSource(yield* ancestryRows(log, runId));
+        const next = afterActivation(
+          source,
+          runId,
+          source.runs.get(runId)?.grants ?? NO_APPROVAL_GRANTS,
+        );
+        return next === null ? [] : [policyRow(runId, next)];
+      }),
+      change: (runId, edit, except) => {
+        // The view has applied every change by the time it returns, so a
+        // change the view already shows writes nothing.
+        const shown = view().runs.get(runId)?.grants;
+        if (shown !== undefined && sameGrants(shown, edit(shown)))
+          return Effect.void;
+        return log
+          .transact((append) =>
+            Effect.gen(function* () {
+              const recorded =
+                (yield* log.facts(runId))?.grants ?? NO_APPROVAL_GRANTS;
+              const next = edit(recorded);
+              if (!sameGrants(recorded, next))
+                yield* append([policyRow(runId, next)]);
+            }),
+          )
+          .pipe(
+            // The view holds the grant now: every request it answers as it
+            // would answer one opening, down the run's tree, is approved.
+            Effect.tap(() =>
+              Effect.sync(() => {
+                for (const { request } of waiting.values())
+                  if (
+                    !(
+                      request.runId === runId && request.requestId === except
+                    ) &&
+                    granted(request)
+                  )
+                    answer(request.runId, request.requestId, {
+                      action: 'approve',
+                    });
+              }),
+            ),
+          );
+      },
+      ask: (request, preview) => {
+        const key = waitingKey(request.runId, request.requestId);
+        return Effect.acquireUseRelease(
+          // Listed in the same step that reads the grants: one recorded
+          // since the asker read the policy answers it, unlisted.
+          Effect.sync((): Waiting | null => {
+            if (granted(request)) return null;
+            const held: Waiting = {
+              request,
+              preview,
+              answer: Deferred.makeUnsafe<RequestDecision>(),
+            };
+            waiting.set(key, held);
+            return held;
+          }).pipe(
+            Effect.tap((held) => (held === null ? Effect.void : publish)),
+          ),
+          (held) =>
+            held === null
+              ? Effect.succeed<RequestDecision>({ action: 'approve' })
+              : Deferred.await(held.answer),
+          (held) =>
+            Effect.suspend(() => {
+              if (held === null) return Effect.void;
+              if (waiting.get(key) === held) waiting.delete(key);
+              return publish;
+            }),
+        );
+      },
+      waiting: (runId, requestId) => {
+        const held = waiting.get(waitingKey(runId, requestId));
+        return held === undefined || Deferred.isDoneUnsafe(held.answer)
+          ? undefined
+          : { request: held.request, preview: held.preview };
+      },
+      answer,
+    };
+  });
 
 /** The human values a run's ancestry gives it, as grants of its own: what a
  *  run keeps when its edge goes, or a conversation's next round starts

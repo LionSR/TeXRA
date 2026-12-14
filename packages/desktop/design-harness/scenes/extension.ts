@@ -776,33 +776,29 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   // A proposed `annotate` program on the child, in place of its bash request:
   // the card's model menu over the host's models.
   'ext-proposal-pickers': () => {
-    const log = new Log();
-    log.emit(CHILD, T.childApproval, {
-      type: 'request.opened',
-      requestId: 'req-task',
-      payload: {
-        kind: 'proposal',
-        data: {
-          task: true,
-          label: 'annotate',
-          system: '',
-          tools: [],
-          model: 'gemini-3.8-flash',
-          instruction: 'Referee the argument of Section 2.',
-          inputFiles: ['/paper/section2.tex'],
-          contextFiles: [],
-          mediaFiles: [],
-        },
-      },
-      answeredBy: 'superYolo',
-    });
     const view = viewOf([
-      ...buildScenario().pending.filter(
-        (input) =>
-          !(input._tag === 'event' && input.event.type === 'request.opened'),
-      ),
-      ...log.events.map(tail),
-      local(ALL_RUNS),
+      ...buildScenario().pending,
+      local(ALL_RUNS, [
+        {
+          runId: CHILD,
+          requestId: 'req-task',
+          payload: {
+            kind: 'proposal',
+            data: {
+              task: true,
+              label: 'annotate',
+              system: '',
+              tools: [],
+              model: 'gemini-3.8-flash',
+              instruction: 'Referee the argument of Section 2.',
+              inputFiles: ['/paper/section2.tex'],
+              contextFiles: [],
+              mediaFiles: [],
+            },
+          },
+          answeredBy: 'superYolo',
+        },
+      ]),
     ]);
     return sidebar(view, surface(view, { kind: 'select', runId: CHILD }));
   },

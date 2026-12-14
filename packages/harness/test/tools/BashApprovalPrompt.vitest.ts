@@ -9,7 +9,7 @@ import { humanGrant } from '@agent/runtime/runGrants';
 // Local imports
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
-import { SessionLog, Approvals } from '@shared/session/runHistory';
+import { Approvals, SessionViewAccess } from '@shared/session/runHistory';
 import {
   setTestApprovalPolicy,
   publishTestRunStart,
@@ -24,17 +24,18 @@ function watchBashRequests(session: Context.Context<SessionServices>) {
     const opened: BashRequest[] = [];
     const firstOpened = yield* Deferred.make<void>();
 
+    const seen = new Set<string>();
     yield* Effect.forkScoped(
       Stream.runForEach(
-        Context.get(session, SessionLog).tail(
-          Context.get(session, SessionLog).now(),
-        ),
-        (event) =>
+        Context.get(session, SessionViewAccess).changes,
+        (view) =>
           Effect.gen(function* () {
-            if (event.type !== 'request.opened') return;
-            if (event.payload.kind !== 'bash') return;
-            opened.push(event.payload.data);
-            yield* Deferred.succeed(firstOpened, undefined);
+            for (const { requestId, payload } of view.requests) {
+              if (payload.kind !== 'bash' || seen.has(requestId)) continue;
+              seen.add(requestId);
+              opened.push(payload.data);
+              yield* Deferred.succeed(firstOpened, undefined);
+            }
           }),
       ),
     );
@@ -79,8 +80,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             'echo first',
           ]);
 
-          // The grant's transaction decides the open request; the next
-          // command runs under the grant without asking.
+          // The grant, once recorded, answers the waiting request; the
+          // next command runs under the grant without asking.
           yield* Context.get(session, Approvals).change(
             runId,
             humanGrant(['bash'], true),

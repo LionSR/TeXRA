@@ -1,8 +1,8 @@
 /**
  * Headless CLI side of the request protocol.
  *
- * A run asks a person with `request.opened`; the session view lists it in
- * `view.requests` until a `request.decided` answers it. This host answers
+ * A run asks a person with a request the session view lists in
+ * `view.requests` until it is answered. This host answers
  * each request the session asks it (`SessionHost.approve`) with the prompt
  * the operator sees; the session's loop asks it once per listed request
  * and records the answer. A run with nobody to ask (a non-interactive

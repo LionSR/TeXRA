@@ -4,22 +4,18 @@
  *
  * The run state (`runState.ts`) is what the loop continues from and the
  * session view (`sessionViewUpdate.ts`, the session view updater) is what
- * people see. Five row types carry the same facts to both: the loop's
- * position (`run.position`), the requests a run has open (`request.opened`,
- * `request.decided`) and the input it has not taken (`followup.queued`,
- * `followup.consumed`). `applyRunRow` handles each of them once, so a row
- * type cannot reach one reader and miss the other; each reader copies the
- * fields it returns into its own shape.
+ * people see. Three row types carry the same facts to both: the loop's
+ * position (`run.position`) and the input it has not taken
+ * (`followup.queued`, `followup.consumed`). `applyRunRow` handles each of
+ * them once, so a row type cannot reach one reader and miss the other; each
+ * reader copies the fields it returns into its own shape.
  *
  * Pure: no IO, no clock, no platform, no synthetic id. It returns a result
- * instead of throwing because the two readers treat a decision for an
- * unknown request differently. The run state reads all of a run's rows, so
- * there it means the history is corrupt. The session view may hold only
- * part of a run's rows (a listing or a tail), so there it means the row that
- * opened the request was not read.
+ * instead of throwing, so each reader decides what a contradiction means to
+ * it.
  *
- * The reads of a run's requests and input (`runRowReads.ts`) apply the
- * shared rows they select through here too.
+ * The read of a run's input (`runRowReads.ts`) applies the shared rows it
+ * selects through here too.
  */
 import { Array as Arr, Option } from 'effect';
 
@@ -34,8 +30,6 @@ import type { RunRowState, RunRowVerdict, SharedRunRows } from './runRowsShape';
  *  here and not handled by `applyRunRow` is a compile error there. */
 const SHARED_RUN_ROW_TYPES = {
   'run.position': true,
-  'request.opened': true,
-  'request.decided': true,
   'followup.queued': true,
   'followup.consumed': true,
 } as const satisfies Partial<Record<SessionRow['type'], true>>;
@@ -87,8 +81,8 @@ export const queuedModelOf = (
   );
 
 /**
- * A record keyed by an id the state carries: call and request ids come from
- * outside, so the key `__proto__` is reachable. On a plain object it would
+ * A record keyed by an id the state carries: call ids come from outside,
+ * so the key `__proto__` is reachable. On a plain object it would
  * hit the inherited setter instead of creating an own entry, and an entry
  * absent from `Object.keys` is a barrier no reader ever sees. Null-prototype,
  * therefore, for every id-keyed record in either reader: one rule, no
@@ -136,7 +130,6 @@ export function ownCopy<T extends object, W extends T>(
 export const freshRunRowState = (): RunRowState => ({
   at: null,
   turn: 0,
-  requests: byId([]),
 });
 
 /** The `SharedRunRows` before any row. */
@@ -166,7 +159,7 @@ const rowStateOnly = (row: FollowUpRow): RunRowVerdict => ({
 /**
  * Apply one shared row. `current` is `null` for a reader that holds nothing
  * for the run yet: queued input and the loop's own position start it, while
- * a request or a consumption needs it and changes nothing without it. A
+ * a consumption needs it and changes nothing without it. A
  * reader that keeps only the row state (`RunState`) passes only the rows
  * that change it, and a position this never reads (the run state's also
  * moves inside a turn). A reader applying a batch passes its `copies`, and
@@ -204,35 +197,6 @@ export function applyRunRow(
         };
       }
       return applied({ at: p.at, turn: p.turn });
-    }
-    case 'request.opened': {
-      if (current === null) return { kind: 'unchanged' };
-      if (Object.hasOwn(current.requests, row.requestId)) {
-        return {
-          kind: 'contradiction',
-          detail: `request ${row.requestId} opened twice`,
-        };
-      }
-      const requests = ownCopy(copies, current.requests, copyById);
-      requests[row.requestId] = {
-        payload: row.payload,
-        answeredBy: row.answeredBy,
-        decided: null,
-      };
-      return applied({ requests });
-    }
-    case 'request.decided': {
-      if (current === null) return { kind: 'unchanged' };
-      const request = current.requests[row.requestId];
-      if (request === undefined) {
-        return { kind: 'unresolved', requestId: row.requestId };
-      }
-      const requests = ownCopy(copies, current.requests, copyById);
-      requests[row.requestId] = {
-        ...request,
-        decided: { decision: row.decision, at: row.seq },
-      };
-      return applied({ requests });
     }
     case 'followup.queued': {
       // Queued input may come before everything else a run writes, so it

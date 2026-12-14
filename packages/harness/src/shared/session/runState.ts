@@ -17,7 +17,6 @@ import {
   type CommitOrdinal,
   type OfferedTool,
   type PositionAt,
-  type RunId,
   type SessionRow,
   type SessionRowDraft,
 } from '@shared/schemas';
@@ -57,8 +56,6 @@ type RunHistoryDraftType =
   | 'run.config'
   | 'tools.offered'
   | 'context.blob'
-  | 'request.opened'
-  | 'request.decided'
   | 'followup.queued'
   | 'followup.consumed'
   | UnreadRowType;
@@ -126,8 +123,7 @@ export type RunState = Omit<RunRowState, 'at'> &
     readonly countStale: boolean;
     readonly pendingResponse: PendingResponse | null;
     /** The `seq` of the latest `run.activate`, when a process last took
-     *  the run: a decision after it (`RequestState.decided.at`) is one
-     *  nothing waiting has seen yet. Null before the first activation. */
+     *  the run. Null before the first activation. */
     readonly activatedAt: number | null;
     /** The `seq` of the latest `run.position`: a position before the
      *  activation leaves the loop resuming ({@link isResuming}). */
@@ -198,36 +194,6 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   contents: {},
 });
 
-type DecidedRow = Extract<SessionRowDraft, { type: 'request.decided' }>;
-
-/** The `request.decided` row answering `requestId` with `decision`, or none
- *  when `requests` holds no open request by that id: the one test of
- *  whether an answer may still be written. */
-export const decisionRows = (
-  runId: RunId,
-  requests: RunState['requests'],
-  requestId: string,
-  decision: DecidedRow['decision'],
-): DecidedRow[] =>
-  requests[requestId]?.decided === null
-    ? [{ type: 'request.decided', aggregateId: runId, requestId, decision }]
-    : [];
-
-/** The `request.decided` rows that cancel, with `cause`, every request
- *  `state` leaves open: what a run's end writes, so no surface keeps
- *  offering one nobody waits on, and a resume's activation for those a dead
- *  process left. */
-export const cancelRequestRows = (
-  runId: RunId,
-  state: Pick<RunState, 'requests'> | null,
-  cause: string,
-): DecidedRow[] => {
-  const requests = state?.requests ?? {};
-  return Object.keys(requests).flatMap((requestId) =>
-    decisionRows(runId, requests, requestId, { action: 'cancel', cause }),
-  );
-};
-
 /** Why a row cannot be applied; `applyRow` adds the row's commit. */
 export type RowRejection = Pick<RunHistoryInconsistent, 'reason' | 'detail'>;
 /** A handler's result: the state after its row, or why it is rejected. */
@@ -254,24 +220,21 @@ export type RowHandler<K extends RunStateRowType> = {
   ) => RowOutcome | null;
 };
 
-/** The rows `applyRunRow` handles for both readers, copied onto the state. */
+/** The position `applyRunRow` handles for both readers, copied onto the
+ *  state. */
 const applySharedRow = (
   state: RunState,
-  row: RowOf<'run.position' | 'request.opened' | 'request.decided'>,
+  row: RowOf<'run.position'>,
   copies: BatchCopies,
 ): RowOutcome | null => {
-  // A decision whose request the reader skipped (an earlier build's)
-  // answers nothing here.
   const verdict = applyRunRow(state, row, copies);
-  if (verdict.kind === 'unchanged' || verdict.kind === 'unresolved')
-    return null;
+  if (verdict.kind === 'unchanged') return null;
   if (verdict.kind === 'contradiction') return outOfOrder(verdict.detail);
   return Result.succeed({
     ...state,
     ...verdict.rows,
-    ...(row.type === 'run.position' &&
-      row.payload.at === 'turn.begin' && { answer: '' }),
-    ...(row.type === 'run.position' && { steppedAt: row.seq }),
+    ...(row.payload.at === 'turn.begin' && { answer: '' }),
+    steppedAt: row.seq,
   });
 };
 
@@ -279,11 +242,8 @@ const applySharedRow = (
  *  handler's requirement, so no handler checks it again. */
 const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
   ...TURN_ROW_HANDLERS,
-  // The loop's own position may start a run's state; a request needs an
-  // existing one, since the requests a session opens do not start a run.
+  // The loop's own position may start a run's state.
   'run.position': { requires: 'any', apply: applySharedRow },
-  'request.opened': { requires: 'existing', apply: applySharedRow },
-  'request.decided': { requires: 'existing', apply: applySharedRow },
   // A stop and the lifecycle's end: nothing continues from either until
   // the next open, which restarts whatever they cut.
   'run.stop': { requires: 'existing', apply: (state) => Result.succeed(state) },

@@ -13,13 +13,13 @@ Session runs are not stored in an in-memory conversation array or sidecar checkp
 - **One writer per storage root.** Each project store is locked exclusively by the process that opened it (opening the same store from a second process is refused), and all durable writes go through the session publisher in enqueue order. Each run is one aggregate of that store, keyed by its run id; a plugin's durable state is a versioned `plugin.fact` row on a run ([`FactKind`](./harness/plugins#factkind)).
 - **One reducer for live steps and recovery.** Appending a batch of rows updates the run's state through the run reducer, and the loop reads its next action from that returned state. Resuming an interrupted run in a later process replays the committed rows through the same reducer.
 - **Three authorities, kept separate:**
-  1. **History rows** hold resumable execution facts (messages, tool intents and results, model bindings, context edits, human requests, and terminal outcomes).
+  1. **History rows** hold resumable execution facts (messages, tool intents and results, model bindings, context edits, approval grants, and terminal outcomes). A pending approval request is not one: it lives in the process that runs the call asking it, as in Codex and opencode, and its outcome is the call's result.
   2. **Current values** ([`Settings`](./harness/plugins#settings), [`CurrentValues`](./harness/plugins#currentvalues)) hold mutable configuration and feature switches.
   3. **Live trace events** ([`run.events`](./harness/#run)) carry transient streaming chunks (`stream.chunk`) that are never stored as rows.
 
 ### 2. Core makes durable decisions; hosts handle presentation
 
-Every decision whose outcome is recorded—starting or rejecting a run, granting or denying an approval request, retrying a model failure, or finishing a run—is made in the harness and committed as a row.
+Every decision whose outcome is recorded—starting or rejecting a run, granting an approval bypass, a call's result (an approval request's outcome included), or finishing a run—is made in the harness and committed as a row.
 
 A host supplies [`AgentPlatform`](./harness/#agentplatform) ports at startup ([`nodePlatform`](./harness/node#nodeplatform) builds the Node.js defaults), renders [`SessionView`](./harness/schemas#sessionview) and [`TranscriptView`](./harness/schemas#transcriptview), and sends [`RuntimeCommand`](./harness/schemas#runtimecommand) commands through [`session.request(...)`](./harness/#session) (`request.decide`, `followUp.send`, `run.stop`, `run.fork`, `run.model`, `run.compact`, `policy.set`).
 

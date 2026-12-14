@@ -177,7 +177,13 @@ export const sessionOwnersLayer = (
         ),
         Effect.forkIn(consumers),
       );
-      const approvals = yield* sessionApprovals.pipe(Effect.provide(project));
+      // What this process knows that the rows cannot say, which the view
+      // reads: the requests waiting here (the approvals') and the runs held
+      // here (the registry's).
+      const local = (yield* LocalRuntimeSource).ref;
+      const approvals = yield* sessionApprovals(local).pipe(
+        Effect.provide(project),
+      );
       const withPolicy = project.pipe(
         Context.add(Inbox, inbox),
         Context.add(Interactions, interactions),
@@ -239,13 +245,17 @@ export const sessionOwnersLayer = (
       const forkRun = yield* FiberMap.runtime(runFibers)<
         Exclude<AgentRunServices, RunRegistry>
       >().pipe(Effect.provide(services));
-      const local = (yield* LocalRuntimeSource).ref;
       const runs: SessionRunRegistry = new SessionRunRegistry({
         log,
         // Set, never updated from a read: each call carries the whole set,
         // and the fork runs it before this fiber goes on.
         runsHere: (runIds) =>
-          void fork(SubscriptionRef.set(local, [...runIds])),
+          void fork(
+            SubscriptionRef.update(local, (snapshot) => ({
+              ...snapshot,
+              runsHere: [...runIds],
+            })),
+          ),
         inSession: (effect) => Effect.provide(effect, services),
         fork: forkRun,
         background: (effect) => void fork(effect),

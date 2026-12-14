@@ -11,11 +11,16 @@ import {
 import { defineTool } from '@texra-ai/worldline/plugins';
 import {
   type DisplayRow,
+  type PendingRequest,
   type RequestDecision,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import {
+  Approvals,
+  SessionLog,
+  SessionViewAccess,
+} from '@shared/session/runHistory';
 import {
   publishTestRunStart,
   publishTestRows,
@@ -31,9 +36,6 @@ type RecordedProgressEvent = {
   event: string;
   payload: unknown;
 };
-
-/** A request a run opened, as the session view and every surface read it. */
-type OpenedRequest = Extract<DisplayRow, { type: 'request.opened' }>;
 
 type SessionEventReader = Context.Context<SessionLog>;
 
@@ -86,9 +88,9 @@ export function recordSessionEvents(
 
 /**
  * A host that records what the runtime presents to it. The port answers
- * nothing: a request a run opens is a `request.opened` row, so
- * a test that must answer one uses {@link decideRequest} or
- * {@link autoDecideRequests}.
+ * nothing: a request a run opens waits in the session's approvals, listed
+ * in the session view, so a test that must answer one uses
+ * {@link decideRequest} or {@link autoDecideRequests}.
  */
 export function createRecordingHost(): {
   events: RecordedProgressEvent[];
@@ -104,57 +106,72 @@ export function createRecordingHost(): {
 }
 
 /**
- * Answer one open request the way a surface's `request.decide` does: the
- * decision lands as the run's `request.decided` row, which is what the waiting
- * run and every surface read.
+ * Answer one waiting request as a surface's `request.decide` does: the
+ * decision goes to the call that waits on it. A request that does not wait
+ * here fails the test.
  */
 export const decideRequest = (
   session: Context.Context<SessionServices>,
   request: { readonly runId: RunId; readonly requestId: string },
   decision: RequestDecision,
 ): Effect.Effect<void> =>
-  publishTestRows(session, [
-    {
-      type: 'request.decided',
-      aggregateId: request.runId,
-      requestId: request.requestId,
+  Effect.suspend(() =>
+    Context.get(session, Approvals).answer(
+      request.runId,
+      request.requestId,
       decision,
-    },
-  ]);
+    )
+      ? Effect.void
+      : Effect.die(
+          new Error(
+            `No request ${request.requestId} of run ${request.runId} waits here.`,
+          ),
+        ),
+  );
 
 /**
- * Answer every request a session opens from this call on, until the calling
- * scope closes. `decide` sees the `request.opened` row and returns the
- * decision, or null to leave the request pending — which is how a test
- * exercises a run blocked on an unanswered request. `opened` lists every
- * request the session opened meanwhile.
+ * Answer every request the session's view lists from this call on, once
+ * each, until the calling scope closes. `decide` sees the pending request
+ * and returns the decision, or null to leave it waiting — which is how a
+ * test exercises a run blocked on an unanswered request. `opened` lists
+ * every request the view listed meanwhile.
  */
 export const autoDecideRequests = (
   session: Context.Context<SessionServices>,
-  decide: (request: OpenedRequest) => RequestDecision | null,
-): Effect.Effect<{ readonly opened: OpenedRequest[] }, never, Scope.Scope> =>
+  decide: (request: PendingRequest) => RequestDecision | null,
+): Effect.Effect<{ readonly opened: PendingRequest[] }, never, Scope.Scope> =>
   Effect.suspend(() => {
-    const opened: OpenedRequest[] = [];
-    const log = Context.get(session, SessionLog);
+    const opened: PendingRequest[] = [];
+    // The requests the last view listed: one listed again after it left
+    // (a call asking again under the same id) is asked again.
+    let listed = new Set<string>();
     return Stream.runForEach(
-      log
-        .tail(log.now())
-        .pipe(
-          Stream.filter(
-            (event): event is OpenedRequest => event.type === 'request.opened',
+      Context.get(session, SessionViewAccess).changes,
+      (view) =>
+        Effect.forEach(
+          view.requests.filter((request) => {
+            const key = `${request.runId}\0${request.requestId}`;
+            return !listed.has(key);
+          }),
+          (request) => {
+            opened.push(request);
+            const decision = decide(request);
+            return decision === null
+              ? Effect.void
+              : decideRequest(session, request, decision);
+          },
+          { discard: true },
+        ).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              listed = new Set(
+                view.requests.map(
+                  (request) => `${request.runId}\0${request.requestId}`,
+                ),
+              );
+            }),
           ),
         ),
-      (event) =>
-        Effect.gen(function* () {
-          opened.push(event);
-          const decision = decide(event);
-          if (decision === null) return;
-          yield* decideRequest(
-            session,
-            { runId: event.aggregateId, requestId: event.requestId },
-            decision,
-          );
-        }),
     ).pipe(
       Effect.forkScoped({ startImmediately: true }),
       Effect.as({ opened }),

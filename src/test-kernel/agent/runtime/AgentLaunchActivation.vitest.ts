@@ -23,6 +23,7 @@ import { GOLDEN_AGENTS } from '@cli/runtime/models/validationAgents';
 import { generateRunId } from '@texra-ai/worldline/schemas';
 import { startChildRun } from '@agent/runtime/delegation/childLaunch';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
+import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   ASSISTANT,
   persistentTestSession,
@@ -42,9 +43,13 @@ import {
 import { setTestApprovalPolicy } from '@test/support/sessionTestUtils';
 import { TEXRA_APP, texraHosted } from '@test/support/texraApp';
 
-/** What a run of a launch was offered and asked, and how its calls ended,
- *  read from its rows. */
-const permissionsOf = (storage: string, runId: string) => {
+/** What a run of a launch was offered and how its calls ended, read from
+ *  its rows, and what it asks a person now, read from the session's view. */
+const permissionsOf = (
+  session: Context.Context<SessionServices>,
+  storage: string,
+  runId: string,
+) => {
   const rows = storedRows(storage).filter((row) => row.run === runId);
   const payloads = (type: string) =>
     rows
@@ -58,10 +63,10 @@ const permissionsOf = (storage: string, runId: string) => {
         .map((tool) => tool.name)
         .toSorted(),
     ),
-    asked: payloads('request.opened').map(
-      // cast: a `request.opened` row's payload is the request it opened.
-      (row) => (row.payload as { kind: string }).kind,
-    ),
+    asked: Context.get(session, SessionViewAccess)
+      .current()
+      .requests.filter((request) => request.runId === runId)
+      .map((request) => request.payload.kind),
     ran: payloads('tool.result').map(
       // cast: a `tool.result` row's payload is its ToolResultPayload.
       (row) => (row.payload as { result: { status: string } }).result.status,
@@ -147,9 +152,9 @@ describe(
                     ...(approval && { approval }),
                   }).pipe(Effect.provide(session));
                   yield* untilStored(roots.storage, () =>
-                    ready(permissionsOf(roots.storage, runId)),
+                    ready(permissionsOf(session, roots.storage, runId)),
                   );
-                  return permissionsOf(roots.storage, runId);
+                  return permissionsOf(session, roots.storage, runId);
                 });
 
               // A host that answers: with no bypass `bash` asks; a launch that

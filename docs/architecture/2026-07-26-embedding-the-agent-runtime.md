@@ -160,18 +160,19 @@ A run reaches other runs in three ways, all through its tools:
 
 **Every request a run opens waits until something decides it.** A run that
 needs a person (a command to approve, an edit, a plan, a delegation, a
-question, a retry after a provider failure) commits a `request.opened` row
-and waits for the `request.decided` row that answers it. The kinds are a
-closed set the harness declares (`RequestPayloadSchema`,
-`packages/harness/src/shared/schemas/request.ts`); a plugin opens none of its
-own.
+question) asks, and the call that asked waits in the process that runs it
+for the decision; the session view lists the request meanwhile. Nothing of
+it is stored, as in Codex and opencode: its outcome reaches the model as the
+call's result. The kinds are a closed set the harness declares
+(`RequestPayloadSchema`, `packages/harness/src/shared/schemas/request.ts`); a
+plugin opens none of its own.
 
 An embedder decides them in one of three ways:
 
 - **Attach an approval handler.** `session.attach({ approve })` attaches a
   host for the caller's scope (one host at a time). `approve` is called once
   for each request a run waits on and returns the `RequestDecision` to
-  record. A handler that fails, throws or answers with a decision the
+  give it. A handler that fails, throws or answers with a decision the
   request's kind does not take is a denial, logged.
 - **Answer from the view.** Open the session with
   `{ answeredFromView: true }` when a person reads `SessionView.requests` and
@@ -180,8 +181,7 @@ An embedder decides them in one of three ways:
 - **Do neither.** Then nobody can answer, and the session's approval
   policy decides every request as it opens. The default, `yolo`, allows
   ordinary commands and edits without a handler. Under `ask` it
-  denies them, retries included, and no run is offered a tool that requires
-  approval.
+  denies them, and no run is offered a tool that requires approval.
 
 The withholding is decided per step, not per start: each step applies the
 session's approval policy to whether the attached host can answer
@@ -195,9 +195,11 @@ are not withheld at a step: one that asks approval is refused at the start
 instead (`ToolsRefused`, above). Under the `yolo` policy the gated tools are
 offered even to a session nobody answers, and the policy approves them.
 
-A request a stopped run leaves open is cancelled with the run's end, in the
-same batch; one a crashed process left open is cancelled at the run's next
-activation, and the call that opened it asks again on resume. Stopping a run
+A request goes with the call waiting on it: a run that stops, or a process
+that exits, leaves none behind, and after a restart the call asks again
+only if it runs again (one waiting for its approval before its body started
+is reported to the model as not started; one waiting inside its body settles
+with its outcome unknown). Stopping a run
 (`session.request({ kind: 'run.stop', runId, reason })`) is the cancellation
 path, not a substitute for answering a run that should continue.
 

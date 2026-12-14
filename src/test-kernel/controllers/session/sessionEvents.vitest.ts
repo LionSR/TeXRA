@@ -163,24 +163,18 @@ const rowsOf = (
 
 const runStartRow = runStart(RUN);
 
-/** The loop blocked on the request below: the phase the session view reads. */
+/** The loop waiting for input: the phase the session view reads. */
 const waiting: SessionRowDraft = {
   type: 'run.position',
   aggregateId: RUN,
   payload: { at: 'waiting', turn: 0 },
 };
 
-const requested: SessionRowDraft = {
-  type: 'request.opened',
+/** The loop's next turn begun: the run reads as running. */
+const begun: SessionRowDraft = {
+  type: 'run.position',
   aggregateId: RUN,
-  requestId: 'req-1',
-  payload: {
-    kind: 'bash',
-    data: {
-      command: 'lake build',
-    },
-  },
-  answeredBy: 'bash',
+  payload: { at: 'turn.begin', turn: 1 },
 };
 
 /** The graph under test, as `sessionLayer` composes it without the runtime
@@ -243,8 +237,8 @@ describe('session events and view', () => {
     Effect.gen(function* () {
       const events = yield* SessionEvents;
       const view = yield* SessionViewService;
-      // Read visible status and requests as each view arrives. Later views
-      // can update the same run index.
+      // Read the visible status as each view arrives. Later views can update
+      // the same run index.
       const states = yield* Effect.forkScoped(
         SubscriptionRef.changes(view.ref).pipe(
           Stream.filterMap((level) => {
@@ -254,47 +248,22 @@ describe('session events and view', () => {
               : Result.succeed({
                   cursor: level.cursor,
                   status: run.outcome ?? run.position,
-                  requests: level.requests.map(({ requestId }) => requestId),
                 });
           }),
-          Stream.takeUntil(
-            ({ status, requests }) =>
-              status === 'running' && requests.length === 0,
-          ),
+          Stream.takeUntil(({ status }) => status === 'running'),
           Stream.runCollect,
         ),
       );
       // The marker is out before the tail rows below are published, so
       // they reach the view as the tail and not as part of its cold read.
       yield* viewReaches(view.ref, (v) => v.runs.has(RUN));
-      yield* events.transact((append) =>
-        runStateAppend(append)([
-          {
-            type: 'request.decided',
-            aggregateId: RUN,
-            requestId: 'req-1',
-            decision: { action: 'approve' },
-          },
-        ]),
-      );
-      yield* events.transact((append) =>
-        runStateAppend(append)([
-          {
-            type: 'run.position',
-            aggregateId: RUN,
-            payload: { at: 'turn.begin', turn: 1 },
-          },
-        ]),
-      );
+      yield* events.transact((append) => runStateAppend(append)([begun]));
       const shown = yield* Fiber.join(states);
-      expect(shown[0]).toMatchObject({
-        status: 'waiting',
-        requests: ['req-1'],
-      });
-      expect(shown.at(-1)).toMatchObject({ status: 'running', requests: [] });
+      expect(shown[0]).toMatchObject({ status: 'waiting' });
+      expect(shown.at(-1)).toMatchObject({ status: 'running' });
       const cursors = shown.map(({ cursor }) => cursor);
       expect(cursors).toEqual(cursors.toSorted((a, b) => a - b));
-    }).pipe(Effect.provide(graph([runStartRow, waiting, requested]))),
+    }).pipe(Effect.provide(graph([runStartRow, waiting]))),
   );
 
   // A cold read holds the newest row of each listing key, so the wait a
@@ -688,7 +657,7 @@ describe('the session event table and its one publisher', () => {
         const db = yield* Database;
         const now = yield* Clock.currentTimeMillis;
         const first = yield* db.appendAll([runStartRow, olderStart, waiting]);
-        const second = yield* db.appendAll([requested]);
+        const second = yield* db.appendAll([begun]);
 
         expect(
           [...first, ...second].map((e) => [e.aggregateId, e.seq, e.commit]),

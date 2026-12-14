@@ -1,8 +1,7 @@
-// The TUI host's side of the request protocol (one run model, 3.7): the
-// bypass a decision turns on, and the credential work behind a retry on the
-// user's own key. A run asks with `session.openRequest`; the surface answers
-// with `request.decide`, which the session stores as the request's
-// `request.decided`.
+// The TUI host's side of the request protocol: the bypass a decision turns
+// on. A run asks through the session's one door (`openRequest`); the
+// surface answers with `request.decide`, which gives the waiting asker its
+// decision.
 
 import { layer } from '@effect/vitest';
 import { Context, Effect, Fiber, Layer, Schema } from 'effect';
@@ -17,10 +16,7 @@ import {
   attachInteractions,
   Interactions,
 } from '@agent/runtime/HostInteractions';
-import {
-  decisionOf,
-  openRequest as openRunRequest,
-} from '@agent/runtime/requests';
+import { openRequest as openRunRequest } from '@agent/runtime/requests';
 import { currentApproval } from '@cli/chat/tui/state/approvalQueue';
 import { scopeRunner } from '@cli/chat/scopeRunner';
 import { notices } from '@cli/chat/tui/state/transcript';
@@ -29,13 +25,7 @@ import { startChat, rootRunId } from '@cli/chat/tui/state/cliState';
 import { createTuiHostInteractions } from '@cli/chat/tui/state/subscribeApprovals';
 import { untilSignal } from '@test/cli/fixtures/untilSignal';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
-import {
-  SessionLog,
-  SessionViewAccess,
-  runStateAppend,
-} from '@shared/session/runHistory';
-import type { SessionRowDraft } from '@shared/schemas';
-import type { RunHistoryDraft } from '@shared/session/runState';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { createTuiCliContext } from '@test/cli/fixtures/cliContext';
 import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
 import {
@@ -112,8 +102,8 @@ function runIdFor(label: string): RunId {
   );
 }
 
-/** The runs this file opens requests on; a request is a row on its run, so
- *  the run exists before the first one opens. */
+/** The runs this file opens requests on, each started and held here before
+ *  its first request opens, as a run that asks is. */
 const started = new Set<RunId>();
 
 function ensureRun(runId: RunId) {
@@ -128,38 +118,20 @@ function ensureRun(runId: RunId) {
   });
 }
 
-/** Ask through the protocol the TUI host answers: `request.opened` on the
- *  run, answered by the `request.decided` a surface commits. A command is
- *  the shell's, which the run's command grant answers. */
+/** Ask through the protocol the TUI host answers: a request of the run the
+ *  session view lists, answered by the decision a surface gives. A command
+ *  is the shell's, which the run's command grant answers. */
 function openRequest(runId: RunId, payload: RequestPayload) {
   return Effect.gen(function* () {
     yield* ensureRun(runId);
     const session = yield* testSessionHandle;
-    const log = Context.get(session, SessionLog);
-    const asker = {
+    return yield* openRunRequest(
       runId,
-      append: (rows: readonly RunHistoryDraft[]) => {
-        // Read before the batch commits: an answer lands above it.
-        const commit = log.now();
-        // cast: the door hands an asker with nothing beside its request
-        // only the request's rows, which the log stores as they are.
-        const drafts = rows as readonly SessionRowDraft[];
-        return log
-          .transact((append) => runStateAppend(append)(drafts))
-          .pipe(Effect.as({ commit }));
-      },
-    };
-    return yield* Effect.gen(function* () {
-      const requestId = `${payload.kind}-${crypto.randomUUID()}`;
-      const { answer, from } = yield* openRunRequest(
-        asker,
-        requestId,
-        payload,
-        { ...(payload.kind === 'bash' && { operation: 'bash' }) },
-      );
-      return answer ?? (yield* decisionOf(runId, requestId, from));
-    }).pipe(Effect.provide(session));
-  }).pipe(Effect.orDie);
+      `${payload.kind}-${crypto.randomUUID()}`,
+      payload,
+      { ...(payload.kind === 'bash' && { operation: 'bash' }) },
+    ).pipe(Effect.provide(session));
+  });
 }
 
 /** Answer the request the modal is showing, with the attached host's
@@ -231,11 +203,7 @@ layer(
 
       yield* untilApproval('bash', { runId });
       yield* decideCurrent(performHost, { action: APPROVE_SESSION_ACTION });
-      yield* Fiber.join(pending);
-
-      expect(yield* storedOf(runId, 'request.decided')).toMatchObject([
-        { decision: { action: 'approve' } },
-      ]);
+      expect(yield* Fiber.join(pending)).toMatchObject({ action: 'approve' });
       // The grant the approval offered is the run's own from now on.
       expect(yield* storedOf(runId, 'approval.policy')).toMatchObject([
         { snapshot: { own: { bash: 'on' } } },

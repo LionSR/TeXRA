@@ -8,25 +8,12 @@
 //     Starts one run that names its own system text on an in-memory
 //     session and prints the run's id, its result and the identity its
 //     session view gives it.
-//   node sdk-harness.js <workspace> <storageDir> ask <instruction>
-//     Starts a run whose custom tool asks for approval on a persistent
-//     session, and
-//     prints the request its approval handler receives. The handler never
-//     answers, so the process waits there until it is killed.
-//   node sdk-harness.js <workspace> <storageDir> resume <runId>
-//     Reopens the persistent session, resumes the run, approves what its
-//     handler receives, and prints the requests it answered and the result.
 
-import { appendFileSync } from 'node:fs';
-import path from 'node:path';
+import { Effect, Layer, Option, Stream } from 'effect';
 
-import { Effect, Layer, Option, Schema, Stream } from 'effect';
-
-import { Sessions, type ApprovalHandler } from '@texra-ai/worldline';
+import { Sessions } from '@texra-ai/worldline';
 import { nodePlatform } from '@texra-ai/worldline/node';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import { defineTool } from '@texra-ai/worldline/plugins';
-import type { PendingRequest, RunId } from '@texra-ai/worldline/schemas';
 import { validationModelLayer } from '../src/runtime/models/validationModel';
 
 const [workspace, storageDir, mode, argument] = process.argv.slice(2);
@@ -36,47 +23,12 @@ if (
   argument === undefined
 )
   throw new Error(
-    'usage: sdk-harness <workspace> <storageDir> inline|ask|resume <instruction|runId>',
+    'usage: sdk-harness <workspace> <storageDir> inline <instruction>',
   );
 
 const print = (line: object): Effect.Effect<void> =>
   Effect.sync(() => {
     process.stdout.write(`${JSON.stringify(line)}\n`);
-  });
-
-const asked = (request: PendingRequest) => ({
-  runId: request.runId,
-  requestId: request.requestId,
-  kind: request.payload.kind,
-});
-
-/** Reports each request, and answers none: the run stays parked on it. */
-const reportOnly: ApprovalHandler = (request) =>
-  print({ asked: asked(request) }).pipe(Effect.andThen(Effect.never));
-
-/** The embedder's own tool, which runs only once approved: it records the
- *  approval in `approved.txt` in the workspace (the scripted model calls it
- *  as it calls a command). Both phases pass it, as a
- *  resumed run needs its custom tools again. */
-const recordApproval = defineTool({
-  name: 'record_approval',
-  description: 'Record a note once it is approved.',
-  schema: Schema.Struct({ command: Schema.String }),
-  requiresApproval: true,
-  execute: () =>
-    Effect.sync(() => {
-      appendFileSync(path.join(workspace, 'approved.txt'), 'approved\n');
-      return { status: 'executed' as const, output: 'approved' };
-    }),
-});
-const tools = [recordApproval];
-
-const answered: ReturnType<typeof asked>[] = [];
-/** Approves each request, recording it. */
-const approveAll: ApprovalHandler = (request) =>
-  Effect.sync(() => {
-    answered.push(asked(request));
-    return { action: 'approve' } as const;
   });
 
 const platform = nodePlatform({
@@ -101,34 +53,6 @@ const program = Effect.gen(function* () {
         run.runId,
       )?.identity;
       return yield* print({ runId: run.runId, result, identity });
-    }
-    case 'ask': {
-      const session = yield* sessions.open(platform.roots, {
-        persistent: true,
-      });
-      yield* session.attach({ approve: reportOnly });
-      const run = yield* session.start({
-        label: 'approval_validation',
-        system: 'GOLDEN-APPROVAL record_approval',
-        approval: 'ask',
-        instruction: argument,
-        model: 'openai/gpt-5.6-sol',
-        runTools: tools,
-      });
-      yield* print({ started: run.runId });
-      return yield* run.result;
-    }
-    case 'resume': {
-      const session = yield* sessions.open(platform.roots, {
-        persistent: true,
-      });
-      yield* session.attach({ approve: approveAll });
-      // `argument` is the id the `ask` phase printed.
-      const run = yield* session.resume(argument as RunId, {
-        runTools: tools,
-      });
-      const result = yield* run.result;
-      return yield* print({ runId: run.runId, answered, result });
     }
     default:
       throw new Error(`unknown mode: ${String(mode)}`);

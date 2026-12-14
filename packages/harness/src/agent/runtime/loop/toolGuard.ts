@@ -1,11 +1,10 @@
 /**
  * Whether one call proceeds, decided once, in an order that makes a
  * permission cover the operation that actually runs: what the call's
- * `PreToolUse` hooks said and how they rewrote it (recorded by `StepHooks.preToolUse`,
- * so a resume reads them back), the final input as its tool's schema reads
- * it (`readCallInput`), then the
+ * `PreToolUse` hooks said and how they rewrote it (`StepHooks.preToolUse`),
+ * the final input as its tool's schema reads it (`readCallInput`), then the
  * policy's one reading (`operationPermission`) over that input, whose ask
- * opens the call's request through the run's cell. The hooks' answer is on `RunCall.hook`
+ * opens the call's request. The hooks' answer is on `RunCall.hook`
  * for the whole call: a tool whose body opens its own request (an edit's
  * review, a plan, a delegation proposal) is decided there, after its
  * proposal exists; a question it asks is no permission. A body's own
@@ -22,20 +21,12 @@ import {
 } from '@tools/core/ToolTypes';
 import {
   type HookOutcome,
-  type RequestPayload,
   type RunId,
-  toJsonValue,
   type ToolDefinition,
   type ToolResult,
 } from '@shared/schemas';
 import { refusalResult } from '@tools/approval/refusalCopy';
-import {
-  callRequestId,
-  type AttemptRequests,
-  type CallAttempt,
-} from '@shared/session/inFlight';
 import type { Approvals, CellError } from '@shared/session/runHistory';
-import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import type {
   ApprovalOperation,
   HookAnswer,
@@ -43,26 +34,18 @@ import type {
 import { previewLabel } from '@utils/text/stringUtils';
 
 import { Interactions } from '../HostInteractions';
-import {
-  decisionOf,
-  openRequest,
-  operationPermission,
-  recordedDecision,
-} from '../requests';
+import { openRequest, operationPermission } from '../requests';
 import { RunCall } from '../RunCall';
 import type { AgentRunShape } from '../run/AgentRun';
 import type { SessionServices } from '../rootLaunch';
 import type { PluginToolServices } from '../ToolServices';
 import type { ToolCallHooks } from './hooks';
 
-/** What opening a call's request fails with (`CallRequests.open`). */
-type RequestOpenError = Effect.Error<ReturnType<CallRequests['open']>>;
-
 /**
  * Ask about `ask.command` under the session's policy
  * (`operationPermission`) and, when it presents, the person: a `bash`
- * request on the run, answered by a surface's `request.decide`, or by the
- * grant that answers it turned on meanwhile, which answers every open
+ * request of the run, answered by a surface's `request.decide`, or by the
+ * grant that answers it turned on meanwhile, which answers every waiting
  * request it covers. `operation` says which grant that is: the shell's
  * command grant (`'bash'`), or, for another tool's call, the delegated-work
  * grant; a `PreToolUse` hook that asked leaves it to a person. The result
@@ -79,11 +62,7 @@ export const commandApproval = Effect.fn('commandApproval')(function* (
     readonly cwd: string | undefined;
     readonly operation: Extract<ApprovalOperation, 'bash' | 'call'>;
   },
-): Effect.fn.Return<
-  ToolResult | undefined,
-  RequestOpenError,
-  Approvals | Interactions
-> {
+): Effect.fn.Return<ToolResult | undefined, never, Approvals | Interactions> {
   const answer = yield* operationPermission(runId, ask.operation, hook);
   if (answer === 'allow') return undefined;
   // The payload every host lists: a blank directory is dropped, so no
@@ -91,13 +70,13 @@ export const commandApproval = Effect.fn('commandApproval')(function* (
   const cwd = ask.cwd?.trim();
   const decision =
     answer === 'present'
-      ? (yield* requests.open(
+      ? yield* requests.open(
           {
             kind: 'bash',
             data: { command: ask.command, ...(cwd && { cwd }) },
           },
           { operation: ask.operation },
-        )).decision
+        )
       : answer;
   if (decision.action === 'approve') return undefined;
   const preview = previewLabel(ask.command);
@@ -291,93 +270,37 @@ export const guardedToolCall = (
 };
 
 /**
- * One tool call's requests (`CallRequests`), opened through its run's loop
- * under ids its attempt (`at` and `entered.attempt`) derives: each a fresh
- * one, past every ordinal the attempt `raised`. A request a resumed call's
- * last run left open was cancelled when that run ended or this one was
- * activated, so the call asks again; the one a person answered while no
- * process held the run (`entered.answer`) is taken from its row when the
- * call asks the same thing again, and only then: an answer is to what was
- * asked. Every other request opens at the one door (`openRequest`) through
- * `commit`, which commits rows of the call, and a person's answer is the
- * one wait (`decisionOf`).
+ * One tool call's requests (`CallRequests`), each under the next id of the
+ * call (`<responseId>/<callId>:<n>`), opened at the one door
+ * (`openRequest`) on the session's services, with the hooks' answer of the
+ * call it opens in. A request waits in the session's memory alone: a call
+ * that runs again after its process exited asks again under the same ids.
  */
 export const callRequests = (call: {
   readonly run: Pick<AgentRunShape, 'runId'>;
   readonly session: Context.Context<SessionServices>;
-  readonly commit: (
-    rows: readonly RunHistoryDraft[],
-  ) => Effect.Effect<RunState, CellError>;
-  readonly at: Omit<CallAttempt, 'attempt'>;
-  readonly entered: Pick<AttemptRequests, 'raised'> & {
-    readonly attempt: number;
-    readonly answer: AttemptRequests['last'];
-  };
+  readonly at: { readonly responseId: string; readonly callId: string };
 }): CallRequests => {
-  const { run, session, commit, entered } = call;
-  const { runId } = run;
-  const asker = { runId, append: commit };
-  const at: CallAttempt = { ...call.at, attempt: entered.attempt };
+  const { run, session, at } = call;
   const interactions = Context.get(session, Interactions);
-  let opened = entered.raised;
-  let answer = entered.answer;
+  let opened = 0;
   return {
     open: (payload, opening) =>
       Effect.suspend(() => {
-        const answered = answer?.request;
-        if (
-          answered != null &&
-          answered.decided !== null &&
-          // What each asks, as its row stores it.
-          isDeepStrictEqual(toJsonValue(answered.payload), toJsonValue(payload))
-        ) {
-          answer = null;
-          return recordedDecision(payload, answered.decided.decision).pipe(
-            Effect.map((decision) => ({
-              // cast: the stored request asks what this payload asks, so it
-              // is of its kind; its row holds the blobs it names.
-              payload: answered.payload as Extract<
-                RequestPayload,
-                { kind: (typeof payload)['kind'] }
-              >,
-              decision,
-            })),
-          );
-        }
-        // A script's shared request names its own id; every other takes
-        // the attempt's next.
-        if (opening?.requestId === undefined) opened += 1;
-        const requestId = opening?.requestId ?? callRequestId(at, opened);
+        opened += 1;
+        const requestId = `${at.responseId}/${at.callId}:${opened}`;
         return Effect.gen(function* () {
           // The hook of the call the request opens in, read from its
           // fiber: `CallRequests` is public and requires nothing of its
           // caller.
           const call = yield* Effect.serviceOption(RunCall);
           const hook = Option.isSome(call) ? call.value.hook : undefined;
-          const { answer, from } = yield* openRequest(
-            asker,
-            requestId,
-            payload,
-            {
-              ...(opening?.blobs && { blobs: opening.blobs }),
-              ...(opening?.operation && { operation: opening.operation }),
-              ...(hook && { hook }),
-            },
-          );
-          if (answer !== null) return answer;
-          const decision = yield* decisionOf(runId, requestId, from);
-          return yield* recordedDecision(payload, decision);
-        }).pipe(
-          Effect.provide(session),
-          Effect.map((decision) => ({
-            // cast: the payload is the request this call opened, of its kind.
-            payload: payload as Extract<
-              RequestPayload,
-              { kind: (typeof payload)['kind'] }
-            >,
-            decision,
-          })),
-        );
+          return yield* openRequest(run.runId, requestId, payload, {
+            ...(opening?.preview && { preview: opening.preview }),
+            ...(opening?.operation && { operation: opening.operation }),
+            ...(hook && { hook }),
+          });
+        }).pipe(Effect.provide(session));
       }),
     present: interactions.emit,
   };

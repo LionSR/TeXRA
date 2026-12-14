@@ -53,9 +53,10 @@ interface FixtureRun {
 
 /**
  * The view the updater states for `runs`, given parents first, and the requests
- * they opened: each run's start, activation, config and first turn, and its
- * requests, applied through the production updater, so every derived field
- * (order, rollups, approval, actions) is the updater's own.
+ * they wait on: each run's start, activation, config and first turn, and the
+ * local snapshot listing its requests, applied through the production
+ * updater, so every derived field (order, rollups, approval, actions) is the
+ * updater's own.
  */
 export function viewWith(
   runs: readonly FixtureRun[],
@@ -86,19 +87,14 @@ export function viewWith(
       payload: { at: 'turn.begin', turn: 1 },
     });
   }
-  for (const request of requests) {
-    log.emit(request.runId, 2, {
-      type: 'request.opened',
-      requestId: request.requestId,
-      payload: request.payload,
-      answeredBy: request.answeredBy,
-    });
-  }
   return viewOf(
     [
       ...log.events.map(tail),
       log.drained(),
-      local(runs.flatMap((run) => (run.held === false ? [] : [run.id]))),
+      local(
+        runs.flatMap((run) => (run.held === false ? [] : [run.id])),
+        requests,
+      ),
     ],
     makeSessionViewUpdater(),
   );

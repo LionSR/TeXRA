@@ -3,14 +3,12 @@ import { Effect } from 'effect';
 import { operationPermission } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { ToolContext } from '@tools/core/ToolTypes';
-import {
-  readToolEditContent,
-  type LineChanges,
-  type RefusalDecision,
-  type ToolEditRequest,
+import type {
+  LineChanges,
+  RefusalDecision,
+  ToolEditContent,
+  ToolEditRequest,
 } from '@shared/schemas';
-import type { DatabaseAggregateClosed } from '@shared/session/database';
-import { type CellError, SessionLog } from '@shared/session/runHistory';
 import {
   buildDiffHunks,
   countLineChanges,
@@ -18,7 +16,6 @@ import {
   reportDiffTimeout,
   unifiedDiffText,
 } from '@tools/unifiedDiff';
-import { blobAddress } from '@utils/core/idHash';
 import { workspaceRelativePath } from '@utils/files/workspaceFS';
 import { fencedBlock } from '@utils/text/stringUtils';
 
@@ -53,10 +50,17 @@ export type ToolEditApprovalResult =
     }
   | RefusalDecision;
 
+/** What a person reviews of an edit: its content as `request.preview`
+ *  shows it, the original `null` when the file did not exist, which
+ *  applying it reads to detect a file created meanwhile. */
+type ReviewedEdit = Omit<ToolEditContent, 'originalContent'> & {
+  readonly originalContent: string | null;
+};
+
 const reviewEdit = Effect.fnUntraced(function* (
   originalContent: string | null,
   proposedContent: string,
-): Effect.fn.Return<Effect.Success<ReturnType<typeof readToolEditContent>>> {
+): Effect.fn.Return<ReviewedEdit> {
   const original = originalContent ?? '';
   const { hunks, timeout } =
     original === proposedContent
@@ -77,21 +81,16 @@ const reviewEdit = Effect.fnUntraced(function* (
 
 /**
  * Ask the person for an edit when the session's policy, given what the
- * call's hooks said, asks: a `request.opened` on the run
- * that names the proposal's content (the original and proposed text with
- * their diff) by its address in the session's blob store, stored with the
- * row, so every process the request reaches shows the same diff
- * (`request.preview`); answered by a surface's `request.decide`, or by the
- * edit grant turned on meanwhile. An approve applies the file as the
- * person left it: the approval's tool edit, else the proposal.
+ * call's hooks said, asks: a `toolEdit` request of the run whose preview
+ * is the proposal's content (the original and proposed text with their
+ * diff), which every surface reads through `request.preview`; answered by
+ * a surface's `request.decide`, or by the edit grant turned on meanwhile.
+ * An approve applies the file as the person left it: the approval's tool
+ * edit, else the proposal.
  */
 export const requestToolEditApproval = (
   request: ToolEditProposal,
-): Effect.Effect<
-  ToolEditApprovalResult,
-  DatabaseAggregateClosed | CellError,
-  ToolContext
-> =>
+): Effect.Effect<ToolEditApprovalResult, never, ToolContext> =>
   inRunSession(
     Effect.fn('requestToolEditApproval')(function* (call: RunToolCall) {
       const { run, requests, hook } = call;
@@ -104,31 +103,27 @@ export const requestToolEditApproval = (
       // the file has, so a proposal a model wrote with CRLF is read as LF
       // here, whoever approves it.
       const proposedContent = toLf(request.proposedContent);
-      let reviewed = yield* reviewEdit(originalContent, proposedContent);
+      const reviewed = yield* reviewEdit(originalContent, proposedContent);
       let lineChanges = countLineChanges(reviewed.hunks);
       let appliedContent = proposedContent;
       if (answer === 'present') {
-        const text = JSON.stringify(reviewed);
-        const address = blobAddress(text);
         const permission: ToolEditRequest = {
           path,
           relativePath: workspaceRelativePath(call.env.roots.workspace, path),
           sourceTool,
           lineChanges,
-          content: address,
         };
-        const { payload, decision } = yield* requests.open(
+        const decision = yield* requests.open(
           { kind: 'toolEdit', data: permission },
-          { blobs: [{ digest: address, text }] },
+          {
+            preview: {
+              ...reviewed,
+              originalContent: reviewed.originalContent ?? '',
+            },
+          },
         );
         if (decision.action !== 'approve') return decision;
-        const log = yield* SessionLog;
-        // After a resume the stored proposal is still the one under review.
-        reviewed = yield* readToolEditContent(log.blobs, payload.data.content);
-        lineChanges = payload.data.lineChanges;
-        appliedContent = toLf(
-          decision.edit?.content ?? reviewed.proposedContent,
-        );
+        appliedContent = toLf(decision.edit?.content ?? proposedContent);
       }
 
       let firstLine = reviewed.firstChangedLine;

@@ -265,9 +265,9 @@ type OpenedAgent = Effect.Success<ReturnType<typeof openAgent>>;
  * root takes none. The permit is taken inside the run, whose every exit
  * reaches the terminal: a stop that lands while the run waits for one
  * still ends it. The host's stop is this fiber's interruption
- * (`RunRegistry.stop`), which reaches the loop's provider work directly;
- * the requests this run left open are cancelled in its end's transaction
- * (`cancelRequestRows`).
+ * (`RunRegistry.stop`), which reaches the loop's provider work directly
+ * and the calls waiting on a person, whose requests leave the view with
+ * them.
  */
 const runAgent = Effect.fn('executeAgent.run')(function* ({
   launch,

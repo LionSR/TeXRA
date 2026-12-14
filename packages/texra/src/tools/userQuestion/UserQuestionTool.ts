@@ -92,7 +92,7 @@ const askUserQuestion = Effect.fn('AskUserQuestionTool.execute')(function* (
     withLogChannel(CHANNEL),
   );
 
-  const { decision } = yield* requests.open({
+  const decision = yield* requests.open({
     kind: 'userQuestion',
     data: {
       questions: input.questions.map(storedQuestion),

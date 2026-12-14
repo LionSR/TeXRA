@@ -1,8 +1,8 @@
 // TUI side of the request protocol.
 //
-// A run asks a person with `request.opened`; the session view lists it in
-// `view.requests` until a `request.decided` answers it, and the modal reads
-// that list (`approvalQueue.ts`). This module owns only what a request needs
+// A run asks a person with a request the session view lists in
+// `view.requests` until it is answered, and the modal reads that list
+// (`approvalQueue.ts`). This module owns only what a request needs
 // before it can be shown or answered on this host: a tool edit's preview.
 //
 // The attached host answers nothing on its own: it stages each listed tool
