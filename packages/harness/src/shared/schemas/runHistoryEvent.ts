@@ -194,7 +194,7 @@ export const ModelMessagePayloadSchema = Schema.Union([
     }
     const ids = new Set(local.map((part) => part.providerCallId));
     if (ids.size !== local.length) {
-      return { path: ['calls'], issue: 'Duplicate call id.' };
+      return { path: ['turn', 'content'], issue: 'Duplicate call id.' };
     }
     return undefined;
   }),
