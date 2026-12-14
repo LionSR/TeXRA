@@ -162,7 +162,7 @@ In the order they should land. Each is its own PR.
 - **Rotation across accounts of one plan.** Two logins of one OpenAI
   account share a token family, so they would not rotate anyway. Several
   accounts with a manual switch were asked for on 2026-12-14:
-  [several accounts per subscription](./2026-12-14-subscription-accounts.md).
+  [several accounts per subscription](../../implemented/feature/2026-12-14-subscription-accounts.md).
 - **An automatic fallback chain.** It changes who pays without a person
   deciding.
 - **Copilot.** The rulings ledger records the undocumented API route as not
