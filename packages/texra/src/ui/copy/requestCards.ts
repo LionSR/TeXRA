@@ -91,6 +91,9 @@ export const RETRY_OWN_KEY_LABEL = 'Retry with your own API key';
  *  runs in. */
 export const WORKING_DIRECTORY_LABEL = 'Working directory';
 
+/** The label of a proposed program's switched-on arguments. */
+export const PROGRAM_OPTIONS_LABEL = 'Options';
+
 /**
  * Each request's ask: the one line that says what the agent wants. A host
  * that marks up the object (a path in code, an agent in bold) puts it after

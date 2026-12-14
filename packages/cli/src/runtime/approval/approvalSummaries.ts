@@ -2,6 +2,7 @@ import { Equivalence } from 'effect';
 
 import {
   getProposalFileGroups,
+  proposalOptionFlags,
   type AgentProposalRequest,
   type BashRequest,
   type PluginTrustRequest,
@@ -24,6 +25,7 @@ import {
   pluginTrustAsk,
   pluginTrustLines,
   proposalAsk,
+  PROGRAM_OPTIONS_LABEL,
   REQUEST_ASK,
   retryFailureDetails,
   WORKING_DIRECTORY_LABEL,
@@ -137,6 +139,7 @@ function agentProposalApprovalSummary(
   boundFileGroups: boolean,
 ): string {
   const workingDirectory = proposal.workingDirectory?.trim();
+  const flags = proposalOptionFlags(proposal);
   const fileGroups = getProposalFileGroups(proposal).map((group) =>
     boundFileGroups
       ? formatAgentProposalFileGroup(group.label, group.files)
@@ -169,6 +172,9 @@ function agentProposalApprovalSummary(
     ...definedAgentLines(proposal, promptLines),
     ...(workingDirectory
       ? [`${WORKING_DIRECTORY_LABEL}: ${workingDirectory}`]
+      : []),
+    ...(flags.length > 0
+      ? [`${PROGRAM_OPTIONS_LABEL}: ${flags.join(', ')}`]
       : []),
     ...fileGroups,
     `${CHILD_AGENT_COPY.instructionLabel}:`,

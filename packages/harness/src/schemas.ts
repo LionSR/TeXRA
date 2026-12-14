@@ -331,6 +331,7 @@ export {
   generateRunId,
   formatHunkLines,
   getProposalFileGroups,
+  proposalOptionFlags,
   GoalResultSchema,
   InstalledPluginSchema,
   shortPluginId,

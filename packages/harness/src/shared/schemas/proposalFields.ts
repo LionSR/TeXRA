@@ -44,6 +44,16 @@ export const TaskProposalFieldsSchema = FileFieldsSchema.mapFields(
   }),
 );
 
+/** A program's arguments that are switched on, by name, as every approval
+ *  surface lists them; a chat delegation has none. */
+export function proposalOptionFlags(data: {
+  readonly options?: Readonly<Record<string, unknown>> | null;
+}): string[] {
+  return Object.entries(data.options ?? {}).flatMap(([key, value]) =>
+    value === true ? [key] : [],
+  );
+}
+
 /** File fields shape consumed by {@link getProposalFileGroups} — the helper
  *  behind every proposal file list (tool-row model, ProposalRequestPanel,
  *  CLI AgentProposal modal, approval summaries). */
