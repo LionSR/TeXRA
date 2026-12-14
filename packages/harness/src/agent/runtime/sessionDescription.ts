@@ -26,7 +26,6 @@ import { escapeText } from '@shared/utils/xmlEscape';
 import type { UsageLog } from '@shared/usageLog';
 import { descriptionRow } from '@shared/session/runFacts';
 import { outcomeFromCause } from './causeReading';
-import type { RouteRetries } from './ModelRetryGate';
 import { usageAgentName } from './run/pricing';
 import type { PlanQuotas } from './modelAccess/planQuotas';
 import type { HttpClient } from 'effect/http';
@@ -56,7 +55,7 @@ function cleanSessionDescription(text: string): string {
   return cleaned;
 }
 
-const SYSTEM_PROMPT = `Generate a short session label from the run's name and the user's instruction. Use at most 10 words and no trailing period. Be specific but terse. Use no full sentences, meta-commentary, or quotes. Use present-tense verb phrases (e.g. "Reviewing introduction for clarity", "Refactoring the retry logic").`;
+const SYSTEM_PROMPT = `Write a specific session label from the run's name and the user's instruction. Start with an -ing verb, as in "Reviewing the introduction" or "Refactoring retry logic". Use at most 10 words. Return only the phrase without quotes or a final period.`;
 
 /**
  * Build a user prompt for session description generation.
@@ -127,7 +126,6 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
     never,
     | HttpClient.HttpClient
     | UsageLog
-    | RouteRetries
     | Secrets
     | SubscriptionAccounts
     | PlanQuotas
@@ -155,7 +153,7 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
           runId,
         },
         // No automatic retry and a short deadline: the run's end joins this
-        // fiber, and a label is not worth holding it through route backoff.
+        // fiber, and a label is not worth holding it up.
         { retries: 0, runModel: config.model },
       ).pipe(Effect.timeoutOption(DESCRIPTION_DEADLINE));
       if (Option.isNone(answered))

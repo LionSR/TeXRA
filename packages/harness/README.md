@@ -174,8 +174,8 @@ to every commit point and verifies ([`docs/spec.md`](./docs/spec.md)):
 <summary><strong>S1–S6 error contract</strong></summary>
 
 - **S1** `DatabaseOpenFailed`: store does not open. Earlier-build stores are refused unchanged; SQLite-damaged stores are moved aside (`storeMovedAside`) and never read again.
-- **S2** `DatabaseStoreNewer`: store written by a newer build is refused whole (nothing read or written beside it).
-- **S3** `DatabaseReadFailed`: failing read rejects. Undecodable runs (`DatabaseRowCorrupt`, `DatabaseRowEarlier`) list as unreadable and never resume; listings/tails skip with one warning.
+- **S2** A row this build cannot read (a kind it lacks, another version, a shape or blob that does not decode) is skipped with one warning per kind and reason; its run lists, reads and resumes from the rest.
+- **S3** `DatabaseReadFailed`: a read that fails (the disk, the store) rejects.
 - **S4** `DatabaseWriteFailed`: batch rolls back; inside a run, the run ends regardless of tool/model handling.
 - **S5** `DatabaseAggregateClosed`: nothing written; the run stops without retry. A store held by another process fails open with `STORE_HELD_MESSAGE`.
 - **S6** `RunChanged`: deletion against a superseded lifetime writes nothing. Store-rule violations (duplicate `run.start`) fail the writer fiber as a defect.
@@ -221,15 +221,15 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
   `{ outcome, usage?, output: { response, files, structured? }, error? }`
   (`runEndErrorMessage` formats errors). Pre-entry refusals fail with
   `LaunchRefused`, `ToolsRefused`, or `RunFailure`; `resume` fails with
-  `ResumeRefused` (`finished`, `unusableCheckpoint`, `earlierBuild`,
-  `pluginUnavailable`, `notResumable`).
+  `ResumeRefused` (`finished`, `unusableCheckpoint`, `pluginUnavailable`,
+  `notResumable`).
 - **System prompt (`system`):** Sent as written; it is not a template, so
   an expression in it (or in `AGENTS.md`, `MEMORY.md`, a path or a git
   branch) reaches the model as text and never runs.
 - **Approvals:** Default policy is `yolo`; narrow with
   `approval: 'ask'` or `Settings.set`. Under `ask`, attach
-  `session.attach({ approve })` (requests are durable rows; questions and
-  post-retry prompts never auto-answer).
+  `session.attach({ approve })` (requests are durable rows; questions never
+  auto-answer).
 - **Platform (`nodePlatform`):** Reads `<storageDir>/mcp.json` (stdio MCP,
   revision `2025-11-25` only), loads `<storageDir>/AGENTS.md` then `<workspace>/AGENTS.md`,
   exposes writable Markdown memory folders (`MEMORY.md`, first 16,000 chars),
@@ -241,8 +241,8 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
 
 ## Current limits
 
-- **No handler under `ask` denies requests**; questions and post-retry
-  prompts deny under any policy when unanswered. A session no host answers
+- **No handler under `ask` denies requests**; questions deny under any
+  policy when unanswered. A session no host answers
   refuses a launch whose `runTools` require approval (`ToolsRefused`).
 - **Single-cycle by default** unless `interactive: true`.
 - **0.x store compatibility:** Row schemas are not frozen before 1.0 (S1–S3).

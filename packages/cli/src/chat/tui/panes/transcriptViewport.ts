@@ -1,11 +1,15 @@
 // Pure viewport math for bounded pending transcript panes.
 
+import type { TranscriptView } from '@texra-ai/worldline/schemas';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import {
   transcriptEntryLayout,
   transcriptEntryLayoutRows,
 } from './transcriptEntryLayout';
-import { isRenderableTranscriptEntry } from './transcriptEntries';
+import {
+  isRenderableTranscriptEntry,
+  scrollbackEnd,
+} from './transcriptEntries';
 
 const FAILED_ENTRY_ESTIMATE_ROWS = 1;
 
@@ -33,10 +37,10 @@ interface TranscriptEntrySelection {
   readonly rowLimits: ReadonlyMap<string, number>;
 }
 
-// Pick the newest entries that fit in `maxRows`. Conversation live mode passes
-// pending rows; finalized history is owned by Static/native scrollback.
+/** The newest live rows that fit, walking back at most to scrollback. */
 export function selectTranscriptEntriesForViewport(
-  entries: readonly TranscriptRow[],
+  { rows, finalRows }: Pick<TranscriptView, 'rows' | 'finalRows'>,
+  working: boolean,
   maxRows: number,
   width: number,
 ): TranscriptEntrySelection {
@@ -46,9 +50,12 @@ export function selectTranscriptEntriesForViewport(
 
   const selected: TranscriptRow[] = [];
   const rowLimits = new Map<string, number>();
+  const from = scrollbackEnd(rows, 0, finalRows, working);
   let usedRows = 0;
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index];
+  for (let index = rows.length - 1; index >= from; index -= 1) {
+    const entry = rows[index];
+    if (!working && (entry.kind === 'assistant' || entry.kind === 'log'))
+      continue;
     if (!isRenderableTranscriptEntry(entry)) continue;
     const entryRows = estimateLiveTranscriptEntryRows(entry, width);
     if (usedRows + entryRows > maxRows) {

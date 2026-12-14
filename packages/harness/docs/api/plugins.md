@@ -330,10 +330,6 @@ interface BoundModel extends Binding {
   readonly catalogEntry: ModelConfig;
   /** The backend its `run.config` records. */
   readonly backend: ModelBackend;
-  /** The subscription routes the run had declined when this binding was
-   *  decided; its `run.config` records them, and the run state unions them with
-   *  every route a retry declines after. */
-  readonly declinedRoutes: readonly DeclinableUsageRoute[];
   /** The route decision this binding carries out, or the validation model. */
   readonly route: ModelRoute | { readonly kind: 'validation' };
   /** Automatic retries after a failed attempt, read with the binding. */
@@ -343,8 +339,6 @@ interface BoundModel extends Binding {
   readonly textOnly: boolean;
   /** The ChatGPT plan the subscription's token names; display-only. */
   readonly plan?: string;
-  /** The retry gate's routes: the model on its wire route, then the wire route. */
-  readonly routes: readonly [RoutePolicy, RoutePolicy];
 }
 ```
 
@@ -573,10 +567,7 @@ const connectJsonRpcProcess: (handle: ChildProcessHandle, options: JsonRpcProces
 Added/removed line counts applied over hunks a caller already holds.
 
 ```ts
-function countLineChanges(hunks: readonly Hunk[]): {
-  added: number;
-  removed: number;
-}
+function countLineChanges(hunks: readonly Hunk[]): LineChanges
 ```
 
 ## CurrentValues
@@ -1201,19 +1192,6 @@ none.
 const memoryFolders: (roots: Pick<WorkspaceRoots, "storage" | "storageRoot">) => { readonly project: MemoryFolder; readonly user: MemoryFolder; }
 ```
 
-## ModelRetryGate
-
-Gate `attempt` on every route in `routes`, narrowest first. The tuple is
-non-empty because an empty list would run the attempt ungated.
-
-```ts
-interface ModelRetryGate {
-  readonly withRoutes: (
-    routes: readonly [RoutePolicy, ...RoutePolicy[]],
-  ) => <A, E, R>(attempt: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
-}
-```
-
 ## NativeEntryModule
 
 A native entry module (`harness.mjs`): its default export returns the
@@ -1361,38 +1339,6 @@ interface PerKeyLanes<Key> {
   get(key: Key): PerKeyLane | undefined;
   set(key: Key, lane: PerKeyLane): unknown;
   delete(key: Key): unknown;
-}
-```
-
-## PlatformSecrets
-
-Provider for secure secret storage (API keys, tokens).
-
-Every member is an `Effect`, so a caller inside a program gets
-the failure typed as {@link SecretsFailed} instead of `unknown`, and a
-credential read is interruptible like the program around it.
-{@link PlatformSecrets.set} and {@link PlatformSecrets.delete}
-carry one extra rule: a credential
-commit survives cancellation. The uninterruptible region is the commit
-itself and nothing before it — for the file-backed store it begins once
-the write lane has been entered, inside `FileSecrets`, so a write still
-queued behind another one can be cancelled. Everything that
-prepares a write — the lane wait, opening the store — stays interruptible, because interruption there means
-nothing was written. A post-commit step cannot run as a step after the
-write: a commit the store landed still exits as interrupted when its caller
-was cancelled during it, so the step would be skipped over a credential
-that is now on disk. The host stores therefore own the post-commit facts
-themselves, in an `Effect.ensuring` finalizer that runs on every exit: the
-file store tells the `credentialChanged` app signal its layer hands it
-(`Secrets.announcing`). A writer does not by hand.
-
-```ts
-interface PlatformSecrets extends CredentialStore {
-  /**
-   * List persisted secret names without exposing their values.
-   * Used only by credential-audit surfaces.
-   */
-  listStoredKeys(): Effect.Effect<readonly string[], SecretsFailed>;
 }
 ```
 
@@ -1807,34 +1753,12 @@ interface RootedFileSystem extends FileSystem.FileSystem {
 }
 ```
 
-## RoutePolicy
-
-One route a binding's calls go through: its key, and the scope of the
-failures that cool it.
-
-```ts
-interface RoutePolicy {
-  readonly key: string;
-  readonly scope: NonNullable<ModelError['scope']>;
-}
-```
-
 ## runDirUnder
 
 A run's directory under `storageRoot`.
 
 ```ts
 function runDirUnder(storageRoot: string, id: RunId): string
-```
-
-## runEntryUnder
-
-Inspect one run-relative entry of run `runId`'s storage under
-`storageRoot` without following a workspace-mirror symlink, the entry's
-own or an ancestor directory's.
-
-```ts
-const runEntryUnder: (storageRoot: string, runId: RunId, relativePath: string) => Effect<RunStorageEntry, PlatformError, FileSystem>
 ```
 
 ## RunHistoryInconsistent
@@ -1867,7 +1791,7 @@ degradation defect in a different costume, so `open` and `load` keep
 them in their error channel beside it.
 
 `reason` says why the run's stored rows cannot be used, the one thing a
-reader asks of a rejection ({@link unusableRowsReason}); a refused write that
+reader asks of a rejection ({@link unusableRows}); a refused write that
 says nothing about the stored rows has none, and its `detail` words it.
 From where each comes:
 - no reason: from `RunCell.append`. Either the session's log refused a
@@ -1921,20 +1845,9 @@ interface RunInbox {
 }
 ```
 
-## RunStorageEntry
-
-One run-relative entry of a run's storage, read without following a link.
-
-```ts
-type RunStorageEntry =
-  | { readonly kind: 'file'; readonly location: RunStorageFileLocation }
-  | { readonly kind: 'symlink' | 'notFile' | 'missing' }
-  | { readonly kind: 'invalid'; readonly reason: string };
-```
-
 ## scopedOkClient
 
-The process client for one attempt under {@link withRequestTimeout}, where
+The process client for one attempt under `withRequestTimeout`, where
 a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
 its requests.
 
@@ -1947,7 +1860,7 @@ const scopedOkClient: Effect<With<HttpClientError, Scope>, never, HttpClient>
 The process's secret store as an Effect service, provided once by the composition root through
 `processLayer`. The shape is the port itself: a program that reads
 or writes a credential yields the store's own Effect and matches
-{@link SecretsFailed}.
+`SecretsFailed`.
 
 Both layers also serve the store's `SubscriptionAccounts`, built with it:
 a program that reads a subscription session reads it from the store in
@@ -1956,8 +1869,20 @@ force, and a layer that provides another store provides its accounts.
 `layer` takes a store built before the runtime (an embedder's, a test's):
 the service is that value, not a thunk resolved per member call.
 
+A host's store carries one rule beyond the port: a `set` or `delete`
+commit survives cancellation. The uninterruptible region is the commit
+itself and nothing before it — for the file-backed store it begins once
+the write lane has been entered, inside `FileSecrets`, so a write still
+queued behind another one can be cancelled. A post-commit step cannot run
+as a step after the write: a commit the store landed still exits as
+interrupted when its caller was cancelled during it. The host stores
+therefore own the post-commit facts themselves, in an `Effect.ensuring`
+finalizer that runs on every exit: the file store tells the
+`credentialChanged` app signal its layer hands it (`Secrets.announcing`).
+A writer does not by hand.
+
 ```ts
-class Secrets extends Context.Service<Secrets, PlatformSecrets>()(
+class Secrets extends Context.Service<Secrets, CredentialStore>()(
   '@texra-ai/worldline/platform/Secrets',
 )
 ```
@@ -2319,10 +2244,7 @@ type ToolEditApprovalResult =
       readonly originalContent: string | null;
       /** The reviewed proposal, before any edits made in the approval view. */
       readonly proposedContent: string;
-      readonly lineChanges?: {
-        readonly added: number;
-        readonly removed: number;
-      };
+      readonly lineChanges?: LineChanges;
       readonly startLine?: number;
     }
   | RefusalDecision;
@@ -2348,7 +2270,7 @@ interface ToolEditProposal {
 
 Where a call works: the session's roots (its workspace folder, the
 setting slots and its storage) and the run's working directory, both
-decided once where the run is launched (`enterRun`, `executeAgent.ts`).
+decided once where the run is launched (`openAgent`, `executeAgent.ts`).
 
 ```ts
 interface ToolEnv {
@@ -2520,12 +2442,17 @@ What only the harness's built-in tools read stays internal.
 interface ToolRun {
   readonly runId: RunId;
   readonly toolPolicy: ToolPolicy;
-  /** The parent this activation runs under (null for a root), and
-   *  whether the parent's call awaits it: with the policy, what
-   *  `noLaterTurn` reads. */
+  /** The parent edge this activation runs under, as the run's
+   *  `run.start` holds it less a parent the store no longer lists (null for
+   *  a root, or a resumed child whose parent is gone), and whether the
+   *  parent's call awaits it: with the policy, what `noLaterTurn` reads. */
   readonly entry: {
-    readonly parent: RunId | null;
-    readonly awaited: boolean;
+    readonly start: {
+      readonly parent: {
+        readonly id: RunId;
+        readonly call: { readonly awaited: boolean } | null;
+      } | null;
+    };
   };
   readonly config: AgentConfig;
   readonly model: ScopedRef.ScopedRef<BoundModel>;
@@ -2631,19 +2558,6 @@ function withPerKeyLane<Key>(
   lanes: PerKeyLanes<Key>,
   key: Key,
 ): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
-```
-
-## withRequestTimeout
-
-One request under a deadline of `timeoutMs` that spans the whole of
-`request` — connection and body read. The attempt's scope stays open
-through the body read, so the request (see {@link scopedOkClient}) aborts
-when the whole attempt ends. Fails with `Cause.TimeoutError` on the deadline
-and otherwise with the request's own failure. Defects and interruption are
-not converted into request failures.
-
-```ts
-const withRequestTimeout: <T, E, R>(timeoutMs: number, request: Effect<T, E, R | Scope>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>
 ```
 
 ## WorkspaceFs

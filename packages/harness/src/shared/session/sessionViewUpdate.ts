@@ -16,11 +16,11 @@
  *   `apply` call, so unchanged objects stay `===` and a host can compare a
  *   view with the previous one by identity.
  *
- * An event re-derives its run and each ancestor up to the root; a text chunk
- * repaints its one row, whose text is measured whole each time.
+ * Transcript updates read the row positions and tool count maintained by
+ * the row writer. Live chunks repaint only their own rows.
  */
 
-import { Equal, type Types } from 'effect';
+import { Equal, Struct, type Types } from 'effect';
 import {
   programOf,
   listingKeyOf,
@@ -31,12 +31,10 @@ import {
   type RunId,
   type SessionViewInput,
   type ExistenceReconciliation,
-  type UnreadableRun,
   type DisplayRow,
   type TextChunk,
   type TranscriptSubscription,
   factName,
-  TOOL_CALL_STATUS,
 } from '@shared/schemas';
 import { getModelLabel } from '@shared/model/modelLabel';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
@@ -57,7 +55,6 @@ import { NO_RUN_ROWS, recordAfter, standingAfter } from './runRowReads';
 import { applyTranscriptEvent } from './transcriptUpdate';
 import {
   applyLiveText,
-  clearLiveText,
   finishOpenCompactions,
   repaintOpenCards,
 } from './transcriptReads';
@@ -79,13 +76,15 @@ import {
   emptyRollup,
   rollupOf,
 } from './sessionView';
-import type { RunRows, SharedRunRows } from './runRowsShape';
+import type { ListedRunRecord, RunRows, SharedRunRows } from './runRowsShape';
 import type { SessionView, RunView, TranscriptView } from './sessionView';
 
 type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
 
 /** One session's view, and the state its updates keep beside it. */
 export interface SessionViewUpdater {
+  /** The listing facts behind this view, including unavailable plugin facts. */
+  readonly record: (id: RunId) => ListedRunRecord | undefined;
   /** The view after every input applied so far. */
   readonly current: () => SessionView;
   /**
@@ -104,35 +103,37 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
   let view = emptySessionView();
   let state = emptySessionState();
   return {
+    record: (id) => state.runs.get(id)?.record,
     current: () => view,
     apply: (input) => {
-      const owned = new WeakSet<object>();
-      let next = view;
+      const u: Update = {
+        view: { ...view },
+        state,
+        owned: new WeakSet(),
+        affected: new Set(),
+      };
+      let changed = false;
       for (const each of '_tag' in input ? [input] : input) {
-        if (each._tag === 'debug') {
-          // A new verbosity rebuilds the view from the replay that follows.
-          if (next.debug === each.enabled) continue;
-          next = emptySessionView(each.enabled);
-          state = emptySessionState();
-          continue;
-        }
-        // Each input writes a fresh envelope, kept only when it changed
-        // something.
-        const u: Update = { view: { ...next }, state, owned };
-        if (applyInput(u, each)) next = u.view;
+        if (applyInput(u, each)) changed = true;
       }
-      if (next.runs !== view.runs) countGroups(next);
-      view = next;
-      return next;
+      if (!changed) return view;
+      if (u.affected.size > 0) updateTotals(u);
+      state = u.state;
+      view = u.view;
+      return view;
     },
   };
 }
 
-function applyInput(
-  u: Update,
-  input: Exclude<SessionViewInput, { _tag: 'debug' }>,
-): boolean {
+function applyInput(u: Update, input: SessionViewInput): boolean {
   switch (input._tag) {
+    case 'debug':
+      // A new verbosity rebuilds the view from the replay that follows.
+      if (u.view.debug === input.enabled) return false;
+      u.view = emptySessionView(input.enabled);
+      u.state = emptySessionState();
+      u.affected.clear();
+      return true;
     case 'event':
       if (input.read === 'listing') {
         u.state.listed.add(input.event.aggregateId);
@@ -170,18 +171,12 @@ function applyInput(
 /**
  * Existence comes from the database's sequence records (carried by the
  * `drained` and `replay.complete` markers), not from who wrote the rows. A
- * checked aggregate with no record no longer exists. The runs the same
- * read found this build cannot open are recorded and re-derived.
+ * checked aggregate with no record no longer exists.
  */
 function reconcileExistence(
   u: Update,
   existence: ExistenceReconciliation,
 ): void {
-  for (const { runId, reason } of existence.unreadable) {
-    if (u.state.unreadable.get(runId) === reason) continue;
-    u.state.unreadable.set(runId, reason);
-    if (u.view.runs.has(runId)) walkUp(u, runId);
-  }
   const present = new Set(existence.present);
   for (const id of existence.checkedAggregateIds) {
     if (present.has(id)) continue;
@@ -194,12 +189,19 @@ function reconcileExistence(
   }
 }
 
-/** The session's run counts, kept as they were when unchanged: those
- *  waiting on the user here (interrupted, or asking), and the others live
- *  here (`isLive`, the reading a run's own `rollup` counts by). */
-function countGroups(view: ViewDraft): void {
+/** Parents are always in the view before their children (`link`).
+ *  Visit runs in reverse insertion order so each affected run sees
+ *  its children's final totals once, even when many siblings changed. */
+function updateTotals(u: Update): void {
+  const { view, affected } = u;
   const rollup = { running: 0, waiting: 0 };
-  for (const run of view.runs.values()) {
+  for (const current of [...view.runs.values()].reverse()) {
+    let run = current;
+    if (affected.has(run.id)) {
+      run = withAggregates(u, current);
+      if (run !== current) setRun(u, run);
+      if (run.parentId !== null) affected.add(run.parentId);
+    }
     if (isInterrupted(run) || run.approval === 'own') rollup.waiting += 1;
     else if (isLive(run)) rollup.running += 1;
   }
@@ -219,11 +221,8 @@ interface RunWork {
    *  what its end left are read off it, so the view states none of those
    *  rules itself. */
   record: RunRows;
-  /** The run's transcript working state (`transcriptState.ts`). */
-  transcript: TranscriptIndexes;
-  /** Whether the run's current turn is over ({@link turnIsOver}) as last
-   *  derived, so a change finishes its transcript once. */
-  turnOver: boolean;
+  /** Allocated on the first transcript input, released on unsubscribe. */
+  transcript: TranscriptIndexes | undefined;
   /** The current turn's start as the rows record it: the input to
    *  `RunView.runStartedAt`, kept while the run's holder is not yet known. */
   turnStartedAt: number | null;
@@ -240,11 +239,9 @@ interface SessionState {
    *  skipped. The lifecycle entry outlives its run: it keeps a replayed
    *  `run.start` from bringing a removed run back. */
   readonly latest: Map<string, number>;
-  /** The runs this build cannot open, and why (`ExistenceReconciliation`). */
-  readonly unreadable: Map<RunId, UnreadableRun['reason']>;
   /** The runs a launch in this process holds, as the latest local
    *  snapshot says. */
-  runsHere: readonly RunId[];
+  runsHere: ReadonlySet<RunId>;
 }
 
 function emptySessionState(): SessionState {
@@ -252,20 +249,21 @@ function emptySessionState(): SessionState {
     listed: new Set(),
     runs: new Map(),
     latest: new Map(),
-    unreadable: new Map(),
-    runsHere: [],
+    runsHere: new Set(),
   };
 }
 
 /** The view one `apply` call builds: a fresh envelope, written field by field. */
 type ViewDraft = Types.Mutable<SessionView>;
 
-/** One input's work. */
+/** One batch of inputs. */
 interface Update {
   /** The view being built: a fresh envelope whose containers are shared
    *  with the previous view until written. */
-  readonly view: ViewDraft;
-  readonly state: SessionState;
+  view: ViewDraft;
+  state: SessionState;
+  /** Listing and holder changes. Transcript edits alone affect no totals. */
+  readonly affected: Set<RunId>;
   /** The containers this `apply` call created, written in place. Any other
    *  belongs to a view already returned and is copied on its first write. */
   readonly owned: WeakSet<object>;
@@ -301,14 +299,15 @@ function runWork(u: Update, runId: RunId): RunWork {
  *  what its rows read of the view. A card can be open only while the run's
  *  rows say it is running, so a turn that is over with one open is a run
  *  nobody holds: interrupted. */
-function transcriptWork(u: Update, runId: RunId): TranscriptWork {
-  const work = runWork(u, runId);
+function transcriptWork(u: Update, run: RunView): TranscriptWork {
+  const work = runWork(u, run.id);
+  work.transcript ??= emptyTranscriptIndexes();
   return {
     ix: work.transcript,
     owned: u.owned,
     debug: u.view.debug,
     runLabels: u.view.runs,
-    interrupted: work.turnOver,
+    interrupted: turnIsOver(run),
   };
 }
 
@@ -316,14 +315,21 @@ function transcriptWork(u: Update, runId: RunId): TranscriptWork {
 // Run construction
 // ---------------------------------------------------------------------------
 
-/** A run in its initial shape, created by its `run.start` alone. Its owner
- *  comes from the existence marker that ends the same batch. */
+/** Fields that live only as long as the subscription. The latest line
+ *  stays on the listing after the transcript closes. */
+const emptyRunTranscript = () => ({
+  transcript: emptyTranscript(),
+  toolCalls: 0,
+  thinkingActive: false,
+  compactingActive: false,
+});
+
+/** The run as its `run.start` creates it, before the local snapshot applies. */
 function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
   u.state.runs.set(id, {
     rows: freshSharedRunRows(),
     record: NO_RUN_ROWS,
-    transcript: emptyTranscriptIndexes(),
-    turnOver: false,
+    transcript: undefined,
     turnStartedAt: null,
   });
   const label = runIdentityName(event.identity);
@@ -372,11 +378,8 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     usage: emptyUsageStats(),
     treeUsage: emptyUsageStats(),
     maxCostUsd: event.maxCostUsd,
-    toolCalls: 0,
-    thinkingActive: false,
-    compactingActive: false,
     latestLine: null,
-    transcript: emptyTranscript(),
+    ...emptyRunTranscript(),
   };
 }
 
@@ -384,80 +387,74 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
 // Ordering and topology
 // ---------------------------------------------------------------------------
 
-/** `ids` with `id` placed by the `runOrdering` rule. */
+/** Only new runs and children whose parent just disappeared enter a list.
+ *  Copy the list on the batch's first insertion, as for transcript rows. */
 function insertOrdered(
-  view: SessionView,
+  u: Update,
   ids: readonly RunId[],
-  id: RunId,
+  run: RunView,
 ): RunId[] {
-  const next = withoutId(ids, id);
-  const run = view.runs.get(id);
-  if (!run) return next;
-  const at = next.findIndex((otherId) => {
-    const other = view.runs.get(otherId);
-    return other !== undefined && compareByNewestCreationTime(run, other) < 0;
-  });
-  next.splice(at < 0 ? next.length : at, 0, id);
+  const next = ownCopy(u.owned, ids, (held) => [...held]);
+  const at = next.findIndex(
+    (id) => compareByNewestCreationTime(run, requireRun(u.view, id)) < 0,
+  );
+  next.splice(at < 0 ? next.length : at, 0, run.id);
   return next;
 }
 
-function withoutId(ids: readonly RunId[], id: RunId): RunId[] {
-  return ids.filter((existing) => existing !== id);
-}
-
-/** Root first. A parent edge always names a run the view holds: `link`
- *  makes a run whose parent the view lacks top-level. */
-function ancestorsOf(view: SessionView, run: RunView): RunView['ancestors'] {
-  const chain: RunView['ancestors'][number][] = [];
-  let parentId = run.parentId;
-  while (parentId !== null) {
-    const parent = view.runs.get(parentId);
-    if (!parent) break;
-    chain.unshift({ id: parent.id, label: parent.label });
-    parentId = parent.parentId;
-  }
-  return chain;
-}
-
-/** Recompute `ancestors` for a run and its descendants (a moved subtree).
- *  O(subtree), once per such change. */
-function refreshAncestors(u: Update, runId: RunId): void {
-  const run = u.view.runs.get(runId);
-  if (!run) return;
-  const next = withDerived(run, { ancestors: ancestorsOf(u.view, run) });
-  if (next !== run) setRun(u, next);
-  for (const childId of run.childIds) refreshAncestors(u, childId);
+/** A moved subtree inherits its new parent's chain, root first. */
+function refreshAncestors(
+  u: Update,
+  run: RunView,
+  parent: RunView | undefined,
+): void {
+  const next = {
+    ...run,
+    parentId: parent?.id ?? null,
+    ancestors: parent
+      ? [...parent.ancestors, { id: parent.id, label: parent.label }]
+      : [],
+  };
+  setRun(u, next);
+  for (const id of run.childIds)
+    refreshAncestors(u, requireRun(u.view, id), next);
 }
 
 // ---------------------------------------------------------------------------
 // Derived per-run facts
 // ---------------------------------------------------------------------------
 
-/**
- * Whether a run's current turn is over: it waits between turns, has ended,
- * or nobody holds it any more. Its transcript rows are then final:
- * `finalRows` covers them and nothing reads as thinking or compacting.
- */
 const turnIsOver = (run: RunView): boolean =>
   run.holder === 'none' || run.position === 'waiting';
 
-/**
- * A run's derived fields (holder, approval, clock, rollup, tree usage,
- * actions, notice), from its facts, the local snapshot and its children. A
- * run held here until its end is `here`; one that has not ended and that no
- * launch here holds is interrupted, pending request or not. A run waits on
- * the user only while a launch here has a request that blocks its tool;
- * unheld, nothing listens for the answer, and the request stays listed so a
- * resume can ask again. When its turn comes to be over, the transcript
- * facts follow.
- */
+/** Apply the holder and turn boundary in input order: a subsequent
+ *  transcript row must already know whether the run is interrupted. */
+function updateRun(u: Update, run: RunView): void {
+  const before = u.view.runs.get(run.id);
+  const holder =
+    run.outcome === null && u.state.runsHere.has(run.id) ? 'here' : 'none';
+  const next: RunView = run.holder === holder ? run : { ...run, holder };
+  if (next === before) return;
+  u.affected.add(run.id);
+  if (!before) return link(u, next);
+  if (turnIsOver(before) === turnIsOver(next) || !runWork(u, run.id).transcript)
+    return setRun(u, next);
+  // A turn its rows ended closed its cards and finished its compactions.
+  // Losing the holder writes no row: open cards now read as interrupted.
+  const work = transcriptWork(u, next);
+  const cards = repaintOpenCards(next.transcript, work);
+  const transcript = work.interrupted
+    ? finishOpenCompactions(cards, work)
+    : cards;
+  setRun(u, withTranscript(work, next, transcript));
+}
+
+/** A run waits on a request only while held here. Without a holder,
+ *  nothing listens for an answer, and a resume can ask again. */
 function withAggregates(u: Update, run: RunView): RunView {
   const { view } = u;
-  const holder: RunView['holder'] =
-    run.outcome === null && u.state.runsHere.includes(run.id) ? 'here' : 'none';
   const waiting =
-    holder === 'here' && view.requests.some((r) => r.runId === run.id);
-  const unreadable = u.state.unreadable.get(run.id);
+    run.holder === 'here' && view.requests.some((r) => r.runId === run.id);
   const children = childRuns(view, run);
   const treeUsage = sumUsageStats([
     run.usage,
@@ -471,59 +468,25 @@ function withAggregates(u: Update, run: RunView): RunView {
   // its record holds no end once an activation started it over.
   const work = runWork(u, run.id);
   const { end } = work.record;
-  let statusNotice: RunView['statusNotice'] = null;
-  if (unreadable !== undefined) statusNotice = { kind: unreadable };
-  else if (end?.error?.kind === 'result-lost')
-    statusNotice = { kind: 'lost', message: end.error.message };
-  const next = withDerived(run, {
-    holder,
+  const statusNotice: RunView['statusNotice'] =
+    end?.error?.kind === 'result-lost'
+      ? { kind: 'lost', message: end.error.message }
+      : null;
+  const derived = {
     approval,
-    actions: runActions({ ...run, holder }, unreadable !== undefined),
-    runStartedAt:
-      isWorking({ ...run, holder }) && !waiting ? work.turnStartedAt : null,
+    actions: runActions(run),
+    runStartedAt: isWorking(run) && !waiting ? work.turnStartedAt : null,
     rollup: rollupOf(children),
     treeUsage,
     statusNotice,
-  });
-  const turnOver = turnIsOver(next);
-  if (turnOver === work.turnOver) return next;
-  work.turnOver = turnOver;
-  // A turn its rows ended closed its cards and finished its compactions at
-  // the transcript's boundary; one whose holder went away has written no
-  // such row, so its open cards read as interrupted until a holder returns.
-  const tWork = transcriptWork(u, next.id);
-  const cards = repaintOpenCards(next.transcript, tWork);
-  const transcript = turnOver ? finishOpenCompactions(cards, tWork) : cards;
-  return withTranscriptFacts(
-    u,
-    transcript === next.transcript ? next : { ...next, transcript },
-  );
-}
-
-/**
- * `run` with its `derived` fields, or `run` itself when every one is
- * structurally unchanged. Derived values are built fresh and never mutated,
- * so `Equal.equals` caching their hashes is safe; a mutable value (the
- * transcript, which live text edits in place) never goes through here.
- */
-function withDerived(run: RunView, derived: Partial<RunView>): RunView {
-  return Object.entries(derived).every(([key, value]) =>
-    Equal.equals(Reflect.get(run, key), value),
+  };
+  // Only immutable derived fields are compared. A transcript can still
+  // be written in place during this batch.
+  return Struct.keys(derived).every((key) =>
+    Equal.equals(run[key], derived[key]),
   )
     ? run
     : { ...run, ...derived };
-}
-
-/** Re-derive the fields of `startId` and every ancestor above it. */
-function walkUp(u: Update, startId: RunId | null): void {
-  let id = startId;
-  while (id !== null) {
-    const current = u.view.runs.get(id);
-    if (!current) return;
-    const next = withAggregates(u, current);
-    if (next !== current) setRun(u, next);
-    id = current.parentId;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -534,36 +497,37 @@ function nonEmpty(text: string | undefined): string | undefined {
   return text !== undefined && text.trim().length > 0 ? text : undefined;
 }
 
-/** The tool cards that finished, completed or failed. */
-function finishedToolCalls(rows: TranscriptView['rows']): number {
-  let count = 0;
-  for (const row of rows) {
-    if (
-      row.kind === 'tool' &&
-      (row.model.status === TOOL_CALL_STATUS.COMPLETED ||
-        row.model.status === TOOL_CALL_STATUS.FAILED)
-    )
-      count += 1;
-  }
-  return count;
-}
-
-/** A run's newest operational summary, for one with no reply to show (a
- *  script's run, a program): what its tool, card, error, or
- *  plain log row last said. */
-function operationalLatestLine(
-  rows: TranscriptView['rows'],
+/** The newest user instruction or finished reply, falling back to the
+ *  newest operational summary for a run without conversation. */
+function latestLine(
+  { rows, finalRows }: TranscriptView,
+  last: TranscriptIndexes['last'],
 ): string | undefined {
-  for (let index = rows.length - 1; index >= 0; index -= 1) {
-    const row = rows[index];
+  const conversation = Math.max(last.user ?? -1, last.assistant ?? -1);
+  for (let i = conversation; i >= 0; i -= 1) {
+    const row = rows[i];
+    if (
+      row.kind === 'user' ||
+      (row.kind === 'assistant' &&
+        (i < finalRows || isFinalRow(row, i < rows.length - 1)))
+    ) {
+      const line = nonEmpty(rowHeadline(row));
+      if (line) return line;
+    }
+  }
+  const operational = Math.max(
+    last.tool ?? -1,
+    last.log ?? -1,
+    last.error ?? -1,
+  );
+  for (let i = operational; i >= 0; i -= 1) {
+    const row = rows[i];
     if (row.kind === 'tool') {
       const line =
         nonEmpty(toolCallTexts(row.log).headerSummary) ??
         nonEmpty(row.model.headerLabel);
       if (line) return line;
-      continue;
-    }
-    if (row.kind === 'error' || row.kind === 'log') {
+    } else if (row.kind === 'error' || row.kind === 'log') {
       const line = nonEmpty(rowHeadline(row));
       if (line) return line;
     }
@@ -571,39 +535,21 @@ function operationalLatestLine(
   return undefined;
 }
 
-/** Any other run's newest user instruction or finished model reply. */
-function latestConversationLine(
-  rows: TranscriptView['rows'],
-  finalRows: number,
-): string | undefined {
-  for (let index = rows.length - 1; index >= 0; index -= 1) {
-    const row = rows[index];
-    const headline = rowHeadline(row);
-    if (headline.trim().length === 0) continue;
-    if (row.kind === 'user') return headline;
-    if (
-      row.kind === 'assistant' &&
-      (index < finalRows || isFinalRow(row, index < rows.length - 1))
-    ) {
-      return headline;
-    }
-  }
-  return undefined;
-}
-
 /**
+ * Read the run summary from the transcript and its indexes.
  * Advance `finalRows`, the contiguous leading prefix of finished rows: an
  * append-only scrollback prints rows in order, so a row is finished for
  * printing only once every row before it is. Only the tail past the previous
  * frontier is walked. A run whose turn is over finishes every open row
  * except a compaction block, which cleanup can still replace.
  */
-function advanceFinalRows(
-  rows: TranscriptView['rows'],
-  start: number,
-  turnOver: boolean,
-): number {
-  let index = Math.min(start, rows.length);
+function withTranscript(
+  { ix, interrupted: turnOver }: TranscriptWork,
+  run: RunView,
+  transcript: TranscriptView,
+): RunView {
+  const { rows, finalRows } = transcript;
+  let index = finalRows;
   while (index < rows.length) {
     const row = rows[index];
     if (!isFinalRow(row, index < rows.length - 1)) {
@@ -614,43 +560,19 @@ function advanceFinalRows(
     }
     index += 1;
   }
-  return index;
-}
-
-/** The transcript-derived fields of a run, after its rows moved or its turn
- *  started or ended: `finalRows`, `toolCalls`, `thinkingActive` (its newest
- *  thinking row streams), `compactingActive` and `latestLine`. Once the turn
- *  is over nothing streams or compacts. */
-function withTranscriptFacts(u: Update, run: RunView): RunView {
-  const { transcript } = run;
-  const work = runWork(u, run.id);
-  const { turnOver } = work;
-  const finalRows = advanceFinalRows(
-    transcript.rows,
-    transcript.finalRows,
-    turnOver,
-  );
-  const thinking = transcript.rows.findLast((row) => row.kind === 'thinking');
-  const thinkingActive =
-    !turnOver && thinking?.kind === 'thinking' && thinking.streaming;
-  const compactingActive =
-    !turnOver &&
-    work.transcript.compactionState.blocks.some(
-      (block) => block.status === 'running',
-    );
-  const latestLine =
-    latestConversationLine(transcript.rows, finalRows) ??
-    operationalLatestLine(transcript.rows) ??
-    run.latestLine;
-  const next = withDerived(run, {
-    toolCalls: finishedToolCalls(transcript.rows),
-    thinkingActive,
-    compactingActive,
-    latestLine,
-  });
-  return finalRows === transcript.finalRows
-    ? next
-    : { ...next, transcript: { ...transcript, finalRows } };
+  if (index !== finalRows) transcript = { ...transcript, finalRows: index };
+  const thinking = rows[ix.last.thinking ?? -1];
+  return {
+    ...run,
+    transcript,
+    toolCalls: ix.toolCalls,
+    thinkingActive:
+      !turnOver && thinking?.kind === 'thinking' && thinking.streaming,
+    compactingActive:
+      !turnOver &&
+      ix.compactionState.blocks.some((block) => block.status === 'running'),
+    latestLine: latestLine(transcript, ix.last) ?? run.latestLine,
+  };
 }
 
 /** Apply one live chunk to its run's transcript; a chunk for a run the view
@@ -658,11 +580,7 @@ function withTranscriptFacts(u: Update, run: RunView): RunView {
 function applyTextChunk(u: Update, chunk: TextChunk): boolean {
   const run = u.view.runs.get(chunk.runId);
   if (!run) return false;
-  const applied = applyLiveText(
-    run.transcript,
-    transcriptWork(u, run.id),
-    chunk,
-  );
+  const applied = applyLiveText(run.transcript, transcriptWork(u, run), chunk);
   if (applied.outcome === 'repainted')
     setRun(u, { ...run, transcript: applied.transcript });
   return applied.outcome !== 'ignored';
@@ -762,7 +680,7 @@ function applyRunEvent(
 function applyRowFacts(u: Update, run: RunView, event: SharedRunRow): RunView {
   const work = runWork(u, run.id);
   const before = work.rows;
-  const verdict = applyRunRow(before, event);
+  const verdict = applyRunRow(before, event, u.owned);
   if (verdict.kind === 'contradiction') {
     throw new Error(`${event.type} on ${run.id}: ${verdict.detail}`);
   }
@@ -770,7 +688,18 @@ function applyRowFacts(u: Update, run: RunView, event: SharedRunRow): RunView {
   const moved = verdict.rows;
   const after: SharedRunRows = { ...before, ...moved };
   work.rows = after;
-  if (moved.requests !== undefined) projectRequests(u.view, run.id, after);
+  // Only an accepted opening adds a request. Keep the order across runs
+  // and match a decision by both ids, without revisiting past decisions.
+  if (event.type === 'request.opened') {
+    const { requestId, payload, answeredBy } = event;
+    const pending = ownCopy(u.owned, u.view.requests, (open) => [...open]);
+    pending.push({ runId: run.id, requestId, payload, answeredBy });
+    u.view.requests = pending;
+  } else if (event.type === 'request.decided') {
+    u.view.requests = u.view.requests.filter(
+      (r) => r.runId !== run.id || r.requestId !== event.requestId,
+    );
+  }
   const queued =
     moved.followUps === undefined
       ? run
@@ -787,28 +716,6 @@ function applyRowFacts(u: Update, run: RunView, event: SharedRunRow): RunView {
     : { ...queued, turn: after.turn };
 }
 
-/** `view.requests` is every run's open requests, in the order the rows
- *  opened them: this run's rebuilt from its rows, every other run's left
- *  where they are. Identity is (runId, requestId), so the dedupe of
- *  already-listed requests is scoped to this run, never another's. */
-function projectRequests(view: ViewDraft, runId: RunId, rows: SharedRunRows) {
-  const open = Object.entries(rows.requests).filter(
-    ([, r]) => r.decided === null,
-  );
-  const ids = new Set(open.map(([requestId]) => requestId));
-  const kept = view.requests.filter(
-    (r) => r.runId !== runId || ids.has(r.requestId),
-  );
-  view.requests = [
-    ...kept,
-    ...open.flatMap(([requestId, r]) =>
-      kept.some((q) => q.runId === runId && q.requestId === requestId)
-        ? []
-        : [{ runId, requestId, payload: r.payload, answeredBy: r.answeredBy }],
-    ),
-  ];
-}
-
 /** The run's untaken messages (not its own requests), as the view shows them. */
 const queuedMessages = (rows: SharedRunRows): RunView['queuedFollowUps'] =>
   rows.followUps.filter(isMessage).map((f) => ({
@@ -816,30 +723,22 @@ const queuedMessages = (rows: SharedRunRows): RunView['queuedFollowUps'] =>
     text: followUpDisplay(f.content),
   }));
 
-/**
- * Place a new run under its parent, or top-level when the view has no
- * `run.start` for that parent or the run names itself as its parent: the
- * database refuses that row, but a trace file can carry one, and every
- * reader walks the tree. Those are the only ways to a cycle: a parent is set
- * only on the run's creation, before anything can name the run as its
- * parent, and is only ever cleared after.
- */
+/** Place a run at creation or when its parent is removed. A new run
+ *  is not in the view yet, so a trace naming itself as its parent also
+ *  lands at the top level and cannot create a cycle. */
 function link(u: Update, run: RunView): void {
   const { view } = u;
   const parent =
-    run.parentId === null || run.parentId === run.id
-      ? undefined
-      : view.runs.get(run.parentId);
+    run.parentId === null ? undefined : view.runs.get(run.parentId);
   if (parent) {
     setRun(u, {
       ...parent,
-      childIds: insertOrdered(view, parent.childIds, run.id),
+      childIds: insertOrdered(u, parent.childIds, run),
     });
   } else {
-    if (run.parentId !== null) setRun(u, { ...run, parentId: null });
-    view.order = insertOrdered(view, view.order, run.id);
+    view.order = insertOrdered(u, view.order, run);
   }
-  refreshAncestors(u, run.id);
+  refreshAncestors(u, run, parent);
 }
 
 /** Apply one durable event. Returns whether it changed anything. */
@@ -872,7 +771,6 @@ function applyEvent(
   else return false;
   latest.set(listingKey, event.commit);
   if (event.type === 'run.removed') return removeRun(u, runId);
-  const created = !known;
   const work = runWork(u, runId);
   const record = recordAfter(work.record, event);
   work.record = record;
@@ -908,23 +806,15 @@ function applyEvent(
   }
   if (event.type === 'run.end') {
     // A run can end with a row unfinalized: its end drops all live text.
-    clearLiveText(transcriptWork(u, runId).ix);
+    work.transcript?.live.clear();
   }
   // Reads arrive in any order: older history never moves the clock back.
   const lastTimestamp = Math.max(own.lastTimestamp, event.at);
-  let next: RunView = {
+  updateRun(u, {
     ...own,
     lastTimestamp,
     grants: record.grants ?? own.grants,
-  };
-  setRun(u, next);
-
-  // A run's parent is fixed at its creation, so only a new run is linked.
-  if (created) link(u, next);
-  // Linking rewrote the run's ancestors in the view.
-  next = requireRun(u.view, next.id);
-  setRun(u, withAggregates(u, next));
-  walkUp(u, next.parentId);
+  });
   return true;
 }
 
@@ -934,11 +824,8 @@ function applyTranscriptRow(u: Update, event: DisplayRow): boolean {
   if (applied === undefined || event.seq <= applied) return false;
   const run = u.view.runs.get(event.aggregateId);
   if (!run) return false;
-  const transcript = applyTranscriptEvent(
-    run.transcript,
-    transcriptWork(u, run.id),
-    event,
-  );
+  const work = transcriptWork(u, run);
+  const transcript = applyTranscriptEvent(run.transcript, work, event);
   u.view.transcriptSeq = writable(u, u.view.transcriptSeq).set(
     event.aggregateId,
     event.seq,
@@ -947,7 +834,7 @@ function applyTranscriptRow(u: Update, event: DisplayRow): boolean {
   // references stable when that row showed nothing.
   if (transcript === run.transcript) return true;
   const lastTimestamp = Math.max(run.lastTimestamp, event.at);
-  setRun(u, withTranscriptFacts(u, { ...run, transcript, lastTimestamp }));
+  setRun(u, withTranscript(work, { ...run, lastTimestamp }, transcript));
   return true;
 }
 
@@ -963,38 +850,35 @@ function removeRun(u: Update, runId: RunId): boolean {
   if (!run) return false;
   view.runs = without(u, view.runs, run.id);
   state.runs.delete(run.id);
+  u.affected.add(run.id);
   const aggregateId = run.id;
   view.transcriptSeq = without(u, view.transcriptSeq, aggregateId);
   if (view.requests.some((r) => r.runId === run.id)) {
     view.requests = view.requests.filter((r) => r.runId !== run.id);
   }
-  view.order = withoutId(view.order, run.id);
   const parent =
     run.parentId === null ? undefined : view.runs.get(run.parentId);
   if (parent) {
     setRun(u, {
       ...parent,
-      childIds: withoutId(parent.childIds, run.id),
+      childIds: parent.childIds.filter((id) => id !== run.id),
     });
-    walkUp(u, parent.id);
+    u.affected.add(parent.id);
+  } else {
+    view.order = view.order.filter((id) => id !== run.id);
   }
-  // A child whose parent is gone is top-level: no dangling edge, no
-  // ancestors.
-  for (const childId of run.childIds) {
-    setRun(u, { ...requireRun(view, childId), parentId: null });
-    view.order = insertOrdered(view, view.order, childId);
-    refreshAncestors(u, childId);
-  }
+  for (const id of run.childIds) link(u, requireRun(view, id));
   return true;
 }
 
-/** A new local snapshot can change how any run reads (held here,
- *  interrupted, blocked, its turn over), so every run is re-derived;
- *  `withDerived` keeps an unchanged one as it was. The reader sends a
- *  snapshot only when it changed. */
+/** Only a run that gained or lost its holder and its ancestors can change. */
 function applyLocal(u: Update, runsHere: readonly RunId[]): void {
-  u.state.runsHere = runsHere;
-  for (const id of [...u.view.runs.keys()]) walkUp(u, id);
+  const previous = u.state.runsHere;
+  u.state.runsHere = new Set(runsHere);
+  for (const id of new Set([...previous, ...runsHere])) {
+    const run = u.view.runs.get(id);
+    if (run) updateRun(u, run);
+  }
 }
 
 /**
@@ -1018,10 +902,7 @@ function applySubscriptions(
     view.transcriptSeq = without(u, view.transcriptSeq, id);
     const run = view.runs.get(id);
     if (!run) continue;
-    runWork(u, run.id).transcript = emptyTranscriptIndexes();
-    setRun(
-      u,
-      withTranscriptFacts(u, { ...run, transcript: emptyTranscript() }),
-    );
+    runWork(u, run.id).transcript = undefined;
+    setRun(u, { ...run, ...emptyRunTranscript() });
   }
 }

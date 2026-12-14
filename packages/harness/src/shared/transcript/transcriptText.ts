@@ -21,15 +21,12 @@ export interface TranscriptText {
 
 const EMPTY_TRANSCRIPT_TEXT: TranscriptText = { full: '' };
 
-/** Zero-width characters, which paint nothing on any host. */
-const ZERO_WIDTH = /\u200B|\u200C|\u200D|\uFEFF/g;
-
 /** Whether a text paints nothing: it holds only whitespace and zero-width
  *  characters. The one test the row projector drops a text row by, and a
  *  painter applies after its own passes (a terminal's control-sequence
  *  strip). */
 export function paintsNothing(text: string): boolean {
-  return text.replaceAll(ZERO_WIDTH, '').trim() === '';
+  return !/[^\s\u200B-\u200D]/.test(text);
 }
 
 /** `raw` as a row's text; an empty string is the one shared empty text. */

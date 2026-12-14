@@ -106,7 +106,7 @@ const BashInputSchema = Schema.Struct({
   command: Schema.String,
   description: optionalInput(
     Schema.String,
-    'A short description of what the command does, in 5-10 words (e.g. "Run the unit tests"). It names the call in the transcript and the background task list; execution ignores it.',
+    'A short description of what the command does, in 5-10 words (e.g. "Run the unit tests"). It names the call in the transcript and the background task list. Execution ignores it.',
   ),
   timeout: nullishWithDefault(
     Schema.Int.check(
@@ -118,7 +118,7 @@ const BashInputSchema = Schema.Struct({
   run_in_background: nullishWithDefault(
     Schema.Boolean,
     false,
-    'Run command in background. Returns immediately with run ID and a background task tab. Result delivered as follow-up when complete; `timeout` still bounds the command.',
+    'Run the command in the background. Defaults to false and is ignored in one-shot runs. Returns immediately with a run ID and delivers the result as a follow-up when complete. Still bounded by `timeout`.',
   ),
 });
 
@@ -375,8 +375,7 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
 
 export const BashTool = defineTool({
   name: 'bash',
-  description:
-    'Execute shell commands in the working directory (the project root, or the worktree the run is rooted in). Available environment variables: $PROJECT_DIR (that directory), $PROJECT_NAME (project name). Returns stdout on success, throws error with stderr on failure. Use run_in_background for long-running commands, with `timeout` raised to what they need.',
+  description: `Run a shell command with an optional \`timeout\` in milliseconds, including with \`run_in_background: true\`. The working directory is \`$PROJECT_DIR\` and its basename is \`$PROJECT_NAME\`. Foreground calls return stdout or fail with available stderr and stdout. Background output arrives as a follow-up. One-shot runs always wait.`,
   schema: BashInputSchema,
   // The command this call runs; the loop gets it approved before the body.
   command: {

@@ -85,7 +85,7 @@ describe('session store transactions', { timeout: REAL_RUN_TIMEOUT }, () => {
             // never reaches the view.
             const faults = yield* sessionStoreFaults(roots.storage);
             for (let read = 0; read < 6; read += 1)
-              yield* faults.failNext('readInputBatch');
+              yield* faults.failNext('readReplay');
             yield* Context.get(session, SessionViewAccess).subscribe([
               { id: runId, fromSeq: 0 },
               { id: generateRunId(), fromSeq: 0 },
@@ -107,7 +107,7 @@ describe('session store transactions', { timeout: REAL_RUN_TIMEOUT }, () => {
             );
             // The caller sees the view's death, not a refusal of the rename.
             expect(Exit.isFailure(renamed) && String(renamed.cause)).toContain(
-              'injected readInputBatch fault',
+              'injected readReplay fault',
             );
             // The committed title stands: in the store, and for a later session.
             expect(titlesOf(roots.storage, runId)).toContain('Renamed by hand');

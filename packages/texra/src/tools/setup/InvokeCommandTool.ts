@@ -47,7 +47,8 @@ const InvokeCommandInputSchema = Schema.Struct({
   // arguments. `null` passes, as OpenAI-compatible providers send it for
   // every advertised field.
   args: Schema.optionalKey(Schema.Null).annotate({
-    description: 'Not accepted: this tool takes no arguments. Leave it out.',
+    description:
+      'Not accepted. Omit this field because no command arguments are supported.',
   }),
 });
 

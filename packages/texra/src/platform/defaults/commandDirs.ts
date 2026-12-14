@@ -14,9 +14,7 @@ import {
   writeLogLine,
 } from '@texra-ai/worldline/node';
 import { normalizeFilePath, toErrorMessage } from '@texra-ai/worldline/schemas';
-
-// Common LaTeX tool names used across the system
-const TEX_TOOLS = ['latexdiff', 'latexindent', 'latexmk'] as const;
+import { TEX_LIVE_SCRIPTS } from '@texra/shared/constants/latexToolchain';
 
 /**
  * Name a directory {@link commandDirs} had to skip. The directories are
@@ -253,7 +251,7 @@ export function commandDirs(): readonly string[] {
   // Collect matches from all TeX-related patterns
   const texPatterns = [
     ...texBinPatterns,
-    ...TEX_TOOLS.flatMap((tool) =>
+    ...[...TEX_LIVE_SCRIPTS].flatMap((tool) =>
       texScriptRoots.map((root) => `${root}/${tool}`),
     ),
   ];

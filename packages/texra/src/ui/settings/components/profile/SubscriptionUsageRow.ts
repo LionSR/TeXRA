@@ -16,6 +16,7 @@ import {
   subscriptionUsageWindowLabel,
 } from '@ui/copy/subscriptionUsage';
 import { TexraElement } from '@ui/litBase';
+import { TickerController } from '@ui/litControllers/TickerController';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { quotaBarStyles, renderMeterBar } from '@ui/wa/quotaBar';
@@ -54,10 +55,15 @@ export class SubscriptionUsageRow extends TexraElement {
 
       .usage-window {
         display: grid;
-        grid-template-columns: 6rem minmax(0, 1fr) 8rem;
+        grid-template-columns: 5rem minmax(0, 1fr) 5.5rem 8rem;
         align-items: center;
         gap: var(--wa-space-xs);
         font-size: var(--font-size-sm);
+      }
+
+      .usage-percent,
+      .usage-reset {
+        white-space: nowrap;
       }
 
       wa-progress-bar {
@@ -84,29 +90,26 @@ export class SubscriptionUsageRow extends TexraElement {
 
       @container settings (max-width: 520px) {
         .usage-window {
-          grid-template-columns: minmax(0, 1fr) auto;
-        }
-
-        .usage-summary {
-          grid-column: 1;
-          grid-row: 1;
+          grid-template-columns: minmax(0, 1fr) auto auto;
         }
 
         .usage-window wa-progress-bar {
           grid-column: 1 / -1;
           grid-row: 2;
         }
-
-        .usage-reset {
-          grid-column: 2;
-          grid-row: 1;
-        }
       }
     `,
   ];
 
   @property({ attribute: false }) snapshot?: PlanUsage;
-  @property({ attribute: false }) now = 0;
+
+  private readonly ticker = new TickerController(this, 60_000);
+
+  /** A new snapshot re-reads the clock, so a just-read window's age is not
+   *  measured from an older tick. */
+  protected override willUpdate(changed: Map<PropertyKey, unknown>): void {
+    if (changed.has('snapshot')) this.ticker.refresh();
+  }
 
   override render(): TemplateResult | typeof nothing {
     const snapshot = this.snapshot;
@@ -130,28 +133,33 @@ export class SubscriptionUsageRow extends TexraElement {
       `;
     }
 
+    const now = this.ticker.now;
     const planName = planUsageName(snapshot);
+    // An account's windows sit under its row, which names it.
     return html`
       <div class="settings-row subscription-usage-row">
         <div class="settings-row-text">
           <div class="usage-card">
-            <span class="usage-plan"
-              ><bdi dir="auto">${planName}</bdi> usage</span
-            >
-            ${currentUsageWindows(snapshot, this.now).map((window) => {
+            ${
+              snapshot.account === undefined
+                ? html`<span class="usage-plan"
+                    ><bdi dir="auto">${planName}</bdi> usage</span
+                  >`
+                : nothing
+            }
+            ${currentUsageWindows(snapshot, now).map((window) => {
               const label = subscriptionUsageWindowLabel(window);
               const percent = subscriptionQuotaUsed(window);
-              const reset = formatSubscriptionUsageReset(
-                window.resetAt,
-                this.now,
-              );
+              const reset = formatSubscriptionUsageReset(window.resetAt, now);
               return html`
                 <div class="usage-window">
-                  <span class="usage-summary"
-                    ><bdi dir="auto">${label}</bdi>:
-                    <bdi dir="auto">${percent}</bdi></span
+                  <span class="usage-label"
+                    ><bdi dir="auto">${label}</bdi></span
                   >
                   ${renderMeterBar(window.percentUsed, subscriptionQuotaTone(window), `${planName} ${label} usage`)}
+                  <span class="usage-percent"
+                    ><bdi dir="auto">${percent}</bdi></span
+                  >
                   <span class="usage-reset"
                     ><bdi dir="auto">${reset ?? ''}</bdi></span
                   >
@@ -159,7 +167,7 @@ export class SubscriptionUsageRow extends TexraElement {
               `;
             })}
             <span class="usage-updated">
-              ${formatSubscriptionUsageUpdated(snapshot.at, this.now)}
+              ${formatSubscriptionUsageUpdated(snapshot.at, now)}
             </span>
           </div>
         </div>

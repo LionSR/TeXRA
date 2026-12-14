@@ -9,7 +9,6 @@ import {
 } from '@texra-ai/llm';
 
 // Local imports
-import { routePolicies } from '@agent/runtime/modelAccess/failureInfo';
 import type { BoundModel } from '@texra-ai/worldline/plugins';
 import { MODEL_RETRY_MAX_ATTEMPTS_SETTING } from '@texra-ai/worldline/schemas';
 
@@ -81,7 +80,6 @@ export function testBinding(
     catalogEntry: config,
     config,
     backend: 'deepseek',
-    declinedRoutes: [],
     model,
     origin: TEST_ORIGIN,
     route: {
@@ -94,7 +92,6 @@ export function testBinding(
     billing: 'api-key',
     maxOutputTokens: null,
     serviceTier: null,
-    routes: routePolicies(['test-route'], 'test-model'),
     automaticRetries: Schema.decodeUnknownSync(
       MODEL_RETRY_MAX_ATTEMPTS_SETTING.schema,
     )(undefined),

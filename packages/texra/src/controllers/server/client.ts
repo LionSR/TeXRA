@@ -747,11 +747,10 @@ export const SERVICE_OFFLINE = 'Reconnecting to the TeXRA service…';
 const WINDOW_OUTDATED =
   'This TeXRA build can’t connect to the service. Restart the CLI or reload the editor with a matching build.';
 
-/** A value as its readers follow it: what it is now, and each value from
- *  the current one on. */
-interface Followed<A> {
-  readonly get: Effect.Effect<A>;
-  readonly changes: Stream.Stream<A>;
+interface Connected {
+  readonly client: ServiceClient;
+  /** Ends when this socket disconnects, even if a reader is still busy. */
+  readonly lost: Effect.Effect<void>;
 }
 
 /** What a link holds: the client it is connected through, or none and
@@ -762,7 +761,7 @@ interface Followed<A> {
  *  instead (a newer service stays until it exits; a link that gave up
  *  starts no more). */
 export type Linked =
-  | { readonly client: ServiceClient }
+  | Connected
   | {
       readonly client: null;
       readonly away: string;
@@ -773,27 +772,23 @@ export type Linked =
  *  holder alone, which goes away while the service is and comes back as
  *  the link reaches it again. */
 export interface ServiceLink {
-  readonly state: Followed<Linked>;
-  /** The client of `state`, null while it holds none. */
-  readonly client: Followed<ServiceClient | null>;
+  readonly get: Effect.Effect<Linked>;
+  readonly changes: Stream.Stream<Linked>;
+  /** Each connection once, with its lifetime. */
+  readonly connections: Stream.Stream<Connected>;
 }
 
 /** A link over the one value its holder sets; its readers only follow it. */
-export const linkOver = (
+export function linkOver(
   state: SubscriptionRef.SubscriptionRef<Linked>,
-): ServiceLink => ({
-  state: {
+): ServiceLink {
+  const changes = SubscriptionRef.changes(state);
+  return {
     get: SubscriptionRef.get(state),
-    changes: SubscriptionRef.changes(state),
-  },
-  client: {
-    get: Effect.map(SubscriptionRef.get(state), ({ client }) => client),
-    changes: SubscriptionRef.changes(state).pipe(
-      Stream.map(({ client }) => client),
-      Stream.changes,
-    ),
-  },
-});
+    changes,
+    connections: changes.pipe(Stream.filter((state) => state.client !== null)),
+  };
+}
 
 /** The service's client through `link` now; a link that holds none fails
  *  with why. A reconnect needs nothing of the caller: its next call takes
@@ -801,7 +796,7 @@ export const linkOver = (
 export const linkedClient = (
   link: ServiceLink,
 ): Effect.Effect<ServiceClient, ServiceUnavailable> =>
-  Effect.flatMap(link.state.get, (state) =>
+  Effect.flatMap(link.get, (state) =>
     'away' in state
       ? Effect.fail(new ServiceUnavailable({ reason: state.away }))
       : Effect.succeed(state.client),
@@ -810,7 +805,7 @@ export const linkedClient = (
 /** Why `link` holds no service now, at each change; null while it holds
  *  one. What a window's banner says. */
 export const linkOutage = (link: ServiceLink): Stream.Stream<string | null> =>
-  link.state.changes.pipe(
+  link.changes.pipe(
     Stream.map((state) => ('away' in state ? state.away : null)),
     Stream.changes,
   );
@@ -881,14 +876,14 @@ export const linkService = Effect.fn('server.linkService')(function* (
       Scope.provide(scope),
       Effect.onError(() => Scope.close(scope, Exit.void)),
     );
-    return { connection, lost, scope };
+    return {
+      info: connection.info,
+      linked: { client: connection.client, lost: Deferred.await(lost) },
+      scope,
+    };
   });
   let current = yield* connect(start, policy.startsService, policy);
-  // The connection the link has reached and not yet held: the first one.
-  let reached: typeof current | null = current;
-  const state = yield* SubscriptionRef.make<Linked>({
-    client: current.connection.client,
-  });
+  const state = yield* SubscriptionRef.make<Linked>(current.linked);
   const awayFor = (away: string, lasting = false) =>
     SubscriptionRef.set(state, { client: null, away, lasting });
   yield* Effect.addFinalizer(() =>
@@ -937,7 +932,7 @@ export const linkService = Effect.fn('server.linkService')(function* (
       }),
       Effect.tap((held) =>
         Effect.logInfo(
-          `Reconnected to the TeXRA service ${held.connection.info.version} (pid ${held.connection.info.pid}).`,
+          `Reconnected to the TeXRA service ${held.info.version} (pid ${held.info.pid}).`,
         ),
       ),
     );
@@ -947,14 +942,14 @@ export const linkService = Effect.fn('server.linkService')(function* (
   // time, the hello's), and finishes when it had run longer: a service
   // that ran for a while and died is restarted with nothing counted.
   const hold = Effect.gen(function* () {
-    const next = reached ?? (yield* reconnect);
-    reached = null;
-    current = next;
-    yield* SubscriptionRef.set(state, { client: next.connection.client });
-    yield* Deferred.await(next.lost);
+    if ((yield* SubscriptionRef.get(state)).client === null) {
+      current = yield* reconnect;
+      yield* SubscriptionRef.set(state, current.linked);
+    }
+    yield* current.linked.lost;
     yield* awayFor(SERVICE_OFFLINE);
-    yield* Scope.close(next.scope, Exit.void);
-    const { pid, startedAt } = next.connection.info;
+    yield* Scope.close(current.scope, Exit.void);
+    const { pid, startedAt } = current.info;
     const upFor = (yield* Clock.currentTimeMillis) - startedAt;
     yield* Effect.logWarning(
       `The TeXRA service (pid ${pid}) went away; reconnecting.`,

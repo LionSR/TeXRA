@@ -51,7 +51,7 @@ import { addressedMessages } from './providerMessages';
  *  request. A turn's beginning is quiet (its input is in,
  *  nothing answered it yet), so a child can be forked there. */
 const isQuiet = (state: RunState): boolean =>
-  state.invocation === null &&
+  state.accepted === null &&
   state.pendingResponse === null &&
   Object.values(state.requests).every((request) => request.decided !== null);
 
@@ -137,10 +137,10 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
 
 /**
  * The rows that seed `runId` with `state`'s view and `messages`: the input
- * it answers with the content it names (its base system text and
- * instruction). The structured result of a turn the fork never ran stays
- * the source's. The offered tools and the system text a step adds are the
- * fork's first step's to record, as for any run.
+ * it answers with the content it names (its base system text). The
+ * structured result of a turn the fork never ran stays the source's. The
+ * offered tools and the system text a step adds are the fork's first step's
+ * to record, as for any run.
  */
 const viewRows = (
   runId: RunId,
@@ -148,9 +148,7 @@ const viewRows = (
   messages: RunState['messages'],
 ): RunHistoryDraft[] => {
   const { input } = state;
-  const named = [input.system, input.instruction].filter(
-    (digest) => digest !== undefined,
-  );
+  const named = input.system === undefined ? [] : [input.system];
   // The copied messages name their media by address: the fork's row links
   // the blobs, so deleting the source keeps them.
   const { blobs } = addressedMessages(messages);
@@ -239,7 +237,6 @@ export const forkRun = Effect.fn('forkRun')(function* (
       : configRow(runId, record, {
           modelId: record.model,
           backend: state.backend,
-          declinedRoutes: state.declinedRoutes,
         }),
     positionRow(runId, state, 'waiting'),
   ]);
@@ -283,15 +280,12 @@ export const forkSeed = Effect.fn('forkSeed')(function* (
           { ...last, content: [...last.content, text] },
         ]
       : [...state.messages, { role: 'user' as const, content: [text] }];
-  // Bound as the source was when it issued the call, not at the cut: a
-  // route its turn declined since stays declined (`AgentRun` binds a seeded
-  // launch on it, and its opening records the binding).
+  // Bound as the source was when it issued the call, not at the cut
+  // (`AgentRun` binds a seeded launch on it, and its opening records the
+  // binding).
   const bound = (yield* (yield* RunHistory).load(from, boundAt)) ?? state;
   const model = bound.modelId ?? record.model;
-  const binding =
-    bound.backend === null
-      ? null
-      : { backend: bound.backend, declinedRoutes: bound.declinedRoutes };
+  const binding = bound.backend === null ? null : { backend: bound.backend };
   return {
     record: { ...record, model },
     seed: {

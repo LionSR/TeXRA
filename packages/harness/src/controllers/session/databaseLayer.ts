@@ -33,6 +33,8 @@ import {
   edgesOf,
   isDisplayRow,
   PRICED_ROW_TYPES,
+  referencedAggregates,
+  type TranscriptSubscription,
   RunIdSchema,
   type RunId,
   type DisplayRow,
@@ -66,7 +68,6 @@ import {
   aggregateList,
   encodeDraft,
   prepareEventDraft,
-  UPSERT_KINDS,
   type EncodedRow,
   type SqlRow,
 } from './rowCodec';
@@ -74,7 +75,6 @@ import {
   AGGREGATE,
   callCard,
   CARD_ROW_TYPES,
-  READ_LISTED_CONFIGS,
   READ_LISTING,
   READ_RUN_RECORD,
   rowReader,
@@ -123,11 +123,12 @@ const INSERT_BLOB = `INSERT INTO blob (digest, value) VALUES (?, ?)
  *  `[digest, inline]` pairs. */
 const INSERT_REFS = `INSERT INTO event_blob ("commit", digest, inline)
   SELECT ?, value ->> 0, value ->> 1 FROM json_each(?)`;
-/** Aggregates bound as one `json_each(?)` array of `[kind, logicalId]`
- *  pairs (`aggregateList`), each found by its unique key. */
-const AGGREGATE_LIST = `SELECT s.id FROM json_each(?) l
+/** Each entry starts with `[kind, logicalId]`, the aggregate's unique
+ *  key. A transcript query also binds the first sequence to read. */
+const NAMED_AGGREGATES = `json_each(?) l
   CROSS JOIN event_sequence s
     ON s.kind = l.value ->> 0 AND s.logical_id = l.value ->> 1`;
+const AGGREGATE_LIST = `SELECT s.id FROM ${NAMED_AGGREGATES}`;
 /** Runs' existence, the list bound as `AGGREGATE_LIST` binds: a run's
  *  parent is a run. */
 const READ_STATE = `
@@ -170,18 +171,14 @@ const DISPLAY_READ_TYPES = JSON.stringify([
 /** The kinds a view reads of every aggregate, as the JSON list its read
  *  binds: the listed kinds, and the priced rows whose `usage` row is one. */
 const TAIL_READ_TYPES = JSON.stringify([...LISTED_KINDS, ...PRICED_ROW_TYPES]);
-/**
- * The one display union: the `event` rows of the types bound first and an
- * optional further case, narrowed by `where` over the union's columns
- * (`"commit"`, `kind`, `logicalId`, `seq`), which SQLite pushes into each
- * case, so a range binds once.
- */
-const displayUnion = (where: string, order: string, extra?: string) =>
+/** Display rows in a commit range. SQLite pushes the range into
+ *  each part of the union, so the two bounds are bound once. */
+const displayRange = (extra?: string) =>
   `SELECT * FROM (
     SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM}
       WHERE e.type IN (SELECT value FROM json_each(?))
     ${extra === undefined ? '' : `UNION ALL ${extra}`}
-  ) WHERE ${where} ORDER BY ${order}`;
+  ) WHERE "commit" > ? AND "commit" <= ? ORDER BY "commit"`;
 
 /** How a store is opened: a project store, created if absent
  *  (`persistent`) or only opened (`existing`), is held exclusively by this
@@ -259,7 +256,7 @@ export const databaseLayer = (
           ? 0
           : Schema.decodeUnknownSync(EventSeqSchema)(row.seq);
       const { factKinds } = yield* ToolRegistry;
-      const store = storeConnection(sql, path, { shared: false, factKinds });
+      const store = storeConnection(sql, path, { shared: false });
       const {
         exec,
         execOne,
@@ -271,20 +268,11 @@ export const databaseLayer = (
         writeFailed,
       } = store;
       const reader = rowReader(store, factKinds);
-      const decodedRows = (
-        statement: string,
-        params: readonly unknown[],
-        whole = false,
-      ) =>
-        exec(statement, params).pipe(
-          Effect.flatMap((rows) => reader.read(rows, whole)),
-        );
+      const decodedRows = (statement: string, params: readonly unknown[]) =>
+        exec(statement, params).pipe(Effect.flatMap(reader.read));
       const currentCommit = exec(highWater, []).pipe(
         Effect.map(commitFromRows),
       );
-      // The store gate, run once: this process is the store's one writer,
-      // so what the store holds cannot change under it.
-      yield* store.gate.pipe(mapDatabaseFailure(openFailed));
       // An aggregate and its open descendants. A descendant an earlier
       // deletion closed belongs to that deletion's marker alone, which
       // names its files and collects it.
@@ -311,10 +299,7 @@ export const databaseLayer = (
         WHERE id IN (SELECT id FROM dependents)
       `;
       // The rows a display read selects, in a commit range.
-      const display = displayUnion(
-        '"commit" > ? AND "commit" <= ?',
-        '"commit"',
-      );
+      const display = displayRange();
       // Named: for an `IN` list the planner walks the aggregate's seq index.
       const typedRows = `SELECT ${EVENT_COLUMNS} FROM event e
         INDEXED BY event_aggregate_type ${EVENT_JOINS}
@@ -323,15 +308,32 @@ export const databaseLayer = (
       // A deletion marker closes its run and stays its last row until collected.
       const pendingDeletions = `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM}
         WHERE e.type = 'run.removed' ORDER BY e."commit"`;
-      // The rows a display read selects of one aggregate.
-      const displayAggregate = displayUnion(
-        'kind = ? AND logicalId = ? AND seq >= ?',
-        'seq',
-      );
+      // The third column of each named aggregate is its first wanted seq.
+      // Start at the subscription list so even a short suffix uses the
+      // aggregate's sequence index. One decode also fetches the blobs once.
+      const displayAggregates = `SELECT ${EVENT_COLUMNS} FROM ${NAMED_AGGREGATES}
+        CROSS JOIN event e ON e.aggregate = s.id AND e.seq >= l.value ->> 2
+        WHERE e.type IN (SELECT value FROM json_each(?))
+        ORDER BY l.key, e.seq`;
+      const readTranscripts = (
+        subscriptions: readonly TranscriptSubscription[],
+      ) =>
+        subscriptions.length === 0
+          ? Effect.succeed([])
+          : Effect.map(
+              decodedRows(displayAggregates, [
+                JSON.stringify(
+                  subscriptions.map(({ id, fromSeq }) => [
+                    ...aggregateColumns(id),
+                    fromSeq,
+                  ]),
+                ),
+                DISPLAY_READ_TYPES,
+              ]),
+              (rows) => rows.flatMap(shown),
+            );
       // The listing's tail, plus every row of the resident aggregates.
-      const inputRows = displayUnion(
-        '"commit" > ? AND "commit" <= ?',
-        '"commit"',
+      const inputRows = displayRange(
         `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM}
           WHERE e.aggregate IN (${AGGREGATE_LIST})
             AND e.type NOT IN (SELECT value FROM json_each(?))`,
@@ -351,6 +353,21 @@ export const databaseLayer = (
             Schema.decodeUnknownSync(AggregateStateSchema)(row),
           ),
         );
+      // A deletion marker closes its aggregate before collection.
+      const readExistence = Effect.fnUntraced(function* (
+        checkedAggregateIds: readonly RunId[],
+      ) {
+        const state =
+          checkedAggregateIds.length === 0
+            ? []
+            : yield* readState(checkedAggregateIds);
+        return {
+          checkedAggregateIds,
+          present: state
+            .filter((row) => !row.closed)
+            .map(({ aggregateId }) => aggregateId),
+        };
+      });
       /** A row whose aggregate is closed rejects this writer; one whose
        *  aggregate was never created is the caller's defect. */
       const refuseWriter = Effect.fn('refuseWriter')(function* (
@@ -361,7 +378,7 @@ export const databaseLayer = (
         if (held === undefined) return yield* invariant(`${absent}: ${id}`);
         return yield* new DatabaseAggregateClosed({ aggregateId: id });
       });
-      const upkeep = projectionUpkeep(store, reader.read);
+      const upkeep = projectionUpkeep(store, reader.readListed);
       const appendRows = Effect.fn('appendRows')(function* (
         prepared: readonly ReturnType<typeof prepareEventDraft>[],
         at: number,
@@ -369,8 +386,6 @@ export const databaseLayer = (
         const committed = yield* Effect.forEach(prepared, ({ draft, row }) =>
           appendRow(draft, row, at),
         );
-        const kinds = new Map(prepared.flatMap(({ row }) => row.kinds));
-        yield* exec(UPSERT_KINDS, [JSON.stringify([...kinds])]);
         yield* upkeep.follow(committed);
         return committed;
       });
@@ -525,35 +540,30 @@ export const databaseLayer = (
               ),
             );
           }),
-        readListing: () =>
-          query(
-            Effect.map(decodedRows(READ_LISTING, []), (rows) =>
-              rows.filter(isDisplayRow),
-            ),
-          ),
-        readListedConfigs: () =>
-          query(
-            Effect.map(
-              decodedRows(READ_LISTED_CONFIGS, []),
-              (rows) =>
-                new Map(
-                  rows.flatMap((row) =>
-                    row.type === 'run.config'
-                      ? [[row.aggregateId, row.config] as const]
-                      : [],
-                  ),
-                ),
-            ),
+        readReplay: (subscriptions) =>
+          snapshot(
+            Effect.gen(function* () {
+              const listing = (yield* exec(READ_LISTING, []).pipe(
+                Effect.flatMap(reader.readListed),
+              )).filter(isDisplayRow);
+              const checked = new Set(subscriptions.map(({ id }) => id));
+              for (const event of listing)
+                for (const id of referencedAggregates(event)) checked.add(id);
+              return {
+                listing,
+                aggregateRows: yield* readTranscripts(subscriptions),
+                existence: yield* readExistence([...checked]),
+              };
+            }),
           ),
         readBlobs: (digests) => query(reader.blobs(digests)),
         readRunRecord: (id) =>
           query(
             Effect.map(
-              decodedRows(
-                READ_RUN_RECORD,
-                [...aggregateColumns(id), RECORD_TYPES],
-                true,
-              ),
+              decodedRows(READ_RUN_RECORD, [
+                ...aggregateColumns(id),
+                RECORD_TYPES,
+              ]),
               // A run whose start has not committed has no record.
               (rows) => {
                 const record = rows.reduce(recordAfter, NO_RUN_ROWS);
@@ -564,20 +574,15 @@ export const databaseLayer = (
         values: currentValues(store, valuesWritten),
         readAggregate: (id, fromSeq, types, toSeq = Number.MAX_SAFE_INTEGER) =>
           query(
-            decodedRows(
-              typedRows,
-              [...aggregateColumns(id), fromSeq, toSeq, JSON.stringify(types)],
-              true,
-            ),
-          ),
-        readDisplayAggregate: (id, fromSeq) =>
-          query(
-            decodedRows(displayAggregate, [
-              DISPLAY_READ_TYPES,
+            decodedRows(typedRows, [
               ...aggregateColumns(id),
               fromSeq,
-            ]).pipe(Effect.map((rows) => rows.flatMap(shown))),
+              toSeq,
+              JSON.stringify(types),
+            ]),
           ),
+        readDisplayAggregate: (id) =>
+          query(readTranscripts([{ id, fromSeq: 1 }])),
         aggregateState: (ids) => query(readState(ids)),
         readInputBatch: (ids, fromCommit, throughCommit, checkedIds) =>
           snapshot(
@@ -591,8 +596,7 @@ export const databaseLayer = (
               ]);
               return {
                 events: events.flatMap(shown),
-                state: yield* readState(checkedIds),
-                damaged: yield* reader.damaged,
+                existence: yield* readExistence(checkedIds),
               };
             }),
           ),

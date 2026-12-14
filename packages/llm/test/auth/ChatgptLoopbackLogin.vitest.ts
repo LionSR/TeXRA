@@ -39,6 +39,20 @@ const login = (
 // it.live throughout: the flow binds a real loopback socket on the ChatGPT
 // callback port (or any free one), answers real fetches, and its callback
 // wait sits under the live AUTH_CALLBACK_TIMEOUT.
+/** A credential store over `secrets`. */
+const mapStore = (secrets: Map<string, string>): CredentialStore => ({
+  get: (key) => Effect.sync(() => secrets.get(key)),
+  set: (key, value) =>
+    Effect.sync(() => {
+      secrets.set(key, value);
+    }),
+  delete: (key) =>
+    Effect.sync(() => {
+      secrets.delete(key);
+    }),
+  listStoredKeys: () => Effect.sync(() => [...secrets.keys()]),
+});
+
 describe('ChatGPT loopback login', () => {
   it.live(
     'ignores stale callback errors and accepts a later valid callback',
@@ -67,7 +81,6 @@ describe('ChatGPT loopback login', () => {
               nonce: 'nonce',
               redirectUri,
               clientId: 'dynamic_agent_client',
-              registering: true,
             };
             return Effect.succeed(request);
           },
@@ -110,17 +123,7 @@ describe('ChatGPT loopback login', () => {
   it.live('runs a sign-in read off its account', () =>
     Effect.gen(function* () {
       const secrets = new Map<string, string>();
-      const store: CredentialStore = {
-        get: (key) => Effect.sync(() => secrets.get(key)),
-        set: (key, value) =>
-          Effect.sync(() => {
-            secrets.set(key, value);
-          }),
-        delete: (key) =>
-          Effect.sync(() => {
-            secrets.delete(key);
-          }),
-      };
+      const store = mapStore(secrets);
       const accounts = yield* SubscriptionAccounts.make(store, CLIENT);
       const { signInWithBrowser } = accounts['chatgpt-subscription'];
       const failure = yield* Effect.flip(
@@ -134,5 +137,54 @@ describe('ChatGPT loopback login', () => {
       ).pipe(Effect.provide(FetchHttpClient.layer));
       expect(failure.message).toBe('No browser here.');
     }),
+  );
+
+  // OpenAI binds a client to the account and workspace that registered it
+  // and refuses it for any other on its own page, with no callback; and it
+  // asks that a sign-in again to the same account use that account's client.
+  it.live(
+    'registers a client to add an account, and signs in again through its own',
+    () =>
+      Effect.gen(function* () {
+        const secrets = new Map<string, string>([
+          [
+            'auth.chatgpt.account.k1',
+            JSON.stringify({
+              signedOut: true,
+              email: 'user@example.com',
+              clientId: 'oaiapp_earlier',
+            }),
+          ],
+        ]);
+        const accounts = yield* SubscriptionAccounts.make(
+          mapStore(secrets),
+          CLIENT,
+        );
+        const { signInWithBrowser } = accounts['chatgpt-subscription'];
+        const authorizeUrl = (account?: string) => {
+          let opened: URL | undefined;
+          return Effect.flip(
+            signInWithBrowser((url) => {
+              opened = new URL(url);
+              return Effect.fail(
+                new LoopbackTransportUnavailableError({ message: 'Stop.' }),
+              );
+            }, account),
+          ).pipe(
+            Effect.provide(FetchHttpClient.layer),
+            Effect.map(() => opened?.searchParams),
+          );
+        };
+        const added = yield* authorizeUrl();
+        expect(added?.get('client_id')).toBe('dynamic_agent_client');
+        expect(added?.get('agent_name_hint')).toBe(CLIENT.name);
+        const again = yield* authorizeUrl('k1');
+        expect(again?.get('client_id')).toBe('oaiapp_earlier');
+        expect(again?.get('login_hint')).toBe('user@example.com');
+        expect(again?.has('agent_name_hint')).toBe(false);
+        expect(again?.get('ext_agent_host_id')).toBe(
+          added?.get('ext_agent_host_id'),
+        );
+      }),
   );
 });

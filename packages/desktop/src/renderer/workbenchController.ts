@@ -35,14 +35,14 @@ export interface PaneKind<T extends WorkbenchTab = WorkbenchTab> {
   readonly zone: 'edge' | 'navigator' | 'document' | 'bottom';
   /** The panel's size when its tab is first added. */
   readonly size?: { readonly width?: number; readonly height?: number };
-  /** Fill the panel's element, once per tab. */
+  /** Fill the panel on its first visible layout, once per tab. */
   mount(tab: T, host: HTMLElement): void;
   /** Each layout while the panel is visible. */
   layout?(tab: T, host: HTMLElement): void;
   /** When the panel becomes the dock's active one. */
   activate?(tab: T): void;
-  /** Each state update, for a tab whose record changed in place. */
-  update?(tab: T): void;
+  /** Refresh a visible pane after its tab or its content changed. */
+  update?(tab: T, host: HTMLElement): void;
   /** The tab closed: release what `mount` acquired. */
   release?(tab: T): void;
   /** Whether the tab holds unsaved changes; the pane owns the answer. */
@@ -95,9 +95,17 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
   let disposed = false;
   let persistFrame: number | undefined;
   let layoutFrame: number | undefined;
+  let layoutPending = false;
   let openingGroup: DockviewGroupPanel | undefined;
   let lastRequestedTab: string | undefined;
-  const mounted = new Map<string, HTMLElement>();
+  const panels = new Map<
+    string,
+    {
+      element: HTMLElement;
+      rendered?: WorkbenchTab;
+      needsUpdate: boolean;
+    }
+  >();
   const subscriptions: { dispose(): void }[] = [];
   /** A tab's pane, typed for the tab's kind. */
   const paneOf = <K extends WorkbenchKind>(
@@ -126,68 +134,55 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
   }
 
   function layoutVisibleSurfaces() {
+    layoutPending = true;
+    scheduleRender();
+  }
+
+  function scheduleRender() {
     if (disposed || !isActive() || layoutFrame !== undefined) return;
     layoutFrame = requestAnimationFrame(() => {
       layoutFrame = undefined;
       if (!dock) syncState();
       if (!dock || disposed || !isActive()) return;
-      if (
-        dock.width !== element.clientWidth ||
-        dock.height !== element.clientHeight
-      )
-        dock.layout(element.clientWidth, element.clientHeight);
+      const layout = layoutPending;
+      layoutPending = false;
+      if (layout) {
+        if (
+          dock.width !== element.clientWidth ||
+          dock.height !== element.clientHeight
+        )
+          dock.layout(element.clientWidth, element.clientHeight);
+        // The overflow menu can take room from the active tab after
+        // Dockview selects it, including on restore.
+        for (const tab of element.querySelectorAll(
+          '.dv-tabs-container .dv-active-tab',
+        ))
+          tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
       for (const panel of dock.panels) {
         if (!panel.api.isVisible) continue;
-        // The library reveals tabs chosen from its overflow menu, but API
-        // activations also need the complete
-        // tab (including Close) inside the available strip.
-        const tabElement = element
-          .querySelector<HTMLElement>(
-            `.dv-tabs-container .shell-dock-tab[data-tab-id="${CSS.escape(panel.id)}"]`,
-          )
-          ?.closest<HTMLElement>('.dv-tab');
-        const strip = tabElement?.closest<HTMLElement>('.dv-tabs-container');
-        const header = strip?.closest<HTMLElement>(
-          '.dv-tabs-and-actions-container',
-        );
-        if (tabElement && strip && header && strip.clientWidth) {
-          const controlsWidth = [
-            ...header.querySelectorAll<HTMLElement>(
-              ':scope > .dv-pre-actions-container, :scope > .dv-left-actions-container, :scope > .dv-right-actions-container',
-            ),
-          ].reduce((width, control) => width + control.offsetWidth, 0);
-          // Measure the available header, not the current tab's shrink-wrapped
-          // strip, or repeated layouts gradually truncate even short titles.
-          // dockStyles.css caps the tab at its widest.
-          tabElement.style.setProperty(
-            '--dock-tab-room',
-            `${Math.max(56, header.clientWidth - controlsWidth)}px`,
-          );
-          const left = tabElement.offsetLeft;
-          const right = left + tabElement.offsetWidth;
-          if (right > strip.scrollLeft + strip.clientWidth)
-            strip.scrollLeft = right - strip.clientWidth;
-          else if (left < strip.scrollLeft) strip.scrollLeft = left;
-        }
+        const surface = panels.get(panel.id);
+        if (!surface || (!layout && !surface.needsUpdate)) continue;
         const tab = tabFor(panel.id);
-        const host = tab && mounted.get(tab.id);
-        if (tab && host) paneOf(tab.kind).layout?.(tab, host);
+        if (!tab) continue;
+        const pane = paneOf(tab.kind);
+        if (!surface.rendered) pane.mount(tab, surface.element);
+        else if (surface.needsUpdate || surface.rendered !== tab)
+          pane.update?.(tab, surface.element);
+        surface.rendered = tab;
+        surface.needsUpdate = false;
+        if (layout) pane.layout?.(tab, surface.element);
       }
     });
   }
 
-  function mount(tab: WorkbenchTab): HTMLElement {
-    const host = document.createElement('section');
-    host.className = `shell-dock-surface shell-dock-${tab.kind}`;
-    host.dataset.kind = tab.kind;
-    host.dataset.panelId = tab.id;
-    paneOf(tab.kind).mount(tab, host);
-    mounted.set(tab.id, host);
-    return host;
-  }
+  // Monaco and xterm can resize their containers. Queue their measurements
+  // with the dock's other layout work, outside ResizeObserver delivery.
+  const observer = new ResizeObserver(layoutVisibleSurfaces);
+  observer.observe(element);
 
   function release(tab: WorkbenchTab) {
-    mounted.delete(tab.id);
+    panels.delete(tab.id);
     paneOf(tab.kind).release?.(tab);
   }
 
@@ -222,7 +217,6 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
   function openKind(kind: BareWorkbenchKind, group?: DockviewGroupPanel) {
     openingGroup = group;
     updateShell(openWorkbenchTab(getState(), { kind }));
-    syncState();
     if (group) {
       const panel = dock?.getPanel(getState().activeTabId ?? '');
       if (panel && panel.group !== group) panel.api.moveTo({ group });
@@ -278,6 +272,9 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       },
       disableFloatingGroups: true,
       defaultRenderer: 'always',
+      // Keep a single scroll position. The custom scrollbar can restore
+      // an older offset after the browser has revealed the selected tab.
+      scrollbars: 'native',
       dndStrategy: 'pointer',
       // Outer-edge drops make a column/row beside the entire workspace.
       // Give that target a usable hit area and preview its resulting size.
@@ -296,8 +293,19 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       createComponent: ({ id }) => {
         const tab = tabFor(id);
         if (!tab) throw new Error(`Unknown saved workspace tab: ${id}`);
+        // Dockview restores hidden tabs too. Allocate their containers
+        // here and keep the same elements across moves between groups.
+        let surface = panels.get(id);
+        if (!surface) {
+          const element = document.createElement('section');
+          element.className = `shell-dock-surface shell-dock-${tab.kind}`;
+          element.dataset.kind = tab.kind;
+          element.dataset.panelId = id;
+          surface = { element, needsUpdate: false };
+          panels.set(id, surface);
+        }
         return {
-          element: mounted.get(id) ?? mount(tab),
+          element: surface.element,
           init() {},
           layout: layoutVisibleSurfaces,
           onShow: layoutVisibleSurfaces,
@@ -376,7 +384,14 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
     subscriptions.push(
       dock.onDidActivePanelChange(() => {
         const tab = dock?.activePanel && tabFor(dock.activePanel.id);
-        if (tab) paneOf(tab.kind).activate?.(tab);
+        if (tab && isActive()) {
+          const surface = panels.get(tab.id);
+          const activate = paneOf(tab.kind).activate;
+          if (surface?.rendered && activate) {
+            surface.needsUpdate = false;
+            activate(tab);
+          }
+        }
         persist();
         layoutVisibleSurfaces();
       }),
@@ -454,7 +469,6 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
           }
         }
         if (panel.title !== tab.title) panel.api.setTitle(tab.title);
-        paneOf(tab.kind).update?.(tab);
       }
       const requested = getState().activeTabId;
       if (requested !== lastRequestedTab) {
@@ -479,36 +493,43 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       );
       if (!existing) return openKind(kind);
       updateShell({ ...getState(), activeTabId: existing.id });
-      syncState();
     },
     disposeWorkbenchTab,
     /** Redraw a tab whose pane's state changed (its unsaved mark). */
     redrawTab(id: string) {
       dock?.getPanel(id)?.api.updateParameters({});
     },
-    layoutVisibleSurfaces,
     activeTabId: () => dock?.activePanel?.id,
-    isVisible: (kind: WorkbenchKind) =>
-      dock?.panels.some(
-        (panel) => panel.api.isVisible && tabFor(panel.id)?.kind === kind,
-      ) ?? false,
+    /** A burst of changes needs one update per visible pane. A hidden tab
+     *  catches up at its next layout, even if it is in a split group. */
+    refresh(...kinds: readonly WorkbenchKind[]) {
+      for (const surface of panels.values()) {
+        const tab = surface.rendered;
+        if (!tab || surface.needsUpdate || !kinds.includes(tab.kind)) continue;
+        surface.needsUpdate = true;
+        if (dock?.getPanel(tab.id)?.api.isVisible) scheduleRender();
+      }
+    },
+    isVisible: (kind: Exclude<BareWorkbenchKind, 'terminal'>) =>
+      dock?.getPanel(workbenchTabId(kind))?.api.isVisible ?? false,
     openTerminalCommand(initialCommand: string) {
       const next = openWorkbenchTab(getState(), { kind: 'terminal' });
       if (next.activeTabId)
         terminalPane.holdInput(next.activeTabId, `${initialCommand}\r`);
       updateShell(next);
-      syncState();
       if (!isActive() && next.activeTabId)
         terminalPane.activate(next.activeTabId, true);
     },
     dispose() {
+      observer.disconnect();
       disposed = true;
       if (persistFrame !== undefined) cancelAnimationFrame(persistFrame);
       if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);
       for (const subscription of subscriptions) subscription.dispose();
       dock?.dispose();
-      for (const host of mounted.values()) render(nothing, host);
-      mounted.clear();
+      // An offscreen terminal command can own a shell before its panel
+      // mounts. Release every tab through the same path as an explicit close.
+      for (const tab of getState().workbenchTabs) release(tab);
     },
   };
 }

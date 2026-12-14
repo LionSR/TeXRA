@@ -1,8 +1,7 @@
 // The commit a ratchet judges the working tree against: its merge base with
 // the target branch, named by `--base <ref>` or TEXRA_RATCHET_BASE
 // (origin/main by default; CI passes the pull request's target).
-// check-fact-spread.mjs measures the base's tree
-// (`withBaseTree`); check-row-kinds-ever.mjs reads the base's row-kind list.
+// check-fact-spread.mjs measures the base's tree (`withBaseTree`).
 
 // Node imports
 import { execFileSync } from 'node:child_process';

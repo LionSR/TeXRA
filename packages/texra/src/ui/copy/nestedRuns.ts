@@ -21,7 +21,7 @@
 import { Record } from 'effect';
 
 // Local imports
-import type { RunView } from '@texra-ai/worldline/schemas';
+import type { RunOutcome, RunView } from '@texra-ai/worldline/schemas';
 import {
   formatResultCount,
   joinFacts,
@@ -73,10 +73,18 @@ export function nestedRollupLabel(rollup: RunView['rollup']): string {
   ]);
 }
 
-/** The dispatch card's heading over the counts of what it lists ("3 agents,
- *  4 commands"); how many of them still run is its badge. */
-export const dispatchSummary = (counts: string): string =>
-  `${counts} in the background`;
+/** Counts include history. The panel shows active work in a separate badge. */
+export function dispatchSummary(
+  kinds: NestedKinds,
+  outcomes: Readonly<Record<RunOutcome, number>>,
+): string {
+  return joinFacts([
+    nestedCountsLabel(kinds),
+    outcomes.completed > 0 && `${outcomes.completed} completed`,
+    outcomes.failed > 0 && `${outcomes.failed} failed`,
+    outcomes.cancelled > 0 && `${outcomes.cancelled} stopped`,
+  ]);
+}
 
 /**
  * CLI agent-list navigation. The list shows the task and the agents it

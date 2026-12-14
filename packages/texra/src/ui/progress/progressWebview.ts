@@ -30,7 +30,7 @@ export function mountProgressWebview(app: ProgressApp): () => void {
   // one that is not is the host's defect, which `receive` reports.
   const receive = (event: MessageEvent): void => sessions.receive(event.data);
   window.addEventListener('message', receive);
-  sessions.sync([sessionKey]);
+  sessions.sync(sessionKey);
   const session = sessions.get(sessionKey);
   if (!session) throw new Error(`Session ${sessionKey} did not open`);
 

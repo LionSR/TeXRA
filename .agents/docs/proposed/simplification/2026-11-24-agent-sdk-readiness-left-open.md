@@ -90,7 +90,10 @@ the theme is not re-mined.
    `docs/api`) worth doing only folded into a broader public-surface pass, with
    the owner's agreement that these are not intentional SDK headroom. Also sweep
    the standalone `type BuildFileAttachmentOptions` if `buildFileAttachment`
-   goes.
+   goes. (2026-12-14: `TurnRequestSchema` left `@texra-ai/llm` in the
+   public-surface pass recorded in
+   `.agents/docs/proposed/architecture/2026-10-21-harness-general-package-design.md`;
+   `TurnRequest` stays.)
 
 2. **Collapse `IMAGE_LIMITS` to one constant** (`packages/llm/src/protocol.ts`).
    Its three protocol rows are byte-identical `{maxDimension: 8000,

@@ -27,13 +27,12 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { envFlag } from '@texra-ai/worldline/node';
 import {
-  extractErrorMessage,
   formatResultCount,
   formatWordList,
   toErrorMessage,
   NonNegativeIntSchema,
 } from '@texra-ai/worldline/schemas';
-import { readOrCreateInstallId } from '@telemetry/installId';
+import { readOrCreateInstallId } from '@texra/telemetry/installId';
 import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
 
 const CHANNEL = 'UsageLogService';
@@ -287,11 +286,9 @@ const sendBatch = Effect.fn('UsageLogService.sendBatch')(function* (
     Effect.scoped,
     Effect.mapError((error) => {
       if (!HttpClientError.isHttpClientError(error)) {
-        // `bodyJson` fails with `HttpBodyError`, which carries `reason`
-        // and `cause` but no message, so `toErrorMessage` renders it as
-        // the empty string — an undelivered billing batch with a blank
-        // reason. Fall back to the tag so this can never be silent.
-        return undelivered(extractErrorMessage(error) ?? String(error));
+        // `bodyJson` fails with `HttpBodyError`, which has no message of
+        // its own: `toErrorMessage` reads its tag then.
+        return undelivered(toErrorMessage(error));
       }
       // The wrapper's message names the request that failed; only its
       // cause names the transport failure (a refused connection, a reset

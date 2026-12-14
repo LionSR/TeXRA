@@ -1,14 +1,12 @@
 import { Effect, Schema, Struct } from 'effect';
 
-import { ModelFailureSchema } from './errors';
 import { Sha256Schema } from './identifiers';
 import { PlanSchema } from './plan';
-import { MODEL_PROVIDERS } from './runInput';
 import {
   BaseProposalFieldsSchema,
   TaskProposalFieldsSchema,
 } from './proposalFields';
-import { DeclinableUsageRouteSchema } from './usage';
+import { LineChangesSchema } from './lineChanges';
 import { NonNegativeIntSchema } from './nonNegativeInt';
 
 // A request's payload is what it asks. Which run asks and under which id
@@ -18,8 +16,7 @@ export const ToolEditRequestSchema = Schema.Struct({
   path: Schema.String,
   relativePath: Schema.String,
   sourceTool: Schema.String,
-  addedLines: NonNegativeIntSchema,
-  removedLines: NonNegativeIntSchema,
+  lineChanges: LineChangesSchema,
   /** The address of the proposal's content (`ToolEditContent`: the
    *  original and proposed text with their diff) in the session's blob
    *  store, stored with the request's row; `request.preview` reads it. */
@@ -121,51 +118,6 @@ export const PluginTrustRequestSchema = Schema.Struct({
 export type PluginTrustRequest = typeof PluginTrustRequestSchema.Type;
 
 /**
- * The API-key providers a stored retry offer names. Storage owns the enum
- * (the llm catalog's `ApiKeyProviderId` must stay assignable to it, which
- * `credentialSwitch` checks where it builds an offer), so a catalog
- * change is never a silent stored format change.
- */
-const ApiKeyProviderIdSchema = Schema.Literals([
-  ...MODEL_PROVIDERS,
-  'kimiCode',
-]);
-
-/**
- * The move onto the user's own credential that a failed model request
- * offers. It comes with the run's recorded failure, decided once from that
- * failure and the route the model was bound on; hosts render it and never
- * re-derive it from the error.
- */
-export const CredentialSwitchSchema = Schema.Union([
-  /** A subscription or coding-plan quota ran out: answered with the
-   *  person's own key, the run declines `route` and retries on the model's
-   *  own `provider` key. */
-  Schema.Struct({
-    kind: Schema.Literal('decline-route'),
-    route: DeclinableUsageRouteSchema,
-    provider: ApiKeyProviderIdSchema,
-  }),
-  /** The account behind the stored `provider` key is out of credit, so only
-   *  a changed key can succeed. */
-  Schema.Struct({
-    kind: Schema.Literal('new-key'),
-    provider: ApiKeyProviderIdSchema,
-  }),
-]);
-export type CredentialSwitch = typeof CredentialSwitchSchema.Type;
-
-export const RetryRequestSchema = Schema.Struct({
-  model: Schema.String,
-  /** The failure as the run recorded it: its verdict, which a host words. */
-  failure: ModelFailureSchema,
-  /** Null when the failure offers no credential move. */
-  credentialSwitch: Schema.NullOr(CredentialSwitchSchema),
-});
-/** A request to retry a failed model call, or to cancel it. */
-export type RetryRequest = typeof RetryRequestSchema.Type;
-
-/**
  * A delegation awaiting approval: the agent and its prompt, and, for a
  * program (`task`), the files it works over and its arguments (`options`).
  * A chat delegation has no files but its media and no arguments.
@@ -210,7 +162,7 @@ export const UserQuestionAnswersSchema = Schema.Record(
   Schema.String,
   Schema.Union([Schema.String, Schema.Array(Schema.String)]),
 );
-/** A person's answers, by question ({@link UserQuestionAnswersSchema}). */
+/** A person's answers, by question (`UserQuestionAnswersSchema`). */
 export type UserQuestionAnswers = typeof UserQuestionAnswersSchema.Type;
 
 export const UserQuestionRequestSchema = Schema.Struct({

@@ -68,7 +68,7 @@ embedder supplying its own names its workspace roots beside them.
 interface AgentPlatform {
   readonly roots: WorkspaceRoots;
   /** The secret store this process's `Secrets` service reads from. */
-  readonly secrets: PlatformSecrets;
+  readonly secrets: CredentialStore;
 }
 ```
 
@@ -181,7 +181,7 @@ new name. `position` is load order, not the database's commit ordinal: a
 rebuilt store renumbers it.
 
 ```ts
-const HISTORY_TABLES: Readonly<{ model_calls: readonly ["position", "run_id", "invocation_id", "attempt", "model", "status", "output", "error", "input_tokens", "output_tokens", "cost", "started_at", "ended_at"]; run_tree: readonly ["ancestor_id", "id", "depth"]; runs: readonly ["id", "parent_id", "parent_call_position", "kind", "name", "model", "description", "started_at", "status", "outcome", "cost", "input_tokens", "output_tokens", "calls_unreadable"]; tool_calls: readonly ["position", "run_id", "call_id", "script_call_id", "tool", "input", "attempt", "status", "output", "value", "error", "issued_at", "started_at", "ended_at"]; }>
+const HISTORY_TABLES: Readonly<{ model_calls: readonly ["position", "run_id", "invocation_id", "attempt", "model", "status", "output", "input_tokens", "output_tokens", "cost", "started_at", "ended_at"]; run_tree: readonly ["ancestor_id", "id", "depth"]; runs: readonly ["id", "parent_id", "parent_call_position", "kind", "name", "model", "description", "started_at", "status", "outcome", "cost", "input_tokens", "output_tokens", "calls_unreadable"]; tool_calls: readonly ["position", "run_id", "call_id", "script_call_id", "tool", "input", "attempt", "status", "output", "value", "error", "issued_at", "started_at", "ended_at"]; }>
 ```
 
 ## HostInteractions
@@ -303,11 +303,6 @@ interface LocalSession extends Session {
    *  fresh; tell the person once. */
   readonly storeMovedAside: SessionStoreMovedAside | null;
   readonly view: Session['view'] & {
-    /** Keep the transcripts of the runs `set` names in the view until the
-     *  caller's scope closes. */
-    readonly subscribe: (
-      set: readonly TranscriptSubscription[],
-    ) => Effect.Effect<void, never, Scope.Scope>;
     /** The position of the store's latest write. Pass it to
      *  {@link events} to see only what is written from now on. */
     readonly head: () => CommitOrdinal;
@@ -572,18 +567,11 @@ interface Run {
 
 ## RunDeletion
 
-What `Session.deleteRuns` did with the runs it was asked for.
+What `Session.deleteRuns` did (`RunDeletionSchema` in
+`@texra-ai/worldline/schemas`).
 
 ```ts
-interface RunDeletion {
-  readonly deleted: readonly RunId[];
-  /** Held by a live owner: left as is. */
-  readonly active: readonly RunId[];
-  readonly failed: readonly {
-    readonly runId: RunId;
-    readonly error: RequestError;
-  }[];
-}
+type RunDeletion = typeof RunDeletionSchema.Type;
 ```
 
 ## RunEnd
@@ -611,39 +599,18 @@ class RunFailure extends Schema.TaggedError<RunFailure>()('RunFailure', {
 ## RunRecords
 
 One run's committed records (`Session.records`), read from the session's
-store as of each call. A run that never existed or was removed reads as
-absent: no config, no end, nothing to resume. A read fails with the
-store's error, or, on a session another process holds, with why that
-process did not answer.
+store as of each call (`RUN_RECORDS` in `@texra-ai/worldline/schemas`).
+A read fails with the store's
+error, or, on a session another process holds, with why that process did
+not answer.
 
 ```ts
-interface RunRecords {
-  /** Its `run.start` is still listed. */
-  readonly exists: Effect.Effect<boolean, Error>;
-  /** Its saved setup; null for a run that saved none (not an agent's). */
-  readonly readConfig: Effect.Effect<AgentConfig | null, Error>;
-  /** The report its agent wrote, or null. */
-  readonly readReport: Effect.Effect<string | null, Error>;
-  /** Its terminal fact (outcome, error, output, usage, and a process run's
-   *  exit: its code, and whether it timed out), or null while it has not
-   *  ended. */
-  readonly readRunEnd: Effect.Effect<RunEnd | null, Error>;
-  /** The workspace files its finished calls edited that are still there,
-   *  under its working directory, by path. */
-  readonly readWorkspaceFiles: Effect.Effect<
-    readonly RunWorkspaceFile[],
+type RunRecords = {
+  readonly [K in keyof typeof RUN_RECORDS]: Effect.Effect<
+    (typeof RUN_RECORDS)[K]['Type'],
     Error
   >;
-  /** The skills its latest step listed. */
-  readonly readSkills: Effect.Effect<readonly string[], Error>;
-  /** Its rows hold a point it continues from, ownership aside; rows that
-   *  cannot be read (logged) hold none. */
-  readonly readContinues: Effect.Effect<boolean, Error>;
-  /** Its conversation as every conversation view renders it. */
-  readonly readConversation: Effect.Effect<readonly ExportNode[], Error>;
-  /** Its exported trace: its display rows and its record. */
-  readonly readTrace: Effect.Effect<AssembleTraceResult, Error>;
-}
+};
 ```
 
 ## RuntimePresentationEvent
@@ -686,14 +653,13 @@ interface Session {
     readonly current: () => SessionView;
     /** Every new snapshot, as the session changes. */
     readonly changes: Stream.Stream<SessionView>;
-    /**
-     * What a remote reader needs to build the view itself: a full replay of
-     * the runs `set` names, then every change after `from.cursor`. Those
-     * runs' transcripts stay up to date while the stream is read.
-     */
+    /** Keep the named transcripts in this view for the caller's scope.
+     *  The handle replaces this caller's set without disturbing other readers. */
+    readonly subscribe: SubscribeTranscripts;
+    /** A separate reader's inputs. Replay the named transcripts and send
+     *  subsequent changes from its cursor, without changing this view. */
     readonly watch: (
-      set: readonly TranscriptSubscription[],
-      from: { readonly cursor: CommitOrdinal; readonly debug: boolean },
+      subscription: SessionSubscription,
     ) => Stream.Stream<readonly SessionViewInput[]>;
     /** A one-off snapshot built from the store: every run's summary, and
      *  the full transcript of the runs named. */
@@ -703,8 +669,8 @@ interface Session {
   };
   /** One run's stored records. */
   readonly records: (runId: RunId) => RunRecords;
-  /** The runs a person started (not child runs), newest first, each with
-   *  its saved setup. */
+  /** Top-level agent runs, newest first, with their title, status and
+   *  continuation. Read one run's full setup through `records`. */
   readonly listRuns: Effect.Effect<readonly AgentRunListingEntry[], Error>;
   /**
    * Delete one run, or every stored run (`'all'`), each as a `run.delete`

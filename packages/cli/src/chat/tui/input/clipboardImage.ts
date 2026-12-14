@@ -18,8 +18,9 @@
 import { platform as osPlatform } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { Effect, FileSystem, type Path, Schema, Stream } from 'effect';
+import { Effect, FileSystem, type Path, Result, Schema, Stream } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
+import * as CommandLine from 'effect/process/CommandLine';
 
 import { withSessionFs } from '@texra-ai/worldline/host';
 import { meansAbsent, executeCommand } from '@texra-ai/worldline/node';
@@ -188,8 +189,11 @@ function readClipboardPngWindows(
   HostFailed,
   FileSystem.FileSystem | ChildProcessSpawner
 > {
-  const quotedOutFile = outFile.replaceAll("'", "''");
-  const script = `$img = Get-Clipboard -Format Image; if ($img) { Add-Type -AssemblyName System.Drawing; $img.Save('${quotedOutFile}', [System.Drawing.Imaging.ImageFormat]::Png) } else { Write-Output 'NO_IMAGE' }`;
+  // A temp path holds no NUL, the one thing quoting fails on.
+  const quotedOutFile = Result.getOrThrow(
+    CommandLine.quote(outFile, { format: 'powershell' }),
+  );
+  const script = `$img = Get-Clipboard -Format Image; if ($img) { Add-Type -AssemblyName System.Drawing; $img.Save(${quotedOutFile}, [System.Drawing.Imaging.ImageFormat]::Png) } else { Write-Output 'NO_IMAGE' }`;
   return readWrittenPng(
     ['powershell', '-NoProfile', '-Command', script],
     outFile,

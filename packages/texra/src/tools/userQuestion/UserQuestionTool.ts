@@ -132,11 +132,9 @@ const askUserQuestion = Effect.fn('AskUserQuestionTool.execute')(function* (
 export const AskUserQuestionTool = defineTool({
   name: 'ask_user_question',
   requiresApproval: 'inBody',
-  description: `Ask the user one to three short clarification questions and wait for their answers.
+  description: `Ask one to three distinct questions when a user preference affects the next step. Offer two to four options each. Optional headers are limited to 12 characters. Enable \`allowFreeText\` for other answers.
 
-Use this when the task has several reasonable paths and continuing without the user's preference would be guesswork. Provide two to four concrete options for each question. Use allowFreeText only when the listed options may not cover the user's answer.
-
-The tool returns a JSON object whose keys are the original question texts and whose values are the selected option labels, arrays of labels for multi-select questions, or free-text answers.`,
+Responses are JSON with an \`answers\` object mapping each question to a label, multiple labels or free text. If no one answers, the output explains why in plain text.`,
   schema: AskUserQuestionInputSchema,
   execute: askUserQuestion,
 });

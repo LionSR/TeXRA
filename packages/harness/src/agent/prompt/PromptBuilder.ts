@@ -1,8 +1,8 @@
 // Third-party imports
-import { Array as Arr, Effect, FileSystem } from 'effect';
+import { Effect, Equal, FileSystem } from 'effect';
+import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports - agent
-import { delegationUpdate } from '@agent/runtime/delegation/delegationAvailability';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type { PromptSections } from '@shared/schemas';
 import type { SkillCatalogEntry } from '@skills/runtimeSkills';
@@ -12,64 +12,112 @@ import type { PromptSection } from '@tools/toolTable';
 // Local imports - utilities
 import { type AgentsMdUnread, loadAgentsMd } from '@agent/prompt/agentsMd';
 import { buildWorkspaceInfoBlock } from './workspaceInfo';
-import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 /**
- * The context a step renders: the tools it offers and the sections it adds
- * after the run's recorded prompt, by name, in order: the skills the step
- * lists, its memory, then each pinned plugin's section, in plugin id order. They are built from the step (its settings, offered tools
- * and pinned contributors) and the skill catalog it discovers, so a setting
- * change reaches the next request, and a resume rebuilds them.
+ * The named sections after the recorded prompt, in order. Each step reads
+ * them again so changes to settings, skills and plugins reach the next request.
  */
 export function stepInstructions(
   plugins: readonly Pick<Plugin, 'id' | 'prompt'>[],
   skills: readonly SkillCatalogEntry[],
   memory: string | null,
   ctx: Parameters<PromptSection>[0],
-): PromptSections {
-  const sections = Object.fromEntries([
-    ...(skills.length > 0
-      ? [
-          [
-            'skills',
-            `<available_skills>\nEach entry gives a skill's name, its description and the path of its SKILL.md, which holds the skill's instructions; a skill's relative links resolve against its own directory.\n${skills.map(({ text }) => text).join('\n')}\n</available_skills>`,
-          ],
-        ]
-      : []),
-    ...(memory === null ? [] : [['memory', memory]]),
-    ...plugins.flatMap(({ id, prompt }) => {
-      const text = prompt?.(ctx);
-      return text ? [[`${id} plugin`, text]] : [];
-    }),
-  ]);
-  return { sections, tools: [...ctx.offered] };
+): PromptSections['sections'] {
+  const sections: Record<string, string> = {};
+  if (skills.length)
+    sections.skills = `<available_skills>\nEach entry gives a skill's name, description, and the path to its SKILL.md instructions. Relative links in a skill resolve against its own directory.\n${skills.map(({ text }) => text).join('\n')}\n</available_skills>`;
+  if (memory !== null) sections.memory = memory;
+  for (const { id, prompt } of plugins) {
+    const text = prompt?.(ctx);
+    if (text) sections[`${id} plugin`] = text;
+  }
+  return sections;
 }
 
-/** What changed from the context the model was told to `now`, as the text
- *  of the system message that tells it: each section added or reworded,
- *  each one withdrawn, the tools that came and went, and the delegation
- *  targets that did. '' for none. */
-export function contextUpdate(
-  told: PromptSections,
+// Keep the order in which the step offers the tools or models.
+function namesOutside(names: readonly string[], other: readonly string[]) {
+  const known = new Set(other);
+  return names.filter((name) => !known.has(name)).join(', ');
+}
+
+/** The instructions for the opening prompt. Once the model has seen a
+ *  context, send only changes to it after the cached prefix. */
+export function promptLines(
   now: PromptSections,
-): string {
-  const lines = Object.entries(now.sections).flatMap(([name, text]) =>
-    told.sections[name] === text ? [] : [text],
+  told?: PromptSections,
+): string[] {
+  const lines: string[] = [];
+  for (const [name, text] of Object.entries(now.sections))
+    if (told?.sections[name] !== text) lines.push(text);
+
+  if (told) {
+    for (const name of Object.keys(told.sections))
+      if (!Object.hasOwn(now.sections, name))
+        lines.push(`The earlier ${name} instructions no longer apply.`);
+    const added = namesOutside(now.tools, told.tools);
+    const removed = namesOutside(told.tools, now.tools);
+    if (added) lines.push(`These tools are now available: ${added}.`);
+    if (removed)
+      lines.push(
+        `These tools are no longer available: ${removed}. Do not call them.`,
+      );
+  }
+
+  // Removing the agent tool already tells the model it cannot delegate.
+  if (!now.delegation) return lines;
+  const { agents, models } = now.delegation;
+  const previous = told?.delegation;
+  if (!previous) lines.push('<delegation_targets>');
+
+  // A plugin can change an agent's description or tools under the same name.
+  const remaining = new Map(
+    previous?.agents.map((agent) => [agent.name, agent]),
   );
-  for (const name of Object.keys(told.sections))
-    if (!Object.hasOwn(now.sections, name))
-      lines.push(`The earlier ${name} instructions no longer apply.`);
-  const added = Arr.difference(now.tools, told.tools);
-  const removed = Arr.difference(told.tools, now.tools);
-  if (added.length > 0)
-    lines.push(`These tools are now available: ${added.join(', ')}.`);
-  if (removed.length > 0)
+  const entries: string[] = [];
+  for (const agent of agents) {
+    const { name, description, tools } = agent;
+    if (!Equal.equals(remaining.get(name), agent)) {
+      entries.push(`- ${name}: ${description}`);
+      if (tools.length) entries.push(`  Tools: ${tools.join(', ')}`);
+    }
+    remaining.delete(name);
+  }
+  if (entries.length)
     lines.push(
-      `These tools are no longer available; do not call them: ${removed.join(', ')}.`,
+      previous
+        ? 'New or updated plugin agents (replace any earlier entries with these names):'
+        : 'Installed plugin agents (pass a listed name as `agentName`):',
+      entries.join('\n'),
     );
-  if (now.delegation)
-    lines.push(...delegationUpdate(told.delegation, now.delegation));
-  return lines.join('\n');
+  if (remaining.size)
+    lines.push(
+      `Agents no longer available: ${[...remaining.keys()].join(', ')}.`,
+    );
+
+  // A failed read and an empty list say different things. Only two
+  // known lists can be compared by name.
+  if (models !== null && previous?.models != null) {
+    const added = namesOutside(models, previous.models);
+    const withdrawn = namesOutside(previous.models, models);
+    const changes = [
+      added && `now available: ${added}`,
+      withdrawn && `no longer available: ${withdrawn}`,
+    ]
+      .filter(Boolean)
+      .join('; ');
+    if (changes) lines.push(`Models for delegation ${changes}.`);
+  } else if (models !== previous?.models) {
+    const label = previous
+      ? 'Available models for delegation'
+      : 'Available models';
+    const available =
+      models === null
+        ? 'the list could not be loaded.'
+        : models.join(', ') || 'none currently available.';
+    lines.push(`${label}: ${available}`);
+  }
+  if (!previous) lines.push('</delegation_targets>');
+  return lines;
 }
 
 /**
@@ -118,8 +166,6 @@ export const buildOpeningSystemPrompt = Effect.fn('prompt.openingSystem')(
       ],
       { concurrency: 'unbounded' },
     );
-    const systemPrompt = [system, agentsMd].filter(Boolean).join('\n');
-    if (options.textOnly) return systemPrompt;
-    return [systemPrompt, workspaceInfo].filter(Boolean).join('\n');
+    return [system, agentsMd, workspaceInfo].filter(Boolean).join('\n');
   },
 );

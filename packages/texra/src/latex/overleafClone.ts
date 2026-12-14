@@ -24,7 +24,7 @@ import {
   overleafTokenSpec,
   type OverleafGitClone,
   type OverleafRemote,
-} from '@latex/overleafProject';
+} from '@texra/latex/overleafProject';
 import type { CredentialStore } from '@texra-ai/llm';
 import type { PlatformError } from 'effect/PlatformError';
 

@@ -12,7 +12,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { zstdDecompressSync } from 'node:zlib';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -66,7 +65,7 @@ const VALIDATION_RUNS = Object.freeze({
   },
   program_list_validation: {
     label: 'program_list_validation',
-    system: 'Say what you were shown.',
+    system: 'GOLDEN-PROGRAMS: repeat the script tool description.',
     tools: ['script', 'program'],
   },
   native_validation: {
@@ -1034,7 +1033,7 @@ function echoProject(cwd, config = null) {
       assertSuccess(result, 'texra service stop before durable assertions');
     },
     /** The rows `sql` selects from the project's store (`storeRows`). */
-    readStore: (sql) => storeRows(storage, sql),
+    readStore: storeRows.bind(null, storage),
     /**
      * `texra resume` with `args` under a PTY, then each exchange in turn:
      * its message typed once the chat idles, and its reply awaited. Exits
@@ -1290,6 +1289,27 @@ if (!input.stop_hook_active)
   }
 }
 
+/** Install, review and enable a fixture through the CLI. Its chats use
+ * the golden model so the fixture can check exactly what the model saw. */
+async function installTestPlugin(project, plugin) {
+  const env = {
+    ...project.ptyEnv,
+    [VALIDATION_SCENARIOS.echo]: '0',
+    [VALIDATION_SCENARIOS.golden]: '1',
+  };
+  const cwd = project.work;
+  const cli = (args) =>
+    run(process.execPath, [binaryPath, ...args], { cwd, env });
+  assertSuccess(cli(['plugin', 'install', plugin]), 'texra plugin install');
+  const reviewText = await enablePluginOnTerminal(path.basename(plugin), {
+    cwd,
+    env,
+  });
+  const listing = cli(['plugin', 'list']);
+  assertSuccess(listing, 'texra plugin list');
+  return { cli, reviewText, listing: listing.stdout };
+}
+
 /**
  * An installed plugin's program, end to end. A synthetic plugin carries one
  * program that reads its input through `read_file` and also lists a tool of
@@ -1342,12 +1362,10 @@ export default async () => 'never runs';
       'plugin-program-marker-7391\nsecond line\n',
     );
     // A chat offered `program`: its script tool lists what it may start.
-    const cli = (args, input) =>
-      run(process.execPath, [binaryPath, ...args], {
-        cwd: project.work,
-        env: project.ptyEnv,
-        input,
-      });
+    const { cli, reviewText, listing } = await installTestPlugin(
+      project,
+      plugin,
+    );
     const runArgs = (target, policy) => [
       'run',
       target,
@@ -1361,13 +1379,6 @@ export default async () => 'never runs';
       'json',
       '--print',
     ];
-    assertSuccess(cli(['plugin', 'install', plugin]), 'texra plugin install');
-    const reviewText = await enablePluginOnTerminal('review-kit', {
-      cwd: project.work,
-      env: project.ptyEnv,
-    });
-    const listing = cli(['plugin', 'list']);
-    assertSuccess(listing, 'texra plugin list');
     const chat = cli([
       ...runArgs('chat', 'yolo'),
       '--agent',
@@ -1376,6 +1387,8 @@ export default async () => 'never runs';
       'Which programs can you start?',
     ]);
     assertSuccess(chat, 'texra run of an agent offered program');
+    const described = parseJson(chat.stdout, 'script declaration').output
+      .response;
     const started = cli([
       ...runArgs('review-kit:first-line', 'ask'),
       '--input',
@@ -1386,26 +1399,16 @@ export default async () => 'never runs';
     const response = String(result.output?.response ?? '');
     const offered = project
       .readStore(
-        `SELECT s.logical_id AS run, json_extract(e.data, '$.payload.tools') AS tools,
+        `SELECT json_extract(e.data, '$.payload.tools') AS tools,
            json_extract(e.data, '$.payload.modules') AS modules
          FROM event e JOIN event_sequence s ON s.id = e.aggregate
-         WHERE e.type = 'tools.offered' ORDER BY e."commit"`,
+         WHERE e.type = 'tools.offered' AND s.logical_id = ? ORDER BY e."commit"`,
+        result.runId,
       )
-      .filter(({ run: id }) => id === result.runId)
       .map(({ tools, modules }) => ({
         tools: JSON.parse(tools).map(({ name }) => name),
         modules: Object.keys(JSON.parse(modules)),
       }));
-    // The `script` tool's description as that run recorded it: a stored
-    // blob, compressed.
-    const described = project
-      .readStore('SELECT value FROM blob')
-      .map(({ value }) => zstdDecompressSync(value).toString('utf8'))
-      .filter(
-        (text) =>
-          text.includes('The programs `program(name, opts)` starts:') &&
-          text.includes('`review-kit:first-line`: Quote the first line'),
-      ).length;
     const broken = cli([
       ...runArgs('review-kit:broken', 'ask'),
       '--input',
@@ -1413,7 +1416,7 @@ export default async () => 'never runs';
     ]);
     const artifactPath = writeArtifact('plugin-program.json', {
       review: reviewText,
-      listing: listing.stdout,
+      listing,
       response,
       offered,
       described,
@@ -1429,11 +1432,13 @@ export default async () => 'never runs';
       `the trust review should name the program, its tools and the malformed file (artifact: ${artifactPath})\n${reviewText}`,
     );
     assert(
-      listing.stdout.includes('programs (review-kit:first-line)'),
-      `texra plugin list should name the plugin's program (artifact: ${artifactPath})\n${listing.stdout}`,
+      listing.includes('programs (review-kit:first-line)'),
+      `texra plugin list should name the plugin's program (artifact: ${artifactPath})\n${listing}`,
     );
     assert(
-      described > 0,
+      described.includes('review-kit:first-line') &&
+        described.includes('Quote the first line of each input file.') &&
+        !described.includes('review-kit:broken'),
       `a run offered \`program\` should be told of the installed plugin's program (artifact: ${artifactPath})`,
     );
     assert(
@@ -1519,25 +1524,10 @@ export default ({ plugins, effect }) => {
 };
 `,
     );
-    // The golden conversation, not the echo the project's runs get.
-    const env = {
-      ...project.ptyEnv,
-      [VALIDATION_SCENARIOS.echo]: '0',
-      [VALIDATION_SCENARIOS.golden]: '1',
-    };
-    const cli = (args, input) =>
-      run(process.execPath, [binaryPath, ...args], {
-        cwd: project.work,
-        env,
-        input,
-      });
-    assertSuccess(cli(['plugin', 'install', plugin]), 'texra plugin install');
-    const reviewText = await enablePluginOnTerminal('echoes', {
-      cwd: project.work,
-      env,
-    });
-    const listing = cli(['plugin', 'list']);
-    assertSuccess(listing, 'texra plugin list');
+    const { cli, reviewText, listing } = await installTestPlugin(
+      project,
+      plugin,
+    );
     // What the plugin's code noted it did, in order.
     const notes = () =>
       existsSync(events)
@@ -1570,8 +1560,9 @@ export default ({ plugins, effect }) => {
           `SELECT json_extract(e.data, '$.payload.result.output') AS output,
              json_extract(e.data, '$.payload.result.error') AS error
            FROM event e JOIN event_sequence s ON s.id = e.aggregate
-           WHERE e.type = 'tool.result' AND s.logical_id = '${result.runId}'
+           WHERE e.type = 'tool.result' AND s.logical_id = ?
            ORDER BY e."commit"`,
+          result.runId,
         )
         .map(({ output, error }) => String(output ?? error));
       return { started, answers };
@@ -1584,7 +1575,7 @@ export default ({ plugins, effect }) => {
     const edited = nativeRun();
     const artifactPath = writeArtifact('native-plugin.json', {
       review: reviewText,
-      listing: listing.stdout,
+      listing,
       beforeRun,
       trusted: trusted.answers,
       events: noted,
@@ -1600,10 +1591,10 @@ export default ({ plugins, effect }) => {
       `the trust review should say the native code runs in the process and what it contributes (artifact: ${artifactPath})\n${reviewText}`,
     );
     assert(
-      listing.stdout.includes(
+      listing.includes(
         'native code (tools native_echo; services held for the life of the process)',
       ),
-      `texra plugin list should name the native code (artifact: ${artifactPath})\n${listing.stdout}`,
+      `texra plugin list should name the native code (artifact: ${artifactPath})\n${listing}`,
     );
     assert(
       beforeRun.length === 0,
@@ -1953,29 +1944,6 @@ async function validateMidTurnDelivery() {
     const project = echoProject(cwd);
     const message = 'Typed while the command ran.';
     const release = path.join(project.work, 'midturn.release');
-    const rowsOf = (sql) => project.readStore(sql);
-    const chatRun = () =>
-      rowsOf(
-        `SELECT s.logical_id AS run FROM event e
-         JOIN event_sequence s ON s.id = e.aggregate
-         WHERE e.type = 'run.start'
-           AND json_extract(e.data, '$.identity.agent') = 'midturn_validation'`,
-      )[0]?.run;
-    const chatRows = (where) => {
-      const run = chatRun();
-      return run === undefined
-        ? []
-        : rowsOf(
-            `SELECT e."commit" AS "commit", e.type AS type,
-               json_extract(e.data, '$.payload.at') AS at,
-               json_extract(e.data, '$.payload.kind') AS kind,
-               json_extract(e.data, '$.followUpId') AS followUpId,
-               json_extract(e.data, '$.content.text') AS text
-             FROM event e JOIN event_sequence s ON s.id = e.aggregate
-             WHERE s.logical_id = '${run}' AND ${where}
-             ORDER BY e."commit"`,
-          );
-    };
     let phase = 'opening';
     let from = 0;
     const chat = await runTexraPty(
@@ -2045,9 +2013,20 @@ async function validateMidTurnDelivery() {
         },
       },
     );
-    const rows = chatRows('1 = 1');
+    const rows = project.readStore(
+      `SELECT s.logical_id AS run, e."commit", e.type,
+              json_extract(e.data, '$.payload.at') AS at,
+              json_extract(e.data, '$.payload.kind') AS kind,
+              json_extract(e.data, '$.followUpId') AS followUpId,
+              json_extract(e.data, '$.content.text') AS text
+         FROM event e JOIN event_sequence s ON s.id = e.aggregate
+        WHERE e.aggregate = (
+          SELECT aggregate FROM event WHERE type = 'run.start'
+            AND json_extract(data, '$.identity.agent') = 'midturn_validation')
+        ORDER BY e."commit"`,
+    );
     const artifactPath = writeArtifact('mid-turn-delivery.json', {
-      run: chatRun(),
+      run: rows[0]?.run,
       phase,
       rows,
     });
@@ -3418,7 +3397,8 @@ async function validateOpenTimePrompt() {
     const activations = () =>
       project.readStore(
         `SELECT count(*) AS n FROM event e JOIN event_sequence s ON s.id = e.aggregate
-         WHERE s.logical_id = '${source}' AND e.type = 'run.activate'`,
+         WHERE s.logical_id = ? AND e.type = 'run.activate'`,
+        source,
       )[0].n;
     const interrupted = activations();
 
@@ -3507,8 +3487,9 @@ async function validateOpenTimePrompt() {
       `SELECT json_extract(e.data, '$.description') AS description,
               json_extract(e.data, '$.by') AS "by"
          FROM event e JOIN event_sequence s ON s.id = e.aggregate
-        WHERE s.logical_id = '${source}' AND e.type = 'run.description'
+        WHERE s.logical_id = ? AND e.type = 'run.description'
         ORDER BY e."commit"`,
+      source,
     );
     // The task's name when \`/resume all\` listed it: its first description.
     const described = titles[0]?.description ?? '';

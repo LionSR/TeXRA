@@ -11,7 +11,10 @@ import { safeExecuteCommand } from '@frontend/system/commandUtils';
 import { quickPick } from '@frontend/ui/dialogs';
 import { showLoggedInfoMessage } from '@frontend/ui/errorHandlingUtils';
 import { withVSCodeProgress } from '@frontend/ui/progress';
-import { compileTikzPictures, extractTikzPictures } from '@latex/tikzPictures';
+import {
+  compileTikzPictures,
+  extractTikzPictures,
+} from '@texra/latex/tikzPictures';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import {

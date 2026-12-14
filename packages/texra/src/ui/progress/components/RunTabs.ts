@@ -9,7 +9,7 @@ import { when } from 'lit/directives/when.js';
 import {
   runExpanded,
   shownRun,
-  unseenRuns,
+  isRunUnseen,
   type Surface,
 } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
@@ -46,6 +46,9 @@ import {
 // RunTabs: the list
 // =============================================================================
 
+// A command is reached from its call or the task's background panel.
+const listedChild = (run: RunView) => run.identity.kind !== 'process';
+
 @customElement('run-tabs')
 export class RunTabs extends TexraElement {
   static override styles = [
@@ -71,9 +74,6 @@ export class RunTabs extends TexraElement {
     `,
   ];
 
-  /** Runs that finished since the surface last showed them, read once per
-   *  render and marked on their rows. */
-  private unseen: ReadonlySet<RunId> = new Set();
   @property({ attribute: false }) view!: SessionView;
   @property({ attribute: false }) surface!: Surface;
   /** Only top-level rows, no tree: the Active-now strip and the desktop
@@ -130,40 +130,24 @@ export class RunTabs extends TexraElement {
     });
   }
 
-  private isExpanded(run: RunView): boolean {
-    return runExpanded(this.surface, this.view, run);
-  }
-
-  /** The tree under a row, at any depth. The rail (`topLevelOnly`) shows
-   *  none and carries the rollup alone, with no disclosure; the drawer and
-   *  the docked list show every child, a document task run's calls
-   *  included, so a call's own subagents stay reachable under their
-   *  parent. A command is not listed: the list is of agents, and a
-   *  command is reached from its call in its task's conversation and from
-   *  the task's background panel. */
-  private childrenOf(run: RunView): RunView[] {
-    if (this.topLevelOnly) return [];
-    return childRuns(this.view, run).filter(
-      (child) => child.identity.kind !== 'process',
-    );
-  }
-
   private renderNode(run: RunView, selected: RunId | null): TemplateResult {
-    const children = this.childrenOf(run);
+    const children = this.topLevelOnly
+      ? []
+      : childRuns(this.view, run).filter(listedChild);
     const expandable = children.length > 0;
-    const expanded = expandable && this.isExpanded(run);
+    const expanded = expandable && runExpanded(this.surface, this.view, run);
     return html`
       <run-tab
         .run=${run}
         ?active=${run.id === selected}
-        ?unseen=${this.unseen.has(run.id)}
+        ?unseen=${isRunUnseen(this.surface, run)}
         ?expandable=${expandable}
         ?expanded=${expanded}
         ?removable=${this.removable && run.actions.includes('delete')}
       ></run-tab>
       ${
-        expandable
-          ? html`<div class="child-runs" ?hidden=${!expanded}>
+        expanded
+          ? html`<div class="child-runs">
               ${repeat(
                 children,
                 (child) => child.id,
@@ -175,20 +159,21 @@ export class RunTabs extends TexraElement {
     `;
   }
 
-  /** Whether `run` or a run under it is the one on screen. */
-  private holds(run: RunView, selected: RunId | null): boolean {
-    return (
-      run.id === selected ||
-      this.childrenOf(run).some((child) => this.holds(child, selected))
-    );
-  }
-
   /** Each top-level run and its tree in one box, marked when it holds the
    *  run on screen, so a list can draw that task as one card. */
   private renderRows(
     runs: readonly RunView[],
     selected: RunId | null,
   ): TemplateResult {
+    // Only the selected row's ancestors can hold it. A collapsed branch
+    // still counts, but a branch excluded from this list does not.
+    let shown = selected === null ? undefined : this.view.runs.get(selected);
+    if (!this.topLevelOnly && shown) {
+      for (const { id } of shown.ancestors.toReversed()) {
+        if (!shown || !listedChild(shown)) break;
+        shown = this.view.runs.get(id);
+      }
+    }
     return html`${repeat(
       runs,
       (run) => run.id,
@@ -196,7 +181,7 @@ export class RunTabs extends TexraElement {
         html`<div
           class=${classMap({
             'run-node': true,
-            'holds-shown': this.holds(run, selected),
+            'holds-shown': run.id === shown?.id,
           })}
         >
           ${this.renderNode(run, selected)}
@@ -208,22 +193,21 @@ export class RunTabs extends TexraElement {
     const view = this.view;
     const surface = this.surface;
     const selected = shownRun(surface);
-    this.unseen = unseenRuns(surface, view);
     const query = surface.search;
-    const top = topRuns(view)
-      .filter((run) => !this.activeOnly || runStatus(run).section !== 'recent')
-      .filter((run) => this.matchesSearch(run, query))
-      // A list without section headings leads with what needs the person;
-      // a sort keeps the rest in the view's order.
-      .toSorted((a, b) =>
-        !this.sections
-          ? Number(needsUser(b, view.runs)) - Number(needsUser(a, view.runs))
-          : 0,
-      );
+    const top = topRuns(view).filter(
+      (run) =>
+        (!this.activeOnly || runStatus(run).section !== 'recent') &&
+        (query === '' || this.matchesSearch(run, query)),
+    );
 
     let body: TemplateResult;
     if (!this.sections) {
-      body = this.renderRows(top, selected);
+      // Check each tree once and preserve the view's order in each group.
+      const attention: RunView[] = [];
+      const rest: RunView[] = [];
+      for (const run of top)
+        (needsUser(run, view.runs) ? attention : rest).push(run);
+      body = this.renderRows([...attention, ...rest], selected);
     } else {
       body = html`${runListSections(top).map(
         ({ section, label, runs }) =>

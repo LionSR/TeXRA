@@ -117,7 +117,7 @@ const UpdateConfigInputSchema = Schema.Struct({
   target: nullishWithDefault(
     Schema.Literals(['user', 'workspace']),
     'user',
-    '"user" updates the global setting shared across workspaces; "workspace" scopes the change to the current workspace only.',
+    '"user" (default) updates the global setting shared across workspaces. "workspace" scopes the change to the current workspace only.',
   ),
 });
 
@@ -163,7 +163,7 @@ export const UpdateConfigTool = defineTool({
   requiresApproval: true,
   description: `Update a TeXRA configuration value (allowlisted keys only).
 
-The user approves each change. \`target: "workspace"\` writes the setting for this project only (e.g. a project-local bib path); \`"user"\`, the default, writes it for every project.
+Each change requires user approval. Set \`target\` to \`"workspace"\` to scope the setting to this project (e.g. a project-local bib path). The default \`"user"\` applies to every project.
 
 Allowlisted keys:
 ${ALLOWLIST_TEXT}

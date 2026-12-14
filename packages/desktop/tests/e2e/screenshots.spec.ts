@@ -162,13 +162,21 @@ test('settings across themes and window sizes', async () => {
       .click();
     await settings.locator('[data-section="subscriptions"]').click();
     const subscription = settings.locator('subscription-section').first();
-    // Presentation fixture only: a signed-in account without credentials,
-    // provider requests, or changes to account state.
+    // Presentation fixture only: two signed-in accounts, one in use, without
+    // credentials, provider requests, or changes to account state.
     await subscription.evaluate((element) => {
+      const inUse = {
+        key: 'a',
+        email: 'researcher@example.org',
+        signedIn: true,
+      };
       Object.assign(element, {
         auth: {
-          signedIn: true,
-          email: 'researcher@example.org',
+          accounts: [
+            { key: 'b', email: 'collaborator@example.org', signedIn: true },
+            inUse,
+          ],
+          active: inUse,
           preferSubscription: true,
         },
       });

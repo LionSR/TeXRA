@@ -67,6 +67,7 @@ import {
 } from './childLaunch';
 import {
   CALL_FIELDS,
+  CHILD_TIMING,
   fileList,
   rejectUnusableWorkingDirectory,
   resolveInvocationFileList,
@@ -82,30 +83,44 @@ import {
 const LAUNCH_FIELDS = {
   prompt: Schema.NonEmptyString.annotate({
     description:
-      'The task, in plain prose. Name the files it concerns and copy every constraint the agent must follow: it does not see your conversation.',
+      'The task in plain prose. Name the files it concerns and include every constraint the agent must follow because it cannot see your conversation.',
   }),
-  system: optionalInput(
-    Schema.NonEmptyString,
-    'The child’s system text: who it is and how it works, written for this job. Required unless `agentName` is given.',
-  ),
-  tools: optionalInput(
-    Schema.Array(Schema.NonEmptyString),
-    'The tools the child gets, by name (`mcp__<server>__*` for every tool of a server). Omitted, none: it answers in text only.',
-  ),
-  agentName: optionalInput(
-    Schema.NonEmptyString,
-    'An installed plugin’s agent, `<plugin>:<name>` as the delegation targets list it: it runs with its own system text and tools, so give no `system` or `tools`.',
-  ),
   schema: optionalInput(
     Schema.Record(Schema.String, Schema.Unknown),
-    'A JSON Schema object: the agent finishes by submitting a value of it, returned as `structured`.',
+    'A JSON Schema object. The agent finishes by submitting a matching value, returned as `structured`.',
   ),
   mediaFiles: fileList(
     'Images, figures, PDFs or audio attached to the prompt.',
   ),
 };
 
-const AgentInputSchema = Schema.Struct({ ...LAUNCH_FIELDS, ...CALL_FIELDS });
+// A provider may fill unused fields with null. Reject a mixed launch
+// instead of silently ignoring instructions meant for a plugin agent.
+const AgentInputSchema = Schema.Union([
+  Schema.Struct({
+    ...LAUNCH_FIELDS,
+    system: Schema.NonEmptyString.annotate({
+      description:
+        'Required role and rules for a custom agent. Omit or set to null when using `agentName`.',
+    }),
+    tools: optionalInput(
+      Schema.Array(Schema.NonEmptyString),
+      'Custom agent tools (default none). Use `mcp__<server>__*` for all tools on a server. Omit or set to null for plugin agents.',
+    ),
+    agentName: Schema.optional(Schema.Null),
+    ...CALL_FIELDS,
+  }),
+  Schema.Struct({
+    ...LAUNCH_FIELDS,
+    agentName: Schema.NonEmptyString.annotate({
+      description:
+        'Required when `system` is absent or null. Choose a listed plugin agent (`<plugin>:<name>`). Omit or set to null for custom agents.',
+    }),
+    system: Schema.optional(Schema.Null),
+    tools: Schema.optional(Schema.Null),
+    ...CALL_FIELDS,
+  }),
+]);
 type AgentInput = typeof AgentInputSchema.Type;
 
 /**
@@ -314,20 +329,12 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       mediaFiles: launch.mediaFiles,
     };
     if (launch.agentName != null) {
-      if (launch.system != null || launch.tools != null)
-        return errorResult(
-          '`agentName` runs an installed plugin’s agent with its own system text and tools: drop `system` and `tools`, or drop `agentName`.',
-        );
       const named = yield* Effect.result(
         pluginAgent(launch.agentName, call.env.roots),
       );
       if (Result.isFailure(named)) return errorResult(named.failure.message);
       child = { agent: named.success, files };
-    } else if (launch.system == null)
-      return errorResult(
-        'Give the child a `system` text (and the `tools` it needs), or name an installed plugin’s agent with `agentName`.',
-      );
-    else
+    } else
       child = {
         agent: {
           name: launch.label?.trim() || 'agent',
@@ -556,13 +563,11 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
     scriptGlobal: { positional: 'prompt' },
     // A script awaits the child's envelope, or `{ runId }` in the background.
     returns: ChildReturnsSchema,
-    description: `Run a child agent on a prompt. You write the child: \`system\` says who it is and how it works for this job, \`tools\` names the tools it gets (none: it answers in text only), \`label\` names it, and the prompt is its task. It sees none of your conversation.
+    description: `Give each child a \`prompt\` and either \`system\` or a listed plugin's \`agentName\`. Include all task constraints in the prompt because the child cannot see your conversation. For a custom agent, set its role in \`system\` and grant \`tools\` as needed (default none). A plugin supplies both fields. Omit them or set them to null.
 
-From a script, \`agent(prompt, opts)\` (the same as \`tools.agent({ prompt, ...opts })\`) waits for the child and resolves to its result: \`{ response, files, structured?, runId, outcome, cost, spent }\`: \`cost\` is what the child and its own children spent, \`spent\` what this run has spent in all so far. It rejects with an Error named \`AgentFailed\`, \`TimedOut\` (past \`timeoutMs\`), \`BudgetExceeded\` (the child and the runs it started spent \`maxCostUsd\` before it finished; the cap is read after each reply, so the spend can pass it by the replies then in flight), \`Skipped\` (the user stopped the child), \`DuplicateCall\` (a second identical call in one script) or \`ModelUnavailable\`. With \`background: true\` it resolves to \`{ runId }\` at once and the result arrives as a follow-up; a background child stopped at its \`maxCostUsd\` says so in that follow-up. A completed call is reused, not run again, by a later call in this run with the same prompt, options and file contents; give two otherwise identical calls of one script distinct \`id\`s.
+In a script, \`await agent("Check main.tex", { system: "Review the derivation.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
 
-Called directly, the child runs in the background and its result arrives as a follow-up message; in a one-shot run the call waits for it.
-
-Its result is the child's final reply, or a \`schema\` value. \`agentName\` instead runs an agent an installed plugin provides, with its own system text and tools, when the delegation targets list one.`,
+Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`. Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
     schema: AgentInputSchema,
     execute: (input: AgentInput) =>
       launchChildAgent({ ...input, program: null }),

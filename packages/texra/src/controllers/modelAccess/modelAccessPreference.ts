@@ -134,7 +134,10 @@ export const setModelAccessPreference = Effect.fn('setModelAccessPreference')(
   ) {
     if (isSubscriptionAuthProvider(provider)) {
       const subscription = subscriptionProvider(provider);
-      if (enabled && !(yield* subscription.getStatus()).signedIn) {
+      if (
+        enabled &&
+        (yield* subscription.getStatus()).active?.signedIn !== true
+      ) {
         return 'needs-sign-in' satisfies ModelAccessPreferenceOutcome;
       }
       yield* subscription.setPreferSubscription(stores, enabled);

@@ -1,11 +1,9 @@
 /**
- * One connection's reader of selected rows: each decoded by the row codec
- * (`./rowCodec`), and the runs it cannot open, each with why: a row that
- * does not decode (damaged), or one an earlier build wrote at a lower
- * version. Those are found as reads meet them, and the
- * earlier build's rows all at once on the first `damaged`, since the listing
- * never reads a run's history. A display read shows a call's rows as its
- * tool card (`callCard`).
+ * One connection's reader of selected rows, each decoded by the row codec
+ * (`./rowCodec`). A row this build cannot read is skipped, with one warning
+ * per kind and reason, and never refuses its run: a run reads and resumes
+ * from the rows it can read. A display read shows a call's rows as its tool
+ * card (`callCard`).
  */
 import { zstdDecompressSync } from 'node:zlib';
 
@@ -18,16 +16,9 @@ import {
   RunIdSchema,
   TOOL_CALL_STATUS,
   type DisplayRow,
-  type UnreadableRun,
-  type RunId,
   type SessionRow,
 } from '@shared/schemas';
-import {
-  DatabaseRowEarlier,
-  type DatabaseRowCorrupt,
-  type DatabaseStoreNewer,
-  type StoredBlobs,
-} from '@shared/session/database';
+import type { StoredBlobs } from '@shared/session/database';
 import type { FactKinds } from '@tools/plugins';
 import { sha256Hex } from '@utils/core/idHash';
 
@@ -35,9 +26,6 @@ import {
   blobText,
   causeOf,
   decodeRow,
-  EARLIER_AGGREGATE_PARENTS,
-  EARLIER_RUNS,
-  earlierFactRuns,
   EVENT_COLUMNS,
   EVENT_JOINS,
   RowSchema,
@@ -76,27 +64,17 @@ export const READ_LISTING = `SELECT * FROM (
     JOIN event_sequence s ON s.id = u.aggregate
 ) ORDER BY "commit"`;
 
-/** Each run's newest `run.config`, as the listing indexes it, in commit
- *  order: the run listing's configurations, which the view does not hold. */
-export const READ_LISTED_CONFIGS = `SELECT ${EVENT_COLUMNS} FROM ${LISTED}
-  WHERE e.type = 'run.config' ORDER BY e."commit"`;
-
-/** The listing key of a run's first row a projection catch-up could not
- *  read: a read of the run's listing or record selects the row, and so
- *  meets it. */
-export const UNREAD_KEY = 'unread';
 /** The rows one open run's record is read from, in commit order: the newest
  *  row of each record kind bound as a `json_each` array (each plugin fact,
- *  each title's author), as the listing indexes them, and the run's unread
- *  row. None for a run never started or closed by its deletion marker. */
+ *  each title's author), as the listing indexes them. None for a run never
+ *  started or closed by its deletion marker. */
 export const READ_RUN_RECORD = `SELECT ${EVENT_COLUMNS}
   FROM listing_entry l CROSS JOIN event e ON e."commit" = l."commit"
   ${EVENT_JOINS}
   WHERE l.aggregate = (SELECT id FROM event_sequence
       WHERE kind = ? AND logical_id = ? AND closed_by IS NULL
         AND start_commit IS NOT NULL)
-    AND (l.key = '${UNREAD_KEY}'
-      OR e.type IN (SELECT value FROM json_each(?)))
+    AND e.type IN (SELECT value FROM json_each(?))
   ORDER BY e."commit"`;
 /** The blobs of the digests bound as one `json_each` array. */
 const READ_BLOBS = `SELECT digest, value FROM blob
@@ -125,15 +103,8 @@ const INLINE_BLOBS = `SELECT DISTINCT b.digest AS digest, b.value AS value
 const decodeCommit = Schema.decodeUnknownSync(Schema.Int);
 const decodeRunId = Schema.decodeUnknownSync(RunIdSchema);
 const readSqlRow = Schema.decodeUnknownSync(RowSchema);
-/** An earlier-build run row, as `EARLIER_RUNS`, `earlierFactRuns` and
- *  `EARLIER_AGGREGATE_PARENTS` select it. */
-const EarlierRowSchema = Schema.Struct({
-  logicalId: Schema.String,
-  commit: Schema.Int,
-  type: Schema.String,
-});
 
-/** A selected row's reader, and the runs it found it cannot open. */
+/** A selected row's reader. */
 export interface RowReader {
   /** The strings stored under `digests`, inflated and verified; a digest
    *  the store lacks, or whose bytes do not read, fails the read naming
@@ -141,72 +112,32 @@ export interface RowReader {
   readonly blobs: (
     digests: readonly string[],
   ) => Effect.Effect<StoredBlobs, SqlError | StoreCheckFailed>;
-  /** The events of `rows`. A newer row fails the read; one that does not
-   *  decode fails a strict read (`whole`: a run's history and its records),
-   *  so no decision is made from part of a run's rows, and is left out of a
-   *  wide read (tail, listing, projections) with one warning, so one bad row
-   *  never costs the session. An absent plugin's fact reads unavailable,
-   *  and a retired display row is skipped (warned once per kind).
-   *  A strict read of a run an earlier build wrote fails as that build's,
-   *  whichever of its rows it selected. */
+  /** The events of `rows`, each row this build cannot read skipped (one
+   *  warning per kind and reason). An absent plugin's fact reads
+   *  unavailable. A run whose `run.start` was skipped has no start here, so
+   *  its record reads as none and nothing resumes it. */
   readonly read: (
     rows: readonly SqlRow[],
-    whole: boolean,
-  ) => Effect.Effect<
-    readonly SessionRow[],
-    SqlError | DatabaseStoreNewer | DatabaseRowCorrupt | DatabaseRowEarlier
-  >;
-  /** Every run found unopenable so far, with why: shown read-only. */
-  readonly damaged: Effect.Effect<readonly UnreadableRun[], SqlError>;
+  ) => Effect.Effect<readonly SessionRow[], SqlError>;
+  /** {@link read} for the listing and its projection: a skipped `run.start`
+   *  reads bare, so its run still lists. */
+  readonly readListed: (
+    rows: readonly SqlRow[],
+  ) => Effect.Effect<readonly SessionRow[], SqlError>;
 }
 
-/**
- * The reader of a store's rows, over the process's plugin `factKinds`. Its
- * first strict read or `damaged` finds, on the connection, every run holding an
- * earlier build's row, which the listing (it never reads a run's history)
- * would not meet: one finding, read by the listing, history and resume alike.
- */
+/** The reader of a store's rows, over the process's plugin `factKinds`. */
 export function rowReader(
   { exec, path }: Pick<StoreConnection, 'exec' | 'path'>,
   factKinds: FactKinds,
 ): RowReader {
   const warned = new Set<string>();
-  const unopenable = new Map<RunId, UnreadableRun['reason']>();
-  // The runs an earlier build wrote, each with the first such row.
-  const earlier = new Map<RunId, DatabaseRowEarlier>();
-  let scanned = false;
-  const mark = (runId: RunId, earlier: boolean) => {
-    if (!unopenable.has(runId))
-      unopenable.set(runId, earlier ? 'earlierBuild' : 'damaged');
-  };
   const warnOnce = (key: string, message: string) =>
     Effect.suspend(() => {
       if (warned.has(key)) return Effect.void;
       warned.add(key);
       return Effect.logWarning(message).pipe(withLogChannel('sessionDatabase'));
     });
-  const markEarlier = (runId: RunId, row: DatabaseRowEarlier) => {
-    mark(runId, true);
-    if (!earlier.has(runId)) earlier.set(runId, row);
-  };
-  const earlierFacts = earlierFactRuns(factKinds);
-  /** Find, once, every run holding an earlier build's row. */
-  const scan = Effect.gen(function* () {
-    if (scanned) return;
-    for (const row of [
-      ...(yield* exec(...EARLIER_RUNS)),
-      ...(yield* exec(EARLIER_AGGREGATE_PARENTS, [])),
-      ...(earlierFacts === null ? [] : yield* exec(...earlierFacts)),
-    ]) {
-      const { logicalId, commit, type } =
-        Schema.decodeUnknownSync(EarlierRowSchema)(row);
-      markEarlier(
-        decodeRunId(logicalId),
-        new DatabaseRowEarlier({ commit, type }),
-      );
-    }
-    scanned = true;
-  });
   /** The blobs `statement` selects by the keys it is given, inflated. */
   const inflated = (statement: string, keys: readonly unknown[]) =>
     keys.length === 0
@@ -248,23 +179,10 @@ export function rowReader(
         return text.success;
       });
     });
-  const read = Effect.fnUntraced(function* (
+  const decode = Effect.fnUntraced(function* (
     rows: readonly SqlRow[],
-    whole: boolean,
+    listed: boolean,
   ) {
-    if (whole) {
-      yield* scan;
-      // Malformed SQL rows still fail validation after the first earlier
-      // build's row.
-      let firstEarlier: DatabaseRowEarlier | undefined;
-      for (const row of rows) {
-        const { kind, logicalId } = readSqlRow(row);
-        if (kind !== 'run') continue;
-        const runId = decodeRunId(logicalId);
-        firstEarlier ??= earlier.get(runId);
-      }
-      if (firstEarlier !== undefined) return yield* firstEarlier;
-    }
     // The batch's blobs in one statement: a row carries addresses only. A
     // run's spend read off `run_usage` (no version) holds none, and its
     // commit is its newest priced row's, whose strings it would fetch for
@@ -279,43 +197,29 @@ export function rowReader(
     for (const row of rows) {
       const decoded = decodeRow(row, factKinds, texts);
       if (Result.isSuccess(decoded)) {
-        if (decoded.success !== undefined) events.push(decoded.success);
-        else {
-          const { type } = readSqlRow(row);
-          yield* warnOnce(
-            type,
-            `${path}: rows of the retired kind ${type} fed only what a view showed; they are skipped, and their runs still resume.`,
-          );
-        }
+        events.push(decoded.success);
         continue;
       }
-      if (whole || decoded.failure._tag === 'DatabaseStoreNewer')
-        return yield* decoded.failure;
+      const { type, reason } = decoded.failure;
       yield* warnOnce(
-        `${decoded.failure.commit}`,
-        `${path}: ${decoded.failure.message} It is left out of the listing and the tail, and its run is shown as unreadable and cannot be opened.`,
+        `${type}: ${reason}`,
+        `${path}: skipped ${type} rows this build cannot read (${reason}); their runs read and resume from the rest.`,
       );
-      const parsed = readSqlRow(row);
-      if (parsed.kind === 'run')
-        mark(
-          decodeRunId(parsed.logicalId),
-          decoded.failure._tag === 'DatabaseRowEarlier',
-        );
-      const start = bareStart(parsed);
+      const start = listed ? bareStart(readSqlRow(row)) : null;
       if (start !== null) events.push(start);
     }
     return events;
   });
   return {
-    read,
+    read: (rows) => decode(rows, false),
+    readListed: (rows) => decode(rows, true),
     blobs,
-    damaged: Effect.map(scan, () =>
-      [...unopenable].map(([runId, reason]) => ({ runId, reason })),
-    ),
   };
 }
 
-/** A damaged `run.start` as a bare one, so its run still lists. */
+/** A `run.start` this build cannot read as a bare one, so its run still
+ *  lists. Never read as a run's record: its identity, parent, grants and
+ *  budget are unknown. */
 function bareStart(row: typeof RowSchema.Type): SessionRow | null {
   if (row.type !== 'run.start' || row.kind !== 'run') return null;
   return {

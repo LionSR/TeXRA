@@ -52,9 +52,9 @@ import {
   type MediaAttachmentKind,
   RUN_OUTCOME,
   type RunId,
-  type SessionRowDraft,
   type RunOutcome,
   STRUCTURED_OUTPUT_TOOL_NAME,
+  type ModelFailure,
 } from '@shared/schemas';
 import {
   Approvals,
@@ -64,7 +64,11 @@ import {
   type CellError,
   type RunCell,
 } from '@shared/session/runHistory';
-import { isResuming, type RunState } from '@shared/session/runState';
+import {
+  decisionRows,
+  isResuming,
+  type RunState,
+} from '@shared/session/runState';
 import { turnText } from '@shared/session/runFacts';
 import { skillActivationText } from '@skills/runtimeSkills';
 import { sentDefinitions } from '@tools/catalogEntries';
@@ -151,84 +155,6 @@ const foreignProtocol = (
     detail: `its turns were recorded on ${recorded}, and its ${bound.backend} backend now binds ${bound.origin.protocol}`,
   });
 };
-
-/**
- * The run's entry: its cell. A fresh run's registration rides the cell's
- * first append, its opening, so the run exists with its opening or not at
- * all. A resume commits its activation, in one batch, and is refused when
- * the rows hold nothing to continue from. A fresh launch onto a run that
- * already holds history state is refused.
- * The caller opens a cell whose state has no position.
- */
-const openRun = Effect.fn('toolUse.openRun')(function* (
-  runId: RunId,
-): Effect.fn.Return<
-  RunCell,
-  CellError | LaunchRefused | Schema.SchemaError,
-  RunHistory | AgentRun | ActivationServices
-> {
-  const runHistory = yield* RunHistory;
-  const run = yield* AgentRun;
-  const { fresh } = run.entry;
-  const resume = fresh === null;
-  // The activation's rows are read in its publisher job, outside this fiber.
-  const owners = Context.pick(
-    SessionLog,
-    Approvals,
-  )(yield* Effect.context<ActivationServices>());
-  const runs = yield* RunRegistry;
-  const opened = runHistory.open(
-    runId,
-    resume
-      ? {
-          activation: Effect.fn('activation')(function* (
-            state: RunState | null,
-          ) {
-            if (state?.at == null)
-              return yield* new LaunchRefused({
-                message: NOT_RESUMABLE_MESSAGE,
-              });
-            const refused = foreignProtocol(
-              runId,
-              state,
-              yield* ScopedRef.get(run.model),
-            );
-            if (refused !== null) return yield* refused;
-            const rows = yield* activationRows(runId, run.config).pipe(
-              Effect.provide(owners),
-            );
-            // Each answer a person gave while no process held the run, for a
-            // request still open: after the `run.activate`, so the call that
-            // asked reads it as not yet seen and takes it (`resumedAttempt`).
-            const answered: SessionRowDraft[] = [];
-            for (const [requestId, decision] of runs.takeAnswers(runId)) {
-              if (state.requests[requestId]?.decided !== null) continue;
-              answered.push({
-                type: 'request.decided',
-                aggregateId: runId,
-                requestId,
-                decision,
-              });
-            }
-            return [...rows, ...answered];
-          }),
-        }
-      : {
-          registration: Effect.succeed(fresh.registration.rows),
-        },
-  );
-  // A resume enters with its activation, with no alongside: its held
-  // trace publishes once the activation commits. A fresh run enters with
-  // its opening batch later (`openToolUse`); a stop lands before or after.
-  const cell = yield* resume
-    ? run.entry.enter(() => opened)
-    : Effect.uninterruptible(opened);
-  if (!resume && (yield* cell.current).at !== null)
-    return yield* new LaunchRefused({
-      message: `Run ${runId} already has run history state; resume it instead.`,
-    });
-  return cell;
-});
 
 /** What a run program, and each of its turns, returns. */
 type RunExit = {
@@ -322,26 +248,69 @@ const afterTextResponse = Effect.fn('toolUse.afterTextResponse')(function* (
 
 /**
  * Open the run's cell and commit what opens it, as the run's fiber opens
- * the run: a fresh run's opening batch (its registration, its prompt, its
- * first step), a fork's history, or a resume's activation. The loop
- * ({@link runToolUse}) then runs over what this answered.
+ * the run. A resume commits its activation, in one batch, and is refused
+ * when the rows hold nothing to continue from. A fresh run's registration
+ * rides the cell's first append, its opening batch (its prompt and first
+ * step, a fork's history, or a script's call), so the run exists with its
+ * opening or not at all. The loop ({@link runToolUse}) then runs over what
+ * this answered.
  */
 export const openToolUse = Effect.fn('toolUse.open')(
   function* (): Effect.fn.Return<ToolUseOpening, OpeningError, TurnServices> {
     const run = yield* AgentRun;
     const { runId, logger } = run;
-    const roots = yield* SessionRoots;
-    const cell = yield* openRun(runId);
-    const loaded = yield* cell.current;
-    if (loaded.at !== null) {
+    const runHistory = yield* RunHistory;
+    const { opening: entered } = run.entry;
+    if (entered.kind === 'activate') {
+      // The activation's rows are read in its publisher job, outside this
+      // fiber.
+      const owners = Context.pick(
+        SessionLog,
+        Approvals,
+      )(yield* Effect.context<ActivationServices>());
+      const runs = yield* RunRegistry;
+      const activation = Effect.fn('activation')(function* (
+        state: RunState | null,
+      ) {
+        if (state?.at == null)
+          return yield* new LaunchRefused({ message: NOT_RESUMABLE_MESSAGE });
+        const refused = foreignProtocol(
+          runId,
+          state,
+          yield* ScopedRef.get(run.model),
+        );
+        if (refused !== null) return yield* refused;
+        const rows = yield* activationRows(runId, run.config).pipe(
+          Effect.provide(owners),
+        );
+        // Each answer a person gave while no process held the run, for a
+        // request still open: after the `run.activate`, so the call that
+        // asked reads it as not yet seen and takes it (`resumedAttempt`).
+        const answered = [...runs.takeAnswers(runId)].flatMap(
+          ([requestId, decision]) =>
+            decisionRows(runId, state.requests, requestId, decision),
+        );
+        return [...rows, ...answered];
+      });
+      // A resume enters with its activation, with no alongside: its held
+      // trace publishes once the activation commits.
+      const cell = yield* run.entry.enter(() =>
+        runHistory.open(runId, { activation }),
+      );
       logger.debug('Resuming tool-use run from the run history.');
       return { cell, activation: cell.opened.commit };
     }
+    // A fresh run enters with its opening batch below; a stop lands before
+    // or after.
+    const cell = yield* Effect.uninterruptible(
+      runHistory.open(runId, { registration: Effect.succeed(entered.rows) }),
+    );
+    const roots = yield* SessionRoots;
     // A fresh run's transcript opens with the user's instruction, with the
     // kinds of the media its opening inserts (a conversation's; a fork's
     // history or a script's call inserts none).
     // A child's instruction is its parent's message, not the person's.
-    const { parent } = run.entry;
+    const parent = run.entry.start.parent?.id ?? null;
     const echo = (attachments: readonly MediaAttachmentKind[] = []) => {
       const text = getDisplayedInstruction(run.config);
       if (text)
@@ -352,11 +321,8 @@ export const openToolUse = Effect.fn('toolUse.open')(
     };
     const bound = yield* ScopedRef.get(run.model);
     // The state its first step opens on: what the opening batch records.
-    const { modelId, backend, declinedRoutes } = bound;
-    const opening: RunState = {
-      ...(yield* cell.current),
-      ...{ modelId, backend, declinedRoutes },
-    };
+    const { modelId, backend } = bound;
+    const opening: RunState = { ...(yield* cell.current), modelId, backend };
     // The user message an opening leads with: its prompt, and the system
     // text and skills it was rendered with.
     const activated = activatedSkills(run.config);
@@ -370,7 +336,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
     // A fork is born on the history it was cut from; a script's run and a
     // conversation on the prompt their first step renders, the preparation
     // interruptible inside the masked acquire. Either way its turn is ready.
-    const seed = run.entry.fresh?.seed;
+    const { seed } = entered;
     if (seed !== undefined) echo();
     const { lead, handed } =
       seed !== undefined
@@ -390,10 +356,6 @@ export const openToolUse = Effect.fn('toolUse.open')(
                   handed: [yield* handedDown(run, script)],
                 };
               }
-              // A resume renders nothing again: the run's rows hold its
-              // opening.
-              if (run.entry.fresh === null)
-                return yield* Effect.die(new Error(`${runId}: no opening`));
               // The first step renders the prompt over the tools it offers,
               // and stores its base text.
               const step = yield* stepFor(run, opening, false, (offered) =>
@@ -480,7 +442,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const access = yield* ModelAccess;
   const { runId } = run;
   const log = yield* SessionLog;
-  const isChild = () => run.entry.parent !== null;
+  const isChild = () => run.entry.start.parent !== null;
   // A conversation claims its own input lease, never a parent's (FollowUps).
   const followUps = yield* claimFollowUps(run);
 
@@ -498,9 +460,13 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   });
 
   // ------------------------------------------------------------ the turn
+  // The failure that ended the last turn, kept in memory as Codex keeps it:
+  // the next turn clears it, and a resume starts without one.
+  let lastError: ModelFailure | null = null;
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
   ): Effect.fn.Return<RunExit, LoopError, TurnServices | ModelInvoker> {
+    lastError = null;
     let state = yield* cell.current;
     // A turn begins at a finished boundary; a resumed one where its rows left.
     const begins =
@@ -532,7 +498,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       // A committed text-only response whose policy has not run: the
       // response this turn just received, or one a resume finds.
       const last =
-        state.at === 'response.ready' && state.invocation === null
+        state.at === 'response.ready' && state.accepted === null
           ? state.messages.at(-1)
           : undefined;
       if (last?.role === 'assistant') {
@@ -549,7 +515,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       // the boundary's compaction, whose summary then covers it. One sent
       // after a `/compact` still pending waits for a later request.
       const tail = state.messages.findLast((m) => m.role !== 'system');
-      if (state.invocation === null && tail?.role === 'tool') {
+      if (state.accepted === null && tail?.role === 'tool') {
         const queued = input.batch('request');
         if (queued !== null)
           state = yield* followUps.consume(cell, queued, {
@@ -562,8 +528,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       let tools = sentDefinitions(step.tools);
       // One round: the replacements the agent asked for, then the
       // compaction the history may need, the `/compact`s it answers, the
-      // invocation. An open attempt's history is fixed.
-      if (state.invocation === null) {
+      // invocation. An accepted operation's history is fixed.
+      if (state.accepted === null) {
         state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
         // A `/compact`: the edit answering it applies it, else it is a no-op.
         const compacts = consumedRows(runId, 'compact');
@@ -594,12 +560,12 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         system: step.system,
       });
       state = outcome.state;
-      if (outcome.kind === 'cancelled')
-        return { state, outcome: RUN_OUTCOME.CANCELLED } as const;
       if (outcome.kind !== 'failed') continue;
-      const compacted = yield* compactAfterOverflow(cell);
-      if (compacted === null)
+      const compacted = yield* compactAfterOverflow(cell, outcome.error);
+      if (compacted === null) {
+        lastError = outcome.error;
         return { state, outcome: RUN_OUTCOME.FAILED } as const;
+      }
       state = compacted;
     }
   });
@@ -607,13 +573,11 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // ------------------------------------------------------------- the loop
   const loopBody = Effect.fn('loopBody')(function* (cell: RunCell) {
     // A resumed run first finishes what its children were left as.
-    if (run.entry.fresh === null) yield* resumeLeftoverChildren();
+    if (run.entry.opening.kind === 'activate') yield* resumeLeftoverChildren();
     for (;;) {
       let state = yield* cell.current;
       const waiting = state.at === 'waiting' || state.at === 'turn.end';
-      // The invoker commits the run's failure fact and the input that recovers
-      // the run clears it, so the run state is the one place to read it.
-      const afterError = state.lastError !== null;
+      const afterError = lastError !== null;
       if (waiting) {
         if (state.handedDown !== null) return completeTurn(state);
         // A native child waits in this same run scope, just like its root:
@@ -709,8 +673,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         structured: at.structured.value,
       }),
     },
-    ...(outcome === RUN_OUTCOME.FAILED && at.lastError !== null
-      ? { failure: { kind: 'model' as const, failure: at.lastError } }
+    ...(outcome === RUN_OUTCOME.FAILED && lastError !== null
+      ? { failure: { kind: 'model' as const, failure: lastError } }
       : {}),
   });
 
@@ -720,15 +684,9 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // cell; `cell.append` protects each commit from interruption.
   yield* (yield* RunRegistry).attachControls(runId, {
     modelSwitchDisabledReason: (model) =>
-      Effect.flatMap(cell.current, (state) =>
-        Effect.map(
-          access.switchRejection(
-            model,
-            ScopedRef.getUnsafe(run.model),
-            state.declinedRoutes,
-          ),
-          (refused) => refused ?? undefined,
-        ),
+      Effect.map(
+        access.switchRejection(model, ScopedRef.getUnsafe(run.model)),
+        (refused) => refused ?? undefined,
       ),
   });
   return yield* loopBody(cell).pipe(

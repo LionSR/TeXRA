@@ -4,7 +4,9 @@ import {
 } from '@texra-ai/worldline/schemas';
 import type { ModelAccessStatus } from '@texra/controllers/modelAccess/modelAccessPreference';
 import {
+  signedInAccount,
   subscriptionAccountLabel,
+  subscriptionOn,
   type SubscriptionAuthStatus,
 } from '@texra/shared/model/subscriptionAuthStatus';
 import type { CodingPlanSubscription } from '@texra/shared/model/codingPlans';
@@ -30,10 +32,11 @@ export function formatCliSubscriptionPreference(
   provider: SubscriptionAuthProvider,
   status: SubscriptionAuthStatus,
 ): string {
-  const on = status.preferSubscription;
+  const on = subscriptionOn(status);
   let detail = on ? 'sign in required' : 'select to sign in and turn on';
-  if (status.signedIn) {
-    detail = subscriptionAccountLabel(provider, status);
+  const account = signedInAccount(status);
+  if (account) {
+    detail = subscriptionAccountLabel(provider, account);
   }
   return joinFacts([on ? 'On' : 'Off', detail]);
 }

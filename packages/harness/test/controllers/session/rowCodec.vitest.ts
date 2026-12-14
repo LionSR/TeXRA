@@ -1,9 +1,9 @@
 import { Result, Schema } from 'effect';
 import { expect, it } from 'vitest';
 
-import { factName, RunIdSchema } from '@texra-ai/worldline/schemas';
+import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { decodeRow, encodeDraft } from '@controllers/session/rowCodec';
-import { ROW_KINDS } from '@shared/schemas';
+import { factName, ROW_KINDS } from '@shared/schemas';
 import type { FactKinds } from '@tools/plugins';
 
 /** A stored `example/<kind>` fact of `version`, read over `factKinds`. */
@@ -36,9 +36,9 @@ const read = (
     new Map(),
   );
 
-// Failure modes: a fact at a lower or a higher version than its kind's is
-// read as the kind's, or one at the kind's version is refused.
-it("reads a fact at its kind's version and refuses any other", () => {
+// Failure modes: a fact at the kind's version is skipped, or one at a lower
+// or a higher version is read as the kind's.
+it("reads a fact at its kind's version and skips any other", () => {
   const factKinds: FactKinds = {
     [factName({ plugin: 'example', kind: 'count' })]: {
       plugin: 'example',
@@ -51,13 +51,11 @@ it("reads a fact at its kind's version and refuses any other", () => {
     version: 4,
     value: 24,
   });
-  for (const [version, tag] of [
-    [3, 'DatabaseRowEarlier'],
-    [5, 'DatabaseStoreNewer'],
-  ] as const) {
+  for (const version of [3, 5]) {
     const result = read(factKinds, version, 2);
-    expect(Result.isFailure(result)).toBe(true);
-    if (Result.isFailure(result)) expect(result.failure._tag).toBe(tag);
+    expect(Result.isFailure(result) && result.failure.reason).toBe(
+      `it is at version ${version}; this build reads version 4`,
+    );
   }
 });
 
@@ -74,10 +72,11 @@ it('reads a fact of an absent plugin as written, saying why', () => {
   });
 });
 
-// Failure modes: a kind a newer build added to a listed plugin reads as an
-// earlier build's (its run then cannot open) instead of unavailable, or a
-// kind the plugin retired reads unavailable instead of as an earlier build's.
-it('reads a kind its plugin lacks as unavailable, and one it retired as earlier', () => {
+// Failure modes: a kind a newer build added to a listed plugin is skipped
+// (it should read unavailable), or a kind the plugin retired reads
+// unavailable (its run then waits for a plugin that is loaded) where it
+// should be skipped.
+it('reads a kind its plugin lacks as unavailable, and skips one it retired', () => {
   const factKinds: FactKinds = {
     [factName({ plugin: 'example', kind: 'total' })]: {
       plugin: 'example',
@@ -92,8 +91,8 @@ it('reads a kind its plugin lacks as unavailable, and one it retired as earlier'
     unavailable: expect.stringContaining('Plugin "example" is unavailable'),
   });
   const retired = read(factKinds, 1, 7);
-  expect(Result.isFailure(retired) && retired.failure._tag).toBe(
-    'DatabaseRowEarlier',
+  expect(Result.isFailure(retired) && retired.failure.reason).toBe(
+    'its plugin retired the kind',
   );
 });
 
@@ -112,7 +111,7 @@ it('reads a run.config bound to a backend this build does not have', () => {
       at: 0,
       data: JSON.stringify({
         config: { name: 'chat', instruction: 'hello', model: 'some/model' },
-        binding: { backend: 'openrouter', declinedRoutes: [] },
+        binding: { backend: 'openrouter' },
       }),
     },
     {},
@@ -120,6 +119,6 @@ it('reads a run.config bound to a backend this build does not have', () => {
   );
   expect(Result.getOrThrow(stored)).toMatchObject({
     type: 'run.config',
-    binding: { backend: 'openrouter', declinedRoutes: [] },
+    binding: { backend: 'openrouter' },
   });
 });

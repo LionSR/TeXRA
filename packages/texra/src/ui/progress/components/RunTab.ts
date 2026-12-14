@@ -16,6 +16,7 @@ import { classMap } from 'lit/directives/class-map.js';
 
 // Local imports
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { makerIcon } from '@ui/copy/makerIcons';
 import { queuedMessagesCount } from '@ui/copy/queuedMessages';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
@@ -54,6 +55,7 @@ import { relativeTimestamp } from '../formatters/timestampUtils';
 import { runTabStyles } from './RunTab.styles';
 import { renameRunField } from './runRename';
 import type { RunView } from '@texra-ai/worldline/schemas';
+import { modelConfig } from '@texra-ai/llm';
 
 /** How the row reads: a request anywhere under the run (its own, or a
  *  descendant's) waits on the user, which the row says in the status
@@ -180,6 +182,13 @@ export class RunTab extends LitElement {
     const notice = runNoticeText(run);
     const status = rowStatus(run);
     const runTitle = run.title;
+    // A script's run records a model it never calls, so only an agent's
+    // run shows one, as its tooltip does.
+    const provider =
+      run.identity.kind === 'agent' && run.model !== null
+        ? modelConfig(run.model)?.provider
+        : undefined;
+    const mark = provider && makerIcon(provider);
     const nowMs = this.ticker.now;
     const tooltip = buildTooltip(run, nowMs);
     const noun = runNoun(run);
@@ -286,11 +295,19 @@ export class RunTab extends LitElement {
                 >${
                   run.parentId
                     ? waIcon('chevron-right', {
-                        className: 'nested-run-icon',
+                        className: 'nested-run-icon mirror-in-rtl',
                       })
                     : nothing
                 }${runTitle}</span
               >
+              ${
+                mark
+                  ? waIcon(mark, {
+                      className: 'tab-maker',
+                      title: run.modelLabel ?? undefined,
+                    })
+                  : nothing
+              }
               ${relativeTimestamp(run.lastTimestamp, nowMs, 'tab-time')}
               ${
                 showRollup

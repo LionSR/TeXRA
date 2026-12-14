@@ -370,7 +370,9 @@ const liveRows = (
         liveCache.set(storage, cache);
       }
       const ids = [
-        ...new Set((yield* db.readListing()).map((row) => row.aggregateId)),
+        ...new Set(
+          (yield* db.readReplay([])).listing.map((row) => row.aggregateId),
+        ),
       ];
       for (const id of ids) {
         const known = cache.get(id) ?? { rows: [], nextSeq: 1, parent: null };

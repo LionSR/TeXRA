@@ -6,8 +6,8 @@
 // `lake` without leaving the app.
 //
 // Sizing note: xterm cannot measure a `display:none` container, so `fit()` must
-// run after the pane becomes visible, not when the session starts. The shell
-// calls layout() on tab activation for exactly this reason.
+// run after the pane becomes visible, not when the session starts. The dock
+// calls activate() on each layout of a visible terminal.
 
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
@@ -51,13 +51,10 @@ interface TerminalPane {
   /** Reports a shell that failed to start, and offers Restart as an exit
    *  does. */
   reportError(sessionId: string, message: string): void;
-  /** Re-fits the active terminal; call after the pane becomes visible. */
-  layout(): void;
   /** Re-reads the colors from the document after the host theme changed;
    *  an open terminal would otherwise keep the palette it was created in. */
   refreshTheme(): void;
   dispose(sessionId: string): void;
-  disposeAll(): void;
 }
 
 interface TerminalSession {
@@ -151,7 +148,7 @@ export function createTerminalPane(
       session.fitAddon.fit();
     } catch {
       // fit() throws when the container has no layout box yet (hidden tab).
-      // Harmless: layout() runs again once the pane is visible.
+      // The dock fits it again once the pane is visible.
     }
   }
 
@@ -195,6 +192,7 @@ export function createTerminalPane(
     },
 
     refreshTheme() {
+      if (!sessions.size) return;
       const { theme } = resolveXtermTheme(document.body, reportedTokens);
       for (const { terminal } of sessions.values())
         terminal.options.theme = theme;
@@ -249,18 +247,6 @@ export function createTerminalPane(
       offerRestart(sessionId, session);
     },
 
-    layout() {
-      for (const session of sessions.values()) {
-        if (session.host.clientWidth && session.host.clientHeight) fit(session);
-      }
-    },
-
     dispose: disposeSession,
-
-    disposeAll() {
-      for (const sessionId of [...sessions.keys()]) {
-        disposeSession(sessionId);
-      }
-    },
   };
 }

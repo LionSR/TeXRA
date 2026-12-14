@@ -114,6 +114,18 @@ export const ICON_NAMES = Object.freeze([
   'window-maximize',
   'wrench',
   'xmark',
+  // A model maker's mark: its artwork is in `makerMarks.ts`, not Font Awesome.
+  'brand-claude',
+  'brand-copilot',
+  'brand-deepseek',
+  'brand-gemini',
+  'brand-meta',
+  'brand-minimax',
+  'brand-moonshot',
+  'brand-openai',
+  'brand-qwen',
+  'brand-xai',
+  'brand-zhipu',
 ] as const);
 
 /** An icon the UI toolkit can draw. */

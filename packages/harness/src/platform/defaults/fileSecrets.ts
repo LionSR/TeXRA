@@ -26,7 +26,7 @@ import {
 
 import { SecretsFailed, type SecretsOperation } from '@texra-ai/llm';
 import { withLogChannel } from '@logger/effectLog';
-import type { PlatformSecrets } from '@platform/secrets';
+import type { CredentialStore } from '@texra-ai/llm';
 import { nodeFileServices } from '@utils/files/fsDurability';
 import { sha256Hex } from '@utils/core/idHash';
 import { meansAbsent } from '@utils/files/fsEntryExists';
@@ -132,7 +132,7 @@ const storedKeys = (directory: string) =>
  * it (`credentialChanged`, `Secrets.announcing`), as
  * {@link FileSecrets.watch} does every other process's.
  */
-export class FileSecrets implements PlatformSecrets {
+export class FileSecrets implements CredentialStore {
   private readonly directory: string;
   private readonly onChanged: (key: string) => void;
 

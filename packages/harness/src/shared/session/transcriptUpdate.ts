@@ -40,6 +40,7 @@ import {
   open,
   paint,
   markFinal,
+  takesLiveText,
   upsertCompactionRows,
   writableArray,
   write,
@@ -103,17 +104,12 @@ function closeCardStage(
   d.touched = true;
 }
 
-// A card is open while its status is in progress, and a stream while its
-// text row is running: the slot is the one holder of either fact. A card
-// closes on its own result, or is cut when its run waits or ends. A second
+// A card closes on its own result, or is cut when its run waits or ends. A second
 // start reopens an open card (a re-run attempt) or a cut one (a resume
 // running the call again) and is a no-op on one its own result closed;
 // progress after the close and a close without an open are dropped. Under
 // the one publisher those rows cannot arrive out of order, so nothing here
 // compensates for a race; the shape is the card's definition.
-const isOpenCard = (slot: Extract<RowState, { kind: 'tool' }>): boolean =>
-  slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS;
-
 function record(d: TranscriptUpdate, event: TraceRowFields): void {
   const { ix } = d;
   switch (event.type) {
@@ -147,7 +143,8 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       if (slot) {
         if (
           slot.kind === 'tool' &&
-          (isOpenCard(slot) || slot.call.cutByRunEnd === true)
+          (slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS ||
+            slot.call.cutByRunEnd === true)
         ) {
           slot.log = log;
           slot.call = call;
@@ -172,7 +169,8 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       const slot = ix.slots.get(event.logId);
       if (slot?.kind !== 'tool') return;
       const inProgress = event.status === TOOL_CALL_STATUS.IN_PROGRESS;
-      if (inProgress && !isOpenCard(slot)) return;
+      if (inProgress && slot.log.status !== TOOL_CALL_STATUS.IN_PROGRESS)
+        return;
       // A call with a run history ends with its stored result; a card
       // without one with what its tool last stated, which may restate its
       // name, input and card over the ones its `tool.start` opened.
@@ -285,9 +283,14 @@ function applyStandingToTranscript(
   }
   ix.closed = true;
   ix.pendingModelResponseId = undefined;
+  // Normally every row has already finished. On interruption, close the
+  // rest in first-appearance order, even when a retry reopened an old id.
   for (const slot of ix.slots.values()) {
-    if (slot.kind === 'text' && slot.running) closeText(d, slot, undefined);
-    if (slot.kind !== 'tool' || !isOpenCard(slot)) continue;
+    if (!takesLiveText(slot)) continue;
+    if (slot.kind === 'text') {
+      closeText(d, slot, undefined);
+      continue;
+    }
     slot.base = markFinal(ix, slot.base);
     slot.log = { ...slot.log, status: TOOL_CALL_STATUS.FAILED };
     slot.call = { ...slot.call, cutByRunEnd: true };

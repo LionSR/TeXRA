@@ -57,15 +57,16 @@ export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* (
     runnable.find(({ option }) => option.usageRoute !== undefined) ??
     runnable[0];
   if (pick !== undefined) return pick.option.model;
-  // A key that could not be read is neither a credential nor its absence:
-  // with nothing runnable, the answer is unknown, not "none".
+  // With nothing runnable, an unreadable credential leaves setup readiness unknown.
   const unreadable = setupModels.find(
-    ({ option }) => option.availability === 'key-unreadable',
+    ({ option }) =>
+      option.availability === 'key-unreadable' ||
+      option.availability === 'session-unreadable',
   );
   if (unreadable !== undefined) {
     return yield* new StateReadFailed({
       key: unreadable.provider,
-      message: `Could not read the ${unreadable.provider} key, so whether setup has a model is unknown.`,
+      message: `Could not read the ${unreadable.provider} credential, so whether setup has a model is unknown.`,
       cause: undefined,
     });
   }

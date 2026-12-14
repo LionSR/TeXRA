@@ -44,7 +44,9 @@ export const lean4: TexraPlugin = texraPlugin({
     // `program` without it reads them here.
     prompt: ({ offered }) =>
       offered.includes('program') && !offered.includes('script')
-        ? `The Lean programs \`program\` starts: ${Object.entries(LEAN_PROGRAMS)
+        ? `Lean programs you can start with the \`program\` tool: ${Object.entries(
+            LEAN_PROGRAMS,
+          )
             .map(([name, { description }]) => `\`${name}\` (${description})`)
             .join('; ')}.`
         : '',

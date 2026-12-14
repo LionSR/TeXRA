@@ -7,11 +7,11 @@ import { appSignalStream } from '@texra-ai/worldline/host';
 import { Settings, type AppSignals } from '@texra-ai/worldline/plugins';
 import {
   APPROVAL_POLICY_SETTING,
-  descendantRuns,
   isEmptyUsage,
   formatCount,
   sessionActivity,
   sumUsageStats,
+  type RunId,
   type SessionTitleState,
   type SessionView,
   type TokenUsageStats,
@@ -37,19 +37,19 @@ interface TaskStatus {
 }
 
 function taskStatus(view: SessionView): TaskStatus {
-  const runs = [...view.runs.values()];
-  const liveTreeRoots = runs.filter(
-    (run) =>
-      run.parentId === null &&
-      descendantRuns(view, run.id).some((id) => {
-        const member = view.runs.get(id);
-        return member !== undefined && member.holder === 'here';
-      }),
-  );
+  const liveRoots = new Set<RunId>();
+  for (const run of view.runs.values()) {
+    if (run.holder === 'here') liveRoots.add(run.ancestors[0]?.id ?? run.id);
+  }
+  const usage: TokenUsageStats[] = [];
+  for (const run of view.runs.values()) {
+    if (run.parentId === null && liveRoots.has(run.id))
+      usage.push(run.treeUsage);
+  }
   return {
     activity: sessionActivity(view),
     working: view.rollup.running,
-    usage: sumUsageStats(liveTreeRoots.map((root) => root.treeUsage)),
+    usage: sumUsageStats(usage),
   };
 }
 

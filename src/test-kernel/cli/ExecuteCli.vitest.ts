@@ -43,10 +43,10 @@ import {
   TestSession,
 } from '@test/support/testKernel';
 
-/** A stored `model.message` row's kind. */
-const decodePayloadKind = Schema.decodeUnknownSync(
+/** Where a stored `run.position` row puts its run. */
+const decodePosition = Schema.decodeUnknownSync(
   Schema.fromJsonString(
-    Schema.Struct({ payload: Schema.Struct({ kind: Schema.String }) }),
+    Schema.Struct({ payload: Schema.Struct({ at: Schema.String }) }),
   ),
 );
 
@@ -140,12 +140,12 @@ describe('executeCliConfig', { timeout: REAL_RUN_TIMEOUT }, () => {
                 yield* headless(),
               ),
             );
-            // The model call is in flight: its attempt is committed.
+            // The turn began: its model call is held in flight.
             yield* untilStored(roots.storage, (rows) =>
               rows.some(
                 (row) =>
-                  row.type === 'model.message' &&
-                  decodePayloadKind(row.data).payload.kind === 'attempt',
+                  row.type === 'run.position' &&
+                  decodePosition(row.data).payload.at === 'turn.begin',
               ),
             );
             yield* Scope.close(platform.shutdownScope, Exit.void);

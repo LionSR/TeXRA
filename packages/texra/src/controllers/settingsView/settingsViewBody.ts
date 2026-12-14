@@ -195,29 +195,58 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
     /** Every sign-in entry point of a window (the Models page, the
      *  welcome page, a command) ends here, so each tells the user the
      *  same thing and repaints the same pages. */
-    const signInSubscription = (providerId: SubscriptionProviderId) =>
+    const signInSubscription = (
+      providerId: SubscriptionProviderId,
+      account?: string,
+    ) =>
       subscriptionChange(
         ACCOUNT_OUTCOME.signInFailed(SUBSCRIPTION_AUTH_COPY[providerId].label),
         announceSignIn(
           providerId,
-          bindings.signInSubscription(providerId),
+          bindings.signInSubscription(providerId, account),
           notice,
         ),
       );
-    const signOutSubscription = (providerId: SubscriptionProviderId) => {
+    const signOutSubscription = (
+      providerId: SubscriptionProviderId,
+      account: string,
+    ) => {
       const provider = subscriptionProvider(providerId);
       return subscriptionChange(
         ACCOUNT_OUTCOME.signOutFailed(SUBSCRIPTION_AUTH_COPY[providerId].label),
-        // The page shows the switch off; only a switch left on is said.
-        Effect.flatMap(provider.signOut(roots), (result) => {
+        // The page shows the account in use; one that took over is said.
+        Effect.flatMap(provider.signOut(account), (result) => {
           const report = signOutReport(providerId, result);
-          return Effect.andThen(
-            notice(report.signedOut),
-            report.preferenceFailed ? alert(report.preference) : Effect.void,
+          return notice(
+            result.nowUsing === undefined
+              ? report.signedOut
+              : `${report.signedOut} ${report.preference}`,
           );
         }),
       );
     };
+    const useSubscriptionAccount = (
+      providerId: SubscriptionProviderId,
+      account: string,
+    ) => {
+      const { label, subscriptionLabel } = SUBSCRIPTION_AUTH_COPY[providerId];
+      return subscriptionChange(
+        `Could not switch the ${label} account`,
+        Effect.flatMap(
+          subscriptionProvider(providerId).switchTo(account),
+          (used) =>
+            notice(ACCOUNT_OUTCOME.nowUsing(subscriptionLabel, used.label)),
+        ),
+      );
+    };
+    const removeSubscriptionAccount = (
+      providerId: SubscriptionProviderId,
+      account: string,
+    ) =>
+      subscriptionChange(
+        `Could not remove the ${SUBSCRIPTION_AUTH_COPY[providerId].label} account`,
+        subscriptionProvider(providerId).remove(account),
+      );
     /** A subscription switched on while signed out is not written: the
      *  window's sign-in follows, which turns it on when it succeeds. */
     const setSubscriptionPreference = (
@@ -322,8 +351,14 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         toggleSkill(message.key, message.item, message.enabled),
 
       // ── Subscriptions ──
-      signInSubscription: (message) => signInSubscription(message.provider),
-      signOutSubscription: (message) => signOutSubscription(message.provider),
+      signInSubscription: (message) =>
+        signInSubscription(message.provider, message.account),
+      signOutSubscription: (message) =>
+        signOutSubscription(message.provider, message.account),
+      useSubscriptionAccount: (message) =>
+        useSubscriptionAccount(message.provider, message.account),
+      removeSubscriptionAccount: (message) =>
+        removeSubscriptionAccount(message.provider, message.account),
       setSubscriptionPreference: (message) =>
         setSubscriptionPreference(message.provider, message.enabled),
       getSubscriptionUsage: (message) =>
@@ -366,16 +401,15 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         }),
       );
 
-    /** Each change, after the follower subscribed, to `view` or to an input
-     *  of `follows`. The counts the subscription starts from are the
-     *  baseline, so a change made before it subscribed is not one. */
+    /** Build the first snapshot when the view is ready, then follow its
+     *  inputs. A catalog change before first open has no receiver. */
     const moved = (follows: readonly SettingsInput[]) =>
       SubscriptionRef.changes(inputs).pipe(
+        Stream.dropWhile((counts) => counts.view === undefined),
         Stream.map((counts) =>
           ['view' as const, ...follows].map((key) => counts[key] ?? 0).join(),
         ),
         Stream.changes,
-        Stream.drop(1),
       );
 
     /** Rebuild and send `page` each time an input it follows changes, one

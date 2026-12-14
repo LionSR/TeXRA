@@ -83,11 +83,14 @@ async function writeCanonicalRunFixtures(
           runId: WAITING_RUN,
           agent: 'e2e-waiting',
           step: 'waiting' as const,
+          model: 'anthropic/claude-fable-5-2',
         },
         {
           runId: ORPHAN_RUN,
           agent: 'e2e-orphan',
           step: 'turn.begin' as const,
+          // A model routed through another provider: no one maker to name.
+          model: 'others/meta-llama/llama-3.1-405b-instruct',
         },
       ];
       for (const runFixture of fixtures) {
@@ -104,6 +107,20 @@ async function writeCanonicalRunFixtures(
             grants: { own: {}, goal: [] },
           },
           { type: 'run.activate', aggregateId: id },
+          {
+            type: 'run.config',
+            aggregateId: id,
+            config: {
+              label: runFixture.agent,
+              system: '',
+              tools: [],
+              model: runFixture.model,
+              instruction: '',
+              inputFiles: [],
+              contextFiles: [],
+              mediaFiles: [],
+            },
+          },
           {
             type: 'response.finalized',
             aggregateId: id,
@@ -192,6 +209,13 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     await expect(
       railRow(launched, runId).getByRole('button', { name: status }),
     ).toBeVisible();
+  // Each row shows whose model it runs on, where the icon set has the mark.
+  await expect(
+    railRow(launched, WAITING_RUN).locator('.tab-maker'),
+  ).toBeVisible();
+  await expect(railRow(launched, ORPHAN_RUN).locator('.tab-maker')).toHaveCount(
+    0,
+  );
   await dismissOnboarding(launched.page);
   const sidebar = launched.page.getByRole('complementary', {
     name: 'Projects and tasks',

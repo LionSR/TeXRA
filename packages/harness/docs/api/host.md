@@ -231,9 +231,8 @@ const getHelperModelName: (stores: SettingsStores) => Effect<string | undefined,
 ## helperCall
 
 One helper call: bind the configured helper model (else `runModel`) for
-this call alone and run one completion off the run's rows,
-gated on the process's retry gate, priced and reported to the usage log
-as `attribution`. No row is written. Returns the
+this call alone and run one completion off the run's rows, priced and
+reported to the usage log as `attribution`. No row is written. Returns the
 turn's assistant text and its priced usage (`null`: the provider reported
 none), for a caller whose row records what the call cost. `stores` are the
 asking session's setting slots: the binding, the retry limit and the usage
@@ -241,7 +240,7 @@ consent read them, beside the process `Secrets` and its subscription
 accounts.
 
 ```ts
-const helperCall: (stores: SettingsStores, args_1: HelperPrompt, attribution: UsageAttribution, args_3?: undefined | { readonly retries?: number | undefined; readonly runModel?: string | undefined; }) => Effect<{ readonly text: string; readonly usage: null | TokenUsageStats; }, CallFailure, HttpClient | PlanQuotas | RouteRetries | Secrets | SubscriptionAccounts | UsageLog>
+const helperCall: (stores: SettingsStores, args_1: HelperPrompt, attribution: UsageAttribution, args_3?: undefined | { readonly retries?: number | undefined; readonly runModel?: string | undefined; }) => Effect<{ readonly text: string; readonly usage: null | TokenUsageStats; }, CallFailure, HttpClient | PlanQuotas | Secrets | SubscriptionAccounts | UsageLog>
 ```
 
 ## HelperPrompt
@@ -296,7 +295,7 @@ continuation may not carry, so a host holding one session per open project
 walks the storage of the session it names.
 
 ```ts
-const listRunGeneratedFiles: (runId: RunId, storage: string) => Effect<RunGeneratedFile[], PlatformError, FileSystem>
+const listRunGeneratedFiles: (runId: RunId, storage: string) => Effect<RunFileEntry[], PlatformError, FileSystem>
 ```
 
 ## mcpConfigPathOf
@@ -356,7 +355,7 @@ type ModelVerdict =
       readonly availability: ModelAvailabilityKind;
       /** Why it cannot run now, worded as a run would fail; absent when it can. */
       readonly unavailableReason?: string;
-      /** The subscription paying for the next request; absent means own keys. */
+      /** The plan paying for a runnable model, absent for unavailable models and direct keys. */
       readonly usageRoute?: DeclinableUsageRoute;
       /** The registry config as published: what the model is. */
       readonly published: ModelConfig;
@@ -483,21 +482,30 @@ interface PlanQuotasShape {
   /** What is known of `route`'s quota now, asked of its endpoint with the
    *  key and settings `stores` hold when the cached answer has expired. A
    *  failure is the answer's `failed` state, logged here, never the
-   *  read's. */
+   *  read's. A plan whose replies state its quota is asked nothing: its
+   *  quota is the last word of the replies billed to `account`, the plan's
+   *  active account when omitted. An endpoint plan's key has no accounts. */
   readonly read: (
     route: PlanRoute,
     stores: SettingsStores,
-  ) => Effect.Effect<PlanQuota, never, HttpClient.HttpClient | Secrets>;
+    account?: string,
+  ) => Effect.Effect<
+    PlanQuota,
+    never,
+    HttpClient.HttpClient | Secrets | SubscriptionAccounts
+  >;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
    *  a person's refresh. A reader already waiting still gets its answer,
    *  which is not cached. */
   readonly invalidate: (route?: PlanRoute) => Effect.Effect<void>;
-  /** `fetch` for requests billed to `plan`: when the plan's replies state
-   *  its quota, each reply's word is recorded as it arrives; otherwise
-   *  `fetch` itself. */
+  /** `fetch` for requests billed to `plan` through `account`, the session
+   *  account a binding is pinned to: when the plan's replies state its
+   *  quota, each reply's word is recorded for that account as it arrives;
+   *  otherwise `fetch` itself. */
   readonly observing: (
     plan: PlanRoute | null,
+    account: string | undefined,
     fetch: typeof globalThis.fetch,
   ) => typeof globalThis.fetch;
 }
@@ -878,12 +886,12 @@ const readMcpConfig: (
 Every visible model's option, in the order they are shown — the one read
 behind every model picker, run-model check and prospective route. The
 settings every model shares are read once (the Kimi Code key status among
-them, a route fact), each model is routed once, then one key status is
-read per other provider the routes consult; each option is finished
+them, a route fact), each model is routed once, then one status is
+read per other key or session the routes consult; each option is finished
 purely over them, so the settings pass over every enableable model costs
-no per-model awaits. Each read fails with its own error: a settings or key
-read as itself, a subscription session as its route (`RouteUnavailable`,
-with whether it needs a sign-in). `models`, when given, is honored
+no per-model awaits. An unreadable key or session affects only its own
+models. Settings failures propagate, as do account catalog authentication
+failures (`RouteUnavailable`). `models`, when given, is honored
 verbatim, one option each, in order. The current ChatGPT account supplies
 the list of models served by its plan. `stores` are the caller's setting slots (a
 session's `roots`); provider keys and sign-ins come from the process
@@ -943,15 +951,8 @@ up to each stream's final text.
 ```ts
 function replayTrace<E>(
   session: {
-    /** Ordered view inputs for one reader: a session handle's, or a
-     *  `Session.view.watch` with its arguments spread. */
-    readonly view: {
-      readonly inputs: (
-        set: readonly TranscriptSubscription[],
-        fromCommit: CommitOrdinal,
-        debug: boolean,
-      ) => Stream.Stream<readonly SessionViewInput[]>;
-    };
+    /** The reader of this run's own history. */
+    readonly inputs: Context.Service.Shape<typeof SessionInputs>['read'];
     /** `finished`: the view applied every write committed so far; `now()`:
      *  the head. */
     readonly log: {
@@ -980,52 +981,6 @@ interface RouteReasoning {
   readonly sent: SentReasoning;
   /** What a run sends with no saved level: the route's default. */
   readonly fallback: SentReasoning;
-}
-```
-
-## RouteRetries
-
-The process's one retry gate, served by `processLayer`: a 429 cools a
-credential for every run of every project.
-
-```ts
-class RouteRetries extends Context.Service<
-  RouteRetries,
-  ModelRetryGate
->()('@texra-ai/worldline/RouteRetries')
-```
-
-## RouteUnavailable
-
-No route can carry a model call now: its credential is missing or cannot
-be read, the subscription session needs a sign-in, or the model is unknown
-or unavailable. A failure of the
-harness's own model access, never a vendor's (that is llm's `ModelError`).
-A missing key is the one fact a host acts on (it offers the key
-setting); any other failure is read as its message, which for a
-subscription session is the session's own failure, recorded with its
-route and remedy (`session`) on the run's `route` failure.
-
-```ts
-class RouteUnavailable extends Schema.TaggedError<RouteUnavailable>()(
-  'RouteUnavailable',
-  {
-    ...RouteFailureFieldsSchema.fields,
-    cause: Schema.optional(Schema.Defect()),
-  },
-)
-```
-
-## RunGeneratedFile
-
-One file or directory a run wrote into its storage directory.
-
-```ts
-interface RunGeneratedFile {
-  /** Path relative to the run storage directory, POSIX-separated. */
-  readonly path: string;
-  readonly size: number;
-  readonly isDirectory: boolean;
 }
 ```
 
@@ -1079,14 +1034,13 @@ type RunModelDecisionReason = keyof typeof RUN_MODEL_REASONS;
 
 What a run's program requires of the process: the platform services every
 process serves, the plugin table its offered tools are
-rebuilt from, each workspace's last dependency probe, the model routes'
-retry gate and what is known of each plan's quota. The composition's tool catalog (`ToolCatalog`) is not among
+rebuilt from, each workspace's last dependency probe and what is known of
+each plan's quota. The composition's tool catalog (`ToolCatalog`) is not among
 them: no run names it.
 
 ```ts
 type RunServices =
   | PlatformServices
-  | RouteRetries
   | PlanQuotas
   | ToolRegistry
   | ToolAvailability;

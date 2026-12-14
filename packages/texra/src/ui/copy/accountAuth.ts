@@ -12,8 +12,10 @@
  * preference among them: a session that cannot be read fails the run and
  * asks the user to sign in again, so a "Prefer …" label would promise a
  * fallback to the API key that routing does not perform. One noun also keeps
- * the switch recognizable in the row that toggles it and in the messages
- * that quote it back (a used-up plan's, `@ui/copy/modelAccess`).
+ * the switch recognizable in the messages that quote it back (a used-up
+ * plan's, `@ui/copy/modelAccess`). Inside the subscription's own Settings
+ * card a signed-in account pays by default, so the one switch names the
+ * other way to pay (`ACCOUNT_LIST.useKeyLabel`).
  *
  * Wire identifiers (`chatgpt`, `grok`) stay internal.
  */
@@ -91,6 +93,31 @@ export const SUBSCRIPTION_AUTH_COPY = Object.freeze({
   unknown
 >);
 
+/** The rows of a subscription's accounts, one per account signed in on
+ *  this machine, as the settings view lists them. */
+export const ACCOUNT_LIST = Object.freeze({
+  inUse: 'In use',
+  signInNeeded: 'Sign-in needed',
+  none: (providerDisplayName: string): string =>
+    `No ${providerDisplayName} account signed in yet.`,
+  moreLabel: (account: string): string => `More actions for ${account}`,
+  usagePage: (providerDisplayName: string): string =>
+    `See usage on ${providerDisplayName}`,
+  /** The subscription card's switch: bill a key while staying signed in. */
+  useKeyLabel: 'Use an API key instead',
+  useKeyHelp: (modelFamily: string): string =>
+    `Bill ${modelFamily} to your API key while this plan stays signed in.`,
+  use: 'Use',
+  useLabel: (account: string): string => `Use ${account}`,
+  signOut: 'Sign out',
+  signIn: 'Sign in',
+  signInLabel: (account: string): string => `Sign in to ${account} again`,
+  remove: 'Remove',
+  add: 'Add account',
+  addHelp: (providerDisplayName: string): string =>
+    `Sign in to another ${providerDisplayName} account.`,
+} as const);
+
 /**
  * The two prompts a subscription sign-in shows (`SubscriptionSignInPresenter`),
  * worded once, with their buttons and the line a host shows while one waits.
@@ -151,14 +178,15 @@ export const ACCOUNT_OUTCOME = Object.freeze({
    *  subscription", "Kimi Code subscription"), by a sign-out or by hand. */
   planDisabled: (planName: string, modelFamily: string): string =>
     `${planName} disabled for ${modelFamily}.`,
-  /** A sign-out that could not turn the subscription off afterwards. */
-  subscriptionNotDisabled: (
-    providerDisplayName: string,
-    reason: string,
-  ): string =>
-    `${providerDisplayName} subscription could not be disabled: ${reason}`,
   signedOut: (providerDisplayName: string): string =>
     `Signed out of ${providerDisplayName}.`,
+  signedOutOf: (providerDisplayName: string, accountLabel: string): string =>
+    `Signed out of ${providerDisplayName} (${accountLabel}).`,
+  /** The account that took over a plan after a sign-out or a switch. */
+  nowUsing: (planName: string, accountLabel: string): string =>
+    `${planName} now uses ${accountLabel}.`,
+  removed: (providerDisplayName: string, accountLabel: string): string =>
+    `Removed ${accountLabel} from ${providerDisplayName}.`,
   notSignedIn: (providerDisplayName: string): string =>
     `Not signed in with ${providerDisplayName}.`,
   /** Prefix only — the extension appends the reason through its own logger. */

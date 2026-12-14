@@ -1415,3 +1415,34 @@ Items 2, 5, 12, 15 (both), 19, 21 and 23 are unchanged. Item 22 is closed.
   over third-party text, too small to carry a rule.
 - **An arXiv DOI and a pasted `git clone https://git@git.overleaf.com/…`**
   are refused where they could be read: feature gaps, not faults.
+
+## The 2026-12-14 run
+
+The seventeenth read. Since 2026-12-13 the tree changed by refactoring,
+performance work and a preview release, with no dependency bump that exports
+something hand-written code restates. The lines those commits added were read
+for date, retry, cache, parse and escape code, and none of it is a package's
+job. No package replaces anything, for the seventeenth run in a row. The
+run took three open items instead:
+
+- **Item 28, a custom endpoint on `http:`** (`modelSettings.ts`). The URL
+  keeps the protocol written; a bare `host/path` still goes to `https:`.
+  `CodingPlanSubscriptionsRuntime.vitest.ts` pinned the old rewrite and now
+  expects `http:`.
+- **Item 26, a text `.key` file read as Keynote** (`ReadTool.ts`). A file
+  under an office extension is attached only when its first bytes open an
+  office container (zip, OLE compound file, or `{\rtf`). Anything else is
+  read as text. This covers a PEM or GPG key, and any other text file
+  saved under an office extension. Not **file-type**
+  ([npm](https://www.npmjs.com/package/file-type)): three signatures cover
+  every extension in `OFFICE_EXTENSIONS`, and the package would still need
+  this list to map its answers back to them.
+- **Item 27, one CRLF line rewriting every ending** (`readEditorText`). The
+  file's ending is the one most of its lines use, as editors decide it. A
+  tie reads as LF. Keeping each line's own ending is still possible but
+  not done.
+
+### Open after 2026-12-14
+
+Items 2, 5, 12, 15 (both), 19, 21, 23, 24, 25, 29 and 30 are unchanged.
+Items 26, 27 and 28 are closed.

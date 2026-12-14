@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, vi } from 'vitest';
 // Local imports
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
-import { overleafGitClone } from '@latex/overleafProject';
+import { overleafGitClone } from '@texra/latex/overleafProject';
 import { useCapturedStdio } from '@test/cli/fixtures/streamWriteSpy';
 import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';

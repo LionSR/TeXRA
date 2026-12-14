@@ -40,7 +40,10 @@ const WebFetchInputSchema = Schema.Struct({
       (value) => ['http:', 'https:'].includes(URL.parse(value)?.protocol ?? ''),
       { message: 'URL must use HTTP or HTTPS protocol' },
     ),
-  ).annotate({ description: 'Public HTTP or HTTPS URL to fetch.' }),
+  ).annotate({
+    description:
+      'Absolute public HTTP or HTTPS URL to fetch. Localhost and private network addresses are blocked.',
+  }),
 });
 
 type WebFetchInput = typeof WebFetchInputSchema.Type;
@@ -318,7 +321,7 @@ export const WebFetchTool = defineTool({
   replay: 'safe',
   lane: 'parallel',
   description:
-    'Fetch content from a URL and return it as clean text. Fetches the HTML and converts it to Markdown locally.',
+    'Fetch a public HTTP or HTTPS web page or text file and return clean text. HTML is converted to Markdown locally. Non-text responses are rejected.',
   schema: WebFetchInputSchema,
   // The owning agent run's cancellation enters here as interruption —
   // without it, a cancelled run would wait out fetches (and their retries)

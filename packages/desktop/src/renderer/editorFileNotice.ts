@@ -4,7 +4,7 @@
 // silently leaves them editing a version that is no longer on disk: both can
 // cost them work.
 
-import { getBasename, extractErrorMessage } from '@texra-ai/worldline/schemas';
+import { getBasename, toErrorMessage } from '@texra-ai/worldline/schemas';
 import '@awesome.me/webawesome/dist/components/callout/callout.js';
 import { html, nothing, render, type TemplateResult } from 'lit';
 
@@ -92,7 +92,7 @@ export function createEditorFileNotice(
 
     report(action: 'load' | 'open' | 'reload' | 'save', error: unknown): void {
       options.onError(error);
-      const detail = extractErrorMessage(error);
+      const detail = toErrorMessage(error);
       const headline = {
         load: "The editor couldn't load. Open a file to try again.",
         open: `Couldn't open ${name}.`,
@@ -100,7 +100,7 @@ export function createEditorFileNotice(
         save: `Couldn't save ${name}. Your changes are still in the editor.`,
       }[action];
       show({
-        message: detail ? `${headline} ${detail}` : headline,
+        message: `${headline} ${detail}`,
         actions:
           action === 'save'
             ? [{ label: 'Try again', run: options.retrySave }]

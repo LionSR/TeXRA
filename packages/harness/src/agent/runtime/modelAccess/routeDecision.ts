@@ -11,28 +11,17 @@ import {
   decideModelRoute,
   type Model,
   type ModelConfig,
-  type ModelError,
   type ModelOrigin,
   type ModelRoute,
-  OWN_KEY_ROUTE_FACTS,
   PLAN_ROUTES,
   type ReasoningMode,
   type SelectedModel,
 } from '@texra-ai/llm';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import { routeFactsFor, type ModelSettings } from '@model/modelSettings';
-import {
-  decideReasoning,
-  type RunRoute,
-  servingBackend,
-} from '@model/reasoningLevel';
-import {
-  ModelBackendSchema,
-  type CredentialSwitch,
-  type DeclinableUsageRoute,
-  type ModelBackend,
-} from '@shared/schemas';
+import { type ModelSettings } from '@model/modelSettings';
+import { decideReasoning, servingBackend } from '@model/reasoningLevel';
+import { ModelBackendSchema, type ModelBackend } from '@shared/schemas';
 
 /** Whether a stored backend name is one this build serves. */
 const isModelBackend = Schema.is(ModelBackendSchema);
@@ -72,8 +61,6 @@ interface RouteAsk {
    *  this build has no such backend, or when today's route would serve the
    *  model from another one. */
   readonly backend?: string;
-  /** The routes the run declined (its rows record them). */
-  readonly declinedRoutes: readonly DeclinableUsageRoute[];
   /** The provider reasoning mode the request asks for (OpenAI `pro`). */
   readonly mode?: ReasoningMode;
 }
@@ -92,7 +79,7 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
   settings: ModelSettings,
   ask: RouteAsk,
 ): Effect.fn.Return<RouteDecision, RouteUnavailable> {
-  const host = routeFactsFor(settings, ask.declinedRoutes);
+  const host = settings.route;
   const { backend, mode } = ask;
   if (backend !== undefined && !isModelBackend(backend)) {
     return yield* unavailable(
@@ -148,11 +135,9 @@ export const acceptSwitch = Effect.fn('acceptSwitch')(
     selected: SelectedModel,
     backend: string,
     settings: ModelSettings,
-    declinedRoutes: readonly DeclinableUsageRoute[],
   ) {
     const decision = yield* decideRoute(selected.config, settings, {
       backend,
-      declinedRoutes,
       mode: selected.request.mode,
     });
     yield* Effect.fromResult(
@@ -169,39 +154,3 @@ export const acceptSwitch = Effect.fn('acceptSwitch')(
     Effect.succeed(error.message),
   ),
 );
-
-/**
- * The move onto the user's own credential a used-up `quota` (llm's verdict
- * on the failed attempt) offers, carried on the retry request so no host
- * re-derives it.
- *
- * - A used-up plan falls back to the route the model takes with every
- *   preference off, when that is a plain key route.
- * - A key whose upstream account ran out of credit needs a changed key.
- *
- * Every move is the person's to take: the retry request offers it, and
- * nothing switches a run onto a key that spends API credit unasked.
- */
-export function credentialSwitch(
-  failed: { readonly config: ModelConfig; readonly route: RunRoute },
-  quota: ModelError['quota'],
-): CredentialSwitch | null {
-  if (quota === undefined) return null;
-  const { route } = failed;
-  // The account's own credit: the key the route bound is itself the broken
-  // credential, so only a new one helps.
-  if (quota.plan === null)
-    return route.kind === 'api-key'
-      ? { kind: 'new-key', provider: route.provider }
-      : null;
-  const declined = quota.plan;
-  const fallback = decideModelRoute(failed.config, OWN_KEY_ROUTE_FACTS);
-  if (fallback.kind !== 'api-key' || fallback.plan !== null) {
-    return null;
-  }
-  return {
-    kind: 'decline-route',
-    route: declined,
-    provider: fallback.provider,
-  };
-}

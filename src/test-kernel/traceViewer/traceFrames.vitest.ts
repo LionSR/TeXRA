@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Schema } from 'effect';
 import { RunIdSchema, type TraceDocument } from '@texra-ai/worldline/schemas';
-import { DisplayRowSchema } from '@texra-ai/worldline/transcript';
+import { DisplayRowSchema } from '@shared/schemas';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
 import { runStart } from '@test/support/sessionRows';
 import { traceFrame } from '../../../packages/trace-viewer/src/traceFrames';
@@ -23,7 +23,7 @@ function foldTrace(trace: TraceDocument) {
     aggregates: [{ id: AGGREGATE, fromSeq: 0 }],
   });
   // The frame is the reader's one batch, applied as the view takes it.
-  const view = makeSessionViewUpdater().apply(frame.inputs);
+  const view = makeSessionViewUpdater().apply(frame);
   return view.runs.get(trace.runId);
 }
 

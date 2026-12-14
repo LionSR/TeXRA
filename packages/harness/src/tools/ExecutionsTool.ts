@@ -38,6 +38,7 @@ import {
   EXECUTIONS_TOOL_NAME,
   isRunId,
   ToolError,
+  type RunFileEntry,
   type RunId,
   serializeFilteredConfig,
 } from '@shared/schemas';
@@ -89,19 +90,9 @@ import { listExecutions } from './executions/executionListing';
 import { sendToRun } from './executions/send';
 import { scriptCallsView } from './executions/scriptCallsView';
 
-interface SizedEntry {
-  readonly path: string;
-  readonly size: number;
-  readonly isDirectory: boolean;
-}
-
-/**
- * Format entries as right-aligned "<size>  <path>" lines (`<dir>` for
- * directories). `/files` and `/workspace-files` render the same shape, and
- * both source listings already carry these fields, so each passes its entries
- * straight through.
- */
-function formatSizedEntryLines(entries: readonly SizedEntry[]): string[] {
+/** Format entries as right-aligned "<size>  <path>" lines (`<dir>` for
+ *  directories), for `/files` and `/workspace-files` alike. */
+function formatSizedEntryLines(entries: readonly RunFileEntry[]): string[] {
   return entries.map(({ isDirectory, size, path }) => {
     const bytes = `${formatCount(size)} bytes`;
     return `${(isDirectory ? '<dir>' : bytes).padStart(8)}  ${path}`;
@@ -738,16 +729,17 @@ export const ExecutionsTool = defineTool({
 Paths:
 ${EXECUTION_PATH_LIST}
 
-Use "${EXECUTIONS_CURRENT_RUN}" as {id} to access the active run. A path below a run serves only the kinds of run it applies to; the run's summary lists its paths.
-Use offset/limit to paginate the /executions listing or conversation messages (default: offset 0, limit ${EXECUTIONS_DEFAULT_LIMIT}).
-Use view_range: [start, end] to paginate file and background-command output content.
-Use action: "wait" on ${pathsOf('wait')} to wait for a status change instead of polling.
-Use action: "wait" with ids: ["id1", "id2", ...] on /executions to wait for any of the listed runs to change.
-Use action: "kill" on ${pathsOf('kill')} to terminate a live run.
-Use action: "send" with message on ${pathsOf('send')} to message any other run in this project: a run you started (it continues from the message), the run that started you, a sibling, or any other run. It reads the message after its current turn; an idle or ended run wakes to read it. A run that takes none (a headless one-shot run, a background command, an agent-CLI turn) refuses it.
-Use action: "query" with sql on ${pathsOf('query')} to ask any question of this project's run history in one read-only SQLite statement (bind values with ? and params). In a script, query returns { columns, rows, more }; other actions return { output, summary }. Queries return at most ${HISTORY_QUERY_ROW_CAP} rows and refuse a JSON page larger than ${formatBytes(HISTORY_QUERY_PAGE_LIMIT_BYTES)}; use LIMIT or substr() to narrow it. Children: SELECT * FROM runs WHERE parent_id = ?. Views:
+Set {id} to "${EXECUTIONS_CURRENT_RUN}" for this run. Each run summary lists valid paths. Page lists and conversations with offset/limit (defaults 0/${EXECUTIONS_DEFAULT_LIMIT}), files and command output with view_range: [start, end].
+
+Actions:
+- "wait" on ${pathsOf('wait')} waits for a status change. On /executions, pass ids to wait for any listed run.
+- "kill" on ${pathsOf('kill')} stops a live run.
+- "send" on ${pathsOf('send')} delivers message to another run in this project after its turn or wakes it if idle or ended. Headless one-shot runs, background commands and agent-CLI turns reject messages.
+- "query" on ${pathsOf('query')} runs one read-only SQLite statement in sql. Bind ? with params, e.g. SELECT * FROM runs WHERE parent_id = ?. Use LIMIT or substr() to fit ${HISTORY_QUERY_ROW_CAP} rows and ${formatBytes(HISTORY_QUERY_PAGE_LIMIT_BYTES)} of JSON. Scripts get { columns, rows, more } for queries and { output, summary } otherwise.
+
+Views:
 ${HISTORY_VIEW_SUMMARY}
-The result of a run you launched is delivered automatically as a follow-up message.`,
+Background results arrive as follow-ups. For an independent task, wait for a status change and read its conversation.`,
   schema: ExecutionsToolInputSchema,
   execute: (input: ExecutionsToolInput) =>
     inRunSession((call) => executeExecutionsTool(call, input)),

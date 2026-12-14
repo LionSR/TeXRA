@@ -176,8 +176,12 @@ surface and the snapshot was left in it.
   (`packages/texra/src/shared/session/surfaceDecision.ts:150`): they are
   defects in a pure function whose surfaces offer neither case, not a
   failure channel.
-- **`setupNotices` and `opensProjects`** on the snapshot source: each is
-  computed once, from whether the host's table has the verb.
+- **`setupNotices`** on the snapshot source: computed once, from whether
+  the host's table has the verb. `opensProjects` went on a different
+  argument (2026-12-13): the source now takes the verb itself
+  (`ProjectOpener`) and answers the requests that open from its list, so
+  the window's `bound` checks are gone and the opening rule sits with the
+  list it opens from.
 - **`DesktopProjectFacts.display`**: three main-process readers use its
   name; with item 1 open, removing it now would be undone when the name
   moves to main's records.

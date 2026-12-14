@@ -73,6 +73,8 @@ const SESSION_ACCOUNTS = Object.freeze({
 const AVAILABILITY_LABEL = Object.freeze({
   'provider-key': 'API key set',
   'missing-key': 'Missing API key',
+  'needs-sign-in': 'Sign in required',
+  'session-unreadable': 'Session unreadable',
   'key-unreadable': 'API key unreadable',
   retired: 'Retired',
   unserved: 'Unavailable',
@@ -105,7 +107,7 @@ export function modelAvailabilityLabel({
  * sign-in fixes it), in these words; any other failure in the harness's
  * plain words.
  */
-export function modelFailureText(failure: ModelFailure): string {
+function modelFailureText(failure: ModelFailure): string {
   if (failure.source === 'route' && failure.session !== undefined) {
     const { subscriptionLabel, signInLabel } =
       SESSION_ACCOUNTS[failure.session.route];

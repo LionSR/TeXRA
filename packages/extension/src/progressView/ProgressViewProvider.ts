@@ -40,7 +40,6 @@ import {
 } from '@texra/controllers/session/hostCallFailure';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
-import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import {
@@ -213,6 +212,8 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         Stream.filter((state) => state.focused),
         Stream.as(undefined),
       );
+      // Only input files affect the project starter.
+      const filePattern = `**/*.{${getFilterExtensions('input').join(',')}}`;
       const gui = yield* openGuiWindow({
         runs: windowSession,
         roots,
@@ -221,6 +222,26 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
             label: folder.name,
             value: folder.uri.fsPath,
           })) ?? [],
+        // Only a non-first workspace folder can be added or removed here: VS
+        // Code restarts the extension host for a first-folder change, so the
+        // storage root never moves under a live window.
+        workspaceRootsChanged: eventStream(
+          vscode.workspace.onDidChangeWorkspaceFolders,
+        ),
+        // One listing per burst of creates and deletes: a checkout that adds
+        // a thousand files lists the workspace once, not a thousand times.
+        filesChanged: Stream.unwrap(
+          scopedDisposable(() =>
+            vscode.workspace.createFileSystemWatcher(filePattern),
+          ).pipe(
+            Effect.map((fileWatcher) =>
+              Stream.merge(
+                eventStream(fileWatcher.onDidCreate),
+                eventStream(fileWatcher.onDidDelete),
+              ),
+            ),
+          ),
+        ).pipe(Stream.debounce('300 millis')),
         // The tool-edit preview: staged copies of the original and proposed
         // content the diff editor shows, for each tool edit the session
         // where the runs run lists, until the view drops it or the window
@@ -266,7 +287,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       });
       yield* Deferred.succeed(built, view);
       yield* Effect.forkScoped(view.followAttention());
-      yield* view.followWorkspace();
       yield* Effect.logDebug('ProgressViewProvider initialized').pipe(
         withLogChannel(CHANNEL),
       );
@@ -306,56 +326,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     this.runtime = parts.runtime;
     this.fork = parts.fork;
   }
-
-  // --- The host snapshot's producers ---
-
-  /** Follow the workspace for the view's lifetime: its files and its
-   *  folders. */
-  private readonly followWorkspace = Effect.fn(
-    'ProgressViewProvider.followWorkspace',
-  )({ self: this }, function* () {
-    // Watch exactly the file types the launcher file lists are built from
-    // (fileListingRules), so the watched set cannot drift from what the
-    // lists display.
-    const extensions = new Set(
-      DocumentFileTypeSchema.literals.flatMap(getFilterExtensions),
-    );
-    const filePattern =
-      extensions.size === 0 ? '**/*' : `**/*.{${[...extensions].join(',')}}`;
-    // One listing per burst of creates and deletes: a checkout that adds
-    // a thousand files lists the workspace once, not a thousand times.
-    const filesChanged = Stream.unwrap(
-      scopedDisposable(() =>
-        vscode.workspace.createFileSystemWatcher(filePattern),
-      ).pipe(
-        Effect.map((fileWatcher) =>
-          Stream.merge(
-            eventStream(fileWatcher.onDidCreate),
-            eventStream(fileWatcher.onDidDelete),
-          ),
-        ),
-      ),
-    );
-    // Only a non-first workspace folder can be added or removed here: VS
-    // Code restarts the extension host for a first-folder change, so the
-    // storage root never moves under a live window.
-    const foldersChanged = eventStream(
-      vscode.workspace.onDidChangeWorkspaceFolders,
-    );
-    yield* Effect.forkScoped(
-      Stream.runForEach(foldersChanged, () =>
-        this.window.snapshot.refreshWorkspaceRoots.pipe(
-          Effect.andThen(this.window.snapshot.refreshFiles),
-        ),
-      ),
-    );
-    yield* Effect.forkScoped(
-      filesChanged.pipe(
-        Stream.debounce('300 millis'),
-        Stream.runForEach(() => this.window.snapshot.refreshFiles),
-      ),
-    );
-  });
 
   // --- Ports ---
 

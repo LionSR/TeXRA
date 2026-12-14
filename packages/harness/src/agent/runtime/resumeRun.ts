@@ -25,7 +25,7 @@ import {
   type RunId,
   RunIdSchema,
 } from '@shared/schemas';
-import { unusableRowsReason, SessionLog } from '@shared/session/runHistory';
+import { unusableRows, SessionLog } from '@shared/session/runHistory';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import {
@@ -94,14 +94,10 @@ function refusalFor<E extends Error>(
   error: E,
   runId: RunId,
 ): Effect.Effect<ResumeRefusalAnswer, E> {
-  const refused = unusableRowsReason(error);
-  if (refused === undefined) return Effect.fail(error);
-  const cause = toErrorMessage(error);
-  if (refused === 'earlierBuild')
-    return Effect.succeed({ failed: { kind: 'earlierBuild', cause } });
+  if (!unusableRows(error)) return Effect.fail(error);
   return logFailure(
     CHANNEL,
-    `Refusing to resume ${runId}: its saved state cannot be used (${refused}): ${cause}`,
+    `Refusing to resume ${runId}: its saved state cannot be used: ${toErrorMessage(error)}`,
   )(error).pipe(Effect.as({ failed: { kind: 'unusableCheckpoint' } } as const));
 }
 
@@ -255,17 +251,21 @@ export const openResume = Effect.fn('resumeRun.open')(function* (
   const owning = yield* owningCall(runId, facts);
   if (owning !== null && owning.parentId !== owner)
     return yield* refuse({ ownedBy: owning.parentId });
-  // Nothing to continue from.
+  // Nothing to continue from: a run with no `run.start` has nothing.
   const continuation = continuationOf(facts);
   if (continuation.kind !== 'checkpoint')
     return yield* refuse({ failed: continuation });
+  const stored = facts?.start;
+  // Never taken: `continuationOf` answers `finished` for a run with no
+  // `run.start`, so a checkpoint has one. It narrows the type alone.
+  if (stored == null) return yield* refuse({ failed: { kind: 'finished' } });
   // Its parent, less one the store no longer lists: the run's edge for
   // this activation, taken from its rows, never from its caller.
-  const edge = facts?.start?.parent?.id;
-  const parentId =
-    edge !== undefined && (yield* getRunRecords(edge).exists())
-      ? edge
-      : undefined;
+  const edge = stored.parent?.id;
+  const start =
+    edge === undefined || (yield* getRunRecords(edge).exists())
+      ? stored
+      : { ...stored, parent: null };
   const definition = yield* prepareAgentDefinition(config);
   return {
     definition,
@@ -273,7 +273,7 @@ export const openResume = Effect.fn('resumeRun.open')(function* (
       stopAfterCycle: options.stopAfterCycle,
       tools: options.tools,
       onProgress: options.onProgress,
-      entry: { kind: 'resume', parentId, start: facts?.start ?? null },
+      entry: { kind: 'resume', start },
     },
   };
 });

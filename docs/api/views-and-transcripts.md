@@ -4,7 +4,7 @@
 
 ## Observing `SessionView` and formatting `TranscriptRow`s
 
-Every [`Run`](./harness/#run) exposes `run.view` (`Stream<SessionView>`), which subscribes to the run's transcript through completion. On a [`LocalSession`](./harness/#localsession), call `session.view.subscribe([{ id: runId, fromSeq: 0 }])` (a run's aggregate id is its `RunId`) for scoped transcript materialization or `session.view.read([runId])` for a cold snapshot (see [`06-views-and-transcript.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/06-views-and-transcript.ts)):
+Every [`Run`](./harness/#run) exposes `run.view` (`Stream<SessionView>`), which subscribes to the run's transcript through completion. On any [`Session`](./harness/#session), call `session.view.subscribe([{ id: runId, fromSeq: 0 }])` (a run's aggregate id is its `RunId`) for scoped transcript materialization or `session.view.read([runId])` for a cold snapshot (see [`06-views-and-transcript.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/06-views-and-transcript.ts)):
 
 ```ts
 import { Effect } from 'effect';
@@ -72,10 +72,10 @@ const inspectRun = Effect.gen(function* () {
 
 Committed rows feed two separate reducers:
 
-| Reducer                  | Output                                         | Authority                                                                                                                                                         | Failure policy                                                                                                                                                   |
-| ------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Run state reducer**    | Internal `RunState`                            | **Execution and recovery.** Drives the agent loop's messages, offered tools, and in-flight call state.                                                            | **Strict**: a malformed or incompatible row rejects the write batch or refuses resume on the run.                                                                |
-| **Session view reducer** | [`SessionView`](./harness/schemas#sessionview) | **Display projection.** Populates `SessionView.runs`, `requests`, `policy`, the running/waiting/interrupted `rollup`, and subscribed `RunView.transcript` slices. | **Tolerant**: an unreadable run includes a `statusNotice` (`damaged` or `earlierBuild`, checked with `isUnreadable`) without breaking the rest of `SessionView`. |
+| Reducer                  | Output                                         | Authority                                                                                                                                                         | Failure policy                                                                                                                                                                               |
+| ------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Run state reducer**    | Internal `RunState`                            | **Execution and recovery.** Drives the agent loop's messages, offered tools, and in-flight call state.                                                            | **Strict**: a malformed or incompatible row rejects the write batch or refuses resume on the run.                                                                                            |
+| **Session view reducer** | [`SessionView`](./harness/schemas#sessionview) | **Display projection.** Populates `SessionView.runs`, `requests`, `policy`, the running/waiting/interrupted `rollup`, and subscribed `RunView.transcript` slices. | **Tolerant**: a row this build cannot read is skipped before the view sees it, so every run reads from its readable rows; a run whose end lost its result carries a `statusNotice` (`lost`). |
 
 Runtime execution never reads `SessionView`. Every emitted `SessionView` is deeply read-only (`ReadonlyDeep`) and shares unchanged subtrees structurally across emissions.
 
@@ -88,15 +88,24 @@ Run state is represented by three fields on `RunView`, computed by the reducer: 
 - **[`acceptsFollowUp(runView)`](./harness/schemas#acceptsfollowup)**: returns whether a composer should allow `followUp.send` on `runView`: true for a run this process holds that is running or waiting, and for a stopped agent run (not a program) with saved steps, which a resume continues from its history; false for a run launched taking no follow-ups or one this build cannot read.
 - **[`descendantRuns(view, rootRunId)`](./harness/schemas#descendantruns)** and **[`rollupOf(children)`](./harness/schemas#rollupof)**: walk a parent run's child tree.
 
+## Listing runs
+
+`session.listRuns` returns the project's top-level agent runs, newest first. Each [history entry](./harness/schemas#agentrunlistingentry) includes the title, launch time, model, input files, program, status fields and continuation decision from one snapshot. A blocked entry carries the reason. Use [`session.records(runId).readSetup`](./harness/#runrecords) for a single run, including a child. It returns the full agent configuration, launch time, description, follow-up policy, outcome and continuation flag. A missing run returns `null`. A process or background script has `config: null`.
+
 ## Cross-process synchronization (`RemoteSessionView`)
 
-In-process callers read `session.view.current()` and `session.view.changes`. Across an IPC boundary (VS Code webviews, Electron renderers), the host streams `session.view.watch(subscriptions, { cursor, debug })` (`Stream<readonly SessionViewInput[]>`) and the renderer feeds those batches into [`RemoteSessionView`](./harness/transcript#remotesessionview) via [`SessionInputs`](./harness/transcript#sessioninputs). Each input is one member of [`SessionViewInputSchema`](./harness/transcript#sessionviewinputschema):
+Use `session.view.subscribe` to keep transcripts in the current view. The returned handle replaces its set with `handle.set(subscriptions)`. Releasing its scope leaves other readers’ subscriptions intact.
 
-- **`event`** inputs: one [`DisplayRow`](./harness/schemas#displayrow) each, in `commit` order ([`CommitOrdinalSchema`](./harness/transcript#commitordinalschema)).
-- **`chunk`** inputs: transient streaming deltas for active assistant, thinking, and tool rows.
-- **`debug`** inputs: the verbosity the view's rows are read at.
-- **`local`**, **`replay.complete`** and **`drained`** inputs: the runs the host process holds ([`LocalRuntimeState`](./harness/schemas#localruntimestate)), and pruning of deleted runs.
-- **`subscriptions`** inputs ([`TranscriptSubscriptionSchema`](./harness/transcript#transcriptsubscriptionschema)): the `{ id, fromSeq }` set controlling which runs have their `TranscriptView` materialized.
+To forward inputs to another view, stream `session.view.watch({ aggregates, cursor, debug })`. Each [subscription](./harness/transcript#sessionsubscription) has a session commit cursor and a [starting sequence per transcript](./harness/transcript#transcriptsubscription). The host’s own set stays unchanged.
+
+For a fixed subscription, pipe the stream through [`sessionViews`](./harness/transcript#sessionviews) to get a view after each complete read. For a renderer that changes its selection, provide [`SessionInputs`](./harness/transcript#sessioninputs) to [`RemoteSessionView`](./harness/transcript#remotesessionview).
+
+Each read is an ordered batch of [view inputs](./harness/transcript#sessionviewinputschema).
+
+- `debug` sets transcript verbosity. `local` lists the runs the host process holds.
+- `event` carries a [display row](./harness/schemas#displayrow). Replay starts with listing rows in commit order, then `subscriptions` and the selected transcripts in subscription and sequence order.
+- `chunk` carries streaming text for active assistant, thinking and tool rows.
+- `replay.complete` closes the initial read. Each subsequent batch ends with `drained`, which advances the cursor. Both markers reconcile missing runs.
 
 ## `TranscriptRow` variants and `ToolRowModel`
 

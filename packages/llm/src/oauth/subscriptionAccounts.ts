@@ -26,8 +26,8 @@ import type {
 import type { ClientIdentity } from '../node.js';
 
 /**
- * Each subscription's account (its stored session: status, refresh, sign-in
- * and sign-out), named by the route that bills it. Built once over the store
+ * Each subscription's accounts (their stored sessions: status, refresh,
+ * sign-in, switching and sign-out), named by the route that bills it. Built once over the store
  * that holds the sessions, so every caller of one session shares its lock and
  * a rotated refresh token is spent once; another store is another set of
  * accounts, built with it. They sign in as `client`, the app they are built
@@ -38,9 +38,9 @@ export class SubscriptionAccounts extends Context.Service<
   {
     readonly 'chatgpt-subscription': SubscriptionCoordinator<ChatgptSession>;
     readonly 'xai-subscription': SubscriptionCoordinator<XaiSession>;
-    /** The current account's picker catalog in OpenAI's order. Undefined
-     *  when no account is signed in (the bind that follows asks for the
-     *  sign-in), or when discovery fails after sign-in was confirmed. */
+    /** The active account's catalog in OpenAI's order. A missing session
+     *  fails like a bind. Non-auth discovery errors return undefined so the
+     *  picker can still show the bundled catalog. */
     readonly chatgptModels: Effect.Effect<
       readonly ChatgptModel[] | undefined,
       SubscriptionFailure,
@@ -82,16 +82,15 @@ export class SubscriptionAccounts extends Context.Service<
           ),
         );
       const chatgptModels = Effect.gen(function* () {
-        if (!(yield* chatgpt.getStatus()).signedIn) return undefined;
-        const { accessToken } = yield* chatgpt.getFreshSession();
+        const { accessToken, account } = yield* chatgpt.getFreshSession();
         return yield* catalog(accessToken).pipe(
-          Effect.catchIf(
-            (error) => error.status === 401,
-            () =>
-              chatgpt.refreshRejected(accessToken).pipe(
-                Effect.andThen(chatgpt.getFreshSession()),
-                Effect.flatMap((session) => catalog(session.accessToken)),
-              ),
+          // Only an authentication failure escapes catalog. Renew once
+          // and let a second rejection reach the caller.
+          Effect.catch(() =>
+            chatgpt.refreshRejected(account, accessToken).pipe(
+              Effect.andThen(chatgpt.getFreshSession(account)),
+              Effect.flatMap((session) => catalog(session.accessToken)),
+            ),
           ),
         );
       });

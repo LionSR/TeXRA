@@ -27,7 +27,7 @@ import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { lineToRange } from '@frontend/vscode/vscodeEditor';
 import { isLatexFile } from '@texra/shared/latexFileTypes';
 import type { ManualCriticismEntry } from '@texra/tools/editorHost';
-import { parseCriticismAnnotations } from '@latex/criticismParser';
+import { parseCriticismAnnotations } from '@texra/latex/criticismParser';
 import { appSignalStream } from '@texra-ai/worldline/host';
 import {
   withLogChannel,

@@ -15,7 +15,7 @@
  *   ([`CommitOrdinalSchema`](#commitordinalschema)), the other inputs a
  *   transport serves ([`SessionViewInputSchema`](#sessionviewinputschema)), and
  *   transcript subscriptions
- *   ([`TranscriptSubscriptionSchema`](#transcriptsubscriptionschema)).
+ *   ([`TranscriptSubscription`](#transcriptsubscription)).
  * - **Transcript row union**: [`TranscriptRow`](#transcriptrow) (with shared
  *   fields on [`TranscriptRowBase`](#transcriptrowbase)) discriminates on
  *   `kind` across [`UserRow`](#userrow),
@@ -42,7 +42,10 @@
 
 // A session's view across a process boundary: built from the inputs the
 // caller's transport serves.
-export { RemoteSessionView } from '@shared/session/sessionViewService';
+export {
+  RemoteSessionView,
+  sessionViews,
+} from '@shared/session/sessionViewService';
 export type {
   SubscribeTranscripts,
   TranscriptInterest,
@@ -50,10 +53,10 @@ export type {
 export { SessionInputs } from '@shared/session/sessionInputs';
 export {
   CommitOrdinalSchema,
-  DisplayRowSchema,
+  SessionSubscriptionSchema,
   SessionViewInputSchema,
-  TranscriptSubscriptionSchema,
   type CommitOrdinal,
+  type SessionSubscription,
   type SessionViewInput,
   type TranscriptSubscription,
 } from '@shared/schemas';

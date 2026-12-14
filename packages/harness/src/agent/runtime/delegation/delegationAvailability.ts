@@ -1,20 +1,11 @@
 /**
- * What the delegation tools can launch, and the text that tells the model.
- *
- * The installed plugins' agents a delegation can name and the models a child
- * can run change while a run lives (a plugin switched on, a new
- * credential). The step reads them
- * (`readDelegationTargets`) into the run's context; the system text renders
- * them once, at the step that freezes it (`delegationSection`), and a later
- * change reaches the model as lines of the context update
- * (`delegationUpdate`). The tool descriptions never change with them, so
- * neither does the cached prefix. A launch is checked against the live lists
- * when it is called (`pluginAgent`,
- * `selectAvailableDelegationModel`), and a rejection names the current ones.
+ * Which agents and models a step can offer for delegation. The step
+ * records these with its other prompt sections. A launch checks the live
+ * lists again (a plugin or credential may have changed since that step).
  */
 
 // Third-party imports
-import { Array as Arr, Effect } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports
 import { modelRefOf } from '@texra-ai/llm';
@@ -83,74 +74,6 @@ export const readDelegationTargets = Effect.fn('readDelegationTargets')(
     return { agents, models } satisfies DelegationTargets;
   },
 );
-
-/* -------------------------------------------------------------------------
- * Rendering
- * ---------------------------------------------------------------------- */
-
-/** The system text's delegation section, rendered once, at the freeze. */
-export function delegationSection(targets: DelegationTargets): string {
-  // An agent is written at the call (`system`, `tools`); the only ones
-  // started by name are those an installed plugin provides.
-  const lines =
-    targets.agents.length === 0
-      ? []
-      : [
-          'Agents of installed plugins (pass one as `agentName`):',
-          ...targets.agents.map(
-            ({ name, description, tools: agentTools }) =>
-              `- ${name}: ${description}${agentTools.length > 0 ? `\n  Tools: ${agentTools.join(', ')}` : ''}`,
-          ),
-        ];
-  if (targets.models === null)
-    lines.push('Available models: the list could not be loaded.');
-  else if (targets.models.length === 0)
-    lines.push('Available models: none currently available.');
-  else lines.push(`Available models: ${targets.models.join(', ')}`);
-  return `<delegation_targets>\n${lines.join('\n')}\n</delegation_targets>`;
-}
-
-/** `now` against `told`, as "now available: …; no longer available: …", or
- *  null when they hold the same names. */
-function namesChange(
-  told: readonly string[],
-  now: readonly string[],
-): string | null {
-  const added = Arr.difference(now, told);
-  const removed = Arr.difference(told, now);
-  const parts = [
-    ...(added.length > 0 ? [`now available: ${added.join(', ')}`] : []),
-    ...(removed.length > 0
-      ? [`no longer available: ${removed.join(', ')}`]
-      : []),
-  ];
-  return parts.length === 0 ? null : parts.join('; ');
-}
-
-/**
- * The lines that tell the model how the delegation targets changed since it
- * was told `told` (undefined: none). A delegation tool that left is reported
- * with the tools, not here.
- */
-export function delegationUpdate(
-  told: DelegationTargets | undefined,
-  now: DelegationTargets,
-): string[] {
-  const lines: string[] = [];
-  const change = namesChange(
-    told?.agents.map(({ name }) => name) ?? [],
-    now.agents.map(({ name }) => name),
-  );
-  if (change !== null) lines.push(`Agents ${change}.`);
-  if (now.models === null) {
-    if (told?.models !== null)
-      lines.push('The models available for delegation could not be loaded.');
-  } else {
-    const change = namesChange(told?.models ?? [], now.models);
-    if (change !== null) lines.push(`Models for delegation ${change}.`);
-  }
-  return lines;
-}
 
 /* -------------------------------------------------------------------------
  * Launch-time model choice

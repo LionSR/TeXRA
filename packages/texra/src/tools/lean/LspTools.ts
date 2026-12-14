@@ -60,7 +60,7 @@ const LeanDiagnosticsInputSchema = Schema.Struct({
   command: nullishWithDefault(
     Schema.Literals(['list', 'count']),
     'list',
-    'Use "list" for full messages or "count" for summary only',
+    'Use "list" (default) for full messages or "count" for summary counts only.',
   ),
   file: Schema.String.annotate({ description: 'Path to the .lean file' }),
 });
@@ -88,7 +88,7 @@ const LeanInspectInputSchema = Schema.Struct({
   /** What to inspect: goal, term_goal, or hover */
   type: Schema.Literals(INSPECTIONS).annotate({
     description:
-      'What to inspect: "goal" for tactic proof state, "term_goal" for expected type in term mode, "hover" for type/docs',
+      'Information to inspect. Use "goal" for tactic proof state, "term_goal" for expected type in term mode, or "hover" for type and docs.',
   }),
   file: Schema.String.annotate({ description: 'Path to the .lean file' }),
   /** 1-indexed line number */
@@ -281,9 +281,9 @@ Tips:
 
 export const LeanFileTool = defineTool({
   name: 'lean_file',
-  description: `Restart the Lean language server's state for one file: close it and open it again with its current contents, so Lean re-elaborates it and re-reads its imports.
+  description: `Refresh the Lean language server's state for one file by closing and reopening it with its current contents. Lean then re-reads its imports and re-elaborates the file.
 
-Use when diagnostics are stale or after editing imports.`,
+Use this when diagnostics appear stale or after editing imports.`,
   schema: LeanFileInputSchema,
   execute: (
     input: LeanFileInput,
@@ -309,7 +309,7 @@ Use when diagnostics are stale or after editing imports.`,
 
 export const LeanProjectTool = defineTool({
   name: 'lean_project',
-  description: `Execute global Lean 4 language-server commands (no file required).
+  description: `Run global Lean 4 language-server commands without passing a file path. Project commands require an active Lean session, so run a file-based Lean tool in the project first if none is active.
 
 ${PROJECT_COMMAND_PROSE}`,
   schema: LeanProjectInputSchema,
@@ -433,18 +433,11 @@ function executeLeanInspectTool(
 export const LeanInspectTool = defineTool({
   name: 'lean_inspect',
   replay: 'safe',
-  description: `Inspect proof state or type information at a position in a Lean 4 file.
+  description: `Inspect proof state or type information at a 1-indexed line and column in a Lean 4 file (column defaults to 1).
 
-Types:
-- "goal": Get tactic proof state (what needs to be proven)
-- "term_goal": Get expected type at cursor in term mode
-- "hover": Get type signature and documentation for an identifier
+Use "goal" for the tactic proof state (what needs to be proved), "term_goal" for the expected type at the cursor in term mode, or "hover" for an identifier's type signature and documentation.
 
-Goal results render Lean's own proof-state text, or a "no goals" message
-when none remain (the proof may be complete, or the cursor may be outside
-a tactic block).
-
-Line and column are 1-indexed.`,
+Goal queries return Lean's proof-state text, or a "no goals" message when none remain (the proof may be complete, or the cursor may be outside a tactic block).`,
   schema: LeanInspectInputSchema,
   execute: executeLeanInspectTool,
 });

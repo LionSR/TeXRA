@@ -86,7 +86,6 @@ export {
   readHomeDirectory,
   whichOnExtendedPath,
   withCommandDirs,
-  withExtendedPath,
 } from '@utils/system/platformPaths';
 export { runsInWsl } from '@utils/system/wslDetect';
 // The process environment as the harness reads it: a flag (any value but

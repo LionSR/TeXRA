@@ -210,6 +210,8 @@ export {
   LoopbackTransportUnavailableError,
 } from './oauth/loopbackLogin.js';
 export type {
+  SubscriptionAccountSession,
+  SubscriptionAccountStatus,
   SubscriptionCoordinator,
   SubscriptionFailure,
   SubscriptionSession,

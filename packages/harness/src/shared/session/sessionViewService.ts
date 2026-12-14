@@ -20,7 +20,6 @@ import {
   Cause,
   Context,
   Effect,
-  Equivalence,
   Exit,
   Fiber,
   Layer,
@@ -30,12 +29,19 @@ import {
   SubscriptionRef,
 } from 'effect';
 
-import type { RunId, TranscriptSubscription } from '@shared/schemas';
+import type {
+  RunId,
+  SessionViewInput,
+  TranscriptSubscription,
+} from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionEvents } from '@shared/session/sessionEvents';
 import { SessionInputs } from '@shared/session/sessionInputs';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
-import type { SessionView } from '@shared/session/sessionView';
+import {
+  emptySessionView,
+  type SessionView,
+} from '@shared/session/sessionView';
 import type {
   SessionViewAccessShape,
   SubscribeTranscripts,
@@ -64,9 +70,6 @@ export class TranscriptSubscriptions extends Context.Service<
       const ref = yield* SubscriptionRef.make<
         readonly TranscriptSubscription[]
       >([]);
-      const sameInterest = Equivalence.Array<TranscriptSubscription>(
-        (left, right) => left.id === right.id && left.fromSeq === right.fromSeq,
-      );
       // One entry per subscriber, keyed by the token its scope holds.
       const ports = new Map<object, readonly TranscriptSubscription[]>();
       const write = (
@@ -84,11 +87,13 @@ export class TranscriptSubscriptions extends Context.Service<
               if (!held || entry.fromSeq < held.fromSeq)
                 byId.set(entry.id, entry);
             }
-          // Unchanged interest does not restart the underlying read.
-          const next = [...byId.values()];
-          return sameInterest(current, next)
+          // Reordering a set or releasing a duplicate interest needs no replay.
+          return current.length === byId.size &&
+            current.every(
+              ({ id, fromSeq }) => byId.get(id)?.fromSeq === fromSeq,
+            )
             ? Option.none()
-            : Option.some(next);
+            : Option.some([...byId.values()]);
         });
       return {
         ref,
@@ -102,12 +107,19 @@ export class TranscriptSubscriptions extends Context.Service<
   );
 }
 
+/** Build one view per complete read. Each consumer starts with a fresh
+ *  updater, so a replay cannot share state with an earlier subscription. */
+export const sessionViews = <E, R>(
+  reads: Stream.Stream<readonly SessionViewInput[], E, R>,
+): Stream.Stream<SessionView, E, R> =>
+  Stream.suspend(() => Stream.map(reads, makeSessionViewUpdater().apply));
+
 export class SessionViewService extends Context.Service<
   SessionViewService,
   {
     readonly ref: SubscriptionRef.SubscriptionRef<SessionView>;
     /**
-     * `ref` as a level stream: the current view on subscribe, then every
+     * From the first complete replay: the current view on subscribe, then every
      * later one, ending as the update fiber does. A reader waiting on a view
      * that will never be published must not wait forever: the stream dies
      * with the fiber's defect, and ends when the graph closes under it.
@@ -120,36 +132,31 @@ export class SessionViewService extends Context.Service<
     Effect.gen(function* () {
       const inputs = yield* SessionInputs;
       const subscriptions = yield* TranscriptSubscriptions;
-      // Each replay begins with the process reader's sampled verbosity. The
-      // transport carries that same policy to the webview's view.
-      const updater = makeSessionViewUpdater();
-      const ref = yield* SubscriptionRef.make(updater.current());
+      const initial = emptySessionView();
+      const ref = yield* SubscriptionRef.make(initial);
       const updating = yield* Effect.forkScoped(
         SubscriptionRef.changes(subscriptions.ref).pipe(
           Stream.switchMap((set) =>
             Stream.unwrap(
               SubscriptionRef.get(ref).pipe(
                 Effect.map((view) =>
-                  inputs.read(
-                    set.map((entry) => ({
+                  inputs.read({
+                    aggregates: set.map((entry) => ({
                       ...entry,
                       fromSeq:
                         view.transcriptSeq.get(entry.id) ?? entry.fromSeq,
                     })),
-                    view.cursor,
-                    view.debug,
-                  ),
+                    cursor: view.cursor,
+                    debug: view.debug,
+                  }),
                 ),
               ),
             ),
           ),
           // Replay arrives as one batch, so an incomplete or superseded read
           // never reaches the updater.
-          Stream.runForEach((batch) =>
-            Effect.suspend(() =>
-              SubscriptionRef.set(ref, updater.apply(batch)),
-            ),
-          ),
+          sessionViews,
+          Stream.runForEach((view) => SubscriptionRef.set(ref, view)),
           Effect.tapDefect((defect) =>
             Effect.logError(
               'Session view update died; the view no longer advances',
@@ -161,6 +168,9 @@ export class SessionViewService extends Context.Service<
       // every reader of `changes` at the boundary that named it once above;
       // the graph closing, an interrupt, ends them cleanly.
       const changes = SubscriptionRef.changes(ref).pipe(
+        // The first complete replay is the baseline. Comparing it to the
+        // empty placeholder would announce every past completion as new.
+        Stream.dropWhile((view) => view === initial),
         Stream.interruptWhen(
           Effect.flatMap(Fiber.await(updating), (exit) =>
             Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
@@ -242,31 +252,27 @@ export const makeSessionViewAccess = Effect.fn(
   const { ref, changes } = yield* SessionViewService;
   const inputs = yield* SessionInputs;
   const subscriptions = yield* TranscriptSubscriptions;
+  const snapshot = Effect.fnUntraced(function* (runIds: readonly RunId[]) {
+    const replay = yield* Stream.runHead(
+      inputs.read({
+        aggregates: runIds.map((id) => ({ id, fromSeq: 0 })),
+        cursor: 0,
+        debug: false,
+      }),
+    );
+    if (Option.isNone(replay))
+      return yield* Effect.die(
+        new Error('Session input read produced no replay'),
+      );
+    const updater = makeSessionViewUpdater();
+    return { view: updater.apply(replay.value), record: updater.record };
+  });
   return {
     current: () => SubscriptionRef.getUnsafe(ref),
     changes,
     run: (runId) => SubscriptionRef.getUnsafe(ref).runs.get(runId),
-    read: (runIds) =>
-      inputs
-        .read(
-          runIds.map((id) => ({
-            id: id,
-            fromSeq: 0,
-          })),
-          0,
-          false,
-        )
-        .pipe(
-          Stream.runHead,
-          Effect.flatMap(
-            Option.match({
-              onNone: () =>
-                Effect.die(new Error('Session input read produced no replay')),
-              onSome: (replay) =>
-                Effect.sync(() => makeSessionViewUpdater().apply(replay)),
-            }),
-          ),
-        ),
+    read: (runIds) => Effect.map(snapshot(runIds), ({ view }) => view),
+    listing: snapshot([]),
     inputs: inputs.read,
     // A session whose doors shut takes no new set; a release after the
     // close only updates the table nothing reads any more.

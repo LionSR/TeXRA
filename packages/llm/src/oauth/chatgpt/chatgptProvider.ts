@@ -4,8 +4,13 @@
  * makes. Its constants, session schema, ID-token check, OAuth policy (its
  * account is `SubscriptionAccounts`'s), and the loopback sign-in.
  *
- * The first sign-in registers a client for the user (`dynamic_agent_client`),
- * and every later grant uses the client OpenAI issued then. Tokens are scoped
+ * Adding an account registers a client (`dynamic_agent_client`) for the
+ * account chosen on OpenAI's page, and the session's refreshes use the client
+ * OpenAI issued then. OpenAI binds an issued client to that account and
+ * workspace, and refuses it for any other on its own page, with no callback;
+ * so only a sign-in again to a stored account uses its client, as OpenAI
+ * asks (Accounts and sessions), with the account's email as `login_hint`
+ * and no `agent_name_hint`. Tokens are scoped
  * to the public Responses API (`resource`), OpenAI's own endpoint, which the
  * route decision names for the subscription route. Keep every sign-in magic
  * value here, so an upstream change is a one-file edit.
@@ -17,15 +22,7 @@
 // Node imports
 
 // Third-party imports
-import {
-  Effect,
-  Option,
-  Result,
-  Schedule,
-  Schema,
-  SchemaGetter,
-  Struct,
-} from 'effect';
+import { Effect, Option, Schedule, Schema, SchemaGetter, Struct } from 'effect';
 
 // Local imports
 import {
@@ -40,7 +37,7 @@ import {
   SubscriptionSessionBaseSchema,
   SubscriptionTokenResponseSchema,
 } from '../subscriptionSessionSchema.js';
-import { isRetryableStatus, toErrorMessage } from '../../errors.js';
+import { isRetryableStatus } from '../../errors.js';
 import { OPENAI_DEFAULT_ENDPOINT } from '../../providers/providerPlugins.js';
 import type { ClientIdentity } from '../../node.js';
 import type {
@@ -76,7 +73,7 @@ const TOKEN_SHARING_SCOPE = 'chatgpt.tokens.use.direct';
 
 const CHATGPT_SCOPE = `openid profile email offline_access resource.invoke ${TOKEN_SHARING_SCOPE}`;
 
-/** The reserved client id a first sign-in registers through. */
+/** The reserved client id every sign-in registers through. */
 const REGISTRATION_CLIENT_ID = 'dynamic_agent_client';
 
 /**
@@ -89,14 +86,12 @@ const CHATGPT_CALLBACK_PATH = '/auth/callback';
 
 /**
  * Secret-storage keys. Outside the `apiKey.<provider>` namespace so they never
- * collide with the API-key scans, and so the session is never read as a key.
- * The host id outlives sign-out: OpenAI asks for one stable id per machine.
+ * collide with the API-key scans, and so a session is never read as a key.
+ * The accounts are `auth.chatgpt.account.<key>`. The host id outlives
+ * sign-out: OpenAI asks for one stable id per machine.
  */
 const CHATGPT_SESSION_SECRET_KEY = 'auth.chatgpt';
 const CHATGPT_HOST_ID_SECRET_KEY = 'auth.chatgpt.host-id';
-/** The client OpenAI registered for this machine, and the account it serves:
- *  sign-out keeps it, so a later sign-in reauthorizes the same client. */
-const CHATGPT_REGISTRATION_SECRET_KEY = 'auth.chatgpt.registration';
 
 /** The persisted OAuth session bundle (stored as JSON under one secret key). */
 const ChatgptSessionSchema = SubscriptionSessionBaseSchema.mapFields(
@@ -118,6 +113,7 @@ export type ChatgptSession = typeof ChatgptSessionSchema.Type;
 const CHATGPT_AUTH_CLAIM = 'https://api.openai.com/auth';
 
 const ChatgptClaimsSchema = Schema.Struct({
+  subject: Schema.optional(Schema.String),
   accountId: Schema.optional(Schema.String),
   email: Schema.optional(Schema.String),
   planType: Schema.optional(Schema.String),
@@ -126,6 +122,7 @@ type ChatgptClaims = typeof ChatgptClaimsSchema.Type;
 
 /** Validates an untrusted decoded JWT payload and distills the claims read. */
 const ChatgptJwtPayloadSchema = Schema.Struct({
+  sub: NonEmptyJwtClaim,
   chatgpt_account_id: NonEmptyJwtClaim,
   chatgpt_plan_type: NonEmptyJwtClaim,
   [CHATGPT_AUTH_CLAIM]: absentWhenInvalid(
@@ -147,6 +144,7 @@ const ChatgptJwtPayloadSchema = Schema.Struct({
 }).pipe(
   Schema.decodeTo(ChatgptClaimsSchema, {
     decode: SchemaGetter.transform((claims) => ({
+      subject: claims.sub,
       accountId:
         claims.chatgpt_account_id ??
         claims[CHATGPT_AUTH_CLAIM]?.chatgpt_account_id ??
@@ -162,7 +160,8 @@ const ChatgptJwtPayloadSchema = Schema.Struct({
 
 const EMPTY_CLAIMS: ChatgptClaims = {};
 
-/** Account id, email and plan, from the ID token first, field by field. */
+/** Subject, account id, email and plan, from the ID token first, field by
+ *  field. */
 function extractChatgptClaims(
   idToken: string | undefined,
   accessToken: string | undefined,
@@ -172,51 +171,22 @@ function extractChatgptClaims(
   const id = idToken ? decode(idToken) : undefined;
   const access = accessToken ? decode(accessToken) : undefined;
   return {
+    subject: id?.subject ?? access?.subject,
     accountId: id?.accountId ?? access?.accountId,
     email: id?.email ?? access?.email,
     planType: id?.planType ?? access?.planType,
   };
 }
 
-/** A registration whose account declined plan usage asks again for consent. */
-const RegistrationSchema = Schema.fromJsonString(
-  Schema.Struct({
-    clientId: Schema.String,
-    subject: Schema.String,
-    planDeclined: Schema.optional(Schema.Boolean),
-  }),
-);
-
-/**
- * The stored registration. An unreadable one fails the sign-in that found it
- * and is removed, so the user, told why, registers again on the next one.
- */
-const storedRegistration = Effect.fn('chatgpt.storedRegistration')(function* (
-  secrets: CredentialStore,
-  client: ClientIdentity,
-) {
-  const raw = yield* secrets.get(CHATGPT_REGISTRATION_SECRET_KEY);
-  if (!raw) return undefined;
-  const parsed = Schema.decodeUnknownResult(RegistrationSchema)(raw);
-  if (Result.isSuccess(parsed)) return parsed.success;
-  yield* secrets.delete(CHATGPT_REGISTRATION_SECRET_KEY);
-  return yield* new SubscriptionOAuthError({
-    message: `${client.name}'s ChatGPT client registration on this machine was unreadable and has been removed (${toErrorMessage(parsed.failure)}). Sign in again to register this machine with ChatGPT.`,
-    kind: 'config',
-  });
-});
-
 /**
  * A code grant is accepted only with plan usage granted and a verified ID
- * token: the ID token alone does not authorize plan usage. The registration
- * is recorded with its account first, including a declined plan's, so the
- * next sign-in reauthorizes that client; a returning sign-in must be that
- * account, since one registration's client never carries another's tokens.
+ * token: the ID token alone does not authorize plan usage. A declined plan
+ * stores nothing, and the next sign-in registers again, which shows the
+ * consent page again.
  */
 const acceptChatgptGrant = Effect.fn('chatgpt.acceptGrant')(function* (
   tokens: SubscriptionTokenResponse,
   attempt: SubscriptionAuthorizeRequest,
-  secrets: CredentialStore,
   client: ClientIdentity,
 ) {
   if (!tokens.id_token) {
@@ -225,36 +195,13 @@ const acceptChatgptGrant = Effect.fn('chatgpt.acceptGrant')(function* (
       kind: 'config',
     });
   }
-  const subject = yield* verifyIdToken(
-    OPENAI_ID_TOKENS,
-    tokens.id_token,
-    attempt,
-  );
-  if (
-    !attempt.registering &&
-    (yield* storedRegistration(secrets, client))?.subject !== subject
-  ) {
-    yield* secrets.delete(CHATGPT_REGISTRATION_SECRET_KEY);
-    return yield* new SubscriptionOAuthError({
-      message: `This ChatGPT account is not the one ${client.name} registered on this machine. Sign in again to register it.`,
-      kind: 'config',
-    });
-  }
+  yield* verifyIdToken(OPENAI_ID_TOKENS, tokens.id_token, attempt);
   // A token response names its scopes only when they differ from the request
   // (RFC 6749 §5.1), so an absent `scope` granted everything asked for.
-  const planDeclined =
+  if (
     tokens.scope != null &&
-    !tokens.scope.split(' ').includes(TOKEN_SHARING_SCOPE);
-  const registration = {
-    clientId: attempt.clientId,
-    subject,
-    ...(planDeclined ? { planDeclined } : {}),
-  };
-  yield* secrets.set(
-    CHATGPT_REGISTRATION_SECRET_KEY,
-    JSON.stringify(registration),
-  );
-  if (planDeclined) {
+    !tokens.scope.split(' ').includes(TOKEN_SHARING_SCOPE)
+  ) {
     return yield* new SubscriptionOAuthError({
       message: `ChatGPT sign-in finished without plan usage. Sign in again and allow ${client.name} to use your ChatGPT plan, or use an OpenAI API key.`,
       kind: 'config',
@@ -310,9 +257,9 @@ const hostId = Effect.fn('chatgpt.hostId')(function* (
 /**
  * The ChatGPT sign-in policy for the shared `SubscriptionOAuthCoordinator`.
  * Single-flight refresh, storage races and error mapping live in the shared
- * machine; this names the endpoints, the per-user client and the grant check.
- * A first sign-in registers its client under `client.name`, the name OpenAI
- * shows the person.
+ * machine; this names the endpoints, the per-account client and the grant
+ * check. Adding an account registers its client under `client.name`, the
+ * name OpenAI shows the person.
  */
 export const chatgptPolicy = (
   client: ClientIdentity,
@@ -323,7 +270,7 @@ export const chatgptPolicy = (
     tokenEndpoint: Object.freeze({
       tokenUrl: CHATGPT_TOKEN_URL,
       // Every stored session carries the client it registered; this is only
-      // the registration id the first authorize request names.
+      // the registration id every authorize request names.
       clientId: REGISTRATION_CLIENT_ID,
       tokenResponseSchema: SubscriptionTokenResponseSchema,
       params: Object.freeze({ resource: CHATGPT_RESOURCE }),
@@ -338,28 +285,24 @@ export const chatgptPolicy = (
         `http://127.0.0.1:${port}${CHATGPT_CALLBACK_PATH}`,
       params: Object.freeze({ resource: CHATGPT_RESOURCE }),
     }),
-    // A returning sign-in reauthorizes the registered client and sends no name
-    // hint, which only a registration takes.
-    registration: Effect.fnUntraced(function* (secrets) {
-      const host = yield* hostId(secrets);
-      const registered = yield* storedRegistration(secrets, client);
-      // The consent page shows again only when asked: OpenAI's recovery for
-      // a declined plan is a reauthorization with `prompt=consent`.
-      const params: Readonly<Record<string, string>> =
-        registered === undefined
-          ? { ext_agent_host_id: host, agent_name_hint: client.name }
-          : {
-              ext_agent_host_id: host,
-              ...(registered.planDeclined ? { prompt: 'consent' } : {}),
-            };
-      return {
-        clientId: registered?.clientId ?? REGISTRATION_CLIENT_ID,
-        registering: registered === undefined,
-        params,
+    registration: Effect.fnUntraced(function* (secrets, account) {
+      const params: Record<string, string> = {
+        ext_agent_host_id: yield* hostId(secrets),
       };
+      if (account === undefined) params.agent_name_hint = client.name;
+      else if (account.email !== undefined) params.login_hint = account.email;
+      return params;
     }),
-    acceptGrant: (tokens, attempt, secrets) =>
-      acceptChatgptGrant(tokens, attempt, secrets, client),
+    // The person, and the workspace: OpenAI binds a client to both.
+    accountOf: (tokens) => {
+      const { subject, accountId } = extractChatgptClaims(
+        tokens.id_token ?? undefined,
+        tokens.access_token,
+      );
+      return subject && `${subject} ${accountId ?? ''}`;
+    },
+    acceptGrant: (tokens, attempt) =>
+      acceptChatgptGrant(tokens, attempt, client),
     endSession: (session) => revokeSession(session, client),
     buildSession(tokens, refreshToken, nowMs, previous) {
       const claims = extractChatgptClaims(

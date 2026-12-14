@@ -63,12 +63,11 @@ import {
   Interactions,
 } from '@agent/runtime/HostInteractions';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { RouteRetries } from '@agent/runtime/ModelRetryGate';
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import { validationModelLayer } from '@cli/runtime/models/validationModel';
 import { listSessions, SessionMap } from '@controllers/session/sessionLayer';
 import { withForkFailureReporting } from '@platform/processRuntime';
-import type { PlatformSecrets } from '@platform/secrets';
+import type { CredentialStore } from '@texra-ai/llm';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { SessionRoots } from '@platform/rootedFs';
 import {
@@ -162,7 +161,7 @@ export class FakeHost extends Context.Service<FakeHost, HostRecord>()(
  *  points at when it is called. */
 const followedPorts = (current: Ref.Ref<HostRecord>) => {
   const host = () => Ref.getUnsafe(current);
-  const secrets: PlatformSecrets = {
+  const secrets: CredentialStore = {
     get: (key) => host().secrets.get(key),
     set: (key, value) => host().secrets.set(key, value),
     delete: (key) => host().secrets.delete(key),
@@ -186,8 +185,7 @@ const followedPorts = (current: Ref.Ref<HostRecord>) => {
  * `GlobalDatabase` handle, the `HttpClient`,
  * `Secrets` with its `SubscriptionAccounts`, `AppState`,
  * `GlobalValues`, `StateStores`, `UsageLog` and `AppSignals`. The agent runtime adds (`RunServices`)
- * the model routes' `RouteRetries` gate, the plans'
- * `PlanQuotas`, the `ToolRegistry`
+ * the plans' `PlanQuotas`, the `ToolRegistry`
  * and `ToolAvailability`; the composition adds its `ToolCatalog`; and a
  * composition root opens its sessions through `Sessions`, with the internal
  * `SessionMap` and the project stores (`ProjectDatabases`) beside it, which
@@ -209,7 +207,6 @@ const PROCESS_SERVICES = [
   UsageLog,
   AppSignals,
   AppNamespace,
-  RouteRetries,
   PlanQuotas,
   ToolRegistry,
   ToolAvailability,

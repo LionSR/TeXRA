@@ -1,11 +1,11 @@
 /**
  * The row handlers for a turn in flight: the entries of `ROW_HANDLERS`
- * (`runState.ts`) that update the turn's model invocation and its
- * pending response, whose records `inFlight.ts` defines.
+ * (`runState.ts`) that update the turn's accepted background operation and
+ * its pending response, whose records `inFlight.ts` defines.
  *
- * Lifecycle: a turn's invocation opens at its first `attempt` row and goes
- * through `accepted`, `failed` or `cancelled` to its
- * `response`; a response with calls (or a script run's `handed-down` call)
+ * Lifecycle: no row records a request or its failure; a background
+ * submission's `accepted` row holds its operation until its `response` or a
+ * `retired` row. A response with calls (or a script run's `handed-down` call)
  * opens the pending response, each call of which a `script.call` issues, a
  * `tool.intent` starts and a `tool.result` finishes; the `append` that
  * delivers the results, once every call has one, closes the turn. The
@@ -17,11 +17,7 @@
 import { Result } from 'effect';
 
 import { assistantMessageFromResult } from '@texra-ai/llm';
-import {
-  resendsAlone,
-  type DispatchFacts,
-  type ScriptCallPayload,
-} from '@shared/schemas';
+import { type DispatchFacts, type ScriptCallPayload } from '@shared/schemas';
 import { formatResultCount } from '@utils/text/stringUtils';
 import { byId, copyById, ownCopy, type BatchCopies } from './runRows';
 import { callKey, resultFacts, turnText, withInput } from './runFacts';
@@ -29,7 +25,6 @@ import {
   attemptOf,
   callResultOf,
   deliveryEndsTurn,
-  invocationAfter,
   outOfOrder,
   type PendingCall,
   type PendingResponse,
@@ -158,23 +153,12 @@ const unreportedCall = (
 
 type MessageKind = ModelMessagePayload['kind'];
 type Message<K extends MessageKind> = Extract<ModelMessagePayload, { kind: K }>;
-type InvocationKind = Exclude<MessageKind, 'handed-down' | 'append'>;
-
-/** `state` with the turn's invocation updated by `p` (`invocationAfter`). */
-const withInvocation = (
-  state: RunState,
-  p: Message<InvocationKind>,
-): RowOutcome =>
-  Result.map(invocationAfter(state.invocation, p), (invocation) => ({
-    ...state,
-    invocation,
-  }));
-
 /**
- * The `model.message` handlers, by payload kind: the turn's invocation
- * (`attempt` through `response`), a script run's `handed-down` call, and an
- * `append` that is a new turn's input or the delivery of the pending
- * response, which every call of it must have a result for first.
+ * The `model.message` handlers, by payload kind: the turn's accepted
+ * background operation (`accepted`, `retired`), its `response`, a script
+ * run's `handed-down` call, and an `append` that is a new turn's input or
+ * the delivery of the pending response, which every call of it must have a
+ * result for first.
  */
 const MESSAGE_HANDLERS: {
   readonly [K in MessageKind]: (
@@ -183,70 +167,74 @@ const MESSAGE_HANDLERS: {
     copies: BatchCopies,
   ) => RowOutcome;
 } = {
-  attempt: withInvocation,
-  accepted: withInvocation,
-  cancelled: withInvocation,
-  failed: (state, p) =>
-    Result.flatMap(withInvocation(state, p), (updated) => {
-      const { next } = p;
-      if (next.kind === 'ask' && state.requests[next.requestId] === undefined)
-        return outOfOrder(`a failed attempt asks ${next.requestId}`);
-      // A failure that ends the turn or asks keeps its error; a lost chain
-      // is dropped.
-      return Result.succeed({
-        ...updated,
-        lastError: resendsAlone(next) ? state.lastError : p.error,
-        continuation: next.kind === 'unchain' ? null : state.continuation,
-      });
+  accepted: (state, p) =>
+    Result.succeed({
+      ...state,
+      accepted: {
+        ref: p.invocation,
+        sent: {
+          request: p.request,
+          origin: p.origin,
+          ...(p.unchained && { unchained: p.unchained }),
+        },
+        operation: p.operation,
+        deadlineAtMs: p.deadlineAtMs,
+      },
     }),
-  response: (state, p, copies) =>
-    Result.flatMap(withInvocation(state, p), (updated) => {
-      if (state.pendingResponse !== null)
-        return outOfOrder(
-          `response ${p.responseId} while ${state.pendingResponse.responseId} is undelivered`,
-        );
-      const answered: RunState = {
-        ...updated,
-        at: 'response.ready',
-        continuation: p.turn.continuation ?? null,
-        lastError: null,
-        lastTurn: p.turn,
-        answer: turnText(p.turn) || state.answer,
-        countStale: false,
-        finalTool: state.finalTool?.owed
-          ? { ...state.finalTool, owed: false }
-          : state.finalTool,
-        answerFinalized: false,
-      };
-      return Result.succeed(
-        p.calls.length === 0
-          ? {
-              ...answered,
-              messages: appended(
-                copies,
-                answered,
-                assistantMessageFromResult(p.turn),
-              ),
-            }
-          : { ...answered, pendingResponse: pendingResponseOf(p) },
+  // A retirement of an operation the state does not hold (its `accepted`
+  // row skipped as an earlier build's) retires nothing.
+  retired: (state, p) =>
+    Result.succeed(
+      state.accepted?.ref.invocationId === p.invocation.invocationId
+        ? { ...state, accepted: null }
+        : state,
+    ),
+  response: (state, p, copies) => {
+    if (state.pendingResponse !== null)
+      return outOfOrder(
+        `response ${p.responseId} while ${state.pendingResponse.responseId} is undelivered`,
       );
-    }),
+    const answered: RunState = {
+      ...state,
+      accepted: null,
+      at: 'response.ready',
+      continuation: p.turn.continuation ?? null,
+      lastTurn: p.turn,
+      answer: turnText(p.turn) || state.answer,
+      countStale: false,
+      finalTool: state.finalTool?.owed
+        ? { ...state.finalTool, owed: false }
+        : state.finalTool,
+      answerFinalized: false,
+    };
+    return Result.succeed(
+      p.calls.length === 0
+        ? {
+            ...answered,
+            messages: appended(
+              copies,
+              answered,
+              assistantMessageFromResult(p.turn),
+            ),
+          }
+        : { ...answered, pendingResponse: pendingResponseOf(p) },
+    );
+  },
   'handed-down': (state, p) =>
-    state.invocation !== null || state.pendingResponse !== null
+    state.accepted !== null || state.pendingResponse !== null
       ? outOfOrder(`handed-down ${p.responseId} over an open call`)
       : Result.succeed({
           ...state,
           pendingResponse: pendingResponseOf(p),
         }),
   append: (state, p, copies) => {
-    // Input: a new turn, which clears the last one's invocation and its
-    // failure, and records what the input changed.
+    // Input: a new turn, which clears the last one's accepted operation, and
+    // records what the input changed.
     if (p.sourceResponse === null)
       return Result.succeed({
         ...state,
         messages: appended(copies, state, ...p.messages),
-        invocation: null,
-        lastError: null,
+        accepted: null,
         overflowCompacted: false,
         input: withInput(state.input, p.input),
         ...(p.reason === 'final-tool' && {

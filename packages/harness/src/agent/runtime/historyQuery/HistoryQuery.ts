@@ -26,7 +26,6 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { withLogChannel } from '@logger/effectLog';
 import {
-  modelFailureMessage,
   readsSkipped,
   type CommitOrdinal,
   type DispatchFacts,
@@ -39,12 +38,11 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 import {
   SessionLog,
   SessionViewAccess,
-  unusableRowsReason,
+  unusableRows,
 } from '@shared/session/runHistory';
 import { type SessionView } from '@shared/session/sessionView';
 
 import {
-  type CallPositions,
   failedStep,
   failedWith,
   HistoryPageSchema,
@@ -59,7 +57,8 @@ import {
 import {
   cutJson,
   cutText,
-  replaceRuns,
+  runWrites,
+  type CallPositions,
   statementRejection,
   type HistoryWrite,
 } from './views';
@@ -81,19 +80,36 @@ interface HistorySession {
 
 type ModelMessage = Extract<SessionRow, { type: 'model.message' }>;
 
+/** The write that lists request `invocation` of `runId`, running, unless it
+ *  is listed. */
+const modelAttempt = (
+  runId: RunId,
+  at: string,
+  { invocationId, attempt }: InvocationRef,
+  model: string,
+): HistoryWrite => ({
+  statement: 'modelAttempt',
+  params: {
+    run_id: runId,
+    invocation_id: invocationId,
+    attempt,
+    model,
+    started_at: at,
+  },
+});
+
 /** The write that ends request `invocation` of `runId`. */
 const modelEnd = (
   runId: RunId,
   at: string,
   { invocationId, attempt }: InvocationRef,
   status: Extract<HistoryWrite, { statement: 'modelEnd' }>['params']['status'],
-  end: { output?: string; error?: string; usage?: TokenUsageStats | null },
+  end: { output?: string; usage?: TokenUsageStats | null },
 ): HistoryWrite => ({
   statement: 'modelEnd',
   params: {
     status,
     output: end.output ?? null,
-    error: end.error ?? null,
     input_tokens: end.usage?.inputTokens ?? null,
     output_tokens: end.usage?.outputTokens ?? null,
     cost: end.usage?.cost ?? null,
@@ -122,30 +138,9 @@ function modelWrites(
       issued_at: at,
     });
   switch (p.kind) {
-    case 'attempt': {
-      const { invocationId, attempt } = p.invocation;
-      const model = p.origin.requestedModel;
-      return [
-        {
-          statement: 'modelAttempt',
-          params: {
-            run_id: runId,
-            invocation_id: invocationId,
-            attempt,
-            model,
-            started_at: at,
-          },
-        },
-      ];
-    }
-    case 'failed': {
-      return [
-        modelEnd(runId, at, p.invocation, 'failed', {
-          error: modelFailureMessage(p.error),
-        }),
-      ];
-    }
-    case 'cancelled':
+    case 'accepted':
+      return [modelAttempt(runId, at, p.invocation, p.origin.requestedModel)];
+    case 'retired':
       return [modelEnd(runId, at, p.invocation, 'cancelled', {})];
     case 'response': {
       const parts = p.turn.content;
@@ -157,6 +152,13 @@ function modelWrites(
         part.kind === 'local-call' ? [part.argumentsText] : [],
       );
       return [
+        // A background request's accepted row opened it already.
+        modelAttempt(
+          runId,
+          at,
+          p.invocation,
+          p.turn.requestedOrigin.requestedModel,
+        ),
         modelEnd(runId, at, p.invocation, 'completed', {
           output: cutText(text),
           usage: p.usage,
@@ -168,9 +170,7 @@ function modelWrites(
     }
     case 'handed-down':
       return [issue(p.call, p.argumentsText)];
-    // An accepted remote operation and the messages a run appends end no
-    // request and issue no call.
-    case 'accepted':
+    // The messages a run appends end no request and issue no call.
     case 'append':
       return [];
   }
@@ -253,17 +253,6 @@ function callWrites(
   // hook outcomes, a compaction's edit, a fork's seed) record no call fact.
   return [];
 }
-
-/** Send `ops` to the store, a bounded request at a time. */
-const append = (store: Store, ops: readonly HistoryWrite[]) =>
-  Effect.forEach(
-    Arr.chunksOf(ops, APPEND_OPS),
-    (chunk) =>
-      request(store, { kind: 'append', ops: chunk }).pipe(
-        Effect.flatMap(failedStep('rows')),
-      ),
-    { discard: true },
-  );
 
 /** The session's history query (`executions` `query`): one read over the
  *  session's display rows and runs as of the call, in a store closed with
@@ -374,7 +363,6 @@ export class HistoryQueryStore implements Context.Service.Shape<
       if (target > store.cursor || runs !== store.runs) {
         yield* this.feed(store, runs, target);
         store.cursor = target;
-        yield* append(store, replaceRuns(runs, store));
         store.runs = runs;
       }
       const reply = yield* request(store, {
@@ -404,48 +392,61 @@ export class HistoryQueryStore implements Context.Service.Shape<
     },
   );
 
-  /** Feed `store` the call facts each of `runs` committed through `target`
-   *  since the last feed, and drop the runs the view no longer holds. */
+  /** Send call facts through `target`, then changes to the runs they name.
+   *  Batch across runs: one request and transaction per batch. */
   private feed(store: Store, runs: SessionView['runs'], target: CommitOrdinal) {
-    return Effect.gen({ self: this }, function* () {
-      for (const id of store.fed.keys()) {
-        if (runs.has(id)) continue;
-        store.fed.delete(id);
-        yield* append(store, [
-          { statement: 'removeTools', params: { run_id: id } },
-          { statement: 'removeModels', params: { run_id: id } },
-        ]);
-      }
-      for (const run of runs.values()) {
-        const fed = store.fed.get(run.id);
-        // A run whose rows do not decode in this build never will: its row
-        // in runs says why its calls are missing, and it is not read again.
-        if (fed !== undefined && 'unreadable' in fed) continue;
-        // An ended run takes no row before its next activation, which
-        // replaces its view.
-        if (fed?.view === run && run.outcome !== null) continue;
-        const after = fed?.seq ?? 0;
-        const rows = yield* this.session.log.history(run.id, after + 1).pipe(
-          Effect.catchIf(
-            (error) => unusableRowsReason(error) !== undefined,
-            (error) =>
-              Effect.logWarning(
-                `History query leaves out the calls of run ${run.id}: ${error.message}`,
-              ).pipe(withLogChannel(CHANNEL), Effect.as(error.message)),
-          ),
-        );
-        if (typeof rows === 'string') {
-          store.fed.set(run.id, { unreadable: rows });
-          continue;
-        }
-        const kept = rows.filter((row) => row.commit <= target);
-        yield* append(
-          store,
-          kept.flatMap((row) => callWrites(store.calls, run.id, row)),
-        );
-        store.fed.set(run.id, { view: run, seq: kept.at(-1)?.seq ?? after });
-      }
-    });
+    const { log } = this.session;
+    const previousPosition = store.calls.last;
+    return Stream.fromIterable(runs.values()).pipe(
+      Stream.mapEffect((run) =>
+        Effect.gen(function* () {
+          const after = store.fed.get(run.id);
+          // A run whose history cannot decode stays listed with the reason.
+          if (typeof after === 'string') return [];
+          // A view change alone adds no rows. An ended run takes no new
+          // rows until its next activation, which replaces its view.
+          if (
+            after !== undefined &&
+            (target === store.cursor ||
+              (run.outcome !== null && store.runs?.get(run.id) === run))
+          )
+            return [];
+          const rows = yield* log.history(run.id, (after ?? 0) + 1).pipe(
+            Effect.catchIf(
+              (error) => unusableRows(error),
+              (error) =>
+                Effect.logWarning(
+                  `History query leaves out the calls of run ${run.id}: ${error.message}`,
+                ).pipe(withLogChannel(CHANNEL), Effect.as(error.message)),
+            ),
+          );
+          if (typeof rows === 'string') {
+            store.fed.set(run.id, rows);
+            return [];
+          }
+          let seq = after ?? 0;
+          const writes: HistoryWrite[] = [];
+          for (const row of rows) {
+            if (row.commit > target) break;
+            seq = row.seq;
+            for (const op of callWrites(store.calls, run.id, row))
+              writes.push(op);
+          }
+          store.fed.set(run.id, seq);
+          return writes;
+        }),
+      ),
+      Stream.flattenIterable,
+      Stream.concat(
+        Stream.fromIterable(runWrites(runs, store, previousPosition)),
+      ),
+      Stream.rechunk(APPEND_OPS),
+      Stream.runForEachArray((ops) =>
+        request(store, { kind: 'append', ops }).pipe(
+          Effect.flatMap(failedStep('rows')),
+        ),
+      ),
+    );
   }
 
   private discard(why: string): Effect.Effect<void> {

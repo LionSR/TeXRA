@@ -29,7 +29,6 @@ import {
   SCRIPT_CALL_STATUS_LABEL,
   scriptCallLook,
   scriptCallSummary,
-  scriptStageSummary,
 } from '@ui/copy/scriptStage';
 import { designTokens } from '@ui/styles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -42,7 +41,7 @@ import { renderActionMenu } from '@ui/wa/actionMenu';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import type {
   ScriptCallView,
-  ScriptStageView,
+  ScriptSectionView,
 } from '@texra-ai/worldline/transcript';
 import type { SessionView, RunId } from '@texra-ai/worldline/schemas';
 
@@ -160,7 +159,7 @@ const scriptStageStyles = css`
 `;
 
 @customElement('script-stage')
-export class ScriptStage extends LitElement {
+class ScriptStage extends LitElement {
   static override styles = [
     designTokens,
     buttonStyles,
@@ -169,7 +168,8 @@ export class ScriptStage extends LitElement {
     scriptStageStyles,
   ];
 
-  @property({ attribute: false }) stage!: ScriptStageView;
+  @property({ attribute: false }) summary!: string;
+  @property({ attribute: false }) sections!: readonly ScriptSectionView[];
   @property({ attribute: false }) view!: SessionView;
   @property({ attribute: false }) surface!: Surface;
 
@@ -285,7 +285,7 @@ export class ScriptStage extends LitElement {
         target === undefined
           ? nothing
           : waIcon(talk ? 'comments' : 'chevron-right', {
-              className: 'row-open',
+              className: talk ? 'row-open' : 'row-open mirror-in-rtl',
               label: talk ? TALK_TO_AGENT : undefined,
             })
       }
@@ -293,13 +293,13 @@ export class ScriptStage extends LitElement {
   }
 
   override render(): TemplateResult {
-    const summary = scriptStageSummary(this.stage);
+    const { summary, sections } = this;
     return html`${
         summary === '' ? nothing : html`<div class="summary">${summary}</div>`
       }
       <div role="list">
         ${repeat(
-          this.stage.sections,
+          sections,
           (section) => section.title,
           (section) =>
             html`${

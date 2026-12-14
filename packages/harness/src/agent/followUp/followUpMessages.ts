@@ -1,24 +1,10 @@
 import { Array as Arr, Order } from 'effect';
 
-import type { FollowUpContent } from '@shared/schemas';
-import { isInstruction } from '@shared/session/runFacts';
 import type { WithBlobs } from '@shared/session/historyTurns';
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import { escapeText } from '@shared/utils/xmlEscape';
 import { formatLocalTime } from '@utils/text/stringUtils';
 import type { InboxItem } from './Inbox';
-
-/** What the run was asked to do, joined from its instructing input. */
-export function userFollowUpInstruction(
-  followUps: readonly FollowUpContent[],
-): string | undefined {
-  const instruction = followUps
-    .filter(isInstruction)
-    .map((followUp) => followUp.text)
-    .join('\n\n')
-    .trim();
-  return instruction || undefined;
-}
 
 /** The `followup.queued` row one send writes, with the blobs its media
  *  brings: its id is the delivery id when the producer gave one, a child's

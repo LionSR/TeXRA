@@ -21,6 +21,7 @@ import { SessionRoots } from '@platform/rootedFs';
 import { Settings } from '@shared/config/settings';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { formatResultCount } from '@utils/text/stringUtils';
+import type { ModelFailure } from '@shared/schemas';
 import type { RunCell } from '@shared/session/runHistory';
 import { turnText } from '@shared/session/runFacts';
 import type { HistoryMessage } from '@shared/session/historyTurns';
@@ -82,7 +83,7 @@ function retainedDeadline(
 /** The message a `/compact` on an idle run wakes it with (`FollowUpReader.next`);
  *  the compaction at that turn's request boundary consumes the request. */
 export const COMPACTION_REQUEST =
-  'The user requested immediate context compaction. Do not start a new task; continue only far enough for the runtime to process any available context compaction, and do not claim that compaction has completed.';
+  'The user requested immediate context compaction. Do not start a new task. Continue only far enough for the runtime to process any available compaction, and do not claim that compaction has completed.';
 
 /** System prompt used for conversation compaction. */
 const COMPACTION_SYSTEM_PROMPT = `Summarize the conversation below. Preserve:
@@ -100,7 +101,7 @@ Write a structured summary with enough context to continue the task. Output only
 const compactionUserPrompt = (kept: number) =>
   kept === 0
     ? 'Summarize the conversation history above now. Follow the compaction instructions exactly and output only the summary.'
-    : `The conversation above opens with ${formatResultCount(kept, 'earlier summary')}, each marked "${COMPACTION_SUMMARY_PREFIX.trim()}". They stay in the conversation as they are: summarize only what comes after them, and do not repeat what they already say. Follow the compaction instructions exactly and output only the summary.`;
+    : `The conversation above opens with ${formatResultCount(kept, 'earlier summary')}, each marked "${COMPACTION_SUMMARY_PREFIX.trim()}". They remain in the conversation unchanged. Summarize only what follows them, and do not repeat what they already cover. Follow the compaction instructions exactly and output only the summary.`;
 
 /** The share of the threshold a threshold summary leaves as written: the
  *  newest messages, which the model goes on reading whole. */
@@ -246,7 +247,7 @@ const compact = Effect.fn('compaction.compact')(function* (
     maxOutputTokens: limit,
     textOnly: true,
   });
-  // A model call like any other, through the run's invoker (gated, priced,
+  // A model call like any other, through the run's invoker (priced,
   // reported; its usage rides the edit that lands it), without the context
   // updates, which the next step renders anew. A limit too small for a
   // manual thinking budget runs without thinking (the model's rule, not
@@ -395,18 +396,16 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
 });
 
 /**
- * After a request the window could not hold: compact once per turn, on the
- * binding now in force (a person's retry inside the turn may have rebound
- * the run), and answer with the state to send again, or null (the turn
- * fails).
+ * After a request the window could not hold (`error`, the failure that ended
+ * the turn): compact once per turn, on the binding now in force, and answer
+ * with the state to send again, or null (the turn fails).
  */
 export const compactAfterOverflow = Effect.fn('compaction.afterOverflow')(
-  function* (cell: RunCell) {
+  function* (cell: RunCell, error: ModelFailure) {
     const state = yield* cell.current;
-    const error = state.invocation?.current.failed?.error;
     if (
       state.overflowCompacted ||
-      error?.source !== 'model' ||
+      error.source !== 'model' ||
       error.kind !== 'context-overflow'
     )
       return null;

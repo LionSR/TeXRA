@@ -97,7 +97,8 @@ import { registerIconLibrary } from '@awesome.me/webawesome/dist/components/icon
 import { html, type TemplateResult } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 
-import { ICON_NAMES, type IconName } from '@ui/wa/iconNames';
+import type { IconName } from '@ui/wa/iconNames';
+import { MAKER_MARKS } from '@ui/wa/makerMarks';
 
 const TEXRA_ICON_LIBRARY = 'texra';
 
@@ -220,9 +221,18 @@ const icons = {
   wrench: faWrench,
   xmark: faXmark,
 } as const satisfies Record<
-  (typeof ICON_NAMES)[number],
+  Exclude<IconName, MakerMarkName>,
   FontAwesomeIconDefinition
 >;
+
+/** The icon names whose artwork is a maker's mark, not Font Awesome's. */
+type MakerMarkName = Extract<IconName, `brand-${string}`>;
+
+/** Each maker's mark by its icon name; a name without artwork, or artwork
+ *  without a name, is a compile error. */
+const MAKER_MARK_BY_NAME: ReadonlyMap<string, string> = new Map(
+  Object.entries(MAKER_MARKS satisfies Record<MakerMarkName, string>),
+);
 
 /** The resolver's lookup: a name it is handed is any string. */
 const ICON_BY_NAME: ReadonlyMap<string, FontAwesomeIconDefinition> = new Map(
@@ -231,9 +241,19 @@ const ICON_BY_NAME: ReadonlyMap<string, FontAwesomeIconDefinition> = new Map(
 
 let isRegistered = false;
 
+function makerMarkSvg(path: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="${path}"/></svg>`;
+}
+
 function texraIconResolver(name: string): string {
   const icon = ICON_BY_NAME.get(name);
-  return icon ? `data:image/svg+xml,${encodeURIComponent(iconSvg(icon))}` : '';
+  const mark = MAKER_MARK_BY_NAME.get(name);
+  const svg = icon
+    ? iconSvg(icon)
+    : mark === undefined
+      ? ''
+      : makerMarkSvg(mark);
+  return svg && `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 export function registerTeXRAWebAwesomeIcons(): void {
@@ -262,9 +282,8 @@ interface WaIconOptions {
 
 // Lit template for <wa-icon>. Decorative icons stay hidden from assistive
 // technology; icon-only controls pass a label as required by Web Awesome.
-// `variant` is fixed: `texraIconResolver` keys on the name alone and the
-// registered set is Font Awesome free-solid, so there is no second variant to
-// resolve.
+// `variant` is fixed: `texraIconResolver` keys on the name alone, so there
+// is no second variant to resolve.
 export function waIcon(
   name: IconName,
   options: WaIconOptions = {},

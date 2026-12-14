@@ -16,13 +16,10 @@ import { type Cause, Effect, Queue, Schema, Scope, Stream } from 'effect';
 import { Ndjson } from 'effect/encoding';
 import * as ChildProcess from 'effect/process/ChildProcess';
 
-import type { CommitOrdinal, RunId } from '@shared/schemas';
-import type { SessionView } from '@shared/session/sessionView';
-
 import {
   HISTORY_SCHEMA_SQL,
   HISTORY_WRITE_SQL,
-  type FedRun,
+  type HistoryProjection,
   type HistoryWrite,
 } from './views';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -169,13 +166,6 @@ const ReplySchema = Schema.Union([
 ]);
 const PROCESS_EXITED = 'The history query process exited.';
 
-/** The positions the store's `tool_calls` rows are inserted at: one per
- *  issued call, so a provider's reused call id never shares one. */
-export interface CallPositions {
-  last: number;
-  readonly byCard: Map<string, number>;
-}
-
 /** One line to the store process: the cases its `handle` switches on. */
 type StoreRequest =
   | {
@@ -194,22 +184,12 @@ type StoreRequest =
     };
 
 /** One open store process and what the session side last fed it. */
-export interface Store {
+export interface Store extends HistoryProjection {
   readonly requests: Queue.Queue<StoreRequest>;
   readonly replies: Queue.Queue<
     typeof ReplySchema.Type,
     Cause.Done | HistoryQueryFailed
   >;
-  /** The commit every fed call fact is at or below. */
-  cursor: CommitOrdinal;
-  /** The view's `runs` the store's `runs` table was last filled from. */
-  runs?: SessionView['runs'];
-  /** Each fed run's view and the `seq` of the last of its rows read, or
-   *  why its calls are missing: its history does not decode here. */
-  readonly fed: Map<RunId, FedRun>;
-  /** The `tool_calls` positions issued so far, and each tool card's: what
-   *  a child's `parent_call_position` reads. */
-  readonly calls: CallPositions;
 }
 
 /** Replaces an effect's failure with a `HistoryQueryFailed` carrying it. */

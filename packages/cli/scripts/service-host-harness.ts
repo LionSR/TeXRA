@@ -14,7 +14,7 @@
 
 import path from 'node:path';
 
-import { Effect, Layer, Option, Predicate, Schema, Stream } from 'effect';
+import { Effect, Layer, Option, Schema, Stream } from 'effect';
 
 import { GlobalValues } from '@texra-ai/worldline/plugins';
 import {
@@ -62,11 +62,10 @@ const approve = (link: ServiceLink) => {
   const [runId, requestId, content] = rest;
   if (runId === undefined || requestId === undefined)
     throw new Error('usage: approve <runId> <requestId> [content]');
-  return link.client.changes.pipe(
-    Stream.filter(Predicate.isNotNull),
+  return link.connections.pipe(
     Stream.runHead,
     Effect.map(Option.getOrThrow),
-    Effect.flatMap((client) =>
+    Effect.flatMap(({ client }) =>
       requestOnService(client, workspace, {
         kind: 'request.decide',
         runId: Schema.decodeUnknownSync(RunIdSchema)(runId),
@@ -104,9 +103,7 @@ await Effect.runPromise(
       );
       if (mode === 'approve') return yield* approve(link);
       yield* Effect.forkScoped(
-        Stream.runForEach(link.client.changes, (client) =>
-          client === null ? Effect.void : say('LINKED'),
-        ),
+        Stream.runForEach(link.connections, () => say('LINKED')),
       );
       yield* attachWindowHost(
         link,

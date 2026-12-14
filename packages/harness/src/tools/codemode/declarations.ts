@@ -203,25 +203,39 @@ export function declarationOf(
   ].join('\n');
 }
 
-/**
- * A tool that is also a script global (`ITool.scriptGlobal`), as a function:
- * its `positional` field first, the rest of its arguments second, under the
- * tool's whole description, which names what it rejects with.
- */
+/** Show a positional call once, preserving each branch's required options. */
 export function globalDeclarationOf(
   definition: ToolDefinition,
   positional: string,
 ): string {
   const schema = inputSchema(definition);
   const root = Predicate.isObject(schema) ? schema : {};
-  const properties = Predicate.isObject(root.properties) ? root.properties : {};
-  const first = typeOf(properties[positional], root, false, '');
-  const member = IDENTIFIER.test(definition.name)
-    ? `tools.${definition.name}`
-    : `tools[${JSON.stringify(definition.name)}]`;
-  const args = `Parameters<typeof ${member}>[0]`;
+  const variants = root.anyOf ?? root.oneOf;
+  const branches = Array.isArray(variants) ? variants : [root];
+  const first = union(
+    branches.map((branch) =>
+      typeOf(branch.properties?.[positional], root, false, ''),
+    ),
+  );
+  const optional = branches.some((branch) =>
+    (branch.required ?? []).every((key: string) => key === positional),
+  );
+  const firstOptional = branches.some((branch) => !branch.required?.length);
+  const args = union(
+    branches.map((branch) =>
+      typeOf(
+        {
+          ...branch,
+          properties: EffectRecord.remove(branch.properties, positional),
+        },
+        root,
+        false,
+        '',
+      ),
+    ),
+  );
   return [
-    ...docComment(definition.description ?? '', ''),
-    `declare function ${definition.name}(${positional}: ${first}, opts?: Omit<${args}, ${JSON.stringify(positional)}>): ReturnType<typeof ${member}>;`,
+    ...docComment(firstSentence(definition.description), ''),
+    `declare function ${definition.name}(${positional}${firstOptional ? '?' : ''}: ${first}, opts${optional ? '?' : ''}: ${args}): Promise<${returnsOf(definition, '')}>;`,
   ].join('\n');
 }

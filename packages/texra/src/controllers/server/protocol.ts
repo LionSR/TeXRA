@@ -5,11 +5,8 @@
  * embeds the engine. Every window is a client of it; the service owns
  * every task it starts.
  *
- * The payloads are the runtime's own wire schemas (the session channel's
- * `Subscribe` and `EventsFrame`, `RuntimeCommand`, `StartRequestSchema`,
- * `AgentConfig`), used as
- * they are; a procedure's error is the error class the handler fails with,
- * which the client receives as that class. The procedures:
+ * The procedures use the runtime's schemas. A client receives the error
+ * class its handler failed with.
  *
  * - `service.hello`: the handshake; a client compares `protocol` (the
  *   digest of the procedure shapes and project store format, {@link PROTOCOL})
@@ -17,9 +14,7 @@
  * - `service.stop`: stop now (`drain: false`), or stop taking new work and
  *   exit once the running tasks end (`drain: true`, the upgrade path).
  * - `tasks.list`: every task in every project this storage root holds.
- * - `task.watch`: a project's session feed (a stream of `EventsFrame`s)
- *   from a cursor, with the transcripts named, the frames the webview
- *   bridge already carries.
+ * - `task.watch`: a project's session feed, one view input per message.
  * - `task.request`: one `RuntimeCommand` (send, approve, stop, fork, a
  *   model switch, a pending tool edit's preview, …).
  * - `task.start` / `task.resume`: launch or continue a task in the service,
@@ -40,7 +35,7 @@
  */
 import { hash } from 'node:crypto';
 
-import { type Effect, Order, Schema, Struct } from 'effect';
+import { Order, Schema, Struct } from 'effect';
 import { Rpc, RpcGroup, RpcSchema } from 'effect/rpc';
 
 import {
@@ -48,16 +43,14 @@ import {
   ResumeRefused,
   RunFailure,
   ToolsRefused,
-  type RunRecords,
 } from '@texra-ai/worldline';
 import {
-  AgentConfigSchema,
   PROJECT_STORE_FORMAT,
-  AssembleTraceResultSchema,
   AgentRunListingEntrySchema,
+  RUN_RECORDS,
+  RunDeletionSchema,
   RunEndSchema,
   RunIdSchema,
-  RunWorkspaceFileSchema,
   OutcomeSchema,
   Rejected,
   RequestErrorSchema,
@@ -65,17 +58,15 @@ import {
   SessionViewSchema,
   StartRequestSchema,
   NonNegativeIntSchema,
-  ExportNodeSchema,
   PositiveIntSchema,
 } from '@texra-ai/worldline/schemas';
 import { RpcServerMessageSchema } from '@texra/shared/rpcOverMessages';
 import { RunStatusKeySchema } from '@texra/shared/session/runStatusKey';
-import { CommitOrdinalSchema } from '@texra-ai/worldline/transcript';
-
 import {
-  EventsFrameSchema,
-  SubscribeSchema,
-} from '@texra/shared/session/sessionFrames';
+  CommitOrdinalSchema,
+  SessionSubscriptionSchema,
+  SessionViewInputSchema,
+} from '@texra-ai/worldline/transcript';
 import { Internal } from '@texra/shared/session/bridgeErrors';
 import { ExpectedFileSchema } from '@texra/controllers/session/projectFileWrite';
 import {
@@ -156,9 +147,10 @@ export const TaskStarted = Schema.Struct({
 
 /** Why the service could not answer about a task for a reason of its own:
  *  it is shutting down, could not open the project, or its store refused a
- *  read (a `task.start`/`task.resume` that reached no run, a watch, a view,
- *  a listing, a deletion, or a run's records). The service shows it nowhere:
- *  the window that asked presents it. */
+ *  read or a write (a `task.start`/`task.resume` that reached no run, a
+ *  watch, a view, a listing, a deletion, a run's records, or the project's
+ *  state). The service shows it nowhere: the window that asked presents
+ *  it. */
 export class TaskFailed extends Schema.TaggedError<TaskFailed>()('TaskFailed', {
   message: Schema.String,
 }) {}
@@ -179,13 +171,6 @@ const TaskResumeFailed = Schema.Union([
   ResumeRefused,
 ]);
 
-/** Why the project's state has no answer: the service could not open the
- *  project, or its store refused the read or the write. */
-export class ProjectStateFailed extends Schema.TaggedError<ProjectStateFailed>()(
-  'ProjectStateFailed',
-  { message: Schema.String },
-) {}
-
 /** State keys' stored values, by key: a key's `value` absent when it is
  *  unset. */
 const StoredStatesSchema = Schema.Record(
@@ -201,33 +186,11 @@ const workspace = Schema.String;
  *  configuration, which the service takes and resolves nothing for. */
 const ServiceStartSchema = StartRequestSchema.members[1];
 
-/**
- * `Session.records(runId)`, one procedure per member named `records.<member>`
- * (`records.readConfig`): what each answers with. A run the store does not
- * hold reads as absent, as it does there.
- */
-export const RUN_RECORDS = Object.freeze({
-  exists: Schema.Boolean,
-  readConfig: Schema.NullOr(AgentConfigSchema),
-  readReport: Schema.NullOr(Schema.String),
-  readRunEnd: Schema.NullOr(RunEndSchema),
-  readWorkspaceFiles: Schema.Array(RunWorkspaceFileSchema),
-  readSkills: Schema.Array(Schema.String),
-  readContinues: Schema.Boolean,
-  /** The run's conversation as every conversation view renders it. */
-  readConversation: Schema.Array(ExportNodeSchema),
-  /** What the HTML transcript export reads: the run's display rows and its
-   *  record (`assembleTrace`), or why it has none. */
-  readTrace: AssembleTraceResultSchema,
-}) satisfies {
-  readonly [K in keyof RunRecords]: Schema.Codec<
-    Effect.Success<RunRecords[K]>,
-    unknown
-  >;
-};
 type RecordMember = keyof typeof RUN_RECORDS;
 const recordPayload = { workspace, runId: RunIdSchema };
-/** The procedure of each member of {@link RUN_RECORDS}. */
+/** `Session.records(runId)`, one procedure per member of
+ *  {@link RUN_RECORDS} named `records.<member>` (`records.readSetup`). A
+ *  run the store does not hold reads as absent, as it does there. */
 export type RecordRpc = {
   readonly [K in RecordMember]: Rpc.Rpc<
     `records.${K}`,
@@ -260,8 +223,8 @@ export const TexraRpcs = RpcGroup.make(
   }),
   Rpc.make('task.watch', {
     // `workspace` names the project.
-    payload: { workspace, subscribe: SubscribeSchema },
-    success: EventsFrameSchema,
+    payload: { workspace, subscribe: SessionSubscriptionSchema },
+    success: SessionViewInputSchema,
     error: TaskFailed,
     stream: true,
   }),
@@ -321,13 +284,7 @@ export const TexraRpcs = RpcGroup.make(
       workspace,
       target: Schema.Union([RunIdSchema, Schema.Literal('all')]),
     },
-    success: Schema.Struct({
-      deleted: Schema.Array(RunIdSchema),
-      active: Schema.Array(RunIdSchema),
-      failed: Schema.Array(
-        Schema.Struct({ runId: RunIdSchema, error: RequestErrorSchema }),
-      ),
-    }),
+    success: RunDeletionSchema,
     error: TaskFailed,
   }),
   ...RECORD_RPCS,
@@ -344,7 +301,7 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('state.get', {
     payload: { workspace, keys: Schema.Array(Schema.String) },
     success: StoredStatesSchema,
-    error: ProjectStateFailed,
+    error: TaskFailed,
   }),
   /** Store `next` under keys of the project's state store in one step (an
    *  absent value clears its key); with `ifCurrent`, only while the stored
@@ -356,7 +313,7 @@ export const TexraRpcs = RpcGroup.make(
       ifCurrent: Schema.NullOr(StoredStatesSchema),
     },
     success: Schema.Boolean,
-    error: ProjectStateFailed,
+    error: TaskFailed,
   }),
   /** `writeFileIfUnchanged` in the service: write the file at the absolute
    *  `path` while it is as `expected`. Answers whether it was written. The

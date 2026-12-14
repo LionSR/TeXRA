@@ -37,8 +37,8 @@ export class SubscriptionsTab extends TexraSignalElement {
     `,
   ];
 
-  // The coding plans' usage meters on the provider rows above read this
-  // request's snapshots.
+  // The coding plans' usage meters on the provider rows above, and each
+  // subscription account's below, read this request's snapshots.
   override connectedCallback(): void {
     super.connectedCallback();
     postToHost({
@@ -48,13 +48,14 @@ export class SubscriptionsTab extends TexraSignalElement {
   }
 
   override render(): TemplateResult {
-    const auth = hostState.get().subscriptionAuth;
+    const { subscriptionAuth: auth, subscriptionUsage: usage } =
+      hostState.get();
     return html`
       <div class="subscriptions-container">
         ${renderSettingsSectionHeading({
           title: 'Subscriptions',
           description:
-            'Use a ChatGPT or Grok plan instead of an API key. Usage refreshes when this page opens.',
+            'Run models on a ChatGPT or Grok plan you already pay for. Usage refreshes when this page opens.',
           icon: 'gem',
           actions: renderLabeledActionButton({
             icon: ACTION_ICON.refresh,
@@ -72,6 +73,7 @@ export class SubscriptionsTab extends TexraSignalElement {
             html`<subscription-section
               .provider=${SUBSCRIPTION_SECTIONS[provider]}
               .auth=${auth?.[provider]}
+              .usage=${usage}
             ></subscription-section>`,
         )}
       </div>

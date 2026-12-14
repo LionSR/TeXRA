@@ -65,8 +65,8 @@ import { ONBOARDING_CARD_TITLE, ONBOARDING_WAYS } from '@ui/copy/onboarding';
 import { makeInlineCriticism } from '@frontend/latex/inlineCriticism';
 import { makeInlineComments } from '@frontend/comments/inlineComments';
 import { createVsCodeLogSink } from '@frontend/vscode/vscodeLogSink';
-import { telemetryNoticeIfDue } from '@telemetry/telemetryNotice';
-import { HostTelemetrySwitch } from '@telemetry/UsageLogService';
+import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
+import { HostTelemetrySwitch } from '@texra/telemetry/UsageLogService';
 import { defaultNodeStorageRoot } from '@texra/platform/defaults/nodeStorage';
 import {
   commandCatalogById,

@@ -5,8 +5,8 @@ import { describe, expect, vi } from 'vitest';
 import {
   cloneOverleafProject,
   type OverleafCloneWorkflowPorts,
-} from '@latex/overleafClone';
-import { type OverleafRemote } from '@latex/overleafProject';
+} from '@texra/latex/overleafClone';
+import { type OverleafRemote } from '@texra/latex/overleafProject';
 
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 
@@ -22,6 +22,7 @@ function createPorts(): OverleafCloneWorkflowPorts {
       get: vi.fn(() => Effect.succeed('olp_saved')),
       delete: vi.fn(() => Effect.void),
       set: vi.fn(() => Effect.void),
+      listStoredKeys: () => Effect.succeed([]),
     },
     promptToken: vi.fn(() => Effect.succeed<string | null>(null)),
     showProgress: (clone) => clone,

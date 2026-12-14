@@ -39,6 +39,7 @@ ruling and argues against it explicitly.
 | Run-to-run messaging, subagent reports                                  | [session messaging](./implemented/architecture/2026-09-25-session-messaging.md)                                                      |
 | Child-run concurrency                                                   | [child run concurrency budget](./implemented/architecture/2026-08-15-child-run-concurrency-budget.md)                                |
 | Subscriptions: a plan is a credential                                   | [a subscription is a credential](./proposed/feature/2026-11-17-subscriptions-as-credentials.md)                                      |
+| Subscriptions: several accounts per plan, switching                     | [several accounts per subscription](./implemented/feature/2026-12-14-subscription-accounts.md)                                       |
 | Claude plan as a model route (gated)                                    | [Claude Agent model route](./proposed/feature/2026-10-31-claude-agent-model-route.md)                                                |
 | GitHub Copilot (removed; options parked)                                | [Copilot possibilities](./proposed/feature/2026-10-26-copilot-possibilities.md)                                                      |
 | `packages/llm`                                                          | [`packages/llm/README.md`](../../packages/llm/README.md)                                                                             |

@@ -9,7 +9,7 @@ import {
   APPROVAL_POLICY_DEFAULT,
   type ApprovalPolicy,
   type RunId,
-  type RunView,
+  type RunSetup,
 } from '@texra-ai/worldline/schemas';
 import { IS_WINDOWS } from '@texra-ai/worldline/node';
 import type { CliOutputFormat } from '@texra/shared/cliOutputFormat';
@@ -97,9 +97,9 @@ export function formatResumeCommand(
 export function oneShotResumeNotice(
   invocation: ResumeInvocation,
   runId: RunId,
-  run: Pick<RunView, 'takesFollowUps' | 'outcome'> | undefined,
+  run: RunSetup,
   approvalPolicy: ApprovalPolicy | undefined,
 ): string | undefined {
-  if (run?.takesFollowUps !== false || run.outcome === null) return undefined;
+  if (run.takesFollowUps || run.outcome === null) return undefined;
   return `Task ${runId} is a one-shot task and cannot accept follow-up messages. View it with \`${taskCommand(invocation, `history show ${runId}`)}\`, or fork it with \`${formatResumeCommand(invocation, runId, { approvalPolicy, fork: true })}\`.`;
 }

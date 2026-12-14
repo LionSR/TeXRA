@@ -51,7 +51,7 @@ const ViewActionSchema = Schema.Struct({
 
   view_range: optionalInput(
     LineRangeSchema,
-    'Line range for paginating file and background-command output. Conversation pagination uses offset and limit.',
+    'Line range [start, end] for paginating file and background-command output. Use offset and limit for conversation pagination.',
   ),
 
   /** Zero-based offset for list or conversation pagination. */
@@ -119,7 +119,7 @@ const SendActionSchema = Schema.Struct({
   path: PathFieldSchema,
   action: Schema.Literal('send').annotate({
     description:
-      "Put a message on another run's input. It is read when that run finishes its current turn; a one-shot run takes none. A reply, if any, arrives as your own follow-up.",
+      'Send a message to another run. The target reads it after its current turn, and any reply arrives as your own follow-up. One-shot runs do not accept messages.',
   }),
   message: Schema.NonEmptyString.annotate({
     description: 'The message for the run.',

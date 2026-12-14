@@ -41,13 +41,13 @@ import { resolveLatexFormatter } from './formatter/texFormatter';
 
 // Cover the entire request, including body streaming, while allowing large
 // tarballs to complete on a slow link.
-const DOWNLOAD_TIMEOUT_MS = 120_000; // 2 min
+const DOWNLOAD_TIMEOUT = Duration.minutes(2);
 
 /** Retries after the first download attempt. */
 const DOWNLOAD_RETRIES = 2;
 
 /** How long a tar extraction may run before it is abandoned. */
-const EXTRACT_TIMEOUT_MS = 30_000;
+const EXTRACT_TIMEOUT = Duration.seconds(30);
 
 /**
  * A source-download failure that ends the retry loop immediately — a 404 or
@@ -237,7 +237,7 @@ function downloadFileOnce(
     return Effect.fail(
       new ArxivSourceTransientError({
         message: timedOut
-          ? `Download timed out after ${DOWNLOAD_TIMEOUT_MS} ms`
+          ? `Download timed out after ${Duration.format(DOWNLOAD_TIMEOUT)}`
           : cause.message,
         cause: timedOut ? undefined : cause,
       }),
@@ -268,7 +268,7 @@ function downloadFileOnce(
     // One deadline spans the headers and the body. Closing the scope closes
     // the file handle, then aborts the request.
     Effect.scoped,
-    Effect.timeout(DOWNLOAD_TIMEOUT_MS),
+    Effect.timeout(DOWNLOAD_TIMEOUT),
     Effect.catchTags({
       HttpClientError: downloadError,
       TimeoutError: downloadError,
@@ -355,7 +355,7 @@ const extractTarFile = Effect.fn('arxivProcessor.extractTarFile')(function* (
     }),
   );
   yield* extract.pipe(
-    Effect.timeout(EXTRACT_TIMEOUT_MS),
+    Effect.timeout(EXTRACT_TIMEOUT),
     Effect.catch((cause) => {
       const error = Cause.isTimeoutError(cause)
         ? 'Extraction timed out'

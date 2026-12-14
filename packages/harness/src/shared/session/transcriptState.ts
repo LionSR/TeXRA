@@ -18,6 +18,7 @@ import type { RunLabels } from '@shared/tools/executionsDisplay';
 import type { ToolRowModelContext } from '@shared/transcript/toolRowModel';
 import {
   compactionActivityRow,
+  isFinishedTool,
   type StreamingTextRow,
   type TranscriptRow,
   type TranscriptRowBase,
@@ -40,7 +41,7 @@ import type { TranscriptView } from './sessionView';
 /** The current state of one row id (a text stream, a tool card or a log
  *  row): what a later event for the same id updates, and what `paint` turns
  *  into the row. A stream is open while `running`, a card while its `log`
- *  status is in progress; nothing else records either. */
+ *  status is in progress. */
 export type RowState =
   | {
       readonly kind: 'text';
@@ -71,6 +72,11 @@ export type RowState =
 export interface TranscriptIndexes {
   /** Row position by row id. */
   readonly rowIndex: Map<string, number>;
+  /** Last position by kind for activity and headlines. Absent until the
+   *  first such row, -1 if a replacement left none of that kind. */
+  readonly last: Partial<Record<TranscriptRow['kind'], number>>;
+  /** Completed or failed tool rows, including calls cut short by the run. */
+  toolCalls: number;
   /** Stage position by stage id. */
   readonly stageIndex: Map<string, number>;
   /** The compaction projection's working state. */
@@ -93,15 +99,14 @@ export interface TranscriptIndexes {
   /** The `seq` of the run's newest wait (a `run.position` at `waiting`):
    *  the point a user message that follows forks at. */
   lastWait: number | null;
-  /** A user message has been taken: a wait before the first one (a fork's
-   *  seed) cuts before nothing. */
-  seenUserMessage: boolean;
 }
 
 /** A fresh run's working state. */
 export function emptyTranscriptIndexes(): TranscriptIndexes {
   return {
     rowIndex: new Map(),
+    last: {},
+    toolCalls: 0,
     stageIndex: new Map(),
     compactionState: {
       blocks: [],
@@ -115,7 +120,6 @@ export function emptyTranscriptIndexes(): TranscriptIndexes {
     closed: false,
     live: new Map(),
     lastWait: null,
-    seenUserMessage: false,
   };
 }
 
@@ -186,10 +190,22 @@ export function upsertRow(
   row: TranscriptRow,
 ): void {
   const rows = writableArray(work, transcript, 'rows');
-  const { rowIndex } = work.ix;
+  const { ix } = work;
+  const { rowIndex, last } = ix;
+  // A retry can reopen a finished card. Count what the replacement adds
+  // and subtract what it replaced, even on a repeated close.
+  if (isFinishedTool(row)) ix.toolCalls += 1;
   const at = rowIndex.get(row.id);
   if (at !== undefined) {
+    const previous = rows[at];
+    if (isFinishedTool(previous)) ix.toolCalls -= 1;
     rows[at] = row;
+    if (previous.kind !== row.kind) {
+      last[previous.kind] = rows.findLastIndex(
+        (other) => other.kind === previous.kind,
+      );
+      last[row.kind] = Math.max(last[row.kind] ?? -1, at);
+    }
     return;
   }
   // Rows order by their slot's first appearance, a tie (a compaction row
@@ -198,13 +214,11 @@ export function upsertRow(
     (candidate.seqNo - row.seqNo || candidate.timestamp - row.timestamp) > 0;
   let position = rows.length;
   while (position > 0 && after(rows[position - 1])) position -= 1;
-  if (position === rows.length) {
-    rowIndex.set(row.id, rows.length);
-    rows.push(row);
-    return;
-  }
   rows.splice(position, 0, row);
-  for (let i = position; i < rows.length; i += 1) rowIndex.set(rows[i].id, i);
+  for (let i = position; i < rows.length; i += 1) {
+    rowIndex.set(rows[i].id, i);
+    last[rows[i].kind] = i;
+  }
 }
 
 export function upsertCompactionRows(
@@ -258,19 +272,21 @@ export function markFinal(ix: TranscriptIndexes, base: TranscriptRowBase) {
     : base;
 }
 
+/** Whether `slot` still takes live text: a running stream, or a card whose
+ *  call is in progress. */
+export function takesLiveText(
+  slot: RowState | undefined,
+): slot is Exclude<RowState, { kind: 'log' }> {
+  return (
+    (slot?.kind === 'text' && slot.running) ||
+    (slot?.kind === 'tool' && slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS)
+  );
+}
+
 export function write(d: TranscriptUpdate, slot: RowState): void {
   d.ix.slots.set(slot.base.id, slot);
   d.written.push(slot);
   d.touched = true;
-}
-
-/** Whether the slot's row still takes live text: a stream while it runs,
- *  or a card in progress. A row that finalized takes none, so a late chunk
- *  cannot reopen it. */
-export function takesLiveText(slot: RowState): boolean {
-  return slot.kind === 'text'
-    ? slot.running
-    : slot.kind === 'tool' && slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS;
 }
 
 /** The row a slot paints, over the live text held for it: a stream's text
@@ -312,7 +328,7 @@ export function slotRow(
 export function paint(d: TranscriptUpdate, slot: RowState): void {
   const { ix, next } = d;
   const id = slot.base.id;
-  const takesLive = takesLiveText(slot);
+  const takesLive = takesLiveText(ix.slots.get(id));
   // One holder of a row's live text, `live`, whichever arrives first: chunks
   // extend it, and a stream applied before any chunk seeds it with the text
   // it carried, so the chunk re-delivering that text from offset zero ends

@@ -151,7 +151,7 @@ const program = Effect.gen(function* () {
 
   // 1. The run recorded what it is, and the model was told and offered
   // exactly what the first run was.
-  const config = yield* session.records(run.runId).readConfig;
+  const config = (yield* session.records(run.runId).readSetup)?.config;
   const second = shape(requests[1]);
   if (
     config?.label !== RUN.label ||

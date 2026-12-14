@@ -18,12 +18,12 @@ import {
   type Plugin,
   AppSignals,
   emitAppSignal,
-  type PlatformSecrets,
   Secrets,
   type ITool,
   type ConfigProvider,
   ToolCatalog,
 } from '@texra-ai/worldline/plugins';
+import type { CredentialStore } from '@texra-ai/llm';
 import { ToolAvailability } from '@texra-ai/worldline/host';
 import { noHttpClientLayer } from '@test/support/fetchTestUtils';
 import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
@@ -60,7 +60,7 @@ const secretsLayer = Secrets.layer(
     set: unreadSecret,
     delete: unreadSecret,
     listStoredKeys: unreadSecret,
-  } satisfies PlatformSecrets,
+  } satisfies CredentialStore,
   HARNESS_APP.client,
 );
 

@@ -21,7 +21,6 @@ export const ModelAvailabilityFieldsSchema = Schema.Struct({
   availability: ModelAvailabilityKindSchema,
   /** Why it cannot run now, worded as a run would fail; absent when it can. */
   unavailableReason: Schema.optional(Schema.String),
-  /** The subscription paying for the next request; absent means own keys. */
   usageRoute: Schema.optional(DeclinableUsageRouteSchema),
   /** Effective request route for a model that can use multiple backends. */
   routeLabel: Schema.optional(Schema.String),

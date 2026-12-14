@@ -9,8 +9,7 @@
  */
 import { Config, Effect, Option, Result, Schema } from 'effect';
 
-/** Which member of a store failed: this port's, or `listStoredKeys` of a
- *  host's store that also lists its keys. */
+/** Which member of a store failed. */
 const SecretsOperationSchema = Schema.Literals([
   'get',
   'set',
@@ -46,6 +45,8 @@ export interface CredentialStore {
   get(name: string): Effect.Effect<string | undefined, SecretsFailed>;
   set(name: string, value: string): Effect.Effect<void, SecretsFailed>;
   delete(name: string): Effect.Effect<void, SecretsFailed>;
+  /** The names of the persisted secrets, without their values. */
+  listStoredKeys(): Effect.Effect<readonly string[], SecretsFailed>;
 }
 
 /**

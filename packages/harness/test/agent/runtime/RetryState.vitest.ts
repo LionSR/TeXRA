@@ -1,11 +1,9 @@
 /**
- * The invoker's two owners of retry, over the run history.
+ * The invoker's retries, over the run history.
  *
- * Automatic resends are route-scoped: llm's `ModelError` verdict decides
- * whether an attempt repeats at all, and `routePolicies` what the process's
- * recovery gate is told about the wire route. Past the budget a person decides, durably: a
- * `failed` row that asks, its `request.opened`, and a decision that is a
- * retry, a denial (failed, never cancelled — #7331) or a cancellation.
+ * llm's `ModelError` verdict decides whether an attempt repeats at all, and
+ * each call counts its own backoff. Past the budget the turn fails; the
+ * attempts and their failures are never written to the run.
  */
 
 // Third-party imports
@@ -43,14 +41,9 @@ import {
   RunHistory,
   type RunCell,
   SessionLog,
-  SessionViewAccess,
 } from '@shared/session/runHistory';
 import { freshRunState } from '@shared/session/runState';
-import {
-  publishTestRows,
-  setTestApprovalPolicy,
-  seedRows,
-} from '@test/support/sessionTestUtils';
+import { publishTestRows, seedRows } from '@test/support/sessionTestUtils';
 import {
   agentRunTestLayer,
   scriptedInvokerLayer,
@@ -70,12 +63,10 @@ import {
   SessionGraph,
 } from '@test/support/testKernel';
 
-// Local file imports
-import { autoDecideRequests } from '@test/agent/progressTestUtils';
 import type { BoundModel } from '@texra-ai/worldline/plugins';
 
-/** A draw at the middle of [0, 1): the gate's ±20 % jitter scales by exactly
- *  1, so a cooled route waits out its exact backoff (1 s, doubling). */
+/** A draw at the middle of [0, 1): the backoff's ±20 % jitter scales by
+ *  exactly 1, so a resend waits its exact backoff (1 s, doubling). */
 const MIDPOINT_RANDOM: Random.Random = {
   nextDoubleUnsafe: () => 0.5,
   nextIntUnsafe: () => 0,
@@ -185,102 +176,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     it.layer(Layer.merge(FakeHost.layer({}), TestClock.layer()), {
       buildPerTest: true,
     })((it) => {
-      // The binding's budget bounds the automatic batch; the human gate opens
-      // only once it is spent. The authorized attempt waits out the cooldown
-      // the failed attempt opened on its route.
-      it.effect('admits a manual retry through a durable approval', () =>
-        Effect.gen(function* () {
-          const session = yield* isolatedTestSession();
-          const requests = yield* autoDecideRequests(session, () => ({
-            action: 'retry',
-          }));
-          const stub = scriptedModel([
-            httpError('temporary provider failure', 503),
-            textTurn('recovered'),
-          ]);
-          const waits = yield* observedWaits;
-
-          const kit = yield* openRun(session, stub.model, {
-            automaticRetries: 0,
-          });
-          const { runId } = kit;
-          const invocation = yield* Effect.forkChild(
-            invokeOn(kit, waits.clock),
-          );
-          expect(yield* waits.next).toBe(1000);
-          expect(stub.attempts()).toBe(1);
-          yield* TestClock.adjust(1000);
-          const outcome = yield* Fiber.join(invocation);
-          expect(outcome.kind).toBe('response');
-          expect(stub.attempts()).toBe(2);
-          // The request the run opened carries the retry payload every surface
-          // answers from.
-          expect(requests.opened).toHaveLength(1);
-          expect(requests.opened[0]).toMatchObject({
-            aggregateId: runId,
-            payload: {
-              kind: 'retry',
-              data: expect.objectContaining({ model: 'test-model' }),
-            },
-          });
-          // The response the answer admitted closes the invocation: a resumed
-          // run cannot spend the answer a second time.
-          if (outcome.kind === 'response') {
-            expect(outcome.state.invocation).toBeNull();
-          }
-          // The response retires the failure the gate recorded in its own
-          // batch: a crash before the loop's next snapshot resumes a recovered
-          // run, not one that re-reads the stale error and finishes FAILED.
-          expect(
-            (yield* Context.get(session, RunHistory).load(runId))?.lastError,
-          ).toBeNull();
-          // The decision neither blocks nor ends the run: the phase the fold
-          // reports is still running.
-          expect(
-            Context.get(session, SessionViewAccess).run(runId)?.position,
-          ).toBe('running');
-        }),
-      );
-
-      // A denial does not retry and — crucially — is NOT a user cancel, so
-      // the run resumes to RUNNING to let the failure terminalize (#7331); a
-      // cancelled zero-output run would report COMPLETED. The session's
-      // policy makes it, in the batch that opens the request: no surface
-      // answers.
-      it.effect(
-        'classifies a policy retry denial as failed, not cancelled',
-        () =>
-          Effect.gen(function* () {
-            const session = yield* isolatedTestSession();
-            yield* setTestApprovalPolicy('yolo');
-            const stub = scriptedModel([
-              new ModelError({
-                kind: 'transport',
-                message: 'stream dropped before first token',
-              }),
-            ]);
-
-            const kit = yield* openRun(session, stub.model, {
-              automaticRetries: 0,
-            });
-            const outcome = yield* invokeOn(kit);
-
-            expect(outcome.kind).toBe('failed');
-            // The failure opened a retry request, so the policy's denial is
-            // what ended the invocation, not a stop that never asked.
-            const failed = (yield* modelMessages(session, kit.runId)).find(
-              (payload) => payload.kind === 'failed',
-            );
-            expect(failed?.kind === 'failed' && failed.next.kind).toBe('ask');
-            // A denial is not a cancel: the run stays running so the failure
-            // can terminalize (#7331).
-            expect(
-              Context.get(session, SessionViewAccess).run(kit.runId)?.position,
-            ).toBe('running');
-            expect(stub.attempts()).toBe(1);
-          }),
-      );
-
       // Failure mode (#14259): media added since the last counted response
       // estimated 0 tokens, so a PDF the window cannot hold was sent, and
       // billed, for the provider to refuse.
@@ -316,14 +211,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       );
 
       // Each automatic resend waits out the route's cooldown, which doubles
-      // per failure; the budget spent, the run asks.
+      // per failure; the budget spent, the turn fails, and no attempt or
+      // failure is left on the run for a resume to read.
       it.effect('stops automatic attempts at the configured limit', () =>
         Effect.gen(function* () {
           const session = yield* isolatedTestSession();
-          const requests = yield* autoDecideRequests(session, () => ({
-            action: 'deny',
-            reason: 'Denied by the approval policy.',
-          }));
           const stub = scriptedModel([httpError('busy', 503)]);
           const waits = yield* observedWaits;
 
@@ -337,15 +229,21 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             expect(yield* waits.next).toBe(backoff);
             yield* TestClock.adjust(backoff);
           }
-          yield* Fiber.join(invocation);
+          const outcome = yield* Fiber.join(invocation);
 
           expect(stub.attempts()).toBe(4);
-          expect(requests.opened).toHaveLength(1);
+          expect(outcome).toMatchObject({
+            kind: 'failed',
+            error: { source: 'model', message: 'busy' },
+          });
+          expect(
+            (yield* modelMessages(session, kit.runId)).map(({ kind }) => kind),
+          ).toEqual(['append']);
         }),
       );
 
       // Failure modes: a user stop leaves the remote job billing; a
-      // cancelled operation is re-observed on resume; a process that exits
+      // retired operation is re-observed on resume; a process that exits
       // (an interrupt with no stop asked) cancels work a resume should pick
       // back up.
       it.effect(
@@ -432,18 +330,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             });
 
             const user = yield* scenario('user');
-            expect(user.stopped).toEqual([
-              'append',
-              'attempt',
-              'accepted',
-              'cancelled',
-            ]);
+            expect(user.stopped).toEqual(['append', 'accepted', 'retired']);
             // The resume submits anew instead of observing the cancelled work.
             expect(user.calls).toEqual({ submit: 2, observe: 1, cancel: 1 });
             expect(user.resumed.kind).toBe('response');
 
             const exited = yield* scenario(null);
-            expect(exited.stopped).toEqual(['append', 'attempt', 'accepted']);
+            expect(exited.stopped).toEqual(['append', 'accepted']);
             // The resume observes the operation the exit left running.
             expect(exited.calls).toEqual({
               submit: 1,

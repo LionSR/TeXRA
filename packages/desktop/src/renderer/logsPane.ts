@@ -93,8 +93,6 @@ interface LogsPaneController {
   applySnapshot(message: DesktopSetLogMessage): void;
   /** Starts or stops polling as the singleton Logs tab gains or loses focus. */
   setActive(active: boolean): void;
-  /** Re-render the viewer template with the current state (used during recovery). */
-  rerenderViewer(): void;
 }
 
 /** Effect's level names as the rows this viewer paints. */
@@ -301,5 +299,5 @@ export function createLogsPane(): LogsPaneController {
   }
 
   rerenderViewer();
-  return { element: container, applySnapshot, setActive, rerenderViewer };
+  return { element: container, applySnapshot, setActive };
 }

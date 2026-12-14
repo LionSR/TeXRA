@@ -10,7 +10,6 @@ import {
   takesLiveText,
   upsertCompactionRows,
   upsertRow,
-  type TranscriptIndexes,
   type TranscriptDraft,
   type TranscriptWork,
 } from './transcriptState';
@@ -36,7 +35,7 @@ const HELD: LiveTextOutcome = Object.freeze({ outcome: 'held' });
  * redelivery in any order is a no-op and a `from: 0` chunk replaces the row.
  * The row is painted anew from its slot and the text held, as its own event
  * paints it. Durable text wins: a row whose finalizing event has been
- * applied takes no chunk (`takesLiveText`).
+ * applied takes no chunk.
  */
 export function applyLiveText(
   transcript: TranscriptView,
@@ -45,7 +44,7 @@ export function applyLiveText(
 ): LiveTextOutcome {
   const { ix } = work;
   const slot = ix.slots.get(chunk.rowId);
-  if (slot !== undefined && !takesLiveText(slot)) return IGNORED;
+  if (slot && !takesLiveText(slot)) return IGNORED;
   const held = ix.live.get(chunk.rowId) ?? '';
   if (chunk.to <= held.length) return IGNORED;
   if (chunk.from > held.length) {
@@ -62,11 +61,6 @@ export function applyLiveText(
   const next: TranscriptDraft = { ...transcript };
   upsertRow(work, next, row);
   return { outcome: 'repainted', transcript: next };
-}
-
-/** Drop the live text held for a run's rows: the run ended. */
-export function clearLiveText(ix: TranscriptIndexes): void {
-  ix.live.clear();
 }
 
 // ---------------------------------------------------------------------------

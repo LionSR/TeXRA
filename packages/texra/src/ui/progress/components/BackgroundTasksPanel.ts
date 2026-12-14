@@ -1,23 +1,11 @@
 /**
- * The dispatch card: what a run has fanned out, in its
- * conversation prelude. A `<wa-details>` headed by the counts of what it
- * lists, each kind by its noun ("3 agents, 4 commands in the background"),
- * with how many of them still run as a badge and "since <time>" from the
- * earliest child still running (the session view clears `runStartedAt` when
- * a run ends, so a finished fan-out carries no since), one row per
- * dispatched child run (`dispatchedChildren`: a script's calls are listed by
- * its stage; nested children indented under theirs). Every row is a
- * child of the session view: label, status, tone, latest line, and clock
- * facts come from `view.runs`; the host paints the glyph and the time. The
- * card's open state is the surface's (`RunSurface.disclosures`, key
- * {@link DISPATCH_GROUP_KEY}); a toggle goes out as a `group` action.
- * Selecting a row is the navigation.
+ * Show dispatched runs and their outcomes. Calls inside a script appear
+ * in that script's stage, so the counts cover only the rows listed here.
  */
 
 // Third-party imports
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { classMap } from 'lit/directives/class-map.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
@@ -27,11 +15,7 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports
-import {
-  rollupOf,
-  type RunId,
-  formatCompactDuration,
-} from '@texra-ai/worldline/schemas';
+import { rollupOf, formatCompactDuration } from '@texra-ai/worldline/schemas';
 import { dispatchedChildren } from '@texra-ai/worldline/transcript';
 import type { Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
@@ -53,7 +37,7 @@ import {
 import { statusMark } from '@ui/wa/statusIcons';
 import { toneVariant } from '@ui/wa/waVariant';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-import { dispatchSummary, nestedCountsLabel } from '@ui/copy/nestedRuns';
+import { dispatchSummary } from '@ui/copy/nestedRuns';
 import { relativeTimestamp, TIME_OF_DAY } from '../formatters/timestampUtils';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
@@ -86,6 +70,7 @@ export class BackgroundTasksPanel extends TexraElement {
 
       .dispatch-summary {
         display: inline-flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--wa-space-2xs);
         min-width: 0;
@@ -168,14 +153,9 @@ export class BackgroundTasksPanel extends TexraElement {
         flex-shrink: 0;
         ${captionDeclarations}
       }
-      :dir(rtl) .task-chevron {
-        transform: scaleX(-1);
-      }
     `,
   ];
 
-  /** The dispatching run: the children it dispatched are the rows
-   *  (`dispatchedChildren`: a script's calls live in its stage). */
   @property({ attribute: false }) run!: RunView;
   @property({ attribute: false }) view!: SessionView;
   /** The card's open state lives here (`groups`, key `dispatch`). */
@@ -184,50 +164,34 @@ export class BackgroundTasksPanel extends TexraElement {
   /** The clock a running row's elapsed time ticks on. */
   private readonly _ticker = new TickerController(this, 1000);
 
-  private childrenOf(run: RunView): RunView[] {
-    return dispatchedChildren(run, this.view);
-  }
-
-  /** Every run the card lists, nested ones included: its running badge,
-   *  its counts and its since time read this one set, so a listed child
-   *  that finishes while a listed grandchild runs leaves the badge lit and
-   *  the time standing, and a script's children (listed by its stage) count
-   *  nowhere here. */
-  private listedUnder(runs: readonly RunView[]): RunView[] {
-    return runs.flatMap((child) => [
-      child,
-      ...this.listedUnder(this.childrenOf(child)),
-    ]);
-  }
-
-  /** The card's counts over the tree it lists. */
-  private listedRollup(runs: readonly RunView[]): RunView['rollup'] {
-    return rollupOf(runs, (child) => this.listedRollup(this.childrenOf(child)));
-  }
-
   override render(): TemplateResult | typeof nothing {
     const run = this.run;
-    const children = this.childrenOf(run);
+    const children = dispatchedChildren(run, this.view);
     if (children.length === 0) return nothing;
+    const open =
+      this.surface.runs.get(run.id)?.disclosures.get(DISPATCH_GROUP_KEY) !==
+      false;
 
-    // Over the children this card lists, not every descendant the run's
-    // own `rollup` counts: a script's calls are its stage's.
-    const listed = this.listedUnder(children);
-    const rollup = this.listedRollup(children);
-    // A listed run's `approval` bubbles up from anything under it, its
-    // script's calls included: the row to open is the listed one.
+    // A descendant can still be running after its parent finishes.
+    const rows: { child: RunView; depth: number }[] = [];
+    const outcomes = { completed: 0, failed: 0, cancelled: 0 };
+    let since = Infinity;
+    const visit = (
+      runs: readonly RunView[],
+      depth: number,
+    ): RunView['rollup'] =>
+      rollupOf(runs, (child) => {
+        if (open) rows.push({ child, depth });
+        if (child.outcome !== null) outcomes[child.outcome] += 1;
+        if (child.runStartedAt !== null)
+          since = Math.min(since, child.runStartedAt);
+        return visit(dispatchedChildren(child, this.view), depth + 1);
+      });
+    const rollup = visit(children, 0);
+    // Approval bubbles through a script's calls to the child to open.
     const approval = children.some((child) => child.approval !== 'none');
-    // When the fan-out began: the earliest descendant still running, over
-    // the set `rollup.running` counts. The session view clears `runStartedAt` on a
-    // terminal status, so a finished fan-out has no start to name and the
-    // line drops.
-    const starts = listed.flatMap(
-      (descendant) => descendant.runStartedAt ?? [],
-    );
-    const since = starts.length > 0 ? Math.min(...starts) : null;
-    const counts = nestedCountsLabel(rollup.kinds);
     const summary = html`${waIcon('diagram-project')}
-    ${dispatchSummary(counts)}${
+    ${dispatchSummary(rollup.kinds, outcomes)}${
       rollup.running > 0
         ? html`<wa-badge variant=${toneVariant(RUNNING.tone)} pill
             >${sectionCountLabel('running', String(rollup.running))}</wa-badge
@@ -244,16 +208,12 @@ export class BackgroundTasksPanel extends TexraElement {
           >`
         : nothing
     }${
-      since === null
+      since === Infinity
         ? nothing
         : html`<span class="dispatch-since"
             >since ${TIME_OF_DAY.format(new Date(since))}</span
           >`
     }`;
-    const open =
-      this.surface.runs.get(run.id)?.disclosures.get(DISPATCH_GROUP_KEY) !==
-      false;
-
     return html`
       <wa-details
         class="dispatch"
@@ -262,9 +222,17 @@ export class BackgroundTasksPanel extends TexraElement {
         @wa-hide=${this.handleToggle}
       >
         <span slot="summary" class="dispatch-summary">${summary}</span>
-        <div class="task-list" role="list">
-          ${this.renderChildren(children, 0)}
-        </div>
+        ${
+          open
+            ? html`<div class="task-list" role="list">
+                ${repeat(
+                  rows,
+                  ({ child }) => child.id,
+                  ({ child, depth }) => this.renderChildRow(child, depth),
+                )}
+              </div>`
+            : nothing
+        }
       </wa-details>
     `;
   }
@@ -273,51 +241,28 @@ export class BackgroundTasksPanel extends TexraElement {
     dispatchDisclosureToggle(this, event, this.run.id, DISPATCH_GROUP_KEY);
   }
 
-  private renderChildren(
-    children: readonly RunView[],
-    depth: number,
-  ): TemplateResult {
-    return html`${repeat(
-      children,
-      (child) => child.id,
-      (child) =>
-        html`${this.renderChildRow(child, depth)}${this.renderChildren(
-          this.childrenOf(child),
-          depth + 1,
-        )}`,
-    )}`;
-  }
-
   private renderChildRow(child: RunView, depth: number): TemplateResult {
     const status = runStatus(child);
-    // A run with nothing to say beyond its name is its name once.
-    const said = child.latestLine ?? child.description ?? '';
-    const latest = said === child.label ? '' : said;
-    const label = `Open ${child.label}: ${status.word}`;
+    const latest = child.latestLine ?? child.description;
     return html`
       <button
         type="button"
         role="listitem"
-        class=${classMap({
-          'task-row': true,
-          'focus-ring-inset': true,
-          [`tone-${status.tone}`]: true,
-        })}
+        class="task-row focus-ring-inset tone-${status.tone}"
         style=${styleMap({ '--tree-depth': String(depth) })}
-        aria-label=${label}
-        @click=${() => this.navigateToRun(child.id)}
+        aria-label=${`Open ${child.label}: ${status.word}`}
+        @click=${() =>
+          this.dispatchEvent(
+            SessionUiEvents.surface({ kind: 'select', runId: child.id }),
+          )}
       >
         ${statusMark(status, 'task-icon')}
         <span class="task-name">${child.label}</span>
-        ${latest ? html`<span class="task-latest">${latest}</span>` : nothing}
+        ${latest && latest !== child.label ? html`<span class="task-latest">${latest}</span>` : nothing}
         ${renderClock(child, this._ticker.now)}
-        ${waIcon('chevron-right', { className: 'task-chevron' })}
+        ${waIcon('chevron-right', { className: 'task-chevron mirror-in-rtl' })}
       </button>
     `;
-  }
-
-  private navigateToRun(runId: RunId): void {
-    this.dispatchEvent(SessionUiEvents.surface({ kind: 'select', runId }));
   }
 }
 

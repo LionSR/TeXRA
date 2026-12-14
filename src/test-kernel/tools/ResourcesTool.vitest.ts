@@ -27,7 +27,10 @@ import { assert, describe, expect } from 'vitest';
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import { rootRun } from '@agent/runtime/rootLaunch';
 import { Settings } from '@shared/config/settings';
-import { KIMI_CODE_PREFER_SETTING } from '@shared/state/stateSettings';
+import {
+  CHATGPT_PREFER_SUBSCRIPTION_SETTING,
+  KIMI_CODE_PREFER_SETTING,
+} from '@shared/state/stateSettings';
 import { generateRunId } from '@texra-ai/worldline/schemas';
 import {
   persistentTestSession,
@@ -171,13 +174,26 @@ describe(
                 const { roots, secrets } = yield* FakeHost;
                 yield* secrets.set('apiKey.kimiCode', 'kimi-test-key');
                 yield* Settings.set(roots, KIMI_CODE_PREFER_SETTING, true);
-                // A ChatGPT-plan reply arrives through the transport its
-                // requests take, ten minutes before the run.
+                // A ChatGPT-plan reply for the account in use arrives through
+                // the transport its requests take, ten minutes before the
+                // run. The account is signed out by now; its word stands.
+                yield* secrets.set(
+                  'auth.chatgpt.account.k1',
+                  JSON.stringify({ signedOut: true }),
+                );
+                yield* secrets.set('auth.chatgpt.active', 'k1');
+                // The plan is turned off, so the key pays for the run.
+                yield* Settings.set(
+                  roots,
+                  CHATGPT_PREFER_SUBSCRIPTION_SETTING,
+                  false,
+                );
                 yield* TestClock.setTime(OBSERVED);
                 const quotas = yield* PlanQuotas;
                 yield* Effect.promise(() =>
                   quotas.observing(
                     'chatgpt-subscription',
+                    'k1',
                     chatgptReply,
                   )('https://api.openai.com/v1/responses'),
                 );

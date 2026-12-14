@@ -22,7 +22,6 @@ import { UsageLog } from '@texra-ai/worldline/host';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { modelInvokerLayer } from '@agent/runtime/ModelInvoker';
-import { makeRetryGate, RouteRetries } from '@agent/runtime/ModelRetryGate';
 import {
   AgentRun,
   type AgentRunShape,
@@ -185,7 +184,6 @@ export const scriptedInvokerLayer = modelInvokerLayer().pipe(
   Layer.provideMerge(
     Layer.mergeAll(
       UsageLog.disabled,
-      Layer.sync(RouteRetries, makeRetryGate),
       Layer.effect(
         ModelAccess,
         Effect.gen(function* () {
@@ -211,35 +209,27 @@ const testConfig = () =>
     instruction: TEST_INSTRUCTION,
   });
 
-/** A launch's entry with no parent or opening trace. A fresh one commits
- *  no rows, since a fixture publishes its run's start itself: its
- *  `run.start` is the one that fixture publishes, not among `rows`. A
- *  `resume` is not fresh, which is how the loop knows it is one. */
+/** A launch's entry with no opening trace, under `parentId` when it names
+ *  one. A fresh one commits no rows, since a fixture publishes its run's
+ *  start itself: its `run.start` is the one that fixture publishes, not
+ *  among `rows`. A `resume` activates the run its rows hold. */
 const testEntry = (
   runId: RunId,
   config: RunLaunch['config'],
   resume = false,
+  parentId: RunId | null = null,
 ): RunLaunch['entry'] => ({
-  parent: null,
-  awaited: false,
-  fresh: resume
-    ? null
-    : {
-        registration: {
-          rows: [],
-          start: {
-            type: 'run.start',
-            maxCostUsd: null,
-            aggregateId: runId,
-            identity: { kind: 'agent', agent: config.label },
-            takesFollowUps: false,
-            parent: null,
-            provenance: null,
-            grants: NO_APPROVAL_GRANTS,
-          },
-          config: { type: 'run.config', aggregateId: runId, config },
-        },
-      },
+  start: {
+    type: 'run.start',
+    maxCostUsd: null,
+    aggregateId: runId,
+    identity: { kind: 'agent', agent: config.label },
+    takesFollowUps: false,
+    parent: parentId === null ? null : { id: parentId, call: null },
+    provenance: null,
+    grants: NO_APPROVAL_GRANTS,
+  },
+  opening: resume ? { kind: 'activate' } : { kind: 'register', rows: [] },
   enter: (commit) => Effect.uninterruptible(commit(Effect.succeed([]))),
 });
 
@@ -332,10 +322,12 @@ export function agentRunTestLayer(init: ScriptedRunInit) {
           config,
           toolPolicy: { stopAfterCycle: init.stopAfterCycle === true },
           ...testRunTools(tools),
-          entry: {
-            ...testEntry(init.runId, config, init.resume),
-            parent: init.parentId ?? null,
-          },
+          entry: testEntry(
+            init.runId,
+            config,
+            init.resume,
+            init.parentId ?? null,
+          ),
         },
       );
     }),

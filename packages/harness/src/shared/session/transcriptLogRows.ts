@@ -86,8 +86,7 @@ export function recordLogRow(
       // cuts; the rest of a batch taken at that wait share its cut, so only
       // the first offers it, and the first message of all cuts before
       // nothing.
-      const forkAt = d.ix.seenUserMessage ? d.ix.lastWait : null;
-      d.ix.seenUserMessage = true;
+      const forkAt = d.ix.last.user === undefined ? null : d.ix.lastWait;
       d.ix.lastWait = null;
       write(d, {
         kind: 'log',

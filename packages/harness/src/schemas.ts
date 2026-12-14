@@ -14,7 +14,7 @@
  * - **Commands & approvals**: [`RuntimeCommandSchema`](#runtimecommandschema)
  *   ([`RuntimeCommand`](#runtimecommand)), [`RequestDecision`](#requestdecision),
  *   [`OutcomeSchema`](#outcomeschema), [`RequestErrorSchema`](#requesterrorschema),
- *   [`ApprovalPolicySchema`](#approvalpolicyschema), [`resolveBypass`](#resolvebypass).
+ *   [`ApprovalPolicy`](#approvalpolicy), [`runBypasses`](#runbypasses).
  * - **Run configurations & outcomes**: [`AgentConfigSchema`](#agentconfigschema),
  *   [`RunEndSchema`](#runendschema), [`RunIdSchema`](#runidschema),
  *   [`StartRequestSchema`](#startrequestschema).
@@ -52,7 +52,6 @@ export {
   hasSavedSteps,
   isInterrupted,
   isLive,
-  isUnreadable,
   isWorking,
   attentionOf,
   descendantRuns,
@@ -61,6 +60,9 @@ export {
   rollupOf,
   sessionActivity,
   SessionViewSchema,
+  type RunSetup,
+  AgentRunListingEntrySchema,
+  type AgentRunListingEntry,
   topRuns,
   type Attention,
   type PendingRequest,
@@ -126,17 +128,17 @@ export type {
   ToolDefinition,
   ToolEditContent,
   ToolEditRequest,
+  LineChanges,
   ToolUseLog,
   UsageRoute,
 } from '@shared/schemas';
 // Default a schema field to a plain constant when it decodes from an absent
 // or `undefined` value, without the `Effect.succeed` ceremony.
 export { decodingDefault, decodingDefaultType } from '@shared/schemas';
-// The approval policy: its values, defaults, schema and tolerant parse.
+// The approval policy: its values, default and tolerant parse.
 export {
   APPROVAL_POLICIES,
   APPROVAL_POLICY_DEFAULT,
-  ApprovalPolicySchema,
   parseApprovalPolicy,
   type ApprovalPolicy,
 } from '@shared/approvalPolicy';
@@ -144,9 +146,7 @@ export {
 // resolve against the policy.
 export {
   APPROVAL_BYPASS_KINDS,
-  resolveBypass,
   runBypasses,
-  type ApprovalBypasser,
   type ApprovalBypassKind,
   type LaunchApproval,
   type ApprovalGrants,
@@ -166,24 +166,25 @@ export {
   type RequestError,
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
+// What a session's store reads answer with: each member of
+// `Session.records(runId)`, and what `Session.deleteRuns` did.
+export { RUN_RECORDS, RunDeletionSchema } from '@shared/session/storeReads';
 // A model's display name.
 export { getModelLabel } from '@shared/model/modelLabel';
 // Error messages.
 export {
   causeChain,
   ensureError,
-  extractErrorMessage,
   formatError,
   toErrorMessage,
 } from '@utils/errors/errorMessage';
 // One node of a stored conversation, as `records(runId).readConversation`
 // answers it and an export's format reads it.
-export { ExportNodeSchema, type ExportNode } from '@shared/schemas/exportNode';
+export type { ExportNode } from '@shared/schemas/exportNode';
 // A trace event by its row type: the members of the root's `AgentEvent`.
 export type { TraceRow } from '@shared/session/agentEvent';
 // An exported run, as a static viewer parses it back.
 export {
-  AssembleTraceResultSchema,
   readTraceFacts,
   TraceDocumentSchema,
   TraceMissingSchema,
@@ -357,27 +358,21 @@ export {
   type AnsweredBy,
   type ProposalEdit,
   type ProposalFileFields,
-  factName,
   type FactName,
   referencedAggregates,
   replayInputs,
   type RequestDecision,
   RequestShowErrorPayloadSchema,
-  type RetryRequest,
   RUN_OUTCOME,
   RunEndSchema,
   runIdentityName,
   runNoun,
   NESTED_NOUNS,
   RunIdSchema,
-  RunRecordFieldsSchema,
   RunOutcomeSchema,
   RunPositionSchema,
   type ProcessExit,
-  RunWorkspaceFileSchema,
-  type RunWorkspaceFile,
-  AgentRunListingEntrySchema,
-  type AgentRunListingEntry,
+  type RunFileEntry,
   type SkillDisplayIssue,
   SkillDisplayIssueSchema,
   type SkillDisplayItem,
@@ -388,7 +383,6 @@ export {
   sumUsageStats,
   type TokenUsageStats,
   type UserQuestionAnswers,
-  UserQuestionAnswersSchema,
   type UserQuestionRequest,
   type UserQuestionPrompt,
   ToolDependencyStatusSchema,

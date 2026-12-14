@@ -1,16 +1,10 @@
-/**
- * The workspace file listings both GUI hosts share: the input files of one
- * workspace, and the label search over the input and context files. Each is
- * listed by one shared walk (`listWorkspaceFiles`), so both hosts list the
- * same files for the same folder.
- */
 import { Effect, Option, RegExp as EffectRegExp, Result } from 'effect';
 
 import { readNormalizedFile } from '@texra-ai/worldline/node';
 import { WorkspaceFs } from '@texra-ai/worldline/plugins';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
 import { listWorkspaceFiles } from '@texra/common/files/workspaceFileListing';
-import { isInLatexComment } from '@latex/latexParsingUtils';
+import { isInLatexComment } from '@texra/latex/latexParsingUtils';
 
 /**
  * Reveal the first input or context file of the workspace that defines
@@ -75,17 +69,4 @@ export const findLabelInWorkspace = Effect.fn(
   }
   if (Option.isSome(unopened)) return yield* Effect.fail(unopened.value);
   return false;
-});
-
-/** The files of the workspace a program can take as input. */
-export const workspaceInputFiles = Effect.fn(
-  'workspaceFileOptions.workspaceInputFiles',
-)(function* (workspaceRoot: string | undefined) {
-  if (!workspaceRoot) return [];
-  const [inputs] = yield* listWorkspaceFiles({
-    root: workspaceRoot,
-    configs: [getFileListConfig('input')],
-    links: 'follow',
-  });
-  return inputs.files;
 });

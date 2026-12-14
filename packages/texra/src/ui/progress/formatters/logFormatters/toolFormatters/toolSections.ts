@@ -132,7 +132,7 @@ function renderFileGroupsSection(
   section: ToolFileGroupsSection,
 ): TemplateResult {
   // prettier-ignore
-  const fileItems = html`${section.groups.flatMap((group) => group.files.map((file) => html`<li class="detail-item">${waIcon('file')} ${group.clickable ? buildFileLinkSpan(file, html`<bdi dir="auto">${file}</bdi>`) : html`<span class="file-label"><bdi dir="auto">${file}</bdi></span>`} <span class="file-source">(<bdi dir="auto">${group.label}</bdi>)</span></li>`))}`;
+  const fileItems = html`${section.groups.flatMap((group) => group.files.map((file) => html`<li class="detail-item">${waIcon('file')} ${buildFileLinkSpan(file, html`<bdi dir="auto">${file}</bdi>`)} <span class="file-source">(<bdi dir="auto">${group.label}</bdi>)</span></li>`))}`;
   return renderDetailList(section.label, fileItems);
 }
 

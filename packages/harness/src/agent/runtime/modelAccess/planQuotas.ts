@@ -7,9 +7,24 @@
  * request shared by the readers that ask meanwhile. A plan whose replies
  * state their quota windows in their headers has them handed here as each
  * reply arrives ({@link PlanQuotasShape.observing}), so what is known is
- * the last reply's word and when it came.
+ * the last reply's word for each account and when it came. Before a ChatGPT
+ * account's first reply, the Codex CLI on this machine is asked for its own
+ * account's limits; its answer counts when it is signed in to that account.
  */
-import { Cache, Cause, Clock, Context, Duration, Effect, Layer } from 'effect';
+import {
+  Cache,
+  Cause,
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Schema,
+  Stream,
+} from 'effect';
+import * as ChildProcess from 'effect/process/ChildProcess';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { HttpClientError } from 'effect/http';
 import type { HttpClient } from 'effect/http';
 import {
@@ -26,10 +41,11 @@ import {
   type ProviderRegion,
   replyPlanUsage,
   type ReplyPlanRoute,
+  SubscriptionAccounts,
 } from '@texra-ai/llm/node';
 
 import { logFailure } from '@logger/effectLog';
-import { Secrets } from '@platform/secrets';
+import { readSubscriptionStatus, Secrets } from '@platform/secrets';
 import {
   Settings,
   type SettingsStores,
@@ -100,21 +116,30 @@ export interface PlanQuotasShape {
   /** What is known of `route`'s quota now, asked of its endpoint with the
    *  key and settings `stores` hold when the cached answer has expired. A
    *  failure is the answer's `failed` state, logged here, never the
-   *  read's. */
+   *  read's. A plan whose replies state its quota is asked nothing: its
+   *  quota is the last word of the replies billed to `account`, the plan's
+   *  active account when omitted. An endpoint plan's key has no accounts. */
   readonly read: (
     route: PlanRoute,
     stores: SettingsStores,
-  ) => Effect.Effect<PlanQuota, never, HttpClient.HttpClient | Secrets>;
+    account?: string,
+  ) => Effect.Effect<
+    PlanQuota,
+    never,
+    HttpClient.HttpClient | Secrets | SubscriptionAccounts
+  >;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
    *  a person's refresh. A reader already waiting still gets its answer,
    *  which is not cached. */
   readonly invalidate: (route?: PlanRoute) => Effect.Effect<void>;
-  /** `fetch` for requests billed to `plan`: when the plan's replies state
-   *  its quota, each reply's word is recorded as it arrives; otherwise
-   *  `fetch` itself. */
+  /** `fetch` for requests billed to `plan` through `account`, the session
+   *  account a binding is pinned to: when the plan's replies state its
+   *  quota, each reply's word is recorded for that account as it arrives;
+   *  otherwise `fetch` itself. */
   readonly observing: (
     plan: PlanRoute | null,
+    account: string | undefined,
     fetch: typeof globalThis.fetch,
   ) => typeof globalThis.fetch;
 }
@@ -123,62 +148,217 @@ export interface PlanQuotasShape {
 export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
   '@texra-ai/worldline/PlanQuotas',
 ) {
-  static readonly layer: Layer.Layer<PlanQuotas> = Layer.effect(
-    PlanQuotas,
-    Effect.gen(function* () {
-      const clock = yield* Clock.Clock;
-      const observed = new Map<
-        PlanRoute,
-        { readonly at: number; readonly windows: readonly PlanUsageWindow[] }
-      >();
-      const cache = yield* Cache.makeWith(
-        (key: EndpointKey) => askEndpoint(key),
-        {
-          capacity: 16,
-          timeToLive: () => ENDPOINT_TTL,
-          requireServicesAt: 'lookup',
-        },
-      );
-      const read: PlanQuotasShape['read'] = (route, stores) => {
-        if (isEndpointPlan(route))
-          return planRegion(route, stores).pipe(
-            Effect.matchCauseEffect({
-              onFailure: (cause) =>
-                failed(route, 'request_failed', Cause.squash(cause)),
-              onSuccess: (region) => Cache.get(cache, { route, region }),
-            }),
-          );
-        if (PLAN_QUOTA_SOURCES[route] === null)
-          return Effect.succeed({ state: 'unread' });
-        const seen = observed.get(route);
-        return Effect.succeed(
-          seen === undefined
-            ? { state: 'unobserved' }
-            : { state: 'observed', ...seen },
+  static readonly layer: Layer.Layer<PlanQuotas, never, ChildProcessSpawner> =
+    Layer.effect(
+      PlanQuotas,
+      Effect.gen(function* () {
+        const clock = yield* Clock.Clock;
+        const spawner = yield* ChildProcessSpawner;
+        const codex = yield* Cache.makeWith(() => askCodex(spawner), {
+          capacity: 1,
+          timeToLive: () => CODEX_TTL,
+        });
+        // By plan, then account.
+        const observed = new Map<
+          string,
+          { readonly at: number; readonly windows: readonly PlanUsageWindow[] }
+        >();
+        const observedKey = (plan: ReplyPlanRoute, account: string) =>
+          `${plan}\0${account}`;
+        const cache = yield* Cache.makeWith(
+          (key: EndpointKey) => askEndpoint(key),
+          {
+            capacity: 16,
+            timeToLive: () => ENDPOINT_TTL,
+            requireServicesAt: 'lookup',
+          },
         );
-      };
-      return PlanQuotas.of({
-        read,
-        invalidate: Effect.fn('PlanQuotas.invalidate')(function* (route) {
-          for (const key of [...(yield* Cache.keys(cache))])
-            if (route === undefined || key.route === route)
-              yield* Cache.invalidate(cache, key);
-        }),
-        observing: (plan, fetch) => {
-          if (plan === null || !isReplyPlan(plan)) return fetch;
-          return async (input, init) => {
-            const response = await fetch(input, init);
-            const at = clock.currentTimeMillisUnsafe();
-            const usage = replyPlanUsage(plan, response.headers, at);
-            if (usage !== null)
-              observed.set(plan, { at, windows: usage.windows });
-            return response;
-          };
-        },
-      });
-    }),
-  );
+        const observedFor = (
+          plan: ReplyPlanRoute,
+          account: string | undefined,
+        ): PlanQuota => {
+          const seen =
+            account === undefined
+              ? undefined
+              : observed.get(observedKey(plan, account));
+          return seen === undefined
+            ? { state: 'unobserved' }
+            : { state: 'observed', ...seen };
+        };
+        const read: PlanQuotasShape['read'] = (route, stores, account) => {
+          if (isEndpointPlan(route))
+            return planRegion(route, stores).pipe(
+              Effect.matchCauseEffect({
+                onFailure: (cause) =>
+                  failed(route, 'request_failed', Cause.squash(cause)),
+                onSuccess: (region) => Cache.get(cache, { route, region }),
+              }),
+            );
+          if (!isReplyPlan(route)) return Effect.succeed({ state: 'unread' });
+          // A reply's word needs no read of the account list.
+          const told =
+            account === undefined ? undefined : observedFor(route, account);
+          if (told?.state === 'observed') return Effect.succeed(told);
+          return Effect.gen(function* () {
+            const status = yield* readSubscriptionStatus(
+              yield* SubscriptionAccounts,
+              route,
+            );
+            const key = account ?? status?.active?.key;
+            const known = observedFor(route, key);
+            if (known.state !== 'unobserved') return known;
+            // No reply yet: the Codex CLI's word, when it is this account's.
+            // It is not kept with the replies', so a refresh asks again.
+            const accountId = status?.accounts.find(
+              (stored) => stored.key === key,
+            )?.accountId;
+            if (accountId === undefined) return known;
+            const asked = yield* Cache.get(codex, 'codex');
+            return asked?.accountId === accountId
+              ? { state: 'observed', at: asked.at, windows: asked.windows }
+              : known;
+          });
+        };
+        const invalidateCodex = Cache.invalidateAll(codex);
+        return PlanQuotas.of({
+          read,
+          invalidate: Effect.fn('PlanQuotas.invalidate')(function* (route) {
+            if (route === undefined || isReplyPlan(route))
+              yield* invalidateCodex;
+            for (const key of [...(yield* Cache.keys(cache))])
+              if (route === undefined || key.route === route)
+                yield* Cache.invalidate(cache, key);
+          }),
+          observing: (plan, account, fetch) => {
+            if (plan === null || account === undefined || !isReplyPlan(plan))
+              return fetch;
+            const key = observedKey(plan, account);
+            return async (input, init) => {
+              const response = await fetch(input, init);
+              const at = clock.currentTimeMillisUnsafe();
+              const usage = replyPlanUsage(plan, response.headers, at);
+              if (usage !== null)
+                observed.set(key, { at, windows: usage.windows });
+              return response;
+            };
+          },
+        });
+      }),
+    );
 }
+
+/** How long the Codex CLI's answer serves before it is asked again. */
+const CODEX_TTL = Duration.seconds(60);
+
+const CodexWindow = Schema.NullOr(
+  Schema.Struct({
+    usedPercent: Schema.Finite,
+    windowDurationMins: Schema.optional(Schema.NullOr(Schema.Finite)),
+    /** Epoch seconds. */
+    resetsAt: Schema.optional(Schema.NullOr(Schema.Finite)),
+  }),
+);
+
+/** The answer to request 2 below, among the server's other lines. A Codex
+ *  that is signed out answers with an error and no result. */
+const CodexRateLimits = Schema.fromJsonString(
+  Schema.Struct({
+    id: Schema.Literal(2),
+    result: Schema.optional(
+      Schema.Struct({
+        accountId: Schema.optional(Schema.NullOr(Schema.String)),
+        rateLimits: Schema.Struct({
+          primary: Schema.optional(CodexWindow),
+          secondary: Schema.optional(CodexWindow),
+        }),
+      }),
+    ),
+  }),
+);
+
+const decodeCodexRateLimits = Schema.decodeUnknownOption(CodexRateLimits);
+
+/** What the Codex app server is sent: the handshake, then the one read. */
+const CODEX_REQUESTS = [
+  {
+    id: 1,
+    method: 'initialize',
+    params: { clientInfo: { name: 'texra', title: 'TeXRA', version: '1' } },
+  },
+  { method: 'initialized', params: {} },
+  { id: 2, method: 'account/rateLimits/read' },
+]
+  .map((message) => `${JSON.stringify(message)}\n`)
+  .join('');
+
+/**
+ * The ChatGPT plan's windows as the Codex CLI installed on this machine
+ * reads them for the account it is signed in to (`codex app-server`,
+ * `account/rateLimits/read`), with that account's id. Codex makes the
+ * request with its own sign-in; nothing of TeXRA's is sent. Undefined when
+ * there is no `codex` to run, it is signed out, or it does not answer in
+ * time: the plan then stays unobserved until a reply arrives.
+ */
+const askCodex = (spawner: ChildProcessSpawner['Service']) =>
+  Effect.gen(function* () {
+    const handle = yield* spawner.spawn(
+      ChildProcess.make('codex', ['app-server'], {
+        stdin: 'pipe',
+        stdout: 'pipe',
+        stderr: 'ignore',
+      }),
+    );
+    // Stdin stays open: the server exits when it closes.
+    yield* Stream.make(CODEX_REQUESTS).pipe(
+      Stream.concat(Stream.never),
+      Stream.encodeText,
+      Stream.run(handle.stdin),
+      Effect.forkScoped,
+    );
+    const answer = yield* handle.stdout.pipe(
+      Stream.decodeText(),
+      Stream.splitLines,
+      Stream.map((line) => decodeCodexRateLimits(line)),
+      Stream.filter(Option.isSome),
+      Stream.runHead,
+      Effect.map(Option.flatten),
+    );
+    const result = Option.getOrUndefined(answer)?.result;
+    if (result?.accountId == null) return undefined;
+    const { accountId, rateLimits } = result;
+    const windows = (['primary', 'secondary'] as const).flatMap(
+      (name): PlanUsageWindow[] => {
+        const window = rateLimits[name];
+        return window == null
+          ? []
+          : [
+              {
+                name,
+                percentUsed: Math.min(100, Math.max(0, window.usedPercent)),
+                ...(window.resetsAt != null &&
+                  window.resetsAt >= 0 && {
+                    resetAt: Math.trunc(window.resetsAt * 1000),
+                  }),
+                ...(window.windowDurationMins != null && {
+                  windowMinutes: window.windowDurationMins,
+                }),
+              },
+            ];
+      },
+    );
+    return { accountId, at: yield* Clock.currentTimeMillis, windows };
+  }).pipe(
+    Effect.scoped,
+    Effect.timeoutOption('15 seconds'),
+    Effect.map(Option.getOrUndefined),
+    // No Codex CLI, or one that cannot start, is an ordinary machine.
+    Effect.catch((error) =>
+      Effect.as(
+        Effect.logDebug(`Codex was not asked for its limits: ${error.message}`),
+        undefined,
+      ),
+    ),
+  );
 
 const isEndpointPlan = (route: PlanRoute): route is EndpointPlanRoute =>
   PLAN_QUOTA_SOURCES[route] === 'endpoint';

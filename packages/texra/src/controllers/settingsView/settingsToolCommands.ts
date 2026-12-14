@@ -18,7 +18,7 @@ import { ToolAvailability } from '@texra-ai/worldline/host';
 import { CommandDirs } from '@texra-ai/worldline/node';
 import { logFailure, ToolCatalog } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { probeLatexTools } from '@latex/latexToolchain';
+import { probeLatexTools } from '@texra/latex/latexToolchain';
 import type { EditorIntegrationShape } from '@texra/hosts/editorIntegration';
 import {
   HOMEBREW_INSTALL_COMMAND,

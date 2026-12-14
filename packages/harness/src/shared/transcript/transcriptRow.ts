@@ -240,6 +240,13 @@ export type TranscriptRowKind = TranscriptRow['kind'];
 // Result
 // ---------------------------------------------------------------------------
 
+/** A tool card with a terminal status. A retry can reopen a card that
+ *  already has a print order, so only its current status counts here. */
+export const isFinishedTool = (row: TranscriptRow): boolean =>
+  row.kind === 'tool' &&
+  (row.model.status === TOOL_CALL_STATUS.COMPLETED ||
+    row.model.status === TOOL_CALL_STATUS.FAILED);
+
 /**
  * Whether a row's content can no longer change, so it is safe to print once
  * into append-only scrollback: a compaction block once it reached a terminal
@@ -262,10 +269,7 @@ export function isFinalRow(row: TranscriptRow, hasLaterRow: boolean): boolean {
     case 'thinking':
       return !row.streaming && hasLaterRow;
     case 'tool':
-      return (
-        row.model.status === TOOL_CALL_STATUS.COMPLETED ||
-        row.model.status === TOOL_CALL_STATUS.FAILED
-      );
+      return isFinishedTool(row);
     case 'webSearch':
     case 'user':
     case 'error':

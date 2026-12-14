@@ -6,12 +6,10 @@ import '@awesome.me/webawesome/dist/components/tree/tree.js';
 import '@awesome.me/webawesome/dist/components/tree-item/tree-item.js';
 import {
   Effect,
-  Exit,
   Fiber,
   FiberHandle,
   FiberSet,
   type ManagedRuntime,
-  Scope,
   Stream,
   SubscriptionRef,
 } from 'effect';
@@ -23,6 +21,7 @@ import { renderEmptyState } from '@ui/wa/emptyState';
 import { renderLoadingState } from '@ui/wa/loadingState';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { WORKBENCH_KIND_META } from '../shared/desktopShellState';
+import { componentScope } from './componentScope';
 import { renderNoticeCallout } from './editorFileNotice';
 import type { EditorPaneError } from './editorPane';
 import {
@@ -31,15 +30,9 @@ import {
   type EditorFileEntry,
 } from './editorTree';
 
-/** What the file tree shows, as one value: every change replaces it and
- *  the tree renders the new one. */
-interface TreeState {
-  readonly expanded: ReadonlySet<string>;
-  /** Each folder the tree has asked to list, by path; the project's top
-   *  level is `''`, absent until its first listing starts. */
-  readonly folders: ReadonlyMap<string, FolderListing>;
-}
-
+// Web Awesome owns which folders are open. Only a new listing changes
+// what the tree contains. The top-level directory has the empty path.
+type TreeState = ReadonlyMap<string, FolderListing>;
 /** Where one folder's listing stands. */
 type FolderListing =
   | { readonly state: 'listing' }
@@ -48,21 +41,6 @@ type FolderListing =
       readonly entries: readonly EditorDirectoryEntry[];
     }
   | { readonly state: 'failed' };
-
-const FRESH_TREE: TreeState = { expanded: new Set(), folders: new Map() };
-
-/** `set` with `key` present or absent. */
-function withMember<K>(
-  set: ReadonlySet<K>,
-  key: K,
-  present: boolean,
-): ReadonlySet<K> {
-  if (set.has(key) === present) return set;
-  const next = new Set(set);
-  if (present) next.add(key);
-  else next.delete(key);
-  return next;
-}
 
 interface FileTreeCallbacks {
   /** Lists the direct children of one workspace directory. */
@@ -81,6 +59,25 @@ interface FileTree {
   dispose(): void;
 }
 
+/** A tree row's icon and name, the same in the Files tree and the Review
+ *  pane's list of changed files. A folder carries both of its icons and the
+ *  stylesheet shows the one its row's `expanded` state names. */
+export function renderTreeRowLabel(node: {
+  readonly kind: 'directory' | 'file';
+  readonly name: string;
+}): TemplateResult {
+  return html`
+    <span class="desktop-editor-tree-icon"
+      >${
+        node.kind === 'directory'
+          ? html`${waIcon('folder')}${waIcon('folder-open')}`
+          : waIcon(WORKBENCH_KIND_META.editor.icon)
+      }</span
+    >
+    <span class="desktop-editor-tree-label truncate">${node.name}</span>
+  `;
+}
+
 /** `runtime` is the renderer's one runtime: the tree enters Effect through
  *  it, and runs everything it starts in a scope of its own. */
 export function createFileTree(
@@ -90,27 +87,21 @@ export function createFileTree(
   const element = document.createElement('div');
   element.className = 'desktop-editor-tree';
 
-  let disposed = false;
-  /** `program`, with a defect sent to the log instead of ending its fiber
-   *  unseen: nothing joins the tree's fibers. */
-  const logDefect = (program: Effect.Effect<void>): Effect.Effect<void> =>
-    Effect.catchDefect(program, (defect) =>
-      Effect.sync(() => callbacks.onError(defect)),
-    );
-  // Everything the tree runs lives in its scope: disposing the tree
-  // interrupts whatever is still in flight.
-  const scope = Scope.makeUnsafe();
-  const { tree, listing, directoryLoads, runInTree } = runtime.runSync(
+  const {
+    value: { tree, listing, directoryLoads },
+    logDefect,
+    run,
+    dispose,
+  } = componentScope(runtime, callbacks.onError, (logDefect) =>
     Effect.gen(function* () {
-      const tree = yield* SubscriptionRef.make(FRESH_TREE);
+      const tree = yield* SubscriptionRef.make<TreeState>(new Map());
       // The tree renders every value it takes, for its lifetime.
-      yield* Effect.forkIn(
+      yield* Effect.forkScoped(
         logDefect(
           Stream.runForEach(SubscriptionRef.changes(tree), (state) =>
             Effect.sync(() => render(treeTemplate(state), element)),
           ),
         ),
-        scope,
       );
       return {
         tree,
@@ -118,21 +109,9 @@ export function createFileTree(
         listing: yield* FiberHandle.make<void>(),
         /** The folders being listed; a refresh interrupts them all. */
         directoryLoads: yield* FiberSet.make<void>(),
-        /** Starts a fiber of the tree's scope. */
-        runInTree: yield* FiberSet.makeRuntimePromise<never, void, never>(),
       };
-    }).pipe(Scope.provide(scope)),
+    }),
   );
-  /** Run `program` in the tree's scope; the promise resolves when it ends,
-   *  however it ends (each program reports its own failures). */
-  const run = (program: Effect.Effect<void>): Promise<void> =>
-    disposed
-      ? Promise.resolve()
-      : runInTree(logDefect(program)).catch(() => undefined);
-  /** Change the tree's state from outside an Effect. */
-  const setTree = (change: (state: TreeState) => TreeState): void =>
-    runtime.runSync(SubscriptionRef.update(tree, change));
-
   /**
    * Opens the file a tree row addresses. Directories carry no editor content,
    * so they are filtered here rather than marked `disabled` — a disabled
@@ -146,7 +125,7 @@ export function createFileTree(
   }
 
   function treeTemplate(state: TreeState): TemplateResult {
-    const root = state.folders.get('');
+    const root = state.get('');
     if (root?.state === 'failed')
       return renderNoticeCallout('Could not list project files.');
     if (root?.state !== 'loaded') {
@@ -180,7 +159,7 @@ export function createFileTree(
         @wa-selection-change=${(
           event: CustomEvent<{ selection: HTMLElement[] }>,
         ) => requestOpenFromRow(event.detail.selection.at(-1))}
-        @click=${handleTreeClick}
+        @click=${{ capture: true, handleEvent: handleTreeClick }}
       >
         ${root.entries.map((node) => treeNodeTemplate(state, node))}
       </wa-tree>
@@ -188,8 +167,9 @@ export function createFileTree(
   }
 
   /**
-   * Re-open the already-selected row. `wa-tree.selectItem` only dispatches
-   * `wa-selection-change` when the selected set actually changes, so clicking
+   * Capture the click before the tree changes selection. Re-open only the
+   * row that was already selected. `wa-tree.selectItem` dispatches
+   * `wa-selection-change` only when the selected set changes, so clicking
    * the row that is already selected emits nothing — and the row stays
    * selected after its editor tab is closed, which would leave that file
    * unopenable from the tree.
@@ -200,41 +180,29 @@ export function createFileTree(
     if (row?.hasAttribute('selected')) requestOpenFromRow(row);
   }
 
-  function handleDirectoryToggle(
-    event: Event,
-    directory: string,
-    expanded: boolean,
-  ): void {
-    // Tree item events bubble through ancestor tree items. Only the directory
-    // whose disclosure control changed should update its expansion state.
+  // The event also bubbles through the containing folders.
+  function handleLazyLoad(event: Event, directory: string): void {
     if (event.target !== event.currentTarget) return;
-    setTree((state) => ({
-      ...state,
-      expanded: withMember(state.expanded, directory, expanded),
-    }));
-    if (expanded) {
-      void run(
-        FiberSet.run(directoryLoads, logDefect(loadDirectory(directory))).pipe(
-          Effect.asVoid,
-        ),
-      );
-    }
+    void run(
+      FiberSet.run(directoryLoads, logDefect(loadDirectory(directory))).pipe(
+        Effect.asVoid,
+      ),
+    );
   }
 
   /** List one folder for the tree, the top level included. Each run asks
    *  anew, so an interrupted listing's late answer never satisfies the
    *  next. A refresh interrupts it, and clears what it would have written. */
   function loadDirectory(path: string): Effect.Effect<void> {
-    return Effect.suspend(() => {
-      const state = SubscriptionRef.getUnsafe(tree);
-      const folder = state.folders.get(path);
-      if (folder && folder.state !== 'failed') return Effect.void;
-      const withListing = (listing: FolderListing) => (current: TreeState) => ({
-        ...current,
-        folders: new Map(current.folders).set(path, listing),
-      });
-      setTree(withListing({ state: 'listing' }));
-      return callbacks.listFiles(path).pipe(
+    return Effect.gen(function* () {
+      const folder = SubscriptionRef.getUnsafe(tree).get(path);
+      if (folder && folder.state !== 'failed') return;
+      const update = (listing: FolderListing) =>
+        SubscriptionRef.update(tree, (current) =>
+          new Map(current).set(path, listing),
+        );
+      yield* update({ state: 'listing' });
+      yield* callbacks.listFiles(path).pipe(
         Effect.match({
           onSuccess: (entries): FolderListing => ({
             state: 'loaded',
@@ -245,9 +213,7 @@ export function createFileTree(
             return { state: 'failed' };
           },
         }),
-        Effect.flatMap((listing) =>
-          SubscriptionRef.update(tree, withListing(listing)),
-        ),
+        Effect.flatMap(update),
       );
     });
   }
@@ -257,8 +223,7 @@ export function createFileTree(
     node: EditorDirectoryEntry,
   ): TemplateResult {
     if (node.kind === 'directory') {
-      const expanded = state.expanded.has(node.path);
-      const folder = state.folders.get(node.path);
+      const folder = state.get(node.path);
       const loaded = folder?.state === 'loaded';
       const children = loaded ? folder.entries : [];
       const loading = folder?.state === 'listing';
@@ -268,20 +233,11 @@ export function createFileTree(
           class="desktop-editor-tree-row"
           data-path=${node.path}
           data-kind="directory"
-          .expanded=${expanded}
           .lazy=${!loaded}
           title=${node.path}
-          @wa-lazy-load=${(event: Event) =>
-            handleDirectoryToggle(event, node.path, true)}
-          @wa-expand=${(event: Event) =>
-            handleDirectoryToggle(event, node.path, true)}
-          @wa-collapse=${(event: Event) =>
-            handleDirectoryToggle(event, node.path, false)}
+          @wa-lazy-load=${(event: Event) => handleLazyLoad(event, node.path)}
         >
-          <span class="desktop-editor-tree-icon">
-            ${waIcon(expanded ? 'folder-open' : 'folder')}
-          </span>
-          <span class="desktop-editor-tree-label truncate">${node.name}</span>
+          ${renderTreeRowLabel(node)}
           ${
             loading
               ? html`<wa-tree-item class="desktop-editor-tree-status" disabled
@@ -310,10 +266,7 @@ export function createFileTree(
         data-kind="file"
         title=${node.path}
       >
-        <span class="desktop-editor-tree-icon"
-          >${waIcon(WORKBENCH_KIND_META.editor.icon)}</span
-        >
-        <span class="desktop-editor-tree-label truncate">${node.name}</span>
+        ${renderTreeRowLabel(node)}
       </wa-tree-item>
     `;
   }
@@ -322,7 +275,7 @@ export function createFileTree(
   function refresh(): Promise<void> {
     return run(
       FiberSet.clear(directoryLoads).pipe(
-        Effect.andThen(SubscriptionRef.set(tree, FRESH_TREE)),
+        Effect.andThen(SubscriptionRef.set(tree, new Map())),
         Effect.andThen(FiberHandle.run(listing, logDefect(loadDirectory('')))),
         Effect.flatMap(Fiber.await),
         Effect.asVoid,
@@ -333,9 +286,6 @@ export function createFileTree(
   return {
     element,
     refresh,
-    dispose() {
-      disposed = true;
-      runtime.runFork(Scope.close(scope, Exit.void));
-    },
+    dispose,
   };
 }

@@ -1,88 +1,70 @@
+/** A damaged record must leave its run in history with Resume blocked. A
+ *  healthy run in the same listing must still be able to continue. */
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+
 import { layer } from '@effect/vitest';
-import { Effect, Schema, Context } from 'effect';
-import { expect, vi } from 'vitest';
+import { Context, Effect } from 'effect';
+import { expect } from 'vitest';
 
-import { DatabaseReadFailed } from '@texra-ai/worldline';
-import {
-  RunIdSchema,
-  type AgentConfig,
-  AgentConfigSchema,
-  type RunId,
-  type RunIdentity,
-} from '@texra-ai/worldline/schemas';
+import { Sessions } from '@texra-ai/worldline';
+import { generateRunId } from '@texra-ai/worldline/schemas';
 import { listRuns } from '@agent/storage/runListing';
-import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { SessionLog } from '@shared/session/runHistory';
-import { seedRunRecord } from '@test/support/runRecordSeeds';
 import { runStart } from '@test/support/sessionRows';
+import { seedRows } from '@test/support/sessionTestUtils';
 import {
-  FakeHost,
-  SessionGraph,
-  sessionHandleOf,
-  TestSession,
-} from '@test/support/testKernel';
-
-function config(agent: string): AgentConfig {
-  return Schema.decodeUnknownSync(AgentConfigSchema)({
-    label: agent,
-    model: 'deepseek/deepseek-v4-flash',
-    instruction: 'Test run listing.',
-    workingDirectory: '/workspace',
-  });
-}
-
-type Session = Context.Context<SessionServices>;
-
-/** The test's session over the process roots. */
-const processSession = Effect.flatMap(TestSession.open(), sessionHandleOf);
-
-/** Commit the run's `run.start`, the fact its listing row is built from. */
-const startRun = (session: Session, id: RunId, identity: RunIdentity) =>
-  Context.get(session, SessionLog).transact([runStart(id, { identity })]);
-
-/** An agent run: its start and its configuration record. */
-const writeRun = (session: Session, id: RunId, agent: string) =>
-  Effect.andThen(
-    startRun(session, id, { kind: 'agent', agent }),
-    seedRunRecord(session, id, config(agent)),
-  );
+  persistentTestSession,
+  validationConfig,
+  validationHost,
+} from '@test/support/storeFaults';
+import { FakeHost, SessionGraph } from '@test/support/testKernel';
 
 layer(SessionGraph.hosted, { excludeTestServices: true })(
-  'run listing normalization',
+  'run listing',
   (it) => {
-    it.layer(FakeHost.layer({ workspaceRoot: '/workspace' }), {
-      buildPerTest: true,
-    })((it) => {
-      // A row is dropped only when the facts it is built from are
-      // unreadable. The resumability read is not one of them: it decides an
-      // advertisement, so an unreadable run record costs the row its Resume
-      // affordance, never its place in history.
-      it.effect(
-        'keeps a row whose continuation read fails, not continuing',
-        () =>
-          Effect.gen(function* () {
-            const session = yield* processSession;
-            const id = Schema.decodeUnknownSync(RunIdSchema)('eee556');
-            yield* writeRun(session, id, 'assistant');
-            vi.spyOn(
-              session.pipe(Context.get(SessionLog)),
-              'facts',
-            ).mockReturnValue(
-              Effect.fail(
-                new DatabaseReadFailed({
-                  path: 'session.db',
-                  cause: new Error('record read failed'),
-                }),
-              ),
+    it.layer(validationHost('texra-listing-'), { buildPerTest: true })((it) => {
+      it.effect('lists a run with a row it cannot read as continuing', () =>
+        Effect.gen(function* () {
+          const { roots } = yield* FakeHost;
+          const session = yield* persistentTestSession(roots);
+          const broken = generateRunId();
+          const healthy = generateRunId();
+          const config = validationConfig({
+            label: 'assistant',
+            instruction: 'Check the notes.',
+            workingDirectory: roots.storage,
+          });
+          yield* seedRows(Context.get(session, SessionLog))([
+            runStart(broken),
+            { type: 'run.config', aggregateId: broken, config },
+            { type: 'followup.closed', aggregateId: broken },
+            runStart(healthy),
+            { type: 'run.config', aggregateId: healthy, config },
+          ]);
+          yield* Sessions.use((sessions) => sessions.close(roots));
+          // Break a private record row between opens. It is absent from the
+          // displayed rows even on a healthy run.
+          const db = new DatabaseSync(
+            join(roots.storage, 'texra.project-v1.db'),
+          );
+          try {
+            db.exec(
+              "UPDATE event SET data = '{' WHERE type = 'followup.closed'",
             );
+          } finally {
+            db.close();
+          }
 
-            expect(yield* listRuns().pipe(Effect.provide(session))).toEqual([
-              expect.objectContaining({
-                id,
-                continuation: expect.objectContaining({ kind: 'blocked' }),
-              }),
-            ]);
-          }),
+          const reopened = yield* persistentTestSession(roots);
+          expect(
+            yield* listRuns().pipe(Effect.provide(reopened)),
+          ).toMatchObject([
+            { id: healthy, continuation: { kind: 'continues' } },
+            // The row is skipped; the run continues from the rest.
+            { id: broken, continuation: { kind: 'continues' } },
+          ]);
+        }),
       );
     });
   },

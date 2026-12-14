@@ -3,9 +3,8 @@
  * from the session of the project it names, opened on first use through
  * the service's {@link ServiceProjects}; a task it starts or resumes is a
  * run of that session, on its own fiber, so a client that disconnects never
- * stops it. The feed a client watches is the session bridge's framer over
- * that session, one port per watch, and a request is the session's one
- * request handler.
+ * stops it. The service streams the inputs each client requests directly
+ * from the session.
  */
 
 import {
@@ -30,6 +29,7 @@ import {
   type StartInput,
 } from '@texra-ai/worldline';
 import {
+  RUN_RECORDS,
   type RunId,
   toErrorMessage,
   Rejected,
@@ -41,8 +41,6 @@ import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrit
 import {
   BUILD_VERSION,
   PROTOCOL,
-  ProjectStateFailed,
-  RUN_RECORDS,
   TaskFailed,
   TaskStarted,
   TexraRpcs,
@@ -179,44 +177,33 @@ export const serviceHandlers = (
           ({ absolutePaths }) => hosts.filesWritten(absolutePaths),
         ),
       );
+      /** Why a project's session gave no answer, as the procedure's own. */
+      const failed = (error: Error) =>
+        new TaskFailed({ message: error.message });
+      /** The project's session, leased for the caller's scope. */
       const open = (workspace: string) =>
-        projects
-          .open(workspace)
-          .pipe(
-            Effect.mapError(
-              (error) => new TaskFailed({ message: error.message }),
-            ),
-          );
-      /** A handler over the project's session: `read` answers it, and a
-       *  failure is `failed`'s to word. */
-      const over =
-        <E>(failed: (message: string) => E) =>
-        <A>(
-          workspace: string,
-          read: (session: LocalSession) => Effect.Effect<A, Error>,
-        ): Effect.Effect<A, E> =>
-          Effect.scoped(
-            projects.open(workspace).pipe(
-              Effect.flatMap(read),
-              Effect.mapError((error) => failed(error.message)),
-            ),
-          );
-      const session = over((message) => new TaskFailed({ message }));
+        Effect.mapError(projects.open(workspace), failed);
+      /** A handler over the project's session: `read` answers it. */
+      const session = <A>(
+        workspace: string,
+        read: (session: LocalSession) => Effect.Effect<A, Error>,
+      ): Effect.Effect<A, TaskFailed> =>
+        Effect.scoped(
+          projects
+            .open(workspace)
+            .pipe(Effect.flatMap(read), Effect.mapError(failed)),
+        );
       // A service task stays open for its windows' follow-ups.
       const startTask = (held: LocalSession, start: StartInput) =>
         held.start({ ...start, interactive: true });
       const sessions = yield* Sessions;
-      // The project's state store, the service's own: a window opens none.
-      const projectState = over(
-        (message) => new ProjectStateFailed({ message }),
-      );
       // cast: each member's handler answers that member of the project's
       // `Session.records(runId)`, which `RUN_RECORDS` types its procedure by.
       const records = Object.fromEntries(
         Struct.keys(RUN_RECORDS).map((member) => [
           `records.${member}`,
           ({ workspace, runId }: { workspace: string; runId: RunId }) =>
-            over((message) => new TaskFailed({ message }))(
+            session(
               workspace,
               (held): Effect.Effect<unknown, Error> =>
                 held.records(runId)[member],
@@ -251,7 +238,7 @@ export const serviceHandlers = (
                 () => SubscriptionRef.update(control.watching, (n) => n - 1),
               );
               const session = yield* open(workspace);
-              return frameSubscription(session.view, subscribe);
+              return frameSubscription(session.view.watch(subscribe));
             }),
           ),
         'task.result': ({ workspace, runId, activation }) =>
@@ -296,7 +283,7 @@ export const serviceHandlers = (
           ),
         // The project's state store, the service's own: a window opens none.
         'state.get': ({ workspace, keys }) =>
-          projectState(workspace, (held) =>
+          session(workspace, (held) =>
             Effect.map(
               Effect.forEach(keys, (key) =>
                 held.roots.workspaceState.get(key).pipe(
@@ -315,7 +302,7 @@ export const serviceHandlers = (
             ),
           ),
         'state.set': ({ workspace, next, ifCurrent }) =>
-          projectState(workspace, (held) => {
+          session(workspace, (held) => {
             const keys = Object.keys(next);
             // With `ifCurrent`, written only while the stored values are the
             // ones the window read: its read-modify-write, as one step here.

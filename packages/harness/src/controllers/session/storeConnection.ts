@@ -1,16 +1,12 @@
 /**
- * One store's connection: its statements, its transactions and the store
- * gate, built once by the layer that opened the file and handed whole to
- * everything that runs on it (the current values, the row reader, the
- * projections).
+ * One store's connection: its statements and its transactions, built once by
+ * the layer that opened the file and handed whole to everything that runs on
+ * it (the current values, the row reader, the projections).
  *
  * The two kinds of store differ in one fact, `shared`. A project store is
- * held exclusively by this process: it never meets another's lock, and what
- * it holds cannot change under it, so its layer runs the gate once at open.
- * The global store is opened by every TeXRA process on the machine: a read
- * or a transaction that meets another process's lock is run again, and
- * every write transaction runs the gate first, since another process can
- * be a newer build.
+ * held exclusively by this process: it never meets another's lock. The
+ * global store is opened by every TeXRA process on the machine: a read or a
+ * transaction that meets another process's lock is run again.
  */
 import { Effect, Schedule, Scheduler } from 'effect';
 import type { SqlError } from 'effect/sql/SqlError';
@@ -18,11 +14,9 @@ import { cappedBackoff } from '@utils/core/backoffSchedule';
 import {
   DatabaseAggregateClosed,
   DatabaseReadFailed,
-  type DatabaseStoreNewer,
   DatabaseWriteFailed,
 } from '@shared/session/database';
-import type { FactKinds } from '@tools/plugins';
-import { storeGate, type SqlRow } from './rowCodec';
+import type { SqlRow } from './rowCodec';
 import { isBusy, mapDatabaseFailure, type Sql } from './storeAside';
 
 /** A busy read's or transaction's retry: from 5 ms, doubling and jittered,
@@ -46,8 +40,6 @@ export interface StoreConnection {
     statement: string,
     params?: readonly unknown[],
   ) => Effect.Effect<SqlRow | undefined, SqlError>;
-  /** Fails on the first stored kind this build does not read. */
-  readonly gate: Effect.Effect<void, SqlError | DatabaseStoreNewer>;
   /**
    * One transaction, its failures as they are. It runs in the client's own
    * transaction, which on a writable connection begins `BEGIN IMMEDIATE`
@@ -70,9 +62,8 @@ export interface StoreConnection {
     body: Effect.Effect<A, EBody>,
     failed: (cause: unknown) => E,
   ) => Effect.Effect<A, E>;
-  /** A write transaction, behind the gate on a shared store. A
-   *  closed-aggregate rejection the body raised leaves as itself; any other
-   *  failure is the write's. */
+  /** A write transaction. A closed-aggregate rejection the body raised
+   *  leaves as itself; any other failure is the write's. */
   readonly transact: <A, E>(
     body: Effect.Effect<A, E>,
   ) => Effect.Effect<
@@ -91,12 +82,11 @@ export interface StoreConnection {
   readonly afterCommit: Sql['afterCommit'];
 }
 
-/** The connection over an opened store's client. `factKinds` are the
- *  plugin fact kinds the process reads, for the gate. */
+/** The connection over an opened store's client. */
 export function storeConnection(
   sql: Pick<Sql, 'unsafe' | 'withTransaction' | 'afterCommit'>,
   path: string,
-  { shared, factKinds }: { shared: boolean; factKinds: FactKinds },
+  { shared }: { shared: boolean },
 ): StoreConnection {
   const readFailed = (cause: unknown) =>
     new DatabaseReadFailed({ path, cause });
@@ -104,7 +94,6 @@ export function storeConnection(
     new DatabaseWriteFailed({ path, cause });
   const exec: StoreConnection['exec'] = (statement, params) =>
     sql.unsafe<Record<string, unknown>>(statement, params);
-  const gate = storeGate(exec, factKinds);
   const retryBusy = <A, E>(effect: Effect.Effect<A, E>) =>
     shared
       ? Effect.retry(effect, { schedule: BUSY_RETRY, while: isBusy })
@@ -124,11 +113,10 @@ export function storeConnection(
     exec,
     execOne: (statement, params) =>
       exec(statement, params).pipe(Effect.map((rows) => rows.at(0))),
-    gate,
     own,
     transaction,
     transact: <A, E>(body: Effect.Effect<A, E>) =>
-      transaction(shared ? Effect.andThen(gate, body) : body, (cause) =>
+      transaction(body, (cause) =>
         cause instanceof DatabaseAggregateClosed
           ? // cast: only a body raises it, so it is one of its errors.
             (cause as Extract<E, DatabaseAggregateClosed>)

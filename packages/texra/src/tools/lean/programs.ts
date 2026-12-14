@@ -41,22 +41,22 @@ export const LEAN_MODULES = Object.freeze({
 export const LEAN_PROGRAMS = Object.freeze({
   prove: Object.freeze({
     description:
-      'Complete the proofs in the `.lean` files of `inputFiles`, then report whether Lean finds an error or a `sorry` and whether the files declare a new `axiom`; the instruction narrows which.',
+      'Complete proofs in the `.lean` files from `inputFiles`, narrowed by the instruction if given. Reports whether Lean finds any error, `sorry`, or newly declared `axiom`.',
     tools: Object.freeze(['agent', 'lean_file', 'lean_diagnostics']),
   }),
   'lean-simplify': Object.freeze({
     description:
-      'Bring the `.lean` files of `inputFiles` toward Mathlib quality (names, style, generality, simpler proofs, library lemmas instead of hand-written ones) without changing what they state, then report whether Lean finds an error or a `sorry` and whether they declare a new `axiom`.',
+      'Refactor the `.lean` files in `inputFiles` toward Mathlib quality (names, style, generality, simpler proofs, and library lemmas instead of hand-written ones) without changing what they state. Reports whether Lean finds any error, `sorry`, or newly declared `axiom`.',
     tools: Object.freeze(['agent', 'lean_file', 'lean_diagnostics']),
   }),
   'lean-search': Object.freeze({
     description:
-      'Find what Mathlib and the project already have for the statement, API or formalization question in the instruction, with names, types and imports, and say what is missing; edits no file unless asked.',
+      'Search Mathlib and the project for existing lemmas, APIs, or formalizations matching the instruction. Returns names, types, imports, and what is missing. Leaves files unchanged unless asked.',
     tools: Object.freeze(['agent']),
   }),
   blueprint: Object.freeze({
     description:
-      'Write or bring up to date a LeanBlueprint document (its `.tex` files are `inputFiles`), then report whether `leanblueprint web` and `leanblueprint checkdecls` pass. Needs the leanblueprint CLI.',
+      'Write or update a LeanBlueprint document using its `.tex` files in `inputFiles`, then report whether `leanblueprint web` and `leanblueprint checkdecls` pass. Requires the leanblueprint CLI.',
     tools: Object.freeze(['agent', 'bash']),
   }),
 } satisfies Record<string, Program>);

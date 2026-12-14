@@ -23,9 +23,10 @@ import {
 import {
   loginFromChat,
   loginWith,
-  loginStartMessage,
   logoutFromChat,
+  useAccountFromChat,
 } from './handlers/loginCommands';
+import { loginStartMessage } from '@cli/runtime/models/subscriptionLogin';
 import { bindSelection, reportFormError } from './formSelection';
 import { openRegisteredCliSlashForm } from './slashForms';
 import {
@@ -58,6 +59,8 @@ export function modelAccessContribution(): {
             return loginWith(value, context, output);
           case 'logout':
             return logoutFromChat(value.target, stores, output);
+          case 'use':
+            return useAccountFromChat(value.target, value.account, output);
           default:
             return value satisfies never;
         }
@@ -69,9 +72,11 @@ export function modelAccessContribution(): {
             case 'access':
               return 'Updating model access';
             case 'login':
-              return loginStartMessage(value);
+              return loginStartMessage(value.target, value.transport);
             case 'logout':
               return 'Signing out';
+            case 'use':
+              return 'Switching account';
             default:
               return value satisfies never;
           }

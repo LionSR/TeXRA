@@ -87,7 +87,7 @@ beforeEach(() => {
     host$: host,
   });
   surfaces = createSessionSurfaces({ storage, post: vi.fn() });
-  surfaces.sync([KEY]);
+  surfaces.sync(KEY);
   // The shell's events reach the surfaces as a root dispatches them.
   root = new EventTarget();
   // cast: listen reads only addEventListener/removeEventListener.

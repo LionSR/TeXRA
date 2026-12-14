@@ -4,7 +4,7 @@ import path from 'node:path';
 import ts from 'typescript';
 
 import { compilerOptions } from '../../../scripts/tsProject.mjs';
-import { walkFiles } from '../../../scripts/walkFiles.mjs';
+import { posixRelative, walkFiles } from '../../../scripts/walkFiles.mjs';
 import { isFile, parseDeclaration } from './declarations.mjs';
 
 const packageRoot = path.resolve(import.meta.dirname, '..');
@@ -68,9 +68,7 @@ async function resolveDeclarationSpecifier(specifier, declaration) {
       `Declaration target for ${specifier} was not emitted: ${emitted}`,
     );
   }
-  let relative = path.relative(path.dirname(declaration), emitted);
-  relative = relative
-    .replaceAll(path.sep, '/')
+  const relative = posixRelative(path.dirname(declaration), emitted)
     .replace(/\.d\.ts$/u, '.js')
     .replace(/\.d\.mts$/u, '.mjs');
   return relative.startsWith('.') ? relative : `./${relative}`;

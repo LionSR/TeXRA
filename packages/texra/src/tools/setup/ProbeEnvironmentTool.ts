@@ -23,7 +23,7 @@ import {
   withLogChannel,
   optionalInput,
 } from '@texra-ai/worldline/plugins';
-import { probeLatexTools } from '@latex/latexToolchain';
+import { probeLatexTools } from '@texra/latex/latexToolchain';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
 import {
   hasUsableSetupCredential,
@@ -81,8 +81,9 @@ export const getChatGptSubscriptionStatus = Effect.fn(
         }),
     ),
   );
-  // Routing is consulted only for a signed-in account.
-  if (!status.signedIn) return { signedIn: false, enabled: false };
+  // Routing is consulted only when the active account is signed in.
+  if (status.active?.signedIn !== true)
+    return { signedIn: false, enabled: false };
   const options = yield* readSetupModels(stores).pipe(
     Effect.mapError(
       (cause) =>

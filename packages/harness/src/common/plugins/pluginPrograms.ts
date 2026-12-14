@@ -31,7 +31,11 @@ import { Effect, FileSystem, Result, Schema } from 'effect';
 // Local imports
 import { qualifiedName, SkillNameSchema } from '@shared/schemas';
 import { meansAbsent } from '@utils/files/fsEntryExists';
-import { collapseWhitespace, formatWordList } from '@utils/text/stringUtils';
+import {
+  collapseWhitespace,
+  formatWordList,
+  pluralize,
+} from '@utils/text/stringUtils';
 
 /** The directory that holds programs: a plugin's, and a project memory
  *  folder's for the agent's own. */
@@ -205,7 +209,7 @@ function readDeclarations(
         `${headerForm}; ${formatWordList(
           missing.map((name) => `\`${name}\``),
           'and',
-        )} ${missing.length === 1 ? 'is' : 'are'} not declared there`,
+        )} ${pluralize(missing.length, 'is', 'are')} not declared there`,
       );
     }
     skip();

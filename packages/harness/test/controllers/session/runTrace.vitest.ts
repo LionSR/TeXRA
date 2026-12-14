@@ -35,7 +35,7 @@ it.effect("reads the usage row projected from a model's priced title", () =>
       event('aggregate', { ...envelope(1), type: 'run.activate' }),
       {
         _tag: 'replay.complete',
-        existence: { checkedAggregateIds: [], present: [], unreadable: [] },
+        existence: { checkedAggregateIds: [], present: [] },
       },
     ];
     // One committed batch as the store's display rows order it: the title,
@@ -59,7 +59,7 @@ it.effect("reads the usage row projected from a model's priced title", () =>
     const events = yield* Stream.runCollect(
       replayTrace(
         {
-          view: { inputs: () => Stream.make(history, live) },
+          inputs: () => Stream.make(history, live),
           log: { drained: Effect.void, now: () => 3 },
         },
         runId,

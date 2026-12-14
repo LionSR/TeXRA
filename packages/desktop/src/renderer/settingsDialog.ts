@@ -1,18 +1,17 @@
 import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
-import '@ui/settings';
+import type { SettingsApp } from '@ui/settings/SettingsApp';
 import { render } from 'lit';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import { renderSettingsChoiceRow } from '@ui/wa/settingsSection';
 import type { DesktopThemePreference } from '../shared/desktopShellMessages';
-import { resolvePostMessageTargetOrigin } from '../shared/postMessageOrigin';
 
 import { createOverlayDialog } from './overlayDialog';
 
 interface DesktopSettingsDialog {
   open(tab?: SettingsTarget): void;
-  close(): void;
-  /** Swap in a fresh view after the active project changed. */
+  receive(message: unknown): void;
+  /** Forget the old project's view, replacing it only if visible. */
   remount(): void;
 }
 
@@ -20,7 +19,7 @@ interface DesktopSettingsDialog {
  * Settings as a popup over the shell. The one `<settings-app>` is mounted on
  * first open and stays in the dialog afterwards, so its state survives
  * closing and reopening. Its settings IPC is per project, so a project switch
- * replaces it with a new `<settings-app>`: the constructor resets the
+ * drops it. The next visible `<settings-app>` resets the
  * module-level settings state, and connecting posts the `webviewReady` the new
  * project's IPC answers with its snapshot, so no control shows the previous
  * project's values while that snapshot loads.
@@ -34,7 +33,8 @@ export function createDesktopSettingsDialog(
 ): DesktopSettingsDialog {
   const content = document.createElement('div');
   content.classList.add('desktop-settings-content');
-  const createSettingsView = (): HTMLElement => {
+  let mounted: SettingsApp | undefined;
+  const mount = (): SettingsApp => {
     const view = document.createElement('settings-app');
     view.setAttribute('data-desktop-view', 'settings');
     const appearance = document.createElement('section');
@@ -54,9 +54,9 @@ export function createDesktopSettingsDialog(
       appearance,
     );
     view.append(appearance);
+    content.replaceChildren(view);
     return view;
   };
-  let settingsView = createSettingsView();
 
   const { dialog } = createOverlayDialog({
     appRoot,
@@ -68,24 +68,19 @@ export function createDesktopSettingsDialog(
   dialog.lightDismiss = true;
 
   return {
-    open(tab) {
-      if (!settingsView.isConnected) content.append(settingsView);
+    async open(tab) {
+      if (!mounted) {
+        await import('@ui/settings/SettingsApp');
+        mounted ??= mount();
+      }
       dialog.open = true;
-      if (tab == null) return;
-      // The view's own listener selects the tab, as for a host push.
-      window.postMessage(
-        { command: SETTINGS_VIEW_COMMANDS.SET_TAB, tab },
-        resolvePostMessageTargetOrigin(window.location.origin),
-      );
+      if (tab != null)
+        mounted.receive({ command: SETTINGS_VIEW_COMMANDS.SET_TAB, tab });
     },
-    close: () => {
-      dialog.open = false;
-    },
+    receive: (message) => mounted?.receive(message),
     remount() {
-      if (!settingsView.isConnected) return;
-      const next = createSettingsView();
-      settingsView.replaceWith(next);
-      settingsView = next;
+      mounted = dialog.open ? mount() : undefined;
+      if (!mounted) content.replaceChildren();
     },
   };
 }

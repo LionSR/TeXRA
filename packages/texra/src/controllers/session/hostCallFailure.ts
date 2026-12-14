@@ -7,23 +7,25 @@
  * other failure with the member it came from, so the bridge can tell a
  * request rejection from a defect; `fromHost` and `fromHostSync` tag every
  * promise rejection, since a host API raises no request rejection.
- * `openLink` is the one wording of a browser open that failed.
+ * `hostAnswer` is how the bridge answers any of them.
  */
 import { Effect } from 'effect';
 
+import type { ProcessServices } from '@texra-ai/worldline/host';
+import type { StorageFs, WorkspaceFs } from '@texra-ai/worldline/plugins';
 import {
   toErrorMessage,
   Cancelled,
   Rejected,
   Unavailable,
 } from '@texra-ai/worldline/schemas';
-import { HostFailed, type ExternalOpener } from '@texra/hosts/uiHosts';
+import { HostFailed } from '@texra/hosts/uiHosts';
 
 /**
  * How a host's request handler fails: with a tagged error, always. The three
- * {@link RequestRejection}s reach the surface as themselves; every other tag
- * is a defect the bridge logs and answers `Internal`, but a named one, so
- * the log says which capability produced it. The bound is structural
+ * {@link RequestRejection}s reach the surface as themselves, a
+ * {@link HostFailed} as a rejection in its own words ({@link hostAnswer}),
+ * and every other tag is a defect the bridge logs and answers `Internal`. The bound is structural
  * because the tags a host raises are its own (its lifted capabilities, its
  * preview host, its housekeeping); what every host owes this channel is
  * that each is a tag, so a bare `new Error(...)` cannot reach the bridge.
@@ -31,6 +33,14 @@ import { HostFailed, type ExternalOpener } from '@texra/hosts/uiHosts';
 export interface HostCommandFailure extends Error {
   readonly _tag: string;
 }
+
+/** A verb a host binds: it runs on the fiber the window's dispatch owns, and
+ *  its failure is the value the case answers with. */
+export type HostVerb<A> = Effect.Effect<
+  A,
+  HostCommandFailure,
+  ProcessServices | StorageFs | WorkspaceFs
+>;
 
 /** A request's rejection, as opposed to its defect: the three a handler may
  *  answer the surface with. */
@@ -95,14 +105,22 @@ export function fromHostSync<A>(
   });
 }
 
-/** A page in the browser through a host's `open`; one the host would not
- *  open is a rejection in the host's words, so the view shows which address
- *  did not open. */
-export function openLink(
-  open: ExternalOpener['openExternal'],
-  url: string,
-): Effect.Effect<void, Rejected> {
-  return open(url).pipe(
-    Effect.mapError((failed) => new Rejected({ reason: failed.message })),
-  );
+/**
+ * What the surface hears for a host handler's failure. A rejection is the
+ * answer as it is. A host capability that failed is a rejection in its own
+ * words, which say what the person was denied (a file that would not open,
+ * an address the browser refused), logged under the member that raised it.
+ * Anything else is a defect, for the bridge to log and answer `Internal`.
+ */
+export function hostAnswer(
+  error: HostCommandFailure,
+): Effect.Effect<never, RequestRejection> {
+  if (isRequestRejection(error)) return Effect.fail(error);
+  if (error instanceof HostFailed)
+    return Effect.logWarning(
+      `Host ${error.member} failed: ${error.message}`,
+    ).pipe(
+      Effect.andThen(Effect.fail(new Rejected({ reason: error.message }))),
+    );
+  return Effect.die(error);
 }

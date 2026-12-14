@@ -21,8 +21,8 @@ import {
   arxivReferencesDir,
   validateArxivId,
   type ArxivDownloadDestination,
-} from '@latex/arxivProcessor';
-import { LatexProgress } from '@latex/progress';
+} from '@texra/latex/arxivProcessor';
+import { LatexProgress } from '@texra/latex/progress';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 

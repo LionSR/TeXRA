@@ -69,21 +69,32 @@ layer(SessionGraph.hosted)('approved write', (it) => {
       }),
   );
 
-  it.effect("keeps a CRLF file's line endings", () =>
+  it.effect.each([
+    {
+      name: "a CRLF file's endings",
+      before: 'alpha\r\nbeta\r\n',
+      after: 'alpha\r\nBETA\r\n',
+    },
+    {
+      name: 'the LF of a mostly-LF file with one CRLF line',
+      before: 'alpha\r\nbeta\ngamma\n',
+      after: 'alpha\nBETA\ngamma\n',
+    },
+  ])('keeps $name', ({ before, after }) =>
     Effect.gen(function* () {
       const { host, tools } = yield* fakeHostWith({
-        '/workspace/paper.tex': 'alpha\r\nbeta\r\n',
+        '/workspace/paper.tex': before,
       });
       yield* writeApprovedContent(
         'paper.tex',
-        'alpha\nbeta\n',
-        'alpha\nBETA\n',
+        before.replaceAll('\r\n', '\n'),
+        after.replaceAll('\r\n', '\n'),
       ).pipe(Effect.provide(tools));
       expect(
         yield* Effect.tryPromise(() =>
           readFile(host.path('workspace/paper.tex'), 'utf-8'),
         ),
-      ).toBe('alpha\r\nBETA\r\n');
+      ).toBe(after);
     }),
   );
 });

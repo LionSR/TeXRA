@@ -45,16 +45,14 @@ const parametersOf = (definition: ToolDefinition): Parameters => {
   return parameters;
 };
 
-/** The package's uniform tool definitions for the run's resolved tool list. */
-export function toolDefinitionsFor(
-  definitions: readonly ToolDefinition[],
-): ToolDefinitions {
-  return definitions.map((definition) => ({
-    name: definition.name,
-    description: definition.description ?? '',
-    parameters: parametersOf(definition),
-  }));
-}
+/** The declaration as the request sends it and the run records it. */
+export const toolDeclaration = (
+  definition: ToolDefinition,
+): ToolDefinitions[number] => ({
+  name: definition.name,
+  description: definition.description ?? '',
+  parameters: parametersOf(definition),
+});
 
 /**
  * The tool definitions a step's requests send, in wire form: the offered
@@ -70,9 +68,9 @@ export const sentDefinitions = (tools: {
   const sent = new Set(
     tools.offered.flatMap(({ name, sent }) => (sent ? [name] : [])),
   );
-  return toolDefinitionsFor(
-    tools.definitions.filter(({ name }) => sent.has(name)),
-  );
+  return tools.definitions
+    .filter(({ name }) => sent.has(name))
+    .map(toolDeclaration);
 };
 
 /** One tool in the catalog, with the identity a step records. */
@@ -112,20 +110,23 @@ function withoutSchemaDescriptions(node: unknown): unknown {
 }
 
 /**
- * A tool's identity digest (its name and input schema only, so a reworded
- * description never invalidates a call the model already made) and the
- * digest of its definition as a request carries it.
+ * Register the tool's identity once. The declaration a step shows can
+ * change without invalidating a call the model already made.
  */
-export const toolDigests = (
-  tool: Pick<ITool, 'definition'>,
-): { readonly digest: string; readonly shown: string } => {
-  const [definition] = toolDefinitionsFor([tool.definition]);
+export const toolEntry = (
+  plugin: string,
+  tool: ToolEntry['tool'],
+  revision: string,
+): ToolEntry => {
+  const { definition } = tool;
   return {
+    tool,
+    plugin,
+    revision,
     digest: sha256({
       name: definition.name,
-      parameters: withoutSchemaDescriptions(definition.parameters),
+      parameters: withoutSchemaDescriptions(parametersOf(definition)),
     }),
-    shown: sha256(definition),
   };
 };
 
@@ -138,12 +139,7 @@ export const entriesOf = (
   new Map(
     [...tools].map((tool) => [
       tool.definition.name,
-      {
-        tool,
-        plugin,
-        revision,
-        digest: toolDigests(tool).digest,
-      },
+      toolEntry(plugin, tool, revision),
     ]),
   );
 

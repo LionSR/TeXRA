@@ -43,7 +43,7 @@ export const OpenPdfTool = defineTool({
   // check below covers a window that detaches mid-step.
   hostCapability: 'openPdf' satisfies EditorCapability,
   description:
-    'Open a PDF file in the host PDF viewer. The tool accepts workspace-relative paths, working-directory-relative paths, and absolute run-storage paths.',
+    'Show a PDF to the user in the host viewer. Use an absolute path or a path relative to the run’s working directory.',
   schema: OpenPdfInputSchema,
   execute: Effect.fn('OpenPdfTool.call')(function* (input: OpenPdfInput) {
     const { env } = yield* ToolContext;

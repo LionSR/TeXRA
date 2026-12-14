@@ -17,7 +17,7 @@ import { optionalInput } from '@tools/core/inputSchema';
 
 import { ChildReturnsSchema } from './agentChild';
 import { launchChildAgent } from './AgentTool';
-import { CALL_FIELDS, fileList } from './inputFields';
+import { CALL_FIELDS, CHILD_TIMING, fileList } from './inputFields';
 
 const ProgramInputSchema = Schema.Struct({
   name: Schema.String.check(Schema.isMinLength(1)).annotate({
@@ -25,7 +25,7 @@ const ProgramInputSchema = Schema.Struct({
   }),
   prompt: optionalInput(
     Schema.String,
-    'The instruction the program follows, in plain prose: what to change, from which point of view, and what to keep. Omit for the program as written.',
+    'Plain-prose instructions for the program, such as what to change, which point of view to use, and what to keep. Omit to run the program as written.',
   ),
   inputFiles: fileList('The files it works on.'),
   contextFiles: fileList(
@@ -34,7 +34,7 @@ const ProgramInputSchema = Schema.Struct({
   mediaFiles: fileList('Images, figures, PDFs or audio.'),
   args: optionalInput(
     Schema.Record(Schema.String, Schema.Json),
-    "The program's own arguments, as its description names them.",
+    "Program-specific arguments, keyed by the names in the program's description.",
   ),
   ...CALL_FIELDS,
 });
@@ -49,11 +49,13 @@ export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> =
     lane: 'own',
     scriptGlobal: { positional: 'name' },
     returns: ChildReturnsSchema,
-    description: `Start a program by name, as a child of this run: a fixed procedure a plugin ships or you wrote, run over the files you pass.
+    description: `Run a named program as a child of this run. A program is a fixed procedure shipped by a plugin or written by you that operates on the files you pass.
 
-A file you write at \`${PROGRAMS_DIRECTORY}/<name>.js\` in the project memory folder, when your instructions list one, is the program \`${OWN_PROGRAM_PREFIX}:<name>\` from your next step, and in later conversations in this project. It begins with \`export const description = '...';\` and \`export const uses = ['...'];\` (the tools it is offered), each a quoted literal, and its \`export default async (args, { instruction, inputFiles, contextFiles, mediaFiles }) => { ... }\` calls those tools as a script does and returns the program's result.
+When your instructions list a project memory folder, writing \`${PROGRAMS_DIRECTORY}/<name>.js\` inside it defines \`${OWN_PROGRAM_PREFIX}:<name>\` starting on your next step and in later conversations for this project. Start the file with quoted literals \`export const description = '...';\` and \`export const uses = ['...'];\` for the tools it can call. Its \`export default async (args, { instruction, inputFiles, contextFiles, mediaFiles }) => { ... }\` calls those tools like a script and returns the result.
 
-From a script, \`program(name, opts)\` waits for the program and resolves to its result: \`{ response, files, structured?, runId, outcome, cost, spent }\`, where \`cost\` is what the program spent and \`spent\` what this run has spent in all so far. It rejects with an Error named \`AgentFailed\`, \`TimedOut\` (past \`timeoutMs\`), \`BudgetExceeded\` (the program and the runs it started spent \`maxCostUsd\` before it finished), \`Skipped\`, \`DuplicateCall\` (a second identical call in one script) or \`ModelUnavailable\`. With \`background: true\` it resolves to \`{ runId }\` at once and the result arrives as a follow-up. Called directly, the program runs in the background and its result arrives as a follow-up message; in a one-shot run the call waits for it.`,
+In a script, \`await program(name, opts)\` waits for the result. ${CHILD_TIMING}
+
+\`cost\` covers the program and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`.`,
     schema: ProgramInputSchema,
     execute: ({
       name,

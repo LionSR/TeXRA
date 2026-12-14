@@ -3,10 +3,9 @@
  * the controller layer. Each storage error has one outcome (README
  * "Storage failures"):
  * - `DatabaseOpenFailed`: the session does not open.
- * - `DatabaseReadFailed`: the call that read fails. A run whose own row is
- *   `DatabaseRowCorrupt` or `DatabaseRowEarlier` is unreadable, never resumed.
+ * - `DatabaseReadFailed`: the call that read fails. A row this build cannot
+ *   read is no failure: the reader skips it, and its run reads from the rest.
  * - `DatabaseWriteFailed`: nothing written; a run ends (`findStorageWriteError`).
- * - `DatabaseStoreNewer`, the cause of any of these: the store is refused whole.
  * - `DatabaseAggregateClosed`, never wrapped: a batch named a closed
  *   aggregate; nothing written.
  * - `RunChanged`, never wrapped: a run's removal named a lifetime that has
@@ -20,10 +19,10 @@ import type {
   RunId,
   CommitOrdinal,
   DisplayRow,
-  RunRecord,
   SessionRow,
   SessionRowDraft,
-  UnreadableRun,
+  ExistenceReconciliation,
+  TranscriptSubscription,
 } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import type { WithBlobs } from './historyTurns';
@@ -111,31 +110,6 @@ export type StoredBlobs = (digest: string) => string;
 export interface SessionStoreMovedAside {
   readonly path: string;
   readonly aside: string;
-}
-
-/** The store gate's rejection (`storeGate`): the store holds a kind or version
- *  this build does not read, so it is refused whole. */
-export class DatabaseStoreNewer extends Schema.TaggedError<DatabaseStoreNewer>()(
-  'DatabaseStoreNewer',
-  { type: Schema.String, version: Schema.Number },
-) {
-  override readonly message = `The session store holds ${this.type} rows at version ${this.version}, which this build does not read: a newer build wrote them, or a pre-release of a different format. Update to a newer build, or move the store aside to start a fresh one. Nothing in the store was changed.`;
-}
-
-/** A stored row that does not decode as its kind's shape. */
-export class DatabaseRowCorrupt extends Schema.TaggedError<DatabaseRowCorrupt>()(
-  'DatabaseRowCorrupt',
-  { commit: Schema.Number, type: Schema.String, detail: Schema.String },
-) {
-  override readonly message = `The session store's ${this.type} row at commit ${this.commit} does not decode (${this.detail}).`;
-}
-
-/** A row an earlier build wrote below the version this one reads: its run cannot open. */
-export class DatabaseRowEarlier extends Schema.TaggedError<DatabaseRowEarlier>()(
-  'DatabaseRowEarlier',
-  { commit: Schema.Number, type: Schema.String },
-) {
-  override readonly message = `The session store's ${this.type} row at commit ${this.commit} was written by an earlier build; it can't be opened by this one.`;
 }
 
 /**
@@ -237,18 +211,16 @@ export class Database extends Context.Service<
     readonly readDisplay: (
       fromCommit: CommitOrdinal,
     ) => Stream.Stream<DisplayRow, DatabaseReadFailed>;
-    /** The cold listing: the display rows the listing index holds, the
-     *  newest per aggregate and listing type with the open requests and
-     *  queued input, and each run's spend, in commit order. */
-    readonly readListing: () => Effect.Effect<
-      readonly DisplayRow[],
-      DatabaseReadFailed
-    >;
-    /** Each run's latest configuration, as the listing indexes its
-     *  `run.config`; a row of them that does not decode is left out, as the
-     *  listing leaves it out. */
-    readonly readListedConfigs: () => Effect.Effect<
-      ReadonlyMap<RunId, RunRecord>,
+    /** A replay from one snapshot. The listing is in commit order, the
+     *  transcripts in subscription order and then by sequence. */
+    readonly readReplay: (
+      subscriptions: readonly TranscriptSubscription[],
+    ) => Effect.Effect<
+      {
+        readonly listing: readonly DisplayRow[];
+        readonly aggregateRows: readonly DisplayRow[];
+        readonly existence: ExistenceReconciliation;
+      },
       DatabaseReadFailed
     >;
     /** The strings under `digests`: media bytes a history names by address. */
@@ -277,7 +249,6 @@ export class Database extends Context.Service<
      *  what a renderer replays. */
     readonly readDisplayAggregate: (
       id: RunId,
-      fromSeq: number,
     ) => Effect.Effect<readonly DisplayRow[], DatabaseReadFailed>;
     /** The job that removes a run tree (`SessionEvents.removeRun`): reread
      *  it, refuse one already closed (`DatabaseAggregateClosed`) or started
@@ -312,8 +283,7 @@ export class Database extends Context.Service<
     ) => Effect.Effect<
       {
         readonly events: readonly DisplayRow[];
-        readonly state: readonly AggregateState[];
-        readonly damaged: readonly UnreadableRun[];
+        readonly existence: ExistenceReconciliation;
       },
       DatabaseReadFailed
     >;

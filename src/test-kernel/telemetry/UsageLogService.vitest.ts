@@ -10,8 +10,11 @@ import { UsageLog } from '@texra-ai/worldline/host';
 import { MemoryConfigProvider } from '@platform/defaults/memoryConfigProvider';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { usageAgentName } from '@agent/runtime/run/pricing';
-import { FLUSH_INTERVAL, usageLogLayer } from '@telemetry/UsageLogService';
-import { telemetryNoticeIfDue } from '@telemetry/telemetryNotice';
+import {
+  FLUSH_INTERVAL,
+  usageLogLayer,
+} from '@texra/telemetry/UsageLogService';
+import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { jsonResponse } from '@test/support/fetchTestUtils';
 import { FakeHost } from '@test/support/testKernel';
 import {

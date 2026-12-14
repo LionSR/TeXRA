@@ -11,7 +11,7 @@ import { afterEach, describe, expect, vi } from 'vitest';
 
 // Local imports
 import { setLogSink } from '@texra-ai/worldline/node';
-import { downloadArxivSource } from '@latex/arxivProcessor';
+import { downloadArxivSource } from '@texra/latex/arxivProcessor';
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { makeTempDir, useTempDirs } from '@test/support/tempDirs';

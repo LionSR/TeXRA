@@ -733,6 +733,38 @@ Stays, with its reason, each reason re-read at `7c2a341`:
   the reasons the 2026-11-26 list gives still hold, each name named by a
   live export or imported by one host or app file.
 
+### Re-check (2026-12-14, at `4d0ffb9`)
+
+Measured as the 2026-12-03 re-check was, with one more test: a name a
+published declaration names by reference stays, since the harness build's
+forgotten-exports check (`packages/harness/scripts/forgotten-exports.mjs`)
+fails on any name a signature uses that no entry exports. Landed, nothing
+renamed and every name kept in its module for its harness callers and tests:
+
+- `./node`: `withExtendedPath` (`pluginHooks.ts` and a harness test read it).
+- `./plugins`: `runEntryUnder` with `RunStorageEntry` (read by
+  `ownRunFile.ts`) and `withRequestTimeout` (read by `retryTransientFetch`).
+- `./schemas`: `resolveBypass` with `ApprovalBypasser` (`runBypasses` stays),
+  `factName` (`FactName` stays), and the schemas `ApprovalPolicySchema`,
+  `AssembleTraceResultSchema`, `ExportNodeSchema`, `RunFileEntrySchema`,
+  `RunRecordFieldsSchema` and `UserQuestionAnswersSchema`, whose types stay.
+- `./transcript`: `DisplayRowSchema` and `TranscriptSubscriptionSchema`
+  (`DisplayRow` on `./schemas` and `TranscriptSubscription` stay).
+- `./host`: its copy of `RouteUnavailable`. The root exports it; the
+  forgotten-exports check reads all entries as one surface, the bundles share
+  chunks, and `./host` signatures already name `./plugins` types
+  (`ownKeyCredential`'s `SettingsStores`).
+- `@texra-ai/llm`: `TurnRequestSchema` (`TurnRequest` stays).
+
+Stays, with its reason:
+
+- `DefineToolOptions` (`./plugins`): `defineTool`'s parameter names it.
+- `ToolCatalogShape` and `PluginContext` (`./plugins`): the `ToolCatalog`
+  constant's type names the shape, and the shape's `processServices` names
+  `PluginContext`; the app and the CLI call the catalog's members.
+- `DEFAULT_MODEL_CAPABILITIES` (`@texra-ai/llm`): the reason the 2026-12-03
+  list gives still holds.
+
 ### Sequencing with work in flight
 
 On 2026-10-21 the owner set this order:

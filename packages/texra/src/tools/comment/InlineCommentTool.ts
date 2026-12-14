@@ -106,14 +106,14 @@ const InlineCommentInputSchema = Schema.Union([
       description: 'Open a new comment thread on a file range.',
     }),
     path: describedString(
-      'File the comment anchors to. Workspace-relative or absolute.',
+      'File the comment anchors to. Absolute or relative to the run’s working directory.',
     ),
     line: OneBasedLineSchema.annotate({
       description: '1-based start line the comment anchors to.',
     }),
     endLine: optionalInput(
       OneBasedLineSchema,
-      '1-based end line of the range; defaults to the start line.',
+      '1-based end line of the range. Defaults to the start line and must be greater than or equal to it.',
     ),
     body: Schema.NonEmptyString.annotate({
       description: COMMENT_BODY_DESCRIPTION,
@@ -162,7 +162,7 @@ const InlineCommentInputSchema = Schema.Union([
     }),
     path: optionalInput(
       Schema.Trim.check(Schema.isMinLength(1)),
-      'Restrict to one file (omit for all threads). Workspace-relative or absolute.',
+      'Restrict to one file (omit for all threads). Absolute or relative to the run’s working directory.',
     ),
   }),
 ]);
@@ -299,7 +299,7 @@ export const InlineCommentTool = defineTool({
   // Offered where the host passes its Comments UI (`texraPlugins`).
   hostCapability: 'inline-comments' satisfies InlineCommentCapability,
   description:
-    'Leave inline comment threads in the editor via VS Code\'s native Comments UI (gutter bubbles + Comments panel) that the user can reply to and resolve. Commands: "add" opens a thread on a file range, "reply" appends to a thread, "resolve"/"unresolve" toggle a thread\'s state, "list" reads open threads including the user\'s replies. Use this for conversational, resolvable review notes; use the diagnostics tool\'s "add" command for one-off lint-style critique squiggles.',
+    'Leave inline comment threads in VS Code\'s Comments UI (gutter bubbles and Comments panel) so the user can reply or resolve them. Use "add" to open a thread on a file range, "reply" to append to a thread, "resolve" to resolve a thread, "unresolve" to reopen one, and "list" to read open threads and user replies. Use this tool for conversational, resolvable review notes. Use the diagnostics tool\'s "add" command for one-off lint-style critique squiggles.',
   schema: InlineCommentInputSchema,
   execute: inlineComment,
 });

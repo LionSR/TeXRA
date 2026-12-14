@@ -73,7 +73,6 @@ function statusKindForApproval(
     case 'toolEdit':
     case 'planApproval':
     case 'proposal':
-    case 'retry':
     case 'pluginTrust':
       return 'approval';
     default:

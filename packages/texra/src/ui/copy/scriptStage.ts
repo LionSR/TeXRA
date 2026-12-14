@@ -74,8 +74,6 @@ function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
       return `${REQUEST_ASK.command}: ${payload.data.command}`;
     case 'toolEdit':
       return `${REQUEST_ASK.edit} ${payload.data.relativePath}`;
-    case 'retry':
-      return REQUEST_ASK.retry(payload.data.model);
     case 'proposal':
       return proposalAsk(payload.data);
     case 'planApproval':

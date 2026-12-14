@@ -14,7 +14,7 @@ import {
   formatResumeCommand,
   oneShotResumeNotice,
 } from '../runtime/resumeCommand';
-import { readResumeConfig, resolveTaskId } from '../runtime/history';
+import { readResumeSetup, resolveTaskId } from '../runtime/history';
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { cliErrorMessage, writeTextStderr } from '../runtime/platform/logSinks';
@@ -94,12 +94,12 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
     );
   const runSession = yield* stores.runSession;
   const id = yield* resolveTaskId(runSession, given);
-  const configResult = yield* Effect.result(
-    readResumeConfig(runSession, id, context),
+  const setupResult = yield* Effect.result(
+    readResumeSetup(runSession, id, context),
   );
-  if (Result.isFailure(configResult))
-    return resumeFailureExit(id, configResult.failure);
-  const config = configResult.success;
+  if (Result.isFailure(setupResult))
+    return resumeFailureExit(id, setupResult.failure);
+  const { config } = setupResult.success;
   const program = programOf(config) !== null;
   // A fork reads the source's committed rows, whoever holds it, and the
   // chat continues the new task.
@@ -117,7 +117,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
       return yield* failUsage(requestErrorText(forked.failure));
     }
     const forkId = forked.success;
-    const forkConfig = yield* runSession.records(forkId).readConfig;
+    const forkConfig = (yield* runSession.records(forkId).readSetup)?.config;
     if (!forkConfig) {
       writeTextStderr(`Task ${forkId} was forked without a configuration.`);
       return CliExitCode.AgentError;
@@ -125,14 +125,11 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
     return { chat: { initialResume: { id: forkId, config: forkConfig } } };
   }
   // An ended one-shot run continues as a fork (`oneShotResumeNotice`).
-  // Read from the log: a service window's own view fills after it opens.
   if (!program) {
-    const stored = yield* Effect.result(runSession.view.read([]));
-    if (Result.isFailure(stored)) return resumeFailureExit(id, stored.failure);
     const oneShot = oneShotResumeNotice(
       context,
       id,
-      stored.success.runs.get(id),
+      setupResult.success,
       context.approvalPolicy,
     );
     if (oneShot !== undefined) {

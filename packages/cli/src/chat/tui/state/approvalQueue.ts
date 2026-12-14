@@ -6,8 +6,8 @@
 // tool edit's before and after text), the "decided here, not yet applied
 // there" gap, and the jump-to-waiting order.
 // A decision leaves as the case `approvalDecisionDelivery` names: the run's
-// `request.decide` (with the bypass a session-wide approval grants), or the
-// host capability a retry on the user's own key needs.
+// `request.decide` (with the bypass a session-wide approval grants), or a
+// host capability (a tool edit's preview verbs).
 
 import { computed } from '@lit-labs/signals';
 import { Cause, Effect, absurd } from 'effect';
@@ -18,7 +18,6 @@ import {
   type ApprovalBypassKind,
   type PendingRequest,
   type RequestPayload,
-  type RequestKind,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -39,29 +38,24 @@ import type { Session } from '@texra-ai/worldline';
 import type { ScopeRunner } from '../../scopeRunner';
 import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
 
-interface TuiApprovalAdornments {
-  /** What a tool edit's card shows: the preview staged for it, or why there
-   *  is none to show. */
-  readonly toolEdit: ToolEditPreviewRead;
-}
+/** A tool edit as its card shows it: the wire payload and the preview
+ *  staged for it, or why there is none to show. */
+export type ToolEditTuiRequest = Extract<
+  RequestPayload,
+  { kind: 'toolEdit' }
+> & {
+  readonly tui: ToolEditPreviewRead;
+};
 
 /**
- * The presented payload IS the wire {@link RequestPayload}, with the
- * TUI-only adornments above carried beside its `data`. Derivation is the
- * point: a kind added to the wire union appears here without an edit, so
- * every `switch` below and in the modal dispatcher stops compiling until the
- * TUI handles it.
+ * The presented payload IS the wire {@link RequestPayload}, a tool edit with
+ * its staged preview beside its `data`. A kind added to the wire union
+ * appears here without an edit, so every `switch` below and in the modal
+ * dispatcher stops compiling until the TUI handles it.
  */
-export type TuiRequest = {
-  [K in RequestKind]: Extract<RequestPayload, { kind: K }> &
-    (K extends keyof TuiApprovalAdornments
-      ? { readonly tui: TuiApprovalAdornments[K] }
-      : { readonly tui?: never });
-}[RequestKind];
-
-/** The two kinds their modals read by name. */
-export type ToolEditTuiRequest = Extract<TuiRequest, { kind: 'toolEdit' }>;
-export type RetryTuiRequest = Extract<TuiRequest, { kind: 'retry' }>;
+export type TuiRequest =
+  | Exclude<RequestPayload, { kind: 'toolEdit' }>
+  | ToolEditTuiRequest;
 
 /** Where a decision lands: the chat's session, here or in the service. */
 export type SessionRequests = Pick<Session, 'request'>;
@@ -86,8 +80,7 @@ export interface PendingApproval {
 /** Where a decision goes: the session its `request.decide` lands on, the
  *  chat's runner that request runs on (a decision lands even when its
  *  modal has closed), and the chat's attached host, which
- *  performs the host command a decision names instead (a retry on the
- *  user's own key lands the decision itself once the key is in place). */
+ *  performs the host command a decision names instead. */
 interface DecisionSurface {
   readonly requests: SessionRequests;
   readonly chat: ScopeRunner;
@@ -166,7 +159,6 @@ function presentedPayload(
     case 'bash':
     case 'planApproval':
     case 'proposal':
-    case 'retry':
     case 'userQuestion':
     case 'pluginTrust':
       return payload;
@@ -316,9 +308,7 @@ function issue(
 
 /**
  * Apply one decision: the case the shared vocabulary names, the
- * `request.decide`, or the host command a retry on the user's own key
- * needs instead of a decision, since that host lands the decision itself
- * once the credential is in place.
+ * `request.decide`, or the host command it names instead.
  */
 function decideRequest(
   { requests, chat, performHost }: DecisionSurface,

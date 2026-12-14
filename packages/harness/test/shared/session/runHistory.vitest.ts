@@ -56,7 +56,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     const openTurn = (cell: RunCell) =>
       Effect.gen(function* () {
         yield* cell.append([turn.append, snapshot()]);
-        yield* cell.append([turn.attempt]);
         return yield* cell.append([turn.response, turn.intent]);
       });
 
@@ -155,7 +154,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 type: 'model.message',
                 aggregateId: AGGREGATE,
                 payload: {
-                  kind: 'attempt',
+                  kind: 'accepted',
                   request: '0'.repeat(64),
                   invocation: { ...turn.invocation, attempt: 2 },
                   origin: {
@@ -165,6 +164,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                       endpoint: `https://api.example.test/v1?api-key=${SECRET}`,
                     },
                   },
+                  operation: {
+                    origin: turn.origin,
+                    providerResponseId: 'resp-background',
+                  },
+                  deadlineAtMs: 0,
                 },
               },
             ])

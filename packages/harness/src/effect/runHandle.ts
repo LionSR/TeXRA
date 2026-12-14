@@ -114,6 +114,11 @@ export function runView(
     result,
     view: activationView(view, runId, activation),
     // Every reader replays this activation from the session's rows.
-    events: replayTrace({ view, log }, runId, activation, result),
+    events: replayTrace(
+      { inputs: view.inputs, log },
+      runId,
+      activation,
+      result,
+    ),
   };
 }

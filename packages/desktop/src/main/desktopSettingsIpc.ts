@@ -1,7 +1,7 @@
 import { Effect, type Scope } from 'effect';
 
 import type { SubscriptionDeviceCodePrompt } from '@texra-ai/llm/node';
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { formatError } from '@texra-ai/worldline/schemas';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { SettingsViewInboundMessageSchema } from '@texra/shared/settingsView/settingsViewMessages';
 import { makeSettingsViewBody } from '@texra/controllers/settingsView/settingsViewBody';
@@ -86,16 +86,20 @@ export function createDesktopSettingsIpc(
         Effect.catch((failure) =>
           bindings.dialogs.notify(
             'error',
-            `${SIGN_IN_PROMPT.presentFailed(label)}: ${toErrorMessage(failure)}`,
+            formatError(SIGN_IN_PROMPT.presentFailed(label), failure),
           ),
         ),
       );
 
-    const signInSubscription = (providerId: SubscriptionProviderId) => {
+    const signInSubscription = (
+      providerId: SubscriptionProviderId,
+      account?: string,
+    ) => {
       const provider = subscriptionProvider(providerId);
       const { label } = SUBSCRIPTION_AUTH_COPY[providerId];
       return provider.signIn({
         stores: options.roots,
+        account,
         present: {
           presentDeviceCode: (prompt) =>
             reportPresentation(

@@ -1,5 +1,7 @@
 import { Effect } from 'effect';
 
+import type { CliContext } from '@cli/runtime/platform/cliContext';
+
 import {
   type AppSignals,
   type Secrets,
@@ -11,7 +13,6 @@ import {
   SUBSCRIPTION_AUTH_PROVIDERS,
 } from '@texra-ai/worldline/schemas';
 import {
-  resolveLoginTransport,
   signInCliSubscription,
   signOutCliSubscription,
 } from '@cli/runtime/models/subscriptionLogin';
@@ -25,6 +26,7 @@ import {
 } from '@cli/runtime/models/loginOptions';
 import {
   signOutReport,
+  subscriptionProvider,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
@@ -43,18 +45,6 @@ const CHAT_LOGIN_USAGE = [
   '       /login status',
 ].join('\n');
 
-export function loginStartMessage(args: CliLoginSlashArgs): string {
-  const copy = SUBSCRIPTION_AUTH_COPY[args.target];
-  switch (args.transport) {
-    case 'device':
-      return copy.startingDevice;
-    case 'no-browser':
-      return copy.startingNoBrowser;
-    case 'auto':
-      return copy.startingBrowser;
-  }
-}
-
 /**
  * Subscription sign-in from the chat TUI, mirroring the sign-out in
  * `logoutLines` below: sign in with a copyable progress writer, which also
@@ -65,12 +55,14 @@ const loginToSubscription = Effect.fn('loginToSubscription')(function* (
   stores: SettingsStores,
   providerId: SubscriptionProviderId,
   transport: LoginTransport,
+  context: CliContext,
   output: SlashCommandOutput,
 ) {
   const account = yield* signInCliSubscription(
     stores,
     providerId,
     transport,
+    context,
     output.writeProgress,
   );
   output.appendOutcome(
@@ -104,9 +96,13 @@ export const loginWith = Effect.fn('loginWith')(function* (
   context: SlashCommandContext,
   output: SlashCommandOutput,
 ) {
-  const transport = resolveLoginTransport(context.cliContext, args.transport);
-  output.writeProgress(loginStartMessage({ target: args.target, transport }));
-  yield* loginToSubscription(context.stores, args.target, transport, output);
+  yield* loginToSubscription(
+    context.stores,
+    args.target,
+    args.transport,
+    context.cliContext,
+    output,
+  );
 });
 
 /**
@@ -123,28 +119,40 @@ const logoutLines = Effect.fn('loginCommands.logoutLines')(function* (
   never,
   Secrets | SubscriptionAccounts | HttpClient.HttpClient | AppSignals
 > {
-  const lines = yield* Effect.forEach(
-    SUBSCRIPTION_AUTH_PROVIDERS.filter(
-      (id) => target === 'all' || target === id,
-    ),
-    (providerId) => {
-      const { label } = SUBSCRIPTION_AUTH_COPY[providerId];
-      return signOutCliSubscription(stores, providerId).pipe(
-        Effect.match({
-          onFailure: (error) => [
-            ACCOUNT_OUTCOME.signOutFailedWithReason(
-              label,
-              toErrorMessage(error),
+  // One provider's target is its account in use; `all` is every account
+  // signed in. A status that cannot be read leaves the account in use, whose
+  // sign-out then says why.
+  const legs =
+    target === 'all'
+      ? (yield* Effect.forEach(SUBSCRIPTION_AUTH_PROVIDERS, (providerId) =>
+          subscriptionProvider(providerId)
+            .getStatus()
+            .pipe(
+              Effect.match({
+                onFailure: () => [{ providerId, account: undefined }],
+                onSuccess: (status) =>
+                  status.accounts
+                    .filter((account) => account.signedIn)
+                    .map((account) => ({ providerId, account: account.key })),
+              }),
             ),
-          ],
-          onSuccess: (update) => {
-            const report = signOutReport(providerId, update);
-            return [report.signedOut, report.preference];
-          },
-        }),
-      );
-    },
-  );
+        )).flat()
+      : [{ providerId: target, account: undefined }];
+  const lines = yield* Effect.forEach(legs, ({ providerId, account }) => {
+    const { label } = SUBSCRIPTION_AUTH_COPY[providerId];
+    return signOutCliSubscription(providerId, account).pipe(
+      Effect.match({
+        onFailure: (error) => [
+          ACCOUNT_OUTCOME.signOutFailedWithReason(label, toErrorMessage(error)),
+        ],
+        onSuccess: (update) => {
+          if (update === undefined) return [ACCOUNT_OUTCOME.notSignedIn(label)];
+          const report = signOutReport(providerId, update);
+          return [report.signedOut, report.preference];
+        },
+      }),
+    );
+  });
 
   const overviewLines = yield* loadCliModelAccessLines(stores).pipe(
     Effect.match({
@@ -153,6 +161,21 @@ const logoutLines = Effect.fn('loginCommands.logoutLines')(function* (
     }),
   );
   return [...lines.flat(), ...overviewLines];
+});
+
+/** Make `account` the one `providerId`'s models bill, from the chat TUI. */
+export const useAccountFromChat = Effect.fn('useAccountFromChat')(function* (
+  providerId: SubscriptionProviderId,
+  account: string,
+  output: SlashCommandOutput = transcriptSlashCommandOutput,
+) {
+  const used = yield* subscriptionProvider(providerId).switchTo(account);
+  output.appendOutcome(
+    ACCOUNT_OUTCOME.nowUsing(
+      SUBSCRIPTION_AUTH_COPY[providerId].subscriptionLabel,
+      used.label,
+    ),
+  );
 });
 
 export const logoutFromChat = Effect.fn('logoutFromChat')(function* (

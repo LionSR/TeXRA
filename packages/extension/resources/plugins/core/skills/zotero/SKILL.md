@@ -44,8 +44,8 @@ bbt item.search '[[["title","contains","renormalization"],["creator","contains",
 
 - A quick-search string matches title, creators and year at once, and every word must match: keep it to one or two terms, such as a surname or a citation key.
 - Conditions are `[field, operator, value]`. Use a few distinctive title words, not the full title, and a single surname for `creator`.
-- A second parameter names the library to search (`"*"` for all); without it the search covers My Library.
-- Each result is CSL JSON with a `citekey`. The title is `title`, the authors `author` (`family`, `given`), the year `issued["date-parts"][0][0]`, the type `type`.
+- An optional second parameter names the library to search (use `"*"` for all libraries). When omitted, the search defaults to My Library.
+- Each element of `.result` is a CSL JSON object with `citekey`, `title`, `author` (`family` and `given`), `issued["date-parts"][0][0]` for the year, and `type`.
 
 **Collections of items** (`item.collections`): `bbt item.collections '[["citekey1","citekey2"],true]'` maps each citation key to its collections; with `true`, each `parentCollection` is the nested parent, so the chain reads as a path.
 
@@ -55,7 +55,7 @@ bbt item.search '[[["title","contains","renormalization"],["creator","contains",
 
 ## Add items (Connector API)
 
-Before adding, search the library and the project's `.bib` files for the title or DOI, so nothing is added twice. A write to the user's library is theirs to approve: say what you will add.
+Before adding, search the library and the project's `.bib` files for the title or DOI, so nothing is added twice. Adding to the user's library requires their approval. Tell the user what you plan to add before sending the request.
 
 With metadata, one item per request:
 

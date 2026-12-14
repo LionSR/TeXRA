@@ -12,13 +12,11 @@ import { subscriptionProvider } from '@texra/controllers/modelAccess/subscriptio
 
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { OWN_API_KEYS } from '@ui/copy/modelAccess';
-import {
-  resolveLoginTransport,
-  signInCliSubscription,
-} from '@cli/runtime/models/subscriptionLogin';
+import { signInCliSubscription } from '@cli/runtime/models/subscriptionLogin';
 import { type CliModelAccessSelection } from '@cli/runtime/models/modelAccessRoute';
 import type { CliContext } from '@cli/runtime/platform/cliContext';
 import type { CliSignInProgress } from '@cli/runtime/models/signInUrl';
+import { subscriptionAccountLabel } from '@texra/shared/model/subscriptionAuthStatus';
 
 /**
  * Apply one preference change and answer how it ended, in words: the app decides
@@ -52,13 +50,14 @@ export const updateCliModelAccess = Effect.fn(
       const account = yield* signInCliSubscription(
         stores,
         provider,
-        resolveLoginTransport(context, 'auto'),
+        'auto',
+        context,
         writeProgress,
       );
       return SUBSCRIPTION_AUTH_COPY[provider].signedInEnabled(account.label);
     }
-    const account = yield* subscriptionProvider(provider).getStatus();
-    return `${subscriptionLabel} enabled for ${modelFamily} (${account.label}).`;
+    const { active } = yield* subscriptionProvider(provider).getStatus();
+    return `${subscriptionLabel} enabled for ${modelFamily} (${subscriptionAccountLabel(provider, active ?? {})}).`;
   }
   const plan = codingPlanForUsageRoute(provider);
   const { title } = plan.preference;

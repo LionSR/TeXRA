@@ -124,8 +124,7 @@ A pnpm workspace in three layers (design:
 
 Use the path aliases in `tsconfig.json` instead of relative chains. Harness
 aliases (`@agent/*`, `@platform/*`, `@common/*`, `@utils/*`, …) point into
-`packages/harness/src`; `@texra/*`, `@latex/*`,
-`@telemetry/*`, `@housekeeping/*` and `@ui/*` point into the app. Inside
+`packages/harness/src`; `@texra/*` and `@ui/*` point into the app. Inside
 `packages/harness/src` (an ESM package) a relative import names its `.js` file.
 
 **The harness boundary is frozen, not open.** The app and hosts reach the
@@ -230,8 +229,8 @@ from the `RunState` each append returns; resume is the same function over the
 same rows. There is no flow engine: do not add a node, a cursor, a services
 bag, or a second writer of the run history. Every model call goes through
 `runtime/ModelInvoker.ts` and the `packages/llm` `Model` bound by
-`runtime/modelAccess/ModelAccess.ts`. A turn retries in `ModelInvoker.invoke`
-over its rows, a call off the rows in `runtime/run/modelCall.ts`
+`runtime/modelAccess/ModelAccess.ts`. A turn retries in `ModelInvoker.invoke`,
+in memory, a call off the rows in `runtime/run/modelCall.ts`
 (`packages/harness/AGENTS.md` "Run loop architecture").
 
 Hosts and the app start a run with `session.start(...)` and continue a

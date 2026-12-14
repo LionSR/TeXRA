@@ -5,7 +5,7 @@
  * the user's run listing and its deletion, and the notices it presents. No
  * row type the run history keeps private and no store facet leaves here.
  */
-import { Array as Arr, Context, Effect, Result, Stream } from 'effect';
+import { Array as Arr, Context, Effect, Result } from 'effect';
 
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@agent/runtime/requests';
@@ -13,64 +13,23 @@ import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { RouteUnavailable } from '@common/errors/agentErrors';
 import type { LiveRun, RunsShape } from '@agent/runtime/runs';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { deriveContinuation } from '@agent/storage/continuation';
+import {
+  continuationOf,
+  deriveContinuation,
+} from '@agent/storage/continuation';
 import { listRuns } from '@agent/storage/runListing';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { agentConfigOf, getRunRecords } from '@agent/storage/runOwnership';
 import {
   listRunWorkspaceFiles,
   readRecordedWorkspaceFiles,
 } from '@agent/storage/runWorkspaceFiles';
 import { SessionRoots } from '@platform/rootedFs';
-import type {
-  RunEnd,
-  RunId,
-  RunWorkspaceFile,
-  TranscriptSubscription,
-  AgentConfig,
-  AssembleTraceResult,
-  ExportNode,
-} from '@shared/schemas';
+import type { RunId } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import type { RequestError } from '@shared/session/runtimeRequest';
 import { readCompletedRunConversation } from '@agent/storage/completedRunArchive';
 import { assembleTrace } from '@agent/storage/traceAssembler';
 
 import type { LocalSession } from './sessions.js';
-
-/**
- * One run's committed records (`Session.records`), read from the session's
- * store as of each call. A run that never existed or was removed reads as
- * absent: no config, no end, nothing to resume. A read fails with the
- * store's error, or, on a session another process holds, with why that
- * process did not answer.
- */
-export interface RunRecords {
-  /** Its `run.start` is still listed. */
-  readonly exists: Effect.Effect<boolean, Error>;
-  /** Its saved setup; null for a run that saved none (not an agent's). */
-  readonly readConfig: Effect.Effect<AgentConfig | null, Error>;
-  /** The report its agent wrote, or null. */
-  readonly readReport: Effect.Effect<string | null, Error>;
-  /** Its terminal fact (outcome, error, output, usage, and a process run's
-   *  exit: its code, and whether it timed out), or null while it has not
-   *  ended. */
-  readonly readRunEnd: Effect.Effect<RunEnd | null, Error>;
-  /** The workspace files its finished calls edited that are still there,
-   *  under its working directory, by path. */
-  readonly readWorkspaceFiles: Effect.Effect<
-    readonly RunWorkspaceFile[],
-    Error
-  >;
-  /** The skills its latest step listed. */
-  readonly readSkills: Effect.Effect<readonly string[], Error>;
-  /** Its rows hold a point it continues from, ownership aside; rows that
-   *  cannot be read (logged) hold none. */
-  readonly readContinues: Effect.Effect<boolean, Error>;
-  /** Its conversation as every conversation view renders it. */
-  readonly readConversation: Effect.Effect<readonly ExportNode[], Error>;
-  /** Its exported trace: its display rows and its record. */
-  readonly readTrace: Effect.Effect<AssembleTraceResult, Error>;
-}
 
 /** What this process holds of one run ({@link LocalSession.held}): a launch
  *  of it in flight here; a run with none has no record. */
@@ -83,17 +42,6 @@ export interface HeldRun {
   readonly modelSwitchDisabledReason: (
     model: string,
   ) => Effect.Effect<string | undefined, RouteUnavailable>;
-}
-
-/** What `Session.deleteRuns` did with the runs it was asked for. */
-export interface RunDeletion {
-  readonly deleted: readonly RunId[];
-  /** Held by a live owner: left as is. */
-  readonly active: readonly RunId[];
-  readonly failed: readonly {
-    readonly runId: RunId;
-    readonly error: RequestError;
-  }[];
 }
 
 const heldRun = (run: LiveRun): HeldRun => ({
@@ -168,20 +116,13 @@ export function sessionReads(
   /** Reads over this session's services. */
   const read = <A, E>(effect: Effect.Effect<A, E, SessionServices>) =>
     Effect.provide(effect, session);
-  /** One subscription per reader, so no reader disturbs another's set; it
-   *  leaves with the caller's scope. */
-  const subscribe = (set: readonly TranscriptSubscription[]) =>
-    Effect.asVoid(view.subscribe(set));
   return {
     storeMovedAside: log.movedAside,
     view: {
       current: view.current,
       changes: view.changes,
-      watch: (set, from) =>
-        Stream.unwrap(
-          Effect.as(subscribe(set), view.inputs(set, from.cursor, from.debug)),
-        ),
-      subscribe,
+      subscribe: view.subscribe,
+      watch: view.inputs,
       read: view.read,
       head: log.now,
       events: log.tail,
@@ -189,8 +130,18 @@ export function sessionReads(
     records: (runId) => {
       const stored = getRunRecords(runId);
       return {
-        exists: read(stored.exists()),
-        readConfig: read(stored.readConfig()),
+        readSetup: Effect.map(log.facts(runId), (facts) =>
+          facts?.start == null
+            ? null
+            : {
+                config: agentConfigOf(facts),
+                launchedAt: facts.start.at,
+                takesFollowUps: facts.start.takesFollowUps,
+                description: facts.title?.description ?? null,
+                outcome: facts.end?.outcome ?? null,
+                continues: continuationOf(facts).kind === 'checkpoint',
+              },
+        ),
         readReport: read(stored.readReport()),
         readRunEnd: read(stored.readRunEnd()),
         readWorkspaceFiles: readRecordedWorkspaceFiles(runId).pipe(

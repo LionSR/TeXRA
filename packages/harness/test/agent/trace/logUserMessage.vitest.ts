@@ -8,7 +8,7 @@ import { logUserMessage } from '@agent/trace/traceLogs';
 import { prepareEventDraft } from '@controllers/session/rowCodec';
 import type { AgentEvent } from '@shared/session/agentEvent';
 import { buildRunTranscript } from '@shared/session/transcriptUpdate';
-import { EventsFrameSchema } from '@texra/shared/session/sessionFrames';
+import { SessionViewInputSchema } from '@texra-ai/worldline/transcript';
 import { runStart } from '@test/support/sessionRows';
 import { createTestRunTrace } from '@test/support/sessionTestUtils';
 import type { AgentTrace } from '@texra-ai/worldline/plugins';
@@ -47,33 +47,31 @@ describe('logUserMessage', () => {
     );
     assert(draft);
     const prepared = prepareEventDraft(draft);
-    const frame = Schema.decodeUnknownSync(EventsFrameSchema)({
-      cursor: 2,
-      inputs: [
-        {
-          _tag: 'event',
-          read: 'all',
-          event: {
-            ...runStart(draft.aggregateId, { takesFollowUps: true }),
-            seq: 1,
-            commit: 1,
-            at: 0,
-          },
+    const inputs = Schema.Array(SessionViewInputSchema);
+    const frame = Schema.decodeUnknownSync(inputs)([
+      {
+        _tag: 'event',
+        read: 'all',
+        event: {
+          ...runStart(draft.aggregateId, { takesFollowUps: true }),
+          seq: 1,
+          commit: 1,
+          at: 0,
         },
-        {
-          _tag: 'event',
-          read: 'all',
-          event: { ...prepared.draft, seq: 2, commit: 2, at: 1 },
-        },
-      ],
-    });
-    const codec = RpcSerialization.ndjson.codecFor(EventsFrameSchema);
+      },
+      {
+        _tag: 'event',
+        read: 'all',
+        event: { ...prepared.draft, seq: 2, commit: 2, at: 1 },
+      },
+    ]);
+    const codec = RpcSerialization.ndjson.codecFor(inputs);
     const parser = RpcSerialization.ndjson.makeUnsafe();
     const wire = parser.encode(Schema.encodeSync(codec)(frame));
     assert(wire !== undefined);
-    const received = Schema.decodeUnknownSync(codec)(parser.decode(wire)[0]);
+    const received = Schema.decodeUnknownSync(codec)(parser.decode(wire));
     const rows = buildRunTranscript(
-      received.inputs.flatMap((input) =>
+      received.flatMap((input) =>
         input._tag === 'event' ? [input.event] : [],
       ),
       false,

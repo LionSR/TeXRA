@@ -155,7 +155,11 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       const gui = yield* openGuiWindow({
         runs: project,
         roots: project.roots,
+        // The window is its project: no other folder, and no watcher of its
+        // files beside TeXRA's own writes.
         workspaceRoots: () => [],
+        workspaceRootsChanged: Stream.never,
+        filesChanged: Stream.never,
         // The tool-edit preview: staged copies of the original and proposed
         // content the review pane diffs, for each tool edit the project's
         // session lists, here or in the service.
@@ -184,7 +188,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         { startImmediately: true },
       );
       // Registered after the host requests, so a port's release (its map
-      // entry, its transcript set, `onPortClosed`) precedes their release, as
+      // entry, `onPortClosed`) precedes their release, as
       // the extension's `dispose` orders them; awaited, unlike the bridge's.
       const port = yield* Effect.acquireRelease(
         bridge.attach({

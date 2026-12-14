@@ -20,11 +20,8 @@ const EMPTY: ProjectLists = { remembered: [], recent: [] };
 /**
  * The desktop's remembered and recently closed projects, one value so one
  * write changes both lists; one row, keyed by the profile.
- *
- * @public Exported for the storage freeze (`npm run storage:freeze`, which
- * fingerprints every stored family), not for another module.
  */
-export const DESKTOP_PROJECTS: ValueFamily<ProjectLists> = Object.freeze({
+const DESKTOP_PROJECTS: ValueFamily<ProjectLists> = Object.freeze({
   name: 'desktop-projects',
   schema: ProjectListsSchema,
 });

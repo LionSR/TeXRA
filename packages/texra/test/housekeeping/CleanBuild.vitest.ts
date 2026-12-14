@@ -4,8 +4,8 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect } from 'vitest';
 
-import { auxFilesOf } from '@housekeeping/artifactFiles';
-import { findBuildDirectories } from '@housekeeping/buildDirectories';
+import { auxFilesOf } from '@texra/housekeeping/artifactFiles';
+import { findBuildDirectories } from '@texra/housekeeping/buildDirectories';
 import { nodePlatformLayer, rootedFsLayer } from '@test/support/fsTestUtils';
 import { withTempDirEffect } from '@test/support/tempDirs';
 
