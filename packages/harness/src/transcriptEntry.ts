@@ -15,7 +15,7 @@
  *   ([`CommitOrdinalSchema`](#commitordinalschema)), the other inputs a
  *   transport serves ([`SessionViewInputSchema`](#sessionviewinputschema)), and
  *   transcript subscriptions
- *   ([`TranscriptSubscriptionSchema`](#transcriptsubscriptionschema)).
+ *   ([`TranscriptSubscription`](#transcriptsubscription)).
  * - **Transcript row union**: [`TranscriptRow`](#transcriptrow) (with shared
  *   fields on [`TranscriptRowBase`](#transcriptrowbase)) discriminates on
  *   `kind` across [`UserRow`](#userrow),
@@ -53,10 +53,8 @@ export type {
 export { SessionInputs } from '@shared/session/sessionInputs';
 export {
   CommitOrdinalSchema,
-  DisplayRowSchema,
   SessionSubscriptionSchema,
   SessionViewInputSchema,
-  TranscriptSubscriptionSchema,
   type CommitOrdinal,
   type SessionSubscription,
   type SessionViewInput,

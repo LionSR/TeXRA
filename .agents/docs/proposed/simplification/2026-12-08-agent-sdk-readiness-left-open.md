@@ -99,6 +99,11 @@ verification, not on the prior notes' word.
    exported from each. `host.ts`'s stated invariant is that no signature on
    another entry names a type that _only_ `host.ts` exports; `RouteUnavailable`
    is on both entries, so the invariant is not engaged and nothing is to drop.
+   (2026-12-14: superseded. The forgotten-exports check,
+   `packages/harness/scripts/forgotten-exports.mjs`, reads every entry's
+   exports as one surface, and `./host` signatures already name types only
+   another entry exports, such as `ownKeyCredential`'s `SettingsStores` from
+   `./plugins`. `./host` dropped its copy; the root's stays.)
 
 3. **Un-exporting the test-only seams `decideApproval`
    (`agent/runtime/requests.ts:111`), `ResumeRunOptions`

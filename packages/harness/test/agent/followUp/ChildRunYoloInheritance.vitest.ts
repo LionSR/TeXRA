@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type ApprovalGrants,
-  resolveBypass,
   type RunId,
   type RunView,
   type SessionView,
@@ -15,7 +14,7 @@ import {
 } from '@agent/runtime/runGrants';
 
 // Local imports
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
+import { NO_APPROVAL_GRANTS, resolveBypass } from '@shared/approvalBypassKind';
 
 /** A fixture run id: these suites name runs (`child`, `parent`) rather than
  *  minting hex ids, and the grants under test only compare them. */
