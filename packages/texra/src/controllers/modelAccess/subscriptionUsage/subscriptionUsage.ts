@@ -7,10 +7,14 @@
  */
 import { Effect } from 'effect';
 import type { KeyPlanRoute } from '@texra-ai/llm';
-import type { SubscriptionAccounts } from '@texra-ai/llm/node';
+import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { PlanQuotas, type PlanQuota } from '@texra-ai/worldline/host';
 import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
-import type { DeclinableUsageRoute } from '@texra-ai/worldline/schemas';
+import {
+  SUBSCRIPTION_AUTH_PROVIDERS,
+  SUBSCRIPTION_ROUTES,
+  type DeclinableUsageRoute,
+} from '@texra-ai/worldline/schemas';
 import type { HttpClient } from 'effect/http';
 
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
@@ -72,7 +76,50 @@ export const subscriptionUsage = (
     }),
   );
 
-/** Every coding plan's usage, for a settings-view refresh. */
+/**
+ * What the replies billed to each account of the signed-in subscriptions
+ * said of its quota in this process, for that account's row in Settings.
+ * An account none has said it of has no entry; a subscription whose replies
+ * state no quota (Grok) has none. A subscription whose accounts cannot be
+ * listed has none either: its own section says why.
+ */
+const accountUsage = (): Effect.Effect<
+  readonly PlanUsage[],
+  never,
+  PlanQuotas | SubscriptionAccounts
+> =>
+  Effect.forEach(
+    SUBSCRIPTION_AUTH_PROVIDERS,
+    (provider) => {
+      const plan = SUBSCRIPTION_ROUTES[provider];
+      return SubscriptionAccounts.use((accounts) =>
+        accounts[plan].getStatus(),
+      ).pipe(
+        Effect.flatMap(({ accounts }) =>
+          Effect.forEach(accounts, ({ key }) =>
+            PlanQuotas.use((quotas) => quotas.readAccount(plan, key)).pipe(
+              Effect.map((quota) => {
+                const usage = planUsageOf(plan, quota);
+                return usage === undefined || 'unknown' in usage
+                  ? []
+                  : [{ ...usage, account: key }];
+              }),
+            ),
+          ),
+        ),
+        Effect.map((usages) => usages.flat()),
+        Effect.catch((error) =>
+          Effect.logWarning(
+            `Could not list the ${plan} accounts for their usage: ${error.message}`,
+          ).pipe(Effect.as([])),
+        ),
+      );
+    },
+    { concurrency: 'unbounded' },
+  ).pipe(Effect.map((usages) => usages.flat()));
+
+/** Every coding plan's usage and each subscription account's, for a
+ *  settings-view refresh. */
 export const allSubscriptionUsage = (
   stores: SettingsStores,
 ): Effect.Effect<
@@ -80,8 +127,14 @@ export const allSubscriptionUsage = (
   never,
   PlanQuotas | HttpClient.HttpClient | Secrets | SubscriptionAccounts
 > =>
-  Effect.forEach(
-    CODING_PLAN_SUBSCRIPTIONS,
-    (plan) => subscriptionUsage(stores, plan.usageRoute),
+  Effect.all(
+    [
+      Effect.forEach(
+        CODING_PLAN_SUBSCRIPTIONS,
+        (plan) => subscriptionUsage(stores, plan.usageRoute),
+        { concurrency: 'unbounded' },
+      ),
+      accountUsage(),
+    ],
     { concurrency: 'unbounded' },
-  );
+  ).pipe(Effect.map(([plans, accounts]) => [...plans, ...accounts]));

@@ -95,6 +95,12 @@ export const SUBSCRIPTION_AUTH_COPY = Object.freeze({
  *  this machine, as the settings view lists them. */
 export const ACCOUNT_LIST = Object.freeze({
   inUse: 'In use',
+  signInNeeded: 'Sign-in needed',
+  none: (providerDisplayName: string): string =>
+    `No ${providerDisplayName} account signed in yet.`,
+  moreLabel: (account: string): string => `More actions for ${account}`,
+  usagePage: (providerDisplayName: string): string =>
+    `See usage on ${providerDisplayName}`,
   inUseHelp: 'New runs of these models bill this account.',
   signedInHelp: 'Signed in.',
   signedOutHelp: 'Signed out. Sign in again to use it.',

@@ -492,6 +492,15 @@ interface PlanQuotasShape {
     never,
     HttpClient.HttpClient | Secrets | SubscriptionAccounts
   >;
+  /** What the replies billed to `account` on `plan` said of its quota in
+   *  this process: `observed`, or `unobserved` before one did. `unread` for
+   *  a plan whose replies state none, an endpoint plan among them (its key
+   *  has no accounts). It asks nothing: a session plan's quota is learned
+   *  only from its replies. */
+  readonly readAccount: (
+    plan: PlanRoute,
+    account: string,
+  ) => Effect.Effect<PlanQuota>;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
    *  a person's refresh. A reader already waiting still gets its answer,

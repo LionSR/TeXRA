@@ -262,9 +262,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   marked **In use** bills new tasks, and **Use** switches to another
   (`texra auth <provider> use`, or `/login` in the chat). A running task
   keeps its account. Signing out keeps the account listed so you can sign
-  in to it again, and **Remove** forgets it. TeXRA never switches accounts
-  by itself. Sign in again once after updating: sessions stored by
-  earlier previews are not read.
+  in to it again, and **Remove** forgets it; both are in the row's **⋯**
+  menu. TeXRA never switches accounts by itself. Under each ChatGPT
+  account, Settings shows the usage windows its replies reported since
+  TeXRA started, with a link to ChatGPT's usage page. Sign in again once
+  after updating: sessions stored by earlier previews are not read.
 
 - **GPT-6.3 Astra** accepts PDFs and audio recordings with an OpenAI API
   key. For long tasks, use `openai/gpt-6.3-astra+persistent` without a

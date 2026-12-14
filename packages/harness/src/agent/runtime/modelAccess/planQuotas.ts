@@ -7,7 +7,8 @@
  * request shared by the readers that ask meanwhile. A plan whose replies
  * state their quota windows in their headers has them handed here as each
  * reply arrives ({@link PlanQuotasShape.observing}), so what is known is
- * the last reply's word for the plan's active account and when it came.
+ * the last reply's word for each account and when it came: `read` gives the
+ * active account's, `readAccount` any account's.
  */
 import { Cache, Cause, Clock, Context, Duration, Effect, Layer } from 'effect';
 import { HttpClientError } from 'effect/http';
@@ -110,6 +111,15 @@ export interface PlanQuotasShape {
     never,
     HttpClient.HttpClient | Secrets | SubscriptionAccounts
   >;
+  /** What the replies billed to `account` on `plan` said of its quota in
+   *  this process: `observed`, or `unobserved` before one did. `unread` for
+   *  a plan whose replies state none, an endpoint plan among them (its key
+   *  has no accounts). It asks nothing: a session plan's quota is learned
+   *  only from its replies. */
+  readonly readAccount: (
+    plan: PlanRoute,
+    account: string,
+  ) => Effect.Effect<PlanQuota>;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
    *  a person's refresh. A reader already waiting still gets its answer,
@@ -149,6 +159,14 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
           requireServicesAt: 'lookup',
         },
       );
+      const readAccount: PlanQuotasShape['readAccount'] = (plan, account) =>
+        Effect.sync((): PlanQuota => {
+          if (!isReplyPlan(plan)) return { state: 'unread' };
+          const seen = observed.get(observedKey(plan, account));
+          return seen === undefined
+            ? { state: 'unobserved' }
+            : { state: 'observed', ...seen };
+        });
       const read: PlanQuotasShape['read'] = (route, stores) => {
         if (isEndpointPlan(route))
           return planRegion(route, stores).pipe(
@@ -162,20 +180,17 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
         return SubscriptionAccounts.use((accounts) =>
           readSubscriptionStatus(accounts, route),
         ).pipe(
-          Effect.map((status): PlanQuota => {
+          Effect.flatMap((status) => {
             const active = status?.active?.key;
-            const seen =
-              active === undefined
-                ? undefined
-                : observed.get(observedKey(route, active));
-            return seen === undefined
-              ? { state: 'unobserved' }
-              : { state: 'observed', ...seen };
+            return active === undefined
+              ? Effect.succeed<PlanQuota>({ state: 'unobserved' })
+              : readAccount(route, active);
           }),
         );
       };
       return PlanQuotas.of({
         read,
+        readAccount,
         invalidate: Effect.fn('PlanQuotas.invalidate')(function* (route) {
           for (const key of [...(yield* Cache.keys(cache))])
             if (route === undefined || key.route === route)

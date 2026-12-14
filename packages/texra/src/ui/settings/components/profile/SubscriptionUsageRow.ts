@@ -54,10 +54,15 @@ export class SubscriptionUsageRow extends TexraElement {
 
       .usage-window {
         display: grid;
-        grid-template-columns: 6rem minmax(0, 1fr) 8rem;
+        grid-template-columns: 5rem minmax(0, 1fr) 5.5rem 8rem;
         align-items: center;
         gap: var(--wa-space-xs);
         font-size: var(--font-size-sm);
+      }
+
+      .usage-percent,
+      .usage-reset {
+        white-space: nowrap;
       }
 
       wa-progress-bar {
@@ -84,22 +89,12 @@ export class SubscriptionUsageRow extends TexraElement {
 
       @container settings (max-width: 520px) {
         .usage-window {
-          grid-template-columns: minmax(0, 1fr) auto;
-        }
-
-        .usage-summary {
-          grid-column: 1;
-          grid-row: 1;
+          grid-template-columns: minmax(0, 1fr) auto auto;
         }
 
         .usage-window wa-progress-bar {
           grid-column: 1 / -1;
           grid-row: 2;
-        }
-
-        .usage-reset {
-          grid-column: 2;
-          grid-row: 1;
         }
       }
     `,
@@ -131,13 +126,18 @@ export class SubscriptionUsageRow extends TexraElement {
     }
 
     const planName = planUsageName(snapshot);
+    // An account's windows sit under its row, which names it.
     return html`
       <div class="settings-row subscription-usage-row">
         <div class="settings-row-text">
           <div class="usage-card">
-            <span class="usage-plan"
-              ><bdi dir="auto">${planName}</bdi> usage</span
-            >
+            ${
+              snapshot.account === undefined
+                ? html`<span class="usage-plan"
+                    ><bdi dir="auto">${planName}</bdi> usage</span
+                  >`
+                : nothing
+            }
             ${currentUsageWindows(snapshot, this.now).map((window) => {
               const label = subscriptionUsageWindowLabel(window);
               const percent = subscriptionQuotaUsed(window);
@@ -147,11 +147,13 @@ export class SubscriptionUsageRow extends TexraElement {
               );
               return html`
                 <div class="usage-window">
-                  <span class="usage-summary"
-                    ><bdi dir="auto">${label}</bdi>:
-                    <bdi dir="auto">${percent}</bdi></span
+                  <span class="usage-label"
+                    ><bdi dir="auto">${label}</bdi></span
                   >
                   ${renderMeterBar(window.percentUsed, subscriptionQuotaTone(window), `${planName} ${label} usage`)}
+                  <span class="usage-percent"
+                    ><bdi dir="auto">${percent}</bdi></span
+                  >
                   <span class="usage-reset"
                     ><bdi dir="auto">${reset ?? ''}</bdi></span
                   >
