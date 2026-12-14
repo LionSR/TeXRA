@@ -192,7 +192,6 @@ export const RECORD_ROW_TYPES = Object.freeze([
   'followup.closed',
   'run.removed',
   'run.report',
-  'process.exit',
   'run.config',
   'run.position',
   'plugin.fact',
@@ -207,7 +206,6 @@ export const NO_RUN_ROWS: RunRows = Object.freeze({
   stop: null,
   inputClosed: false,
   report: null,
-  exit: null,
   config: null,
   position: null,
   title: null,
@@ -250,8 +248,6 @@ export function recordAfter(record: RunRows, row: SessionRow): RunRows {
       return { ...record, inputClosed: true };
     case 'run.report':
       return { ...record, report: row.report };
-    case 'process.exit':
-      return { ...record, exit: row };
     case 'run.config':
       return { ...record, config: row.config };
     case 'run.position':

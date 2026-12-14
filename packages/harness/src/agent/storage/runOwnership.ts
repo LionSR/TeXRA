@@ -1,6 +1,5 @@
-/** A run's records (its latest `run.config`, `run.report` and
- *  `process.exit`) and its terminal result: database reads of committed
- *  rows. */
+/** A run's records (its latest `run.config` and `run.report`) and its
+ *  terminal result: database reads of committed rows. */
 
 import { Effect, Result, Schema } from 'effect';
 
@@ -51,7 +50,7 @@ const rowsOf = (runId: RunId) =>
 
 /**
  * The terminal result of the lifecycle the `lifecycles` rows end with: its
- * `run.end`'s outcome, error and output, a process run's exit, and the
+ * `run.end`'s outcome, error, output and a process run's exit, and the
  * usage its activation spent: what its `history` rows from its own
  * `run.activate` on and its label's request record ({@link pricedUsage}; a
  * program's with its children's then); none with no end.
@@ -108,16 +107,12 @@ const runEndOf = Effect.fn('runEndOf')(function* (
       : null;
   const all = children === null ? spent : [...spent, ...children];
   const usage = all.length === 0 ? undefined : sumUsageStats(all);
-  const { outcome, error, output } = end;
-  const { exit } = held;
+  const { outcome, error, exit, output } = end;
   return {
     outcome,
     ...(error !== undefined ? { error } : {}),
     ...(usage !== undefined ? { usage } : {}),
-    // The facts hold the run's latest exit: only this activation's is its.
-    ...(exit !== null && during(exit.commit)
-      ? { exit: { code: exit.code, timedOut: exit.timedOut } }
-      : {}),
+    ...(exit !== undefined ? { exit } : {}),
     output,
   } satisfies RunEnd;
 });

@@ -314,7 +314,7 @@ The `model.message` arms:
 ### 3.2 Run records (private to the runtime)
 
 `run.report` holds the run's report text (a child's delivery, written with its
-`run.end`), `process.exit` how a process run's command exited, and
+`run.end`, which also carries how a process run's command exited), and
 `followup.closed` marks its input closed until the run's next `run.activate`
 reopens it (`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`,
 `shared/session/runRowReads.ts#recordAfter`, `agent/followUp/Inbox.ts#acceptance`).

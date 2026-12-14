@@ -26,7 +26,6 @@ import { listingTypeOf } from './rowVersions';
 import {
   RunEndRowSchema,
   RunRecordFieldsSchema,
-  ProcessExitSchema,
   RunStopReasonSchema,
 } from './runRecords';
 import { FollowUpDispositionSchema, FollowUpRequestSchema } from './followUp';
@@ -292,9 +291,6 @@ const RunRecordEventDraftSchema = Schema.Union([
   /** The envelope a child's end reports to the runs it worked for,
    *  written only when it has one. */
   durable('run.report', { report: Schema.String }),
-  /** How a process run's command exited, written with its end; a stop
-   *  writes none (the interruption is the fact). */
-  durable('process.exit', ProcessExitSchema.fields),
   durable('followup.closed', {}),
 ]);
 /**
@@ -407,7 +403,6 @@ export function edgesOf(draft: SessionRowDraft | SessionRow): AggregateEdges {
     case 'context.state':
     case 'process.output':
     case 'run.report':
-    case 'process.exit':
     case 'followup.closed':
     case 'model.message':
     case 'context.edit':
