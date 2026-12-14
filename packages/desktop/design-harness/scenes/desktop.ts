@@ -213,11 +213,12 @@ const conversationPane = (
  *  (label, ancestors path, status) over its transcript. */
 const transcriptBody = (project: RailProject, run: RunView) =>
   html`<run-header .run=${run} .view=${project.view}></run-header>
-    <log-list
+    <stage-list
       .run=${run}
+      .view=${project.view}
       .surface=${project.surface}
       .tools=${{ icons: {}, terminalOutput: [] }}
-    ></log-list>`;
+    ></stage-list>`;
 
 const pdfPane = createPdfPane({ openExternally: () => undefined });
 // The static board embeds the real docking controls; Electron journeys own
