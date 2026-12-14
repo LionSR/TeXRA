@@ -21,10 +21,8 @@ import {
   Exit,
   Fiber,
   FiberHandle,
-  FiberSet,
   type ManagedRuntime,
   Schema,
-  Scope,
   Semaphore,
 } from 'effect';
 
@@ -36,6 +34,7 @@ import { monacoPresentationOptions } from './monacoOptions';
 import { installMonacoCommandDescriptions } from './monacoCommandDescriptions';
 import { monacoLanguageForPath } from '@ui/highlighting/languageForPath';
 
+import { componentScope } from './componentScope';
 import { createEditorFileNotice } from './editorFileNotice';
 
 type CodeEditor = ReturnType<MonacoModule['editor']['create']>;
@@ -105,7 +104,6 @@ export function createEditorPane(
   });
   element.append(notice.element, editorHost);
 
-  let disposed = false;
   let monaco: MonacoModule | undefined;
   let editor: CodeEditor | undefined;
   let theme: Theme = 'dark';
@@ -117,16 +115,12 @@ export function createEditorPane(
    *  never lands between a save's write and its bookkeeping, and each save
    *  sends the base the one before it wrote. */
   const lane = Semaphore.makeUnsafe(1);
-  /** `program`, with a defect sent to the log instead of ending its fiber
-   *  unseen: nothing joins the pane's fibers. */
-  const logDefect = (program: Effect.Effect<void>): Effect.Effect<void> =>
-    Effect.catchDefect(program, (defect) =>
-      Effect.sync(() => callbacks.onError(defect)),
-    );
-  // Everything the pane runs lives in its scope: disposing the pane
-  // interrupts whatever is still in flight.
-  const scope = Scope.makeUnsafe();
-  const { opening, runInPane, ensureEditor } = runtime.runSync(
+  const {
+    value: { opening, ensureEditor },
+    logDefect,
+    run,
+    dispose: closeScope,
+  } = componentScope(runtime, callbacks.onError, () =>
     Effect.gen(function* () {
       // Monaco and the pane's editor, made once; a load that failed is
       // tried again by the next open.
@@ -166,18 +160,10 @@ export function createEditorPane(
       return {
         /** The open in flight: a newer open interrupts it. */
         opening: yield* FiberHandle.make<void>(),
-        /** Starts a fiber of the pane's scope. */
-        runInPane: yield* FiberSet.makeRuntimePromise<never, void, never>(),
         ensureEditor,
       };
-    }).pipe(Scope.provide(scope)),
+    }),
   );
-  /** Run `program` in the pane's scope; the promise resolves when it ends,
-   *  however it ends (each program reports its own failures). */
-  const run = (program: Effect.Effect<void>): Promise<void> =>
-    disposed
-      ? Promise.resolve()
-      : runInPane(logDefect(program)).catch(() => undefined);
   /** Record whether the file has unsaved edits, and tell the tab strip. */
   function setDirty(next: boolean): void {
     dirty = next;
@@ -379,9 +365,8 @@ export function createEditorPane(
     save: () => save(),
 
     dispose() {
-      disposed = true;
       disposeCommandTooltips();
-      runtime.runFork(Scope.close(scope, Exit.void));
+      closeScope();
       editor?.dispose();
       editor = undefined;
       loaded?.model.dispose();
