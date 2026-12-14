@@ -2,10 +2,9 @@
  * One completed model call off a run's rows: a compaction summary on its
  * run's binding, or a helper call (a session description, a draft polish)
  * on a binding of its own. No row records it, so no resume continues it: a
- * call cut short is made anew. Like a turn it is sent under the process's
- * route gate, priced and reported to the usage log; unlike a turn it asks
- * nobody, so it is resent only while llm says the same request can succeed,
- * up to the binding's automatic retries. A subscription token the provider
+ * call cut short is made anew. Like a turn it is priced and reported to the
+ * usage log, and resent while llm says the same request can succeed, up to
+ * the binding's automatic retries. A subscription token the provider
  * rejects is llm's to renew, inside the request.
  */
 import { Duration, Effect, Schedule } from 'effect';
@@ -21,11 +20,7 @@ import {
   type CallFailure,
 } from '@agent/runtime/modelAccess/failureInfo';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-import {
-  resendDelayMs,
-  resendWaitMessage,
-  RouteRetries,
-} from '@agent/runtime/ModelRetryGate';
+import { resendDelayMs, resendWaitMessage } from '@agent/runtime/resend';
 import type { SettingsStores } from '@shared/config/settings';
 import type { TokenUsageStats } from '@shared/schemas';
 import { UsageLog } from '@shared/usageLog';
@@ -39,8 +34,8 @@ export interface ModelCallResult {
 }
 
 interface ModelCall {
-  /** The binding in force, read again before every attempt. */
-  readonly binding: Effect.Effect<BoundModel>;
+  /** The binding the call is made on. */
+  readonly bound: BoundModel;
   /** A foreground request; each attempt prepares it on its binding. */
   readonly request: TurnRequest;
   /** The session's settings: usage consent reads them. */
@@ -54,15 +49,15 @@ interface ModelCall {
 
 /**
  * One completed call off a run's rows: prepared in the foreground, streamed
- * to its completed result under the route gate, priced and reported.
+ * to its completed result, priced and reported.
  */
 export const callModel = Effect.fn('ModelInvoker.call')(function* (
   call: ModelCall,
-): Effect.fn.Return<ModelCallResult, CallFailure, UsageLog | RouteRetries> {
+): Effect.fn.Return<ModelCallResult, CallFailure, UsageLog> {
   const usageLog = yield* UsageLog;
-  const gate = yield* RouteRetries;
-  const retries = call.retries ?? (yield* call.binding).automaticRetries;
-  const attempt = Effect.fn('modelCall.attempt')(function* (bound: BoundModel) {
+  const { bound } = call;
+  const retries = call.retries ?? bound.automaticRetries;
+  const attempt = Effect.fn('modelCall.attempt')(function* () {
     const prepared = yield* bound.model.prepareTurn(call.request);
     if (prepared.mode !== 'foreground')
       return yield* Effect.die(
@@ -84,9 +79,7 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
     );
     return { turn, usage };
   });
-  return yield* Effect.flatMap(call.binding, (bound) =>
-    gate.withRoutes(bound.routes)(attempt(bound)),
-  ).pipe(
+  return yield* attempt().pipe(
     Effect.retry(
       Schedule.recurs(retries).pipe(
         Schedule.while(
@@ -94,10 +87,11 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
         ),
         // Only a failure the check above resends reaches the wait, so the
         // line is never said for a call that ends.
-        Schedule.modifyDelay(({ input }) => {
-          const delayMs = resendDelayMs(input);
-          return Effect.as(call.debug(resendWaitMessage(delayMs)), delayMs);
-        }),
+        Schedule.modifyDelay(({ input, attempt }) =>
+          Effect.tap(resendDelayMs(input, attempt), (delayMs) =>
+            call.debug(resendWaitMessage(delayMs)),
+          ),
+        ),
       ),
     ),
     Effect.mapError((error) =>

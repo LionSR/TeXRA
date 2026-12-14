@@ -24,7 +24,6 @@ import type { TokenUsageStats } from '@shared/schemas';
 import { turnText } from '@shared/session/runFacts';
 import type { UsageLog } from '@shared/usageLog';
 
-import type { RouteRetries } from './ModelRetryGate';
 import type { PlanQuotas } from './modelAccess/planQuotas';
 import { callModel } from './run/modelCall';
 import type { UsageAttribution } from './run/pricing';
@@ -68,7 +67,6 @@ export const helperCall = Effect.fn('helperCall')(
     | Scope.Scope
     | HttpClient.HttpClient
     | UsageLog
-    | RouteRetries
     | Secrets
     | SubscriptionAccounts
     | PlanQuotas
@@ -91,7 +89,7 @@ export const helperCall = Effect.fn('helperCall')(
       temperature: 0,
     });
     const { turn, usage } = yield* callModel({
-      binding: Effect.succeed(bound),
+      bound,
       ...(retries === undefined ? {} : { retries }),
       request: {
         mode: 'foreground',

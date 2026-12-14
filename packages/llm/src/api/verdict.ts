@@ -24,16 +24,7 @@ import {
   type BillingRoute,
   type PlanRoute,
 } from '../errors.js';
-import {
-  envelopes,
-  firstNumber,
-  firstString,
-  numberField,
-  readReply,
-  stringField,
-  type Fields,
-  type Reply,
-} from './failureReply.js';
+import { envelopes, firstNumber, firstString, numberField, readReply, stringField, type Reply } from './failureReply.js';
 import type { Model, ResolvedTurn } from '../turn.js';
 
 type Quota = NonNullable<ModelError['quota']>;
@@ -231,82 +222,6 @@ function exhaustedQuota(reply: Reply, route: BillingRoute): Quota | undefined {
   );
 }
 
-/** A limit the provider scoped to one model, not the whole credential. */
-const modelScopedLimit = (body: unknown): boolean =>
-  envelopes(body).some(
-    (candidate) =>
-      (
-        stringField(candidate, 'scope') ??
-        stringField(candidate, 'rate_limit_scope') ??
-        stringField(candidate, 'rateLimitScope')
-      )?.toLowerCase() === 'model',
-  );
-
-const NETWORK_CODES: ReadonlySet<string> = new Set([
-  'EAI_AGAIN',
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'ETIMEDOUT',
-  'UND_ERR_BODY_TIMEOUT',
-  'UND_ERR_CONNECT_TIMEOUT',
-  'UND_ERR_HEADERS_TIMEOUT',
-  'UND_ERR_SOCKET',
-]);
-
-/** The error and its causes, guarding a cyclic chain. */
-function causeChain(error: unknown): Fields[] {
-  const chain: Fields[] = [];
-  let link = error;
-  while (Predicate.isObject(link) && !chain.includes(link)) {
-    chain.push(link);
-    link = link.cause;
-  }
-  return chain;
-}
-
-/** The class names along an object's prototype chain. */
-function classNames(value: Fields): string[] {
-  const names: string[] = [];
-  let prototype: unknown = Object.getPrototypeOf(value);
-  while (Predicate.isObject(prototype) && prototype !== Object.prototype) {
-    const { constructor } = prototype;
-    if (typeof constructor === 'function' && constructor.name !== '')
-      names.push(constructor.name);
-    prototype = Object.getPrototypeOf(prototype);
-  }
-  return names;
-}
-
-/** A coded link that names a network failure, or an undici stream timeout. */
-const networkCode = ({ code, message }: Fields): boolean =>
-  (typeof code === 'string' && NETWORK_CODES.has(code)) ||
-  (code === 'UND_ERR_INFO' &&
-    typeof message === 'string' &&
-    /\b(?:stream )?timeout\b/i.test(message));
-
-/**
- * Whether a transport failure shows the network itself failed: evidence
- * about the shared route. A coded cause decides, because undici wraps
- * deterministic failures (`UND_ERR_INVALID_ARG`) in the same `fetch failed`
- * as network ones; the wrapper message and the SDK connection or timeout
- * class count only when no link carries a code.
- */
-function networkFailed(error: ModelError): boolean {
-  const chain = causeChain(error.cause);
-  const coded = chain.filter((link) => typeof link.code === 'string');
-  if (coded.length > 0) return coded.some(networkCode);
-  return chain.some(
-    (link) =>
-      (typeof link.message === 'string' &&
-        /^(?:fetch failed|failed to fetch)$/i.test(link.message.trim())) ||
-      classNames(link).some((name) =>
-        /(?:Connection|Timeout)Error$/.test(name),
-      ),
-  );
-}
-
 /**
  * Where the reply rules out repeating the request that the judged kind's
  * default (`ModelError`) would allow: an overflow, even under a retryable
@@ -344,23 +259,6 @@ function kindOf(
   if (terminalOverflow) return 'context-overflow';
   if (chained && continuationGone(reply)) return 'continuation-gone';
   return error.kind;
-}
-
-/** What the failure is evidence about beyond this request, where the reply says. */
-function scopeOf(
-  error: ModelError,
-  reply: Reply,
-  quota: Quota | undefined,
-): Pick<ModelError, 'scope'> {
-  if (
-    reply.status === 429 &&
-    quota === undefined &&
-    modelScopedLimit(reply.body)
-  )
-    return { scope: 'model' };
-  return error.kind === 'transport' && networkFailed(error)
-    ? { scope: 'route' }
-    : {};
 }
 
 /** The message to show: an overflow's own, the GLM plan's pause, else the reply's. */
@@ -408,7 +306,6 @@ export function judgeFailure(
         : notRetryable(reply, overflow),
     ...(reply.status === undefined ? {} : { status: reply.status }),
     ...(quota === undefined ? {} : { quota }),
-    ...scopeOf(error, reply, quota),
   });
 }
 

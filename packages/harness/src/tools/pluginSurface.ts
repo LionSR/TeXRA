@@ -185,10 +185,6 @@ export type {
 export type { LogOptions } from '@shared/schemas/logPayload';
 export type { ProcessOutputStream } from '@shared/schemas/traceEvent';
 export type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-export type {
-  ModelRetryGate,
-  RoutePolicy,
-} from '@agent/runtime/ModelRetryGate';
 // A run's directory under a storage root, and one entry of it read without
 // following a link.
 export {

@@ -7,7 +7,6 @@
  */
 import { ModelError } from '@texra-ai/llm';
 
-import type { RoutePolicy } from '@agent/runtime/ModelRetryGate';
 import { RouteUnavailable } from '@common/errors/agentErrors';
 
 /** Why a model call failed: the vendor's verdict, or no route to send it on. */
@@ -24,20 +23,3 @@ export const routeFailureOf = (error: CallFailure): CallFailure =>
   error instanceof ModelError && error.cause instanceof RouteUnavailable
     ? error.cause
     : error;
-
-/**
- * The retry gate's two routes for one binding, narrowest first: `model` on
- * its `wire` route, which a failure llm scoped to the model cools, then the
- * wire route itself (provider, credential route, endpoint, key fingerprint),
- * which a failure scoped to the route cools.
- */
-export function routePolicies(
-  wire: readonly string[],
-  model: string,
-): readonly [RoutePolicy, RoutePolicy] {
-  const wireKey = JSON.stringify(wire);
-  return [
-    { key: JSON.stringify([wireKey, model]), scope: 'model' },
-    { key: wireKey, scope: 'route' },
-  ];
-}

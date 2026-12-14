@@ -16,7 +16,6 @@ import { HttpClient } from 'effect/http';
 import { type ModelConfig, type ModelRoute, selectModel } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
-import type { RoutePolicy } from '@agent/runtime/ModelRetryGate';
 import { RouteUnavailable } from '@common/errors/agentErrors';
 import { readModelSettings } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
@@ -57,8 +56,6 @@ export interface BoundModel extends Binding {
   readonly textOnly: boolean;
   /** The ChatGPT plan the subscription's token names; display-only. */
   readonly plan?: string;
-  /** The retry gate's routes: the model on its wire route, then the wire route. */
-  readonly routes: readonly [RoutePolicy, RoutePolicy];
 }
 
 /**

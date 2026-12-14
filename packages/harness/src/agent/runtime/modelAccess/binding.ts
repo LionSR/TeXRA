@@ -7,7 +7,6 @@
  * bills with (the media its route carries included), the retry gate's
  * routes, and how each turn is delivered.
  */
-import { hash } from 'node:crypto';
 
 import { Effect, Option, type Scope } from 'effect';
 import {
@@ -28,7 +27,7 @@ import type { Secrets } from '@platform/secrets';
 
 import { routeCredential } from './credentials';
 import { PlanQuotas } from './planQuotas';
-import { routePolicies, type CallFailure } from './failureInfo';
+import type { CallFailure } from './failureInfo';
 import {
   decideRoute,
   ValidationModel,
@@ -145,7 +144,6 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
       serviceTier: null,
       forcedToolChoice: true,
       route: { kind: 'validation' },
-      routes: routePolicies([requested.provider, 'validation'], requested.id),
     };
   }
   const { route } = decision;
@@ -155,9 +153,6 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     });
   }
   const credential = yield* routeCredential(route);
-  // What the credential is: a provider key (a key plan's included), or the
-  // session plan it signs in to.
-  const credentialKind = route.kind === 'session' ? route.plan : route.kind;
   const reasoning = yield* reasoningOf(plan);
   const bound = yield* bindWireModel({
     model: requested,
@@ -198,22 +193,5 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     ...('plan' in credential && credential.plan
       ? { plan: credential.plan }
       : {}),
-    routes: routePolicies(
-      [
-        bound.config.provider,
-        credentialKind,
-        route.endpoint,
-        // A key cools its own route, and a session its account's, whose
-        // token rotates under it: another account of the plan is not cooled.
-        'account' in credential
-          ? credential.account
-          : hash(
-              'sha256',
-              `${credentialKind}\0${credential.bearer}`,
-              'base64url',
-            ),
-      ],
-      bound.config.id,
-    ),
   };
 });
