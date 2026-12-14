@@ -217,15 +217,18 @@ export class SubscriptionOAuthCoordinator<
     });
   });
 
-  /** The stored account a sign-in again names. */
+  private noSuchAccount(): SubscriptionOAuthError {
+    return new SubscriptionOAuthError({
+      message: `No such ${this.policy.displayName} account on this machine. Add the account instead.`,
+      kind: 'config',
+    });
+  }
+
+  /** The stored account a sign-in again or a switch names. */
   private readonly target = Effect.fn('SubscriptionOAuthCoordinator.target')(
     function* (this: SubscriptionOAuthCoordinator<S>, account: string) {
       const record = yield* this.loadRecord(account);
-      if (record === undefined)
-        return yield* new SubscriptionOAuthError({
-          message: `No such ${this.policy.displayName} account on this machine. Add the account instead.`,
-          kind: 'config',
-        });
+      if (record === undefined) return yield* this.noSuchAccount();
       return record;
     },
   );
@@ -398,7 +401,7 @@ export class SubscriptionOAuthCoordinator<
               ),
             ),
           );
-          if (record === undefined) return Exit.void;
+          if (record === undefined) return yield* this.noSuchAccount();
           const session =
             record === null || isSignedOut(record) ? null : record;
           const ended = yield* Effect.exit(
@@ -427,8 +430,13 @@ export class SubscriptionOAuthCoordinator<
   ) {
     yield* this.lock.withPermit(
       Effect.gen({ self: this }, function* () {
-        const record = yield* this.target(account);
-        if (!isSignedOut(record))
+        // An unreadable record is listed as signed out, so it can be
+        // removed; only a readable signed-in session signs out first.
+        const record = yield* this.loadRecord(account).pipe(
+          Effect.catchTag('SubscriptionOAuthError', () => Effect.succeed(null)),
+        );
+        if (record === undefined) return yield* this.noSuchAccount();
+        if (record !== null && !isSignedOut(record))
           return yield* new SubscriptionOAuthError({
             message: `Sign out of ${record.email ?? `this ${this.policy.displayName} account`} before removing it.`,
             kind: 'config',
