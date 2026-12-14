@@ -92,14 +92,12 @@ export function toolUseTurn(runId: RunId) {
       callId: 'call-a',
       toolName: 'bash',
       lane: 'barrier',
-      replay: 'unsafe',
       logId: 'card-0',
     },
     {
       callId: 'call-b',
       toolName: 'bash',
       lane: 'barrier',
-      replay: 'unsafe',
       logId: 'card-1',
     },
   ] as const;

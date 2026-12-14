@@ -8,6 +8,19 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Breaking Changes
 
+- **After a crash or a restart, work that was cut short is not run again by
+  itself.** When you resume a conversation, a tool call, script or helper
+  agent that was running when TeXRA stopped is shown as interrupted, with an
+  outcome nobody knows, as Codex and opencode show it; the assistant then
+  decides what to run again, and a script it runs again reuses the helper
+  agents that had finished. Scripts no longer forbid `Date.now()` and
+  `Math.random()`. A stopped background script no longer offers **Resume**;
+  ask the assistant to run it again. Opening a project no longer starts a
+  conversation whose wake-up time passed while TeXRA was closed: the note is
+  read when you next continue that conversation. Helper agents and one-shot
+  runs can no longer set a wake-up. Plugin hooks may run again after a
+  restart.
+
 - **A model request that keeps failing ends the turn, with no Retry card.**
   TeXRA still retries a failing request by itself, waiting longer each time;
   once those retries are used up, the turn ends and the error is shown, as

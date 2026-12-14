@@ -51,7 +51,6 @@ import {
 const holdTurn = defineTool({
   name: 'hold_turn',
   description: 'Wait here while the goal runs.',
-  replay: 'safe',
   schema: Schema.Struct({}),
   execute: () => Effect.never,
 });

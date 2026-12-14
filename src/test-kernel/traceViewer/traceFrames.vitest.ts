@@ -18,7 +18,6 @@ const AGGREGATE = RUN_ID;
  *  subscribed. */
 function foldTrace(trace: TraceDocument) {
   const frame = traceFrame(trace, {
-    debug: false,
     cursor: 0,
     aggregates: [{ id: AGGREGATE, fromSeq: 0 }],
   });

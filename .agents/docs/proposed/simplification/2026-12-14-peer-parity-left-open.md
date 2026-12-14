@@ -24,82 +24,63 @@ step 2 is #15534.
 - A follow-up's text is no longer stored a fourth time (the append's
   `input.instruction` and its blob, read only by a fork that copied it).
 
-## Open: the owner decides
+## Landed after the owner's ruling (2026-12-14)
 
-Each item removes something neither peer has, and each changes what a user
-sees after a crash or a restart. Sizes count `packages/*/src` lines only.
+The owner ruled to delete the six mechanisms below: after a crash or a
+restart, a started call settles as outcome unknown, as in Codex (aborted)
+and opencode (errored), and the person or the model continues it. Items 1
+and 5 landed together.
 
-### 1. Owned-child reattachment (about −250 lines)
+- **Owned-child reattachment and leftover-children resume** (items 1 and
+  5). Child run ids are minted like any run's; `earlierChild`,
+  `recoverAgentChild`, `standingOf`, `resumeOwnedChild`,
+  `resumeSubagentInBand`, `owningCall`, `openCallChildren`, the derived ids
+  and the `ownedBy` redirect (`resumeOwner`) are gone. A resumed parent
+  ends each run below it a dead process left with no end, deepest first,
+  with the "outcome is unknown" notice (`endLeftoverChildren`,
+  `agent/runtime/leftoverChildren.ts`).
+- **Script replay from the top** (item 2). Reverses the 2026-10-01
+  direction that journal replay is our edge. `ScriptDiverged`, the
+  commit-order hand-back, the sandbox's delivery handshake and
+  `determinism.js` are gone; a cut-short script and the calls it left
+  without a result settle as outcome unknown (`endScriptCalls`,
+  `agent/runtime/loop/toolUseDispatch.ts`). A stopped background script no
+  longer offers Resume.
+- **Read-only re-runs** (item 3). The `replay` declaration is gone from
+  every tool, the dispatch facts and `script.call` rows; `resumedAttempt`
+  answers null for a started body past its requests.
+- **Overdue wakes at open** (item 4), the full cut: `wakePendingNotes`
+  and the session and registry wake timers. `wake` refuses a run that ends
+  after its cycle.
+- **Hook outcome records and pins** (item 6). The `hook.outcome` kind and
+  `tools.offered.hooks` are gone; what a hook said is kept in memory for
+  its point.
 
-An awaited `agent`, `program`, `self` or background-script call finds the
-child an earlier attempt launched (`callChildRunId`,
-`packages/harness/src/agent/runtime/runOwnership.ts`; `earlierChild` and
-`recoverAgentChild`, `packages/harness/src/tools/agent/agentChild.ts`), and
-reads its end or resumes it in-band (`resumeOwnedChild`,
-`agent/runtime/childLaunch.ts`). Any other resume of an owned child is
-redirected to its parent (`owningCall`, `resumeOwner`, `resumeRun.ts`).
+Left by these cuts, each a format change for a later step:
 
-Without it, a crash while an awaited subagent runs settles the parent's
-call as outcome unknown. The child stays listed and can be continued with a
-message, and a host Resume on a child resumes the child. Codex has no
-reattachment, and opencode marks the task part errored. It should land with
-item 5, or `closeLeftoverRun` would start resuming formerly owned children
-as background ones.
+- A call's `attempt` (on `tool.intent`, `tool.result` and request ids) is
+  now always 1: a resume reruns a started call only at the attempt it
+  started (one waiting on a request).
+- `tools.offered.modules` only feeds a resumed step held to its record;
+  with no script replay that step could offer the current modules.
 
-### 2. Script replay from the top (about −165 lines). Reverses a ruling.
+## Landed after this run: the rest of step 2
 
-A `script` call is `replay: 'safe'`: on resume the guest runs again and
-finished calls are handed back in commit order, with a divergence check
-(`ScriptDiverged`), a delivery handshake in the sandbox and a determinism
-prelude (`determinism.js`). The owner called journal replay "our edge" on
-2026-10-01. Without it, a crash mid-script settles the call as outcome
-unknown, a stopped background script can only run again, and scripts may use
-`Date.now()` and `Math.random()` freely. Neither peer has scripts.
-
-### 3. Re-running read-only tools after a crash (about −85 lines)
-
-`replay: 'safe'` on read, grep, glob, fetch, search, resources and context,
-and on MCP tools hinted read-only (`replayable`,
-`agent/runtime/run/tools.ts`; the `mayHaveRun` branch of `resumedAttempt`,
-`shared/session/inFlight.ts`). Without it every started, unfinished call
-settles as outcome unknown and the model asks again, as in Codex (aborted)
-and opencode (errored). The whole mechanism goes only with items 1 and 2,
-which mark the other four tools safe.
-
-### 4. Overdue wakes started at project open (about −17 to −90 lines)
-
-`wakePendingNotes` (`agent/followUp/ToolUseFollowUp.ts`) starts a model
-turn by itself when a project opens with a wake note overdue, and the
-session keeps wake timers for runs no fiber drives (`waitForWakeNotes`, the
-registry's `wakeTimer`). The minimal cut (about −17) drops only the
-start-at-open; a live conversation's reader still sleeps until its next due
-note. Neither peer runs anything by itself at open.
-
-### 5. Resuming leftover children on a parent's resume (about −28 lines)
-
-`closeLeftoverRun` (`agent/runtime/leftoverChildren.ts`) resumes each child
-a dead process left without an end. Without it the child is ended with the
-existing "outcome is unknown" notice, which reaches the parent, and it can
-still be continued with a message.
-
-### 6. Recorded hook outcomes and pinned hooks (about −80 lines)
-
-`hook.outcome` rows make a recorded hook point never run again across a
-restart, and `tools.offered.hooks` pins the hooks so a changed or removed
-PreToolUse hook denies the call (`agent/runtime/loop/hooks.ts`). Neither
-peer records hook results. Without them, hooks run again after a restart at
-a point whose effect had not committed.
+- **Stream markers and `response.finalized`.** A run stores no
+  `stream.start`, `stream.end` or `response.finalized` row: the display
+  read shows each committed `model.message` response as a `response` row
+  (`controllers/session/rowReader.ts#responseRow`), whose reasoning and
+  text fill the transcript rows their streams wrote live
+  (`responseStreamId`). The start, chunk and end are live only, carried on
+  the session's transient text. An attempt cut off mid-stream leaves
+  nothing stored, as in Codex.
+- **Debug log rows.** A diagnostic is `Effect.logDebug`, which the process
+  log takes, never a session row: `AgentTrace` has no `debug`, a `log` row's
+  level is never `debug`, and the verbose transcript setting that showed
+  debug rows is gone.
 
 ## Open: next steps of the storage plan
 
-- **Stream markers and `response.finalized`** (about −55 lines, four fewer
-  rows per attempt): the transcript's thinking and answer rows and the final
-  answer can be read from the committed `response` row in the display read
-  (`controllers/session/databaseLayer.ts#shown`), as tool cards and usage
-  rows already are. The start, chunk and end stay live-only. This is the rest
-  of step 2.
-- **Debug log rows**: send debug-level entries to the process log and keep
-  them out of the session store, as Codex and opencode do.
 - **Step 3**, approval requests in memory, and **step 4**, no record copying
   another, as the storage note plans them.
 - **`process.exit` folded into `run.end`** (about −15 lines): `RunEndSchema`

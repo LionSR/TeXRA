@@ -88,7 +88,6 @@ export const ReadConfigTool = defineTool({
   name: 'read_config',
   // A function of scripts: offered with the script tool, never sent.
   scriptGlobal: { positional: 'key', withScript: true },
-  replay: 'safe',
   description: `Read the effective value of a TeXRA configuration key.
 
 Accepts any key starting with \`texra.\`. Returns the current resolved value (workspace value if set, else user, else default).`,

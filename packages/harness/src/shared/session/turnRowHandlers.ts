@@ -205,7 +205,6 @@ const MESSAGE_HANDLERS: {
       finalTool: state.finalTool?.owed
         ? { ...state.finalTool, owed: false }
         : state.finalTool,
-      answerFinalized: false,
     };
     return Result.succeed(
       p.calls.length === 0

@@ -27,30 +27,8 @@ import { controlOf, type QueuedFollowUp } from '@shared/session/runRows';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import { dispatchFact } from '../run/tools';
 import { addressedMessages, type AppendedMessage } from '../providerMessages';
-import type { TurnResult } from '@texra-ai/llm';
 
 import type { AgentRunShape } from '../run/AgentRun';
-
-/** The row making `text` the response shown as final, with the limit that
- *  ended it early when one did (`turn`, the turn that wrote it): a row of
- *  the run's history, awaited, never a detached trace row. */
-export const finalizedRows = (
-  runId: RunId,
-  text: string,
-  turn: TurnResult | null,
-): RunHistoryDraft[] => {
-  const finish = turn?.finishReason;
-  return [
-    {
-      type: 'response.finalized',
-      aggregateId: runId,
-      text,
-      ...((finish === 'length' || finish === 'content-filter') && {
-        cut: finish,
-      }),
-    },
-  ];
-};
 
 /** Where the loop stands; a run's first one opens it. How a run ended is
  *  its `run.end` row's. */

@@ -55,7 +55,9 @@ Discriminated union of every event the SDK surface emits.
 ```ts
 type AgentEvent =
   | TraceRow<(typeof TRACE_ROW_TYPES)[number]>
-  | StreamChunkEvent;
+  | StreamStartEvent
+  | StreamChunkEvent
+  | StreamEndEvent;
 ```
 
 ## AgentPlatform
@@ -467,10 +469,10 @@ streams: `run.events.pipe(responseText)`.
 A `stream.chunk` names only its stream, and a run streams more than its
 answer: the model's thinking and what a running tool prints are chunks
 too. This keeps the chunks of the streams that opened as a model response
-and drops the rest. A response that arrives whole, with no chunks (a
-background or non-streaming model call), comes out as its `stream.end`'s
-final text. A model call that fails and is retried has already streamed
-its partial answer; the retry's answer follows it.
+and drops the rest. A response read back after it streamed (`Run.events`
+of a run that has answered) arrives as one chunk of its text. A model
+call that fails and is retried has already streamed its partial answer;
+the retry's answer follows it.
 
 ```ts
 const responseText: <E, R>(events: Stream<AgentEvent, E, R>) => Stream<string, E, R>
@@ -819,15 +821,39 @@ type StartInput = typeof StartRequestSchema.Type & {
 
 ## StreamChunkEvent
 
-Chunk appended to an open stream. Transient: `runEventDraft` returns null
-for it and the session graph carries the text instead, so it has no
-session case to derive from.
+Text appended to an open stream, or to a tool card's output.
 
 ```ts
 interface StreamChunkEvent {
   readonly type: 'stream.chunk';
   readonly id: string;
   readonly text: string;
+}
+```
+
+## StreamEndEvent
+
+A stream ended: nothing more is appended to it. Live, a model's stream
+ends so when its attempt failed (a committed response fills the
+stream's row instead); read back, when its response committed.
+
+```ts
+interface StreamEndEvent {
+  readonly type: 'stream.end';
+  readonly id: string;
+}
+```
+
+## StreamStartEvent
+
+A stream opens on its first text: a model's thinking or its answer, live
+only. `runEventDraft` returns null for it, as for the chunk and the end.
+
+```ts
+interface StreamStartEvent {
+  readonly type: 'stream.start';
+  readonly id: string;
+  readonly kind: StreamKind;
 }
 ```
 

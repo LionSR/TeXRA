@@ -259,7 +259,6 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
 
 export const LeanDiagnosticsTool = defineTool({
   name: 'lean_diagnostics',
-  replay: 'safe',
   returns: LeanDiagnosticsReturnsSchema,
   description: `Get diagnostic messages (errors, warnings, info) for a Lean 4 file.
 
@@ -430,7 +429,6 @@ function executeLeanInspectTool(
 
 export const LeanInspectTool = defineTool({
   name: 'lean_inspect',
-  replay: 'safe',
   description: `Inspect proof state or type information at a 1-indexed line and column in a Lean 4 file (column defaults to 1).
 
 Use "goal" for the tactic proof state (what needs to be proved), "term_goal" for the expected type at the cursor in term mode, or "hover" for an identifier's type signature and documentation.

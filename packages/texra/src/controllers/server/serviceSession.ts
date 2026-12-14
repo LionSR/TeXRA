@@ -290,7 +290,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   // a buffered batch after recording its cursor but before handing it on.
   const inputs: Session['view']['watch'] = (subscription) =>
     Stream.suspend(() => {
-      let { cursor, debug } = subscription;
+      let { cursor } = subscription;
       const positions = new Map(
         subscription.aggregates.map(({ id, fromSeq }) => [id, fromSeq]),
       );
@@ -300,7 +300,6 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
             workspace,
             subscribe: {
               cursor,
-              debug,
               aggregates: Array.from(positions, ([id, fromSeq]) => ({
                 id,
                 fromSeq,
@@ -322,12 +321,10 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
           ),
         ),
         // Only a whole read delivered downstream can advance the next
-        // connection. A verbosity change restarts the transcripts at zero.
+        // connection.
         Stream.tap((batch) =>
           Effect.sync(() => {
-            const first = batch[0];
             const last = batch.at(-1);
-            if (first?._tag === 'debug') debug = first.enabled;
             if (last?._tag === 'drained') cursor = last.cursor;
             if (!positions.size) return;
             for (const input of batch) {
@@ -561,7 +558,6 @@ export function watchTask(
   return client['task.watch']({
     workspace,
     subscribe: {
-      debug: false,
       cursor: 0,
       aggregates: [{ id: runId, fromSeq: 0 }],
     },

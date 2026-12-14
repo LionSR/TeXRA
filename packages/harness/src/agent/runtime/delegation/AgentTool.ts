@@ -6,9 +6,8 @@
  * a registered program. A script's `agent` calls share one approval request
  * showing its source; a direct call proposes itself. A completed awaited
  * call is reused by a later call with the same key in the same run or a
- * background script run of it, and a call cut short finds the child its
- * attempt launched (`agentChild.ts`). When a call waits and what it returns
- * is in the tool's description.
+ * background script run of it (`agentChild.ts`). When a call waits and what
+ * it returns is in the tool's description.
  */
 
 // Third-party imports
@@ -31,6 +30,7 @@ import {
   programGrants,
   RUN_OUTCOME,
   AGENT_TOOL_NAME,
+  generateRunId,
   SKIPPED_RESULT_NAME,
 } from '@shared/schemas';
 import { attemptRequests, callRequestId } from '@shared/session/inFlight';
@@ -46,15 +46,12 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 
 // Local file imports
 import {
-  agentChildRunId,
   ChildReturnsSchema,
   childOutputSchema,
   countLaunch,
-  earlierChild,
   failedResult,
   fingerprint,
   printSubagentProgress,
-  recoverAgentChild,
   reusable,
   treeCostOf,
   withinTime,
@@ -426,29 +423,6 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
 
   const notify = printSubagentProgress(agent.name, call.emit);
 
-  // The child an earlier attempt of this call launched answers it, before
-  // anything about a launch is decided again: it was approved and
-  // configured when it launched.
-  if (!awaited) {
-    const earlier = yield* earlierChild(call);
-    if (earlier !== null)
-      return {
-        ...executed(
-          `Subagent '${agent.name}' was launched by an earlier attempt of this call; its result arrives as a follow-up.\nRun ID: ${earlier}`,
-          `Launched '${agent.name}' (async)`,
-        ),
-        value: { runId: earlier },
-      };
-  } else {
-    const recovered = yield* Effect.result(
-      recoverAgentChild(call, { notify, timeoutMs: launch.timeoutMs }),
-    );
-    if (Result.isFailure(recovered))
-      return failedResult(agent.name, recovered.failure);
-    const ended = recovered.success;
-    if (ended !== null) return yield* childResult(call, agent.name, ended, key);
-  }
-
   const model = yield* childModel(call, launch.model);
   if (typeof model !== 'string') return model;
   const workingDirectory =
@@ -506,7 +480,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     ...(agent.toolScope !== undefined && { toolScope: agent.toolScope }),
     ...programConfig,
   });
-  const runId = agentChildRunId(call);
+  const runId = generateRunId();
   const registration = { grants, maxCostUsd: launch.maxCostUsd };
   if (!awaited) {
     // Its report arrives later as a follow-up, and a follow-up to it is a
@@ -555,9 +529,6 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
   defineTool({
     name: AGENT_TOOL_NAME,
     requiresApproval: 'inBody',
-    // A resumed call finds the child its earlier attempt launched and finishes
-    // from it, or resumes it under its own id: it never launches a second one.
-    replay: 'safe',
     // A script's calls run beside each other, held to the child-run budget.
     lane: 'own',
     scriptGlobal: { positional: 'prompt' },

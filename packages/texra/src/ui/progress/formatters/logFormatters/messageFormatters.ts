@@ -15,7 +15,6 @@ import '@ui/progress/components/UserMessage';
 // Third-party imports - Lit template utilities
 import { html, type TemplateResult } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import { when } from 'lit/directives/when.js';
 
 // Local imports - shared schemas and utilities
 import { LOG_LEVEL_LOOK } from '@ui/copy/logLevels';
@@ -185,14 +184,11 @@ export function formatErrorTemplate(row: ErrorRow): TemplateResult {
 
 /** Format a plain log line as TemplateResult. */
 export function formatDefaultLogMessageTemplate(row: LogRow): TemplateResult {
-  const { level, timestamp, verbose } = row;
+  const { level, timestamp } = row;
   const text = row.text.full;
 
   // prettier-ignore
   return html`<div
       class="log-line"
-    >${logLineTimestamp(timestamp, level, verbose === true)}${when(
-        verbose,
-        () => html` <span class=${`level-${level}`}>${level.toUpperCase().padEnd(8)}</span>`,
-      )} <span class=${`message-${level}`}>${text}</span></div>`;
+    >${logLineTimestamp(timestamp, level, false)} <span class=${`message-${level}`}>${text}</span></div>`;
 }

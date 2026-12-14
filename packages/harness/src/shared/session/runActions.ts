@@ -5,7 +5,6 @@
 import {
   isLoopDriven,
   isPlainAgentIdentity,
-  RUN_OUTCOME,
   type RunAction,
 } from '@shared/schemas';
 
@@ -28,10 +27,9 @@ const inspectActions = (): RunAction[] => ['openRunStorage', 'export', 'copy'];
  * renamed, and a conversation whose first turn has ended forked (at its latest
  * finished point, before any turn it is in now). After, a run can be deleted; a
  * plain agent's conversation run again from the launch form. Resume is offered
- * where it is the way to continue: on any loop-driven run that was interrupted,
- * and on a background script that did not complete. A finished conversation
- * continues through its composer. Whether a resume can proceed is
- * `deriveContinuation`'s.
+ * where it is the way to continue: on any loop-driven run that was
+ * interrupted. A finished conversation continues through its composer.
+ * Whether a resume can proceed is `deriveContinuation`'s.
  */
 export function runActions(
   run: Pick<
@@ -60,11 +58,7 @@ export function runActions(
   }
   const actions: RunAction[] = ['delete', 'rename'];
   const ended = run.outcome !== null;
-  if (
-    continuesFromRows({ ...run, ended }) &&
-    (isInterrupted(run) ||
-      (run.identity.kind === 'script' && run.outcome !== RUN_OUTCOME.COMPLETED))
-  )
+  if (continuesFromRows({ ...run, ended }) && isInterrupted(run))
     actions.push('resume');
   if (isPlainAgentIdentity(run.identity)) {
     // A program is started by an agent or a command, not by the launch

@@ -3,18 +3,12 @@ import { Effect, absurd } from 'effect';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
 import { stringifyConversationValue } from '@shared/transcript/conversationFormat';
 
-import {
-  Settings,
-  type SettingsStores,
-  type StateReadFailed,
-} from '@shared/config/settings';
 import type { RunId, ToolCallLog, ExportNode } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog } from '@shared/session/runHistory';
 import type { TranscriptView } from '@shared/session/sessionView';
 import { buildRunTranscript } from '@shared/session/transcriptUpdate';
 import { CUT_BY_RUN_END_NOTE } from '@shared/transcript/transcriptRow';
-import { DEBUG_MODE_SETTING } from '@shared/state/stateSettings';
 
 // ============================================================================
 // Conversation
@@ -116,18 +110,12 @@ export const readCompletedRunConversation = Effect.fn(
   'readCompletedRunConversation',
 )(function* (
   runId: RunId,
-  stores: SettingsStores,
-): Effect.fn.Return<
-  ExportNode[],
-  DatabaseReadFailed | StateReadFailed,
-  SessionLog
-> {
+): Effect.fn.Return<ExportNode[], DatabaseReadFailed, SessionLog> {
   // The transcript is built cold from the run's committed rows by the same
-  // reducer the session view runs, at the verbosity the session's config
-  // reads now; empty when the run never existed or was removed.
+  // reducer the session view runs; empty when the run never existed or was
+  // removed.
   const transcript = buildRunTranscript(
     yield* (yield* SessionLog).display(runId),
-    yield* Settings.get(stores, DEBUG_MODE_SETTING),
   );
   return transcript.rows.flatMap(conversationNodesForRow);
 });

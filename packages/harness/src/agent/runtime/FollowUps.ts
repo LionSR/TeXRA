@@ -210,22 +210,20 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
             kinds: [],
           }
         : yield* batchMessage(followUps);
-    // What the user typed runs the step's UserPromptSubmit hooks, recorded
-    // with the message their context joins.
+    // What the user typed runs the step's UserPromptSubmit hooks, whose
+    // context joins the message.
     const typed = followUps.filter(
       ({ content }) => content.from.kind === 'user' && !('delivery' in content),
     );
     const hooked =
       typed.length === 0
-        ? { rows: [], parts: [] }
+        ? []
         : yield* (yield* hooksOf(run)).prompt(
-            state,
-            typed[0].followUpId,
             typed.map(({ content }) => followUpDisplay(content)).join('\n\n'),
           );
     const message: AppendedMessage = {
       ...built.message,
-      content: [...built.message.content, ...hooked.parts],
+      content: [...built.message.content, ...hooked],
     };
     // A skill the user activated, and the run's current step resolves,
     // joins the run's recorded activations by name, the latest
@@ -248,7 +246,6 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
         ...followUps.map((followUp) =>
           consumedRow(runId, followUp.followUpId, 'turn'),
         ),
-        ...hooked.rows,
         appendRow(runId, [message], { input }),
       ],
       // The user's rows are durable; the transcript shows what was asked.

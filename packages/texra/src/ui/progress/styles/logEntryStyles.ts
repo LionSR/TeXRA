@@ -149,25 +149,10 @@ export const logEntryStyles = css`
     color: var(--color-text-secondary);
   }
 
-  /* Log level badges */
-  :is(.level-debug, .level-info, .level-warn, .level-error) {
-    font-weight: var(--font-weight-bold);
-  }
-
-  .level-debug {
-    color: var(--wa-color-debug-name);
-  }
-
-  .level-info {
-    color: var(--wa-color-icon-info);
-  }
-
-  .level-warn,
   .message-warn {
     color: var(--color-warning);
   }
 
-  .level-error,
   .message-error {
     color: var(--color-error);
   }

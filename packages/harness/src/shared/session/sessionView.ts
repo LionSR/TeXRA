@@ -376,13 +376,6 @@ export const SessionViewSchema = Schema.Struct({
   /** The drained tail position, including rows no longer materialized.
    *  Listing and history rows never advance it. */
   cursor: CommitOrdinalSchema,
-  /**
-   * Transcript verbosity (`logger.debugMode`), sampled by the process
-   * reader and carried with the replay — never stamped onto a row. The whole
-   * view uses the replay's value, so a settings flip takes effect on the
-   * next replay, not mid-batch.
-   */
-  debug: Schema.Boolean,
   /** One entry per subscribed aggregate: the highest seq its transcript has
    *  applied (the subscription's `fromSeq` until a row is applied). Created
    *  when the aggregate enters the subscription set, deleted with its
@@ -487,17 +480,12 @@ export function sessionActivity(view: SessionView): SessionTitleState {
   return Iterable.some(view.runs.values(), isWorking) ? 'running' : 'idle';
 }
 
-/**
- * The empty view an updater starts from: its cursor at zero, and its
- * verbosity flag. A replay's `debug` input replaces it when the verbosity
- * changes.
- */
-export function emptySessionView(debug = false): SessionView {
+/** The empty view an updater starts from: its cursor at zero. */
+export function emptySessionView(): SessionView {
   return {
     runs: new Map(),
     order: [],
     cursor: 0,
-    debug,
     transcriptSeq: new Map(),
     rollup: { running: 0, waiting: 0 },
     requests: [],

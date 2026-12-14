@@ -21,7 +21,7 @@ import {
   type ITool,
 } from '@tools/core/ToolTypes';
 import {
-  type HookOutcomePayload,
+  type HookOutcome,
   type RequestPayload,
   type RunId,
   toJsonValue,
@@ -107,7 +107,7 @@ export const commandApproval = Effect.fn('commandApproval')(function* (
   });
 });
 
-/** A call's recorded `PreToolUse` outcomes, and how a rewrite reads. */
+/** What a call's `PreToolUse` hooks said, and how a rewrite reads. */
 type CallHooks = Pick<ToolCallHooks, 'outcomes' | 'fromHook'>;
 
 /**
@@ -125,8 +125,8 @@ export interface CallInput {
  * `raw` read once by the schema of the tool `definition` names, every issue
  * reported, as the model corrects its call in one go: its own schema, else
  * a JSON object for a tool whose parameters are a pass-through JSON Schema
- * (an MCP server's), else as issued. What the hooks, the replay check, the
- * guard and the card read of the call, and what its body is handed.
+ * (an MCP server's), else as issued. What the hooks, the guard and the card
+ * read of the call, and what its body is handed.
  */
 export const readCallInput = (
   definition: Pick<ToolDefinition, 'schema' | 'parameters'>,
@@ -146,13 +146,12 @@ export const readCallInput = (
 /** What a call's `PreToolUse` hooks said together, `deny` over `ask` over
  *  `allow`, and the input they rewrote it to. Two different rewrites deny:
  *  the hooks disagree about what would run. */
-const answerOf = (outcomes: readonly HookOutcomePayload[]) => {
+const answerOf = (outcomes: readonly HookOutcome[]) => {
   const rewritten = outcomes.find((o) => o.updatedInput)?.updatedInput ?? null;
   const denials = outcomes.flatMap(({ plugin, decision, reason }) =>
     decision === 'deny' ? [`${reason} (hook of ${plugin})`] : [],
   );
-  // Compared as script replay compares a call: key order is not a
-  // different operation.
+  // Compared deeply: key order is not a different operation.
   if (
     outcomes.some(
       (o) => o.updatedInput && !isDeepStrictEqual(o.updatedInput, rewritten),

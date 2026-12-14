@@ -115,7 +115,6 @@ const outlineTool = (workspace: string) =>
     name: 'outline_sections',
     description:
       'Split a LaTeX file of the workspace into its sections: each title with its body text.',
-    replay: 'safe',
     schema: Schema.Struct({
       path: Schema.String.annotate({
         description: 'The file, relative to the workspace root.',
@@ -385,7 +384,6 @@ const signoffTool = defineTool({
   name: 'await_signoff',
   description:
     "Wait for the reviewer to sign off a round's verdict before the next round starts. Resolves once they have.",
-  replay: 'safe',
   schema: Schema.Struct({
     verdict: Schema.String.annotate({
       description: 'The verdict to sign off, in a sentence.',

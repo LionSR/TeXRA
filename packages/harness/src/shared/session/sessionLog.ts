@@ -23,11 +23,7 @@ import type {
 } from './database';
 import type { RunRowRead, RunRowsRead } from './runRowReads';
 import type { RunRows } from './runRowsShape';
-import type { RunHistoryDraft } from './runState';
 import type { Append, NonStateDraft } from './sessionEvents';
-
-/** A streaming row's closing fact, as the run history commits it. */
-export type StreamClosure = Extract<RunHistoryDraft, { type: 'stream.end' }>;
 
 /** A write the store refused: nothing was written. */
 export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
@@ -52,14 +48,12 @@ export interface SessionLogShape {
     job: (append: Append) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E | LogWriteError>;
   /** Publish one trace event (display rows only: no {@link AgentEvent} is
-   *  part of the run's state) as its row, a chunk as transient text; its order
-   *  is this call, a rejection the run's own ({@link lost}). */
+   *  part of the run's state) as its row, a stream's as transient text; its
+   *  order is this call, a rejection the run's own ({@link lost}). */
   publish(runId: RunId, event: AgentEvent): void;
   /** The first row of `runId` the store refused, taken, as its `run.end`
    *  error. */
   lost(runId: RunId): Effect.Effect<RunEnd['error'] | undefined>;
-  /** What closes `runId`'s open streams, every published row counted. */
-  closure(runId: RunId): StreamClosure[];
   /** The view applied every row committed so far, and the terminal-result
    *  presenter read the view's tail past it. */
   readonly drained: Effect.Effect<void>;

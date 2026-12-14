@@ -206,7 +206,6 @@
   );
 
   /* Debug token expressions. */
-  --wa-color-debug-name: var(--vscode-debugTokenExpression-name);
   --wa-color-debug-number: var(--vscode-debugTokenExpression-number);
   --wa-color-debug-string: var(--vscode-debugTokenExpression-string);
 

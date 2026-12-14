@@ -98,13 +98,11 @@ export interface AttemptRequests {
   } | null;
 }
 
-/** The attempt a call runs at and what it asked; `mayHaveRun`, a started
- *  body that got past what it asked ({@link resumedAttempt}); `answer`, the
- *  last request when a person answered it while no process held the run,
- *  which the attempt takes when it asks the same again. */
+/** The attempt a call runs at and what it asked; `answer`, the last
+ *  request when a person answered it while no process held the run, which
+ *  the attempt takes when it asks the same again. */
 type ResumedAttempt = AttemptRequests & {
   readonly attempt: number;
-  readonly mayHaveRun: boolean;
   readonly answer: AttemptRequests['last'];
 };
 
@@ -122,15 +120,16 @@ export function attemptRequests(
   }
 }
 
-/** The attempt a resume runs an unfinished call at. Whatever was in flight
- *  counts as not done: an unstarted body runs at its next attempt, and a
+/** The attempt a resume runs an unfinished call at, or null for one it
+ *  does not run again. An unstarted body runs at its first attempt, and a
  *  started one whose last request no asker read an answer to was waiting on
  *  it, so it runs again from its start and asks again. Such a request is
  *  open, cancelled when its run stopped or resumed, or answered after the
  *  run's latest activation: a person's answer to a run no process held,
  *  which that activation commits behind its `run.activate` (an asker that
  *  was waiting read its decision before any later activation). Any other
- *  started body may have run. */
+ *  started body may have run: null, and the call settles as outcome
+ *  unknown. */
 export function resumedAttempt(
   state: {
     readonly requests: RunRowState['requests'];
@@ -138,7 +137,7 @@ export function resumedAttempt(
   },
   at: Omit<CallAttempt, 'attempt'>,
   status: Exclude<CallStatus, { kind: 'finished' }>,
-): ResumedAttempt {
+): ResumedAttempt | null {
   const asked = (attempt: number) => {
     const requests = attemptRequests(state.requests, { ...at, attempt });
     const decided = requests.last?.request.decided ?? null;
@@ -147,15 +146,9 @@ export function resumedAttempt(
       decided.decision.action !== 'cancel' &&
       state.activatedAt !== null &&
       decided.at > state.activatedAt;
-    return {
-      attempt,
-      mayHaveRun: false,
-      answer: unread ? requests.last : null,
-      ...requests,
-    };
+    return { attempt, answer: unread ? requests.last : null, ...requests };
   };
-  const next = asked(attemptOf(status) + 1);
-  if (status.kind === 'issued' || next.raised > 0) return next;
+  if (status.kind === 'issued') return asked(1);
   const started = asked(status.attempt);
   const decision = started.last?.request.decided?.decision ?? null;
   const waiting =
@@ -163,7 +156,7 @@ export function resumedAttempt(
     (decision === null ||
       decision.action === 'cancel' ||
       started.answer !== null);
-  return waiting ? started : { ...next, mayHaveRun: true };
+  return waiting ? started : null;
 }
 
 /** A response whose calls are not yet all finished and delivered. */

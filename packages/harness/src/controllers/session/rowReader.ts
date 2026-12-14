@@ -3,7 +3,7 @@
  * (`./rowCodec`). A row this build cannot read is skipped, with one warning
  * per kind and reason, and never refuses its run: a run reads and resumes
  * from the rows it can read. A display read shows a call's rows as its tool
- * card (`callCard`).
+ * card (`callCard`) and a model's response as its text (`responseRow`).
  */
 import { zstdDecompressSync } from 'node:zlib';
 
@@ -19,6 +19,7 @@ import {
   type SessionRow,
 } from '@shared/schemas';
 import type { StoredBlobs } from '@shared/session/database';
+import { turnReasoning, turnText } from '@shared/session/runFacts';
 import type { FactKinds } from '@tools/plugins';
 import { sha256Hex } from '@utils/core/idHash';
 
@@ -288,6 +289,39 @@ export function callCard(row: SessionRow): readonly DisplayRow[] {
           : TOOL_CALL_STATUS.COMPLETED,
       result,
       ...(skipped === true ? { skipped } : {}),
+    },
+  ];
+}
+
+/**
+ * The `response` row a model's committed response shows, on that row's
+ * envelope, or none: its reasoning and its text, and the limit that ended it
+ * early. A display read returns it in the response row's place, so a
+ * model's text is stored once, in its response, and a response with neither
+ * shows nothing.
+ */
+export function responseRow(row: SessionRow): readonly DisplayRow[] {
+  if (row.type !== 'model.message' || row.payload.kind !== 'response')
+    return [];
+  const { aggregateId, seq, commit, at } = row;
+  const { responseId, turn } = row.payload;
+  const reasoning = turnReasoning(turn);
+  const text = turnText(turn);
+  if (reasoning === '' && text === '') return [];
+  const { finishReason } = turn;
+  return [
+    {
+      type: 'response',
+      aggregateId,
+      seq,
+      commit,
+      at,
+      responseId,
+      ...(reasoning === '' ? {} : { reasoning }),
+      ...(text === '' ? {} : { text }),
+      ...((finishReason === 'length' || finishReason === 'content-filter') && {
+        cut: finishReason,
+      }),
     },
   ];
 }

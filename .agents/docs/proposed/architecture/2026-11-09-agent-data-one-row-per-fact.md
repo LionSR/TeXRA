@@ -148,6 +148,8 @@ A 和 B 的区别是统一发生在哪一层。读者要的统一形状（一次
 | `context.state`                          | 没有                                                          | 小，而且列表需要                                                                                                                                                                                                                                                          |
 | 其余 `log`、`stage.*`、`process.output`  | 没有                                                          | 没有别的行持有                                                                                                                                                                                                                                                            |
 
+（2026-12-14 更新：模型输出的文本一行已解决。显示读取本来就为 `usage` 行解码每条 `model.message`，下面说的读取成本早已付过；`stream.*` 和 `response.finalized` 不再存储，转录的思考和正文由显示读取从 response 行推导（`controllers/session/rowReader.ts#responseRow`），流的 id 由 response 的 id 定（`responseStreamId`）。）
+
 前两行卡在硬约束上，但硬约束不是决定性的理由，读取成本才是。响应行是库里最重的几种行之一（整个回合的内容，加上签名和加密的推理）。如果转录的文本改成读取时从它推导，每次冷读转录都要解码全部 `model.message` 行；SQL 不读载荷（只有行编解码器认识存储形状），所以连“只选 response 那一种”都做不到。要避开这个成本只能把推导结果缓存进 `projected_row`，那就又把文本存了一份。所以 `stream.end.finalText` 留着：它是响应文本在写入时由生产者算好的展示副本，按“单一事实来源”说，真相仍然只有响应行一处，这一份和投影一样可以从它重算，只是由 loop 写而不是由 store 的投影器写。用量走的是另一条路（`projected_row` 缓存），原因相同：来源行太重。
 
 ### 3.2 规则二：一个主题一个归约函数，一份索引（已落地）

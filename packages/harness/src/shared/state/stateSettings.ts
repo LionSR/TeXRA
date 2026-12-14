@@ -307,20 +307,6 @@ export const MAX_IMAGE_DIMENSION_SETTING = {
     'Resize attached images larger than this dimension (width or height, in pixels).',
 } as const satisfies SettingRow<number>;
 
-/**
- * Transcript verbosity, its one meaning: the debug tier of the transcript
- * view and the detail of the payloads it shows. A log surface's own level
- * filter decides what that surface prints, so no producer reads this row to
- * widen or narrow a log; only a view build does.
- */
-export const DEBUG_MODE_SETTING = {
-  key: 'logger.debugMode',
-  slot: 'config',
-  schema: booleanWithDefault(false),
-  title: 'Verbose transcript',
-  description: 'Show debug entries and full tool payloads in task transcripts.',
-} as const satisfies SettingRow<boolean>;
-
 export const SAVE_MODEL_IO_SETTING = {
   key: 'debug.saveModelIO',
   slot: 'config',
@@ -497,7 +483,6 @@ const HARNESS_SETTINGS = [
   CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
   XAI_PREFER_SUBSCRIPTION_SETTING,
   MAX_IMAGE_DIMENSION_SETTING,
-  DEBUG_MODE_SETTING,
   SAVE_MODEL_IO_SETTING,
   AGENT_SKILLS_ENABLED_SETTING,
   APPROVAL_POLICY_SETTING,

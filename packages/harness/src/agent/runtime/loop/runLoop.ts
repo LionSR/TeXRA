@@ -37,6 +37,7 @@ import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
 import { outcomeFromCause } from '@agent/runtime/causeReading';
 import { logUserMessage } from '@agent/trace/traceLogs';
+import { withLogChannel } from '@logger/effectLog';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
 import {
@@ -69,7 +70,6 @@ import {
   isResuming,
   type RunState,
 } from '@shared/session/runState';
-import { turnText } from '@shared/session/runFacts';
 import { skillActivationText } from '@skills/runtimeSkills';
 import { sentDefinitions } from '@tools/catalogEntries';
 import { sha256 } from '@utils/core/idHash';
@@ -84,15 +84,15 @@ import {
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
 import type { CallFailure } from '../modelAccess/failureInfo';
 import type { InputPart } from '@texra-ai/llm';
+import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps, type FollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
-import { resumeLeftoverChildren } from '../leftoverChildren'; // oxlint-disable-line import/no-cycle
+import { endLeftoverChildren } from '../leftoverChildren';
 import {
   appendRow,
   configRow,
   consumedRows,
   handedDown,
-  finalizedRows,
   positionRow,
 } from './rows';
 import { dispatchPendingResponse } from './toolUseDispatch'; // oxlint-disable-line import/no-cycle
@@ -209,23 +209,19 @@ export type OpeningError =
 export type LoopError = CellError | StateReadFailed | CallFailure | EndError;
 
 /**
- * The policy a committed text-only response runs: its text is the answer
- * shown as final, the terminal tool gets one forced turn per turn, else the
- * turn ends with this text. Each step is a row (a resume finds it); `done`
- * ends the turn.
+ * The policy a committed text-only response runs: the terminal tool gets
+ * one forced turn per turn, else the turn ends with its text. Each step is a
+ * row (a resume finds it); `done` ends the turn.
  */
 const afterTextResponse = Effect.fn('toolUse.afterTextResponse')(function* (
   cell: RunCell,
   at: RunState,
-  text: string,
 ): Effect.fn.Return<
   { readonly state: RunState; readonly done: boolean },
   CellError,
   AgentRun | RunHistory
 > {
   const { runId, config } = yield* AgentRun;
-  if (text && !at.answerFinalized)
-    at = yield* cell.append(finalizedRows(runId, text, at.lastTurn));
   if (
     config.outputSchema != null &&
     at.finalTool?.turn !== at.turn &&
@@ -297,7 +293,9 @@ export const openToolUse = Effect.fn('toolUse.open')(
       const cell = yield* run.entry.enter(() =>
         runHistory.open(runId, { activation }),
       );
-      logger.debug('Resuming tool-use run from the run history.');
+      yield* Effect.logDebug(`Resuming run ${runId} from its history.`).pipe(
+        withLogChannel('runLoop'),
+      );
       return { cell, activation: cell.opened.commit };
     }
     // A fresh run enters with its opening batch below; a stop lands before
@@ -402,14 +400,9 @@ export const openToolUse = Effect.fn('toolUse.open')(
                 kind: 'text',
                 text: request,
               });
-              const hooked = yield* step.tools.hooks.opening(opening, request);
-              content.push(...hooked.parts);
+              content.push(...(yield* step.tools.hooks.opening(request)));
               return {
-                lead: [
-                  promptRow(content, step.base),
-                  ...step.rows,
-                  ...hooked.rows,
-                ],
+                lead: [promptRow(content, step.base), ...step.rows],
                 handed: [],
               };
             }),
@@ -441,7 +434,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const invoker = yield* ModelInvoker;
   const access = yield* ModelAccess;
   const { runId } = run;
-  const log = yield* SessionLog;
   const isChild = () => run.entry.start.parent !== null;
   // A conversation claims its own input lease, never a parent's (FollowUps).
   const followUps = yield* claimFollowUps(run);
@@ -502,8 +494,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           ? state.messages.at(-1)
           : undefined;
       if (last?.role === 'assistant') {
-        const text = turnText(last);
-        const processed = yield* afterTextResponse(cell, state, text);
+        const processed = yield* afterTextResponse(cell, state);
         state = processed.state;
         if (processed.done) return completeTurn(state);
         continue;
@@ -572,8 +563,11 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
 
   // ------------------------------------------------------------- the loop
   const loopBody = Effect.fn('loopBody')(function* (cell: RunCell) {
-    // A resumed run first finishes what its children were left as.
-    if (run.entry.opening.kind === 'activate') yield* resumeLeftoverChildren();
+    // A resumed run first ends what a dead process left of its children.
+    if (run.entry.opening.kind === 'activate') yield* endLeftoverChildren();
+    // Whether the turn before was a Stop hook's block, in this activation:
+    // that turn's own Stop hooks run with `stop_hook_active`.
+    let blocked = false;
     for (;;) {
       let state = yield* cell.current;
       const waiting = state.at === 'waiting' || state.at === 'turn.end';
@@ -620,20 +614,20 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       if (turn.outcome === RUN_OUTCOME.CANCELLED) {
         return { state, outcome: RUN_OUTCOME.CANCELLED };
       }
-      // The turn boundary, in one batch: Stop hooks, the steps (`waiting`
-      // closes open streams), and a Stop hook's block or input already
-      // queued.
+      // The turn boundary, in one batch: the steps, and a Stop hook's
+      // block or input already queued.
       const reply = turnResponse(turn.state);
-      const { rows: hooks, block } = yield* (yield* hooksOf(run)).stop(
-        turn,
+      const block: FollowUpBatch | null = yield* (yield* hooksOf(run)).stop(
+        turn.outcome,
         reply,
+        blocked,
       );
+      blocked = block !== null;
       const goesOn =
         !run.toolPolicy.stopAfterCycle &&
         turn.outcome === RUN_OUTCOME.COMPLETED;
       const ending = [
         positionRow(runId, state, 'turn.end'),
-        ...log.closure(runId),
         positionRow(runId, state, 'waiting'),
       ];
       const next =
@@ -642,9 +636,9 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         next !== null && !isChild() ? yield* stepFor(run, state, true) : null;
       state =
         next === null
-          ? yield* cell.append([...hooks, ...ending])
+          ? yield* cell.append(ending)
           : yield* followUps.consume(cell, next, {
-              rows: [...hooks, ...ending, ...(pin?.rows ?? [])],
+              rows: [...ending, ...(pin?.rows ?? [])],
             });
       if (turn.outcome === RUN_OUTCOME.COMPLETED) {
         run.onProgress?.(

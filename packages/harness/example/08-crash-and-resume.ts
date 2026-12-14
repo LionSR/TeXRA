@@ -10,13 +10,13 @@
  * 2. This process kills the child process there with SIGKILL, then opens
  *    the store (a project store is held by one process at a time) and sees
  *    the child run's stored outcome in its own session view.
- * 3. It resumes the run here. The finished child is not run again, its
- *    result reaches the replayed script once, the script runs on to its
- *    second `self()` from its saved source, and the run completes.
- * 4. The script imports a plugin's script module, and this process
- *    registers a changed edition of it. The script that had started
- *    replays on the source it started with; a script the model writes
- *    after the resume imports the changed one.
+ * 3. It resumes the run here. The script is not run again: it settles as
+ *    outcome unknown, as an interrupted call does in Codex and opencode,
+ *    and so does the `hold` call it left running. The finished child stays
+ *    as it ended, and nothing launches it again.
+ * 4. The model reads that and writes a second script for the round left.
+ *    That script imports a plugin's script module whose source this
+ *    process changed, and gets the changed one.
  */
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -45,7 +45,6 @@ const crashing = mode === 'crash';
 const holdTool = defineTool({
   name: 'hold',
   description: 'Wait for the reviewer.',
-  replay: 'safe',
   schema: Schema.Struct({}),
   execute: () =>
     crashing ? Effect.never : Effect.succeed(executed('released', 'released')),
@@ -84,14 +83,17 @@ return {
  *  registered now. */
 const LATER_CODE = `
 const { edition } = await import('builtIn:review');
-return { edition };`;
+const second = await self('Round 2: check the bound.', {
+  schema: ${JSON.stringify(VERDICT)},
+});
+return { verdict: second.structured.verdict, edition };`;
 const submit = (verdict: string, expect: string): ScriptedTurn => ({
   expect,
   toolCalls: [{ name: 'submit_output', input: { verdict } }],
 });
 
 // The killed process answers the parent's first turn and the first child;
-// this one the second child, a second script and the parent's last turn.
+// this one the parent's second script, its child and the parent's last turn.
 const { platform, workspace, requests, route } = await makeExampleWorkspace(
   crashing
     ? [
@@ -102,11 +104,11 @@ const { platform, workspace, requests, route } = await makeExampleWorkspace(
         submit('setup-ok', 'Round 1:'),
       ]
     : [
-        submit('bound-ok', 'Round 2:'),
         {
-          expect: 'The script returned',
+          expect: 'outcome is unknown',
           toolCalls: [{ name: 'script', input: { code: LATER_CODE } }],
         },
+        submit('bound-ok', 'Round 2:'),
         { expect: 'The script returned', text: 'Both rounds passed.' },
       ],
   existing,
@@ -200,29 +202,38 @@ const resumeProgram = Effect.gen(function* () {
     (run) => run.parentId === runId,
   );
   const conversation = yield* session.records(runId).readConversation;
-  const results = scriptReturnsOf(conversation);
-  const [returned, later] = results as [
-    { verdicts: string[]; firstRun: string; edition: string },
-    { edition: string } | undefined,
+  // The first script's result says its outcome is unknown; the second's
+  // carries its return.
+  const scriptResults = conversation.flatMap((node, index) => {
+    const call = conversation[index - 1];
+    return node.kind === 'tool-result' &&
+      call?.kind === 'tool-call' &&
+      call.name === 'script'
+      ? [node]
+      : [];
+  });
+  const [later] = scriptReturnsOf(conversation) as [
+    { verdict: string; edition: string } | undefined,
   ];
+  const cutShort = scriptResults[0];
   if (
     end.outcome !== 'completed' ||
     requests.length !== 3 ||
     children.length !== 2 ||
-    results.length !== 2 ||
-    returned.verdicts.join() !== 'setup-ok,bound-ok' ||
-    returned.firstRun !== firstChild ||
-    returned.edition !== 'first' ||
-    later?.edition !== 'second'
+    !children.some((run) => run.id === firstChild) ||
+    scriptResults.length !== 2 ||
+    cutShort?.text.includes('outcome is unknown') !== true ||
+    later?.verdict !== 'bound-ok' ||
+    later.edition !== 'second'
   )
     throw new Error(
-      `resume went wrong: ${JSON.stringify({ end, requests: requests.length, children: children.length, results: results.length, returned })}`,
+      `resume went wrong: ${JSON.stringify({ end, requests: requests.length, children: children.length, scriptResults, later })}`,
     );
   console.log(
-    `[08] resumed: outcome=${end.outcome} model turns here=${requests.length} children=${children.length} script results=${results.length} verdicts=${returned.verdicts.join('|')} first child reused=${returned.firstRun === firstChild}`,
+    `[08] resumed: outcome=${end.outcome} model turns here=${requests.length} children=${children.length}: the cut-short script settled as outcome unknown, and the first child was not run again`,
   );
   console.log(
-    `[08] module builtIn:review: the replayed script kept the "${returned.edition}" source it started with; a script written after the resume imported "${later.edition}"`,
+    `[08] module builtIn:review: the script written after the resume imported the "${later.edition}" edition`,
   );
 }).pipe(Effect.scoped, Effect.provide(layer));
 

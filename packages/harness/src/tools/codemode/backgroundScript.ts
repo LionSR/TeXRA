@@ -6,22 +6,18 @@
  * result instead of waiting for a follow-up that never comes.
  * That run is the parent's agent with the parent's tools, model and working
  * directory, opened on the call (`AgentConfig.script`); its result reaches
- * the parent as one follow-up (`childEndReport`), and a resume
- * replays it from its own rows.
+ * the parent as one follow-up (`childEndReport`).
  */
 import { Effect, Schema, ScopedRef } from 'effect';
 
 import { offeredBy } from '@agent/runtime/loop/step';
 import { type RunToolCall } from '@agent/runtime/RunCall';
-import {
-  agentChildRunId,
-  earlierChild,
-} from '@agent/runtime/delegation/agentChild';
 import { startChildRun } from '@agent/runtime/delegation/childLaunch';
 import { childOf } from '@shared/session/runFacts';
 import type { ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
+  generateRunId,
   RUN_TOOLS_PLUGIN,
   SCRIPT_TOOL_NAME,
   type RunId,
@@ -29,12 +25,10 @@ import {
 import { executed } from '@tools/core/result';
 
 /** What the model reads for a script sent to the background. */
-const receipt = (title: string, runId: RunId, again: boolean) => ({
+const receipt = (title: string, runId: RunId) => ({
   ...executed(
     [
-      again
-        ? `The script '${title}' was sent to the background by an earlier attempt of this call; its result arrives as a follow-up.`
-        : `The script '${title}' runs in the background; its result and summary arrive as one follow-up message when it ends. Continue other work meanwhile.`,
+      `The script '${title}' runs in the background; its result and summary arrive as one follow-up message when it ends. Continue other work meanwhile.`,
       `Run ID: ${runId}`,
       `To look at its calls without waiting: executions tool with path=/executions/${runId}.`,
     ].join('\n'),
@@ -43,11 +37,7 @@ const receipt = (title: string, runId: RunId, again: boolean) => ({
   value: { runId },
 });
 
-/**
- * Launch the background run of a `script` call. The run is named by the
- * call and its attempt, so a resumed call finds the run an earlier attempt
- * launched instead of launching a second.
- */
+/** Launch the background run of a `script` call. */
 export const launchBackgroundScript = Effect.fn('script.background')(function* (
   call: RunToolCall,
   input: { readonly code: string; readonly timeoutMs?: number },
@@ -57,10 +47,8 @@ export const launchBackgroundScript = Effect.fn('script.background')(function* (
   grants?: ApprovalGrants,
 ) {
   const { run } = call;
-  const earlier = yield* earlierChild(call);
-  if (earlier !== null) return receipt(title, earlier, true);
   const bound = yield* ScopedRef.get(run.model);
-  const runId = agentChildRunId(call);
+  const runId = generateRunId();
   const offered = yield* offeredBy(run);
   // The parent's agent, model and tools, opened on the call rather than on
   // a prompt: it reads no input files and renders no instruction.
@@ -93,5 +81,5 @@ export const launchBackgroundScript = Effect.fn('script.background')(function* (
     description: title,
     ...(grants !== undefined && { grants }),
   });
-  return receipt(title, runId, false);
+  return receipt(title, runId);
 });

@@ -3079,6 +3079,12 @@ async function validateServiceTasksInTui() {
     );
   };
   let observed;
+  /** The answers the attached task printed: its responses with text. */
+  const answered = () =>
+    observed
+      .events()
+      .filter((row) => row.type === 'response' && row.text !== undefined)
+      .length;
   try {
     const runId = texra(
       [
@@ -3125,12 +3131,9 @@ async function validateServiceTasksInTui() {
         );
         if (phase !== 'sent') return;
         // The screen repaints old replies. The supported NDJSON attach
-        // emits the task's finalized rows once, including the follow-up.
+        // emits each of the task's answers once, the follow-up's included.
         const poll = () => {
-          const answered = observed
-            .events()
-            .filter((row) => row.type === 'response.finalized').length;
-          if (answered < 2) return pty.setTimer(poll, 500);
+          if (answered() < 2) return pty.setTimer(poll, 500);
           phase = 'done';
           ['\u001b', ETX, ETX].forEach((key, index) =>
             pty.setTimer(() => pty.write(key), 1_500 + index * 600),
@@ -3158,7 +3161,7 @@ async function validateServiceTasksInTui() {
         existsSync(approved) &&
         rows.some((row) => row.type === 'request.decided') &&
         rows.some((row) => row.ping) &&
-        rows.filter((row) => row.type === 'response.finalized').length >= 2 &&
+        answered() >= 2 &&
         stripVTControlCharacters(chat.output).includes('› Ping'),
       `/tasks should attach to the service task, approve its command and send a follow-up (artifact: ${artifactPath})\noutput:\n${stripVTControlCharacters(chat.output).slice(-3000)}`,
     );
