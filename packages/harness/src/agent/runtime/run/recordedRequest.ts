@@ -3,10 +3,10 @@
  * from the run's durable rows alone. The content a request carries besides
  * its history (each tool declaration, the system text, the resolved agent
  * definition) is stored once per run as a `context.blob` row under the
- * sha256 of its canonical JSON; a step's `tools.offered` row names its
- * declarations and system text by address, and an `attempt` row names the
- * request's recorded context, itself a blob, so a long conversation adds one
- * address per request, not a copy of what it sends.
+ * sha256 of its canonical JSON, written before the first request that sends
+ * it; a step's `tools.offered` row names its declarations and system text by
+ * address, and an `accepted` row names a background request's recorded
+ * context, itself a blob. No row records a request itself.
  *
  * What is recorded is the turn the bound model prepared, the provider's own
  * input, so no adapter normalization falls between the record and the wire.
@@ -32,7 +32,6 @@ import {
   PromptSectionsSchema,
   Sha256Schema,
   type PromptSections,
-  type InvocationRef,
   type RunId,
 } from '@shared/schemas';
 import type { DatabaseReadFailed, StoredBlobs } from '@shared/session/database';
@@ -119,36 +118,27 @@ function recorded(run: Pick<AgentRunShape, 'config'>, resolved: ResolvedTurn) {
 }
 
 /**
- * The rows of an attempt that sends `resolved`, the turn the bound model
- * prepared: the blobs the rows do not hold yet, then the `attempt` row, which
- * names the request's recorded context and the binding's origin.
+ * The context of a request that sends `resolved`, the turn the bound model
+ * prepared: the blobs the rows do not hold yet, written before it goes out,
+ * and what it sends by address (its recorded context and the binding's
+ * origin), which an `accepted` row records.
  */
-export function attemptRows(
+export function requestContext(
   run: Pick<AgentRunShape, 'runId' | 'config'>,
   state: RunState,
-  invocation: InvocationRef,
   origin: ModelOrigin,
   resolved: ResolvedTurn,
-): RunHistoryDraft[] {
+): { readonly rows: RunHistoryDraft[]; readonly sent: SentRequest } {
   const { agent, request } = recorded(run, resolved);
-  return [
-    ...blobRows(run.runId, state, [
+  return {
+    rows: blobRows(run.runId, state, [
       ...(resolved.system === undefined ? [] : [resolved.system]),
       ...resolved.tools,
       agent,
       request,
     ]),
-    {
-      type: 'model.message',
-      aggregateId: run.runId,
-      payload: {
-        kind: 'attempt',
-        invocation,
-        request: sha256(request),
-        origin,
-      },
-    },
-  ];
+    sent: { request: sha256(request), origin },
+  };
 }
 
 /**
@@ -205,12 +195,13 @@ function blob(state: RunState, digest: string): unknown {
 }
 
 /**
- * What the open attempt at `state` sent (`open`, its `attempt` row), rebuilt
- * from the rows and their blobs alone: its recorded context, the history the
- * rows fold to, and the continuation it carried when the binding it recorded
- * still matched. Throws on a record that cannot rebuild it.
+ * What a request at `state` sent (`open`), rebuilt from the rows and their
+ * blobs alone: its recorded context, the history the rows fold to, and the
+ * continuation it carried when the binding it recorded still matched and it
+ * chained (`chained`: false for the resend after a lost chain). Throws on a
+ * record that cannot rebuild it.
  */
-function recordedTurn(state: RunState, open: SentRequest) {
+function recordedTurn(state: RunState, open: SentRequest, chained = true) {
   const recorded = Schema.decodeUnknownSync(RecordedRequestSchema)(
     blob(state, open.request),
   );
@@ -228,7 +219,7 @@ function recordedTurn(state: RunState, open: SentRequest) {
         Schema.decodeUnknownSync(DeclarationSchema)(blob(state, digest)),
       ),
       controls: recorded.controls,
-      ...chainedContinuation(state, open.origin),
+      ...(chained ? chainedContinuation(state, open.origin) : {}),
     },
   };
 }
@@ -273,11 +264,15 @@ export const acceptedTurn = (
     return resolved;
   });
 
-/** Why the rows at `state` do not rebuild `sent`, or null when they do. */
-function mismatch(state: RunState, sent: ResolvedTurn): string | null {
-  const open = state.invocation?.current.sent;
-  if (open == null) return 'no sent attempt to rebuild';
-  const { recorded, turn } = recordedTurn(state, open);
+/** Why the rows at `state` do not rebuild `sent`, which went out as `open`,
+ *  or null when they do. */
+function mismatch(
+  state: RunState,
+  sent: ResolvedTurn,
+  open: SentRequest,
+  chained: boolean,
+): string | null {
+  const { recorded, turn } = recordedTurn(state, open, chained);
   // A tool-use request sends the declarations its step recorded as sent:
   // no adapter rewrites them on the way out.
   if (
@@ -326,14 +321,21 @@ function mismatch(state: RunState, sent: ResolvedTurn): string | null {
  * to the provider, unless its rows rebuild it exactly.
  */
 export const checkRecordedRequest = Effect.fn('recordedRequest.check')(
-  function* (run: Pick<AgentRunShape, 'runId'>, sent: ResolvedTurn) {
+  function* (
+    run: Pick<AgentRunShape, 'runId'>,
+    sent: ResolvedTurn,
+    open: SentRequest,
+    chained: boolean,
+  ) {
     if (!(yield* envFlag('HARNESS_INTERNAL_VALIDATE_REQUEST_CONTEXT'))) return;
     const runHistory = yield* RunHistory;
     const state = yield* Effect.orDie(runHistory.load(run.runId));
     const problem = Result.merge(
       Result.try({
         try: () =>
-          state === null ? 'the run has no rows' : mismatch(state, sent),
+          state === null
+            ? 'the run has no rows'
+            : mismatch(state, sent, open, chained),
         catch: toErrorMessage,
       }),
     );

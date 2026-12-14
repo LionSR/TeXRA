@@ -3,32 +3,21 @@
 // A run asks a person with `request.opened`; the session view lists it in
 // `view.requests` until a `request.decided` answers it, and the modal reads
 // that list (`approvalQueue.ts`). This module owns only what a request needs
-// before it can be shown or answered on this host: a tool edit's preview and
-// the `useOwnApiKey` capability a retry decision names, whose key entry and
-// decision are `ProgressApiKeyRetryController`'s, shared with the extension
-// and desktop.
+// before it can be shown or answered on this host: a tool edit's preview.
 //
 // The attached host answers nothing on its own: it stages each listed tool
 // edit's preview for the modal, and presents events as transcript rows.
 
-import { Cause, Effect } from 'effect';
+import { Effect } from 'effect';
 
 import type { PresentationEventHandlers } from '@texra-ai/worldline/host';
 import {
   withLogChannel,
   type SettingsStores,
 } from '@texra-ai/worldline/plugins';
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { tuiUi } from '@cli/chat/tui/hosts/tuiUiHost';
-import { setProviderKey } from '@texra/controllers/settingsView/providerKeyActions';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { followToolEditPreviews } from '@texra/controllers/approval/ToolEditApprovalController';
-import {
-  ApiKeyPromptFailed,
-  ProgressApiKeyRetryController,
-} from '@texra/controllers/progressView/ProgressApiKeyRetryController';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
-import { requestErrorText } from '@ui/copy/requestErrors';
 import {
   formatInstructionActionHint,
   instructionActions,
@@ -43,16 +32,10 @@ import {
   currentApproval,
   dropPresentation,
   pruneToLive,
-  reopenRequest,
   stagePresentation,
 } from './approvalQueue';
-import {
-  appendLocalErrorTranscript,
-  appendLocalNotice,
-  reportRequestDefect,
-} from './transcript';
+import { appendLocalErrorTranscript, appendLocalNotice } from './transcript';
 import type { Session, HostInteractions } from '@texra-ai/worldline';
-import { isRequestRejection } from '@texra/controllers/session/hostCallFailure';
 import type { ScopeRunner } from '../../scopeRunner';
 
 /**
@@ -104,74 +87,12 @@ export const presentInTranscript: PresentationEventHandlers = Object.freeze({
 export function createTuiHostInteractions(
   stores: TuiApprovalStores,
 ): TuiHostInteractions {
-  const apiKeyRetry = new ProgressApiKeyRetryController({
-    // A dismissed prompt is the answer "no key", not a failure: the retry
-    // controller re-reads the store and says the retry did not switch.
-    promptForApiKey: (provider) =>
-      setProviderKey(tuiUi, stores.settings, provider).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ApiKeyPromptFailed({
-              message: toErrorMessage(cause),
-              cause,
-            }),
-        ),
-      ),
-    session: stores.requests,
-  });
-  /** The attachment's lifetime: the pending-request follower and the
-   *  own-key switches in flight. An attachment that is gone answers for
-   *  nobody, so `dispose` closes it, interrupting the switches before they
-   *  decide a request the next owner will. */
+  /** The attachment's lifetime: the pending-request follower. An
+   *  attachment that is gone answers for nobody, so `dispose` closes it. */
   const attached = stores.chat.child();
 
-  /**
-   * A retry on the user's own key, through the shared controller. A switch
-   * that did not happen leaves the retry pending, as on every other host:
-   * the card comes back with the reason worded into the conversation, and
-   * the user picks again.
-   */
-  const useOwnApiKey = (
-    request: Extract<HostCommand, { kind: 'useOwnApiKey' }>,
-  ): void => {
-    const { runId, requestId } = request;
-    attached.fork(
-      apiKeyRetry.useOwnApiKey(request).pipe(
-        Effect.catch((error) =>
-          Effect.logWarning(
-            `Retry ${requestId} stays pending: ${toErrorMessage(error)}`,
-          ).pipe(
-            withLogChannel('cli.tui'),
-            Effect.andThen(
-              Effect.sync(() => {
-                reopenRequest(requestId);
-                appendLocalNotice(
-                  isRequestRejection(error)
-                    ? requestErrorText(error)
-                    : toErrorMessage(error),
-                  runId,
-                );
-              }),
-            ),
-          ),
-        ),
-        // An interruption is this attachment leaving, not a failure.
-        Effect.catchDefect((defect) =>
-          Effect.map(reportRequestDefect(Cause.die(defect)), (message) => {
-            reopenRequest(requestId);
-            appendLocalErrorTranscript(message, runId);
-          }),
-        ),
-      ),
-    );
-  };
-
   const performHost = (command: HostCommand): void => {
-    if (command.kind === 'useOwnApiKey') {
-      useOwnApiKey(command);
-      return;
-    }
-    // Every other capability belongs to a windowed host's surfaces; no TUI
+    // Every capability belongs to a windowed host's surfaces; no TUI
     // action names one, so reaching here is a defect.
     attached.fork(
       Effect.logWarning(

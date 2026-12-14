@@ -228,8 +228,8 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
   branch) reaches the model as text and never runs.
 - **Approvals:** Default policy is `yolo`; narrow with
   `approval: 'ask'` or `Settings.set`. Under `ask`, attach
-  `session.attach({ approve })` (requests are durable rows; questions and
-  post-retry prompts never auto-answer).
+  `session.attach({ approve })` (requests are durable rows; questions never
+  auto-answer).
 - **Platform (`nodePlatform`):** Reads `<storageDir>/mcp.json` (stdio MCP,
   revision `2025-11-25` only), loads `<storageDir>/AGENTS.md` then `<workspace>/AGENTS.md`,
   exposes writable Markdown memory folders (`MEMORY.md`, first 16,000 chars),
@@ -241,8 +241,8 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
 
 ## Current limits
 
-- **No handler under `ask` denies requests**; questions and post-retry
-  prompts deny under any policy when unanswered. A session no host answers
+- **No handler under `ask` denies requests**; questions deny under any
+  policy when unanswered. A session no host answers
   refuses a launch whose `runTools` require approval (`ToolsRefused`).
 - **Single-cycle by default** unless `interactive: true`.
 - **0.x store compatibility:** Row schemas are not frozen before 1.0 (S1–S3).

@@ -7,13 +7,10 @@
 import { layer } from '@effect/vitest';
 import { Context, Effect, Fiber, Layer, Schema } from 'effect';
 import { expect, vi } from 'vitest';
-import { apiKeySecretName } from '@texra-ai/llm';
 
-import { SubscriptionPreference } from '@texra-ai/worldline/host';
 import {
   RunIdSchema,
   type RequestPayload,
-  type RetryRequest,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -84,19 +81,14 @@ const cancelOpenRequests = Effect.gen(function* () {
 /**
  * Attach the TUI presentation host for one test, in a fresh conversation,
  * until its scope closes, over the host's own settings. It answers nothing on its own: it stages
- * what a request needs before it can be shown, and performs the
- * `useOwnApiKey` capability a retry decision names. The scope's close
- * detaches it, cancels the requests left open, then drops the stored OpenAI
- * key, so each case starts with none.
+ * what a request needs before it can be shown. The scope's close detaches
+ * it and cancels the requests left open.
  */
 const tui = Effect.gen(function* () {
   // A fresh conversation: the chat's root decides where this file's runs
   // hang, and an earlier suite in the worker may have left its own.
   startChat();
-  const { roots, secrets } = yield* FakeHost;
-  yield* Effect.addFinalizer(() =>
-    secrets.delete(OPENAI_KEY).pipe(Effect.orDie),
-  );
+  const { roots } = yield* FakeHost;
   const cliContext = createTuiCliContext();
   yield* setTestApprovalPolicy(cliContext.approvalPolicy);
   const session = yield* testSessionHandle;
@@ -172,24 +164,6 @@ function openRequest(runId: RunId, payload: RequestPayload) {
   }).pipe(Effect.orDie);
 }
 
-function chatGptSubscriptionRetry(): RetryRequest {
-  return {
-    model: 'openai/gpt-5.6-sol',
-    failure: {
-      source: 'model',
-      kind: 'provider-rejection',
-      message: 'Usage limit reached.',
-      quota: { plan: 'chatgpt-subscription' },
-      provider: 'openai',
-    },
-    credentialSwitch: {
-      kind: 'decline-route',
-      route: 'chatgpt-subscription',
-      provider: 'openai',
-    },
-  };
-}
-
 /** Answer the request the modal is showing, with the attached host's
  *  `performHost`. */
 const decideCurrent = (
@@ -206,12 +180,6 @@ const decideCurrent = (
       decision,
     );
   });
-
-/** The decision a retry on the user's own key lands. */
-const PERSONAL_KEY_RETRY = {
-  action: 'retry',
-  credentials: 'personal',
-} as const;
 
 /** Done once the modal shows a `kind` request whose data matches `data`. */
 const untilApproval = (kind: string, data: { readonly runId: RunId }) =>
@@ -241,9 +209,6 @@ const boundSessionView = Layer.effectDiscard(
     yield* Effect.addFinalizer(() => Effect.sync(unbind));
   }),
 );
-
-/** The OpenAI key's entry in the fake host's secret store. */
-const OPENAI_KEY = apiKeySecretName('openai');
 
 // One persistent session for the file, its view bound for the file. Live
 // clock: the host's key work and the surface's decisions finish on real
@@ -278,40 +243,6 @@ layer(
         { snapshot: { own: { bash: 'on' } } },
       ]);
     }),
-  );
-
-  it.effect(
-    'switches a ChatGPT subscription retry to the API key only on the explicit decision',
-    () =>
-      Effect.gen(function* () {
-        const { roots, secrets } = yield* FakeHost;
-        yield* secrets.set(OPENAI_KEY, 'sk-own-key');
-        // The run is on the ChatGPT subscription the user prefers.
-        yield* SubscriptionPreference.set('chatgpt', roots, true).pipe(
-          Effect.orDie,
-        );
-        const { performHost } = yield* tui;
-        const runId = runIdFor('s3');
-        const pending = yield* Effect.forkChild(
-          openRequest(runId, {
-            kind: 'retry',
-            data: chatGptSubscriptionRetry(),
-          }),
-        );
-
-        yield* untilApproval('retry', { runId });
-        yield* decideCurrent(performHost, PERSONAL_KEY_RETRY);
-        yield* Fiber.join(pending);
-
-        // The decision is the whole switch: the run declines the exhausted
-        // route on its own run history, and the stored key served it
-        // without a prompt.
-        expect(yield* storedOf(runId, 'request.decided')).toMatchObject([
-          { decision: PERSONAL_KEY_RETRY },
-        ]);
-        // The user's stored preference is not rewritten on their behalf.
-        expect(SubscriptionPreference.get('chatgpt', roots)).toBe(true);
-      }),
   );
 
   it.effect(

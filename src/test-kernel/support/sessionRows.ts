@@ -33,7 +33,7 @@ export const runStart = (
 
 /**
  * One tool-use turn of `runId` as the loop writes it, row by row: the user
- * message, the model attempt, its provider id, the response with its two
+ * message, the response with its two
  * `bash` calls, the first call's intent, and the tool group that delivers
  * both results. `result` builds a call's `tool.result`, closing no card;
  * `over` replaces any payload field. Every object is built afresh per call,
@@ -122,16 +122,6 @@ export function toolUseTurn(runId: RunId) {
       ],
     },
   };
-  const attempt: HistoryDraft<'model.message'> = {
-    type: 'model.message',
-    aggregateId,
-    payload: {
-      kind: 'attempt',
-      request: '0'.repeat(64),
-      invocation: INVOCATION,
-      origin: ORIGIN,
-    },
-  };
   const response: HistoryDraft<'model.message'> = {
     type: 'model.message',
     aggregateId,
@@ -197,7 +187,6 @@ export function toolUseTurn(runId: RunId) {
     providerTurn: TURN,
     calls: CALLS,
     append,
-    attempt,
     response,
     intent,
     delivery,

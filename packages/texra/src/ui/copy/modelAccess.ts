@@ -107,7 +107,7 @@ export function modelAvailabilityLabel({
  * sign-in fixes it), in these words; any other failure in the harness's
  * plain words.
  */
-export function modelFailureText(failure: ModelFailure): string {
+function modelFailureText(failure: ModelFailure): string {
   if (failure.source === 'route' && failure.session !== undefined) {
     const { subscriptionLabel, signInLabel } =
       SESSION_ACCOUNTS[failure.session.route];

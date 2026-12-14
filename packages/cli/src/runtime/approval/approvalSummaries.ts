@@ -5,7 +5,6 @@ import {
   type AgentProposalRequest,
   type BashRequest,
   type PluginTrustRequest,
-  type RetryRequest,
   type ToolEditContent,
   type ToolEditRequest,
   type UserQuestionPrompt,
@@ -19,7 +18,6 @@ import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import { hiddenRowsText } from '@cli/tui/overflowText';
 import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
-import { modelFailureText } from '@ui/copy/modelAccess';
 import {
   pluginTrustAsk,
   pluginTrustLines,
@@ -212,10 +210,6 @@ export function buildAgentProposalApprovalContent(
           ),
       }
     : { summary };
-}
-
-export function formatRetryRequestMessage(payload: RetryRequest): string {
-  return `${REQUEST_ASK.retry(payload.model)}: ${modelFailureText(payload.failure)}`;
 }
 
 export function formatBashApprovalSummary(payload: BashRequest): string {

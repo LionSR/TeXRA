@@ -67,14 +67,23 @@ function validationLaunch(
   });
 }
 
-/** A model that records the tools it was offered and then stops the run. */
+/** A model that records the tools it was offered and then fails the turn,
+ *  which ends the one-shot run. */
 function observingInvokerLayer(seen: InvokeRequest[]) {
   return Layer.succeed(ModelInvoker, {
     call: () => Effect.die(new Error('No compaction in this scenario.')),
     invoke: (cell, request) =>
       Effect.gen(function* () {
         seen.push(request);
-        return { kind: 'cancelled' as const, state: yield* cell.current };
+        return {
+          kind: 'failed' as const,
+          state: yield* cell.current,
+          error: {
+            source: 'model' as const,
+            kind: 'transport' as const,
+            message: 'Recorded the offer.',
+          },
+        };
       }),
   });
 }

@@ -21,6 +21,7 @@ import { SessionRoots } from '@platform/rootedFs';
 import { Settings } from '@shared/config/settings';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { formatResultCount } from '@utils/text/stringUtils';
+import type { ModelFailure } from '@shared/schemas';
 import type { RunCell } from '@shared/session/runHistory';
 import { turnText } from '@shared/session/runFacts';
 import type { HistoryMessage } from '@shared/session/historyTurns';
@@ -395,19 +396,16 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
 });
 
 /**
- * After a request the window could not hold: compact once per turn, on the
- * binding now in force (a person's retry inside the turn may have rebound
- * the run), and answer with the state to send again, or null (the turn
- * fails).
+ * After a request the window could not hold (`error`, the failure that ended
+ * the turn): compact once per turn, on the binding now in force, and answer
+ * with the state to send again, or null (the turn fails).
  */
 export const compactAfterOverflow = Effect.fn('compaction.afterOverflow')(
-  function* (cell: RunCell) {
+  function* (cell: RunCell, error: ModelFailure) {
     const state = yield* cell.current;
-    const current = state.invocation?.current;
-    const error = current?.kind === 'failed' ? current.failed.error : undefined;
     if (
       state.overflowCompacted ||
-      error?.source !== 'model' ||
+      error.source !== 'model' ||
       error.kind !== 'context-overflow'
     )
       return null;

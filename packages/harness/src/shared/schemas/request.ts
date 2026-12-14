@@ -29,7 +29,6 @@ import {
   BashRequestSchema,
   PlanApprovalRequestSchema,
   PluginTrustRequestSchema,
-  RetryRequestSchema,
   ToolEditRequestSchema,
   UserQuestionAnswersSchema,
   UserQuestionRequestSchema,
@@ -78,14 +77,6 @@ export const RequestDecisionSchema = Schema.Union([
     action: Schema.Literal('skip'),
     feedback: Schema.optional(Schema.String),
   }),
-  /** A retry, on the configured credentials (no `credentials`) or on the
-   *  user's own key once the host has stored one (`credentials:
-   *  'personal'`). */
-  Schema.Struct({
-    action: Schema.Literal('retry'),
-    feedback: Schema.optional(Schema.String),
-    credentials: Schema.optional(Schema.Literal('personal')),
-  }),
   Schema.Struct({
     action: Schema.Literal('reject'),
     feedback: Schema.optional(Schema.String),
@@ -117,7 +108,6 @@ export const RequestPayloadSchema = Schema.Union([
     kind: Schema.Literal('pluginTrust'),
     data: PluginTrustRequestSchema,
   }),
-  Schema.Struct({ kind: Schema.Literal('retry'), data: RetryRequestSchema }),
   Schema.Struct({
     kind: Schema.Literal('proposal'),
     data: AgentProposalRequestSchema,
@@ -153,7 +143,6 @@ const REQUEST_ANSWERS = {
   pluginTrust: ['approve'],
   proposal: ['approve'],
   planApproval: ['approve', 'approve_and_goal'],
-  retry: ['retry'],
   userQuestion: ['submit', 'skip'],
 } as const satisfies Record<RequestKind, readonly AnswerAction[]>;
 

@@ -42,8 +42,6 @@ const decisionAction = (decision: RequestDecision): RequestDecision => {
       return { action: 'submit', answers: {} };
     case 'skip':
       return { action: 'skip' };
-    case 'retry':
-      return { action: 'retry', credentials: decision.credentials };
     case 'reject':
       return { action: 'reject' };
     // These carry no user text: their fields are the policy's own reason

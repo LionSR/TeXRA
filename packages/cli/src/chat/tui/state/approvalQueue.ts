@@ -163,7 +163,6 @@ function presentedPayload(
     case 'bash':
     case 'planApproval':
     case 'proposal':
-    case 'retry':
     case 'userQuestion':
     case 'pluginTrust':
       return payload;
