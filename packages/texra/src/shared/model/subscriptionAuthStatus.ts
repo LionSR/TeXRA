@@ -34,6 +34,12 @@ export const signedInAccount = (
 ): typeof SubscriptionAccountStatusSchema.Type | undefined =>
   status.active?.signedIn ? status.active : undefined;
 
+/** Whether the subscription pays for its models: an account is in use and
+ *  the preference is not turned off. An account in use that is signed out
+ *  still counts, so its work asks for a sign-in instead of billing a key. */
+export const subscriptionOn = (status: SubscriptionAuthStatus): boolean =>
+  status.preferSubscription && status.active !== undefined;
+
 /** The names a session may carry for its account. */
 type SubscriptionAccountNames = Pick<
   typeof SubscriptionAccountStatusSchema.Type,

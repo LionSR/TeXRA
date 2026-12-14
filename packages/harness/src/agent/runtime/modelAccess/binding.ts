@@ -86,7 +86,11 @@ const commonOf = ({ request, catalogEntry, decision, settings }: BindPlan) => ({
  *  of `readSettings`, then make that route a model. */
 export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   request: BindRequest,
-  readSettings: Effect.Effect<ModelSettings, RouteUnavailable, Secrets>,
+  readSettings: Effect.Effect<
+    ModelSettings,
+    RouteUnavailable,
+    Secrets | SubscriptionAccounts
+  >,
 ): Effect.fn.Return<
   BoundModel,
   CallFailure,

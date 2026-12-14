@@ -27,7 +27,10 @@ import { assert, describe, expect } from 'vitest';
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import { rootRun } from '@agent/runtime/rootLaunch';
 import { Settings } from '@shared/config/settings';
-import { KIMI_CODE_PREFER_SETTING } from '@shared/state/stateSettings';
+import {
+  CHATGPT_PREFER_SUBSCRIPTION_SETTING,
+  KIMI_CODE_PREFER_SETTING,
+} from '@shared/state/stateSettings';
 import { generateRunId } from '@texra-ai/worldline/schemas';
 import {
   persistentTestSession,
@@ -179,6 +182,12 @@ describe(
                   JSON.stringify({ signedOut: true }),
                 );
                 yield* secrets.set('auth.chatgpt.active', 'k1');
+                // As its sign-out left the preference: the key pays now.
+                yield* Settings.set(
+                  roots,
+                  CHATGPT_PREFER_SUBSCRIPTION_SETTING,
+                  false,
+                );
                 yield* TestClock.setTime(OBSERVED);
                 const quotas = yield* PlanQuotas;
                 yield* Effect.promise(() =>
