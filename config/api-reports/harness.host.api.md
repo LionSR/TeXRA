@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/host.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 88
+Exports: 87
 
 - `activationView` — `function activationView: (source: ActivationViewSource, runId: RunId, activation: number) => Stream<SessionView, never, never>`
 - `ActivationViewSource` — `interface ActivationViewSource { readonly current: () => SessionView; readonly changes: Stream.Stream<SessionView>; readonly subscribe: SubscribeTranscripts; }`
@@ -19,7 +19,7 @@ Exports: 88
 - `formatFatalErrorDetail` — `function formatFatalErrorDetail: (error: unknown) => string`
 - `getEnabledModels` — `const getEnabledModels: (stores: Pick<SettingsStores, "config" | "globalState">) => Effect<readonly string[], StateReadFailed, never>`
 - `getHelperModelName` — `const getHelperModelName: (stores: SettingsStores) => Effect<string | undefined, StateReadFailed, never>`
-- `helperCall` — `const helperCall: (stores: SettingsStores, args_1: HelperPrompt, attribution: UsageAttribution, args_3?: undefined | { readonly retries?: number | undefined; readonly runModel?: string | undefined; }) => Effect<{ readonly text: string; readonly usage: null | TokenUsageStats; }, CallFailure, HttpClient | PlanQuotas | RouteRetries | Secrets | SubscriptionAccounts | UsageLog>`
+- `helperCall` — `const helperCall: (stores: SettingsStores, args_1: HelperPrompt, attribution: UsageAttribution, args_3?: undefined | { readonly retries?: number | undefined; readonly runModel?: string | undefined; }) => Effect<{ readonly text: string; readonly usage: null | TokenUsageStats; }, CallFailure, HttpClient | PlanQuotas | Secrets | SubscriptionAccounts | UsageLog>`
 - `HelperPrompt` — `interface HelperPrompt { readonly userPrompt: string; readonly systemPrompt?: string; }`
 - `HookEvent` — `type HookEvent = typeof HookEventSchema.Type; ≡ "PostToolUse" | "PreToolUse" | "SessionStart" | "Stop" | "SubagentStop" | "UserPromptSubmit"`
 - `InstalledPlugin` — `type InstalledPlugin = typeof InstalledPluginSchema.Type; ≡ { readonly commit?: string | undefined; readonly description?: string | undefined; readonly enabled: boolean; readonly name: string; readonly path: string; readonly ref?: string | undefined; readonly skills?: readonly string[] | undefined; readonly source: string; readonly trust?: undefined | { readonly digest: string; readonly version: null | string; }; readonly version?: string | undefined; }`
@@ -62,12 +62,11 @@ Exports: 88
 - `redactSecrets` — `function redactSecrets: (text: string) => string`
 - `replayTrace` — `function replayTrace: <E>(session: { readonly inputs: (subscription: SessionSubscription) => Stream<readonly (SessionViewInput)[], never, never>; readonly log: { readonly drained: Effect<void, never, never>; readonly now: () => number; }; }, runId: RunId, activation: number, result: Effect<unknown, E, never>) => Stream<AgentEvent, E, never>`
 - `RouteReasoning` — `interface RouteReasoning { readonly efforts: readonly ReasoningEffort[]; readonly sent: SentReasoning; readonly fallback: SentReasoning; }`
-- `RouteRetries` — `class RouteRetries extends Context.Service<RouteRetries, ModelRetryGate>()("@texra-ai/worldline/RouteRetries") { constructor: new (_: never) => RouteRetries; static: ; instance:  }`
 - `RouteUnavailable` — `class RouteUnavailable extends Schema.TaggedError<RouteUnavailable>()("RouteUnavailable", { ...RouteFailureFieldsSchema.fields, cause: Schema.optional(Schema.Defect()), }) { constructor: new (props: { readonly _tag?: "RouteUnavailable" | undefined; readonly cause?: unknown; readonly message: string; readonly missingApiKey?: true | undefined; readonly session?: undefined | { readonly needsReauth: boolean; readonly route: "chatgpt-subscription" | "xai-subscription"; }; }, options?: MakeOptions | undefined) => RouteUnavailable; static: of: (cause: Error) => RouteUnavailable; ofSession: (route: "chatgpt-subscription" | "xai-subscription", error: SubscriptionFailure) => RouteUnavailable; instance: cause: unknown; message: string; missingApiKey: true | undefined; session: undefined | { readonly needsReauth: boolean; readonly route: "chatgpt-subscription" | "xai-subscription"; } }`
 - `RunModelCandidate` — `interface RunModelCandidate { readonly model?: string | null; readonly reason: RunModelDecisionReason; }`
 - `RunModelDecision` — `type RunModelDecision = Data.TaggedEnum<{ Chosen: { readonly model: string; readonly reason: RunModelDecisionReason; }; Fallback: { readonly model: string; readonly reason: RunModelDecisionReason; readonly from: string; readonly notice: string; }; Unavailable: { readonly model: string; readonly reason: RunModelDecisionReason; }; }>; ≡ { readonly _tag: "Chosen"; readonly model: string; readonly reason: RunModelDecisionReason; } | { readonly _tag: "Fallback"; readonly from: string; readonly model: string; readonly notice: string; readonly reason: RunModelDecisionReason; } | { readonly _tag: "Unavailable"; readonly model: string; readonly reason: RunModelDecisionReason; }`
 - `RunModelDecisionReason` — `type RunModelDecisionReason = keyof typeof RUN_MODEL_REASONS; ≡ "access-list-default" | "builtin-default" | "command-config" | "environment" | "explicit-override" | "history" | "parent-run"`
-- `RunServices` — `type RunServices = PlatformServices | RouteRetries | PlanQuotas | ToolRegistry | ToolAvailability; ≡ RunServices`
+- `RunServices` — `type RunServices = PlatformServices | PlanQuotas | ToolRegistry | ToolAvailability; ≡ RunServices`
 - `scopedFork` — `const scopedFork: <R = never>() => Effect<ScopedFork<R>, never, R | Scope>`
 - `ScopedFork` — `type ScopedFork<R> = <A, E>(effect: Effect.Effect<A, E, R>) => Fiber.Fiber<A, E>; ≡ ScopedFork<R>`
 - `SentReasoning` — `type SentReasoning = { readonly effort: ReasoningEffort | undefined; readonly note?: string; } | { readonly refused: string; }; ≡ SentReasoning`
