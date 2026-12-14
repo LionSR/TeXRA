@@ -4,11 +4,13 @@
  * makes. Its constants, session schema, ID-token check, OAuth policy (its
  * account is `SubscriptionAccounts`'s), and the loopback sign-in.
  *
- * Every sign-in registers a client (`dynamic_agent_client`) for the account
- * chosen on OpenAI's page, and the session's refreshes use the client OpenAI
- * issued then. OpenAI refuses an issued client for any other account or
- * workspace, on its own page and with no callback, so a client is never
- * reused for a later sign-in. Tokens are scoped
+ * Adding an account registers a client (`dynamic_agent_client`) for the
+ * account chosen on OpenAI's page, and the session's refreshes use the client
+ * OpenAI issued then. OpenAI binds an issued client to that account and
+ * workspace, and refuses it for any other on its own page, with no callback;
+ * so only a sign-in again to a stored account uses its client, as OpenAI
+ * asks (Accounts and sessions), with the account's email as `login_hint`
+ * and no `agent_name_hint`. Tokens are scoped
  * to the public Responses API (`resource`), OpenAI's own endpoint, which the
  * route decision names for the subscription route. Keep every sign-in magic
  * value here, so an upstream change is a one-file edit.
@@ -84,8 +86,9 @@ const CHATGPT_CALLBACK_PATH = '/auth/callback';
 
 /**
  * Secret-storage keys. Outside the `apiKey.<provider>` namespace so they never
- * collide with the API-key scans, and so the session is never read as a key.
- * The host id outlives sign-out: OpenAI asks for one stable id per machine.
+ * collide with the API-key scans, and so a session is never read as a key.
+ * The accounts are `auth.chatgpt.account.<key>`. The host id outlives
+ * sign-out: OpenAI asks for one stable id per machine.
  */
 const CHATGPT_SESSION_SECRET_KEY = 'auth.chatgpt';
 const CHATGPT_HOST_ID_SECRET_KEY = 'auth.chatgpt.host-id';
@@ -110,6 +113,7 @@ export type ChatgptSession = typeof ChatgptSessionSchema.Type;
 const CHATGPT_AUTH_CLAIM = 'https://api.openai.com/auth';
 
 const ChatgptClaimsSchema = Schema.Struct({
+  subject: Schema.optional(Schema.String),
   accountId: Schema.optional(Schema.String),
   email: Schema.optional(Schema.String),
   planType: Schema.optional(Schema.String),
@@ -118,6 +122,7 @@ type ChatgptClaims = typeof ChatgptClaimsSchema.Type;
 
 /** Validates an untrusted decoded JWT payload and distills the claims read. */
 const ChatgptJwtPayloadSchema = Schema.Struct({
+  sub: NonEmptyJwtClaim,
   chatgpt_account_id: NonEmptyJwtClaim,
   chatgpt_plan_type: NonEmptyJwtClaim,
   [CHATGPT_AUTH_CLAIM]: absentWhenInvalid(
@@ -139,6 +144,7 @@ const ChatgptJwtPayloadSchema = Schema.Struct({
 }).pipe(
   Schema.decodeTo(ChatgptClaimsSchema, {
     decode: SchemaGetter.transform((claims) => ({
+      subject: claims.sub,
       accountId:
         claims.chatgpt_account_id ??
         claims[CHATGPT_AUTH_CLAIM]?.chatgpt_account_id ??
@@ -154,7 +160,8 @@ const ChatgptJwtPayloadSchema = Schema.Struct({
 
 const EMPTY_CLAIMS: ChatgptClaims = {};
 
-/** Account id, email and plan, from the ID token first, field by field. */
+/** Subject, account id, email and plan, from the ID token first, field by
+ *  field. */
 function extractChatgptClaims(
   idToken: string | undefined,
   accessToken: string | undefined,
@@ -164,6 +171,7 @@ function extractChatgptClaims(
   const id = idToken ? decode(idToken) : undefined;
   const access = accessToken ? decode(accessToken) : undefined;
   return {
+    subject: id?.subject ?? access?.subject,
     accountId: id?.accountId ?? access?.accountId,
     email: id?.email ?? access?.email,
     planType: id?.planType ?? access?.planType,
@@ -249,9 +257,9 @@ const hostId = Effect.fn('chatgpt.hostId')(function* (
 /**
  * The ChatGPT sign-in policy for the shared `SubscriptionOAuthCoordinator`.
  * Single-flight refresh, storage races and error mapping live in the shared
- * machine; this names the endpoints, the per-sign-in client and the grant
- * check. Each sign-in registers its client under `client.name`, the name
- * OpenAI shows the person.
+ * machine; this names the endpoints, the per-account client and the grant
+ * check. Adding an account registers its client under `client.name`, the
+ * name OpenAI shows the person.
  */
 export const chatgptPolicy = (
   client: ClientIdentity,
@@ -277,12 +285,22 @@ export const chatgptPolicy = (
         `http://127.0.0.1:${port}${CHATGPT_CALLBACK_PATH}`,
       params: Object.freeze({ resource: CHATGPT_RESOURCE }),
     }),
-    registration: Effect.fnUntraced(function* (secrets) {
-      return {
+    registration: Effect.fnUntraced(function* (secrets, account) {
+      const params: Record<string, string> = {
         ext_agent_host_id: yield* hostId(secrets),
-        agent_name_hint: client.name,
       };
+      if (account === undefined) params.agent_name_hint = client.name;
+      else if (account.email !== undefined) params.login_hint = account.email;
+      return params;
     }),
+    // The person, and the workspace: OpenAI binds a client to both.
+    accountOf: (tokens) => {
+      const { subject, accountId } = extractChatgptClaims(
+        tokens.id_token ?? undefined,
+        tokens.access_token,
+      );
+      return subject && `${subject} ${accountId ?? ''}`;
+    },
     acceptGrant: (tokens, attempt) =>
       acceptChatgptGrant(tokens, attempt, client),
     endSession: (session) => revokeSession(session, client),

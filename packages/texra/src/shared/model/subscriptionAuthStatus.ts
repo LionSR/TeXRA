@@ -4,23 +4,39 @@ import { Schema } from 'effect';
 
 import type { SubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
 
-/**
- * Outbound: backend → frontend subscription sign-in status. One shape for
- * every provider: both carry the same session facts and the same routing
- * preference. Each holder keys it by its provider.
- */
-export const SubscriptionAuthStatusSchema = Schema.Struct({
-  signedIn: Schema.Boolean,
+/** One account of a subscription: its key, its names, and whether it is
+ *  signed in (false: signed out, kept to sign in to again). */
+const SubscriptionAccountStatusSchema = Schema.Struct({
+  key: Schema.String,
   email: Schema.optional(Schema.String),
   accountId: Schema.optional(Schema.String),
+  signedIn: Schema.Boolean,
+});
+
+/**
+ * Outbound: backend → frontend subscription sign-in status. One shape for
+ * every provider: the accounts signed in on this machine, the active one
+ * (one of them, absent when none is chosen) and the routing preference.
+ * Each holder keys it by its provider.
+ */
+export const SubscriptionAuthStatusSchema = Schema.Struct({
+  accounts: Schema.Array(SubscriptionAccountStatusSchema),
+  active: Schema.optional(SubscriptionAccountStatusSchema),
   preferSubscription: Schema.Boolean,
 });
 export type SubscriptionAuthStatus =
   (typeof SubscriptionAuthStatusSchema)['Type'];
 
-/** The names a signed-in session may carry for its account. */
+/** The active account when it is signed in: the one the subscription's
+ *  models bill now. Undefined: none is, so they need a sign-in. */
+export const signedInAccount = (
+  status: SubscriptionAuthStatus,
+): typeof SubscriptionAccountStatusSchema.Type | undefined =>
+  status.active?.signedIn ? status.active : undefined;
+
+/** The names a session may carry for its account. */
 type SubscriptionAccountNames = Pick<
-  SubscriptionAuthStatus,
+  typeof SubscriptionAccountStatusSchema.Type,
   'email' | 'accountId'
 >;
 

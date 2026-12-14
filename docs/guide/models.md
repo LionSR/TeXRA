@@ -201,7 +201,9 @@ Expand a provider's row (select the chevron) to point requests at a custom endpo
 
 You can also place a `.env` file in your workspace with variables such as `OPENAI_API_KEY`. Every task of the project reads it, in the extension, the desktop app and the CLI, so you don't need to enter keys each time.
 
-If you have a ChatGPT or Grok subscription, you can sign in using your plan. Grok uses a one-time device code. Disconnecting asks xAI to revoke the session and removes the local credentials.
+If you have a ChatGPT or Grok subscription, you can sign in using your plan. Grok uses a one-time device code.
+
+You can sign in to several accounts of one subscription, such as a personal ChatGPT account and a work workspace, with **Add account**. Each account gets a row of its own. The one marked **In use** is the account that new tasks bill; select **Use** on another row to switch. A task already running keeps the account it started with. **Sign out** ends that account's session and removes its credentials. The account stays listed as signed out, so **Sign in** can bring it back, and **Remove** forgets it. When you sign out of the account in use, another signed-in account takes over. TeXRA never moves to another account by itself, not even when one reaches its plan's usage limit or the provider ends its session.
 Kimi Code and the GLM Coding Plan also use existing subscriptions, authenticated with a
 plan-specific key rather than a standard provider key. See
 [Quick start → Add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).

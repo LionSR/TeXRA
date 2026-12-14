@@ -91,6 +91,26 @@ export const SUBSCRIPTION_AUTH_COPY = Object.freeze({
   unknown
 >);
 
+/** The rows of a subscription's accounts, one per account signed in on
+ *  this machine, as the settings view lists them. */
+export const ACCOUNT_LIST = Object.freeze({
+  inUse: 'In use',
+  inUseHelp: 'New runs of these models bill this account.',
+  signedInHelp: 'Signed in.',
+  signedOutHelp: 'Signed out. Sign in again to use it.',
+  use: 'Use',
+  useLabel: (account: string): string => `Use ${account}`,
+  signOut: 'Sign out',
+  signOutLabel: (account: string): string => `Sign out of ${account}`,
+  signIn: 'Sign in',
+  signInLabel: (account: string): string => `Sign in to ${account} again`,
+  remove: 'Remove',
+  removeLabel: (account: string): string => `Remove ${account}`,
+  add: 'Add account',
+  addHelp: (providerDisplayName: string): string =>
+    `Sign in to another ${providerDisplayName} account.`,
+} as const);
+
 /**
  * The two prompts a subscription sign-in shows (`SubscriptionSignInPresenter`),
  * worded once, with their buttons and the line a host shows while one waits.
@@ -159,6 +179,13 @@ export const ACCOUNT_OUTCOME = Object.freeze({
     `${providerDisplayName} subscription could not be disabled: ${reason}`,
   signedOut: (providerDisplayName: string): string =>
     `Signed out of ${providerDisplayName}.`,
+  signedOutOf: (providerDisplayName: string, accountLabel: string): string =>
+    `Signed out of ${providerDisplayName} (${accountLabel}).`,
+  /** The account that took over a plan after a sign-out or a switch. */
+  nowUsing: (planName: string, accountLabel: string): string =>
+    `${planName} now uses ${accountLabel}.`,
+  removed: (providerDisplayName: string, accountLabel: string): string =>
+    `Removed ${accountLabel} from ${providerDisplayName}.`,
   notSignedIn: (providerDisplayName: string): string =>
     `Not signed in with ${providerDisplayName}.`,
   /** Prefix only — the extension appends the reason through its own logger. */

@@ -14,7 +14,7 @@ import {
   resolveGlobalStoragePath,
   resolveWorkspaceStoragePath,
 } from '@platform/defaults/workspaceStorage';
-import type { PlatformSecrets } from '@platform/secrets';
+import type { CredentialStore } from '@texra-ai/llm';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   APPROVAL_POLICY_SETTING,
@@ -153,7 +153,7 @@ export class FakeStateStore extends MemoryStateStore implements AppStateStore {
   }
 }
 
-export class FakeSecrets implements PlatformSecrets {
+export class FakeSecrets implements CredentialStore {
   /** The stored secrets, for a test to read without running an Effect. */
   readonly values = new Map<string, string>();
 
@@ -232,7 +232,7 @@ export interface FakeProcessPorts {
 export type FakeHostOverrides = Partial<FakeProcessPorts> &
   Partial<Pick<WorkspaceRoots, 'config' | 'workspaceState' | 'globalState'>> & {
     /** The store the host's `Secrets` service reads, as a root's own local. */
-    readonly secrets?: PlatformSecrets;
+    readonly secrets?: CredentialStore;
   };
 
 /** The workspace roots a fake host holds beside its platform, its default

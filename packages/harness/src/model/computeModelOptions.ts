@@ -202,7 +202,9 @@ const decideVerdicts = Effect.fn('decideVerdicts')(function* (
       Effect.forEach(plans, (plan) =>
         Effect.map(
           readSubscriptionStatus(accounts, plan),
-          (status) => [plan, status?.signedIn] as const,
+          // Usable when its active account is signed in.
+          (status) =>
+            [plan, status && status.active?.signedIn === true] as const,
         ),
       ),
     ],

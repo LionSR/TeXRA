@@ -16,6 +16,7 @@ import { signInCliSubscription } from '@cli/runtime/models/subscriptionLogin';
 import { type CliModelAccessSelection } from '@cli/runtime/models/modelAccessRoute';
 import type { CliContext } from '@cli/runtime/platform/cliContext';
 import type { CliSignInProgress } from '@cli/runtime/models/signInUrl';
+import { subscriptionAccountLabel } from '@texra/shared/model/subscriptionAuthStatus';
 
 /**
  * Apply one preference change and answer how it ended, in words: the app decides
@@ -55,8 +56,8 @@ export const updateCliModelAccess = Effect.fn(
       );
       return SUBSCRIPTION_AUTH_COPY[provider].signedInEnabled(account.label);
     }
-    const account = yield* subscriptionProvider(provider).getStatus();
-    return `${subscriptionLabel} enabled for ${modelFamily} (${account.label}).`;
+    const { active } = yield* subscriptionProvider(provider).getStatus();
+    return `${subscriptionLabel} enabled for ${modelFamily} (${subscriptionAccountLabel(provider, active ?? {})}).`;
   }
   const plan = codingPlanForUsageRoute(provider);
   const { title } = plan.preference;

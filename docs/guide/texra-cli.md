@@ -195,14 +195,19 @@ With a provider key set, `texra run …` requires no additional credentials.
 Sign in to a provider subscription with `texra auth <provider> login`:
 
 ```bash
-texra auth chatgpt login              # browser sign-in
+texra auth chatgpt login              # browser sign-in; adds an account
 texra auth chatgpt login --no-browser # print the loopback sign-in URL
-texra auth chatgpt status
-texra auth chatgpt logout
+texra auth chatgpt status             # every account, and the one in use
+texra auth chatgpt use work@example.com
+texra auth chatgpt logout             # the account in use, or name one
+texra auth chatgpt login --account work@example.com  # sign in to it again
+texra auth chatgpt remove work@example.com           # forget a signed-out account
 texra auth grok login                # device code: approve from a browser on any device
 ```
 
-`texra auth grok` supports the same subcommands (`login`, `status`, `logout`).
+`texra auth grok` supports the same subcommands. Name an account by its email,
+or by the key `status` prints when two accounts share an email (one ChatGPT
+account in two workspaces).
 `--no-browser` still uses a local callback server.
 Open the printed URL in a browser that can reach the terminal session; SSH and
 container sessions may need callback port forwarding.

@@ -171,13 +171,20 @@ describe(
                 const { roots, secrets } = yield* FakeHost;
                 yield* secrets.set('apiKey.kimiCode', 'kimi-test-key');
                 yield* Settings.set(roots, KIMI_CODE_PREFER_SETTING, true);
-                // A ChatGPT-plan reply arrives through the transport its
-                // requests take, ten minutes before the run.
+                // A ChatGPT-plan reply for the account in use arrives through
+                // the transport its requests take, ten minutes before the
+                // run. The account is signed out by now; its word stands.
+                yield* secrets.set(
+                  'auth.chatgpt.account.k1',
+                  JSON.stringify({ signedOut: true }),
+                );
+                yield* secrets.set('auth.chatgpt.active', 'k1');
                 yield* TestClock.setTime(OBSERVED);
                 const quotas = yield* PlanQuotas;
                 yield* Effect.promise(() =>
                   quotas.observing(
                     'chatgpt-subscription',
+                    'k1',
                     chatgptReply,
                   )('https://api.openai.com/v1/responses'),
                 );

@@ -61,8 +61,8 @@ const XAI_DEVICE_CODE_GRANT_TYPE =
   'urn:ietf:params:oauth:grant-type:device_code';
 
 /**
- * Secret-storage key for the persisted OAuth token bundle. Outside the
- * `apiKey.<provider>` namespace so it never collides with API-key scans.
+ * The prefix of the account records (`auth.xai-grok.account.<key>`). Outside
+ * the `apiKey.<provider>` namespace so it never collides with API-key scans.
  */
 const XAI_SESSION_SECRET_KEY = 'auth.xai-grok';
 
@@ -127,6 +127,7 @@ const XaiDeviceCodeSchema = Schema.Struct({
 
 /** Account identity distilled from a JWT (any field may be absent). */
 const XaiJwtClaimsSchema = Schema.Struct({
+  subject: Schema.optional(Schema.String),
   email: Schema.optional(Schema.String),
   /** Absolute expiry (ms since epoch) when the JWT carries `exp`. */
   expiresAtMs: Schema.optional(Schema.Number),
@@ -135,12 +136,14 @@ type XaiJwtClaims = typeof XaiJwtClaimsSchema.Type;
 
 /** Validates an UNTRUSTED decoded JWT payload and distills the claims we read. */
 const XaiJwtPayloadSchema = Schema.Struct({
+  sub: NonEmptyJwtClaim,
   email: NonEmptyJwtClaim,
   preferred_username: NonEmptyJwtClaim,
   exp: absentWhenInvalid(Schema.Finite),
 }).pipe(
   Schema.decodeTo(XaiJwtClaimsSchema, {
     decode: SchemaGetter.transform((claims) => ({
+      subject: claims.sub,
       email: claims.email ?? claims.preferred_username,
       expiresAtMs:
         claims.exp == null ? undefined : Math.trunc(claims.exp) * 1000,
@@ -341,6 +344,9 @@ export const xaiPolicy = (
     }),
     displayName: 'Grok',
     deviceGrant: (onPrompt) => xaiDeviceGrant(client.id, onPrompt),
+    accountOf: (tokens) =>
+      (tokens.id_token ? decodeXaiJwtClaims(tokens.id_token) : {}).subject ??
+      decodeXaiJwtClaims(tokens.access_token).subject,
     endSession: revokeSession,
     buildSession(tokens, refreshToken, nowMs, previous) {
       // Refresh keys off the *access* token. Prefer access JWT exp over

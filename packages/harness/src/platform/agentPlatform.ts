@@ -4,7 +4,7 @@
  * in. `nodePlatform()` builds one; a host composing its own process supplies
  * the same ports to `processLayer` one by one.
  */
-import type { PlatformSecrets } from './secrets';
+import type { CredentialStore } from '@texra-ai/llm';
 import type { WorkspaceRoots } from './workspaceRoots';
 
 /**
@@ -15,5 +15,5 @@ import type { WorkspaceRoots } from './workspaceRoots';
 export interface AgentPlatform {
   readonly roots: WorkspaceRoots;
   /** The secret store this process's `Secrets` service reads from. */
-  readonly secrets: PlatformSecrets;
+  readonly secrets: CredentialStore;
 }

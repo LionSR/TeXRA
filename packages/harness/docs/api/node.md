@@ -323,7 +323,7 @@ it (`credentialChanged`, `Secrets.announcing`), as
 {@link FileSecrets.watch} does every other process's.
 
 ```ts
-class FileSecrets implements PlatformSecrets
+class FileSecrets implements CredentialStore
 ```
 
 ## GlobalDatabase

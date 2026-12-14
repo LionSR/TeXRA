@@ -113,7 +113,8 @@ describe('model availability', () => {
         config: { 'chatgptCodex.preferSubscription': true },
         secrets: {
           [apiKeySecretName('anthropic')]: 'test-key',
-          'auth.chatgpt': JSON.stringify({
+          'auth.chatgpt.active': 'k1',
+          'auth.chatgpt.account.k1': JSON.stringify({
             accessToken: 'access',
             refreshToken: 'refresh',
             expiresAtMs: 3600000,

@@ -14,8 +14,11 @@ import { Effect, Schema } from 'effect';
 import {
   LoopbackTransportUnavailableError,
   SubscriptionAccounts,
+  type SubscriptionAccountStatus,
+  type SubscriptionCoordinator,
   type SubscriptionDeviceCodePrompt,
   type SubscriptionFailure,
+  type SubscriptionSession,
   type SubscriptionSessionStatus,
 } from '@texra-ai/llm/node';
 import { SubscriptionPreference } from '@texra-ai/worldline/host';
@@ -98,8 +101,8 @@ export const deviceCodeDetail = Effect.fn('deviceCodeDetail')(function* (
   return SIGN_IN_PROMPT.deviceCodeSteps(displayName, prompt, copied);
 });
 
-/** A signed-in (or known-signed-out) subscription account, host-neutral. */
-export interface SubscriptionAccount extends SubscriptionSessionStatus {
+/** One account of a subscription, host-neutral. */
+export interface SubscriptionAccount extends SubscriptionAccountStatus {
   /** Provider-worded label: the email, the account id, or a generic fallback. */
   readonly label: string;
 }
@@ -108,6 +111,8 @@ interface SubscriptionSignInOptions {
   readonly present: SubscriptionSignInPresenter;
   /** Where the sign-in turns on the provider's subscription preference. */
   readonly stores: SettingsStores;
+  /** A stored account (its key) to sign in to again; absent: add one. */
+  readonly account?: string | undefined;
 }
 
 /** One OAuth subscription provider, as every host consumes it. */
@@ -115,9 +120,9 @@ export interface SubscriptionProvider {
   /** Its words (name, session, models) are `SUBSCRIPTION_AUTH_COPY[id]`. */
   readonly id: SubscriptionProviderId;
   /**
-   * The sign-in program: the OAuth flow, then the provider's subscription
-   * preference turned on, so its models route to the account that was just
-   * signed in. A host runs it at its own edge (command, IPC or message
+   * The sign-in program: the OAuth flow, which makes the account it signs in
+   * to the active one, then the provider's subscription preference turned
+   * on, so its models route to that account. A host runs it at its own edge (command, IPC or message
    * handler), where its cancellation signal, if any, becomes fiber
    * interruption. Failures are the transports' own, or the preference
    * write's after a sign-in that succeeded; their `message` is the
@@ -131,27 +136,48 @@ export interface SubscriptionProvider {
     HttpClient.HttpClient | SubscriptionAccounts | AppSignals
   >;
   /**
-   * The sign-out program, the mirror of `signIn`: the account signed out,
-   * then the provider's subscription preference turned off, so its models
-   * stop routing to an account that is gone, and `modelAccessChanged`
-   * announced however the sign-out ends. A host runs it at its own
-   * edge; a failure is the provider's own auth error or the secret store's
-   * rejection. A preference write that fails after the sign-out succeeded
-   * is reported in the result, since the account is already signed out.
+   * The sign-out program, the mirror of `signIn`: `account` signed out (it
+   * stays listed, to sign in to again), and when no other account of the
+   * provider is signed in to take over, the provider's subscription
+   * preference turned off, so its models stop routing to an account that is
+   * gone; `modelAccessChanged` is announced however the sign-out ends. A
+   * host runs it at its own edge; a failure is the provider's own auth error
+   * or the secret store's rejection. A preference write that fails after the
+   * sign-out succeeded is reported in the result, since the account is
+   * already signed out.
    */
   signOut(
     stores: SettingsStores,
+    account: string,
   ): Effect.Effect<
     SubscriptionSignOutResult,
     SubscriptionFailure,
     SubscriptionAccounts | HttpClient.HttpClient | AppSignals
   >;
+  /** Make `account` the active one, which the next run of the provider's
+   *  models bills, and announce `modelAccessChanged`. A run already going
+   *  keeps the account it started with. */
+  switchTo(
+    account: string,
+  ): Effect.Effect<
+    SubscriptionAccount,
+    SubscriptionFailure,
+    SubscriptionAccounts | AppSignals
+  >;
+  /** Forget a signed-out `account`, and announce `modelAccessChanged`. */
+  remove(
+    account: string,
+  ): Effect.Effect<
+    void,
+    SubscriptionFailure,
+    SubscriptionAccounts | AppSignals
+  >;
   /**
-   * The signed-in status. A store that cannot be read, or a stored session
-   * that does not parse, fails rather than reading as signed out.
+   * The accounts and the active one. A store that cannot be read fails
+   * rather than reading as signed out.
    */
   getStatus(): Effect.Effect<
-    SubscriptionAccount,
+    SubscriptionSessionStatus,
     SubscriptionFailure,
     SubscriptionAccounts
   >;
@@ -168,9 +194,12 @@ export interface SubscriptionProvider {
   ): Effect.Effect<void, ConfigWriteFailed | Error, AppSignals>;
 }
 
-/** What a sign-out reports beside the sign-out itself: why the provider's
- *  subscription preference could not be turned off, when it could not. */
+/** What a sign-out reports: the account signed out, the one that took
+ *  over, or else why the provider's subscription preference could not be
+ *  turned off, when it could not. */
 interface SubscriptionSignOutResult {
+  readonly account: string;
+  readonly nowUsing?: string;
   readonly preferenceError?: string;
 }
 
@@ -209,29 +238,43 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
       Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
     );
 
+  /** `status` with its label. */
+  const labelled = (
+    status: SubscriptionAccountStatus,
+  ): SubscriptionAccount => ({
+    ...status,
+    label: subscriptionAccountLabel(id, status),
+  });
+
   const signIn = Effect.fn(`subscriptionProviders.${id}.signIn`)(function* (
     options: SubscriptionSignInOptions,
   ) {
-    const subscription = yield* account;
+    // Read as any provider's session: only the names are reported.
+    const subscription: SubscriptionCoordinator<SubscriptionSession> =
+      yield* account;
     const { signInWithDeviceCode } = subscription;
-    const session: Pick<SubscriptionSessionStatus, 'email' | 'accountId'> =
+    const session =
       signInWithDeviceCode !== undefined
-        ? yield* signInWithDeviceCode((prompt) =>
-            // Show the code alongside the poll. Cancelling the flow closes it.
-            Effect.asVoid(
-              Effect.forkChild(options.present.presentDeviceCode(prompt)),
-            ),
+        ? yield* signInWithDeviceCode(
+            (prompt) =>
+              // Show the code alongside the poll. Cancelling the flow closes it.
+              Effect.asVoid(
+                Effect.forkChild(options.present.presentDeviceCode(prompt)),
+              ),
+            options.account,
           )
-        : yield* subscription.signInWithBrowser((url) =>
-            options.present.presentSignInUrl(url).pipe(
-              Effect.catchTag('HostFailed', (failure) =>
-                Effect.fail(
-                  new LoopbackTransportUnavailableError({
-                    message: `Could not open a browser for ${label} sign-in (${failure.member} failed).`,
-                  }),
+        : yield* subscription.signInWithBrowser(
+            (url) =>
+              options.present.presentSignInUrl(url).pipe(
+                Effect.catchTag('HostFailed', (failure) =>
+                  Effect.fail(
+                    new LoopbackTransportUnavailableError({
+                      message: `Could not open a browser for ${label} sign-in (${failure.member} failed).`,
+                    }),
+                  ),
                 ),
               ),
-            ),
+            options.account,
           );
     // The session is stored by now, so the change is announced whether
     // or not the preference write follows it, as the sign-out's is.
@@ -245,12 +288,39 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
       ),
       Effect.ensuring(emitAppSignal('modelAccessChanged', undefined)),
     );
-    return {
-      signedIn: true,
+    return labelled({
+      key: session.account,
       email: session.email,
       accountId: session.accountId,
-      label: subscriptionAccountLabel(id, session),
-    } satisfies SubscriptionAccount;
+      signedIn: true,
+    });
+  });
+
+  const signOut = Effect.fn(`subscriptionProviders.${id}.signOut`)(function* (
+    stores: SettingsStores,
+    key: string,
+  ) {
+    const coordinator = yield* account;
+    const signedOut = (yield* coordinator.getStatus()).accounts.find(
+      (stored) => stored.key === key,
+    );
+    yield* coordinator.signOut(key);
+    const { active } = yield* coordinator.getStatus();
+    const result: SubscriptionSignOutResult = {
+      account: signedOut ? subscriptionAccountLabel(id, signedOut) : label,
+    };
+    // Another account took over: the plan keeps paying for the models.
+    if (active?.signedIn)
+      return { ...result, nowUsing: subscriptionAccountLabel(id, active) };
+    return yield* SubscriptionPreference.set(id, stores, false).pipe(
+      Effect.match({
+        onFailure: (error) => ({
+          ...result,
+          preferenceError: toErrorMessage(error),
+        }),
+        onSuccess: () => result,
+      }),
+    );
   });
 
   return Object.freeze({
@@ -259,29 +329,26 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
       SubscriptionPreference.get(id, stores),
     setPreferSubscription: setPreference,
     signIn,
-    signOut: (stores: SettingsStores) =>
-      Effect.flatMap(account, (coordinator) => coordinator.signOut()).pipe(
-        Effect.andThen(
-          SubscriptionPreference.set(id, stores, false).pipe(
-            Effect.match({
-              onFailure: (error): SubscriptionSignOutResult => ({
-                preferenceError: toErrorMessage(error),
-              }),
-              onSuccess: (): SubscriptionSignOutResult => ({}),
-            }),
-          ),
-        ),
-        // The local session is deleted even when ending it at the provider
-        // fails, so the change is announced however the sign-out ends.
+    signOut: (stores: SettingsStores, key: string) =>
+      signOut(stores, key).pipe(
+        // The local tokens are dropped even when ending the session at the
+        // provider fails, so the change is announced however it ends.
         Effect.ensuring(emitAppSignal('modelAccessChanged', undefined)),
       ),
-    getStatus: () =>
-      Effect.flatMap(account, (coordinator) =>
-        Effect.map(coordinator.getStatus(), (status) => ({
-          ...status,
-          label: subscriptionAccountLabel(id, status),
-        })),
+    switchTo: (key: string) =>
+      Effect.gen(function* () {
+        const coordinator = yield* account;
+        yield* coordinator.switchTo(key);
+        yield* emitAppSignal('modelAccessChanged', undefined);
+        const { active } = yield* coordinator.getStatus();
+        return labelled(active ?? { key, signedIn: true });
+      }),
+    remove: (key: string) =>
+      Effect.flatMap(account, (coordinator) => coordinator.remove(key)).pipe(
+        Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
       ),
+    getStatus: () =>
+      Effect.flatMap(account, (coordinator) => coordinator.getStatus()),
   });
 }
 
@@ -315,9 +382,10 @@ export function subscriptionProvider(
 
 /**
  * What a finished sign-out reports, in the words every surface uses: that
- * the account is signed out, then what became of the plan's switch.
- * `preferenceFailed` marks the second sentence as a failure: the account is
- * signed out and its switch could not be turned off.
+ * the account is signed out, then which account took over, or what became
+ * of the plan's switch. `preferenceFailed` marks the second sentence as a
+ * failure: the account is signed out and its switch could not be turned
+ * off.
  */
 export function signOutReport(
   providerId: SubscriptionProviderId,
@@ -330,14 +398,16 @@ export function signOutReport(
   const { label, subscriptionLabel, modelFamily } =
     SUBSCRIPTION_AUTH_COPY[providerId];
   return {
-    signedOut: ACCOUNT_OUTCOME.signedOut(label),
+    signedOut: ACCOUNT_OUTCOME.signedOutOf(label, result.account),
     preference:
-      result.preferenceError === undefined
-        ? ACCOUNT_OUTCOME.planDisabled(subscriptionLabel, modelFamily)
-        : ACCOUNT_OUTCOME.subscriptionNotDisabled(
-            label,
-            result.preferenceError,
-          ),
+      result.nowUsing !== undefined
+        ? ACCOUNT_OUTCOME.nowUsing(subscriptionLabel, result.nowUsing)
+        : result.preferenceError === undefined
+          ? ACCOUNT_OUTCOME.planDisabled(subscriptionLabel, modelFamily)
+          : ACCOUNT_OUTCOME.subscriptionNotDisabled(
+              label,
+              result.preferenceError,
+            ),
     preferenceFailed: result.preferenceError !== undefined,
   };
 }
@@ -367,8 +437,8 @@ export function announceSignIn<E, R, R2>(
 }
 
 /**
- * The subscription sign-in status as every host reports it: the session
- * status plus the current routing preference. One composer, so the settings
+ * The subscription sign-in status as every host reports it: the accounts,
+ * the active one, and the current routing preference. One composer, so the settings
  * views post, and `texra auth <provider> status` prints, the identical
  * payload (the wire shape is validated by `SubscriptionAuthStatusSchema` at
  * each view's boundary).
@@ -383,9 +453,8 @@ export function subscriptionAuthStatus(
 > {
   const provider = subscriptionProvider(providerId);
   return Effect.map(provider.getStatus(), (status) => ({
-    signedIn: status.signedIn,
-    email: status.email,
-    accountId: status.accountId,
+    accounts: status.accounts,
+    ...(status.active && { active: status.active }),
     preferSubscription: provider.isPreferSubscription(stores),
   }));
 }
