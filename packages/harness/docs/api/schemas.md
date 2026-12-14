@@ -228,7 +228,7 @@ type ApprovalPolicy = typeof ApprovalPolicySchema.Type;
 
 ## AssembleTraceResult
 
-What a run's trace export answers ({@link AssembleTraceResultSchema}).
+What a run's trace export answers (`AssembleTraceResultSchema`).
 
 ```ts
 type AssembleTraceResult = typeof AssembleTraceResultSchema.Type;
@@ -544,7 +544,7 @@ type DispatchFacts = typeof DispatchFactsSchema.Type;
 
 ## DisplayRow
 
-A displayable row as read ({@link DisplayRowSchema}).
+A displayable row as read (`DisplayRowSchema`).
 
 ```ts
 type DisplayRow = typeof DisplayRowSchema.Type;
@@ -2834,7 +2834,7 @@ function usedUpPlanOf(failure: ModelFailure): UsedUpPlan | undefined
 
 ## UserQuestionAnswers
 
-A person's answers, by question ({@link UserQuestionAnswersSchema}).
+A person's answers, by question (`UserQuestionAnswersSchema`).
 
 ```ts
 type UserQuestionAnswers = typeof UserQuestionAnswersSchema.Type;

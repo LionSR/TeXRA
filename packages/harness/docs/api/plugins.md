@@ -1878,7 +1878,7 @@ interface RunInbox {
 
 ## scopedOkClient
 
-The process client for one attempt under {@link withRequestTimeout}, where
+The process client for one attempt under `withRequestTimeout`, where
 a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
 its requests.
 

@@ -162,7 +162,7 @@ export const UserQuestionAnswersSchema = Schema.Record(
   Schema.String,
   Schema.Union([Schema.String, Schema.Array(Schema.String)]),
 );
-/** A person's answers, by question ({@link UserQuestionAnswersSchema}). */
+/** A person's answers, by question (`UserQuestionAnswersSchema`). */
 export type UserQuestionAnswers = typeof UserQuestionAnswersSchema.Type;
 
 export const UserQuestionRequestSchema = Schema.Struct({

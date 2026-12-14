@@ -934,7 +934,7 @@ type TranscriptRowKind = TranscriptRow['kind'];
 ## TranscriptSubscription
 
 A run whose transcript the view holds, and the seq its history is read
-from ({@link TranscriptSubscriptionSchema}).
+from (`TranscriptSubscriptionSchema`).
 
 ```ts
 type TranscriptSubscription =
