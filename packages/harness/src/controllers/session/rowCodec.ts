@@ -5,10 +5,11 @@
  * `data` text, an integer aggregate id or the `blob` table, and nothing
  * below it reads a payload field.
  *
- * - **Versions.** A row is written and read at its kind's version
- *   (`ROW_KINDS`): one below it is an earlier build's row, and
- *   `stored_kind` records the highest version each kind (a plugin's kind and
- *   the current values among them) was written at. That table is the store
+ * - **Versions.** A row is written at its kind's version (`ROW_KINDS`) and
+ *   read at it, or from an earlier version `UPGRADES` steps up to it; one
+ *   below that is an earlier build's row, and `stored_kind` records the
+ *   highest version each kind (a plugin's kind and the current values among
+ *   them) was written at. That table is the store
  *   gate (`storeGate`): a store holding a kind or version this build does
  *   not read is refused whole, never read in part. A row that does not
  *   decode fails its read, naming itself.
@@ -117,6 +118,50 @@ export const aggregateList = (ids: readonly RunId[]): string =>
 const hasKind = (type: string): type is SessionRowDraft['type'] =>
   Object.hasOwn(ROW_KINDS, type);
 
+/** One step of a row's data from a version to the next. */
+type Upgrade = (
+  data: Record<string, Schema.Json>,
+) => Record<string, Schema.Json>;
+
+/**
+ * How a row a released build wrote at an earlier version of its kind reads
+ * at the current one: per kind, the step from each version to the next,
+ * applied to the row's data as it is read. The stored row is never
+ * rewritten, so the release that wrote it reads it still.
+ */
+const UPGRADES: Partial<
+  Record<SessionRowDraft['type'], Readonly<Record<number, Upgrade>>>
+> = {
+  // 1.0.0-preview.9 wrote version 3, with a tool edit's line counts as two
+  // fields; version 4 holds them as one `lineChanges` record.
+  'request.opened': {
+    3: (data) => {
+      const payload = jsonObject(data.payload);
+      if (payload.kind !== 'toolEdit') return data;
+      const { addedLines, removedLines, ...edit } = jsonObject(payload.data);
+      return {
+        ...data,
+        payload: {
+          ...payload,
+          data: {
+            ...edit,
+            lineChanges: { added: addedLines, removed: removedLines },
+          },
+        },
+      };
+    },
+  },
+};
+
+/** The lowest version of `type` this build reads: the one from which the
+ *  steps of `UPGRADES` reach the current version without a gap. */
+function readsFrom(type: SessionRowDraft['type']): number {
+  const steps = UPGRADES[type];
+  let from = ROW_KINDS[type].version;
+  while (steps?.[from - 1] !== undefined) from -= 1;
+  return from;
+}
+
 /** Why this build refuses a row (an earlier build's, a newer build's, or
  *  damaged), `retired` for a display row it skips, or null for one it reads. */
 function rowRejection({
@@ -134,7 +179,7 @@ function rowRejection({
   const { version } = ROW_KINDS[type];
   const at = stored ?? version;
   if (at > version) return new DatabaseStoreNewer({ type, version: at });
-  if (at < version) return new DatabaseRowEarlier({ commit, type });
+  if (at < readsFrom(type)) return new DatabaseRowEarlier({ commit, type });
   return null;
 }
 
@@ -160,9 +205,10 @@ export const EARLIER_RUNS: readonly [string, readonly unknown[]] =
         ...[...RETIRED_ROW_KINDS].flatMap(([type, fed]) =>
           fed === 'execution' ? [[type, Number.MAX_SAFE_INTEGER]] : [],
         ),
-        ...Object.entries(ROW_KINDS).flatMap(([type, { version }]) =>
-          version > 1 ? [[type, version]] : [],
-        ),
+        ...Object.keys(ROW_KINDS).flatMap((type) => {
+          const from = hasKind(type) ? readsFrom(type) : 1;
+          return from > 1 ? [[type, from]] : [];
+        }),
       ]),
     ]),
   ]);
@@ -363,6 +409,12 @@ export function decodeRow(
   let data: Record<string, Schema.Json>;
   try {
     data = jsonObject(parseData(row.data, blobs));
+    const { type, version: stored } = row;
+    if (hasKind(type) && stored !== null)
+      for (let at = stored; at < ROW_KINDS[type].version; at += 1) {
+        const step = UPGRADES[type]?.[at];
+        if (step !== undefined) data = step(data);
+      }
     if (row.type === 'context.blob') {
       const field = jsonObject(data.payload);
       // The value is stored canonical, so its text hashes to its address.

@@ -123,3 +123,45 @@ it('reads a run.config bound to a backend this build does not have', () => {
     binding: { backend: 'openrouter', declinedRoutes: [] },
   });
 });
+
+// Failure mode: a request an earlier release stored (1.0.0-preview.9 wrote
+// `request.opened` at version 3, before a tool edit's line counts became one
+// record) reads as an earlier build's, so its whole run, often a long chat
+// that once asked to retry, can no longer be opened.
+it('reads a request an earlier release stored', () => {
+  const stored = decodeRow(
+    {
+      commit: 3,
+      kind: 'run',
+      logicalId: 'aa0001',
+      seq: 3,
+      type: 'request.opened',
+      version: 3,
+      at: 0,
+      data: JSON.stringify({
+        requestId: 'edit-1',
+        payload: {
+          kind: 'toolEdit',
+          data: {
+            path: '/project/notes.md',
+            relativePath: 'notes.md',
+            sourceTool: 'edit',
+            addedLines: 2,
+            removedLines: 1,
+            content: '0'.repeat(64),
+          },
+        },
+        answeredBy: 'person',
+      }),
+    },
+    {},
+    new Map(),
+  );
+  expect(Result.getOrThrow(stored)).toMatchObject({
+    type: 'request.opened',
+    payload: {
+      kind: 'toolEdit',
+      data: { lineChanges: { added: 2, removed: 1 } },
+    },
+  });
+});

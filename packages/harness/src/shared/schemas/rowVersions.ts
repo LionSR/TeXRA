@@ -5,14 +5,14 @@
  * the version; `listingTypeOf` reads the listing class.
  *
  * A row is always written at its kind's current version, and read at that
- * version only: a lower stored version is an earlier build's row
- * (`DatabaseRowEarlier`, its whole run listed as written by an earlier
- * build), never damaged or silently stripped; a higher one, or a kind this
- * registry lacks and never retired, refuses the whole store (`storeGate`)
- * and is never rewritten. A kind's version is bumped when an older build's
- * row would read wrong (or fail). Nothing converts a stored row: the first
- * released version that must stay readable across a change brings the
- * first upcaster with it.
+ * version or at an earlier one the row codec's `UPGRADES` steps up from: a
+ * lower stored version is an earlier build's row (`DatabaseRowEarlier`, its
+ * whole run listed as written by an earlier build), never damaged or
+ * silently stripped; a higher one, or a kind this registry lacks and never
+ * retired, refuses the whole store (`storeGate`) and is never rewritten. A
+ * kind's version is bumped when an older build's row would read wrong (or
+ * fail); a bump past a version a release wrote adds its step to `UPGRADES`,
+ * which converts the data as it is read and never the stored row.
  *
  * The release watermark is the schemas frozen at a release: a version
  * frozen there never changes in place.
