@@ -93,7 +93,6 @@ export function traceFrame(
     ...new Set(listing.flatMap(referencedAggregates)),
   ];
   return replayInputs({
-    debug: subscribe.debug,
     // Nothing of an exported trace runs here.
     runsHere: [],
     listing,

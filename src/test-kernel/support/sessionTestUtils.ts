@@ -130,7 +130,6 @@ export function createTestRunTrace(runId: RunId) {
         at: index + 1,
         // cast: the trace's transcript events are session event payloads.
       })) as SessionRow[],
-      false,
     );
   return {
     trace,

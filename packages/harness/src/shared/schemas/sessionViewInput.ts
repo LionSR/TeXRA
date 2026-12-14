@@ -74,7 +74,6 @@ export type TranscriptSubscription =
 /** Where a view resumes reading. Each transcript has its own sequence
  *  position, independent of the session's commit cursor. */
 export const SessionSubscriptionSchema = Schema.Struct({
-  debug: Schema.Boolean,
   cursor: CommitOrdinalSchema,
   aggregates: Schema.Array(TranscriptSubscriptionSchema),
 });
@@ -97,7 +96,6 @@ export type ExistenceReconciliation =
 export const SessionViewInputSchema = Schema.Union([
   EventInputSchema,
   TextChunkSchema,
-  Schema.TaggedStruct('debug', { enabled: Schema.Boolean }),
   /** What this process knows that the rows cannot say: the runs a launch
    *  here holds, written by the session's run registry. A run that has not
    *  ended and is not among them is interrupted. */
@@ -119,15 +117,14 @@ export const SessionViewInputSchema = Schema.Union([
 export type SessionViewInput = typeof SessionViewInputSchema.Type;
 
 /**
- * A cold read as the view's inputs, in the reader's order: the debug
- * policy; the local snapshot, before the rows it describes (a run applied
+ * A cold read as the view's inputs, in the reader's order: the local
+ * snapshot, before the rows it describes (a run applied
  * before it reads as held by nothing, and the transcript rows an unheld run
  * finishes stay finished once it is known held); the listing; the
  * subscription set; the subscribed aggregates' rows; and the marker. The live
  * reader and an exported trace both answer a subscribe with it.
  */
 export function replayInputs(read: {
-  readonly debug: boolean;
   readonly runsHere: readonly RunId[];
   readonly listing: readonly DisplayRow[];
   readonly subscriptions: readonly TranscriptSubscription[];
@@ -138,7 +135,6 @@ export function replayInputs(read: {
   >['existence'];
 }): SessionViewInput[] {
   return [
-    { _tag: 'debug', enabled: read.debug },
     { _tag: 'local', runsHere: read.runsHere },
     ...read.listing.map((event) => ({
       _tag: 'event' as const,

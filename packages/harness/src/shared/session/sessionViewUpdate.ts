@@ -127,13 +127,6 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
 
 function applyInput(u: Update, input: SessionViewInput): boolean {
   switch (input._tag) {
-    case 'debug':
-      // A new verbosity rebuilds the view from the replay that follows.
-      if (u.view.debug === input.enabled) return false;
-      u.view = emptySessionView(input.enabled);
-      u.state = emptySessionState();
-      u.affected.clear();
-      return true;
     case 'event':
       if (input.read === 'listing') {
         u.state.listed.add(input.event.aggregateId);
@@ -305,7 +298,6 @@ function transcriptWork(u: Update, run: RunView): TranscriptWork {
   return {
     ix: work.transcript,
     owned: u.owned,
-    debug: u.view.debug,
     runLabels: u.view.runs,
     interrupted: turnIsOver(run),
   };

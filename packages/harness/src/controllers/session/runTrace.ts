@@ -369,28 +369,26 @@ export function replayTrace<E>(
     Effect.andThen(Effect.sync(session.log.now)),
   );
   return Stream.suspend(() =>
-    session
-      .inputs({ aggregates: [{ id, fromSeq: 0 }], cursor: 0, debug: false })
-      .pipe(
-        Stream.merge(Stream.fromEffect(over)),
-        Stream.mapAccum(
-          (): Reading => ({
-            history: [],
-            seq: -1,
-            kinds: new Set(),
-            text: new Map(),
-            drainedTo: -1,
-            endAt: null,
-            ended: false,
-          }),
-          (reading, next) => {
-            const events = take(reading, next);
-            return [reading, [{ events, last: done(reading) }]] as const;
-          },
-        ),
-        Stream.takeUntil((read) => read.last),
-        Stream.flatMap((read) => Stream.fromIterable(read.events)),
-        Stream.onEnd(result),
+    session.inputs({ aggregates: [{ id, fromSeq: 0 }], cursor: 0 }).pipe(
+      Stream.merge(Stream.fromEffect(over)),
+      Stream.mapAccum(
+        (): Reading => ({
+          history: [],
+          seq: -1,
+          kinds: new Set(),
+          text: new Map(),
+          drainedTo: -1,
+          endAt: null,
+          ended: false,
+        }),
+        (reading, next) => {
+          const events = take(reading, next);
+          return [reading, [{ events, last: done(reading) }]] as const;
+        },
       ),
+      Stream.takeUntil((read) => read.last),
+      Stream.flatMap((read) => Stream.fromIterable(read.events)),
+      Stream.onEnd(result),
+    ),
   );
 }

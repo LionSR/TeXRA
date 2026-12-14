@@ -41,7 +41,6 @@ import {
   PROVIDER_ENDPOINT_SETTINGS,
   WEBSOCKET_OPENAI_SETTING,
   CHATGPT_PREFER_SUBSCRIPTION_SETTING,
-  DEBUG_MODE_SETTING,
   GOAL_STRATEGY_SETTING,
   MAX_IMAGE_DIMENSION_SETTING,
   SAVE_MODEL_IO_SETTING,
@@ -184,7 +183,6 @@ export const HARNESS_ROW_SURFACES: Readonly<
   // Written by the setup assistant's `update_config`, read by their tools.
   [MAX_IMAGE_DIMENSION_SETTING.key]: null,
   // Debugging switches, set in `config.json`.
-  [DEBUG_MODE_SETTING.key]: null,
   [SAVE_MODEL_IO_SETTING.key]: null,
   [AGENT_SKILLS_ENABLED_SETTING.key]: shown('skills', 'tools'),
   [APPROVAL_POLICY_SETTING.key]: shown('approval', 'tools'),

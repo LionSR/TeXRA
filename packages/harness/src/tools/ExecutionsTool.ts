@@ -625,10 +625,7 @@ const showConfig = Effect.fn('ExecutionsTool.showConfig')(function* (
 
 const showConversation = Effect.fn('ExecutionsTool.showConversation')(
   function* (runId: RunId, offset: number, limit: number) {
-    const conversation = yield* readCompletedRunConversation(
-      runId,
-      yield* SessionRoots,
-    );
+    const conversation = yield* readCompletedRunConversation(runId);
     return executed(formatConversation(conversation, offset, limit));
   },
 );

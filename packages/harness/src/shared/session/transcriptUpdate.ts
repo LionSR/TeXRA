@@ -346,12 +346,10 @@ export function applyTranscriptEvent(
  */
 export function buildRunTranscript(
   events: readonly SessionRow[],
-  debug: boolean,
 ): TranscriptView {
   const work: TranscriptWork = {
     ix: emptyTranscriptIndexes(),
     owned: new WeakSet(),
-    debug,
     interrupted: false,
   };
   let transcript = emptyTranscript();

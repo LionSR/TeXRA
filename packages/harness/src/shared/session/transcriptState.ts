@@ -150,8 +150,6 @@ type DraftArrays = {
 export interface TranscriptWork {
   readonly ix: TranscriptIndexes;
   readonly owned: WeakSet<object>;
-  /** The surface shows debug-level log rows. */
-  readonly debug: boolean;
   /** The session's runs by id, for the `executions` tool header and a
    *  message's sender; a cold read has none. */
   readonly runLabels?: RunLabels;
@@ -246,7 +244,7 @@ export interface TranscriptUpdate extends TranscriptWork {
 /** A new slot's envelope: the next first-appearance position, and the next
  *  result position when it is printable on arrival. */
 export function open(
-  d: Pick<TranscriptUpdate, 'ix' | 'at' | 'debug'>,
+  d: Pick<TranscriptUpdate, 'ix' | 'at'>,
   id: string,
   final: boolean,
   level: LogLevel = 'info',
@@ -257,7 +255,6 @@ export function open(
     seqNo: d.ix.appended,
     timestamp: d.at,
     level,
-    verbose: d.debug,
     ...(final ? { finalSeqNo: (d.ix.finalized += 1) } : {}),
   };
 }

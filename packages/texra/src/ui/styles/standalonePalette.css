@@ -331,7 +331,6 @@
   --wa-color-git-modified: var(--desktop-color-orange);
 
   /* Debug token expressions. */
-  --wa-color-debug-name: var(--desktop-color-info);
   --wa-color-debug-number: var(--desktop-color-orange);
   --wa-color-debug-string: var(--desktop-color-success);
 

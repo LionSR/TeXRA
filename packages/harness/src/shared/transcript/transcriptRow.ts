@@ -57,8 +57,6 @@ export interface TranscriptRowBase {
   readonly finalSeqNo?: number;
   readonly timestamp: number;
   readonly level: LogLevel;
-  /** True when the row belongs to the verbose tier of its host's chrome. */
-  readonly verbose?: boolean;
   /** The stage the row belongs to (`Stage.id`), from its event's
    *  `stageId`. */
   readonly stageId?: string;

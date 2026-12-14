@@ -74,7 +74,6 @@ describe('logUserMessage', () => {
       received.flatMap((input) =>
         input._tag === 'event' ? [input.event] : [],
       ),
-      false,
     ).rows;
     expect(rows).toMatchObject([
       { kind: 'user', text: { full: 'Second message' } },

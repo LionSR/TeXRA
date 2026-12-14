@@ -64,7 +64,7 @@ export function applyLiveText(
     if (ix.closed) return IGNORED;
     slot = {
       kind: 'text',
-      base: open({ ix, at, debug: work.debug }, id, false),
+      base: open({ ix, at }, id, false),
       rowKind: STREAMING_TEXT_ROW_KIND[chunk.kind],
       text: '',
       running: true,

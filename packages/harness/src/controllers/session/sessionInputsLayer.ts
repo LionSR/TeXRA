@@ -37,10 +37,7 @@ import {
   type CommittedBatch,
 } from '@shared/session/sessionEvents';
 import { SessionInputs } from '@shared/session/sessionInputs';
-import { Settings } from '@shared/config/settings';
 import { LISTED_KINDS } from './projections';
-import { SessionWorkspace } from './sessionWorkspace';
-import { DEBUG_MODE_SETTING } from '@shared/state/stateSettings';
 
 /**
  * What this process knows that the events cannot say: the runs a launch
@@ -149,7 +146,6 @@ const requiredRead = <A>(
 export const readReplay = Effect.fnUntraced(function* (
   log: Context.Service.Shape<typeof Database>,
   read: {
-    readonly debug: boolean;
     readonly runsHere: readonly RunId[];
     readonly subscriptions: readonly TranscriptSubscription[];
   },
@@ -165,30 +161,20 @@ export const sessionInputsLayer = Layer.effect(
     const events = yield* SessionEvents;
     const local = yield* LocalRuntimeSource;
     const text = yield* TextChunkSource;
-    const roots = yield* SessionWorkspace;
     return {
-      read: ({ aggregates, cursor: fromCommit, debug: previousDebug }) =>
+      read: ({ aggregates, cursor: fromCommit }) =>
         Stream.unwrap(
           Effect.gen(function* () {
-            const debug = roots.config
-              ? Settings.getConfig(roots.config, DEBUG_MODE_SETTING)
-              : false;
-            const reset = debug !== previousDebug;
-            const effectiveAggregates = reset
-              ? aggregates.map((entry) => ({ ...entry, fromSeq: 0 }))
-              : aggregates;
-            const effectiveCommit = reset ? 0 : fromCommit;
             // Both before the head is read: every batch past it reaches
             // them, one to wake this reader, one to take the batches from.
             const wake = yield* events.subscribe;
             const batches = yield* events.subscribe;
             const head = events.head();
-            const anchor = effectiveCommit === 0 ? head : effectiveCommit;
+            const anchor = fromCommit === 0 ? head : fromCommit;
             const initiallyHere = yield* SubscriptionRef.get(local.ref);
             const replay = yield* readReplay(log, {
-              debug,
               runsHere: initiallyHere,
-              subscriptions: effectiveAggregates,
+              subscriptions: aggregates,
             });
             const subscribed = new Set(aggregates.map(({ id }) => id));
             /** What this view reads of a committed row: a listing kind of
