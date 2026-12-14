@@ -277,6 +277,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
+- **Google Antigravity joins Codex and Claude Code as a local agent the
+  assistant can hand work to.** Switch on **Google Antigravity CLI** under
+  **Settings → Plugins**: the `antigravity` tool then runs a turn in the
+  Antigravity CLI on your own Google sign-in, shows its commands and file
+  edits live in its own tab, and returns a `session_id` a later call
+  continues. TeXRA speaks the Agent Client Protocol to the CLI and never
+  sees the sign-in.
+
 - **A signed-in subscription pays by default.** A ChatGPT or Grok account
   in use now runs the models its plan serves without a switch to turn it
   on; the section's switch is now **Use an API key instead**, off by

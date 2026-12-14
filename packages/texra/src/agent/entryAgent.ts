@@ -43,6 +43,7 @@ const ENTRY_TOOLS: readonly string[] = Object.freeze([
   'executions',
   'codex',
   'claude_code',
+  'antigravity',
   'ask_user_question',
 ]);
 

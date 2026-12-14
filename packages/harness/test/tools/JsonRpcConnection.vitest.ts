@@ -33,6 +33,7 @@ const makePair = Effect.gen(function* () {
   const notifications = yield* Queue.make<readonly [string, unknown]>();
   const { connection } = yield* makeJsonRpcConnection({
     input: chunksOf(serverOut),
+    framing: 'content-length',
     output: Sink.forEach((chunk: Uint8Array) =>
       Queue.offer(clientBytes, chunk),
     ),

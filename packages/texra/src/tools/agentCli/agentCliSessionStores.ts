@@ -17,7 +17,7 @@ export type ClaimThread = (
 ) => Effect.Effect<Scope.Closeable | undefined>;
 
 /**
- * The codex and claude-code plugins' session services (their plugins'
+ * The codex, claude-code and antigravity plugins' session services (their plugins'
  * `sessionLayer`): each session's claims on the threads that agent CLI has
  * a turn running on, so the claims die with their session instead of
  * living as a process singleton.
@@ -30,6 +30,11 @@ export class ClaudeAgentSessions extends Context.Service<
   ClaudeAgentSessions,
   ClaimThread
 >()('@texra-ai/texra/tools/ClaudeAgentSessions') {}
+
+export class AntigravitySessions extends Context.Service<
+  AntigravitySessions,
+  ClaimThread
+>()('@texra-ai/texra/tools/AntigravitySessions') {}
 
 const claimThread = Effect.gen(function* () {
   const hold = yield* PluginHold;
@@ -57,5 +62,10 @@ export const codexThreadsLayer = Layer.effect(CodexThreads, claimThread);
 
 export const claudeAgentSessionsLayer = Layer.effect(
   ClaudeAgentSessions,
+  claimThread,
+);
+
+export const antigravitySessionsLayer = Layer.effect(
+  AntigravitySessions,
   claimThread,
 );
