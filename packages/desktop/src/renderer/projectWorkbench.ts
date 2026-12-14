@@ -2,13 +2,14 @@
 // only tab closure, project closure, or document disposal releases its resources.
 
 import { Effect, Result, Schema, Struct } from 'effect';
+import { html, render } from 'lit';
 
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import { postToMain } from './messageRoutes';
 import type { Theme } from '@texra/shared/ipc';
 import type { SessionSurfaces } from '@ui/progress/sessionSurfaces';
-import type { ProgressApp } from '@ui/progress/ProgressApp';
+import { ProgressApp } from '@ui/progress/ProgressApp';
 import { requestErrorText } from '@ui/copy/requestErrors';
 
 import {
@@ -17,6 +18,7 @@ import {
   openWorkbenchTab,
   workbenchTabId,
   type DesktopShellState,
+  type WorkbenchTab,
 } from '../shared/desktopShellState';
 import {
   DESKTOP_LOCAL_COMMANDS,
@@ -43,7 +45,6 @@ export function createProjectWorkbench(options: {
   session: string;
   surfaces: SessionSurfaces;
   logsPane: HTMLElement;
-  conversationView: ProgressApp;
   isActive(): boolean;
   confirmDiscard(title: string, discard: () => void): void;
   onLayoutChanged(session: string): void;
@@ -102,16 +103,8 @@ export function createProjectWorkbench(options: {
     // Closing a project rejects its pending I/O as part of disposal.
     if (!disposed) console.error('TeXRA editor pane', error);
   };
-  const fileTree = createFileTree(surfaces.runtime, {
-    listFiles: (directory) =>
-      Effect.flatMap(workspaceFile({ kind: 'list', directory }), (outcome) =>
-        outcome.kind === 'entries'
-          ? Effect.succeed(outcome.entries)
-          : unexpected(outcome),
-      ),
-    onRequestOpen: openDocument,
-    onError,
-  });
+  let conversationView: ProgressApp | undefined;
+  let fileTree: ReturnType<typeof createFileTree> | undefined;
   const editorCallbacks = {
     readFile: (path) =>
       Effect.flatMap(workspaceFile({ kind: 'read', path }), (outcome) =>
@@ -171,7 +164,15 @@ export function createProjectWorkbench(options: {
     close: (sessionId) =>
       send({ command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_CLOSE, sessionId }),
   });
-  const reviewPane = createReviewPane();
+  const reviewPane = createReviewPane(() => workbench.refresh('review'));
+  const renderReview = (_tab: WorkbenchTab, host: HTMLElement): void => {
+    render(
+      html`<section class="desktop-review-pane">
+        ${reviewPane.content(currentTheme)}
+      </section>`,
+      host,
+    );
+  };
   const pdfPane = createPdfPane({
     // The desktop answers `openFile` by handing the path to the OS, and
     // shows a failure in the window's own notice before it answers.
@@ -188,7 +189,14 @@ export function createProjectWorkbench(options: {
       size: { width: 380 },
       mount: (_tab, host) => {
         host.classList.add('shell-conversation');
-        host.append(options.conversationView);
+        conversationView = new ProgressApp();
+        conversationView.setAttribute('placement', 'embedded');
+        conversationView.setAttribute('data-desktop-view', 'progress');
+        conversationView.showSession(surface);
+        host.append(conversationView);
+      },
+      release() {
+        conversationView = undefined;
       },
     },
     files: {
@@ -196,26 +204,30 @@ export function createProjectWorkbench(options: {
       size: { width: 220 },
       mount: (_tab, host) => {
         host.classList.add('shell-files');
+        fileTree = createFileTree(surfaces.runtime, {
+          listFiles: (directory) =>
+            Effect.flatMap(
+              workspaceFile({ kind: 'list', directory }),
+              (outcome) =>
+                outcome.kind === 'entries'
+                  ? Effect.succeed(outcome.entries)
+                  : unexpected(outcome),
+            ),
+          onRequestOpen: openDocument,
+          onError,
+        });
         host.append(fileTree.element);
         void fileTree.refresh();
+      },
+      update: () => void fileTree?.refresh(),
+      release() {
+        fileTree?.dispose();
+        fileTree = undefined;
       },
     },
     editor: {
       zone: 'document',
       mount: (tab, host) => {
-        host.append(
-          createPathToolbar(tab.target, {
-            text: 'Save',
-            icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SAVE_FILE),
-            onClick: () => void editors.get(tab.id)?.save(),
-          }),
-        );
-      },
-      // Dockview mounts even the tabs behind another document on restore.
-      // Only a visible pane needs Monaco and the contents of its file.
-      layout: (tab, host) => {
-        const existing = editors.get(tab.id);
-        if (existing) return existing.layout();
         const editor = createEditorPane(
           surfaces.runtime,
           tab.target,
@@ -223,9 +235,18 @@ export function createProjectWorkbench(options: {
         );
         if (currentTheme) editor.setTheme(currentTheme);
         editors.set(tab.id, editor);
-        host.prepend(editor.element);
+        host.append(
+          editor.element,
+          createPathToolbar(tab.target, {
+            text: 'Save',
+            icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SAVE_FILE),
+            onClick: () => void editor.save(),
+          }),
+        );
         void editor.open();
       },
+      layout: (tab) => editors.get(tab.id)?.layout(),
+      update: (tab) => void editors.get(tab.id)?.refresh(),
       activate: (tab) => {
         void editors.get(tab.id)?.open();
       },
@@ -244,7 +265,8 @@ export function createProjectWorkbench(options: {
     },
     review: {
       zone: 'document',
-      mount: (_tab, host) => host.append(reviewPane.element),
+      mount: renderReview,
+      update: renderReview,
     },
     pdf: {
       zone: 'document',
@@ -280,14 +302,8 @@ export function createProjectWorkbench(options: {
     session,
     getState,
     updateState,
-    conversationView: options.conversationView,
-    async refreshFiles() {
-      await Promise.all([
-        getState().workbenchTabs.some((tab) => tab.kind === 'files')
-          ? fileTree.refresh()
-          : undefined,
-        ...[...editors.values()].map((editor) => editor.refresh()),
-      ]);
+    get conversationView() {
+      return conversationView;
     },
     saveActiveEditor() {
       const id = workbench.activeTabId();
@@ -303,19 +319,12 @@ export function createProjectWorkbench(options: {
     setTheme(theme: Theme) {
       currentTheme = theme;
       for (const editor of editors.values()) editor.setTheme(theme);
-      reviewPane.setTheme(theme);
+      workbench.refresh('review');
       terminalPane.refreshTheme();
     },
     dispose() {
       disposed = true;
       workbench.dispose();
-      fileTree.dispose();
-      for (const editor of editors.values()) editor.dispose();
-      terminalPane.disposeAll();
-      for (const tab of getState().workbenchTabs) {
-        if (tab.kind === 'pdf') pdfPane.dispose(tab.id);
-      }
-      reviewPane.clear();
     },
   };
 }

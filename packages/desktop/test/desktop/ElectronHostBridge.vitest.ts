@@ -39,7 +39,6 @@ describe('desktop Electron host bridge', () => {
     const ipcRenderer = { on: vi.fn(), off: vi.fn(), send: vi.fn() };
     const posted: unknown[] = [];
     vi.stubGlobal('addEventListener', vi.fn());
-    vi.stubGlobal('postMessage', (message: unknown) => posted.push(message));
 
     await loadPreloadModule({ contextBridge, ipcRenderer });
     // cast: the preload registers its push listener with this signature.
@@ -52,7 +51,9 @@ describe('desktop Electron host bridge', () => {
     expect(posted).toEqual([]);
 
     // cast: the preload exposes its pushes API under this key.
-    (exposed.get(DESKTOP_PUSHES_API_KEY) as DesktopPushesApi).listening();
+    (exposed.get(DESKTOP_PUSHES_API_KEY) as DesktopPushesApi).onMessage(
+      (message) => posted.push(message),
+    );
     push({}, { command: 'desktop:closeDiff', n: 3 });
     expect(
       // cast: every message pushed above carries `n`.

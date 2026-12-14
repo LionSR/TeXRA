@@ -448,11 +448,14 @@ interface ScriptSectionView {
 
 The script stages of a run's transcript, oldest first: one per `script`
 call that issued a call, its calls in issue order (first appearance) and
-grouped by section.
+grouped by section. A windowed view can supply just the stages and rows
+on screen, with the run's full child list for retries and costs.
 
 ```ts
 function scriptStages(
-  run: RunView,
+  run: Pick<RunView, 'childIds'> & {
+    readonly transcript: Pick<TranscriptView, 'stages' | 'rows'>;
+  },
   view: Pick<SessionView, 'runs' | 'requests'>,
 ): ScriptStageView[]
 ```

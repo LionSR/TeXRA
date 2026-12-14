@@ -16,6 +16,9 @@ import {
   servicePids,
   stopServices,
 } from '../../../../scripts/texra-services.mjs';
+import type { SettingsTabPanelName } from '@texra/shared/settingsView/settingsTarget';
+import type { DesktopOutboundMessageSchema } from '../../src/shared/desktopOutboundMessages.js';
+import { ELECTRON_WEBVIEW_PUSH_CHANNEL } from '../../src/shared/hostBridgeChannels.js';
 import { cleanupDirectory } from './workspaceStorageFixture.js';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 
@@ -258,7 +261,12 @@ async function launchTexraApp(
   await resizeWindow(launched, 1280, 800);
   // Wait for the actual renderer, independently of native window visibility.
   await page.waitForSelector('#app', { state: 'attached' });
-  if (waitForProjects) await desktopReady(page, 20_000);
+  if (waitForProjects)
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-desktop-ready',
+      'true',
+      { timeout: 20_000 },
+    );
   // Every launch is the service's client, as a user's is; the service it
   // starts listens before the test begins, so the teardown finds it.
   if (reachesService && process.platform !== 'win32')
@@ -331,45 +339,26 @@ export async function closeTexraApp(launched: LaunchedApp): Promise<void> {
   }
 }
 
-export async function dismissOnboarding(page: Page): Promise<void> {
-  // A fresh profile shows the welcome page inside <progress-app>'s shadow
-  // tree; without skipping it, E2E tests exercise onboarding instead of the
-  // launcher and can miss task-composer regressions. Its skip is "Skip for
-  // now" without a model and "Skip setup" with one.
-  await firstScreen(page).catch(() => undefined);
-  const skip = page.locator(
-    'welcome-page :is(#onboardingSkipButton, #onboardingSkipSetupButton)',
-  );
-  const canSkip = await skip.isVisible().catch(() => false);
-  if (canSkip) {
-    // Programmatic activation: the card may sit under a transient overlay.
-    await skip.evaluate((button: HTMLElement) => button.click());
-    await skip.waitFor({ state: 'detached', timeout: 5000 });
-  }
+const SKIP_ONBOARDING =
+  'welcome-page :is(#onboardingSkipButton, #onboardingSkipSetupButton)';
 
-  // The launcher can render before main.ts has finished registering its
-  // desktop shell listeners. Wait for the renderer's explicit readiness
-  // marker so the first command after onboarding is never dropped.
-  await desktopReady(page, 10_000);
-}
-
-/** The renderer sets this once its shell listeners are registered. */
-function desktopReady(page: Page, timeout: number): Promise<void> {
-  return expect(page.locator('body')).toHaveAttribute(
-    'data-desktop-ready',
-    'true',
-    { timeout },
-  );
-}
-
-/** Wait for what a launch shows first: the welcome page on a fresh profile,
- *  the launcher otherwise. Locators read through `<progress-app>`'s shadow
- *  tree. */
+/** A cold launch can attach the welcome page before its buttons are visible.
+ *  A returning user may land in the launcher or a saved conversation. */
 export function firstScreen(page: Page): Promise<void> {
   return page
-    .locator('progress-app :is(welcome-page, session-composer)')
+    .locator(SKIP_ONBOARDING)
+    .or(page.locator('progress-app :is(session-composer, run-conversation)'))
     .first()
-    .waitFor({ state: 'attached', timeout: 15_000 });
+    .waitFor({ state: 'visible', timeout: 15_000 });
+}
+
+export async function dismissOnboarding(page: Page): Promise<void> {
+  await firstScreen(page);
+  const skip = page.locator(SKIP_ONBOARDING);
+  if (!(await skip.isVisible())) return;
+  // Programmatic activation: the card may sit under a transient overlay.
+  await skip.evaluate((button: HTMLElement) => button.click());
+  await skip.waitFor({ state: 'detached', timeout: 5000 });
 }
 
 export async function showLauncher(launched: LaunchedApp): Promise<void> {
@@ -379,26 +368,20 @@ export async function showLauncher(launched: LaunchedApp): Promise<void> {
   ).toBeAttached({ timeout: 5000 });
 }
 
-type DesktopWorkbenchKind = 'logs';
-
-/** Open a workbench tab as the native menu's View item does. */
-export async function openWorkbench(
+/** Drive the same main-to-renderer channel as menus, previews and terminal commands. */
+export async function pushToRenderer(
   launched: LaunchedApp,
-  kind: DesktopWorkbenchKind,
+  message: typeof DesktopOutboundMessageSchema.Type,
 ): Promise<void> {
-  await launched.page.evaluate(() => {
-    window.postMessage(
-      { command: 'desktop:runCommand', id: 'texra.desktop.showLogs' },
-      '*',
+  const window = await launched.app.browserWindow(launched.page);
+  try {
+    await window.evaluate(
+      (win, { channel, message }) => win.webContents.send(channel, message),
+      { channel: ELECTRON_WEBVIEW_PUSH_CHANNEL, message },
     );
-  });
-  for (const selector of [
-    `.shell-dock-tab[data-kind="${kind}"]`,
-    `[data-desktop-view="${kind}"]`,
-  ])
-    await expect(launched.page.locator(selector).first()).toBeAttached({
-      timeout: 5000,
-    });
+  } finally {
+    await window.dispose();
+  }
 }
 
 /**
@@ -409,11 +392,9 @@ export async function openWorkbench(
  */
 export async function setSettingsTab(
   launched: LaunchedApp,
-  tab: string,
+  tab: SettingsTabPanelName,
 ): Promise<void> {
-  await launched.page.evaluate(() => {
-    window.postMessage({ command: 'desktop:openSettings' }, '*');
-  });
+  await pushToRenderer(launched, { command: 'desktop:openSettings', tab });
   // The dialog is open once it holds focus: a wa-dialog focuses itself on
   // the animation frame after it opens, so a key pressed before then goes to
   // whatever it moves focus away from.
@@ -430,9 +411,6 @@ export async function setSettingsTab(
     undefined,
     { timeout: 5000 },
   );
-  await launched.page.evaluate((panel) => {
-    window.postMessage({ command: 'setTab', tab: panel }, '*');
-  }, tab);
   await expect(
     launched.page.locator(
       `settings-app .settings-page-button[data-panel="${tab}"][data-active="true"]`,
