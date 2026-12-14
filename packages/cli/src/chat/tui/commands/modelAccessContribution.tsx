@@ -23,9 +23,9 @@ import {
 import {
   loginFromChat,
   loginWith,
-  loginStartMessage,
   logoutFromChat,
 } from './handlers/loginCommands';
+import { loginStartMessage } from '@cli/runtime/models/subscriptionLogin';
 import { bindSelection, reportFormError } from './formSelection';
 import { openRegisteredCliSlashForm } from './slashForms';
 import {
@@ -69,7 +69,7 @@ export function modelAccessContribution(): {
             case 'access':
               return 'Updating model access';
             case 'login':
-              return loginStartMessage(value);
+              return loginStartMessage(value.target, value.transport);
             case 'logout':
               return 'Signing out';
             default:

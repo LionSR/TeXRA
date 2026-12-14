@@ -22,13 +22,29 @@ import { interactiveTerminalFailure } from '../terminal/terminalRequirements';
 import { cliEnvValue, type CliContext } from '../platform/cliContext';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 
+/** The line a sign-in starts with, for the transport it runs on. */
+export function loginStartMessage(
+  providerId: SubscriptionProviderId,
+  transport: LoginTransport,
+): string {
+  const copy = SUBSCRIPTION_AUTH_COPY[providerId];
+  switch (transport) {
+    case 'device':
+      return copy.startingDevice;
+    case 'no-browser':
+      return copy.startingNoBrowser;
+    case 'auto':
+      return copy.startingBrowser;
+  }
+}
+
 /**
  * The transport a sign-in runs on. A request that names one keeps it; `auto`
  * becomes a device code when the browser callback is likely unreachable:
  * remote shells, non-text output, non-TTY/headless/dumb terminals, or
  * `--no-input`.
  */
-export function resolveLoginTransport(
+function resolveLoginTransport(
   context: CliContext,
   requested: LoginTransport,
 ): LoginTransport {
@@ -45,9 +61,10 @@ export function resolveLoginTransport(
 }
 
 /**
- * One subscription sign-in program for every OAuth provider. Everything
- * provider-specific is a catalog row; this file owns only the terminal
- * rendering of the two prompts. The command action or slash handler runs it,
+ * One subscription sign-in program for every OAuth provider, on the
+ * transport `requested` resolves to in this terminal, announced with its
+ * start line. Everything provider-specific is a catalog row; this file owns
+ * only the terminal rendering of the start line and the two prompts. The command action or slash handler runs it,
  * where its cancellation signal (if any) becomes fiber interruption.
  */
 export const signInCliSubscription = Effect.fn(
@@ -55,9 +72,12 @@ export const signInCliSubscription = Effect.fn(
 )(function* (
   stores: SettingsStores,
   providerId: SubscriptionProviderId,
-  transport: LoginTransport,
+  requested: LoginTransport,
+  context: CliContext,
   writeProgress: CliSignInProgress,
 ) {
+  const transport = resolveLoginTransport(context, requested);
+  writeProgress(loginStartMessage(providerId, transport));
   const provider = subscriptionProvider(providerId);
   const { label, sessionName } = SUBSCRIPTION_AUTH_COPY[providerId];
   // The presenter port runs with nothing in context, so the spawner this

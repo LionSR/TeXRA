@@ -17,11 +17,22 @@ export interface CliLoginSlashArgs {
 
 export type CliLogoutTarget = SubscriptionProviderId | 'all';
 
-// `--device` and `--no-browser` are distinct sign-in transports, not
-// refinements of each other (device-code shows no loopback URL). The chat
-// `/login` path rejects the combination so the choice is explicit.
 export const LOGIN_TRANSPORT_CONFLICT_MESSAGE =
   'Use either --device or --no-browser, not both: --device signs in with a one-time code (no loopback URL), while --no-browser prints the loopback sign-in URL.';
+
+/**
+ * The transport a sign-in's flags ask for, `/login`'s and
+ * `texra auth <plan> login`'s alike. `--device` and `--no-browser` are
+ * distinct transports, not refinements of each other (a device code shows
+ * no loopback URL), so both together is `'conflict'`.
+ */
+export function loginTransportOf(flags: {
+  readonly device: boolean;
+  readonly noBrowser: boolean;
+}): LoginTransport | 'conflict' {
+  if (flags.device && flags.noBrowser) return 'conflict';
+  return flags.device ? 'device' : flags.noBrowser ? 'no-browser' : 'auto';
+}
 
 /** The parsed `/login` arguments; `'conflict'` when both transport flags are
  *  given, undefined when the input is not a `/login` request at all. */
@@ -29,17 +40,16 @@ export function parseChatLoginSlashArgs(
   input: string,
 ): CliLoginSlashArgs | 'conflict' | undefined {
   const positionals: string[] = [];
-  const transports = new Set<LoginTransport>();
+  const flags = { device: false, noBrowser: false };
   for (const token of input.trim().split(/\s+/).filter(Boolean)) {
-    if (token === '--no-browser') transports.add('no-browser');
-    else if (token === '--device') transports.add('device');
+    if (token === '--no-browser') flags.noBrowser = true;
+    else if (token === '--device') flags.device = true;
     else if (token.startsWith('--')) return undefined;
     else positionals.push(token);
   }
   if (positionals.length !== 1) return undefined;
   const [name] = positionals;
   if (!isSubscriptionAuthProvider(name)) return undefined;
-  if (transports.size > 1) return 'conflict';
-  const [transport = 'auto'] = transports;
-  return { target: name, transport };
+  const transport = loginTransportOf(flags);
+  return transport === 'conflict' ? 'conflict' : { target: name, transport };
 }

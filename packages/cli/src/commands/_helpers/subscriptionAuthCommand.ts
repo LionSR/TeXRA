@@ -1,17 +1,20 @@
 import { Cause, Effect } from 'effect';
 import { Command } from 'effect/cli';
 
-import { CliInvocation } from '@cli/runtime/platform/cliContext';
+import { CliInvocation, failUsage } from '@cli/runtime/platform/cliContext';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { cliPlatform } from '@cli/runtime/platform/initPlatform';
 import { writeErrorStderr } from '@cli/runtime/platform/logSinks';
 import { cliProgressWriter, emitCliResult } from '@cli/runtime/platform/output';
 import {
-  resolveLoginTransport,
   signInCliSubscription,
   signOutCliSubscription,
 } from '@cli/runtime/models/subscriptionLogin';
-import type { LoginTransport } from '@cli/runtime/models/loginOptions';
+import {
+  LOGIN_TRANSPORT_CONFLICT_MESSAGE,
+  loginTransportOf,
+  type LoginTransport,
+} from '@cli/runtime/models/loginOptions';
 import {
   signOutReport,
   subscriptionAuthStatus,
@@ -75,7 +78,8 @@ export function defineSubscriptionAuthCommand(
         signInCliSubscription(
           services.roots,
           options.providerId,
-          resolveLoginTransport(context, requested),
+          requested,
+          context,
           writeProgress,
         ),
       );
@@ -108,9 +112,12 @@ export function defineSubscriptionAuthCommand(
         'Print the loopback sign-in URL instead of opening a browser',
       ),
     },
-    // `--device` wins when both are given.
-    run: (_, { device, noBrowser }) =>
-      runLogin(device ? 'device' : noBrowser ? 'no-browser' : 'auto'),
+    run: (_, flags) => {
+      const transport = loginTransportOf(flags);
+      return transport === 'conflict'
+        ? failUsage(LOGIN_TRANSPORT_CONFLICT_MESSAGE)
+        : runLogin(transport);
+    },
   });
 
   const logoutCommand = cliCommand('logout', {
