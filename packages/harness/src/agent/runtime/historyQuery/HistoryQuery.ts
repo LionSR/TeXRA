@@ -26,7 +26,6 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { withLogChannel } from '@logger/effectLog';
 import {
-  modelFailureMessage,
   readsSkipped,
   type CommitOrdinal,
   type DispatchFacts,
@@ -81,19 +80,36 @@ interface HistorySession {
 
 type ModelMessage = Extract<SessionRow, { type: 'model.message' }>;
 
+/** The write that lists request `invocation` of `runId`, running, unless it
+ *  is listed. */
+const modelAttempt = (
+  runId: RunId,
+  at: string,
+  { invocationId, attempt }: InvocationRef,
+  model: string,
+): HistoryWrite => ({
+  statement: 'modelAttempt',
+  params: {
+    run_id: runId,
+    invocation_id: invocationId,
+    attempt,
+    model,
+    started_at: at,
+  },
+});
+
 /** The write that ends request `invocation` of `runId`. */
 const modelEnd = (
   runId: RunId,
   at: string,
   { invocationId, attempt }: InvocationRef,
   status: Extract<HistoryWrite, { statement: 'modelEnd' }>['params']['status'],
-  end: { output?: string; error?: string; usage?: TokenUsageStats | null },
+  end: { output?: string; usage?: TokenUsageStats | null },
 ): HistoryWrite => ({
   statement: 'modelEnd',
   params: {
     status,
     output: end.output ?? null,
-    error: end.error ?? null,
     input_tokens: end.usage?.inputTokens ?? null,
     output_tokens: end.usage?.outputTokens ?? null,
     cost: end.usage?.cost ?? null,
@@ -122,30 +138,9 @@ function modelWrites(
       issued_at: at,
     });
   switch (p.kind) {
-    case 'attempt': {
-      const { invocationId, attempt } = p.invocation;
-      const model = p.origin.requestedModel;
-      return [
-        {
-          statement: 'modelAttempt',
-          params: {
-            run_id: runId,
-            invocation_id: invocationId,
-            attempt,
-            model,
-            started_at: at,
-          },
-        },
-      ];
-    }
-    case 'failed': {
-      return [
-        modelEnd(runId, at, p.invocation, 'failed', {
-          error: modelFailureMessage(p.error),
-        }),
-      ];
-    }
-    case 'cancelled':
+    case 'accepted':
+      return [modelAttempt(runId, at, p.invocation, p.origin.requestedModel)];
+    case 'retired':
       return [modelEnd(runId, at, p.invocation, 'cancelled', {})];
     case 'response': {
       const parts = p.turn.content;
@@ -157,6 +152,13 @@ function modelWrites(
         part.kind === 'local-call' ? [part.argumentsText] : [],
       );
       return [
+        // A background request's accepted row opened it already.
+        modelAttempt(
+          runId,
+          at,
+          p.invocation,
+          p.turn.requestedOrigin.requestedModel,
+        ),
         modelEnd(runId, at, p.invocation, 'completed', {
           output: cutText(text),
           usage: p.usage,
@@ -168,9 +170,7 @@ function modelWrites(
     }
     case 'handed-down':
       return [issue(p.call, p.argumentsText)];
-    // An accepted remote operation and the messages a run appends end no
-    // request and issue no call.
-    case 'accepted':
+    // The messages a run appends end no request and issue no call.
     case 'append':
       return [];
   }

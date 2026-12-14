@@ -19,7 +19,6 @@ import {
   type DeclinableUsageRoute,
   type OfferedTool,
   type PositionAt,
-  type ModelFailure,
   type RunId,
   type SessionRow,
   type SessionRowDraft,
@@ -32,7 +31,11 @@ import {
   ownCopy,
   type SharedRunRow,
 } from './runRows';
-import { outOfOrder, type Invocation, type PendingResponse } from './inFlight';
+import {
+  outOfOrder,
+  type AcceptedOperation,
+  type PendingResponse,
+} from './inFlight';
 import { TURN_ROW_HANDLERS } from './turnRowHandlers';
 import type { RunRowState } from './runRowsShape';
 import type { HistoryMessage, Live, RunHistoryRow } from './historyTurns';
@@ -112,19 +115,15 @@ export type RunState = Omit<RunRowState, 'at'> &
     /** The backend that config's `binding` names, as written; null before
      *  the run binds. */
     readonly backend: string | null;
-    /** The failure that stopped the turn's invocation or that a person was
-     *  asked about, until a response or the input of a new turn clears it. */
-    readonly lastError: ModelFailure | null;
-    /** Subscription routes this run declines: its `run.config` binding's, and
-     *  each retry answered with the user's own API key. */
+    /** Subscription routes this run declines: its `run.config` binding's. */
     readonly declinedRoutes: readonly DeclinableUsageRoute[];
     /** Canonical provider history, in order. The pending response's assistant
      *  message enters only with the `append` that delivers its results. */
     readonly messages: readonly HistoryMessage[];
     readonly continuation: Continuation | null;
-    /** The turn's model invocation, from its first attempt until its response
-     *  or the next turn's input. */
-    readonly invocation: Invocation | null;
+    /** The turn's accepted background operation, from its `accepted` row
+     *  until its response, a `retired` row or the next turn's input. */
+    readonly accepted: AcceptedOperation | null;
     /** The last completed turn, from its `response` row: the finish reason a
      *  loop reads when it processes a response it did not just receive. */
     readonly lastTurn: TurnResult | null;
@@ -192,11 +191,10 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   commit,
   modelId: null,
   backend: null,
-  lastError: null,
   declinedRoutes: [],
   messages: [],
   continuation: null,
-  invocation: null,
+  accepted: null,
   lastTurn: null,
   countStale: false,
   pendingResponse: null,
@@ -383,8 +381,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
       return Result.succeed({
         ...state,
         messages,
-        invocation:
-          compaction?.trigger === 'overflow' ? null : state.invocation,
+        accepted: compaction?.trigger === 'overflow' ? null : state.accepted,
         overflowCompacted:
           state.overflowCompacted || compaction?.trigger === 'overflow',
         continuation: null,

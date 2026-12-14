@@ -28,7 +28,7 @@ export function modelFailureOf(
       ...(error.missingApiKey && { missingApiKey: true }),
       ...(error.session && { session: error.session }),
     };
-  const { kind, message, status, requestId, quota, partialText } = error;
+  const { kind, message, status, requestId, quota } = error;
   return {
     source: 'model',
     ...on,
@@ -37,7 +37,6 @@ export function modelFailureOf(
     ...(status !== undefined && { status }),
     ...(requestId !== undefined && { requestId }),
     ...(quota !== undefined && { quota }),
-    ...(partialText ? { partialText } : {}),
   };
 }
 

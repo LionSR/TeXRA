@@ -8,6 +8,15 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Breaking Changes
 
+- **A model request that keeps failing ends the turn, with no Retry card.**
+  TeXRA still retries a failing request by itself, waiting longer each time;
+  once those retries are used up, the turn ends and the error is shown, as
+  in Codex. To try again, send a message or resume the conversation. The
+  card that asked whether to retry, and its **Retry with your own API key**
+  button, are gone: to move a run onto your key, turn the subscription off
+  in Settings. Failed attempts are no longer saved with the conversation,
+  so a conversation that hit a network error resumes like any other.
+
 - **`--no-input` no longer blocks commands and edits.** It still makes a
   command run without prompting, as `--print` does, but it used to block
   commands and edits as well. The policy now comes from
@@ -276,9 +285,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   marked **In use** bills new tasks, and **Use** switches to another
   (`texra auth <provider> use`, or `/login` in the chat). A running task
   keeps its account. Signing out keeps the account listed so you can sign
-  in to it again, and **Remove** forgets it. TeXRA never switches accounts
-  by itself. Sign in again once after updating: sessions stored by
-  earlier previews are not read.
+  in to it again, and **Remove** forgets it; both are in the row's **⋯**
+  menu. TeXRA never switches accounts by itself. Under each ChatGPT
+  account, Settings shows the usage windows its replies reported since
+  TeXRA started, with a link to ChatGPT's usage page. Sign in again once
+  after updating: sessions stored by earlier previews are not read.
 
 - **GPT-6.3 Astra** accepts PDFs and audio recordings with an OpenAI API
   key. For long tasks, use `openai/gpt-6.3-astra+persistent` without a

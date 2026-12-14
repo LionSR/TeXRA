@@ -268,7 +268,6 @@ const rowAccepted = (draft: Record<string, unknown>): boolean =>
 const TURN_ROWS: readonly RunHistoryRow[] = [
   toolTurn.append,
   position('turn.ready', 0),
-  toolTurn.attempt,
   toolTurn.response,
   toolTurn.intent,
   toolTurn.result('call-a'),
@@ -303,7 +302,7 @@ describe('applyRunRows', () => {
       () => {
         const state = stateOf(
           through(
-            3,
+            2,
             message({
               kind: 'response',
               responseId: toolTurn.responseId,
@@ -342,7 +341,7 @@ describe('applyRunRows', () => {
   ])('%s', (_name, check) => check());
 
   it('delivers the paid assistant turn once', () => {
-    const state = stateOf(through(9));
+    const state = stateOf(through(8));
     expect(state?.messages.map((m) => m.role)).toEqual([
       'user',
       'assistant',
@@ -361,7 +360,7 @@ describe('applyRunRows', () => {
       'out-of-order',
       () =>
         through(
-          5,
+          4,
           {
             ...toolTurn.intent,
             payload: { ...toolTurn.intent.payload, attempt: 2 },
@@ -372,7 +371,7 @@ describe('applyRunRows', () => {
     [
       // A call settles once.
       'orphan-settlement',
-      () => through(6, toolTurn.result('call-a', { attempt: 2 })),
+      () => through(5, toolTurn.result('call-a', { attempt: 2 })),
     ],
   ])('refuses loudly: %s', (reason, run) => {
     expect(reasonOf(run())).toBe(reason);
@@ -385,7 +384,7 @@ describe('applyRunRows', () => {
   it('folds a structured output a script submitted', () => {
     const state = stateOf(
       through(
-        4,
+        3,
         {
           type: 'script.call',
           payload: {
@@ -419,7 +418,7 @@ describe('applyRunRows', () => {
   it('keeps a final-tool nudge on the turn it was appended in', () => {
     const state = stateOf(
       through(
-        8,
+        7,
         message({
           kind: 'append',
           sourceResponse: null,

@@ -10,9 +10,11 @@ import {
 
 /**
  * Several accounts of one subscription: the Models settings list every
- * ChatGPT account stored on this machine, mark the one in use, and switch
- * to another. The records are written before launch as the sign-ins would
- * have left them; listing and switching ask nothing of OpenAI.
+ * ChatGPT account stored on this machine, mark the one in use and the one
+ * that needs a sign-in, switch to another, and show under each account what
+ * its replies said of its quota. The records are written before launch as
+ * the sign-ins would have left them; listing and switching ask nothing of
+ * OpenAI.
  */
 
 /** Two signed-in accounts and one signed out, keyed as the coordinator
@@ -50,7 +52,7 @@ function seedAccounts(dataRoot: string): string {
   return secrets;
 }
 
-test('lists every ChatGPT account and switches the one in use', async ({
+test("lists every ChatGPT account, switches the one in use, and shows each one's usage", async ({
   profile,
   launch,
 }) => {
@@ -65,18 +67,20 @@ test('lists every ChatGPT account and switches the one in use', async ({
   const row = (email: string) =>
     chatgpt.locator('.settings-row').filter({ hasText: email });
 
-  // With an account in use the plan pays; the one switch asks for the key.
-  await expect(
-    chatgpt.getByRole('switch', { name: 'Use an API key instead' }),
-  ).not.toBeChecked();
   await expect(row('alice@example.com')).toContainText('In use');
   await expect(row('bob@example.com')).toBeVisible();
-  await expect(row('carol@example.com')).toContainText('Signed out');
+  await expect(row('carol@example.com')).toContainText('Sign-in needed');
   await expect(
     row('carol@example.com').getByRole('button', {
       name: 'Sign in to carol@example.com again',
     }),
   ).toBeVisible();
+  // Signing out and removing are behind each account's menu.
+  await row('carol@example.com')
+    .getByRole('button', { name: 'More actions for carol@example.com' })
+    .click();
+  await expect(chatgpt.getByRole('menuitem', { name: 'Remove' })).toBeVisible();
+  await launched.page.keyboard.press('Escape');
 
   await row('bob@example.com')
     .getByRole('button', { name: 'Use bob@example.com' })
@@ -87,8 +91,85 @@ test('lists every ChatGPT account and switches the one in use', async ({
   expect(readFileSync(join(secrets, 'auth.chatgpt.active'), 'utf8')).toBe(
     'bbbb',
   );
+
+  // Presentation fixture only: a ChatGPT account's windows are learned from
+  // its replies' headers, and no request leaves this test, so the entries
+  // the usage page would carry are set on the section.
+  const section = settings.locator('subscription-section').first();
+  await section.evaluate((element) => {
+    const now = Date.now();
+    const hour = 3_600_000;
+    Object.assign(element, {
+      usage: [
+        {
+          plan: 'chatgpt-subscription',
+          account: 'aaaa',
+          at: now - 2 * hour,
+          windows: [
+            {
+              name: 'primary',
+              percentUsed: 83,
+              windowMinutes: 300,
+              resetAt: now + 3 * hour,
+            },
+            {
+              name: 'secondary',
+              percentUsed: 48,
+              windowMinutes: 10_080,
+              resetAt: now + 62 * hour,
+            },
+          ],
+        },
+        {
+          plan: 'chatgpt-subscription',
+          account: 'bbbb',
+          at: now - 60_000,
+          windows: [
+            {
+              name: 'primary',
+              percentUsed: 12,
+              windowMinutes: 300,
+              resetAt: now + 4 * hour,
+            },
+            {
+              name: 'secondary',
+              percentUsed: 30,
+              windowMinutes: 10_080,
+              resetAt: now + 100 * hour,
+            },
+          ],
+        },
+      ],
+    });
+  });
+  const account = (email: string) =>
+    chatgpt.locator('subscription-account-row').filter({ hasText: email });
+  await expect(
+    account('alice@example.com').locator('wa-progress-bar'),
+  ).toHaveCount(2);
+  await expect(account('alice@example.com')).toContainText('83% used');
+  await expect(
+    account('bob@example.com').locator('wa-progress-bar'),
+  ).toHaveCount(2);
+  await expect(
+    account('carol@example.com').locator('wa-progress-bar'),
+  ).toHaveCount(0);
+  // No hint from the menu the test opened stays on screen: focus leaves
+  // its trigger, and so does the pointer.
+  await chatgpt.getByRole('heading', { name: 'ChatGPT subscription' }).click();
+  await launched.page.mouse.move(0, 0);
   await launched.page.screenshot({
     path: test.info().outputPath('subscription-accounts.png'),
+    animations: 'disabled',
+  });
+  // The one switch names the other way to pay, and is off.
+  const routeSwitch = chatgpt.getByRole('switch', {
+    name: 'Use an API key instead',
+  });
+  await routeSwitch.scrollIntoViewIfNeeded();
+  await expect(routeSwitch).not.toBeChecked();
+  await launched.page.screenshot({
+    path: test.info().outputPath('subscription-accounts-switch.png'),
     animations: 'disabled',
   });
 });

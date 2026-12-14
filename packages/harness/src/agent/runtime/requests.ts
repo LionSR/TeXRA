@@ -75,9 +75,8 @@ type PolicyOwners = Effect.Success<typeof policyOwners>;
 
 /**
  * What a request asks, as the policy reads it: a guarded operation (which a
- * grant may answer, with what the call's `PreToolUse` hooks said), a
- * question only a person can answer, or a retry past the automatic
- * attempts (after a credential failure, or not).
+ * grant may answer, with what the call's `PreToolUse` hooks said), or a
+ * question only a person can answer.
  */
 type ApprovalAsk =
   | {
@@ -85,8 +84,7 @@ type ApprovalAsk =
       readonly granted: boolean;
       readonly hook: HookAnswer;
     }
-  | { readonly kind: 'question' }
-  | { readonly kind: 'retry'; readonly credentialFailure: boolean };
+  | { readonly kind: 'question' };
 
 /** The policy's answer: run unasked, show a person the prompt, or deny with
  *  the reason the request records. */
@@ -102,10 +100,8 @@ const deny = (reason: string): ApprovalDecision => ({
 
 /**
  * The one reading of the policy for a request, from what holds at request
- * time. A credential failure's retry can still be shown only by an `ask`
- * session with a prompt. `yolo` or a grant allows an operation no hook
- * routed to a person;
- * `yolo` answers no question or retry on a person's behalf. What is left
+ * time. `yolo` or a grant allows an operation no hook routed to a person;
+ * `yolo` answers no question on a person's behalf. What is left
  * needs a prompt, which a hook's `allow` answers.
  */
 export function decideApproval(input: {
@@ -114,18 +110,10 @@ export function decideApproval(input: {
   readonly ask: ApprovalAsk;
 }): ApprovalDecision {
   const { policy, canPresent, ask } = input;
-  if (ask.kind === 'retry' && ask.credentialFailure)
-    return policy === 'ask' && canPresent
-      ? 'present'
-      : deny('Retry skipped: credential exhausted or unauthorized.');
   if (policy === 'yolo' || (ask.kind === 'operation' && ask.granted)) {
     if (ask.kind === 'question')
       return deny(
         'User question requires human input; yolo mode cannot synthesize an answer.',
-      );
-    if (ask.kind === 'retry')
-      return deny(
-        'Retry skipped: explicit interactive approval is required after automatic attempts are exhausted.',
       );
     if (ask.hook !== 'ask') return 'allow';
   }
@@ -217,14 +205,13 @@ export const operationOf = (
       return payload.data.native ? 'trust' : 'call';
     case 'bash':
     case 'userQuestion':
-    case 'retry':
       return undefined;
   }
 };
 
 /** Who answers a request about `operation`, given what the call's hooks
- *  said: a person when a hook asked or there is no operation (a question or
- *  a retry), else the operation's grant or a person. */
+ *  said: a person when a hook asked or there is no operation (a question),
+ *  else the operation's grant or a person. */
 const answererOf = (
   operation: ApprovalOperation | undefined,
   hook: HookAnswer,
@@ -287,11 +274,6 @@ function answerFor(
         return operationAsk(owners.approvals, runId, answeredBy, hook);
       case 'userQuestion':
         return { kind: 'question' };
-      case 'retry':
-        return {
-          kind: 'retry',
-          credentialFailure: payload.data.credentialSwitch !== null,
-        };
     }
   })();
   const answer = policyAnswer(owners, runId, ask);

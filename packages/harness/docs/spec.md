@@ -54,9 +54,10 @@ its kind is its `type` column.
   records no rows (`shared/schemas/runHistoryEvent.ts#InvocationRefSchema`,
   `agent/runtime/run/modelCall.ts#callModel`).
 - **Attempt**: One try of an invocation, numbered from 1; `attempt` grows only
-  for a retry of the same invocation
+  for a retry of the same invocation, and is kept in memory: only a `response`
+  or an accepted operation records the attempt it came from
   (`shared/schemas/runHistoryEvent.ts#InvocationRefSchema`,
-  `shared/session/inFlight.ts#openedBy`).
+  `agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`).
 - **Step**: One model call as the loop prepares it: its offered tools and system
   text, recorded on `tools.offered` when they change
   (`agent/runtime/loop/step.ts#stepFor`).
@@ -248,7 +249,7 @@ selects only those kinds, and a row of any other kind is refused
 ### 3.1 Run history rows (private to the runtime)
 
 Read through the run history, by the store's usage projection, which sums the
-priced usage on `response`, `failed` and `context.edit` rows, and on a
+priced usage on `response` and `context.edit` rows, and on a
 model's `run.description`, into each run's spend
 (`controllers/session/projections.ts#pricedUsage`), and by
 the display reader, which selects the rows it shows something of and shows
@@ -264,8 +265,8 @@ may end a page at any row (`controllers/session/databaseLayer.ts#DISPLAY_PAGE_EN
 The private rows themselves are never sent to a renderer
 (`shared/schemas/sessionEvent.ts#isDisplayRow`).
 
-- `model.message` (folded: yes): One arm per invocation fact: `attempt`,
-  `accepted`, `cancelled`, `failed`, `response`, `handed-down`, `append` (`shared/schemas/runHistoryEvent.ts#ModelMessagePayloadSchema`).
+- `model.message` (folded: yes): One arm per invocation fact: `accepted`,
+  `retired`, `response`, `handed-down`, `append` (`shared/schemas/runHistoryEvent.ts#ModelMessagePayloadSchema`).
 - `context.edit` (folded: yes): Replaces messages `[from, to)` of the model's
   view; cause `compaction` (a summary), `edit` or `fork`
   (`shared/schemas/runHistoryEvent.ts#ContextEditPayloadSchema`). An `edit`
@@ -298,13 +299,10 @@ The private rows themselves are never sent to a renderer
 
 The `model.message` arms:
 
-- `attempt`: A billed request is about to leave; names its recorded request by
-  sha256 and its origin.
 - `accepted`: A background operation the provider accepted, with its admitted
-  deadline.
-- `cancelled`: A user stop the provider confirmed for an accepted operation.
-- `failed`: The attempt failed. Carries its error and the step after it
-  (`retry`, `unchain`, `ask`, `stop`).
+  deadline, the sha256 of the request that was sent and its origin.
+- `retired`: The accepted operation is not observed again: a user stop the
+  provider confirmed cancelled it, or observing it failed.
 - `response`: The completed turn, its dispatch facts per call, and its priced
   usage.
 - `handed-down`: The one call a script's run opens on; no model made it.
@@ -393,8 +391,9 @@ A run's history is written through its run cell, `RunCell.append`, which commits
 one batch per call (`agent/runtime/makeRunHistory.ts#'RunCell.commit'`). The loop's
 write points are normative:
 
-- **W1**, `model.message` `attempt`: for a turn, commits before the billed
-  request leaves the process
+- **W1**, `context.blob` rows of a turn's request context: commit before the
+  billed request leaves the process, and `model.message` `accepted` before an
+  accepted operation is observed
   (`agent/runtime/ModelInvoker.ts#'ModelInvoker.attempt'`).
 - **W2**, `model.message` `response`: commits before any tool call
   dispatches (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`;
@@ -410,18 +409,24 @@ write points are normative:
   request's wait keeps the position in force and writes `request.opened` instead
   (`agent/runtime/loop/runLoop.ts#positionRow`;
   `agent/storage/runLifecycle.ts#endIn`).
-- **W6**, `model.message` `failed`: for a turn, commits for every recorded
-  failure, naming the next move
-  (`agent/runtime/ModelInvoker.ts#'ModelInvoker.failed'`,
-  `#'ModelInvoker.invoke'`).
+- **W6**, `model.message` `retired`: commits when an accepted operation will
+  not be observed again
+  (`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`,
+  `agent/runtime/run/backgroundTurn.ts#observeBackground`).
 - **W7**, `request.opened` / `request.decided`: the opening commits before any
   wait; a decision commits once (`agent/runtime/requests.ts#openRequest`,
   `#decideRequest`).
 
-**W1.** The invoker MUST commit the attempt's rows, the blobs of its request
-context and the `attempt` row, before it streams or submits the request
+**W1.** The invoker MUST commit the blobs of an attempt's request context
+that the rows do not hold yet before it streams or submits the request, so
+the rows alone rebuild what was sent
 (`agent/runtime/ModelInvoker.ts#'ModelInvoker.attempt'`,
-`agent/runtime/run/recordedRequest.ts#attemptRows`). A call off the rows (a
+`agent/runtime/run/recordedRequest.ts#requestContext`). Background work the
+provider accepted MUST commit its `accepted` row, with the request's sha256 and
+origin, before it is observed
+(`agent/runtime/run/backgroundTurn.ts#submitAndObserve`). The attempt itself,
+its failure and the retries after it are not written: a resume sends the turn
+anew. A call off the rows (a
 compaction summary, a helper call) records no row, its attempts and failures
 included (`agent/runtime/run/modelCall.ts#'modelCall.attempt'`); a summary's
 usage rides the `context.edit` that lands it
@@ -498,25 +503,20 @@ took as work since its last end; until its first end also its parent,
 unless the parent's call awaits it; and after that its parent when no run
 asked (`shared/session/runRowReads.ts#reportRecipients`).
 
-**W6.** Every failed attempt of a turn that reaches failure recording MUST
-commit a `failed` row whose `next` is the move after it; a call off the rows
-records none (`agent/runtime/run/modelCall.ts#callModel`)
-(`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`, `#recordFailure`). A
-`failed` row that asks MUST be
-preceded, in its batch, by the `request.opened` of its retry request, which
-opens at the one request door with the `failed` row beside it
-(`agent/runtime/ModelInvoker.ts#recordFailure`,
-`agent/runtime/requests.ts#openRequest`). A reader that skipped that request
-(an earlier build's, section 2.4) reads the `failed` row as a resend: resuming
-is the person's word to go on
-(`shared/session/turnRowHandlers.ts#A request the reader skipped`).
+**W6.** An accepted operation MUST be retired by a `retired` row when a user
+stop's cancel is confirmed or when observing it fails, so a resume submits the
+turn anew instead of observing work that is gone
+(`agent/runtime/run/backgroundTurn.ts#observeBackground`,
+`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`). A `retired` row that
+names another operation changes nothing
+(`shared/session/turnRowHandlers.ts#retired`).
 
 ## 5. The fold
 
 ### 5.1 `RunState`
 
 `RunState` is what the loop continues from: the position, the run's facts, the
-canonical message history, the open invocation, the pending response, the
+canonical message history, the accepted operation, the pending response, the
 requests, and the offered tools and contents. It has no schema and is never
 persisted (`shared/session/runState.ts#RunState`).
 
@@ -599,56 +599,38 @@ be refused when the run already exists
 
 ## 6. Retry
 
-A turn's model call MUST go through one loop over its rows,
-`ModelInvoker.invoke` (`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`).
-Its next move is `nextAttempt(invocation, requests, activatedAt)`, read off the
-invocation's rows before every move (`shared/session/inFlight.ts#nextAttempt`). A call off the rows (a compaction
-summary, a helper call) is the other loop, `callModel`
-(`agent/runtime/run/modelCall.ts#callModel`): `Effect.retry` while llm says the
-same request can succeed, under the same gate, with no row and no person:
+A turn's model call MUST go through one loop, `ModelInvoker.invoke`
+(`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`), which keeps the
+turn's attempts and their failures in memory, as Codex and opencode keep them.
+A call off the rows (a compaction summary, a helper call) is the other loop,
+`callModel` (`agent/runtime/run/modelCall.ts#callModel`): `Effect.retry` while
+llm says the same request can succeed, under the same gate, with no row and no
+person.
 
-| Rows show                                                       | Move                                        |
-| --------------------------------------------------------------- | ------------------------------------------- |
-| no open invocation                                              | send attempt 1                              |
-| open attempt, no outcome, an accepted operation                 | observe it; never resubmit                  |
-| open attempt, no outcome, otherwise                             | send the next attempt                       |
-| `failed` with `retry` or `unchain`                              | send the next attempt                       |
-| `failed` with `stop`                                            | end the invocation failed                   |
-| `failed` with `ask`, request undecided                          | wait for the decision                       |
-| `failed` with `ask`, decided `retry`                            | rebind on the chosen credentials, then send |
-| `failed` with `ask`, decided `deny`                             | end the invocation failed                   |
-| `failed` with `ask`, cancelled before the run's last activation | send the next attempt                       |
-| `failed` with `ask`, cancelled since                            | end the invocation cancelled                |
+| The turn holds                       | Move                                         |
+| ------------------------------------ | -------------------------------------------- |
+| no accepted operation                | send the next attempt                        |
+| an accepted operation                | observe it; never resubmit                   |
+| a failure, `retry` or `unchain` next | wait the resend delay, send the next attempt |
+| a failure, `stop` next               | end the turn failed, with that failure       |
 
-A resume restarts the turn's request from the last outcome its rows recorded.
-An attempt no row saw end, because the process died or its run was stopped
-while it ran, counts as not made: it is sent again and spends no retry. A
-retry request an earlier lifecycle left cancelled (by its run's end, by the
-activation that found it open, or by a person's cancel, which ended that
-lifecycle) is not asked again: resuming the run is the person's word to go on,
-so the request is sent.
-
-The move a `failed` row records is decided once, by `failedNext`
-(`shared/session/inFlight.ts#failedNext`):
+What follows a failure is decided once, in the loop
+(`agent/runtime/ModelInvoker.ts#StepAfterFailure`):
 
 - A `continuation-gone` failure of an attempt that sent a continuation answers
-  `unchain`, once per invocation (`shared/session/inFlight.ts#failedNext`,
-  `agent/runtime/ModelInvoker.ts#recordFailure`).
-- A retryable failure answers `retry` while the invocation's earlier recorded
-  failures, `unchain` ones excluded, are fewer than the budget
-  (`shared/session/inFlight.ts#failuresBefore`, `#spentRetries`,
-  `#failedNext`). Every recorded failure counts, whichever move followed it: one
-  that a person's retry allowed spends the budget as an automatic resend does.
-  An attempt with no recorded outcome counts as not made and spends nothing.
-  For a turn's invocation the budget is counted from rows, so a resume keeps
-  the failures its rows recorded. A call off the rows counts
-  its resends in memory (`agent/runtime/run/modelCall.ts#callModel`): a
-  compaction cut short is made anew, with a fresh budget.
-- Past the budget, a failure a person may retry answers `ask` under a fresh
-  request id; where nobody can be asked, `stop`
-  (`shared/session/inFlight.ts#failedNext`).
-- A failed observation of an accepted operation never resubmits it automatically
-  (`agent/runtime/ModelInvoker.ts#recordFailure`).
+  `unchain`, once per turn: the next attempt sends the full transcript.
+- A retryable failure answers `retry` while the turn's earlier failures,
+  `unchain` ones excluded, are fewer than the budget.
+- Anything else answers `stop`. A failed observation of an accepted operation
+  always stops: the work it watched was billed, so it is retired, never
+  resubmitted unasked.
+
+The failure that ends a turn is logged, reported with any usage the provider
+billed for it (`agent/runtime/ModelInvoker.ts#noteFailure`), and carried by the
+turn's outcome to the loop, which compacts after an overflow or ends the turn
+(`agent/runtime/loop/runLoop.ts#runTurn`). Nothing of it is written to the
+run: a resume, or the person's next message, sends the turn anew with a fresh
+budget. A request in flight when the process died is sent again, uncounted.
 
 Every automatic send MUST run under the process's `ModelRetryGate`
 (`agent/runtime/ModelRetryGate.ts#RouteRetries`,
@@ -668,15 +650,12 @@ less than the provider's `retryAfterMs`); the probe's end opens the route
 unless it failed the same way, and a success admitted while the route was
 healthy ends the failure count
 (`agent/runtime/ModelRetryGate.ts#through`, `#recordExit`). Before a `retry` or
-`unchain` that follows a recorded failure the loop pauses as long as the
-provider asked (`retryAfterMs`), else 1,000 ms, and not at all after a failure
-llm scoped to a route, which the gate cools and waits out
-(`agent/runtime/ModelRetryGate.ts#resendDelayMs`); a resend after a crash, of
-an attempt no row recorded an outcome for, goes out without it.
+`unchain` the loop pauses as long as the provider asked (`retryAfterMs`), else
+1,000 ms, and not at all after a failure llm scoped to a route, which the gate
+cools and waits out (`agent/runtime/ModelRetryGate.ts#resendDelayMs`).
 
-An attempt whose outcome no row recorded and which holds an accepted operation
-MUST be observed and MUST NOT be resubmitted; one that holds none is sent again
-(`shared/session/inFlight.ts#nextAttempt`).
+An accepted operation a resume finds MUST be observed and MUST NOT be
+resubmitted (`agent/runtime/ModelInvoker.ts#'ModelInvoker.observeAccepted'`).
 
 A subscription session's token is llm's to renew, inside the request: the
 binding hands the transport the session's token
@@ -888,7 +867,7 @@ I1 is equality with a clean run because the suite's validation model is
 deterministic. Against a live model, a resent attempt (section 6) may answer
 differently; what recovery preserves is every committed row; it reaches a
 terminal outcome once the provider answers or a person decides each request the
-run opens, such as a retry request past the automatic budget. The suite also
+run opens. The suite also
 asserts that a request a crash left pending is cancelled when the run is next
 activated; that a crash between the answer and the body honours the answer; and
 that a crash inside one publisher job leaves neither half on disk (`src/test-kernel/support/crashConformance.ts#violations`,
@@ -896,11 +875,12 @@ that a crash inside one publisher job leaves neither half on disk (`src/test-ker
 
 What survives at each commit point follows from sections 2 to 8:
 
-- `attempt`: The attempt has no outcome: it is sent again (section 6). A
-  summary's attempt is not resumed: the summary starts a new invocation
-  (section 6).
+- **the request context, no response**: The turn has no outcome: it is sent
+  again with a fresh budget (section 6). A summary is not resumed: it starts a
+  new invocation (section 6).
 - `accepted`: The operation is observed under its recorded deadline, not
-  resubmitted (`shared/session/inFlight.ts#nextAttempt`).
+  resubmitted (`agent/runtime/ModelInvoker.ts#'ModelInvoker.observeAccepted'`);
+  after `retired`, the turn is sent anew.
 - `response`: The response is reused; no new invocation is made for it
   (`agent/runtime/loop/runLoop.ts#runTurn`).
 - **a call's requests, no intent**: The call runs and asks again; the request
@@ -959,8 +939,7 @@ its title.
 - **5 fold**:
   `packages/harness/test/shared/session/runHistory.vitest.ts#'holds the batch contract: a mismatched delivery dies, a loose-keyed attachment is accepted'`
 - **6 retry**:
-  `packages/harness/test/agent/runtime/RetryState.vitest.ts#'admits a manual retry through a durable approval'`,
-  `#'stops automatic attempts at the configured limit'`;
+  `packages/harness/test/agent/runtime/RetryState.vitest.ts#'stops automatic attempts at the configured limit'`;
   `packages/harness/test/agent/runtime/ModelRetryGate.vitest.ts#'admits one recovery probe and releases siblings after success'`
 - **7 one process per store**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'closes a run tree with its dependents and collects it'`,
@@ -996,8 +975,8 @@ its title.
   "SDK and typed-RPC deferral (D11)").
 - **No exactly-once external effects.** The protocol promises one settlement per
   call, not one execution of an arbitrary external effect (section 9).
-- **No once-only billing.** A resume sends again an attempt whose outcome no
-  row recorded (`shared/session/inFlight.ts#nextAttempt`); the
+- **No once-only billing.** A resume sends again a turn whose outcome no
+  row recorded (`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`); the
   earlier attempt may have been billed. The suite asserts at most one committed
   response per invocation (I3), not one billing.
 
