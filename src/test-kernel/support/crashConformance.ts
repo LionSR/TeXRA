@@ -675,9 +675,9 @@ function violations(
     (run) =>
       !endedUnknown.has(run) &&
       answers(final, run).length !==
-      final.filter(
-        (row) => row.run === run && row.type === 'response.finalized',
-      ).length,
+        final.filter(
+          (row) => row.run === run && row.type === 'response.finalized',
+        ).length,
   );
   const expectedFields = new Map(Object.entries(expected));
   return [

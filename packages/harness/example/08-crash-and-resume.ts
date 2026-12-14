@@ -204,12 +204,14 @@ const resumeProgram = Effect.gen(function* () {
   const conversation = yield* session.records(runId).readConversation;
   // The first script's result says its outcome is unknown; the second's
   // carries its return.
-  const scriptResults = conversation.filter(
-    (node, index) =>
-      node.kind === 'tool-result' &&
-      conversation[index - 1]?.kind === 'tool-call' &&
-      conversation[index - 1]?.name === 'script',
-  );
+  const scriptResults = conversation.flatMap((node, index) => {
+    const call = conversation[index - 1];
+    return node.kind === 'tool-result' &&
+      call?.kind === 'tool-call' &&
+      call.name === 'script'
+      ? [node]
+      : [];
+  });
   const [later] = scriptReturnsOf(conversation) as [
     { verdict: string; edition: string } | undefined,
   ];
@@ -220,8 +222,7 @@ const resumeProgram = Effect.gen(function* () {
     children.length !== 2 ||
     !children.some((run) => run.id === firstChild) ||
     scriptResults.length !== 2 ||
-    cutShort?.kind !== 'tool-result' ||
-    !cutShort.text.includes('outcome is unknown') ||
+    cutShort?.text.includes('outcome is unknown') !== true ||
     later?.verdict !== 'bound-ok' ||
     later.edition !== 'second'
   )
