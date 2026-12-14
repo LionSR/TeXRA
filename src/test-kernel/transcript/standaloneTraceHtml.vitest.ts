@@ -7,8 +7,7 @@ import {
   type TraceDocument,
   TraceDocumentSchema,
 } from '@texra-ai/worldline/schemas';
-import { DisplayRowSchema } from '@texra-ai/worldline/transcript';
-import { LOG_LEVELS } from '@shared/schemas';
+import { DisplayRowSchema, LOG_LEVELS } from '@shared/schemas';
 import { injectStandaloneTrace } from '@texra/controllers/export/standaloneTraceHtml';
 
 const RUN_ID = Schema.decodeSync(RunIdSchema)('ab0001');

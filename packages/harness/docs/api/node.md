@@ -959,20 +959,6 @@ function whichOnExtendedPath(
 const withCommandDirs: <T extends NodeJS.ProcessEnv>(env: T) => Effect<T, never, never>
 ```
 
-## withExtendedPath
-
-Return a copy of `env` whose PATH is {@link extendEnvPath}'s, written under
-the key the environment already uses. Windows spells it `Path`, and a
-plain object copied out of `process.env` is case-sensitive, so writing
-`PATH` beside it would hand a child two spellings of one variable.
-
-```ts
-function withExtendedPath<T extends NodeJS.ProcessEnv>(
-  env: T,
-  appDirs: readonly string[],
-): T
-```
-
 ## workspaceRelativePath
 
 The workspace-relative form of `filePath`, symlink-aware. A path outside

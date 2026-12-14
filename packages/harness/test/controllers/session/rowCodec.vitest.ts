@@ -1,9 +1,9 @@
 import { Result, Schema } from 'effect';
 import { expect, it } from 'vitest';
 
-import { factName, RunIdSchema } from '@texra-ai/worldline/schemas';
+import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { decodeRow, encodeDraft } from '@controllers/session/rowCodec';
-import { ROW_KINDS } from '@shared/schemas';
+import { factName, ROW_KINDS } from '@shared/schemas';
 import type { FactKinds } from '@tools/plugins';
 
 /** A stored `example/<kind>` fact of `version`, read over `factKinds`. */
