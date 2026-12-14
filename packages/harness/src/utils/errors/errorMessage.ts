@@ -56,6 +56,9 @@ const restatesItsCause = (node: unknown): boolean =>
  * `AggregateError`'s members), each once, joined with `: `. A wrapper
  * whose sentence already embeds its cause's message adds nothing, and a
  * wrapper with a fixed sentence no longer hides the failure under it.
+ * An error that carries no words at all (an `HttpBodyError` has a reason
+ * and a cause but no message) reads as its tag or name, so the answer is
+ * never empty.
  */
 export function toErrorMessage(err: unknown): string {
   const nodes = causeChain(err);
@@ -66,6 +69,7 @@ export function toErrorMessage(err: unknown): string {
     .filter((message) => message.trim() !== '');
   // A message another one embeds adds nothing; of two equal ones the first
   // stays. Judged against the whole chain, so what is kept is final.
+  if (messages.length === 0) return nameOf(nodes[0]);
   const parts = messages.filter(
     (message, i) =>
       !messages.some(
@@ -82,6 +86,13 @@ export function toErrorMessage(err: unknown): string {
     .join(': ');
 }
 
+/** What a wordless error is called: its tag, its class name, or itself. */
+function nameOf(node: unknown): string {
+  if (Predicate.hasProperty(node, '_tag') && typeof node._tag === 'string')
+    return node._tag;
+  return node instanceof Error ? node.name : String(node);
+}
+
 const MAX_ERROR_LENGTH = 500;
 
 /** Format an error with a prefix for logging or user messages. */
@@ -95,21 +106,4 @@ export function formatError(prefix: string, err: unknown): string {
 export function ensureError(err: unknown): Error {
   const raised = raisedBy(err);
   return raised instanceof Error ? raised : new Error(toErrorMessage(raised));
-}
-
-/**
- * Extract error message from Error objects or strings.
- * Returns `undefined` if the value is neither an Error nor a non-empty string.
- *
- * Use this when you need optional extraction. For a guaranteed string, use
- * {@link toErrorMessage}.
- */
-export function extractErrorMessage(err: unknown): string | undefined {
-  if (err instanceof Error && err.message.trim() !== '') {
-    return err.message.trim();
-  }
-  if (typeof err === 'string' && err.trim() !== '') {
-    return err.trim();
-  }
-  return undefined;
 }

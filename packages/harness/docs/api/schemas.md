@@ -638,18 +638,6 @@ One node of a run's conversation as an export reads it.
 const ExportNodeSchema: Union<readonly [Struct<{ readonly kind: Literal<"user-message">; readonly parts: $Array<Union<readonly [Struct<{ readonly text: String; readonly type: Literal<"text">; }>, Struct<{ readonly attachmentType: Literals<readonly ["image", "document"]>; readonly type: Literal<"attachment">; }>]>>; }>, Struct<{ readonly kind: Literal<"assistant-text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"thinking">; readonly text: String; }>, Struct<{ readonly input: Unknown; readonly kind: Literal<"tool-call">; readonly name: String; }>, Struct<{ readonly kind: Literal<"tool-result">; readonly text: String; readonly value: optional<Codec<Json, Json, never, never>>; }>, Struct<{ readonly kind: Literal<"web-search">; readonly query: String; }>]>
 ```
 
-## extractErrorMessage
-
-Extract error message from Error objects or strings.
-Returns `undefined` if the value is neither an Error nor a non-empty string.
-
-Use this when you need optional extraction. For a guaranteed string, use
-{@link toErrorMessage}.
-
-```ts
-function extractErrorMessage(err: unknown): string | undefined
-```
-
 ## FACT_SEPARATOR
 
 What stands between two facts printed on one line, in every host.
@@ -2668,6 +2656,9 @@ error's own message, then the messages down its `cause` chain (and an
 `AggregateError`'s members), each once, joined with `: `. A wrapper
 whose sentence already embeds its cause's message adds nothing, and a
 wrapper with a fixed sentence no longer hides the failure under it.
+An error that carries no words at all (an `HttpBodyError` has a reason
+and a cause but no message) reads as its tag or name, so the answer is
+never empty.
 
 ```ts
 function toErrorMessage(err: unknown): string
