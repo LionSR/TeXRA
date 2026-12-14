@@ -756,8 +756,8 @@ interface ModelConfig {
 ## ModelError
 
 Typed provider failure. Fiber interruption remains outside this channel.
-`retryable` and `scope` default from the kind and status; the binding that
-read the vendor's reply states them where the reply says more. The local
+`retryable` defaults from the kind and status; the binding that read the
+vendor's reply states it where the reply says more. The local
 `cause` rides as `Error.cause`, outside the wire fields.
 
 ```ts

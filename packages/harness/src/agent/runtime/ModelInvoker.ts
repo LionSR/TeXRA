@@ -1,7 +1,7 @@
 /**
  * The one service that touches the llm `Model` for a run: `invoke`, a turn
- * on the run's rows, and `call`, a compaction summary on the same binding,
- * gate and pricing that writes no row (its usage rides the edit its caller
+ * on the run's rows, and `call`, a compaction summary on the same binding
+ * and pricing that writes no row (its usage rides the edit its caller
  * lands).
  */
 
@@ -131,8 +131,8 @@ export class ModelInvoker extends Context.Service<
      * One turn. It answers with the turn's `response`, already committed
      * with its dispatch facts and priced usage before any tool runs, or
      * with `failed`, its error and the run's state once no attempt follows.
-     * A failed attempt is resent automatically under the process's
-     * backoff while the turn's budget lasts, then the turn ends;
+     * A failed attempt is resent automatically, under a backoff the turn
+     * counts for itself, while its budget lasts, then the turn ends;
      * the attempts and their failures are kept in memory, as Codex and
      * opencode keep them, so a resume sends the turn anew. An accepted
      * background operation is the one part the rows hold: a resume observes
