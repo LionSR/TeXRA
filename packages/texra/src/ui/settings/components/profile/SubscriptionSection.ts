@@ -167,7 +167,7 @@ export class SubscriptionSection extends TexraSignalElement {
             }
           </div>
           ${
-            accounts.length === 0
+            active === undefined
               ? nothing
               : renderSettingsToggleRow({
                   label: ACCOUNT_LIST.useKeyLabel,

@@ -138,16 +138,12 @@ export interface SubscriptionProvider {
   /**
    * The sign-out program, the mirror of `signIn`: `account` signed out (it
    * stays listed, to sign in to again), and when no other account of the
-   * provider is signed in to take over, the provider's subscription
-   * preference turned off, so its models stop routing to an account that is
-   * gone; `modelAccessChanged` is announced however the sign-out ends. A
-   * host runs it at its own edge; a failure is the provider's own auth error
-   * or the secret store's rejection. A preference write that fails after the
-   * sign-out succeeded is reported in the result, since the account is
-   * already signed out.
+   * provider is signed in to take over, no account in use, so its models
+   * stop routing to the plan; `modelAccessChanged` is announced however
+   * the sign-out ends. A host runs it at its own edge; a failure is the
+   * provider's own auth error or the secret store's rejection.
    */
   signOut(
-    stores: SettingsStores,
     account: string,
   ): Effect.Effect<
     SubscriptionSignOutResult,
@@ -181,10 +177,9 @@ export interface SubscriptionProvider {
     SubscriptionFailure,
     SubscriptionAccounts
   >;
-  isPreferSubscription(stores: SettingsStores): boolean;
   /**
    * Persist the preference and announce `modelAccessChanged`, as a sign-in
-   * and a sign-out do for the preference they write. An `Effect`, like
+   * does for the preference it writes. An `Effect`, like
    * every other write of a catalog-backed setting, so a host runs it at its own
    * edge and owns the failure.
    */
@@ -194,13 +189,11 @@ export interface SubscriptionProvider {
   ): Effect.Effect<void, ConfigWriteFailed | Error, AppSignals>;
 }
 
-/** What a sign-out reports: the account signed out, the one that took
- *  over, or else why the provider's subscription preference could not be
- *  turned off, when it could not. */
+/** What a sign-out reports: the account signed out and the one that took
+ *  over, when one did. */
 interface SubscriptionSignOutResult {
   readonly account: string;
   readonly nowUsing?: string;
-  readonly preferenceError?: string;
 }
 
 /** The account a provider's session is held in, named by its route. */
@@ -297,7 +290,6 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   });
 
   const signOut = Effect.fn(`subscriptionProviders.${id}.signOut`)(function* (
-    stores: SettingsStores,
     key: string,
   ) {
     const coordinator = yield* account;
@@ -310,27 +302,18 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
       account: signedOut ? subscriptionAccountLabel(id, signedOut) : label,
     };
     // Another account took over: the plan keeps paying for the models.
-    if (active?.signedIn)
-      return { ...result, nowUsing: subscriptionAccountLabel(id, active) };
-    return yield* SubscriptionPreference.set(id, stores, false).pipe(
-      Effect.match({
-        onFailure: (error) => ({
-          ...result,
-          preferenceError: toErrorMessage(error),
-        }),
-        onSuccess: () => result,
-      }),
-    );
+    // With none, no account is in use and the plan is off.
+    return active?.signedIn
+      ? { ...result, nowUsing: subscriptionAccountLabel(id, active) }
+      : result;
   });
 
   return Object.freeze({
     id,
-    isPreferSubscription: (stores: SettingsStores) =>
-      SubscriptionPreference.get(id, stores),
     setPreferSubscription: setPreference,
     signIn,
-    signOut: (stores: SettingsStores, key: string) =>
-      signOut(stores, key).pipe(
+    signOut: (key: string) =>
+      signOut(key).pipe(
         // The local tokens are dropped even when ending the session at the
         // provider fails, so the change is announced however it ends.
         Effect.ensuring(emitAppSignal('modelAccessChanged', undefined)),
@@ -382,19 +365,13 @@ export function subscriptionProvider(
 
 /**
  * What a finished sign-out reports, in the words every surface uses: that
- * the account is signed out, then which account took over, or what became
- * of the plan's switch. `preferenceFailed` marks the second sentence as a
- * failure: the account is signed out and its switch could not be turned
- * off.
+ * the account is signed out, then which account took over, or that the plan
+ * no longer pays for its models.
  */
 export function signOutReport(
   providerId: SubscriptionProviderId,
   result: SubscriptionSignOutResult,
-): {
-  readonly signedOut: string;
-  readonly preference: string;
-  readonly preferenceFailed: boolean;
-} {
+): { readonly signedOut: string; readonly preference: string } {
   const { label, subscriptionLabel, modelFamily } =
     SUBSCRIPTION_AUTH_COPY[providerId];
   return {
@@ -402,13 +379,7 @@ export function signOutReport(
     preference:
       result.nowUsing !== undefined
         ? ACCOUNT_OUTCOME.nowUsing(subscriptionLabel, result.nowUsing)
-        : result.preferenceError === undefined
-          ? ACCOUNT_OUTCOME.planDisabled(subscriptionLabel, modelFamily)
-          : ACCOUNT_OUTCOME.subscriptionNotDisabled(
-              label,
-              result.preferenceError,
-            ),
-    preferenceFailed: result.preferenceError !== undefined,
+        : ACCOUNT_OUTCOME.planDisabled(subscriptionLabel, modelFamily),
   };
 }
 
@@ -455,7 +426,7 @@ export function subscriptionAuthStatus(
   return Effect.map(provider.getStatus(), (status) => ({
     accounts: status.accounts,
     ...(status.active && { active: status.active }),
-    preferSubscription: provider.isPreferSubscription(stores),
+    preferSubscription: SubscriptionPreference.get(providerId, stores),
   }));
 }
 

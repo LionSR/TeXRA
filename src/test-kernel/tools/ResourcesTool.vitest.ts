@@ -182,7 +182,7 @@ describe(
                   JSON.stringify({ signedOut: true }),
                 );
                 yield* secrets.set('auth.chatgpt.active', 'k1');
-                // As its sign-out left the preference: the key pays now.
+                // The plan is turned off, so the key pays for the run.
                 yield* Settings.set(
                   roots,
                   CHATGPT_PREFER_SUBSCRIPTION_SETTING,

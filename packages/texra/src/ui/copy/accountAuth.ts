@@ -178,12 +178,6 @@ export const ACCOUNT_OUTCOME = Object.freeze({
    *  subscription", "Kimi Code subscription"), by a sign-out or by hand. */
   planDisabled: (planName: string, modelFamily: string): string =>
     `${planName} disabled for ${modelFamily}.`,
-  /** A sign-out that could not turn the subscription off afterwards. */
-  subscriptionNotDisabled: (
-    providerDisplayName: string,
-    reason: string,
-  ): string =>
-    `${providerDisplayName} subscription could not be disabled: ${reason}`,
   signedOut: (providerDisplayName: string): string =>
     `Signed out of ${providerDisplayName}.`,
   signedOutOf: (providerDisplayName: string, accountLabel: string): string =>

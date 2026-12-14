@@ -178,13 +178,12 @@ export function defineSubscriptionAuthCommand(
     description: `${copy.signOutLabel}: the account in use, or the one named`,
     config: { account: accountArgument.pipe(Argument.optional) },
     run: Effect.fn('subscriptionAuthCommand.run')(function* (_, input) {
-      const services = yield* cliPlatform;
       const name = Option.getOrUndefined(input.account);
       const target =
         name === undefined ? undefined : yield* resolveAccount(name);
       if (typeof target === 'number') return target;
       const signOutResult = yield* withCliAuthError(
-        signOutCliSubscription(services.roots, options.providerId, target?.key),
+        signOutCliSubscription(options.providerId, target?.key),
       );
       if (!signOutResult.ok) return CliExitCode.ModelOrNetworkError;
       const update = signOutResult.value;
@@ -199,12 +198,7 @@ export function defineSubscriptionAuthCommand(
       }
       const payload = {
         authenticated: update.nowUsing !== undefined,
-        ...(update.nowUsing !== undefined
-          ? { nowUsing: update.nowUsing }
-          : { preferSubscription: update.preferenceError ? null : false }),
-        ...(update.preferenceError
-          ? { preferenceError: update.preferenceError }
-          : {}),
+        ...(update.nowUsing !== undefined && { nowUsing: update.nowUsing }),
       };
       const report = signOutReport(options.providerId, update);
       yield* emitCliResult({
