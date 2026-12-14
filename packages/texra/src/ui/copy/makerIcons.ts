@@ -1,7 +1,11 @@
 // Local imports
+import type { ApiKeyProviderId, ModelProvider } from '@texra-ai/llm';
 import type { IconName } from '@ui/wa/iconNames';
 
-const MAKER_ICON: Readonly<Record<string, IconName>> = Object.freeze({
+/** A provider by its id, whichever catalog names it. */
+type Provider = `${ModelProvider}` | ApiKeyProviderId;
+
+const MAKER_ICON: Partial<Record<Provider, IconName>> = Object.freeze({
   anthropic: 'brand-claude',
   copilot: 'brand-copilot',
   dashscope: 'brand-qwen',
@@ -19,5 +23,5 @@ const MAKER_ICON: Readonly<Record<string, IconName>> = Object.freeze({
 
 /** The mark of the company behind a model provider, for a task's row and a
  *  plan's usage meter. A provider with no mark of its own (`others`) has none. */
-export const makerIcon = (provider: string): IconName | undefined =>
-  Object.hasOwn(MAKER_ICON, provider) ? MAKER_ICON[provider] : undefined;
+export const makerIcon = (provider: Provider): IconName | undefined =>
+  MAKER_ICON[provider];
