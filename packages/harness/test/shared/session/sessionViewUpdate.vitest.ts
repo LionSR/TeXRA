@@ -279,7 +279,7 @@ const TURN_ROWS: readonly RunHistoryRow[] = [
   {
     type: 'run.position',
     payload: {
-      at: 'turn.end',
+      at: 'waiting',
       turn: 1,
     },
   },

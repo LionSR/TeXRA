@@ -7,16 +7,16 @@
  *
  * The write points, in order: the opening batch of a fresh run (its message
  * and input, its `run.config` binding, `turn.ready`); `turn.begin`; per round
- * the invoker's `attempt` / `response` rows; per barrier call
- * its `tool.intent`; per finished call its `tool.result` with its card; the
- * delivering `append` with the complete tool group; a follow-up consumed at a
- * request or a nudge, each an `append`; `turn.end` and `waiting`; the
- * follow-up consumption; and the `run.end` at every exit that ends the
- * run. Every branch reads the run state: a run `waiting` re-enters the wait (a
- * batch consumed at `turn.ready` runs its turn), an unanswered open attempt
- * invokes again under its gate, a pending response dispatches what is
- * unfinished, a committed text response runs its policy, and a run whose turn
- * ended (`turn.end`) launched again waits for its input.
+ * the invoker's `response` row (and, for background work, its `accepted`);
+ * per barrier call its `tool.intent`; per finished call its `tool.result`
+ * with its card; the delivering `append` with the complete tool group; a
+ * follow-up consumed at a request or a nudge, each an `append`; `waiting` at
+ * the turn's end, with the follow-up consumption; and the `run.end` at every
+ * exit that ends the run. Every branch reads the run state: a run `waiting`
+ * re-enters the wait (a batch consumed at `turn.ready` runs its turn), an
+ * accepted background operation is observed again, a pending response
+ * dispatches what is unfinished, and a committed text response runs its
+ * policy.
  *
  * A run opened on a script (`AgentConfig.script`: a background script, a
  * plugin's program) opens on that one call, handed down in its opening batch
@@ -448,10 +448,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     lastError = null;
     let state = yield* cell.current;
     // A turn begins at a finished boundary; a resumed one where its rows left.
-    const begins =
-      state.at === 'turn.ready' ||
-      state.at === 'waiting' ||
-      state.at === 'turn.end';
+    const begins = state.at === 'turn.ready' || state.at === 'waiting';
     if (begins) {
       state = yield* cell.append([
         positionRow(runId, { ...state, turn: state.turn + 1 }, 'turn.begin'),
@@ -557,7 +554,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     let blocked = false;
     for (;;) {
       let state = yield* cell.current;
-      const waiting = state.at === 'waiting' || state.at === 'turn.end';
+      const waiting = state.at === 'waiting';
       const afterError = lastError !== null;
       if (waiting) {
         if (state.handedDown !== null) return completeTurn(state);
@@ -613,10 +610,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       const goesOn =
         !run.toolPolicy.stopAfterCycle &&
         turn.outcome === RUN_OUTCOME.COMPLETED;
-      const ending = [
-        positionRow(runId, state, 'turn.end'),
-        positionRow(runId, state, 'waiting'),
-      ];
+      const ending = [positionRow(runId, state, 'waiting')];
       const next =
         block ?? (goesOn ? (yield* followUps.reader.read).batch('turn') : null);
       const pin =
