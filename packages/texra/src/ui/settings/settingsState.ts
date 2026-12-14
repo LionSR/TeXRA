@@ -23,7 +23,10 @@
 
 import type { SettingRow } from '@texra-ai/worldline/schemas';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
-import type { SettingsHostState } from '@texra/shared/settingsView/settingsViewMessages';
+import type {
+  SettingsHostState,
+  SettingsViewSnapshot,
+} from '@texra/shared/settingsView/settingsViewMessages';
 import type {
   SettingsSectionName,
   SettingsTabPanelName,
@@ -154,5 +157,5 @@ export const hostState = trackedSignal<Partial<SettingsHostState>>(() => ({}));
  * (`ackGeneration`).
  */
 export const settingsSnapshotRevisions = trackedSignal<
-  Readonly<Partial<Record<string, number>>>
+  Readonly<Partial<Record<SettingsViewSnapshot, number>>>
 >(() => ({}));
