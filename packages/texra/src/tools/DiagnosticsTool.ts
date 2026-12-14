@@ -6,7 +6,7 @@ import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
   CriticismConfidenceSchema,
   CriticismSeveritySchema,
-} from '@latex/criticismParser';
+} from '@texra/latex/criticismParser';
 
 // Local imports
 import {

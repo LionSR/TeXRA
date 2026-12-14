@@ -13,7 +13,7 @@ import { Sessions } from '@texra-ai/worldline';
 import { GlobalValues } from '@texra-ai/worldline/plugins';
 import { withProcessServices } from '@texra-ai/worldline/host';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { telemetryNoticeIfDue } from '@telemetry/telemetryNotice';
+import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import { reachBundledService } from '@texra/controllers/server/client';
 import {

@@ -8,7 +8,7 @@ import { describe, it as test } from 'vitest';
 import {
   isInLatexComment,
   readUncommentedLatex,
-} from '@latex/latexParsingUtils';
+} from '@texra/latex/latexParsingUtils';
 
 /** `tex` as the file's readers see it: its comments removed. */
 const uncommented = (tex: string) => {

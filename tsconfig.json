@@ -53,16 +53,6 @@
         "./packages/harness/src/logger/*.ts",
         "./packages/harness/src/logger/*/index.ts"
       ],
-      "@telemetry/*": [
-        "./packages/texra/src/telemetry/*",
-        "./packages/texra/src/telemetry/*.ts",
-        "./packages/texra/src/telemetry/*/index.ts"
-      ],
-      "@latex/*": [
-        "./packages/texra/src/latex/*",
-        "./packages/texra/src/latex/*.ts",
-        "./packages/texra/src/latex/*/index.ts"
-      ],
       "@commands/*": [
         "./packages/extension/src/commands/*",
         "./packages/extension/src/commands/*.ts",
@@ -77,11 +67,6 @@
         "./packages/harness/src/skills/*",
         "./packages/harness/src/skills/*.ts",
         "./packages/harness/src/skills/*/index.ts"
-      ],
-      "@housekeeping/*": [
-        "./packages/texra/src/housekeeping/*",
-        "./packages/texra/src/housekeeping/*.ts",
-        "./packages/texra/src/housekeeping/*/index.ts"
       ],
       "@progressView/*": [
         "./packages/extension/src/progressView/*",

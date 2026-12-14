@@ -5,8 +5,8 @@ import { describe, expect, vi } from 'vitest';
 import {
   cloneOverleafProject,
   type OverleafCloneWorkflowPorts,
-} from '@latex/overleafClone';
-import { type OverleafRemote } from '@latex/overleafProject';
+} from '@texra/latex/overleafClone';
+import { type OverleafRemote } from '@texra/latex/overleafProject';
 
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 

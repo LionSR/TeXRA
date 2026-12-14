@@ -1,5 +1,7 @@
 import { Effect } from 'effect';
 
+import type { CliContext } from '@cli/runtime/platform/cliContext';
+
 import {
   type AppSignals,
   type Secrets,
@@ -11,7 +13,6 @@ import {
   SUBSCRIPTION_AUTH_PROVIDERS,
 } from '@texra-ai/worldline/schemas';
 import {
-  resolveLoginTransport,
   signInCliSubscription,
   signOutCliSubscription,
 } from '@cli/runtime/models/subscriptionLogin';
@@ -43,18 +44,6 @@ const CHAT_LOGIN_USAGE = [
   '       /login status',
 ].join('\n');
 
-export function loginStartMessage(args: CliLoginSlashArgs): string {
-  const copy = SUBSCRIPTION_AUTH_COPY[args.target];
-  switch (args.transport) {
-    case 'device':
-      return copy.startingDevice;
-    case 'no-browser':
-      return copy.startingNoBrowser;
-    case 'auto':
-      return copy.startingBrowser;
-  }
-}
-
 /**
  * Subscription sign-in from the chat TUI, mirroring the sign-out in
  * `logoutLines` below: sign in with a copyable progress writer, which also
@@ -65,12 +54,14 @@ const loginToSubscription = Effect.fn('loginToSubscription')(function* (
   stores: SettingsStores,
   providerId: SubscriptionProviderId,
   transport: LoginTransport,
+  context: CliContext,
   output: SlashCommandOutput,
 ) {
   const account = yield* signInCliSubscription(
     stores,
     providerId,
     transport,
+    context,
     output.writeProgress,
   );
   output.appendOutcome(
@@ -104,9 +95,13 @@ export const loginWith = Effect.fn('loginWith')(function* (
   context: SlashCommandContext,
   output: SlashCommandOutput,
 ) {
-  const transport = resolveLoginTransport(context.cliContext, args.transport);
-  output.writeProgress(loginStartMessage({ target: args.target, transport }));
-  yield* loginToSubscription(context.stores, args.target, transport, output);
+  yield* loginToSubscription(
+    context.stores,
+    args.target,
+    args.transport,
+    context.cliContext,
+    output,
+  );
 });
 
 /**

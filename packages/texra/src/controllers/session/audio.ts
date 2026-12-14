@@ -58,14 +58,10 @@ class AudioRecorderError extends Schema.TaggedError<AudioRecorderError>()(
 ) {}
 
 /** The failure a foreign call carries back. A filesystem failure is worded
- *  by its errno text. */
+ *  by its errno text: the message drops a filesystem wrapper. */
 const recorderError = (cause: unknown): AudioRecorderError =>
   new AudioRecorderError({
-    message: normalizeProviderError(
-      cause instanceof PlatformError.PlatformError
-        ? (cause.reason.cause ?? cause)
-        : cause,
-    ).message,
+    message: normalizeProviderError(cause).message,
     cause,
   });
 

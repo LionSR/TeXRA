@@ -4,7 +4,7 @@ import { readNormalizedFile } from '@texra-ai/worldline/node';
 import { WorkspaceFs } from '@texra-ai/worldline/plugins';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
 import { listWorkspaceFiles } from '@texra/common/files/workspaceFileListing';
-import { isInLatexComment } from '@latex/latexParsingUtils';
+import { isInLatexComment } from '@texra/latex/latexParsingUtils';
 
 /**
  * Reveal the first input or context file of the workspace that defines

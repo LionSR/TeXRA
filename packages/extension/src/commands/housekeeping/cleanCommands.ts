@@ -13,7 +13,7 @@ import {
 import {
   findBuildDirectories,
   removeBuildDirectories,
-} from '@housekeeping/buildDirectories';
+} from '@texra/housekeeping/buildDirectories';
 
 const CHANNEL = 'cleanCommands';
 

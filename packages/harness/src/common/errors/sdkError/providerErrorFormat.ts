@@ -5,7 +5,7 @@ import {
   modelFailureMessage,
   type ProviderError,
 } from '@shared/schemas';
-import { extractErrorMessage } from '@utils/errors/errorMessage';
+import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import { RouteUnavailable } from '../agentErrors';
 import { findInCauseChain, isDiskFullError } from '../errorPredicates';
@@ -64,7 +64,7 @@ export function failureIn(
   return failure === undefined
     ? {
         kind: 'unexpected',
-        message: extractErrorMessage(err) ?? 'Provider request failed',
+        message: toErrorMessage(err),
       }
     : { kind: 'model', failure };
 }

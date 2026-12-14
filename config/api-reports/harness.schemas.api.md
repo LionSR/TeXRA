@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 288
+Exports: 287
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -66,7 +66,6 @@ Exports: 288
 - `escapeText` — `function escapeText: (s: string) => string`
 - `ExportNode` — `type ExportNode = typeof ExportNodeSchema.Type; ≡ { readonly input: unknown; readonly kind: "tool-call"; readonly name: string; } | { readonly kind: "assistant-text"; readonly text: string; } | { readonly kind: "thinking"; readonly text: string; } | { readonly kind: "tool-result"; readonly text: string; readonly value?: Json | undefined; } | { readonly kind: "user-message"; readonly parts: readonly ({ readonly attachmentType: MediaAttachmentKind; readonly type: "attachment"; } | { readonly text: string; readonly type: "text"; })[]; } | { readonly kind: "web-search"; readonly query: string; }`
 - `ExportNodeSchema` — `const ExportNodeSchema: Union<readonly [Struct<{ readonly kind: Literal<"user-message">; readonly parts: $Array<Union<readonly [Struct<{ readonly text: String; readonly type: Literal<"text">; }>, Struct<{ readonly attachmentType: Literals<readonly ["image", "document"]>; readonly type: Literal<"attachment">; }>]>>; }>, Struct<{ readonly kind: Literal<"assistant-text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"thinking">; readonly text: String; }>, Struct<{ readonly input: Unknown; readonly kind: Literal<"tool-call">; readonly name: String; }>, Struct<{ readonly kind: Literal<"tool-result">; readonly text: String; readonly value: optional<Codec<Json, Json, never, never>>; }>, Struct<{ readonly kind: Literal<"web-search">; readonly query: String; }>]>`
-- `extractErrorMessage` — `function extractErrorMessage: (err: unknown) => string | undefined`
 - `FACT_SEPARATOR` — `const FACT_SEPARATOR: " · "`
 - `factName` — `const factName: (fact: { readonly kind: string; readonly plugin: string; }) => FactName`
 - `FactName` — `type FactName = typeof FactNameSchema.Type; ≡ string & Brand<"FactName">`

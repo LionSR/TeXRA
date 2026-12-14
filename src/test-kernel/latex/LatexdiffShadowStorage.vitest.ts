@@ -6,7 +6,7 @@ import { Context, Effect, Layer, Scope, Semaphore } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { Settings } from '@texra-ai/worldline/plugins';
-import { latexdiff } from '@latex/latexdiff';
+import { latexdiff } from '@texra/latex/latexdiff';
 import { runLatexdiff } from '@texra/controllers/approval/latexPreview';
 import {
   LATEXDIFF_CHANGES_ONLY_SETTING,
