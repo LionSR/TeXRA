@@ -12,7 +12,7 @@ catalogs, route decisions, reasoning selection, turn cost, and `ModelError`.
 ### Key exports by role
 
 - **Turn contract**: [`Model`](#model) (`prepareTurn`, `streamTurn`),
-  [`TurnRequest`](#turnrequest) ([`TurnRequestSchema`](#turnrequestschema)),
+  [`TurnRequest`](#turnrequest),
   [`ResolvedTurn`](#resolvedturn), [`TurnEvent`](#turnevent),
   [`TurnResult`](#turnresult), and [`completedTurn`](#completedturn).
 - **Model & provider catalogs**: [`selectModel`](#selectmodel),
@@ -313,6 +313,8 @@ interface CredentialStore {
   get(name: string): Effect.Effect<string | undefined, SecretsFailed>;
   set(name: string, value: string): Effect.Effect<void, SecretsFailed>;
   delete(name: string): Effect.Effect<void, SecretsFailed>;
+  /** The names of the persisted secrets, without their values. */
+  listStoredKeys(): Effect.Effect<readonly string[], SecretsFailed>;
 }
 ```
 
@@ -754,8 +756,8 @@ interface ModelConfig {
 ## ModelError
 
 Typed provider failure. Fiber interruption remains outside this channel.
-`retryable` and `scope` default from the kind and status; the binding that
-read the vendor's reply states them where the reply says more. The local
+`retryable` defaults from the kind and status; the binding that read the
+vendor's reply states it where the reply says more. The local
 `cause` rides as `Error.cause`, outside the wire fields.
 
 ```ts
@@ -780,7 +782,7 @@ type ModelErrorFields = typeof ModelErrorFieldsSchema.Type & {
 A model failure's fields as data: what {@link ModelError} carries.
 
 ```ts
-const ModelErrorFieldsSchema: Struct<{ readonly kind: Literals<readonly ["invalid-request", "authentication", "context-overflow", "continuation-gone", "transport", "provider-rejection"]>; readonly message: String; readonly operation: optional<Struct<{ readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["openai-responses", "google-interactions"]>; readonly requestedModel: NonEmptyString; }>; readonly providerResponseId: NonEmptyString; }>>; readonly partialText: optional<String>; readonly quota: optional<Struct<{ readonly plan: NullOr<Literals<("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[]>>; readonly resetsInMs: optional<Int>; }>>; readonly requestId: optional<String>; readonly retryAfterMs: optional<Int>; readonly retryable: Boolean; readonly scope: optional<Literals<readonly ["model", "route"]>>; readonly status: optional<Int>; readonly usage: optional<Struct<{ readonly cacheWriteTokens: NullOr<Int>; readonly cachedInputTokens: NullOr<Int>; readonly inputTokens: NullOr<Int>; readonly outputTokens: NullOr<Int>; readonly providerUsage: optional<Union<readonly [Struct<{ readonly costInUsdTicks: NullOr<Int>; readonly kind: Literal<"xai">; }>, Struct<{ readonly cacheCreation1hTokens: NullOr<Int>; readonly cacheCreation5mTokens: NullOr<Int>; readonly kind: Literal<"anthropic">; readonly uncachedInputTokens: NullOr<Int>; }>, Struct<{ readonly cacheWrite12hTokens: Int; readonly cacheWrite30mTokens: Int; readonly kind: Literal<"openai">; }>]>>; readonly reasoningTokens: NullOr<Int>; readonly toolUsePromptTokens: NullOr<Int>; readonly totalTokens: NullOr<Int>; }>>; }>
+const ModelErrorFieldsSchema: Struct<{ readonly kind: Literals<readonly ["invalid-request", "authentication", "context-overflow", "continuation-gone", "transport", "provider-rejection"]>; readonly message: String; readonly operation: optional<Struct<{ readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["openai-responses", "google-interactions"]>; readonly requestedModel: NonEmptyString; }>; readonly providerResponseId: NonEmptyString; }>>; readonly quota: optional<Struct<{ readonly plan: NullOr<Literals<("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[]>>; readonly resetsInMs: optional<Int>; }>>; readonly requestId: optional<String>; readonly retryAfterMs: optional<Int>; readonly retryable: Boolean; readonly status: optional<Int>; readonly usage: optional<Struct<{ readonly cacheWriteTokens: NullOr<Int>; readonly cachedInputTokens: NullOr<Int>; readonly inputTokens: NullOr<Int>; readonly outputTokens: NullOr<Int>; readonly providerUsage: optional<Union<readonly [Struct<{ readonly costInUsdTicks: NullOr<Int>; readonly kind: Literal<"xai">; }>, Struct<{ readonly cacheCreation1hTokens: NullOr<Int>; readonly cacheCreation5mTokens: NullOr<Int>; readonly kind: Literal<"anthropic">; readonly uncachedInputTokens: NullOr<Int>; }>, Struct<{ readonly cacheWrite12hTokens: Int; readonly cacheWrite30mTokens: Int; readonly kind: Literal<"openai">; }>]>>; readonly reasoningTokens: NullOr<Int>; readonly toolUsePromptTokens: NullOr<Int>; readonly totalTokens: NullOr<Int>; }>>; }>
 ```
 
 ## ModelOrigin
@@ -936,9 +938,9 @@ account the plan bills; a route names its plan as `plan`, so it bills
 it signs in with an OAuth session and renews its token once on a 401, and
 a resumed run keeps it only on the backend it ran on. A `key` plan is the
 `plan` of an `api-key` route on a provider console key (`null` for a key
-paid per token). For either kind a used-up quota asks before moving the
-run to the model's own key: the retry request offers the move, and only
-the person's answer takes it, because it starts spending API credit.
+paid per token). For either kind a used-up quota never moves the run to
+the model's own key, because that starts spending API credit: the turn
+ends, and the person turns the plan off to use the key.
 Hosts store these spellings, so a key is never renamed.
 
 ```ts
@@ -1237,8 +1239,8 @@ interface RouteFacts {
   /** The provider reasoning mode the request asks for (OpenAI `pro`), if any. */
   readonly mode?: ReasoningMode;
   /**
-   * The plans a request may bill: preferred, signed in or keyed, and not
-   * declined.
+   * The plans enabled for this request after any declines. A session
+   * preference still applies if the account needs to sign in again.
    */
   readonly plans: readonly PlanRoute[];
   /**
@@ -1379,14 +1381,6 @@ A turn as the caller asks for it, before the binding's defaults apply.
 
 ```ts
 type TurnRequest = typeof TurnRequestSchema.Type;
-```
-
-## TurnRequestSchema
-
-Materialized input; no SDK value, credential, file path or storage reference.
-
-```ts
-const TurnRequestSchema: Struct<{ readonly cacheKey: optional<NonEmptyString>; readonly continuation: optional<Union<readonly [Struct<{ readonly anchor: Struct<{ readonly coveredSteps: Int; readonly interactionId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"google-interactions">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>, Struct<{ readonly anchor: Struct<{ readonly coveredItems: Int; readonly responseId: NonEmptyString; }>; readonly coveredMessages: Int; readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literal<"openai-responses">; readonly requestedModel: NonEmptyString; }>; readonly prefixFingerprint: String; }>]>>; readonly maxOutputTokens: optional<Int>; readonly messages: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly base64: String; readonly kind: Literals<readonly ["image", "audio", "video", "document"]>; readonly mimeType: NonEmptyString; }>]>>; readonly role: Literal<"user">; }>, Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly kind: Literal<"refusal">; readonly text: String; }>]>>; readonly evidence: optional<Struct<{ readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-message">; readonly phase: optional<NullOr<Literals<readonly ["commentary", "final_answer"]>>>; readonly status: Literals<readonly ["completed", "incomplete"]>; }>>; readonly kind: Literal<"message">; }>, Struct<{ readonly content: optional<$Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>>; readonly evidence: NullOr<Union<readonly [Struct<{ readonly kind: Literal<"google-interactions-thought-signature">; readonly signature: NonEmptyString; }>, Struct<{ readonly item: Union<readonly [Struct<{ readonly deadline: NonEmptyString; readonly id: NonEmptyString; readonly reason: Literals<readonly ["activated", "turn_start", "updated"]>; readonly type: Literal<"reasoning_deadline">; }>, Struct<{ readonly current_time: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"current_time_reminder">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly type: Literal<"clock_call">; }>, Struct<{ readonly call_id: NonEmptyString; readonly id: NonEmptyString; readonly output: NonEmptyString; readonly type: Literal<"clock_call_output">; }>]>; readonly kind: Literal<"openai-responses-timing">; }>, Struct<{ readonly kind: Literal<"openai-responses-reasoning-setting">; readonly setting: Struct<{ readonly effort: NullOr<Literals<readonly ["none", "minimal", "low", "medium", "high", "xhigh", "max"]>>; readonly mode: NullOr<Literal<"persistent">>; }>; }>, Struct<{ readonly encryptedContent: optional<NullOr<String>>; readonly itemId: NonEmptyString; readonly kind: Literal<"openai-responses-reasoning">; readonly status: optional<Literals<readonly ["completed", "incomplete"]>>; }>, Struct<{ readonly kind: Literal<"anthropic-thinking-signature">; readonly signature: String; }>, Struct<{ readonly data: String; readonly kind: Literal<"anthropic-redacted-thinking">; }>]>>; readonly kind: Literal<"reasoning">; readonly summary: $Array<Struct<{ readonly kind: Literal<"text">; readonly text: String; }>>; }>, Struct<{ readonly argumentsText: String; readonly evidence: optional<Struct<{ readonly itemId: optional<NonEmptyString>; readonly kind: Literal<"openai-responses-function-call">; readonly status: optional<Literal<"completed">>; }>>; readonly kind: Literal<"local-call">; readonly name: NonEmptyString; readonly providerCallId: NonEmptyString; }>]>>; readonly origin: NullOr<Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly requestedModel: NonEmptyString; }>>; readonly role: Literal<"assistant">; }>, Struct<{ readonly results: $Array<Struct<{ readonly callOrdinal: Int; readonly content: $Array<Union<readonly [Struct<{ readonly kind: Literal<"text">; readonly text: String; }>, Struct<{ readonly base64: String; readonly kind: Literals<readonly ["image", "audio", "video", "document"]>; readonly mimeType: NonEmptyString; }>]>>; readonly status: Literals<readonly ["success", "error"]>; }>>; readonly role: Literal<"tool">; }>, Struct<{ readonly role: Literal<"system">; readonly text: NonEmptyString; }>]>>; readonly mode: optional<Literals<readonly ["foreground", "background"]>>; readonly system: optional<String>; readonly toolChoice: optional<Union<readonly [Literal<"auto">, Struct<{ readonly name: NonEmptyString; }>]>>; readonly tools: optional<$Array<Struct<{ readonly description: String; readonly name: NonEmptyString; readonly parameters: compose<$Record<String, Codec<Json, Json, never, never>>, Unknown>; }>>>; }>
 ```
 
 ## TurnResult
