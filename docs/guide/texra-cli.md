@@ -136,8 +136,8 @@ Every `--output-format ndjson` line is one JSON object whose first key is
     appear on `run.end` as `outcome`.
   - **Spend:** Each `usage` event represents one priced model turn, so total
     run spend is the sum of its `usage` events.
-  - **Turns & scripts:** Run turns appear as `run.position` events
-    (`turn.begin`, `turn.end`). Tool calls made inside a script include a
+  - **Turns & scripts:** Run turns appear as `run.position` events: a turn
+    starts at `turn.begin` and ends at `waiting`. Tool calls made inside a script include a
     `stageId` matching the enclosing `script` card's `logId`, which finishes
     with its own `tool.end` event.
   - **Live children (`event: "run.children"`):** The only synthetic progress
