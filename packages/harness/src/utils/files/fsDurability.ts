@@ -200,8 +200,8 @@ export const readDirectoryTypedTolerant = Effect.fn(
 
 /**
  * A text file as an editor holds it: `text` has every line ending as LF and
- * keeps a leading BOM, and `crlf` says whether the file writes its line
- * endings as CRLF, which {@link writeEditorText} restores.
+ * keeps a leading BOM, and `crlf` says whether most of the file's line
+ * endings are CRLF, which {@link writeEditorText} then writes for every line.
  */
 export interface EditorText {
   readonly text: string;
@@ -224,7 +224,12 @@ export const readEditorText = (
   fs.readFile(target).pipe(
     Effect.map((bytes) => {
       const raw = Buffer.from(bytes).toString('utf-8');
-      return { text: raw.replaceAll('\r\n', '\n'), crlf: raw.includes('\r\n') };
+      const text = raw.replaceAll('\r\n', '\n');
+      // The file's ending is the one most of its lines use, as an editor
+      // reads it, so one stray CRLF does not rewrite every line of a file.
+      const crlfCount = raw.length - text.length;
+      const lfCount = text.split('\n').length - 1 - crlfCount;
+      return { text, crlf: crlfCount > lfCount };
     }),
   );
 

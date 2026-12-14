@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, FileSystem, Schema } from 'effect';
+import { Effect, FileSystem, Option, Schema } from 'effect';
 
 // Local imports
 import { ToolContext } from '@tools/core/ToolTypes';
@@ -80,11 +80,17 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
   const resolved = yield* resolveToolPath(call.env, input.path);
   const displayPath = resolved.display;
 
-  const attachmentKind = getAttachmentConfig(resolved.absolute);
-  if (attachmentKind)
-    return yield* returnBinaryAttachment(input, attachmentKind, resolved);
-
   const fs = yield* FileSystem.FileSystem;
+  const attachmentKind = getAttachmentConfig(resolved.absolute);
+  // An office extension names a container format, but `.key` is also a PEM
+  // or GPG key: a file whose first bytes open no office container is read
+  // as the text it is.
+  if (
+    attachmentKind &&
+    (attachmentKind !== 'document' ||
+      (yield* startsAsOfficeContainer(fs, resolved.absolute)))
+  )
+    return yield* returnBinaryAttachment(input, attachmentKind, resolved);
 
   // EML files use complex MIME encoding (multipart, base64, quoted-printable).
   // Parse into readable text and extract image attachments for vision models.
@@ -154,6 +160,34 @@ function getAttachmentConfig(filePath: string): AttachmentKind | null {
 
   return null;
 }
+
+/** The signatures every office format in `OFFICE_EXTENSIONS` starts with:
+ *  a zip (OOXML, OpenDocument, iWork), an OLE compound file (`.doc`, `.xls`,
+ *  `.ppt`) or RTF's `{\\rtf`. */
+const OFFICE_SIGNATURES = [
+  [0x50, 0x4b, 0x03, 0x04],
+  [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1],
+  [0x7b, 0x5c, 0x72, 0x74, 0x66],
+] as const;
+
+/** Whether the file's first bytes are an office container's. Only the
+ *  signature's bytes are read. A file that cannot be opened counts as one,
+ *  so the attachment read reports why it is missing or unreadable. */
+const startsAsOfficeContainer = (fs: FileSystem.FileSystem, path: string) =>
+  Effect.scoped(
+    Effect.flatMap(fs.open(path), (file) => file.readAlloc(8)),
+  ).pipe(
+    Effect.map((head) =>
+      Option.match(head, {
+        onNone: () => false,
+        onSome: (bytes) =>
+          OFFICE_SIGNATURES.some((signature) =>
+            signature.every((byte, index) => bytes[index] === byte),
+          ),
+      }),
+    ),
+    Effect.catch(() => Effect.succeed(true)),
+  );
 
 const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
   function* (

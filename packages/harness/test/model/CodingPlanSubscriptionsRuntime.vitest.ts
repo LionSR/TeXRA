@@ -78,7 +78,7 @@ layer(
       name: 'provider custom endpoint',
       providerEndpoint: 'http://proxy.test/api/coding/paas/v4/',
       modelBaseUrl: undefined,
-      baseUrl: 'https://proxy.test/api/coding/paas/v4',
+      baseUrl: 'http://proxy.test/api/coding/paas/v4',
       usageRoute: undefined,
     },
     {
