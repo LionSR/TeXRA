@@ -506,8 +506,10 @@ records none (`agent/runtime/run/modelCall.ts#callModel`)
 preceded, in its batch, by the `request.opened` of its retry request, which
 opens at the one request door with the `failed` row beside it
 (`agent/runtime/ModelInvoker.ts#recordFailure`,
-`agent/runtime/requests.ts#openRequest`,
-`shared/session/turnRowHandlers.ts#a failed attempt asks`).
+`agent/runtime/requests.ts#openRequest`). A reader that skipped that request
+(an earlier build's, section 2.4) reads the `failed` row as a resend: resuming
+is the person's word to go on
+(`shared/session/turnRowHandlers.ts#A request the reader skipped`).
 
 ## 5. The fold
 
