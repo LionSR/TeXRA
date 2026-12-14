@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { Effect, FileSystem, Predicate } from 'effect';
 
 import { SessionRoots } from '@platform/rootedFs';
-import type { RunId, RunWorkspaceFile } from '@shared/schemas';
+import type { RunId, RunFileEntry } from '@shared/schemas';
 import { relativeWithin } from '@utils/core/pathCore';
 import { nodeFileServices } from '@utils/files/fsDurability';
 import { meansAbsent } from '@utils/files/fsEntryExists';
@@ -78,7 +78,7 @@ export const listRunWorkspaceFiles = Effect.fn('storage.listRunWorkspaceFiles')(
                 )
               : Effect.succeed(link),
           ),
-          Effect.map((entry): RunWorkspaceFile => ({
+          Effect.map((entry): RunFileEntry => ({
             path: resolved.path,
             size: Number(entry.size),
             isDirectory: entry.type === 'Directory',

@@ -15,7 +15,7 @@ import { Effect, FileSystem, type PlatformError } from 'effect';
 
 import { runDirUnder } from '@common/storage/storageLayout';
 import { logFailure } from '@logger/effectLog';
-import type { RunId } from '@shared/schemas';
+import type { RunFileEntry, RunId } from '@shared/schemas';
 // toPosixPath also trims and resolves `.`/`..` segments beyond a bare slash
 // swap; safe here since the input is a storage-relative path produced by the
 // walk below, not raw user input.
@@ -31,14 +31,6 @@ const CHANNEL = 'runGeneratedFiles';
 /** Scan depth: the run root plus one level of generated subdirectories. */
 const RUN_FILE_SCAN_DEPTH = 2;
 
-/** One file or directory a run wrote into its storage directory. */
-export interface RunGeneratedFile {
-  /** Path relative to the run storage directory, POSIX-separated. */
-  readonly path: string;
-  readonly size: number;
-  readonly isDirectory: boolean;
-}
-
 /**
  * List the generated (non-KV) files under a run's storage directory, sorted by
  * path. Returns `[]` when the run has no storage directory at all.
@@ -53,7 +45,7 @@ export const listRunGeneratedFiles = Effect.fn('listRunGeneratedFiles')(
     runId: RunId,
     storage: string,
   ): Effect.fn.Return<
-    RunGeneratedFile[],
+    RunFileEntry[],
     PlatformError.PlatformError,
     FileSystem.FileSystem
   > {
@@ -70,7 +62,7 @@ const walkRunStorage = Effect.fn('walkRunStorage')(function* (
   relativePath: string,
   maxDepth: number,
 ): Effect.fn.Return<
-  RunGeneratedFile[],
+  RunFileEntry[],
   PlatformError.PlatformError,
   FileSystem.FileSystem
 > {
@@ -111,7 +103,7 @@ const walkRunStorage = Effect.fn('walkRunStorage')(function* (
       // a symlink to what it points at — the classification the listing this
       // replaced made from its own symlink-following type bits.
       const entryIsDirectory = stat.type === 'Directory';
-      const entry: RunGeneratedFile = {
+      const entry: RunFileEntry = {
         path: toPosixPath(rawRelative),
         size: Number(stat.size),
         isDirectory: entryIsDirectory,

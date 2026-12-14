@@ -12,7 +12,7 @@ import {
   ExportNodeSchema,
   RunEndSchema,
   RunIdSchema,
-  RunWorkspaceFileSchema,
+  RunFileEntrySchema,
 } from '@shared/schemas';
 import { RequestErrorSchema } from './runtimeRequest';
 import { RunSetupSchema } from './sessionView';
@@ -33,7 +33,7 @@ export const RUN_RECORDS = Object.freeze({
   readRunEnd: Schema.NullOr(RunEndSchema),
   /** The workspace files its finished calls edited that are still there,
    *  under its working directory, by path. */
-  readWorkspaceFiles: Schema.Array(RunWorkspaceFileSchema),
+  readWorkspaceFiles: Schema.Array(RunFileEntrySchema),
   /** The skills its latest step listed. */
   readSkills: Schema.Array(Schema.String),
   /** Its rows hold a point it continues from, ownership aside; rows that

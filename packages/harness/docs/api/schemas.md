@@ -2108,6 +2108,24 @@ activation's rows record (`pricedUsage`), the exit the run's
 const RunEndSchema: Struct<{ readonly error: optional<Union<readonly [Struct<{ readonly kind: Literals<readonly ["disk-full", "result-lost", "unexpected"]>; readonly message: String; }>, Struct<{ readonly failure: Union<readonly [Struct<{ readonly kind: Literals<readonly ["invalid-request", "authentication", "context-overflow", "continuation-gone", "transport", "provider-rejection"]>; readonly message: String; readonly partialText: optional<String>; readonly provider: optional<String>; readonly quota: optional<Struct<{ readonly plan: NullOr<Literals<("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[]>>; readonly resetsInMs: optional<Int>; }>>; readonly requestId: optional<String>; readonly source: Literal<"model">; readonly status: optional<Int>; }>, Struct<{ readonly message: String; readonly missingApiKey: optional<Literal<true>>; readonly provider: optional<String>; readonly session: optional<Struct<{ readonly needsReauth: Boolean; readonly route: Literals<("chatgpt-subscription" | "xai-subscription")[]>; }>>; readonly source: Literal<"route">; }>]>; readonly kind: Literal<"model">; }>]>>; readonly exit: optional<Struct<{ readonly code: NullOr<Int>; readonly timedOut: Boolean; }>>; readonly outcome: Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>; readonly output: Struct<{ readonly files: $Array<String>; readonly response: String; readonly structured: optional<Codec<Json, Json, never, never>>; }>; readonly usage: optional<Struct<{ readonly cacheMissInputTokens: optional<Int>; readonly cacheWriteTokens: optional<Int>; readonly cachedInputTokens: optional<Int>; readonly cost: Finite; readonly inputTokens: Int; readonly outputTokens: Int; readonly reasoningTokens: optional<Int>; readonly toolUsePromptTokens: optional<Int>; readonly usagePlan: optional<String>; readonly usageRoute: optional<Literals<readonly [...("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[], "api-key"]>>; }>>; }>
 ```
 
+## RunFileEntry
+
+A file or directory a run wrote or edited, as it stands now.
+
+```ts
+type RunFileEntry = typeof RunFileEntrySchema.Type;
+```
+
+## RunFileEntrySchema
+
+A file or directory a run wrote (in its storage directory) or edited (in
+the workspace), as it stands now; `path` is relative to that root,
+POSIX-separated.
+
+```ts
+const RunFileEntrySchema: Struct<{ readonly isDirectory: Boolean; readonly path: String; readonly size: Int; }>
+```
+
 ## RunId
 
 A run's id ({@link RunIdSchema}).
@@ -2260,22 +2278,6 @@ One stream of the {@link SessionView}.
 
 ```ts
 type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
-```
-
-## RunWorkspaceFile
-
-A workspace file a run edited, as it stands now.
-
-```ts
-type RunWorkspaceFile = typeof RunWorkspaceFileSchema.Type;
-```
-
-## RunWorkspaceFileSchema
-
-A workspace file a run edited, as it stands now.
-
-```ts
-const RunWorkspaceFileSchema: Struct<{ readonly isDirectory: Boolean; readonly path: String; readonly size: Int; }>
 ```
 
 ## SAVE_MODEL_IO_SETTING

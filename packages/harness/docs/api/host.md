@@ -296,7 +296,7 @@ continuation may not carry, so a host holding one session per open project
 walks the storage of the session it names.
 
 ```ts
-const listRunGeneratedFiles: (runId: RunId, storage: string) => Effect<RunGeneratedFile[], PlatformError, FileSystem>
+const listRunGeneratedFiles: (runId: RunId, storage: string) => Effect<RunFileEntry[], PlatformError, FileSystem>
 ```
 
 ## mcpConfigPathOf
@@ -1007,19 +1007,6 @@ class RouteUnavailable extends Schema.TaggedError<RouteUnavailable>()(
     cause: Schema.optional(Schema.Defect()),
   },
 )
-```
-
-## RunGeneratedFile
-
-One file or directory a run wrote into its storage directory.
-
-```ts
-interface RunGeneratedFile {
-  /** Path relative to the run storage directory, POSIX-separated. */
-  readonly path: string;
-  readonly size: number;
-  readonly isDirectory: boolean;
-}
 ```
 
 ## RunModelCandidate
