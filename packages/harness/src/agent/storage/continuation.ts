@@ -15,10 +15,9 @@ class RunStateUnread extends Schema.TaggedError<RunStateUnread>()(
   { message: Schema.String },
 ) {}
 
-/** Where a run continues from: a point its loop opened, none, rows an
- *  earlier build wrote, rows that are damaged or cannot be continued, a
- *  point whose plugin facts this process cannot interpret, or unknown
- *  because they could not be read. */
+/** Where a run continues from: a point its loop opened, none, rows that
+ *  cannot be continued, a point whose plugin facts this process cannot
+ *  interpret, or unknown because they could not be read. */
 type ContinuationDecision =
   | { readonly kind: 'checkpoint' }
   | { readonly kind: 'unreadable'; readonly cause: string }

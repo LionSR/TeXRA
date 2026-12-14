@@ -378,7 +378,7 @@ export const databaseLayer = (
         if (held === undefined) return yield* invariant(`${absent}: ${id}`);
         return yield* new DatabaseAggregateClosed({ aggregateId: id });
       });
-      const upkeep = projectionUpkeep(store, reader.read);
+      const upkeep = projectionUpkeep(store, reader.readListed);
       const appendRows = Effect.fn('appendRows')(function* (
         prepared: readonly ReturnType<typeof prepareEventDraft>[],
         at: number,
@@ -543,9 +543,9 @@ export const databaseLayer = (
         readReplay: (subscriptions) =>
           snapshot(
             Effect.gen(function* () {
-              const listing = (yield* decodedRows(READ_LISTING, [])).filter(
-                isDisplayRow,
-              );
+              const listing = (yield* exec(READ_LISTING, []).pipe(
+                Effect.flatMap(reader.readListed),
+              )).filter(isDisplayRow);
               const checked = new Set(subscriptions.map(({ id }) => id));
               for (const event of listing)
                 for (const id of referencedAggregates(event)) checked.add(id);

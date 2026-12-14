@@ -113,9 +113,15 @@ export interface RowReader {
     digests: readonly string[],
   ) => Effect.Effect<StoredBlobs, SqlError | StoreCheckFailed>;
   /** The events of `rows`, each row this build cannot read skipped (one
-   *  warning per kind and reason). A skipped `run.start` reads bare, so its
-   *  run still lists. An absent plugin's fact reads unavailable. */
+   *  warning per kind and reason). An absent plugin's fact reads
+   *  unavailable. A run whose `run.start` was skipped has no start here, so
+   *  its record reads as none and nothing resumes it. */
   readonly read: (
+    rows: readonly SqlRow[],
+  ) => Effect.Effect<readonly SessionRow[], SqlError>;
+  /** {@link read} for the listing and its projection: a skipped `run.start`
+   *  reads bare, so its run still lists. */
+  readonly readListed: (
     rows: readonly SqlRow[],
   ) => Effect.Effect<readonly SessionRow[], SqlError>;
 }
@@ -173,7 +179,10 @@ export function rowReader(
         return text.success;
       });
     });
-  const read = Effect.fnUntraced(function* (rows: readonly SqlRow[]) {
+  const decode = Effect.fnUntraced(function* (
+    rows: readonly SqlRow[],
+    listed: boolean,
+  ) {
     // The batch's blobs in one statement: a row carries addresses only. A
     // run's spend read off `run_usage` (no version) holds none, and its
     // commit is its newest priced row's, whose strings it would fetch for
@@ -196,16 +205,21 @@ export function rowReader(
         `${type}: ${reason}`,
         `${path}: skipped ${type} rows this build cannot read (${reason}); their runs read and resume from the rest.`,
       );
-      const start = bareStart(readSqlRow(row));
+      const start = listed ? bareStart(readSqlRow(row)) : null;
       if (start !== null) events.push(start);
     }
     return events;
   });
-  return { read, blobs };
+  return {
+    read: (rows) => decode(rows, false),
+    readListed: (rows) => decode(rows, true),
+    blobs,
+  };
 }
 
 /** A `run.start` this build cannot read as a bare one, so its run still
- *  lists. */
+ *  lists. Never read as a run's record: its identity, parent, grants and
+ *  budget are unknown. */
 function bareStart(row: typeof RowSchema.Type): SessionRow | null {
   if (row.type !== 'run.start' || row.kind !== 'run') return null;
   return {

@@ -636,14 +636,22 @@ describe('the session event table and its one publisher', () => {
           Effect.provide(graph([], substrate(storage).pipe(Layer.orDie))),
           Effect.scoped,
         );
-        // A start row that does not decode reads bare, so the run keeps its
-        // record and its place in the list.
+        // A start row that does not decode: the run keeps its place in the
+        // list, but its record reads as none, so nothing resumes it from an
+        // identity, parent, grants and budget no row states.
         yield* corrupt(1, '{}');
         expect(
           yield* Effect.flatMap(Database, (db) =>
             db.readRunRecord(runStartRow.aggregateId),
           ).pipe(Effect.provide(substrate(storage))),
-        ).not.toBeNull();
+        ).toBeNull();
+        yield* Effect.gen(function* () {
+          const view = yield* SessionViewService;
+          yield* viewReaches(view.ref, (v) => v.runs.has(RUN));
+        }).pipe(
+          Effect.provide(graph([], substrate(storage).pipe(Layer.orDie))),
+          Effect.scoped,
+        );
       });
     },
   );

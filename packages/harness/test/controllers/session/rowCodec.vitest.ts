@@ -36,8 +36,8 @@ const read = (
     new Map(),
   );
 
-// Failure modes: a fact at a lower or a higher version than its kind's is
-// read as the kind's, or one at the kind's version is skipped.
+// Failure modes: a fact at the kind's version is skipped, or one at a lower
+// or a higher version is read as the kind's.
 it("reads a fact at its kind's version and skips any other", () => {
   const factKinds: FactKinds = {
     [factName({ plugin: 'example', kind: 'count' })]: {
@@ -73,9 +73,9 @@ it('reads a fact of an absent plugin as written, saying why', () => {
 });
 
 // Failure modes: a kind a newer build added to a listed plugin is skipped
-// instead of read unavailable, or a kind the plugin retired reads
-// unavailable (its run then waits for a plugin that is loaded) instead of
-// being skipped.
+// (it should read unavailable), or a kind the plugin retired reads
+// unavailable (its run then waits for a plugin that is loaded) where it
+// should be skipped.
 it('reads a kind its plugin lacks as unavailable, and skips one it retired', () => {
   const factKinds: FactKinds = {
     [factName({ plugin: 'example', kind: 'total' })]: {

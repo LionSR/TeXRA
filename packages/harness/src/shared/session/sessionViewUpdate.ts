@@ -171,8 +171,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
 /**
  * Existence comes from the database's sequence records (carried by the
  * `drained` and `replay.complete` markers), not from who wrote the rows. A
- * checked aggregate with no record no longer exists. The runs the same
- * read found this build cannot open are recorded and re-derived.
+ * checked aggregate with no record no longer exists.
  */
 function reconcileExistence(
   u: Update,

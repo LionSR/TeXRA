@@ -119,7 +119,7 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // The recorded request a blob holds is part of this kind's shape, its
     // controls as each protocol prepares them: a resumed background turn is
     // rebuilt from it, so a change to it is a version, never only new
-    // digests (`rowVersions.vitest.ts` holds it at a release).
+    // digests.
     'context.blob': Object.freeze({ ...V1, listing: 'none' }),
     'hook.outcome': Object.freeze({ ...V1, listing: 'none' }),
   });
