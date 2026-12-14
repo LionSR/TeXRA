@@ -2,9 +2,9 @@ import { Schema } from 'effect';
 
 /**
  * The one id a run has: minted once at launch, assigned
- * at `run.start`, and the key of every fact about that run. Hex: 12 chars
- * when generated, 24 when derived from a checkpoint identity. Branded so a
- * string that was never minted as a run id cannot be passed for one.
+ * at `run.start`, and the key of every fact about that run. Hex, 12 chars
+ * as minted. Branded so a string that was never minted as a run id cannot
+ * be passed for one.
  */
 export const RunIdSchema = Schema.String.check(Schema.isMinLength(6))
   .check(Schema.isPattern(/^[0-9a-f][-0-9a-f]*$/i))
@@ -15,9 +15,9 @@ export type RunId = typeof RunIdSchema.Type;
 export const isRunId = Schema.is(RunIdSchema);
 
 /** Mint a run id: 12 lowercase hex chars (48 bits of entropy), the first
- *  digits of a random UUID, every one of which is random. One of the two
- *  minting sites (`callChildRunId` is the other), so the brand is applied here
- *  and nowhere downstream. Any other random id is `crypto.randomUUID()`. */
+ *  digits of a random UUID, every one of which is random. The one minting
+ *  site, so the brand is applied here and nowhere downstream. Any other
+ *  random id is `crypto.randomUUID()`. */
 export function generateRunId(): RunId {
   // cast: this is a minting site; the value is 12 hex digits by construction.
   return crypto.randomUUID().replaceAll('-', '').slice(0, 12) as RunId;

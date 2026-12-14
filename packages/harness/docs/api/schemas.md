@@ -882,9 +882,9 @@ function formatWordList(
 ## generateRunId
 
 Mint a run id: 12 lowercase hex chars (48 bits of entropy), the first
-digits of a random UUID, every one of which is random. One of the two
-minting sites (`callChildRunId` is the other), so the brand is applied here
-and nowhere downstream. Any other random id is `crypto.randomUUID()`.
+digits of a random UUID, every one of which is random. The one minting
+site, so the brand is applied here and nowhere downstream. Any other
+random id is `crypto.randomUUID()`.
 
 ```ts
 function generateRunId(): RunId
@@ -2059,9 +2059,9 @@ function runIdentityName(id: RunIdentity): string
 ## RunIdSchema
 
 The one id a run has: minted once at launch, assigned
-at `run.start`, and the key of every fact about that run. Hex: 12 chars
-when generated, 24 when derived from a checkpoint identity. Branded so a
-string that was never minted as a run id cannot be passed for one.
+at `run.start`, and the key of every fact about that run. Hex, 12 chars
+as minted. Branded so a string that was never minted as a run id cannot
+be passed for one.
 
 ```ts
 const RunIdSchema: brand<String, "RunId">

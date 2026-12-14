@@ -17,7 +17,7 @@ Pass [`harnessBuiltins`](./harness/builtins#harnessbuiltins) (or a subset) plus 
 
 ## Writing custom tools (`defineTool`)
 
-Use [`defineTool`](./harness/plugins#definetool) to declare a tool's Effect Schema, concurrency lane, replay contract, and execution body (see [`03-custom-tools-and-plugins.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/03-custom-tools-and-plugins.ts)):
+Use [`defineTool`](./harness/plugins#definetool) to declare a tool's Effect Schema, concurrency lane, and execution body (see [`03-custom-tools-and-plugins.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/03-custom-tools-and-plugins.ts)):
 
 ```ts
 import { Effect, Schema } from 'effect';
@@ -28,7 +28,6 @@ export const countEquationsTool = defineTool({
   name: 'count_equations',
   description: 'Count display equations in a LaTeX snippet.',
   lane: 'parallel',
-  replay: 'safe',
   schema: Schema.Struct({
     tex: Schema.String.annotate({ description: 'LaTeX source snippet.' }),
     includeUnnumbered: nullishWithDefault(
@@ -62,9 +61,7 @@ export const countEquationsTool = defineTool({
   - `'parallel'`: side-effect-free and approval-free; contiguous calls of one response or one script run concurrently within the parallel window.
   - `'barrier'` (default): waits for earlier calls in the batch to finish and blocks subsequent calls until it finishes.
   - `'own'`: in a script, its calls neither wait for earlier calls nor block later ones, and the tool bounds how many of its own calls run at once (`agent`); a response's call of it is a barrier.
-- **`replay`**:
-  - `'safe'`: read-only or idempotent tools that recovery re-executes automatically if the process crashed after `tool.intent` and before `tool.result`.
-  - `'unsafe'` (default): side-effecting tools that recovery never re-runs automatically after an unclean crash.
+- **After a crash**: a call the process died in after its `tool.intent` and before its `tool.result` is never run again by recovery, whatever the tool: it settles as outcome unknown, as Codex and opencode settle an interrupted call, and the model decides whether to call it again.
 - **`command` and `requiresApproval`**: declaring `command: { text }` (the command the approval prompt shows, from the decoded input; `grant: 'bash'` lets the run's command grant answer it) or `requiresApproval: true` asks for approval before `tool.intent` commits and before `execute` runs. A tool that creates its own interactive request inside `execute` (such as a diff review or user question) declares `requiresApproval: 'inBody'`.
 
 Pass run-scoped tools directly to `session.start({ runTools: [countEquationsTool], ... })` (and pass the same `runTools` array to `session.resume`), or register them process-wide in a plugin with [`definePlugin`](./harness/plugins#defineplugin).
@@ -130,5 +127,5 @@ return { matches: matches.output, proofCheck, proseReview };
 ```
 
 - **Standard tool pipeline per nested call**: every `await tools.<name>(...)` or `await agent(...)` inside `script` goes through the same schema validation, workspace path guard, approval prompt, `tool.intent`, and `tool.result` rows as a direct model tool call.
-- **Deterministic crash replay**: QuickJS runs with non-deterministic globals (`Date.now()`, `Math.random()`) removed, and the host delivers tool results into the worker one at a time in SQLite `commit` order, draining microtasks after each delivery. On `session.resume(runId)`, QuickJS re-enters the script from the top: calls with committed `tool.result` rows resolve immediately from storage in commit order, and in-flight calls reattach or re-run according to their `replay` contract.
+- **Crashes**: a script is not run again after a crash. On `session.resume(runId)`, a `script` call the dead process cut short settles as outcome unknown, as an interrupted call does in Codex and opencode; the calls it finished keep their results, the ones it left running settle the same way, and the model decides what to run again.
 - **On-demand tool discovery**: scripts can search the pinned tool catalog with `searchTools(query)` and inspect a tool's parameter schema with `describeTool(name)`.

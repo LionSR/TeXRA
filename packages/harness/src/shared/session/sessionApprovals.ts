@@ -13,7 +13,7 @@ import type {
 } from '@shared/approvalBypassKind';
 import type { ApprovalPolicy } from '@shared/approvalPolicy';
 import type {
-  HookOutcomePayload,
+  HookOutcome,
   RequestDecision,
   RunId,
   SessionRowDraft,
@@ -39,7 +39,7 @@ export type ApprovalOperation =
 /** What a call's `PreToolUse` hooks answered, if anything: a denial ends
  *  the call before it asks. */
 export type HookAnswer =
-  | Exclude<HookOutcomePayload['decision'], 'deny' | null>
+  | Exclude<HookOutcome['decision'], 'deny' | null>
   | undefined;
 
 /**

@@ -1,18 +1,16 @@
 /** A run's records (its latest `run.config`, `run.report` and
- *  `process.exit`), its terminal result, and the call that owns it or the
- *  children its open calls launched: database reads of committed rows. */
+ *  `process.exit`) and its terminal result: database reads of committed
+ *  rows. */
 
 import { Effect, Result, Schema } from 'effect';
 
 import { SessionRoots } from '@platform/rootedFs';
 import { DatabaseReadFailed } from '@shared/session/database';
-import { attemptOf } from '@shared/session/inFlight';
 import {
   RunHistory,
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
-import type { RunState } from '@shared/session/runState';
 import type { RunRows } from '@shared/session/runRowsShape';
 import {
   type CommitOrdinal,
@@ -27,7 +25,6 @@ import {
   isAgentRunRecord,
   type RunRecord,
 } from '@shared/schemas';
-import { sha256 } from '@utils/core/idHash';
 
 /** What a read of a run's records takes from its session. */
 type RecordServices =
@@ -51,77 +48,6 @@ const rowsOf = (runId: RunId) =>
       history,
     }),
   );
-
-/** The run one attempt of a parent's call launches (an `agent` child, a
- *  background script), named by its response too: call ids repeat. The id
- *  is a hash of these fields under these names, `parentRunId` among them:
- *  a resumed call finds the run an earlier attempt launched by deriving
- *  the same id, so the names are part of the stored format. One of the two
- *  minting sites (`generateRunId` in `@shared/schemas` is the other), so
- *  the brand is applied here and nowhere downstream. */
-export const callChildRunId = ({
-  parentId,
-  responseId,
-  callId,
-  attempt,
-}: {
-  readonly parentId: RunId;
-  readonly responseId: string;
-  readonly callId: string;
-  readonly attempt: number;
-}): RunId => {
-  const identity: Readonly<Record<string, string | number>> = {
-    parentRunId: parentId,
-    responseId,
-    callId,
-    attempt,
-  };
-  // cast: a minting site; 24 hex digits satisfy `RunIdSchema` by construction.
-  return sha256(identity).slice(0, 24) as RunId;
-};
-
-/** The runs the attempts so far of `runId`'s open calls launched under
- *  their derived ids (they may not exist), by call: a call no attempt of
- *  which started owns none. */
-const openCallChildren = (
-  runId: RunId,
-  state: RunState | null,
-): ReadonlyMap<string, readonly RunId[]> => {
-  const pending = state?.pendingResponse ?? null;
-  const open = new Map<string, readonly RunId[]>();
-  for (const [callId, { status }] of Object.entries(pending?.records ?? {}))
-    if (pending !== null && status.kind !== 'finished')
-      open.set(
-        callId,
-        Array.from({ length: attemptOf(status) }, (_, index) =>
-          callChildRunId({
-            parentId: runId,
-            responseId: pending.responseId,
-            callId,
-            attempt: index + 1,
-          }),
-        ),
-      );
-  return open;
-};
-
-/** The open call that owns `runId`, whose `facts` the caller has read:
- *  the undetached parent call that launched it (`run.start.parent`),
- *  unfinished in the parent's history; else null. */
-export const owningCall = Effect.fn('owningCall')(function* (
-  runId: RunId,
-  facts: RunRows | null,
-) {
-  const edge = facts?.start?.parent;
-  if (edge?.call == null) return null;
-  const { id } = edge;
-  const { callId } = edge.call;
-  const history = yield* (yield* RunHistory).load(id);
-  const children = openCallChildren(id, history).get(callId);
-  // A later response may reuse the call id: the pending call owns the run
-  // only when the run is named by it.
-  return children?.includes(runId) === true ? { parentId: id, callId } : null;
-});
 
 /**
  * The terminal result of the lifecycle the `lifecycles` rows end with: its

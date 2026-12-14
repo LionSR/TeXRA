@@ -68,7 +68,6 @@ import {
   programGrants,
   runsScript,
   type OfferedTool,
-  type PinnedHook,
   SCRIPT_TOOL_NAME,
   ToolsOfferedPayloadSchema,
 } from '@shared/schemas';
@@ -160,7 +159,6 @@ const equalTools = Schema.toEquivalence(ToolsOfferedPayloadSchema.fields.tools);
 const equalModules = Schema.toEquivalence(
   ToolsOfferedPayloadSchema.fields.modules,
 );
-const equalHooks = Schema.toEquivalence(ToolsOfferedPayloadSchema.fields.hooks);
 const equalNames = Equivalence.Array(Equivalence.String);
 const RecordedDescription = Schema.Struct({ description: Schema.String });
 
@@ -220,9 +218,8 @@ function describedAtFreeze<T extends ResolvedTools>(
  * Open the run's next step: read the switches and pin the tools they give
  * in the session's catalog (`SessionTools.pin`), release the previous
  * step's pin, and resolve what it offers.
- * `recorded` holds a resumed activation's first step to it, and
- * `recordedHooks` a resumed dispatch to the hooks its calls were offered
- * under; `holding` says the hold outlives this step (a wait's). Its
+ * `recorded` holds a resumed activation's first step to it;
+ * `holding` says the hold outlives this step (a wait's). Its
  * activated skills are the recorded ones, or until the opening commits,
  * the opening's. A change to what it offers is reported here, where
  * {@link stepFor} records it.
@@ -232,7 +229,6 @@ const openStep = Effect.fn('Step.open')(function* (
   state: RunState,
   recorded: readonly OfferedTool[] | null,
   holding: boolean,
-  recordedHooks: readonly PinnedHook[] | null,
 ) {
   const roots = yield* SessionRoots;
   const previous = yield* ScopedRef.get(run.steps);
@@ -291,8 +287,8 @@ const openStep = Effect.fn('Step.open')(function* (
     const available = pinned.plugins.filter(
       ({ id }) => !resolved.unavailable.has(id),
     );
-    // A step held to the record loads the modules it recorded, so a
-    // resumed script runs the code it ran with.
+    // A step held to the record loads the modules it recorded: the ones
+    // its response's scripts were offered.
     const imported =
       held === null
         ? {
@@ -383,7 +379,7 @@ const openStep = Effect.fn('Step.open')(function* (
     // An activated skill this step cannot find is reported as the listed
     // ones are.
     for (const name of names) if (!byName.has(name)) notOffered.add(name);
-    const hooks = stepHooks(run, pinned.installed, recordedHooks);
+    const hooks = stepHooks(run, pinned.installed);
     // Memory: its file tools read and write the folders, and their indexes
     // are in its system text as they read now, so a note one step writes is
     // listed to the next. A run that takes no injected
@@ -480,7 +476,8 @@ const openStep = Effect.fn('Step.open')(function* (
 /**
  * The tools a dispatch runs its calls against: the step that offered them;
  * for a response a resume found pending, a step pinned for the dispatch and
- * held to the record, tools and hooks, which records nothing. A call to a
+ * held to the recorded tools, which records nothing; its hooks are the ones
+ * installed now. A call to a
  * tool whose identity changed or that left since it was offered is stale:
  * its result is `tool_unavailable`, like a name the run was never offered,
  * and the step names the tool.
@@ -491,13 +488,7 @@ export const dispatchTools = Effect.fn('Step.dispatch')(function* (
 ) {
   const open = yield* ScopedRef.get(run.steps);
   if (open !== null) return open.tools;
-  const step = yield* openStep(
-    run,
-    state,
-    state.offeredTools,
-    false,
-    state.offeredWith.hooks,
-  );
+  const step = yield* openStep(run, state, state.offeredTools, false);
   return step.tools;
 });
 
@@ -527,7 +518,6 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
     state,
     held ? state.offeredTools : null,
     held && waits,
-    null,
   );
   const { tools, skills } = step;
   const roots = yield* SessionRoots;
@@ -552,8 +542,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   const changed =
     step.changed ||
     state.offeredContext !== contextDigest ||
-    !equalModules(modules, state.offeredWith.modules) ||
-    !equalHooks(tools.hooks.pinned, state.offeredWith.hooks);
+    !equalModules(modules, state.offeredWith.modules);
   return {
     tools,
     base,
@@ -577,7 +566,6 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
               skills,
               system: system === undefined ? null : sha256(system),
               context: contextDigest,
-              hooks: tools.hooks.pinned,
               modules,
             },
           } satisfies RunHistoryDraft,

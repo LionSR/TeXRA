@@ -26,7 +26,7 @@ import {
   openSession,
   SessionMap,
 } from '@controllers/session/sessionLayer';
-import { resumeOwner } from '@agent/runtime/resumeRun';
+import { resumeRun } from '@agent/runtime/resumeRun';
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@agent/runtime/requests';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
@@ -171,12 +171,10 @@ type ResumeError = ResumeRefused | LaunchError | RunFailure;
 
 /**
  * Continue a persisted run of `session` through the one resume path every
- * host takes (`resumeOwner`), with the caller's custom tools. A child an
- * open call of its parent owns, as its records say in its own resume job,
- * is not resumed here: its parent is, and the handle is the parent's. One
- * whose edge is cut resumes itself. A run already running
- * here answers the handle of the activation it runs. A rejection arrives
- * before the run is activated, so it fails this, naming the run refused.
+ * host takes (`resumeRun`), with the caller's custom tools. A run already
+ * running here answers the handle of the activation it runs. A rejection
+ * arrives before the run is activated, so it fails this, naming the run
+ * refused.
  */
 function resume(
   session: Context.Context<SessionServices>,
@@ -186,7 +184,7 @@ function resume(
   const { runTools, interactive, apiKeys } = input;
   return Effect.gen(function* () {
     yield* acceptTools(runTools ?? [], session);
-    const resumed = yield* resumeOwner(runId, {
+    const resumed = yield* resumeRun(runId, {
       stopAfterCycle: interactive !== true,
       tools: runTools,
     }).pipe(
@@ -196,11 +194,11 @@ function resume(
     );
     if ('failed' in resumed)
       return yield* new ResumeRefused({
-        runId: resumed.runId,
+        runId,
         reason: resumed.failed,
         message: describeRefusal(resumed.failed),
       });
-    return runView(session, resumed.activated, resumed.activation);
+    return runView(session, runId, resumed.activation);
   });
 }
 

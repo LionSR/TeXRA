@@ -142,7 +142,6 @@ export default ({ plugins, effect }) => {
   const native_echo = plugins.defineTool({
     name: 'native_echo',
     description: 'Answer the revision of the plugin that served this call.',
-    replay: 'safe',
     schema: Schema.Struct({ wait: Schema.optional(Schema.NullOr(Schema.String)) }),
     execute: ({ wait }) =>
       Effect.gen(function* () {

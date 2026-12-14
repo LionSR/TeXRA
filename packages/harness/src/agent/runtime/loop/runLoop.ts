@@ -84,9 +84,10 @@ import {
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
 import type { CallFailure } from '../modelAccess/failureInfo';
 import type { InputPart } from '@texra-ai/llm';
+import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps, type FollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
-import { resumeLeftoverChildren } from '../leftoverChildren'; // oxlint-disable-line import/no-cycle
+import { endLeftoverChildren } from '../leftoverChildren';
 import {
   appendRow,
   configRow,
@@ -402,14 +403,9 @@ export const openToolUse = Effect.fn('toolUse.open')(
                 kind: 'text',
                 text: request,
               });
-              const hooked = yield* step.tools.hooks.opening(opening, request);
-              content.push(...hooked.parts);
+              content.push(...(yield* step.tools.hooks.opening(request)));
               return {
-                lead: [
-                  promptRow(content, step.base),
-                  ...step.rows,
-                  ...hooked.rows,
-                ],
+                lead: [promptRow(content, step.base), ...step.rows],
                 handed: [],
               };
             }),
@@ -572,8 +568,11 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
 
   // ------------------------------------------------------------- the loop
   const loopBody = Effect.fn('loopBody')(function* (cell: RunCell) {
-    // A resumed run first finishes what its children were left as.
-    if (run.entry.opening.kind === 'activate') yield* resumeLeftoverChildren();
+    // A resumed run first ends what a dead process left of its children.
+    if (run.entry.opening.kind === 'activate') yield* endLeftoverChildren();
+    // Whether the turn before was a Stop hook's block, in this activation:
+    // that turn's own Stop hooks run with `stop_hook_active`.
+    let blocked = false;
     for (;;) {
       let state = yield* cell.current;
       const waiting = state.at === 'waiting' || state.at === 'turn.end';
@@ -620,14 +619,15 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       if (turn.outcome === RUN_OUTCOME.CANCELLED) {
         return { state, outcome: RUN_OUTCOME.CANCELLED };
       }
-      // The turn boundary, in one batch: Stop hooks, the steps (`waiting`
-      // closes open streams), and a Stop hook's block or input already
-      // queued.
+      // The turn boundary, in one batch: the steps (`waiting` closes open
+      // streams), and a Stop hook's block or input already queued.
       const reply = turnResponse(turn.state);
-      const { rows: hooks, block } = yield* (yield* hooksOf(run)).stop(
-        turn,
+      const block: FollowUpBatch | null = yield* (yield* hooksOf(run)).stop(
+        turn.outcome,
         reply,
+        blocked,
       );
+      blocked = block !== null;
       const goesOn =
         !run.toolPolicy.stopAfterCycle &&
         turn.outcome === RUN_OUTCOME.COMPLETED;
@@ -642,9 +642,9 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         next !== null && !isChild() ? yield* stepFor(run, state, true) : null;
       state =
         next === null
-          ? yield* cell.append([...hooks, ...ending])
+          ? yield* cell.append(ending)
           : yield* followUps.consume(cell, next, {
-              rows: [...hooks, ...ending, ...(pin?.rows ?? [])],
+              rows: [...ending, ...(pin?.rows ?? [])],
             });
       if (turn.outcome === RUN_OUTCOME.COMPLETED) {
         run.onProgress?.(

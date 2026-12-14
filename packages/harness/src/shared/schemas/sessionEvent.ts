@@ -47,7 +47,6 @@ import {
   ToolResultPayloadSchema,
 } from './runHistoryEvent';
 import { ContextBlobSchema, ToolsOfferedPayloadSchema } from './offeredTools';
-import { HookOutcomePayloadSchema } from './hookOutcome';
 import { CardStageIdSchema, TraceRowFieldsSchema } from './traceEvent';
 import {
   NonNegativeIntSchema,
@@ -338,7 +337,6 @@ const RunHistoryEventDraftSchema = Schema.Union([
   }),
   durable('tools.offered', { payload: ToolsOfferedPayloadSchema }),
   durable('context.blob', { payload: ContextBlobSchema }),
-  durable('hook.outcome', { payload: HookOutcomePayloadSchema }),
 ]);
 export const SessionRowDraftSchema = Schema.Union([
   ...DisplaySessionEventDraftSchema.members,
@@ -438,7 +436,6 @@ export function edgesOf(draft: SessionRowDraft): AggregateEdges {
     case 'tool.result':
     case 'tools.offered':
     case 'context.blob':
-    case 'hook.outcome':
     case 'plugin.fact':
       return { parent: null, closes: false };
   }

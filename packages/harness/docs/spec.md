@@ -288,14 +288,16 @@ The private rows themselves are never sent to a renderer
 - `tool.result` (folded: yes): A call's one settlement and its disposition,
   naming the card it closes, or none
   (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`).
-- `tools.offered` (folded: yes): The step's offered tools, system text and
-  hooks, when they changed
+- `tools.offered` (folded: yes): The step's offered tools, skills, system
+  text and script modules, when they changed
   (`shared/schemas/offeredTools.ts#ToolsOfferedPayloadSchema`).
 - `context.blob` (folded: yes): Model-facing content stored by sha256 address
   (`shared/schemas/offeredTools.ts#ContextBlobSchema`).
-- `hook.outcome` (folded: yes): A hook point's recorded outcome; a recorded
-  point never runs again (`shared/schemas/hookOutcome.ts#HookOutcomePayloadSchema`,
-  `agent/runtime/loop/hooks.ts#hooksAt`).
+
+No row records a hook: a hook runs when its point is reached, and what it
+said is kept in memory for that point, so after a restart a point whose
+effect had not committed runs its hooks again
+(`agent/runtime/loop/hooks.ts#hooksAt`).
 
 The `model.message` arms:
 
@@ -687,9 +689,8 @@ not ended and is not among them is interrupted
 
 A resume is one launch of the run on the session's registry
 (`agent/runtime/resumeRun.ts#resumeRun`, `agent/runtime/runRegistry.ts#start`),
-on the run's own fiber: its opening reads the run's records, its queued input,
-whether an open call of its parent owns it, and whether its rows can be
-continued, then commits the run's activation
+on the run's own fiber: its opening reads the run's records, its queued input
+and whether its rows can be continued, then commits the run's activation
 (`agent/runtime/resumeRun.ts#openResume`). A run whose records are gone, or
 deleted or whose input closed while those reads ran, is refused, as the
 opening's failure, and the fiber ends with nothing opened
@@ -700,11 +701,13 @@ its row, interrupts the fiber and refuses the resume
 (`agent/runtime/runRegistry.ts#RunStopped`); rows of the run with no end,
 the previous process's or the activation that was committing as the stop
 landed, end cancelled with the stop's reason
-(`agent/runtime/runRegistry.ts#endUnopened`). A child an open call of its parent
-owns resumes through that parent (`agent/runtime/resumeRun.ts#owningCall`),
-which one function follows for every resume that asks for the run
-(`agent/runtime/resumeRun.ts#resumeOwner`: a wake's, a person's answer's and
-the package's, whose handle is the parent's).
+(`agent/runtime/runRegistry.ts#endUnopened`). A child resumes as itself,
+whoever asks. A resumed run first ends each run below it (a child, or a
+child's child) that a dead process left with no end and no fiber here
+drives, deepest first, failed, with a notice that its outcome is unknown,
+which its end delivers
+(`agent/runtime/leftoverChildren.ts#endLeftoverChildren`): no child is
+resumed or reattached by its parent.
 
 The activation is one transaction: it folds the stored rows and commits a
 `request.decided` `cancel` for every request the previous process left open,
@@ -796,8 +799,8 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
 - A request is a row, so it outlives its process. A resume cancels every open
   one (section 7.2), and the call that asked asks again
   (`shared/session/inFlight.ts#resumedAttempt`). A decision for a request
-  while no process holds its run MUST resume the run, itself or through the
-  parent whose open call owns it, and commit with that run's activation; a
+  while no process holds its run MUST resume the run and commit with that
+  run's activation; a
   resume that is refused rejects the decision with the resume's reason
   (`controllers/session/SessionRequests.ts#decideSurfaceRequest`).
 
@@ -822,17 +825,21 @@ commit point (`src/test-kernel/support/crashConformance.ts#violations`) of
 unless the item names another test:
 
 - **I1**: Under the suite's deterministic model, recovery reaches the clean
-  run's outcome: its answers, view edits, call results, owned children and fork.
+  run's outcome: its answers, view edits, call results, children and fork.
+  Where the cut fell inside a call's body, that call settles as outcome
+  unknown and what follows is the model's choice, so those fields are not
+  compared.
 - **I2**: A call settled before the crash is not executed again, and no call
   settles twice.
 - **I3**: One model invocation has at most one committed response.
-- **I4**: A command subject to approval runs only after its approval; an
-  unfinished call that is not replay-safe and that recovery classifies as
-  outcome-unknown runs again only after a person's retry (a call that was
-  waiting on a request nobody answered runs again and asks again, section 9).
-- **I5**: An owned child that ended cleanly answers its call; it is not launched
-  again without a person's retry; no child is left without a terminal row. Also
-  asserted by
+- **I4**: A command subject to approval runs only after its approval; no
+  call whose body started and did not finish runs again by itself: it
+  settles as outcome unknown, and only a new call the model or a person makes
+  runs it (a call that was waiting on a request nobody answered runs again
+  and asks again, section 9).
+- **I5**: A child a crash left with no end is ended, with an unknown outcome,
+  when its parent resumes; nothing launches it again for its call; no child is
+  left without a terminal row. Also asserted by
   `src/test-kernel/support/crashConformance.ts#'reads every child result settled before the crash, exactly once'`.
 - **I6**: A child's result is delivered to each run it works for at most
   once; a result a recipient cannot take stays in the child's run report
@@ -873,11 +880,11 @@ What survives at each commit point follows from sections 2 to 8:
   on it: it runs again from its start and asks again
   (`shared/session/inFlight.ts#resumedAttempt`). One answered after the run's
   latest activation was answered while no process held the run: the call runs
-  again from its start and takes that decision. Otherwise it is re-run only if
-  both the stored and the current tool declare `replay: 'safe'` and the stored
-  arguments validate, however often it started before; else settled as outcome
-  unknown (`agent/runtime/loop/toolUseDispatch.ts#skipCall`,
-  `agent/runtime/run/tools.ts#replayable`).
+  again from its start and takes that decision. Otherwise it may have run, and
+  it settles as outcome unknown, whatever its tool, as Codex (aborted) and
+  opencode (errored) settle it; a `script` call ends the calls it left
+  without a result with it
+  (`agent/runtime/loop/toolUseDispatch.ts#skipCall`, `#endScriptCalls`).
 - `tool.result`: The settlement is reused; the call is not run again
   (`agent/runtime/loop/toolUseDispatch.ts#finishCall`).
 - **delivery `append`**: The loop continues to the next step from

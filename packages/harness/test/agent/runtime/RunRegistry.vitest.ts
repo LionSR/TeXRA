@@ -59,8 +59,6 @@ function createRegistry(
       ),
     background: () => {},
     wake: () => {},
-    wakeTimer: () => {},
-    endWakeTimer: () => {},
   });
 }
 

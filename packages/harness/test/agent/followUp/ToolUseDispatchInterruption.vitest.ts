@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Deferred, Effect, Fiber, Queue, Context } from 'effect';
+import { Deferred, Effect, Fiber, Context } from 'effect';
 import { assert, expect, vi } from 'vitest';
 
 // Local imports
@@ -187,71 +187,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           ).toContain('Its outcome is unknown');
           expect(delivered?.pendingResponse).toBeNull();
         }),
-    );
-
-    /**
-     * Failure mode: a replay-safe call a person stopped, or an app close cut,
-     * three times is refused on its fourth start, though every resume is a
-     * person's act.
-     */
-    it.effect('replays a replay-safe call however often it was cut short', () =>
-      Effect.gen(function* () {
-        const session = yield* isolatedTestSession({ emit: () => {} });
-        const runId = yield* publishTestRunStart(session);
-        const starts = yield* Queue.unbounded<void>();
-        // The first three starts never finish; a fourth would.
-        let started = 0;
-        const call = vi.fn(() => {
-          started += 1;
-          return started <= 3
-            ? Queue.offer(starts, undefined).pipe(Effect.andThen(Effect.never))
-            : Effect.succeed({
-                status: 'executed' as const,
-                output: 'fourth start finished',
-              });
-        });
-        const tools: Record<string, ITool> = {
-          toolB: {
-            call,
-            definition: { name: 'toolB' },
-            replay: 'safe',
-          },
-        };
-        const run = (resume: boolean, turns: readonly TurnResult[]) =>
-          Effect.flatMap(openToolUse(), runToolUse).pipe(
-            Effect.provide(
-              loopLayer({
-                runId,
-                session,
-                tools,
-                turns,
-                stopAfterCycle: true,
-                resume,
-              }),
-            ),
-          );
-        const issued = [toolCallTurn([{ id: 'call-b', name: 'toolB' }])];
-        for (const resume of [false, true, true]) {
-          const fiber = yield* Effect.forkDetach(
-            run(resume, resume ? [] : issued),
-          );
-          yield* Queue.take(starts);
-          yield* Fiber.interrupt(fiber);
-        }
-
-        const resumed = yield* run(true, [textTurn('It ran.')]);
-        expect(resumed.outcome).toBe('completed');
-        expect(call).toHaveBeenCalledTimes(4);
-        const delivered = yield* Context.get(session, RunHistory)
-          .load(runId)
-          .pipe(Effect.orDie);
-        const group = delivered?.messages.find(
-          (message) => message.role === 'tool',
-        );
-        expect(
-          group?.role === 'tool' ? JSON.stringify(group.results[0]) : '',
-        ).toContain('fourth start finished');
-      }),
     );
 
     /**

@@ -219,7 +219,6 @@ const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
 
 export const ReadFileTool = defineTool({
   name: 'read_file',
-  replay: 'safe',
   lane: 'parallel',
   description:
     'Read a text file, optionally with an inclusive line range. PDFs, images, and office documents are returned as attachments without line ranges. Supported formats depend on the model and access route.',

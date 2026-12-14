@@ -1,28 +1,20 @@
 /**
- * What a process that exited left of a run's children, finished as the
- * parent resumes (`resumeLeftoverChildren`). A child left with no end
- * whose rows can continue is resumed under its own id, so its end reaches
- * its parent as it would have; one that cannot continue (a background
- * command, a resume refused once it decides) is reported to the parent
- * once, as an unknown outcome. Left alone: a run live here, one an open
- * call of its parent owns (the call resumes it), and one that ended.
+ * What a process that exited left below a run, ended as the run resumes
+ * (`endLeftoverChildren`): a child, or a child's child, left with no end is
+ * reported to its parent once, as an unknown outcome, and can be continued
+ * with a message like any ended run. Left alone: a run live here, with what
+ * is below it, and one that ended.
  */
 import { Effect } from 'effect';
 
-import { continuationOf } from '@agent/storage/continuation';
 import { endRunRows } from '@agent/storage/runLifecycle';
-import { owningCall } from '@agent/storage/runOwnership';
-import { logFailure } from '@logger/effectLog';
 import { DELIVERY_ATTRIBUTE, DELIVERY_FAMILY } from '@shared/deliveryTags';
-import { describeRefusal, NESTED_NOUNS, RUN_OUTCOME } from '@shared/schemas';
+import { NESTED_NOUNS, RUN_OUTCOME, type RunId } from '@shared/schemas';
 import type { RunView } from '@shared/session/sessionView';
 import { SessionViewAccess, SessionLog } from '@shared/session/runHistory';
 
-import { resumeRun } from './resumeRun'; // oxlint-disable-line import/no-cycle
-import { AgentRun, type RunLaunch } from './run/AgentRun';
+import { AgentRun } from './run/AgentRun';
 import { RunRegistry } from './runRegistry';
-
-const CHANNEL = 'leftoverChildren';
 
 /** The family a child's kind delivers in. */
 const FAMILY_OF = {
@@ -33,16 +25,14 @@ const FAMILY_OF = {
 
 /**
  * Tell its parent that `child`'s work was interrupted and its outcome is
- * unknown (`why`: what refused its resume; `finished`, it cannot continue
- * by its kind): the child ends failed with the notice as its report,
- * which its end delivers.
+ * unknown: the child ends failed with the notice as its report, which its
+ * end delivers.
  */
 const reportInterrupted = Effect.fn('reportInterrupted')(function* (
   child: RunView,
-  why: string,
 ) {
   const noun = NESTED_NOUNS[child.identity.kind];
-  const message = `The process running this ${noun} stopped before it finished${why === 'finished' ? '' : `, and it could not be resumed (${why})`}, so its outcome is unknown. Check what it changed before running it again.`;
+  const message = `The process running this ${noun} stopped before it finished, so its outcome is unknown. Check what it changed before running it again.`;
   const delivery = {
     family: FAMILY_OF[child.identity.kind],
     runId: child.id,
@@ -60,51 +50,39 @@ const reportInterrupted = Effect.fn('reportInterrupted')(function* (
   });
 });
 
-/** The one closer of what a process that exited left of `run`, a child of
- *  the resuming `parent`. A child resumed under its parent
- *  opens in the parent's run fiber and takes its `LaunchKeys`, as a child
- *  it starts does. */
+/** The one closer of what a process that exited left of `run`, a run
+ *  below the resuming one: one with no end, and no fiber here driving it,
+ *  is reported interrupted. */
 const closeLeftoverRun = Effect.fn('closeLeftoverRun')(function* (
-  parent: Pick<RunLaunch, 'runId'>,
   run: RunView,
 ) {
   if ((yield* RunRegistry).get(run.id) !== undefined) return;
   const facts = yield* (yield* SessionLog).facts(run.id);
   if (facts === null || facts.end !== null) return;
-  if ((yield* owningCall(run.id, facts)) !== null) return;
-  const parentId = parent.runId;
-  const report = (why: string) => reportInterrupted(run, why);
-  const continuation = continuationOf(facts);
-  if (continuation.kind !== 'checkpoint')
-    return yield* report(continuation.kind);
-  // A resume refused once it decides is reported; one that failed is left
-  // for the next resume, said once. Forked: the caller goes on while the child's opening commits.
-  const told = (what: string) => (error: unknown) =>
-    logFailure(
-      CHANNEL,
-      `Child run ${run.id} ${what}`,
-    )({ parent: parentId, error });
-  yield* Effect.forkScoped(
-    Effect.matchEffect(resumeRun(run.id, {}), {
-      onSuccess: (answer) =>
-        'failed' in answer
-          ? report(describeRefusal(answer.failed))
-          : Effect.void,
-      onFailure: told('was not resumed'),
-    }).pipe(Effect.catch(told('was not reported interrupted'))),
-  );
+  yield* reportInterrupted(run);
 });
 
-/** {@link closeLeftoverRun} of the resuming run's children (`AgentRun`). */
-export const resumeLeftoverChildren = Effect.fn('resumeLeftoverChildren')(
+/** {@link closeLeftoverRun} of every run below the resuming one
+ *  (`AgentRun`), each after the runs below it, so a child the dead process
+ *  left takes its own children's ends with it. A run a fiber here holds is
+ *  left with what is below it: its own activation ended those. */
+export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
   function* () {
     const parent = yield* AgentRun;
-    // The listing with this run's activation applied: a child is started
-    // under a run the view reads as running, not as stopped.
+    const registry = yield* RunRegistry;
+    // The listing with this run's activation applied.
     yield* (yield* SessionLog).drained;
     const { runs } = yield* (yield* SessionViewAccess).read([]);
-    for (const child of runs.values())
-      if (child.parentId === parent.runId)
-        yield* closeLeftoverRun(parent, child);
+    const childrenOf = Map.groupBy(runs.values(), (run) => run.parentId);
+    const below: RunView[] = [];
+    const visit = (id: RunId): void => {
+      for (const child of childrenOf.get(id) ?? []) {
+        if (registry.get(child.id) !== undefined) continue;
+        visit(child.id);
+        below.push(child);
+      }
+    };
+    visit(parent.runId);
+    for (const run of below) yield* closeLeftoverRun(run);
   },
 );

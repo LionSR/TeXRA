@@ -12,9 +12,9 @@
  * listed tool becomes a runtime tool named `mcp__<server>__<tool>` whose
  * JSON Schema passes through as its parameters. Every call is
  * approval-gated through the loop's one guard (the session's approval
- * policy, never the shell's grant), is never parallel-safe, is replay-safe only when its server marks it
- * read-only or idempotent (any other interrupted call finishes as outcome
- * unknown on resume, and the model decides), and is bounded by the
+ * policy, never the shell's grant), is never parallel-safe, finishes as
+ * outcome unknown when a resume finds it interrupted (the model decides),
+ * and is bounded by the
  * third-party deadline (`@tools/thirdPartyTool`) and an output cap. An
  * interrupted call tells the server it is cancelled.
  *
@@ -172,13 +172,6 @@ function mcpTool(
           `The "${listed.name}" tool of the MCP server "${server}".`,
         parameters: listed.inputSchema,
       },
-      // A server tool re-runs after an interruption only when its server
-      // calls it read-only or idempotent: a repeat changes nothing either way.
-      replay:
-        listed.annotations?.readOnlyHint === true ||
-        listed.annotations?.idempotentHint === true
-          ? 'safe'
-          : 'unsafe',
       // The dispatch hands a JSON object: the parameters are a JSON Schema.
       call: (input) =>
         client

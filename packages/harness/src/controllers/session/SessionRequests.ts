@@ -6,7 +6,7 @@ import { Context, Effect, FileSystem, Path } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
-import { resumeOwner } from '@agent/runtime/resumeRun';
+import { resumeRun } from '@agent/runtime/resumeRun';
 import { Inbox } from '@agent/followUp/Inbox';
 import { decideRequest } from '@agent/runtime/requests';
 import { humanGrant } from '@agent/runtime/runGrants';
@@ -244,13 +244,13 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
     if (!(yield* write)) return yield* notPending(runId);
     return done;
   }
-  // Nobody waits on the request: its run resumes for the answer, itself
-  // or through the parent whose open call owns it. The grant lands now
-  // and answers the run's other open requests it covers, but not this
-  // one, whose decision is the person's and commits after the activation.
+  // Nobody waits on the request: its run resumes for the answer. The grant
+  // lands now and answers the run's other open requests it covers, but not
+  // this one, whose decision is the person's and commits after the
+  // activation.
   if (change !== null) yield* setPolicy(change, requestId);
   runs.holdAnswer(runId, requestId, decision);
-  const resumed = yield* resumeOwner(runId).pipe(
+  const resumed = yield* resumeRun(runId, {}).pipe(
     Effect.mapError(rejected),
     Effect.onError(() => Effect.sync(() => runs.dropAnswer(runId, requestId))),
   );
@@ -262,9 +262,7 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
     });
   }
   // Where a fiber drives the run by now, its opening has committed its
-  // activation, which took the answer for a request still open. Where none
-  // does, its parent resumed and its open call starts the run again: that
-  // activation takes the answer.
+  // activation, which took the answer for a request still open.
   yield* runs.opened(runId) ?? Effect.void;
   if (runs.get(runId) === undefined || !runs.dropAnswer(runId, requestId))
     return done;

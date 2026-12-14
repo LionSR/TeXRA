@@ -15,7 +15,6 @@ import { type Continuation, type TurnResult } from '@texra-ai/llm';
 import {
   CommitOrdinalSchema,
   type CommitOrdinal,
-  type HookOutcomes,
   type OfferedTool,
   type PositionAt,
   type RunId,
@@ -59,7 +58,6 @@ type RunHistoryDraftType =
   | 'run.config'
   | 'tools.offered'
   | 'context.blob'
-  | 'hook.outcome'
   | 'request.opened'
   | 'request.decided'
   | 'followup.queued'
@@ -144,15 +142,13 @@ export type RunState = Omit<RunRowState, 'at'> &
     /** The address of the context its model was told; `null` until a step
      *  opens it (the first, and after a view edit). */
     readonly offeredContext: string | null;
-    /** What it pinned besides: skills listed, hooks, module addresses. */
+    /** What it pinned besides: skills listed, module addresses. */
     readonly offeredWith: Pick<
       RowOf<'tools.offered'>['payload'],
-      'skills' | 'hooks' | 'modules'
+      'skills' | 'modules'
     >;
     /** The run's `context.blob` rows: model-facing content by address. */
     readonly contents: Readonly<Record<string, Schema.Json>>;
-    /** The `hook.outcome` rows by point: a recorded point never runs again. */
-    readonly hookOutcomes: HookOutcomes;
   };
 
 /** The rows a batch commits beside run history rows, which the run state
@@ -199,11 +195,10 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   ...NO_FACTS,
   overflowCompacted: false,
   offeredTools: null,
-  offeredWith: { skills: [], hooks: [], modules: {} },
+  offeredWith: { skills: [], modules: {} },
   offeredSystem: null,
   offeredContext: null,
   contents: {},
-  hookOutcomes: {},
 });
 
 type DecidedRow = Extract<SessionRowDraft, { type: 'request.decided' }>;
@@ -390,7 +385,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
       Result.succeed({
         ...state,
         offeredTools: payload.tools,
-        offeredWith: Struct.pick(payload, ['skills', 'hooks', 'modules']),
+        offeredWith: Struct.pick(payload, ['skills', 'modules']),
         offeredSystem: payload.system,
         offeredContext: payload.context,
       }),
@@ -402,15 +397,6 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
       const contents = ownCopy(copies, state.contents, (c) => ({ ...c }));
       contents[payload.digest] = payload.value;
       return Result.succeed({ ...state, contents });
-    },
-  },
-  // An opening batch carries its opening hooks: no opened run needed.
-  'hook.outcome': {
-    requires: 'any',
-    apply: (state, { payload }, copies) => {
-      const byPoint = ownCopy(copies, state.hookOutcomes, (h) => ({ ...h }));
-      byPoint[payload.point] = [...(byPoint[payload.point] ?? []), payload];
-      return Result.succeed({ ...state, hookOutcomes: byPoint });
     },
   },
 };

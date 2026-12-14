@@ -250,7 +250,7 @@ function callWrites(
     ];
   }
   // A run's other history rows (positions, requests, offered tools, blobs,
-  // hook outcomes, a compaction's edit, a fork's seed) record no call fact.
+  // a compaction's edit, a fork's seed) record no call fact.
   return [];
 }
 

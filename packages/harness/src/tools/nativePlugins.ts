@@ -261,7 +261,7 @@ const hostRun = (
   name: string,
   tool: ITool<Error, PluginToolServices>,
 ): ITool<Error, PluginToolServices> => {
-  const { definition, replay, hostCapability } = tool;
+  const { definition, hostCapability } = tool;
   const what = `${definition.name} of plugin ${name}`;
   const failed = (message: string): ToolResult => ({
     status: 'error',
@@ -272,7 +272,6 @@ const hostRun = (
     (input) => `plugin ${name} ${definition.name} ${JSON.stringify(input)}`,
     {
       definition,
-      ...(replay !== undefined && { replay }),
       ...(hostCapability !== undefined && { hostCapability }),
       call: (input) =>
         Effect.gen(function* () {

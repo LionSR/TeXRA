@@ -11,8 +11,8 @@ const retained = logFailure(
 /**
  * The background shells of the cohort captured before session open that
  * ended, removed: a shell is not resumable, and its end gave its parent
- * its result. One left with no end is its parent's to finish as it
- * resumes (`resumeLeftoverChildren`).
+ * its result. One left with no end is its parent's to end as it
+ * resumes (`endLeftoverChildren`).
  */
 export const sweepLeftoverRuns = Effect.gen(function* () {
   const requests = yield* SessionRequests;
