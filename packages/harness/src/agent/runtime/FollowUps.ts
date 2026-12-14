@@ -29,11 +29,7 @@ import {
   ScopedRef,
 } from 'effect';
 
-import {
-  userFollowUpInstruction,
-  wakeNoteText,
-  wakeNotes,
-} from '@agent/followUp/followUpMessages';
+import { wakeNoteText, wakeNotes } from '@agent/followUp/followUpMessages';
 import { Inbox } from '@agent/followUp/Inbox';
 import type {
   FollowUpBatch,
@@ -56,11 +52,9 @@ import {
   type RunCell,
 } from '@shared/session/runHistory';
 import { followUpDisplay } from '@shared/subagentFollowup';
-import { sha256 } from '@utils/core/idHash';
 import { formatDelivery } from './deliveryEnvelope';
 import { skippedMediaPart, storedMediaParts } from './run/mediaInput';
 import type { InputPart } from '@texra-ai/llm';
-import { blobRows } from './run/recordedRequest';
 import { appendRow, positionRow } from './loop/rows';
 import { hooksOf } from './loop/hooks';
 import { resolveActivations } from './loop/step';
@@ -216,9 +210,6 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
             kinds: [],
           }
         : yield* batchMessage(followUps);
-    const instruction = userFollowUpInstruction(
-      followUps.map((followUp) => followUp.content),
-    );
     // What the user typed runs the step's UserPromptSubmit hooks, recorded
     // with the message their context joins.
     const typed = followUps.filter(
@@ -251,22 +242,9 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
           -ACTIVATED_SKILLS_MAX,
         )
       : undefined;
-    // The pointers commit beside the blobs: no crash separates them. The
-    // launch's instruction is `null`.
-    const input = {
-      ...(instruction !== undefined && {
-        instruction:
-          instruction === run.config.instruction ? null : sha256(instruction),
-      }),
-      ...(activated !== undefined && { activated }),
-    };
+    const input = activated === undefined ? {} : { activated };
     return {
       rows: [
-        ...blobRows(
-          runId,
-          state,
-          instruction === undefined ? [] : [instruction],
-        ),
         ...followUps.map((followUp) =>
           consumedRow(runId, followUp.followUpId, 'turn'),
         ),

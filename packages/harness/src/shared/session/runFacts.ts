@@ -1,6 +1,6 @@
 /**
  * What a run answers and what it produced, read from the rows that record
- * them: its input (system text, instruction, activated skills, memory misses),
+ * them: its input (system text, activated skills, memory misses),
  * the files its calls read and edited and how many ran, its structured output,
  * and where its turn policy stands (the final-tool nudge, the finalized
  * answer). The row handlers in `runState.ts` and `turnRowHandlers.ts` set these
@@ -53,11 +53,8 @@ export type RunFacts = {
   /** The latest nonempty text from this turn's response rows. A new turn
    *  clears it; tool-only responses, nudges and context edits keep it. */
   readonly answer: string;
-  /** The latest value of each field an `append` or a fork's edit recorded;
-   *  an instruction absent is the launch's. */
-  readonly input: Omit<RunInput, 'instruction'> & {
-    readonly instruction?: string;
-  };
+  /** The latest value of each field an `append` or a fork's edit recorded. */
+  readonly input: RunInput;
   /** The workspace files the run's calls edited, first edit first. */
   readonly edited: readonly string[];
   /** Results `executed` or `failed`: tool bodies and script host answers. */
@@ -111,20 +108,17 @@ export const NO_FACTS: RunFacts = Object.freeze({
 });
 
 /** `input` with what a row recorded: each field it names replaces the
- *  last, and a `null` instruction returns to the launch's. */
+ *  last. */
 export function withInput(
-  input: RunFacts['input'],
+  input: RunInput,
   recorded: RunInput | undefined,
-): RunFacts['input'] {
+): RunInput {
   if (recorded === undefined) return input;
-  const { instruction: was, ...kept } = input;
-  const { instruction, system, activated } = recorded;
-  const next = instruction === undefined ? was : (instruction ?? undefined);
+  const { system, activated } = recorded;
   return {
-    ...kept,
+    ...input,
     ...(system !== undefined && { system }),
     ...(activated !== undefined && { activated }),
-    ...(next !== undefined && { instruction: next }),
   };
 }
 

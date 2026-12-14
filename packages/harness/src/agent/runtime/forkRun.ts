@@ -137,8 +137,7 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
 
 /**
  * The rows that seed `runId` with `state`'s view and `messages`: the input
- * it answers with the content it names (its base system text and
- * instruction). The structured result of a turn the fork never ran stays
+ * it answers with the content it names (its base system text). The structured result of a turn the fork never ran stays
  * the source's. The offered tools and the system text a step adds are the
  * fork's first step's to record, as for any run.
  */
@@ -148,9 +147,7 @@ const viewRows = (
   messages: RunState['messages'],
 ): RunHistoryDraft[] => {
   const { input } = state;
-  const named = [input.system, input.instruction].filter(
-    (digest) => digest !== undefined,
-  );
+  const named = input.system === undefined ? [] : [input.system];
   // The copied messages name their media by address: the fork's row links
   // the blobs, so deleting the source keeps them.
   const { blobs } = addressedMessages(messages);
