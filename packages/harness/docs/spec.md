@@ -45,7 +45,7 @@ its kind is its `type` column.
   no `run.removed` has closed it
   (`controllers/session/databaseLayer.ts#A run must begin with exactly one run.start`,
   `#closeDependents`).
-- **Turn**: One loop cycle, delimited by `turn.begin` and `turn.end`; usually
+- **Turn**: One loop cycle, from `turn.begin` to the `waiting` it ends at; usually
   one input answered by the model, but a script's handed-down call or a failed
   or cancelled invocation ends a turn with no answer
   (`agent/runtime/loop/runLoop.ts#runTurn`, `#loopBody`).
@@ -490,10 +490,9 @@ A script run's handed-down call, which no model reads, keeps its
 not match is a defect
 (`agent/runtime/makeRunHistory.ts#'mismatched-delivery'`).
 
-**W5.** The positions are `turn.ready`, `turn.begin`, `turn.end` and `waiting`
-(`shared/schemas/runHistoryEvent.ts#PositionAtSchema`). A `turn.end` position
-MUST carry an outcome, and every other position MUST NOT carry one
-(`shared/schemas/runHistoryEvent.ts#RunPositionPayloadSchema`). A run's end
+**W5.** The positions are `turn.ready`, `turn.begin` and `waiting`
+(`shared/schemas/runHistoryEvent.ts#PositionAtSchema`); none carries an
+outcome (`shared/schemas/runHistoryEvent.ts#RunPositionPayloadSchema`). A run's end
 is its `run.end` alone, committed in one transaction with its unread input
 dropped (`agent/storage/runLifecycle.ts#endIn`); a stop commits a `run.stop` row
 naming its reason first (`user`, `released` by the call that awaited
@@ -560,8 +559,8 @@ a turn from the two rows no position restates: a `response` puts it at
 `response.ready`, and the `append` delivering that response's results at
 `results.ready` (`shared/session/runState.ts#LoopAt`,
 `shared/session/turnRowHandlers.ts#'results.ready'`). Between turns it stands
-at `turn.ready`, `waiting` or `turn.end`, and a run is waiting for input at
-`waiting` or `turn.end` (`agent/runtime/loop/runLoop.ts#waiting`).
+at `turn.ready` or `waiting`, and a run is waiting for input at `waiting`
+(`agent/runtime/loop/runLoop.ts#waiting`).
 
 There is no halted position: a `run.end` is the halt, and a resume continues
 from where the loop stood (`shared/session/runState.ts#RunState`).

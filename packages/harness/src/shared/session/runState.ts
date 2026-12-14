@@ -85,9 +85,7 @@ export class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsi
  * handed-down call's, or a result that ends it). A stop
  * writes no position: the loop stops where it stands, so a resume
  * continues from there. `turn.ready` is input consumed while waiting,
- * still between turns; a `turn.end` that no `waiting` or `turn.begin`
- * follows in its batch is the round loop's last round closed, the run
- * concluded before its terminal row. A run's first position opens it: its
+ * still between turns. A run's first position opens it: its
  * opening batch's `turn.ready`, or a fork's `waiting`.
  */
 type LoopAt = PositionAt | 'response.ready' | 'results.ready' | 'results.final';

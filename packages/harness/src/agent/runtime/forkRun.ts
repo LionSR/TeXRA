@@ -60,7 +60,7 @@ const isQuiet = (state: RunState): boolean =>
  */
 const isAtTurnBoundary = (state: RunState): boolean =>
   // Input taken for a turn that has not run (`turn.ready`) is inside it.
-  (state.at === 'waiting' || state.at === 'turn.end') && isQuiet(state);
+  state.at === 'waiting' && isQuiet(state);
 
 const refused = (reason: string) => new Rejected({ reason });
 

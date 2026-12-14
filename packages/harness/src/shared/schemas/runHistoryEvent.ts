@@ -62,7 +62,6 @@ const CallIdSchema = Schema.NonEmptyString;
 const PositionAtSchema = Schema.Literals([
   'turn.ready',
   'turn.begin',
-  'turn.end',
   'waiting',
 ]);
 export type PositionAt = typeof PositionAtSchema.Type;
@@ -70,9 +69,10 @@ export type PositionAt = typeof PositionAtSchema.Type;
 /** Where the loop stands (`at`, not "step": a step is one model call) and
  *  the turn it stands in, at each point no other row marks: the run state
  *  reads it as `RunState.at` (inside a turn, the `response` and the
- *  delivering `append` move it on), and the view as `RunView.position`. How a
- *  `turn.end`'s turn ended is not here: a turn's outcome is a loop fact, and
- *  the run's own end is its `run.end` row. */
+ *  delivering `append` move it on), and the view as `RunView.position`. A
+ *  turn ends at the `waiting` its boundary writes; how it ended is not here:
+ *  a turn's outcome is a loop fact, and the run's own end is its `run.end`
+ *  row. */
 export const RunPositionPayloadSchema = Schema.Struct({
   at: PositionAtSchema,
   turn: NonNegativeIntSchema,

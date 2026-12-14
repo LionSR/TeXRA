@@ -16,7 +16,7 @@ export type RunRowState = {
   /** Where the loop stands: its newest `run.position`'s, null until the
    *  first opens the run (its opening batch's `turn.ready`, or a fork's
    *  `waiting`). A stop writes none, so a resume continues from the one it
-   *  names. Between turns is `waiting` or `turn.end`; `turn.ready` is input
+   *  names. Between turns is `waiting`; `turn.ready` is input
    *  taken while waiting, for a turn that has not begun. */
   readonly at: PositionAt | null;
   readonly turn: number;
