@@ -1,6 +1,6 @@
 /**
- * How the bash and tool-edit approvals word a declined request.
- * Host-neutral.
+ * How a declined request is worded: a command, a tool edit, a plugin
+ * change, a plan or a delegation. Host-neutral.
  */
 
 import type { RefusalDecision, ToolResult } from '@shared/schemas';
@@ -47,22 +47,32 @@ export function refusalCopy(
 }
 
 /**
- * The result a call answers with when its request about `target` is
+ * The result a call answers with when its request about `subject` is
  * declined: `rejected` for a person's reject, else the summary followed by
- * `target`; a deny's or cancel's reason after it, and a reject's feedback as
- * the instruction the model reads.
+ * `target` when there is one; then `note` (what the call had asked), and a
+ * deny's or cancel's reason, with a reject's feedback as the instruction the
+ * model reads.
  */
 export function refusalResult(
   subject: string,
   refusal: RefusalDecision,
-  wording: { readonly rejected: string; readonly target: string },
-): ToolResult {
+  wording: {
+    readonly rejected: string;
+    readonly target?: string;
+    readonly note?: string;
+  },
+): Extract<ToolResult, { status: 'error' }> {
   const copy = refusalCopy(subject, refusal);
   const summary =
     refusal.action === 'reject'
       ? wording.rejected
-      : `${copy.summary}: ${wording.target}`;
-  return errorResult(copy.detail ? `${summary}\n\n${copy.detail}` : summary, {
+      : wording.target === undefined
+        ? copy.summary
+        : `${copy.summary}: ${wording.target}`;
+  const error = [summary, wording.note, copy.detail]
+    .filter(Boolean)
+    .join('\n\n');
+  return errorResult(error, {
     summary,
     ...(copy.feedback && { userInstruction: copy.feedback }),
   });

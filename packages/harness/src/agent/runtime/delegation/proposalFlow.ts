@@ -21,9 +21,7 @@ import type {
   AgentProposalRequest,
   DecisionOf,
   ProposalEdit,
-  RefusalDecision,
   RequestDecision,
-  ToolResult,
 } from '@shared/schemas';
 import type {
   DatabaseAggregateClosed,
@@ -31,6 +29,7 @@ import type {
   DatabaseWriteFailed,
 } from '@shared/session/database';
 import { Approvals, type RunHistoryRefused } from '@shared/session/runHistory';
+import { refusalResult } from '@tools/approval/refusalCopy';
 import { errorResult } from '@tools/core/result';
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -73,43 +72,6 @@ function summarizeProposal(proposal: AgentProposalRequest): string {
     `Instruction: "${truncateWithEllipsis(proposal.instruction, 120)}"`,
   );
   return parts.join(', ');
-}
-
-/** A declined proposal, as the call's result. */
-function declinedProposalResult(
-  decision: RefusalDecision,
-  proposal: AgentProposalRequest,
-): Extract<ToolResult, { status: 'error' }> {
-  const { label: agentName } = proposal;
-  const echo = summarizeProposal(proposal);
-  switch (decision.action) {
-    case 'cancel': {
-      const cause = decision.cause?.trim();
-      const detail = cause ? `\n${cause}` : '';
-      return errorResult(
-        `Delegation approval for '${agentName}' was cancelled.\nYour delegation was: ${echo}${detail}`,
-        { summary: `Delegation approval cancelled for '${agentName}'` },
-      );
-    }
-    case 'deny': {
-      const reason = decision.reason.trim();
-      const detail = reason ? `\n${reason}` : '';
-      return errorResult(
-        `Delegation to '${agentName}' was denied.\nYour delegation was: ${echo}${detail}`,
-        { summary: `Delegation denied for '${agentName}'` },
-      );
-    }
-    case 'reject': {
-      const feedback = decision.feedback?.trim();
-      return errorResult(
-        `Delegation to '${agentName}' was rejected.\nYour delegation was: ${echo}`,
-        {
-          summary: `User rejected delegation to '${agentName}'`,
-          ...(feedback && { userInstruction: feedback }),
-        },
-      );
-    }
-  }
 }
 
 interface DelegationProposalDecision {
@@ -252,7 +214,10 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
 
   const { result } = decision;
   if (result.action !== 'approve')
-    return declinedProposalResult(result, proposal);
+    return refusalResult(`Delegation to '${proposal.label}'`, result, {
+      rejected: `User rejected delegation to '${proposal.label}'`,
+      note: `Your delegation was: ${summarizeProposal(proposal)}`,
+    });
 
   // Route an approved model override through the same availability gate the
   // initial delegation uses (selectAvailableDelegationModel), so an unavailable
