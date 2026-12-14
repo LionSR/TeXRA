@@ -243,10 +243,10 @@ export const MODEL_RETRY_MAX_ATTEMPTS_SETTING = {
 export const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
   key: 'chatgptCodex.preferSubscription',
   slot: 'config',
-  schema: booleanWithDefault(false),
+  schema: booleanWithDefault(true),
   title: 'ChatGPT subscription',
   description:
-    'Route supported OpenAI models through your signed-in ChatGPT subscription instead of an API key (experimental).',
+    'Run supported OpenAI models on your signed-in ChatGPT subscription. Turn off to bill your API key instead.',
 } as const satisfies SettingRow<boolean>;
 
 /** The largest ChatGPT-subscription input budget, in the row's unit. */
@@ -282,10 +282,10 @@ export const CHATGPT_CODEX_CONTEXT_WINDOW_SETTING = {
 export const XAI_PREFER_SUBSCRIPTION_SETTING = {
   key: 'xaiGrok.preferSubscription',
   slot: 'config',
-  schema: booleanWithDefault(false),
+  schema: booleanWithDefault(true),
   title: 'Grok subscription',
   description:
-    'Route xAI models through your signed-in Grok subscription instead of an API key (experimental).',
+    'Run xAI models on your signed-in Grok subscription. Turn off to bill your API key instead.',
 } as const satisfies SettingRow<boolean>;
 
 /** Each sign-in provider's "prefer my subscription" switch: the row its

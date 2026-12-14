@@ -140,7 +140,7 @@ const logoutLines = Effect.fn('loginCommands.logoutLines')(function* (
       : [{ providerId: target, account: undefined }];
   const lines = yield* Effect.forEach(legs, ({ providerId, account }) => {
     const { label } = SUBSCRIPTION_AUTH_COPY[providerId];
-    return signOutCliSubscription(stores, providerId, account).pipe(
+    return signOutCliSubscription(providerId, account).pipe(
       Effect.match({
         onFailure: (error) => [
           ACCOUNT_OUTCOME.signOutFailedWithReason(label, toErrorMessage(error)),

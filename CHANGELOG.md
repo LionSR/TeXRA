@@ -277,6 +277,16 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
+- **A signed-in subscription pays by default.** A ChatGPT or Grok account
+  in use now runs the models its plan serves without a switch to turn it
+  on; the section's switch is now **Use an API key instead**, off by
+  default. Settings → Models opens on Subscriptions, ahead of API keys, and
+  the ChatGPT and Grok sections no longer carry an Experimental badge. A
+  plan whose session ended still asks for a sign-in rather than billing a
+  key. Signing out of the last account leaves no account in use, which is
+  what turns the plan off; `texra auth <provider> logout --json` no longer
+  reports `preferSubscription`.
+
 - **Each task shows whose model it runs on.** A task's row carries the
   mark of the company behind its model (Claude, OpenAI, Gemini, Grok,
   DeepSeek, Kimi, Qwen and the rest), so a list of tasks on different

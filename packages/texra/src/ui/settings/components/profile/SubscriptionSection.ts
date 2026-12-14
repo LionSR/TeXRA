@@ -3,10 +3,9 @@
  *
  * ChatGPT and Grok render the identical card: its heading with Add account,
  * one row per account kept on this machine (`subscription-account-row`) with
- * the one in use marked, and the switch that routes the subscription's models
- * through it. The markup is written once. Its words are the account copy
- * every host shows (`SUBSCRIPTION_AUTH_COPY`) and the switch's setting row
- * (`PREFER_SUBSCRIPTION_SETTINGS`); the descriptor
+ * the one in use marked, and, once there is an account, the switch that
+ * bills an API key instead. The markup is written once. Its words are the
+ * account copy every host shows (`SUBSCRIPTION_AUTH_COPY`); the descriptor
  * ({@link SubscriptionSectionProvider}) holds only what differs otherwise.
  */
 
@@ -18,7 +17,6 @@ import { customElement, property } from 'lit/decorators.js';
 // Local imports - shared styles
 import {
   CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
-  PREFER_SUBSCRIPTION_SETTINGS,
   SUBSCRIPTION_ROUTES,
   type SubscriptionAuthProvider,
 } from '@texra-ai/worldline/schemas';
@@ -35,7 +33,6 @@ import {
   renderSettingsSectionHeading,
   renderSettingsToggleRow,
 } from '@ui/wa/settingsSection';
-import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - settings view components
@@ -96,7 +93,8 @@ export class SubscriptionSection extends TexraSignalElement {
 
   private readonly handlePreferSubscriptionChange = (event: Event): void => {
     if (!(event.target instanceof WaSwitch)) return;
-    const enabled = event.target.checked;
+    // The switch asks for the API key, so the plan is on when it is off.
+    const enabled = !event.target.checked;
     postToHost({
       command: SETTINGS_VIEW_COMMANDS.SET_SUBSCRIPTION_PREFERENCE,
       provider: this.provider.providerId,
@@ -107,12 +105,11 @@ export class SubscriptionSection extends TexraSignalElement {
   override render(): TemplateResult {
     const provider = this.provider;
     const copy = SUBSCRIPTION_AUTH_COPY[provider.providerId];
-    const preference = PREFER_SUBSCRIPTION_SETTINGS[provider.providerId];
     const sectionId = `${provider.providerId}-subscription`;
     const headingId = `${sectionId}-heading`;
     const contextWindowSetting = provider.contextWindowSetting;
     const usagePage = provider.usagePage;
-    const preferSubscription = this.auth?.preferSubscription ?? false;
+    const preferSubscription = this.auth?.preferSubscription ?? true;
     const accounts = this.auth?.accounts ?? [];
     const active = this.auth?.active?.key;
     const addAccount = renderLabeledActionButton({
@@ -133,8 +130,7 @@ export class SubscriptionSection extends TexraSignalElement {
           title: copy.subscriptionLabel,
           description: copy.connect.description,
           icon: 'circle-user',
-          actions: html`${renderStatusBadge({ label: 'Experimental' })}
-          ${addAccount}`,
+          actions: addAccount,
         })}
         ${
           provider.note
@@ -170,12 +166,16 @@ export class SubscriptionSection extends TexraSignalElement {
                   )
             }
           </div>
-          ${renderSettingsToggleRow({
-            label: ACCOUNT_LIST.routeLabel(copy.modelFamily),
-            description: preference.description,
-            checked: preferSubscription,
-            onChange: this.handlePreferSubscriptionChange,
-          })}
+          ${
+            active === undefined
+              ? nothing
+              : renderSettingsToggleRow({
+                  label: ACCOUNT_LIST.useKeyLabel,
+                  description: ACCOUNT_LIST.useKeyHelp(copy.modelFamily),
+                  checked: !preferSubscription,
+                  onChange: this.handlePreferSubscriptionChange,
+                })
+          }
           ${
             usagePage !== undefined && accounts.length > 0
               ? html`<div class="settings-row">

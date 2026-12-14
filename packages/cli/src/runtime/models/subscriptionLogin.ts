@@ -122,25 +122,18 @@ export const signInCliSubscription = Effect.fn(
 
 /**
  * Sign out of `account` of a subscription provider, or of its active
- * account; the app's sign-out also turns its preference off when no other
- * account takes over, and reports a failed write in the result. Undefined:
+ * account; when no other account takes over, none is in use. Undefined:
  * no account was signed in. The command action or slash handler runs the
  * program at its Promise edge.
  */
 export const signOutCliSubscription = Effect.fn(
   'subscriptionLogin.signOutCliSubscription',
-)(function* (
-  stores: SettingsStores,
-  providerId: SubscriptionProviderId,
-  account?: string,
-) {
+)(function* (providerId: SubscriptionProviderId, account?: string) {
   const provider = subscriptionProvider(providerId);
   const key =
     account ??
     (yield* provider.getStatus().pipe(Effect.mapError(ensureError))).active
       ?.key;
   if (key === undefined) return undefined;
-  return yield* provider
-    .signOut(stores, key)
-    .pipe(Effect.mapError(ensureError));
+  return yield* provider.signOut(key).pipe(Effect.mapError(ensureError));
 });
