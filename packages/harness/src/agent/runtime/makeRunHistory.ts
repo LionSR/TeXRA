@@ -91,10 +91,8 @@ function rowOrigins(row: RunHistoryDraft): readonly ModelOrigin[] {
   if (row.type !== 'model.message') return [];
   const p = row.payload;
   switch (p.kind) {
-    case 'attempt':
-      return [p.origin];
     case 'accepted':
-      return [p.operation.origin];
+      return [p.origin, p.operation.origin];
     case 'response': {
       const continuation = p.turn.continuation ?? null;
       return continuation === null
@@ -102,8 +100,7 @@ function rowOrigins(row: RunHistoryDraft): readonly ModelOrigin[] {
         : [p.turn.requestedOrigin, continuation.origin];
     }
     // These carry no origin: a new kind is placed here or above.
-    case 'failed':
-    case 'cancelled':
+    case 'retired':
     case 'handed-down':
     case 'append':
       return [];

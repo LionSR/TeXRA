@@ -51,10 +51,11 @@ type StoredPayload<K> = Extract<
 >;
 
 export type ModelMessagePayload =
-  | StoredPayload<'failed'>
-  | Replace<StoredPayload<'attempt'>, { readonly origin: ModelOrigin }>
-  | Replace<StoredPayload<'accepted'>, { readonly operation: RemoteOperation }>
-  | StoredPayload<'cancelled'>
+  | Replace<
+      StoredPayload<'accepted'>,
+      { readonly operation: RemoteOperation; readonly origin: ModelOrigin }
+    >
+  | StoredPayload<'retired'>
   | Replace<StoredPayload<'response'>, { readonly turn: TurnResult }>
   | StoredPayload<'handed-down'>
   | Replace<

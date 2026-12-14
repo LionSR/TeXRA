@@ -11,7 +11,6 @@ import {
   type RequestDecline,
 } from '@texra/shared/session/surfaceDecision';
 import {
-  getModelLabel,
   shortPluginId,
   type AgentProposalRequest,
   type PluginTrustRequest,
@@ -24,14 +23,12 @@ import { SCRIPT_REQUEST_COPY } from '@ui/copy/scriptRequest';
  *  form (a question) submits it. */
 const PRIMARY_LABEL = Object.freeze({
   approve: 'Approve',
-  retry: 'Retry',
 } as const);
 
 /** The decline's word, by how the kind declines. */
 const DECLINE_LABEL = Object.freeze({
   reject: 'Reject',
   skip: 'Skip',
-  stop: 'Stop task',
 } as const satisfies Record<RequestDecline, string>);
 
 /** The word on a `kind` request's primary action (its `y`). */
@@ -74,7 +71,6 @@ export const REQUEST_NOUN = Object.freeze({
   toolEdit: 'edit',
   planApproval: 'plan',
   proposal: 'proposal',
-  retry: 'retry',
   userQuestion: 'question',
   pluginTrust: 'plugin',
 } as const satisfies Record<RequestPayload['kind'], string>);
@@ -82,9 +78,6 @@ export const REQUEST_NOUN = Object.freeze({
 /** What the note sent with a rejection is for: the card's note box, the
  *  terminal card's note field and the headless prompt. */
 export const REJECTION_NOTE_PROMPT = 'What should the agent change?';
-
-/** A retry's offer to run again on the user's own API key (its `k`). */
-export const RETRY_OWN_KEY_LABEL = 'Retry with your own API key';
 
 /** The label of the directory a command, a proposed agent or a new task
  *  runs in. */
@@ -115,9 +108,6 @@ export const REQUEST_ASK = Object.freeze({
   /** A request's questions, by how many it asks. */
   questions: (count: number): string =>
     count === 1 ? 'Answer a question' : `Answer ${count} questions`,
-  /** A failed model call the user may retry, naming its model. */
-  retry: (model: string): string =>
-    `The request to ${getModelLabel(model)} failed`,
 });
 
 /** A proposal's ask as plain text: a script's request names the script,

@@ -45,10 +45,10 @@ const decodeRunId = Schema.decodeUnknownSync(
   Schema.Struct({ runId: RunIdSchema }),
 );
 
-/** A stored `model.message` row's kind. */
-const decodePayloadKind = Schema.decodeUnknownSync(
+/** Where a stored `run.position` row puts its run. */
+const decodePosition = Schema.decodeUnknownSync(
   Schema.fromJsonString(
-    Schema.Struct({ payload: Schema.Struct({ kind: Schema.String }) }),
+    Schema.Struct({ payload: Schema.Struct({ at: Schema.String }) }),
   ),
 );
 
@@ -121,7 +121,7 @@ describe('texra resume', { timeout: REAL_RUN_TIMEOUT }, () => {
                 }).pipe(provideCliInvocation(context)),
               );
               // The project's store appears once the run's session opens,
-              // and the model call is in flight once its attempt commits.
+              // and its turn has begun once its position commits.
               yield* Effect.sync(() =>
                 existsSync(path.join(storage, 'texra.project-v1.db')),
               ).pipe(
@@ -134,8 +134,8 @@ describe('texra resume', { timeout: REAL_RUN_TIMEOUT }, () => {
               yield* untilStored(storage, (rows) =>
                 rows.some(
                   (row) =>
-                    row.type === 'model.message' &&
-                    decodePayloadKind(row.data).payload.kind === 'attempt',
+                    row.type === 'run.position' &&
+                    decodePosition(row.data).payload.at === 'turn.begin',
                 ),
               );
               const held = storedRows(storage);

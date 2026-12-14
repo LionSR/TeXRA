@@ -24,32 +24,6 @@ describe('TeXRA approval policy', () => {
 
   it.each([
     [
-      { policy: 'yolo', canPresent: true, credentialFailure: false },
-      'Retry skipped: explicit interactive approval is required after automatic attempts are exhausted.',
-    ],
-    [
-      { policy: 'yolo', canPresent: true, credentialFailure: true },
-      'Retry skipped: credential exhausted or unauthorized.',
-    ],
-    [
-      { policy: 'ask', canPresent: false, credentialFailure: false },
-      UNPRESENTABLE,
-    ],
-  ] as const)(
-    'denies a retry (%j) with %j',
-    ({ policy, canPresent, credentialFailure }, reason) => {
-      expect(
-        decideApproval({
-          policy,
-          canPresent,
-          ask: { kind: 'retry', credentialFailure },
-        }),
-      ).toEqual({ action: 'deny', reason });
-    },
-  );
-
-  it.each([
-    [
       { policy: 'yolo', canPresent: true },
       'User question requires human input; yolo mode cannot synthesize an answer.',
     ],
