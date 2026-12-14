@@ -123,7 +123,7 @@ after each one (section 9):
 ### Model retries
 
 - A turn's attempts, their failures and the retries after them are kept in memory and never written, as in Codex and opencode.
-- Automatic resends run under the process's route-scoped `ModelRetryGate` within the binding's budget; when it is spent, the turn ends failed and the failure is shown.
+- Automatic resends wait out the provider's `retryAfterMs`, else an exponential backoff that each call counts for itself, within the binding's budget; when it is spent, the turn ends failed and the failure is shown.
 - A resume sends the turn anew with a fresh budget; a request in flight when the process died is sent again, uncounted.
 
 ### Owned child runs and `context.edit`

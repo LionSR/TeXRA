@@ -107,8 +107,6 @@ export {
   type SentReasoning,
 } from '@model/reasoningLevel';
 export { helperCall, type HelperPrompt } from '@agent/runtime/helperModel';
-// The process's retry gate every model call (a helper call's too) waits on.
-export type { RouteRetries } from '@agent/runtime/ModelRetryGate';
 // Who a helper call's usage is billed to, and why a model call can fail.
 export type { UsageAttribution } from '@agent/runtime/run/pricing';
 export type { CallFailure } from '@agent/runtime/modelAccess/failureInfo';
@@ -153,9 +151,9 @@ export type { HookEvent, InstalledPlugin } from '@shared/schemas';
 // The files a run left in its storage directory, under a session's storage
 // (the executions tool's listing, for a host that shows it outside a run).
 export { listRunGeneratedFiles } from '@tools/executions/runGeneratedFiles';
-// Failures as hosts and plugins read them: no route for a model call, and a
-// failure's plain words with a model call's verdict.
-export { RouteUnavailable } from '@common/errors/agentErrors';
+// Failures as hosts and plugins read them: a failure's plain words with a
+// model call's verdict (the route failure, `RouteUnavailable`, is on the
+// root entry).
 export { normalizeProviderError } from '@common/errors/sdkError/providerErrorFormat';
 export type { ProviderError } from '@shared/schemas';
 // The office formats the Read tool converts to text.

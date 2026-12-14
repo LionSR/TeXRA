@@ -330,10 +330,6 @@ interface BoundModel extends Binding {
   readonly catalogEntry: ModelConfig;
   /** The backend its `run.config` records. */
   readonly backend: ModelBackend;
-  /** The subscription routes the run had declined when this binding was
-   *  decided; its `run.config` records them, and the run state unions them with
-   *  every route a retry declines after. */
-  readonly declinedRoutes: readonly DeclinableUsageRoute[];
   /** The route decision this binding carries out, or the validation model. */
   readonly route: ModelRoute | { readonly kind: 'validation' };
   /** Automatic retries after a failed attempt, read with the binding. */
@@ -343,8 +339,6 @@ interface BoundModel extends Binding {
   readonly textOnly: boolean;
   /** The ChatGPT plan the subscription's token names; display-only. */
   readonly plan?: string;
-  /** The retry gate's routes: the model on its wire route, then the wire route. */
-  readonly routes: readonly [RoutePolicy, RoutePolicy];
 }
 ```
 
@@ -1198,19 +1192,6 @@ none.
 const memoryFolders: (roots: Pick<WorkspaceRoots, "storage" | "storageRoot">) => { readonly project: MemoryFolder; readonly user: MemoryFolder; }
 ```
 
-## ModelRetryGate
-
-Gate `attempt` on every route in `routes`, narrowest first. The tuple is
-non-empty because an empty list would run the attempt ungated.
-
-```ts
-interface ModelRetryGate {
-  readonly withRoutes: (
-    routes: readonly [RoutePolicy, ...RoutePolicy[]],
-  ) => <A, E, R>(attempt: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
-}
-```
-
 ## NativeEntryModule
 
 A native entry module (`harness.mjs`): its default export returns the
@@ -1772,34 +1753,12 @@ interface RootedFileSystem extends FileSystem.FileSystem {
 }
 ```
 
-## RoutePolicy
-
-One route a binding's calls go through: its key, and the scope of the
-failures that cool it.
-
-```ts
-interface RoutePolicy {
-  readonly key: string;
-  readonly scope: NonNullable<ModelError['scope']>;
-}
-```
-
 ## runDirUnder
 
 A run's directory under `storageRoot`.
 
 ```ts
 function runDirUnder(storageRoot: string, id: RunId): string
-```
-
-## runEntryUnder
-
-Inspect one run-relative entry of run `runId`'s storage under
-`storageRoot` without following a workspace-mirror symlink, the entry's
-own or an ancestor directory's.
-
-```ts
-const runEntryUnder: (storageRoot: string, runId: RunId, relativePath: string) => Effect<RunStorageEntry, PlatformError, FileSystem>
 ```
 
 ## RunHistoryInconsistent
@@ -1886,20 +1845,9 @@ interface RunInbox {
 }
 ```
 
-## RunStorageEntry
-
-One run-relative entry of a run's storage, read without following a link.
-
-```ts
-type RunStorageEntry =
-  | { readonly kind: 'file'; readonly location: RunStorageFileLocation }
-  | { readonly kind: 'symlink' | 'notFile' | 'missing' }
-  | { readonly kind: 'invalid'; readonly reason: string };
-```
-
 ## scopedOkClient
 
-The process client for one attempt under {@link withRequestTimeout}, where
+The process client for one attempt under `withRequestTimeout`, where
 a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
 its requests.
 
@@ -2610,19 +2558,6 @@ function withPerKeyLane<Key>(
   lanes: PerKeyLanes<Key>,
   key: Key,
 ): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
-```
-
-## withRequestTimeout
-
-One request under a deadline of `timeoutMs` that spans the whole of
-`request` — connection and body read. The attempt's scope stays open
-through the body read, so the request (see {@link scopedOkClient}) aborts
-when the whole attempt ends. Fails with `Cause.TimeoutError` on the deadline
-and otherwise with the request's own failure. Defects and interruption are
-not converted into request failures.
-
-```ts
-const withRequestTimeout: <T, E, R>(timeoutMs: number, request: Effect<T, E, R | Scope>) => Effect<T, E | TimeoutError, Exclude<R, Scope>>
 ```
 
 ## WorkspaceFs

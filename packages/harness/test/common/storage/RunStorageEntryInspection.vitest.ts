@@ -4,7 +4,7 @@ import * as path from 'node:path';
 // Third-party imports
 import { Effect, FileSystem, PlatformError } from 'effect';
 import { describe, expect, it } from 'vitest';
-import { runEntryUnder } from '@texra-ai/worldline/plugins';
+import { runEntryUnder } from '@common/storage/storageLayout';
 
 // Local imports
 import { errnoError, nodePlatformLayer } from '@test/support/fsTestUtils';

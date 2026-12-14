@@ -1,10 +1,11 @@
 import { layer } from '@effect/vitest';
-import { Effect, Fiber } from 'effect';
+import { Effect, Fiber, Layer } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { afterEach, expect, vi } from 'vitest';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
+import { nodePlatformServices } from '@platform/defaults/nodeServices';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { FakeSecrets } from '@test/support/FakePlatform';
 import { jsonResponse } from '@test/support/fetchTestUtils';
@@ -52,71 +53,70 @@ function usage<A>(
 
 // Live clock: the in-flight requests run in real time. Each case builds its
 // own quotas, so no answer one caches reaches another.
-layer(FetchHttpClient.layer, { excludeTestServices: true })(
-  'PlanQuotas',
-  (it) => {
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
+layer(Layer.merge(FetchHttpClient.layer, nodePlatformServices), {
+  excludeTestServices: true,
+})('PlanQuotas', (it) => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
-    it.effect(
-      'maps HTTP 401 to invalid credentials without exposing details',
-      () =>
-        Effect.gen(function* () {
-          const http = vi.fn<UsageFetch>(async () =>
-            jsonResponse({ secret: 'must not escape' }, 401),
-          );
-          const quotas = yield* PlanQuotas;
-          const quota = yield* usage(
-            quotas.read('kimi-code-subscription', stores),
-            http,
-          );
-          expect(quota).toMatchObject({
-            state: 'failed',
-            reason: 'invalid_credentials',
-          });
-          expect(JSON.stringify(quota)).not.toContain('secret');
-        }).pipe(Effect.provide(PlanQuotas.layer)),
-    );
-
-    // Pins the return path of an invalidated fetch: the caller
-    // already waiting on an invalidated fetch accepts one stale read, but the
-    // stale result never enters the cache — later callers see new-account usage.
-    it.effect('keeps an invalidated in-flight answer out of the cache', () =>
+  it.effect(
+    'maps HTTP 401 to invalid credentials without exposing details',
+    () =>
       Effect.gen(function* () {
-        const responses: Array<(response: Response) => void> = [];
-        const firstRequest = Promise.withResolvers<void>();
-        const secondRequest = Promise.withResolvers<void>();
-        const http = vi.fn<UsageFetch>(
-          () =>
-            new Promise<Response>((resolve) => {
-              (responses.length === 0 ? firstRequest : secondRequest).resolve();
-              responses.push(resolve);
-            }),
+        const http = vi.fn<UsageFetch>(async () =>
+          jsonResponse({ secret: 'must not escape' }, 401),
         );
         const quotas = yield* PlanQuotas;
-        const read = quotas.read('kimi-code-subscription', stores);
-
-        const oldAccountRequest = yield* Effect.forkChild(usage(read, http));
-        yield* Effect.promise(() => firstRequest.promise);
-        yield* quotas.invalidate('kimi-code-subscription');
-        const newAccountRequest = yield* Effect.forkChild(usage(read, http));
-        yield* Effect.promise(() => secondRequest.promise);
-
-        responses[0]?.(jsonResponse({ usage: { limit: 100, remaining: 90 } }));
-        responses[1]?.(jsonResponse({ usage: { limit: 100, remaining: 20 } }));
-
-        const oldCallerQuota = yield* Fiber.join(oldAccountRequest);
-        const newCallerQuota = yield* Fiber.join(newAccountRequest);
-        expect(oldCallerQuota).toMatchObject({
-          windows: [expect.objectContaining({ percentUsed: 10 })],
+        const quota = yield* usage(
+          quotas.read('kimi-code-subscription', stores),
+          http,
+        );
+        expect(quota).toMatchObject({
+          state: 'failed',
+          reason: 'invalid_credentials',
         });
-        expect(newCallerQuota).toMatchObject({
-          windows: [expect.objectContaining({ percentUsed: 80 })],
-        });
-        expect(yield* usage(read, http)).toBe(newCallerQuota);
-        expect(http).toHaveBeenCalledTimes(2);
+        expect(JSON.stringify(quota)).not.toContain('secret');
       }).pipe(Effect.provide(PlanQuotas.layer)),
-    );
-  },
-);
+  );
+
+  // Pins the return path of an invalidated fetch: the caller
+  // already waiting on an invalidated fetch accepts one stale read, but the
+  // stale result never enters the cache — later callers see new-account usage.
+  it.effect('keeps an invalidated in-flight answer out of the cache', () =>
+    Effect.gen(function* () {
+      const responses: Array<(response: Response) => void> = [];
+      const firstRequest = Promise.withResolvers<void>();
+      const secondRequest = Promise.withResolvers<void>();
+      const http = vi.fn<UsageFetch>(
+        () =>
+          new Promise<Response>((resolve) => {
+            (responses.length === 0 ? firstRequest : secondRequest).resolve();
+            responses.push(resolve);
+          }),
+      );
+      const quotas = yield* PlanQuotas;
+      const read = quotas.read('kimi-code-subscription', stores);
+
+      const oldAccountRequest = yield* Effect.forkChild(usage(read, http));
+      yield* Effect.promise(() => firstRequest.promise);
+      yield* quotas.invalidate('kimi-code-subscription');
+      const newAccountRequest = yield* Effect.forkChild(usage(read, http));
+      yield* Effect.promise(() => secondRequest.promise);
+
+      responses[0]?.(jsonResponse({ usage: { limit: 100, remaining: 90 } }));
+      responses[1]?.(jsonResponse({ usage: { limit: 100, remaining: 20 } }));
+
+      const oldCallerQuota = yield* Fiber.join(oldAccountRequest);
+      const newCallerQuota = yield* Fiber.join(newAccountRequest);
+      expect(oldCallerQuota).toMatchObject({
+        windows: [expect.objectContaining({ percentUsed: 10 })],
+      });
+      expect(newCallerQuota).toMatchObject({
+        windows: [expect.objectContaining({ percentUsed: 80 })],
+      });
+      expect(yield* usage(read, http)).toBe(newCallerQuota);
+      expect(http).toHaveBeenCalledTimes(2);
+    }).pipe(Effect.provide(PlanQuotas.layer)),
+  );
+});

@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 72
+Exports: 71
 
 - `AppNamespace` — `class AppNamespace extends Context.Service<AppNamespace, string>()("@texra-ai/worldline/AppNamespace") { constructor: new (_: never) => AppNamespace; static: ; instance:  }`
 - `approvalPolicyEnv` — `const approvalPolicyEnv: (namespace: string) => string`
@@ -71,7 +71,6 @@ Exports: 72
 - `userShell` — `const userShell: Effect<string | undefined, never, never>`
 - `whichOnExtendedPath` — `function whichOnExtendedPath: (name: string, appDirs: readonly string[], options?: { readonly path?: string | undefined; readonly pathExt?: string | undefined; }) => null | string`
 - `withCommandDirs` — `const withCommandDirs: <T extends NodeJS.ProcessEnv>(env: T) => Effect<T, never, never>`
-- `withExtendedPath` — `function withExtendedPath: <T extends NodeJS.ProcessEnv>(env: T, appDirs: readonly string[]) => T`
 - `workspaceRelativePath` — `function workspaceRelativePath: (root: string | undefined, filePath: string) => string`
 - `writeEditorText` — `const writeEditorText: (fs: FileSystem, target: string, text: string, existing: EditorText | null) => Effect<void, PlatformError, never>`
 - `writeFileAtomic` — `const writeFileAtomic: (target: string, data: Uint8Array<ArrayBufferLike>) => Effect<void, PlatformError, never>`

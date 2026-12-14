@@ -22,7 +22,6 @@ import { UsageLog } from '@texra-ai/worldline/host';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { modelInvokerLayer } from '@agent/runtime/ModelInvoker';
-import { makeRetryGate, RouteRetries } from '@agent/runtime/ModelRetryGate';
 import {
   AgentRun,
   type AgentRunShape,
@@ -185,7 +184,6 @@ export const scriptedInvokerLayer = modelInvokerLayer().pipe(
   Layer.provideMerge(
     Layer.mergeAll(
       UsageLog.disabled,
-      Layer.sync(RouteRetries, makeRetryGate),
       Layer.effect(
         ModelAccess,
         Effect.gen(function* () {

@@ -96,7 +96,7 @@ Run state is represented by three fields on `RunView`, computed by the reducer: 
 
 Use `session.view.subscribe` to keep transcripts in the current view. The returned handle replaces its set with `handle.set(subscriptions)`. Releasing its scope leaves other readers’ subscriptions intact.
 
-To forward inputs to another view, stream `session.view.watch({ aggregates, cursor, debug })`. Each [subscription](./harness/transcript#sessionsubscription) has a session commit cursor and a [starting sequence per transcript](./harness/transcript#transcriptsubscriptionschema). The host’s own set stays unchanged.
+To forward inputs to another view, stream `session.view.watch({ aggregates, cursor, debug })`. Each [subscription](./harness/transcript#sessionsubscription) has a session commit cursor and a [starting sequence per transcript](./harness/transcript#transcriptsubscription). The host’s own set stays unchanged.
 
 For a fixed subscription, pipe the stream through [`sessionViews`](./harness/transcript#sessionviews) to get a view after each complete read. For a renderer that changes its selection, provide [`SessionInputs`](./harness/transcript#sessioninputs) to [`RemoteSessionView`](./harness/transcript#remotesessionview).
 

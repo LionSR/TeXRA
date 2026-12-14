@@ -26,7 +26,6 @@ import { escapeText } from '@shared/utils/xmlEscape';
 import type { UsageLog } from '@shared/usageLog';
 import { descriptionRow } from '@shared/session/runFacts';
 import { outcomeFromCause } from './causeReading';
-import type { RouteRetries } from './ModelRetryGate';
 import { usageAgentName } from './run/pricing';
 import type { PlanQuotas } from './modelAccess/planQuotas';
 import type { HttpClient } from 'effect/http';
@@ -127,7 +126,6 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
     never,
     | HttpClient.HttpClient
     | UsageLog
-    | RouteRetries
     | Secrets
     | SubscriptionAccounts
     | PlanQuotas
@@ -155,7 +153,7 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
           runId,
         },
         // No automatic retry and a short deadline: the run's end joins this
-        // fiber, and a label is not worth holding it through route backoff.
+        // fiber, and a label is not worth holding it up.
         { retries: 0, runModel: config.model },
       ).pipe(Effect.timeoutOption(DESCRIPTION_DEADLINE));
       if (Option.isNone(answered))

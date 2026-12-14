@@ -11,13 +11,12 @@ import {
   type ModelConfig,
 } from '@texra-ai/llm';
 import {
-  type DeclinableUsageRoute,
   GLM_CODING_PLAN_SETTING,
   KIMI_CODE_PREFER_SETTING,
 } from '@texra-ai/worldline/schemas';
 import { readModelOptions } from '@texra-ai/worldline/host';
 import { Secrets } from '@texra-ai/worldline/plugins';
-import { readModelSettings, routeFactsFor } from '@model/modelSettings';
+import { readModelSettings } from '@model/modelSettings';
 import { FakeHost } from '@test/support/testKernel';
 import { noHttpClientLayer } from '@test/support/fetchTestUtils';
 
@@ -31,16 +30,11 @@ const withHostSecrets = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   );
 
 /** The endpoint and plan the decided route binds `config` to. */
-const boundEndpoint = (
-  config: ModelConfig,
-  declinedRoutes?: readonly DeclinableUsageRoute[],
-) =>
+const boundEndpoint = (config: ModelConfig) =>
   Effect.gen(function* () {
     const { roots } = yield* FakeHost;
-    const facts = routeFactsFor(
-      yield* readModelSettings(roots).pipe(withHostSecrets),
-      declinedRoutes ?? [],
-    );
+    const { route: facts } =
+      yield* readModelSettings(roots).pipe(withHostSecrets);
     const route = decideModelRoute(config, facts);
     if (route.kind !== 'api-key') {
       throw new Error(`unexpected ${route.kind} route`);
@@ -114,27 +108,6 @@ layer(
             Effect.provide(noHttpClientLayer),
           ))[0]?.usageRoute,
         ).toBe(usageRoute);
-      }),
-  );
-
-  it.effect(
-    'leaves the stored preference alone for a run that declined the plan',
-    () =>
-      Effect.gen(function* () {
-        const { roots } = yield* FakeHost;
-        yield* roots.globalState.update(GLM_CODING_PLAN_SETTING.key, true);
-
-        expect((yield* boundEndpoint(GLM53)).usageRoute).toBe(
-          'glm-coding-plan-subscription',
-        );
-        expect(
-          yield* boundEndpoint(GLM53, ['glm-coding-plan-subscription']),
-        ).toEqual({ baseUrl: expect.stringMatching(/\/api\/v1$/) });
-        // The decline is the asking run's, so the user's switch is untouched and
-        // a concurrent run still routes through the plan.
-        expect(yield* roots.globalState.get(GLM_CODING_PLAN_SETTING.key)).toBe(
-          true,
-        );
       }),
   );
 });

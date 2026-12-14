@@ -1,9 +1,9 @@
 import { Result, Schema } from 'effect';
 import { expect, it } from 'vitest';
 
-import { factName, RunIdSchema } from '@texra-ai/worldline/schemas';
+import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { decodeRow, encodeDraft } from '@controllers/session/rowCodec';
-import { ROW_KINDS } from '@shared/schemas';
+import { factName, ROW_KINDS } from '@shared/schemas';
 import type { FactKinds } from '@tools/plugins';
 
 /** A stored `example/<kind>` fact of `version`, read over `factKinds`. */
@@ -111,7 +111,7 @@ it('reads a run.config bound to a backend this build does not have', () => {
       at: 0,
       data: JSON.stringify({
         config: { name: 'chat', instruction: 'hello', model: 'some/model' },
-        binding: { backend: 'openrouter', declinedRoutes: [] },
+        binding: { backend: 'openrouter' },
       }),
     },
     {},
@@ -119,6 +119,6 @@ it('reads a run.config bound to a backend this build does not have', () => {
   );
   expect(Result.getOrThrow(stored)).toMatchObject({
     type: 'run.config',
-    binding: { backend: 'openrouter', declinedRoutes: [] },
+    binding: { backend: 'openrouter' },
   });
 });

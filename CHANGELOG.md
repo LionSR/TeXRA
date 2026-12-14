@@ -264,6 +264,16 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
+- **A signed-in subscription pays by default.** A ChatGPT or Grok account
+  in use now runs the models its plan serves without a switch to turn it
+  on; the section's switch is now **Use an API key instead**, off by
+  default. Settings → Models opens on Subscriptions, ahead of API keys, and
+  the ChatGPT and Grok sections no longer carry an Experimental badge. A
+  plan whose session ended still asks for a sign-in rather than billing a
+  key. Signing out of the last account leaves no account in use, which is
+  what turns the plan off; `texra auth <provider> logout --json` no longer
+  reports `preferSubscription`.
+
 - **Each task shows whose model it runs on.** A task's row carries the
   mark of the company behind its model (Claude, OpenAI, Gemini, Grok,
   DeepSeek, Kimi, Qwen and the rest), so a list of tasks on different
@@ -280,8 +290,15 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   in to it again, and **Remove** forgets it; both are in the row's **⋯**
   menu. TeXRA never switches accounts by itself. Under each ChatGPT
   account, Settings shows the usage windows its replies reported since
+  <<<<<<< HEAD
+  TeXRA started, with a link to ChatGPT's usage page. Before an account's
+  first reply, TeXRA asks the Codex CLI for its limits when Codex is
+  installed and signed in to the same account. Sign in again once
+  \=======
   TeXRA started, with a link to ChatGPT's usage page. Sign in again once
-  after updating: sessions stored by earlier previews are not read.
+
+> > > > > > > origin/main
+> > > > > > > after updating: sessions stored by earlier previews are not read.
 
 - **GPT-6.3 Astra** accepts PDFs and audio recordings with an OpenAI API
   key. For long tasks, use `openai/gpt-6.3-astra+persistent` without a

@@ -107,8 +107,6 @@ export const ModelErrorFieldsSchema = Schema.Struct({
     'provider-rejection',
   ]),
   message: Schema.String,
-  /** Text emitted before this attempt failed, when the caller observed it. */
-  partialText: Schema.optional(Schema.String),
   /** What the provider billed for a response it refused to finish, when it
    *  reported it (Anthropic's overflowed turn). */
   usage: Schema.optional(TurnUsageSchema),
@@ -117,17 +115,9 @@ export const ModelErrorFieldsSchema = Schema.Struct({
   /** Whether repeating the request unchanged can succeed. */
   retryable: Schema.Boolean,
   /**
-   * What the failure is evidence about beyond this request: `model` for a
-   * limit the provider scoped to one model, `route` for the shared provider,
-   * credential and endpoint (an unscoped rate limit, a server failure, a
-   * timeout or conflict, the network). Absent when it says nothing about
-   * either.
-   */
-  scope: Schema.optional(Schema.Literals(['model', 'route'])),
-  /**
    * The provider's own "come back in" delay, in milliseconds, as its
-   * response stated it. The retry gate reads this instead of guessing a
-   * backoff, so a rate limit waits exactly as long as it was told to.
+   * response stated it. A resend waits this instead of guessing a backoff,
+   * so a rate limit waits exactly as long as it was told to.
    */
   retryAfterMs: Schema.optional(CountSchema),
   /** What a failure that used up a quota used up: a plan, or the account's
@@ -170,15 +160,15 @@ function retryableByDefault(
 
 /**
  * Typed provider failure. Fiber interruption remains outside this channel.
- * `retryable` and `scope` default from the kind and status; the binding that
- * read the vendor's reply states them where the reply says more. The local
+ * `retryable` defaults from the kind and status; the binding that read the
+ * vendor's reply states it where the reply says more. The local
  * `cause` rides as `Error.cause`, outside the wire fields.
  */
 export class ModelError extends Schema.TaggedError<ModelError>()('ModelError', {
   ...ModelErrorFieldsSchema.fields,
   cause: Schema.optional(Schema.Defect()),
 }) {
-  // The constructor fills `retryable` and `scope` from the status. Decoding a
+  // The constructor fills `retryable` from the status. Decoding a
   // stored ModelError passes the same fields through it, which is intended.
   // @effect-diagnostics-next-line overriddenSchemaConstructor:off
   constructor(
@@ -190,11 +180,6 @@ export class ModelError extends Schema.TaggedError<ModelError>()('ModelError', {
     super({
       ...fields,
       retryable: fields.retryable ?? retryableByDefault(fields.kind, status),
-      ...(fields.scope === undefined &&
-      status !== undefined &&
-      isRetryableStatus(status)
-        ? { scope: 'route' as const }
-        : {}),
     });
   }
 }

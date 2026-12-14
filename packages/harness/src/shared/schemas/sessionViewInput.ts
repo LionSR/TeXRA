@@ -62,7 +62,7 @@ export const TranscriptSubscriptionSchema = Schema.Struct({
   fromSeq: NonNegativeIntSchema,
 });
 /** A run whose transcript the view holds, and the seq its history is read
- *  from ({@link TranscriptSubscriptionSchema}). */
+ *  from (`TranscriptSubscriptionSchema`). */
 export type TranscriptSubscription =
   (typeof TranscriptSubscriptionSchema)['Type'];
 

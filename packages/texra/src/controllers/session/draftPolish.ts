@@ -54,7 +54,7 @@ class PolishFailed extends Schema.TaggedError<PolishFailed>()('PolishFailed', {
  * helper could not answer, formatted for the user.
  *
  * The helper model is resolved and bound against the requesting roots'
- * setting slots, and the call is gated on the process's retry gate.
+ * setting slots.
  */
 export const polishTextWithAI = Effect.fn('polishTextWithAI')(
   function* (text: string, roots: WorkspaceRoots) {

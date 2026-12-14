@@ -321,11 +321,8 @@ export const openToolUse = Effect.fn('toolUse.open')(
     };
     const bound = yield* ScopedRef.get(run.model);
     // The state its first step opens on: what the opening batch records.
-    const { modelId, backend, declinedRoutes } = bound;
-    const opening: RunState = {
-      ...(yield* cell.current),
-      ...{ modelId, backend, declinedRoutes },
-    };
+    const { modelId, backend } = bound;
+    const opening: RunState = { ...(yield* cell.current), modelId, backend };
     // The user message an opening leads with: its prompt, and the system
     // text and skills it was rendered with.
     const activated = activatedSkills(run.config);
@@ -687,15 +684,9 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // cell; `cell.append` protects each commit from interruption.
   yield* (yield* RunRegistry).attachControls(runId, {
     modelSwitchDisabledReason: (model) =>
-      Effect.flatMap(cell.current, (state) =>
-        Effect.map(
-          access.switchRejection(
-            model,
-            ScopedRef.getUnsafe(run.model),
-            state.declinedRoutes,
-          ),
-          (refused) => refused ?? undefined,
-        ),
+      Effect.map(
+        access.switchRejection(model, ScopedRef.getUnsafe(run.model)),
+        (refused) => refused ?? undefined,
       ),
   });
   return yield* loopBody(cell).pipe(

@@ -231,9 +231,8 @@ const getHelperModelName: (stores: SettingsStores) => Effect<string | undefined,
 ## helperCall
 
 One helper call: bind the configured helper model (else `runModel`) for
-this call alone and run one completion off the run's rows,
-gated on the process's retry gate, priced and reported to the usage log
-as `attribution`. No row is written. Returns the
+this call alone and run one completion off the run's rows, priced and
+reported to the usage log as `attribution`. No row is written. Returns the
 turn's assistant text and its priced usage (`null`: the provider reported
 none), for a caller whose row records what the call cost. `stores` are the
 asking session's setting slots: the binding, the retry limit and the usage
@@ -241,7 +240,7 @@ consent read them, beside the process `Secrets` and its subscription
 accounts.
 
 ```ts
-const helperCall: (stores: SettingsStores, args_1: HelperPrompt, attribution: UsageAttribution, args_3?: undefined | { readonly retries?: number | undefined; readonly runModel?: string | undefined; }) => Effect<{ readonly text: string; readonly usage: null | TokenUsageStats; }, CallFailure, HttpClient | PlanQuotas | RouteRetries | Secrets | SubscriptionAccounts | UsageLog>
+const helperCall: (stores: SettingsStores, args_1: HelperPrompt, attribution: UsageAttribution, args_3?: undefined | { readonly retries?: number | undefined; readonly runModel?: string | undefined; }) => Effect<{ readonly text: string; readonly usage: null | TokenUsageStats; }, CallFailure, HttpClient | PlanQuotas | Secrets | SubscriptionAccounts | UsageLog>
 ```
 
 ## HelperPrompt
@@ -985,39 +984,6 @@ interface RouteReasoning {
 }
 ```
 
-## RouteRetries
-
-The process's one retry gate, served by `processLayer`: a 429 cools a
-credential for every run of every project.
-
-```ts
-class RouteRetries extends Context.Service<
-  RouteRetries,
-  ModelRetryGate
->()('@texra-ai/worldline/RouteRetries')
-```
-
-## RouteUnavailable
-
-No route can carry a model call now: its credential is missing or cannot
-be read, the subscription session needs a sign-in, or the model is unknown
-or unavailable. A failure of the
-harness's own model access, never a vendor's (that is llm's `ModelError`).
-A missing key is the one fact a host acts on (it offers the key
-setting); any other failure is read as its message, which for a
-subscription session is the session's own failure, recorded with its
-route and remedy (`session`) on the run's `route` failure.
-
-```ts
-class RouteUnavailable extends Schema.TaggedError<RouteUnavailable>()(
-  'RouteUnavailable',
-  {
-    ...RouteFailureFieldsSchema.fields,
-    cause: Schema.optional(Schema.Defect()),
-  },
-)
-```
-
 ## RunModelCandidate
 
 One place a run's model may come from; an empty `model` is skipped.
@@ -1068,14 +1034,13 @@ type RunModelDecisionReason = keyof typeof RUN_MODEL_REASONS;
 
 What a run's program requires of the process: the platform services every
 process serves, the plugin table its offered tools are
-rebuilt from, each workspace's last dependency probe, the model routes'
-retry gate and what is known of each plan's quota. The composition's tool catalog (`ToolCatalog`) is not among
+rebuilt from, each workspace's last dependency probe and what is known of
+each plan's quota. The composition's tool catalog (`ToolCatalog`) is not among
 them: no run names it.
 
 ```ts
 type RunServices =
   | PlatformServices
-  | RouteRetries
   | PlanQuotas
   | ToolRegistry
   | ToolAvailability;

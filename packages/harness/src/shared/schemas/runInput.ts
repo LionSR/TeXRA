@@ -1,6 +1,6 @@
 /**
  * The facts a run's rows carry beside its messages: its input (system text,
- * instruction, activated skills) and what it is bound to.
+ * activated skills) and what it is bound to.
  * Host-neutral so the run history (`runHistoryEvent.ts`) composes them without reaching the agent
  * layer; the agent modules import them back. The facts read back from those
  * rows are `session/runFacts.ts`.
@@ -9,7 +9,6 @@ import { Schema } from 'effect';
 
 import { ActivatedSkillsSchema } from './activeSkills';
 import { Sha256Schema } from './identifiers';
-import { DeclinableUsageRouteSchema } from './usage';
 
 // ---------------------------------------------------------- model backend
 
@@ -56,9 +55,6 @@ export const RunInputSchema = Schema.Struct({
   /** The address of the run's system text, before what each step adds
    *  (`stepInstructions`): a `context.blob` of the run. */
   system: Schema.optional(Sha256Schema),
-  /** The address of the instruction the run's latest turn answers, a
-   *  `context.blob`; `null` returns to the launch's instruction. */
-  instruction: Schema.optional(Schema.NullOr(Sha256Schema)),
   /** The names of the skills the run's user activated: each step resolves
    *  them against its own catalog, and grants one while its plugin, if any,
    *  still contributes. */
@@ -70,9 +66,7 @@ export type RunInput = typeof RunInputSchema.Type;
 /**
  * What a run is bound to beyond its model id, recorded on its `run.config`
  * once it binds: the backend a resume or a switch rebinds on, whatever the
- * provider preferences say by then, and the subscription routes it
- * declined. Routes declined by a retry are applied from that retry's
- * decision.
+ * provider preferences say by then.
  *
  * `backend` reads as written: a row naming a provider this build no longer
  * has still decodes, so its run stays readable, and the run's next bind
@@ -81,7 +75,6 @@ export type RunInput = typeof RunInputSchema.Type;
  */
 export const RunBindingSchema = Schema.Struct({
   backend: Schema.NonEmptyString,
-  declinedRoutes: Schema.Array(DeclinableUsageRouteSchema),
 });
 /** What a run is bound to beyond its model id ({@link RunBindingSchema}). */
 export type RunBinding = typeof RunBindingSchema.Type;

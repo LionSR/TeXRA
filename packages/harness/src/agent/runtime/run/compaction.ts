@@ -247,7 +247,7 @@ const compact = Effect.fn('compaction.compact')(function* (
     maxOutputTokens: limit,
     textOnly: true,
   });
-  // A model call like any other, through the run's invoker (gated, priced,
+  // A model call like any other, through the run's invoker (priced,
   // reported; its usage rides the edit that lands it), without the context
   // updates, which the next step renders anew. A limit too small for a
   // manual thinking budget runs without thinking (the model's rule, not

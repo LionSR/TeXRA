@@ -19,13 +19,9 @@ import {
 } from '@texra-ai/llm';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import { routeFactsFor, type ModelSettings } from '@model/modelSettings';
+import { type ModelSettings } from '@model/modelSettings';
 import { decideReasoning, servingBackend } from '@model/reasoningLevel';
-import {
-  ModelBackendSchema,
-  type DeclinableUsageRoute,
-  type ModelBackend,
-} from '@shared/schemas';
+import { ModelBackendSchema, type ModelBackend } from '@shared/schemas';
 
 /** Whether a stored backend name is one this build serves. */
 const isModelBackend = Schema.is(ModelBackendSchema);
@@ -65,8 +61,6 @@ interface RouteAsk {
    *  this build has no such backend, or when today's route would serve the
    *  model from another one. */
   readonly backend?: string;
-  /** The routes the run declined (its rows record them). */
-  readonly declinedRoutes: readonly DeclinableUsageRoute[];
   /** The provider reasoning mode the request asks for (OpenAI `pro`). */
   readonly mode?: ReasoningMode;
 }
@@ -85,7 +79,7 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
   settings: ModelSettings,
   ask: RouteAsk,
 ): Effect.fn.Return<RouteDecision, RouteUnavailable> {
-  const host = routeFactsFor(settings, ask.declinedRoutes);
+  const host = settings.route;
   const { backend, mode } = ask;
   if (backend !== undefined && !isModelBackend(backend)) {
     return yield* unavailable(
@@ -141,11 +135,9 @@ export const acceptSwitch = Effect.fn('acceptSwitch')(
     selected: SelectedModel,
     backend: string,
     settings: ModelSettings,
-    declinedRoutes: readonly DeclinableUsageRoute[],
   ) {
     const decision = yield* decideRoute(selected.config, settings, {
       backend,
-      declinedRoutes,
       mode: selected.request.mode,
     });
     yield* Effect.fromResult(

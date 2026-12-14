@@ -91,8 +91,8 @@ console.log(result.content);
   never diverge.
 - **One typed error (`ModelError`):** Branch on `kind` (`invalid-request`,
   `authentication`, `context-overflow`, `continuation-gone`, `transport`,
-  `provider-rejection`), `retryable`, `scope` (`model` | `route`),
-  `retryAfterMs`, and `quota` instead of parsing strings. Zero hidden retries.
+  `provider-rejection`), `retryable`, `retryAfterMs`, and `quota` instead of
+  parsing strings. Zero hidden retries.
 - **Origin-safe reasoning replay:** Every turn stamps `ModelOrigin` (protocol,
   model, deployment, `codecVersion`). Encrypted reasoning and signatures replay
   only on exact origin match; same-protocol switches replay as plain content;
