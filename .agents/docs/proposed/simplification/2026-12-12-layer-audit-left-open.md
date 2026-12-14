@@ -71,6 +71,7 @@ answers differed.
    failure. They agree today. One reading beside `ProcessExitSchema`
    (`packages/harness/src/shared/schemas/runRecords.ts`) that both word
    would hold it.
+   Landed 2026-12-14: `exitFailure` beside the schema, read by both.
 3. **The subscription-to-switch map is written twice**:
    `SUBSCRIPTION_SECTIONS`
    (`packages/texra/src/ui/settings/components/profile/SubscriptionSection.ts`)

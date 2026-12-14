@@ -71,6 +71,7 @@ again, differently.
    also the dedupe key in llm, what the resources tool shows the model and
    a field of the app's stored usage shape, so it is one change across
    three packages.
+   Landed 2026-12-14: `PlanUsageWindow.model` beside a bare `name`.
 3. **The setup model's subscription fallback covers ChatGPT alone.**
    `readSetupModels` (`packages/texra/src/model/setupCredentialAccess.ts`)
    names `'chatgpt'`, `'chatgpt-subscription'` and `'openai'`; a Grok
@@ -78,6 +79,7 @@ again, differently.
    `SUBSCRIPTION_ROUTES` and `PLAN_ROUTES` hold the provider of each
    sign-in. Left because the file is sign-in code changed two days before
    this run.
+   Landed 2026-12-14: the fallback reads every switched-on sign-in's route.
 4. **OpenAI's temperature rule sits in llm's generic prelude.**
    `sampled` (`packages/llm/src/api/configuration.ts`) is the one provider
    branch there; every other provider's temperature rule is a row of
@@ -93,6 +95,8 @@ again, differently.
    prints the host's; the Lean tools echo the path as the model wrote it.
    `display` on all of them means the comment provider answering relative
    paths.
+   Landed 2026-12-14: both name a file by `display`, from the host's
+   absolute path; `open_pdf` too.
 7. **"Redact with this machine's home" is written twice**
    (`packages/cli/src/runtime/doctor.ts`,
    `packages/desktop/src/main/desktopAppLog.ts`), with the same result.
