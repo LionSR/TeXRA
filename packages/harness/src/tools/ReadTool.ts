@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, FileSystem, Schema } from 'effect';
+import { Effect, FileSystem, Option, Schema } from 'effect';
 
 // Local imports
 import { ToolContext } from '@tools/core/ToolTypes';
@@ -88,7 +88,7 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
   if (
     attachmentKind &&
     (attachmentKind !== 'document' ||
-      isOfficeContainer(yield* fs.readFile(resolved.absolute)))
+      (yield* startsAsOfficeContainer(fs, resolved.absolute)))
   )
     return yield* returnBinaryAttachment(input, attachmentKind, resolved);
 
@@ -170,11 +170,24 @@ const OFFICE_SIGNATURES = [
   [0x7b, 0x5c, 0x72, 0x74, 0x66],
 ] as const;
 
-function isOfficeContainer(bytes: Uint8Array): boolean {
-  return OFFICE_SIGNATURES.some((signature) =>
-    signature.every((byte, index) => bytes[index] === byte),
+/** Whether the file's first bytes are an office container's. Only the
+ *  signature's bytes are read. A file that cannot be opened counts as one,
+ *  so the attachment read reports why it is missing or unreadable. */
+const startsAsOfficeContainer = (fs: FileSystem.FileSystem, path: string) =>
+  Effect.scoped(
+    Effect.flatMap(fs.open(path), (file) => file.readAlloc(8)),
+  ).pipe(
+    Effect.map((head) =>
+      Option.match(head, {
+        onNone: () => false,
+        onSome: (bytes) =>
+          OFFICE_SIGNATURES.some((signature) =>
+            signature.every((byte, index) => bytes[index] === byte),
+          ),
+      }),
+    ),
+    Effect.catch(() => Effect.succeed(true)),
   );
-}
 
 const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
   function* (
