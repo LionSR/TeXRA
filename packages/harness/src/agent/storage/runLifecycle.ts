@@ -18,6 +18,7 @@ import {
   RUN_OUTCOME,
   RunRecordFieldsSchema,
   type ChildRunDelivery,
+  type ProcessExit,
   type SessionRowDraft,
   type RunEnd,
   type RunEndOutput,
@@ -181,14 +182,16 @@ export interface RunEnding {
   readonly error?: RunEnd['error'];
   /** What the run produced; absent (empty) for a stop's end or a child. */
   readonly output?: RunEndOutput;
+  /** How a process run's command exited; absent for any other run, and
+   *  for a stopped one (the interruption is the fact). */
+  readonly exit?: ProcessExit;
   /** The run's report: its delivery, kept rendered as the run's
    *  `run.report` (the envelope a recipient's model reads) and queued typed
    *  on the input of each run it worked for, unless that run's call awaits
    *  it (it reads the report itself). Null, or absent: nothing to report
    *  (a stop). */
   readonly report?: ChildRunDelivery | null;
-  /** Rows committed ahead of the end (a stop's `run.stop`, a process run's
-   *  exit). */
+  /** Rows committed ahead of the end (a stop's `run.stop`). */
   readonly leading?: readonly NonStateDraft[];
 }
 
@@ -214,6 +217,7 @@ const endServices = Effect.suspend(() =>
 const endOf = (end: Omit<RunEnd, 'usage'>): Omit<RunEnd, 'usage'> => ({
   outcome: end.outcome,
   ...(end.error !== undefined && { error: end.error }),
+  ...(end.exit !== undefined && { exit: end.exit }),
   output: end.output,
 });
 
@@ -294,7 +298,7 @@ export const lastReportRecipients = Effect.fn('lastReportRecipients')(
  * a root's pending controls dropped (its queued messages stay for its
  * resume, and so does all of a child's input), its `run.end`, its report
  * with the delivery to the run it works for ({@link replyDelivery}), and
- * `leading` rows ahead of them (a stop's `run.stop`, a process run's exit).
+ * `leading` rows ahead of them (a stop's `run.stop`).
  * A run never created has nothing to end; one that ended in its current
  * lifecycle keeps that end.
  */
@@ -302,7 +306,7 @@ const endIn = Effect.fn('endIn')(function* (
   append: Append,
   input: RunEnding,
 ): Effect.fn.Return<EndedRun, EndError, EndServices> {
-  const { runId, outcome, error } = input;
+  const { runId, outcome, error, exit } = input;
   const log = yield* SessionLog;
   const facts = yield* log.facts(runId);
   if (facts === null) return null;
@@ -321,6 +325,7 @@ const endIn = Effect.fn('endIn')(function* (
     aggregateId: runId,
     outcome,
     ...(error && { error }),
+    ...(exit && { exit }),
     output: input.output ?? emptyRunEndOutput(),
   };
   const unapplied =

@@ -112,10 +112,14 @@ export const handedDown = Effect.fn('rows.handedDown')(function* (
     title: call.title,
     ...(call.timeoutMs !== undefined && { timeoutMs: call.timeoutMs }),
   });
-  const facts = dispatchFact(
-    { callId: SCRIPT_CALL_ID, name: SCRIPT_TOOL_NAME },
-    (yield* ScopedRef.get(run.steps))?.tools.registry,
-  );
+  const facts = {
+    callId: SCRIPT_CALL_ID,
+    toolName: SCRIPT_TOOL_NAME,
+    ...dispatchFact(
+      SCRIPT_TOOL_NAME,
+      (yield* ScopedRef.get(run.steps))?.tools.registry,
+    ),
+  };
   return {
     type: 'model.message',
     aggregateId: runId,

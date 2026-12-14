@@ -97,15 +97,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             yield* seedReport(session, 'retained report bytes');
             yield* Context.get(session, SessionLog).transact([
               {
-                type: 'process.exit',
-                aggregateId: runId,
-                code: 0,
-                timedOut: false,
-              },
-              {
                 type: 'run.end',
                 aggregateId: runId,
                 outcome: 'completed',
+                exit: { code: 0, timedOut: false },
                 output: { response: 'done', files: [] },
               },
             ]);

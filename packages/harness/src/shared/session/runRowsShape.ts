@@ -76,10 +76,8 @@ export type RunRows = {
   /** Its input is closed: the latest of `run.activate`, `followup.closed`
    *  and `run.removed` is not an activation. */
   readonly inputClosed: boolean;
-  /** Its latest `run.report`, `process.exit`, `run.config` and
-   *  `run.position`. */
+  /** Its latest `run.report`, `run.config` and `run.position`. */
   readonly report: string | null;
-  readonly exit: RowOf<'process.exit'> | null;
   readonly config: RowOf<'run.config'>['config'] | null;
   readonly position: RowOf<'run.position'> | null;
   /** Its title: the latest user `run.description`, else the latest one. */
