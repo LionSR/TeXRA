@@ -59,13 +59,16 @@ test('lists every ChatGPT account and switches the one in use', async ({
   await dismissOnboarding(launched.page);
   await setSettingsTab(launched, 'models');
   const settings = launched.page.locator('wa-dialog.desktop-settings-overlay');
-  await settings.locator('[data-section="subscriptions"]').click();
   const chatgpt = settings.getByRole('region', {
     name: 'ChatGPT subscription',
   });
   const row = (email: string) =>
     chatgpt.locator('.settings-row').filter({ hasText: email });
 
+  // With an account in use the plan pays; the one switch asks for the key.
+  await expect(
+    chatgpt.getByRole('switch', { name: 'Use an API key instead' }),
+  ).not.toBeChecked();
   await expect(row('alice@example.com')).toContainText('In use');
   await expect(row('bob@example.com')).toBeVisible();
   await expect(row('carol@example.com')).toContainText('Signed out');
