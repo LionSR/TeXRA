@@ -168,7 +168,7 @@ test('Review keeps other pending edits when one preview closes', async () => {
   await expect(review.locator('.desktop-review-summary strong')).toHaveText(
     'Compare paper.tex',
   );
-  await expect(review.locator('.desktop-review-file')).toContainText(
+  await expect(review.locator('wa-tree-item[data-kind="file"]')).toContainText(
     'paper.tex',
   );
   const counts = review.locator('.desktop-review-summary .file-stats');
