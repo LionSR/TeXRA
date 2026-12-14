@@ -19,7 +19,6 @@ import {
   normalizeProviderError,
 } from '@common/errors/sdkError/providerErrorFormat';
 import { logFailure } from '@logger/effectLog';
-import { toErrorMessage } from '@utils/errors/errorMessage';
 import {
   MESSAGE_TYPES,
   type CompactionActivityData,
@@ -192,10 +191,5 @@ export function logContextManagementEvent(
 function buildErrorLogData(err: unknown, operation: string): ErrorLogData {
   const found = failureIn(err);
   if (found.kind === 'model') return { failure: found.failure, operation };
-  const rawMessage = toErrorMessage(err);
-  return {
-    message: found.message,
-    ...(rawMessage !== found.message && { rawMessage }),
-    operation,
-  };
+  return { message: found.message, operation };
 }

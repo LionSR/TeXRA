@@ -12,9 +12,9 @@ import {
   getTeXCount,
   parseTeXCountStats,
   type TexcountMode,
-} from '@latex/texcount';
-import { LATEX_COMMANDS_CHANNEL as CHANNEL } from '@latex/latexLogging';
-import { resolveLatexFormatter } from '@latex/formatter/texFormatter';
+} from '@texra/latex/texcount';
+import { LATEX_COMMANDS_CHANNEL as CHANNEL } from '@texra/latex/latexLogging';
+import { resolveLatexFormatter } from '@texra/latex/formatter/texFormatter';
 import { entryAgent } from '@texra/agent/entryAgent';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import type { HostRunActions } from '@texra/controllers/session/hostRunActions';

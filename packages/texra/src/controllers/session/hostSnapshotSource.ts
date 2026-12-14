@@ -62,7 +62,7 @@ import {
   setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
 import { loadModelOptions } from '@texra/model/modelOptions';
-import { missingDependencyTools } from '@latex/latexToolchain';
+import { missingDependencyTools } from '@texra/latex/latexToolchain';
 import {
   deriveOnboardingFunnelState,
   ONBOARDING_FLAG_KEYS,

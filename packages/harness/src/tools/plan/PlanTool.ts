@@ -40,10 +40,11 @@ import {
   type ToolFact,
   type ToolResult,
 } from '@shared/schemas';
+import { refusalResult } from '@tools/approval/refusalCopy';
 import { launchBackgroundScript } from '@tools/codemode/backgroundScript';
 import { defineTool } from '@tools/core/definition';
 import { MAX_TIMEOUT_MS } from '@tools/core/inputSchema';
-import { errorResult, executed, ToolOutputSchema } from '@tools/core/result';
+import { executed, ToolOutputSchema } from '@tools/core/result';
 
 // Local file imports
 import { goalScript } from './goalScript';
@@ -217,50 +218,12 @@ const requestApproval = Effect.fn('PlanTool.requestApproval')(function* (
       : goal;
   }
 
-  // 'cancelled' and 'policy' differ only in wording: a host cancel with an
-  // optional cause vs a policy denial with its reason.
-  const denialResult = (
-    outcome: string,
-    detail?: string,
-  ): Effect.Effect<Extract<ToolResult, { status: 'error' }>> => {
-    const trimmed = detail?.trim();
-    return Effect.logInfo(`Plan approval ${outcome}`).pipe(
-      Effect.annotateLogs(trimmed ? { data: trimmed } : {}),
-      Effect.as(
-        errorResult(
-          trimmed
-            ? `Plan approval was ${outcome}.\n\n${trimmed}`
-            : `Plan approval was ${outcome}.`,
-          { summary: `Plan approval ${outcome}` },
-        ),
-      ),
-    );
-  };
-
-  switch (result.action) {
-    case 'cancel':
-      return yield* denialResult('cancelled', result.cause);
-    case 'deny':
-      return yield* denialResult('denied', result.reason);
-    case 'reject': {
-      const feedback = result.feedback?.trim();
-      const feedbackNote = feedback
-        ? `\nUser feedback: ${feedback}`
-        : '\nNo specific feedback was provided.';
-
-      yield* Effect.logInfo('Plan rejected by user').pipe(
-        Effect.annotateLogs({ data: feedback }),
-      );
-
-      return errorResult(
-        `The user rejected this plan.${feedbackNote}\nPlease revise your approach based on the feedback and create an updated plan.`,
-        {
-          summary: 'Plan rejected: revise approach',
-          ...(feedback ? { userInstruction: feedback } : {}),
-        },
-      );
-    }
-  }
+  yield* Effect.logInfo(`Plan approval: ${result.action}`).pipe(
+    Effect.annotateLogs({ data: result }),
+  );
+  return refusalResult('Plan approval', result, {
+    rejected: 'Plan rejected: revise your approach and propose an updated plan',
+  });
 }, withLogChannel(CHANNEL));
 
 const executeUpdate = Effect.fn('PlanTool.executeUpdate')(function* (

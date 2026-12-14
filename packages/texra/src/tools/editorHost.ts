@@ -13,7 +13,7 @@ import { Context, type Effect, Schema } from 'effect';
 import {
   CriticismConfidenceSchema,
   CriticismSeveritySchema,
-} from '@latex/criticismParser';
+} from '@texra/latex/criticismParser';
 import type { GenericDiagnostic } from '@texra/tools/diagnosticFormatting';
 import type { FileLocation } from '@texra-ai/worldline/schemas';
 

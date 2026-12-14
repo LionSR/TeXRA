@@ -153,9 +153,6 @@ export class BackgroundTasksPanel extends TexraElement {
         flex-shrink: 0;
         ${captionDeclarations}
       }
-      :dir(rtl) .task-chevron {
-        transform: scaleX(-1);
-      }
     `,
   ];
 
@@ -263,7 +260,7 @@ export class BackgroundTasksPanel extends TexraElement {
         <span class="task-name">${child.label}</span>
         ${latest && latest !== child.label ? html`<span class="task-latest">${latest}</span>` : nothing}
         ${renderClock(child, this._ticker.now)}
-        ${waIcon('chevron-right', { className: 'task-chevron' })}
+        ${waIcon('chevron-right', { className: 'task-chevron mirror-in-rtl' })}
       </button>
     `;
   }

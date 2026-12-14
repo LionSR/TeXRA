@@ -18,7 +18,7 @@ import {
   pathToLocationIn,
 } from '@texra-ai/worldline/plugins';
 import { toErrorMessage, Rejected } from '@texra-ai/worldline/schemas';
-import { compileLatex2Pdf } from '@latex/texTools';
+import { compileLatex2Pdf } from '@texra/latex/texTools';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdownSpec';
 import { formatChatAsLatex } from '@texra/controllers/export/chatExport/latexSpec';
@@ -43,7 +43,7 @@ const writeExport = Effect.fn('writeTranscript.writeExport')(function* (
   const storagePath = `executions/${runId}/${filename}`;
   const storageFs = yield* StorageFs;
   yield* storageFs.makeDirectory(`executions/${runId}`, { recursive: true });
-  yield* storageFs.writeFile(storagePath, new TextEncoder().encode(content));
+  yield* storageFs.writeFileString(storagePath, content);
   return {
     storagePath,
     absolutePath: yield* storageFs.resolve(storagePath),

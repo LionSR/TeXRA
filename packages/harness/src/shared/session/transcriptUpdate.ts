@@ -40,6 +40,7 @@ import {
   open,
   paint,
   markFinal,
+  takesLiveText,
   upsertCompactionRows,
   writableArray,
   write,
@@ -142,7 +143,8 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       if (slot) {
         if (
           slot.kind === 'tool' &&
-          (ix.active.has(event.logId) || slot.call.cutByRunEnd === true)
+          (slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS ||
+            slot.call.cutByRunEnd === true)
         ) {
           slot.log = log;
           slot.call = call;
@@ -167,7 +169,8 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
       const slot = ix.slots.get(event.logId);
       if (slot?.kind !== 'tool') return;
       const inProgress = event.status === TOOL_CALL_STATUS.IN_PROGRESS;
-      if (inProgress && !ix.active.has(event.logId)) return;
+      if (inProgress && slot.log.status !== TOOL_CALL_STATUS.IN_PROGRESS)
+        return;
       // A call with a run history ends with its stored result; a card
       // without one with what its tool last stated, which may restate its
       // name, input and card over the ones its `tool.start` opened.
@@ -213,8 +216,8 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
     }
 
     case 'stream.end': {
-      const slot = ix.active.get(event.id);
-      if (ix.closed || slot?.kind !== 'text') return;
+      const slot = ix.slots.get(event.id);
+      if (ix.closed || slot?.kind !== 'text' || !slot.running) return;
       closeText(d, slot, event.finalText);
       return;
     }
@@ -282,10 +285,8 @@ function applyStandingToTranscript(
   ix.pendingModelResponseId = undefined;
   // Normally every row has already finished. On interruption, close the
   // rest in first-appearance order, even when a retry reopened an old id.
-  for (const id of ix.slots.keys()) {
-    if (ix.active.size === 0) break;
-    const slot = ix.active.get(id);
-    if (!slot) continue;
+  for (const slot of ix.slots.values()) {
+    if (!takesLiveText(slot)) continue;
     if (slot.kind === 'text') {
       closeText(d, slot, undefined);
       continue;

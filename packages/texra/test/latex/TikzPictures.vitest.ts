@@ -5,7 +5,10 @@ import { Context, Effect, Layer } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { pathToLocationIn } from '@texra-ai/worldline/plugins';
-import { compileTikzPictures, extractTikzPictures } from '@latex/tikzPictures';
+import {
+  compileTikzPictures,
+  extractTikzPictures,
+} from '@texra/latex/tikzPictures';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { nodePlatformLayer, rootedFsLayer } from '@test/support/fsTestUtils';
 import { FakeHost } from '@test/support/testKernel';

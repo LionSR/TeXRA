@@ -27,7 +27,7 @@ import {
 import {
   usageLogLayer,
   type UsageLogOptions,
-} from '@telemetry/UsageLogService';
+} from '@texra/telemetry/UsageLogService';
 import {
   HostWindows,
   makeWindowTable,

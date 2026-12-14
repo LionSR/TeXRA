@@ -27,10 +27,10 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { meansAbsent, removeBestEffort } from '@texra-ai/worldline/node';
 import { toErrorMessage, type FileLocation } from '@texra-ai/worldline/schemas';
-import { auxFilesOf } from '@housekeeping/artifactFiles';
+import { auxFilesOf } from '@texra/housekeeping/artifactFiles';
 import { WORKSPACE_DIFF_SUFFIX } from '@texra/common/files/fileHandlingRules';
-import { latexdiff } from '@latex/latexdiff';
-import { compileLatex2Pdf } from '@latex/texTools';
+import { latexdiff } from '@texra/latex/latexdiff';
+import { compileLatex2Pdf } from '@texra/latex/texTools';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 

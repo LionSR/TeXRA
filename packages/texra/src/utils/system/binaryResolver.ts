@@ -14,24 +14,10 @@ import {
 } from '@texra-ai/worldline/node';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-import { LATEX_TOOL_ENTRIES } from '@texra/shared/constants/latexToolchain';
-
-const WINDOWS_EXTENSIONLESS_PERL_TOOLS = new Set([
-  'latexdiff',
-  'latexdiff-vc',
-  'latexindent',
-  'latexmk',
-]);
-
-/**
- * The TeX Live Perl scripts that live under `texmf-dist/scripts`: the only
- * tools the TeX database can locate. Every other name (`lake`, `codex`, `gs`,
- * a binary the setup assistant asks about) never reaches `kpsewhich`.
- */
-const TEXMF_SCRIPTS = new Set([
-  ...WINDOWS_EXTENSIONLESS_PERL_TOOLS,
-  'texcount',
-]);
+import {
+  LATEX_TOOL_ENTRIES,
+  TEX_LIVE_SCRIPTS,
+} from '@texra/shared/constants/latexToolchain';
 
 /**
  * The catalog tools whose Windows builds ship under other names
@@ -101,11 +87,12 @@ const findToolUncached = Effect.fnUntraced(function* (tool: string) {
     }
   }
   // A TeX Live script is found through the TeX database's scripts tree rather
-  // than PATH, so it stays a subprocess. A plain `kpsewhich <name>` searches
+  // than PATH, so it stays a subprocess; no other name (`lake`, `codex`,
+  // `gs`, a binary the setup assistant asks about) reaches `kpsewhich`. A plain `kpsewhich <name>` searches
   // TEXINPUTS for a `.tex` file instead: it never finds a script, and a
   // recursive `//` entry there can walk a large tree for minutes.
   const script = path.basename(tool, '.pl');
-  if (TEXMF_SCRIPTS.has(script)) {
+  if (TEX_LIVE_SCRIPTS.has(script)) {
     const result = yield* executeOutsideProject(
       ['kpsewhich', '-format=texmfscripts', `${script}.pl`],
       {
@@ -151,7 +138,7 @@ function needsPerlLauncher(
     hasExtension(resolvedPath, '.pl') ||
     (isWindows &&
       path.extname(resolvedPath) === '' &&
-      WINDOWS_EXTENSIONLESS_PERL_TOOLS.has(toolName))
+      TEX_LIVE_SCRIPTS.has(toolName))
   );
 }
 

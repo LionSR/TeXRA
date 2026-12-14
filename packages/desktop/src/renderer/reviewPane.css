@@ -68,58 +68,10 @@
   background: var(--wa-color-surface-raised);
 }
 
+/* The rows, indent and scrolling are the Files tree's
+   (`.desktop-editor-tree-list`, styles.css). */
 .desktop-review-tree {
-  min-height: 0;
   margin-top: var(--wa-space-xs);
-  overflow: auto;
-}
-
-.desktop-review-directory::part(base) {
-  border: 0;
-}
-
-.desktop-review-directory::part(header) {
-  min-height: var(--height-control-compact);
-  padding: 0;
-  padding-inline-start: calc(var(--tree-depth, 0) * var(--wa-space-s));
-  border-radius: var(--border-radius);
-}
-
-/* The built-in indicator carries the disclosure affordance: a start-placed
-   chevron that rotates with `open`. Sized to match the slotted folder icon. */
-.desktop-review-directory::part(icon) {
-  font-size: var(--font-size-icon);
-}
-
-.desktop-review-directory::part(content) {
-  padding: 0;
-}
-
-/* wa-details' summary gap, between its disclosure chevron and this label. */
-.desktop-review-directory {
-  --spacing: var(--wa-space-2xs);
-}
-
-.desktop-review-directory [slot='summary'] {
-  display: inline-grid;
-  grid-template-columns: var(--font-size-icon) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--wa-space-2xs);
-  min-width: 0;
-}
-
-.desktop-review-directory [slot='summary'] wa-icon {
-  width: var(--font-size-icon);
-  height: var(--font-size-icon);
-  font-size: var(--font-size-icon);
-}
-
-/* A file sits one step below the directory holding it, whose depth it
-   inherits; a top-level file inherits none. */
-.desktop-review-file {
-  padding-inline-start: calc(
-    var(--wa-space-xs) + (var(--tree-depth, -1) + 1) * var(--wa-space-s)
-  );
 }
 
 .desktop-review-empty {

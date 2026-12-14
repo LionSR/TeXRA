@@ -12,10 +12,7 @@ import { subscriptionProvider } from '@texra/controllers/modelAccess/subscriptio
 
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { OWN_API_KEYS } from '@ui/copy/modelAccess';
-import {
-  resolveLoginTransport,
-  signInCliSubscription,
-} from '@cli/runtime/models/subscriptionLogin';
+import { signInCliSubscription } from '@cli/runtime/models/subscriptionLogin';
 import { type CliModelAccessSelection } from '@cli/runtime/models/modelAccessRoute';
 import type { CliContext } from '@cli/runtime/platform/cliContext';
 import type { CliSignInProgress } from '@cli/runtime/models/signInUrl';
@@ -52,7 +49,8 @@ export const updateCliModelAccess = Effect.fn(
       const account = yield* signInCliSubscription(
         stores,
         provider,
-        resolveLoginTransport(context, 'auto'),
+        'auto',
+        context,
         writeProgress,
       );
       return SUBSCRIPTION_AUTH_COPY[provider].signedInEnabled(account.label);

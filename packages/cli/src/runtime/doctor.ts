@@ -18,11 +18,11 @@ import {
 import { redactDiagnostics } from '@texra-ai/worldline/host';
 import { readHomeDirectory } from '@texra-ai/worldline/node';
 import type { CliNdjsonRecord } from '@cli/schemas/cliOutput';
-import { latexToolchainHealth } from '@latex/latexToolchain';
+import { latexToolchainHealth } from '@texra/latex/latexToolchain';
 import {
   USAGE_LOGGING_ENV_OPT_OUT,
   type UsageLoggingOptOut,
-} from '@telemetry/UsageLogService';
+} from '@texra/telemetry/UsageLogService';
 import { workspaceTexraConfigPath } from '@texra/platform/defaults/nodeStorage';
 import {
   installAdvice,

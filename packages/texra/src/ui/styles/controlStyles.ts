@@ -172,6 +172,14 @@ export const buttonStyles: CSSResult = css`
     transform: rotate(90deg);
   }
 
+  /* An icon that points along the line of text (a row's "opens" chevron, a
+     breadcrumb separator, a nested row's marker) points the other way when
+     the line runs right to left. It applies only in a component whose sheet
+     includes buttonStyles (every TexraElement does). */
+  :dir(rtl) .mirror-in-rtl {
+    transform: scaleX(-1);
+  }
+
   /* Native WA buttons and semantic skins share the same geometry. Without
      this reset, WA's font-relative height produces different sizes whenever
      a button inherits a caption, a section heading, or the body font. */

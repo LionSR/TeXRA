@@ -82,8 +82,6 @@ export interface TranscriptIndexes {
   /** The compaction projection's working state. */
   readonly compactionState: CompactionActivityProjection;
   readonly slots: Map<string, RowState>;
-  /** The slots that still take live text, indexed by `write`. */
-  readonly active: Map<string, Exclude<RowState, { kind: 'log' }>>;
   /** Slots opened so far and slots finished so far: the last `seqNo` (first
    *  appearance) and `finalSeqNo` (became printable) handed out. */
   appended: number;
@@ -116,7 +114,6 @@ export function emptyTranscriptIndexes(): TranscriptIndexes {
       maxAppliedSeqNo: 0,
     },
     slots: new Map(),
-    active: new Map(),
     appended: 0,
     finalized: 0,
     pendingModelResponseId: undefined,
@@ -275,15 +272,19 @@ export function markFinal(ix: TranscriptIndexes, base: TranscriptRowBase) {
     : base;
 }
 
+/** Whether `slot` still takes live text: a running stream, or a card whose
+ *  call is in progress. */
+export function takesLiveText(
+  slot: RowState | undefined,
+): slot is Exclude<RowState, { kind: 'log' }> {
+  return (
+    (slot?.kind === 'text' && slot.running) ||
+    (slot?.kind === 'tool' && slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS)
+  );
+}
+
 export function write(d: TranscriptUpdate, slot: RowState): void {
-  const { id } = slot.base;
-  d.ix.slots.set(id, slot);
-  if (
-    (slot.kind === 'text' && slot.running) ||
-    (slot.kind === 'tool' && slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS)
-  ) {
-    d.ix.active.set(id, slot);
-  } else d.ix.active.delete(id);
+  d.ix.slots.set(slot.base.id, slot);
   d.written.push(slot);
   d.touched = true;
 }
@@ -327,7 +328,7 @@ export function slotRow(
 export function paint(d: TranscriptUpdate, slot: RowState): void {
   const { ix, next } = d;
   const id = slot.base.id;
-  const takesLive = ix.active.has(id);
+  const takesLive = takesLiveText(ix.slots.get(id));
   // One holder of a row's live text, `live`, whichever arrives first: chunks
   // extend it, and a stream applied before any chunk seeds it with the text
   // it carried, so the chunk re-delivering that text from offset zero ends

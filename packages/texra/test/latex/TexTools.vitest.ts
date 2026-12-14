@@ -6,7 +6,7 @@ import { Effect } from 'effect';
 import { expect } from 'vitest';
 
 import { pathToLocationIn } from '@texra-ai/worldline/plugins';
-import { compileLatex2Pdf } from '@latex/texTools';
+import { compileLatex2Pdf } from '@texra/latex/texTools';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { rootedFsLayer } from '@test/support/fsTestUtils';
 import { FakeHost } from '@test/support/testKernel';

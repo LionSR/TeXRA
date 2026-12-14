@@ -172,9 +172,6 @@ export class RunHeader extends TexraElement {
         flex: 0 0 auto;
         ${captionDeclarations}
       }
-      :dir(rtl) .ancestor-separator {
-        transform: scaleX(-1);
-      }
       /* Keep the status word visible; secondary provenance remains
          available from the menu when the pane is narrow. */
       @container (max-width: 640px) {
@@ -406,7 +403,7 @@ export class RunHeader extends TexraElement {
           (ancestor) => ancestor.id,
           (ancestor) => html`
             <span class="ancestor-separator" aria-hidden="true"
-              >${waIcon('chevron-right')}</span
+              >${waIcon('chevron-right', { className: 'mirror-in-rtl' })}</span
             >
             <button
               type="button"

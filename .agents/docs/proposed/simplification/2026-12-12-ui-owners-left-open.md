@@ -83,6 +83,12 @@ The PR that adds this note:
    `reviewPane.css`; `packages/desktop/src/renderer/editorPane.ts` renders
    the same `EditorTreeNode` with `wa-tree-item`, which also gives arrow
    keys and one tab stop. The review list would look and move differently.
+   Landed 2026-12-14: the Review pane renders `wa-tree` with the Files
+   tree's row label (`renderTreeRowLabel`, `fileTree.ts`) and row styles,
+   and its own tree CSS is gone. The old list also painted a white
+   `wa-details` box behind each top-level folder and a closed folder icon
+   on an open folder; the design harness's `desktop-review` scene shows
+   the new list.
 5. **The diff view sizes Monaco by hand.**
    `packages/desktop/src/renderer/TexraDiffView.ts` sets
    `automaticLayout: false` and runs its own `ResizeObserver`, with a branch
@@ -91,10 +97,13 @@ The PR that adds this note:
    needs the review pane opened, split and hidden in the real window.
    Landed 2026-12-13, the dead branch only: the view no longer checks for
    a missing `ResizeObserver`. The move to `automaticLayout` stays open.
+   Landed 2026-12-14: the view sets `automaticLayout: true` and its own
+   observer is gone.
 6. **The window `resize` listener repeats the dock's `ResizeObserver`**
    (`packages/desktop/src/renderer/main.ts`): both lay out the visible
    surfaces, and the listener also fits every terminal that has a box, the
    same set. Six lines, verified only by resizing the real window.
+   Landed by 2026-12-14 (#15509): `main.ts` holds no `resize` listener.
 7. **The attached-task view budgets wrapped rows as one.**
    `packages/cli/src/chat/tui/forms/TasksForm.tsx` counts its composer as
    two rows and its notice as one, and both wrap: a long follow-up or the

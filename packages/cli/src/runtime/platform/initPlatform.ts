@@ -20,7 +20,7 @@ import {
 } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { openNodeWorkspaceRoots } from '@texra-ai/worldline/node';
-import { telemetryNoticeIfDue } from '@telemetry/telemetryNotice';
+import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { openLocalSession } from '@texra/controllers/session/openProjectSession';
 import {
   serviceProjectState,

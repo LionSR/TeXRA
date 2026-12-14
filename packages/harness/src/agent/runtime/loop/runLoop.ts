@@ -52,7 +52,6 @@ import {
   type MediaAttachmentKind,
   RUN_OUTCOME,
   type RunId,
-  type SessionRowDraft,
   type RunOutcome,
   STRUCTURED_OUTPUT_TOOL_NAME,
 } from '@shared/schemas';
@@ -64,7 +63,11 @@ import {
   type CellError,
   type RunCell,
 } from '@shared/session/runHistory';
-import { isResuming, type RunState } from '@shared/session/runState';
+import {
+  decisionRows,
+  isResuming,
+  type RunState,
+} from '@shared/session/runState';
 import { turnText } from '@shared/session/runFacts';
 import { skillActivationText } from '@skills/runtimeSkills';
 import { sentDefinitions } from '@tools/catalogEntries';
@@ -282,16 +285,10 @@ export const openToolUse = Effect.fn('toolUse.open')(
         // Each answer a person gave while no process held the run, for a
         // request still open: after the `run.activate`, so the call that
         // asked reads it as not yet seen and takes it (`resumedAttempt`).
-        const answered: SessionRowDraft[] = [];
-        for (const [requestId, decision] of runs.takeAnswers(runId)) {
-          if (state.requests[requestId]?.decided !== null) continue;
-          answered.push({
-            type: 'request.decided',
-            aggregateId: runId,
-            requestId,
-            decision,
-          });
-        }
+        const answered = [...runs.takeAnswers(runId)].flatMap(
+          ([requestId, decision]) =>
+            decisionRows(runId, state.requests, requestId, decision),
+        );
         return [...rows, ...answered];
       });
       // A resume enters with its activation, with no alongside: its held

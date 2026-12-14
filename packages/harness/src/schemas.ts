@@ -179,7 +179,6 @@ export { getModelLabel } from '@shared/model/modelLabel';
 export {
   causeChain,
   ensureError,
-  extractErrorMessage,
   formatError,
   toErrorMessage,
 } from '@utils/errors/errorMessage';

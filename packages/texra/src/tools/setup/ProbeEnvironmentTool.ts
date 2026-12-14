@@ -23,7 +23,7 @@ import {
   withLogChannel,
   optionalInput,
 } from '@texra-ai/worldline/plugins';
-import { probeLatexTools } from '@latex/latexToolchain';
+import { probeLatexTools } from '@texra/latex/latexToolchain';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
 import {
   hasUsableSetupCredential,

@@ -8,7 +8,7 @@
 import { homedir, userInfo } from 'node:os';
 import { delimiter } from 'node:path';
 
-import { Effect, Schema, Stream } from 'effect';
+import { Duration, Effect, Schema, Stream } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -19,7 +19,7 @@ import { ensureError, toErrorMessage } from '@texra-ai/worldline/schemas';
  *  it is skipped. */
 const MARKER = '__TEXRA_LOGIN_ENVIRONMENT__';
 /** A login shell that takes longer than this is not waited for. */
-const TIMEOUT_MS = 10_000;
+const TIMEOUT = Duration.seconds(10);
 
 /** The login shell's environment could not be read; the message says why. */
 class LoginShellUnread extends Schema.TaggedError<LoginShellUnread>()(
@@ -110,11 +110,11 @@ function loginShellEnvironment(): Effect.Effect<
       ),
     ),
     Effect.timeoutOrElse({
-      duration: TIMEOUT_MS,
+      duration: TIMEOUT,
       orElse: () =>
         Effect.fail(
           new LoginShellUnread({
-            message: `it did not answer within ${TIMEOUT_MS} ms`,
+            message: `it did not answer within ${Duration.format(TIMEOUT)}`,
           }),
         ),
     }),

@@ -1,14 +1,14 @@
 /**
  * The `\criticize{message}{severity}{confidence}` annotations the `annotate`
  * program writes into a document, found by the brace-balanced macro scanner
- * (`@latex/braceBalancedMacro`) and parsed with their positions for the
+ * (`@texra/latex/braceBalancedMacro`) and parsed with their positions for the
  * editor's decorations.
  */
 
 import { Schema } from 'effect';
 
-import { findBraceBalancedMacroCalls } from '@latex/braceBalancedMacro';
-import { isInLatexComment } from '@latex/latexParsingUtils';
+import { findBraceBalancedMacroCalls } from '@texra/latex/braceBalancedMacro';
+import { isInLatexComment } from '@texra/latex/latexParsingUtils';
 
 /**
  * The `\\criticize` scale, which the `CRITICIZE` text of

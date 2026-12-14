@@ -72,7 +72,7 @@ export const failedCall = (
   errorResult(
     error instanceof Schema.SchemaError
       ? `${prefix}Invalid parameters:\n${error.message}`
-      : `${prefix}${toErrorMessage(error).trim() || 'Tool run failed.'}`,
+      : `${prefix}${toErrorMessage(error)}`,
     error instanceof ToolError && error.summary !== undefined
       ? { summary: error.summary }
       : undefined,

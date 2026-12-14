@@ -8,6 +8,8 @@ import path from 'node:path';
 
 import ts from 'typescript';
 
+import { posixRelative } from '../../../scripts/walkFiles.mjs';
+
 /**
  * `{ name, file }` for each declaration under `distRoot` that a published
  * entry's surface names without exporting; `file` is the declaration's path
@@ -112,9 +114,10 @@ export function checkForgottenExports({
   distRoot,
   entries,
 }) {
-  const sourceRoot = path
-    .relative(repositoryRoot, path.join(packageRoot, 'src'))
-    .replaceAll('\\', '/');
+  const sourceRoot = posixRelative(
+    repositoryRoot,
+    path.join(packageRoot, 'src'),
+  );
   const found = new Map();
   for (const { name, file } of forgottenExports(
     path.join(distRoot, 'types'),

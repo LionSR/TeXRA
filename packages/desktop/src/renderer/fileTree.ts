@@ -6,12 +6,10 @@ import '@awesome.me/webawesome/dist/components/tree/tree.js';
 import '@awesome.me/webawesome/dist/components/tree-item/tree-item.js';
 import {
   Effect,
-  Exit,
   Fiber,
   FiberHandle,
   FiberSet,
   type ManagedRuntime,
-  Scope,
   Stream,
   SubscriptionRef,
 } from 'effect';
@@ -23,6 +21,7 @@ import { renderEmptyState } from '@ui/wa/emptyState';
 import { renderLoadingState } from '@ui/wa/loadingState';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { WORKBENCH_KIND_META } from '../shared/desktopShellState';
+import { componentScope } from './componentScope';
 import { renderNoticeCallout } from './editorFileNotice';
 import type { EditorPaneError } from './editorPane';
 import {
@@ -60,6 +59,25 @@ interface FileTree {
   dispose(): void;
 }
 
+/** A tree row's icon and name, the same in the Files tree and the Review
+ *  pane's list of changed files. A folder carries both of its icons and the
+ *  stylesheet shows the one its row's `expanded` state names. */
+export function renderTreeRowLabel(node: {
+  readonly kind: 'directory' | 'file';
+  readonly name: string;
+}): TemplateResult {
+  return html`
+    <span class="desktop-editor-tree-icon"
+      >${
+        node.kind === 'directory'
+          ? html`${waIcon('folder')}${waIcon('folder-open')}`
+          : waIcon(WORKBENCH_KIND_META.editor.icon)
+      }</span
+    >
+    <span class="desktop-editor-tree-label truncate">${node.name}</span>
+  `;
+}
+
 /** `runtime` is the renderer's one runtime: the tree enters Effect through
  *  it, and runs everything it starts in a scope of its own. */
 export function createFileTree(
@@ -69,27 +87,21 @@ export function createFileTree(
   const element = document.createElement('div');
   element.className = 'desktop-editor-tree';
 
-  let disposed = false;
-  /** `program`, with a defect sent to the log instead of ending its fiber
-   *  unseen: nothing joins the tree's fibers. */
-  const logDefect = (program: Effect.Effect<void>): Effect.Effect<void> =>
-    Effect.catchDefect(program, (defect) =>
-      Effect.sync(() => callbacks.onError(defect)),
-    );
-  // Everything the tree runs lives in its scope: disposing the tree
-  // interrupts whatever is still in flight.
-  const scope = Scope.makeUnsafe();
-  const { tree, listing, directoryLoads, runInTree } = runtime.runSync(
+  const {
+    value: { tree, listing, directoryLoads },
+    logDefect,
+    run,
+    dispose,
+  } = componentScope(runtime, callbacks.onError, (logDefect) =>
     Effect.gen(function* () {
       const tree = yield* SubscriptionRef.make<TreeState>(new Map());
       // The tree renders every value it takes, for its lifetime.
-      yield* Effect.forkIn(
+      yield* Effect.forkScoped(
         logDefect(
           Stream.runForEach(SubscriptionRef.changes(tree), (state) =>
             Effect.sync(() => render(treeTemplate(state), element)),
           ),
         ),
-        scope,
       );
       return {
         tree,
@@ -97,17 +109,9 @@ export function createFileTree(
         listing: yield* FiberHandle.make<void>(),
         /** The folders being listed; a refresh interrupts them all. */
         directoryLoads: yield* FiberSet.make<void>(),
-        /** Starts a fiber of the tree's scope. */
-        runInTree: yield* FiberSet.makeRuntimePromise<never, void, never>(),
       };
-    }).pipe(Scope.provide(scope)),
+    }),
   );
-  /** Run `program` in the tree's scope; the promise resolves when it ends,
-   *  however it ends (each program reports its own failures). */
-  const run = (program: Effect.Effect<void>): Promise<void> =>
-    disposed
-      ? Promise.resolve()
-      : runInTree(logDefect(program)).catch(() => undefined);
   /**
    * Opens the file a tree row addresses. Directories carry no editor content,
    * so they are filtered here rather than marked `disabled` — a disabled
@@ -233,10 +237,7 @@ export function createFileTree(
           title=${node.path}
           @wa-lazy-load=${(event: Event) => handleLazyLoad(event, node.path)}
         >
-          <span class="desktop-editor-tree-icon">
-            ${waIcon('folder')}${waIcon('folder-open')}
-          </span>
-          <span class="desktop-editor-tree-label truncate">${node.name}</span>
+          ${renderTreeRowLabel(node)}
           ${
             loading
               ? html`<wa-tree-item class="desktop-editor-tree-status" disabled
@@ -265,10 +266,7 @@ export function createFileTree(
         data-kind="file"
         title=${node.path}
       >
-        <span class="desktop-editor-tree-icon"
-          >${waIcon(WORKBENCH_KIND_META.editor.icon)}</span
-        >
-        <span class="desktop-editor-tree-label truncate">${node.name}</span>
+        ${renderTreeRowLabel(node)}
       </wa-tree-item>
     `;
   }
@@ -288,9 +286,6 @@ export function createFileTree(
   return {
     element,
     refresh,
-    dispose() {
-      disposed = true;
-      runtime.runFork(Scope.close(scope, Exit.void));
-    },
+    dispose,
   };
 }

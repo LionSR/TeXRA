@@ -6,8 +6,8 @@ import { Equal, Schema } from 'effect';
 import {
   attentionOf,
   decodingDefault,
-  extractErrorMessage,
   formatResultCount,
+  toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/jetbrains-mono';
@@ -658,7 +658,7 @@ function rerenderShell(): void {
 function reportRuntimeFailure(error: unknown): void {
   console.error('TeXRA desktop renderer failure', error);
   const shouldReload = window.confirm(
-    `TeXRA encountered an unexpected error.\n\n${extractErrorMessage(error) ?? 'TeXRA could not finish starting up.'}\n\nReload TeXRA now?`,
+    `TeXRA encountered an unexpected error.\n\n${toErrorMessage(error)}\n\nReload TeXRA now?`,
   );
   if (shouldReload) window.location.reload();
 }
