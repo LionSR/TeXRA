@@ -1,6 +1,6 @@
 /**
  * The plugin table: the plugin list an entry passes to `processLayer`, with
- * the native plugins loaded now (`withNatives`), by plugin id, and each
+ * the native plugins this process loaded (`withNatives`), by plugin id, and each
  * tool by name. What a plugin contributes to the tool catalog is read off
  * its value. The `ToolRegistry` service holds one table: the listed
  * plugins' outside a run, and inside one the table its launch or its step
@@ -49,9 +49,8 @@ export interface ToolCatalog {
 /** The process's tool catalog as a host, or a plugin's process layer,
  *  reads it. */
 export interface ToolCatalogShape {
-  /** Borrow a plugin's process services (a native plugin's at the revision
-   *  loaded now) for the caller's scope without starting them; none while
-   *  its layer is down. */
+  /** Borrow a plugin's process services for the caller's scope without
+   *  starting them; none while its layer is down. */
   readonly processServices: (
     plugin: string,
   ) => Effect.Effect<Option.Option<PluginContext>, never, Scope.Scope>;
@@ -153,7 +152,7 @@ export interface Program {
 }
 
 /** The plugin table a run step reads: the app's listed plugins and the
- *  native plugins loaded at that read, by plugin id; what each contributes
+ *  native plugins this process loaded, by plugin id; what each contributes
  *  (its tools, prompt section and layers) is read off its value. */
 export interface ToolTable {
   /** Every plugin, the listed ones in the order the app listed them, then
@@ -168,11 +167,7 @@ export interface ToolTable {
    *  (`Plugin.factKinds`, `Plugin.retiredFactKinds`): what a store opened
    *  in this process reads. A native plugin owns none. */
   readonly factKinds: FactKinds;
-  /** The revision of the plugin `id`, which its layers are kept under and
-   *  its tools' rows record: `builtin` for a listed plugin, and for a
-   *  native one the revision it was loaded at (`NativePlugin`). */
-  readonly revisionOf: (id: string) => string;
-  /** The native plugins among `entries`, each with its revision, in the
+  /** The native plugins among `entries`, each with its digest, in the
    *  order they were accepted: what tells a native plugin from a listed
    *  one. */
   readonly natives: readonly NativePlugin[];
@@ -180,14 +175,13 @@ export interface ToolTable {
 
 /**
  * A plugin an installed plugin's native entry returned, under that
- * installed plugin's id (`plugin:<name>`), and its revision: a digest of
- * the entry's path and the trust digest it was loaded at. A new revision
- * stands beside the old one, whose layers stay up while a step that pinned
- * them holds them.
+ * installed plugin's id (`plugin:<name>`), and the trust digest it was
+ * loaded at: what its tools' rows record, so a call recorded by a process
+ * that loaded other files is not the same tool.
  */
 export interface NativePlugin {
   readonly plugin: Plugin;
-  readonly revision: string;
+  readonly digest: string;
 }
 
 /** The probe of a switched plugin that names none: it needs nothing. */
@@ -281,15 +275,11 @@ const tableOf = (
         );
       factKinds.set(name, read);
     }
-  const revisions = new Map(
-    natives.map(({ plugin, revision }) => [plugin.id, revision]),
-  );
   return Result.succeed({
     entries,
     get: (name) => byName.get(name),
     programs,
     factKinds: Object.fromEntries(factKinds),
-    revisionOf: (id) => revisions.get(id) ?? 'builtin',
     natives,
   });
 };
@@ -308,7 +298,7 @@ export function toolTable(plugins: readonly Plugin[]): ToolTable {
 }
 
 /**
- * `listed` with the native plugins loaded now, each judged whole against
+ * `listed` with the native plugins loaded, each judged whole against
  * the table the ones accepted before it made: one whose tool or module
  * name another plugin holds, or that runs on a plugin the table lacks, is
  * withheld with its reason, and the rest load. The plugins are judged in
@@ -354,7 +344,7 @@ export const withNatives = (
 
 /** The plugin table: listed plugins alone where nothing is loaded (the
  *  process's, read outside any run), and inside a run the table its launch
- *  or its step read, which holds the native plugins loaded then. */
+ *  or its step read, which holds the native plugins this process loaded. */
 export class ToolRegistry extends Context.Service<ToolRegistry, ToolTable>()(
   '@texra-ai/worldline/tools/ToolRegistry',
 ) {}

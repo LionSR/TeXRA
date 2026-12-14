@@ -72,7 +72,6 @@ export const startChildRun = Effect.fn('startChildRun')(function* (
     runId,
     executeAgent(
       runId,
-      registration.parent?.id ?? null,
       Effect.succeed({
         definition,
         options: { ...options, entry: { kind: 'fresh', registration } },

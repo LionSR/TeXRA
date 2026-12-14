@@ -53,8 +53,9 @@ texra plugin enable <name>
 ```
 
 Installed plugins remain disabled until you review and trust their contents (a
-native `harness.mjs` extension loads from a snapshot of the trusted files, and
-any modification requires re-trusting). In the terminal chat, you can also use
+native `harness.mjs` extension loads from a snapshot of the trusted files when
+TeXRA starts, so trusting, enabling, disabling or editing one takes effect the
+next time TeXRA starts, and any modification requires re-trusting). In the terminal chat, you can also use
 `/plugins add`; in the VS Code extension and desktop app, manage installed
 plugins under **Settings → Plugins**. See
 [Plugins in the CLI guide](./texra-cli.md#plugins).
