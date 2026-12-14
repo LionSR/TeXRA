@@ -26,21 +26,13 @@ katexStyleSheet.replaceSync(katexStyles);
  * These ensure proper flex layout for the log display hierarchy.
  */
 export const layoutStyles = css`
-  :host,
-  stage-list {
+  :host {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
     contain: layout style paint;
-  }
-
-  stage-list > .log-container {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    contain: layout paint;
   }
 
   user-message {

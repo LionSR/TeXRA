@@ -5,6 +5,7 @@ import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { ToolContext } from '@tools/core/ToolTypes';
 import {
   readToolEditContent,
+  type LineChanges,
   type RefusalDecision,
   type ToolEditRequest,
 } from '@shared/schemas';
@@ -47,10 +48,7 @@ export type ToolEditApprovalResult =
       readonly originalContent: string | null;
       /** The reviewed proposal, before any edits made in the approval view. */
       readonly proposedContent: string;
-      readonly lineChanges?: {
-        readonly added: number;
-        readonly removed: number;
-      };
+      readonly lineChanges?: LineChanges;
       readonly startLine?: number;
     }
   | RefusalDecision;
@@ -116,8 +114,7 @@ export const requestToolEditApproval = (
           path,
           relativePath: workspaceRelativePath(call.env.roots.workspace, path),
           sourceTool,
-          addedLines: lineChanges.added,
-          removedLines: lineChanges.removed,
+          lineChanges,
           content: address,
         };
         const { payload, decision } = yield* requests.open(
@@ -128,10 +125,7 @@ export const requestToolEditApproval = (
         const log = yield* SessionLog;
         // After a resume the stored proposal is still the one under review.
         reviewed = yield* readToolEditContent(log.blobs, payload.data.content);
-        lineChanges = {
-          added: payload.data.addedLines,
-          removed: payload.data.removedLines,
-        };
+        lineChanges = payload.data.lineChanges;
         appliedContent = toLf(
           decision.edit?.content ?? reviewed.proposedContent,
         );

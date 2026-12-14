@@ -27,6 +27,7 @@ import {
   acceptsFollowUp,
   type RunView,
   type SessionView,
+  type TranscriptView,
   childRuns,
 } from '@shared/session/sessionView';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
@@ -292,10 +293,8 @@ export function isScriptCall(row: ReadonlyDeep<TranscriptRow>): row is Extract<
 }
 
 /** The script calls a launch can name, in issue order. */
-function scriptCards(run: RunView) {
-  return new Map(
-    run.transcript.rows.filter(isScriptCall).map((row) => [row.id, row]),
-  );
+function scriptCards(rows: TranscriptView['rows']) {
+  return new Map(rows.filter(isScriptCall).map((row) => [row.id, row]));
 }
 
 /**
@@ -309,7 +308,7 @@ export function dispatchedChildren<Run extends RunView>(
   view: { readonly runs: ReadonlyMap<RunId, Run> },
 ): Run[] {
   if (run.childIds.length === 0) return [];
-  const cards = scriptCards(run);
+  const cards = scriptCards(run.transcript.rows);
   return childRuns(view, run).filter(
     (child) => child.launch?.card == null || !cards.has(child.launch.card),
   );
@@ -318,15 +317,19 @@ export function dispatchedChildren<Run extends RunView>(
 /**
  * The script stages of a run's transcript, oldest first: one per `script`
  * call that issued a call, its calls in issue order (first appearance) and
- * grouped by section.
+ * grouped by section. A windowed view can supply just the stages and rows
+ * on screen, with the run's full child list for retries and costs.
  */
 export function scriptStages(
-  run: RunView,
+  run: Pick<RunView, 'childIds'> & {
+    readonly transcript: Pick<TranscriptView, 'stages' | 'rows'>;
+  },
   view: Pick<SessionView, 'runs' | 'requests'>,
 ): ScriptStageView[] {
   const { stages } = run.transcript;
   if (stages.length === 0) return [];
-  const cards = scriptCards(run);
+  const cards = scriptCards(run.transcript.rows);
+  if (!cards.size) return [];
   const byStage = Map.groupBy(cards.values(), (row) => row.stageId);
   // A retry launches another child. The card shows the last matching
   // child, while the stage pays for all attempts in the view's order.

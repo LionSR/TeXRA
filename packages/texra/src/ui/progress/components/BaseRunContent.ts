@@ -6,6 +6,7 @@
  */
 import { html, LitElement, nothing, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
+import { keyed } from 'lit/directives/keyed.js';
 import { styleMap } from 'lit/directives/style-map.js';
 
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
@@ -24,7 +25,7 @@ import type {
 } from '@texra-ai/worldline/schemas';
 import type { ForkFromHere } from './UserMessage';
 import './RequestPanels';
-import './LogList';
+import './StageList';
 import './UsagePanel';
 
 export abstract class BaseRunContent extends LitElement {
@@ -77,12 +78,15 @@ export abstract class BaseRunContent extends LitElement {
         );
       }}
     >
-      <log-list
-        .run=${this.run}
-        .view=${this.view}
-        .surface=${this.surface}
-        .tools=${this.host.tools}
-      ></log-list>
+      ${keyed(
+        this.run.id,
+        html`<stage-list
+          .run=${this.run}
+          .view=${this.view}
+          .surface=${this.surface}
+          .tools=${this.host.tools}
+        ></stage-list>`,
+      )}
     </div>`;
   }
 

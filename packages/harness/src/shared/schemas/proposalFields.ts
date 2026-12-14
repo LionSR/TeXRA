@@ -57,8 +57,6 @@ export interface ProposalFileFields {
 export interface ProposalFileGroup {
   label: string;
   files: readonly string[];
-  /** When false, files are virtual paths that should not be opened via workspace file commands. */
-  clickable: boolean;
 }
 
 /** A proposal's input, context and media files as the labeled groups
@@ -67,20 +65,8 @@ export function getProposalFileGroups(
   data: ProposalFileFields,
 ): ProposalFileGroup[] {
   return [
-    {
-      label: 'Input',
-      files: data.inputFiles ?? [],
-      clickable: true,
-    },
-    {
-      label: 'Context',
-      files: data.contextFiles ?? [],
-      clickable: true,
-    },
-    {
-      label: 'Media',
-      files: data.mediaFiles ?? [],
-      clickable: true,
-    },
+    { label: 'Input', files: data.inputFiles ?? [] },
+    { label: 'Context', files: data.contextFiles ?? [] },
+    { label: 'Media', files: data.mediaFiles ?? [] },
   ].filter((g) => g.files.length > 0);
 }

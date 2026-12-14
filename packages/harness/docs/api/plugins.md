@@ -573,10 +573,7 @@ const connectJsonRpcProcess: (handle: ChildProcessHandle, options: JsonRpcProces
 Added/removed line counts applied over hunks a caller already holds.
 
 ```ts
-function countLineChanges(hunks: readonly Hunk[]): {
-  added: number;
-  removed: number;
-}
+function countLineChanges(hunks: readonly Hunk[]): LineChanges
 ```
 
 ## CurrentValues
@@ -2319,10 +2316,7 @@ type ToolEditApprovalResult =
       readonly originalContent: string | null;
       /** The reviewed proposal, before any edits made in the approval view. */
       readonly proposedContent: string;
-      readonly lineChanges?: {
-        readonly added: number;
-        readonly removed: number;
-      };
+      readonly lineChanges?: LineChanges;
       readonly startLine?: number;
     }
   | RefusalDecision;

@@ -135,7 +135,8 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'followup.consumed': Object.freeze({ version: 2, listing: 'pending' }),
     // v2: proposals no longer carry attached memory paths.
     // v3: a user question stores no nulls and states both of its switches.
-    'request.opened': Object.freeze({ version: 3, listing: 'pending' }),
+    // v4: a tool edit's line counts are one `lineChanges` record.
+    'request.opened': Object.freeze({ version: 4, listing: 'pending' }),
     // v2: a retry's credentials are `personal` or absent.
     'request.decided': Object.freeze({ version: 2, listing: 'pending' }),
     // v2: a run's grants carry no `never` limit.

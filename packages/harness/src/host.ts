@@ -152,10 +152,7 @@ export type { ConfiguredHook } from '@common/plugins/hookConfig';
 export type { HookEvent, InstalledPlugin } from '@shared/schemas';
 // The files a run left in its storage directory, under a session's storage
 // (the executions tool's listing, for a host that shows it outside a run).
-export {
-  listRunGeneratedFiles,
-  type RunGeneratedFile,
-} from '@tools/executions/runGeneratedFiles';
+export { listRunGeneratedFiles } from '@tools/executions/runGeneratedFiles';
 // Failures as hosts and plugins read them: no route for a model call, and a
 // failure's plain words with a model call's verdict.
 export { RouteUnavailable } from '@common/errors/agentErrors';

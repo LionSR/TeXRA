@@ -6,3 +6,4 @@ export const LineChangesSchema = Schema.Struct({
   added: NonNegativeIntSchema,
   removed: NonNegativeIntSchema,
 });
+export type LineChanges = typeof LineChangesSchema.Type;

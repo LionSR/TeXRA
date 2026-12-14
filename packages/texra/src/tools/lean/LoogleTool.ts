@@ -26,7 +26,6 @@ import {
   scopedOkClient,
   defineTool,
   ToolError,
-  ToolResult,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
 import { TEXRA_CLIENT } from '@texra/shared/constants/texraClient';
@@ -169,18 +168,29 @@ const fetchLoogle = Effect.fn('LoogleTool.fetchLoogle')((query: string) =>
   ),
 );
 
+/** One query's section of a batch: its matches and the text shown under
+ *  its heading, and whether it failed rather than found nothing. */
+interface QueryOutcome {
+  readonly query: string;
+  readonly hits: readonly LoogleHit[];
+  readonly text: string;
+  readonly failed: boolean;
+}
+
 /**
- * Run a single Loogle query into a per-query result. Every failure is a
- * result, never a program failure, so a batch reports each query. `hits`
- * carries the raw matches for batched-query aggregation; it is
- * intentionally kept off `ToolResult`, which only exposes the rendered text.
+ * Run a single Loogle query. Every failure is an outcome, never a program
+ * failure, so a batch reports each query.
  */
 const searchOne = Effect.fn('LoogleTool.searchOne')((
   query: string,
   limit: number,
 ) => {
-  // Every failure path returns zero hits; only the success path below sets them.
-  const fail = (result: ToolResult) => ({ query, hits: [], result });
+  const outcome = (text: string, failed: boolean): QueryOutcome => ({
+    query,
+    hits: [],
+    text,
+    failed,
+  });
 
   return fetchLoogle(query).pipe(
     Effect.map((data) => {
@@ -190,50 +200,34 @@ const searchOne = Effect.fn('LoogleTool.searchOne')((
           suggestions.length > 0
             ? `\n\nSuggestions:\n${suggestions.map((s) => `  - ${s}`).join('\n')}`
             : '';
-        return fail(
-          errorResult(`Error: ${data.error}${suggestionText}`, {
-            summary: 'No results',
-          }),
-        );
+        return outcome(`Error: ${data.error}${suggestionText}`, true);
       }
 
       const hits = data.hits.slice(0, limit);
-
       if (hits.length === 0) {
-        return fail(
-          executed(
-            `No theorems found matching: ${query}\n\nTry a different type signature or name pattern.`,
-            'No results',
-          ),
+        return outcome(
+          `No theorems found matching: ${query}\n\nTry a different type signature or name pattern.`,
+          false,
         );
       }
-
-      const formatted = hits
-        .map((hit, i) => formatHit(hit, i + 1))
-        .join('\n\n');
-
       return {
-        query,
+        ...outcome(
+          hits.map((hit, i) => formatHit(hit, i + 1)).join('\n\n'),
+          false,
+        ),
         hits,
-        result: executed(formatted, formatResultCount(hits.length, 'result')),
       };
     }),
     Effect.catch((error) =>
       Effect.succeed(
-        Cause.isTimeoutError(error)
-          ? fail(
-              errorResult(
-                `Loogle API request timed out after ${Duration.format(Duration.millis(LOOGLE_TIMEOUT_MS))}. ` +
-                  `The Loogle server may be overloaded. Retry the request. ` +
-                  `If it persists, try a simpler type signature or search by name instead.`,
-                { summary: 'Timeout' },
-              ),
-            )
-          : fail(
-              errorResult(`Error: ${error.message}`, {
-                summary: 'Loogle search failed',
-              }),
-            ),
+        outcome(
+          Cause.isTimeoutError(error)
+            ? `Loogle API request timed out after ${Duration.format(Duration.millis(LOOGLE_TIMEOUT_MS))}. ` +
+                `The Loogle server may be overloaded. Retry the request. ` +
+                `If it persists, try a simpler type signature or search by name instead.`
+            : `Error: ${error.message}`,
+          true,
+        ),
       ),
     ),
   );
@@ -250,14 +244,12 @@ const searchLoogle = Effect.fn('LoogleTool.execute')(function* ({
     concurrency: 'unbounded',
   });
 
-  const sections = results.map(({ query: q, result }) => {
-    const resultText =
-      result.status === 'error' ? result.error : (result.output ?? '');
-    return `## Query: \`${q}\`\n\n${resultText}`;
-  });
+  const sections = results.map(
+    ({ query: q, text }) => `## Query: \`${q}\`\n\n${text}`,
+  );
 
   const totalHits = Num.sumAll(results.map((r) => r.hits.length));
-  const allFailed = results.every(({ result }) => result.status === 'error');
+  const allFailed = results.every(({ failed }) => failed);
   const counted = formatResultCount(queries.length, 'query');
   let summary: string;
   if (totalHits > 0) {

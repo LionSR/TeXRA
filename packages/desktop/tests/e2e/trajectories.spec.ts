@@ -9,7 +9,7 @@ import {
   dismissOnboarding,
   expect,
   openDesktopAppearance,
-  openWorkbench,
+  pushToRenderer,
   resizeWindow,
   setSettingsTab,
   showLauncher,
@@ -74,7 +74,10 @@ test('the Memory tab offers both memory folders', async () => {
  * icon centred.
  */
 test('logs workbench renders the desktop log viewer', async () => {
-  await openWorkbench(launched, 'logs');
+  await pushToRenderer(launched, {
+    command: 'desktop:runCommand',
+    id: 'texra.desktop.showLogs',
+  });
   const header = launched.page.locator('.desktop-log-viewer-header');
   await expect(header).toBeVisible();
   // Header has Refresh / Copy / Export / Open Folder buttons.
@@ -125,34 +128,36 @@ test('logs workbench renders the desktop log viewer', async () => {
   await expect(logsTab).toHaveCount(0);
 });
 
-/**
- * Trajectory 18 — in-app Review workbench.
- *
- * `desktopDiffHost` posts `desktop:showDiff` to the renderer; the renderer
- * opens a persistent Review tab containing `<texra-diff-view>` and a changed
- * file tree. We simulate the IPC by `window.postMessage`-ing the same payload
- * and assert the workbench opens and shows the supplied title and both sides
- * of the change.
- */
-test('desktop:showDiff opens the in-app Review workbench', async () => {
-  const payload = {
-    command: 'desktop:showDiff',
-    previewId: 'trajectory-review',
-    title: 'Compare paper.tex',
-    displayPath: 'paper.tex',
-    originalText: '\\documentclass{article}\nold body\n',
-    proposedText: '\\documentclass{article}\nnew body\n',
-    additions: 1,
-    deletions: 1,
-    language: 'latex',
-  };
+async function activeSession(): Promise<string> {
+  const session = await launched.page
+    .locator('.shell-project-workbench:not([hidden])')
+    .getAttribute('data-session');
+  if (!session) throw new Error('No active project session.');
+  return session;
+}
 
-  await launched.page.evaluate((message) => {
-    const session = document.querySelector<HTMLElement>(
-      '.shell-project-workbench:not([hidden])',
-    )?.dataset.session;
-    window.postMessage({ ...message, session }, '*');
-  }, payload);
+test('Review keeps other pending edits when one preview closes', async () => {
+  const session = await activeSession();
+  const show = (previewId: string, body: string) =>
+    pushToRenderer(launched, {
+      command: 'desktop:showDiff',
+      session,
+      previewId,
+      title: 'Compare paper.tex',
+      displayPath: 'paper.tex',
+      originalText: '\\documentclass{article}\nold body\n',
+      proposedText: `\\documentclass{article}\n${body}\n`,
+      additions: 1,
+      deletions: 1,
+      language: 'latex',
+    });
+  const close = (previewId: string) =>
+    pushToRenderer(launched, {
+      command: 'desktop:closeDiff',
+      previewId,
+      session,
+    });
+  await show('first', 'new body');
 
   const reviewTab = launched.page.locator(
     '.shell-dock-tab[data-kind="review"]',
@@ -174,40 +179,15 @@ test('desktop:showDiff opens the in-app Review workbench', async () => {
   await expect(diff).toContainText('old body');
   await expect(diff).toContainText('new body');
 
-  // A close for a diff the pane no longer holds leaves the tab standing.
-  await launched.page.evaluate(() => {
-    window.postMessage(
-      {
-        command: 'desktop:closeDiff',
-        previewId: 'a-superseded-preview',
-        session: document.querySelector<HTMLElement>(
-          '.shell-project-workbench:not([hidden])',
-        )?.dataset.session,
-      },
-      '*',
-    );
-  });
-  await expect(
-    launched.page.locator('.shell-dock-tab[data-kind="review"]'),
-  ).toHaveCount(1);
-
-  // Close via desktop:closeDiff naming the diff it opened — the Review tab
-  // should close.
-  await launched.page.evaluate(() => {
-    window.postMessage(
-      {
-        command: 'desktop:closeDiff',
-        previewId: 'trajectory-review',
-        session: document.querySelector<HTMLElement>(
-          '.shell-project-workbench:not([hidden])',
-        )?.dataset.session,
-      },
-      '*',
-    );
-  });
-  await expect(
-    launched.page.locator('.shell-dock-tab[data-kind="review"]'),
-  ).toHaveCount(0);
+  await show('second', 'another edit');
+  await expect(diff).toContainText('another edit');
+  await close('second');
+  await expect(diff).toContainText('new body');
+  // A repeated close must leave the other edit alone.
+  await close('second');
+  await expect(reviewTab).toHaveCount(1);
+  await close('first');
+  await expect(reviewTab).toHaveCount(0);
 });
 
 /** A PDF of `pages` blank pages, generated so no real document is a fixture. */
@@ -241,27 +221,17 @@ test('desktop:showPdf opens and closes an in-app PDF workbench', async () => {
   const pdfPath = join(launched.profile.workspaceRoot, 'output.pdf');
   const pdfUrl = pathToFileURL(pdfPath).href;
   writeFileSync(pdfPath, blankPdf(2));
-  const session = await page
-    .locator('.shell-project-workbench:not([hidden])')
-    .getAttribute('data-session');
+  const session = await activeSession();
   const pdfTab = page.locator('.shell-dock-tab[data-kind="pdf"]');
   const frame = page.locator('iframe.shell-workbench-pdf-frame');
   const showPdf = (build: number) =>
-    page.evaluate(
-      ({ session, pdfUrl, build }) => {
-        window.postMessage(
-          {
-            command: 'desktop:showPdf',
-            session,
-            title: 'output.pdf',
-            pdfUrl,
-            build,
-          },
-          '*',
-        );
-      },
-      { session, pdfUrl, build },
-    );
+    pushToRenderer(launched, {
+      command: 'desktop:showPdf',
+      session,
+      title: 'output.pdf',
+      pdfUrl,
+      build,
+    });
 
   await showPdf(1);
   await expect(pdfTab).toBeVisible();
@@ -304,18 +274,13 @@ test('desktop:showPdf opens and closes an in-app PDF workbench', async () => {
   const rejectedUrl = page.waitForEvent('console', (message) =>
     message.text().includes('Dropped a malformed desktop:showPdf push'),
   );
-  await page.evaluate((session) => {
-    window.postMessage(
-      {
-        command: 'desktop:showPdf',
-        session,
-        title: 'malicious',
-        pdfUrl: 'http://evil.com/x.pdf',
-        build: 1,
-      },
-      '*',
-    );
-  }, session);
+  await pushToRenderer(launched, {
+    command: 'desktop:showPdf',
+    session,
+    title: 'malicious',
+    pdfUrl: 'http://evil.com/x.pdf',
+    build: 1,
+  });
   await rejectedUrl;
   await expect(pdfTab).toHaveCount(1);
   await expect(frame).toHaveAttribute('src', pdfUrl);

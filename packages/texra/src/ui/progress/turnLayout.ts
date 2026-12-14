@@ -33,7 +33,8 @@ export interface WorkItem {
   readonly kind: 'work';
   /** The disclosure's key: the id of the message that opened the turn. */
   readonly id: string;
-  readonly items: readonly (Entry | ToolRunItem)[];
+  /** Group these calls only when the reader opens the work. */
+  readonly entries: readonly Entry[];
   readonly durationMs: number;
 }
 
@@ -66,7 +67,9 @@ const joinsRun = (entry: Entry): entry is { kind: 'row'; row: RunRow } =>
       entry.row.model.userInstruction === undefined));
 
 /** Collapse each stretch of two or more calls into one run. */
-function groupToolRuns(entries: readonly Entry[]): (Entry | ToolRunItem)[] {
+export function groupToolRuns(
+  entries: readonly Entry[],
+): (Entry | ToolRunItem)[] {
   const items: (Entry | ToolRunItem)[] = [];
   let stretch: { kind: 'row'; row: RunRow }[] = [];
   const close = () => {
@@ -154,28 +157,28 @@ export function turnLayout(
     // The last turn folds once it has answered and the run has stopped
     // working; a turn cut short stays open to show where.
     const folds =
-      work.length > 0 && (last ? !running && outcome.length > 0 : true);
+      work.length > 0 && (!last || (!running && outcome.length > 0));
     layout.push(message);
     // A folded turn still shows what it changed: its edits stand after the
     // fold, each with its diff.
-    const standsAfterFold = (entry: (typeof work)[number]) =>
-      folds && entry.kind === 'row' && isEdit(entry.row);
-    const edits = work.filter(standsAfterFold);
-    const behind = work.filter((entry) => !standsAfterFold(entry));
-    if (folds && isMessage(message) && behind.length > 0) {
-      const closing = outcome.at(0) ?? work.at(-1);
-      const finishedAt =
-        closing === undefined
-          ? message.row.timestamp
-          : outcome.length > 0
-            ? startOf(closing)
-            : endOf(closing);
-      layout.push({
-        kind: 'work',
-        id: message.row.id,
-        items: groupToolRuns(behind),
-        durationMs: Math.max(0, finishedAt - message.row.timestamp),
-      });
+    if (folds && isMessage(message)) {
+      const edits: Entry[] = [];
+      const behind: Entry[] = [];
+      for (const entry of work) {
+        if (entry.kind === 'row' && isEdit(entry.row)) edits.push(entry);
+        else behind.push(entry);
+      }
+      if (behind.length > 0) {
+        const finishedAt = outcome.length
+          ? startOf(outcome[0])
+          : endOf(work[work.length - 1]);
+        layout.push({
+          kind: 'work',
+          id: message.row.id,
+          entries: behind,
+          durationMs: Math.max(0, finishedAt - message.row.timestamp),
+        });
+      }
       layout.push(...edits);
     } else layout.push(...groupToolRuns(work));
     layout.push(...outcome);

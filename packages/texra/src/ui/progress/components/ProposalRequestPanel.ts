@@ -226,8 +226,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
       ${repeat(
         groups,
         ({ label }) => label,
-        ({ label, files, clickable }) =>
-          this.renderProposalFileList(label, files, clickable),
+        ({ label, files }) => this.renderProposalFileList(label, files),
       )}
     </div>`;
   }
@@ -252,10 +251,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
   private renderProposalFileList(
     label: string,
     files: readonly string[],
-    clickable: boolean,
-  ): TemplateResult | typeof nothing {
-    if (files.length === 0) return nothing;
-
+  ): TemplateResult {
     return html`
       <div
         class="workflow-proposal__${label.toLowerCase()}-files"
@@ -267,17 +263,11 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
           files,
           (file) => file,
           (file, i) =>
-            html`${i > 0 ? ', ' : ''}${
-              clickable
-                ? buildFileLinkSpan(file, getBasename(file), {
-                    className: 'workflow-proposal__file-name',
-                  })
-                : html`<span
-                    class="workflow-proposal__file-name workflow-proposal__file-name--readonly"
-                    title=${file}
-                    >${getBasename(file)}</span
-                  >`
-            }`,
+            html`${i > 0 ? ', ' : ''}${buildFileLinkSpan(
+              file,
+              getBasename(file),
+              { className: 'workflow-proposal__file-name' },
+            )}`,
         )}
       </div>
     `;

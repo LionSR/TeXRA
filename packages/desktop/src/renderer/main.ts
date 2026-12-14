@@ -2,7 +2,7 @@
 // registered by the time --wa-font-family-body resolves. Geist carries the UI,
 // JetBrains Mono the code/terminal/path surfaces; both are self-hosted rather
 // than fetched, since the app must render identically offline.
-import { Schema } from 'effect';
+import { Equal, Schema } from 'effect';
 import {
   attentionOf,
   decodingDefault,
@@ -23,7 +23,6 @@ import '@awesome.me/webawesome/dist/components/popover/popover.js';
 import WaSplitPanel from '@awesome.me/webawesome/dist/components/split-panel/split-panel.js';
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import './TexraDiffView';
 import {
   PersistedState,
   type KeyValueStore,
@@ -32,7 +31,6 @@ import {
 import { DESKTOP_THEME_KIND } from '@texra/shared/ipc';
 import { getComposedPathElement } from '@ui/progress/components/composedPath';
 import { createSessionSurfaces } from '@ui/progress/sessionSurfaces';
-import { ProgressApp } from '@ui/progress/ProgressApp';
 
 import {
   renderIconActionButton,
@@ -220,8 +218,9 @@ let applyingProjectList = false;
 const hasWorkspace = () =>
   recentProjects === undefined || shell.open.includes(shell.active);
 function setShell(next: Shell): void {
+  if (!Equal.equals(shell.collapsed, next.collapsed))
+    persistedShell.setState({ collapsed: next.collapsed });
   shell = next;
-  persistedShell.setState({ collapsed: [...next.collapsed] });
   rerenderShell();
 }
 // One session view, one surface, and one host snapshot per open project, on the one
@@ -231,17 +230,28 @@ const sessionWire = resolveSessionWire();
 const projectSessions = createSessionSurfaces({
   storage: rendererState,
   post: sessionWire.post,
+  onSelect(key) {
+    projectWorkbenches.get(key)?.workbench.openKind('agent');
+    selectProject(key);
+  },
 });
 sessionWire.onMessage(projectSessions.receive);
 let shellRenderQueued = false;
-function scheduleShellRender(): void {
+projectSessions.onChange(() => {
+  if (applyingProjectList) return;
+  // The next input event needs the current draft, including a pasted
+  // image whose stored path arrived since the last paint.
+  const app = projectWorkbenches.get(shell.active)?.conversationView;
+  const session = projectSessions.get(shell.active);
+  if (app?.surface && app.surface !== session?.surface$.get())
+    app.showSession(session);
+  // Several projects can publish progress between paints.
   if (shellRenderQueued) return;
   shellRenderQueued = true;
-  queueMicrotask(() => {
+  requestAnimationFrame(() => {
     if (shellRenderQueued) rerenderShell();
   });
-}
-projectSessions.onChange(scheduleShellRender);
+});
 // A project whose session has not framed its host snapshot yet is not listed:
 // the rail shows what is known.
 const railProjects = (): RailProject[] =>
@@ -254,10 +264,15 @@ const railProjects = (): RailProject[] =>
       ? { ...canonicalDisplay, name: projectName }
       : canonicalDisplay;
     const view = session.view$.get();
-    return [{ display, view, surface: session.surface$.get() }];
+    return [
+      {
+        display,
+        view,
+        surface: session.surface$.get(),
+        pending: attentionOf(view).requests,
+      },
+    ];
   });
-const activeRailProject = (projects: readonly RailProject[]) =>
-  projects.find((project) => project.display.key === shell.active);
 let renamingProjectKey: string | undefined;
 
 function renameProject(key: string, name: string): void {
@@ -288,8 +303,8 @@ const commandsTitle = paletteAccelerator
 // Conversation-first shell state
 // =============================================================================
 //
-// The task canvas is permanent. Workbench tabs can live in independently
-// resizable Right and Bottom panes without replacing the conversation.
+// Each project owns its layout. The Agent pane can be closed, covered by
+// another tab or visible beside it.
 
 const projectWorkbenches = new Map<
   string,
@@ -298,11 +313,14 @@ const projectWorkbenches = new Map<
 // The rail's actions and records, over every open project.
 const projectRail = createProjectRail({
   shell: () => shell,
-  projects: () => railProjects(),
   sessions: projectSessions,
   workbenches: projectWorkbenches,
 });
-projectSessions.followSeen(() => shell.active);
+function visibleConversation(): string | undefined {
+  const project = projectWorkbenches.get(shell.active);
+  return project?.workbench.isVisible('agent') ? project.session : undefined;
+}
+projectSessions.followSeen(visibleConversation);
 const selectProject = projectRail.selectProject;
 
 function currentWorkbench() {
@@ -338,8 +356,6 @@ function showFilesView(): void {
   currentWorkbench().workbench.showKind('files');
 }
 
-// Each project retains its conversation element and document resources across
-// tab moves, group splits and selection changes.
 const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
 {
   // No project open: nothing can run yet, so say what TeXRA is and open one.
@@ -404,22 +420,22 @@ const promptOverlay = createDesktopPromptOverlay(
 const confirmDiscard = createDiscardChangesDialog(appRoot);
 applyTheme();
 
-function shellWorkspaceToolbarTemplate(): TemplateResult {
-  const projects = railProjects();
-  const activeProject = activeRailProject(projects);
+function shellWorkspaceToolbarTemplate(
+  projects: readonly RailProject[],
+): TemplateResult {
+  const activeProject = projects.find(
+    (project) => project.display.key === shell.active,
+  );
   // The sidebar is the only home for the rail's per-run pending-approval
   // badge (RunTabs.ts). Collapsing it removes that cue entirely, so a
   // call held at the approval gate — often on a workflow's child run, not
   // the one on screen, or in a project not shown — can stall with zero
   // visible affordance. Surface the same signal on the toggle that
   // reopens the rail.
-  const hasPendingApproval = projects.some(
-    (project) => attentionOf(project.view).requests.length > 0,
-  );
   const sidebarCollapsed = shellState().sidebarCollapsed;
   const sidebarToggle = revealButton(
     sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar',
-    sidebarCollapsed && hasPendingApproval,
+    sidebarCollapsed && projects.some((project) => project.pending.length > 0),
     (label) =>
       renderIconActionButton({
         id: 'shellSidebarToggle',
@@ -517,70 +533,76 @@ function projectWorkbenchesTemplate(): TemplateResult {
   )} `;
 }
 
-function shellTemplate(): TemplateResult {
-  const main = projectWorkbenchesTemplate();
+function shellTemplate(projects: readonly RailProject[]): TemplateResult {
+  const { sidebarCollapsed, sidebarWidth } = shellState();
 
   return html`
     <div class="desktop-app">
-      ${shellWorkspaceToolbarTemplate()}
+      ${shellWorkspaceToolbarTemplate(projects)}
       <wa-split-panel
-        class="shell-frame ${shellState().sidebarCollapsed ? 'shell-frame-collapsed' : ''}"
+        class="shell-frame ${sidebarCollapsed ? 'shell-frame-collapsed' : ''}"
         orientation="horizontal"
         primary="start"
-        position-in-pixels=${shellState().sidebarCollapsed ? 0 : shellState().sidebarWidth}
-        ?disabled=${shellState().sidebarCollapsed}
-        style=${shellState().sidebarCollapsed ? CLOSED_SPLIT_STYLE : nothing}
+        position-in-pixels=${sidebarCollapsed ? 0 : sidebarWidth}
+        ?disabled=${sidebarCollapsed}
+        style=${sidebarCollapsed ? CLOSED_SPLIT_STYLE : nothing}
         @wa-reposition=${rememberSidebarWidth}
       >
         <div
           slot="start"
           class="shell-sidebar-slot"
-          ?hidden=${shellState().sidebarCollapsed}
+          ?hidden=${sidebarCollapsed}
         >
-          ${shellSidebarTemplate(
-            {
-              projects: railProjects(),
-              recent: recentProjects ?? [],
-              renamingProjectKey,
-              shell,
-              commandsTitle,
-            },
-            {
-              onNewTask: returnToLauncher,
-              onOpenCommands: () => palette.open(),
-              onOpenFolder: () =>
-                postToMain({
-                  command: DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
-                }),
-              onOpenRecent: (root) =>
-                postToMain({
-                  command: DESKTOP_PROJECT_COMMANDS.OPEN_RECENT,
-                  root,
-                }),
-              onSelectProject: selectProject,
-              onToggleProject: (key) =>
-                setShell({
-                  ...shell,
-                  collapsed: shell.collapsed.includes(key)
-                    ? shell.collapsed.filter((other) => other !== key)
-                    : [...shell.collapsed, key],
-                }),
-              onProjectAction: projectRail.runProjectAction,
-              onStartRename: (key) => {
-                renamingProjectKey = key;
-                rerenderShell();
-              },
-              onRenameProject: renameProject,
-              onCloseRename: () => {
-                renamingProjectKey = undefined;
-                rerenderShell();
-              },
-              onOpenSettings: () => settingsDialog.open(),
-            },
-          )}
+          ${
+            sidebarCollapsed
+              ? nothing
+              : shellSidebarTemplate(
+                  {
+                    projects,
+                    recent: recentProjects ?? [],
+                    renamingProjectKey,
+                    shell,
+                    commandsTitle,
+                  },
+                  {
+                    onNewTask: returnToLauncher,
+                    onOpenCommands: () => palette.open(),
+                    onOpenFolder: () =>
+                      postToMain({
+                        command: DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
+                      }),
+                    onOpenRecent: (root) =>
+                      postToMain({
+                        command: DESKTOP_PROJECT_COMMANDS.OPEN_RECENT,
+                        root,
+                      }),
+                    onSelectProject: selectProject,
+                    onToggleProject: (key) =>
+                      setShell({
+                        ...shell,
+                        collapsed: shell.collapsed.includes(key)
+                          ? shell.collapsed.filter((other) => other !== key)
+                          : [...shell.collapsed, key],
+                      }),
+                    onProjectAction: projectRail.runProjectAction,
+                    onStartRename: (key) => {
+                      renamingProjectKey = key;
+                      rerenderShell();
+                    },
+                    onRenameProject: renameProject,
+                    onCloseRename: () => {
+                      renamingProjectKey = undefined;
+                      rerenderShell();
+                    },
+                    onOpenSettings: () => settingsDialog.open(),
+                  },
+                )
+          }
         </div>
         <div slot="end" class="shell-frame-main-panel">
-          <div class="shell-workspace-layout">${main}</div>
+          <div class="shell-workspace-layout">
+            ${projectWorkbenchesTemplate()}
+          </div>
         </div>
       </wa-split-panel>
       ${
@@ -599,13 +621,16 @@ function shellTemplate(): TemplateResult {
 function rerenderShell(): void {
   shellRenderQueued = false;
   if (applyingProjectList) return;
-  projectRail.revealSidebarForOffScreenRequest();
-  for (const project of projectWorkbenches.values()) {
-    project.conversationView.showSession(projectSessions.get(project.session));
-  }
+  const projects = railProjects();
+  const project = projectWorkbenches.get(shell.active);
+  const visible = visibleConversation();
+  projectRail.revealSidebarForOffScreenRequest(projects, visible);
+  project?.conversationView?.showSession(
+    visible === undefined ? undefined : projectSessions.get(visible),
+  );
   render(
-    projectWorkbenches.has(shell.active)
-      ? shellTemplate()
+    project
+      ? shellTemplate(projects)
       : recentProjects === undefined
         ? html`
             <main class="desktop-empty-workspace">
@@ -695,11 +720,11 @@ document.body.append(palette.element);
 
 // Clear the active run so the conversation shell shows its empty state.
 function returnToLauncher(): void {
-  currentWorkbench().workbench.openKind('agent');
   projectSessions.act(shell.active, { kind: 'selectNew' });
 }
 
 const routeMessage = createMessageRoutes({
+  settings: settingsDialog.receive,
   // A native menu click. Every command acts on the shown project's
   // workbench, so none runs before the project list arrives.
   'desktop:runCommand': (message) => {
@@ -707,12 +732,10 @@ const routeMessage = createMessageRoutes({
       dispatchDesktopCommand(message.id, desktopRendererCommandActions);
     }
   },
-  // `refresh()` re-lists from the root and drops the expansion state, which is
-  // the same reset the Files rail already performs each time it is opened —
-  // so this stays consistent with how the pane behaves everywhere else rather
-  // than introducing a second, subtler kind of refresh.
   'desktop:workspace:filesChanged': (message) => {
-    void projectWorkbenches.get(message.session)?.refreshFiles();
+    projectWorkbenches
+      .get(message.session)
+      ?.workbench.refresh('files', 'editor');
   },
   'desktop:openSettings': (message) => settingsDialog.open(message.tab),
   'desktop:setLog': (message) => logsController.applySnapshot(message),
@@ -775,26 +798,28 @@ const routeMessage = createMessageRoutes({
     try {
       recentProjects = message.recent;
       const { open } = message;
-      const sessions = [...new Set([...open, message.activeKey])];
+      if (previousKey !== message.activeKey)
+        projectWorkbenches
+          .get(previousKey)
+          ?.conversationView?.showSession(undefined);
+      // The seen marker reads the visible project when sync notifies it.
+      setShell({
+        active: message.activeKey,
+        open,
+        collapsed: shell.collapsed.filter((key) => open.includes(key)),
+      });
+      const sessions = projectSessions.sync(shell.active, ...open);
       for (const [key, project] of projectWorkbenches) {
-        if (sessions.includes(key)) continue;
+        if (sessions.has(key)) continue;
         project.dispose();
         projectWorkbenches.delete(key);
       }
-      projectSessions.sync(sessions);
       for (const key of sessions) {
         if (projectWorkbenches.has(key)) continue;
-        const conversationView = new ProgressApp();
-        // The attribute sets the property, and the embedded styles select
-        // it, as the extension's page markup does. The desktop's rail and
-        // title bar are the chrome an embedded shell leaves to its host.
-        conversationView.setAttribute('placement', 'embedded');
-        conversationView.setAttribute('data-desktop-view', 'progress');
         const project = createProjectWorkbench({
           session: key,
           surfaces: projectSessions,
           logsPane,
-          conversationView,
           isActive: () => shell.active === key,
           confirmDiscard,
           onLayoutChanged: layoutChanged,
@@ -802,12 +827,6 @@ const routeMessage = createMessageRoutes({
         projectWorkbenches.set(key, project);
         project.setTheme(currentTheme());
       }
-      setShell({
-        ...shell,
-        active: message.activeKey,
-        open,
-        collapsed: shell.collapsed.filter((key) => open.includes(key)),
-      });
     } finally {
       applyingProjectList = false;
     }
@@ -820,15 +839,7 @@ const routeMessage = createMessageRoutes({
     if (previousKey !== message.activeKey) settingsDialog.remount();
   },
 });
-
-// The shell's one message listener, for the desktop commands. The session
-// protocol has its own channel (`sessionWire`, above). The settings view's
-// pushes reach `<settings-app>` through its own listener and match no route
-// here. The preload holds every push until this listener exists.
-const routeHostMessage = (event: MessageEvent): void =>
-  routeMessage(event.data);
-window.addEventListener('message', routeHostMessage);
-resolveDesktopPushes().listening();
+resolveDesktopPushes().onMessage(routeMessage);
 
 // =============================================================================
 // Shell events: the identity translation of host-bridge messages
@@ -850,19 +861,6 @@ function sessionOf(event: Event): string | undefined {
 }
 
 projectSessions.listen(appRoot, sessionOf);
-// Picking a run also opens the project's agent panel; the rail is bound to
-// one active run across every section, so picking a run in another
-// project's tree picks that project too.
-appRoot.addEventListener('surface-action', (event) => {
-  const key = sessionOf(event);
-  if (!key) return;
-  if (event.detail.kind === 'select' || event.detail.kind === 'selectNew') {
-    projectWorkbenches.get(key)?.workbench.openKind('agent');
-  }
-  if (event.detail.kind === 'select' && key !== shell.active) {
-    selectProject(key);
-  }
-});
 
 // A web link in a message opens in the user's browser. Left to the window
 // it would be a navigation, which the window refuses for every host but its
@@ -897,10 +895,7 @@ window.addEventListener('beforeunload', (event) => {
 window.addEventListener(
   'unload',
   () => {
-    // Nothing is routed to what is disposed below: a project list that
-    // arrives late (a window closed while it starts) would open a session
-    // on the disposed runtime.
-    window.removeEventListener('message', routeHostMessage);
+    // The preload detaches both push channels on unload.
     shortcuts.dispose();
     for (const project of projectWorkbenches.values()) project.dispose();
     projectWorkbenches.clear();

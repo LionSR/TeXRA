@@ -15,6 +15,7 @@ import { Predicate } from 'effect';
 import {
   EXECUTIONS_TOOL_NAME,
   TOOL_CALL_STATUS,
+  type LineChanges,
   type ProposalFileGroup,
   type ToolCallLog,
   type ToolCallStatus,
@@ -61,7 +62,7 @@ export interface ToolSectionFile {
   /** Parenthetical qualifier for this file alone — a patch's change kind
    *  (`add`/`update`/`delete`), for instance. */
   readonly note?: string;
-  readonly lineChanges?: { readonly added: number; readonly removed: number };
+  readonly lineChanges?: LineChanges;
 }
 
 /** Which path vocabulary a {@link ToolFileSection} names. */

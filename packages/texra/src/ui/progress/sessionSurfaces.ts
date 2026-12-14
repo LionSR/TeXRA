@@ -71,8 +71,9 @@ export interface SessionSurfaces {
   runtime: WebviewTransport['runtime'];
   /** One message from the host's session channel. */
   receive(data: unknown): void;
-  /** Open the sessions the host names and close the rest. */
-  sync(keys: readonly string[]): void;
+  /** Show the active project, keep the others listed, and close the rest.
+   *  Returns all open session keys, including the active one. */
+  sync(active: string, ...open: string[]): ReadonlySet<string>;
   get(key: string): SessionSurface | undefined;
   /** Apply a surface action to one session's surface. */
   act(key: string, action: SurfaceAction): void;
@@ -90,11 +91,11 @@ export interface SessionSurfaces {
   ): () => void;
   /** Fires after any session's view, surface, or host changed. */
   onChange(listener: () => void): () => void;
-  /** Record the run the `shown` session shows as seen after every change
+  /** Record the visible session's run as seen after every change
    *  and when the window regains focus, but only while the window has
    *  focus: a run finishing behind another app is news when the user comes
    *  back. Returns the unsubscribe. */
-  followSeen(shown: () => string): () => void;
+  followSeen(shown: () => string | undefined): () => void;
   dispose(): void;
 }
 
@@ -111,10 +112,14 @@ function withPickedPaths(
 export function createSessionSurfaces(options: {
   readonly storage: KeyValueStore;
   readonly post: (message: SessionWire) => void;
+  /** A host with multiple panes reveals the conversation on a selection
+   *  from the user or a notification, even when the run was already selected. */
+  readonly onSelect?: (key: string) => void;
 }): SessionSurfaces {
   const transport = installWebviewTransport(options.post);
   interface Held extends SessionSurface {
     readonly persisted: PersistedState<typeof PersistedSurfaceSchema.Type>;
+    followSelection(): void;
     unsubscribe(): void;
   }
   const held = new Map<string, Held>();
@@ -133,15 +138,17 @@ export function createSessionSurfaces(options: {
     setSurface(entry, applySurfaceAction(entry.surface$.get(), action));
   }
 
-  function open(key: string): void {
+  function open(key: string, active: string): void {
     const persisted = new PersistedState(
       options.storage,
       `surface:${key}`,
       PersistedSurfaceSchema,
     );
     const surface$ = signal<Surface>(loadSurface(key, persisted.getState()));
-    let subscribed = shownRun(surface$.get());
-    const session = transport.open(key, subscribed);
+    // Every project needs its listing for approvals. A restored selection
+    // needs history only on first visit. Keep following it across switches.
+    let subscribed = key === active ? shownRun(surface$.get()) : undefined;
+    const session = transport.open(key, subscribed ?? null);
     // The ref's initial value precedes listing replay. Only subsequent
     // publications have complete membership and can authorize pruning.
     const beforeReplay = session.view$.get();
@@ -151,6 +158,12 @@ export function createSessionSurfaces(options: {
       surface$,
       host$: session.host$,
       persisted,
+      followSelection() {
+        const selected = shownRun(surface$.get());
+        if (selected !== (subscribed ?? null))
+          transport.subscribe(key, selected);
+        subscribed = selected;
+      },
       unsubscribe: () => undefined,
     };
     // The per-run maps drop what the view no longer holds, the
@@ -165,11 +178,7 @@ export function createSessionSurfaces(options: {
         if (view !== beforeReplay) next = pruneSurface(next, view);
         if (host) next = reconcileLaunch(next, host);
         setSurface(entry, next);
-        const selected = shownRun(next);
-        if (selected !== subscribed) {
-          subscribed = selected;
-          transport.subscribe(key, selected);
-        }
+        if (subscribed !== undefined) entry.followSelection();
         notify();
       },
     );
@@ -525,41 +534,51 @@ export function createSessionSurfaces(options: {
     hostRequestFor(entry, { kind: 'launch', launch });
   }
 
+  function dispatch(entry: Held, action: SurfaceAction): void {
+    act(entry, action);
+    if (action.kind === 'select' || action.kind === 'selectNew')
+      options.onSelect?.(entry.key);
+  }
+
   transport.onSurfaceAction((key, action) => {
     const entry = held.get(key);
     if (!entry) return;
     if (action.kind === 'submit') submit(entry);
-    else if (action.kind !== 'showSessions') act(entry, action);
+    else if (action.kind !== 'showSessions') dispatch(entry, action);
     // Show Sessions opens the newest session only from the New-task state,
     // and not over a run the window just started that is still on its way.
     else if (
       shownRun(entry.surface$.get()) === null &&
       entry.surface$.get().arriving === null
     ) {
-      act(entry, { kind: 'select', runId: action.runId });
+      dispatch(entry, { kind: 'select', runId: action.runId });
     }
   });
 
   return {
     receive: transport.receive,
-    sync(keys) {
+    sync(active, ...openKeys) {
+      const keys = new Set(openKeys).add(active);
       // A closed session's surface stays persisted for its next opening;
       // its graph is released now, and its next opening builds a fresh one.
       for (const [key, entry] of held) {
-        if (keys.includes(key)) continue;
+        if (keys.has(key)) continue;
         held.delete(key);
         entry.unsubscribe();
         transport.close(key);
       }
       for (const key of keys) {
-        if (!held.has(key)) open(key);
+        const entry = held.get(key);
+        if (!entry) open(key, active);
+        else if (key === active) entry.followSelection();
       }
       notify();
+      return keys;
     },
     get: (key) => held.get(key),
     act(key, action) {
       const entry = held.get(key);
-      if (entry) act(entry, action);
+      if (entry) dispatch(entry, action);
     },
     runtime: transport.runtime,
     answer: transport.hostRequest,
@@ -578,7 +597,7 @@ export function createSessionSurfaces(options: {
       };
       const onSurface = (event: CustomEvent<SurfaceAction>) => {
         const entry = entryOf(event);
-        if (entry) act(entry, event.detail);
+        if (entry) dispatch(entry, event.detail);
       };
       const onSubmit = (event: Event) => {
         const entry = entryOf(event);
@@ -603,7 +622,8 @@ export function createSessionSurfaces(options: {
     },
     followSeen(shown) {
       const markSeen = () => {
-        const entry = held.get(shown());
+        const key = shown();
+        const entry = key === undefined ? undefined : held.get(key);
         if (entry && document.hasFocus()) {
           act(entry, { kind: 'seen', view: entry.view$.get() });
         }

@@ -16,10 +16,9 @@ import { monacoPresentationOptions } from './monacoOptions';
 import { installMonacoCommandDescriptions } from './monacoCommandDescriptions';
 
 type DiffEditor = ReturnType<MonacoModule['editor']['createDiffEditor']>;
-type TextModel = ReturnType<MonacoModule['editor']['createModel']>;
 
 @customElement('texra-diff-view')
-export class TexraDiffView extends LitElement {
+class TexraDiffView extends LitElement {
   static override styles = [
     designTokens,
     commonViewStyles,
@@ -67,8 +66,6 @@ export class TexraDiffView extends LitElement {
 
   private editor?: DiffEditor;
   private monaco?: MonacoModule;
-  private originalModel?: TextModel;
-  private proposedModel?: TextModel;
   private resizeObserver?: ResizeObserver;
   private readonly editorContainer = document.createElement('div');
   private disposeCommandTooltips: (() => void) | undefined;
@@ -79,9 +76,7 @@ export class TexraDiffView extends LitElement {
     // editor. The component's slot retains the diff frame and sizing.
     this.editorContainer.className = 'desktop-diff-editor';
     this.append(this.editorContainer);
-    // A re-opened view (the pane drops the element when its last diff
-    // closes) has no editor and gets no `firstUpdated`: load it again here.
-    if (this.hasUpdated && !this.editor) this.ensureEditor();
+    this.ensureEditor();
   }
 
   override disconnectedCallback(): void {
@@ -93,24 +88,26 @@ export class TexraDiffView extends LitElement {
     super.disconnectedCallback();
   }
 
-  protected override firstUpdated(): void {
-    this.ensureEditor();
-  }
-
-  protected override updated(changed: Map<string, unknown>): void {
-    if (
-      changed.has('originalText') ||
-      changed.has('proposedText') ||
-      changed.has('language')
+  protected override willUpdate(changed: Map<string, unknown>): void {
+    const models = this.editor?.getModel();
+    if (models && this.monaco) {
+      if (changed.has('language')) {
+        this.monaco.editor.setModelLanguage(models.original, this.language);
+        this.monaco.editor.setModelLanguage(models.modified, this.language);
+      }
+      if (changed.has('originalText'))
+        models.original.setValue(this.originalText);
+      if (changed.has('proposedText'))
+        models.modified.setValue(this.proposedText);
+      if (changed.has('hostTheme')) this.applyTheme();
+    } else if (
+      this.errorMessage &&
+      this.isConnected &&
+      (changed.has('originalText') ||
+        changed.has('proposedText') ||
+        changed.has('language'))
     ) {
-      // If a prior editor load failed, retry it when new diff content
-      // arrives instead of staying stuck on the error message for the rest
-      // of the session — the element is reused across re-opens.
-      if (this.editor) this.syncModels();
-      else this.ensureEditor();
-    }
-    if (changed.has('hostTheme')) {
-      this.applyTheme();
+      this.ensureEditor();
     }
   }
 
@@ -160,31 +157,18 @@ export class TexraDiffView extends LitElement {
         renderOverviewRuler: true,
         renderSideBySide: true,
       });
-      this.syncModels();
+      // The editor owns this pair until it disconnects. Switching previews
+      // updates the text in place, keeping both models attached.
+      this.editor.setModel({
+        original: monaco.editor.createModel(this.originalText, this.language),
+        modified: monaco.editor.createModel(this.proposedText, this.language),
+      });
       this.observeResize(container);
     } catch (error) {
       if (current()) this.errorMessage = toErrorMessage(error);
     } finally {
       if (current()) this.editorLoad = undefined;
     }
-  }
-
-  private syncModels(): void {
-    if (!this.monaco || !this.editor) return;
-    this.originalModel?.dispose();
-    this.proposedModel?.dispose();
-    this.originalModel = this.monaco.editor.createModel(
-      this.originalText,
-      this.language,
-    );
-    this.proposedModel = this.monaco.editor.createModel(
-      this.proposedText,
-      this.language,
-    );
-    this.editor.setModel({
-      original: this.originalModel,
-      modified: this.proposedModel,
-    });
   }
 
   private observeResize(container: HTMLElement): void {
@@ -206,12 +190,11 @@ export class TexraDiffView extends LitElement {
   private disposeMonacoObjects(): void {
     this.disposeCommandTooltips?.();
     this.disposeCommandTooltips = undefined;
+    const models = this.editor?.getModel();
     this.editor?.dispose();
     this.editor = undefined;
-    this.originalModel?.dispose();
-    this.originalModel = undefined;
-    this.proposedModel?.dispose();
-    this.proposedModel = undefined;
+    models?.original.dispose();
+    models?.modified.dispose();
   }
 }
 

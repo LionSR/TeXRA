@@ -7,7 +7,7 @@
 import { app, Notification, type BrowserWindow } from 'electron';
 import {
   Effect,
-  Iterable,
+  Option,
   Number as Num,
   Queue,
   Stream,
@@ -108,93 +108,102 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
   projects: DesktopProjectRegistry,
   port: DesktopAttentionPort,
 ) {
-  const latest = new Map<string, SessionView>();
-  let badge = 0;
-  const observe = (project: DesktopProject, view: SessionView) =>
+  // One count per open project. Its session can still publish while it
+  // drains after a close, so each opening gets its own entry.
+  const pending = new Map<DesktopProject, number>();
+  const refreshBadge = () => port.setBadgeCount(Num.sumAll(pending.values()));
+  const observe = (
+    project: DesktopProject,
+    view: SessionView,
+    previous: SessionView | undefined,
+  ) =>
     Effect.sync(() => {
-      const { projects: open, activeKey } = SubscriptionRef.getUnsafe(
-        projects.state,
+      const count = pending.get(project);
+      if (count === undefined) return;
+      const seen =
+        SubscriptionRef.getUnsafe(projects.state).activeKey === project.key &&
+        port.windowFocused();
+      const { requests, arrived, finished } = attentionOf(
+        view,
+        seen ? undefined : previous,
       );
-      const openKeys = new Set([
-        projects.fallback().key,
-        ...open.map(({ key }) => key),
-      ]);
-      for (const key of latest.keys()) {
-        if (openKeys.has(key)) continue;
-        latest.delete(key);
-        port.dismiss(key);
+      if (count !== requests.length) {
+        pending.set(project, requests.length);
+        refreshBadge();
       }
-      const previous = latest.get(project.key);
-      latest.set(project.key, view);
-      const seen = activeKey === project.key && port.windowFocused();
-      if (seen) port.dismiss(project.key);
-      if (previous !== undefined && !seen) {
-        // One notification per update, replacing the project's last: its
-        // lines are every run this update asks about, its click the first.
-        const notices: { readonly runId: RunId; readonly line: string }[] = [];
-        const { arrived, finished } = attentionOf(view, previous);
-        for (const { runId } of arrived) {
-          const run = view.runs.get(runId);
-          if (run === undefined || notices.some((n) => n.runId === runId))
-            continue;
-          notices.push({
-            runId,
-            line: runAttentionLine(run, 'waitingOnUser'),
-          });
-        }
-        // A child's ending is its parent's news.
-        for (const run of finished) {
-          if (run.parentId !== null) continue;
-          notices.push({
-            runId: run.id,
-            line: runAttentionLine(run, runStatus(run).key),
-          });
-        }
-        const first = notices[0];
-        if (first !== undefined) {
-          port.notify({
-            title: project.display.name,
-            body: notices.map((notice) => notice.line).join('\n'),
-            key: project.key,
-            runId: first.runId,
-          });
-        }
+      if (arrived.length === 0 && finished.length === 0) return;
+      // One notification per update, replacing the project's last: its
+      // lines are every run this update asks about, its click the first.
+      const notices: { readonly runId: RunId; readonly line: string }[] = [];
+      for (const { runId } of arrived) {
+        const run = view.runs.get(runId);
+        if (run === undefined || notices.some((n) => n.runId === runId))
+          continue;
+        notices.push({
+          runId,
+          line: runAttentionLine(run, 'waitingOnUser'),
+        });
       }
-      const waiting = Num.sumAll(
-        Iterable.map(
-          latest.values(),
-          (view) => attentionOf(view).requests.length,
-        ),
-      );
-      if (waiting !== badge) {
-        badge = waiting;
-        port.setBadgeCount(waiting);
+      // A child's ending is its parent's news.
+      for (const run of finished) {
+        if (run.parentId !== null) continue;
+        notices.push({
+          runId: run.id,
+          line: runAttentionLine(run, runStatus(run).key),
+        });
+      }
+      const first = notices[0];
+      if (first !== undefined) {
+        port.notify({
+          title: project.display.name,
+          body: notices.map((notice) => notice.line).join('\n'),
+          key: project.key,
+          runId: first.runId,
+        });
       }
     });
-  // Focus alone changes no view, yet it is when the user sees the active
-  // project: its notifications go then too.
-  const dismissActive = port.focused.pipe(
-    Stream.runForEach(() =>
-      Effect.sync(() =>
-        port.dismiss(SubscriptionRef.getUnsafe(projects.state).activeKey),
-      ),
-    ),
-  );
+  const dismissActive = Effect.sync(() => {
+    port.dismiss(SubscriptionRef.getUnsafe(projects.state).activeKey);
+  });
   const follow = SubscriptionRef.changes(projects.state).pipe(
-    Stream.switchMap(({ projects: open }) =>
-      Stream.mergeAll(
-        [projects.fallback(), ...open].map((project) =>
-          project.session.view.changes.pipe(
-            Stream.map((view) => [project, view] as const),
+    // Selecting a project only dismisses its notification. The registry
+    // replaces the project list on open and close.
+    Stream.tap(() => (port.windowFocused() ? dismissActive : Effect.void)),
+    Stream.changesWith((a, b) => a.projects === b.projects),
+    Stream.mapEffect(({ projects: open }) =>
+      Effect.sync(() => {
+        const added = new Set([projects.fallback(), ...open]);
+        let removed = 0;
+        for (const [project, count] of pending) {
+          if (added.delete(project)) continue;
+          pending.delete(project);
+          port.dismiss(project.key);
+          removed += count;
+        }
+        if (removed > 0) refreshBadge();
+        for (const project of added) pending.set(project, 0);
+        return added;
+      }),
+    ),
+    Stream.flattenIterable,
+    // Each view ends with its project, independently of other projects.
+    Stream.mapEffect(
+      (project) =>
+        project.session.view.changes.pipe(
+          Stream.zipWithPrevious,
+          Stream.runForEach(([previous, view]) =>
+            observe(project, view, Option.getOrUndefined(previous)),
           ),
         ),
-        { concurrency: 'unbounded' },
-      ),
+      { concurrency: 'unbounded', unordered: true },
     ),
-    Stream.runForEach(([project, view]) => observe(project, view)),
+    Stream.runDrain,
   );
-  yield* Effect.all([follow, dismissActive], {
-    concurrency: 'unbounded',
-    discard: true,
-  });
+  yield* Effect.all(
+    [follow, Stream.runForEach(port.focused, () => dismissActive)],
+    {
+      concurrency: 'unbounded',
+      discard: true,
+    },
+  );
 });
