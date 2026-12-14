@@ -174,7 +174,8 @@ export const buttonStyles: CSSResult = css`
 
   /* An icon that points along the line of text (a row's "opens" chevron, a
      breadcrumb separator, a nested row's marker) points the other way when
-     the line runs right to left. */
+     the line runs right to left. It applies only in a component whose sheet
+     includes buttonStyles (every TexraElement does). */
   :dir(rtl) .mirror-in-rtl {
     transform: scaleX(-1);
   }

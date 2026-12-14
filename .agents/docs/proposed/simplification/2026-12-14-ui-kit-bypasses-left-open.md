@@ -66,14 +66,24 @@ The PR that adds this note:
    (`settings/components/plugins/PluginCard.ts`) shows the bare command
    as a `wa-tooltip`. One wording and one hint kind is a visible call.
 
+6. **The disclosure chevron does not mirror in RTL.** `renderDisclosureToggle`
+   (`wa/settingsSection.ts`) and `renderLabeledActionButton({ expanded })`
+   (`wa/actionButtons.ts`) draw a `.disclosure-chevron` that rotates 90°
+   when open. Adding `.mirror-in-rtl` would replace that rotation in RTL
+   (both rules have the same specificity and the mirror comes later), so
+   mirroring it needs a closed-state-only rule; whether it should point
+   left when closed is a visible call.
+
 ## Checked and left
 
 - **`waIcon(statusGlyph(…))` beside `statusMark`** at ten sites with a
   fixed, never-running tone: `statusMark` would draw the same element, so
   the change moves nothing and removes nothing.
-- **`white-space: pre-wrap` left in** `styles/markdownStyles.ts` (a code
-  block inside rendered Markdown, which scrolls rather than breaking
-  tokens), `progress/styles/logEntryStyles.ts` (the streaming answer breaks
+- **`white-space: pre-wrap` left in** `styles/markdownStyles.ts`
+  (`.banner-content--model pre`, which has no `overflow-wrap`, so a long
+  token overflows the box; the scrolling code-block rule is the separate
+  `.markdown-content pre`, which keeps the default `pre`; whether the
+  banner should break tokens is a visible call), `progress/styles/logEntryStyles.ts` (the streaming answer breaks
   at word boundaries on purpose; its comment says why) and
   `packages/desktop/src/renderer/styles.css` (light-DOM CSS, which cannot
   interpolate a declaration group, and already writes both lines).
