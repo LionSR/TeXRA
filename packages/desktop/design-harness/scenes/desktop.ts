@@ -9,6 +9,7 @@ import '@desktop/renderer/dockStyles.css';
 import { dockTab } from '@desktop/renderer/dockControls';
 
 import { createPdfPane } from '@desktop/renderer/pdfPane.js';
+import { createReviewPane } from '@desktop/renderer/reviewPane.js';
 import {
   shellSidebarTemplate,
   shellStatusBarTemplate,
@@ -391,7 +392,42 @@ function sceneDesktopNarrow(): TemplateResult {
   </div>`;
 }
 
+// The Review pane over three pending edits in two folders, the second
+// selected: the changed-files tree beside the diff.
+function sceneDesktopReview(): TemplateResult {
+  const pane = createReviewPane();
+  const review = (path: string, original: string, proposed: string) => ({
+    session: 'LP',
+    command: 'desktop:showDiff' as const,
+    previewId: path,
+    title: `Compare ${path.split('/').at(-1)}`,
+    displayPath: path,
+    originalText: original,
+    proposedText: proposed,
+    additions: 1,
+    deletions: 1,
+    language: 'latex',
+  });
+  pane.open(
+    review(
+      'paper.tex',
+      '\\section{Intro}\nold body\n',
+      '\\section{Intro}\nnew body\n',
+    ),
+  );
+  pane.open(
+    review('sections/method.tex', 'We prove it.\n', 'We prove the lemma.\n'),
+  );
+  pane.open(
+    review('sections/appendix/proofs.tex', 'Proof.\n', 'Proof sketch.\n'),
+  );
+  return html`<div id="frame" style="width:900px;height:420px">
+    ${pane.element}
+  </div>`;
+}
+
 export const desktopScenes: Record<string, () => TemplateResult> = {
+  'desktop-review': sceneDesktopReview,
   'desktop-projects': sceneDesktopProjects,
   'desktop-one-project': sceneDesktopOneProject,
   'desktop-empty-project': sceneDesktopEmptyProject,

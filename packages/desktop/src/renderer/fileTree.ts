@@ -60,6 +60,25 @@ interface FileTree {
   dispose(): void;
 }
 
+/** A tree row's icon and name, the same in the Files tree and the Review
+ *  pane's list of changed files. A folder carries both of its icons and the
+ *  stylesheet shows the one its row's `expanded` state names. */
+export function renderTreeRowLabel(node: {
+  readonly kind: 'directory' | 'file';
+  readonly name: string;
+}): TemplateResult {
+  return html`
+    <span class="desktop-editor-tree-icon"
+      >${
+        node.kind === 'directory'
+          ? html`${waIcon('folder')}${waIcon('folder-open')}`
+          : waIcon(WORKBENCH_KIND_META.editor.icon)
+      }</span
+    >
+    <span class="desktop-editor-tree-label truncate">${node.name}</span>
+  `;
+}
+
 /** `runtime` is the renderer's one runtime: the tree enters Effect through
  *  it, and runs everything it starts in a scope of its own. */
 export function createFileTree(
@@ -233,10 +252,7 @@ export function createFileTree(
           title=${node.path}
           @wa-lazy-load=${(event: Event) => handleLazyLoad(event, node.path)}
         >
-          <span class="desktop-editor-tree-icon">
-            ${waIcon('folder')}${waIcon('folder-open')}
-          </span>
-          <span class="desktop-editor-tree-label truncate">${node.name}</span>
+          ${renderTreeRowLabel(node)}
           ${
             loading
               ? html`<wa-tree-item class="desktop-editor-tree-status" disabled
@@ -265,10 +281,7 @@ export function createFileTree(
         data-kind="file"
         title=${node.path}
       >
-        <span class="desktop-editor-tree-icon"
-          >${waIcon(WORKBENCH_KIND_META.editor.icon)}</span
-        >
-        <span class="desktop-editor-tree-label truncate">${node.name}</span>
+        ${renderTreeRowLabel(node)}
       </wa-tree-item>
     `;
   }

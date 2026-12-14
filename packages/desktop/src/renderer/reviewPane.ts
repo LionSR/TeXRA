@@ -1,18 +1,17 @@
-import '@awesome.me/webawesome/dist/components/details/details.js';
+import '@awesome.me/webawesome/dist/components/tree/tree.js';
+import '@awesome.me/webawesome/dist/components/tree-item/tree-item.js';
 import './TexraDiffView';
 import { html, render, type TemplateResult } from 'lit';
-import { styleMap } from 'lit/directives/style-map.js';
 import { formatResultCount } from '@texra-ai/worldline/schemas';
 
 import { DESKTOP_THEME_KIND, type Theme } from '@texra/shared/ipc';
 import { buildLineChangeStats } from '@ui/progress/formatters/htmlBuilders';
-import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderEmptyMessage, renderEmptyState } from '@ui/wa/emptyState';
 import { renderFilterField } from '@ui/wa/filterField';
 import { matchesQuery } from '@ui/wa/listInteraction';
-import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 import { buildEditorTree, type EditorTreeNode } from './editorTree';
+import { renderTreeRowLabel } from './fileTree';
 import { WORKBENCH_KIND_META } from '../shared/desktopShellState';
 import type { DesktopShowDiffMessage } from '../shared/desktopDiffMessages';
 import './reviewPane.css';
@@ -68,40 +67,47 @@ export function createReviewPane(): ReviewPaneController {
     rerender();
   }
 
+  // Every folder opens expanded; Web Awesome owns it after that. The tree
+  // selects leaves only, so a folder row toggles and a file row picks its
+  // review.
   function renderTree(
     shown: Map<string, DesktopShowDiffMessage>,
     nodes: readonly EditorTreeNode[],
-    depth = 0,
   ): readonly TemplateResult[] {
     return nodes.map((node) => {
       if (node.kind === 'directory') {
         return html`
-          <wa-details
-            class="desktop-review-directory"
-            style=${styleMap({ '--tree-depth': String(depth) })}
-            icon-placement="start"
-            open
+          <wa-tree-item
+            class="desktop-editor-tree-row"
+            data-kind="directory"
+            title=${node.path}
+            expanded
           >
-            <span slot="summary">
-              ${waIcon('folder')}
-              <span>${node.name}</span>
-            </span>
-            ${renderTree(shown, node.children, depth + 1)}
-          </wa-details>
+            ${renderTreeRowLabel(node)} ${renderTree(shown, node.children)}
+          </wa-tree-item>
         `;
       }
       const entry = shown.get(node.path);
       if (!entry) return html``;
-      return renderLabeledActionButton({
-        kind: 'ghost',
-        className: 'desktop-review-file is-row is-compact',
-        icon: 'file-code',
-        text: node.name,
-        title: entry.displayPath,
-        current: entry.previewId === selectedId,
-        onClick: () => select(entry),
-      });
+      return html`
+        <wa-tree-item
+          class="desktop-editor-tree-row"
+          data-kind="file"
+          data-preview-id=${entry.previewId}
+          title=${entry.displayPath}
+          .selected=${entry.previewId === selectedId}
+        >
+          ${renderTreeRowLabel(node)}
+        </wa-tree-item>
+      `;
     });
+  }
+
+  function selectFromRow(row: HTMLElement | undefined): void {
+    const entry = row?.dataset.previewId
+      ? entries.get(row.dataset.previewId)
+      : undefined;
+    if (entry) select(entry);
   }
 
   function clearEntries(): void {
@@ -171,18 +177,26 @@ export function createReviewPane(): ReviewPaneController {
                 rerender();
               },
             })}
-            <div class="desktop-review-tree">
-              ${
-                visible.length > 0
-                  ? renderTree(
-                      shown,
-                      buildEditorTree(
-                        visible.map((entry) => entry.displayPath),
-                      ),
-                    )
-                  : renderEmptyMessage('No matching files')
-              }
-            </div>
+            ${
+              visible.length > 0
+                ? html`
+                    <wa-tree
+                      class="desktop-editor-tree-list desktop-review-tree"
+                      selection="leaf"
+                      @wa-selection-change=${(
+                        event: CustomEvent<{ selection: HTMLElement[] }>,
+                      ) => selectFromRow(event.detail.selection.at(-1))}
+                    >
+                      ${renderTree(
+                        shown,
+                        buildEditorTree(
+                          visible.map((entry) => entry.displayPath),
+                        ),
+                      )}
+                    </wa-tree>
+                  `
+                : renderEmptyMessage('No matching files')
+            }
           </aside>
         </div>
       `,
