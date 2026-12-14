@@ -84,8 +84,9 @@ const AVAILABILITY_LABEL = Object.freeze({
   string
 >);
 
-/** A model option's availability as a person reads it: the kind, or for a
- *  model a subscription serves, that subscription's plan. */
+/** A model option's availability as a person reads it: the plan that pays
+ *  for it (a subscription's, or a coding plan its key bills through), else
+ *  the kind. */
 export function modelAvailabilityLabel({
   availability,
   usageRoute,
@@ -93,11 +94,10 @@ export function modelAvailabilityLabel({
   readonly availability: ModelAvailabilityKind;
   readonly usageRoute?: DeclinableUsageRoute;
 }): string {
-  if (availability !== 'subscription-access')
-    return AVAILABILITY_LABEL[availability];
-  return usageRoute === undefined
+  if (usageRoute !== undefined) return PLAN_NAMES[usageRoute].plan;
+  return availability === 'subscription-access'
     ? 'Subscription'
-    : PLAN_NAMES[usageRoute].plan;
+    : AVAILABILITY_LABEL[availability];
 }
 
 /**
