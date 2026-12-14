@@ -24,7 +24,7 @@ import type {
  * run stays up until the run ends.
  *
  * Every file parameter is an absolute path: the calling tool resolves the
- * model's input against the run's working directory (`leanFilePath` in
+ * model's input against the run's working directory (`resolveToolPath` in
  * `LspTools.ts`) before the call, so the pool never re-resolves.
  */
 interface LeanLanguageServicesShape {
