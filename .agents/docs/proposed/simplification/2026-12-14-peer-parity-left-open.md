@@ -93,13 +93,39 @@ Left by these cuts, each a format change for a later step:
   and the model calls it again; an answer for a request nothing waits on is
   rejected.
 
+## Landed after this run: step 4
+
+- **`process.exit` folded into `run.end`.** A process run's exit is the
+  `exit` of its `run.end` row, which `readRunEnd` reads; the `process.exit`
+  kind and the record's `exit` are gone. `run.end` keeps version 1: an
+  earlier build's end, which has no exit, reads right, and its `process.exit`
+  row is skipped. The listing projection rebuilds at v6.
+- **Dispatch facts name no call.** A `response` row stamps each local call's
+  lane and card id only; its id and tool are its call part's, paired on read
+  (`responseCalls`, `shared/schemas/runHistoryEvent.ts`). A `handed-down`
+  call keeps both. `model.message` keeps version 3: an earlier build's facts,
+  which restate the call, read right.
+
 ## Open: next steps of the storage plan
 
-- **Step 4**, no record copying another, as the storage note plans it.
-- **`process.exit` folded into `run.end`** (about −15 lines): `RunEndSchema`
-  already has `exit`, and the row is written in the end's batch.
-- **`run.report` derived** (about −20 lines) from `run.end`, `run.config` and
-  the activation, where `childDelivery` already builds the same text.
+- **`run.report` is not derivable as planned.** The text is not rebuilt from
+  `run.end`, `run.config` and the activation for any run kind: every
+  delivery carries `wallTimeMs`, read off the clock against the in-memory
+  `startedAt` and stored nowhere else; a process child's delivery carries
+  what only its turn returned (an agent CLI's response, thread id and cost
+  lines; a command's output tail and exit); a background script's carries
+  the summary built at its end. Only where the end queues the delivery on a
+  recipient's input is the report a copy, and an awaited child or a root has
+  none. Deriving it needs the delivery stored on `run.end` instead, which
+  moves the copy rather than deleting it.
+- **`run.start.identity` for a native run** restates `run.config`
+  (`identityOf`: the agent's label, or the background script's title). A
+  process run's identity (`process` versus an agent CLI, and its tool) is in
+  no other row, so deleting it needs that kind on the run's record first.
+- **`handed-down`'s `argumentsText`** restates `AgentConfig.script` (its
+  code, title and timeout). The run state applies history rows only, so
+  deriving it means the fold reads the run's record.
+- **A call's `attempt`** (left by the 2026-12-14 cuts) is always 1.
 
 ## Checked and refused in this run
 
@@ -113,3 +139,17 @@ Left by these cuts, each a format change for a later step:
 - **`run_usage`, `listing_entry`, `current_value`, `event_blob`.** Each has
   a peer equivalent (Codex's token totals, opencode's session summary and
   key-value state) or stores less than inline copies would.
+
+## Checked and refused in step 4
+
+- **`tool.intent`'s and `tool.result`'s card fields** (`logId`, `toolName`,
+  `section`) restate the dispatch fact or `script.call` so a display read
+  shows a card from its call row alone (`callCard`), live and cold.
+- **`context.state`** holds the context window the bound model had, which no
+  row records, and is listed for the cold gauge.
+- **A user message's `log` row** carries the attachment kinds its media
+  converted to, which only the conversion knew.
+- **A denied call's stored `tool.start`** carries the card its tool stated
+  for the input (`ToolDefinition.card`), read from the step's registry.
+- **`run.removed.runIds`** is read where the marker is published
+  (`sessionOwners.ts`), which runs no query.
