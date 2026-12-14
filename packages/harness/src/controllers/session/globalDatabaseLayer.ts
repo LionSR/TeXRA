@@ -74,10 +74,8 @@ export const globalDatabaseLayer = (
         filename,
         GLOBAL_SCHEMA,
       ).pipe(mapDatabaseFailure(openFailed));
-      // The store holds no plugin's rows, so the gate knows no fact kind.
-      const store = storeConnection(sql, path, { shared: true, factKinds: {} });
+      const store = storeConnection(sql, path, { shared: true });
       const { exec, execOne, query, transact } = store;
-      yield* store.gate.pipe(mapDatabaseFailure(openFailed));
       /** Moved by every value write, this process's or (by the poll below)
        *  another's: what `values.changes` wakes on. */
       const written = yield* SubscriptionRef.make(0);

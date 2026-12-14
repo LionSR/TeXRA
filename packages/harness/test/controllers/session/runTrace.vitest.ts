@@ -35,7 +35,7 @@ it.effect("reads the usage row projected from a model's priced title", () =>
       event('aggregate', { ...envelope(1), type: 'run.activate' }),
       {
         _tag: 'replay.complete',
-        existence: { checkedAggregateIds: [], present: [], unreadable: [] },
+        existence: { checkedAggregateIds: [], present: [] },
       },
     ];
     // One committed batch as the store's display rows order it: the title,

@@ -266,7 +266,7 @@ export const sessionInputsLayer = Layer.effect(
                         )
                       : {
                           events: [],
-                          existence: { present: [], unreadable: [] },
+                          existence: { present: [] },
                         };
                   const rows = [
                     ...stored.events.filter(wanted),

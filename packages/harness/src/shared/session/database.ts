@@ -3,10 +3,9 @@
  * the controller layer. Each storage error has one outcome (README
  * "Storage failures"):
  * - `DatabaseOpenFailed`: the session does not open.
- * - `DatabaseReadFailed`: the call that read fails. A run whose own row is
- *   `DatabaseRowCorrupt` or `DatabaseRowEarlier` is unreadable, never resumed.
+ * - `DatabaseReadFailed`: the call that read fails. A row this build cannot
+ *   read is no failure: the reader skips it, and its run reads from the rest.
  * - `DatabaseWriteFailed`: nothing written; a run ends (`findStorageWriteError`).
- * - `DatabaseStoreNewer`, the cause of any of these: the store is refused whole.
  * - `DatabaseAggregateClosed`, never wrapped: a batch named a closed
  *   aggregate; nothing written.
  * - `RunChanged`, never wrapped: a run's removal named a lifetime that has
@@ -111,31 +110,6 @@ export type StoredBlobs = (digest: string) => string;
 export interface SessionStoreMovedAside {
   readonly path: string;
   readonly aside: string;
-}
-
-/** The store gate's rejection (`storeGate`): the store holds a kind or version
- *  this build does not read, so it is refused whole. */
-export class DatabaseStoreNewer extends Schema.TaggedError<DatabaseStoreNewer>()(
-  'DatabaseStoreNewer',
-  { type: Schema.String, version: Schema.Number },
-) {
-  override readonly message = `The session store holds ${this.type} rows at version ${this.version}, which this build does not read: a newer build wrote them, or a pre-release of a different format. Update to a newer build, or move the store aside to start a fresh one. Nothing in the store was changed.`;
-}
-
-/** A stored row that does not decode as its kind's shape. */
-export class DatabaseRowCorrupt extends Schema.TaggedError<DatabaseRowCorrupt>()(
-  'DatabaseRowCorrupt',
-  { commit: Schema.Number, type: Schema.String, detail: Schema.String },
-) {
-  override readonly message = `The session store's ${this.type} row at commit ${this.commit} does not decode (${this.detail}).`;
-}
-
-/** A row an earlier build wrote below the version this one reads: its run cannot open. */
-export class DatabaseRowEarlier extends Schema.TaggedError<DatabaseRowEarlier>()(
-  'DatabaseRowEarlier',
-  { commit: Schema.Number, type: Schema.String },
-) {
-  override readonly message = `The session store's ${this.type} row at commit ${this.commit} was written by an earlier build; it can't be opened by this one.`;
 }
 
 /**

@@ -39,7 +39,7 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 import {
   SessionLog,
   SessionViewAccess,
-  unusableRowsReason,
+  unusableRows,
 } from '@shared/session/runHistory';
 import { type SessionView } from '@shared/session/sessionView';
 
@@ -413,7 +413,7 @@ export class HistoryQueryStore implements Context.Service.Shape<
             return [];
           const rows = yield* log.history(run.id, (after ?? 0) + 1).pipe(
             Effect.catchIf(
-              (error) => unusableRowsReason(error) !== undefined,
+              (error) => unusableRows(error),
               (error) =>
                 Effect.logWarning(
                   `History query leaves out the calls of run ${run.id}: ${error.message}`,

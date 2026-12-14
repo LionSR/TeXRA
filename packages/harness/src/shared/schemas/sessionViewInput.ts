@@ -40,28 +40,16 @@ const TextChunkSchema = Schema.TaggedStruct('chunk', {
 });
 export type TextChunk = typeof TextChunkSchema.Type;
 
-/** Why this build cannot open a run's rows: one does not decode
- *  (`damaged`), or an earlier build wrote one at a lower version, the
- *  resume refusal of the same name. */
-const RunUnreadableSchema = Schema.Literals(['damaged', 'earlierBuild']);
-
 /**
  * Why a run's banner speaks, as a key and the data its words need; the
- * app's `@ui/copy/runStatus` words it. In priority order: its rows cannot
- * be read here, its end lost its result. An interrupted run is read from
- * its `holder` and `outcome`, not from a notice.
+ * app's `@ui/copy/runStatus` words it: its end lost its result. An
+ * interrupted run is read from its `holder` and `outcome`, not from a
+ * notice.
  */
-export const RunNoticeSchema = Schema.Union([
-  Schema.Struct({ kind: RunUnreadableSchema }),
-  Schema.Struct({ kind: Schema.Literal('lost'), message: Schema.String }),
-]);
-
-/** A run this build cannot open, and why. */
-const UnreadableRunSchema = Schema.Struct({
-  runId: RunIdSchema,
-  reason: RunUnreadableSchema,
+export const RunNoticeSchema = Schema.Struct({
+  kind: Schema.Literal('lost'),
+  message: Schema.String,
 });
-export type UnreadableRun = typeof UnreadableRunSchema.Type;
 
 /**
  * The aggregates whose transcripts the view holds, each with the seq its
@@ -90,13 +78,11 @@ export type SessionSubscription = typeof SessionSubscriptionSchema.Type;
 
 /**
  * Existence for exactly the scope a finite read checked: a checked
- * aggregate absent from `present` no longer exists. `unreadable` names the
- * runs the same read found this build cannot open.
+ * aggregate absent from `present` no longer exists.
  */
 const ExistenceReconciliationSchema = Schema.Struct({
   checkedAggregateIds: Schema.Array(RunIdSchema),
   present: Schema.Array(RunIdSchema),
-  unreadable: Schema.Array(UnreadableRunSchema),
 });
 export type ExistenceReconciliation =
   (typeof ExistenceReconciliationSchema)['Type'];

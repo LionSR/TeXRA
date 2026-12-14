@@ -1832,7 +1832,7 @@ degradation defect in a different costume, so `open` and `load` keep
 them in their error channel beside it.
 
 `reason` says why the run's stored rows cannot be used, the one thing a
-reader asks of a rejection ({@link unusableRowsReason}); a refused write that
+reader asks of a rejection ({@link unusableRows}); a refused write that
 says nothing about the stored rows has none, and its `detail` words it.
 From where each comes:
 - no reason: from `RunCell.append`. Either the session's log refused a

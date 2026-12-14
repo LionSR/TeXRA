@@ -186,11 +186,17 @@ const MESSAGE_HANDLERS: {
   attempt: withInvocation,
   accepted: withInvocation,
   cancelled: withInvocation,
-  failed: (state, p) =>
-    Result.flatMap(withInvocation(state, p), (updated) => {
+  failed: (state, stored) => {
+    // A request the reader skipped (an earlier build's) was never answered
+    // here: as for one an earlier lifecycle left open, resuming the run is
+    // the person's word to go on, so the attempt is sent again.
+    const p =
+      stored.next.kind === 'ask' &&
+      state.requests[stored.next.requestId] === undefined
+        ? { ...stored, next: { kind: 'retry' } as const }
+        : stored;
+    return Result.flatMap(withInvocation(state, p), (updated) => {
       const { next } = p;
-      if (next.kind === 'ask' && state.requests[next.requestId] === undefined)
-        return outOfOrder(`a failed attempt asks ${next.requestId}`);
       // A failure that ends the turn or asks keeps its error; a lost chain
       // is dropped.
       return Result.succeed({
@@ -198,7 +204,8 @@ const MESSAGE_HANDLERS: {
         lastError: resendsAlone(next) ? state.lastError : p.error,
         continuation: next.kind === 'unchain' ? null : state.continuation,
       });
-    }),
+    });
+  },
   response: (state, p, copies) =>
     Result.flatMap(withInvocation(state, p), (updated) => {
       if (state.pendingResponse !== null)

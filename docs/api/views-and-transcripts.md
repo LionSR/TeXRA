@@ -72,10 +72,10 @@ const inspectRun = Effect.gen(function* () {
 
 Committed rows feed two separate reducers:
 
-| Reducer                  | Output                                         | Authority                                                                                                                                                         | Failure policy                                                                                                                                                   |
-| ------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Run state reducer**    | Internal `RunState`                            | **Execution and recovery.** Drives the agent loop's messages, offered tools, and in-flight call state.                                                            | **Strict**: a malformed or incompatible row rejects the write batch or refuses resume on the run.                                                                |
-| **Session view reducer** | [`SessionView`](./harness/schemas#sessionview) | **Display projection.** Populates `SessionView.runs`, `requests`, `policy`, the running/waiting/interrupted `rollup`, and subscribed `RunView.transcript` slices. | **Tolerant**: an unreadable run includes a `statusNotice` (`damaged` or `earlierBuild`, checked with `isUnreadable`) without breaking the rest of `SessionView`. |
+| Reducer                  | Output                                         | Authority                                                                                                                                                         | Failure policy                                                                                                                                                                               |
+| ------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Run state reducer**    | Internal `RunState`                            | **Execution and recovery.** Drives the agent loop's messages, offered tools, and in-flight call state.                                                            | **Strict**: a malformed or incompatible row rejects the write batch or refuses resume on the run.                                                                                            |
+| **Session view reducer** | [`SessionView`](./harness/schemas#sessionview) | **Display projection.** Populates `SessionView.runs`, `requests`, `policy`, the running/waiting/interrupted `rollup`, and subscribed `RunView.transcript` slices. | **Tolerant**: a row this build cannot read is skipped before the view sees it, so every run reads from its readable rows; a run whose end lost its result carries a `statusNotice` (`lost`). |
 
 Runtime execution never reads `SessionView`. Every emitted `SessionView` is deeply read-only (`ReadonlyDeep`) and shares unchanged subtrees structurally across emissions.
 
@@ -105,7 +105,7 @@ Each read is an ordered batch of [view inputs](./harness/transcript#sessionviewi
 - `debug` sets transcript verbosity. `local` lists the runs the host process holds.
 - `event` carries a [display row](./harness/schemas#displayrow). Replay starts with listing rows in commit order, then `subscriptions` and the selected transcripts in subscription and sequence order.
 - `chunk` carries streaming text for active assistant, thinking and tool rows.
-- `replay.complete` closes the initial read. Each subsequent batch ends with `drained`, which advances the cursor. Both markers reconcile missing and unreadable runs.
+- `replay.complete` closes the initial read. Each subsequent batch ends with `drained`, which advances the cursor. Both markers reconcile missing runs.
 
 ## `TranscriptRow` variants and `ToolRowModel`
 

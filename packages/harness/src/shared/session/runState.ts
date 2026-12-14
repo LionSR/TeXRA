@@ -274,12 +274,11 @@ const applySharedRow = (
   row: RowOf<'run.position' | 'request.opened' | 'request.decided'>,
   copies: BatchCopies,
 ): RowOutcome | null => {
-  // `unresolved` means corrupt history here: this reader has every row of
-  // the run, so a decision always follows the request it answers.
+  // A decision whose request the reader skipped (an earlier build's)
+  // answers nothing here.
   const verdict = applyRunRow(state, row, copies);
-  if (verdict.kind === 'unchanged') return null;
-  if (verdict.kind === 'unresolved')
-    return outOfOrder(`decision names no request ${verdict.requestId}`);
+  if (verdict.kind === 'unchanged' || verdict.kind === 'unresolved')
+    return null;
   if (verdict.kind === 'contradiction') return outOfOrder(verdict.detail);
   return Result.succeed({
     ...state,

@@ -12,7 +12,6 @@
 import { type RunIdentity } from '@shared/schemas';
 import {
   isInterrupted,
-  isUnreadable,
   runStatusWord,
   type RunView,
 } from '@shared/session/sessionView';
@@ -56,19 +55,9 @@ export function formatRunStatus(run: RunView): string {
 /** The session view's notice on `run` (`RunView.statusNotice`) as the
  *  model reads it; null when there is none. Hosts word it through the app's copy. */
 export function describeRunNotice(run: RunView): string | null {
-  const notice = run.statusNotice;
-  if (!isUnreadable(run) && isInterrupted(run))
+  if (isInterrupted(run))
     return 'the process running it stopped before it finished; resume it to continue';
-  switch (notice?.kind) {
-    case undefined:
-      return null;
-    case 'damaged':
-      return 'part of its saved history is damaged, so it cannot be opened or resumed';
-    case 'earlierBuild':
-      return 'an earlier build wrote it, and this build cannot open it';
-    case 'lost':
-      return notice.message;
-  }
+  return run.statusNotice?.message ?? null;
 }
 
 /** One /executions line. `marks` is what the line says about the run
