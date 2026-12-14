@@ -1,6 +1,6 @@
 /**
  * One project's side of the tool catalog (`ToolCatalog`), in its
- * session's scope: each plugin revision's `sessionLayer` (up while the
+ * session's scope: each plugin's `sessionLayer` (up while the
  * plugin is on or loaded, a step uses it or `PluginHold` holds it) and the
  * MCP servers its runs and steps start with the project's `.env`, kept 30
  * minutes past their last holder and never past the session's close; none
@@ -9,9 +9,7 @@
  * builds its tools from that read alone, so a run's tools change only
  * there. Each resource is an `RcMap` entry: one build per
  * key, stopped by its last release, at once. A plugin's layers are keyed by
- * its id and revision (`LayerKey`), so a replaced native plugin builds its
- * new revision beside the old one, which a step that pinned the old keeps
- * until that step ends; nothing is interrupted. An interrupted build is
+ * its id (`LayerKey`): a process loads one value per plugin. An interrupted build is
  * dropped; a failed one answers its failure to every holder until its last
  * release. An MCP server's failed start is held as a value instead, so the
  * project's next root run can retry it (`projectServers`).
@@ -72,7 +70,7 @@ export interface ToolStep {
    *  owner whose tool name another owner holds offers no tools. */
   readonly warnings: readonly string[];
   /** The process and session services of the plugins in `used` that the
-   *  step found on, at the revision it found, built if down, for the
+   *  step found on, built if down, for the
    *  caller's scope, with the step's table as the `ToolRegistry`. */
   readonly services: (
     used: ReadonlySet<string>,
@@ -134,15 +132,14 @@ export interface ProcessCatalog {
 }
 
 /** The key a plugin's layers are kept under, with the plugin they are
- *  built from: its id, and for a native plugin the revision it was loaded
- *  at (`ToolTable.revisionOf`). Two keys of one revision are equal. */
+ *  built from: two keys of one plugin id are equal. */
 export class LayerKey implements Equal.Equal {
   readonly name: string;
   readonly plugin: Plugin;
 
-  constructor(plugin: Plugin, revision: string) {
+  constructor(plugin: Plugin) {
     this.plugin = plugin;
-    this.name = revision === 'builtin' ? plugin.id : `${plugin.id}@${revision}`;
+    this.name = plugin.id;
   }
 
   [Equal.symbol](that: Equal.Equal): boolean {
@@ -156,8 +153,8 @@ export class LayerKey implements Equal.Equal {
 
 /**
  * The keys of the plugins whose `pick` layer is held outside any step: a
- * listed plugin's while it is switched on, a native one's while the latest
- * read loads it.
+ * listed plugin's while it is switched on, a native one's once the process
+ * loaded it.
  */
 export const heldKeys = (
   shared: Pick<ProcessCatalog, 'on' | 'live'>,
@@ -171,13 +168,11 @@ export const heldKeys = (
       ([on, table]) =>
         new Set(
           [
-            ...[...table.entries.values()]
-              .filter(({ id }) => on.has(id))
-              .map((plugin) => new LayerKey(plugin, 'builtin')),
-            ...table.natives.map(
-              ({ plugin, digest }) => new LayerKey(plugin, digest),
-            ),
-          ].filter(({ plugin }) => pick(plugin) !== undefined),
+            ...[...table.entries.values()].filter(({ id }) => on.has(id)),
+            ...table.natives.map(({ plugin }) => plugin),
+          ]
+            .filter((plugin) => pick(plugin) !== undefined)
+            .map((plugin) => new LayerKey(plugin)),
         ),
     ),
   );
@@ -211,8 +206,7 @@ export const buildPluginLayer = <R>(
 /**
  * Keep `hold(key)` up for each key the latest `keys` names, forked in the
  * caller's scope: a change holds the new set before it lets the old go, so
- * a plugin revision held in both is never rebuilt, and a replaced
- * revision's new layer is up before the old one is let go. Each hold has
+ * a plugin held in both is never rebuilt. Each hold has
  * its own scope, closed at once if it fails (dropping the failed entry). A
  * hold that fails is told once: the next step that uses the plugin builds
  * its layer again (`ToolStep.services`), and fails with it if it still
@@ -271,15 +265,15 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   // the step, which says why.
   const sessionUp = yield* Effect.forEach(
     table.natives,
-    ({ plugin, digest }) =>
-      plugin.sessionLayer === undefined
-        ? Effect.succeed(Result.succeed(plugin))
-        : RcMap.get(session.layers, new LayerKey(plugin, digest)).pipe(
+    (native) =>
+      native.plugin.sessionLayer === undefined
+        ? Effect.succeed(Result.succeed(native))
+        : RcMap.get(session.layers, new LayerKey(native.plugin)).pipe(
             Effect.catchDefect(Effect.fail),
-            Effect.as(plugin),
+            Effect.as(native),
             Effect.mapError((cause) =>
               notLoaded(
-                plugin.id,
+                native.plugin.id,
                 `its session services did not come up: ${ensureError(cause).message}`,
               ),
             ),
@@ -290,7 +284,10 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   const natives = sessionUp
     .filter(Result.isSuccess)
     .map(({ success }) => success);
-  const plugins = [...builtIn.map(({ plugin }) => plugin), ...natives];
+  const plugins = [
+    ...builtIn.map(({ plugin }) => plugin),
+    ...natives.map(({ plugin }) => plugin),
+  ];
   // Each installed plugin's servers, started with this project's
   // variables, for the step's scope.
   const loads = yield* Effect.forEach(
@@ -313,8 +310,8 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   const merged = mergeEntries([
     ...builtIn.map(({ plugin, entries }) => [plugin.id, entries] as const),
     ...natives.map(
-      ({ id, tools = [] }) =>
-        [id, entriesOf(id, tools, table.revisionOf(id))] as const,
+      ({ plugin: { id, tools = [] }, digest }) =>
+        [id, entriesOf(id, tools, digest)] as const,
     ),
     ...loads.map(
       ({ id, held }) =>
@@ -366,8 +363,8 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
         // plugins' own are erased.
         () => Context.make(ToolRegistry, table) as PluginContext,
         Effect.fnUntraced(function* (services, plugin) {
-          const { id, processLayer, sessionLayer } = plugin;
-          const key = new LayerKey(plugin, table.revisionOf(id));
+          const { processLayer, sessionLayer } = plugin;
+          const key = new LayerKey(plugin);
           const forProcess = processLayer
             ? yield* RcMap.get(shared.processLayers, key)
             : Context.empty();
@@ -385,7 +382,7 @@ export const sessionTools = Effect.fnUntraced(function* (
   shared: ProcessCatalog,
 ) {
   const scope = yield* Effect.scope;
-  // A hold on one plugin revision's build, taken now, released when
+  // A hold on one plugin's build, taken now, released when
   // `until` ends (or the session closes).
   const holdFor =
     (key: LayerKey) =>

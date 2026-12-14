@@ -172,7 +172,7 @@ export const toolCatalogLayer = (
             return Result.succeed({ native, hold });
           const up = yield* RcMap.get(
             processLayers,
-            new LayerKey(native.plugin, native.digest),
+            new LayerKey(native.plugin),
           ).pipe(
             Scope.provide(hold),
             Effect.catchDefect(Effect.fail),
@@ -264,10 +264,7 @@ export const toolCatalogLayer = (
           const plugin = now.entries.get(id);
           return plugin === undefined
             ? Effect.succeedNone
-            : RcMap.getOption(
-                processLayers,
-                new LayerKey(plugin, now.revisionOf(id)),
-              );
+            : RcMap.getOption(processLayers, new LayerKey(plugin));
         });
       const state = Context.get(process, AppState);
       const service: typeof ToolCatalogOwner.Service = {

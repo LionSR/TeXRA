@@ -167,10 +167,6 @@ export interface ToolTable {
    *  (`Plugin.factKinds`, `Plugin.retiredFactKinds`): what a store opened
    *  in this process reads. A native plugin owns none. */
   readonly factKinds: FactKinds;
-  /** The revision of the plugin `id`, which its layers are kept under and
-   *  its tools' rows record: `builtin` for a listed plugin, and for a
-   *  native one the trust digest it was loaded at (`NativePlugin`). */
-  readonly revisionOf: (id: string) => string;
   /** The native plugins among `entries`, each with its digest, in the
    *  order they were accepted: what tells a native plugin from a listed
    *  one. */
@@ -279,15 +275,11 @@ const tableOf = (
         );
       factKinds.set(name, read);
     }
-  const revisions = new Map(
-    natives.map(({ plugin, digest }) => [plugin.id, digest]),
-  );
   return Result.succeed({
     entries,
     get: (name) => byName.get(name),
     programs,
     factKinds: Object.fromEntries(factKinds),
-    revisionOf: (id) => revisions.get(id) ?? 'builtin',
     natives,
   });
 };
