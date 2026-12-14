@@ -189,6 +189,13 @@ export const runTabStyles = css`
     color: inherit;
   }
 
+  /* Whose model the run calls, as that company's mark, in the caption's
+     color so the title stays the row's one strong element. */
+  .tab-maker {
+    flex-shrink: 0;
+    ${captionDeclarations}
+  }
+
   /* When the run last moved, on a list whose rows are one line (the rail
      sets the property); a list with a meta line says it there. */
   .tab-time {

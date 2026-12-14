@@ -1,4 +1,8 @@
 // Third-party imports
+import { faClaude } from '@fortawesome/free-brands-svg-icons/faClaude';
+import { faGoogle } from '@fortawesome/free-brands-svg-icons/faGoogle';
+import { faMeta } from '@fortawesome/free-brands-svg-icons/faMeta';
+import { faOpenai } from '@fortawesome/free-brands-svg-icons/faOpenai';
 import { faArrowDown } from '@fortawesome/free-solid-svg-icons/faArrowDown';
 import { faTableColumns } from '@fortawesome/free-solid-svg-icons/faTableColumns';
 import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
@@ -219,6 +223,10 @@ const icons = {
   'table-columns': faTableColumns,
   wrench: faWrench,
   xmark: faXmark,
+  'brand-claude': faClaude,
+  'brand-google': faGoogle,
+  'brand-meta': faMeta,
+  'brand-openai': faOpenai,
 } as const satisfies Record<
   (typeof ICON_NAMES)[number],
   FontAwesomeIconDefinition
@@ -262,9 +270,8 @@ interface WaIconOptions {
 
 // Lit template for <wa-icon>. Decorative icons stay hidden from assistive
 // technology; icon-only controls pass a label as required by Web Awesome.
-// `variant` is fixed: `texraIconResolver` keys on the name alone and the
-// registered set is Font Awesome free-solid, so there is no second variant to
-// resolve.
+// `variant` is fixed: `texraIconResolver` keys on the name alone, so there
+// is no second variant to resolve.
 export function waIcon(
   name: IconName,
   options: WaIconOptions = {},

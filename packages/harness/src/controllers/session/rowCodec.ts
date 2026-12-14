@@ -6,12 +6,9 @@
  * below it reads a payload field.
  *
  * - **Versions.** A row is written and read at its kind's version
- *   (`ROW_KINDS`): one below it is an earlier build's row, and
- *   `stored_kind` records the highest version each kind (a plugin's kind and
- *   the current values among them) was written at. That table is the store
- *   gate (`storeGate`): a store holding a kind or version this build does
- *   not read is refused whole, never read in part. A row that does not
- *   decode fails its read, naming itself.
+ *   (`ROW_KINDS`). A row this build cannot read (a kind it lacks, another
+ *   version, a shape that does not decode) is skipped, and says why: no row
+ *   refuses its run or the store.
  * - **Blobs.** A payload string of 4096+ characters is stored once per store,
  *   zstd of its JSON encoding (lone surrogates survive) under that text's
  *   sha256; the row keeps `{"$b": digest}` (a payload's own `$b` key is
@@ -24,15 +21,12 @@
  *   read inflates them: the invocation resolves them before the call.
  * - **Aggregates.** A row's aggregate is its run: stored as two columns,
  *   `kind` (`run`) and `logical_id` (the run id). A row under another kind
- *   (a plugin's own aggregate, which an earlier build wrote) is an earlier
- *   build's.
+ *   (a plugin's own aggregate, which an earlier build wrote) is skipped.
  */
 import { constants, zstdCompressSync } from 'node:zlib';
 import stableStringify from 'safe-stable-stringify';
-import { Effect, Predicate, Result, Schema } from 'effect';
+import { Predicate, Result, Schema } from 'effect';
 import {
-  CURRENT_VALUE_VERSION,
-  RETIRED_ROW_KINDS,
   ROW_KINDS,
   SessionRowDraftSchema,
   SessionRowSchema,
@@ -41,14 +35,8 @@ import {
   type SessionRow,
   type SessionRowDraft,
   factName,
-  FactNameSchema,
   PositiveIntSchema,
 } from '@shared/schemas';
-import {
-  DatabaseRowCorrupt,
-  DatabaseRowEarlier,
-  DatabaseStoreNewer,
-} from '@shared/session/database';
 import type { DraftBlob, WithBlobs } from '@shared/session/historyTurns';
 import type { FactKinds } from '@tools/plugins';
 import { blobAddress, sha256Hex } from '@utils/core/idHash';
@@ -99,9 +87,6 @@ export interface EncodedRow {
   /** Media the row names that the store already holds: linked to the row,
    *  so collection keeps them while it lives. */
   readonly references: readonly string[];
-  /** The `stored_kind` entries the row records ({@link UPSERT_KINDS}): its
-   *  kind at its version, and a plugin fact's own kind at the fact's. */
-  readonly kinds: readonly (readonly [type: string, version: number])[];
 }
 
 /** A run's aggregate as its two columns. */
@@ -117,107 +102,19 @@ export const aggregateList = (ids: readonly RunId[]): string =>
 const hasKind = (type: string): type is SessionRowDraft['type'] =>
   Object.hasOwn(ROW_KINDS, type);
 
-/** Why this build refuses a row (an earlier build's, a newer build's, or
- *  damaged), `retired` for a display row it skips, or null for one it reads. */
-function rowRejection({
-  commit,
-  type,
-  version: stored,
-}: typeof RowSchema.Type) {
-  const retired = RETIRED_ROW_KINDS.get(type);
-  if (retired === 'display') return 'retired' as const;
-  if (retired === 'execution') return new DatabaseRowEarlier({ commit, type });
-  if (!hasKind(type))
-    return new DatabaseRowCorrupt({ commit, type, detail: 'an unknown kind' });
+/** Why this build skips a row, or null for one it reads. */
+function skipReason(row: typeof RowSchema.Type): string | null {
+  // Every aggregate this build writes is a run's.
+  if (row.kind !== 'run') return `it belongs to a ${row.kind} aggregate`;
+  if (!hasKind(row.type)) return 'this build has no such row kind';
   // The listing's spend, read off `run_usage`, has no version: this
   // build's projection wrote it.
-  const { version } = ROW_KINDS[type];
-  const at = stored ?? version;
-  if (at > version) return new DatabaseStoreNewer({ type, version: at });
-  if (at < version) return new DatabaseRowEarlier({ commit, type });
-  return null;
+  const { version } = ROW_KINDS[row.type];
+  const at = row.version ?? version;
+  return at === version
+    ? null
+    : `it is at version ${at}; this build reads version ${version}`;
 }
-
-/**
- * The query, with its parameter, for the runs holding a row an earlier
- * build wrote: each run's first such row of each kind, in the kinds'
- * order, bound as one `json_each(?)` list of `[type, version]` pairs, the
- * version each kind reads from: none of a retired execution kind (an
- * earlier build wrote every row of it), and its own of a kind past its
- * first version. `CROSS JOIN` keeps the list outermost, so each kind is
- * one range of `event_type_commit`.
- */
-export const EARLIER_RUNS: readonly [string, readonly unknown[]] =
-  Object.freeze([
-    `SELECT s.logical_id AS logicalId, min(e."commit") AS "commit",
-      e.type AS type FROM json_each(?) k
-    CROSS JOIN event e ON e.type = k.value ->> 0 AND e.version < k.value ->> 1
-    ${EVENT_JOINS}
-    WHERE s.kind = 'run'
-    GROUP BY k.key, s.logical_id ORDER BY k.key`,
-    Object.freeze([
-      JSON.stringify([
-        ...[...RETIRED_ROW_KINDS].flatMap(([type, fed]) =>
-          fed === 'execution' ? [[type, Number.MAX_SAFE_INTEGER]] : [],
-        ),
-        ...Object.entries(ROW_KINDS).flatMap(([type, { version }]) =>
-          version > 1 ? [[type, version]] : [],
-        ),
-      ]),
-    ]),
-  ]);
-
-/**
- * The query, with its parameter, for the runs holding a plugin fact an
- * earlier build wrote, each with its first such fact, or null when no kind
- * of `factKinds` can hold one: bound as one `json_each(?)` list of
- * `[plugin/kind, version]` pairs, the version each kind reads from: none of
- * a retired kind, its own of a kind past its first version. A payload whose
- * `plugin`, `kind` and `version` are not a JSON object's two strings and an
- * integer is left to `decodeRow` (`CASE` reads the JSON only once it is
- * valid). Large strings are blob references, so the header is read without
- * inflating any.
- */
-export function earlierFactRuns(
-  factKinds: FactKinds,
-): readonly [string, readonly unknown[]] | null {
-  const floors = Object.entries(factKinds).flatMap(([name, factKind]) => {
-    if (factKind === 'retired') return [[name, Number.MAX_SAFE_INTEGER]];
-    return factKind.version > 1 ? [[name, factKind.version]] : [];
-  });
-  if (floors.length === 0) return null;
-  return [
-    `SELECT s.logical_id AS logicalId, min(e."commit") AS "commit",
-      'plugin.fact/' || (k.value ->> 0) AS type
-    FROM event e CROSS JOIN json_each(?) k ${EVENT_JOINS}
-    WHERE s.kind = 'run' AND e.type = 'plugin.fact'
-      AND CASE WHEN json_valid(e.data) THEN
-        json_type(e.data, '$.plugin') = 'text'
-        AND json_type(e.data, '$.kind') = 'text'
-        AND json_type(e.data, '$.version') = 'integer'
-        AND (e.data ->> '$.plugin') || '/' || (e.data ->> '$.kind')
-          = k.value ->> 0
-        AND e.data ->> '$.version' < k.value ->> 1
-      ELSE 0 END
-    GROUP BY s.logical_id`,
-    [JSON.stringify(floors)],
-  ];
-}
-
-/**
- * The runs an aggregate of another kind than a run's hangs under (a
- * plugin's own aggregate an earlier build wrote, collected with its run),
- * each with that aggregate's first row: what the run decided from those
- * rows is not in this build's view of it, so the run reads as an earlier
- * build's.
- */
-export const EARLIER_AGGREGATE_PARENTS = `SELECT p.logical_id AS logicalId,
-    min(e."commit") AS "commit", e.type AS type
-  FROM event_sequence s
-  JOIN event_sequence p ON p.id = s.parent_id AND p.kind = 'run'
-  JOIN event e ON e.aggregate = s.id
-  WHERE s.kind <> 'run'
-  GROUP BY p.logical_id`;
 
 /** Validate a draft and encode it at its kind's current version, with the
  *  blobs it brings. Throws on a draft that does not parse, is not JSON, or
@@ -276,12 +173,6 @@ export function encodeDraft(
       inline: inlined.has(digest),
     })),
     references: [...references].filter((digest) => !blobs.has(digest)),
-    kinds: [
-      [type, version],
-      ...(draft.type === 'plugin.fact'
-        ? [[pluginKind(draft.plugin, draft.kind), draft.version] as const]
-        : []),
-    ],
   };
 }
 
@@ -333,33 +224,24 @@ function parseData(data: string, blobs: Blobs): unknown {
   });
 }
 
-/** A selected row as its event (undefined: a retired display row), or why
- *  not; a plugin fact this build lacks reads as written (`unavailable`). */
+/** A row this build does not read, and why. */
+export interface SkippedRow {
+  readonly type: string;
+  readonly reason: string;
+}
+
+/** A selected row as its event, or why it is skipped; a plugin fact of a
+ *  plugin this process does not load reads as written (`unavailable`). */
 export function decodeRow(
   input: SqlRow,
   factKinds: FactKinds,
   blobs: Blobs,
-): Result.Result<
-  SessionRow | undefined,
-  DatabaseStoreNewer | DatabaseRowCorrupt | DatabaseRowEarlier
-> {
+): Result.Result<SessionRow, SkippedRow> {
   const row = Schema.decodeUnknownSync(RowSchema)(input);
-  const corrupt = (error: unknown, type = row.type) =>
-    Result.fail(
-      new DatabaseRowCorrupt({
-        commit: row.commit,
-        type,
-        detail: causeOf(error),
-      }),
-    );
-  // Every aggregate this build writes is a run's.
-  if (row.kind !== 'run')
-    return Result.fail(
-      new DatabaseRowEarlier({ commit: row.commit, type: row.type }),
-    );
-  const refused = rowRejection(row);
-  if (refused === 'retired') return Result.succeed(undefined);
-  if (refused !== null) return Result.fail(refused);
+  const skip = (reason: string, type = row.type) =>
+    Result.fail({ type, reason });
+  const refused = skipReason(row);
+  if (refused !== null) return skip(refused);
   let data: Record<string, Schema.Json>;
   try {
     data = jsonObject(parseData(row.data, blobs));
@@ -371,7 +253,7 @@ export function decodeRow(
       data = { ...data, payload: { ...field, value: JSON.parse(text) } };
     }
   } catch (error) {
-    return corrupt(error);
+    return skip(causeOf(error));
   }
   const parsed = Schema.decodeUnknownResult(SessionRowSchema)({
     ...data,
@@ -381,87 +263,25 @@ export function decodeRow(
     at: row.at,
     type: row.type,
   });
-  if (!Result.isSuccess(parsed)) return corrupt(parsed.failure);
+  if (!Result.isSuccess(parsed)) return skip(causeOf(parsed.failure));
   const event = parsed.success;
   if (event.type !== 'plugin.fact') return Result.succeed(event);
-  // A plugin fact against its kind: read as written when this build lacks
-  // the kind, refused at another version, and a kind its plugin retired is
-  // an earlier build's (`earlierFactRuns` finds those by the same rule).
-  const type = pluginKind(event.plugin, event.kind);
+  // A plugin fact against its kind: read as written when this process does
+  // not load its plugin, skipped at another version or once retired.
+  const type = `plugin.fact/${factName(event)}`;
   const factKind = factKinds[factName(event)];
   if (factKind === undefined)
     return Result.succeed({
       ...event,
       unavailable: unavailableFactReason(event),
     });
-  if (factKind !== 'retired' && event.version > factKind.version)
-    return Result.fail(
-      new DatabaseStoreNewer({ type, version: event.version }),
+  if (factKind === 'retired') return skip('its plugin retired the kind', type);
+  if (event.version !== factKind.version)
+    return skip(
+      `it is at version ${event.version}; this build reads version ${factKind.version}`,
+      type,
     );
-  if (factKind === 'retired' || event.version < factKind.version)
-    return Result.fail(new DatabaseRowEarlier({ commit: row.commit, type }));
   const checked = Schema.decodeUnknownResult(factKind.schema)(event.value);
-  if (Result.isFailure(checked)) return corrupt(checked.failure, type);
+  if (Result.isFailure(checked)) return skip(causeOf(checked.failure), type);
   return Result.succeed(event);
 }
-
-/** The `stored_kind` entry a plugin value is recorded under: each fact kind
- *  versions its kind on its own. */
-const pluginKind = (plugin: string, kind: string): string =>
-  `plugin.fact/${factName({ plugin, kind })}`;
-
-/** The `stored_kind` entry every current value is recorded under. */
-const CURRENT_VALUE_KIND = 'current_value';
-
-/** What a current-value write binds to {@link UPSERT_KINDS}: this build's
- *  version of every value. */
-export const VALUE_KINDS = JSON.stringify([
-  [CURRENT_VALUE_KIND, CURRENT_VALUE_VERSION],
-]);
-
-/** Record the kinds written, bound as one `json_each(?)` array of
- *  `[type, version]` pairs; a kind keeps the highest version written. */
-export const UPSERT_KINDS = `INSERT INTO stored_kind (type, version)
-  SELECT value ->> 0, value ->> 1 FROM json_each(?) WHERE true
-  ON CONFLICT(type) DO UPDATE
-  SET version = max(stored_kind.version, excluded.version)`;
-
-/** The highest `stored_kind` version this build reads: `Infinity` for a
- *  plugin kind it lacks or retired (`decodeRow` reads its rows), 0 for a
- *  core one. */
-function readableVersion(type: string, factKinds: FactKinds): number {
-  if (type === CURRENT_VALUE_KIND) return CURRENT_VALUE_VERSION;
-  if (type.startsWith('plugin.fact/')) {
-    const factKind =
-      factKinds[
-        Schema.decodeUnknownSync(FactNameSchema)(
-          type.slice('plugin.fact/'.length),
-        )
-      ];
-    return factKind === undefined || factKind === 'retired'
-      ? Infinity
-      : factKind.version;
-  }
-  if (RETIRED_ROW_KINDS.has(type)) return Infinity;
-  return hasKind(type) ? ROW_KINDS[type].version : 0;
-}
-
-const decodeStoredKind = Schema.decodeUnknownSync(
-  Schema.Struct({ type: Schema.String, version: Schema.Int }),
-);
-
-/**
- * The store gate: fails on the first kind `stored_kind` names at a version
- * this build does not read. Run at open and inside every write transaction,
- * so no build reads part of a store or writes beside rows it cannot read.
- */
-export const storeGate = Effect.fn('rowCodec.storeGate')(function* <E>(
-  exec: (statement: string) => Effect.Effect<readonly SqlRow[], E>,
-  factKinds: FactKinds,
-): Effect.fn.Return<void, E | DatabaseStoreNewer> {
-  for (const input of yield* exec('SELECT type, version FROM stored_kind')) {
-    const { type, version } = decodeStoredKind(input);
-    if (version > readableVersion(type, factKinds))
-      return yield* new DatabaseStoreNewer({ type, version });
-  }
-});

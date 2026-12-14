@@ -24,7 +24,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
   'run listing',
   (it) => {
     it.layer(validationHost('texra-listing-'), { buildPerTest: true })((it) => {
-      it.effect('keeps a run whose record cannot be read, with the cause', () =>
+      it.effect('lists a run with a row it cannot read as continuing', () =>
         Effect.gen(function* () {
           const { roots } = yield* FakeHost;
           const session = yield* persistentTestSession(roots);
@@ -61,13 +61,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             yield* listRuns().pipe(Effect.provide(reopened)),
           ).toMatchObject([
             { id: healthy, continuation: { kind: 'continues' } },
-            {
-              id: broken,
-              continuation: {
-                kind: 'blocked',
-                cause: expect.stringContaining('followup.closed'),
-              },
-            },
+            // The row is skipped; the run continues from the rest.
+            { id: broken, continuation: { kind: 'continues' } },
           ]);
         }),
       );

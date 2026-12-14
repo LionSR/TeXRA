@@ -18,9 +18,7 @@ const inspectActions = (): RunAction[] => ['openRunStorage', 'export', 'copy'];
 
 /**
  * The one rule for which actions a run's state licenses, applied by the session
- * view into `RunView.actions`. One whose rows this build cannot read
- * (`stranded`: damaged, or an earlier build's) never becomes readable, so it
- * offers delete beside inspection, the one way to clear it. A run this process
+ * view into `RunView.actions`. A run this process
  * holds (working, waiting, or spawned and not started yet) can be stopped, an
  * idle one too (stopping is how a person ends a conversation that waits for its
  * next message); an agent's run takes approval grants, and a conversation (not
@@ -46,9 +44,7 @@ export function runActions(
     | 'program'
     | 'forkPoint'
   >,
-  stranded: boolean,
 ): RunAction[] {
-  if (stranded) return ['delete', ...inspectActions()];
   if (run.holder === 'here') {
     const agent = run.identity.kind === 'agent';
     // Nothing to compact while its first activation has taken no loop step.

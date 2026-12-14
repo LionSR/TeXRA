@@ -10,7 +10,8 @@ It includes software from the following third-party project:
 Font Awesome Free
 https://fontawesome.com
 
-Icon artwork from the `@fortawesome/free-solid-svg-icons` package is imported by
+Icon artwork from the `@fortawesome/free-solid-svg-icons` and
+`@fortawesome/free-brands-svg-icons` packages is imported by
 `packages/texra/src/ui/wa/webAwesomeIcons.ts` and bundled into TeXRA's shipped hosts, so
 the icons are redistributed with this product.
 

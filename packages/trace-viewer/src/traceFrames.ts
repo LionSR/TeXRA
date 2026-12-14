@@ -102,7 +102,6 @@ export function traceFrame(
     existence: {
       checkedAggregateIds,
       present: checkedAggregateIds,
-      unreadable: [],
     },
   });
 }
