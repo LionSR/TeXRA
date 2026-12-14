@@ -214,17 +214,13 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       const provider = subscriptionProvider(providerId);
       return subscriptionChange(
         ACCOUNT_OUTCOME.signOutFailed(SUBSCRIPTION_AUTH_COPY[providerId].label),
-        // The page shows the switch and the account in use; a switch left
-        // on is said, and so is the account that took over.
-        Effect.flatMap(provider.signOut(roots, account), (result) => {
+        // The page shows the account in use; one that took over is said.
+        Effect.flatMap(provider.signOut(account), (result) => {
           const report = signOutReport(providerId, result);
-          return Effect.andThen(
-            notice(
-              result.nowUsing === undefined
-                ? report.signedOut
-                : `${report.signedOut} ${report.preference}`,
-            ),
-            report.preferenceFailed ? alert(report.preference) : Effect.void,
+          return notice(
+            result.nowUsing === undefined
+              ? report.signedOut
+              : `${report.signedOut} ${report.preference}`,
           );
         }),
       );

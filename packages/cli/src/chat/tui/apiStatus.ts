@@ -18,6 +18,7 @@ import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 import {
   signedInAccount,
   subscriptionAccountLabel,
+  subscriptionOn,
 } from '@texra/shared/model/subscriptionAuthStatus';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { OWN_API_KEYS } from '@ui/copy/modelAccess';
@@ -107,7 +108,7 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
     const account = signedInAccount(subscription);
     const line = formatModelPreferenceLine(
       SUBSCRIPTION_AUTH_COPY[provider].label,
-      subscription.preferSubscription,
+      subscriptionOn(subscription),
       account !== undefined,
       'sign in required',
       account

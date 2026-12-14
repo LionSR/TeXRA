@@ -24,6 +24,7 @@ import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 import {
   signedInAccount,
   subscriptionAccountLabel,
+  subscriptionOn,
 } from '@texra/shared/model/subscriptionAuthStatus';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 import { OWN_API_KEYS } from '@ui/copy/modelAccess';
@@ -113,7 +114,7 @@ function buildAccountAccessFormItems(
       return toggle(
         provider,
         SUBSCRIPTION_AUTH_COPY[provider].subscriptionLabel,
-        subscription?.preferSubscription,
+        subscription && subscriptionOn(subscription),
         subscription && formatCliSubscriptionPreference(provider, subscription),
       );
     }),
@@ -162,7 +163,7 @@ function buildAccountAccessFormItems(
           description: `${SUBSCRIPTION_AUTH_COPY[provider].label} account`,
         });
       }
-    } else if (subscription.preferSubscription) {
+    } else if (subscriptionOn(subscription)) {
       accountItems.push(signInItem(provider, 'auto'));
     }
   }

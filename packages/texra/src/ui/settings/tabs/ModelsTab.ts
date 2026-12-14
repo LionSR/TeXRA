@@ -1,5 +1,5 @@
 /**
- * The Models page: connect a model (API keys, then subscriptions), then choose
+ * The Models page: connect a model (subscriptions, then API keys), then choose
  * which models appear. Shows one section at a time; the subscriptions section
  * is the `subscriptions` slot the settings app composes in.
  */
@@ -29,7 +29,7 @@ export class ModelsTab extends TexraElement {
   ];
 
   @property({ attribute: false }) section: SettingsSectionName<'models'> =
-    'keys';
+    'subscriptions';
 
   private renderSection(): TemplateResult {
     switch (this.section) {
