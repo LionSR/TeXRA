@@ -10,6 +10,7 @@ import {
   beforeAllWithApp,
   box,
   dismissOnboarding,
+  pushToRenderer,
   expect,
   test,
   type LaunchedApp,
@@ -574,18 +575,11 @@ test('preserves each project’s grid and unsaved editor when switching projects
       launched.profile.workspaceRoot,
       'background-command.txt',
     );
-    await page.evaluate(
-      ({ session, initialCommand }) => {
-        window.postMessage(
-          { command: 'desktop:terminal:openCommand', session, initialCommand },
-          '*',
-        );
-      },
-      {
-        session: projectA,
-        initialCommand: `printf background > '${commandOutput}'`,
-      },
-    );
+    await pushToRenderer(launched, {
+      command: 'desktop:terminal:openCommand',
+      session: projectA,
+      initialCommand: `printf background > '${commandOutput}'`,
+    });
     await expect
       .poll(
         () => existsSync(commandOutput) && readFileSync(commandOutput, 'utf8'),

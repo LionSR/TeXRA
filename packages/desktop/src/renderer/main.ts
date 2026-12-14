@@ -700,6 +700,7 @@ function returnToLauncher(): void {
 }
 
 const routeMessage = createMessageRoutes({
+  settings: settingsDialog.receive,
   // A native menu click. Every command acts on the shown project's
   // workbench, so none runs before the project list arrives.
   'desktop:runCommand': (message) => {
@@ -820,15 +821,7 @@ const routeMessage = createMessageRoutes({
     if (previousKey !== message.activeKey) settingsDialog.remount();
   },
 });
-
-// The shell's one message listener, for the desktop commands. The session
-// protocol has its own channel (`sessionWire`, above). The settings view's
-// pushes reach `<settings-app>` through its own listener and match no route
-// here. The preload holds every push until this listener exists.
-const routeHostMessage = (event: MessageEvent): void =>
-  routeMessage(event.data);
-window.addEventListener('message', routeHostMessage);
-resolveDesktopPushes().listening();
+resolveDesktopPushes().onMessage(routeMessage);
 
 // =============================================================================
 // Shell events: the identity translation of host-bridge messages
@@ -897,10 +890,7 @@ window.addEventListener('beforeunload', (event) => {
 window.addEventListener(
   'unload',
   () => {
-    // Nothing is routed to what is disposed below: a project list that
-    // arrives late (a window closed while it starts) would open a session
-    // on the disposed runtime.
-    window.removeEventListener('message', routeHostMessage);
+    // The preload detaches both push channels on unload.
     shortcuts.dispose();
     for (const project of projectWorkbenches.values()) project.dispose();
     projectWorkbenches.clear();

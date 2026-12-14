@@ -53,7 +53,10 @@ export function postToMain(message: DesktopRequest): void {
 
 type Push = typeof DesktopOutboundMessageSchema.Type;
 
-type PushByCommand = { [P in Push as P['command']]: P };
+type PushByCommand = { [P in Push as P['command']]: P } & {
+  /** Settings decodes its own commands, once the view is open. */
+  settings: unknown;
+};
 
 /** One handler per main-process push, keyed by its command. */
 type DesktopPushRoutes = {
@@ -61,10 +64,8 @@ type DesktopPushRoutes = {
 };
 
 /**
- * Dispatches a `desktop:` window message to its route. Other commands are not
- * the shell's (the settings view's camelCase pushes share the window). A
- * claimed push that fails its schema is the host's defect: warned, and nothing
- * runs.
+ * The shell and Settings share a push channel. Send each payload to just
+ * the decoder that owns its command.
  */
 export function createMessageRoutes(
   routes: DesktopPushRoutes,
@@ -74,16 +75,17 @@ export function createMessageRoutes(
     command: C,
     message: PushByCommand[C],
   ): void => routes[command](message);
+  const decode = Schema.decodeUnknownResult(DesktopOutboundMessageSchema);
   return (data) => {
     if (
       !Predicate.hasProperty(data, 'command') ||
       !Predicate.isString(data.command)
-    )
+    ) {
+      console.warn('Dropped a desktop push without a command.');
       return;
-    if (!data.command.startsWith('desktop:')) return;
-    const parsed = Schema.decodeUnknownResult(DesktopOutboundMessageSchema)(
-      data,
-    );
+    }
+    if (!data.command.startsWith('desktop:')) return routes.settings(data);
+    const parsed = decode(data);
     if (!Result.isSuccess(parsed)) {
       console.warn(`Dropped a malformed ${data.command} push`, parsed.failure);
       return;
