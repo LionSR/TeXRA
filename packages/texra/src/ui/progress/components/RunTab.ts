@@ -16,6 +16,7 @@ import { classMap } from 'lit/directives/class-map.js';
 
 // Local imports
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { makerIcon } from '@ui/copy/makerIcons';
 import { queuedMessagesCount } from '@ui/copy/queuedMessages';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
@@ -54,7 +55,7 @@ import { relativeTimestamp } from '../formatters/timestampUtils';
 import { runTabStyles } from './RunTab.styles';
 import { renameRunField } from './runRename';
 import type { RunView } from '@texra-ai/worldline/schemas';
-import { modelConfig, type ModelProvider } from '@texra-ai/llm';
+import { modelConfig } from '@texra-ai/llm';
 
 /** How the row reads: a request anywhere under the run (its own, or a
  *  descendant's) waits on the user, which the row says in the status
@@ -113,15 +114,6 @@ const RUN_DECORATORS = Object.freeze({
   process: Object.freeze({ icon: 'terminal', label: 'Command' }),
   script: Object.freeze({ icon: 'code', label: 'Script' }),
 } as const satisfies Record<string, RunDecorator>);
-
-/** The mark of the company whose model a run calls, by the model's
- *  provider. A provider with no mark in the icon set shows none. */
-const MAKER_ICON: Partial<Record<ModelProvider, IconName>> = Object.freeze({
-  anthropic: 'brand-claude',
-  google: 'brand-google',
-  meta: 'brand-meta',
-  openai: 'brand-openai',
-});
 
 /** A program's run is a document task; any other agent run is a chat. */
 function runDecorator(run: RunView): RunDecorator {
@@ -196,7 +188,7 @@ export class RunTab extends LitElement {
       run.identity.kind === 'agent' && run.model !== null
         ? modelConfig(run.model)?.provider
         : undefined;
-    const makerIcon = provider && MAKER_ICON[provider];
+    const mark = provider && makerIcon(provider);
     const nowMs = this.ticker.now;
     const tooltip = buildTooltip(run, nowMs);
     const noun = runNoun(run);
@@ -309,8 +301,8 @@ export class RunTab extends LitElement {
                 }${runTitle}</span
               >
               ${
-                makerIcon
-                  ? waIcon(makerIcon, {
+                mark
+                  ? waIcon(mark, {
                       className: 'tab-maker',
                       title: run.modelLabel ?? undefined,
                     })
