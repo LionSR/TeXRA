@@ -1,20 +1,18 @@
-import { joinFacts } from '@texra-ai/worldline/schemas';
+import { joinFacts, type ToolEditRequest } from '@texra-ai/worldline/schemas';
 import type { DiffLabel } from '@texra/hosts/uiHosts';
 import { formatLineChanges } from '@ui/copy/format';
 
 /** A tool edit's diff, as every host names it: the tool, the file, and how
  *  many lines it changes. */
-export function toolEditDiffLabel(request: {
-  readonly sourceTool: string;
-  readonly relativePath: string;
-  readonly addedLines: number;
-  readonly removedLines: number;
-}): DiffLabel {
-  const { addedLines: added, removedLines: removed } = request;
+export function toolEditDiffLabel(
+  request: Pick<ToolEditRequest, 'sourceTool' | 'relativePath' | 'lineChanges'>,
+): DiffLabel {
+  const { lineChanges } = request;
   return {
     title: joinFacts([
       `Tool edit (${request.sourceTool}): ${request.relativePath}`,
-      added + removed > 0 && formatLineChanges(added, removed),
+      lineChanges.added + lineChanges.removed > 0 &&
+        formatLineChanges(lineChanges),
     ]),
     displayPath: request.relativePath,
   };

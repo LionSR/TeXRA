@@ -45,8 +45,7 @@ describe('buildToolEditApprovalContent', () => {
     const { summary } = buildToolEditApprovalContent({
       relativePath: 'intro.tex',
       sourceTool: 'edit',
-      addedLines: 1,
-      removedLines: 0,
+      lineChanges: { added: 1, removed: 0 },
       hunks: [
         { oldStart: 1, oldLines: 0, newStart: 1, newLines: 1, lines: [line] },
       ],

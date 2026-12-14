@@ -289,14 +289,16 @@ export const RunEndRowSchema = RunEndSchema.mapFields(
   Struct.omit(['usage', 'exit']),
 );
 
-/** A workspace file a run edited, as it stands now. */
-export const RunWorkspaceFileSchema = Schema.Struct({
+/** A file or directory a run wrote (in its storage directory) or edited (in
+ *  the workspace), as it stands now; `path` is relative to that root,
+ *  POSIX-separated. */
+export const RunFileEntrySchema = Schema.Struct({
   path: Schema.String,
   size: Schema.Int,
   isDirectory: Schema.Boolean,
 });
-/** A workspace file a run edited, as it stands now. */
-export type RunWorkspaceFile = typeof RunWorkspaceFileSchema.Type;
+/** A file or directory a run wrote or edited, as it stands now. */
+export type RunFileEntry = typeof RunFileEntrySchema.Type;
 
 /** Canonical workspace paths at the record boundary. */
 export const RunWorkspaceFilesSchema = Schema.Array(Schema.String).pipe(

@@ -72,7 +72,7 @@ export function ToolEditRequest(
           <>
             <Text dimColor>
               {joinFacts([
-                formatLineChanges(data.addedLines, data.removedLines),
+                formatLineChanges(data.lineChanges),
                 `source: ${data.sourceTool}`,
               ])}
             </Text>
@@ -112,7 +112,7 @@ function ToolEditDiff({
   // The request's own diff, shared by the summary line and the inline view.
   const { hunks } = content;
   const summary = joinFacts([
-    formatLineChanges(data.addedLines, data.removedLines),
+    formatLineChanges(data.lineChanges),
     formatResultCount(hunks.length, 'hunk'),
     `source: ${data.sourceTool}`,
   ]);

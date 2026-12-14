@@ -6,6 +6,7 @@
 // Third-party imports
 import {
   formatResultCount,
+  type LineChanges,
   truncateWithEllipsis,
 } from '@texra-ai/worldline/schemas';
 import { html, nothing, type TemplateResult } from 'lit';
@@ -242,10 +243,7 @@ export function fileLinkTarget(
 
 /** Build a file's `+3 -1` chip: the counts for the eye, the sentence for a
  *  screen reader. */
-export function buildLineChangeStats(changes: {
-  readonly added: number;
-  readonly removed: number;
-}): TemplateResult {
+export function buildLineChangeStats(changes: LineChanges): TemplateResult {
   // prettier-ignore
   return html`<span class="file-stats"><span class="visually-hidden">${formatResultCount(changes.added, 'line')} added, ${formatResultCount(changes.removed, 'line')} removed</span><span class="added" aria-hidden="true">+${changes.added}</span><span class="removed" aria-hidden="true">-${changes.removed}</span></span>`;
 }

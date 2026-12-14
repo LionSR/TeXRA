@@ -10,15 +10,12 @@ import {
   RUN_OUTCOME,
   type RunId,
   type RunOutcome,
-  type RunWorkspaceFile,
+  type RunFileEntry,
   serializeFilteredConfig,
   type AgentRunListingEntry,
 } from '@texra-ai/worldline/schemas';
 import type { RunEnd, Session } from '@texra-ai/worldline';
-import {
-  listRunGeneratedFiles,
-  type RunGeneratedFile,
-} from '@texra-ai/worldline/host';
+import { listRunGeneratedFiles } from '@texra-ai/worldline/host';
 import { runStatusLabel } from '@ui/copy/runStatus';
 import {
   runStatusKey,
@@ -80,10 +77,10 @@ interface CliHistoryDetails {
   /** The whole conversation when the caller asked for it, else a preview. */
   readonly conversation: CliHistoryConversation | null;
   /** The files the run generated in its own folder. */
-  readonly files: readonly RunGeneratedFile[];
+  readonly files: readonly RunFileEntry[];
   /** The workspace files its calls edited, by the path the `executions`
    *  tool reads them under. */
-  readonly workspaceFiles: readonly RunWorkspaceFile[];
+  readonly workspaceFiles: readonly RunFileEntry[];
   /** The model the run is on; `config.model` is its launch model. */
   readonly currentModel?: string;
 }

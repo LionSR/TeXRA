@@ -18,15 +18,6 @@ export const SubscriptionAuthStatusSchema = Schema.Struct({
 export type SubscriptionAuthStatus =
   (typeof SubscriptionAuthStatusSchema)['Type'];
 
-/**
- * Sign-in status per provider, as a settings view holds it. Partial because a
- * provider that has not reported yet has no row; its section renders the
- * signed-out state until one lands.
- */
-export type SubscriptionAuthStatuses = Readonly<
-  Partial<Record<SubscriptionAuthProvider, SubscriptionAuthStatus>>
->;
-
 /** The names a signed-in session may carry for its account. */
 type SubscriptionAccountNames = Pick<
   SubscriptionAuthStatus,
