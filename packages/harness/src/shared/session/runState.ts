@@ -16,7 +16,6 @@ import {
   CommitOrdinalSchema,
   type CommitOrdinal,
   type HookOutcomes,
-  type DeclinableUsageRoute,
   type OfferedTool,
   type PositionAt,
   type RunId,
@@ -115,8 +114,6 @@ export type RunState = Omit<RunRowState, 'at'> &
     /** The backend that config's `binding` names, as written; null before
      *  the run binds. */
     readonly backend: string | null;
-    /** Subscription routes this run declines: its `run.config` binding's. */
-    readonly declinedRoutes: readonly DeclinableUsageRoute[];
     /** Canonical provider history, in order. The pending response's assistant
      *  message enters only with the `append` that delivers its results. */
     readonly messages: readonly HistoryMessage[];
@@ -191,7 +188,6 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   commit,
   modelId: null,
   backend: null,
-  declinedRoutes: [],
   messages: [],
   continuation: null,
   accepted: null,
@@ -305,8 +301,8 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
     apply: (state, row) => Result.succeed({ ...state, activatedAt: row.seq }),
   },
   'run.config': {
-    // What the run runs on: its model, and once it binds, its backend and
-    // the routes its launch declined. The opening batch writes the first
+    // What the run runs on: its model, and once it binds, its backend. The
+    // opening batch writes the first
     // one the loop reads (a registration's, before any history, is
     // skipped). A new model drops the old one's continuation, and the next
     // step renders the system text again.
@@ -319,15 +315,6 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
         ...state,
         modelId,
         backend: binding?.backend ?? state.backend,
-        declinedRoutes:
-          binding === null
-            ? state.declinedRoutes
-            : [
-                ...new Set([
-                  ...state.declinedRoutes,
-                  ...binding.declinedRoutes,
-                ]),
-              ],
         ...(switched
           ? { continuation: null, offeredSystem: null, offeredContext: null }
           : {}),

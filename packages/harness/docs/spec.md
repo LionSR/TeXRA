@@ -604,8 +604,7 @@ A turn's model call MUST go through one loop, `ModelInvoker.invoke`
 turn's attempts and their failures in memory, as Codex and opencode keep them.
 A call off the rows (a compaction summary, a helper call) is the other loop,
 `callModel` (`agent/runtime/run/modelCall.ts#callModel`): `Effect.retry` while
-llm says the same request can succeed, under the same gate, with no row and no
-person.
+llm says the same request can succeed, with no row and no person.
 
 | The turn holds                       | Move                                         |
 | ------------------------------------ | -------------------------------------------- |
@@ -632,27 +631,11 @@ turn's outcome to the loop, which compacts after an overflow or ends the turn
 run: a resume, or the person's next message, sends the turn anew with a fresh
 budget. A request in flight when the process died is sent again, uncounted.
 
-Every automatic send MUST run under the process's `ModelRetryGate`
-(`agent/runtime/ModelRetryGate.ts#RouteRetries`,
-`agent/runtime/ModelInvoker.ts#tryAttempt`,
-`agent/runtime/run/modelCall.ts#callModel`). The gate cools
-two keys per binding: a 429 the provider scoped to the model cools that model on
-its wire route, and a failure scoped to the route cools the wire route itself,
-which every model on that route shares. The wire key is the binding's own tuple:
-provider, credential route, endpoint and key fingerprint for a credential-backed
-HTTP route; provider for the validation model
-(`agent/runtime/modelAccess/binding.ts#routePolicies`,
-`agent/runtime/modelAccess/failureInfo.ts#routePolicies`). An observation runs
-outside it (`agent/runtime/ModelInvoker.ts#tryAttempt`). A cooling route lets
-one call through at a time as its recovery probe, after a backoff that doubles
-from 1,000 ms with each failure the route owns (up to five minutes, and never
-less than the provider's `retryAfterMs`); the probe's end opens the route
-unless it failed the same way, and a success admitted while the route was
-healthy ends the failure count
-(`agent/runtime/ModelRetryGate.ts#through`, `#recordExit`). Before a `retry` or
-`unchain` the loop pauses as long as the provider asked (`retryAfterMs`), else
-1,000 ms, and not at all after a failure llm scoped to a route, which the gate
-cools and waits out (`agent/runtime/ModelRetryGate.ts#resendDelayMs`).
+Each call MUST count its own resends and share no state with any other
+call, run or project, as Codex's does. Before a `retry` or `unchain` the loop
+pauses as long as the provider asked (`retryAfterMs`), else a jittered
+backoff that starts at 1,000 ms and doubles with each failure of the call,
+capped at five minutes (`agent/runtime/resend.ts#resendDelayMs`).
 
 An accepted operation a resume finds MUST be observed and MUST NOT be
 resubmitted (`agent/runtime/ModelInvoker.ts#'ModelInvoker.observeAccepted'`).
@@ -939,8 +922,7 @@ its title.
 - **5 fold**:
   `packages/harness/test/shared/session/runHistory.vitest.ts#'holds the batch contract: a mismatched delivery dies, a loose-keyed attachment is accepted'`
 - **6 retry**:
-  `packages/harness/test/agent/runtime/RetryState.vitest.ts#'stops automatic attempts at the configured limit'`;
-  `packages/harness/test/agent/runtime/ModelRetryGate.vitest.ts#'admits one recovery probe and releases siblings after success'`
+  `packages/harness/test/agent/runtime/RetryState.vitest.ts#'stops automatic attempts at the configured limit'`
 - **7 one process per store**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'closes a run tree with its dependents and collects it'`,
   `#'refuses a store another OS process holds'`;

@@ -63,7 +63,6 @@ import {
   Interactions,
 } from '@agent/runtime/HostInteractions';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { RouteRetries } from '@agent/runtime/ModelRetryGate';
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import { validationModelLayer } from '@cli/runtime/models/validationModel';
 import { listSessions, SessionMap } from '@controllers/session/sessionLayer';
@@ -186,8 +185,7 @@ const followedPorts = (current: Ref.Ref<HostRecord>) => {
  * `GlobalDatabase` handle, the `HttpClient`,
  * `Secrets` with its `SubscriptionAccounts`, `AppState`,
  * `GlobalValues`, `StateStores`, `UsageLog` and `AppSignals`. The agent runtime adds (`RunServices`)
- * the model routes' `RouteRetries` gate, the plans'
- * `PlanQuotas`, the `ToolRegistry`
+ * the plans' `PlanQuotas`, the `ToolRegistry`
  * and `ToolAvailability`; the composition adds its `ToolCatalog`; and a
  * composition root opens its sessions through `Sessions`, with the internal
  * `SessionMap` and the project stores (`ProjectDatabases`) beside it, which
@@ -209,7 +207,6 @@ const PROCESS_SERVICES = [
   UsageLog,
   AppSignals,
   AppNamespace,
-  RouteRetries,
   PlanQuotas,
   ToolRegistry,
   ToolAvailability,

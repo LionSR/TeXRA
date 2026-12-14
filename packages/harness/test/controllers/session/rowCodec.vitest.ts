@@ -111,7 +111,7 @@ it('reads a run.config bound to a backend this build does not have', () => {
       at: 0,
       data: JSON.stringify({
         config: { name: 'chat', instruction: 'hello', model: 'some/model' },
-        binding: { backend: 'openrouter', declinedRoutes: [] },
+        binding: { backend: 'openrouter' },
       }),
     },
     {},
@@ -119,6 +119,6 @@ it('reads a run.config bound to a backend this build does not have', () => {
   );
   expect(Result.getOrThrow(stored)).toMatchObject({
     type: 'run.config',
-    binding: { backend: 'openrouter', declinedRoutes: [] },
+    binding: { backend: 'openrouter' },
   });
 });

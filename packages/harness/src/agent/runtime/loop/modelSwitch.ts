@@ -47,7 +47,7 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     const current = yield* ScopedRef.get(run.model);
     // Settings that cannot be read refuse the switch, as a route would.
     const refused = yield* access
-      .switchRejection(model, current, state.declinedRoutes)
+      .switchRejection(model, current)
       .pipe(
         Effect.catchTag('RouteUnavailable', (error) =>
           Effect.succeed(error.message),
@@ -69,7 +69,6 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
         const next = yield* access.bind({
           modelId: model,
           backend: current.backend,
-          declinedRoutes: state.declinedRoutes,
           textOnly: current.textOnly,
         });
         switched = yield* cell.append([

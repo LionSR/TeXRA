@@ -195,7 +195,7 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
 
 const HttpFailureSchema = Schema.Struct({
   status: Schema.Int.check(Schema.isBetween({ minimum: 400, maximum: 599 })),
-  // The reply's headers, so a 429's `retry-after` reaches the retry gate.
+  // The reply's headers, so a 429's `retry-after` reaches the resend.
   headers: Schema.optional(Schema.instanceOf(Headers)),
   // The raw reply the SDK keeps; it names a refused key, which is a 400.
   body: Schema.optional(Schema.String),

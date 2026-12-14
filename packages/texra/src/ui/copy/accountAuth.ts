@@ -14,9 +14,8 @@
  * fallback to the API key that routing does not perform. One noun also keeps
  * the switch recognizable in the messages that quote it back (a used-up
  * plan's, `@ui/copy/modelAccess`). Inside the subscription's own Settings
- * card, whose heading is that noun, the switch's row says what it routes
- * instead (`ACCOUNT_LIST.routeLabel`), so the card does not read as two
- * headings.
+ * card a signed-in account pays by default, so the one switch names the
+ * other way to pay (`ACCOUNT_LIST.useKeyLabel`).
  *
  * Wire identifiers (`chatgpt`, `grok`) stay internal.
  */
@@ -104,8 +103,10 @@ export const ACCOUNT_LIST = Object.freeze({
   moreLabel: (account: string): string => `More actions for ${account}`,
   usagePage: (providerDisplayName: string): string =>
     `See usage on ${providerDisplayName}`,
-  /** The subscription switch's row in its own card: what it routes. */
-  routeLabel: (modelFamily: string): string => `Use for ${modelFamily}`,
+  /** The subscription card's switch: bill a key while staying signed in. */
+  useKeyLabel: 'Use an API key instead',
+  useKeyHelp: (modelFamily: string): string =>
+    `Bill ${modelFamily} to your API key while this plan stays signed in.`,
   use: 'Use',
   useLabel: (account: string): string => `Use ${account}`,
   signOut: 'Sign out',
@@ -177,12 +178,6 @@ export const ACCOUNT_OUTCOME = Object.freeze({
    *  subscription", "Kimi Code subscription"), by a sign-out or by hand. */
   planDisabled: (planName: string, modelFamily: string): string =>
     `${planName} disabled for ${modelFamily}.`,
-  /** A sign-out that could not turn the subscription off afterwards. */
-  subscriptionNotDisabled: (
-    providerDisplayName: string,
-    reason: string,
-  ): string =>
-    `${providerDisplayName} subscription could not be disabled: ${reason}`,
   signedOut: (providerDisplayName: string): string =>
     `Signed out of ${providerDisplayName}.`,
   signedOutOf: (providerDisplayName: string, accountLabel: string): string =>

@@ -109,12 +109,12 @@ export function configRow(
   config: RunRecord,
   bound: { readonly modelId: string } & RunBinding,
 ): RunHistoryDraft {
-  const { modelId, backend, declinedRoutes } = bound;
+  const { modelId, backend } = bound;
   return {
     type: 'run.config',
     aggregateId: runId,
     config: { ...config, model: modelId },
-    binding: { backend, declinedRoutes },
+    binding: { backend },
   };
 }
 

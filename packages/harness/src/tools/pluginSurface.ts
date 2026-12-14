@@ -185,10 +185,6 @@ export type {
 export type { LogOptions } from '@shared/schemas/logPayload';
 export type { ProcessOutputStream } from '@shared/schemas/traceEvent';
 export type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-export type {
-  ModelRetryGate,
-  RoutePolicy,
-} from '@agent/runtime/ModelRetryGate';
 // A run's directory under a storage root.
 export { runDirUnder } from '@common/storage/storageLayout';
 // A path's `FileLocation` against the workspace root a caller holds: workspace

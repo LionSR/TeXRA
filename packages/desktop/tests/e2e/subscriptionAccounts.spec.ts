@@ -61,7 +61,6 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   await dismissOnboarding(launched.page);
   await setSettingsTab(launched, 'models');
   const settings = launched.page.locator('wa-dialog.desktop-settings-overlay');
-  await settings.locator('[data-section="subscriptions"]').click();
   const chatgpt = settings.getByRole('region', {
     name: 'ChatGPT subscription',
   });
@@ -163,12 +162,12 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
     path: test.info().outputPath('subscription-accounts.png'),
     animations: 'disabled',
   });
-  // The switch says what it routes; the card's heading names the plan.
+  // The one switch names the other way to pay, and is off.
   const routeSwitch = chatgpt.getByRole('switch', {
-    name: 'Use for OpenAI models',
+    name: 'Use an API key instead',
   });
   await routeSwitch.scrollIntoViewIfNeeded();
-  await expect(routeSwitch).toBeVisible();
+  await expect(routeSwitch).not.toBeChecked();
   await launched.page.screenshot({
     path: test.info().outputPath('subscription-accounts-switch.png'),
     animations: 'disabled',

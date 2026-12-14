@@ -452,8 +452,10 @@ export class SubscriptionOAuthCoordinator<
   });
 
   /** When `account` was the active one, make the first other account still
-   *  signed in active; with none, `account` stays named, and its work asks
-   *  for a sign-in. */
+   *  signed in active; with none, no account is active, so the person who
+   *  signed out or removed it is no longer billed through the plan. A
+   *  session the provider ended does not come here: its account stays
+   *  active and its work asks for a sign-in. */
   private readonly handOver = Effect.fn(
     'SubscriptionOAuthCoordinator.handOver',
   )(function* (this: SubscriptionOAuthCoordinator<S>, account: string) {
@@ -461,7 +463,9 @@ export class SubscriptionOAuthCoordinator<
     const next = (yield* this.listAccounts()).find(
       (other) => other.key !== account && other.signedIn,
     );
-    if (next) yield* this.secrets.set(this.activeKey, next.key);
+    yield* next
+      ? this.secrets.set(this.activeKey, next.key)
+      : this.secrets.delete(this.activeKey);
   });
 
   /**
