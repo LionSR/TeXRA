@@ -255,6 +255,10 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
+- **Subscriptions come first in Settings.** Settings → Models opens on
+  Subscriptions, ahead of API keys, and the ChatGPT and Grok sections no
+  longer carry an Experimental badge.
+
 - **Each task shows whose model it runs on.** A task's row carries the
   mark of the company behind its model (Claude, OpenAI, Gemini, Grok,
   DeepSeek, Kimi, Qwen and the rest), so a list of tasks on different

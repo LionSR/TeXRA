@@ -35,7 +35,7 @@ export type SettingsTabPanelName = (typeof SETTINGS_TAB_ORDER)[number];
  * second nav row. `vscode` (LaTeX) exists on the extension only.
  */
 export const SETTINGS_PAGE_SECTIONS = Object.freeze({
-  models: Object.freeze(['keys', 'subscriptions', 'models'] as const),
+  models: Object.freeze(['subscriptions', 'keys', 'models'] as const),
   agents: Object.freeze(['skills', 'advanced'] as const),
   plugins: Object.freeze([] as const),
   latex: Object.freeze([

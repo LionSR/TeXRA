@@ -45,8 +45,8 @@ const SETTINGS_TAB_METADATA: {
     description:
       'Connect a subscription or API key, then choose which models appear.',
     sections: {
-      keys: 'API keys',
       subscriptions: 'Subscriptions',
+      keys: 'API keys',
       models: 'Models',
     },
   },

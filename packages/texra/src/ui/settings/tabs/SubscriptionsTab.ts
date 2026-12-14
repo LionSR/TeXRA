@@ -54,7 +54,7 @@ export class SubscriptionsTab extends TexraSignalElement {
         ${renderSettingsSectionHeading({
           title: 'Subscriptions',
           description:
-            'Use a ChatGPT or Grok plan instead of an API key. Usage refreshes when this page opens.',
+            'Run models on a ChatGPT or Grok plan you already pay for. Usage refreshes when this page opens.',
           icon: 'gem',
           actions: renderLabeledActionButton({
             icon: ACTION_ICON.refresh,

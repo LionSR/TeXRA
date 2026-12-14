@@ -195,7 +195,6 @@ export class SubscriptionSection extends TexraSignalElement {
           title: copy.subscriptionLabel,
           description: copy.connect.description,
           icon: 'circle-user',
-          actions: renderStatusBadge({ label: 'Experimental' }),
         })}
         ${
           provider.note
