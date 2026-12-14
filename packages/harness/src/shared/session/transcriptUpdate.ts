@@ -248,8 +248,8 @@ function closeText(
 }
 
 /** Where a lifecycle row leaves its run ({@link standingAfter}) moves the
- *  transcript boundary: a waiting or ended run closes every open stream,
- *  fails every open card as cut by the run's end (`ToolRow.cutByRunEnd`)
+ *  transcript boundary: a waiting or ended run closes every open stream on
+ *  the text it streamed (no response filled it), fails every open card as cut by the run's end (`ToolRow.cutByRunEnd`)
  *  and finishes every open compaction as interrupted; an ended one also
  *  closes every open stage on its outcome, as the drain that ends a
  *  run no driver holds does. */

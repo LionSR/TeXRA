@@ -305,8 +305,8 @@ export interface RunStanding {
  * neither: an activation and every loop step but `waiting` put it inside a
  * turn, `waiting` between turns, and `run.end` ends it on its outcome,
  * ready for the next activation. The one statement of the rule: the session
- * view's position and outcome, the transcript boundary, the held chunk text
- * and the publisher's open streams all follow it.
+ * view's position and outcome, the transcript boundary and the held chunk
+ * text all follow it.
  */
 export function standingAfter(row: SessionRow): RunStanding | null {
   switch (row.type) {
