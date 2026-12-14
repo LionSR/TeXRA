@@ -8,7 +8,7 @@
 import { Result } from 'effect';
 import type { ResolvedTools } from '@agent/runtime/agentToolResolution';
 import { safeParseJson } from '@common/parsing/safeParseJson';
-import type { DispatchFacts } from '@shared/schemas';
+import type { CallDispatch } from '@shared/schemas';
 import type { HistoryMessage } from '@shared/session/historyTurns';
 
 /** One local call of a pending response. */
@@ -43,20 +43,18 @@ export function parseCallArguments(call: LocalCall): unknown {
 }
 
 /**
- * The dispatch fact of one local call, stamped at append time: its tool's
- * lane (a tool the step does not offer is a barrier), and its card id,
- * which its card opens under when its body starts and its result closes.
+ * What is stamped at append time for a local call of tool `name`: its
+ * tool's lane (a tool the step does not offer is a barrier), and its card
+ * id, which its card opens under when its body starts and its result
+ * closes.
  */
 export function dispatchFact(
-  call: Pick<LocalCall, 'callId' | 'name'>,
+  name: string,
   /** The request's step's tools; undefined while no step is open. */
   registry: ResolvedTools['registry'] | undefined,
-): DispatchFacts {
-  const tool = registry?.get(call.name);
+): CallDispatch {
   return {
-    callId: call.callId,
-    toolName: call.name,
-    lane: tool?.lane ?? 'barrier',
+    lane: registry?.get(name)?.lane ?? 'barrier',
     logId: crypto.randomUUID(),
   };
 }

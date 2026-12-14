@@ -110,7 +110,9 @@ const PROJECTORS = {
     // v4: a row a catch-up cannot read is skipped, never listed.
     // v5: requests are not rows, so a request an earlier build left open
     // is listed no more.
-    version: 5,
+    // v6: a process run's exit is on its `run.end`, so an earlier build's
+    // `process.exit` row is listed no more.
+    version: 6,
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
