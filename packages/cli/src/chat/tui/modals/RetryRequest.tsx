@@ -5,7 +5,11 @@ import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { COLOR_HINT, COLOR_WARNING } from '@cli/tui/ui/colors';
 import { REQUEST_ACTIONS } from '@texra/shared/session/surfaceDecision';
 import { modelFailureText } from '@ui/copy/modelAccess';
-import { REQUEST_ASK, RETRY_OWN_KEY_LABEL } from '@ui/copy/requestCards';
+import {
+  REQUEST_ASK,
+  retryFailureDetails,
+  RETRY_OWN_KEY_LABEL,
+} from '@ui/copy/requestCards';
 import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
 import { ScrollableModalText } from './ScrollableModalText';
 import { type RetryTuiRequest } from '../state/approvalQueue';
@@ -17,7 +21,12 @@ export function RetryRequest(
 ): React.JSX.Element {
   const { data } = props.payload;
   const title = REQUEST_ASK.retry(data.model);
-  const errorText = modelFailureText(data.failure);
+  // The failure's details follow it; the error scrolls when they outgrow
+  // the card.
+  const details = retryFailureDetails(data.failure);
+  const failureText = modelFailureText(data.failure);
+  const errorText =
+    details === null ? failureText : `${failureText}\n\n${details}`;
   // The run decided the offer; the card only renders it.
   const canSwitchToPersonalKey = data.credentialSwitch !== null;
   // The modal only names the answers, as `REQUEST_ACTIONS` keys them. `y`

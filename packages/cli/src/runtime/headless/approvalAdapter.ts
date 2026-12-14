@@ -33,7 +33,7 @@ import {
   buildToolEditApprovalContent,
   formatBashApprovalSummary,
   formatPluginTrustSummary,
-  formatRetryRequestMessage,
+  retryApprovalContent,
   formatUserQuestionPrompt,
 } from '../approval/approvalSummaries';
 import { readToolEditPreview } from '@texra/controllers/approval/ToolEditApprovalController';
@@ -159,7 +159,7 @@ export const createHeadlessCliHostInteractions = Effect.fnUntraced(function* (
       case 'proposal':
         return yield* ask(buildAgentProposalApprovalContent(payload.data));
       case 'retry':
-        return yield* ask({ summary: formatRetryRequestMessage(payload.data) });
+        return yield* ask(retryApprovalContent(payload.data));
       case 'pluginTrust':
         return yield* ask({ summary: formatPluginTrustSummary(payload.data) });
     }

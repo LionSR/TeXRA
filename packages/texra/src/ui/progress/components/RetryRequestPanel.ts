@@ -9,11 +9,14 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 
 // Local imports - shared schemas
-import type { RetryRequest } from '@texra-ai/worldline/schemas';
 import { REQUEST_ACTIONS } from '@texra/shared/session/surfaceDecision';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { modelFailureText } from '@ui/copy/modelAccess';
-import { REQUEST_ASK, RETRY_OWN_KEY_LABEL } from '@ui/copy/requestCards';
+import {
+  REQUEST_ASK,
+  retryFailureDetails,
+  RETRY_OWN_KEY_LABEL,
+} from '@ui/copy/requestCards';
 import type { IconName } from '@ui/wa/iconNames';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 
@@ -43,7 +46,7 @@ export class RetryRequestPanel extends BaseRequestPanel<'retry'> {
 
   override render(): TemplateResult {
     const data = this.permission.data;
-    const detailsText = this.formatRetryDetails(data.failure);
+    const detailsText = retryFailureDetails(data.failure);
 
     return this.renderCard(
       html`
@@ -80,40 +83,6 @@ export class RetryRequestPanel extends BaseRequestPanel<'retry'> {
   /** The run decided the offer; the card only renders it. */
   private canUseOwnApiKey(): boolean {
     return this.permission.data.credentialSwitch !== null;
-  }
-
-  private formatRetryDetails(failure: RetryRequest['failure']): string | null {
-    const model = failure.source === 'model' ? failure : undefined;
-    const lines = [
-      failure.provider && `provider: ${failure.provider}`,
-      model?.requestId && `requestId: ${model.requestId}`,
-    ].filter(Boolean);
-
-    // Show the tail of text that was generated before the failure — useful
-    // both for diagnostics and for letting the user see progress wasn't lost.
-    const partialText = model?.partialText;
-    if (partialText) {
-      const maxTailChars = 1024;
-      // Counted in grapheme clusters, so the cut never tears one. A text one
-      // grapheme over the tail is shown whole: the "…" would take that slot.
-      const graphemes = Array.from(
-        new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
-          partialText,
-        ),
-        (s) => s.segment,
-      );
-      const totalChars = graphemes.length;
-      const isTruncated = totalChars > maxTailChars + 1;
-      const tail = isTruncated
-        ? `…${graphemes.slice(-maxTailChars).join('')}`
-        : partialText;
-      const header = isTruncated
-        ? `--- Partial Output (last ${maxTailChars} of ${totalChars} chars) ---`
-        : `--- Partial Output (${totalChars} chars) ---`;
-      lines.push(header, tail);
-    }
-
-    return lines.length > 0 ? lines.join('\n') : null;
   }
 }
 

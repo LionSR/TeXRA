@@ -25,6 +25,7 @@ import {
   pluginTrustLines,
   proposalAsk,
   REQUEST_ASK,
+  retryFailureDetails,
   WORKING_DIRECTORY_LABEL,
 } from '@ui/copy/requestCards';
 import { toolEditDiffLabel } from '@ui/copy/toolEditPreview';
@@ -214,8 +215,15 @@ export function buildAgentProposalApprovalContent(
     : { summary };
 }
 
-export function formatRetryRequestMessage(payload: RetryRequest): string {
-  return `${REQUEST_ASK.retry(payload.model)}: ${modelFailureText(payload.failure)}`;
+/** A retry's ask and its error, with the failure's details on request. */
+export function retryApprovalContent(
+  payload: RetryRequest,
+): CliApprovalContent {
+  const summary = `${REQUEST_ASK.retry(payload.model)}: ${modelFailureText(payload.failure)}`;
+  const details = retryFailureDetails(payload.failure);
+  return details === null
+    ? { summary }
+    : { summary, details: () => `${summary}\n\n${details}` };
 }
 
 export function formatBashApprovalSummary(payload: BashRequest): string {

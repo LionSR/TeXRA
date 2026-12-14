@@ -16,6 +16,7 @@ import {
   type AgentProposalRequest,
   type PluginTrustRequest,
   type RequestPayload,
+  type RetryRequest,
 } from '@texra-ai/worldline/schemas';
 import { pluginNameWithVersion } from '@ui/copy/plugins';
 import { SCRIPT_REQUEST_COPY } from '@ui/copy/scriptRequest';
@@ -134,3 +135,42 @@ export const proposalAsk = (
  *  notes 1.2.0`. */
 export const pluginTrustAsk = (request: PluginTrustRequest): string =>
   `${REQUEST_ASK.pluginTrust} ${pluginTrustFacts(request).plugin}`;
+
+/** How much of a failed reply's text a retry card shows, in graphemes. */
+const PARTIAL_OUTPUT_TAIL = 1024;
+
+/**
+ * A retry's failure details as every host shows them under its error: the
+ * provider, the request id and the tail of what the model wrote before it
+ * failed, so a person sees the progress was not lost. Null when the failure
+ * carries none.
+ */
+export function retryFailureDetails(
+  failure: RetryRequest['failure'],
+): string | null {
+  const model = failure.source === 'model' ? failure : undefined;
+  const lines = [
+    failure.provider && `provider: ${failure.provider}`,
+    model?.requestId && `requestId: ${model.requestId}`,
+  ].filter((line) => typeof line === 'string' && line !== '');
+  const partialText = model?.partialText;
+  if (partialText) {
+    // Counted in grapheme clusters, so the cut never tears one. A text one
+    // grapheme over the tail is shown whole: the "…" would take that slot.
+    const graphemes = Array.from(
+      new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
+        partialText,
+      ),
+      (s) => s.segment,
+    );
+    const total = graphemes.length;
+    const cut = total > PARTIAL_OUTPUT_TAIL + 1;
+    lines.push(
+      cut
+        ? `--- Partial Output (last ${PARTIAL_OUTPUT_TAIL} of ${total} chars) ---`
+        : `--- Partial Output (${total} chars) ---`,
+      cut ? `…${graphemes.slice(-PARTIAL_OUTPUT_TAIL).join('')}` : partialText,
+    );
+  }
+  return lines.length > 0 ? lines.join('\n') : null;
+}
