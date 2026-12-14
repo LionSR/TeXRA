@@ -175,7 +175,7 @@ const asCommand = (call: RunToolCall, command: string) =>
 
 /** What a change answers: what happened, and when it reaches the run. */
 const NEXT_STEP =
-  'It takes effect from your next step; a native module loads or stops at the next start of this process.';
+  'It takes effect from your next step; a native module, if it has one, loads or stops at the next start of this process.';
 
 const runPluginManager = Effect.fn('plugin_manager.call')(function* (
   call: RunToolCall,
