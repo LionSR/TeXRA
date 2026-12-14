@@ -1194,15 +1194,14 @@ interface NativeEntryModule {
 ## NativePlugin
 
 A plugin an installed plugin's native entry returned, under that
-installed plugin's id (`plugin:<name>`), and its revision: a digest of
-the entry's path and the trust digest it was loaded at. A new revision
-stands beside the old one, whose layers stay up while a step that pinned
-them holds them.
+installed plugin's id (`plugin:<name>`), and the trust digest it was
+loaded at: what its tools' rows record, so a call recorded by a process
+that loaded other files is not the same tool.
 
 ```ts
 interface NativePlugin {
   readonly plugin: Plugin;
-  readonly revision: string;
+  readonly digest: string;
 }
 ```
 
@@ -2139,9 +2138,8 @@ reads it.
 
 ```ts
 interface ToolCatalogShape {
-  /** Borrow a plugin's process services (a native plugin's at the revision
-   *  loaded now) for the caller's scope without starting them; none while
-   *  its layer is down. */
+  /** Borrow a plugin's process services for the caller's scope without
+   *  starting them; none while its layer is down. */
   readonly processServices: (
     plugin: string,
   ) => Effect.Effect<Option.Option<PluginContext>, never, Scope.Scope>;
@@ -2399,7 +2397,7 @@ type ToolProbeServices =
 
 The plugin table: listed plugins alone where nothing is loaded (the
 process's, read outside any run), and inside a run the table its launch
-or its step read, which holds the native plugins loaded then.
+or its step read, which holds the native plugins this process loaded.
 
 ```ts
 class ToolRegistry extends Context.Service<ToolRegistry, ToolTable>()(
@@ -2452,7 +2450,7 @@ interface ToolRun {
 ## ToolTable
 
 The plugin table a run step reads: the app's listed plugins and the
-native plugins loaded at that read, by plugin id; what each contributes
+native plugins this process loaded, by plugin id; what each contributes
 (its tools, prompt section and layers) is read off its value.
 
 ```ts
@@ -2469,11 +2467,7 @@ interface ToolTable {
    *  (`Plugin.factKinds`, `Plugin.retiredFactKinds`): what a store opened
    *  in this process reads. A native plugin owns none. */
   readonly factKinds: FactKinds;
-  /** The revision of the plugin `id`, which its layers are kept under and
-   *  its tools' rows record: `builtin` for a listed plugin, and for a
-   *  native one the revision it was loaded at (`NativePlugin`). */
-  readonly revisionOf: (id: string) => string;
-  /** The native plugins among `entries`, each with its revision, in the
+  /** The native plugins among `entries`, each with its digest, in the
    *  order they were accepted: what tells a native plugin from a listed
    *  one. */
   readonly natives: readonly NativePlugin[];
