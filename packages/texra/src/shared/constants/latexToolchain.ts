@@ -175,6 +175,12 @@ interface LatexToolEntry {
   readonly alternates?: readonly string[];
   /** Display name for missing-dependency lists; defaults to the name. */
   readonly label?: string;
+  /**
+   * A TeX Live Perl script, installed under `texmf-dist/scripts/<name>`: the
+   * TeX database locates it, its scripts directory joins the command PATH,
+   * and a copy without an extension on Windows runs through `perl`.
+   */
+  readonly texLiveScript?: true;
   readonly health: HealthRole;
   readonly probe: ProbeRole;
   /**
@@ -219,6 +225,7 @@ const LATEX_TOOLS = [
     health: { row: 'required', purpose: 'LaTeX build orchestration' },
     probe: 'required',
     drivesCompile: true,
+    texLiveScript: true,
   },
   {
     name: 'pdflatex',
@@ -256,12 +263,14 @@ const LATEX_TOOLS = [
     install: LATEXDIFF_INSTALL,
     health: { row: 'optional', purpose: 'LaTeX diff generation' },
     probe: 'required',
+    texLiveScript: true,
   },
   {
     name: 'latexdiff-vc',
     install: LATEXDIFF_INSTALL,
     health: { row: 'none' },
     probe: 'none',
+    texLiveScript: true,
   },
   {
     name: 'latexindent',
@@ -279,6 +288,7 @@ const LATEX_TOOLS = [
     health: { row: 'optional', purpose: 'LaTeX formatting' },
     probe: 'required',
     core: true,
+    texLiveScript: true,
   },
   {
     name: 'tex-fmt',
@@ -300,6 +310,7 @@ const LATEX_TOOLS = [
     },
     health: { row: 'none' },
     probe: 'required',
+    texLiveScript: true,
   },
   {
     name: 'perl',
@@ -394,6 +405,13 @@ export type LatexToolName = CatalogEntry['name'];
 
 /** Each catalog entry by its name: how the runner probes and installs it. */
 // cast: the entries are keyed by every catalog name, one each.
+/** The tools that are TeX Live Perl scripts ({@link LatexToolEntry.texLiveScript}). */
+export const TEX_LIVE_SCRIPTS: ReadonlySet<string> = new Set(
+  LATEX_TOOLS.flatMap((tool: LatexToolEntry) =>
+    tool.texLiveScript ? [tool.name] : [],
+  ),
+);
+
 export const LATEX_TOOL_ENTRIES = Object.freeze(
   Object.fromEntries(
     // Frozen through: the entries cross module boundaries, and an edited
