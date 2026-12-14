@@ -220,13 +220,6 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
         const tui = previews.get(pending.requestId);
         return tui === undefined ? undefined : { ...payload, tui };
       }
-      case 'retry':
-        // Switching onto the user's own key is the host's that runs the
-        // task; this view offers retry and stop only.
-        return {
-          ...payload,
-          data: { ...payload.data, credentialSwitch: null },
-        };
       default:
         return payload;
     }

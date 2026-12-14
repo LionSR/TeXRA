@@ -16,6 +16,7 @@ import {
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import { type InvocationRef } from '@shared/schemas';
 
+import type { SentRequest } from '@shared/session/inFlight';
 import { type RunCell, SessionLog } from '@shared/session/runHistory';
 import type { InvokeError } from '../ModelInvoker';
 import type { AgentRunShape } from './AgentRun';
@@ -35,8 +36,8 @@ const BACKGROUND_CANCEL_TIMEOUT_MS = 15_000;
 
 /**
  * Observe an accepted operation, cancelling it if the run unwinds from a user
- * stop: a confirmed cancel commits the `cancelled` row that retires the
- * operation, so a resume starts anew. An interrupt with no stop asked (the
+ * stop: a confirmed cancel commits the `retired` row, so a resume starts
+ * anew. An interrupt with no stop asked (the
  * session closing) leaves the operation for a resume to observe. A cancel the provider does not confirm,
  * that fails, or that outlasts its budget is logged loudly and leaves no
  * row, so the operation stays observable; the stop proceeds either way.
@@ -62,14 +63,14 @@ export const observeBackground = (
       {
         type: 'model.message',
         aggregateId: run.runId,
-        payload: { kind: 'cancelled', invocation },
+        payload: { kind: 'retired', invocation },
       },
     ])
     .pipe(
       Effect.catchCause((cause) =>
         Effect.sync(() =>
           run.logger.warn(
-            `The background response ${id} was cancelled, but its cancelled row was not written; a resume observes it again.`,
+            `The background response ${id} was cancelled, but its retired row was not written; a resume observes it again.`,
             { data: cause },
           ),
         ),
@@ -103,7 +104,8 @@ export const observeBackground = (
 /**
  * Background work as the attempt's events: submit, and if the provider
  * accepted it rather than completing at once, commit the `accepted` row with
- * its deadline before `observe` is called (the commit barrier, row 4). A
+ * its deadline and what was `sent` before `observe` is called (the commit
+ * barrier). A
  * progress callback is no substitute: nothing observes an operation the run
  * history does not hold. A submission that completed at once is its one
  * `completed` event.
@@ -114,6 +116,7 @@ export const submitAndObserve = (
   resolved: BackgroundTurn,
   invocation: InvocationRef,
   bound: BoundModel,
+  sent: SentRequest,
 ): Stream.Stream<TurnEvent, ModelError | InvokeError, SessionLog> =>
   Stream.unwrap(
     Effect.gen(function* () {
@@ -139,7 +142,13 @@ export const submitAndObserve = (
         {
           type: 'model.message',
           aggregateId,
-          payload: { kind: 'accepted', invocation, operation, deadlineAtMs },
+          payload: {
+            kind: 'accepted',
+            invocation,
+            ...sent,
+            operation,
+            deadlineAtMs,
+          },
         },
       ]);
       return observeBackground(run, cell, background, resolved, invocation, {

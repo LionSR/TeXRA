@@ -278,9 +278,8 @@ const DisplayRowDraftSchema = Schema.Union([
   }),
   /**
    * The answer, whatever surface gave it and whatever its provenance. The
-   * decision is the durable recovery fact: a model retry (the `failed`
-   * row that asks) reads its consent off this row, never off a snapshot
-   * alone, and an automatic close names its cause here.
+   * decision is the durable recovery fact, never a snapshot alone, and an
+   * automatic close names its cause here.
    */
   durable('request.decided', {
     requestId: Schema.NonEmptyString,
@@ -513,16 +512,14 @@ const isPricedRow = (
 /** The spend `event` records, the one reading of it for the store's `usage`
  *  projection, the `usage` display row and a run's end: its counts, cost,
  *  route and plan. None for a
- *  row that records no spend: a `model.message` that is neither a response
- *  nor a failure, a failure the provider did not bill, a title a person
- *  gave. */
+ *  row that records no spend: a `model.message` that is not a response, a
+ *  title a person gave. */
 export function pricedUsage(event: SessionRow): TokenUsageStats | null {
   if (!isPricedRow(event)) return null;
   let priced;
   switch (event.type) {
     case 'model.message':
-      if (event.payload.kind === 'response' || event.payload.kind === 'failed')
-        priced = event.payload.usage;
+      if (event.payload.kind === 'response') priced = event.payload.usage;
       break;
     case 'context.edit':
       if (event.payload.cause === 'compaction') priced = event.payload.usage;

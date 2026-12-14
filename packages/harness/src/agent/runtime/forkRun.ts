@@ -51,7 +51,7 @@ import { addressedMessages } from './providerMessages';
  *  request. A turn's beginning is quiet (its input is in,
  *  nothing answered it yet), so a child can be forked there. */
 const isQuiet = (state: RunState): boolean =>
-  state.invocation === null &&
+  state.accepted === null &&
   state.pendingResponse === null &&
   Object.values(state.requests).every((request) => request.decided !== null);
 

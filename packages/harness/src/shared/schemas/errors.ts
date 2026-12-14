@@ -49,9 +49,6 @@ export const ModelFailureSchema = Schema.Union([
     Struct.assign({
       source: Schema.Literal('model'),
       provider: Schema.optional(Schema.String),
-      /** Tail of the text the model streamed before the attempt failed:
-       *  the retry surface shows that the work so far is not lost. */
-      partialText: Schema.optional(Schema.String),
     }),
   ),
   Schema.Struct({

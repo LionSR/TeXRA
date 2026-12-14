@@ -9,7 +9,6 @@ import type { RequestCardProps } from './ConfirmCard';
 import { ToolEditRequest } from './ToolEditRequest';
 import { PlanRequest } from './PlanRequest';
 import { PluginTrustRequest } from './PluginTrustRequest';
-import { RetryRequest } from './RetryRequest';
 import { UserQuestion } from './UserQuestion';
 import type { TuiRequest } from '../state/approvalQueue';
 
@@ -26,8 +25,6 @@ export function ApprovalModal(
       return <PlanRequest {...card} payload={payload.data} />;
     case 'proposal':
       return <AgentProposal {...card} payload={payload.data} />;
-    case 'retry':
-      return <RetryRequest {...card} payload={payload} />;
     case 'pluginTrust':
       return <PluginTrustRequest {...card} payload={payload.data} />;
     case 'userQuestion':

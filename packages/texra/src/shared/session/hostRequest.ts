@@ -62,15 +62,6 @@ export const HostCommandSchema = Schema.Union([
       }),
     ),
   }),
-  /** A retry on the user's own API key: the host stores one, then finishes
-   *  the pending retry on personal credentials. Which provider and which
-   *  kind of key are the retry request's own `credentialSwitch`, which the
-   *  host reads from its view. */
-  Schema.Struct({
-    kind: Schema.Literal('useOwnApiKey'),
-    ...runScoped,
-    requestId: Schema.NonEmptyString,
-  }),
   Schema.Struct({
     kind: Schema.Literal('record'),
     action: Schema.Union([

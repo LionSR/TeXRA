@@ -45,9 +45,9 @@ export type SurfaceDecision =
   | { readonly action: typeof APPROVE_SESSION_ACTION }
   | { readonly action: ToolEditPreviewAction };
 
-/** How a prompt declines: with a note the agent reads (`reject`), by passing
- *  on it (`skip`), or by stopping the task (`stop`, sent as a `cancel`). */
-export type RequestDecline = 'reject' | 'skip' | 'stop';
+/** How a prompt declines: with a note the agent reads (`reject`), or by
+ *  passing on it (`skip`). */
+export type RequestDecline = 'reject' | 'skip';
 
 const APPROVE = Object.freeze({ action: 'approve' });
 
@@ -56,9 +56,7 @@ const APPROVE = Object.freeze({ action: 'approve' });
  * to: `y` the primary answer (none for a question, whose answers are its
  * form's), `n` how it declines, and the kind's own keys. The words for `y`
  * and `n` are `@ui/copy/requestCards`'; what a key sends is this table's. The `a` run grant of a kind
- * with a bypass is {@link APPROVE_SESSION_ACTION}, and a key the request
- * itself must allow (a retry's move onto the user's own key) is checked by
- * the surface and again by {@link approvalDecisionDelivery}. Each key but
+ * with a bypass is {@link APPROVE_SESSION_ACTION}. Each key but
  * `n` is typed as a decision its kind takes (`DecisionOf`), so one the
  * harness would reject fails to compile here; `n` is a decline name that
  * {@link declineDecision} turns into the decision, and is not checked per
@@ -75,11 +73,6 @@ export const REQUEST_ACTIONS = Object.freeze({
     r: Object.freeze({ action: 'approve_and_goal' }),
     /** Run as goal, also approving edits and agent work. */
     a: Object.freeze({ action: 'approve_and_goal', autoApproveAll: true }),
-  }),
-  retry: Object.freeze({
-    y: Object.freeze({ action: 'retry' }),
-    n: 'stop',
-    k: Object.freeze({ action: 'retry', credentials: 'personal' }),
   }),
   userQuestion: Object.freeze({ n: 'skip' }),
   pluginTrust: Object.freeze({ y: APPROVE, n: 'reject' }),
@@ -102,16 +95,14 @@ export function declineDecision(
       return { action: 'reject', feedback: note };
     case 'skip':
       return { action: 'skip', feedback: note };
-    case 'stop':
-      return { action: 'cancel', cause: note };
   }
 }
 
 /**
  * The wire case a decision names: a request to the run's runtime, or a
  * capability only the host can perform. A tool edit's verbs act on the
- * preview the host staged and a retry's own-key switch stores a credential,
- * so those two kinds are the only ones that name a host case.
+ * preview the host staged, so that kind is the only one that names a host
+ * case.
  */
 type ApprovalDelivery =
   | { readonly runtime: RuntimeCommand }
@@ -120,10 +111,8 @@ type ApprovalDelivery =
 /**
  * The case one decision names on `request`: a session-wide approval is the
  * approval with the `grant` that answers the request; a tool-edit preview
- * verb is a host capability that leaves the request pending; a retry on
- * the user's own key is the host's `useOwnApiKey`, which stores the key and
- * then decides the retry itself. Everything else is a plain
- * `request.decide`.
+ * verb is a host capability that leaves the request pending. Everything else
+ * is a plain `request.decide`.
  */
 export function approvalDecisionDelivery(
   request: PendingRequest,
@@ -151,12 +140,6 @@ export function approvalDecisionDelivery(
     case 'showLatexdiff':
     case 'previewProposed':
       return { host: { kind: 'toolEdit', requestId, action: decision.action } };
-    case 'retry': {
-      if (decision.credentials !== 'personal' || permission.kind !== 'retry') {
-        return decide(decision);
-      }
-      return { host: { kind: 'useOwnApiKey', runId, requestId } };
-    }
     case 'approve':
     case 'approve_and_goal':
     case 'submit':

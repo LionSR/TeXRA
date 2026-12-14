@@ -97,10 +97,6 @@ export function streamingTextRow(
  * An error's detail fields, by key: a model failure's from its verdict (its
  * plain words, provider, status and request id), any other failure's from
  * its own words.
- *
- * `partialText` is deliberately absent: it is a retry surface's material,
- * not a transcript row's. `RetryRequestPanel` reads it from the approval
- * request's own payload, never from a projected row.
  */
 function errorFields(
   data: ErrorLogData,

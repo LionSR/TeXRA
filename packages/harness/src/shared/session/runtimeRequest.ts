@@ -98,8 +98,7 @@ export const RuntimeCommandSchema = Schema.Union([
    * for a request its run is not blocked on is delivered as a follow-up. A
    * decision for a request that blocks a run no process holds resumes the
    * run, and is rejected with the resume's reason if the resume is refused.
-   * `useOwnApiKey` is the host command that ends in
-   * `{ action: 'retry', credentials: 'personal' }` here. `grant` approves
+   * `grant` approves
    * for the session: the run's bypass of that kind turns on with the
    * decision, recorded as its `approval.policy` row, never in the decision.
    */
