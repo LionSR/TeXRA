@@ -80,11 +80,17 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
   const resolved = yield* resolveToolPath(call.env, input.path);
   const displayPath = resolved.display;
 
-  const attachmentKind = getAttachmentConfig(resolved.absolute);
-  if (attachmentKind)
-    return yield* returnBinaryAttachment(input, attachmentKind, resolved);
-
   const fs = yield* FileSystem.FileSystem;
+  const attachmentKind = getAttachmentConfig(resolved.absolute);
+  // An office extension names a container format, but `.key` is also a PEM
+  // or GPG key: a file whose first bytes open no office container is read
+  // as the text it is.
+  if (
+    attachmentKind &&
+    (attachmentKind !== 'document' ||
+      isOfficeContainer(yield* fs.readFile(resolved.absolute)))
+  )
+    return yield* returnBinaryAttachment(input, attachmentKind, resolved);
 
   // EML files use complex MIME encoding (multipart, base64, quoted-printable).
   // Parse into readable text and extract image attachments for vision models.
@@ -153,6 +159,21 @@ function getAttachmentConfig(filePath: string): AttachmentKind | null {
   }
 
   return null;
+}
+
+/** The signatures every office format in `OFFICE_EXTENSIONS` starts with:
+ *  a zip (OOXML, OpenDocument, iWork), an OLE compound file (`.doc`, `.xls`,
+ *  `.ppt`) or RTF's `{\\rtf`. */
+const OFFICE_SIGNATURES = [
+  [0x50, 0x4b, 0x03, 0x04],
+  [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1],
+  [0x7b, 0x5c, 0x72, 0x74, 0x66],
+] as const;
+
+function isOfficeContainer(bytes: Uint8Array): boolean {
+  return OFFICE_SIGNATURES.some((signature) =>
+    signature.every((byte, index) => bytes[index] === byte),
+  );
 }
 
 const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
